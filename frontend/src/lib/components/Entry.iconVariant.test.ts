@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import Entry from './Entry.svelte';
-import type { Entry as EntryType } from '$lib/types';
+import type { TileItem as EntryType } from '$lib/types';
 import { config } from '$lib/stores/config';
 
 const D = '/api/icons/dashboard/';

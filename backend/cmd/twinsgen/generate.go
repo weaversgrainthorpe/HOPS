@@ -93,40 +93,7 @@ func (f *file) number(goName, doc, constName string, v int) {
 func lists(f *file) error {
 	f.line("//")
 	f.line("// The choice lists both sides know: the server refuses any other value, and the browser offers these.")
-	for _, c := range []struct {
-		goName, doc, constName, typeName string
-		values                           []string
-	}{
-		{"store.ItemKinds", "What an item is: a folder, or a link, note or script tile.", "ITEM_KINDS", "ItemKind", store.ItemKinds},
-		{"store.Sizes (configdoc.ItemSizes)", "The item sizes, smallest first (the size slider's order).", "ITEM_SIZES", "ItemSize", store.Sizes},
-		{"store.FolderShapes (configdoc.FolderShapes)", "The folder looks, in spec order.", "FOLDER_SHAPES", "FolderShape", store.FolderShapes},
-		{"store.FolderTabPositions (configdoc.FolderTabPositions)", "Where a tab shape's tab can sit.", "TAB_POSITIONS", "TabPosition", store.FolderTabPositions},
-		{"store.FolderMinimisedIcons (configdoc.FolderMinimisedIcons)", "What a closed folder shows: its items' icons 2 × 2, 3 × 3, or a folder icon.", "FOLDER_MINIMISED_ICONS", "FolderMinimisedIcon", store.FolderMinimisedIcons},
-		{"store.FolderItemSizings (configdoc.FolderItemSizings)", "How an open folder sizes its items: all at one size, or each at its own.", "FOLDER_ITEM_SIZINGS", "ItemSizing", store.FolderItemSizings},
-		{"store.NoteShapes (configdoc.NoteShapes)", "The note looks, in the picker's order: Rounded (`plain`) first (the default).", "NOTE_SHAPES", "NoteShape", store.NoteShapes},
-		{"store.NotePins (configdoc.NotePins)", "A Pinned note's pins, in the picker's order: Push pin first (the default).", "NOTE_PINS", "NotePin", store.NotePins},
-		{"store.PinMetals (configdoc.PinMetals)", "A Thumbtack's metals: Brass first (the default).", "PIN_METALS", "PinMetal", store.PinMetals},
-		{"store.NoteTapes (configdoc.NoteTapes)", "Where a Taped note's tape goes: Top first (the default).", "NOTE_TAPES", "NoteTape", store.NoteTapes},
-		{"store.NoteTails (configdoc.NoteTails)", "Where a Speech bubble's tail or a Thought bubble's bubbles sit: Left first (the default).", "NOTE_TAILS", "NoteTail", store.NoteTails},
-		{"store.NotePinAts (configdoc.NotePinAts)", "Where a Pinned note's pin goes: Centre first (the default).", "NOTE_PIN_ATS", "NotePinAt", store.NotePinAts},
-		{"store.NoteFolds (configdoc.NoteFolds)", "Which bottom corner of a Sticky note is folded: Right first (the default).", "NOTE_FOLDS", "NoteFold", store.NoteFolds},
-		{"store.TextColours (configdoc.TextColors)", "A tab's, tile's or folder's text colour: auto (the more readable of white and black), light or dark.", "TEXT_COLOURS", "TextColorMode", store.TextColours},
-		{"store.OpenModes", "How a link tile opens.", "OPEN_MODES", "OpenMode", store.OpenModes},
-		{"store.BackgroundFits", "How a background picture fills its place.", "BACKGROUND_FITS", "BackgroundFit", store.BackgroundFits},
-		{"store.BackgroundTransitions", "How a slideshow moves to its next picture.", "BACKGROUND_TRANSITIONS", "TransitionName", store.BackgroundTransitions},
-		{"store.PictureOrigins", "How an icon or background of yours came in: uploaded, From address, or found by Discovery (none on a built-in).", "PICTURE_ORIGINS", "PictureOrigin", store.PictureOrigins},
-		{"store.BackgroundOrigins", "How a background of yours came in: uploaded or From address (never found by Discovery; none on a built-in).", "BACKGROUND_ORIGINS", "BackgroundOrigin", store.BackgroundOrigins},
-		// Discovery (phase 1.7): the facts the browser reads; their words come from the server.
-		{"store.ScanSources", "Discovery's latest scan: a network scan or a check of a file.", "SCAN_SOURCES", "DiscoveryScanSource", store.ScanSources},
-		{"store.ScanIntensities", "A network scan's intensity.", "SCAN_INTENSITIES", "DiscoveryScanIntensity", store.ScanIntensities},
-		{"store.ScanStates", "Where the latest scan is: running, or how it ended.", "SCAN_STATES", "DiscoveryScanState", store.ScanStates},
-		{"store.Confidences", "How sure a detector is.", "DETECTOR_CONFIDENCES", "DetectorConfidence", store.Confidences},
-		{"store.ResultChoices", "What the admin chose for a scan result.", "RESULT_CHOICES", "DiscoveryResultChoice", store.ResultChoices},
-		{"store.FileGroups (discovery.FileGroups)", "The groups of a file's addresses that aren't results, in the order the page shows them.", "FILE_GROUPS", "DiscoveryFileGroup", store.FileGroups},
-		{"store.DomainChecks", "What trying a result's link on Your domain found.", "DOMAIN_CHECKS", "DomainCheckOutcome", store.DomainChecks},
-		{"store.GatewayStates", "What the scan did with this computer's gateway.", "GATEWAY_STATES", "DiscoveryGatewayState", store.GatewayStates},
-		{"store.DetectorRuleKinds", "The kinds of signature a detector matches with.", "DETECTOR_RULE_KINDS", "DetectorRuleKind", store.DetectorRuleKinds},
-	} {
+	for _, c := range choiceLists() {
 		if err := f.choice(c.goName, c.doc, c.constName, c.typeName, c.values); err != nil {
 			return err
 		}
@@ -447,4 +414,50 @@ func limits(f *file) error {
 	f.number("api.MaxStatusBatch", "At most this many tiles in one batch status read.", "STATUS_BATCH_MAX", api.MaxStatusBatch)
 	f.number("api.FileSitesMaxBytes", "The most of a file (or pasted text) Discovery's From your file reads, in bytes.", "FILE_SITES_MAX_BYTES", int(api.FileSitesMaxBytes))
 	return nil
+}
+
+// choice is one choice list both sides know: its Go list, its words, and its TypeScript const and type names.
+type choice struct {
+	goName, doc, constName, typeName string
+	values                           []string
+}
+
+// choiceLists are the choice lists, in the order lists.ts writes them. The wire types name a list-backed field by its
+// type name (the `ts` struct tag), so the browser's field takes the list's own type (R28: one source).
+func choiceLists() []choice {
+	return []choice{
+		{"store.ItemKinds", "What an item is: a folder, or a link, note or script tile.", "ITEM_KINDS", "ItemKind", store.ItemKinds},
+		{"store.Sizes (configdoc.ItemSizes)", "The item sizes, smallest first (the size slider's order).", "ITEM_SIZES", "ItemSize", store.Sizes},
+		{"store.FolderShapes (configdoc.FolderShapes)", "The folder looks, in spec order.", "FOLDER_SHAPES", "FolderShape", store.FolderShapes},
+		{"store.FolderTabPositions (configdoc.FolderTabPositions)", "Where a tab shape's tab can sit.", "TAB_POSITIONS", "TabPosition", store.FolderTabPositions},
+		{"store.FolderMinimisedIcons (configdoc.FolderMinimisedIcons)", "What a closed folder shows: its items' icons 2 × 2, 3 × 3, or a folder icon.", "FOLDER_MINIMISED_ICONS", "FolderMinimisedIcon", store.FolderMinimisedIcons},
+		{"store.FolderItemSizings (configdoc.FolderItemSizings)", "How an open folder sizes its items: all at one size, or each at its own.", "FOLDER_ITEM_SIZINGS", "ItemSizing", store.FolderItemSizings},
+		{"store.NoteShapes (configdoc.NoteShapes)", "The note looks, in the picker's order: Rounded (`plain`) first (the default).", "NOTE_SHAPES", "NoteShape", store.NoteShapes},
+		{"store.NotePins (configdoc.NotePins)", "A Pinned note's pins, in the picker's order: Push pin first (the default).", "NOTE_PINS", "NotePin", store.NotePins},
+		{"store.PinMetals (configdoc.PinMetals)", "A Thumbtack's metals: Brass first (the default).", "PIN_METALS", "PinMetal", store.PinMetals},
+		{"store.NoteTapes (configdoc.NoteTapes)", "Where a Taped note's tape goes: Top first (the default).", "NOTE_TAPES", "NoteTape", store.NoteTapes},
+		{"store.NoteTails (configdoc.NoteTails)", "Where a Speech bubble's tail or a Thought bubble's bubbles sit: Left first (the default).", "NOTE_TAILS", "NoteTail", store.NoteTails},
+		{"store.NotePinAts (configdoc.NotePinAts)", "Where a Pinned note's pin goes: Centre first (the default).", "NOTE_PIN_ATS", "NotePinAt", store.NotePinAts},
+		{"store.NoteFolds (configdoc.NoteFolds)", "Which bottom corner of a Sticky note is folded: Right first (the default).", "NOTE_FOLDS", "NoteFold", store.NoteFolds},
+		{"store.TextColours (configdoc.TextColors)", "A tab's, tile's or folder's text colour: auto (the more readable of white and black), light or dark.", "TEXT_COLOURS", "TextColorMode", store.TextColours},
+		{"store.OpenModes", "How a link tile opens.", "OPEN_MODES", "OpenMode", store.OpenModes},
+		{"store.BackgroundFits", "How a background picture fills its place.", "BACKGROUND_FITS", "BackgroundFit", store.BackgroundFits},
+		{"store.BackgroundTransitions", "How a slideshow moves to its next picture.", "BACKGROUND_TRANSITIONS", "TransitionName", store.BackgroundTransitions},
+		{"store.BackgroundKinds", "What a background is: a colour, one picture or a slideshow.", "BACKGROUND_KINDS", "BackgroundKind", store.BackgroundKinds},
+		{"store.WhenClicked", "What a click on a script tile does: run it at once, or ask first.", "WHEN_CLICKED", "WhenClicked", store.WhenClicked},
+		{"store.HeaderLefts", "A dashboard header's left side: its own text, or none.", "HEADER_LEFTS", "HeaderLeft", store.HeaderLefts},
+		{"store.HeaderTitles", "A dashboard header's title: its own text, or none.", "HEADER_TITLES", "HeaderTitle", store.HeaderTitles},
+		{"store.PictureOrigins", "How an icon or background of yours came in: uploaded, From address, or found by Discovery (none on a built-in).", "PICTURE_ORIGINS", "PictureOrigin", store.PictureOrigins},
+		{"store.BackgroundOrigins", "How a background of yours came in: uploaded or From address (never found by Discovery; none on a built-in).", "BACKGROUND_ORIGINS", "BackgroundOrigin", store.BackgroundOrigins},
+		// Discovery (phase 1.7): the facts the browser reads; their words come from the server.
+		{"store.ScanSources", "Discovery's latest scan: a network scan or a check of a file.", "SCAN_SOURCES", "DiscoveryScanSource", store.ScanSources},
+		{"store.ScanIntensities", "A network scan's intensity.", "SCAN_INTENSITIES", "DiscoveryScanIntensity", store.ScanIntensities},
+		{"store.ScanStates", "Where the latest scan is: running, or how it ended.", "SCAN_STATES", "DiscoveryScanState", store.ScanStates},
+		{"store.Confidences", "How sure a detector is.", "DETECTOR_CONFIDENCES", "DetectorConfidence", store.Confidences},
+		{"store.ResultChoices", "What the admin chose for a scan result.", "RESULT_CHOICES", "DiscoveryResultChoice", store.ResultChoices},
+		{"store.FileGroups (discovery.FileGroups)", "The groups of a file's addresses that aren't results, in the order the page shows them.", "FILE_GROUPS", "DiscoveryFileGroup", store.FileGroups},
+		{"store.DomainChecks", "What trying a result's link on Your domain found.", "DOMAIN_CHECKS", "DomainCheckOutcome", store.DomainChecks},
+		{"store.GatewayStates", "What the scan did with this computer's gateway.", "GATEWAY_STATES", "DiscoveryGatewayState", store.GatewayStates},
+		{"store.DetectorRuleKinds", "The kinds of signature a detector matches with.", "DETECTOR_RULE_KINDS", "DetectorRuleKind", store.DetectorRuleKinds},
+	}
 }

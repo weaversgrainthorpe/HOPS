@@ -11,24 +11,24 @@ import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
-import type { FolderNode, FolderPart, LayoutDashboard, LayoutNode, Placement } from '$lib/types/layout';
+import type { FolderItem, FolderPart, LayoutDashboard, TreeItem, GridBox } from '$lib/types/layout';
 
 /**
  * A placement written in 3.1's 24-column cells, doubled onto the 48-column grid (as 3.2 converts every
  * 3.1 layout); w and h default to a Medium tile's span (2 x 2 there, 4 x 4 here).
  */
-export const p = (x: number, y: number, w = 2, h = 2): Placement => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
+export const p = (x: number, y: number, w = 2, h = 2): GridBox => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
 /** A placement as given, in 48-column cells. */
-export const cells = (x: number, y: number, w: number, h: number): Placement => ({ x, y, w, h });
+export const cells = (x: number, y: number, w: number, h: number): GridBox => ({ x, y, w, h });
 /** A tile; `pl` only on a tab (a tile inside a folder has no placement). */
-export const tile = (id: string, pl?: Placement, extra: Record<string, unknown> = {}): LayoutNode =>
+export const tile = (id: string, pl?: GridBox, extra: Record<string, unknown> = {}): TreeItem =>
   ({
     kind: 'link', id, name: id.toUpperCase(), link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', ...(pl ? { placement: pl } : {}), ...extra
-  }) as unknown as LayoutNode;
+  }) as unknown as TreeItem;
 /** A folder (Medium, Medium contents, ordered children); `pl` only on a tab. */
 export const folder = (
-  id: string, pl: Placement | undefined, children: LayoutNode[], over: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderPart> } = {}
-): FolderNode => ({
+  id: string, pl: GridBox | undefined, children: TreeItem[], over: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderPart> } = {}
+): FolderItem => ({
   kind: 'folder', id, name: id.toUpperCase(), size: 'medium',
   ...(pl ? { placement: pl } : {}),
   ...over,
@@ -86,8 +86,8 @@ export function startSession(id = 'd1'): void {
 
 export const draft = (): LayoutDashboard => get(session)!.draft;
 
-export function nodeIn(d: LayoutDashboard, id: string): LayoutNode | undefined {
-  const walk = (c: LayoutNode[]): LayoutNode | undefined => {
+export function nodeIn(d: LayoutDashboard, id: string): TreeItem | undefined {
+  const walk = (c: TreeItem[]): TreeItem | undefined => {
     for (const n of c) {
       if (n.id === id) return n;
       if (n.kind === 'folder') {

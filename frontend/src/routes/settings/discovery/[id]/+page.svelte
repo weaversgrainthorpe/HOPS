@@ -54,7 +54,7 @@
   import { isFileScan, isFileRow, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote, isPathWordRow, warningsNotKeptText } from '$lib/settings/fileSites';
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   import { domainLine, domainSwitch, domainSummary, normaliseDomain, OLD_DOMAIN_NOTE } from '$lib/settings/domainLinks';
-  import type { Entry } from '$lib/types';
+  import type { TileItem } from '$lib/types';
   // Task 161 (M3, fix round M-d): a row whose saved changes, or what HOPS found for it, couldn't be read back
   // says which, in its own words.
   const OVERRIDES_UNREADABLE = "HOPS couldn't read the changes you made to this row, so it shows what HOPS found. Make your changes again before adding it. Details are in Settings › Logs.";
@@ -122,7 +122,7 @@
   // Rows removed (or, on an old scan, replaced) while the page listed them (said once, in words;
   // never per row or by id).
   let listNotice = $state('');
-  let editingRow = $state<{ r: DiscoveryResult; entry: Entry } | null>(null);
+  let editingRow = $state<{ r: DiscoveryResult; entry: TileItem } | null>(null);
   /** Edit…: opens the tile dialog with the row as it is now (taken once, so polling never resets it). */
   function editRow(r: DiscoveryResult) {
     rowEditError = '';
@@ -800,7 +800,7 @@
   // tile checks, in the dialog's words) shows in the dialog, which stays open.
   let rowEditError = $state('');
   let rowEditBusy = $state(false);
-  async function finishRowEdit(r: DiscoveryResult, e: Entry, extra: { size?: string }) {
+  async function finishRowEdit(r: DiscoveryResult, e: TileItem, extra: { size?: string }) {
     if (!scan || rowEditBusy) return;
     const out = draftFromEntry(e, extra, rowDrafts[r.id] ?? {});
     const overrides = rowOverrides(r, out.name, out.url, out.draft, true);

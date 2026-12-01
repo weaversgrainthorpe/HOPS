@@ -13,12 +13,12 @@ vi.mock('$lib/utils/api', async () => ({ ...(await vi.importActual<object>('$lib
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
 import type { Computer } from '$lib/helper/computers';
-import type { Entry } from '$lib/types';
+import type { TileItem } from '$lib/types';
 
-const link: Entry = {
+const link: TileItem = {
   id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: true }, icon: 'mdi:lan', size: 'medium'
 };
-const script: Entry = {
+const script: TileItem = {
   id: 'e2', kind: 'script', name: 'Restart Plex', script: { computer: 'h-pg', action: 'restart-plex', showOutput: true, whenClicked: 'run', signedInOnly: true }, icon: 'mdi:plex',
   size: 'medium'
 };
@@ -36,7 +36,7 @@ const listing = {
   ignored: []
 };
 
-function open(e: Entry) {
+function open(e: TileItem) {
   const onSave = vi.fn();
   render(EntryEditModal, { entry: e, onSave, onCancel: vi.fn() });
   return { onSave };
@@ -121,7 +121,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     await fireEvent.change(action, { target: { value: 'restart-plex' } });
     expect((document.getElementById('name') as HTMLInputElement).value).toBe('restart-plex');
     await save();
-    const out = onSave.mock.calls[0][0] as Entry;
+    const out = onSave.mock.calls[0][0] as TileItem;
     expect(out.name).toBe('restart-plex');
     expect(out.icon).toBe('mdi:script-text-play-outline');
   });
@@ -141,7 +141,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     const action = (await screen.findByRole('combobox', { name: 'Script *' })) as HTMLSelectElement;
     await waitFor(() => expect(action.value).toBe('restart-plex'));
     await save();
-    const out = onSave.mock.calls[0][0] as Entry;
+    const out = onSave.mock.calls[0][0] as TileItem;
     expect(out.script?.signedInOnly).toBe(false);
   });
 
@@ -156,7 +156,7 @@ describe('EntryEditModal: SSH script tiles', () => {
       'In short: clicking this tile runs backup on pgdev as sam and shows what it prints. Anyone who can see this dashboard can run it.'
     );
     await save();
-    const out = onSave.mock.calls[0][0] as Entry;
+    const out = onSave.mock.calls[0][0] as TileItem;
     expect(out.script?.signedInOnly).toBe(false);
   });
 
@@ -178,7 +178,7 @@ describe('EntryEditModal: SSH script tiles', () => {
       'In short: clicking this tile runs restart-plex on pgdev as sam and shows a message when it starts and ends. HOPS stops it after 3 hours. Only people signed in to HOPS can run it. It asks first.'
     );
     await save();
-    const out = onSave.mock.calls[0][0] as Entry;
+    const out = onSave.mock.calls[0][0] as TileItem;
     expect(out).toMatchObject({
       kind: 'script', script: { computer: 'h-pg', action: 'restart-plex', showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 180, signedInOnly: true }
     });
@@ -199,7 +199,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     await fireEvent.input(amount, { target: { value: '5' } });
     await fireEvent.change(screen.getByRole('combobox', { name: 'Stop it after: unit' }), { target: { value: 'minutes' } });
     await save();
-    expect((onSave.mock.calls[0][0] as Entry).script?.stopAfterMinutes).toBe(5);
+    expect((onSave.mock.calls[0][0] as TileItem).script?.stopAfterMinutes).toBe(5);
   });
 
   it('no action chosen: refused, saying so', async () => {
@@ -237,7 +237,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(text()).toContain("There's no list of scripts for a computer HOPS doesn't know.");
     // Saving as it is keeps it (the admin may set the computer up later).
     await save();
-    expect((onSave.mock.calls[0][0] as Entry).script?.computer).toBe('h-gone');
+    expect((onSave.mock.calls[0][0] as TileItem).script?.computer).toBe('h-gone');
   });
 
   it('the computers can\'t be listed: said, and the stored computer stays', async () => {

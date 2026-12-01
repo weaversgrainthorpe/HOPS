@@ -19,7 +19,7 @@ import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
 import { MAX_TABS } from '$lib/editor/bounds';
 import { setLayout, resetEditor, startSession, draft, answerConfirm, home, other, tile, p } from './editorTestKit';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 
 // Task 18: ticked tabs, Delete N tabs, Duplicate, and Move or copy for whole tabs (the one dialog).
 
@@ -175,7 +175,7 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
   });
 
   it('while the draft has unsaved changes: "Save your changes first" with Save; then the move goes ahead', async () => {
-    apply('edit', (d) => updateNode(d, 'b', { name: 'changed' } as Partial<LayoutNode>));
+    apply('edit', (d) => updateNode(d, 'b', { name: 'changed' } as Partial<TreeItem>));
     expect(get(dirty)).toBe(true);
     render(MoveCopyDialog, { ids: [], tabIds: ['t2'], onClose });
     await fireEvent.click(row('lab'));

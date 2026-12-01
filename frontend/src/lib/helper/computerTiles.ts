@@ -3,12 +3,12 @@
  * stored dashboard, in dashboard, tab and reading order: what Remove from HOPS lists before it asks.
  * Each has its path (dashboard › tab › folders › tile) and where Locate goes. Pure.
  */
-import type { FolderNode, LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { FolderItem, LayoutDashboard, TreeItem } from '$lib/types/layout';
 import type { Place } from '$lib/components/shared/PlacesList.svelte';
 
-const kids = (f: unknown): LayoutNode[] => {
+const kids = (f: unknown): TreeItem[] => {
   const ch = (f as { items?: unknown } | null | undefined)?.items;
-  return Array.isArray(ch) ? (ch as LayoutNode[]) : [];
+  return Array.isArray(ch) ? (ch as TreeItem[]) : [];
 };
 const named = (n: unknown, fallback: string): string => (typeof n === 'string' && n.trim() ? n : fallback);
 
@@ -17,7 +17,7 @@ export function tilesUsingComputer(dashboards: readonly LayoutDashboard[], compu
   for (const d of dashboards) {
     const dashName = named(d.name, '(unnamed dashboard)');
     for (const tab of Array.isArray(d.tabs) ? d.tabs : []) {
-      const visit = (list: LayoutNode[], folders: FolderNode[]) => {
+      const visit = (list: TreeItem[], folders: FolderItem[]) => {
         for (const n of list) {
           if (!n || typeof n !== 'object') continue;
           if (n.kind === 'folder') {

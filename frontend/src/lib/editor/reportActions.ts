@@ -26,7 +26,7 @@ import { contextForNode } from './statusChecks';
 import { locate } from './treeOps';
 import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
 import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
-import type { LayoutDashboard, LayoutDoc, LayoutNode, TileNode } from '$lib/types/layout';
+import type { LayoutDashboard, LayoutDoc, TreeItem, TileItem } from '$lib/types/layout';
 import type { Background } from '$lib/types';
 import { errorReason, errorReasonInline } from '$lib/utils/errors';
 
@@ -162,7 +162,7 @@ export function tileIconIn(
 }
 
 /** The tile `id` in its stored dashboard now (undefined: gone from it). */
-export function storedTile(t: Pick<ReportTile, 'id' | 'dashboardId'>): { dashboard: LayoutDashboard; tile: TileNode } | undefined {
+export function storedTile(t: Pick<ReportTile, 'id' | 'dashboardId'>): { dashboard: LayoutDashboard; tile: TileItem } | undefined {
   const d = findLayoutDashboard(t.dashboardId, get(config));
   const n = d ? findIn(d, t.id) : undefined;
   return d && n && n.kind !== 'folder' ? { dashboard: d, tile: n } : undefined;
@@ -171,7 +171,7 @@ export function storedTile(t: Pick<ReportTile, 'id' | 'dashboardId'>): { dashboa
 /** Where a tile is now, on any dashboard. */
 export interface TilePlace {
   dashboard: LayoutDashboard;
-  tile: TileNode;
+  tile: TileItem;
   tabId: string;
   folderIds: string[];
   /** Dashboard, tab, then each folder name. */
@@ -327,7 +327,7 @@ export async function deleteReportTiles(targets: ReportTile[], opts: { hidden?: 
 }
 
 export type EditOutcome =
-  | { ok: true; before: TileNode; after: TileNode; message: string }
+  | { ok: true; before: TileItem; after: TileItem; message: string }
   | { ok: false; message: string; leaseRefused?: boolean; conflict?: boolean; reloadError?: string };
 
 /**
@@ -336,7 +336,7 @@ export type EditOutcome =
  * (the caller re-bases the dialog on the tile as it is now, or closes it: rebaseEdit).
  */
 export async function saveReportTileEdit(
-  t: ReportTile, before: TileNode, revision: number, edited: Partial<LayoutNode>, opts: { size?: TileSize }
+  t: ReportTile, before: TileItem, revision: number, edited: Partial<TreeItem>, opts: { size?: TileSize }
 ): Promise<EditOutcome> {
   const at = new Date();
   const r = await saveReportChanges(
@@ -420,8 +420,8 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  * changed elsewhere). Null: not clean, so the dialog closes and says to click Edit… again.
  */
 export function rebaseEdit(
-  t: Pick<ReportTile, 'id' | 'dashboardId'>, before: TileNode, edited: Record<string, unknown>, opts: { size?: TileSize }
-): { dashboard: LayoutDashboard; before: TileNode; entry: TileNode } | null {
+  t: Pick<ReportTile, 'id' | 'dashboardId'>, before: TileItem, edited: Record<string, unknown>, opts: { size?: TileSize }
+): { dashboard: LayoutDashboard; before: TileItem; entry: TileItem } | null {
   if (opts.size !== undefined) return null;
   const now = storedTile(t);
   if (!now) return null;
@@ -439,7 +439,7 @@ export function rebaseEdit(
     if (v === undefined) delete entry[k];
     else entry[k] = v;
   }
-  return { dashboard: now.dashboard, before: now.tile, entry: entry as unknown as TileNode };
+  return { dashboard: now.dashboard, before: now.tile, entry: entry as unknown as TileItem };
 }
 
 /** The words when a conflict closes the Edit… dialog (rebaseEdit wasn't clean). */

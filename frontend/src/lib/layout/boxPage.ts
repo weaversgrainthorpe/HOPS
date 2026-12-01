@@ -1,4 +1,4 @@
-import type { FolderNode, LayoutNode } from '$lib/types/layout';
+import type { FolderItem, TreeItem } from '$lib/types/layout';
 import { boxNotes, notesHeightPx, type BoxNote } from './folderNotes';
 import { pagedFolder, type OpenOf, type PageOf } from './inPlace';
 
@@ -16,7 +16,7 @@ import { pagedFolder, type OpenOf, type PageOf } from './inPlace';
  * (`barNotes`), where they always show. Pure.
  */
 export function boxPage(o: {
-  folder: FolderNode;
+  folder: FolderItem;
   /** Its open content box (px). */
   content: { widthPx: number; heightPx: number };
   cellPx: number;
@@ -32,10 +32,10 @@ export function boxPage(o: {
 }) {
   const { folder, content, cellPx: cell } = o;
   const w = content.widthPx;
-  const notesOf = (fp: { scaled: LayoutNode[]; hidden: LayoutNode[] }, mode: boolean): BoxNote[] =>
+  const notesOf = (fp: { scaled: TreeItem[]; hidden: TreeItem[] }, mode: boolean): BoxNote[] =>
     boxNotes({ editing: mode, scaled: fp.scaled, hidden: fp.hidden, belowMin: mode ? o.belowMin : null });
   // Both modes' notes, so the reserve never depends on the mode drawing it.
-  const need = (fp: { scaled: LayoutNode[]; hidden: LayoutNode[] }) =>
+  const need = (fp: { scaled: TreeItem[]; hidden: TreeItem[] }) =>
     Math.max(notesHeightPx(notesOf(fp, false), w), notesHeightPx(notesOf(fp, true), w));
   const at = (reserve: number) => {
     const pc = { widthPx: w, heightPx: Math.max(0, content.heightPx - reserve) };

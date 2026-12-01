@@ -26,7 +26,7 @@ import { isAuthenticated, logout } from './auth';
 import { editMode, enableEditMode, disableEditMode } from './editMode';
 import { initEditModeIdleWatcher } from './editModeIdleWatcher';
 import { confirmModalState, closeConfirmModal } from './confirmModal';
-import type { FolderNode } from '$lib/types/layout';
+import type { FolderItem } from '$lib/types/layout';
 import { toast } from './toast';
 import {
 	session, dirty, begin, apply, undo, redo, save, discard, end, sessionConflict,
@@ -42,12 +42,12 @@ import {
 import ConflictBanner from '$lib/components/ConflictBanner.svelte';
 import ParkedDraftBanner from '$lib/components/ParkedDraftBanner.svelte';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard, LayoutDoc, LayoutNode, Placement } from '$lib/types/layout';
+import type { LayoutDashboard, LayoutDoc, TreeItem, GridBox } from '$lib/types/layout';
 
 // 24 columns, p() defaults to a Medium tile's 2 x 2; folder contents have no placements.
-const p = (x: number, y: number, w = 2, h = 2): Placement => ({ x, y, w, h });
-const tile = (id: string, pl?: Placement): LayoutNode =>
-	({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
+const p = (x: number, y: number, w = 2, h = 2): GridBox => ({ x, y, w, h });
+const tile = (id: string, pl?: GridBox): TreeItem =>
+	({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
 
 function dash(): LayoutDashboard {
 	return {
@@ -69,7 +69,7 @@ function doc(): LayoutDoc {
 	return { schemaVersion: 3, layoutVersion: 3, dashboards: [dash(), { id: 'other', name: 'O', path: '/o', position: 0, revision: 1, tabs: [] }] };
 }
 const draft = () => get(session)!.draft;
-const setName = (n: string) => (d: LayoutDashboard) => updateNode(d, 'a', { name: n } as Partial<LayoutNode>);
+const setName = (n: string) => (d: LayoutDashboard) => updateNode(d, 'a', { name: n } as Partial<TreeItem>);
 const setRoute = (id: string | undefined) =>
 	(route.v as import('svelte/store').Writable<unknown>).set(
 		id ? { id } : undefined
@@ -109,7 +109,7 @@ describe('begin', () => {
 		localStorage.setItem('hops.folderView.d', JSON.stringify({ f1: 'collapsed' }));
 		begin('d');
 		const f1 = draft().tabs[0].items.find((n) => n.id === 'f1')!;
-		expect((f1 as FolderNode).folder.open).toBe(true);
+		expect((f1 as FolderItem).folder.open).toBe(true);
 	});
 
 	it('refuses with a visible error when the layout is stale', () => {
@@ -987,7 +987,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		recordCrossMove(m);
 		return m;
 	}
-	const setB = (n: string) => (d: LayoutDashboard) => updateNode(d, 'b', { name: n } as Partial<LayoutNode>);
+	const setB = (n: string) => (d: LayoutDashboard) => updateNode(d, 'b', { name: n } as Partial<TreeItem>);
 	const restored = (): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...dash(), revision: 9 }, { ...otherBefore(), revision: 3 }] });
 
 	it('crossMove undoable only while clean with empty stack', async () => {

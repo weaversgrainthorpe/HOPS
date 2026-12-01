@@ -4,15 +4,15 @@
 import { describe, it, expect } from 'vitest';
 import { boxPage } from './boxPage';
 import { boxNotes, notesHeightPx } from './folderNotes';
-import type { FolderNode } from '../types/layout';
+import type { FolderItem } from '../types/layout';
 
 const tile = (id: string, name: string, size = 'large') => ({ kind: 'link', id, name, size });
 const box = (n: number, placement = { x: 0, y: 0, w: 8, h: 6 }) => ({
   kind: 'folder', id: 'f', name: 'F', folder: { open: true, shape: 'rounded', contentSize: 'large', items: Array.from({ length: n }, (_, i) => tile(`t${i}`, i === 0 ? 'Plex' : `Tile ${i}`)), showTitle: true, stopsStatusChecks: false }, size: 'medium',
   placement
-}) as unknown as FolderNode;
+}) as unknown as FolderItem;
 const none = () => null;
-function ids(f: FolderNode, page: number, editing: boolean, width = 0, height = 0, belowMin: { w: number; h: number } | null = null, cell = 20) {
+function ids(f: FolderItem, page: number, editing: boolean, width = 0, height = 0, belowMin: { w: number; h: number } | null = null, cell = 20) {
   const m = boxPage({ folder: f, content: { widthPx: width, heightPx: height }, cellPx: cell, openOf: none, page, storedBelowMin: !!belowMin, belowMin, editing, phone: false });
   return { pages: m.fp.pages, start: m.fp.start, end: m.fp.end, pageBar: m.fp.pageBar, slots: m.fp.slots.map((s) => `${s.node.id}@${s.x},${s.y},${s.w}x${s.h}`), reserve: m.reserve, inBar: m.barNotes.length > 0, barWarn: m.barWarn, barFix: m.barFix, notes: m.notes.length, any: m.notes.length + m.barNotes.length };
 }

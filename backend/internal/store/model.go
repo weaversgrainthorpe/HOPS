@@ -36,7 +36,7 @@ type Dashboard struct {
 	Revision int64  `json:"revision"`
 	// AdminOnly is a safety switch: always stored (decision 5).
 	AdminOnly   bool         `json:"adminOnly"`
-	NewItemSize string       `json:"newItemSize,omitempty"` // empty = Medium
+	NewItemSize string       `json:"newItemSize,omitempty" ts:"ItemSize"` // empty = Medium
 	Header      Header       `json:"header,omitzero"`
 	Settings    DashSettings `json:"settings,omitzero"`
 	Background  *Background  `json:"background,omitempty"` // nil = the global background
@@ -46,10 +46,10 @@ type Dashboard struct {
 // Header is the dashboard's header texts.
 type Header struct {
 	// Left: empty = the HOPS logo, "own" = LeftText, "none" = nothing on the left.
-	Left     string `json:"left,omitempty"`
+	Left     string `json:"left,omitempty" ts:"HeaderLeft"`
 	LeftText string `json:"leftText,omitempty"` // only with Left "own"
 	// Title: empty = the dashboard's name, "own" = TitleText, "none" = no title.
-	Title     string `json:"title,omitempty"`
+	Title     string `json:"title,omitempty" ts:"HeaderTitle"`
 	TitleText string `json:"titleText,omitempty"` // only with Title "own"
 }
 
@@ -72,7 +72,7 @@ type Look struct {
 	Opacity     *float64 `json:"opacity,omitempty"`
 	TextOpacity *float64 `json:"textOpacity,omitempty"`
 	IconOpacity *float64 `json:"iconOpacity,omitempty"`
-	TextColor   string   `json:"textColor,omitempty"`
+	TextColor   string   `json:"textColor,omitempty" ts:"TextColorMode"`
 }
 
 // Tab is one tab and its tiles and folders.
@@ -96,10 +96,10 @@ const (
 // Item is a tile or a folder. Exactly the part for its Kind is set.
 type Item struct {
 	ID   string `json:"id"`
-	Kind string `json:"kind"`
+	Kind string `json:"kind" ts:"ItemKind"`
 	// Placement is set exactly for an item on a tab (not inside a folder).
 	Placement   *Placement `json:"placement,omitempty"`
-	Size        string     `json:"size,omitempty"` // empty = Medium
+	Size        string     `json:"size,omitempty" ts:"ItemSize"` // empty = Medium
 	Name        string     `json:"name"`
 	Description string     `json:"description,omitempty"`
 	Look
@@ -122,13 +122,13 @@ type Placement struct {
 // Folder is a folder's own part.
 type Folder struct {
 	Open        bool      `json:"open"`
-	ContentSize string    `json:"contentSize,omitempty"`
-	ItemSizing  string    `json:"itemSizing,omitempty"`
+	ContentSize string    `json:"contentSize,omitempty" ts:"ItemSize"`
+	ItemSizing  string    `json:"itemSizing,omitempty" ts:"ItemSizing"`
 	MaxTiles    *MaxTiles `json:"maxTiles,omitempty"` // a folder inside a folder only
-	Shape       string    `json:"shape,omitempty"`
-	TabPosition string    `json:"tabPosition,omitempty"`
+	Shape       string    `json:"shape,omitempty" ts:"FolderShape"`
+	TabPosition string    `json:"tabPosition,omitempty" ts:"TabPosition"`
 	// MinimisedIcon is the closed folder's picture.
-	MinimisedIcon     string      `json:"minimisedIcon,omitempty"`
+	MinimisedIcon     string      `json:"minimisedIcon,omitempty" ts:"FolderMinimisedIcon"`
 	ShowTitle         bool        `json:"showTitle"` // always stored (decision 5)
 	StopsStatusChecks bool        `json:"stopsStatusChecks"`
 	Background        *Background `json:"background,omitempty"`
@@ -148,7 +148,7 @@ type Link struct {
 	// inconsistency"). Only a tile stored that way may stay so (Save), and LinksWithNoAddress finds it.
 	URL         string `json:"url,omitempty"`
 	AwayURL     string `json:"awayUrl,omitempty"`
-	OpenMode    string `json:"openMode,omitempty"` // empty = a new tab
+	OpenMode    string `json:"openMode,omitempty" ts:"OpenMode"` // empty = a new tab
 	StatusCheck bool   `json:"statusCheck"`
 	// The check's rules: only while StatusCheck is on (decision 4).
 	TimeoutSeconds *int        `json:"timeoutSeconds,omitempty"` // empty = the global
@@ -164,15 +164,15 @@ type CodeRange struct {
 
 // Note is a note tile's own part. Each value only where the shape uses it (decision 4).
 type Note struct {
-	Shape    string `json:"shape,omitempty"` // empty = Rounded
-	Pin      string `json:"pin,omitempty"`
+	Shape    string `json:"shape,omitempty" ts:"NoteShape"` // empty = Rounded
+	Pin      string `json:"pin,omitempty" ts:"NotePin"`
 	PinColor string `json:"pinColor,omitempty"`
-	PinMetal string `json:"pinMetal,omitempty"`
-	PinAt    string `json:"notePinAt,omitempty"` // empty = centre
+	PinMetal string `json:"pinMetal,omitempty" ts:"PinMetal"`
+	PinAt    string `json:"notePinAt,omitempty" ts:"NotePinAt"` // empty = centre
 	Droop    bool   `json:"noteDroop"`
-	Tape     string `json:"tape,omitempty"`
-	Tail     string `json:"noteTail,omitempty"`
-	Fold     string `json:"noteFold,omitempty"`
+	Tape     string `json:"tape,omitempty" ts:"NoteTape"`
+	Tail     string `json:"noteTail,omitempty" ts:"NoteTail"`
+	Fold     string `json:"noteFold,omitempty" ts:"NoteFold"`
 }
 
 // Script is a script tile's own part.
@@ -180,7 +180,7 @@ type Script struct {
 	Computer         string `json:"computer"` // the helper's id
 	Action           string `json:"action"`   // the script's name on that helper
 	ShowOutput       bool   `json:"showOutput"`
-	WhenClicked      string `json:"whenClicked"`
+	WhenClicked      string `json:"whenClicked" ts:"WhenClicked"`
 	StopAfterMinutes *int   `json:"stopAfterMinutes,omitempty"` // empty = never
 	SignedInOnly     bool   `json:"signedInOnly"`
 }
@@ -194,18 +194,18 @@ const (
 
 // Background is a dashboard's, tab's or folder's own background; none = what's behind.
 type Background struct {
-	Kind    string   `json:"kind"`
+	Kind    string   `json:"kind" ts:"BackgroundKind"`
 	Color   string   `json:"color,omitempty"`   // a colour background's colour
 	Picture string   `json:"picture,omitempty"` // a picture background's: a built-in key or "yours:<id>"
 	Images  []string `json:"images,omitempty"`  // a slideshow's pictures, in order
 	Opacity *float64 `json:"opacity,omitempty"`
-	Fit     string   `json:"fit,omitempty"`
+	Fit     string   `json:"fit,omitempty" ts:"BackgroundFit"`
 	// The overlay: not on a colour background.
 	OverlayOpacity *float64 `json:"overlayOpacity,omitempty"`
 	OverlayBlur    *int     `json:"overlayBlur,omitempty"`
 	// A slideshow's own: seconds per picture, how it moves on, and how long that takes.
 	Interval           *int     `json:"interval,omitempty"`
-	Transition         string   `json:"transition,omitempty"`
+	Transition         string   `json:"transition,omitempty" ts:"TransitionName"`
 	TransitionDuration *float64 `json:"transitionDuration,omitempty"`
 }
 

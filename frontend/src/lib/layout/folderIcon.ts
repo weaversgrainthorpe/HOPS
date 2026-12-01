@@ -1,10 +1,10 @@
-import type { FolderNode } from '$lib/types/layout';
+import type { FolderItem } from '$lib/types/layout';
 
 /**
  * A minimised folder set to "A folder icon" shows an icon (not its contents): its own icon when it has
  * one, else a plain folder icon (FOLDER_ICON).
  */
-export function minimisedShowsOwnIcon(f: FolderNode): boolean {
+export function minimisedShowsOwnIcon(f: FolderItem): boolean {
   return f.folder.minimisedIcon === 'own';
 }
 

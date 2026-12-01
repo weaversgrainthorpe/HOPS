@@ -3,13 +3,13 @@ import { readingOrder, clampPlacement, previewChildren, previewCount, planCanvas
 import {
   containerMetrics, nodeBox, FOLDER_CHROME, openFolderContentBox, folderPaging, folderFlowMetrics, ROOT_COLUMNS, pointToCell
 } from './geometry';
-import type { FolderNode, LayoutNode, LayoutTab, Placement } from '../types/layout';
+import type { FolderItem, TreeItem, LayoutTab, GridBox } from '../types/layout';
 
-const p = (x: number, y: number, w = 1, h = 1): Placement => ({ x, y, w, h });
+const p = (x: number, y: number, w = 1, h = 1): GridBox => ({ x, y, w, h });
 /** A tile; `pl` only on a tab (folder contents have no placements). */
-const tile = (id: string, pl?: Placement): LayoutNode =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
-const folder = (children: LayoutNode[] = []): FolderNode => ({
+const tile = (id: string, pl?: GridBox): TreeItem =>
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
+const folder = (children: TreeItem[] = []): FolderItem => ({
   kind: 'folder', id: 'f', name: 'f', folder: { open: false, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: p(0, 0)
 });
 const tab = (over: Partial<LayoutTab> = {}): LayoutTab =>
@@ -85,14 +85,14 @@ describe('robustness', () => {
     }
     expect(planCanvas(1440)).toEqual({ kind: 'grid', cellPx: 30 });
   });
-  const bad = [null, 'str', { kind: 'link', id: 'np' }] as unknown as { placement?: Placement }[];
+  const bad = [null, 'str', { kind: 'link', id: 'np' }] as unknown as { placement?: GridBox }[];
   it('readingOrder puts malformed children last, in array order, without throwing', () => {
     const v1 = { placement: p(1, 0) }, v0 = { placement: p(0, 0) };
     const r = readingOrder([bad[0], v1, bad[1], bad[2], v0]);
     expect(r).toEqual([v0, v1, bad[0], bad[1], bad[2]]);
   });
   it('previewChildren skips non-renderable children and keeps the order', () => {
-    const f = folder([null, tile('a'), 'x', tile('b')] as unknown as LayoutNode[]);
+    const f = folder([null, tile('a'), 'x', tile('b')] as unknown as TreeItem[]);
     expect(previewChildren(f).map((n) => n.id)).toEqual(['a', 'b']);
   });
   it('clampPlacement guards non-finite and fractional values', () => {
@@ -103,7 +103,7 @@ describe('robustness', () => {
 
 // ---- one geometry source (containerMetrics / nodeBox / FOLDER_CHROME) ----
 
-const ffold = (over: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}): FolderNode => ({
+const ffold = (over: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem => ({
   kind: 'folder', id: 'ff', name: 'ff', size: 'medium',
   placement: p(0, 0, 5, 4), ...over, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...over.folder }
 });

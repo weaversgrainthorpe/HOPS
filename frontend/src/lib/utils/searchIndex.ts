@@ -1,5 +1,5 @@
-import type { Entry } from '$lib/types';
-import type { FolderNode, LayoutDoc, LayoutNode } from '$lib/types/layout';
+import type { TileItem } from '$lib/types';
+import type { FolderItem, LayoutDoc, TreeItem } from '$lib/types/layout';
 
 /** What a search result is. */
 export type SearchKind = 'tab' | 'folder' | 'tile';
@@ -12,7 +12,7 @@ export type SearchItem = {
   id: string;
   name: string;
   /** Set for tiles. */
-  entry?: Entry;
+  entry?: TileItem;
   dashboardId: string;
   dashboardPath: string;
   dashboardName: string;
@@ -44,7 +44,7 @@ export function hostOf(url: string | undefined): string {
   }
 }
 
-function fields(name: string, entry?: Entry) {
+function fields(name: string, entry?: TileItem) {
   const url = typeof entry?.link?.url === 'string' ? entry.link.url : '';
   return {
     lname: name.toLowerCase(),
@@ -67,7 +67,7 @@ export function buildSearchIndex(doc: LayoutDoc | null, onlyDashboardId?: string
       // The tab itself, ahead of what it holds (layout order breaks ties).
       const tabName = typeof t.name === 'string' ? t.name : '';
       out.push({ kind: 'tab', id: t.id, name: tabName, ...base, path: tabName, folderIds: [], ...fields(tabName) });
-      const walk = (list: LayoutNode[] | undefined, chain: FolderNode[]) => {
+      const walk = (list: TreeItem[] | undefined, chain: FolderItem[]) => {
         const kids = Array.isArray(list) ? list : [];
         for (const n of kids) {
           if (!n || typeof n !== 'object') continue;

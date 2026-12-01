@@ -9,7 +9,7 @@
  * - On another tab of this dashboard: the tab stays; a message says where, with Show (the same reveal).
  * - On another dashboard: the same message, and Show opens that dashboard first (showOnDashboard).
  */
-import type { FolderNode, LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { FolderItem, LayoutDashboard, TreeItem } from '$lib/types/layout';
 import { locate } from './treeOps';
 import { openChildOf } from '$lib/stores/openInPlace';
 import { requestReveal, type RevealRequest } from '$lib/stores/reveal';
@@ -30,7 +30,7 @@ export interface CopyPlace {
   isCopy: boolean;
 }
 
-function nodeIn(children: LayoutNode[], id: string): LayoutNode | undefined {
+function nodeIn(children: TreeItem[], id: string): TreeItem | undefined {
   for (const n of children) {
     if (n.id === id) return n;
     if (n.kind === 'folder') {
@@ -55,7 +55,7 @@ export function copyPlace(d: LayoutDashboard, id: string): CopyPlace | null {
   for (let i = 0; i < loc.folderChain.length; i++) {
     const f = loc.folderChain[i];
     const isOpen = i === 0
-      ? (nodeIn(kids, f) as FolderNode | undefined)?.folder.open !== false
+      ? (nodeIn(kids, f) as FolderItem | undefined)?.folder.open !== false
       : openChildOf(d.id, loc.folderChain[i - 1]) === f;
     if (!isOpen) return { tabId: loc.tabId, folderIds: open, targetId: f, isCopy: false };
     open.push(f);

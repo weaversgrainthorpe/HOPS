@@ -43,7 +43,7 @@
  */
 import { closeRevealNotes } from '$lib/utils/revealNote';
 import { get, writable, type Readable } from 'svelte/store';
-import type { LayoutDashboard, LayoutNode, PlacedNode, Placement } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem, PlacedItem, GridBox } from '$lib/types/layout';
 import type { ContainerMetrics } from '$lib/layout/geometry';
 import { boxOf, clampPlacement, isRenderable, nodeBox, placeFor } from '$lib/layout/geometry';
 import {
@@ -89,7 +89,7 @@ export interface Marker {
 
 export type DropTarget =
   | {
-      kind: 'place'; to: ContainerRef; at: Placement[]; push: Map<string, Placement>;
+      kind: 'place'; to: ContainerRef; at: GridBox[]; push: Map<string, GridBox>;
       /** The dragged ids in the order `at` / `index` was trial-run for (the commit moves exactly these, so). */
       ids: string[];
       /** Stacked (phone) layout: where in the reading order it goes. */
@@ -99,8 +99,8 @@ export type DropTarget =
     }
   | ResizeTarget
   | { kind: 'merge'; targetTileId: string }
-  | { kind: 'into-folder'; folderId: string; at: Placement[]; ids: string[] }
-  | { kind: 'tab-append'; tabId: string; at: Placement[]; ids: string[] }
+  | { kind: 'into-folder'; folderId: string; at: GridBox[]; ids: string[] }
+  | { kind: 'tab-append'; tabId: string; at: GridBox[]; ids: string[] }
   | { kind: 'tab-order'; tabIds: string[] }
   | { kind: 'invalid'; reason: string };
 
@@ -256,7 +256,7 @@ const FOLDER_ZONE = 0.3;
 
 const invalid = (reason: string): DropTarget => ({ kind: 'invalid', reason });
 
-const overlaps = (a: Placement, b: Placement): boolean =>
+const overlaps = (a: GridBox, b: GridBox): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 const sameRef = (a: ContainerRef | undefined, b: ContainerRef | undefined): boolean =>
@@ -493,7 +493,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
   if (to.folderId !== undefined) return resolveFlow(state, hit, draft, to);
 
   let r: ReturnType<typeof resolveContainer>;
-  let nodes: LayoutNode[];
+  let nodes: TreeItem[];
   try {
     r = resolveContainer(draft, to);
     nodes = nodesOf(draft, ids);
@@ -522,7 +522,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
   const origins = ids.map((id) => containerOfNode(draft, id));
   const together = origins.every((o) => sameRef(o, origins[0])) && nodes.every((n) => !!n.placement);
   const p0 = nodes[0].placement;
-  const wanted: (Placement | null)[] = nodes.map((n, i) => {
+  const wanted: (GridBox | null)[] = nodes.map((n, i) => {
     if (i > 0 && !together) return null;
     const pi = n.placement;
     return {
@@ -533,7 +533,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
     };
   });
   // Shift the group (as one) inside the columns and below the top edge.
-  const placed = wanted.filter((w): w is Placement => !!w);
+  const placed = wanted.filter((w): w is GridBox => !!w);
   const minX = Math.min(...placed.map((w) => w.x));
   const maxR = Math.max(...placed.map((w) => w.x + w.w));
   const minY = Math.min(...placed.map((w) => w.y));
@@ -547,13 +547,13 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
 
   const key = JSON.stringify([ids, state.copy, to, wanted, m.unitPx, m.rowPx]);
   return memoised(key, draft, () => {
-    const at: Placement[] = [];
-    const push = new Map<string, Placement>();
-    let work: LayoutNode[] = r.items.filter((n) => !(n && moving.has(n.id)));
+    const at: GridBox[] = [];
+    const push = new Map<string, GridBox>();
+    let work: TreeItem[] = r.items.filter((n) => !(n && moving.has(n.id)));
     const dropSlots = new Set<string>(); // the group's items already placed: never pushed by the next one
-    const slot = (i: number, p: Placement) => {
+    const slot = (i: number, p: GridBox) => {
       dropSlots.add(`\u0000drop-${i}`);
-      work.push({ kind: 'folder', id: `\u0000drop-${i}`, placement: p, folder: { items: [] } } as unknown as LayoutNode);
+      work.push({ kind: 'folder', id: `\u0000drop-${i}`, placement: p, folder: { items: [] } } as unknown as TreeItem);
     };
     nodes.forEach((n, i) => {
       let t = wanted[i];
@@ -564,7 +564,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
       } else {
         for (const [pid, pp] of pushAside(work, new Set(), t, dropSlots)) {
           push.set(pid, pp);
-          work = work.map((k) => (k.id === pid ? ({ ...k, placement: placeFor(k, pp) } as LayoutNode) : k));
+          work = work.map((k) => (k.id === pid ? ({ ...k, placement: placeFor(k, pp) } as TreeItem) : k));
         }
       }
       at.push(t);
@@ -663,7 +663,7 @@ function stackMarker(slot: ReturnType<typeof stackSlot>, origin: { left: number;
 function resolveStacked(state: DragState, hit: HitResult, draft: LayoutDashboard, to: ContainerRef): DropTarget {
   const ids = orderOf(state); // inserted in reading order (each plan's `at` is in this order)
   let r: ReturnType<typeof resolveContainer>;
-  let nodes: LayoutNode[];
+  let nodes: TreeItem[];
   try {
     r = resolveContainer(draft, to);
     nodes = nodesOf(draft, ids);
@@ -877,8 +877,8 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
   }
 
   let to: ContainerRef;
-  let at: Placement[] | number;
-  let push: Map<string, Placement> | undefined;
+  let at: GridBox[] | number;
+  let push: Map<string, GridBox> | undefined;
   // The ids in the order the target's `at` / index was trial-run for (the grabbed item first on a grid,
   // else reading order): recorded on the target by its resolver, never inferred here.
   const ids = t.ids;
@@ -1165,7 +1165,7 @@ function startResize(p: Press, x: number, y: number) {
     toast.info(blocked ?? "That area can't be measured right now, so it can't be resized; try again.");
     return;
   }
-  const stored = clampPlacement(boxOf(n as PlacedNode), m.columns); // resizeBlocked refused anything not on a tab
+  const stored = clampPlacement(boxOf(n as PlacedItem), m.columns); // resizeBlocked refused anything not on a tab
   const rect = p.rect;
   const b = nodeBox(stored, m);
   const view0 = rect ? { left: rect.left - b.leftPx, top: rect.top - b.topPx } : undefined;

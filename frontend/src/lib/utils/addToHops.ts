@@ -4,7 +4,7 @@
 // parameters only prefill the form. Nothing is created until a signed-in user clicks Add (which
 // saves through the normal dashboard save, with CSRF). Every parameter is untrusted text: shown
 // as text, capped, and the address and icon must be http(s).
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 
 export const NAME_MAX = 100;
 export const URL_MAX = 2048;
@@ -88,7 +88,7 @@ export function parseAddParams(p: URLSearchParams): AddParams {
 export function foldersOf(d: LayoutDashboard, tabId: string): { id: string; label: string }[] {
 	const tab = d.tabs.find((t) => t.id === tabId);
 	const out: { id: string; label: string }[] = [];
-	const walk = (items: LayoutNode[] | undefined, path: string[]) => {
+	const walk = (items: TreeItem[] | undefined, path: string[]) => {
 		for (const n of Array.isArray(items) ? items : []) {
 			if (n?.kind !== 'folder') continue;
 			const p = [...path, n.name || 'Unnamed folder'];
@@ -109,7 +109,7 @@ export function treePlace(d: LayoutDashboard, tabId: string, folderId?: string):
 	const tab = d.tabs.find((t) => t.id === tabId);
 	if (!tab) return { expanded: [`d:${d.id}`], chosen: '' };
 	if (!folderId) return { expanded: [`d:${d.id}`], chosen: `t:${d.id}:${tabId}` };
-	const path = (items: LayoutNode[] | undefined, trail: string[]): string[] | null => {
+	const path = (items: TreeItem[] | undefined, trail: string[]): string[] | null => {
 		for (const n of Array.isArray(items) ? items : []) {
 			if (n?.kind !== 'folder') continue;
 			if (n.id === folderId) return trail;

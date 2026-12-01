@@ -7,19 +7,19 @@ import FolderEditModal from './FolderEditModal.svelte';
 import TabEditModal from '../admin/TabEditModal.svelte';
 import EntryEditModal from '../admin/EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
-import type { FolderNode } from '$lib/types/layout';
-import type { Entry } from '$lib/types';
+import type { FolderItem } from '$lib/types/layout';
+import type { TileItem } from '$lib/types';
 
 beforeEach(() => editMode.set(true));
 afterEach(() => editMode.set(false));
 
-const folder = (extra: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}): FolderNode => ({
+const folder = (extra: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem => ({
   kind: 'folder', id: 'f1', name: 'Media', size: 'medium',
   placement: { x: 0, y: 0, w: 12, h: 8 }, ...extra, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...extra.folder }
 });
-const tile = (extra: Partial<Entry> = {}): Entry => ({
+const tile = (extra: Partial<TileItem> = {}): TileItem => ({
   id: 'e1', name: 'Plex', link: { url: 'https://plex.lan', statusCheck: false }, icon: 'mdi:plex', size: 'medium', ...extra
-} as Entry);
+} as TileItem);
 
 const block = () => document.querySelector('[data-colour-block]') as HTMLElement;
 /** The block's controls, in order: the slider labels and the Text colour legend. */

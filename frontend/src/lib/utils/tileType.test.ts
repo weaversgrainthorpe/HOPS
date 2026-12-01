@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { fieldsForType, sshScriptProblems, startsSignedInOnly } from './tileType';
-import type { Entry } from '$lib/types';
+import type { TileItem } from '$lib/types';
 
-const ssh: Entry = {
+const ssh: TileItem = {
   id: 't', kind: 'script', name: 'Backup', size: 'medium',
   script: { computer: 'h-pgdev', action: 'backup', showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 30, signedInOnly: true },
   description: 'nightly', color: '#112233', icon: 'none'
 };
-const link: Entry = {
+const link: TileItem = {
   id: 't', kind: 'link', name: 'Plex', link: { url: 'https://plex.example.com', awayUrl: 'https://plex.example.net', openMode: 'iframe', statusCheck: true },
   icon: 'mdi:plex', size: 'large',
   description: 'Films', color: '#aa3300'
@@ -28,7 +28,7 @@ describe('fieldsForType', () => {
     expect(out).toMatchObject({ id: 't', name: 'Plex', icon: 'mdi:plex', size: 'large', description: 'Films', color: '#aa3300' });
   });
 
-  const note: Entry = {
+  const note: TileItem = {
     id: 't', kind: 'note', name: 'Memo', icon: '', size: 'medium',
     note: { shape: 'sticky', noteDroop: false }, description: 'remember', color: '#334455'
   };

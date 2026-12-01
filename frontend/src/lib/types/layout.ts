@@ -1,4 +1,9 @@
-import type { Background, Entry } from './index';
+import type { Background } from './index';
+import type { TreeItem } from './views';
+export type { GridBox, FolderItem, FolderPart, PlacedItem, TileItem, TileKind, TreeItem } from './views';
+export { isFolderItem, isTileItem } from './views';
+/** A tile's or folder's placement, as the server sends it (a tile's is its corner). */
+export type { Placement } from '$lib/generated/wire';
 import type { DateStyle } from '$lib/utils/dateTime';
 import type { DashSettings, PictureEntry } from '$lib/generated/wire';
 import type { FolderMinimisedIcon, ItemKind, ItemSize, FolderShape, TextColorMode, ItemSizing, TabPosition } from '$lib/generated/lists';
@@ -26,109 +31,14 @@ export type {
   ItemSize, FolderShape, NoteShape, NotePin, PinMetal, NoteTape, NoteTail, NotePinAt, NoteFold, TabPosition
 } from '$lib/generated/lists';
 
-/** A box on a tab's grid, in cells (a folder's stored open box; any item's box as the layout code works it out). */
-export interface Placement {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
-/**
- * Where a tile sits on a tab, as the server sends it: its top-left cell. A tile's box is its Size's square
- * (geometry.boxOf), so it has no width or height of its own, except a wide note (Task 108), whose own box it is.
- */
-export interface TilePlacement {
-  x: number;
-  y: number;
-  w?: number;
-  h?: number;
-}
-
-
-/** A tile's kind, as the server sends it (every item kind but a folder): a link, a note or a script tile. */
-export type TileKind = Exclude<ItemKind, 'folder'>;
-
-export interface TileNode extends Entry {
-  /**
-   * On a tab only: its top-left cell (its box is its Size's square; a wide note, Task 108, has its own width and
-   * height, its height following its text); a tile inside a folder has none.
-   */
-  placement?: TilePlacement;
-}
-
-export interface FolderNode {
-  kind: 'folder';
-  id: string;
-  name: string;
-  /** Optional text about the folder (the server checks it is text, as a tile's). Missing = none. */
-  description?: string;
-  /** Its icon pointer, as the server sends it (iconPointer.ts): absent = none, "none", a built-in's key or "yours:<id>". */
-  icon?: string;
-  iconBgColor?: string;
-  color?: string;
-  opacity?: number;
-  /** 0–1 opacity of its name (default 1), as a tile's; clamped when rendered. */
-  textOpacity?: number;
-  /** 0–1 opacity of its own icon and its backing (default 1), as a tile's; clamped when rendered. */
-  iconOpacity?: number;
-  /** Auto (the one rule: the more readable of white and black), Light or Dark. Missing = Auto. */
-  textColor?: TextColorMode;
-  /** Its size when closed: its square, on a tab and inside a folder whose items are each at their own size. */
-  size?: ItemSize;
-  /** On a tab only (its open box); a folder inside a folder has none. */
-  placement?: Placement;
-  /** Its own part, as the server sends it (FolderPart). */
-  folder: FolderPart;
-}
-
-/**
- * A folder's own part: the generated wire Folder ($lib/generated/wire), its items held as this page's nodes.
- */
-export interface FolderPart {
-  /** Open (expanded) or closed (minimised). */
-  open: boolean;
-  /** The size every item inside it shows at when its itemSizing is 'one'. Missing = Medium. */
-  contentSize?: ItemSize;
-  /**
-   * How its items are sized when it is open: 'own' each at its own size, 'one' all at contentSize.
-   * Missing = 'one' (every 3.1 folder); a folder made in HOPS is written 'own' (inPlace.itemSizingOf).
-   */
-  itemSizing?: ItemSizing;
-  /**
-   * A folder inside a folder: the most of its own tiles it shows per page when open, `cols` × `rows`,
-   * counted in its tile size (its contentSize when itemSizing is 'one', Medium when 'own'). Fewer
-   * contents draw it smaller; more page. Missing = 4 × 3 (DEFAULT_MAX_TILES). Each is a whole number
-   * 1–12 (MAX_TILES_LIMIT; the server refuses anything else). A folder on the tab keeps its placement
-   * and ignores this.
-   */
-  maxTiles?: MaxTiles;
-  /** Missing = Rounded (an unknown stored value also draws Rounded, with an edit-mode note). */
-  shape?: FolderShape;
-  /** Tab shapes only; missing = left. */
-  tabPosition?: TabPosition;
-  /** What it shows when closed: its items' icons 2 × 2 ('contents') or 3 × 3 ('contents9'), or a folder icon ('own': its own icon, else a plain folder icon). Missing = 'contents'. */
-  minimisedIcon?: FolderMinimisedIcon;
-  showTitle: boolean;
-  /** Stops the status checks of every tile inside it (decision 7). */
-  stopsStatusChecks: boolean;
-  /** Folder background; missing = none of its own. */
-  background?: Background;
-  /** Its tiles and folders, in order (no placements). */
-  items: LayoutNode[];
-}
-
-export type LayoutNode = TileNode | FolderNode;
-
-/** A folder inside a folder's maximum, in its own tiles (FolderNode.maxTiles). */
-export interface MaxTiles { cols: number; rows: number }
+/** A folder inside a folder's maximum, in its own tiles (FolderPart.maxTiles). */
+export type { MaxTiles } from '$lib/generated/wire';
+import type { MaxTiles } from '$lib/generated/wire';
 /** The maximum of a folder inside a folder that stores none (R4). */
 export const DEFAULT_MAX_TILES: Readonly<MaxTiles> = { cols: 4, rows: 3 };
 /** The most columns and rows a maxTiles may ask for (generated from configdoc.MaxTilesLimit). */
 export { MAX_TILES_LIMIT } from '$lib/generated/layout';
-
-/** A node that sits on a tab: it has a placement (geometry.isPlaced is the runtime guard). */
-export type PlacedNode = (TileNode & { placement: TilePlacement }) | (FolderNode & { placement: Placement });
 
 export interface LayoutTab {
   id: string;
@@ -140,7 +50,7 @@ export interface LayoutTab {
   /** Stops the status checks of every tile on it (decision 7). Absent = no. */
   stopsStatusChecks?: boolean;
   /** Its tiles and folders, in order, each placed on the tab's 48-column grid (ROOT_COLUMNS). */
-  items: LayoutNode[];
+  items: TreeItem[];
   [k: string]: unknown;
 }
 

@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { minimisedShowsOwnIcon } from './folderIcon';
-import type { FolderNode } from '$lib/types/layout';
+import type { FolderItem } from '$lib/types/layout';
 
-const f = (o: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> }) => ({ ...o, folder: { ...o.folder } }) as FolderNode;
+const f = (o: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> }) => ({ ...o, folder: { ...o.folder } }) as FolderItem;
 
 describe('minimisedShowsOwnIcon', () => {
   it('is true for own with an icon', () => {

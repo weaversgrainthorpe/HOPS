@@ -24,7 +24,7 @@
   import { allTabsReason, copyTabsHere, tabLandingProblem, tabsOf, transferTabs } from '$lib/editor/tabActions';
   import { beingEditedMessage, dashboardsBeingEdited, session, dirty, save } from '$lib/stores/editSession';
   import { dashboards as allDashboards, findLayoutDashboard, layoutDoc } from '$lib/stores/config';
-  import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+  import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
   import { countWords, formatCount } from '$lib/utils/formatCount';
 
   interface Props {
@@ -156,7 +156,7 @@
       return { move: keepOne ?? p, copy: p };
     }
     if (!r || !current || r.kind === 'dashboard' || !r.tabId) return none;
-    const nodes = targets.map((id) => findIn(current, id)).filter((n): n is LayoutNode => !!n);
+    const nodes = targets.map((id) => findIn(current, id)).filter((n): n is TreeItem => !!n);
     if (nodes.length === 0) return none;
     const to = destRef(r);
     if (r.dashboardId === currentId) {

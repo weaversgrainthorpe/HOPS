@@ -14,7 +14,7 @@ import { tick } from 'svelte';
 import { containerMetrics, type ContainerMetrics } from '$lib/layout/geometry';
 import { toast } from '$lib/stores/toast';
 import { editorDialog } from '../editorUi';
-import type { FolderNode, LayoutNode } from '$lib/types/layout';
+import type { FolderItem, TreeItem } from '$lib/types/layout';
 import type { ContainerRef } from '../treeOps';
 import type { HitResult } from './hitTest';
 import DragLayer from './DragLayer.svelte';
@@ -157,7 +157,7 @@ describe('merge', () => {
     drop(150, 50);
     vi.advanceTimersByTime(1); // the post-drag click swallower expires (it is cleared on a 0 ms timer)
     const d = draft();
-    const made = d.tabs[0].items.find((n) => n.kind === 'folder' && n.name === 'New folder') as FolderNode;
+    const made = d.tabs[0].items.find((n) => n.kind === 'folder' && n.name === 'New folder') as FolderItem;
     expect(made).toBeTruthy();
     expect(made.folder.open).toBe(false);
     expect(made.folder.items.map((n) => n.id).sort()).toEqual(['a', 'b']);
@@ -172,7 +172,7 @@ describe('merge', () => {
     // Cancel keeps "New folder"; the merge stays (and is one undo step)
     await fireEvent.click(Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Cancel')!);
     expect(get(editorDialog)).toBeNull();
-    expect((nodeIn(draft(), made.id) as FolderNode).name).toBe('New folder');
+    expect((nodeIn(draft(), made.id) as FolderItem).name).toBe('New folder');
     expect(get(toast).some((t) => t.action?.label === 'Undo')).toBe(true);
   });
 
@@ -251,7 +251,7 @@ describe('into folders', () => {
     const t = get(drag)!.target!;
     expect(t.kind).toBe('into-folder');
     drop(550, 150);
-    const c1 = nodeIn(draft(), 'c1') as FolderNode;
+    const c1 = nodeIn(draft(), 'c1') as FolderItem;
     expect(c1.folder.items.map((n) => n.id)).toEqual(['y', 'a']);
     expect('placement' in c1.folder.items[1]).toBe(false);
     expect(get(toast).at(-1)?.message).toBe('Moved "A" to C1');
@@ -268,7 +268,7 @@ describe('into folders', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(get(drag)?.target).toMatchObject({ kind: 'into-folder', folderId: 'c1' });
     drop(550, 150);
-    const c1 = nodeIn(draft(), 'c1') as FolderNode;
+    const c1 = nodeIn(draft(), 'c1') as FolderItem;
     expect(c1.folder.items.map((n) => n.id)).toEqual(['y', 'a']);
     expect(c1.folder.open, 'stored open by the drop (change round 2)').toBe(true);
     expect(get(dragOpenLayer)).toBeNull();
@@ -277,7 +277,7 @@ describe('into folders', () => {
   it('a folder over its own descendant is invalid while hovering, and the drop changes nothing', async () => {
     resetEditor();
     const d = home();
-    const f1 = d.tabs[0].items.find((n) => n.id === 'f1') as FolderNode;
+    const f1 = d.tabs[0].items.find((n) => n.id === 'f1') as FolderItem;
     f1.folder.items.push(folder('g', undefined, [tile('z')], { folder: { open: false } }));
     setLayout([d, other()]);
     startSession();
@@ -332,7 +332,7 @@ describe('across tabs', () => {
     expect(get(drag)?.target).toMatchObject({ kind: 'tab-append', tabId: 't2' });
     drop(60, 10);
     const t2 = draft().tabs[1].items;
-    const a = t2.find((n) => n.id === 'a') as LayoutNode;
+    const a = t2.find((n) => n.id === 'a') as TreeItem;
     expect(a).toBeTruthy();
     for (const o of t2.filter((n) => n.id !== 'a')) {
       const q = boxOf(o as never), r = boxOf(a as never);

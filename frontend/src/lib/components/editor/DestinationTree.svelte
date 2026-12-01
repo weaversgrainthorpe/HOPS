@@ -27,7 +27,7 @@
   // decides which rows can be chosen (`annotate`); a chosen row that vanishes
   // from the data (a refresh underneath) is dropped and `gone` says so.
   import Icon from '@iconify/svelte';
-  import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+  import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 
   interface Props {
     dashboards: LayoutDashboard[];
@@ -55,14 +55,14 @@
   // svelte-ignore state_referenced_locally
   let expandedKeys = $state<Record<string, boolean>>(Object.fromEntries(initiallyExpanded.map((k) => [k, true])));
 
-  function hasFolders(items: LayoutNode[] | undefined): boolean {
+  function hasFolders(items: TreeItem[] | undefined): boolean {
     return (Array.isArray(items) ? items : []).some((n) => n.kind === 'folder');
   }
 
   const rows = $derived.by((): TreeRow[] => {
     const out: TreeRow[] = [];
-    const walk = (items: LayoutNode[] | undefined, d: LayoutDashboard, tabId: string, level: number, parent: string) => {
-      for (const n of Array.isArray(items) ? items : ([] as LayoutNode[])) {
+    const walk = (items: TreeItem[] | undefined, d: LayoutDashboard, tabId: string, level: number, parent: string) => {
+      for (const n of Array.isArray(items) ? items : ([] as TreeItem[])) {
         if (n.kind !== 'folder') continue;
         const key = `f:${d.id}:${n.id}`;
         const sub = hasFolders(n.folder?.items);
@@ -111,7 +111,7 @@
     if (!d) return false;
     if (kind === 'd') return true;
     if (kind === 't') return d.tabs.some((t) => t.id === id);
-    const find = (items: LayoutNode[] | undefined): boolean =>
+    const find = (items: TreeItem[] | undefined): boolean =>
       (Array.isArray(items) ? items : []).some((n) => n.kind === 'folder' && (n.id === id || find(n.folder?.items)));
     return d.tabs.some((t) => find(t.items));
   }

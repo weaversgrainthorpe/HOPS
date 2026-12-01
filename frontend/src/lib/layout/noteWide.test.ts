@@ -2,12 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { NOTE_SHAPES, isNoteShape, isWideNote, noteShapeOf, tabSpan } from './geometry';
 import { NOTE_BASE_PX, NOTE_FIT_SCREEN_CELL_PX, NOTE_MIN_ROWS, NOTE_TEXT, noteFitRows, noteTextHeightPx, wrappedLines } from './noteFit';
 import { noteRules, noteShapeParts, notePaperColour } from './noteShapePaths';
-import type { LayoutNode } from '$lib/types/layout';
+import type { TreeItem } from '$lib/types/layout';
 
 // Task 108: wide notes (a note on a tab wider than its Size, its height following its text) and note shapes.
 
-const note = (w: number, h: number, extra: Record<string, unknown> = {}): LayoutNode =>
-  ({ kind: 'note', id: 'n', name: 'About', description: 'Some text', size: 'medium', placement: { x: 0, y: 0, w, h }, ...extra }) as unknown as LayoutNode;
+const note = (w: number, h: number, extra: Record<string, unknown> = {}): TreeItem =>
+  ({ kind: 'note', id: 'n', name: 'About', description: 'Some text', size: 'medium', placement: { x: 0, y: 0, w, h }, ...extra }) as unknown as TreeItem;
 
 describe('a wide note (geometry)', () => {
   it('is a note on a tab wider than its Size; a square note, a note in a folder and other tiles are not', () => {

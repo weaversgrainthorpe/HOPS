@@ -1,5 +1,5 @@
 import { derived, writable, readonly, get, type Readable, type Writable } from 'svelte/store';
-import type { FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
+import type { FolderItem, LayoutDashboard, TreeItem, LayoutTab } from '$lib/types/layout';
 
 /**
  * The drag's own layer (Task 6): folders a drag has opened by holding over them, drawn open for that
@@ -228,14 +228,14 @@ export function pruneOpen(dashboardId: string, tab: LayoutTab, dash?: LayoutDash
   const cur = get(storeOf(dashboardId));
   if (Object.keys(cur).length === 0) return [];
   const gone: string[] = [];
-  const walk = (items: LayoutNode[] | undefined) => {
+  const walk = (items: TreeItem[] | undefined) => {
     for (const n of Array.isArray(items) ? items : []) {
       if (!n || (n as { kind?: unknown }).kind !== 'folder') continue;
-      const f = n as FolderNode;
+      const f = n as FolderItem;
       const kids = Array.isArray(f.folder?.items) ? f.folder.items : [];
       const open = cur[f.id];
       if (open !== undefined) {
-        const still = kids.some((k) => !!k && (k as { kind?: unknown }).kind === 'folder' && (k as FolderNode).id === open);
+        const still = kids.some((k) => !!k && (k as { kind?: unknown }).kind === 'folder' && (k as FolderItem).id === open);
         if (!still) gone.push(f.id);
       }
       walk(f.folder?.items);
@@ -246,11 +246,11 @@ export function pruneOpen(dashboardId: string, tab: LayoutTab, dash?: LayoutDash
   const orphans: string[] = [];
   if (dash) {
     const ids = new Set<string>();
-    const all = (items: LayoutNode[] | undefined) => {
+    const all = (items: TreeItem[] | undefined) => {
       for (const n of Array.isArray(items) ? items : []) {
         if (!n || (n as { kind?: unknown }).kind !== 'folder') continue;
-        ids.add((n as FolderNode).id);
-        all((n as FolderNode).folder?.items);
+        ids.add((n as FolderItem).id);
+        all((n as FolderItem).folder?.items);
       }
     };
     for (const t of Array.isArray(dash.tabs) ? dash.tabs : []) all(t?.items);

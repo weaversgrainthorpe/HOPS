@@ -19,14 +19,14 @@ import { updateNode, deleteNodes, moveBetween } from '$lib/editor/treeOps';
 import { folderNavFor, folderViewFor, resetFolderViewsForTests, setFolderPage, setFolderView } from './folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
 import type { Config } from '$lib/types';
-import type { FolderNode, LayoutDashboard, LayoutDoc, LayoutNode, Placement } from '$lib/types/layout';
+import type { FolderItem, LayoutDashboard, LayoutDoc, TreeItem, GridBox } from '$lib/types/layout';
 
 // 48 columns, a Medium tile 4 x 4; folder contents are ordered, with no placements. Placements are
 // written in 3.1's 24-column cells and doubled by `p` (as 3.2 converts every 3.1 layout).
-const p = (x: number, y: number, w = 2, h = 2): Placement => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
-const tile = (id: string, pl?: Placement): LayoutNode =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
-const folder = (id: string, pl: Placement | undefined, children: LayoutNode[]): FolderNode => ({
+const p = (x: number, y: number, w = 2, h = 2): GridBox => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
+const tile = (id: string, pl?: GridBox): TreeItem =>
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
+const folder = (id: string, pl: GridBox | undefined, children: TreeItem[]): FolderItem => ({
   kind: 'folder', id, name: id, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium',
   ...(pl ? { placement: pl } : {})
 });
@@ -50,8 +50,8 @@ function other(): LayoutDashboard {
 }
 const doc = (): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [home(), other()] });
 const draft = () => get(session)!.draft;
-const kidsOf = (folderId: string): LayoutNode[] => {
-  const walk = (c: LayoutNode[]): FolderNode | undefined => {
+const kidsOf = (folderId: string): TreeItem[] => {
+  const walk = (c: TreeItem[]): FolderItem | undefined => {
     for (const n of c) {
       if (n.kind === 'folder') {
         if (n.id === folderId) return n;
@@ -66,7 +66,7 @@ const kidsOf = (folderId: string): LayoutNode[] => {
 };
 const allIds = (d: LayoutDashboard) => {
   const out: string[] = [];
-  const walk = (c: LayoutNode[]) => c.forEach((n) => { out.push(n.id); if (n.kind === 'folder') walk(n.folder.items); });
+  const walk = (c: TreeItem[]) => c.forEach((n) => { out.push(n.id); if (n.kind === 'folder') walk(n.folder.items); });
   d.tabs.forEach((t) => walk(t.items));
   return out;
 };
@@ -90,7 +90,7 @@ describe('copy then paste', () => {
     await pasteInto({ tabId: 't1', folderId: 'f1' });
     const inF1 = kidsOf('f1');
     expect(inF1).toHaveLength(2);
-    const copy = inF1[1] as FolderNode;
+    const copy = inF1[1] as FolderItem;
     expect(copy.kind).toBe('folder');
     expect(copy.id).not.toBe('src');
     const before = new Set(allIds(home()).concat(allIds(other())));
@@ -170,7 +170,7 @@ describe('copy then paste', () => {
 });
 
 describe('copy and paste of many (the ticked row)', () => {
-  const overlaps = (a: Placement, b: Placement) =>
+  const overlaps = (a: GridBox, b: GridBox) =>
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
   it('copy four then paste into a folder: four copies in reading order, one undo step', async () => {
@@ -216,7 +216,7 @@ describe('copy and paste of many (the ticked row)', () => {
     await pasteInto({ tabId: 't2' });
     const kids = draft().tabs[1].items;
     expect(kids.map((k) => k.name)).toEqual(['a', 'src']);
-    expect((kids[1] as FolderNode).folder.items.map((n) => n.name)).toEqual(['s1', 'deep']);
+    expect((kids[1] as FolderItem).folder.items.map((n) => n.name)).toEqual(['s1', 'deep']);
   });
 
   it('paste selects all pasted (ticking)', async () => {
@@ -363,7 +363,7 @@ describe('cut then paste', () => {
     toggleNode('deep', false);
     expect(cutSelection()).toBe(true);
     await pasteInto({ tabId: 't2' });
-    const pasted = draft().tabs[1].items.find((n) => n.id === 'deep') as FolderNode;
+    const pasted = draft().tabs[1].items.find((n) => n.id === 'deep') as FolderItem;
     expect(pasted.folder.open).toBe(false);
     expect(get(folderViewFor('d'))).toEqual({ f1: false });
     expect(get(folderNavFor('d'))).toEqual({ page: {} });
@@ -394,7 +394,7 @@ describe('across dashboards', () => {
 
   it('is refused while the session has unsaved changes, with a toast saying why', async () => {
     copyFromOther('copy');
-    apply('Rename', (d) => updateNode(d, 'a', { name: 'zz' } as Partial<LayoutNode>));
+    apply('Rename', (d) => updateNode(d, 'a', { name: 'zz' } as Partial<TreeItem>));
     expect(get(dirty)).toBe(true);
     const err = vi.spyOn(toast, 'error');
     await pasteInto({ tabId: 't1' });
@@ -494,7 +494,7 @@ describe('paste of a copy uses the snapshot taken at Copy time', () => {
     copySelection();
     apply('Delete', (d) => deleteNodes(d, ['src']));
     expect(await pasteInto({ tabId: 't2' })).toBe(true);
-    const pasted = draft().tabs[1].items[0] as FolderNode;
+    const pasted = draft().tabs[1].items[0] as FolderItem;
     expect(pasted.name).toBe('src');
     expect(pasted.id).not.toBe('src');
     expect(pasted.folder.items).toHaveLength(2);
@@ -505,7 +505,7 @@ describe('paste of a copy uses the snapshot taken at Copy time', () => {
     begin('d');
     toggleNode('a', false);
     copySelection();
-    apply('Rename', (d) => updateNode(d, 'a', { name: 'edited later' } as Partial<LayoutNode>));
+    apply('Rename', (d) => updateNode(d, 'a', { name: 'edited later' } as Partial<TreeItem>));
     await pasteInto({ tabId: 't2' });
     expect(draft().tabs[1].items[0].name).toBe('a');
   });
@@ -541,7 +541,7 @@ describe('paste of a copy uses the snapshot taken at Copy time', () => {
     toggleNode('deep', false);
     copySelection();
     await pasteInto({ tabId: 't2' });
-    const pasted = draft().tabs[1].items[0] as FolderNode;
+    const pasted = draft().tabs[1].items[0] as FolderItem;
     expect(pasted.folder.open).toBe(false);
     expect(boxOf(pasted as never)).toEqual(p(0, 0, 6, 4));
     expect('placement' in pasted.folder.items[0]).toBe(false);

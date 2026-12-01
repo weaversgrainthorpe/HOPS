@@ -5,11 +5,11 @@ import { tick } from 'svelte';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import FolderEditModal from './FolderEditModal.svelte';
 import LookPreview, { PREVIEW_CARD, previewNeedsEdge, MIN_NON_TEXT_CONTRAST } from './LookPreview.svelte';
-import type { FolderNode } from '$lib/types/layout';
+import type { FolderItem } from '$lib/types/layout';
 import { FOLDER_SHAPES } from '$lib/layout/geometry';
 import { contrastRatio, deriveFolderColours } from '$lib/layout/folderColours';
 
-const f = (extra: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}): FolderNode => ({
+const f = (extra: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem => ({
   kind: 'folder', id: 'f1', name: 'Media', size: 'medium',
   placement: { x: 0, y: 0, w: 12, h: 8 }, ...extra, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...extra.folder }
 });
@@ -192,7 +192,7 @@ describe('fix round 1', () => {
     expect(screen.getByRole('group', { name: 'Colour' }).querySelector('.sr-only')?.textContent).toBe('Colour');
   });
   it('Text colour applies with or without a colour: no "applies when the folder has a colour" note (Batch A)', () => {
-    for (const look of [{ folder: { shape: 'folder-flat' } }, { folder: { shape: 'rounded' } }, { folder: { shape: 'folder-outline' } }, { folder: { shape: 'folder-flat' }, color: '#0f172a' }] as Partial<FolderNode>[]) {
+    for (const look of [{ folder: { shape: 'folder-flat' } }, { folder: { shape: 'rounded' } }, { folder: { shape: 'folder-outline' } }, { folder: { shape: 'folder-flat' }, color: '#0f172a' }] as Partial<FolderItem>[]) {
       const r = render(FolderEditModal, { folder: f(look), onSave: vi.fn(), onCancel: vi.fn() });
       expect(screen.queryByText(/applies when the folder has a colour/)).toBeNull();
       expect(document.querySelector('[data-no-colour-note]')).toBeNull();

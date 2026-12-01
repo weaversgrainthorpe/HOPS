@@ -11,13 +11,13 @@ import * as api from '$lib/utils/api';
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
 import { ICON_NONE_USABLE } from '$lib/utils/addressLookup';
-import type { Entry } from '$lib/types';
+import type { TileItem } from '$lib/types';
 
 // Batch T part 2: leaving the Address fills in Name and Icon (never over the admin's), and says so.
-const blank: Entry = { id: '', name: '', link: { url: '', statusCheck: false }, icon: '', size: 'medium' } as Entry;
+const blank: TileItem = { id: '', name: '', link: { url: '', statusCheck: false }, icon: '', size: 'medium' } as TileItem;
 const lookup = vi.mocked(api.lookupAddress);
 
-function open(e: Entry = blank) {
+function open(e: TileItem = blank) {
   const onSave = vi.fn();
   render(EntryEditModal, { entry: e, onSave, onCancel: vi.fn() });
   return { onSave };
@@ -52,7 +52,7 @@ describe('EntryEditModal address lookup', () => {
     await fireEvent.blur(address());
     expect(lookup).toHaveBeenCalledTimes(1);
     await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
-    const out = onSave.mock.calls[0][0] as Entry;
+    const out = onSave.mock.calls[0][0] as TileItem;
     expect(out.name).toBe('Pi-hole');
     // The app's icon is held as its key (phase 3.2b step 12).
     expect(out.icon).toBe('app:pi-hole');
@@ -272,7 +272,7 @@ describe("EntryEditModal and the page's own icon", () => {
     expect(screen.queryByTestId('found-icon-note')).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
-    const out = onSave.mock.calls[0][0] as Entry;
+    const out = onSave.mock.calls[0][0] as TileItem;
     expect(out.name).toBe('Plain box');
     expect(out.icon ?? '').toBe('');
     expect(JSON.stringify(out)).not.toContain(fav);

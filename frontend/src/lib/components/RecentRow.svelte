@@ -9,7 +9,7 @@
   // part of the layout.
   import Icon from '@iconify/svelte';
   import Entry from './Entry.svelte';
-  import type { Entry as EntryT } from '$lib/types';
+  import type { TileItem as EntryT } from '$lib/types';
   import type { LayoutDashboard } from '$lib/types/layout';
   import { liveTiles, loadRecent, rankRecent, recentVersion, clearRecent, setRecentOn } from '$lib/utils/recentTiles';
   import { theme } from '$lib/stores/theme';

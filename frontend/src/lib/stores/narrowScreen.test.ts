@@ -27,7 +27,7 @@ import { editMode, enableEditMode } from './editMode';
 import { begin, apply, dirty, parkedDraft, resetEditSessionForTests } from './editSession';
 import { confirmModalState, closeConfirmModal } from './confirmModal';
 import { updateNode } from '$lib/editor/treeOps';
-import type { LayoutNode } from '$lib/types/layout';
+import type { TreeItem } from '$lib/types/layout';
 import { config, layoutStale } from './config';
 import { showsAdminOnly } from './viewerVisible';
 import { EDIT_QUERY } from './phoneScreen';
@@ -41,7 +41,7 @@ const logoutMock = api.logout as unknown as ReturnType<typeof vi.fn>;
 const SIGNED_OUT = /signed out/i;
 const signedOutToasts = () => get(toast).filter((t) => SIGNED_OUT.test(t.message));
 /** Unsaved changes in the draft: the tile renamed. */
-const makeDirty = () => apply('rename', (d) => updateNode(d, 'x', { name: 'mine' } as Partial<LayoutNode>));
+const makeDirty = () => apply('rename', (d) => updateNode(d, 'x', { name: 'mine' } as Partial<TreeItem>));
 const flush = async () => {
 	for (let i = 0; i < 5; i++) {
 		await tick();
@@ -80,7 +80,7 @@ function setWidth(px: number, coarse = false) {
 const dash: LayoutDashboard = {
 	id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
 	tabs: [{ id: 't1', name: 'Main', items: [
-		{ kind: 'link', id: 'x', name: 'X', link: { url: 'http://x.example.lan', statusCheck: false }, placement: { x: 0, y: 0, w: 4, h: 4 } } as unknown as LayoutNode
+		{ kind: 'link', id: 'x', name: 'X', link: { url: 'http://x.example.lan', statusCheck: false }, placement: { x: 0, y: 0, w: 4, h: 4 } } as unknown as TreeItem
 	] }]
 };
 

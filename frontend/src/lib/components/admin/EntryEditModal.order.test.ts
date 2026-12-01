@@ -3,11 +3,11 @@ import { render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
-import type { Entry } from '$lib/types';
+import type { TileItem } from '$lib/types';
 
 // Batch T part 1: the tile dialog's field order (Jonathan, 2026-11-07). The focus order is the
 // document order, so checking the document order checks both.
-const link: Entry = { id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium' };
+const link: TileItem = { id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium' };
 
 const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 function inOrder(els: Element[]) {

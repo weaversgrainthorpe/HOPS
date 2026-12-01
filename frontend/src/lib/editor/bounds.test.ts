@@ -7,7 +7,7 @@ vi.mock('$lib/utils/api', async () => ({
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 import { toast } from '$lib/stores/toast';
 import { apply } from '$lib/stores/editSession';
 import { setLayout, resetEditor, startSession, draft, home, folder, tile, p } from '$lib/components/editor/editorTestKit';
@@ -18,8 +18,8 @@ import { documentIds, insertNew } from './editorActions';
 import { childLevel, mergeIntoNewFolder } from './treeOps';
 
 /** A chain of `levels` folders d1 › d2 › …, the innermost holding tile `deep-tile`. */
-function chain(levels: number): LayoutNode {
-  let n: LayoutNode = tile('deep-tile');
+function chain(levels: number): TreeItem {
+  let n: TreeItem = tile('deep-tile');
   for (let i = levels; i >= 1; i--) n = folder(`d${i}`, i === 1 ? p(0, 4, 8, 8) : undefined, [n]);
   return n;
 }

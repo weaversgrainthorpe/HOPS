@@ -107,7 +107,7 @@ describe('BackgroundLayer', () => {
   });
 
   it('renders nothing for no background of its own, or one with no kind', () => {
-    const a = render(BackgroundLayer, { background: { kind: '' }, scope: 'box' });
+    const a = render(BackgroundLayer, { background: { kind: '' } as unknown as Background, scope: 'box' });
     expect(a.container.querySelector('.background-root')).toBeNull();
     a.unmount();
     const b = render(BackgroundLayer, { background: undefined, scope: 'box' });

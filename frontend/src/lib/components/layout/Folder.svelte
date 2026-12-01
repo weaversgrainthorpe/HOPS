@@ -70,7 +70,7 @@
    * page (data-node-id) with its own bar and body.
    */
   import { getContext, tick, untrack } from 'svelte';
-  import type { FolderNode, LayoutDashboard, LayoutTab, Placement } from '$lib/types/layout';
+  import type { FolderItem, LayoutDashboard, LayoutTab, GridBox } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import {
     NESTED_CHROME_CELLS, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
@@ -123,14 +123,14 @@
   import { revealNote } from '$lib/utils/revealNote';
 
   interface Props {
-    folder: FolderNode;
+    folder: FolderItem;
     /** Grid placement CSS from the container it sits in. */
     style?: string;
     plan: CanvasPlan;
     dashboard: LayoutDashboard;
     tab: LayoutTab;
     /** Folders enclosing this one (outermost first); does not include `folder`. */
-    folderChain: FolderNode[];
+    folderChain: FolderItem[];
     /** Metrics of the container this folder sits in; every inner size derives from them. */
     parent: ContainerMetrics;
     /** An item on another folder's page: its minimised tile, or (open in place) its block. */
@@ -140,7 +140,7 @@
     /** Edit mode: a click selects (a minimised folder: and opens), double-click / the handle edits, right-click = item menu. */
     editing?: boolean;
     /** On a phone (a tab's box): where it is drawn on the phone's cells (ContainerView's phoneTabFlow). */
-    at?: Placement;
+    at?: GridBox;
   }
   let {
     folder, style = '', plan, dashboard, tab, folderChain, parent, item = false, block, at, editing = false
@@ -213,7 +213,7 @@
   // Its icon pointer, drawn (iconPointer.ts): a built-in by its key, one of yours from the dashboard's entries.
   const ownIconEntries = iconEntriesGetter();
   const iconLists = $derived(entryLists(ownIconEntries(), $config));
-  const drawnOf = (f: FolderNode) => drawnIcon(f.icon, iconLists);
+  const drawnOf = (f: FolderItem) => drawnIcon(f.icon, iconLists);
   const views = getContext<FolderViewContext | undefined>(FOLDER_VIEW_CONTEXT);
   const remembered = $derived(views?.remembered(folder.id));
   const saved = $derived(views?.saved(folder.id) ?? folder.folder.open);
@@ -363,7 +363,7 @@
    * With no colour of its own the theme surface is drawn, so Auto is the theme's text token, set on the
    * folder (never inherited from a coloured folder around it).
    */
-  function lookText(f: FolderNode): string | undefined {
+  function lookText(f: FolderItem): string | undefined {
     // A stored colour background fills the body of every look (FolderShape's front panel; Rounded's whole
     // surface): the text on the body is that colour's, by the same one rule. A tab keeps its panel's (tabText).
     const onBackground = colourBackgroundText(f.color, f.textColor, f.folder.background);
@@ -371,7 +371,7 @@
     return tabText(f);
   }
   /** The text on a tab shape's tab: its look's panel (a colour background fills only the body, never the tab). */
-  function tabText(f: FolderNode): string | undefined {
+  function tabText(f: FolderItem): string | undefined {
     if (shapeOf(f.folder.shape) === 'folder-outline') return outlineText(f.textColor);
     return deriveFolderColours(f.color, f.textColor).text;
   }
@@ -385,7 +385,7 @@
     colourBackgroundText(folder.color, folder.textColor, folder.folder.background) || deriveFolderColours(folder.color, folder.textColor).text || 'var(--text-primary)'
   );
   /** Never silent: a stored look or colour that can't be drawn says so in edit mode. */
-  function lookProblems(f: FolderNode): { unknownShape: string | null; unreadableColour: boolean } {
+  function lookProblems(f: FolderItem): { unknownShape: string | null; unreadableColour: boolean } {
     return {
       unknownShape: f.folder.shape !== undefined && !isFolderShape(f.folder.shape) ? String(f.folder.shape) : null,
       unreadableColour: deriveFolderColours(f.color, f.textColor).invalid
@@ -420,7 +420,7 @@
     return folder.placement.w < m.w || folder.placement.h < m.h;
   });
   /** The width a tab's label asks for: its name (measured) and icon; an untitled tab asks for none. */
-  function wantOf(f: FolderNode, opts?: TabWantOptions): number {
+  function wantOf(f: FolderItem, opts?: TabWantOptions): number {
     return f.folder.showTitle === false ? 0 : tabWantPx(f.name ?? '', hasIcon(f.icon), opts);
   }
 
@@ -464,12 +464,12 @@
   const ownIcon = $derived(minimisedShowsOwnIcon(folder));
   /** Its name's and its own icon's opacity (missing = 1, clamped), as a tile's textOpacity and iconOpacity. */
   const folderTextOpacity = $derived(String(clamp01(folder.textOpacity, 1)));
-  const iconOpacityOf = (f: FolderNode) => String(clamp01(f.iconOpacity, 1));
+  const iconOpacityOf = (f: FolderItem) => String(clamp01(f.iconOpacity, 1));
   /**
    * What is behind a folder's icon (Task 115): its icon background (when drawn), else its colour as drawn
    * (the Outlined look is see-through: only a line), else the theme's. Picks a built-in icon's light or dark version.
    */
-  const iconOnOf = (f: FolderNode, backing: boolean) =>
+  const iconOnOf = (f: FolderItem, backing: boolean) =>
     iconBackdrop({
       color: shapeOf(f.folder.shape) === 'folder-outline' ? null : deriveFolderColours(f.color, f.textColor).fill,
       opacity: f.opacity ?? 0.95,
@@ -948,7 +948,7 @@
 <!-- Edit mode only: a look that can't be drawn as stored says so — never a silent swap. -->
 <!-- A folder's own icon: on a tab shape a small icon on the tab, else the (optionally backed) icon beside the
      name. Nothing for an untitled folder or one with no icon. Reused wherever a folder draws its icon. -->
-{#snippet headerIcon(f: FolderNode, tab: boolean, compact = false)}
+{#snippet headerIcon(f: FolderItem, tab: boolean, compact = false)}
   {@const d = drawnOf(f)}
   {#if f.folder.showTitle !== false && hasIcon(f.icon)}
     {#if tab}
@@ -978,7 +978,7 @@
 <!-- The backing (its optional colour) around a folder's icon: the image if it has one, else the iconify icon.
      Shared by the header (small) and the minimised own icon (large, in the previews' box). `own` draws the
      large form: brand-coloured, and with no icon set, or an uploaded image that won't load, a folder glyph, never nothing. -->
-{#snippet iconBacking(f: FolderNode, o: { width: string; imgClass?: string; own?: boolean })}
+{#snippet iconBacking(f: FolderItem, o: { width: string; imgClass?: string; own?: boolean })}
   {@const d = drawnOf(f)}
   {@const failed = !!o.own && !!d.address && ownIconFailed === d.address}
   <span
@@ -1006,7 +1006,7 @@
   {#if editing}<span class="sr-only" aria-live="polite" data-bg-failed-live={folder.id}>{bgFailedSaid}</span>{/if}
 {/snippet}
 
-{#snippet lookNotes(f: FolderNode, cls: string)}
+{#snippet lookNotes(f: FolderItem, cls: string)}
   {#if editing}
     {@const p = lookProblems(f)}
     {#if p.unknownShape !== null}

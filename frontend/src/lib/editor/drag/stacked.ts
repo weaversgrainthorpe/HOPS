@@ -12,21 +12,21 @@
  *     before it (always possible: rows grow downward).
  * Only spots that overlap nothing are taken. Pure; no layout reads.
  */
-import type { LayoutNode, Placement } from '$lib/types/layout';
+import type { TreeItem, GridBox } from '$lib/types/layout';
 import { boxOf, clampPlacement, isPlaced, isRenderable, readingOrder } from '$lib/layout/geometry';
 
 export interface StackPlan {
   /** Placements for the incoming items, in their order. */
-  at: Placement[];
+  at: GridBox[];
   /** Existing items in the container that move (the push map). */
-  push: Map<string, Placement>;
+  push: Map<string, GridBox>;
 }
 
 type Size = { w: number; h: number };
 type Pos = { x: number; y: number };
-type Item = { id: string; p: Placement };
+type Item = { id: string; p: GridBox };
 
-const overlaps = (a: Placement, b: Placement): boolean =>
+const overlaps = (a: GridBox, b: GridBox): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 /** Reading-order comparison of two top-left corners. */
 const cmp = (a: Pos, b: Pos): number => a.y - b.y || a.x - b.x;
@@ -37,7 +37,7 @@ const next = (p: Pos): Pos => ({ x: p.x + 1, y: p.y });
  * a w x h item fits inside `cols` without overlapping `occ`. Null when none before `before`.
  * Overlaps are jumped over, so a row costs O(occupants) rather than O(columns).
  */
-function firstFree(occ: Placement[], size: Size, from: Pos, before: Pos | null, cols: number): Pos | null {
+function firstFree(occ: GridBox[], size: Size, from: Pos, before: Pos | null, cols: number): Pos | null {
   const w = Math.min(Math.max(1, size.w), cols);
   const h = Math.max(1, size.h);
   const bottom = occ.reduce((m, o) => Math.max(m, o.y + o.h), 0);
@@ -62,7 +62,7 @@ function firstFree(occ: Placement[], size: Size, from: Pos, before: Pos | null, 
  * this container vacate their spots.
  */
 export function* stackPlans(
-  items: LayoutNode[], cols: number, moving: ReadonlySet<string>, sizes: Size[], index: number
+  items: TreeItem[], cols: number, moving: ReadonlySet<string>, sizes: Size[], index: number
 ): Generator<StackPlan> {
   const all: Item[] = readingOrder((Array.isArray(items) ? items : []).filter(isPlaced)).map((n) => ({
     id: n.id, p: clampPlacement(boxOf(n), cols)
@@ -76,7 +76,7 @@ export function* stackPlans(
   // 1. gap: free spots strictly between the neighbours; nothing else moves.
   {
     const occ = others.map((o) => o.p);
-    const at: Placement[] = [];
+    const at: GridBox[] = [];
     let from: Pos = prev ? next(prev) : { x: 0, y: 0 };
     for (let i = 0; i < sizes.length; i++) {
       const s = fit(sizes[i]);
@@ -91,9 +91,9 @@ export function* stackPlans(
   // The order after the drop: others with the incoming items at k (a number i = incoming item i).
   const order: (Item | number)[] = [...others.slice(0, k), ...sizes.map((_, i) => i), ...others.slice(k)];
   const sizeOf = (e: Item | number): Size => (typeof e === 'number' ? fit(sizes[e]) : { w: e.p.w, h: e.p.h });
-  const result = (placed: Placement[]): StackPlan => {
-    const at: Placement[] = [];
-    const push = new Map<string, Placement>();
+  const result = (placed: GridBox[]): StackPlan => {
+    const at: GridBox[] = [];
+    const push = new Map<string, GridBox>();
     order.forEach((e, t) => {
       if (typeof e === 'number') at[e] = placed[t];
       else if (placed[t].x !== e.p.x || placed[t].y !== e.p.y) push.set(e.id, placed[t]);
@@ -101,7 +101,7 @@ export function* stackPlans(
     return { at, push };
   };
   /** No two changed items overlap each other or anything else (unchanged pairs may, as before). */
-  const clean = (placed: Placement[]): boolean => {
+  const clean = (placed: GridBox[]): boolean => {
     for (let a = 0; a < placed.length; a++) {
       const ea = order[a];
       const movedA = typeof ea === 'number' || placed[a].x !== ea.p.x || placed[a].y !== ea.p.y;
@@ -115,7 +115,7 @@ export function* stackPlans(
   // incoming items from elsewhere add spots after the last one.
   {
     const spots: Pos[] = all.map((i) => ({ x: i.p.x, y: i.p.y }));
-    const placed: Placement[] = [];
+    const placed: GridBox[] = [];
     let ok = true;
     for (let t = 0; t < order.length && ok; t++) {
       const s = sizeOf(order[t]);
@@ -133,7 +133,7 @@ export function* stackPlans(
 
   // 3. reflow: items before k stay; from k on, each takes the first free spot after the previous.
   {
-    const placed: Placement[] = others.slice(0, k).map((o) => ({ ...o.p }));
+    const placed: GridBox[] = others.slice(0, k).map((o) => ({ ...o.p }));
     const occ = [...placed];
     let from: Pos = prev ? next(prev) : { x: 0, y: 0 };
     let ok = true;
@@ -153,6 +153,6 @@ export function* stackPlans(
 }
 
 /** The ids of a list of items in reading order (renderable items only): what the stacked layout shows. */
-export function readingIds(items: LayoutNode[] | undefined): string[] {
+export function readingIds(items: TreeItem[] | undefined): string[] {
   return readingOrder((Array.isArray(items) ? items : []).filter(isRenderable)).map((n) => n.id);
 }

@@ -11,7 +11,7 @@ import { undo, session } from '$lib/stores/editSession';
 import { editTab } from '$lib/editor/editorActions';
 import { resetStatusBaseCache, refreshStatusBase } from '$lib/stores/statusCheckBase';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, folder, tile, p } from './editorTestKit';
-import type { FolderNode, TileNode } from '$lib/types/layout';
+import type { FolderItem, TileItem } from '$lib/types/layout';
 
 // A tile's status check is On / Off; a dashboard, tab or folder is a gate, Enabled / Disabled.
 // The row says when a Disabled gate above stops the level (or the tile) having any effect.
@@ -68,7 +68,7 @@ afterEach(() => {
 
 // The dashboard's own gate is in the draft while editing (as it is stored when the session starts):
 // by default the same as the server's `base`.
-function withF1(over: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}, x: Record<string, unknown> = {}, dashGate = base !== 'fail' && base.override === false ? false : null) {
+function withF1(over: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}, x: Record<string, unknown> = {}, dashGate = base !== 'fail' && base.override === false ? false : null) {
   const d = home();
   d.settings = dashGate === false ? { statusChecksEnabled: false } : {};
   d.tabs[0].items[2] = folder('f1', p(0, 2, 8, 6), [tile('x', p(0, 0), x)], over);
@@ -102,11 +102,11 @@ describe('tile dialog: On / Off', () => {
     await fireEvent.click(radio('On'));
     expect(await screen.findByText('Not checked: status checks are Off for dashboard Home')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect((nodeIn(draft(), 'a') as TileNode).link?.statusCheck).toBe(true);
+    expect((nodeIn(draft(), 'a') as TileItem).link?.statusCheck).toBe(true);
     expect(mutations()).toHaveLength(0);
     undo();
     expect(draft()).toEqual(before);
-    expect((nodeIn(draft(), 'a') as TileNode).link?.statusCheck).toBe(false);
+    expect((nodeIn(draft(), 'a') as TileItem).link?.statusCheck).toBe(false);
   });
 
   it('On names the outermost Disabled gate: the folder under an Enabled dashboard, Settings above all', async () => {
@@ -137,7 +137,7 @@ describe('tile dialog: On / Off', () => {
     await show({ kind: 'tile', id: 'x' });
     await fireEvent.click(radio('Off'));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect((nodeIn(draft(), 'x') as TileNode).link).toEqual({ url: 'http://x.test', statusCheck: false, mustContain: 'ok' });
+    expect((nodeIn(draft(), 'x') as TileItem).link).toEqual({ url: 'http://x.test', statusCheck: false, mustContain: 'ok' });
   });
 
   it('Cancel discards the choice', async () => {
@@ -176,7 +176,7 @@ describe('folder dialog: Enabled / Disabled', () => {
     await fireEvent.click(radio('Off'));
     expect(screen.getByText('No tile in this folder is checked, whatever its own setting.')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect((nodeIn(draft(), 'f1') as FolderNode).folder.stopsStatusChecks).toBe(true);
+    expect((nodeIn(draft(), 'f1') as FolderItem).folder.stopsStatusChecks).toBe(true);
     const stack = get(session)!.undo.length;
 
     editorDialog.set({ kind: 'folder', id: 'f1'  });

@@ -47,7 +47,7 @@ import { EDIT_CONFLICT_CLOSED } from '$lib/editor/reportActions';
 import { editMode } from '$lib/stores/editMode';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 import DeadLinks from './DeadLinks.svelte';
 import Duplicates from './Duplicates.svelte';
 import CheckAllLinks from './CheckAllLinks.svelte';
@@ -80,7 +80,7 @@ function savedOk() {
 }
 const tilesIn = (d: LayoutDashboard): string[] => {
   const out: string[] = [];
-  const walk = (ns: LayoutNode[]) => ns.forEach((n) => (n.kind === 'folder' ? walk(n.folder.items) : out.push(n.id)));
+  const walk = (ns: TreeItem[]) => ns.forEach((n) => (n.kind === 'folder' ? walk(n.folder.items) : out.push(n.id)));
   d.tabs.forEach((t) => walk(t.items));
   return out;
 };

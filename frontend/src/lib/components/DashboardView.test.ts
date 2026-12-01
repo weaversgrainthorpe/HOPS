@@ -27,7 +27,7 @@ import { begin, session, resetEditSessionForTests, apply } from '$lib/stores/edi
 import { selectedNodes, clearSelection } from '$lib/stores/nodeSelection';
 import { editorMenu, editorDialog } from '$lib/editor/editorUi';
 import { updateNode } from '$lib/editor/treeOps';
-import type { LayoutNode } from '$lib/types/layout';
+import type { TreeItem } from '$lib/types/layout';
 import { noRequestsButSettingsRead } from './editor/editorTestKit';
 import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
 import { TAB_SLIDE_MS, TAB_SLIDE_PX } from '$lib/editor/drag/flourishes';
@@ -462,7 +462,7 @@ describe('Dashboard edit mode (the editor shell)', () => {
     render(Dashboard, { dashboard: legacy });
     enterEdit();
     await tick();
-    apply('Rename', (d) => updateNode(d, 'm1', { name: 'Renamed' } as Partial<LayoutNode>));
+    apply('Rename', (d) => updateNode(d, 'm1', { name: 'Renamed' } as Partial<TreeItem>));
     await tick();
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
     expect(screen.getByText('Renamed')).toBeInTheDocument(); // the canvas shows the draft

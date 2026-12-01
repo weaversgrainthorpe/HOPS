@@ -3,12 +3,12 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
-import type { Entry } from '$lib/types';
+import type { TileItem } from '$lib/types';
 
-const base: Entry = {
+const base: TileItem = {
   id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: true }, icon: 'mdi:lan', size: 'medium'
 };
-async function open(e: Entry = base) {
+async function open(e: TileItem = base) {
   const onSave = vi.fn();
   render(EntryEditModal, { entry: e, onSave, onCancel: vi.fn() });
   await tick();
@@ -16,7 +16,7 @@ async function open(e: Entry = base) {
 }
 const save = () => fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
 const field = (l: string) => screen.getByLabelText(l) as HTMLInputElement;
-const saved = (f: ReturnType<typeof vi.fn>) => (f.mock.calls[0][0] as Entry).link;
+const saved = (f: ReturnType<typeof vi.fn>) => (f.mock.calls[0][0] as TileItem).link;
 
 describe('EntryEditModal status rules', () => {
   beforeEach(() => editMode.set(true));

@@ -18,7 +18,7 @@ import { session, undo, apply } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import { toggleNode, clearSelection } from '$lib/stores/nodeSelection';
 import { setLayout, resetEditor, startSession, draft, nodeIn } from './editorTestKit';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 
 let width = 1440;
 class RO {

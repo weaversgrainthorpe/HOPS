@@ -1,11 +1,11 @@
 <script lang="ts">
-  import type { FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
+  import type { FolderItem, LayoutDashboard, TreeItem, LayoutTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import { boxOf as boxOnTab, clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, isWideNote, readingOrder, nodeFit, spanFit } from '$lib/layout/geometry';
   import { noteFitRows } from '$lib/layout/noteFit';
   import { textSize, textSizeConfigs } from '$lib/stores/textSize';
   import ResizeHandles from '../editor/ResizeHandles.svelte';
-  import type { PlacedNode, Placement } from '$lib/types/layout';
+  import type { PlacedItem, GridBox } from '$lib/types/layout';
   import Entry from '../Entry.svelte';
   import Folder from './Folder.svelte';
   import NodePlaceholder from './NodePlaceholder.svelte';
@@ -23,14 +23,14 @@
 
   interface Props {
     /** The tiles and folders drawn here, in order: a tab's items, or the folder page's. */
-    items: LayoutNode[];
+    items: TreeItem[];
     /** Every size in this container comes from these (geometry.containerMetrics). */
     metrics: ContainerMetrics;
     plan: CanvasPlan;
     dashboard: LayoutDashboard;
     tab: LayoutTab;
     /** Outermost-first chain of the folders enclosing this container. */
-    folderChain: FolderNode[];
+    folderChain: FolderItem[];
     /** Edit mode: select (click / Ctrl-click), edit (double-click), item and container menus. */
     editing?: boolean;
     /**
@@ -148,7 +148,7 @@
    * across), each at its span; an open folder the full width on its own row at its stored height
    * (inPlace.phoneTabFlow). Its place by its index in `ordered`.
    */
-  const phoneAt = $derived.by((): (Placement | null)[] => {
+  const phoneAt = $derived.by((): (GridBox | null)[] => {
     if (isFolder || effective !== 'stacked') return [];
     // A wide note (Task 108) is the full width too, as tall as its text needs at the phone's width and text size.
     const flow = phoneTabFlow(
@@ -161,33 +161,33 @@
     const p = phoneAt[i];
     return p ? `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h};` : '';
   }
-  function cellStyle(n: LayoutNode): string {
-    const p = clampPlacement(boxOnTab(n as PlacedNode), columns);
+  function cellStyle(n: TreeItem): string {
+    const p = clampPlacement(boxOnTab(n as PlacedItem), columns);
     return `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h};`;
   }
 
   /** How a tile fits its box: the box is the tile's cell span, in px. `i`: its place on a folder's page. */
-  function fitOf(n: LayoutNode, i: number): 'fill' | 'compact' | undefined {
+  function fitOf(n: TreeItem, i: number): 'fill' | 'compact' | undefined {
     if (placed?.[i]) return spanFit(placed[i].w, metrics.unitPx); // its size there: its own, or the folder's one size
     if (metrics.flow) return spanFit(metrics.flow.span, metrics.unitPx); // the folder's contents size
     if (phoneAt[i]) return nodeFit(phoneAt[i]!, metrics); // a phone: its span of the phone's cells
-    return nodeFit(boxOnTab(n as PlacedNode), metrics); // Small (2 x 2) is always compact
+    return nodeFit(boxOnTab(n as PlacedItem), metrics); // Small (2 x 2) is always compact
   }
   /**
    * The tile as it is drawn here: on a tab at its own size; inside a folder at the folder's
    * contents size. Its stored size is never changed by this.
    */
-  function shownEntry(n: LayoutNode): LayoutNode {
+  function shownEntry(n: TreeItem): TreeItem {
     const size = displaySize(n, isFolder ? parent : undefined);
-    return n.kind !== 'folder' && n.size !== size ? ({ ...n, size } as LayoutNode) : n;
+    return n.kind !== 'folder' && n.size !== size ? ({ ...n, size } as TreeItem) : n;
   }
   /**
    * A wide note (Task 108) on this tab: drawn across its box (on a phone across the phone's width). Inside a
    * folder a note is a normal square tile.
    */
-  const wideHere = (n: LayoutNode): boolean => !isFolder && isWideNote(n);
+  const wideHere = (n: TreeItem): boolean => !isFolder && isWideNote(n);
   /** The box a tile is drawn in, px: its slot on a folder's page, its phone place, or its placement. */
-  function boxOf(n: LayoutNode, i: number): { widthPx: number; heightPx: number } | undefined {
+  function boxOf(n: TreeItem, i: number): { widthPx: number; heightPx: number } | undefined {
     const s = placed?.[i];
     if (s) return s.fitPx ? { widthPx: s.fitPx, heightPx: s.fitPx } : { widthPx: s.w * metrics.unitPx, heightPx: s.h * metrics.unitPx };
     if (metrics.flow) return { widthPx: metrics.flow.span * metrics.unitPx, heightPx: metrics.flow.span * metrics.unitPx };
@@ -195,7 +195,7 @@
     return p ? { widthPx: p.w * metrics.unitPx, heightPx: p.h * metrics.rowPx } : undefined;
   }
   /** Can this child be drawn here? On a tab it needs a placement; in a folder it has none. */
-  const drawable = (n: unknown): n is LayoutNode => (isFolder ? isRenderable(n) : isPlaced(n));
+  const drawable = (n: unknown): n is TreeItem => (isFolder ? isRenderable(n) : isPlaced(n));
 
   // Placeholders (unrenderable nodes, m3): one that has a position keeps it, drawn
   // above its siblings so a tile can never hide it; the rest stack after every
@@ -204,8 +204,8 @@
   // Above every positioned item (they draw in order, with no z-index of their own).
   const topZ = 1;
   /** A placement with numeric x/y (w/h default to 1 via clampPlacement). */
-  function rawPlacement(n: unknown): Placement {
-    return (n as { placement: Placement }).placement;
+  function rawPlacement(n: unknown): GridBox {
+    return (n as { placement: GridBox }).placement;
   }
   function placeholderStyle(n: unknown): string {
     const p = clampPlacement(rawPlacement(n), columns);
@@ -221,7 +221,7 @@
   }
 </script>
 
-{#snippet nodes(list: unknown[], styleOf: (n: LayoutNode, i: number) => string, folderStyle: (n: LayoutNode, i: number) => string, inPlace: boolean)}
+{#snippet nodes(list: unknown[], styleOf: (n: TreeItem, i: number) => string, folderStyle: (n: TreeItem, i: number) => string, inPlace: boolean)}
   {#each list as node, i (nodeId(node) + ':' + i)}
     {#if drawable(node)}
       {#if node.kind !== 'folder'}
@@ -281,7 +281,7 @@
       {/if}
     {:else if !inPlace}
       <!-- On a folder's page it keeps its own slot (styleOf by place); stacked, it flows. -->
-      <NodePlaceholder id={nodeId(node)} name={nodeName(node)} reason="missing or invalid placement/content" style={styleOf(node as LayoutNode, i)} />
+      <NodePlaceholder id={nodeId(node)} name={nodeName(node)} reason="missing or invalid placement/content" style={styleOf(node as TreeItem, i)} />
     {:else if hasPosition(node)}
       <NodePlaceholder id={nodeId(node)} name={nodeName(node)} reason="missing or invalid placement/content" style={placeholderStyle(node)} />
     {/if}

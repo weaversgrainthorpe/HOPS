@@ -20,7 +20,7 @@ import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import type { ContainerMetrics } from '$lib/layout/geometry';
 import { containerMetrics } from '$lib/layout/geometry';
-import type { FolderNode, LayoutDashboard } from '$lib/types/layout';
+import type { FolderItem, LayoutDashboard } from '$lib/types/layout';
 import { toast } from '$lib/stores/toast';
 import {
   folderNavFor, folderViewFor, setFolderPage, setFolderView
@@ -103,7 +103,7 @@ const moveTo = (x: number, y: number) => {
   flush();
 };
 const drop = (x: number, y: number) => document.body.dispatchEvent(pe('pointerup', x, y));
-const order = (id: string) => (nodeIn(draft(), id) as FolderNode).folder.items.map((n) => n.id);
+const order = (id: string) => (nodeIn(draft(), id) as FolderItem).folder.items.map((n) => n.id);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -377,7 +377,7 @@ describe('a sub-folder dragged out to the tab', () => {
     moveTo(1000, 1000);
     expect(get(drag)!.target?.kind).toBe('place');
     drop(1000, 1000);
-    const s = nodeIn(draft(), 'S') as FolderNode;
+    const s = nodeIn(draft(), 'S') as FolderItem;
     expect(s.placement).toBeTruthy();
     expect(s.folder.open).toBe(false);
     expect(get(folderViewFor('d1'))).toEqual({ F: true });
@@ -389,7 +389,7 @@ describe('a sub-folder dragged out to the tab', () => {
     setFolderView('d1', 'S', true);
     setFolderPage('d1', 'S', 1);
     expect(moveOrCopyTo(['S'], { tabId: 't1' }, 'move')).toBe(true);
-    expect((nodeIn(draft(), 'S') as FolderNode).folder.open).toBe(false);
+    expect((nodeIn(draft(), 'S') as FolderItem).folder.open).toBe(false);
     expect(get(folderViewFor('d1'))).toEqual({});
     expect(get(folderNavFor('d1')).page).toEqual({});
   });
@@ -452,11 +452,11 @@ describe('merge inside a folder', () => {
     vi.advanceTimersByTime(500);
     flush();
     drop(150, 310);
-    const kids = (nodeIn(draft(), 'F') as FolderNode).folder.items;
-    const made = kids[1] as FolderNode;
+    const kids = (nodeIn(draft(), 'F') as FolderItem).folder.items;
+    const made = kids[1] as FolderItem;
     expect(kids.map((n) => n.id)).toEqual(['k1', made.id, ...ks(10).slice(2).map((k) => k.id), 'S']);
     expect(made.kind).toBe('folder');
-    const cs = (nodeIn(before, 'F') as FolderNode).folder.contentSize ?? 'medium';
+    const cs = (nodeIn(before, 'F') as FolderItem).folder.contentSize ?? 'medium';
     expect(made).toMatchObject({ size: cs, folder: { contentSize: cs } });
     expect(made.folder.items.map((n) => n.id)).toEqual(['k2', 'a']);
     undo();
@@ -503,7 +503,7 @@ describe('receiving-box growth on a drag merge inside a folder', () => {
     resetEditor();
     const d = dash();
     // F at its Medium-contents minimum, G (a folder with Large contents) on the tab beside it.
-    (d.tabs[0].items[1] as FolderNode).placement = p(0, 4, 3, 4);
+    (d.tabs[0].items[1] as FolderItem).placement = p(0, 4, 3, 4);
     d.tabs[0].items[3] = folder('G', p(18, 0, 6, 8), [tile('g1')], { folder: { contentSize: 'large' } });
     setLayout([d]);
     startSession();
@@ -517,8 +517,8 @@ describe('receiving-box growth on a drag merge inside a folder', () => {
     flush();
     expect(get(drag)!.target).toEqual({ kind: 'merge', targetTileId: 'k2' });
     drop(150, 350);
-    const F = nodeIn(draft(), 'F') as FolderNode;
-    const made = F.folder.items[1] as FolderNode;
+    const F = nodeIn(draft(), 'F') as FolderItem;
+    const made = F.folder.items[1] as FolderItem;
     expect(made.folder.items.map((n) => n.id)).toEqual(['k2', 'G']);
     expect(boxOf(F as never)).toMatchObject({ w: 14, h: 14 }); // G (Large) open inside the new folder inside F: 10 x 12 and two chrome cells (across: the inner bar's 11, batch D2)
     undo();
@@ -535,7 +535,7 @@ describe('the ghost follows the target: out of a folder onto the tab', () => {
   function largeInF() {
     resetEditor();
     const d = dash();
-    const f = d.tabs[0].items[1] as FolderNode;
+    const f = d.tabs[0].items[1] as FolderItem;
     f.folder.items[0] = tile('k1', undefined, { size: 'large' });
     setLayout([d]);
     startSession();
@@ -586,7 +586,7 @@ describe('the ghost follows the target: out of a folder onto the tab', () => {
     const { container } = render(DragLayer, { tabId: 't1' });
     resetEditor();
     const d = dash();
-    const f = d.tabs[0].items[1] as FolderNode;
+    const f = d.tabs[0].items[1] as FolderItem;
     f.folder.items[0] = tile('k1', undefined, { size: 'large' });
     setLayout([d]);
     startSession();

@@ -7,7 +7,7 @@ import { SMALL_TWO_LINES_MIN_PX } from '$lib/layout/folderShapePaths';
 import Entry from './Entry.svelte';
 import { config } from '$lib/stores/config';
 import { editMode } from '$lib/stores/editMode';
-import type { Entry as EntryType } from '$lib/types';
+import type { TileItem as EntryType } from '$lib/types';
 import HoverCard from './shared/HoverCard.svelte';
 import { resetHoverCard } from '$lib/utils/hoverCard';
 import { awayMode } from '$lib/stores/awayMode';
@@ -520,7 +520,7 @@ describe('Entry: a drooping Pinned note', () => {
     expect(box(container).style.transform).toMatch(/rotate\(-3deg\)/);
   });
   it('never turns with its pin in the centre, with Droop off, or as another shape', async () => {
-    for (const e of [{ ...pinned, note: { shape: 'pinned', noteDroop: true } }, { ...pinned, note: { shape: 'pinned', notePinAt: 'left', noteDroop: false } }, { ...pinned, note: { shape: 'sticky', notePinAt: 'left', noteDroop: true } }]) {
+    for (const e of [{ ...pinned, note: { shape: 'pinned', noteDroop: true } }, { ...pinned, note: { shape: 'pinned', notePinAt: 'left', noteDroop: false } }, { ...pinned, note: { shape: 'sticky', notePinAt: 'left', noteDroop: true } }] as EntryType[]) {
       const { container, unmount } = render(Entry, { entry: e, fit: 'fill', boxPx: { widthPx: 154, heightPx: 154 } });
       await tick();
       expect(box(container).style.transform).toBe('');

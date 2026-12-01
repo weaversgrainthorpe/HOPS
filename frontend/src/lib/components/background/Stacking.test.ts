@@ -144,7 +144,7 @@ describe('dashboard and tab layers', () => {
       { id: 't2', name: 'Opaque', background: image('/backgrounds/t.jpg', { overlayOpacity: 0.2, overlayBlur: 6 }), items: [] },
       { id: 't3', name: 'Half', background: image('/backgrounds/h.jpg', { opacity: 0.5, overlayOpacity: 0.9, overlayBlur: 15 }), items: [] },
       { id: 't4', name: 'Inherit', items: [] },
-      { id: 't5', name: 'Bare', background: { kind: '' }, items: [] }
+      { id: 't5', name: 'Bare', background: { kind: '' } as unknown as Background, items: [] }
     ]);
     config.set({ schemaVersion: 3, dashboards: [d] });
     const { container } = render(Dashboard, { dashboard: d });
@@ -353,7 +353,7 @@ describe('folder layers', () => {
   it('a folder with no background of its own renders no layer (and one with no kind does not crash)', async () => {
     const { d, tab } = mkTab([
       folder('f1', 'Kept', [tile('a', 'A')]),
-      { ...folder('f2', 'Bare', [tile('b', 'B')], { folder: { background: { kind: '' } } }), placement: { x: 8, y: 2, w: 8, h: 6 } }
+      { ...folder('f2', 'Bare', [tile('b', 'B')], { folder: { background: { kind: '' } as unknown as Background } }), placement: { x: 8, y: 2, w: 8, h: 6 } }
     ]);
     const { container } = render(TabCanvas, { dashboard: d, tab });
     await settle();

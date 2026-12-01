@@ -20,12 +20,12 @@ import { apply, dirty, session, sessionConflict, setOtherTabsEditing } from '$li
 import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, tile, p } from './editorTestKit';
-import type { FolderNode, LayoutDashboard } from '$lib/types/layout';
+import type { FolderItem, LayoutDashboard } from '$lib/types/layout';
 
 /** d1 gets f1 > g1 > h1 (three deep); dashboard o gets of1 > of2 > of3. */
 function deepHome(): LayoutDashboard {
   const h = home();
-  const f1 = h.tabs[0].items.find((n) => n.id === 'f1') as FolderNode;
+  const f1 = h.tabs[0].items.find((n) => n.id === 'f1') as FolderItem;
   f1.folder.items.push(folder('g1', p(4, 0, 4, 4), [folder('h1', p(0, 0, 2, 2), [])]));
   return h;
 }
@@ -269,7 +269,7 @@ describe('Move or copy from the ticked row (the same dialog)', () => {
     await fireEvent.click(item(/^C1/));
     await fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
     await tick();
-    const c1 = nodeIn(draft(), 'c1') as FolderNode;
+    const c1 = nodeIn(draft(), 'c1') as FolderItem;
     expect(c1.folder.items.map((n) => n.id)).toEqual(['y', 'a', 'b']);
     expect(screen.queryByRole('dialog', { name: 'Move or copy' })).toBeNull();
   });

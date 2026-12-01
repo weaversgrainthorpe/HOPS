@@ -15,7 +15,7 @@ import {
   updateNode, updateTab
 } from './treeOps';
 import type {
-  FolderNode, FolderPart, ItemSize, LayoutDashboard, LayoutDoc, LayoutNode, LayoutTab, Placement, TileNode
+  FolderItem, FolderPart, ItemSize, LayoutDashboard, LayoutDoc, TreeItem, LayoutTab, GridBox, TileItem
 } from '$lib/types/layout';
 import type { Background } from '$lib/types';
 import type { Header } from '$lib/generated/wire';
@@ -56,7 +56,7 @@ export function currentDraft(): LayoutDashboard | null {
 /** Every id in the document: all dashboards in the stored layout plus the draft. */
 export function documentIds(): Set<string> {
   const out = new Set<string>();
-  const walk = (items: LayoutNode[] | undefined) => {
+  const walk = (items: TreeItem[] | undefined) => {
     for (const n of Array.isArray(items) ? items : []) {
       if (!n || typeof n.id !== 'string') continue;
       out.add(n.id);
@@ -80,7 +80,7 @@ function tabOf(d: LayoutDashboard, tabId: string): LayoutTab | undefined {
 }
 
 /** The cells an item takes on a tab (geometry.tabSpan): a tile its Size's span; a folder its box. */
-export function sizeFor(n: Pick<LayoutNode, 'kind' | 'placement'> & { size?: unknown }): { w: number; h: number } {
+export function sizeFor(n: Pick<TreeItem, 'kind' | 'placement'> & { size?: unknown }): { w: number; h: number } {
   return tabSpan(n);
 }
 
@@ -94,7 +94,7 @@ export type TileSize = ItemSize;
  * folder's contents size, for tiles and sub-folders alike. The item's own size never changes by
  * being in a folder. Missing or unknown = Medium.
  */
-export function displaySize(node: Pick<LayoutNode, 'kind'> & { size?: unknown }, parent: FolderNode | undefined): ItemSize {
+export function displaySize(node: Pick<TreeItem, 'kind'> & { size?: unknown }, parent: FolderItem | undefined): ItemSize {
   return sizeOf(parent && itemSizingOf(parent) === 'one' ? parent.folder.contentSize : node.size);
 }
 
@@ -105,7 +105,7 @@ export function tileSizeOf(t: { size?: unknown }): TileSize {
 
 export type SizeResult =
   /** `at` is set for a tile on a tab (its new span); a tile inside a folder has no placement. */
-  | { kind: 'size'; id: string; at?: Placement; push: Map<string, Placement> }
+  | { kind: 'size'; id: string; at?: GridBox; push: Map<string, GridBox> }
   | { kind: 'invalid'; reason: string };
 
 /**
@@ -123,16 +123,16 @@ export function sizeTarget(d: LayoutDashboard, id: string, size: unknown): SizeR
     if (!n || !to) return { kind: 'invalid', reason: 'That tile or folder is no longer on this dashboard.' };
     if (n.kind === 'folder') return { kind: 'invalid', reason: 'Only tiles have a size.' };
     if (to.folderId !== undefined) {
-      fitFolderMinimum(updateNode(d, id, { size: sizeOf(size) } as Partial<LayoutNode>), id); // the very op the commit runs
+      fitFolderMinimum(updateNode(d, id, { size: sizeOf(size) } as Partial<TreeItem>), id); // the very op the commit runs
       return { kind: 'size', id, push: new Map() };
     }
     const r = resolveContainer(d, to);
     const span = sizeSpan(size);
     const cur = n.placement!;
     const x = Math.min(Math.max(0, Math.floor(cur.x)), r.columns - span);
-    const at: Placement = { x, y: Math.max(0, Math.floor(cur.y)), w: span, h: span };
+    const at: GridBox = { x, y: Math.max(0, Math.floor(cur.y)), w: span, h: span };
     const push = pushAside(r.items, new Set([id]), at);
-    placeNode(updateNode(d, id, { size: sizeOf(size) } as Partial<LayoutNode>), id, at, push); // the very op the commit runs
+    placeNode(updateNode(d, id, { size: sizeOf(size) } as Partial<TreeItem>), id, at, push); // the very op the commit runs
     return { kind: 'size', id, at, push };
   } catch (e) {
     return { kind: 'invalid', reason: e instanceof Error && e.message ? e.message : "That size isn't possible here." };
@@ -140,7 +140,7 @@ export function sizeTarget(d: LayoutDashboard, id: string, size: unknown): SizeR
 }
 
 /** Nodes of the draft by id (refusing one that has gone). */
-export function nodesOf(d: LayoutDashboard, ids: string[]): LayoutNode[] {
+export function nodesOf(d: LayoutDashboard, ids: string[]): TreeItem[] {
   return ids.map((id) => {
     const n = findIn(d, id);
     if (!n) throw new TreeOpError('That tile or folder is no longer on this dashboard.');
@@ -158,29 +158,29 @@ export function nodesOf(d: LayoutDashboard, ids: string[]): LayoutNode[] {
  * order, filling the rows from there (the server's rule for a transfer with atEnd); `cell` is unused.
  */
 export function placementsFor(
-  d: LayoutDashboard, to: ContainerRef, nodes: (Pick<LayoutNode, 'kind' | 'placement'> & { size?: unknown })[], cell?: Cell,
+  d: LayoutDashboard, to: ContainerRef, nodes: (Pick<TreeItem, 'kind' | 'placement'> & { size?: unknown })[], cell?: Cell,
   atEnd = false
-): Placement[] {
+): GridBox[] {
   const r = resolveContainer(d, to);
   if (r.kind === 'folder') return [];
-  const work: LayoutNode[] = [...r.items];
+  const work: TreeItem[] = [...r.items];
   const bottom = Math.ceil(
     work.filter(isPlaced).reduce((m, n) => { const b = boxOf(n); return Math.max(m, b.y + b.h); }, 0)
   );
-  const out: Placement[] = [];
+  const out: GridBox[] = [];
   nodes.forEach((n, i) => {
     const { w, h } = sizeFor(n);
-    let at: Placement | undefined;
+    let at: GridBox | undefined;
     if (atEnd) {
       const cw = Math.min(w, r.columns);
       for (let y = bottom; !at; y++) {
         for (let x = 0; x + cw <= r.columns && !at; x++) {
-          const cand: Placement = { x, y, w: cw, h };
+          const cand: GridBox = { x, y, w: cw, h };
           if (cellIsFree(work, cand)) at = cand;
         }
       }
     } else if (i === 0 && cell) {
-      const cand: Placement = { x: Math.floor(cell.x), y: Math.floor(cell.y), w: Math.min(w, r.columns), h };
+      const cand: GridBox = { x: Math.floor(cell.x), y: Math.floor(cell.y), w: Math.min(w, r.columns), h };
       if (cellIsFree(work, cand)) at = cand;
     }
     if (!at) {
@@ -188,7 +188,7 @@ export function placementsFor(
       at.h = h;
     }
     out.push(at);
-    work.push({ kind: 'folder', id: `\u0000slot-${i}`, placement: at, folder: { items: [] } } as unknown as LayoutNode);
+    work.push({ kind: 'folder', id: `\u0000slot-${i}`, placement: at, folder: { items: [] } } as unknown as TreeItem);
   });
   return out;
 }
@@ -206,23 +206,23 @@ function lexLess(a: number[], b: number[]): boolean {
  * then reading order. Below everything is always free, so every node gets a spot. A folder: [].
  */
 export function placementsNear(
-  d: LayoutDashboard, to: ContainerRef, nodes: (Pick<LayoutNode, 'kind' | 'placement'> & { size?: unknown })[], near: Placement
-): Placement[] {
+  d: LayoutDashboard, to: ContainerRef, nodes: (Pick<TreeItem, 'kind' | 'placement'> & { size?: unknown })[], near: GridBox
+): GridBox[] {
   const r = resolveContainer(d, to);
   if (r.kind === 'folder') return [];
-  const work: LayoutNode[] = [...r.items];
-  const out: Placement[] = [];
+  const work: TreeItem[] = [...r.items];
+  const out: GridBox[] = [];
   nodes.forEach((n, i) => {
     const { w, h } = sizeFor(n);
     const cw = Math.min(w, r.columns);
     const bottom = work
       .filter(isPlaced)
       .reduce((m, c) => { const b = boxOf(c); return Math.max(m, b.y + b.h); }, near.y + near.h);
-    let best: Placement | undefined;
+    let best: GridBox | undefined;
     let bestScore: number[] = [];
     for (let y = 0; y <= bottom; y++) {
       for (let x = 0; x + cw <= r.columns; x++) {
-        const cand: Placement = { x, y, w: cw, h };
+        const cand: GridBox = { x, y, w: cw, h };
         if (!cellIsFree(work, cand)) continue;
         const dx = Math.max(0, cand.x - (near.x + near.w), near.x - (cand.x + cw));
         const dy = Math.max(0, cand.y - (near.y + near.h), near.y - (cand.y + h));
@@ -235,7 +235,7 @@ export function placementsNear(
     }
     const at = best ?? { ...firstFreeCell(work, w, h), h };
     out.push(at);
-    work.push({ kind: 'folder', id: `\u0000near-${i}`, placement: at, folder: { items: [] } } as unknown as LayoutNode);
+    work.push({ kind: 'folder', id: `\u0000near-${i}`, placement: at, folder: { items: [] } } as unknown as TreeItem);
   });
   return out;
 }
@@ -250,11 +250,11 @@ export function newItemSizeOf(d?: { newItemSize?: unknown } | null): ItemSize {
   return sizeOf((d === undefined ? currentDraft() : d)?.newItemSize);
 }
 
-export function blankTile(d?: { newItemSize?: unknown } | null): TileNode {
+export function blankTile(d?: { newItemSize?: unknown } | null): TileItem {
   return { kind: 'link', id: '', name: '', link: { statusCheck: false }, icon: '', size: newItemSizeOf(d) };
 }
 
-export function blankFolder(d?: { newItemSize?: unknown } | null): FolderNode {
+export function blankFolder(d?: { newItemSize?: unknown } | null): FolderItem {
   const size = newItemSizeOf(d);
   const box = defaultFolderBox({ size, folder: { contentSize: 'medium' } });
   return {
@@ -273,7 +273,7 @@ function freshId(kind: 'tile' | 'folder'): string {
 }
 
 /** A link tile needs a URL (a note and an SSH script tile need none; the SSH script editor checks its own fields) the allow-list accepts (security checklist). Returns the reason, or null. */
-export function tileProblem(t: Partial<TileNode>): string | null {
+export function tileProblem(t: Partial<TileItem>): string | null {
   if (!t.name || !String(t.name).trim()) return 'A tile needs a name.';
   if (t.kind !== 'note' && t.kind !== 'script' && !isValidUrl(String(t.link?.url ?? ''))) {
     return "That URL can't be used: it must start with http://, https:// or another allowed scheme.";
@@ -286,7 +286,7 @@ export function tileProblem(t: Partial<TileNode>): string | null {
  * Size fits across a tab's 48 columns) at `cell` if free, else the first free cell; in a folder it
  * goes at the end of the order (no placement). Shared by addNode and the "Add to HOPS" page.
  */
-export function insertNew(d: LayoutDashboard, placed: LayoutNode, to: ContainerRef, cell?: Cell): LayoutDashboard {
+export function insertNew(d: LayoutDashboard, placed: TreeItem, to: ContainerRef, cell?: Cell): LayoutDashboard {
   if (to.folderId !== undefined) return insertNode(d, placed, to, Number.MAX_SAFE_INTEGER);
   const [at] = placementsFor(d, to, [placed], cell);
   return insertNode(d, placed, to, at);
@@ -297,7 +297,7 @@ export function insertNew(d: LayoutDashboard, placed: LayoutNode, to: ContainerR
  * (tileProblem, size) and placement as the tile dialog's Add. Returns the new dashboard and id, or
  * throws a TreeOpError saying why not. Pure apart from reading the document's ids.
  */
-export function withNewTile(d: LayoutDashboard, tile: TileNode, to: ContainerRef): { dashboard: LayoutDashboard; id: string } {
+export function withNewTile(d: LayoutDashboard, tile: TileItem, to: ContainerRef): { dashboard: LayoutDashboard; id: string } {
   const why = tileProblem(tile);
   if (why) throw new TreeOpError(why);
   const id = freshId('tile');
@@ -309,7 +309,7 @@ export function withNewTile(d: LayoutDashboard, tile: TileNode, to: ContainerRef
  * a folder at the end of its order. The new id avoids every id in the document. Selects the new
  * item. Returns its id, or null if refused.
  */
-export function addNode(node: LayoutNode, to: ContainerRef, cell?: Cell): string | null {
+export function addNode(node: TreeItem, to: ContainerRef, cell?: Cell): string | null {
   const d = currentDraft();
   if (!d) {
     toast.error(NOT_EDITING);
@@ -329,12 +329,12 @@ export function addNode(node: LayoutNode, to: ContainerRef, cell?: Cell): string
     toast.error(e instanceof Error ? e.message : "Couldn't add that tile or folder. Try again.");
     return null;
   }
-  const placed = { ...plain(node), id } as LayoutNode;
+  const placed = { ...plain(node), id } as TreeItem;
   if (placed.kind === 'folder') {
     placed.folder = { ...placed.folder, items: [] };
     // A new folder's box is its default box for the size and contents size picked in the dialog,
     // never below its minimum.
-    if (to.folderId === undefined) placed.placement = { ...(placed.placement ?? { x: 0, y: 0 }), ...defaultFolderBox(placed) } as Placement;
+    if (to.folderId === undefined) placed.placement = { ...(placed.placement ?? { x: 0, y: 0 }), ...defaultFolderBox(placed) } as GridBox;
   }
   const ok = apply(node.kind !== 'folder' ? 'Add tile' : 'Add folder', (dd) => {
     // A new tile takes the span of its Size on a tab; too narrow a tab refuses, saying why.
@@ -384,7 +384,7 @@ function withoutFields(d: LayoutDashboard, id: string, cleared: string[]): Layou
   return mapNode(d, id, (n) => {
     const c = { ...n } as Record<string, unknown>;
     for (const k of cleared) delete c[k];
-    return c as unknown as LayoutNode;
+    return c as unknown as TreeItem;
   });
 }
 
@@ -393,15 +393,15 @@ function withoutFields(d: LayoutDashboard, id: string, cleared: string[]): Layou
  * `opts.size` (a tile's Size picked in the dialog) also sets its span, pushing grid
  * neighbours aside — in the SAME undo step. A refused size changes nothing and says why.
  */
-export function editNode(id: string, edited: Partial<LayoutNode>, opts: { size?: TileSize } = {}): boolean {
+export function editNode(id: string, edited: Partial<TreeItem>, opts: { size?: TileSize } = {}): boolean {
   const d = currentDraft();
   const node = d ? findIn(d, id) : undefined;
   if (!d || !node) {
     toast.error('That tile or folder is no longer on this dashboard.');
     return false;
   }
-  if (node.kind === 'folder') return editFolder(id, edited as Partial<FolderNode>);
-  const why = tileProblem({ ...node, ...(edited as Partial<TileNode>) });
+  if (node.kind === 'folder') return editFolder(id, edited as Partial<FolderItem>);
+  const why = tileProblem({ ...node, ...(edited as Partial<TileItem>) });
   if (why) {
     toast.error(why);
     return false;
@@ -414,16 +414,16 @@ export function editNode(id: string, edited: Partial<LayoutNode>, opts: { size?:
  * what editNode applies to the draft, and what a Settings report's Edit… saves straight to the
  * dashboard (reportActions). Throws TreeOpError with the reason when it can't be done.
  */
-export function withNodeEdit(d: LayoutDashboard, id: string, edited: Partial<LayoutNode>, opts: { size?: TileSize } = {}): LayoutDashboard {
+export function withNodeEdit(d: LayoutDashboard, id: string, edited: Partial<TreeItem>, opts: { size?: TileSize } = {}): LayoutDashboard {
   const node = findIn(d, id);
   if (!node) throw new TreeOpError('That tile or folder is no longer on this dashboard.');
   const { patch, cleared } = toPatch(edited as Record<string, unknown>);
-  const next = withoutFields(updateNode(d, id, patch as Partial<LayoutNode>), id, cleared);
+  const next = withoutFields(updateNode(d, id, patch as Partial<TreeItem>), id, cleared);
   if (opts.size === undefined && isWideNote(node)) return refitWideNote(next, id);
   if (node.kind === 'folder' || opts.size === undefined) return next;
   const t = sizeTarget(next, id, opts.size);
   if (t.kind === 'invalid') throw new TreeOpError(t.reason);
-  const sized = updateNode(next, id, { size: opts.size } as Partial<LayoutNode>);
+  const sized = updateNode(next, id, { size: opts.size } as Partial<TreeItem>);
   return t.at ? placeNode(sized, id, t.at, t.push) : fitFolderMinimum(sized, id);
 }
 
@@ -465,7 +465,7 @@ export function editFolder(id: string, fields: FolderEdit): boolean {
   return apply('Edit folder', (dd) => {
     assertFolderLook(part.patch);
     const withPart = Object.keys(part.patch).length ? { ...patch, folder: part.patch } : patch;
-    let next = withoutFields(updateNode(dd, id, withPart as Partial<LayoutNode>), id, cleared);
+    let next = withoutFields(updateNode(dd, id, withPart as Partial<TreeItem>), id, cleared);
     if (part.cleared.length) next = withoutPartFields(next, id, part.cleared);
     if (open !== undefined) next = setFolderOpen(next, id, open);
     if (background !== undefined) next = folderWithBackground(next, id, background ?? undefined);
@@ -485,7 +485,7 @@ export function editFolder(id: string, fields: FolderEdit): boolean {
  * default, removed); background (null = removed) and stopsStatusChecks are given only when changed. Open or
  * closed is the part's `open`.
  */
-export type FolderEdit = Omit<Partial<FolderNode>, 'folder'> & {
+export type FolderEdit = Omit<Partial<FolderItem>, 'folder'> & {
   folder?: Partial<Omit<FolderPart, 'items' | 'background' | 'stopsStatusChecks'>>;
   background?: Background | null;
   stopsStatusChecks?: boolean;
@@ -516,7 +516,7 @@ export function shapeProblem(d: LayoutDashboard, id: string, shape: unknown, tab
   try {
     const patch = { shape, ...(tabPosition !== undefined ? { tabPosition } : {}) };
     assertFolderLook(patch);
-    fitFolderMinimum(updateNode(d, id, { folder: patch } as Partial<LayoutNode>), id);
+    fitFolderMinimum(updateNode(d, id, { folder: patch } as Partial<TreeItem>), id);
     return null;
   } catch (e) {
     return e instanceof Error && e.message ? e.message : "That look isn't possible here.";
@@ -530,18 +530,18 @@ export function shapeProblem(d: LayoutDashboard, id: string, shape: unknown, tab
  */
 export function contentSizeProblem(d: LayoutDashboard, id: string, contentSize: unknown): string | null {
   try {
-    fitFolderMinimum(updateNode(d, id, { folder: { contentSize: sizeOf(contentSize) } } as Partial<LayoutNode>), id);
+    fitFolderMinimum(updateNode(d, id, { folder: { contentSize: sizeOf(contentSize) } } as Partial<TreeItem>), id);
     return null;
   } catch (e) {
     return e instanceof Error && e.message ? e.message : "That contents size isn't possible here.";
   }
 }
 
-export function findIn(d: LayoutDashboard, id: string): LayoutNode | undefined {
+export function findIn(d: LayoutDashboard, id: string): TreeItem | undefined {
   const loc = locate(d, id);
   if (!loc) return undefined;
   let list = tabOf(d, loc.tabId)?.items ?? [];
-  for (const fid of loc.folderChain) list = (list.find((n) => n.id === fid) as FolderNode).folder.items;
+  for (const fid of loc.folderChain) list = (list.find((n) => n.id === fid) as FolderItem).folder.items;
   return list[loc.index];
 }
 
@@ -801,7 +801,7 @@ function folderWithBackground(dd: LayoutDashboard, folderId: string, background:
   if (n.kind !== 'folder') throw new TreeOpError('Only folders have a background here.');
   const bg = plain(background);
   return mapNode(dd, folderId, (f) => {
-    const node = f as FolderNode;
+    const node = f as FolderItem;
     const part = { ...node.folder };
     if (bg === undefined) delete part.background;
     else part.background = bg;
@@ -851,9 +851,9 @@ export function withOwnerBackground(d: LayoutDashboard, owner: BackgroundOwner, 
 }
 
 /** Replace one node anywhere in the draft (tabs and folders, any depth). */
-function mapNode(d: LayoutDashboard, id: string, fn: (n: LayoutNode) => LayoutNode): LayoutDashboard {
+function mapNode(d: LayoutDashboard, id: string, fn: (n: TreeItem) => TreeItem): LayoutDashboard {
   // A malformed list is passed through untouched (never emptied).
-  const walk = (items: LayoutNode[]): LayoutNode[] => !Array.isArray(items) ? items : items.map((n) => {
+  const walk = (items: TreeItem[]): TreeItem[] => !Array.isArray(items) ? items : items.map((n) => {
     if (n?.id === id) return fn(n);
     return n?.kind === 'folder' && n.folder ? { ...n, folder: { ...n.folder, items: walk(n.folder.items) } } : n;
   });
@@ -1070,7 +1070,7 @@ function transferDone(
         ...sides
       }
       : {
-        label: theseItems(req.nodeIds.map((id) => findIn(sourceBefore, id)).filter((n): n is LayoutNode => !!n)),
+        label: theseItems(req.nodeIds.map((id) => findIn(sourceBefore, id)).filter((n): n is TreeItem => !!n)),
         where: placeName(targetBefore, req.target.tabId, req.target.folderId),
         nodeIds: [...req.nodeIds],
         ...sides

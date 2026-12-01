@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { copyBase, copyName, copyNames } from './copyName';
 import { copyNodes, duplicateNode, duplicateTab, moveNodes, pasteSnapshot } from './treeOps';
-import type { LayoutDashboard, LayoutNode } from '../types/layout';
+import type { LayoutDashboard, TreeItem } from '../types/layout';
 import copyNameCases from '../../../../backend/internal/api/testdata/copy_name_cases.json';
 
 // Task 31: one naming rule for every copy. Duplicate always says "(Copy)"; Paste and Copy only when
@@ -40,9 +40,9 @@ describe('copyName', () => {
   });
 });
 
-const tile = (id: string, name: string, x = 0, y = 0): LayoutNode =>
-  ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false }, placement: { x, y, w: 4, h: 4 } }) as unknown as LayoutNode;
-const inner = (id: string, name: string): LayoutNode => ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false } }) as unknown as LayoutNode;
+const tile = (id: string, name: string, x = 0, y = 0): TreeItem =>
+  ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false }, placement: { x, y, w: 4, h: 4 } }) as unknown as TreeItem;
+const inner = (id: string, name: string): TreeItem => ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false } }) as unknown as TreeItem;
 
 function dash(): LayoutDashboard {
   return {
@@ -55,7 +55,7 @@ function dash(): LayoutDashboard {
             {
               kind: 'folder', id: 'f', name: 'Router', folder: { open: false, contentSize: 'medium', items: [inner('in', 'Printer')], showTitle: true, stopsStatusChecks: false }, size: 'medium',
               placement: { x: 0, y: 8, w: 12, h: 8 }
-            } as unknown as LayoutNode
+            } as unknown as TreeItem
           ]
       },
       { id: 't2', name: 'Two', items: [tile('z', 'Printer', 0, 0)] }
@@ -65,7 +65,7 @@ function dash(): LayoutDashboard {
 const ids = (d: LayoutDashboard) => new Set(JSON.stringify(d).match(/"id":"[^"]+"/g)!.map((s) => s.slice(6, -1)));
 const nameOf = (d: LayoutDashboard, id: string): string => {
   let out = '';
-  const walk = (ns: LayoutNode[]) => ns.forEach((n) => { if (n.id === id) out = n.name; if (n.kind === 'folder') walk(n.folder.items); });
+  const walk = (ns: TreeItem[]) => ns.forEach((n) => { if (n.id === id) out = n.name; if (n.kind === 'folder') walk(n.folder.items); });
   d.tabs.forEach((t) => walk(t.items));
   return out;
 };

@@ -14,7 +14,7 @@
  *   geometry.minOpenFolderCells); it pages its contents instead of growing to fit them.
  */
 import { get } from 'svelte/store';
-import type { MaxTiles, Placement } from '$lib/types/layout';
+import type { MaxTiles, GridBox } from '$lib/types/layout';
 import { clampMaxTiles, maxTilesOf } from '$lib/layout/inPlace';
 import { boxOf, isRenderable, sizeSpan } from '$lib/layout/geometry';
 import { noteFitRows } from '$lib/layout/noteFit';
@@ -24,7 +24,7 @@ import { TreeOpError, locate, pushAside, resizeNode, resizedPlacement, resolveCo
 import { revealItemPage } from '$lib/stores/folderView';
 import { containerOfNode, currentDraft, findIn } from './editorActions';
 import { canvasStacked } from './editorUi';
-import type { LayoutDashboard, LayoutNode, PlacedNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem, PlacedItem } from '$lib/types/layout';
 import { apply } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import { NOT_EDITING } from '$lib/editor/editWords';
@@ -37,9 +37,9 @@ export interface ResizeTarget {
   id: string;
   to: ContainerRef;
   /** The node's placement after the resize (clamped exactly as the commit will). */
-  at: Placement;
+  at: GridBox;
   /** Neighbours pushed aside. */
-  push: Map<string, Placement>;
+  push: Map<string, GridBox>;
   /** Set when the asked-for size was clamped (the folder's minimum, the tab's width): shown, never silent. */
   limit?: string;
   /**
@@ -138,7 +138,7 @@ export function resizeTarget(d: LayoutDashboard, id: string, w: number, h: numbe
 }
 
 /** A note's placement for a width of `w` cells: the width clamped, the height its text's rows (or its square). */
-function noteAt(d: LayoutDashboard, id: string, w: number, cellPx: number): Placement {
+function noteAt(d: LayoutDashboard, id: string, w: number, cellPx: number): GridBox {
   const n = findIn(d, id)!;
   const first = resizedPlacement(d, id, w, 1);
   const span = sizeSpan(n.size);
@@ -147,7 +147,7 @@ function noteAt(d: LayoutDashboard, id: string, w: number, cellPx: number): Plac
 }
 
 /** Why a note's width differs from the asked-for `w` (plain words), or undefined. */
-function noteLimit(at: Placement, w: number, span: number): string | undefined {
+function noteLimit(at: GridBox, w: number, span: number): string | undefined {
   if (at.w > w) return at.w <= span ? "It can't be any narrower: a note is at least as wide as its Size. Pick a smaller Size in its dialog to make it smaller." : undefined;
   if (at.w < w) return "It can't be any wider here: it reaches the edge of the tab.";
   return undefined;
@@ -202,7 +202,7 @@ export function setInnerLimits(id: string, l: InnerResize | null, was?: InnerRes
  * what the folder's smallest box makes room for, so the note names the real reason (a folder inside it
  * that must be able to open there, or one of its items).
  */
-function limitNote(at: Placement, w: number, h: number, why?: { w: string; h: string }): string | undefined {
+function limitNote(at: GridBox, w: number, h: number, why?: { w: string; h: string }): string | undefined {
   // Plain words only: never the grid's half-steps or cells (a guard test bans them in visible text).
   const notes: string[] = [];
   if (at.h > h) notes.push(`It can't be any shorter: it needs ${why?.h ?? 'room for its title, one tile and the page bar'}.`);
@@ -240,7 +240,7 @@ export function commitResize(t: ResizeTarget): string | null {
   const label = `Resize "${findIn(d, t.id)?.name || 'Untitled'}"`;
   const tiles = t.tiles;
   if (tiles) {
-    if (!apply(label, (dd) => updateNode(dd, t.id, { folder: { maxTiles: { cols: tiles.cols, rows: tiles.rows } } } as Partial<LayoutNode>))) return null;
+    if (!apply(label, (dd) => updateNode(dd, t.id, { folder: { maxTiles: { cols: tiles.cols, rows: tiles.rows } } } as Partial<TreeItem>))) return null;
     // Fewer items than its new maximum holds: it is still drawn at what they take (R2), so say what changed
     // (T1 review fix 2: never a resize that looks like nothing happened).
     const f = findIn(currentDraft() ?? d, t.id);
@@ -291,7 +291,7 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
     return false;
   }
   const n = findIn(d, id)!;
-  const cur = boxOf(n as PlacedNode); // resizeBlocked refused anything without a placement
+  const cur = boxOf(n as PlacedItem); // resizeBlocked refused anything without a placement
   if (n.kind === 'note') {
     // A note (Task 108): Shift+Left / Shift+Right change its width; its height follows its text.
     if (dw === 0) {

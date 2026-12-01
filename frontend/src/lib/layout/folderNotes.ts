@@ -1,4 +1,4 @@
-import type { LayoutNode } from '../types/layout';
+import type { TreeItem } from '../types/layout';
 import { NOTE_TEXT } from './barNoteTexts';
 
 /**
@@ -48,7 +48,7 @@ function wrappedLines(text: string, linePx: number): number {
 }
 
 /** `"Plex"`, or `"Plex" and 2 more`: the items a folder draws smaller. */
-export function scaledNames(scaled: LayoutNode[]): string | null {
+export function scaledNames(scaled: TreeItem[]): string | null {
   if (scaled.length === 0) return null;
   const name = (scaled[0] as { name?: unknown }).name;
   const first = `"${typeof name === 'string' && name.trim() ? name : 'Untitled'}"`;
@@ -64,9 +64,9 @@ export function scaledNames(scaled: LayoutNode[]): string | null {
  */
 export function boxNotes(o: {
   editing: boolean;
-  scaled: LayoutNode[];
+  scaled: TreeItem[];
   /** Items it can't draw at all (a box stored below one item, or with no room for its page bar). */
-  hidden?: LayoutNode[];
+  hidden?: TreeItem[];
   belowMin: { w: number; h: number } | null;
 }): BoxNote[] {
   const out: BoxNote[] = [];

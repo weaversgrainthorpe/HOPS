@@ -11,7 +11,7 @@
  * gate is its settings.statusChecksEnabled false. (A status answer may still name source "invalid": the
  * server's checker reads the old copy until it moves to the tables.)
  */
-import type { FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
+import type { FolderItem, LayoutDashboard, TreeItem, LayoutTab } from '$lib/types/layout';
 import type { ContainerRef } from './treeOps';
 import { locate } from './treeOps';
 
@@ -112,15 +112,15 @@ export function tileMayBeChecked(tile: { link?: { statusCheck?: boolean } }): bo
 
 // ------------------------------------------------------------------ names
 
-const kids = (f: unknown): LayoutNode[] => {
+const kids = (f: unknown): TreeItem[] => {
   const ch = (f as { items?: unknown } | null | undefined)?.items;
-  return Array.isArray(ch) ? (ch as LayoutNode[]) : [];
+  return Array.isArray(ch) ? (ch as TreeItem[]) : [];
 };
 
 const label = (n: { name?: unknown }) => (typeof n.name === 'string' && n.name.trim() ? n.name : undefined);
 
 function nameIn(dashboards: LayoutDashboard[], id: string): string | undefined {
-  const walk = (list: LayoutNode[]): string | undefined => {
+  const walk = (list: TreeItem[]): string | undefined => {
     for (const n of list) {
       if (!n || typeof n !== 'object') continue;
       if (n.id === id) return label(n) ?? (n.kind === 'folder' ? 'an untitled folder' : 'an untitled tile');
@@ -187,14 +187,14 @@ export interface StatusContext {
   /** The tab above (null for the tab and dashboard dialogs). */
   tab: LayoutTab | null;
   /** Folders above, outermost first. */
-  folders: FolderNode[];
+  folders: FolderItem[];
 }
 
-function folderById(d: LayoutDashboard, id: string): FolderNode | undefined {
+function folderById(d: LayoutDashboard, id: string): FolderItem | undefined {
   const loc = locate(d, id);
   if (!loc) return undefined;
   let list = d.tabs.find((t) => t.id === loc.tabId)?.items ?? [];
-  for (const fid of loc.folderChain) list = kids((list.find((n) => n.id === fid) as FolderNode | undefined)?.folder);
+  for (const fid of loc.folderChain) list = kids((list.find((n) => n.id === fid) as FolderItem | undefined)?.folder);
   const n = list[loc.index];
   return n && n.kind === 'folder' ? n : undefined;
 }
@@ -203,7 +203,7 @@ function folderById(d: LayoutDashboard, id: string): FolderNode | undefined {
 export function contextForNode(d: LayoutDashboard, nodeId: string): StatusContext | undefined {
   const loc = locate(d, nodeId);
   if (!loc) return undefined;
-  const folders = loc.folderChain.map((id) => folderById(d, id)).filter((f): f is FolderNode => !!f);
+  const folders = loc.folderChain.map((id) => folderById(d, id)).filter((f): f is FolderItem => !!f);
   return { dashboardId: d.id, dashboardName: d.name, tab: d.tabs.find((t) => t.id === loc.tabId) ?? null, folders };
 }
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { setContext, untrack } from 'svelte';
-  import type { FolderNode, LayoutDashboard, LayoutDoc, LayoutNode, LayoutTab } from '$lib/types/layout';
+  import type { FolderItem, LayoutDashboard, LayoutDoc, TreeItem, LayoutTab } from '$lib/types/layout';
   import { ROOT_COLUMNS, containerMetrics, phoneMetrics, planCanvas, rootBoxWidthPx } from '$lib/layout/geometry';
   import { layoutDoc, layoutStale } from '$lib/stores/config';
   import { toast } from '$lib/stores/toast';
@@ -114,11 +114,11 @@
   );
   const savedOpen = $derived.by(() => {
     const m = new Map<string, boolean>();
-    const walk = (items: LayoutNode[] | undefined) => {
+    const walk = (items: TreeItem[] | undefined) => {
       for (const n of Array.isArray(items) ? items : []) {
         if (n && (n as { kind?: unknown }).kind === 'folder') {
-          m.set((n as FolderNode).id, (n as FolderNode).folder.open);
-          walk((n as FolderNode).folder?.items);
+          m.set((n as FolderItem).id, (n as FolderItem).folder.open);
+          walk((n as FolderItem).folder?.items);
         }
       }
     };

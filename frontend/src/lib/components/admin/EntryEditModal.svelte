@@ -2,7 +2,7 @@
   import { formatDate, dateStyle, formatMinutes } from '$lib/utils/dateTime';
   import Button from '$lib/components/shared/Button.svelte';
   import AmountField from '$lib/components/shared/AmountField.svelte';
-  import type { Entry } from '$lib/types';
+  import type { TileItem } from '$lib/types';
   import { untrack } from 'svelte';
   import Icon from '@iconify/svelte';
   import Modal from '../shared/Modal.svelte';
@@ -37,9 +37,9 @@
   import { editTitle } from '$lib/utils/editTitle';
 
   interface Props {
-    entry: Entry;
+    entry: TileItem;
     /** `extra.size` is set only when a Size was picked in the dialog (it sets the tile's span). */
-    onSave: (entry: Entry, extra: { size?: TileSize }) => void;
+    onSave: (entry: TileItem, extra: { size?: TileSize }) => void;
     onCancel: () => void;
     onDelete?: () => void;
     /** Duplicates the tile (an existing one only), as on the folder dialog. */
@@ -89,7 +89,7 @@
 
   // Form state initialized from props (intentionally captures initial values)
   // svelte-ignore state_referenced_locally
-  let editedEntry = $state<Entry>({ ...entry });
+  let editedEntry = $state<TileItem>({ ...entry });
   /**
    * A link tile's own part as the dialog edits it (its address, away address, how it opens, its status check and
    * the check's rules), written to the tile at Save; a note or script tile is saved without one (fieldsForType).
@@ -138,7 +138,7 @@
   const wasWide = isWideNote(entry);
   let showIconEditor = $state(false);
   // Text colour: Auto (missing), Light or Dark, the same control and warning as the folder dialog.
-  const modeOf = (e: Entry): TextColorMode => (e.textColor === 'light' || e.textColor === 'dark' ? e.textColor : 'auto');
+  const modeOf = (e: TileItem): TextColorMode => (e.textColor === 'light' || e.textColor === 'dark' ? e.textColor : 'auto');
   // svelte-ignore state_referenced_locally
   let textColor = $state<TextColorMode>(modeOf(entry));
   const textOn = $derived(textColourOn(editedEntry.color, textColor));
@@ -200,7 +200,7 @@
   // Host/Port/User), SSH script (kind script: runs a script on a computer through the HOPS helper there) or Note.
   // A link tile whose URL starts with ssh:// opens as SSH.
   type Kind = 'link' | 'ssh' | 'script' | 'note';
-  function kindOf(e: Entry): Kind {
+  function kindOf(e: TileItem): Kind {
     if (e.kind === 'note') return 'note';
     if (e.kind === 'script') return 'script';
     return isSshUrl(e.link?.url) ? 'ssh' : 'link';
@@ -224,7 +224,7 @@
   let stopAmount = $state('');
   let stopUnit = $state<StopUnit>('minutes');
   let scriptShowErrors = $state(false);
-  function resetScript(e: Entry) {
+  function resetScript(e: TileItem) {
     scriptComputer = e.script?.computer ?? '';
     scriptAction = e.script?.action ?? '';
     scriptSignedInOnly = startsSignedInOnly(e);
@@ -615,10 +615,10 @@
   }
 
   /** `typed` with every field of `from` that fieldsForType dropped set to undefined (= removed on save). */
-  function withCleared(from: Entry, typed: Entry): Entry {
+  function withCleared(from: TileItem, typed: TileItem): TileItem {
     const out: Record<string, unknown> = { ...typed };
     for (const k of Object.keys(from)) if (!(k in out)) out[k] = undefined;
-    return out as unknown as Entry;
+    return out as unknown as TileItem;
   }
 
   /**

@@ -9,7 +9,7 @@ import { mergeIntoNewFolder } from './treeOps';
 import { session, undo } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession, draft, nodeIn, p, tile, folder } from '$lib/components/editor/editorTestKit';
-import type { FolderNode, LayoutDashboard } from '$lib/types/layout';
+import type { FolderItem, LayoutDashboard } from '$lib/types/layout';
 
 /** One tab: folder g at 6 x 6 (below the Medium minimum 6 x 8; `narrow`: 2 x 6) with tile `below` under it. */
 function tight(narrow = false): LayoutDashboard {
@@ -32,7 +32,7 @@ describe('a shape change grows the box to the minimum, or refuses visibly', () =
     setLayout([tight()]);
     startSession();
     expect(editFolder('g', { name: 'G', folder: { shape: 'folder-paper', tabPosition: 'right' } })).toBe(true);
-    const g = nodeIn(draft(), 'g') as FolderNode;
+    const g = nodeIn(draft(), 'g') as FolderItem;
     expect(g.folder.shape).toBe('folder-paper');
     expect(g.folder.tabPosition).toBe('right');
     expect(boxOf(g as never)).toEqual(p(0, 0, 3, 4));
@@ -40,8 +40,8 @@ describe('a shape change grows the box to the minimum, or refuses visibly', () =
     expect(below.x >= 6 || below.y >= 8).toBe(true); // pushed clear of the grown box
     expect(get(session)!.undo).toHaveLength(1);
     undo();
-    expect((nodeIn(draft(), 'g') as FolderNode).placement).toEqual(p(0, 0, 3, 3));
-    expect((nodeIn(draft(), 'g') as FolderNode).folder.shape).toBe('rounded');
+    expect((nodeIn(draft(), 'g') as FolderItem).placement).toEqual(p(0, 0, 3, 3));
+    expect((nodeIn(draft(), 'g') as FolderItem).folder.shape).toBe('rounded');
   });
 
   it('a box already at its minimum is not grown', () => {
@@ -49,7 +49,7 @@ describe('a shape change grows the box to the minimum, or refuses visibly', () =
     startSession();
     expect(editFolder('g', { folder: { shape: 'folder-flat' } })).toBe(true);
     expect(editFolder('g', { folder: { shape: 'simple-tab' } })).toBe(true);
-    expect((nodeIn(draft(), 'g') as FolderNode).placement).toEqual(p(0, 0, 3, 4));
+    expect((nodeIn(draft(), 'g') as FolderItem).placement).toEqual(p(0, 0, 3, 4));
   });
 
   it('a narrow folder grows the same way: never refused for room (a tab has 48 columns)', () => {
@@ -58,7 +58,7 @@ describe('a shape change grows the box to the minimum, or refuses visibly', () =
     const err = vi.spyOn(toast, 'error');
     expect(editFolder('g', { folder: { shape: 'folder-cartoon' } })).toBe(true);
     expect(err).not.toHaveBeenCalled();
-    expect((nodeIn(draft(), 'g') as FolderNode).placement).toEqual(p(0, 0, 3, 4));
+    expect((nodeIn(draft(), 'g') as FolderItem).placement).toEqual(p(0, 0, 3, 4));
     expect(get(session)!.undo).toHaveLength(1);
   });
 
@@ -73,11 +73,11 @@ describe('a shape change grows the box to the minimum, or refuses visibly', () =
     setLayout([tight()]);
     startSession();
     const err = vi.spyOn(toast, 'error');
-    expect(editFolder('g', { folder: { shape: 'folder-tab' } } as unknown as Partial<FolderNode>)).toBe(false);
+    expect(editFolder('g', { folder: { shape: 'folder-tab' } } as unknown as Partial<FolderItem>)).toBe(false);
     expect(err).toHaveBeenLastCalledWith(expect.stringMatching(/look/i));
-    expect(editFolder('g', { folder: { tabPosition: 'middle' } } as unknown as Partial<FolderNode>)).toBe(false);
+    expect(editFolder('g', { folder: { tabPosition: 'middle' } } as unknown as Partial<FolderItem>)).toBe(false);
     expect(err).toHaveBeenLastCalledWith(expect.stringMatching(/tab position/i));
-    expect((nodeIn(draft(), 'g') as FolderNode).folder.shape).toBe('rounded');
+    expect((nodeIn(draft(), 'g') as FolderItem).folder.shape).toBe('rounded');
     expect(shapeProblem(currentDraft()!, 'g', 'folder-tab')).toMatch(/look/i);
   });
 });
@@ -91,12 +91,12 @@ describe('folders made in HOPS start Flat', () => {
   it('a new folder (the dialog\'s blank) is Flat, and keeps it when added', () => {
     expect(blankFolder().folder.shape).toBe('folder-flat');
     const id = addNode({ ...blankFolder(), name: 'N' }, { tabId: 't1' })!;
-    expect((nodeIn(draft(), id) as FolderNode).folder.shape).toBe('folder-flat');
+    expect((nodeIn(draft(), id) as FolderItem).folder.shape).toBe('folder-flat');
   });
 
   it('a merge on a tab makes a Flat folder', () => {
     const r = mergeIntoNewFolder(draft(), ['b'], 'a', documentIds());
-    expect((nodeIn(r.dashboard, r.folderId) as FolderNode).folder.shape).toBe('folder-flat');
+    expect((nodeIn(r.dashboard, r.folderId) as FolderItem).folder.shape).toBe('folder-flat');
   });
 
   it('a merge inside a folder makes a Flat sub-folder', () => {
@@ -107,6 +107,6 @@ describe('folders made in HOPS start Flat', () => {
       ] }]
     };
     const r = mergeIntoNewFolder(d, ['i2'], 'i1', new Set(['d1', 't1', 'f', 'i1', 'i2']));
-    expect((nodeIn(r.dashboard, r.folderId) as FolderNode).folder.shape).toBe('folder-flat');
+    expect((nodeIn(r.dashboard, r.folderId) as FolderItem).folder.shape).toBe('folder-flat');
   });
 });

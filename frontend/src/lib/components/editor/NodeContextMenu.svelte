@@ -4,7 +4,7 @@
   import { countWords } from '$lib/utils/formatCount';
   import Icon from '@iconify/svelte';
   import type { MenuRequest } from '$lib/editor/editorUi';
-  import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+  import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
   import { openDialog } from '$lib/editor/editorUi';
   import { childLevel, locate } from '$lib/editor/treeOps';
   import { duplicate, extractAndDelete, findIn, makeFolderBigEnough, setOpen } from '$lib/editor/editorActions';
@@ -179,7 +179,7 @@
    * A tile's or folder's own items; `ids` is what Cut/Copy/Move/Delete act on (the selection, or just
    * it). `group`: the menu is on a member of a selection of several, so it acts only on the group.
    */
-  function itemsFor(node: LayoutNode, draft: LayoutDashboard, ids: string[], group = false): Item[] {
+  function itemsFor(node: TreeItem, draft: LayoutDashboard, ids: string[], group = false): Item[] {
     // Capture everything the actions need now: they run after the menu has closed.
     const id = node.id;
     const kind = node.kind;
@@ -290,7 +290,7 @@
    * An item inside a ticked folder gets the same two sections, without Tick (it goes with its folder).
    * Opening the menu never unticks anything.
    */
-  function besideTheTicks(node: LayoutNode, d: LayoutDashboard, ticked: { short: string; heading: string }): Item[] {
+  function besideTheTicks(node: TreeItem, d: LayoutDashboard, ticked: { short: string; heading: string }): Item[] {
     const id = node.id;
     const kind = node.kind;
     const name = node.name || 'Untitled';

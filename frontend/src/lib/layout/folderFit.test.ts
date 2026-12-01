@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
 import { FOLDER_PAD_CELLS, fitToContentsCells, folderMinReason } from './folderFit';
 import { folderMinCells, MIN_HEIGHT_CHROME_CELLS } from './geometry';
-import type { FolderNode, LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { FolderItem, LayoutDashboard, TreeItem } from '$lib/types/layout';
 import {
   FIT_ALREADY, FIT_COLLAPSED, FIT_INNER, fitReason, fitState, fitToContents, resizeBy, resizeTarget
 } from '$lib/editor/resize';
@@ -12,14 +12,14 @@ import { toast } from '$lib/stores/toast';
 import { cells, draft, folder, nodeIn, resetEditor, setLayout, startSession, tile } from '$lib/components/editor/editorTestKit';
 
 const t = (id: string, extra: Record<string, unknown> = {}) => tile(id, undefined, extra);
-const f = (children: LayoutNode[], over: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}) => folder('f', cells(0, 0, 32, 13), children, over);
+const f = (children: TreeItem[], over: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}) => folder('f', cells(0, 0, 32, 13), children, over);
 
 /**
  * A real case (a copy of the Sample's Services folder): 32 x 13, Small contents, one size; a
  * folder "this folder has a much longer name" (Medium contents, own sizes would be its own; it holds 16
  * items, one of them a folder "New folder" with own-size items) and two SSH script tiles.
  */
-function services(): FolderNode {
+function services(): FolderItem {
   const google = (i: number) => t(`g${i}`, { icon: 'mdi:google' });
   const newFolder = folder('nf', undefined, [google(100), google(101), t('note', { kind: 'note' })], {
     name: 'New folder', folder: { itemSizing: 'own', open: false, shape: 'folder-flat' }
@@ -33,7 +33,7 @@ function services(): FolderNode {
     name: 'Services', folder: { contentSize: 'small', open: true, shape: 'rounded' }, color: '#8b5cf6'
   });
 }
-function dashWith(...kids: LayoutNode[]): LayoutDashboard {
+function dashWith(...kids: TreeItem[]): LayoutDashboard {
   return { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't1', name: 'Main', items: kids }] } as LayoutDashboard;
 }
 
@@ -104,7 +104,7 @@ describe('Fit to contents: the smallest box that shows every item at its size', 
 });
 
 describe('Fit to contents in the editor: undoable, said when it can\'t', () => {
-  function start(...kids: LayoutNode[]) {
+  function start(...kids: TreeItem[]) {
     setLayout([dashWith(...kids)]);
     startSession('d1');
   }
@@ -112,13 +112,13 @@ describe('Fit to contents in the editor: undoable, said when it can\'t', () => {
     start(services());
     expect(get(dirty)).toBe(false);
     expect(fitToContents(['svc'])).toBe(true);
-    expect((nodeIn(draft(), 'svc') as FolderNode).placement).toMatchObject({ x: 11, y: 0, w: 14, h: 10 });
+    expect((nodeIn(draft(), 'svc') as FolderItem).placement).toMatchObject({ x: 11, y: 0, w: 14, h: 10 });
     expect(get(dirty)).toBe(true);
     expect(get(session)!.undo.length).toBe(1);
     undo();
-    expect((nodeIn(draft(), 'svc') as FolderNode).placement).toMatchObject({ w: 32, h: 13 });
+    expect((nodeIn(draft(), 'svc') as FolderItem).placement).toMatchObject({ w: 32, h: 13 });
     redo();
-    expect((nodeIn(draft(), 'svc') as FolderNode).placement).toMatchObject({ w: 14, h: 10 });
+    expect((nodeIn(draft(), 'svc') as FolderItem).placement).toMatchObject({ w: 14, h: 10 });
   });
   it('off, saying why: already fits; minimised; inside a folder', () => {
     start(services(), folder('c', cells(0, 20, 8, 8), [t('y')], { folder: { open: false } }));
@@ -140,13 +140,13 @@ describe('Fit to contents in the editor: undoable, said when it can\'t', () => {
       folder('c', cells(0, 20, 8, 8), [t('y')], { folder: { open: false } })
     );
     expect(fitToContents(['a', 'b', 'c'])).toBe(true);
-    const min = folderMinCells(nodeIn(draft(), 'a') as FolderNode);
-    expect((nodeIn(draft(), 'a') as FolderNode).placement).toMatchObject({ w: min.w, h: min.h });
-    expect((nodeIn(draft(), 'b') as FolderNode).placement).toMatchObject({ w: 2 * 2 + FOLDER_PAD_CELLS, h: min.h });
+    const min = folderMinCells(nodeIn(draft(), 'a') as FolderItem);
+    expect((nodeIn(draft(), 'a') as FolderItem).placement).toMatchObject({ w: min.w, h: min.h });
+    expect((nodeIn(draft(), 'b') as FolderItem).placement).toMatchObject({ w: 2 * 2 + FOLDER_PAD_CELLS, h: min.h });
     expect(get(session)!.undo.length).toBe(1);
     expect(get(toast).at(-1)?.message).toMatch(/^Fitted 2 folders; left as they were: "C" \(Open the folder/);
     undo();
-    expect((nodeIn(draft(), 'a') as FolderNode).placement).toMatchObject({ w: 20, h: 12 });
-    expect((nodeIn(draft(), 'b') as FolderNode).placement).toMatchObject({ w: 20, h: 12 });
+    expect((nodeIn(draft(), 'a') as FolderItem).placement).toMatchObject({ w: 20, h: 12 });
+    expect((nodeIn(draft(), 'b') as FolderItem).placement).toMatchObject({ w: 20, h: 12 });
   });
 });

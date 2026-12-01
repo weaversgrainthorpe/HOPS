@@ -4,7 +4,7 @@ import { locate } from '$lib/editor/treeOps';
 import { showTabRequest } from '$lib/editor/editorUi';
 import { countedIds } from '$lib/editor/selection';
 import { toast } from './toast';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 
 // Edit-mode selection, keyed by node id (tiles and folders alike). A plain
 // click selects one item; Ctrl/Cmd-click or a tick box adds or removes; Escape clears.
@@ -40,8 +40,8 @@ const multiVia = (via: SelectVia) => via === 'tick' || via === 'all';
 // ticked (coveredNodes), can't be ticked or unticked on their own, and are never in the selection beside it.
 
 const nameOf = (d: LayoutDashboard, id: string): string => {
-  let hit: LayoutNode | undefined;
-  const walk = (list: LayoutNode[] | undefined) => {
+  let hit: TreeItem | undefined;
+  const walk = (list: TreeItem[] | undefined) => {
     for (const n of list ?? []) {
       if (hit || !n) return;
       if (n.id === id) hit = n;
@@ -242,7 +242,7 @@ export const coveredNodes: Readable<Set<string>> = derived([liveSelection, sessi
   const out = new Set<string>();
   if (!s || !on || live.length === 0) return out;
   const ticked = new Set(live);
-  const walk = (list: LayoutNode[] | undefined, inside: boolean) => {
+  const walk = (list: TreeItem[] | undefined, inside: boolean) => {
     for (const n of list ?? []) {
       if (!n) continue;
       if (inside) out.add(n.id);

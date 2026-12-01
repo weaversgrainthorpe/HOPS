@@ -8,17 +8,17 @@ import { setLayout, resetEditor, startSession, draft, nodeIn, other } from '$lib
 import { placeNode } from './treeOps';
 import { noteFitRows } from '$lib/layout/noteFit';
 import { resetCanvasWidthForTests } from '$lib/layout/canvasWidth';
-import type { LayoutDashboard, LayoutNode, Placement } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem, GridBox } from '$lib/types/layout';
 
 // Task 108: a note on a tab is made wide by its width handle; its height follows its text. Other tiles keep
 // their Size's square, and a note inside a folder is a normal square tile.
 
-const p = (x: number, y: number, w: number, h: number): Placement => ({ x, y, w, h });
-const note = (id: string, pl: Placement, extra: Record<string, unknown> = {}): LayoutNode =>
-  ({ kind: 'note', id, name: 'About', description: 'Some words. '.repeat(20), size: 'medium', placement: pl, ...extra }) as unknown as LayoutNode;
-const link = (id: string, pl?: Placement): LayoutNode =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
-const dash = (...children: LayoutNode[]): LayoutDashboard =>
+const p = (x: number, y: number, w: number, h: number): GridBox => ({ x, y, w, h });
+const note = (id: string, pl: GridBox, extra: Record<string, unknown> = {}): TreeItem =>
+  ({ kind: 'note', id, name: 'About', description: 'Some words. '.repeat(20), size: 'medium', placement: pl, ...extra }) as unknown as TreeItem;
+const link = (id: string, pl?: GridBox): TreeItem =>
+  ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
+const dash = (...children: TreeItem[]): LayoutDashboard =>
   ({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', items: children }] }) as unknown as LayoutDashboard;
 const placementOf = (d: LayoutDashboard, id: string) => boxOf(d.tabs[0].items.find((n) => n.id === id) as never);
 
@@ -29,7 +29,7 @@ describe('which tiles have the width handle', () => {
     const d = dash(note('n', p(0, 0, 4, 4)), link('l', p(8, 0, 4, 4)), {
       kind: 'folder', id: 'f', name: 'F', folder: { open: true, contentSize: 'medium', items: [{ ...note('inner', p(0, 0, 4, 4)), placement: undefined }], showTitle: true, stopsStatusChecks: false }, size: 'medium',
       placement: p(0, 10, 14, 14)
-    } as unknown as LayoutNode);
+    } as unknown as TreeItem);
     expect(resizeBlocked(d, 'n', false)).toBeNull();
     expect(resizeBlocked(d, 'l', false)).toBe(GRID_TILE_HINT);
     expect(resizeBlocked(d, 'inner', false)).toBe(IN_FOLDER_HINT);
@@ -117,7 +117,7 @@ describe('a wide shaped note through the editor\'s actions', () => {
 
   it('Duplicate: the copy keeps its width, height and shape', () => {
     const id = duplicate('w')!;
-    const copy = nodeIn(draft(), id)! as LayoutNode & { shape?: string };
+    const copy = nodeIn(draft(), id)! as TreeItem & { shape?: string };
     expect(boxOf(copy as never)).toMatchObject({ w: 30, h: 3 });
     expect(copy.shape).toBe('sticky');
   });

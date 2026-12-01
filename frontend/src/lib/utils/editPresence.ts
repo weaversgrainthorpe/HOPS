@@ -12,7 +12,7 @@ import { session, parkedDraft, dirty, apply, expectExternalSave, setOtherTabsEdi
 import { loadConfig } from '$lib/stores/config';
 import { withNewTile } from '$lib/editor/editorActions';
 import { toast } from '$lib/stores/toast';
-import type { LayoutDashboard, TileNode } from '$lib/types/layout';
+import type { LayoutDashboard, TileItem } from '$lib/types/layout';
 
 const CHANNEL = 'hops.editPresence';
 
@@ -38,7 +38,7 @@ export type Msg =
 	| { type: 'who'; reqId: string }
 	| { type: 'here'; reqId: string; tabKey: string; edits: EditInfo[] }
 	| { type: 'state'; tabKey: string; edits: EditInfo[] }
-	| { type: 'add'; addId: string; toTab: string; dashboardId: string; tile: TileNode; to: AddTo }
+	| { type: 'add'; addId: string; toTab: string; dashboardId: string; tile: TileItem; to: AddTo }
 	| { type: 'added'; addId: string; ok: true }
 	| { type: 'added'; addId: string; ok: false; reason: string }
 	| { type: 'saved'; dashboardId: string; revision: number };
@@ -87,7 +87,7 @@ export interface EditorDeps {
 	/** This tab's edits (session and parked draft). */
 	edits(): EditInfo[];
 	/** Add `tile` to this tab's live draft of `dashboardId` (the normal edit path); a reason when it can't. */
-	addToDraft(dashboardId: string, tile: TileNode, to: AddTo): true | string;
+	addToDraft(dashboardId: string, tile: TileItem, to: AddTo): true | string;
 	/** A direct save of `dashboardId` at `revision` was made from /add. */
 	externalSave(dashboardId: string, revision: number): void;
 }
@@ -308,7 +308,7 @@ export interface PresenceWatch {
 	query(waitMs?: number): Promise<Presence | null>;
 	/** Hand `tile` to tab `tabKey`; resolves with its answer, or 'timeout' with none within `waitMs`. */
 	handOff(
-		o: { addId: string; tabKey: string; dashboardId: string; tile: TileNode; to: AddTo },
+		o: { addId: string; tabKey: string; dashboardId: string; tile: TileItem; to: AddTo },
 		waitMs?: number
 	): Promise<{ ok: true } | { ok: false; reason: string } | 'timeout'>;
 	/** Tell editing tabs that `dashboardId` was saved at `revision`. */

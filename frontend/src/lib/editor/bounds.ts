@@ -2,7 +2,7 @@
 // be saved is refused when it is made, not hours later at Save. The limits are generated from
 // configdoc's MaxDashboardNodes, MaxNestingDepth and MaxTabs (backend/internal/configdoc/verify.go).
 import { formatCount } from '$lib/utils/formatCount';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 import { MAX_DASHBOARD_NODES, MAX_NESTING_DEPTH, MAX_TABS } from '$lib/generated/layout';
 
 export { MAX_DASHBOARD_NODES, MAX_NESTING_DEPTH, MAX_TABS };
@@ -14,7 +14,7 @@ export interface Bounds {
   depth: number;
 }
 
-const children = (n: LayoutNode): LayoutNode[] =>
+const children = (n: TreeItem): TreeItem[] =>
   n.kind === 'folder' && Array.isArray(n.folder?.items) ? n.folder.items : [];
 
 const measured = new WeakMap<LayoutDashboard, Bounds>();
@@ -24,7 +24,7 @@ export function measureBounds(d: LayoutDashboard): Bounds {
   if (hit) return hit;
   let nodes = 0;
   let depth = 0;
-  const walk = (kids: LayoutNode[], level: number) => {
+  const walk = (kids: TreeItem[], level: number) => {
     for (const n of kids) {
       nodes++;
       if (level > depth) depth = level;
@@ -57,7 +57,7 @@ export function tooDeepMessage(depth: number): string {
 }
 
 /** How many levels an item takes up: 1 for a tile or an empty folder, more for a folder's contents. */
-export function itemHeight(n: LayoutNode): number {
+export function itemHeight(n: TreeItem): number {
   let h = 0;
   for (const c of children(n)) h = Math.max(h, itemHeight(c));
   return 1 + h;
@@ -65,7 +65,7 @@ export function itemHeight(n: LayoutNode): number {
 
 
 /** Why putting `nodes` at `level` would nest too deep, or null. */
-export function landingProblem(nodes: LayoutNode[], level: number): string | null {
+export function landingProblem(nodes: TreeItem[], level: number): string | null {
   let deepest = 0;
   for (const n of nodes) deepest = Math.max(deepest, level + itemHeight(n) - 1);
   return deepest > MAX_NESTING_DEPTH ? tooDeepMessage(deepest) : null;

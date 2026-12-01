@@ -16,60 +16,6 @@ export interface DashboardSettings {
   animatedFolderBackgrounds: string | boolean | null;
 }
 
-export interface Entry {
-  id: string;
-  /** A link (opens its address), a note (text only: no address, no status check, nothing on click) or a script tile (runs a script on a computer through the HOPS helper there; never status-checked), as the server sends it. */
-  kind: TileKind;
-  /**
-   * A link tile's own part, as the server sends it (link tiles only): its address (absent = none yet: the tile
-   * shows "No address" in edit mode and the dialog asks for one), its away address (opened instead when this
-   * browser is set to Away; status checks always use the address), how it opens (absent = in a new tab), and
-   * its status check (on or off) with that check's rules.
-   */
-  link?: Link;
-  /**
-   * A script tile's own part, as the server sends it (script tiles only): the computer it runs on (the HOPS helper's
-   * id; Settings › HOPS helpers), the script's name in the HOPS actions folder, whether its output shows, whether a
-   * click runs it at once or asks first, its time limit (absent = none), and whether only signed-in people may run
-   * it. A signed-out viewer's copy of a signed-in-only tile comes without its computer, script and time limit (R17).
-   */
-  script?: Script;
-  name: string;
-  /**
-   * Its icon pointer, as the server sends it (iconPointer.ts): absent = the generic icon (a note: none), "none" =
-   * No icon (a link tile drawn as text only), a built-in's key ("mdi:home", "app:plex") or "yours:<id>".
-   */
-  icon?: string;
-  description?: string;
-  /** Its square size (geometry.ITEM_SIZES). */
-  size: ItemSize;
-  color?: string;
-  /** 0–1 opacity of the tile's background only (default 0.95); clamped when rendered. */
-  opacity?: number;
-  /** 0–1 opacity of the name, description and note text (default 1); clamped when rendered. */
-  textOpacity?: number;
-  /** 0–1 opacity of the icon and its backing (default 1); clamped when rendered. */
-  iconOpacity?: number;
-  // Optional coloured backing behind the icon graphic — useful for dark
-  // logos (e.g. GitHub's octocat) on dark tiles where they'd otherwise
-  // vanish. Undefined means "no backing, icon sits directly on the tile".
-  iconBgColor?: string;
-  /**
-   * The colour of the name and description on a coloured tile: Auto (the more readable of white and
-   * black on its colour, the one rule folders use too), Light or Dark. Missing = Auto. A tile with no
-   * colour of its own shows the theme's text.
-   */
-  textColor?: TextColorMode;
-  /**
-   * A note's own part, as the server sends it (notes only): its shape (absent = Rounded), its pin (absent = a red Push
-   * pin; a Thumbtack's metal, absent = Brass), its tape (absent = Top), where a bubble's tail sits (absent = left),
-   * where a pin goes (absent = centre), whether a side pin droops, and which corner of a Sticky note is folded (absent
-   * = right). Decision 4: the dialog keeps every one whatever the shape, so Speech bubble and back keeps the pin;
-   * saved with a shape that doesn't use one, the server drops it and says so.
-   */
-  note?: Note;
-}
-
 /**
  * A dashboard's, tab's or folder's own background, as the server sends it (phase 3.2b step 13): absent = use what's
  * behind (no inherit form). `kind` is 'colour', 'picture' or 'slideshow'; a picture is a pointer (a built-in's key,
@@ -107,3 +53,4 @@ export interface ServerNotice {
   at?: string;
   atText?: string;
 }
+export type { TileItem, TileKind } from './views';

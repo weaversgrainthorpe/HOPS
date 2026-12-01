@@ -2,12 +2,12 @@
 // Its own size is never changed by being in a folder.
 import { describe, it, expect } from 'vitest';
 import { displaySize, tileSizeOf } from './editorActions';
-import type { FolderNode, LayoutNode } from '$lib/types/layout';
+import type { FolderItem, TreeItem } from '$lib/types/layout';
 
-const tile = (size?: unknown): LayoutNode =>
-  ({ kind: 'link', id: 't', name: 't', link: { url: 'http://x', statusCheck: false }, ...(size === undefined ? {} : { size }) }) as unknown as LayoutNode;
-const folder = (over: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}): FolderNode =>
-  ({ kind: 'folder', id: 'f', name: 'f', size: 'medium', ...over, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...over.folder } }) as FolderNode;
+const tile = (size?: unknown): TreeItem =>
+  ({ kind: 'link', id: 't', name: 't', link: { url: 'http://x', statusCheck: false }, ...(size === undefined ? {} : { size }) }) as unknown as TreeItem;
+const folder = (over: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem =>
+  ({ kind: 'folder', id: 'f', name: 'f', size: 'medium', ...over, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...over.folder } }) as FolderItem;
 
 describe('displaySize', () => {
   it('on the tab: the item\'s own size', () => {

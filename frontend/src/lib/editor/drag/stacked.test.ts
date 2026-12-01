@@ -11,7 +11,7 @@ vi.mock('$lib/utils/api', async () => ({
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { containerMetrics, readingOrder, type ContainerMetrics } from '$lib/layout/geometry';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 import type { ContainerRef } from '../treeOps';
 import { hitTest, registerContainer, unregisterContainer, type HitResult } from './hitTest';
 import {
@@ -123,7 +123,7 @@ const drop2 = (x: number, y: number) => document.body.dispatchEvent(pe('pointeru
 /** Ids in a container's order as the stacked layout shows it: a tab's reading order, a folder's own order. */
 function orderOf(d: LayoutDashboard, tabId: string, folderId?: string): string[] {
   const tab = d.tabs.find((t) => t.id === tabId)!;
-  if (folderId) return (nodeIn(d, folderId) as { folder: { items: LayoutNode[] } }).folder.items.map((n) => n.id);
+  if (folderId) return (nodeIn(d, folderId) as { folder: { items: TreeItem[] } }).folder.items.map((n) => n.id);
   return readingOrder(tab.items).map((n) => n.id);
 }
 

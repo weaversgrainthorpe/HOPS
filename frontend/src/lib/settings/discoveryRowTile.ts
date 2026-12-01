@@ -2,7 +2,7 @@
 // tile dialog's lookup rule (tileIcon / tileIconUrl), unless the row's icon was changed: the list
 // shows exactly that icon, and Add sends it, so the icon you see is the icon the tile gets.
 import type { DiscoveryResult, DiscoveryReplacement } from '$lib/utils/api';
-import type { Entry } from '$lib/types';
+import type { TileItem } from '$lib/types';
 
 /**
  * The hover and screen-reader text of a scan row's blank placeholder icon (a scan's results,
@@ -79,20 +79,20 @@ export function draftFromOverrides(ov: Record<string, unknown> | undefined): Row
 }
 
 /** The tile dialog's starting values for a row: its name, address and chosen fields (no icon: see ROW_TILE_KEYS). */
-export function rowEntry(r: DiscoveryResult, name: string, url: string, draft: RowDraft): Entry {
+export function rowEntry(r: DiscoveryResult, name: string, url: string, draft: RowDraft): TileItem {
 	const e: Record<string, unknown> = {
 		id: '', kind: 'link', name, link: { url, statusCheck: false },
 		description: r.suggestedDesc ?? '',
 		...draft
 	};
-	return e as unknown as Entry;
+	return e as unknown as TileItem;
 }
 
 /**
  * What the tile dialog's Done gives the row: its name, address and fields (its icon is the row's own, sent by
  * rowOverrides). Size only when one was picked (else the row's earlier size, else the dashboard's New item size).
  */
-export function draftFromEntry(e: Entry, picked: { size?: string }, prev: RowDraft): { name: string; url: string; draft: RowDraft } {
+export function draftFromEntry(e: TileItem, picked: { size?: string }, prev: RowDraft): { name: string; url: string; draft: RowDraft } {
 	const src = e as unknown as Record<string, unknown>;
 	const draft: RowDraft = {};
 	for (const k of ROW_TILE_KEYS) {

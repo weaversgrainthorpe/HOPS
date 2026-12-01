@@ -7,7 +7,7 @@
    * Theme tokens only (the full tile's); the edge is the closed folder's text colour, so it keeps 3:1
    * against the folder it sits on in every preset.
    */
-  import type { LayoutNode } from '$lib/types/layout';
+  import type { TreeItem } from '$lib/types/layout';
   import { MINI_DOT_MIN_PX, miniItem, statusWords, type MiniFolder } from '$lib/layout/previewMini';
   import { isStatusStale, now, statusStore } from '$lib/stores/status';
   import { computerDots, dotFor } from '$lib/helper/computerDots';
@@ -28,7 +28,7 @@
   import ScriptComputerDot from '../ScriptComputerDot.svelte';
 
   interface Props {
-    node: LayoutNode;
+    node: TreeItem;
     dashboardId: string;
   }
   let { node, dashboardId }: Props = $props();

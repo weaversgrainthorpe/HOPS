@@ -72,6 +72,22 @@ export const BACKGROUND_FITS: readonly BackgroundFit[] = ["cover", "contain", "f
 export type TransitionName = "crossfade" | "slide" | "slide-up" | "slide-down" | "zoom" | "zoom-out" | "fade-black" | "blur" | "flip" | "swirl" | "wipe" | "curtain" | "circle" | "diamond" | "dissolve" | "flash" | "glitch" | "kenburns" | "none" | "random";
 export const BACKGROUND_TRANSITIONS: readonly TransitionName[] = ["crossfade", "slide", "slide-up", "slide-down", "zoom", "zoom-out", "fade-black", "blur", "flip", "swirl", "wipe", "curtain", "circle", "diamond", "dissolve", "flash", "glitch", "kenburns", "none", "random"];
 
+/** What a background is: a colour, one picture or a slideshow. (Go: store.BackgroundKinds) */
+export type BackgroundKind = "colour" | "picture" | "slideshow";
+export const BACKGROUND_KINDS: readonly BackgroundKind[] = ["colour", "picture", "slideshow"];
+
+/** What a click on a script tile does: run it at once, or ask first. (Go: store.WhenClicked) */
+export type WhenClicked = "run" | "confirm";
+export const WHEN_CLICKED: readonly WhenClicked[] = ["run", "confirm"];
+
+/** A dashboard header's left side: its own text, or none. (Go: store.HeaderLefts) */
+export type HeaderLeft = "own" | "none";
+export const HEADER_LEFTS: readonly HeaderLeft[] = ["own", "none"];
+
+/** A dashboard header's title: its own text, or none. (Go: store.HeaderTitles) */
+export type HeaderTitle = "own" | "none";
+export const HEADER_TITLES: readonly HeaderTitle[] = ["own", "none"];
+
 /** How an icon or background of yours came in: uploaded, From address, or found by Discovery (none on a built-in). (Go: store.PictureOrigins) */
 export type PictureOrigin = "upload" | "address" | "discovery";
 export const PICTURE_ORIGINS: readonly PictureOrigin[] = ["upload", "address", "discovery"];

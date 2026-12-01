@@ -42,7 +42,7 @@ import { updateNode } from '$lib/editor/treeOps';
 import { globalNav, resetGlobalNavForTests } from '$lib/settings/globalNav';
 import Layout from './+layout.svelte';
 import type { Config } from '$lib/types';
-import type { LayoutNode } from '$lib/types/layout';
+import type { TreeItem } from '$lib/types/layout';
 
 const gotoMock = goto as unknown as ReturnType<typeof vi.fn>;
 const apiLogin = api.login as unknown as ReturnType<typeof vi.fn>;
@@ -64,7 +64,7 @@ function doc(extra: Partial<Config> = {}): Config {
 		dashboards: [{
 			id: 'd', name: 'D', path: '/d', revision: 1,
 			tabs: [{ id: 't', name: 'T', items: [
-				{ kind: 'link', id: 'a', name: 'a', link: { url: 'http://x', statusCheck: false }, placement: { x: 0, y: 0, w: 2, h: 2 } } as unknown as LayoutNode
+				{ kind: 'link', id: 'a', name: 'a', link: { url: 'http://x', statusCheck: false }, placement: { x: 0, y: 0, w: 2, h: 2 } } as unknown as TreeItem
 			] }]
 		}],
 		...extra
@@ -379,7 +379,7 @@ describe('settings shell, signed in', () => {
 
 	it('Sign out with unsaved edit-session changes: Keep editing cancels it and the page stays signed in', async () => {
 		begin('d');
-		apply('rename', (d) => updateNode(d, 'a', { name: 'mine' } as Partial<LayoutNode>));
+		apply('rename', (d) => updateNode(d, 'a', { name: 'mine' } as Partial<TreeItem>));
 		renderShell();
 		await fireEvent.click(within(sidebar()).getByRole('button', { name: 'Sign out' }));
 		await flush();

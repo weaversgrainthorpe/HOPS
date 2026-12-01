@@ -16,7 +16,7 @@ import { noteFitRows, NOTE_WIDE_PAD } from '$lib/layout/noteFit';
 import type { Pt } from '$lib/layout/noteShapePaths';
 
 const hexRgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-import type { Entry } from '$lib/types';
+import type { TileItem } from '$lib/types';
 import type { LayoutDashboard } from '$lib/types/layout';
 
 class FakeRO {
@@ -42,8 +42,8 @@ async function view(children: any[]) {
 }
 const cell = (c: ParentNode, id: string) => c.querySelector(`[data-node-id="${id}"]`) as HTMLElement;
 
-const note: Entry = { id: 'n1', kind: 'note', name: 'Note', icon: '', size: 'medium' };
-function open(e: Entry) {
+const note: TileItem = { id: 'n1', kind: 'note', name: 'Note', icon: '', size: 'medium' };
+function open(e: TileItem) {
   const onSave = vi.fn();
   render(EntryEditModal, { entry: e, onSave, onCancel: vi.fn() });
   return onSave;

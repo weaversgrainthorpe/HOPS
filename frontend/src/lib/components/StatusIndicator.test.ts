@@ -13,7 +13,7 @@ vi.mock('$lib/utils/errors', () => ({ logError: vi.fn() }));
 import { getStatus } from '$lib/utils/api';
 import Entry from './Entry.svelte';
 import { config } from '$lib/stores/config';
-import type { Entry as EntryType } from '$lib/types';
+import type { TileItem as EntryType } from '$lib/types';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
 import { statusStore, type StatusInfo } from '$lib/stores/status';

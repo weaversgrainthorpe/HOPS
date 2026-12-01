@@ -79,7 +79,7 @@ export function dashboardFromWire(d: WireDashboard): Obj {
   // The background entries too (phase 3.2b step 13): the backgrounds' pictures are drawn from them.
   out.backgrounds = (d.backgrounds ?? []).map((e) => ({ ...e }));
   if (d.adminOnly) out.adminOnly = true;
-  if (d.newItemSize) out.newItemSize = d.newItemSize;
+  if (d.newItemSize) out.newItemSize = d.newItemSize as Dashboard['newItemSize'];
   if (d.header) out.header = { ...d.header };
   if (d.settings) out.settings = { ...d.settings };
   // Held as sent (phase 3.2b step 13): absent = use what's behind.
@@ -154,7 +154,7 @@ export function dashboardToWire(d: Obj): { dashboard: Dashboard } {
     position: typeof d.position === 'number' ? d.position : 0, revision: typeof d.revision === 'number' ? d.revision : 0,
     adminOnly: d.adminOnly === true, tabs: []
   };
-  if (typeof d.newItemSize === 'string' && d.newItemSize) out.newItemSize = d.newItemSize;
+  if (typeof d.newItemSize === 'string' && d.newItemSize) out.newItemSize = d.newItemSize as Dashboard['newItemSize'];
   // The header is held in the wire form already (phase 3.2b step 2).
   if (d.header && Object.keys(d.header as Obj).length) out.header = { ...(d.header as Header) };
   // The dashboard's own settings are held in the wire form already (phase 3.2b step 3).
@@ -168,7 +168,7 @@ export function dashboardToWire(d: Obj): { dashboard: Dashboard } {
 function lookToWire(n: Obj): Look {
   const out: Look = {};
   // The icon pointer is held in the wire form (phase 3.2b step 12): sent as it is.
-  for (const k of ['icon', 'iconBgColor', 'color', 'textColor'] as const) if (typeof n[k] === 'string' && n[k]) out[k] = n[k] as string;
+  for (const k of ['icon', 'iconBgColor', 'color', 'textColor'] as const) if (typeof n[k] === 'string' && n[k]) (out as Record<string, unknown>)[k] = n[k];
   for (const k of ['opacity', 'textOpacity', 'iconOpacity'] as const) if (typeof n[k] === 'number') out[k] = n[k] as number;
   return out;
 }
@@ -185,7 +185,7 @@ function tabToWire(t: Obj): Tab {
 function itemToWire(n: Obj, onTab: boolean): Item {
   const out: Item = { id: String(n.id ?? ''), kind: 'link', name: typeof n.name === 'string' ? n.name : '' };
   if (typeof n.description === 'string' && n.description) out.description = n.description;
-  if (typeof n.size === 'string' && n.size) out.size = n.size;
+  if (typeof n.size === 'string' && n.size) out.size = n.size as Item['size'];
   const p = n.placement as Obj | undefined;
   if (n.kind === 'folder') {
     out.kind = 'folder';

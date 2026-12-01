@@ -1,9 +1,9 @@
 <script lang="ts" module>
-  import type { TileNode } from '$lib/types/layout';
+  import type { TileItem } from '$lib/types/layout';
   /** What a row action changed, so the report updates the row (or drops it) without being run again. */
   export type RowChange =
     | { kind: 'deleted'; id: string }
-    | { kind: 'edited'; id: string; before: TileNode; after: TileNode }
+    | { kind: 'edited'; id: string; before: TileItem; after: TileItem }
     /** The tile wasn't where the row says (deleted or moved elsewhere since the report was made). */
     | { kind: 'gone'; id: string }
     /** A save met a dashboard changed elsewhere; the dashboards have been reloaded. */
@@ -27,8 +27,8 @@
     storedTile, goneText, deleteReportTiles, saveReportTileEdit, openReportAddress, rebaseEdit, EDIT_CONFLICT_CLOSED,
     type ReportTile
   } from '$lib/editor/reportActions';
-  import type { Entry } from '$lib/types';
-  import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+
+  import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 
   interface Props {
     tile: ReportTile;
@@ -68,7 +68,7 @@
    * from, what the dialog starts with (`entry`: `before`, or after a conflict the user's changes on top
    * of the tile as it is now) and `round` (a new round redraws the dialog from `entry`).
    */
-  let editing = $state<{ before: TileNode; dashboard: LayoutDashboard; entry: TileNode; round: number } | null>(null);
+  let editing = $state<{ before: TileItem; dashboard: LayoutDashboard; entry: TileItem; round: number } | null>(null);
   let saving = $state(false);
   let saveError = $state('');
 
@@ -132,10 +132,10 @@
     return t.kind === 'invalid' ? t.reason : null;
   }
 
-  async function saveEdit(edited: Entry, extraFields: { size?: TileSize }) {
+  async function saveEdit(edited: TileItem, extraFields: { size?: TileSize }) {
     if (!editing || saving) return;
     saveError = '';
-    const why = tileProblem({ ...editing.entry, ...(edited as Partial<TileNode>) });
+    const why = tileProblem({ ...editing.entry, ...(edited as Partial<TileItem>) });
     if (why) {
       saveError = why;
       return;
@@ -143,7 +143,7 @@
     saving = true;
     try {
       const was = editing;
-      const r = await saveReportTileEdit(tile, was.before, was.dashboard.revision, edited as Partial<LayoutNode>, extraFields);
+      const r = await saveReportTileEdit(tile, was.before, was.dashboard.revision, edited as Partial<TreeItem>, extraFields);
       if (r.ok) {
         editing = null;
         toast.success(r.message);
@@ -228,7 +228,7 @@
 {#if editing}
   {#key editing.round}
     <EntryEditModal
-      entry={editing.entry as unknown as Entry}
+      entry={editing.entry as unknown as TileItem}
       outsideEditor
       {checkSize}
       {saveError}

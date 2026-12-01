@@ -1,5 +1,5 @@
 import { formatDuration } from './dateTime';
-import type { Entry } from '$lib/types';
+import type { TileItem } from '$lib/types';
 
 /** The tile fields only an SSH script tile carries: its script part (the server refuses it on any other kind). */
 export const SSH_ONLY_FIELDS = ['script'] as const;
@@ -16,7 +16,7 @@ export const NOTE_ONLY_FIELDS = ['note'] as const;
  * script, the link and note parts. The editor calls this on save so that switching a tile's kind never produces a
  * save the server refuses. Nothing else is touched, and `kind` is set.
  */
-export function fieldsForType<T extends Partial<Entry>>(entry: T, kind: Entry['kind']): T {
+export function fieldsForType<T extends Partial<TileItem>>(entry: T, kind: TileItem['kind']): T {
   const out: Record<string, unknown> = { ...entry };
   const drop: readonly string[] =
     kind === 'script' ? [...LINK_ONLY_FIELDS, ...NOTE_ONLY_FIELDS]
@@ -62,6 +62,6 @@ export function sshScriptProblems(f: { computer: string; action: string; stopAft
  * visitors may run it only when the field is explicitly false (stored as Anyone). The server reads it the
  * same way (scriptSignedInOnly). Duplicates and copies keep the tile's own value.
  */
-export function startsSignedInOnly(entry: Partial<Entry>): boolean {
+export function startsSignedInOnly(entry: Partial<TileItem>): boolean {
   return entry.script?.signedInOnly !== false;
 }

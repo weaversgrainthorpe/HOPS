@@ -19,13 +19,13 @@ import { render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import SelectionBar from '$lib/components/editor/SelectionBar.svelte';
 import { openInPlace, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
-import type { FolderNode } from '$lib/types/layout';
+import type { FolderItem } from '$lib/types/layout';
 import { folderMinCells } from '$lib/layout/geometry';
 import { toast } from '$lib/stores/toast';
 import {
   setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, folder, tile, p
 } from '$lib/components/editor/editorTestKit';
-import type { LayoutDashboard, LayoutNode, Placement, TileNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem, GridBox, TileItem } from '$lib/types/layout';
 
 // One tab: tiles t1..t7 along row 0 (reading order = t1..t7), folder F (holding u1, u2 and
 // sub-folder G holding g1) and an empty folder E on the row below.
@@ -301,7 +301,7 @@ describe('makeFolderFromSelection', () => {
     for (const id of ['t3', 't1', 'u1']) tickNode(id);
     const id = makeFolderFromSelection(get(liveSelection));
     expect(id).toBeTruthy();
-    const f = nodeIn(draft(), id!) as FolderNode;
+    const f = nodeIn(draft(), id!) as FolderItem;
     expect(f).toMatchObject({ kind: 'folder', name: 'New folder' });
     // In reading order: t1, t3, then u1 (inside F, on the row below).
     expect(f.folder.items.map((n) => n.id)).toEqual(['t1', 't3', 'u1']);
@@ -415,7 +415,7 @@ function collectToasts(): { list: Toast[]; stop: () => void } {
 
 /** No two placed items on the first tab share a cell. */
 function overlaps(d: LayoutDashboard): string[] {
-  const placed = d.tabs[0].items.filter((n) => n.placement) as (LayoutNode & { placement: Placement })[];
+  const placed = d.tabs[0].items.filter((n) => n.placement) as (TreeItem & { placement: GridBox })[];
   const out: string[] = [];
   for (let i = 0; i < placed.length; i++) {
     for (let j = i + 1; j < placed.length; j++) {
@@ -447,7 +447,7 @@ describe('Size for the selection', () => {
     const r = sizeAll(draft(), ['t1', 't2', 't3'], 'large');
     expect(r.sized).toBe(3);
     for (const id of ['t1', 't2', 't3']) {
-      const n = nodeIn(r.dashboard, id) as LayoutNode & { placement: Placement };
+      const n = nodeIn(r.dashboard, id) as TreeItem & { placement: GridBox };
       expect(n.size).toBe('large');
       expect([boxOf(n as never).w, boxOf(n as never).h]).toEqual([8, 8]);
     }
@@ -457,13 +457,13 @@ describe('Size for the selection', () => {
   it('a tile inside an own-size folder takes the size, and its folder grows to fit when it must', () => {
     const own = draft();
     expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((t) => ({ ...t, items: t.items.map((n) =>
-      n.id === 'F' && n.kind === 'folder' ? ({ ...n, folder: { ...n.folder, itemSizing: 'own' } } as LayoutNode) : n) })) }))).toBe(true);
+      n.id === 'F' && n.kind === 'folder' ? ({ ...n, folder: { ...n.folder, itemSizing: 'own' } } as TreeItem) : n) })) }))).toBe(true);
     expect(draft()).not.toBe(own);
-    const before = nodeIn(draft(), 'F') as LayoutNode & { placement: Placement };
+    const before = nodeIn(draft(), 'F') as TreeItem & { placement: GridBox };
     const r = sizeAll(draft(), ['u1'], 'large');
     expect(r).toMatchObject({ sized: 1, skippedOneSize: 0 });
     expect(nodeIn(r.dashboard, 'u1')).toMatchObject({ size: 'large' });
-    expect((nodeIn(r.dashboard, 'F') as LayoutNode & { placement: Placement }).placement.w).toBeGreaterThanOrEqual(before.placement.w);
+    expect((nodeIn(r.dashboard, 'F') as TreeItem & { placement: GridBox }).placement.w).toBeGreaterThanOrEqual(before.placement.w);
     expect(overlaps(r.dashboard)).toEqual([]);
   });
 
@@ -527,7 +527,7 @@ describe('Size for the selection', () => {
     expect(t.list.filter((x) => x.type === 'error')).toEqual([]);
     expect(nodeIn(draft(), 'n1')).toMatchObject({ size: 'large' });
     expect(nodeIn(draft(), 'n2')).toMatchObject({ size: 'large' });
-    const n = nodeIn(draft(), 'N') as FolderNode;
+    const n = nodeIn(draft(), 'N') as FolderItem;
     expect(boxOf(n as never)).toEqual({ x: 0, y: 0, ...folderMinCells(n) });
     const below = nodeIn(draft(), 't1')!.placement!;
     expect(below.x >= n.placement!.w || below.y >= n.placement!.h).toBe(true); // pushed clear of the grown box
@@ -551,8 +551,8 @@ describe('Size for the selection', () => {
 
   /** F and G inside it each at their own size, so the tiles inside them show the size they are given. */
   function ownSizes(): void {
-    const own = (n: LayoutNode): LayoutNode =>
-      n.kind === 'folder' ? ({ ...n, folder: { ...n.folder, itemSizing: 'own', items: n.folder.items.map(own) } } as LayoutNode) : n;
+    const own = (n: TreeItem): TreeItem =>
+      n.kind === 'folder' ? ({ ...n, folder: { ...n.folder, itemSizing: 'own', items: n.folder.items.map(own) } } as TreeItem) : n;
     expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((t) => ({ ...t, items: t.items.map(own) })) }))).toBe(true);
   }
 
@@ -587,11 +587,11 @@ describe('Status checks for the selection', () => {
   function withKinds(extra: { gateOff?: boolean } = {}): LayoutDashboard {
     const d = dash();
     d.tabs[0].items = d.tabs[0].items.map((n) => {
-      if (n.id === 't1') return { ...n, link: rules } as unknown as LayoutNode;
-      if (n.id === 't3') return { ...n, kind: 'note', link: undefined } as unknown as LayoutNode;
-      if (n.id === 't4') return { ...n, kind: 'script', link: undefined } as unknown as LayoutNode;
-      if (n.id === 't5') return { ...n, link: { statusCheck: false } } as unknown as LayoutNode;
-      if (n.id === 'F' && n.kind === 'folder' && extra.gateOff) return { ...n, folder: { ...n.folder, stopsStatusChecks: true } } as unknown as LayoutNode;
+      if (n.id === 't1') return { ...n, link: rules } as unknown as TreeItem;
+      if (n.id === 't3') return { ...n, kind: 'note', link: undefined } as unknown as TreeItem;
+      if (n.id === 't4') return { ...n, kind: 'script', link: undefined } as unknown as TreeItem;
+      if (n.id === 't5') return { ...n, link: { statusCheck: false } } as unknown as TreeItem;
+      if (n.id === 'F' && n.kind === 'folder' && extra.gateOff) return { ...n, folder: { ...n.folder, stopsStatusChecks: true } } as unknown as TreeItem;
       return n;
     });
     return d;
@@ -613,10 +613,10 @@ describe('Status checks for the selection', () => {
   it('status On keeps existing rules fields', () => {
     const r = statusAll(draft(), ['t1', 't2'], true);
     expect(r.set).toBe(2);
-    expect((nodeIn(r.dashboard, 't1') as TileNode).link).toEqual({ ...rules, statusCheck: true });
-    expect((nodeIn(r.dashboard, 't2') as TileNode).link).toEqual({ url: 'http://x.test', statusCheck: true });
+    expect((nodeIn(r.dashboard, 't1') as TileItem).link).toEqual({ ...rules, statusCheck: true });
+    expect((nodeIn(r.dashboard, 't2') as TileItem).link).toEqual({ url: 'http://x.test', statusCheck: true });
     const off = statusAll(r.dashboard, ['t1'], false);
-    expect((nodeIn(off.dashboard, 't1') as TileNode).link).toEqual(rules);
+    expect((nodeIn(off.dashboard, 't1') as TileItem).link).toEqual(rules);
   });
 
   it('note and SSH script tiles are skipped with count', async () => {
@@ -624,7 +624,7 @@ describe('Status checks for the selection', () => {
     // t2, t6, and u1, u2, g1 inside the ticked folder F.
     expect(r.set).toBe(5);
     expect(r.skipped).toEqual({ folders: 0, notLink: 3 });
-    for (const id of ['t3', 't4', 't5']) expect((nodeIn(r.dashboard, id) as TileNode).link?.statusCheck ?? false).toBe(false);
+    for (const id of ['t3', 't4', 't5']) expect((nodeIn(r.dashboard, id) as TileItem).link?.statusCheck ?? false).toBe(false);
 
     const t = collectToasts();
     expect(await setStatusChecksForSelection(['t2', 't3', 't4', 't5', 'F', 't6'], true)).toBe(true);
@@ -648,7 +648,7 @@ describe('Status checks for the selection', () => {
     ]);
   });
 
-  const checkOf = (d: LayoutDashboard, id: string) => (nodeIn(d, id) as TileNode).link;
+  const checkOf = (d: LayoutDashboard, id: string) => (nodeIn(d, id) as TileItem).link;
 
   it('Status checks On reaches tiles inside a ticked folder, at any depth', async () => {
     const before = draft();
@@ -656,7 +656,7 @@ describe('Status checks for the selection', () => {
     expect(r.set).toBe(3);
     for (const id of ['u1', 'u2', 'g1']) expect(checkOf(r.dashboard, id)?.statusCheck).toBe(true);
     // The folders' own Enabled/Disabled is left alone.
-    expect((nodeIn(r.dashboard, 'F') as FolderNode).folder.stopsStatusChecks).toBe(false);
+    expect((nodeIn(r.dashboard, 'F') as FolderItem).folder.stopsStatusChecks).toBe(false);
 
     const t = collectToasts();
     expect(await setStatusChecksForSelection(['F', 't2'], true)).toBe(true);
@@ -687,8 +687,8 @@ describe('Status checks for the selection', () => {
 
     // Size: each tile once, so a tile is placed and its folder grown once, never twice.
     expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((tb) => ({ ...tb, items: tb.items.map((n) =>
-      n.id === 'F' ? ({ ...n, folder: { ...(n as FolderNode).folder, itemSizing: 'own', items: (n as FolderNode).folder.items.map((c) =>
-        c.id === 'G' ? ({ ...c, folder: { ...(c as FolderNode).folder, itemSizing: 'own' } } as LayoutNode) : c) } } as LayoutNode) : n) })) }))).toBe(true);
+      n.id === 'F' ? ({ ...n, folder: { ...(n as FolderItem).folder, itemSizing: 'own', items: (n as FolderItem).folder.items.map((c) =>
+        c.id === 'G' ? ({ ...c, folder: { ...(c as FolderItem).folder, itemSizing: 'own' } } as TreeItem) : c) } } as TreeItem) : n) })) }))).toBe(true);
     const s = sizeAll(draft(), ['u1', 'F', 'g1', 'G'], 'small');
     expect(s).toMatchObject({ sized: 3, skippedFolders: 2 });
   });
@@ -701,7 +701,7 @@ describe('Status checks for the selection', () => {
     t.stop();
     expect(get(session)!.undo.length).toBe(2);
     expect(get(session)!.lastLabel).toBe('Status checks off');
-    expect((nodeIn(draft(), 't1') as TileNode).link).toEqual(rules);
+    expect((nodeIn(draft(), 't1') as TileItem).link).toEqual(rules);
     expect(t.list.filter((x) => x.type === 'success').at(-1)?.message).toBe('Status checks off for 3 tiles.');
     undo();
     expect(draft()).toEqual(before);
@@ -720,7 +720,7 @@ describe('Status checks for the selection', () => {
 
   it('On for a tile already On: left exactly as it is', () => {
     expect(apply('On', (d) => ({ ...d, tabs: d.tabs.map((tb) => ({ ...tb, items: tb.items.map((n) =>
-      n.id === 't2' ? ({ ...n, link: { url: 'http://x.test', statusCheck: true, mustContain: 'ok' } } as unknown as LayoutNode) : n) })) }))).toBe(true);
+      n.id === 't2' ? ({ ...n, link: { url: 'http://x.test', statusCheck: true, mustContain: 'ok' } } as unknown as TreeItem) : n) })) }))).toBe(true);
     const r = statusAll(draft(), ['t2'], true);
     expect(r.set).toBe(1);
     expect(r.dashboard).toBe(draft());
@@ -744,7 +744,7 @@ describe('Status checks for the selection', () => {
     const done = setStatusChecksForSelection(['t2'], true);
     // Made straight away: one undo step, before the answer.
     expect(get(session)!.undo.length).toBe(1);
-    expect((nodeIn(draft(), 't2') as TileNode).link?.statusCheck).toBe(true);
+    expect((nodeIn(draft(), 't2') as TileItem).link?.statusCheck).toBe(true);
     expect(t.list.filter((x) => x.type === 'success')).toEqual([]);
     answer({ settings: [{ key: 'status.checks_enabled', value: 'false' }] });
     expect(await done).toBe(true);
@@ -844,7 +844,7 @@ describe('selectAllIn', () => {
 
   it('inside a minimised folder: says none of them are shown, in a toast and to the bar', () => {
     const d = dash();
-    (d.tabs[0].items[7] as FolderNode).folder.open = false;
+    (d.tabs[0].items[7] as FolderItem).folder.open = false;
     resetEditor();
     setLayout([d]);
     startSession();

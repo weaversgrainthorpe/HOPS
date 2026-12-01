@@ -22,12 +22,12 @@ import { nodeClipboard } from '$lib/stores/nodeClipboard';
 import { confirmModalState } from '$lib/stores/confirmModal';
 import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm } from './editorTestKit';
 import * as kit from './editorTestKit';
-import type { FolderNode, LayoutNode } from '$lib/types/layout';
+import type { FolderItem, TreeItem } from '$lib/types/layout';
 import type { Background } from '$lib/types';
 import { reportBackgroundError, clearBackgroundErrors } from '$lib/stores/backgroundErrors';
 
 const rename = (id: string, name: string) =>
-  apply('Rename', (d) => updateNode(d, id, { name } as Partial<LayoutNode>));
+  apply('Rename', (d) => updateNode(d, id, { name } as Partial<TreeItem>));
 const key = (k: string, mods: Partial<KeyboardEventInit> = {}) =>
   fireEvent.keyDown(window, { key: k, ...mods });
 
@@ -312,7 +312,7 @@ describe('EditToolbar', () => {
     await key('v', { ctrlKey: true });
     await tick();
     expect(draft().tabs[0].items).toHaveLength(before + 1);
-    expect((nodeIn(draft(), 'f1') as FolderNode).folder.items).toHaveLength(1);
+    expect((nodeIn(draft(), 'f1') as FolderItem).folder.items).toHaveLength(1);
     toggleNode('b', false);
     await key('x', { ctrlKey: true });
     expect(get(nodeClipboard)!.mode).toBe('cut');

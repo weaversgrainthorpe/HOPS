@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { resizeTarget } from './resize';
-import type { FolderNode, LayoutDashboard, LayoutNode, Placement } from '../types/layout';
+import type { FolderItem, LayoutDashboard, TreeItem, GridBox } from '../types/layout';
 
 // Resize limits are never silent: a size clamped to the folder's minimum (or the tab's width) says so.
-const p = (x: number, y: number, w: number, h: number): Placement => ({ x, y, w, h });
-const tile = (id: string): LayoutNode => ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium' }) as unknown as LayoutNode;
-const folder = (id: string, pl: Placement): FolderNode =>
-  ({ kind: 'folder', id, name: 'Box', folder: { open: true, contentSize: 'medium', items: [tile('k')], showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: pl }) as FolderNode;
-const dash = (pl: Placement): LayoutDashboard =>
+const p = (x: number, y: number, w: number, h: number): GridBox => ({ x, y, w, h });
+const tile = (id: string): TreeItem => ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium' }) as unknown as TreeItem;
+const folder = (id: string, pl: GridBox): FolderItem =>
+  ({ kind: 'folder', id, name: 'Box', folder: { open: true, contentSize: 'medium', items: [tile('k')], showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: pl }) as FolderItem;
+const dash = (pl: GridBox): LayoutDashboard =>
   ({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', items: [folder('f', pl)] }] }) as unknown as LayoutDashboard;
 
 describe('resizeTarget limits', () => {

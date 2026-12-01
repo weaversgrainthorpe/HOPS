@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"reflect"
+	"sort"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -10,25 +11,79 @@ import (
 
 // wire writes the TypeScript types of the read side's wire (design §4.1, data rework phase 3.1) from the store's
 // Go structs, so the browser's types and the server's tree can't drift (R28; design §8, risk 7). A field the Go
-// struct may leave out (omitempty, omitzero, or a pointer) is optional.
+// struct may leave out (omitempty, omitzero, or a pointer) is optional. A list-backed field names its choice list's
+// type in its `ts` struct tag (e.g. `ts:"ItemSize"`) and takes that type, imported from lists.ts.
 func wire(f *file) error {
+	known := map[string]bool{}
+	for _, c := range choiceLists() {
+		known[c.typeName] = true
+	}
+	used, err := listTypesOf(known)
+	if err != nil {
+		return err
+	}
+	if len(used) > 0 {
+		f.line("")
+		f.line("import type { %s } from './lists';", strings.Join(used, ", "))
+	}
 	f.line("")
 	f.line("/** The format number GET /api/config's answer carries for this wire form (Go: store.ReadFormat). */")
 	f.line("export const READ_FORMAT = %d;", store.ReadFormat)
-	roots := []any{store.WireIndexEntry{}, store.WireDashboard{}, store.WireDisplay{}, store.IndexEntry{},
-		store.Dashboard{}, store.Header{}, store.DashSettings{}, store.Look{}, store.Tab{}, store.Item{},
-		store.Placement{}, store.Folder{}, store.MaxTiles{}, store.Link{}, store.CodeRange{}, store.Note{},
-		store.Script{}, store.Background{}, store.PictureEntry{}}
-	named := map[reflect.Type]bool{}
-	for _, r := range roots {
-		named[reflect.TypeOf(r)] = true
-	}
-	for _, r := range roots {
-		if err := wireInterface(f, reflect.TypeOf(r), named); err != nil {
+	for _, r := range wireRoots() {
+		if err := wireInterface(f, reflect.TypeOf(r), wireNamed()); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// wireRoots are the structs wire.ts writes, in its order.
+func wireRoots() []any {
+	return []any{store.WireIndexEntry{}, store.WireDashboard{}, store.WireDisplay{}, store.IndexEntry{},
+		store.Dashboard{}, store.Header{}, store.DashSettings{}, store.Look{}, store.Tab{}, store.Item{},
+		store.Placement{}, store.Folder{}, store.MaxTiles{}, store.Link{}, store.CodeRange{}, store.Note{},
+		store.Script{}, store.Background{}, store.PictureEntry{}}
+}
+
+func wireNamed() map[reflect.Type]bool {
+	named := map[reflect.Type]bool{}
+	for _, r := range wireRoots() {
+		named[reflect.TypeOf(r)] = true
+	}
+	return named
+}
+
+// listTypesOf is every list type a wire field names (sorted), each checked to be a choice list's type and to sit on a
+// text field (or a list of texts).
+func listTypesOf(known map[string]bool) ([]string, error) {
+	seen := map[string]bool{}
+	for _, r := range wireRoots() {
+		t := reflect.TypeOf(r)
+		for i := 0; i < t.NumField(); i++ {
+			sf := t.Field(i)
+			name := sf.Tag.Get("ts")
+			if name == "" {
+				continue
+			}
+			if !known[name] {
+				return nil, fmt.Errorf("store.%s.%s names %q, which isn't a choice list's type", t.Name(), sf.Name, name)
+			}
+			ft := sf.Type
+			if ft.Kind() == reflect.Slice {
+				ft = ft.Elem()
+			}
+			if ft.Kind() != reflect.String {
+				return nil, fmt.Errorf("store.%s.%s names a list but isn't text", t.Name(), sf.Name)
+			}
+			seen[name] = true
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for n := range seen {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 func wireInterface(f *file, t reflect.Type, named map[reflect.Type]bool) error {
@@ -59,6 +114,12 @@ func wireInterface(f *file, t reflect.Type, named map[reflect.Type]bool) error {
 		ts, err := tsType(ft, named)
 		if err != nil {
 			return fmt.Errorf("store.%s.%s: %w", t.Name(), sf.Name, err)
+		}
+		if list := sf.Tag.Get("ts"); list != "" {
+			ts = list
+			if ft.Kind() == reflect.Slice {
+				ts = list + "[]"
+			}
 		}
 		q := ""
 		if optional {

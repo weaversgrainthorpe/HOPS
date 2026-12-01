@@ -1,5 +1,5 @@
 import { writable, readonly, get, type Readable, type Writable } from 'svelte/store';
-import type { FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
+import type { FolderItem, LayoutDashboard, TreeItem, LayoutTab } from '$lib/types/layout';
 import { minimisedPlacement } from '$lib/layout/geometry';
 import { forgetOpenInPlace, openInPlace, openInPlaceFor } from './openInPlace';
 
@@ -227,7 +227,7 @@ export function revealInFolders(
 }
 
 /** Whether a folder is drawn open in place: this viewer's view when there is one, else its saved `open`. */
-export function drawnOpen(folder: FolderNode, remembered: boolean | undefined): boolean {
+export function drawnOpen(folder: FolderItem, remembered: boolean | undefined): boolean {
   return remembered ?? folder.folder.open;
 }
 
@@ -250,12 +250,12 @@ export function differsFromSaved(saved: boolean | undefined, remembered: boolean
  * containers on the path to that folder).
  */
 export function applyFolderViews(_dash: LayoutDashboard, tab: LayoutTab, views: Views): LayoutTab {
-  function walk(list: LayoutNode[] | undefined): LayoutNode[] | undefined {
+  function walk(list: TreeItem[] | undefined): TreeItem[] | undefined {
     const kids = Array.isArray(list) ? list : [];
     let changed = false;
-    const next = kids.map((n: LayoutNode) => {
+    const next = kids.map((n: TreeItem) => {
       if (!n || (n as { kind?: unknown }).kind !== 'folder') return n;
-      const f = n as FolderNode;
+      const f = n as FolderItem;
       const inner = walk(f.folder?.items);
       const innerChanged = inner !== f.folder?.items;
       const v = views[f.id];
@@ -264,7 +264,7 @@ export function applyFolderViews(_dash: LayoutDashboard, tab: LayoutTab, views: 
       const shrink = !open && !!f.placement;
       let out = f;
       if (innerChanged || open !== f.folder.open || shrink) {
-        out = { ...f, folder: { ...f.folder, open, ...(innerChanged ? { items: inner ?? [] } : {}) } } as FolderNode;
+        out = { ...f, folder: { ...f.folder, open, ...(innerChanged ? { items: inner ?? [] } : {}) } } as FolderItem;
         if (shrink && f.placement) out.placement = minimisedPlacement(f.placement, f.size);
       }
       if (out !== f) changed = true;
@@ -278,7 +278,7 @@ export function applyFolderViews(_dash: LayoutDashboard, tab: LayoutTab, views: 
 }
 
 /** A folder as drawn during a drag: the dragged ids left out of its flow (`applyDragOut`), for the drop's place. */
-export type DrawnFolder = FolderNode & { dragOut?: string[] };
+export type DrawnFolder = FolderItem & { dragOut?: string[] };
 
 /**
  * The tab as a drag draws it while it holds folders open (Task 6, spec rule 12: the dragged item leaves
@@ -291,12 +291,12 @@ export type DrawnFolder = FolderNode & { dragOut?: string[] };
 export function applyDragOut(tab: LayoutTab, inner: Record<string, string>, dragged: readonly string[]): LayoutTab {
   if (dragged.length === 0 || Object.keys(inner).length === 0) return tab;
   const out = new Set(dragged);
-  function walk(list: LayoutNode[] | undefined): LayoutNode[] | undefined {
+  function walk(list: TreeItem[] | undefined): TreeItem[] | undefined {
     const kids = Array.isArray(list) ? list : [];
     let changed = false;
-    const next = kids.map((n: LayoutNode) => {
+    const next = kids.map((n: TreeItem) => {
       if (!n || (n as { kind?: unknown }).kind !== 'folder') return n;
-      const f = n as FolderNode;
+      const f = n as FolderItem;
       const innerKids = walk(f.folder?.items);
       let part = innerKids !== f.folder?.items ? { ...f.folder, items: innerKids ?? [] } : f.folder;
       let left: string[] = [];
@@ -304,8 +304,8 @@ export function applyDragOut(tab: LayoutTab, inner: Record<string, string>, drag
       const ks = Array.isArray(part?.items) ? part.items : [];
       const at = opened !== undefined ? ks.findIndex((k) => (k as { id?: unknown } | null)?.id === opened) : -1;
       if (at >= 0) {
-        left = ks.slice(at + 1).filter((k) => !!k && out.has((k as LayoutNode).id)).map((k) => (k as LayoutNode).id);
-        if (left.length > 0) part = { ...part, items: ks.filter((k, i) => i <= at || !(k && out.has((k as LayoutNode).id))) };
+        left = ks.slice(at + 1).filter((k) => !!k && out.has((k as TreeItem).id)).map((k) => (k as TreeItem).id);
+        if (left.length > 0) part = { ...part, items: ks.filter((k, i) => i <= at || !(k && out.has((k as TreeItem).id))) };
       }
       if (part === f.folder) return f;
       changed = true;

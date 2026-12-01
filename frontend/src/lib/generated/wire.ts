@@ -2,6 +2,8 @@
 // Change the Go list named beside each value, then run `npm run twins` in frontend/ and commit both.
 // The twins-generated guard fails when this file differs from what the Go lists make.
 
+import type { BackgroundFit, BackgroundKind, FolderMinimisedIcon, FolderShape, HeaderLeft, HeaderTitle, ItemKind, ItemSize, ItemSizing, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, OpenMode, PinMetal, TabPosition, TextColorMode, TransitionName, WhenClicked } from './lists';
+
 /** The format number GET /api/config's answer carries for this wire form (Go: store.ReadFormat). */
 export const READ_FORMAT = 1;
 
@@ -46,7 +48,7 @@ export interface Dashboard {
   position: number;
   revision: number;
   adminOnly: boolean;
-  newItemSize?: string;
+  newItemSize?: ItemSize;
   header?: Header;
   settings?: DashSettings;
   background?: Background;
@@ -55,9 +57,9 @@ export interface Dashboard {
 
 /** Go: store.Header */
 export interface Header {
-  left?: string;
+  left?: HeaderLeft;
   leftText?: string;
-  title?: string;
+  title?: HeaderTitle;
   titleText?: string;
 }
 
@@ -78,7 +80,7 @@ export interface Look {
   opacity?: number;
   textOpacity?: number;
   iconOpacity?: number;
-  textColor?: string;
+  textColor?: TextColorMode;
 }
 
 /** Go: store.Tab */
@@ -93,9 +95,9 @@ export interface Tab extends Look {
 /** Go: store.Item */
 export interface Item extends Look {
   id: string;
-  kind: string;
+  kind: ItemKind;
   placement?: Placement;
-  size?: string;
+  size?: ItemSize;
   name: string;
   description?: string;
   folder?: Folder;
@@ -115,12 +117,12 @@ export interface Placement {
 /** Go: store.Folder */
 export interface Folder {
   open: boolean;
-  contentSize?: string;
-  itemSizing?: string;
+  contentSize?: ItemSize;
+  itemSizing?: ItemSizing;
   maxTiles?: MaxTiles;
-  shape?: string;
-  tabPosition?: string;
-  minimisedIcon?: string;
+  shape?: FolderShape;
+  tabPosition?: TabPosition;
+  minimisedIcon?: FolderMinimisedIcon;
   showTitle: boolean;
   stopsStatusChecks: boolean;
   background?: Background;
@@ -137,7 +139,7 @@ export interface MaxTiles {
 export interface Link {
   url?: string;
   awayUrl?: string;
-  openMode?: string;
+  openMode?: OpenMode;
   statusCheck: boolean;
   timeoutSeconds?: number;
   mustContain?: string;
@@ -152,15 +154,15 @@ export interface CodeRange {
 
 /** Go: store.Note */
 export interface Note {
-  shape?: string;
-  pin?: string;
+  shape?: NoteShape;
+  pin?: NotePin;
   pinColor?: string;
-  pinMetal?: string;
-  notePinAt?: string;
+  pinMetal?: PinMetal;
+  notePinAt?: NotePinAt;
   noteDroop: boolean;
-  tape?: string;
-  noteTail?: string;
-  noteFold?: string;
+  tape?: NoteTape;
+  noteTail?: NoteTail;
+  noteFold?: NoteFold;
 }
 
 /** Go: store.Script */
@@ -168,23 +170,23 @@ export interface Script {
   computer: string;
   action: string;
   showOutput: boolean;
-  whenClicked: string;
+  whenClicked: WhenClicked;
   stopAfterMinutes?: number;
   signedInOnly: boolean;
 }
 
 /** Go: store.Background */
 export interface Background {
-  kind: string;
+  kind: BackgroundKind;
   color?: string;
   picture?: string;
   images?: string[];
   opacity?: number;
-  fit?: string;
+  fit?: BackgroundFit;
   overlayOpacity?: number;
   overlayBlur?: number;
   interval?: number;
-  transition?: string;
+  transition?: TransitionName;
   transitionDuration?: number;
 }
 

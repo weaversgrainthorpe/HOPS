@@ -7,12 +7,12 @@ import { boxOf } from '$lib/layout/geometry';
 import { assertGridNoOverlap, copyNodes, duplicateNode, duplicateTab, pasteSnapshot } from './treeOps';
 import { grownCopyText, grownCopiesText } from './grownCopies';
 import { folderMinCells } from '../layout/geometry';
-import type { FolderNode, LayoutDashboard, LayoutNode, Placement } from '../types/layout';
+import type { FolderItem, LayoutDashboard, TreeItem, GridBox } from '../types/layout';
 
-const tile = (id: string, pl?: Placement): LayoutNode =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
-const folder = (id: string, name: string, children: LayoutNode[], pl?: Placement): FolderNode =>
-  ({ kind: 'folder', id, name, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as FolderNode;
+const tile = (id: string, pl?: GridBox): TreeItem =>
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
+const folder = (id: string, name: string, children: TreeItem[], pl?: GridBox): FolderItem =>
+  ({ kind: 'folder', id, name, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as FolderItem;
 
 /** t1: "Media" stored at 4 x 4 (below its minimum), a tile beside it, a roomy folder "Big" below. */
 function dash(): LayoutDashboard {
@@ -25,8 +25,8 @@ function dash(): LayoutDashboard {
     ] }]
   } as unknown as LayoutDashboard;
 }
-function findNode(d: LayoutDashboard, id: string): LayoutNode {
-  const walk = (ns: LayoutNode[]): LayoutNode | undefined => {
+function findNode(d: LayoutDashboard, id: string): TreeItem {
+  const walk = (ns: TreeItem[]): TreeItem | undefined => {
     for (const n of ns) {
       if (n.id === id) return n;
       const inner = n.kind === 'folder' ? walk(n.folder?.items ?? []) : undefined;
@@ -41,10 +41,10 @@ function findNode(d: LayoutDashboard, id: string): LayoutNode {
   throw new Error(`no node ${id}`);
 }
 const ids = (d: LayoutDashboard) => new Set(JSON.stringify(d).match(/"id":"[^"]+"/g)!.map((s) => s.slice(6, -1)));
-const box = (d: LayoutDashboard, id: string) => findNode(d, id).placement as Placement;
+const box = (d: LayoutDashboard, id: string) => findNode(d, id).placement as GridBox;
 
 describe('a copy of a folder below its minimum is made big enough when it is made', () => {
-  const min = folderMinCells(findNode(dash(), 'small') as FolderNode);
+  const min = folderMinCells(findNode(dash(), 'small') as FolderItem);
 
   it('the fixture really is below its minimum', () => {
     expect(min.w > 4 || min.h > 4).toBe(true);

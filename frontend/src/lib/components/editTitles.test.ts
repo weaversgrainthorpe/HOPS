@@ -17,20 +17,20 @@ import DetectorEditModal from './admin/DetectorEditModal.svelte';
 import { createRawSnippet } from 'svelte';
 import { editMode } from '$lib/stores/editMode';
 import { editTitle } from '$lib/utils/editTitle';
-import type { Entry } from '$lib/types';
-import type { FolderNode } from '$lib/types/layout';
+import type { TileItem } from '$lib/types';
+import type { FolderItem } from '$lib/types/layout';
 
 beforeEach(() => editMode.set(true));
 afterEach(() => editMode.set(false));
 
 const LONG = 'A very long name for a thing that will never fit on one line of a dialog title bar at all';
 
-const folder = (name: string): FolderNode => ({
+const folder = (name: string): FolderItem => ({
   kind: 'folder', id: 'f1', name, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false }, size: 'medium',
   placement: { x: 0, y: 0, w: 12, h: 8 }
 });
-const tile = (extra: Partial<Entry> = {}): Entry =>
-  ({ id: 'e1', name: 'Jellyfin', link: { url: 'http://jellyfin.example.lan', statusCheck: false }, icon: 'mdi:lan', size: 'medium', ...extra }) as Entry;
+const tile = (extra: Partial<TileItem> = {}): TileItem =>
+  ({ id: 'e1', name: 'Jellyfin', link: { url: 'http://jellyfin.example.lan', statusCheck: false }, icon: 'mdi:lan', size: 'medium', ...extra }) as TileItem;
 
 /** The title heading: its text, and the title attribute of the cut part (the name). */
 function heading(dialogName: string) {

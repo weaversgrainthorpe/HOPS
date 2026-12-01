@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import ScriptRunPopup from './ScriptRunPopup.svelte';
 import { createRuns, tileInfo, type RunsDeps } from '$lib/helper/runs';
 import { RunError, type EndInfo, type RunEvent } from '$lib/helper/runApi';
-import type { Entry } from '$lib/types';
+import type { TileItem } from '$lib/types';
 import type { Script } from '$lib/generated/wire';
 
 // The SSH script pop-up: live lines (errors marked), a running timer and Stop, the end line for each
@@ -36,9 +36,9 @@ function setup(over: Partial<RunsDeps> = {}) {
 }
 
 // A script tile; `over.script` changes some of its script part.
-const tile = (over: Omit<Partial<Entry>, 'script'> & { script?: Partial<Script> } = {}): Entry =>
+const tile = (over: Omit<Partial<TileItem>, 'script'> & { script?: Partial<Script> } = {}): TileItem =>
 	({ id: 't1', kind: 'script', name: 'Restart Plex', icon: '', size: 'medium', ...over,
-		script: { computer: 'h1', action: 'restart-plex', showOutput: true, whenClicked: 'run', signedInOnly: true, ...over.script } }) as Entry;
+		script: { computer: 'h1', action: 'restart-plex', showOutput: true, whenClicked: 'run', signedInOnly: true, ...over.script } }) as TileItem;
 const text = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
 
 beforeEach(() => {

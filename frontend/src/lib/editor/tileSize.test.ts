@@ -12,7 +12,7 @@ import { tabSpan } from '$lib/layout/geometry';
 import { session, undo } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession, draft, nodeIn, p, tile, folder, home } from '$lib/components/editor/editorTestKit';
-import type { FolderNode, LayoutDashboard, TileNode } from '$lib/types/layout';
+import type { FolderItem, LayoutDashboard, TileItem } from '$lib/types/layout';
 
 beforeEach(() => {
   resetEditor();
@@ -29,13 +29,13 @@ function withRoot(children: ReturnType<typeof tile>[]): void {
   resetEditor();
   startSession();
 }
-const asNode = (f: FolderNode) => f as unknown as ReturnType<typeof tile>;
+const asNode = (f: FolderItem) => f as unknown as ReturnType<typeof tile>;
 
 describe('the dialog shows the tile\'s own size', () => {
   it('one of the five sizes; never Custom', () => {
-    expect(tileSizeOf(tile('t', p(0, 0, 4, 4), { size: 'medium' }) as TileNode)).toBe('medium');
-    expect(tileSizeOf(tile('t', p(0, 0), { size: 'large' }) as TileNode)).toBe('large');
-    expect(tileSizeOf(tile('t', undefined, { size: undefined }) as TileNode)).toBe('medium');
+    expect(tileSizeOf(tile('t', p(0, 0, 4, 4), { size: 'medium' }) as TileItem)).toBe('medium');
+    expect(tileSizeOf(tile('t', p(0, 0), { size: 'large' }) as TileItem)).toBe('large');
+    expect(tileSizeOf(tile('t', undefined, { size: undefined }) as TileItem)).toBe('medium');
   });
 });
 
@@ -74,7 +74,7 @@ describe('editNode with a picked size: one undo step', () => {
     const err = vi.spyOn(toast, 'error');
     withRoot([tile('b', p(2, 0))]); // the dialog was open on tile a, which is no longer there
     const before = draft();
-    expect(editNode('a', { name: 'Big' } as Partial<TileNode>, { size: 'large' })).toBe(false);
+    expect(editNode('a', { name: 'Big' } as Partial<TileItem>, { size: 'large' })).toBe(false);
     expect(draft()).toBe(before);
     expect(get(session)!.undo).toHaveLength(0);
     expect(err).toHaveBeenCalledWith(expect.stringMatching(/no longer on this dashboard/));
@@ -82,8 +82,8 @@ describe('editNode with a picked size: one undo step', () => {
 
   it('Save with Large: the fields, the 8 x 8 span and the push are ONE undo step; Undo restores all', () => {
     const before = draft();
-    expect(editNode('a', { name: 'Big', size: 'large' } as Partial<TileNode>, { size: 'large' })).toBe(true);
-    const a = nodeIn(draft(), 'a') as TileNode;
+    expect(editNode('a', { name: 'Big', size: 'large' } as Partial<TileItem>, { size: 'large' })).toBe(true);
+    const a = nodeIn(draft(), 'a') as TileItem;
     expect(a).toMatchObject({ name: 'Big', size: 'large' });
     // A tile holds only its corner, as the server does (phase 3.2b step 11): its box is its Size's square.
     expect(a.placement).toEqual({ x: 0, y: 0 });
@@ -98,36 +98,36 @@ describe('editNode with a picked size: one undo step', () => {
 
   it('a save without a picked size never changes the span', () => {
     withRoot([tile('l', p(0, 0, 4, 4), { size: 'large' }), tile('m', p(4, 0))]);
-    expect(editNode('l', { name: 'Renamed' } as Partial<TileNode>)).toBe(true);
+    expect(editNode('l', { name: 'Renamed' } as Partial<TileItem>)).toBe(true);
     expect(boxOf(nodeIn(draft(), 'l') as never)).toEqual(p(0, 0, 4, 4));
   });
 
   it('Medium on an 8 x 8 tile shrinks it to 4 x 4; Small to 2 x 2', () => {
     withRoot([tile('l', p(6, 0, 4, 4), { size: 'large' })]);
-    expect(editNode('l', { size: 'medium' } as Partial<TileNode>, { size: 'medium' })).toBe(true);
+    expect(editNode('l', { size: 'medium' } as Partial<TileItem>, { size: 'medium' })).toBe(true);
     expect(boxOf(nodeIn(draft(), 'l') as never)).toEqual(p(6, 0));
-    expect(editNode('l', { size: 'small' } as Partial<TileNode>, { size: 'small' })).toBe(true);
+    expect(editNode('l', { size: 'small' } as Partial<TileItem>, { size: 'small' })).toBe(true);
     expect(boxOf(nodeIn(draft(), 'l') as never)).toEqual(p(6, 0, 1, 1));
   });
 
   it('inside a folder: the own size changes, nothing is placed, the folder is untouched', () => {
     withRoot([asNode(folder('n', p(0, 0, 8, 6), [tile('k'), tile('j')]))]);
-    const folderBefore = (nodeIn(draft(), 'n') as FolderNode).placement;
-    expect(editNode('k', { size: 'large' } as Partial<TileNode>, { size: 'large' })).toBe(true);
-    const k = nodeIn(draft(), 'k') as TileNode;
+    const folderBefore = (nodeIn(draft(), 'n') as FolderItem).placement;
+    expect(editNode('k', { size: 'large' } as Partial<TileItem>, { size: 'large' })).toBe(true);
+    const k = nodeIn(draft(), 'k') as TileItem;
     expect(k.size).toBe('large');
     expect('placement' in k).toBe(false);
-    expect((nodeIn(draft(), 'n') as FolderNode).placement).toEqual(folderBefore);
-    expect(displaySize(k, nodeIn(draft(), 'n') as FolderNode)).toBe('medium');
+    expect((nodeIn(draft(), 'n') as FolderItem).placement).toEqual(folderBefore);
+    expect(displaySize(k, nodeIn(draft(), 'n') as FolderItem)).toBe('medium');
   });
 
   it('inside an own-size folder: a bigger size grows the folder\'s box to its new minimum, neighbours pushed, one undo step', () => {
     withRoot([asNode(folder('n', p(0, 0, 4, 4), [tile('k'), tile('j')], { folder: { itemSizing: 'own' } })), tile('below', p(0, 4))]);
     const before = draft();
-    expect(editNode('k', { size: 'large' } as Partial<TileNode>, { size: 'large' })).toBe(true);
-    const f = nodeIn(draft(), 'n') as FolderNode;
+    expect(editNode('k', { size: 'large' } as Partial<TileItem>, { size: 'large' })).toBe(true);
+    const f = nodeIn(draft(), 'n') as FolderItem;
     expect([f.placement!.w, f.placement!.h]).toEqual([10, 12]); // the Large minimum
-    expect((nodeIn(draft(), 'below') as TileNode).placement).not.toEqual(p(0, 4)); // pushed aside
+    expect((nodeIn(draft(), 'below') as TileItem).placement).not.toEqual(p(0, 4)); // pushed aside
     assertGridNoOverlap(draft().tabs[0].items);
     undo();
     expect(draft()).toEqual(before);
@@ -143,10 +143,10 @@ describe('a tile keeps its own size everywhere', () => {
   it('a Large tile moved into a Small-contents folder shows Small; back on the tab it is 8 x 8 again', () => {
     withRoot([tile('big', p(12, 0, 4, 4), { size: 'large' }), asNode(folder('f', p(0, 0, 8, 8), [tile('k')], { folder: { contentSize: 'small' } }))]);
     expect(moveOrCopyTo(['big'], { tabId: 't1', folderId: 'f' }, 'move')).toBe(true);
-    const big = nodeIn(draft(), 'big') as TileNode;
+    const big = nodeIn(draft(), 'big') as TileItem;
     expect(big.size).toBe('large');
     expect('placement' in big).toBe(false);
-    expect(displaySize(big, nodeIn(draft(), 'f') as FolderNode)).toBe('small');
+    expect(displaySize(big, nodeIn(draft(), 'f') as FolderItem)).toBe('small');
     // Back on the tab its footprint is its own Size's span (tabSpan), the same as every caller asks.
     const back = moveBetween(draft(), ['big'], { tabId: 't1' }, [{ x: 24, y: 0, ...tabSpan(big) }]);
     expect(boxOf(nodeIn(back, 'big') as never)).toEqual(p(12, 0, 4, 4));
@@ -155,8 +155,8 @@ describe('a tile keeps its own size everywhere', () => {
   it('merging keeps each member\'s own size (a merged folder shows each at it; one size shows the contents size)', () => {
     withRoot([tile('t', p(0, 0)), tile('big', p(6, 0, 4, 4), { size: 'large' }), tile('s', p(12, 0, 1, 1), { size: 'small' })]);
     const r = mergeIntoNewFolder(draft(), ['big', 's'], 't', documentIds());
-    const f = nodeIn(r.dashboard, r.folderId) as FolderNode;
-    expect(f.folder.items.map((c) => (c as TileNode).size)).toEqual(['medium', 'large', 'small']);
+    const f = nodeIn(r.dashboard, r.folderId) as FolderItem;
+    expect(f.folder.items.map((c) => (c as TileItem).size)).toEqual(['medium', 'large', 'small']);
     expect(f.folder.itemSizing).toBe('own');
     expect(f.folder.items.map((c) => displaySize(c, f))).toEqual(['medium', 'large', 'small']);
     const one = { ...f, folder: { ...f.folder, itemSizing: undefined } };
@@ -174,12 +174,12 @@ describe("the Services folder: each tile's size is its own", () => {
       tile('below', p(0, 4))
     ]);
   }
-  const sizes = () => ['google', 'github', 'youtube'].map((id) => `${id}:${(nodeIn(draft(), id) as TileNode).size}`);
+  const sizes = () => ['google', 'github', 'youtube'].map((id) => `${id}:${(nodeIn(draft(), id) as TileItem).size}`);
 
   it('Google Large, YouTube Medium, GitHub Small: only the edited tile changes each time', () => {
     services();
-    const edit = (id: string, size: TileNode['size']) =>
-      expect(editNode(id, { ...(nodeIn(draft(), id) as TileNode), size } as Partial<TileNode>, { size })).toBe(true);
+    const edit = (id: string, size: TileItem['size']) =>
+      expect(editNode(id, { ...(nodeIn(draft(), id) as TileItem), size } as Partial<TileItem>, { size })).toBe(true);
     edit('google', 'large');
     expect(sizes()).toEqual(['google:large', 'github:medium', 'youtube:medium']);
     edit('youtube', 'medium');
@@ -193,8 +193,8 @@ describe("the Services folder: each tile's size is its own", () => {
 
   it('a Large inside the folder neither grows the folder nor moves its neighbour', () => {
     services();
-    expect(editNode('google', { size: 'large' } as Partial<TileNode>, { size: 'large' })).toBe(true);
-    expect((nodeIn(draft(), 'svc') as FolderNode).placement).toEqual(p(0, 0, 24, 4));
+    expect(editNode('google', { size: 'large' } as Partial<TileItem>, { size: 'large' })).toBe(true);
+    expect((nodeIn(draft(), 'svc') as FolderItem).placement).toEqual(p(0, 0, 24, 4));
     expect(boxOf(nodeIn(draft(), 'below') as never)).toEqual(p(0, 4));
     expect(get(session)!.undo).toHaveLength(1);
   });
@@ -206,8 +206,8 @@ describe("the Services folder: each tile's size is its own", () => {
       tile('next', p(6, 4))
     ]);
     expect(moveOrCopyTo(['big'], { tabId: 't1', folderId: 'svc' }, 'move')).toBe(true);
-    expect((nodeIn(draft(), 'svc') as FolderNode).placement).toEqual(p(0, 0, 24, 4));
-    expect((nodeIn(draft(), 'svc') as FolderNode).folder.items.map((n) => n.id)).toEqual(['google', 'big']);
+    expect((nodeIn(draft(), 'svc') as FolderItem).placement).toEqual(p(0, 0, 24, 4));
+    expect((nodeIn(draft(), 'svc') as FolderItem).folder.items.map((n) => n.id)).toEqual(['google', 'big']);
     expect(boxOf(nodeIn(draft(), 'next') as never)).toEqual(p(6, 4));
   });
 });

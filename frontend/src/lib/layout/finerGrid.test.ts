@@ -11,7 +11,7 @@ import {
   openFolderContentBox, sizeSpan, spanFit, type ContainerMetrics
 } from './geometry';
 import { blankFolder, blankTile } from '$lib/editor/editorActions';
-import type { FolderNode, Placement } from '$lib/types/layout';
+import type { FolderItem, GridBox } from '$lib/types/layout';
 
 // ------------------------------------------------------------------ frozen 3.1 (24 columns)
 const v31 = (() => {
@@ -20,7 +20,7 @@ const v31 = (() => {
   const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
   const nonNeg = (v: unknown): number => (isNum(v) && v > 0 ? v : 0);
   const fin = (v: unknown, d: number) => (isNum(v) ? Math.floor(v) : d);
-  const clamp = (p: Placement): Placement => {
+  const clamp = (p: GridBox): GridBox => {
     const x = Math.min(Math.max(fin(p.x, 0), 0), COLS - 1);
     const w = Math.min(Math.max(fin(p.w, 1), 1), COLS - x);
     return { x, y: Math.max(fin(p.y, 0), 0), w, h: Math.max(fin(p.h, 1), 1) };
@@ -33,7 +33,7 @@ const v31 = (() => {
     return { widthPx: nonNeg(nonNeg(b.widthPx) - 18), heightPx: nonNeg(nonNeg(b.heightPx) - top - 9) };
   };
   const metrics = (canvas: number): ContainerMetrics => ({ columns: COLS, unitPx: canvas / COLS, rowPx: canvas / COLS, innerWidthPx: canvas });
-  const box = (p: Placement, m: ContainerMetrics) => {
+  const box = (p: GridBox, m: ContainerMetrics) => {
     const c = clamp(p);
     return { leftPx: c.x * m.unitPx, topPx: c.y * m.rowPx, widthPx: c.w * m.unitPx, heightPx: c.h * m.rowPx };
   };
@@ -56,9 +56,9 @@ const v31 = (() => {
   return { span, metrics, box, inset, paging, floor2 };
 })();
 
-const double = (p: Placement): Placement => ({ x: 2 * p.x, y: 2 * p.y, w: 2 * p.w, h: 2 * p.h });
+const double = (p: GridBox): GridBox => ({ x: 2 * p.x, y: 2 * p.y, w: 2 * p.w, h: 2 * p.h });
 const m48 = (canvas: number) => containerMetrics(48, canvas);
-const p = (x: number, y: number, w: number, h: number): Placement => ({ x, y, w, h });
+const p = (x: number, y: number, w: number, h: number): GridBox => ({ x, y, w, h });
 
 let seed = 11;
 const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) % n);
@@ -117,7 +117,7 @@ describe('layout version 3: 48 columns and five square sizes', () => {
   });
   it('the min table matches folder_min_cases.json', () => {
     for (const c of cases.minOpen) expect(minOpenFolderCells(c.contentSize), String(c.contentSize)).toEqual(c.want);
-    for (const c of cases.folders) expect(folderMinCells(c.folder as unknown as FolderNode), c.name).toEqual(c.min);
+    for (const c of cases.folders) expect(folderMinCells(c.folder as unknown as FolderItem), c.name).toEqual(c.min);
   });
 });
 

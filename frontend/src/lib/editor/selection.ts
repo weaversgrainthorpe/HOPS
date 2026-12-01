@@ -1,4 +1,4 @@
-import type { FolderPart, LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { FolderPart, LayoutDashboard, TreeItem } from '$lib/types/layout';
 import { readingOrder } from '$lib/layout/geometry';
 import { locate } from './treeOps';
 import { countWords, formatCount } from '$lib/utils/formatCount';
@@ -6,7 +6,7 @@ import { countWords, formatCount } from '$lib/utils/formatCount';
 // Pure helpers every multi-select action shares: the order a group is acted on in (reading order),
 // and the items it acts on (a ticked folder carries its contents, so an item inside it counts once).
 
-const kids = (f: FolderPart | undefined): LayoutNode[] => (Array.isArray(f?.items) ? f!.items : []);
+const kids = (f: FolderPart | undefined): TreeItem[] => (Array.isArray(f?.items) ? f!.items : []);
 
 /**
  * Each item's place in the dashboard's reading order: tab by tab; on a tab its items by rows then
@@ -14,7 +14,7 @@ const kids = (f: FolderPart | undefined): LayoutNode[] => (Array.isArray(f?.item
  */
 function readingRanks(d: LayoutDashboard): Map<string, number> {
   const rank = new Map<string, number>();
-  const walk = (list: LayoutNode[]) => {
+  const walk = (list: TreeItem[]) => {
     for (const n of list) {
       if (!n || typeof n.id !== 'string' || rank.has(n.id)) continue;
       rank.set(n.id, rank.size);
@@ -61,7 +61,7 @@ export function tilesReached(d: LayoutDashboard, ids: string[]): { tiles: string
   const found: string[] = [];
   let folders = 0;
   let emptyFolders = 0;
-  const walk = (list: LayoutNode[]): number => {
+  const walk = (list: TreeItem[]): number => {
     let n = 0;
     for (const c of list) {
       if (!c || typeof c.id !== 'string') continue;
@@ -86,9 +86,9 @@ export function tilesReached(d: LayoutDashboard, ids: string[]): { tiles: string
   return { tiles: inReadingOrder(d, found), folders, emptyFolders };
 }
 
-function findNode(d: LayoutDashboard, id: string): LayoutNode | undefined {
-  let hit: LayoutNode | undefined;
-  const walk = (list: LayoutNode[]) => {
+function findNode(d: LayoutDashboard, id: string): TreeItem | undefined {
+  let hit: TreeItem | undefined;
+  const walk = (list: TreeItem[]) => {
     for (const n of list) {
       if (hit) return;
       if (!n) continue;
@@ -102,10 +102,10 @@ function findNode(d: LayoutDashboard, id: string): LayoutNode | undefined {
 
 
 /** Every tile and folder inside these folders, at any depth (pure). */
-export function heldBy(folders: LayoutNode[]): { tiles: number; folders: number } {
+export function heldBy(folders: TreeItem[]): { tiles: number; folders: number } {
   let tiles = 0;
   let subs = 0;
-  const walk = (list: LayoutNode[]) => {
+  const walk = (list: TreeItem[]) => {
     for (const n of list) {
       if (!n) continue;
       if (n.kind === 'folder') {
@@ -130,7 +130,7 @@ export function counted(tiles: number, folders: number): string {
  * These items, as a move's messages name them: "the tile", "the folder", "the 4 tiles", "the 3 tiles
  * and 1 folder" (nothing: "the items").
  */
-export function theseItems(nodes: LayoutNode[]): string {
+export function theseItems(nodes: TreeItem[]): string {
   const folders = nodes.filter((n) => n?.kind === 'folder').length;
   const tiles = nodes.length - folders;
   if (nodes.length === 1) return folders ? 'the folder' : 'the tile';
@@ -142,7 +142,7 @@ export function theseItems(nodes: LayoutNode[]): string {
  * dashboard d; when some are no longer there, "<n> tiles and folders" (never "items").
  */
 export function countedIds(d: LayoutDashboard | null | undefined, ids: string[]): string {
-  const nodes = d ? ids.map((id) => findNode(d, id)).filter((n): n is LayoutNode => !!n) : [];
+  const nodes = d ? ids.map((id) => findNode(d, id)).filter((n): n is TreeItem => !!n) : [];
   if (nodes.length !== ids.length || nodes.length === 0) return `${formatCount(ids.length)} tiles and folders`;
   const folders = nodes.filter((n) => n.kind === 'folder').length;
   return counted(nodes.length - folders, folders);
@@ -158,7 +158,7 @@ export function countedIds(d: LayoutDashboard | null | undefined, ids: string[])
 export function tickedParts(d: LayoutDashboard, ids: string[]): { total: string; what: string } {
   const top = selectionTargets(d, ids);
   const total = `${formatCount(top.length)} ticked`;
-  const nodes = top.map((id) => findNode(d, id)).filter((n): n is LayoutNode => !!n);
+  const nodes = top.map((id) => findNode(d, id)).filter((n): n is TreeItem => !!n);
   if (nodes.length !== top.length || nodes.length === 0) return { total, what: '' };
   const folders = nodes.filter((n) => n.kind === 'folder');
   const tiles = nodes.length - folders.length;

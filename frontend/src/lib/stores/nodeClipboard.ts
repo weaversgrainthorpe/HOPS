@@ -1,5 +1,5 @@
 import { derived, writable, get, type Readable } from 'svelte/store';
-import type { LayoutNode } from '$lib/types/layout';
+import type { TreeItem } from '$lib/types/layout';
 import type { ContainerRef } from '$lib/editor/treeOps';
 import { deleteNodes, locate, moveBetween, pasteSnapshot, type Where, type GrownCopy } from '$lib/editor/treeOps';
 import { sayGrownCopies } from '$lib/editor/grownCopies';
@@ -12,7 +12,7 @@ import { showNewCopies, showSafely } from '$lib/editor/showCopies';
 import {
   documentIds, forgetMovedOutFolders, transferAndRebase, findIn, nodesOf, placementsFor, placementsNear, plain, type Cell
 } from '$lib/editor/editorActions';
-import type { LayoutDashboard, Placement } from '$lib/types/layout';
+import type { LayoutDashboard, GridBox } from '$lib/types/layout';
 import { NOT_EDITING } from '$lib/editor/editWords';
 import { boxOf, isPlaced } from '$lib/layout/geometry';
 import { formatCount } from '$lib/utils/formatCount';
@@ -27,7 +27,7 @@ import { formatCount } from '$lib/utils/formatCount';
 export interface NodeClipboard {
   mode: 'copy' | 'cut';
   /** A snapshot taken at Copy/Cut time: later edits to the originals never change a pasted copy. */
-  nodes: LayoutNode[];
+  nodes: TreeItem[];
   sourceDashboardId: string;
 }
 
@@ -75,12 +75,12 @@ export function cancelCut(): boolean {
  * What Copy / Cut takes: the selection that still exists, minus items inside a selected folder (those
  * go with it), in reading order (selectionTargets) so a paste of many keeps their order.
  */
-function topLevelSelection(ids?: string[]): LayoutNode[] {
+function topLevelSelection(ids?: string[]): TreeItem[] {
   const s = get(session);
   if (!s) return [];
   return selectionTargets(s.draft, ids ?? get(liveSelection))
     .map((id) => findIn(s.draft, id))
-    .filter((n): n is LayoutNode => !!n);
+    .filter((n): n is TreeItem => !!n);
 }
 
 function take(mode: 'copy' | 'cut', ids?: string[]): boolean {
@@ -138,7 +138,7 @@ function folderIndex(d: LayoutDashboard, to: ContainerRef, after: string | undef
  * nearest free cells to it: placementsNear), else the first at `cell` when free there and the rest
  * at the first free cells.
  */
-function tabPlaces(d: LayoutDashboard, to: ContainerRef, nodes: LayoutNode[], cell?: Cell, after?: string): Placement[] {
+function tabPlaces(d: LayoutDashboard, to: ContainerRef, nodes: TreeItem[], cell?: Cell, after?: string): GridBox[] {
   if (after !== undefined) {
     const loc = locate(d, after);
     const n = findIn(d, after);

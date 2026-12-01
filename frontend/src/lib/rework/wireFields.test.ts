@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Background, Dashboard, DashSettings, Folder, Header, Item, Link, MaxTiles, Note, Placement, Script, Tab } from '$lib/generated/wire';
 import type { Background as TodaysBackground, DashboardSettings } from '$lib/types';
-import type { FolderNode, FolderPart, LayoutDashboard, LayoutTab, Placement as TodaysPlacement, TileNode } from '$lib/types/layout';
+import type { FolderItem, FolderPart, LayoutDashboard, LayoutTab, GridBox as TodaysPlacement, TileItem } from '$lib/types/layout';
 import { blankFolder, blankTile } from '$lib/editor/editorActions';
 import { addTab } from '$lib/editor/treeOps';
 import { dashboardToWire } from './fromWire';
@@ -68,7 +68,7 @@ const todaysBackground: Required<TodaysBackground> = {
 const todaysHeader: Required<Header> = { left: 'own', leftText: 'l', title: 'own', titleText: 'c' };
 const todaysSettings: Required<DashboardSettings> = { statusChecksEnabled: false, statusCheckIntervalMinutes: 5, statusCheckTimeoutSeconds: 5,
   editIdleTimeoutMinutes: 5, animatedFolderBackgrounds: true };
-const tile = (kind: TileNode['kind']): Required<TileNode> => ({
+const tile = (kind: TileItem['kind']): Required<Omit<TileItem, 'folder'>> => ({
   kind, id: `t-${kind}`, name: 'n', link, icon: 'mdi:home',
   description: '', size: 'medium', color: '#000', opacity: 1, textOpacity: 1, iconOpacity: 1,
   note, script, iconBgColor: '#000', textColor: 'auto', placement: todaysPlacement
@@ -78,7 +78,7 @@ const todaysPart: Required<FolderPart> = {
   minimisedIcon: 'contents9', showTitle: true, stopsStatusChecks: true, background: todaysBackground,
   items: [{ ...tile('link'), placement: undefined }, blankTile() as unknown as Obj] as never
 };
-const todaysFolder: Required<FolderNode> = {
+const todaysFolder: Required<Omit<FolderItem, 'link' | 'note' | 'script'>> = {
   kind: 'folder', id: 'f', name: 'n', description: '', icon: 'mdi:home', iconBgColor: '#000', color: '#000', opacity: 1,
   textOpacity: 1, iconOpacity: 1, textColor: 'auto', size: 'medium', placement: todaysPlacement, folder: todaysPart
 };

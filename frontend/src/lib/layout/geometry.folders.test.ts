@@ -8,12 +8,12 @@ import {
   minOpenFolderCells, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, REFERENCE_CELL_PX, folderMinCells, defaultFolderBox, tabSpan,
   NESTED_CHROME, NESTED_BAR_MIN_CELLS, FOLDER_SHAPES
 } from './geometry';
-import type { FolderNode, LayoutNode, LayoutTab } from '../types/layout';
+import type { FolderItem, TreeItem, LayoutTab } from '../types/layout';
 import { pagedFolder } from './inPlace';
 
 const tab: LayoutTab = { id: 't', name: 't', items: [] };
-const tile = (id: string, extra: Record<string, unknown> = {}): LayoutNode =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...extra }) as unknown as LayoutNode;
+const tile = (id: string, extra: Record<string, unknown> = {}): TreeItem =>
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...extra }) as unknown as TreeItem;
 
 describe('the layout version marker', () => {
   it('is 3 (the form the server stores: 48 columns, five sizes)', () => {
@@ -96,14 +96,14 @@ describe('folder contents have no placements', () => {
     const f = {
       kind: 'folder', id: 'f', name: 'f', folder: { open: false, contentSize: 'medium', items: [tile('e'), tile('d'), { bad: 1 }, tile('c'), tile('b'), tile('a')], showTitle: true, stopsStatusChecks: false }, size: 'medium',
       placement: { x: 0, y: 0, w: 6, h: 4 }
-    } as unknown as FolderNode;
+    } as unknown as FolderItem;
     expect(previewChildren(f).map((n) => n.id)).toEqual(['e', 'd', 'c', 'b']);
   });
   it("an open folder's contents flow at its contents size, in the tab's cell", () => {
     const f = {
       kind: 'folder', id: 'f', name: 'f', folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false }, size: 'medium',
       placement: { x: 0, y: 0, w: 16, h: 12 }
-    } as unknown as FolderNode;
+    } as unknown as FolderItem;
     const parent = containerMetrics(48, 1200); // 25 px cells
     const content = openFolderContentBox(nodeBox(f.placement!, parent));
     const g = folderPaging(content, f.folder.contentSize, parent.unitPx, 0, 0);
@@ -162,9 +162,9 @@ describe('folderPaging: one page at a time, a page bar only when there is more t
 });
 
 describe('phone (stacked): the tab\'s cells, fewer of them; a box full width at its stored height, paged (Task 7)', () => {
-  const phoneKids = (n: number) => Array.from({ length: n }, (_, i) => ({ kind: 'link', id: `k${i}`, name: `k${i}`, link: { url: 'http://x', statusCheck: false }, size: 'medium' }) as unknown as LayoutNode);
-  const phoneBox = (n: number, size: 'small' | 'medium' | 'large' = 'medium'): FolderNode =>
-    ({ kind: 'folder', id: 'f', name: 'f', folder: { open: true, contentSize: size, items: phoneKids(n), showTitle: true, stopsStatusChecks: false }, size: 'medium' }) as FolderNode;
+  const phoneKids = (n: number) => Array.from({ length: n }, (_, i) => ({ kind: 'link', id: `k${i}`, name: `k${i}`, link: { url: 'http://x', statusCheck: false }, size: 'medium' }) as unknown as TreeItem);
+  const phoneBox = (n: number, size: 'small' | 'medium' | 'large' = 'medium'): FolderItem =>
+    ({ kind: 'folder', id: 'f', name: 'f', folder: { open: true, contentSize: size, items: phoneKids(n), showTitle: true, stopsStatusChecks: false }, size: 'medium' }) as FolderItem;
   it('the phone tab grid per canvas width: 12 cells to 480 px, then about 32 px cells (ruling 7)', () => {
     expect(phoneMetrics(358)).toEqual({ columns: 12, unitPx: 358 / 12, rowPx: 358 / 12, innerWidthPx: 358 });
     expect(phoneMetrics(700).columns).toBe(21);
@@ -245,7 +245,7 @@ describe('minOpenFolderCells: the smallest open folder', () => {
       const m = minOpenFolderCells(size);
       const kids = Array.from({ length: 50 }, (_, i) => ({ kind: 'link', id: `t${i}`, name: 't' }));
       const node = { kind: 'folder', id: 'f', name: 'f', folder: { open: true, contentSize: size, shape, items: kids, showTitle: true, stopsStatusChecks: false }, size: 'medium',
-        placement: { x: 0, y: 0, w: m.w, h: m.h } } as unknown as FolderNode;
+        placement: { x: 0, y: 0, w: m.w, h: m.h } } as unknown as FolderItem;
       const content = openFolderContentBox({ widthPx: m.w * cell, heightPx: m.h * cell }, shape);
       const q0 = pagedFolder(node, content, cell, () => null, 0);
       expect(q0.pageBar, `${size} ${shape}: the page bar`).toBe(true);
@@ -283,7 +283,7 @@ describe('minOpenFolderCells: the smallest open folder', () => {
 // (a drilled-into sub-folder's page is drawn in the same box, at its own contents size).
 describe('the smallest open folder fits its largest contents size', () => {
   const f = (id: string, contentSize: string, children: unknown[] = []) =>
-    ({ kind: 'folder', id, name: id, folder: { open: true, contentSize, items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium' }) as unknown as FolderNode;
+    ({ kind: 'folder', id, name: id, folder: { open: true, contentSize, items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium' }) as unknown as FolderItem;
   it('folderMinCells counts the sub-folders', () => {
     // A sub-folder counts open: its contents size plus one cell of its chrome each way (ruling E), and
     // never narrower than its title bar (NESTED_BAR_MIN_CELLS, batch D2) and the padding.
@@ -299,7 +299,7 @@ describe('the smallest open folder fits its largest contents size', () => {
 // cells x 3 wide by x 2 high, raised to its minimum (at its largest contents size) where that is bigger.
 describe('defaultFolderBox: never below the minimum', () => {
   const f = (size: string, contentSize: string, children: unknown[] = []) =>
-    ({ kind: 'folder', id: 'f', name: 'f', folder: { open: false, contentSize, items: children, showTitle: true, stopsStatusChecks: false }, size }) as unknown as FolderNode;
+    ({ kind: 'folder', id: 'f', name: 'f', folder: { open: false, contentSize, items: children, showTitle: true, stopsStatusChecks: false }, size }) as unknown as FolderItem;
   it('is max(size x 3 by size x 2, the minimum), each way', () => {
     expect(defaultFolderBox(f('medium', 'medium'))).toEqual({ w: 12, h: 8 }); // 12 x 8, at the 6 x 8 minimum height
     expect(defaultFolderBox(f('small', 'small'))).toEqual({ w: 6, h: 6 }); // 6 x 4, raised to 6 high (4 x 6)
@@ -312,8 +312,8 @@ describe('defaultFolderBox: never below the minimum', () => {
     expect(defaultFolderBox(deep)).toEqual({ w: 14, h: 14 });
   });
   it('tabSpan of a folder with no box (it comes from inside a folder) is that default box', () => {
-    expect(tabSpan(f('medium', 'large') as unknown as LayoutNode)).toEqual({ w: 12, h: 12 });
-    expect(tabSpan(f('small', 'small') as unknown as LayoutNode)).toEqual({ w: 6, h: 6 });
+    expect(tabSpan(f('medium', 'large') as unknown as TreeItem)).toEqual({ w: 12, h: 12 });
+    expect(tabSpan(f('small', 'small') as unknown as TreeItem)).toEqual({ w: 6, h: 6 });
   });
 });
 

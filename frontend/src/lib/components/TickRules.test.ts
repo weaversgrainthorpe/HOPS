@@ -26,7 +26,7 @@ import {
 } from '$lib/stores/nodeSelection';
 import { toast } from '$lib/stores/toast';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 
 class FakeRO {
   cb: ResizeObserverCallback;
@@ -38,10 +38,10 @@ class FakeRO {
   disconnect() {}
 }
 
-const kid = (id: string, name: string): LayoutNode =>
-  ({ kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium' }) as unknown as LayoutNode;
-const tile = (id: string, name: string, x: number, y: number): LayoutNode =>
-  ({ ...kid(id, name), placement: { x, y, w: 4, h: 4 } }) as unknown as LayoutNode;
+const kid = (id: string, name: string): TreeItem =>
+  ({ kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium' }) as unknown as TreeItem;
+const tile = (id: string, name: string, x: number, y: number): TreeItem =>
+  ({ ...kid(id, name), placement: { x, y, w: 4, h: 4 } }) as unknown as TreeItem;
 
 // Main: tiles Alpha, Bravo, folder Services (Kilo, Lima) open on the tab, folder Box (Inner folder (Deep)) open too.
 const dash: LayoutDashboard = {
@@ -50,7 +50,7 @@ const dash: LayoutDashboard = {
     { id: 't1', name: 'Main', items: [
       tile('a', 'Alpha', 0, 0), tile('b', 'Bravo', 4, 0),
       { kind: 'folder', id: 'svc', name: 'Services', folder: { open: true, contentSize: 'medium', items: [kid('k1', 'Kilo'), kid('k2', 'Lima')], showTitle: true, stopsStatusChecks: false }, size: 'medium',
-        placement: { x: 0, y: 4, w: 16, h: 12 } } as unknown as LayoutNode
+        placement: { x: 0, y: 4, w: 16, h: 12 } } as unknown as TreeItem
     ] },
     { id: 't2', name: 'Second', items: [tile('s1', 'SecondTile', 0, 0)] }
   ]

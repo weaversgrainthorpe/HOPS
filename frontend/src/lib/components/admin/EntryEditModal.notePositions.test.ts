@@ -7,11 +7,11 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
-import type { Entry } from '$lib/types';
+import type { TileItem } from '$lib/types';
 
-const note: Entry = { id: 'n1', kind: 'note', name: 'Note', icon: '', size: 'medium' };
+const note: TileItem = { id: 'n1', kind: 'note', name: 'Note', icon: '', size: 'medium' };
 
-function open(e: Entry) {
+function open(e: TileItem) {
   const onSave = vi.fn();
   render(EntryEditModal, { entry: e, onSave, onCancel: vi.fn() });
   return onSave;
@@ -86,7 +86,7 @@ describe('Task 139: where the tail, bubbles, pin and fold go', () => {
     await fireEvent.click(screen.getByRole('radio', { name: 'Sticky note' }));
     await pick('Fold', 'Left');
     await save();
-    const saved = onSave.mock.calls[0][0] as Entry;
+    const saved = onSave.mock.calls[0][0] as TileItem;
     // Kept whatever the shape (the note is now a Sticky note).
     expect(saved).toMatchObject({ note: { shape: 'sticky', noteTail: 'centre', notePinAt: 'right', noteDroop: true, noteFold: 'left' } });
 
@@ -94,7 +94,7 @@ describe('Task 139: where the tail, bubbles, pin and fold go', () => {
     const onSave2 = open({ ...note, note: { shape: 'pinned', noteDroop: false } });
     await tick();
     await save();
-    const plain = onSave2.mock.calls[0][0] as Entry;
+    const plain = onSave2.mock.calls[0][0] as TileItem;
     for (const k of ['noteTail', 'notePinAt', 'noteFold'] as const) expect(plain.note?.[k], k).toBeUndefined();
     expect(plain.note?.noteDroop).toBe(false);
   });

@@ -4,11 +4,11 @@
 import { describe, it, expect } from 'vitest';
 import { nodeBox, openFolderContentBox, PAGE_BAR_PX, type ContainerMetrics } from './geometry';
 import { pagedFolder, type OpenOf } from './inPlace';
-import type { FolderNode, Placement } from '../types/layout';
+import type { FolderItem, GridBox } from '../types/layout';
 
 const m = (cell: number): ContainerMetrics => ({ columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 48 * cell });
-const p = (x: number, y: number, w: number, h: number): Placement => ({ x, y, w, h });
-const tile = (id: string, pl: Placement) => ({ kind: 'link', id, name: id, size: 'medium', placement: pl });
+const p = (x: number, y: number, w: number, h: number): GridBox => ({ x, y, w, h });
+const tile = (id: string, pl: GridBox) => ({ kind: 'link', id, name: id, size: 'medium', placement: pl });
 
 describe('a box with a folder open in place inside it is drawn at its saved size (batch D, Ruling D)', () => {
   const t = (id: string, size = 'medium') => ({ kind: 'link', id, name: id, size });
@@ -16,12 +16,12 @@ describe('a box with a folder open in place inside it is drawn at its saved size
     kind: 'folder', id, name: id, size: 'medium', folder: { itemSizing: 'own', items: Array.from({ length: n }, (_, i) => t(`${id}-${i}`)), open: false, showTitle: true, stopsStatusChecks: false }
   });
   /** An own-size box: two tiles, the sub-folder 's' (n items), then `after` tiles. */
-  const box = (id: string, pl: Placement, n = 9, after = 2, extra: Record<string, unknown> = {}) => ({
+  const box = (id: string, pl: GridBox, n = 9, after = 2, extra: Record<string, unknown> = {}) => ({
     kind: 'folder', id, name: id, size: 'medium', folder: { open: true, itemSizing: 'own', items: [t(`${id}a`), t(`${id}b`), inner(`${id}s`, n), ...Array.from({ length: after }, (_, i) => t(`${id}z${i}`))], showTitle: true, stopsStatusChecks: false }, placement: pl,
     ...extra
-  }) as unknown as FolderNode;
+  }) as unknown as FolderItem;
   const openAll: OpenOf = (f) => (f.folder.items.some((c) => c?.kind === 'folder' && c.id === `${f.id}s`) ? `${f.id}s` : null);
-  const content = (f: FolderNode, pl: Placement, cell: number) => openFolderContentBox(nodeBox(pl, m(cell)), f.folder.shape, f.folder.tabPosition);
+  const content = (f: FolderItem, pl: GridBox, cell: number) => openFolderContentBox(nodeBox(pl, m(cell)), f.folder.shape, f.folder.tabPosition);
 
   it('what opening does not fit, pages: every page of the box (open or not) fits its saved content box', () => {
     for (const [w, h] of [[24, 12], [24, 8], [12, 8], [48, 10], [16, 20]]) {
@@ -39,7 +39,7 @@ describe('a box with a folder open in place inside it is drawn at its saved size
   it('opening never changes the stored layout (placements untouched)', () => {
     const list = [box('f', p(0, 0, 24, 12)), tile('below', p(0, 12, 4, 4))];
     const before = JSON.stringify(list);
-    pagedFolder(list[0] as FolderNode, content(list[0] as FolderNode, (list[0] as FolderNode).placement!, 30), 30, openAll, 0);
+    pagedFolder(list[0] as FolderItem, content(list[0] as FolderItem, (list[0] as FolderItem).placement!, 30), 30, openAll, 0);
     expect(JSON.stringify(list)).toBe(before);
   });
 });
@@ -52,7 +52,7 @@ describe('a folder always draws at least one item on each page (fix round 2)', (
   const small = (n: number, shape: string) => ({
     kind: 'folder', id: 'f', name: 'f', folder: { open: true, contentSize: 'small', shape, items: Array.from({ length: n }, (_, i) => ({ kind: 'link', id: `s${i}`, name: `S${i}`, size: 'small' })), showTitle: true, stopsStatusChecks: false }, size: 'medium',
     placement: p(0, 0, 4, 6)
-  }) as unknown as FolderNode;
+  }) as unknown as FolderItem;
   for (const cell of [16, 17.3, 20]) for (const shape of ['rounded', 'simple-tab', 'folder-flat']) {
     it(`a Small box at its minimum (4 x 6) at a ${cell} px cell, ${shape}: one item per page, inside the box, named; nothing lost`, () => {
       const f = small(30, shape);

@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import type { FolderEdit } from '$lib/editor/editorActions';
   import type { FolderMinimisedIcon, TextColorMode } from '$lib/generated/lists';
-  import type { FolderNode } from '$lib/types/layout';
+  import type { FolderItem } from '$lib/types/layout';
   import type { Background } from '$lib/types';
   /**
    * What the dialog saves (editorActions.FolderEdit): the folder's own fields and its part's settings (never id,
@@ -36,7 +36,7 @@
   import { editTitle } from '$lib/utils/editTitle';
 
   interface Props {
-    folder: FolderNode;
+    folder: FolderItem;
     /** True for a folder that does not exist yet (Create instead of Save, no Delete/Duplicate). */
     isNew?: boolean;
     onSave: (fields: FolderFields) => void;

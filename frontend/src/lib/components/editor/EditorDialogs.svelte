@@ -20,9 +20,9 @@
   import { session } from '$lib/stores/editSession';
   import { deleteSelection } from '$lib/editor/selectionActions';
   import { toast } from '$lib/stores/toast';
-  import type { Entry } from '$lib/types';
+
   import { contextForContainer, contextForNode } from '$lib/editor/statusChecks';
-  import type { FolderNode, LayoutNode, TileNode } from '$lib/types/layout';
+  import type { FolderItem, TreeItem, TileItem } from '$lib/types/layout';
 
   interface Props {
     /** The active tab (for context only; targets come with each request). */
@@ -78,13 +78,13 @@
     return t.kind === 'invalid' ? t.reason : null;
   }
 
-  function saveTile(edited: Entry, extra: { size?: TileSize } = {}) {
+  function saveTile(edited: TileItem, extra: { size?: TileSize } = {}) {
     if (!dlg || dlg.kind !== 'tile') return;
     if (dlg.id) {
-      if (editNode(dlg.id, edited as Partial<LayoutNode>, extra)) close();
+      if (editNode(dlg.id, edited as Partial<TreeItem>, extra)) close();
       return;
     }
-    const node = { ...blankTile(), ...edited } as TileNode;
+    const node = { ...blankTile(), ...edited } as TileItem;
     if (addNode(node, dlg.to ?? { tabId }, dlg.cell)) close();
   }
 
@@ -100,7 +100,7 @@
     const node = {
       ...blank, ...rest,
       folder: { ...blank.folder, ...part, ...(background ? { background } : {}), stopsStatusChecks: stopsStatusChecks === true }
-    } as FolderNode;
+    } as FolderItem;
     if (addNode(node, dlg.to ?? { tabId }, dlg.cell)) close();
   }
 

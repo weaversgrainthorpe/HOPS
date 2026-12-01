@@ -3,19 +3,19 @@ import { barMinCols, clampMaxTiles, flowFolder, phoneTabFlow, maxOutline, maxTil
 import { phoneColumns, folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
 import { NAME_MIN_PX, NAV_ARROWS_ONLY, PAGE_BAR_COMPACT, fitNav, innerArrowsFit, innerBarFreePx, innerFolderDrawable, innerBarMinPx, innerNavBudgetPx, innerNavMetrics, navParts, navWidthPx } from './pageNav';
 import { MAX_NESTING_DEPTH } from '../editor/bounds';
-import type { FolderNode, FolderShape, ItemSize, LayoutNode } from '../types/layout';
+import type { FolderItem, FolderShape, ItemSize, TreeItem } from '../types/layout';
 
 const CELL = 20;
-const tile = (id: string, size: ItemSize = 'medium'): LayoutNode =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size }) as unknown as LayoutNode;
-const folder = (id: string, children: LayoutNode[], o: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}): FolderNode => ({
+const tile = (id: string, size: ItemSize = 'medium'): TreeItem =>
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size }) as unknown as TreeItem;
+const folder = (id: string, children: TreeItem[], o: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem => ({
   kind: 'folder', id, name: id, size: 'medium', ...o, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...o.folder }
 });
-const own = (id: string, children: LayoutNode[], size: ItemSize = 'medium'): FolderNode =>
+const own = (id: string, children: TreeItem[], size: ItemSize = 'medium'): FolderItem =>
   folder(id, children, { folder: { itemSizing: 'own' }, size });
-const mediums = (n: number, p = 't'): LayoutNode[] => Array.from({ length: n }, (_, i) => tile(`${p}${i}`));
+const mediums = (n: number, p = 't'): TreeItem[] => Array.from({ length: n }, (_, i) => tile(`${p}${i}`));
 /** openOf from a parent id -> open child id map. */
-const opens = (m: Record<string, string>) => (f: FolderNode) => m[f.id] ?? null;
+const opens = (m: Record<string, string>) => (f: FolderItem) => m[f.id] ?? null;
 const none = () => null;
 const pos = (r: FlowResult) => r.slots.map((s) => [s.x, s.y]);
 const slot = (r: FlowResult, id: string): Slot => {
@@ -34,7 +34,7 @@ function noOverlap(r: FlowResult) {
  * flowFolder showing, in each open folder that pages its items, the page its open folder is on — as the
  * dashboard does when a folder is opened inside a paged one (Folder.svelte showPageOf).
  */
-function followOpen(root: FolderNode, cols: number, openOf: OpenOf, cell: number, opts: { fitRows?: number; phone?: boolean } = {}) {
+function followOpen(root: FolderItem, cols: number, openOf: OpenOf, cell: number, opts: { fitRows?: number; phone?: boolean } = {}) {
   const pages: Record<string, number> = {};
   const pageOf: PageOf = (f) => pages[f.id] ?? 0;
   for (let i = 0; i < 64; i++) {
@@ -43,7 +43,7 @@ function followOpen(root: FolderNode, cols: number, openOf: OpenOf, cell: number
     const walk = (slots: Slot[]): void => {
       for (const s of slots) {
         if (!s.open || moved) continue;
-        const f = s.node as FolderNode, pg = s.open.paged, kid = openOf(f);
+        const f = s.node as FolderItem, pg = s.open.paged, kid = openOf(f);
         if (pg && kid) {
           const idx = f.folder.items.findIndex((c) => c.id === kid);
           let p = 0;
@@ -59,8 +59,8 @@ function followOpen(root: FolderNode, cols: number, openOf: OpenOf, cell: number
   throw new Error('followOpen did not settle');
 }
 /** A parent holding just `f`, open. */
-const holding = (f: FolderNode) => folder('p', [f], { folder: { itemSizing: 'own' } });
-const openIn = (f: FolderNode) => opens({ p: f.id });
+const holding = (f: FolderItem) => folder('p', [f], { folder: { itemSizing: 'own' } });
+const openIn = (f: FolderItem) => opens({ p: f.id });
 
 describe('item sizing', () => {
   it('missing or unknown is one size; own reads each item', () => {
@@ -230,8 +230,8 @@ describe('flowFolder', () => {
     /** `levels` folders, each 30 Small/Large items with the next level open at index 5. */
     const chain = (levels: number) => {
       const m: Record<string, string> = { p: 'L0' };
-      const mk = (d: number): FolderNode => {
-        const kids: LayoutNode[] = Array.from({ length: 30 }, (_, i) => tile(`L${d}t${i}`, i % 2 ? 'large' : 'small'));
+      const mk = (d: number): FolderItem => {
+        const kids: TreeItem[] = Array.from({ length: 30 }, (_, i) => tile(`L${d}t${i}`, i % 2 ? 'large' : 'small'));
         if (d + 1 < levels) { kids.splice(5, 0, mk(d + 1)); m[`L${d}`] = `L${d + 1}`; }
         return own(`L${d}`, kids);
       };
@@ -256,7 +256,7 @@ describe('flowFolder', () => {
 
   it('1000 items < 20 ms', () => {
     const sizes: ItemSize[] = ['small', 'smallplus', 'medium', 'mediumplus', 'large'];
-    const kids: LayoutNode[] = Array.from({ length: 1000 }, (_, i) => tile(`t${i}`, sizes[i % 5]));
+    const kids: TreeItem[] = Array.from({ length: 1000 }, (_, i) => tile(`t${i}`, sizes[i % 5]));
     const inner = own('open', mediums(20, 'o'));
     kids.splice(500, 0, inner);
     const f = own('f', kids);
@@ -286,7 +286,7 @@ function fitsAtEveryDepth(r: FlowResult, px: number, where: string, depth = 1): 
     expect(b.innerCols + NESTED_CHROME_CELLS, `${at}: width`).toBeLessThanOrEqual(b.cols);
     expect(b.inner.rows + NESTED_CHROME_CELLS, `${at}: height`).toBeLessThanOrEqual(b.rows);
     noOverlap(b.inner);
-    const f = s.node as FolderNode;
+    const f = s.node as FolderItem;
     for (const t of b.inner.slots) {
       expect(t.x + t.w, `${at}: ${t.node.id} inside`).toBeLessThanOrEqual(b.innerCols);
       if (!t.open) expect(t.w, `${at}: ${t.node.id} at its size`).toBe(Math.min(itemSpan(f, t.node), b.innerCols));
@@ -335,7 +335,7 @@ describe('tiles keep their size at every depth (R6)', () => {
     const l3 = own('l3', mediums(30, 'c'));
     const l2 = own('l2', [...mediums(10, 'b'), l3, ...mediums(10, 'bb')]);
     const l1 = own('l1', [...mediums(10, 'a'), l2, ...mediums(10, 'aa')]);
-    const kids: LayoutNode[] = Array.from({ length: 1000 }, (_, i) => tile(`t${i}`, sizes[i % 5]));
+    const kids: TreeItem[] = Array.from({ length: 1000 }, (_, i) => tile(`t${i}`, sizes[i % 5]));
     kids.splice(500, 0, l1);
     const f = own('f', kids);
     const o = opens({ f: 'l1', l1: 'l2', l2: 'l3' });
@@ -368,9 +368,9 @@ describe('nested open levels: cost is linear in depth (Pi Zero)', () => {
   /** `levels` open folders, one inside the next, each with `per` own-size items before the next level. */
   const chain = (levels: number, per: number, mixed: boolean) => {
     const m: Record<string, string> = {};
-    let inner: FolderNode | null = null;
+    let inner: FolderItem | null = null;
     for (let d = levels - 1; d >= 0; d--) {
-      const kids: LayoutNode[] = Array.from({ length: per }, (_, i) => tile(`L${d}t${i}`, mixed ? sizes[i % 5] : 'medium'));
+      const kids: TreeItem[] = Array.from({ length: per }, (_, i) => tile(`L${d}t${i}`, mixed ? sizes[i % 5] : 'medium'));
       if (inner) { kids.splice(Math.floor(per / 2), 0, inner); m[`L${d}`] = inner.id; }
       inner = own(`L${d}`, kids);
     }
@@ -381,7 +381,7 @@ describe('nested open levels: cost is linear in depth (Pi Zero)', () => {
    * Warm up, then the best of three runs: one layout's cost, not a busy machine's (the budget stays 20 ms).
    * Each paged level shows the page its open folder is on (followOpen), so every level is drawn.
    */
-  const timed = (root: FolderNode, openOf: (f: FolderNode) => string | null, cols: number, cell: number) => {
+  const timed = (root: FolderItem, openOf: (f: FolderItem) => string | null, cols: number, cell: number) => {
     const { pageOf } = followOpen(root, cols, openOf, cell);
     let r = flowFolder(root, cols, openOf, cell, { pageOf }); // warm up
     let ms = Infinity;
@@ -601,7 +601,7 @@ describe('pagedFolder: a box is drawn at its saved size; an open folder pages (b
   // (Mediums), open.
   const cell = 1856 / 48;
   const tabM = { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 1856 };
-  const box = (kids: LayoutNode[], w: number, h: number, o: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}) => {
+  const box = (kids: TreeItem[], w: number, h: number, o: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}) => {
     const f = folder('services', kids, { placement: { x: 0, y: 0, w, h }, ...o, folder: { shape: 'rounded', ...o.folder } });
     const content = openFolderContentBox(nodeBox(f.placement!, tabM), f.folder.shape);
     return { f, content, fitRows: Math.floor(content.heightPx / cell + 1e-9) };
@@ -609,7 +609,7 @@ describe('pagedFolder: a box is drawn at its saved size; an open folder pages (b
   const services = (h: number, n = 3, before = 5) => box([...mediums(before, 'g'), folder('nf', mediums(n, 'n'))], 28, h);
   const openNf = opens({ services: 'nf' });
   /** Every page of the box, in order. */
-  const pagesOf = (f: FolderNode, content: { widthPx: number; heightPx: number }, openOf: (f: FolderNode) => string | null, pageOf?: (f: FolderNode) => number) => {
+  const pagesOf = (f: FolderItem, content: { widthPx: number; heightPx: number }, openOf: (f: FolderItem) => string | null, pageOf?: (f: FolderItem) => number) => {
     const first = pagedFolder(f, content, cell, openOf, 0, pageOf);
     return Array.from({ length: first.pages }, (_, p) => pagedFolder(f, content, cell, openOf, p, pageOf));
   };
@@ -753,14 +753,14 @@ describe('pagedFolder: a box is drawn at its saved size; an open folder pages (b
     it(`Pi Zero: a 12-level chain through pagedFolder in a 48 x ${rowsTall} box is fast on every page (< 20 ms)`, () => {
       const sizes: ItemSize[] = ['small', 'smallplus', 'medium', 'mediumplus', 'large'];
       const m: Record<string, string> = {};
-      let inner: FolderNode | null = null;
+      let inner: FolderItem | null = null;
       for (let d = 11; d >= 0; d--) {
-        const ks: LayoutNode[] = Array.from({ length: 12 }, (_, i) => tile(`L${d}t${i}`, sizes[i % 5]));
-        if (inner) { ks.splice(6, 0, inner as unknown as LayoutNode); m[`L${d}`] = inner.id; }
+        const ks: TreeItem[] = Array.from({ length: 12 }, (_, i) => tile(`L${d}t${i}`, sizes[i % 5]));
+        if (inner) { ks.splice(6, 0, inner as unknown as TreeItem); m[`L${d}`] = inner.id; }
         inner = own(`L${d}`, ks);
       }
       m.services = 'L0';
-      const { f, content } = box([...mediums(5, 'g'), inner as unknown as LayoutNode], 48, rowsTall);
+      const { f, content } = box([...mediums(5, 'g'), inner as unknown as TreeItem], 48, rowsTall);
       const openOf = opens(m);
       const pages = pagedFolder(f, content, cell, openOf, 0).pages;
       let opened = false;
@@ -783,15 +783,15 @@ describe('pagedFolder: a box is drawn at its saved size; an open folder pages (b
   it('Pi Zero: the 12-level chain through pagedFolder({ phone }) on a 358 px phone is fast on every page (< 20 ms)', () => {
     const sizes: ItemSize[] = ['small', 'smallplus', 'medium', 'mediumplus', 'large'];
     const m: Record<string, string> = {};
-    let inner: FolderNode | null = null;
+    let inner: FolderItem | null = null;
     for (let d = 11; d >= 0; d--) {
-      const ks: LayoutNode[] = Array.from({ length: 12 }, (_, i) => tile(`L${d}t${i}`, sizes[i % 5]));
-      if (inner) { ks.splice(6, 0, inner as unknown as LayoutNode); m[`L${d}`] = inner.id; }
+      const ks: TreeItem[] = Array.from({ length: 12 }, (_, i) => tile(`L${d}t${i}`, sizes[i % 5]));
+      if (inner) { ks.splice(6, 0, inner as unknown as TreeItem); m[`L${d}`] = inner.id; }
       inner = own(`L${d}`, ks);
     }
     m.services = 'L0';
     const px = 358 / phoneColumns(358);
-    const f = folder('services', [...mediums(5, 'g'), inner as unknown as LayoutNode], { folder: { shape: 'rounded', itemSizing: 'own' } });
+    const f = folder('services', [...mediums(5, 'g'), inner as unknown as TreeItem], { folder: { shape: 'rounded', itemSizing: 'own' } });
     const content = { widthPx: 11 * px, heightPx: 200 * px };
     const openOf = opens(m);
     const pages = pagedFolder(f, content, px, openOf, 0, undefined, { phone: true }).pages;
@@ -870,10 +870,10 @@ describe('a box at its minimum holding a folder open inside, drawn at its stored
 describe('pagedFolder: an open folder is always drawn inside its box (batch D sweep)', () => {
   let cell = 1856 / 48;
   const meds = (n: number, p: string, size: ItemSize = 'medium') => Array.from({ length: n }, (_, i) => tile(`${p}${i}`, size));
-  const sub = (id: string, children: LayoutNode[], o: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}) =>
-    folder(id, children, o) as unknown as LayoutNode;
+  const sub = (id: string, children: TreeItem[], o: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}) =>
+    folder(id, children, o) as unknown as TreeItem;
   const two = opens({ svc: 'nf', nf: 'deep' });
-  const scenarios: Record<string, () => { kids: LayoutNode[]; openOf: (f: FolderNode) => string | null }> = {
+  const scenarios: Record<string, () => { kids: TreeItem[]; openOf: (f: FolderItem) => string | null }> = {
     three: () => ({ kids: [...meds(5, 'g'), sub('nf', meds(3, 'n'))], openOf: opens({ svc: 'nf' }) }),
     two: () => ({ kids: [...meds(5, 'g'), sub('nf', [...meds(2, 'n'), sub('deep', meds(6, 'd'))])], openOf: two }),
     large: () => ({
@@ -890,7 +890,7 @@ describe('pagedFolder: an open folder is always drawn inside its box (batch D sw
   };
   /** Every item reached at every depth, over every page at every level (each level's pages walked). */
   /** `strict`: every tile at its size (the reference screen); else one drawn smaller must be named (scaled). */
-  function reach(f: FolderNode, content: { widthPx: number; heightPx: number }, openOf: (f: FolderNode) => string | null, bad: string[], tag: string, strict = true): string[] {
+  function reach(f: FolderItem, content: { widthPx: number; heightPx: number }, openOf: (f: FolderItem) => string | null, bad: string[], tag: string, strict = true): string[] {
     const ids: string[] = [];
     const pageOf: Record<string, number> = {};
     const q0 = pagedFolder(f, content, cell, openOf, 0);
@@ -906,7 +906,7 @@ describe('pagedFolder: an open folder is always drawn inside its box (batch D sw
           const named = new Set((s.open.inner.scaled ?? []).map((n) => n.id));
           if (strict && named.size) bad.push(`${tag} ${path}: ${s.node.id} names items drawn smaller`);
           for (const x of s.open.inner.slots)
-            if (!x.open && x.w !== itemSpan(s.node as FolderNode, x.node) && (strict || !named.has(x.node.id))) bad.push(`${tag} ${path}: ${x.node.id} not at its size${strict ? '' : ', not named'}`);
+            if (!x.open && x.w !== itemSpan(s.node as FolderItem, x.node) && (strict || !named.has(x.node.id))) bad.push(`${tag} ${path}: ${x.node.id} not at its size${strict ? '' : ', not named'}`);
           if (!s.open.paged) { walk(s.open.inner.slots, Infinity, `${path}/${s.node.id}`); continue; }
           const id = s.node.id;
           const pages = s.open.paged.pages;
@@ -955,9 +955,9 @@ describe('pagedFolder: an open folder is always drawn inside its box (batch D sw
           const ids = reach(f, content, openOf, bad, tag, W === 1920);
           // Each item of every open level is seen exactly once (a closed folder's items are not drawn).
           const want: string[] = [];
-          const levels = (c: LayoutNode[], parent: FolderNode) => {
+          const levels = (c: TreeItem[], parent: FolderItem) => {
             const open = openOf(parent);
-            for (const n of c) { want.push(n.id); if (n.kind === 'folder' && n.id === open) levels((n as FolderNode).folder.items, n as FolderNode); }
+            for (const n of c) { want.push(n.id); if (n.kind === 'folder' && n.id === open) levels((n as FolderItem).folder.items, n as FolderItem); }
           };
           levels(kids, f);
           if (JSON.stringify([...ids].sort()) !== JSON.stringify([...want].sort()) || new Set(ids).size !== ids.length) bad.push(`${tag}: items ${ids.length} unique ${new Set(ids).size}`);
@@ -982,7 +982,7 @@ describe('a folder inside a folder: its maximum in its own tiles (batch D2: R2, 
   const C = 1856 / 48; // 1920: its bar needs 6 cells
   const mt = (cols: number, rows: number) => ({ folder: { maxTiles: { cols, rows } } });
   /** f open alone in a parent of `cols` cells and (optionally) `rows` page rows. */
-  const blockOf = (f: FolderNode, cols = 48, rows?: number, px = C, pageOf?: PageOf) =>
+  const blockOf = (f: FolderItem, cols = 48, rows?: number, px = C, pageOf?: PageOf) =>
     slot(flowFolder(holding(f), cols, openIn(f), px, { fitRows: rows, pageOf }), f.id).open!;
   it('missing is 4 x 3 of its own tiles; a stored one is read; a value the server would refuse reads as the default', () => {
     expect(maxTilesOf(folder('f', []))).toEqual({ cols: 4, rows: 3 });
@@ -1100,8 +1100,8 @@ describe('a folder inside a folder: its maximum in its own tiles (batch D2: R2, 
 
 describe('edit mode outlines a folder inside a folder at its maximum, drawn as view mode (R3; Task 6 page-count bug)', () => {
   const C = 1856 / 48;
-  const host = (f: FolderNode, before: LayoutNode[] = []) => folder('host', [...before, f]);
-  const at = (f: FolderNode, edit: boolean, cols = 48, rows?: number, before: LayoutNode[] = []) =>
+  const host = (f: FolderItem, before: TreeItem[] = []) => folder('host', [...before, f]);
+  const at = (f: FolderItem, edit: boolean, cols = 48, rows?: number, before: TreeItem[] = []) =>
     flowFolder(host(f, before), cols, opens({ host: f.id }), C, { fitRows: rows, edit });
   const shape = (r: ReturnType<typeof flowFolder>) => r.slots.map((s) => [s.node.id, s.x, s.y, s.w, s.h]);
   it('two Mediums: the block, its items and its place are view mode\'s; its 4 x 3 maximum is what its handles set', () => {
@@ -1210,16 +1210,16 @@ describe('edit mode outlines a folder inside a folder at its maximum, drawn as v
 });
 
 describe('phones keep sizes (Task 7; ruling 7; revision: folders full width, maximum height applies)', () => {
-  const placed = (id: string, x: number, y: number, w: number, h = w): LayoutNode =>
-    ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', placement: { x, y, w, h } }) as unknown as LayoutNode;
-  const box = (id: string, p: { x: number; y: number; w: number; h: number }, children: LayoutNode[], o: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}): FolderNode =>
-    ({ ...folder(id, children, { ...o, folder: { itemSizing: 'own', ...o.folder } }), placement: p }) as FolderNode;
+  const placed = (id: string, x: number, y: number, w: number, h = w): TreeItem =>
+    ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', placement: { x, y, w, h } }) as unknown as TreeItem;
+  const box = (id: string, p: { x: number; y: number; w: number; h: number }, children: TreeItem[], o: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem =>
+    ({ ...folder(id, children, { ...o, folder: { itemSizing: 'own', ...o.folder } }), placement: p }) as FolderItem;
   const tabSlot = (r: { slots: { node: unknown; x: number; y: number; w: number; h: number }[] }, id: string) => {
     const s = r.slots.find((x) => (x.node as { id?: string }).id === id);
     if (!s) throw new Error(`no slot ${id}`);
     return [s.x, s.y, s.w, s.h];
   };
-  const stored = (f: FolderNode) => (!f.folder.open ? null : f.placement!.h);
+  const stored = (f: FolderItem) => (!f.folder.open ? null : f.placement!.h);
 
   it('phoneColumns: 12 at 480 px and below, else max(12, floor(w / 32))', () => {
     expect(phoneColumns(358)).toBe(12);
@@ -1270,7 +1270,7 @@ describe('phones keep sizes (Task 7; ruling 7; revision: folders full width, max
   // so such a folder is not opened there (TOO_DEEP_TEXT; Folder.svelte) — never drawn with nothing.
   it('the narrowest phone: ‹ › through 7 levels, the note at 8 and 9, and from 10 a folder is too narrow to open', () => {
     const px = 320 / phoneColumns(320);
-    let chain: FolderNode = own('L12', mediums(30, 'x'));
+    let chain: FolderItem = own('L12', mediums(30, 'x'));
     const map: Record<string, string> = {};
     for (let d = 11; d >= 0; d--) { const p = own(`L${d}`, [chain]); map[p.id] = chain.id; chain = p; }
     const r = flowFolder(chain, phoneColumns(320) - NESTED_CHROME_CELLS, opens(map), px, { phone: true, fitRows: 200 });

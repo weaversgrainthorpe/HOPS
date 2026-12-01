@@ -18,7 +18,7 @@ import UnknownFieldsNotice from './UnknownFieldsNotice.svelte';
 import { apply } from '$lib/stores/editSession';
 import { updateNode } from '$lib/editor/treeOps';
 import { setLayout, resetEditor, startSession } from './editorTestKit';
-import type { LayoutNode } from '$lib/types/layout';
+import type { TreeItem } from '$lib/types/layout';
 
 const get = vi.mocked(api.getUnknownFields);
 const remove = vi.mocked(api.removeUnknownFields);
@@ -127,7 +127,7 @@ describe('UnknownFieldsNotice', () => {
 
   it('Remove is held back while there are unsaved edits, and says why', async () => {
     get.mockResolvedValue(['foo']);
-    apply('Rename', (d) => updateNode(d, 'a', { name: 'Changed' } as Partial<LayoutNode>));
+    apply('Rename', (d) => updateNode(d, 'a', { name: 'Changed' } as Partial<TreeItem>));
     render(UnknownFieldsNotice, props);
     const btn = await screen.findByRole('button', { name: 'Remove them' });
     expect((btn as HTMLButtonElement).disabled).toBe(true);

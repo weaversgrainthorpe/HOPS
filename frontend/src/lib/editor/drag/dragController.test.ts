@@ -30,7 +30,7 @@ import { dragOpenLayer, openChildOf, openInPlaceFor, resetOpenInPlaceForTests, s
 import { applyDragOut, folderNavFor, setFolderPage } from '$lib/stores/folderView';
 import { flowIndex } from './targets';
 import { revealNote } from '$lib/utils/revealNote';
-import type { FolderNode, LayoutTab } from '$lib/types/layout';
+import type { FolderItem, LayoutTab } from '$lib/types/layout';
 import { FOLDER_OPEN_DWELL_MS, MERGE_DWELL_MS, REST_MS } from './dragController';
 import { undo as undoEdit, redo as redoEdit } from '$lib/stores/editSession';
 
@@ -863,7 +863,7 @@ describe('hold over a closed folder to open it (Task 6)', () => {
   const F_PAGE = ['k1', 'k2', 'S', 'k3', 'k4'];
   /** S's tile on F's page: (0, 400) to (100, 500); its middle 60 % is 20..80 × 420..480. */
   const S_MID = { x: 50, y: 450 };
-  const order = (id: string) => (nodeIn(draft(), id) as FolderNode).folder.items.map((n) => n.id);
+  const order = (id: string) => (nodeIn(draft(), id) as FolderItem).folder.items.map((n) => n.id);
   const step = (ms: number) => {
     vi.advanceTimersByTime(ms);
     flush();
@@ -942,7 +942,7 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     expect(get(drag)!.target).toMatchObject({ kind: 'into-folder', folderId: 'B' });
     step(FOLDER_OPEN_DWELL_MS);
     expect(get(dragOpenLayer)?.boxes).toEqual(['B']);
-    expect((nodeIn(draft(), 'B') as FolderNode).folder.open).toBe(false);
+    expect((nodeIn(draft(), 'B') as FolderItem).folder.open).toBe(false);
   });
 
   it('drop before ripening appends', () => {
@@ -970,7 +970,7 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     expect(order('S')).toEqual(['z', 'a', 'T']);
     expect(openChildOf('d1', 'F')).toBe('S'); // as a click would open it: openInPlace, never saved
     expect(get(dragOpenLayer)).toBeNull();
-    expect((nodeIn(draft(), 'S') as FolderNode).folder.open).toBe(false); // the saved state is untouched
+    expect((nodeIn(draft(), 'S') as FolderItem).folder.open).toBe(false); // the saved state is untouched
   });
 
   it('a drop inside keeps the page the drag showed on its way (the dropped item stays in view), also in a closed tab folder it opened, which stays open', () => {
@@ -1008,15 +1008,15 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     step(REST_MS);
     drop(150, 320);
     expect(order('B')).toEqual(['b1', 'k1']);
-    expect((nodeIn(draft(), 'B') as FolderNode).folder.open).toBe(true);
+    expect((nodeIn(draft(), 'B') as FolderItem).folder.open).toBe(true);
     expect(get(folderNavFor('d1')).page, 'it stays open: its page is remembered like any open folder').toEqual({ F: 1, B: 1 });
     // Fix round 3, M1: undoing that drop closes it and forgets the page it remembered.
     undoEdit();
-    expect((nodeIn(draft(), 'B') as FolderNode).folder.open).toBe(false);
+    expect((nodeIn(draft(), 'B') as FolderItem).folder.open).toBe(false);
     expect(get(folderNavFor('d1')).page, 'nothing of it left in this browser').toEqual({ F: 1 });
     // Fix round 4, m4a: redoing the drop shows the box at that page again (the item is not a page-turn away).
     redoEdit();
-    expect((nodeIn(draft(), 'B') as FolderNode).folder.open).toBe(true);
+    expect((nodeIn(draft(), 'B') as FolderItem).folder.open).toBe(true);
     expect(get(folderNavFor('d1')).page, 'redo remembers the page again').toEqual({ F: 1, B: 1 });
   });
 
@@ -1110,15 +1110,15 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     step(REST_MS);
     drop(150, 320);
     expect(order('B')).toEqual(['b1', 'a']);
-    expect((nodeIn(draft(), 'B') as FolderNode).folder.open, 'stored open, as opening it by hand').toBe(true);
+    expect((nodeIn(draft(), 'B') as FolderItem).folder.open, 'stored open, as opening it by hand').toBe(true);
     expect(get(session)!.undo.length, 'one undo step for the drop and the open').toBe(undoBefore + 1);
     undoEdit();
     expect(order('B'), 'one undo puts the item back').toEqual(['b1']);
-    expect((nodeIn(draft(), 'B') as FolderNode).folder.open, 'and closes the folder').toBe(false);
+    expect((nodeIn(draft(), 'B') as FolderItem).folder.open, 'and closes the folder').toBe(false);
     expect(nodeIn(draft(), 'a')!.placement).toBeTruthy();
     redoEdit(); // fix round 3, M2: redo does both
     expect(order('B')).toEqual(['b1', 'a']);
-    expect((nodeIn(draft(), 'B') as FolderNode).folder.open).toBe(true);
+    expect((nodeIn(draft(), 'B') as FolderItem).folder.open).toBe(true);
     undoEdit();
 
     // Opened by the hold, then the drop lands elsewhere: it closes, nothing stored about it.
@@ -1132,7 +1132,7 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     step(REST_MS);
     drop(110, 320);
     expect(order('F')[1]).toBe('a');
-    expect((nodeIn(draft(), 'B') as FolderNode).folder.open).toBe(false);
+    expect((nodeIn(draft(), 'B') as FolderItem).folder.open).toBe(false);
     expect(get(dragOpenLayer)).toBeNull();
 
     // Cancelled while it is open: nothing changes.
@@ -1144,7 +1144,7 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     step(FOLDER_OPEN_DWELL_MS);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     expect(draft()).toBe(before);
-    expect((nodeIn(draft(), 'B') as FolderNode).folder.open).toBe(false);
+    expect((nodeIn(draft(), 'B') as FolderItem).folder.open).toBe(false);
   });
 
   it('a closed tab folder the drag opened closes when the drag leaves it, even before it was entered (M1)', () => {
@@ -1278,11 +1278,11 @@ describe('hold over a closed folder to open it (Task 6)', () => {
       folder('F', p(0, 0, 8, 8), [tile('k1'), tile('a'), folder('S', undefined, []), tile('k2'), tile('b'), tile('k3')])
     ] };
     const out = applyDragOut(tab, { F: 'S' }, ['a', 'b']);
-    const f = out.items[0] as FolderNode & { dragOut?: string[] };
+    const f = out.items[0] as FolderItem & { dragOut?: string[] };
     // Before S it stays (S can't move it, and S stays where it was held); after S it leaves the flow.
     expect(f.folder.items.map((n) => n.id)).toEqual(['k1', 'a', 'S', 'k2', 'k3']);
     expect(f.dragOut).toEqual(['b']);
-    expect((tab.items[0] as FolderNode).folder.items).toHaveLength(6); // never modified
+    expect((tab.items[0] as FolderItem).folder.items).toHaveLength(6); // never modified
     expect(applyDragOut(tab, {}, ['a'])).toBe(tab);
     expect(applyDragOut(tab, { F: 'S' }, [])).toBe(tab);
     // A drop's place still counts in the real order: the end of a page drawn without b.
@@ -1318,7 +1318,7 @@ describe('a group drag (multi-select, Task 6)', () => {
     folderId: 'F', page: 0, perPage: 4, count: 2,
     boxes: [{ id: 'k1', left: 0, top: 0, width: 100, height: 100 }, { id: 'k2', left: 100, top: 0, width: 100, height: 100 }]
   };
-  const kids = (id: string) => (nodeIn(draft(), id) as FolderNode).folder.items;
+  const kids = (id: string) => (nodeIn(draft(), id) as FolderItem).folder.items;
   const ids = (list: { id: string }[]) => list.map((n) => n.id);
   const names = (list: { id: string }[]) => list.map((n) => (n as { name?: string }).name);
   const undos = () => get(session)!.undo.length;

@@ -16,7 +16,7 @@
 
 import { formatDuration, formatMinutes, hopsNow } from '$lib/utils/dateTime';
 import { writable, get, type Readable } from 'svelte/store';
-import type { Entry } from '$lib/types';
+import type { TileItem } from '$lib/types';
 import { RunError, runApi, type EndInfo, type RunEvent, type RunInfo } from './runApi';
 import { toast } from '$lib/stores/toast';
 import { confirm } from '$lib/stores/confirmModal';
@@ -269,7 +269,7 @@ export function runOutcome(run: Pick<TileRun, 'phase' | 'end' | 'refused'> | und
 }
 
 /** The SSH script part of a tile, as a run needs it (no part: show output, run at once, no limit, signed-in only). */
-export function tileInfo(entry: Entry, dashboardId: string): ScriptTileInfo {
+export function tileInfo(entry: TileItem, dashboardId: string): ScriptTileInfo {
 	return {
 		key: `${dashboardId}/${entry.id}`,
 		dashboardId,
@@ -971,6 +971,6 @@ function watchSignIn(runs: Runs) {
 }
 
 /** A click on an SSH script tile (view mode): confirm if asked, run, and show what it prints. */
-export function runSshScript(entry: Entry, dashboardId: string): Promise<void> {
+export function runSshScript(entry: TileItem, dashboardId: string): Promise<void> {
 	return scriptRuns().run(tileInfo(entry, dashboardId));
 }

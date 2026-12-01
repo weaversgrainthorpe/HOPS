@@ -3,7 +3,7 @@
  * so one Undo restores everything it changed. A ticked folder carries its contents: an item inside
  * a ticked folder is acted on once, through the folder (selectionTargets).
  */
-import type { FolderPart, ItemSize, LayoutDashboard, LayoutNode, Placement, TileNode } from '$lib/types/layout';
+import type { FolderPart, ItemSize, LayoutDashboard, TreeItem, GridBox, TileItem } from '$lib/types/layout';
 import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '$lib/stores/editSession';
 import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
 import { boundsProblem } from './bounds';
@@ -39,7 +39,7 @@ export const NAMES_SHOWN = 5;
 
 export { counted };
 
-const kids = (f: FolderPart | undefined): LayoutNode[] => (Array.isArray(f?.items) ? f!.items : []);
+const kids = (f: FolderPart | undefined): TreeItem[] => (Array.isArray(f?.items) ? f!.items : []);
 
 /**
  * The one confirm a group Delete asks (pure). It names what goes, in reading order: the items acted
@@ -49,7 +49,7 @@ const kids = (f: FolderPart | undefined): LayoutNode[] => (Array.isArray(f?.item
 export function describeDelete(d: LayoutDashboard, ids: string[], tickedInside = 0): { title: string; message: string; confirmText: string } {
   const nodes = selectionTargets(d, ids)
     .map((id) => findIn(d, id))
-    .filter((n): n is LayoutNode => !!n);
+    .filter((n): n is TreeItem => !!n);
   if (nodes.length === 0) throw new TreeOpError('Those tiles and folders are no longer on this dashboard.');
   const folders = nodes.filter((n) => n.kind === 'folder');
   const tiles = nodes.length - folders.length;
@@ -113,7 +113,7 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
   if (!ok) return false;
   const n = targets.length;
   const near = nearestSurvivors(d, targets);
-  const nodes = targets.map((id) => findIn(d, id)).filter((x): x is LayoutNode => !!x);
+  const nodes = targets.map((id) => findIn(d, id)).filter((x): x is TreeItem => !!x);
   const folders = nodes.filter((x) => x.kind === 'folder').length;
   const before = currentDraft();
   // A refused delete (an item gone while the confirm was open) is toasted by apply.
@@ -157,7 +157,7 @@ export function makeFolderFromSelection(ids: string[], opts: { viewedTabId?: str
     toast.error(ids.length > 0 ? 'Those tiles and folders are no longer on this dashboard.' : 'Nothing is selected, so there is nothing to put in a folder.');
     return null;
   }
-  const nodes = targets.map((id) => findIn(d, id)).filter((n): n is LayoutNode => !!n);
+  const nodes = targets.map((id) => findIn(d, id)).filter((n): n is TreeItem => !!n);
   const folders = nodes.filter((n) => n.kind === 'folder').length;
   const what = counted(nodes.length - folders, folders);
   const landsOn = locate(d, targets[0])?.tabId;
@@ -213,14 +213,14 @@ export function sizeAll(
       sized++;
       continue;
     }
-    const withSize = updateNode(next, id, { size } as Partial<LayoutNode>);
+    const withSize = updateNode(next, id, { size } as Partial<TreeItem>);
     next = t.at ? placeNode(withSize, id, t.at, t.push) : fitFolderMinimum(withSize, id);
     sized++;
   }
   return { dashboard: next, sized, skippedFolders: reached.folders, skippedOneSize, noTiles: reached.tiles.length === 0 };
 }
 
-function samePlace(a: Placement, b: Placement | undefined): boolean {
+function samePlace(a: GridBox, b: GridBox | undefined): boolean {
   return !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 }
 
@@ -296,8 +296,8 @@ export function statusAll(
   // Tiles already set this way count as set, but are not rewritten (no change, no empty undo step).
   let next = d;
   for (const id of change) {
-    const link = { ...(findIn(next, id) as TileNode).link, statusCheck: on };
-    next = updateNode(next, id, { link } as Partial<LayoutNode>);
+    const link = { ...(findIn(next, id) as TileItem).link, statusCheck: on };
+    next = updateNode(next, id, { link } as Partial<TreeItem>);
   }
   return { dashboard: next, set: change.size + already.size, tiles: [...change, ...already], skipped };
 }
@@ -444,7 +444,7 @@ function drawnOnCanvas(id: string): boolean {
 /** Every item in `d` (any depth), in reading order. */
 function allInReadingOrder(d: LayoutDashboard): string[] {
   const ids: string[] = [];
-  const walk = (list: LayoutNode[]) => {
+  const walk = (list: TreeItem[]) => {
     for (const n of list) {
       if (!n || typeof n.id !== 'string') continue;
       ids.push(n.id);
@@ -515,8 +515,8 @@ export const SAVE_FIRST = 'Save your changes first';
 export const SAVE_FIRST_REASON = `${SAVE_FIRST}: moving or copying to another dashboard saves both dashboards straight away.`;
 
 /** `d` with `nodes` added at the end of container `to` (pure; the tab root or a folder at any depth). */
-function withAdded(d: LayoutDashboard, to: ContainerRef, nodes: LayoutNode[]): LayoutDashboard {
-  const into = (list: LayoutNode[]): LayoutNode[] =>
+function withAdded(d: LayoutDashboard, to: ContainerRef, nodes: TreeItem[]): LayoutDashboard {
+  const into = (list: TreeItem[]): TreeItem[] =>
     list.map((n) => {
       if (n.kind !== 'folder') return n;
       if (n.id === to.folderId) return { ...n, folder: { ...n.folder, items: [...kids(n.folder), ...nodes] } };
@@ -538,7 +538,7 @@ function withAdded(d: LayoutDashboard, to: ContainerRef, nodes: LayoutNode[]): L
  * A dashboard other than the one being edited (`named`) is said by name. The server still decides.
  */
 export function landingLimitProblem(
-  target: LayoutDashboard, to: ContainerRef, nodes: LayoutNode[], opts: { leaving?: string[]; named?: boolean } = {}
+  target: LayoutDashboard, to: ContainerRef, nodes: TreeItem[], opts: { leaving?: string[]; named?: boolean } = {}
 ): string | null {
   let base = target;
   if (opts.leaving?.length) {
@@ -601,7 +601,7 @@ async function transferNow(
     toast.error(ids.length > 0 ? 'Those tiles and folders are no longer on this dashboard.' : `Nothing is selected, so there is nothing to ${verb}.`);
     return false;
   }
-  const nodes = targets.map((id) => findIn(d, id)).filter((n): n is LayoutNode => !!n);
+  const nodes = targets.map((id) => findIn(d, id)).filter((n): n is TreeItem => !!n);
   const what = theseItems(nodes);
   const target = findLayoutDashboard(targetId, get(layoutDoc));
   if (!target || target.partial === true || !Array.isArray(target.tabs) || typeof target.revision !== 'number') {
@@ -837,7 +837,7 @@ export interface SelectionContext {
 export function deleteLabel(ids: string[]): string {
   if (ids.length <= 1) return 'Delete';
   const d = currentDraft();
-  const nodes = d ? ids.map((id) => findIn(d, id)).filter((n): n is LayoutNode => !!n) : [];
+  const nodes = d ? ids.map((id) => findIn(d, id)).filter((n): n is TreeItem => !!n) : [];
   if (nodes.length !== ids.length) return `Delete ${formatCount(ids.length)} tiles and folders`;
   const folders = nodes.filter((n) => n.kind === 'folder').length;
   return `Delete ${counted(nodes.length - folders, folders)}`;

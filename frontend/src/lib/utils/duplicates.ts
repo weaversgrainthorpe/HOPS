@@ -1,4 +1,4 @@
-import type { LayoutDoc, LayoutDashboard, LayoutNode, TileNode } from '$lib/types/layout';
+import type { LayoutDoc, LayoutDashboard, TreeItem, TileItem } from '$lib/types/layout';
 
 /**
  * Duplicate finder: tiles that point at the same address. The address is compared after
@@ -57,7 +57,7 @@ export interface DupReport {
 
 /** One tile of the layout, with where it lives (every dashboard, tab and folder depth). */
 export interface TileAt {
-  tile: TileNode;
+  tile: TileItem;
   dashboard: LayoutDashboard;
   tabId: string;
   tabName: string;
@@ -69,7 +69,7 @@ export interface TileAt {
 export function eachTile(doc: LayoutDoc | null | undefined, fn: (t: TileAt) => void): void {
   for (const d of doc?.dashboards ?? []) {
     for (const t of d.tabs ?? []) {
-      const walk = (items: LayoutNode[] | undefined, chain: Array<{ id: string; name: string }>) => {
+      const walk = (items: TreeItem[] | undefined, chain: Array<{ id: string; name: string }>) => {
         const kids = Array.isArray(items) ? items : [];
         for (const n of kids) {
           if (!n || typeof n !== 'object') continue;
@@ -117,9 +117,9 @@ export function findDuplicates(doc: LayoutDoc | null | undefined): DupReport {
 
 /** A copy of the dashboard without the tiles whose ids are given (any tab, any folder depth). */
 export function removeTiles(d: LayoutDashboard, ids: ReadonlySet<string>): LayoutDashboard {
-  const prune = (items: LayoutNode[] | undefined): LayoutNode[] => (items ?? [])
+  const prune = (items: TreeItem[] | undefined): TreeItem[] => (items ?? [])
     .filter((n) => !(n.kind !== 'folder' && ids.has(n.id)))
-    .map((n): LayoutNode => (n.kind === 'folder' ? { ...n, folder: { ...n.folder, items: prune(n.folder?.items) } } : n));
+    .map((n): TreeItem => (n.kind === 'folder' ? { ...n, folder: { ...n.folder, items: prune(n.folder?.items) } } : n));
   return { ...d, tabs: d.tabs.map((t) => ({ ...t, items: prune(t.items) })) };
 }
 

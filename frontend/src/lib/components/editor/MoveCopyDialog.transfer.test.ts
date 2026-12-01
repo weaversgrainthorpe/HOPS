@@ -32,7 +32,7 @@ import { selectedNodes, tickNode } from '$lib/stores/nodeSelection';
 import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, tile, p } from './editorTestKit';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 
 /** A third dashboard with two tabs. */
 function lab(): LayoutDashboard {
@@ -60,7 +60,7 @@ async function chooseLab(ids: string[], tab: 'Main' | 'Tools') {
 /** The layout the server returns after moving `ids` from d1 onto lab's tab `tabId`. */
 function afterMove(ids: string[], tabId: string) {
   const h = home();
-  const moved: LayoutNode[] = [];
+  const moved: TreeItem[] = [];
   for (const t of h.tabs) {
     t.items = t.items.filter((n) => (ids.includes(n.id) ? (moved.push(n), false) : true));
   }
@@ -108,7 +108,7 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
   });
 
   it('while the draft has unsaved changes: says "Save your changes first", offers Save, and after Save the move goes ahead', async () => {
-    apply('edit', (d) => updateNode(d, 'b', { name: 'changed' } as Partial<LayoutNode>));
+    apply('edit', (d) => updateNode(d, 'b', { name: 'changed' } as Partial<TreeItem>));
     expect(get(dirty)).toBe(true);
     await chooseLab(['a'], 'Tools');
     expect(screen.getByText(/Save your changes first:/)).toBeInTheDocument();
@@ -278,7 +278,7 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
     expect(get(sessionBusy)).toBe(BUSY);
     const info = vi.spyOn(toast, 'info');
     const was = get(session)!;
-    expect(apply('edit', (d) => updateNode(d, 'fa', { name: 'zz' } as Partial<LayoutNode>))).toBe(false);
+    expect(apply('edit', (d) => updateNode(d, 'fa', { name: 'zz' } as Partial<TreeItem>))).toBe(false);
     expect(setSizeForSelection(['fa'], 'large')).toBe(false);
     undo(); // Ctrl+Z: would be the earlier move's Undo
     redo();
@@ -299,7 +299,7 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
     expect(get(sessionBusy)).toBeNull();
     expect(get(session)!.baseRevision).toBe(7);
     expect(get(crossMoveUndoable)).toBe(true);
-    expect(apply('edit', (d) => updateNode(d, 'fa', { name: 'zz' } as Partial<LayoutNode>))).toBe(true);
+    expect(apply('edit', (d) => updateNode(d, 'fa', { name: 'zz' } as Partial<TreeItem>))).toBe(true);
   });
 
   it('no HTTP answer: it says HOPS can’t tell whether they moved (never "nothing was moved"), reloads, and offers no Undo', async () => {

@@ -12,7 +12,7 @@ import { toast } from '$lib/stores/toast';
 import {
   setLayout, resetEditor, startSession, draft, nodeIn, p, cells, home, other
 } from '$lib/components/editor/editorTestKit';
-import type { FolderNode, TileNode } from '$lib/types/layout';
+import type { FolderItem, TileItem } from '$lib/types/layout';
 import type { Header } from '$lib/generated/wire';
 
 let fetchSpy: ReturnType<typeof vi.fn>;
@@ -41,11 +41,11 @@ describe('editorActions', () => {
 
   it('Duplicate of a folder below its minimum: one Undo removes the copy and its growth, Redo brings both back (Task 41 M4)', () => {
     const d = home();
-    (d.tabs[0].items[2] as FolderNode).placement = cells(0, 4, 4, 4);
+    (d.tabs[0].items[2] as FolderItem).placement = cells(0, 4, 4, 4);
     resetEditor();
     setLayout([d, other()]);
     startSession();
-    const min = folderMinCells(nodeIn(draft(), 'f1') as FolderNode);
+    const min = folderMinCells(nodeIn(draft(), 'f1') as FolderItem);
     expect(min.w > 4 || min.h > 4).toBe(true); // the fixture really is below its minimum
     const before = structuredClone(draft());
     const id = duplicate('f1')!;
@@ -91,17 +91,17 @@ describe('editorActions', () => {
 
   it('a new (Medium) tile on a tab takes its 2 x 2 span at the first free cell; in a folder it goes last, unplaced', () => {
     const id = addNode({ ...blankTile(), name: 'F', link: { url: 'https://f.test', statusCheck: false } }, { tabId: 't2' })!;
-    const t = nodeIn(draft(), id) as TileNode;
+    const t = nodeIn(draft(), id) as TileItem;
     expect(boxOf(t as never)).toEqual(p(2, 0));
     const inF = addNode({ ...blankTile(), name: 'G', link: { url: 'https://g.test', statusCheck: false } }, { tabId: 't1', folderId: 'f1' })!;
-    const kids = (nodeIn(draft(), 'f1') as FolderNode).folder.items;
+    const kids = (nodeIn(draft(), 'f1') as FolderItem).folder.items;
     expect(kids.map((n) => n.id)).toEqual(['x', inF]);
     expect('placement' in kids[1]).toBe(false);
   });
 
   it('a new folder on a tab takes its default box (Medium: 6 x 4 at the reference cell) at the first free cell, Medium with Medium contents', () => {
     const id = addNode({ ...blankFolder(), name: 'G' }, { tabId: 't1' })!;
-    const f = nodeIn(draft(), id) as FolderNode;
+    const f = nodeIn(draft(), id) as FolderItem;
     expect(boxOf(f as never)).toEqual(p(14, 0, 6, 4));
     expect(f).toMatchObject({ size: 'medium', folder: { contentSize: 'medium', items: [] } });
     expect('layout' in f).toBe(false);
@@ -126,12 +126,12 @@ describe('editorActions', () => {
 
   it('editNode never patches id or placement, and never what a folder holds', () => {
     editNode('f1', { name: 'N', id: 'zz', placement: p(9, 9) } as never);
-    const f = nodeIn(draft(), 'f1') as FolderNode;
+    const f = nodeIn(draft(), 'f1') as FolderItem;
     expect(f.name).toBe('N');
     expect(boxOf(f as never)).toEqual(p(0, 2, 8, 6));
     // Its items move by the tree ops only: a patch of them is refused, and nothing changes.
     expect(editNode('f1', { folder: { items: [] } } as never)).toBe(false);
-    expect((nodeIn(draft(), 'f1') as FolderNode).folder.items).toHaveLength(1);
+    expect((nodeIn(draft(), 'f1') as FolderItem).folder.items).toHaveLength(1);
   });
 
   it('moveOrCopyTo moves to another tab, or copies with new ids', () => {
@@ -139,7 +139,7 @@ describe('editorActions', () => {
     expect(nodeIn(draft(), 'a')).toBeDefined();
     expect(draft().tabs[1].items.some((n) => n.id === 'a')).toBe(true);
     expect(moveOrCopyTo(['b'], { tabId: 't1', folderId: 'f1' }, 'copy')).toBe(true);
-    const inF1 = (nodeIn(draft(), 'f1') as FolderNode).folder.items;
+    const inF1 = (nodeIn(draft(), 'f1') as FolderItem).folder.items;
     expect(inF1).toHaveLength(2);
     expect(inF1[1].id).not.toBe('b');
     // the one copy is selected alone, not multi-select (decision 1)
@@ -310,12 +310,12 @@ describe('New item size: the dashboard setting for items added from now on', () 
   });
 
   it('only new items: existing tiles are untouched and a duplicate keeps the original size', () => {
-    const before = nodeIn(draft(), 'a') as TileNode;
+    const before = nodeIn(draft(), 'a') as TileItem;
     const sizeBefore = before.size;
     setLook(draft().header as Header | undefined, draft().background, 'large');
-    expect((nodeIn(draft(), 'a') as TileNode).size).toBe(sizeBefore);
+    expect((nodeIn(draft(), 'a') as TileItem).size).toBe(sizeBefore);
     const id = duplicate('a')!;
-    expect((nodeIn(draft(), id) as TileNode).size).toBe(sizeBefore);
+    expect((nodeIn(draft(), id) as TileItem).size).toBe(sizeBefore);
   });
 
   it('a given dashboard (the Add page) decides, not the draft', () => {

@@ -9,7 +9,7 @@
  *   nodes. A tile on a tab always takes its Size's span (S 2 x 2, S+ 3 x 3, M 4 x 4, M+ 6 x 6, L 8 x 8).
  * - a FOLDER's items (folder.items): an ORDERED list with no placements. Items are inserted at an index.
  */
-import type { FolderNode, LayoutDashboard, LayoutNode, LayoutTab, PlacedNode, Placement } from '../types/layout';
+import type { FolderItem, LayoutDashboard, TreeItem, LayoutTab, PlacedItem, GridBox } from '../types/layout';
 import {
   ROOT_COLUMNS, SHAPE_CREATED, clampPlacement, defaultFolderBox, folderMinCells, isFolderShape, isPlaced,
   isTabPosition, sizeOf, sizeSpan, tabSpan, boxOf, placeFor
@@ -22,7 +22,7 @@ import { ITEM_KINDS } from '$lib/generated/lists';
 export type ContainerRef = { tabId: string; folderId?: string }; // folderId absent = tab root
 export interface NodeLocation { tabId: string; folderChain: string[]; index: number }
 /** Where items go: placements on a tab (one per item), or an index in a folder's order. */
-export type Where = Placement[] | number;
+export type Where = GridBox[] | number;
 
 export class TreeOpError extends Error {
   constructor(message: string) {
@@ -54,13 +54,13 @@ function uniqueId(kind: 'tile' | 'folder', used: Set<string>): string {
 // ---------------------------------------------------------------- lookup
 
 /** A tab's tiles and folders, in order. */
-function tabItems(t: LayoutTab | undefined): LayoutNode[] {
+function tabItems(t: LayoutTab | undefined): TreeItem[] {
   return Array.isArray(t?.items) ? (t as LayoutTab).items : [];
 }
 
 /** A folder's tiles and folders, in order. */
-function folderItems(f: FolderNode | undefined): LayoutNode[] {
-  return Array.isArray(f?.folder?.items) ? (f as FolderNode).folder.items : [];
+function folderItems(f: FolderItem | undefined): TreeItem[] {
+  return Array.isArray(f?.folder?.items) ? (f as FolderItem).folder.items : [];
 }
 
 function findTab(d: LayoutDashboard, tabId: string): LayoutTab {
@@ -70,7 +70,7 @@ function findTab(d: LayoutDashboard, tabId: string): LayoutTab {
 }
 
 /** Folder chain (outermost first) leading to the folder with this id, or undefined. */
-function folderPath(children: LayoutNode[], folderId: string): FolderNode[] | undefined {
+function folderPath(children: TreeItem[], folderId: string): FolderItem[] | undefined {
   for (const n of children) {
     if (n.kind !== 'folder') continue;
     if (n.id === folderId) return [n];
@@ -80,7 +80,7 @@ function folderPath(children: LayoutNode[], folderId: string): FolderNode[] | un
   return undefined;
 }
 
-interface Resolved { tab: LayoutTab; chain: FolderNode[]; items: LayoutNode[]; folder?: FolderNode }
+interface Resolved { tab: LayoutTab; chain: FolderItem[]; items: TreeItem[]; folder?: FolderItem }
 
 function resolveRef(d: LayoutDashboard, ref: ContainerRef): Resolved {
   const tab = findTab(d, ref.tabId);
@@ -97,7 +97,7 @@ function resolveRef(d: LayoutDashboard, ref: ContainerRef): Resolved {
  */
 export function resolveContainer(
   d: LayoutDashboard, ref: ContainerRef
-): { kind: 'tab' | 'folder'; items: LayoutNode[]; columns: number; folder?: FolderNode } {
+): { kind: 'tab' | 'folder'; items: TreeItem[]; columns: number; folder?: FolderItem } {
   const r = resolveRef(d, ref);
   return r.folder
     ? { kind: 'folder', items: r.items, columns: 0, folder: r.folder }
@@ -115,7 +115,7 @@ export function childLevel(d: LayoutDashboard, folderId?: string): number {
 }
 
 export function locate(d: LayoutDashboard, nodeId: string): NodeLocation | undefined {
-  const walk = (children: LayoutNode[], chain: string[]): { chain: string[]; index: number } | undefined => {
+  const walk = (children: TreeItem[], chain: string[]): { chain: string[]; index: number } | undefined => {
     for (let i = 0; i < children.length; i++) {
       const n = children[i];
       if (n.id === nodeId) return { chain, index: i };
@@ -138,16 +138,16 @@ export function isDescendant(d: LayoutDashboard, ancestorFolderId: string, nodeI
   return !!loc && loc.folderChain.includes(ancestorFolderId);
 }
 
-function findNode(d: LayoutDashboard, id: string): LayoutNode {
+function findNode(d: LayoutDashboard, id: string): TreeItem {
   const loc = locate(d, id);
   if (!loc) throw new TreeOpError('That tile or folder is no longer on this dashboard.');
   const tab = findTab(d, loc.tabId);
   let list = tabItems(tab);
-  for (const fid of loc.folderChain) list = folderItems(list.find((n) => n.id === fid) as FolderNode);
+  for (const fid of loc.folderChain) list = folderItems(list.find((n) => n.id === fid) as FolderItem);
   return list[loc.index];
 }
 
-function mustFind(d: LayoutDashboard, ids: string[]): LayoutNode[] {
+function mustFind(d: LayoutDashboard, ids: string[]): TreeItem[] {
   if (new Set(ids).size !== ids.length) throw new TreeOpError('The same tile or folder was selected twice.');
   return ids.map((id) => findNode(d, id));
 }
@@ -160,10 +160,10 @@ function refOf(loc: NodeLocation): ContainerRef {
 // ---------------------------------------------------------------- immutable rewriting
 
 /** Rewrite every container's children list through `fn` (depth-first, children first). */
-function mapChildren(children: LayoutNode[], fn: (n: LayoutNode) => LayoutNode | null): LayoutNode[] {
-  const out: LayoutNode[] = [];
+function mapChildren(children: TreeItem[], fn: (n: TreeItem) => TreeItem | null): TreeItem[] {
+  const out: TreeItem[] = [];
   for (const n of children) {
-    const inner: LayoutNode =
+    const inner: TreeItem =
       n.kind === 'folder' ? { ...n, folder: { ...n.folder, items: mapChildren(folderItems(n), fn) } } : n;
     const r = fn(inner);
     if (r) out.push(r);
@@ -171,15 +171,15 @@ function mapChildren(children: LayoutNode[], fn: (n: LayoutNode) => LayoutNode |
   return out;
 }
 
-function mapTabs(d: LayoutDashboard, fn: (n: LayoutNode) => LayoutNode | null): LayoutDashboard {
+function mapTabs(d: LayoutDashboard, fn: (n: TreeItem) => TreeItem | null): LayoutDashboard {
   return { ...d, tabs: d.tabs.map((t) => ({ ...t, items: mapChildren(tabItems(t), fn) })) };
 }
 
 /** Replace the items of the place at `ref` with fn(items). */
-function editContainer(d: LayoutDashboard, ref: ContainerRef, fn: (items: LayoutNode[]) => LayoutNode[]): LayoutDashboard {
+function editContainer(d: LayoutDashboard, ref: ContainerRef, fn: (items: TreeItem[]) => TreeItem[]): LayoutDashboard {
   const r = resolveRef(d, ref);
   const chainIds = r.chain.map((f) => f.id);
-  const rewrite = (items: LayoutNode[], rest: string[]): LayoutNode[] => {
+  const rewrite = (items: TreeItem[], rest: string[]): TreeItem[] => {
     if (rest.length === 0) return fn(items);
     return items.map((n) =>
       n.kind === 'folder' && n.id === rest[0] ? { ...n, folder: { ...n.folder, items: rewrite(folderItems(n), rest.slice(1)) } } : n
@@ -195,11 +195,11 @@ function removeIds(d: LayoutDashboard, ids: Set<string>): LayoutDashboard {
 // ---------------------------------------------------------------- shapes per level
 
 /** A node as it sits in a folder: no placement. Its own size is kept. */
-function unplaced(n: LayoutNode): LayoutNode {
+function unplaced(n: TreeItem): TreeItem {
   if (!('placement' in n)) return n;
   const out = { ...n } as Record<string, unknown>;
   delete out.placement;
-  return out as unknown as LayoutNode;
+  return out as unknown as TreeItem;
 }
 
 /**
@@ -208,7 +208,7 @@ function unplaced(n: LayoutNode): LayoutNode {
  * resized, so a preview can never show one footprint and commit another; a folder arriving from
  * inside a folder is minimised.
  */
-function placedOnTab(n: LayoutNode, at: Placement, cols: number, fromFolder: boolean): LayoutNode {
+function placedOnTab(n: TreeItem, at: GridBox, cols: number, fromFolder: boolean): TreeItem {
   finitePlacement(at);
   if (n.kind !== 'folder') {
     const span = sizeSpan(n.size);
@@ -221,7 +221,7 @@ function placedOnTab(n: LayoutNode, at: Placement, cols: number, fromFolder: boo
       );
     }
   }
-  const p: Placement = { x: at.x, y: at.y, w: at.w, h: at.h };
+  const p: GridBox = { x: at.x, y: at.y, w: at.w, h: at.h };
   if (!Number.isInteger(p.x) || !Number.isInteger(p.y) || !Number.isInteger(p.w) || !Number.isInteger(p.h)) {
     throw new TreeOpError('That position is not valid.');
   }
@@ -239,10 +239,10 @@ function placedOnTab(n: LayoutNode, at: Placement, cols: number, fromFolder: boo
     }
     return { ...n, folder: { ...n.folder, open: false }, placement: p };
   }
-  return { ...n, placement: placeFor(n, p) } as LayoutNode;
+  return { ...n, placement: placeFor(n, p) } as TreeItem;
 }
 
-function finitePlacement(p: Placement): void {
+function finitePlacement(p: GridBox): void {
   for (const k of ['x', 'y', 'w', 'h'] as const) {
     if (typeof p?.[k] !== 'number' || !Number.isFinite(p[k])) throw new TreeOpError('That position is not valid.');
   }
@@ -258,7 +258,7 @@ const END = Number.MAX_SAFE_INTEGER;
 
 // ---------------------------------------------------------------- grid overlap contract
 
-const overlaps = (a: Placement, b: Placement): boolean =>
+const overlaps = (a: GridBox, b: GridBox): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /**
@@ -266,7 +266,7 @@ const overlaps = (a: Placement, b: Placement): boolean =>
  * (default: all) overlaps another. Checking only the changed ids keeps legacy overlaps elsewhere
  * from blocking unrelated edits.
  */
-export function assertGridNoOverlap(items: LayoutNode[], only?: Set<string>): void {
+export function assertGridNoOverlap(items: TreeItem[], only?: Set<string>): void {
   const cols = ROOT_COLUMNS;
   const nodes = items.filter(isPlaced).map((n) => ({ id: n.id, p: clampPlacement(boxOf(n), cols) }));
   for (let i = 0; i < nodes.length; i++) {
@@ -281,7 +281,7 @@ export function assertGridNoOverlap(items: LayoutNode[], only?: Set<string>): vo
  * True when `p` can go among a tab's `items` as it is: inside the columns and clear of every sibling's
  * STORED footprint (a minimised folder's reserved cells count).
  */
-export function cellIsFree(items: LayoutNode[], p: Placement): boolean {
+export function cellIsFree(items: TreeItem[], p: GridBox): boolean {
   if (![p.x, p.y, p.w, p.h].every((v) => typeof v === 'number' && Number.isFinite(v))) return false;
   const cols = ROOT_COLUMNS;
   if (p.x < 0 || p.y < 0 || p.w < 1 || p.h < 1 || p.x + p.w > cols) return false;
@@ -289,9 +289,9 @@ export function cellIsFree(items: LayoutNode[], p: Placement): boolean {
 }
 
 /** Apply a pushAside map to a children list (ids not present are ignored). */
-function applyPush(children: LayoutNode[], push?: Map<string, Placement>): LayoutNode[] {
+function applyPush(children: TreeItem[], push?: Map<string, GridBox>): TreeItem[] {
   if (!push || push.size === 0) return children;
-  return children.map((n) => (push.has(n.id) ? ({ ...n, placement: placeFor(n, push.get(n.id)!) } as LayoutNode) : n));
+  return children.map((n) => (push.has(n.id) ? ({ ...n, placement: placeFor(n, push.get(n.id)!) } as TreeItem) : n));
 }
 
 /**
@@ -299,7 +299,7 @@ function applyPush(children: LayoutNode[], push?: Map<string, Placement>): Layou
  * `push` applied to its siblings and no overlap; inserted at `index` in a folder (no push there).
  */
 function commit(
-  d: LayoutDashboard, to: ContainerRef, add: LayoutNode[], index: number | undefined, push?: Map<string, Placement>
+  d: LayoutDashboard, to: ContainerRef, add: TreeItem[], index: number | undefined, push?: Map<string, GridBox>
 ): LayoutDashboard {
   if (to.folderId !== undefined) {
     if (push && push.size > 0) throw new TreeOpError('Tiles and folders inside a folder have no place of their own, so nothing can be pushed aside.');
@@ -325,8 +325,8 @@ function commit(
  * placement per item; a folder takes an index (placements given for a folder mean "at the end").
  */
 function shapeFor(
-  d: LayoutDashboard, to: ContainerRef, nodes: LayoutNode[], where: Where, fromFolder: boolean[]
-): { add: LayoutNode[]; index?: number } {
+  d: LayoutDashboard, to: ContainerRef, nodes: TreeItem[], where: Where, fromFolder: boolean[]
+): { add: TreeItem[]; index?: number } {
   const r = resolveRef(d, to);
   if (r.folder) {
     const index = typeof where === 'number' ? checkIndex(where) : END;
@@ -345,7 +345,7 @@ function fromFolderFlags(d: LayoutDashboard, ids: string[]): boolean[] {
 
 // ---------------------------------------------------------------- move / copy / insert
 
-function checkMovable(d: LayoutDashboard, nodes: LayoutNode[], toFolderId: string | undefined, verb: string): void {
+function checkMovable(d: LayoutDashboard, nodes: TreeItem[], toFolderId: string | undefined, verb: string): void {
   const idSet = new Set(nodes.map((n) => n.id));
   for (const n of nodes) {
     if (n.kind === 'folder' && toFolderId !== undefined && (n.id === toFolderId || isDescendant(d, n.id, toFolderId))) {
@@ -365,7 +365,7 @@ function checkMovable(d: LayoutDashboard, nodes: LayoutNode[], toFolderId: strin
  * into itself or a descendant is refused, as is an item moved with the folder that holds it.
  */
 export function moveBetween(
-  d: LayoutDashboard, ids: string[], to: ContainerRef, where: Where, push?: Map<string, Placement>
+  d: LayoutDashboard, ids: string[], to: ContainerRef, where: Where, push?: Map<string, GridBox>
 ): LayoutDashboard {
   const nodes = mustFind(d, ids);
   resolveRef(d, to);
@@ -376,15 +376,15 @@ export function moveBetween(
 
 /** Move `ids` to `to`: at `at` on a tab; at the end of a folder (use moveBetween for an index). */
 export function moveNodes(
-  d: LayoutDashboard, ids: string[], to: ContainerRef, at: Placement[], push?: Map<string, Placement>
+  d: LayoutDashboard, ids: string[], to: ContainerRef, at: GridBox[], push?: Map<string, GridBox>
 ): LayoutDashboard {
   return moveBetween(d, ids, to, to.folderId !== undefined ? END : at, push);
 }
 
 /** Deep-copy a node with fresh ids (nodes and every descendant) drawn from `used`. */
-function cloneWithNewIds(node: LayoutNode, used: Set<string>): LayoutNode {
-  const copy = structuredClone(node) as LayoutNode;
-  const walk = (n: LayoutNode): void => {
+function cloneWithNewIds(node: TreeItem, used: Set<string>): TreeItem {
+  const copy = structuredClone(node) as TreeItem;
+  const walk = (n: TreeItem): void => {
     n.id = uniqueId(n.kind === 'folder' ? 'folder' : 'tile', used);
     if (n.kind === 'folder') folderItems(n).forEach(walk);
   };
@@ -399,9 +399,9 @@ function cloneWithNewIds(node: LayoutNode, used: Set<string>): LayoutNode {
 export type CopyNaming = 'always' | 'clash';
 
 /** Rename `copies` (fresh clones, mutated) for container `c` by the copy naming rule, per kind. */
-function nameCopies(items: LayoutNode[], copies: LayoutNode[], naming: CopyNaming): void {
+function nameCopies(items: TreeItem[], copies: TreeItem[], naming: CopyNaming): void {
   // Every tile (link, note or script) is one kind here, as the server's copy namer has it.
-  const group = (n: LayoutNode) => (n.kind === 'folder' ? 'folder' : 'tile');
+  const group = (n: TreeItem) => (n.kind === 'folder' ? 'folder' : 'tile');
   for (const kind of ['tile', 'folder'] as const) {
     const mine = copies.filter((n) => group(n) === kind);
     if (mine.length === 0) continue;
@@ -414,7 +414,7 @@ function nameCopies(items: LayoutNode[], copies: LayoutNode[], naming: CopyNamin
 /** Deep copies of `ids` (fresh ids avoiding `allIds`) put in `to` at `where`, named by `naming`. */
 export function copyNodes(
   d: LayoutDashboard, ids: string[], to: ContainerRef, where: Where, allIds: Set<string>,
-  push?: Map<string, Placement>, naming: CopyNaming = 'clash'
+  push?: Map<string, GridBox>, naming: CopyNaming = 'clash'
 ): { dashboard: LayoutDashboard; newIds: string[]; grown: GrownCopy[] } {
   const nodes = mustFind(d, ids);
   const r = resolveRef(d, to);
@@ -454,7 +454,7 @@ export function growNewFolders(
     const before = out;
     out = fitFolderMinimum(out, c.id);
     if (out === before) continue;
-    const p = findNode(out, c.id).placement as Placement;
+    const p = findNode(out, c.id).placement as GridBox;
     grown.push({ name: c.name, w: p.w, h: p.h });
   }
   return { dashboard: out, grown };
@@ -466,8 +466,8 @@ export function growNewFolders(
  * at `where`. Named as a paste: "(Copy)" only when that name is taken there (copyName.ts).
  */
 export function pasteSnapshot(
-  d: LayoutDashboard, nodes: LayoutNode[], to: ContainerRef, where: Where,
-  allIds: Set<string>, push?: Map<string, Placement>
+  d: LayoutDashboard, nodes: TreeItem[], to: ContainerRef, where: Where,
+  allIds: Set<string>, push?: Map<string, GridBox>
 ): { dashboard: LayoutDashboard; newIds: string[]; grown: GrownCopy[] } {
   const r = resolveRef(d, to);
   const used = new Set(allIds);
@@ -481,10 +481,10 @@ export function pasteSnapshot(
 
 /** Insert a NEW node (its ids unused) into `to` at `where`. */
 export function insertNode(
-  d: LayoutDashboard, node: LayoutNode, to: ContainerRef, where: Placement | number, push?: Map<string, Placement>
+  d: LayoutDashboard, node: TreeItem, to: ContainerRef, where: GridBox | number, push?: Map<string, GridBox>
 ): LayoutDashboard {
   const seen = new Set<string>();
-  const walk = (n: LayoutNode): void => {
+  const walk = (n: TreeItem): void => {
     if (locate(d, n.id) || seen.has(n.id)) throw new TreeOpError('That tile or folder is already on this dashboard.');
     seen.add(n.id);
     if (n.kind === 'folder') folderItems(n).forEach(walk);
@@ -596,9 +596,9 @@ function newFolderInPlace(d: LayoutDashboard, anchorId: string, members: string[
   const anchor = findNode(d, anchorId);
   const ref = refOf(locate(d, anchorId)!);
   const parent = ref.folderId !== undefined ? findNode(d, ref.folderId) : undefined;
-  const size: FolderNode['folder']['contentSize'] =
+  const size: FolderItem['folder']['contentSize'] =
     parent?.kind !== 'folder' ? sizeOf(d.newItemSize) : itemSizingOf(parent) === 'own' ? sizeOf(anchor.size) : (parent.folder.contentSize ?? 'medium');
-  const folder: FolderNode = {
+  const folder: FolderItem = {
     kind: 'folder', id: folderId, name: 'New folder', size,
     folder: {
       open: false, contentSize: parent?.kind === 'folder' ? size : 'medium', itemSizing: 'own', shape: SHAPE_CREATED, showTitle: true,
@@ -615,8 +615,8 @@ function newFolderInPlace(d: LayoutDashboard, anchorId: string, members: string[
   const cols = ROOT_COLUMNS;
   const box = defaultFolderBox(folder);
   const w = Math.min(box.w, cols);
-  const tp = anchor.placement as Placement;
-  const placement: Placement = { x: Math.max(0, Math.min(Math.floor(tp.x), cols - w)), y: Math.floor(tp.y), w, h: box.h };
+  const tp = anchor.placement as GridBox;
+  const placement: GridBox = { x: Math.max(0, Math.min(Math.floor(tp.x), cols - w)), y: Math.floor(tp.y), w, h: box.h };
   folder.placement = placement;
   const push = pushAside(after.items, new Set(members), placement);
   return editContainer(without, ref, (c) => {
@@ -630,13 +630,13 @@ function newFolderInPlace(d: LayoutDashboard, anchorId: string, members: string[
  * The free spot of size w x h among a tab's `items` closest to `near` (cells away, then higher, then further
  * left): "spreading into the nearest free space". Always finds one (the row below everything is free).
  */
-function nearestFreeCell(items: LayoutNode[], w: number, h: number, near: { x: number; y: number }): Placement {
+function nearestFreeCell(items: TreeItem[], w: number, h: number, near: { x: number; y: number }): GridBox {
   const cols = ROOT_COLUMNS;
   const cw = Math.min(Math.max(1, Math.floor(w) || 1), cols);
   const ch = Math.max(1, Math.floor(h) || 1);
   const taken = items.filter(isPlaced).map((n) => clampPlacement(boxOf(n), cols));
   const bottom = taken.reduce((m, t) => Math.max(m, t.y + t.h), 0);
-  let best: Placement | undefined;
+  let best: GridBox | undefined;
   let bestD = Infinity;
   for (let y = 0; y <= Math.max(bottom, near.y); y++) {
     for (let x = 0; x + cw <= cols; x++) {
@@ -672,12 +672,12 @@ export function extractFolder(d: LayoutDashboard, folderId: string): LayoutDashb
   const without = removeIds(d, new Set([folderId]));
   if (parent) return commit(without, ref, items.map(unplaced), loc.index);
   const cols = ROOT_COLUMNS;
-  const fp = folder.kind === 'folder' && isPlaced(folder) ? clampPlacement(folder.placement as Placement, cols) : { x: 0, y: 0 };
-  const work: LayoutNode[] = [...resolveRef(without, ref).items];
-  const add: LayoutNode[] = items.map((n, i) => {
+  const fp = folder.kind === 'folder' && isPlaced(folder) ? clampPlacement(folder.placement as GridBox, cols) : { x: 0, y: 0 };
+  const work: TreeItem[] = [...resolveRef(without, ref).items];
+  const add: TreeItem[] = items.map((n, i) => {
     const { w, h } = tabSpan(n);
     const at = nearestFreeCell(work, w, h, fp);
-    work.push({ kind: 'folder', id: `\u0000slot-${i}`, placement: at, folder: { items: [] } } as unknown as LayoutNode);
+    work.push({ kind: 'folder', id: `\u0000slot-${i}`, placement: at, folder: { items: [] } } as unknown as TreeItem);
     return placedOnTab(n, at, cols, true);
   });
   return commit(without, ref, add, undefined);
@@ -685,7 +685,7 @@ export function extractFolder(d: LayoutDashboard, folderId: string): LayoutDashb
 
 // ---------------------------------------------------------------- update / delete / resize / z
 
-export function updateNode(d: LayoutDashboard, id: string, patch: Partial<LayoutNode>): LayoutDashboard {
+export function updateNode(d: LayoutDashboard, id: string, patch: Partial<TreeItem>): LayoutDashboard {
   const node = findNode(d, id);
   const p = patch as Record<string, unknown>;
   for (const k of ['id', 'placement']) {
@@ -701,7 +701,7 @@ export function updateNode(d: LayoutDashboard, id: string, patch: Partial<Layout
     throw new TreeOpError("That can't be changed here.");
   }
   return mapTabs(d, (n) =>
-    n.id === id ? ({ ...n, ...patch, ...(part && n.kind === 'folder' ? { folder: { ...n.folder, ...part } } : {}) } as LayoutNode) : n
+    n.id === id ? ({ ...n, ...patch, ...(part && n.kind === 'folder' ? { folder: { ...n.folder, ...part } } : {}) } as TreeItem) : n
   );
 }
 
@@ -723,7 +723,7 @@ export function deleteNodes(d: LayoutDashboard, ids: string[]): LayoutDashboard 
 }
 
 /** The tab root holding `id`, refusing an item inside a folder (it has no placement there). */
-function onTab(d: LayoutDashboard, id: string, what: string): { node: LayoutNode; ref: ContainerRef; r: Resolved } {
+function onTab(d: LayoutDashboard, id: string, what: string): { node: TreeItem; ref: ContainerRef; r: Resolved } {
   const node = findNode(d, id);
   const loc = locate(d, id)!;
   if (loc.folderChain.length > 0 || !isPlaced(node)) {
@@ -740,7 +740,7 @@ function onTab(d: LayoutDashboard, id: string, what: string): { node: LayoutNode
  * them). Pure; the resize preview uses it so the
  * highlight shows exactly what the commit stores.
  */
-export function resizedPlacement(d: LayoutDashboard, id: string, w: number, h: number): Placement {
+export function resizedPlacement(d: LayoutDashboard, id: string, w: number, h: number): GridBox {
   if (!Number.isFinite(w) || !Number.isFinite(h)) throw new TreeOpError('That size is not valid.');
   const { node, r } = onTab(d, id, 'resized');
   const cols = ROOT_COLUMNS;
@@ -748,13 +748,13 @@ export function resizedPlacement(d: LayoutDashboard, id: string, w: number, h: n
     // A note (Task 108): never narrower than its Size; as wide as the tab allows. At its Size's width it is
     // its square again; wider, it is `h` rows high (resize.resizeTarget works out the rows its text needs).
     const span = sizeSpan(node.size);
-    const sized = clampPlacement({ ...(node.placement as Placement), w, h }, cols);
+    const sized = clampPlacement({ ...(node.placement as GridBox), w, h }, cols);
     sized.w = Math.max(sized.w, Math.min(span, cols - sized.x));
     if (sized.w <= span) sized.h = span;
     return sized;
   }
   if (node.kind !== 'folder') throw new TreeOpError('A tile takes the space of its Size — change its Size in the tile dialog instead.');
-  const sized = clampPlacement({ ...(node.placement as Placement), w, h }, cols);
+  const sized = clampPlacement({ ...(node.placement as GridBox), w, h }, cols);
   const min = folderMinCells(node);
   sized.w = Math.max(sized.w, Math.min(min.w, cols - sized.x));
   sized.h = Math.max(sized.h, min.h);
@@ -775,12 +775,12 @@ export function fitFolderMinimum(d: LayoutDashboard, id: string): LayoutDashboar
   const r = resolveRef(d, refOf(locate(d, topId)!));
   const cols = ROOT_COLUMNS;
   const min = folderMinCells(top);
-  const cur = clampPlacement(top.placement as Placement, cols);
+  const cur = clampPlacement(top.placement as GridBox, cols);
   if (cur.w >= min.w && cur.h >= min.h) return d;
   // Always fits across: a folder's smallest open box is at most 23 columns wide (twelve levels down, each
   // level adding one, MAX_NESTING_DEPTH) and a tab has 48. Should it not, placeNode refuses visibly.
   const w = Math.max(cur.w, min.w);
-  const at: Placement = { x: Math.min(cur.x, cols - w), y: cur.y, w, h: Math.max(cur.h, min.h) };
+  const at: GridBox = { x: Math.min(cur.x, cols - w), y: cur.y, w, h: Math.max(cur.h, min.h) };
   return placeNode(d, topId, at, pushAside(r.items, new Set([topId]), at));
 }
 
@@ -818,7 +818,7 @@ function growForMinimum(before: LayoutDashboard, after: LayoutDashboard, folderI
 }
 
 export function resizeNode(
-  d: LayoutDashboard, id: string, w: number, h: number, push?: Map<string, Placement>
+  d: LayoutDashboard, id: string, w: number, h: number, push?: Map<string, GridBox>
 ): LayoutDashboard {
   return placeNode(d, id, resizedPlacement(d, id, w, h), push);
 }
@@ -829,7 +829,7 @@ export function resizeNode(
  * the right edge. Validated and never overlapping (else TreeOpError).
  */
 export function placeNode(
-  d: LayoutDashboard, id: string, at: Placement, push?: Map<string, Placement>
+  d: LayoutDashboard, id: string, at: GridBox, push?: Map<string, GridBox>
 ): LayoutDashboard {
   const { node, ref, r } = onTab(d, id, 'placed');
   const placed = placedOnTab(node, at, ROOT_COLUMNS, false);
@@ -903,7 +903,7 @@ export function deleteTab(d: LayoutDashboard, tabId: string): LayoutDashboard {
  * Twin of the server's freeSpace.place (backend/internal/api/dashboard_v3.go); shared cases:
  * backend/internal/api/testdata/first_free_cell_cases.json.
  */
-export function firstFreeCell(items: LayoutNode[], w: number, h: number): Placement {
+export function firstFreeCell(items: TreeItem[], w: number, h: number): GridBox {
   const cols = ROOT_COLUMNS;
   const cw = Math.min(Math.max(1, Math.floor(w) || 1), cols);
   const chh = Math.max(1, Math.floor(h) || 1);
@@ -935,24 +935,24 @@ export function firstFreeCell(items: LayoutNode[], w: number, h: number): Placem
  * backend/internal/configdoc/testdata/push_below_cases.json.
  */
 export function pushAside(
-  items: LayoutNode[], moving: Set<string>, target: Placement, fixed: Set<string> = new Set()
-): Map<string, Placement> {
-  const out = new Map<string, Placement>();
+  items: TreeItem[], moving: Set<string>, target: GridBox, fixed: Set<string> = new Set()
+): Map<string, GridBox> {
+  const out = new Map<string, GridBox>();
   const cols = ROOT_COLUMNS;
   const tgt = clampPlacement(target, cols);
   const placed = items.filter((n) => isPlaced(n) && !moving.has(n.id));
-  const pinned = placed.filter((n) => fixed.has(n.id)).map((n) => clampPlacement(boxOf(n as PlacedNode), cols));
+  const pinned = placed.filter((n) => fixed.has(n.id)).map((n) => clampPlacement(boxOf(n as PlacedItem), cols));
   const others = placed
     .filter((n) => !fixed.has(n.id))
-    .map((n, i) => ({ id: n.id, i, p: clampPlacement(boxOf(n as PlacedNode), cols) }))
+    .map((n, i) => ({ id: n.id, i, p: clampPlacement(boxOf(n as PlacedItem), cols) }))
     .sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x || a.i - b.i);
   const order = new Map(others.map((o, k) => [o.id, k]));
   const where = new Map(others.map((o) => [o.id, o.p]));
-  const settled: Placement[] = [tgt, ...pinned]; // `fixed` ids never move: what is pushed goes below them
+  const settled: GridBox[] = [tgt, ...pinned]; // `fixed` ids never move: what is pushed goes below them
   const settledIds = new Set<string>();
   // Pending pushes: id -> the placement it is pushed to (only ever lower).
-  const pending = new Map<string, Placement>();
-  const pushBelow = (by: Placement) => {
+  const pending = new Map<string, GridBox>();
+  const pushBelow = (by: GridBox) => {
     for (const o of others) {
       if (settledIds.has(o.id)) continue;
       const cur = pending.get(o.id) ?? where.get(o.id)!;

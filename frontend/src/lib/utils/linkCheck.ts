@@ -6,7 +6,7 @@
 import { formatDate, daysBetween, agoText, hopsNow, toMoment, type DateStyle } from './dateTime';
 import { countWords, formatCount } from './formatCount';
 import type { LinkCheck, LinkCheckFailure, LinkCheckNotChecked } from './api';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 
 /** "1 tile", "3 tiles": THE counted noun (formatCount.ts). */
 const count = countWords;
@@ -84,8 +84,8 @@ export function summaryText(c: LinkCheck): string {
  */
 export function watchTiles(d: LayoutDashboard, ids: ReadonlySet<string>): { dashboard: LayoutDashboard; found: Set<string> } {
   const found = new Set<string>();
-  const turnOn = (items: LayoutNode[] | undefined): LayoutNode[] =>
-    (items ?? []).map((n): LayoutNode => {
+  const turnOn = (items: TreeItem[] | undefined): TreeItem[] =>
+    (items ?? []).map((n): TreeItem => {
       if (n.kind === 'folder') return { ...n, folder: { ...n.folder, items: turnOn(n.folder?.items) } };
       if (!ids.has(n.id)) return n;
       found.add(n.id);

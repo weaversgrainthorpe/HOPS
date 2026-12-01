@@ -20,7 +20,7 @@ vi.mock('$lib/helper/runs', async () => {
   r.problem = w(null);
   return {
     ...actual,
-    runSshScript: (entry: import('$lib/types').Entry, dashboardId: string) => r.run(actual.tileInfo(entry, dashboardId)),
+    runSshScript: (entry: import('$lib/types').TileItem, dashboardId: string) => r.run(actual.tileInfo(entry, dashboardId)),
     scriptRuns: () => ({ runs: r.runs, reattachProblem: r.problem, register: r.register, watchDashboard: r.watchDashboard })
   };
 });
@@ -46,7 +46,7 @@ import { config } from '$lib/stores/config';
 import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
 import { SCRIPT_DONE_MS, SCRIPT_SHAKE_MS } from '$lib/editor/drag/flourishes';
 import type { Config } from '$lib/types';
-import type { Entry as EntryType } from '$lib/types';
+import type { TileItem as EntryType } from '$lib/types';
 
 const tile: EntryType = {
   id: 't1', kind: 'script', name: 'Restart Plex', script: { computer: 'h1', action: 'restart-plex', signedInOnly: false, showOutput: true, whenClicked: 'run' }, icon: '', size: 'medium'

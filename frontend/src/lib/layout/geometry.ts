@@ -1,6 +1,6 @@
 import { PIN_RED } from '$lib/constants/colors';
 import type {
-  FolderNode, FolderShape, ItemSize, LayoutNode, LayoutTab, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal, PlacedNode, Placement, TabPosition, TilePlacement
+  FolderItem, FolderShape, ItemSize, TreeItem, LayoutTab, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal, PlacedItem, GridBox, TabPosition, Placement
 } from '../types/layout';
 import {
   ITEM_KINDS, ITEM_SIZES, FOLDER_SHAPES, FOLDER_SHAPES_WITH_TAB, TAB_POSITIONS, SHAPE_CREATED, NOTE_SHAPES, NOTE_PINS, PIN_METALS,
@@ -105,7 +105,7 @@ function fin(v: unknown, dflt: number): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : dflt;
 }
 
-export function clampPlacement(p: Placement, columns: number): Placement {
+export function clampPlacement(p: GridBox, columns: number): GridBox {
   const cols = resolveColumns(columns, ROOT_COLUMNS);
   const x = Math.min(Math.max(fin(p?.x, 0), 0), cols - 1);
   const w = Math.min(Math.max(fin(p?.w, 1), 1), cols - x);
@@ -113,12 +113,12 @@ export function clampPlacement(p: Placement, columns: number): Placement {
 }
 
 /** How many items' icons a closed folder shows: 9 for its 3 × 3 preview (minimisedIcon 'contents9'), else 4 (2 × 2). */
-export function previewCount(folder: { folder: Pick<FolderNode['folder'], 'minimisedIcon'> }): number {
+export function previewCount(folder: { folder: Pick<FolderItem['folder'], 'minimisedIcon'> }): number {
   return folder.folder.minimisedIcon === 'contents9' ? 9 : 4;
 }
 
 /** First previewCount renderable children, in their order; non-renderable ones are skipped. */
-export function previewChildren(folder: FolderNode): LayoutNode[] {
+export function previewChildren(folder: FolderItem): TreeItem[] {
   const kids = Array.isArray(folder.folder?.items) ? folder.folder.items : [];
   return kids.filter(isRenderable).slice(0, previewCount(folder));
 }
@@ -158,7 +158,7 @@ export function spanFit(span: number, cellPx: number): TileFit {
 }
 
 /** How a tile placed at `p` on a tab fits (spanFit on its span; Small and smaller are compact). */
-export function nodeFit(p: Placement, m: ContainerMetrics): TileFit {
+export function nodeFit(p: GridBox, m: ContainerMetrics): TileFit {
   const c = clampPlacement(p, m.columns);
   if (c.w <= SPAN.small && c.h <= SPAN.small) return 'compact';
   const b = nodeBox(p, m);
@@ -237,7 +237,7 @@ export function gridTrackStyle(columns: number, unitPx: number, rowPx: number = 
 }
 
 /** A node's box on a tab, after clampPlacement (so fractional x/y/w/h are floored). */
-export function nodeBox(p: Placement, m: ContainerMetrics): NodeBox {
+export function nodeBox(p: GridBox, m: ContainerMetrics): NodeBox {
   const c = clampPlacement(p, m.columns);
   return { leftPx: c.x * m.unitPx, topPx: c.y * m.rowPx, widthPx: c.w * m.unitPx, heightPx: c.h * m.rowPx };
 }
@@ -303,7 +303,7 @@ export function minOpenFolderCells(contentSize: unknown): { w: number; h: number
  * its contents size when it is empty. Twin of configdoc.levelItemSize.
  * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
  */
-export function levelItemSize(f: FolderNode): ItemSize {
+export function levelItemSize(f: FolderItem): ItemSize {
   const kids = Array.isArray(f.folder?.items) ? f.folder.items : [];
   if (f.folder.itemSizing !== 'own' || kids.length === 0) return sizeOf(f.folder.contentSize);
   let best: ItemSize = 'small';
@@ -324,7 +324,7 @@ export function levelItemSize(f: FolderNode): ItemSize {
  * renderer passes the fewer cells its bar needs at the screen's real cell, inPlace.barMinCols).
  * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
  */
-export function itemsMinCells(f: FolderNode, barCells: number = NESTED_BAR_MIN_CELLS): { w: number; h: number } {
+export function itemsMinCells(f: FolderItem, barCells: number = NESTED_BAR_MIN_CELLS): { w: number; h: number } {
   const kids = Array.isArray(f.folder?.items) ? f.folder.items : [];
   if (kids.length === 0) {
     const s = sizeSpan(f.folder.contentSize);
@@ -334,8 +334,8 @@ export function itemsMinCells(f: FolderNode, barCells: number = NESTED_BAR_MIN_C
   for (const k of kids) {
     const s = sizeSpan(f.folder.itemSizing === 'own' ? (k as { size?: unknown } | null)?.size : f.folder.contentSize);
     let iw = s, ih = s;
-    if (k && (k as { kind?: unknown }).kind === 'folder' && (k as FolderNode).folder) {
-      const m = itemsMinCells(k as FolderNode, barCells);
+    if (k && (k as { kind?: unknown }).kind === 'folder' && (k as FolderItem).folder) {
+      const m = itemsMinCells(k as FolderItem, barCells);
       iw = Math.max(s, m.w + NESTED_CHROME_CELLS, barCells);
       ih = Math.max(s, m.h + NESTED_CHROME_CELLS);
     }
@@ -351,7 +351,7 @@ export function itemsMinCells(f: FolderNode, barCells: number = NESTED_BAR_MIN_C
  * a folder inside it open with one row of its tiles, at every depth). Twin of configdoc.FolderMinCellsOf.
  * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
  */
-export function folderMinCells(folder: FolderNode): { w: number; h: number } {
+export function folderMinCells(folder: FolderItem): { w: number; h: number } {
   const m = itemsMinCells(folder);
   return { w: m.w + Math.ceil(FOLDER_CHROME.padXPx / MIN_GRID_CELL_PX), h: m.h + MIN_HEIGHT_CHROME_CELLS };
 }
@@ -453,7 +453,7 @@ export function isWideNote(n: unknown): boolean {
   if (!n || typeof n !== 'object') return false;
   const o = n as { kind?: unknown; size?: unknown; placement?: unknown };
   if (o.kind !== 'note' || !validBox(o.placement)) return false;
-  const p = o.placement as Placement;
+  const p = o.placement as GridBox;
   return Number.isInteger(p.w) && Number.isInteger(p.h) && p.h >= 1 && p.w > sizeSpan(o.size);
 }
 
@@ -635,7 +635,7 @@ function isNum(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
 }
 
-function validBox(p: unknown): p is Placement {
+function validBox(p: unknown): p is GridBox {
   if (!p || typeof p !== 'object') return false;
   const o = p as Record<string, unknown>;
   return isNum(o.x) && isNum(o.y) && isNum(o.w) && isNum(o.h);
@@ -658,14 +658,14 @@ function validPlacement(n: Record<string, unknown>): boolean {
  * The place a node keeps for box `b` on a tab, as the server holds it: a folder its whole open box; a tile its
  * top-left cell (its box is its Size's square), and a wide note (a note wider than its Size) its own box too.
  */
-export function placeFor(n: Pick<LayoutNode, 'kind'> & { size?: unknown }, b: Placement): Placement | TilePlacement {
+export function placeFor(n: Pick<TreeItem, 'kind'> & { size?: unknown }, b: GridBox): GridBox | Placement {
   if (n.kind === 'folder') return { x: b.x, y: b.y, w: b.w, h: b.h };
   if (n.kind === 'note' && b.w > sizeSpan(n.size) && b.h >= 1) return { x: b.x, y: b.y, w: b.w, h: b.h };
   return { x: b.x, y: b.y };
 }
 
 /** The box a placed node takes on its tab, in cells: its place and its span (tabSpan). */
-export function boxOf(n: PlacedNode): Placement {
+export function boxOf(n: PlacedItem): GridBox {
   return { x: n.placement.x, y: n.placement.y, ...tabSpan(n) };
 }
 
@@ -675,7 +675,7 @@ export function boxOf(n: PlacedNode): Placement {
  * True only for nodes the renderer can draw; false => show a visible placeholder.
  * Folder contents have no placements: a tab-level node must also pass isPlaced.
  */
-export function isRenderable(n: unknown): n is LayoutNode {
+export function isRenderable(n: unknown): n is TreeItem {
   if (!n || typeof n !== 'object') return false;
   const o = n as Record<string, unknown>;
   if (!(ITEM_KINDS as readonly unknown[]).includes(o.kind)) return false;
@@ -687,16 +687,16 @@ export function isRenderable(n: unknown): n is LayoutNode {
 }
 
 /** A renderable node with a valid placement: what may sit on a tab. */
-export function isPlaced(n: unknown): n is PlacedNode {
+export function isPlaced(n: unknown): n is PlacedItem {
   return isRenderable(n) && validPlacement(n as unknown as Record<string, unknown>);
 }
 
 /**
- * Placement of a folder minimised on a tab (per-browser view or saved): a tile of its own size
+ * GridBox of a folder minimised on a tab (per-browser view or saved): a tile of its own size
  * (sizeSpan) at the top-left of the space it keeps, clamped to that space so it never draws over a
  * neighbour.
  */
-export function minimisedPlacement(p: Placement, size: unknown): Placement {
+export function minimisedPlacement(p: GridBox, size: unknown): GridBox {
   const span = sizeSpan(size);
   // A non-finite side (unreachable for placed nodes) is the span, never NaN.
   const w = isNum(p.w) ? Math.min(span, Math.max(1, p.w)) : span;
@@ -709,11 +709,11 @@ export function minimisedPlacement(p: Placement, size: unknown): Placement {
  * raised, each way, to its smallest open box at its largest contents size (folderMinCells), since an
  * open folder box is never below its minimum. Medium with Medium contents: 12 x 8.
  */
-export function defaultFolderBox(f: { size?: FolderNode['size']; folder: Partial<FolderNode['folder']> }): {
+export function defaultFolderBox(f: { size?: FolderItem['size']; folder: Partial<FolderItem['folder']> }): {
   w: number; h: number;
 } {
   const s = sizeSpan(f.size);
-  const min = folderMinCells({ ...f, folder: { items: [], ...f.folder } } as FolderNode);
+  const min = folderMinCells({ ...f, folder: { items: [], ...f.folder } } as FolderItem);
   return { w: Math.max(3 * s, min.w), h: Math.max(2 * s, min.h) };
 }
 
@@ -722,7 +722,7 @@ export function defaultFolderBox(f: { size?: FolderNode['size']; folder: Partial
  * box; a folder its stored open box, or the default box when it has none (it comes from inside a folder).
  */
 export function tabSpan(
-  n: Pick<LayoutNode, 'kind' | 'placement'> & { size?: unknown; folder?: unknown }
+  n: Pick<TreeItem, 'kind' | 'placement'> & { size?: unknown; folder?: unknown }
 ): { w: number; h: number } {
   if (n.kind !== 'folder') {
     // A wide note keeps its own box (Task 108), as a folder does; every other tile is its Size's square.
@@ -732,6 +732,6 @@ export function tabSpan(
   }
   const p = n.placement;
   if (p && isNum(p.w) && isNum(p.h)) return { w: Math.max(1, Math.floor(p.w)), h: Math.max(1, Math.floor(p.h)) };
-  return defaultFolderBox(n as FolderNode);
+  return defaultFolderBox(n as FolderItem);
 }
 

@@ -44,7 +44,7 @@ const effective = {
 	animatedFolderBackgrounds: false
 };
 
-const HEADER = { title: 'own', titleText: 'Saved title' };
+const HEADER = { title: 'own' as const, titleText: 'Saved title' };
 const BACKGROUND = { kind: 'colour' as const, color: '#112233' };
 
 function dash(revision: number, settings: Record<string, unknown> = {}) {

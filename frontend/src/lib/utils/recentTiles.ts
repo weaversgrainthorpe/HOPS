@@ -9,7 +9,7 @@
 // Storage can be missing or throw (private windows, blocked site data): every access is wrapped,
 // and the row then simply has nothing to show (the on/off choice still lasts for this page load).
 import { writable } from 'svelte/store';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 
 export interface RecentEntry {
 	id: string;
@@ -61,9 +61,9 @@ export function rankRecent(
 }
 
 /** Every link tile on the dashboard (every tab, any folder depth), by id. Notes and SSH script tiles never open an address. */
-export function liveTiles(d: LayoutDashboard | null | undefined): Map<string, LayoutNode> {
-	const m = new Map<string, LayoutNode>();
-	const walk = (nodes: LayoutNode[] | undefined) => {
+export function liveTiles(d: LayoutDashboard | null | undefined): Map<string, TreeItem> {
+	const m = new Map<string, TreeItem>();
+	const walk = (nodes: TreeItem[] | undefined) => {
 		if (!Array.isArray(nodes)) return;
 		for (const n of nodes) {
 			if (!n || typeof n !== 'object') continue;

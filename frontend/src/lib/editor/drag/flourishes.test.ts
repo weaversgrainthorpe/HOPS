@@ -12,7 +12,7 @@ import { get } from 'svelte/store';
 import { session } from '$lib/stores/editSession';
 import { deleteNodes } from '$lib/editor/treeOps';
 import { extractAndDelete } from '$lib/editor/editorActions';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 import { setLayout, resetEditor, startSession, home, other, tile, p, folder } from '$lib/components/editor/editorTestKit';
 import {
   setAnimationEnv, resetDropAnimationForTests, cancelDropAnimations, claimFlourish, type AnimationEnv, type AnimationsMode, type Box
@@ -263,7 +263,7 @@ const moveTo = (id: string, pl: ReturnType<typeof p>) => (d: LayoutDashboard): L
   (n as { placement: unknown }).placement = pl;
   return c;
 };
-const addTile = (t: LayoutNode) => (d: LayoutDashboard): LayoutDashboard => {
+const addTile = (t: TreeItem) => (d: LayoutDashboard): LayoutDashboard => {
   const c = structuredClone(d);
   c.tabs[0].items.push(t);
   return c;

@@ -5,10 +5,10 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 vi.mock('@iconify/svelte', async () => ({ default: (await import('../../../test/mocks/IconStub.svelte')).default }));
 import PromoteDialog from './PromoteDialog.svelte';
 import { config } from '$lib/stores/config';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 
-const folder = (id: string, name: string, children: LayoutNode[] = []): LayoutNode =>
-  ({ kind: 'folder', id, name, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, placement: { x: 0, y: 0, w: 8, h: 6 }, size: 'medium' }) as LayoutNode;
+const folder = (id: string, name: string, children: TreeItem[] = []): TreeItem =>
+  ({ kind: 'folder', id, name, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, placement: { x: 0, y: 0, w: 8, h: 6 }, size: 'medium' }) as TreeItem;
 
 // Home: tab Main > folder Media > folder Deep (depth 2). Showcase: a free tab.
 const home: LayoutDashboard = {

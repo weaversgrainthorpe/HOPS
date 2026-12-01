@@ -52,7 +52,7 @@
     parseAddParams, foldersOf, treePlace, readLastTarget, writeLastTarget, readLastViewed, resolveAddDefault,
     cleanName, URL_MAX
   } from '$lib/utils/addToHops';
-  import type { LayoutDashboard, TileNode } from '$lib/types/layout';
+  import type { LayoutDashboard, TileItem } from '$lib/types/layout';
 
   const params = parseAddParams($page.url.searchParams);
   let name = $state(params.name);
@@ -309,7 +309,7 @@
       addIntoDraft(target);
       return;
     }
-    const tile: TileNode = { ...blankTile(target), name: cleaned, link: { statusCheck: false, url: address }, ...iconFields() };
+    const tile: TileItem = { ...blankTile(target), name: cleaned, link: { statusCheck: false, url: address }, ...iconFields() };
     const to = folderId ? { tabId, folderId } : { tabId };
     let next;
     try {
@@ -367,7 +367,7 @@
   }
 
   /** Hand the checked tile to the tab editing `target` with unsaved changes, and wait for its answer. */
-  async function handOff(target: LayoutDashboard, tile: TileNode, to: { tabId: string; folderId?: string }, tabKey: string, note: string) {
+  async function handOff(target: LayoutDashboard, tile: TileItem, to: { tabId: string; folderId?: string }, tabKey: string, note: string) {
     const r = watch ? await watch.handOff({ addId, tabKey, dashboardId: target.id, tile, to }, 3000) : 'timeout';
     if (r === 'timeout') {
       handoffFailed = true;
@@ -386,7 +386,7 @@
   }
 
   /** The icon field's choice, as tile fields (only those that are set). */
-  function iconFields(): Partial<TileNode> {
+  function iconFields(): Partial<TileItem> {
     return {
       ...(icon ? { icon } : {}),
       ...(iconBgColor ? { iconBgColor } : {})
@@ -409,7 +409,7 @@
   /** Into this tab's edit draft (an undoable edit, saved with the rest), then back to the editor on it. */
   function addIntoDraft(target: LayoutDashboard) {
     const address = url.trim();
-    const tile: TileNode = { ...blankTile(target), name: cleanName(name), link: { statusCheck: false, url: address }, ...iconFields() };
+    const tile: TileItem = { ...blankTile(target), name: cleanName(name), link: { statusCheck: false, url: address }, ...iconFields() };
     if (address.length > URL_MAX) {
       error = `That address is too long (over ${URL_MAX} characters).`;
       return;

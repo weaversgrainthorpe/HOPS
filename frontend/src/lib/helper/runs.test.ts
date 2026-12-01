@@ -3,7 +3,7 @@ import { get } from 'svelte/store';
 import { formatDuration, formatMinutes } from '$lib/utils/dateTime';
 import { createRuns, endText, runStatus, tileInfo, vanishedShown, type RunsDeps, type TileRun } from './runs';
 import { RunError, type EndInfo, type RunEvent, type RunInfo } from './runApi';
-import type { Entry } from '$lib/types';
+import type { TileItem } from '$lib/types';
 import type { Script } from '$lib/generated/wire';
 
 // The per-page state of SSH script runs (keyed by tileKey = <dashboardId>/<tileId>): runs go through
@@ -50,7 +50,7 @@ function fakeDeps() {
 }
 
 // A script tile; `over.script` changes some of its script part.
-const tile = (over: Omit<Partial<Entry>, 'script'> & { script?: Partial<Script> } = {}): Entry =>
+const tile = (over: Omit<Partial<TileItem>, 'script'> & { script?: Partial<Script> } = {}): TileItem =>
 	({
 		id: 't1',
 		kind: 'script',
@@ -60,7 +60,7 @@ const tile = (over: Omit<Partial<Entry>, 'script'> & { script?: Partial<Script> 
 		...over,
 		// open to all (a script part is always sent with signedInOnly)
 		script: { computer: 'h1', action: 'restart-plex', signedInOnly: false, showOutput: true, whenClicked: 'run', ...over.script }
-	}) as Entry;
+	}) as TileItem;
 
 const KEY = 'd1/t1';
 const end = (over: Partial<EndInfo> & Pick<EndInfo, 'status'>): RunEvent => ({ type: 'end', seq: 99, durationMs: 2300, ...over }) as RunEvent;

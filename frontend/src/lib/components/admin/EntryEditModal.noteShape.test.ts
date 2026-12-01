@@ -6,12 +6,12 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
-import type { Entry } from '$lib/types';
+import type { TileItem } from '$lib/types';
 
-const note: Entry = { id: 'n1', kind: 'note', name: 'Note', icon: '', size: 'medium' };
-const link: Entry = { id: 'l1', kind: 'link', name: 'Link', link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium' };
+const note: TileItem = { id: 'n1', kind: 'note', name: 'Note', icon: '', size: 'medium' };
+const link: TileItem = { id: 'l1', kind: 'link', name: 'Link', link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium' };
 
-function open(e: Entry) {
+function open(e: TileItem) {
   const onSave = vi.fn();
   render(EntryEditModal, { entry: e, onSave, onCancel: vi.fn() });
   return onSave;
@@ -55,19 +55,19 @@ describe('the note Look picker', () => {
     expect(saved.note.shape).toBeUndefined();
   });
   it('a link tile has no Look picker and saves no shape', async () => {
-    const onSave = open({ ...link, note: { shape: 'sticky', noteDroop: false } } as Entry);
+    const onSave = open({ ...link, note: { shape: 'sticky', noteDroop: false } } as TileItem);
     await tick();
     expect(screen.queryByRole('radiogroup', { name: 'Look' })).toBeNull();
     await save();
     expect(onSave.mock.calls[0][0].note?.shape).toBeUndefined();
   });
   it('a wide note says its height follows its text and what picking a Size does; a square one does not', async () => {
-    open({ ...note, placement: { x: 0, y: 0, w: 30, h: 3 } } as unknown as Entry);
+    open({ ...note, placement: { x: 0, y: 0, w: 30, h: 3 } } as unknown as TileItem);
     await tick();
     expect(screen.getByTestId('wide-note-hint').textContent).toMatch(/height follows its text.*Size's square again.*drag its right edge/);
   });
   it('a square note has no wide hint', async () => {
-    open({ ...note, placement: { x: 0, y: 0, w: 4, h: 4 } } as unknown as Entry);
+    open({ ...note, placement: { x: 0, y: 0, w: 4, h: 4 } } as unknown as TileItem);
     await tick();
     expect(screen.getByRole('radiogroup', { name: 'Look' })).toBeTruthy(); // it is a note's dialog
     await tick();

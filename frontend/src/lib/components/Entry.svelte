@@ -5,7 +5,7 @@
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
   // One tile as the layout renderer draws it (view mode and inside the v3
   // editor, whose containers handle selection, menus and dialogs).
-  import type { Entry } from '$lib/types';
+  import type { TileItem } from '$lib/types';
   import ColoredIcon from './ColoredIcon.svelte';
   import IframeModal from './IframeModal.svelte';
   import PopupModal from './PopupModal.svelte';
@@ -38,7 +38,7 @@
   import Icon from '@iconify/svelte';
 
   interface Props {
-    entry: Entry;
+    entry: TileItem;
     /**
      * The tile fills its cell exactly (no min-height of its own) and scales its
      * content with the cell (a size container). 'compact' marks a small

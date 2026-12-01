@@ -7,10 +7,10 @@ import {
   selectOnly, selectTabsOnly, tabTicking, tickNode, tickTab, ticking, toggleNode, toggleTab, viewedTabChanged
 } from './nodeSelection';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 
-const tile = (id: string, x: number): LayoutNode =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, placement: { x, y: 0, w: 2, h: 2 } }) as unknown as LayoutNode;
+const tile = (id: string, x: number): TreeItem =>
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, placement: { x, y: 0, w: 2, h: 2 } }) as unknown as TreeItem;
 const d = (id: string): LayoutDashboard => ({
   id, name: id, path: '/' + id, position: 0, revision: 1,
   tabs: ['1', '2', '3'].map((n) => ({

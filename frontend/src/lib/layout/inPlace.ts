@@ -1,4 +1,4 @@
-import { DEFAULT_MAX_TILES, MAX_TILES_LIMIT, type FolderNode, type LayoutNode, type MaxTiles, type TileNode } from '../types/layout';
+import { DEFAULT_MAX_TILES, MAX_TILES_LIMIT, type FolderItem, type TreeItem, type MaxTiles, type TileItem } from '../types/layout';
 import { FOLDER_CHROME, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, folderPage, itemsMinCells, sizeSpan } from './geometry';
 import { PAGE_BAR_COMPACT, innerBarMinPx } from './pageNav';
 
@@ -13,12 +13,12 @@ export type { ItemSizing } from '$lib/generated/lists';
 import type { ItemSizing } from '$lib/generated/lists';
 
 /** A folder's item sizing; missing or unknown is 'one'. */
-export function itemSizingOf(f: FolderNode): ItemSizing {
+export function itemSizingOf(f: FolderItem): ItemSizing {
   return f.folder.itemSizing === 'own' ? 'own' : 'one';
 }
 
 /** The cells an item spans each way inside `parent` (an unreadable child, drawn as a placeholder, as Medium). */
-export function itemSpan(parent: FolderNode, item: LayoutNode): number {
+export function itemSpan(parent: FolderItem, item: TreeItem): number {
   return sizeSpan(itemSizingOf(parent) === 'own' ? (item as { size?: unknown } | null)?.size : parent.folder.contentSize);
 }
 
@@ -55,7 +55,7 @@ export interface OpenBlock {
 }
 /** One item's square (or an open folder's block) in its parent's cells. */
 export interface Slot {
-  node: LayoutNode; x: number; y: number; w: number; h: number; open?: OpenBlock;
+  node: TreeItem; x: number; y: number; w: number; h: number; open?: OpenBlock;
   /**
    * Drawn this many px square instead of its cells (pagedFolder): the one item a page shows when its box has
    * not one whole cell for any item at this screen's cell (Task 38 fix round 2: a folder never draws no item).
@@ -70,12 +70,12 @@ export interface Slot {
 export interface FlowResult {
   slots: Slot[]; rows: number; squeezed: boolean; blocked: boolean;
   /** A paged open level's items wider than its page, drawn as wide as it and named by the box. */
-  scaled?: LayoutNode[];
+  scaled?: TreeItem[];
 }
 
-export type OpenOf = (f: FolderNode) => string | null;
+export type OpenOf = (f: FolderItem) => string | null;
 /** The page an open folder that pages its own items shows (openInPlace: this browser's view; 0 = the first). */
-export type PageOf = (f: FolderNode) => number;
+export type PageOf = (f: FolderItem) => number;
 const firstPage: PageOf = () => 0;
 
 /** Cells free test and marking on a sparse grid `cols` wide. */
@@ -109,7 +109,7 @@ function grid(cols: number) {
 }
 
 /** The index of f's open child folder, or -1. */
-function openChild(f: FolderNode, openOf: OpenOf): number {
+function openChild(f: FolderItem, openOf: OpenOf): number {
   const id = openOf(f);
   return id === null ? -1 : f.folder.items.findIndex((c) => c?.kind === 'folder' && c.id === id);
 }
@@ -118,7 +118,7 @@ function openChild(f: FolderNode, openOf: OpenOf): number {
 const cellOf = (px: number) => (Number.isFinite(px) && px > 0 ? px : 0);
 
 /** The cells one of a folder's own tiles takes each way (R4): its contentSize's when 'one', Medium's when 'own'. */
-export function tileUnitCells(f: FolderNode): number {
+export function tileUnitCells(f: FolderItem): number {
   return sizeSpan(itemSizingOf(f) === 'own' ? 'medium' : f.folder.contentSize);
 }
 
@@ -131,7 +131,7 @@ function tileCount(v: unknown): number | null {
  * A folder inside a folder's maximum in its own tiles (R4): its stored maxTiles, or 4 × 3 when it has
  * none. (The server refuses a value outside 1..12, so one here is never stored; read as the default.)
  */
-export function maxTilesOf(f: FolderNode): MaxTiles {
+export function maxTilesOf(f: FolderItem): MaxTiles {
   const m = f.folder.maxTiles as { cols?: unknown; rows?: unknown } | undefined;
   return { cols: tileCount(m?.cols) ?? DEFAULT_MAX_TILES.cols, rows: tileCount(m?.rows) ?? DEFAULT_MAX_TILES.rows };
 }
@@ -155,7 +155,7 @@ interface Ctx {
   openOf: OpenOf;
   pageOf: PageOf;
   phone: boolean;
-  blocks: Map<FolderNode, Map<string, OpenBlock>>;
+  blocks: Map<FolderItem, Map<string, OpenBlock>>;
   /** Edit mode (R3): every folder open inside a folder is drawn at its maximum (clamped to its room). */
   edit?: boolean;
   /** Only the pages are wanted (pagedFolder's page bar test, a page not shown): a block's size, not its insides. */
@@ -172,7 +172,7 @@ const ctxOf = (openOf: OpenOf, phone: boolean, pageOf: PageOf = firstPage, edit 
  * minimum (its items' — itemsMinCells at its bar — and its bar's), clamped to the room (R4). `capC` / `capR`:
  * before the clamp. The one rule block() draws by and the handles preview (maxOutline).
  */
-function capOf(n: FolderNode, mt: MaxTiles, roomCols: number, roomRows: number, px: number, phone: boolean) {
+function capOf(n: FolderItem, mt: MaxTiles, roomCols: number, roomRows: number, px: number, phone: boolean) {
   const ch = NESTED_CHROME_CELLS;
   const bar = barMinCols(px);
   const mi = itemsMinCells(n, bar);
@@ -195,7 +195,7 @@ function capOf(n: FolderNode, mt: MaxTiles, roomCols: number, roomRows: number, 
  * (`room`: its parent's page less its chrome, OpenBlock.room) and MAX_TILES_LIMIT. Never a "too small":
  * the handles just stop.
  */
-export function maxTilesLimits(f: FolderNode, room: { cols: number; rows: number }): { unit: number; min: MaxTiles; max: MaxTiles } {
+export function maxTilesLimits(f: FolderItem, room: { cols: number; rows: number }): { unit: number; min: MaxTiles; max: MaxTiles } {
   const unit = tileUnitCells(f);
   const mi = itemsMinCells(f);
   const lim = MAX_TILES_LIMIT;
@@ -216,7 +216,7 @@ export function clampMaxTiles(t: MaxTiles, l: { min: MaxTiles; max: MaxTiles }):
  * maximum of `t` of its tiles in `room` (OpenBlock.room) at cell `px`: what its handles preview while
  * dragged — the same rule block() draws by.
  */
-export function maxOutline(f: FolderNode, t: MaxTiles, room: { cols: number; rows: number }, px: number): { w: number; h: number } {
+export function maxOutline(f: FolderItem, t: MaxTiles, room: { cols: number; rows: number }, px: number): { w: number; h: number } {
   const ch = NESTED_CHROME_CELLS;
   const c = capOf(f, t, Number.isFinite(room.cols) ? room.cols + ch : Infinity, Number.isFinite(room.rows) ? room.rows + ch : Infinity, cellOf(px), false);
   return { w: c.ic + ch, h: c.ir + ch };
@@ -227,7 +227,7 @@ export function maxOutline(f: FolderNode, t: MaxTiles, room: { cols: number; row
  * to limit it: its contents laid out at no more than its maximum (maxTiles), shrunk to what they take,
  * never narrower than its title bar.
  */
-export function wantCols(f: FolderNode, openOf: OpenOf, cellPx: number): number {
+export function wantCols(f: FolderItem, openOf: OpenOf, cellPx: number): number {
   return block(f, Infinity, Infinity, ctxOf(openOf, false), cellOf(cellPx)).cols;
 }
 
@@ -242,7 +242,7 @@ export function wantCols(f: FolderNode, openOf: OpenOf, cellPx: number): number 
  * `fitRows`: the rows of the page it is drawn on (none: no limit but its own maximum).
  */
 export function flowFolder(
-  f: FolderNode, cols: number, openOf: OpenOf, cellPx: number, opts?: { phone?: boolean; fitRows?: number; pageOf?: PageOf; edit?: boolean }
+  f: FolderItem, cols: number, openOf: OpenOf, cellPx: number, opts?: { phone?: boolean; fitRows?: number; pageOf?: PageOf; edit?: boolean }
 ): FlowResult {
   const fit = opts?.fitRows;
   return layout(f, cols, ctxOf(openOf, !!opts?.phone, opts?.pageOf, !!opts?.edit), cellOf(cellPx), Infinity, fit !== undefined && Number.isFinite(fit) ? Math.max(1, Math.floor(fit)) : Infinity);
@@ -252,7 +252,7 @@ export function flowFolder(
  * flowFolder on cells of `px`. `stopBelow` (pageFolder): stop after the first item that ends below that
  * many rows (the items after it are on a later page).
  */
-function layout(f: FolderNode, colsIn: number, cx: Ctx, px: number, stopBelow = Infinity, fitRows = Infinity, tileColsIn = Infinity): FlowResult {
+function layout(f: FolderItem, colsIn: number, cx: Ctx, px: number, stopBelow = Infinity, fitRows = Infinity, tileColsIn = Infinity): FlowResult {
   const { phone } = cx;
   const cols = Number.isFinite(colsIn) ? Math.max(1, Math.floor(colsIn)) : 1;
   // Its tiles (and closed folders) keep to the first `tileCols` columns: a folder inside a folder's grid is
@@ -268,7 +268,7 @@ function layout(f: FolderNode, colsIn: number, cx: Ctx, px: number, stopBelow = 
     const s = Math.min(itemSpan(f, node), tileCols);
     const at = g.find(s, s, from, tileCols);
     if (i !== k) { put({ node, x: at.x, y: at.y, w: s, h: s }); from = at.idx + 1; continue; }
-    const b = block(node as FolderNode, cols, fitRows, cx, px);
+    const b = block(node as FolderItem, cols, fitRows, cx, px);
     const w = Math.min(b.cols, cols), h = b.rows;
     // Its place: its own square, else the first in reading order after it where it is free and ends on
     // the page. Past every row taken, a row is empty from the left, so the search ends there (Pi Zero).
@@ -312,7 +312,7 @@ function atPlace(s: Slot, cols: number, fitRows: number, px: number): Slot {
     cols: Number.isFinite(b.room.cols) ? Math.max(1, cols - s.x - ch) : Infinity,
     rows: Number.isFinite(b.room.rows) && Number.isFinite(fitRows) ? Math.max(1, fitRows - s.y - ch) : b.room.rows
   };
-  const max = maxOutline(s.node as FolderNode, maxTilesOf(s.node as FolderNode), room, px);
+  const max = maxOutline(s.node as FolderItem, maxTilesOf(s.node as FolderItem), room, px);
   return { ...s, open: { ...b, room, max: { cols: max.w, rows: max.h }, at: { x: s.x, y: s.y } } };
 }
 
@@ -327,7 +327,7 @@ function atPlace(s: Slot, cols: number, fitRows: number, px: number): Slot {
  * below its minimum: stored data the handles can't make) draws that item as big as the page and names it
  * (`scaled`) — never a silent clip. Each (folder, room, page) is solved once (Pi Zero).
  */
-function block(n: FolderNode, roomCols: number, roomRows: number, cx: Ctx, px: number): OpenBlock {
+function block(n: FolderItem, roomCols: number, roomRows: number, cx: Ctx, px: number): OpenBlock {
   const ch = NESTED_CHROME_CELLS;
   const mt = maxTilesOf(n);
   const { ic, ir, capC, capR, bar, unit } = capOf(n, mt, roomCols, roomRows, px, cx.phone);
@@ -351,7 +351,7 @@ function block(n: FolderNode, roomCols: number, roomRows: number, cx: Ctx, px: n
   const ko = openChild(n, cx.openOf);
   const p = pageLayout(n, ic, tileR, ir, cx, px, shallow ? 0 : page, shallow, tileC);
   // The backstop: an item taller than the page is drawn as tall as it and named.
-  const clamped: LayoutNode[] = [];
+  const clamped: TreeItem[] = [];
   const fitSlots = (sl: Slot[]) => sl.map((x) => {
     if (x.open) {
       clamped.push(...(x.open.inner.scaled ?? []));
@@ -409,7 +409,7 @@ export interface FolderPage { slots: Slot[]; pages: number; page: number; start:
  * `fitR`: the rows an open child's block may use (a one-size box's real rows; for every closed item
  * that is the same cut as r, as an item of its size can't end in the rows between).
  */
-function pageLayout(f: FolderNode, cols: number, rows: number, fitR: number, cx: Ctx, px: number, page: number, firstOnly = false, tileCols = Infinity): FolderPage {
+function pageLayout(f: FolderItem, cols: number, rows: number, fitR: number, cx: Ctx, px: number, page: number, firstOnly = false, tileCols = Infinity): FolderPage {
   const whole = (v: number) => (Number.isFinite(v) ? Math.max(1, Math.floor(v)) : 1);
   const c = whole(cols), r = whole(rows), fr = Math.max(r, whole(fitR));
   const kids = f.folder.items;
@@ -463,7 +463,7 @@ function pageLayout(f: FolderNode, cols: number, rows: number, fitR: number, cx:
  * whole page of its own paging its items (`pageOf`: the page each such folder shows).
  */
 export function pageFolder(
-  f: FolderNode, cols: number, rows: number, openOf: OpenOf, cellPx: number, page: number, opts?: { fitRows?: number; pageOf?: PageOf; phone?: boolean }
+  f: FolderItem, cols: number, rows: number, openOf: OpenOf, cellPx: number, page: number, opts?: { fitRows?: number; pageOf?: PageOf; phone?: boolean }
 ): FolderPage {
   return pageLayout(f, cols, rows, opts?.fitRows ?? rows, ctxOf(openOf, !!opts?.phone, opts?.pageOf), cellOf(cellPx), page);
 }
@@ -483,9 +483,9 @@ export function pageFolder(
  * minimum) scales the same way: it is never clipped silently (batch D2: no "too small" note instead).
  */
 export function pagedFolder(
-  f: FolderNode, content: { widthPx: number; heightPx: number }, cellPx: number, openOf: OpenOf, page: number, pageOf?: PageOf,
+  f: FolderItem, content: { widthPx: number; heightPx: number }, cellPx: number, openOf: OpenOf, page: number, pageOf?: PageOf,
   opts?: { belowMin?: boolean; edit?: boolean; phone?: boolean }
-): FolderPage & { cols: number; rows: number; pageBar: boolean; scaled: LayoutNode[]; hidden: LayoutNode[] } {
+): FolderPage & { cols: number; rows: number; pageBar: boolean; scaled: TreeItem[]; hidden: TreeItem[] } {
   const fit = (px: number) => (cellPx > 0 && Number.isFinite(px) && px > 0 ? Math.max(1, Math.floor(px / cellPx + 1e-9)) : 1);
   const cells = (heightPx: number) => {
     if (itemSizingOf(f) === 'own') return { cols: fit(content.widthPx), rows: fit(heightPx), fitRows: fit(heightPx) };
@@ -515,8 +515,8 @@ export function pagedFolder(
   const at = pageBar ? cells(content.heightPx - PAGE_BAR_PX) : full;
   const realRows = whole(content.heightPx - (pageBar ? PAGE_BAR_PX : 0));
   let p = pageLayout(f, at.cols, at.rows, at.fitRows, cx, px, pageBar ? page : 0);
-  const scaled: LayoutNode[] = [];
-  const hidden: LayoutNode[] = [];
+  const scaled: TreeItem[] = [];
+  const hidden: TreeItem[] = [];
   const slots: Slot[] = [];
   for (const x of p.slots) {
     if (x.open) {
@@ -569,8 +569,8 @@ export interface PhoneSlot { node: unknown; x: number; y: number; w: number; h: 
  * Pi Zero: one pass, each item's search starting where the last one was placed.
  */
 export function phoneTabFlow(
-  nodes: unknown[], colsIn: number, openRows: (f: FolderNode) => number | null,
-  wideRows: (t: TileNode, cols: number) => number | null = () => null
+  nodes: unknown[], colsIn: number, openRows: (f: FolderItem) => number | null,
+  wideRows: (t: TileItem, cols: number) => number | null = () => null
 ): { slots: PhoneSlot[]; rows: number } {
   const cols = Number.isFinite(colsIn) ? Math.max(1, Math.floor(colsIn)) : 1;
   const g = grid(cols), slots: PhoneSlot[] = [];
@@ -579,8 +579,8 @@ export function phoneTabFlow(
   for (const node of nodes) {
     const n = node as { kind?: unknown; placement?: { w?: unknown; h?: unknown } } | null;
     const open =
-      n?.kind === 'folder' && n.placement ? openRows(node as FolderNode)
-      : n && n.kind !== 'folder' && n.placement ? wideRows(node as TileNode, cols)
+      n?.kind === 'folder' && n.placement ? openRows(node as FolderItem)
+      : n && n.kind !== 'folder' && n.placement ? wideRows(node as TileItem, cols)
       : null;
     let s: PhoneSlot;
     if (open !== null && open !== undefined) {

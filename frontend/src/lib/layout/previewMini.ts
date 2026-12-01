@@ -11,7 +11,7 @@
  * Pure: the component (PreviewMini.svelte) draws exactly this.
  */
 import { drawnIcon, hasIcon, type DrawnIcon, type IconEntryLists } from '$lib/icons/iconPointer';
-import type { FolderNode, FolderShape, LayoutNode, TabPosition, TileNode } from '$lib/types/layout';
+import type { FolderItem, FolderShape, TreeItem, TabPosition, TileItem } from '$lib/types/layout';
 import { clamp01 } from '$lib/utils/opacity';
 import { textColourOn } from '$lib/utils/colorContrast';
 import { deriveFolderColours } from './folderColours';
@@ -54,7 +54,7 @@ export interface MiniFolder {
   id: string;
   label: string;
   /** Its look, as FolderShape draws it (no background picture: a miniature is colour only). */
-  look: { shape?: FolderShape; tabPosition?: TabPosition; color?: string; textColor?: FolderNode['textColor']; opacity?: number };
+  look: { shape?: FolderShape; tabPosition?: TabPosition; color?: string; textColor?: FolderItem['textColor']; opacity?: number };
   /** The colour its contents are drawn in on its own colour (its text colour). */
   text: string;
   /** Its own colour, for the plain glyph; null (no colour of its own): the colour around it (currentColor). */
@@ -74,14 +74,14 @@ function miniIcon(d: DrawnIcon): MiniIcon {
 }
 
 /** An item's icon as the folder preview has always drawn it: its icon, else a stand-in (No icon too). */
-function iconOf(n: LayoutNode, lists: IconEntryLists): MiniIcon {
+function iconOf(n: TreeItem, lists: IconEntryLists): MiniIcon {
   const d = drawnIcon(n.icon, lists);
   if (d.address || d.name) return miniIcon(d);
   return { name: n.kind === 'folder' ? FOLDER_ICON : 'mdi:application' };
 }
 
 /** A tile's miniature (pure). */
-export function miniTile(t: TileNode, lists: IconEntryLists = []): MiniTile {
+export function miniTile(t: TileItem, lists: IconEntryLists = []): MiniTile {
   const text = textColourOn(t.color, t.textColor);
   const note = t.kind === 'note';
   const script = t.kind === 'script';
@@ -105,7 +105,7 @@ export function miniTile(t: TileNode, lists: IconEntryLists = []): MiniTile {
 }
 
 /** A folder's miniature (pure): its look, and what it shows inside. */
-export function miniFolder(f: FolderNode, lists: IconEntryLists = []): MiniFolder {
+export function miniFolder(f: FolderItem, lists: IconEntryLists = []): MiniFolder {
   const outlined = f.folder.shape === 'folder-outline';
   const c = deriveFolderColours(f.color, f.textColor, null, outlined);
   const look: MiniFolder['look'] = {};
@@ -137,7 +137,7 @@ export function miniFolder(f: FolderNode, lists: IconEntryLists = []): MiniFolde
 }
 
 /** The miniature of one previewed item. */
-export function miniItem(n: LayoutNode, lists: IconEntryLists = []): MiniItem {
+export function miniItem(n: TreeItem, lists: IconEntryLists = []): MiniItem {
   return n.kind === 'folder' ? miniFolder(n, lists) : miniTile(n, lists);
 }
 

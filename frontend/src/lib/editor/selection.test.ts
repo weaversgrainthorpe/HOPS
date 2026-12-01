@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { inReadingOrder, topLevel, selectionTargets, tickedParts, tabsTickedParts, counted } from './selection';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
 
 // The ticked row's whole count as one line, as the row shows its two parts.
 const tickedWords = (dd: LayoutDashboard, ids: string[]) => {
@@ -12,13 +12,13 @@ const tabsTickedWords = (n: number) => {
   return `${total}: ${what}`;
 };
 
-const tile = (id: string, x?: number, y?: number): LayoutNode =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(x !== undefined ? { placement: { x, y, w: 4, h: 4 } } : {}) }) as unknown as LayoutNode;
-const folder = (id: string, children: LayoutNode[], x?: number, y?: number): LayoutNode =>
+const tile = (id: string, x?: number, y?: number): TreeItem =>
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(x !== undefined ? { placement: { x, y, w: 4, h: 4 } } : {}) }) as unknown as TreeItem;
+const folder = (id: string, children: TreeItem[], x?: number, y?: number): TreeItem =>
   ({
     kind: 'folder', id, name: id, folder: { open: true, items: children, showTitle: true, stopsStatusChecks: false },
     ...(x !== undefined ? { placement: { x, y, w: 8, h: 8 } } : {})
-  }) as unknown as LayoutNode;
+  }) as unknown as TreeItem;
 
 // Tab 1, in the array out of reading order: row 0 has b (x 8) and a (x 0); row 8 has folder F (x 0)
 // holding f1, sub-folder G (holding g1) and f2, in that order. Tab 2 holds z.

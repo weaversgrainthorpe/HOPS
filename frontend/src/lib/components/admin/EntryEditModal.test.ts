@@ -3,15 +3,15 @@ import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
-import type { Entry } from '$lib/types';
+import type { TileItem } from '$lib/types';
 import { iconLibrary, resetIconLibrary } from '$lib/icons/iconLibrary';
 import { config } from '$lib/stores/config';
 
-const entry: Entry = {
+const entry: TileItem = {
   id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium'
 };
 
-function open(e: Entry = entry) {
+function open(e: TileItem = entry) {
   const onSave = vi.fn();
   const onCancel = vi.fn();
   render(EntryEditModal, { entry: e, onSave, onCancel });
@@ -50,7 +50,7 @@ describe('EntryEditModal opacity sliders', () => {
     expect(onSave).not.toHaveBeenCalled();
     await save();
     expect(onSave).toHaveBeenCalledTimes(1);
-    const out = onSave.mock.calls[0][0] as Entry;
+    const out = onSave.mock.calls[0][0] as TileItem;
     expect(out.textOpacity).toBe(0.4);
     expect(out.opacity).toBe(0.2);
     expect(out).not.toHaveProperty('iconOpacity');
@@ -63,7 +63,7 @@ describe('EntryEditModal opacity sliders', () => {
     await fireEvent.click(group.querySelector('[data-action="reset"]')!);
     expect(slider(/^Icon opacity/).value).toBe('100');
     await save();
-    expect((onSave.mock.calls[0][0] as Entry).iconOpacity).toBeUndefined();
+    expect((onSave.mock.calls[0][0] as TileItem).iconOpacity).toBeUndefined();
   });
 });
 
@@ -77,7 +77,7 @@ describe('EntryEditModal Size', () => {
 
   function openSized(size: 'small' | 'smallplus' | 'medium' | 'mediumplus' | 'large' | undefined, checkSize = vi.fn(() => null as string | null)) {
     const onSave = vi.fn();
-    render(EntryEditModal, { entry: { ...entry, size } as Entry, onSave, onCancel: vi.fn(), checkSize });
+    render(EntryEditModal, { entry: { ...entry, size } as TileItem, onSave, onCancel: vi.fn(), checkSize });
     return { onSave, checkSize };
   }
 
@@ -98,7 +98,7 @@ describe('EntryEditModal Size', () => {
     expect(sizeSelect().getAttribute('aria-valuetext')).toBe('Small+');
     await save();
     expect(onSave.mock.calls[0][1]).toEqual({ size: 'smallplus' });
-    expect((onSave.mock.calls[0][0] as Entry).size).toBe('smallplus');
+    expect((onSave.mock.calls[0][0] as TileItem).size).toBe('smallplus');
   });
 
   it('an unchanged Small+ is saved without a size (nothing is rewritten)', async () => {
@@ -107,7 +107,7 @@ describe('EntryEditModal Size', () => {
     expect(sizeSelect().getAttribute('aria-valuetext')).toBe('Small+');
     await save();
     expect(onSave.mock.calls[0][1]).toEqual({});
-    expect((onSave.mock.calls[0][0] as Entry).size).toBe('smallplus');
+    expect((onSave.mock.calls[0][0] as TileItem).size).toBe('smallplus');
   });
 
   it('a missing size shows Medium', async () => {
@@ -122,7 +122,7 @@ describe('EntryEditModal Size', () => {
     await save();
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave.mock.calls[0][1]).toEqual({});
-    expect((onSave.mock.calls[0][0] as Entry).size).toBe('medium');
+    expect((onSave.mock.calls[0][0] as TileItem).size).toBe('medium');
   });
 
   it('picking a size stages it (checked at once) and Save passes it', async () => {
@@ -133,7 +133,7 @@ describe('EntryEditModal Size', () => {
     expect(onSave).not.toHaveBeenCalled();
     await save();
     expect(onSave.mock.calls[0][1]).toEqual({ size: 'large' });
-    expect((onSave.mock.calls[0][0] as Entry).size).toBe('large');
+    expect((onSave.mock.calls[0][0] as TileItem).size).toBe('large');
   });
 
   it('a refused size shows the reason inline and Save does not go through', async () => {
@@ -246,7 +246,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
     await tick();
     expect(screen.getByRole('slider', { name: /^Icon opacity/ })).toBeTruthy();
     await save();
-    const out = onSave.mock.calls[0][0] as Entry;
+    const out = onSave.mock.calls[0][0] as TileItem;
     expect(out.kind).toBe('note');
     expect(out.icon).toBe('mdi:note');
     expect(out.link).toBeUndefined(); // a note has no link part
@@ -262,7 +262,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
     expect(screen.queryByRole('button', { name: /^No icon$/ })).toBeNull();
     expect(screen.queryByRole('slider', { name: /^Icon opacity/ })).toBeNull();
     await save();
-    const out = onSave.mock.calls[0][0] as Entry;
+    const out = onSave.mock.calls[0][0] as TileItem;
     expect(out.icon).toBe('none');
     expect(out).not.toHaveProperty('noIcon');
     expect(out).not.toHaveProperty('iconUrl');
@@ -273,7 +273,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
     await tick();
     expect(screen.getByTestId('icon-summary-text').textContent).toContain('Default icon');
     await save();
-    expect((onSave.mock.calls[0][0] as Entry).icon ?? '').toBe('');
+    expect((onSave.mock.calls[0][0] as TileItem).icon ?? '').toBe('');
   });
 
   it('a note: No icon removes its icon (a note without one is text only anyway)', async () => {
@@ -281,7 +281,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: /^No icon$/ }));
     await save();
-    const out = onSave.mock.calls[0][0] as Entry;
+    const out = onSave.mock.calls[0][0] as TileItem;
     expect(out.icon ?? '').toBe('');
     expect(out).not.toHaveProperty('noIcon');
   });
@@ -290,7 +290,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
     const { onSave } = open({ ...entry, kind: 'note', icon: '' });
     await tick();
     await save();
-    const out = onSave.mock.calls[0][0] as Entry;
+    const out = onSave.mock.calls[0][0] as TileItem;
     expect(out.icon ?? '').toBe('');
     expect(out).not.toHaveProperty('iconUrl');
   });
@@ -426,7 +426,7 @@ describe('EntryEditModal icon summary for one of your icons', () => {
     const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await save();
-    expect((onSave.mock.calls[0][0] as Entry).icon).toBe('yours:404');
+    expect((onSave.mock.calls[0][0] as TileItem).icon).toBe('yours:404');
   });
 
   it('a tile showing one of your icons keeps its pointer through the icon dialog and Save', async () => {
@@ -438,7 +438,7 @@ describe('EntryEditModal icon summary for one of your icons', () => {
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await fireEvent.input(screen.getByLabelText('Name *'), { target: { value: 'Big NAS' } });
     await save();
-    const out = onSave.mock.calls[0][0] as Entry;
+    const out = onSave.mock.calls[0][0] as TileItem;
     expect(out).toMatchObject({ name: 'Big NAS', icon: 'yours:7' });
     expect(out).not.toHaveProperty('iconUrl');
   });
@@ -458,7 +458,7 @@ describe('the tile dialog: Reset shows Default and saves the key absent', () => 
     await fireEvent.click(screen.getByRole('button', { name: 'Reset to default: text colour' }));
     expect(document.querySelector('[data-text-colour-value]')!.textContent).toBe('Default');
     await save();
-    const out = onSave.mock.calls[0][0] as Entry;
+    const out = onSave.mock.calls[0][0] as TileItem;
     expect(out.textOpacity).toBeUndefined();
     expect(out.iconOpacity).toBeUndefined();
     expect(out.textColor).toBeUndefined();
