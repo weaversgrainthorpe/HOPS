@@ -46,12 +46,12 @@ beforeEach(() => {
 });
 
 describe('layoutFormProblem', () => {
-  it('is null only for a document at layoutVersion 3', () => {
+  it('is null only for an answer in the format this build reads', () => {
     expect(layoutFormProblem({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBeNull();
     expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(OLD_LAYOUT_FORM);
-    // The older form (1) and any other version are another form (the minimum changed).
-    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(OLD_LAYOUT_FORM);
-    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(OLD_LAYOUT_FORM);
+    // An older format (0), a newer one (a server updated after this page loaded) and none at all are another form.
+    expect(layoutFormProblem({ format: READ_FORMAT + 1, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(OLD_LAYOUT_FORM);
+    expect(layoutFormProblem({ configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] } as never)).toBe(OLD_LAYOUT_FORM);
     expect(layoutFormProblem(null)).toBe(OLD_LAYOUT_FORM);
   });
   it('tells the user what happened and what to do', () => {
