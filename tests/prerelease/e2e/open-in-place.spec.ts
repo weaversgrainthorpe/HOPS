@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, readDashboard, seedDashboard, storeFolderBox } from '../helpers';
+import type { Folder, Item as WireItem, Placement } from '../../../frontend/src/lib/generated/wire';
 
 // 3.2: a folder inside a folder opens IN PLACE (view mode): its block is drawn where its tile was,
 // items before it stay, items after it flow around it (option B). The box is always drawn at its saved
@@ -8,44 +9,29 @@ import { getCsrfToken, flourishesDone } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
-type AnyNode = { id: string; content?: { children: AnyNode[] } };
+type AnyNode = { id: string; kind: string; size?: string; placement?: { x: number; y: number; w?: number; h?: number }; folder?: { open?: boolean; items?: AnyNode[] } & Record<string, unknown> } & Record<string, unknown>;
 
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// corner (its size sets its span); a folder's items are an ordered list with no placements.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });
-const tile = (id: string, name: string, x: number, y: number): Child => kid(id, name, { placement: { x, y, w: 2, h: 2 } });
-const folder = (id: string, name: string, box: { x: number; y: number; w: number; h: number } | null, children: Child[], extra: Child = {}): Child => ({
-  id, kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-  ...(box ? { placement: box } : {}), content: { children }, ...extra
+const tile = (id: string, name: string, x: number, y: number): WireItem => kid(id, name, { placement: { x, y } });
+/** A folder: `item` its own look (colour, size...), `part` its folder settings (open, shape...). */
+const folder = (id: string, name: string, box: Required<Placement> | null, items: WireItem[], part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
+  folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }, ...item
 });
 const kids = (id: (s: string) => string, n: number, prefix = 'K') =>
   Array.from({ length: n }, (_, i) => kid(id(`${prefix.toLowerCase()}${i + 1}`), `${prefix}${i + 1}`));
 
-/** Import one dashboard (stored form, layoutVersion 2, one Main tab). */
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
+/** Seed one dashboard with one Main tab. */
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `oip${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `in place ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'oip.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `in place ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -71,8 +57,7 @@ async function rect(l: Locator) {
   return b;
 }
 async function stored(page: Page, dashId: string) {
-  const cfg = await (await page.request.get('/api/config')).json();
-  return JSON.stringify(cfg.dashboards.find((d: { id: string }) => d.id === dashId).tabs);
+  return JSON.stringify((await readDashboard(page, dashId)).tabs);
 }
 type Box = { x: number; y: number; width: number; height: number };
 const inside = (a: Box, b: Box) =>
@@ -88,7 +73,7 @@ for (const width of [1920, 1280]) {
 
     test('open New folder in a box, then a folder inside it: option B, the box keeps its size, nothing below moves, reload closes the inner ones', async ({ page, context }) => {
       const d = await importDash(page, context, (id) => [
-        folder(id('home'), 'Home', { x: 0, y: 0, w: 12, h: 6 }, [
+        folder(id('home'), 'Home', { x: 0, y: 0, w: 24, h: 12 }, [
           kid(id('a'), 'Alpha'),
           kid(id('b'), 'Bravo'),
           folder(id('new'), 'New folder', null, [
@@ -97,10 +82,10 @@ for (const width of [1920, 1280]) {
           kid(id('c'), 'Charlie'),
           kid(id('e'), 'Echo')
         ]),
-        folder(id('below'), 'Below', { x: 0, y: 6, w: 12, h: 4 }, [kid(id('z'), 'Zulu')]),
-        tile(id('beside'), 'Beside', 14, 0)
+        folder(id('below'), 'Below', { x: 0, y: 12, w: 24, h: 8 }, [kid(id('z'), 'Zulu')]),
+        tile(id('beside'), 'Beside', 28, 0)
       ]);
-      const before = await stored(page, d.id('dash'));
+      const before = await stored(page, d.dash);
       await page.goto(d.path);
       const home = node(page, d.id('home'));
       await expect(home).toBeVisible();
@@ -164,7 +149,7 @@ for (const width of [1920, 1280]) {
       const beside = await rect(node(page, d.id('beside')));
       expect(beside.y).toBeCloseTo(shut.beside.y, 0);
       await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
-      expect(await stored(page, d.id('dash'))).toBe(before); // never saved
+      expect(await stored(page, d.dash)).toBe(before); // never saved
 
       // A reload closes the inner ones: the box is as stored again.
       await page.reload();
@@ -173,15 +158,15 @@ for (const width of [1920, 1280]) {
       await expect(node(page, d.id('new')).locator('.folder-collapsed-tile')).toBeVisible();
       expect((await rect(home)).height).toBeCloseTo(shut.home.height, 0);
       expect((await rect(node(page, d.id('below')))).y).toBeCloseTo(shut.below.y, 0);
-      expect(await stored(page, d.id('dash'))).toBe(before);
+      expect(await stored(page, d.dash)).toBe(before);
     });
 
     test('minimise on the block closes it: every item back in its place, the box back to its size', async ({ page, context }) => {
       const d = await importDash(page, context, (id) => [
-        folder(id('home'), 'Home', { x: 0, y: 0, w: 12, h: 6 }, [
+        folder(id('home'), 'Home', { x: 0, y: 0, w: 24, h: 12 }, [
           kid(id('a'), 'Alpha'), folder(id('sub'), 'Sub', null, kids(id, 7)), kid(id('c'), 'Charlie'), kid(id('e'), 'Echo')
         ]),
-        tile(id('below'), 'Below', 0, 6)
+        tile(id('below'), 'Below', 0, 12)
       ]);
       await page.goto(d.path);
       const home = node(page, d.id('home'));
@@ -201,7 +186,7 @@ for (const width of [1920, 1280]) {
 
     test('clicking an open folder\'s title closes it: a folder open in place (Enter on its title too), then the box', async ({ page, context }) => {
       const d = await importDash(page, context, (id) => [
-        folder(id('home'), 'Home', { x: 0, y: 0, w: 12, h: 6 }, [
+        folder(id('home'), 'Home', { x: 0, y: 0, w: 24, h: 12 }, [
           kid(id('a'), 'Alpha'), folder(id('sub'), 'Sub', null, [folder(id('deep'), 'Deep', null, kids(id, 2, 'D')), ...kids(id, 3)])
         ])
       ]);
@@ -230,25 +215,16 @@ for (const width of [1920, 1280]) {
 
     test('notes never cover an item or each other: a full box, a sub-folder of Large items open, an item drawn smaller; never "no room"', async ({ page, context }) => {
       const d = await importDash(page, context, (id) => [
-        folder(id('home'), 'Home', { x: 0, y: 0, w: 6, h: 10 }, [
+        folder(id('home'), 'Home', { x: 0, y: 0, w: 13, h: 20 }, [ // as wide as the old import grew it: its minimum (a save refuses less)
           kid(id('big'), 'Plex', { size: 'large' }),
-          folder(id('sub'), 'Sub', null, [kid(id('in'), 'Inner', { size: 'large' })], { itemSizing: 'own' }),
+          folder(id('sub'), 'Sub', null, [kid(id('in'), 'Inner', { size: 'large' })], { itemSizing: 'own', contentSize: undefined }),
           kid(id('m1'), 'Mona'), kid(id('m2'), 'Mars')
-        ], { itemSizing: 'own' }),
-        tile(id('below'), 'Below', 0, 11)
+        ], { itemSizing: 'own', contentSize: undefined }),
+        tile(id('below'), 'Below', 0, 22)
       ]);
       // A box stored narrower than its Large items (an old save: the server refuses one now), 6 x 21
       // cells: full to its bottom row at 1280, too narrow for Plex at its size and for Sub to open.
-      await page.route(/\/api\/config/, async (route) => {
-        if (route.request().method() !== 'GET') return route.continue();
-        const res = await route.fetch();
-        const json = await res.json();
-        for (const db of json.dashboards ?? []) for (const t of db.tabs ?? []) for (const n of t.root?.children ?? []) {
-          if (n.id === d.id('home')) n.placement = { x: 0, y: 0, w: 6, h: 21 };
-          if (n.id === d.id('below')) n.placement = { ...n.placement, y: 22 };
-        }
-        await route.fulfill({ response: res, json });
-      });
+      storeFolderBox(d.dash, d.id('home'), 6, 21); // stored straight in the tables (an old save)
       await page.goto(d.path);
       const home = node(page, d.id('home'));
       await expect(home).toBeVisible();
@@ -302,21 +278,13 @@ for (const width of [1920, 1280]) {
 
     test('in a box at its narrowest, the notes strip is never cut off', async ({ page, context }) => {
       const d = await importDash(page, context, (id) => [
-        folder(id('home'), 'Home', { x: 0, y: 0, w: 6, h: 10 }, [
-          folder(id('sub'), 'Sub', null, [kid(id('in'), 'Inner', { size: 'large' })], { itemSizing: 'own' }),
+        folder(id('home'), 'Home', { x: 0, y: 0, w: 13, h: 20 }, [ // as wide as the old import grew it: its minimum (a save refuses less)
+          folder(id('sub'), 'Sub', null, [kid(id('in'), 'Inner', { size: 'large' })], { itemSizing: 'own', contentSize: undefined }),
           kid(id('big'), 'Plex', { size: 'large' })
-        ], { itemSizing: 'own' })
+        ], { itemSizing: 'own', contentSize: undefined })
       ]);
       // Served 4 cells wide (an old save): a body of about 80 px at 1280.
-      await page.route(/\/api\/config/, async (route) => {
-        if (route.request().method() !== 'GET') return route.continue();
-        const res = await route.fetch();
-        const json = await res.json();
-        for (const db of json.dashboards ?? []) for (const t of db.tabs ?? []) for (const n of t.root?.children ?? []) {
-          if (n.id === d.id('home')) n.placement = { x: 0, y: 0, w: 4, h: 21 };
-        }
-        await route.fulfill({ response: res, json });
-      });
+      storeFolderBox(d.dash, d.id('home'), 4, 21); // stored straight in the tables (an old save)
       await page.goto(d.path);
       const home = node(page, d.id('home'));
       await expect(home).toBeVisible();
@@ -332,10 +300,10 @@ for (const width of [1920, 1280]) {
 
     test('a box that pages keeps its page bar and its size; a folder opened on a later page is drawn there, inside it; nothing below moves', async ({ page, context }) => {
       const d = await importDash(page, context, (id) => [
-        folder(id('home'), 'Home', { x: 0, y: 0, w: 12, h: 4 }, [
+        folder(id('home'), 'Home', { x: 0, y: 0, w: 24, h: 9 }, [ // as tall as the old import grew it: its minimum
           ...kids(id, 12, 'P'), folder(id('sub'), 'Sub', null, kids(id, 6, 'S')), ...kids(id, 4, 'Q')
         ]),
-        tile(id('below'), 'Below', 0, 4)
+        tile(id('below'), 'Below', 0, 9)
       ]);
       await page.goto(d.path);
       const home = node(page, d.id('home'));
@@ -368,15 +336,15 @@ for (const width of [1920, 1280]) {
     // Batch C (Jonathan, checkpoint B): Google duplicated in Services until only four columns were left
     // beside New folder; the folder was then refused ("Not enough room") in a box with rows to spare.
     const crowded = (id: (s: string) => string) => [
-      folder(id('svc'), 'Services', { x: 0, y: 0, w: 14, h: 6 }, [
+      folder(id('svc'), 'Services', { x: 0, y: 0, w: 28, h: 12 }, [
         ...kids(id, 5, 'G'),
         folder(id('new'), 'New folder', null, [kid(id('n1'), 'YouTube'), kid(id('n2'), 'GitHub'), kid(id('n3'), 'Search')])
       ]),
-      tile(id('below'), 'Below', 0, 6)
+      tile(id('below'), 'Below', 0, 12)
     ];
     test('a folder with no room beside the items before it opens on the next row, inside the box, in view and edit mode', async ({ page, context }) => {
       const d = await importDash(page, context, crowded);
-      const before = await stored(page, d.id('dash'));
+      const before = await stored(page, d.dash);
       await page.goto(d.path);
       const svc = node(page, d.id('svc'));
       await expect(svc).toBeVisible();
@@ -403,7 +371,7 @@ for (const width of [1920, 1280]) {
       await expect(block).toBeVisible();
       await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
       expect(inside(await rect(block), await rect(svc)), 'block inside Services in edit mode').toBe(true);
-      expect(await stored(page, d.id('dash'))).toBe(before);
+      expect(await stored(page, d.dash)).toBe(before);
     });
 
     test('edit mode: duplicates in a box and in an open folder are each drawn; past a page the bar shows and pages to them; Save keeps them', async ({ page, context }) => {
@@ -461,11 +429,10 @@ for (const width of [1920, 1280]) {
       const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
       await save.click();
       expect((await saved).status()).toBe(200);
-      const cfg = await (await page.request.get('/api/config')).json();
-      const tab = cfg.dashboards.find((x: { id: string }) => x.id === d.id('dash')).tabs[0];
-      const box = tab.root.children.find((c: AnyNode) => c.id === d.id('svc')) as AnyNode;
-      expect(box.content!.children.length).toBe(6 + copies);
-      expect((box.content!.children.find((c) => c.id === d.id('new')) as AnyNode).content!.children.length).toBe(5);
+      const tab = (await readDashboard(page, d.dash)).tabs[0];
+      const box = tab.items.find((c) => c.id === d.id('svc')) as AnyNode;
+      expect(box.folder!.items!.length).toBe(6 + copies);
+      expect((box.folder!.items!.find((c) => c.id === d.id('new')) as AnyNode).folder!.items!.length).toBe(5);
     });
   });
 }
@@ -483,12 +450,12 @@ for (const vp of [{ width: 390, height: 844 }, { width: 700, height: 900 }]) {
     test('Medium a third, Large two thirds of a 12-cell phone; a closed folder its square; an open box the full width at its stored height, paging', async ({ page, context }) => {
       const d = await importDash(page, context, (id) => [
         tile(id('m'), 'Medium', 0, 0),
-        kid(id('l'), 'Large', { size: 'large', placement: { x: 2, y: 0, w: 4, h: 4 } }),
-        folder(id('shut'), 'Shut', { x: 6, y: 0, w: 6, h: 4 }, kids(id, 2, 'S'), { display: 'collapsed' }),
-        folder(id('box'), 'Box', { x: 0, y: 4, w: 12, h: 6 }, kids(id, 30)),
-        tile(id('after'), 'After', 14, 4)
+        kid(id('l'), 'Large', { size: 'large', placement: { x: 4, y: 0 } }),
+        folder(id('shut'), 'Shut', { x: 12, y: 0, w: 12, h: 8 }, kids(id, 2, 'S'), { open: false }),
+        folder(id('box'), 'Box', { x: 0, y: 8, w: 24, h: 12 }, kids(id, 30)),
+        tile(id('after'), 'After', 28, 8)
       ]);
-      const before = await stored(page, d.id('dash'));
+      const before = await stored(page, d.dash);
       await page.goto(d.path);
       const box = node(page, d.id('box'));
       await expect(box).toBeVisible();
@@ -528,18 +495,18 @@ for (const vp of [{ width: 390, height: 844 }, { width: 700, height: 900 }]) {
       await expect(box.locator(':scope > .folder-body')).toHaveAttribute('data-folder-page', '1');
       await expect(node(page, d.id(`k${n + 1}`))).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-      expect(await stored(page, d.id('dash'))).toBe(before);
+      expect(await stored(page, d.dash)).toBe(before);
     });
 
     test('a folder open inside takes the full width on its own row, its maximum rows tall, paging in its bar — at every depth', async ({ page, context }) => {
       const d = await importDash(page, context, (id) => [
-        folder(id('svc'), 'Services', { x: 0, y: 0, w: 12, h: 12 }, [
+        folder(id('svc'), 'Services', { x: 0, y: 0, w: 24, h: 24 }, [
           kid(id('g1'), 'Grafana'),
           folder(id('new'), 'New folder', null, [folder(id('deep'), 'Deep', null, kids(id, 20, 'D')), ...kids(id, 14, 'N')]),
           kid(id('g2'), 'Gitea')
         ])
       ]);
-      const before = await stored(page, d.id('dash'));
+      const before = await stored(page, d.dash);
       await page.goto(d.path);
       const svc = node(page, d.id('svc'));
       await expect(svc).toBeVisible();
@@ -582,7 +549,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 700, height: 900 }]) {
       await dp.locator(':scope > .inplace-header').getByRole('button', { name: /Next page/ }).click();
       await expect(dp.locator(':scope > .inplace-body')).toHaveAttribute('data-folder-page', '1');
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-      expect(await stored(page, d.id('dash'))).toBe(before);
+      expect(await stored(page, d.dash)).toBe(before);
       await page.reload();
       await expect(svc).toBeVisible();
       await expect(page.locator('.tab-canvas [data-open-in-place]')).toHaveCount(0);
@@ -590,7 +557,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 700, height: 900 }]) {
 
     test('no editing on a phone; narrow screens edit without resize handles or a folder\'s maximum', async ({ page, context }) => {
       const d = await importDash(page, context, (id) => [
-        folder(id('svc'), 'Services', { x: 0, y: 0, w: 12, h: 12 }, [kid(id('g1'), 'Grafana'), folder(id('new'), 'New folder', null, kids(id, 4, 'N'))])
+        folder(id('svc'), 'Services', { x: 0, y: 0, w: 24, h: 24 }, [kid(id('g1'), 'Grafana'), folder(id('new'), 'New folder', null, kids(id, 4, 'N'))])
       ]);
       await page.goto(d.path);
       await expect(node(page, d.id('svc'))).toBeVisible();
