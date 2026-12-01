@@ -40,8 +40,7 @@
   import DragLayer from '$lib/editor/drag/DragLayer.svelte';
   import { tabSource } from '$lib/editor/drag/dragController';
   import {
-    addTabWith, editTab, findIn, setOpen,
-    type TabFields
+    addTabWith, editTab, findIn, setOpen, tabFields
   } from '$lib/editor/editorActions';
   import { reorderTabs } from '$lib/editor/treeOps';
   import { deleteTabs, duplicateTabs } from '$lib/editor/tabActions';
@@ -597,21 +596,6 @@
   }
 
   // ---- edit mode: every change edits the draft (editorActions → apply).
-
-  function tabFields(
-    name: string, icon?: string, iconBgColor?: string, color?: string, opacity?: number,
-    background?: Background | null,
-    stopsStatusChecks?: boolean,
-    textColor?: 'light' | 'dark',
-    textOpacity?: number,
-    iconOpacity?: number
-  ): TabFields {
-    return {
-      name, icon, iconBgColor, color, opacity, textColor, textOpacity, iconOpacity,
-      ...(background !== undefined ? { background } : {}),
-      ...(stopsStatusChecks !== undefined ? { stopsStatusChecks } : {})
-    };
-  }
 
   function handleAddTab() {
     showAddTabModal = true;

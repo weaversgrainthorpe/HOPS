@@ -741,6 +741,23 @@ export interface TabFields {
   stopsStatusChecks?: boolean;
 }
 
+/** TabEditModal's Save arguments as the fields addTabWith and editTab take (background and status checks only when
+ * the dialog passed them: undefined = unchanged). */
+export function tabFields(
+  name: string, icon?: string, iconBgColor?: string, color?: string, opacity?: number,
+  background?: Background | null,
+  stopsStatusChecks?: boolean,
+  textColor?: 'light' | 'dark',
+  textOpacity?: number,
+  iconOpacity?: number
+): TabFields {
+  return {
+    name, icon, iconBgColor, color, opacity, textColor, textOpacity, iconOpacity,
+    ...(background !== undefined ? { background } : {}),
+    ...(stopsStatusChecks !== undefined ? { stopsStatusChecks } : {})
+  };
+}
+
 function tabPatch(f: TabFields): Partial<TreeTab> {
   const patch: Partial<TreeTab> = {
     name: f.name, icon: f.icon, iconBgColor: f.iconBgColor, color: f.color, opacity: f.opacity,
