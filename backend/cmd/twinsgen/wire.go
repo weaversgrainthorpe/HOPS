@@ -89,6 +89,7 @@ func listTypesOf(known map[string]bool) ([]string, error) {
 func wireInterface(f *file, t reflect.Type, named map[reflect.Type]bool) error {
 	var extends []string
 	var fields []string
+	var own []string // the fields this struct adds to the ones it embeds
 	for i := 0; i < t.NumField(); i++ {
 		sf := t.Field(i)
 		ft := sf.Type
@@ -138,6 +139,7 @@ func wireInterface(f *file, t reflect.Type, named map[reflect.Type]bool) error {
 			q = "?"
 		}
 		fields = append(fields, fmt.Sprintf("  %s%s: %s;", name, q, ts))
+		own = append(own, name)
 	}
 	f.line("")
 	f.line("/** Go: store.%s */", t.Name())
@@ -150,7 +152,30 @@ func wireInterface(f *file, t reflect.Type, named map[reflect.Type]bool) error {
 		f.line("%s", l)
 	}
 	f.line("}")
+	// An answer that embeds a saved struct (WireDashboard embeds Dashboard): the fields only the answer carries,
+	// which a save leaves out (they are computed per read, never stored).
+	if len(extends) > 0 && strings.HasPrefix(t.Name(), "Wire") {
+		quoted := make([]string, len(own))
+		for i, n := range own {
+			quoted[i] = js(n)
+		}
+		f.line("")
+		f.line("/** The fields only %s carries beside %s: computed per read, never saved. */", t.Name(), strings.Join(extends, ", "))
+		f.line("export const %s_ANSWER_ONLY = [%s] as const;", upperSnake(t.Name()), strings.Join(quoted, ", "))
+	}
 	return nil
+}
+
+// upperSnake is "WireDashboard" as "WIRE_DASHBOARD".
+func upperSnake(name string) string {
+	var b strings.Builder
+	for i, c := range name {
+		if i > 0 && c >= 'A' && c <= 'Z' {
+			b.WriteByte('_')
+		}
+		b.WriteRune(c)
+	}
+	return strings.ToUpper(b.String())
 }
 
 // unionType is a field that holds one of several wire structs (a list of `any`, or an `any`): its tsunion tag names

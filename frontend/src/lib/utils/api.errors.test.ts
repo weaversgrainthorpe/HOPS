@@ -3,7 +3,7 @@ import {
   saveDashboardV3, transferNodes, LIGHT_READ_TIMEOUT_MS, getConfig, getConfigFor, getDashboard, dismissNotice, createDashboard, reorderDashboards, promoteScan, ConflictError, MigrationFailedError
 } from './api';
 import type { TreeDashboard } from '$lib/types/layout';
-import { dashboardToWire } from '$lib/rework/fromWire';
+import { savedDashboard } from '$lib/utils/api';
 import { READ_FORMAT } from '$lib/generated/wire';
 import { LAYOUT_VERSION } from '$lib/generated/layout';
 
@@ -181,7 +181,7 @@ describe('dashboard writes', () => {
     const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
     expect(url).toContain('/dashboards/a');
     expect(init.method).toBe('PUT');
-    expect(JSON.parse(init.body as string)).toEqual({ format: READ_FORMAT, dashboard: dashboardToWire(dash as any).dashboard, revision: 3 });
+    expect(JSON.parse(init.body as string)).toEqual({ format: READ_FORMAT, dashboard: savedDashboard(dash as any), revision: 3 });
   });
 
   it('saveDashboardV3 sends the dashboard\'s own settings inside it, and says what the save left out', async () => {

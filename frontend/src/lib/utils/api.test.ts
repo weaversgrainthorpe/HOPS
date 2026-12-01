@@ -226,18 +226,20 @@ describe('kept answers from the service worker', () => {
 		serve({ dashboard: dash, revision: 1, configRevision: 'r' }, true);
 		expect(isKept(await getDashboard('a'))).toBe(true);
 	});
-	// The data rework's read adapter (phase 3.1) makes a new object: a kept wire answer must still say so (R3).
-	it('a kept answer in the wire form still says so', async () => {
+	// R3 (phase 3.2b step 15b): the store holds the wire answer as received; the kept-copy mark is set on that answer
+	// itself, so a kept copy still says so, and a fresh one never does.
+	it('a kept answer in the wire form still says so, its dashboards as sent', async () => {
 		const display = { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true };
 		const wireDash = { id: 'a', name: 'A', path: '/a', position: 0, revision: 1, adminOnly: false, display, tabs: [], icons: [], backgrounds: [] };
 		serve({ format: 1, dashboards: [wireDash], configRevision: 'r' }, true);
 		const all = await getConfig();
-		expect(all.dashboards[0]).toMatchObject({ id: 'a', position: 0 });
+		expect(all.dashboards[0]).toEqual(wireDash); // as sent: nothing added or dropped
+		expect(all.format).toBe(1);
 		expect(isKept(all)).toBe(true);
 		expect(isKept((await getConfigFor('a')).config)).toBe(true);
 		serve({ format: 1, dashboard: wireDash, revision: 1, configRevision: 'r' }, true);
 		const one = await getDashboard('a');
-		expect(one.dashboard).toMatchObject({ id: 'a', position: 0, tabs: [] });
+		expect(one.dashboard).toEqual(wireDash);
 		expect(isKept(one)).toBe(true);
 		serve({ format: 1, dashboards: [wireDash], configRevision: 'r' }, false);
 		expect(isKept(await getConfig())).toBe(false);

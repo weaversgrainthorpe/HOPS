@@ -5,7 +5,7 @@ import { saveDashboardV3, transferNodes, getConfig, ConflictError } from './api'
 import { layoutFormProblem, OLD_LAYOUT_FORM } from '$lib/stores/config';
 import type { TreeDashboard } from '$lib/types/layout';
 import { READ_FORMAT } from '$lib/generated/wire';
-import { dashboardToWire } from '$lib/rework/fromWire';
+import { savedDashboard } from '$lib/utils/api';
 
 function respond(status: number, body: unknown) {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: status < 400, status, text: async () => JSON.stringify(body) }));
@@ -24,7 +24,7 @@ describe('the save marker', () => {
   it('saveDashboardV3 sends the wire form\'s format number instead (data rework phase 3.2a; no gridUnit)', async () => {
     respond(200, { revision: 4, layout: doc });
     await saveDashboardV3('a', dash, 3);
-    expect(bodyOf()).toEqual({ format: READ_FORMAT, dashboard: dashboardToWire(dash as never).dashboard, revision: 3 });
+    expect(bodyOf()).toEqual({ format: READ_FORMAT, dashboard: savedDashboard(dash as never), revision: 3 });
   });
   it('transferNodes sends layoutVersion 3 (and no gridUnit)', async () => {
     respond(200, { sourceRevision: 4, targetRevision: 2, layout: doc });

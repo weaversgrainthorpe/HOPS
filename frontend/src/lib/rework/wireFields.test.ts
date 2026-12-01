@@ -4,7 +4,7 @@ import type { Background as TodaysBackground, DashboardSettings } from '$lib/typ
 import type { FolderItem, FolderPart, TreeDashboard, TreeTab, GridBox as TodaysPlacement, TileItem } from '$lib/types/layout';
 import { blankFolder, blankTile } from '$lib/editor/editorActions';
 import { addTab } from '$lib/editor/treeOps';
-import { dashboardToWire } from './fromWire';
+import { savedDashboard } from '$lib/utils/api';
 
 // Every field a save sends is one the server knows (replaces known_fields.json and its test, data rework phase
 // 3.2; owner approval needed for the guard change). Since 3.2a a save is the design §4.1 tree, whose types are
@@ -94,7 +94,7 @@ const todaysDashboard: Omit<Required<TreeDashboard>, 'partial' | 'signedOutView'
 describe('every field a save sends is one the server knows (the generated wire types)', () => {
   it('the editor\'s every field, as the save adapter sends it', () => {
     const d = { ...todaysDashboard, header: todaysHeader, settings: todaysSettings } as unknown as Obj;
-    const { dashboard: tree } = dashboardToWire(d);
+    const tree = savedDashboard(d as never);
     expect(unknownKeys('dashboard', JSON.parse(JSON.stringify(tree)))).toEqual([]);
     // The proof can see what it vouches for: every level is in the tree it checked.
     const text = JSON.stringify(tree);
@@ -105,7 +105,7 @@ describe('every field a save sends is one the server knows (the generated wire t
 
   it('a new tab, as the editor makes it', () => {
     const d = addTab({ id: 'd', name: 'n', path: '/d', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] }, 'Tab').dashboard as unknown as Obj;
-    expect(unknownKeys('dashboard', JSON.parse(JSON.stringify(dashboardToWire(d).dashboard)))).toEqual([]);
+    expect(unknownKeys('dashboard', JSON.parse(JSON.stringify(savedDashboard(d as never))))).toEqual([]);
   });
 
   it('fails on a field the server doesn\'t know (the check can fail)', () => {

@@ -13,6 +13,9 @@ export interface WireIndexEntry extends IndexEntry {
   partial: boolean;
 }
 
+/** The fields only WireIndexEntry carries beside IndexEntry: computed per read, never saved. */
+export const WIRE_INDEX_ENTRY_ANSWER_ONLY = ["display", "partial"] as const;
+
 /** Go: store.WireDashboard */
 export interface WireDashboard extends Dashboard {
   display: WireDisplay;
@@ -20,6 +23,9 @@ export interface WireDashboard extends Dashboard {
   backgrounds: PictureEntry[];
   signedOutView?: boolean;
 }
+
+/** The fields only WireDashboard carries beside Dashboard: computed per read, never saved. */
+export const WIRE_DASHBOARD_ANSWER_ONLY = ["display", "icons", "backgrounds", "signedOutView"] as const;
 
 /** Go: store.WireDisplay */
 export interface WireDisplay {

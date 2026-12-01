@@ -1,6 +1,5 @@
 // The data rework's read adapter (phase 3.1; removed in 3.2): the wire answer as today's document.
-import { configFromWire, dashboardAnswerFromWire, dashboardToWire } from '$lib/rework/fromWire';
-import { READ_FORMAT, type DashSettings } from '$lib/generated/wire';
+import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard, type DashSettings } from '$lib/generated/wire';
 import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
 import type { TreeConfig, TreeDashboard } from '$lib/types/layout';
@@ -564,7 +563,7 @@ export async function checkLatestVersionNow(): Promise<LatestVersion> {
  * empty or partial dashboard set.
  */
 export async function getConfig(opts: { timeoutMs?: number } = {}): Promise<Config> {
-  const resp = fromWireKeepingMark(opts.timeoutMs ? await fetchWithin('/config', opts.timeoutMs) : await fetchAPI('/config'), configFromWire);
+  const resp = opts.timeoutMs ? await fetchWithin('/config', opts.timeoutMs) : await fetchAPI('/config');
   const out = readConfigDocument(resp, 'GET /api/config');
   // The whole document: an index entry here would be a dashboard with no content.
   if (out.dashboards.some((d) => d?.partial === true)) {
@@ -589,7 +588,7 @@ export interface IndexPlusOne {
  * entries must come with the revision of the set: anything else is a visible error.
  */
 export async function getConfigFor(dashboard: string): Promise<IndexPlusOne> {
-  const resp = fromWireKeepingMark(await fetchWithin(`/config?dashboard=${encodeURIComponent(dashboard)}`, LIGHT_READ_TIMEOUT_MS), configFromWire);
+  const resp = await fetchWithin(`/config?dashboard=${encodeURIComponent(dashboard)}`, LIGHT_READ_TIMEOUT_MS);
   const config = readConfigDocument(resp, 'GET /api/config?dashboard');
   const bad = config.dashboards.some(
     (d) => !d || typeof d.id !== 'string' || (d.partial !== true && !Array.isArray(d.tabs))
@@ -616,7 +615,7 @@ export async function getConfigFor(dashboard: string): Promise<IndexPlusOne> {
 export async function getDashboard(
   id: string
 ): Promise<{ dashboard: TreeDashboard; revision: number; configRevision: string; signedOutView?: true }> {
-  const resp = fromWireKeepingMark(await fetchWithin(`/config/dashboard/${encodeURIComponent(id)}`, LIGHT_READ_TIMEOUT_MS), dashboardAnswerFromWire);
+  const resp = await fetchWithin(`/config/dashboard/${encodeURIComponent(id)}`, LIGHT_READ_TIMEOUT_MS);
   const d = resp?.dashboard;
   if (!d || typeof d !== 'object' || d.id !== id || !Array.isArray(d.tabs) || d.partial === true ||
       typeof resp.revision !== 'number' || typeof resp.configRevision !== 'string' || !resp.configRevision) {
@@ -630,17 +629,6 @@ export async function getDashboard(
     ...(resp.signedOutView === true ? { signedOutView: true as const } : {})
   };
   return isKept(resp) ? noteKept(answer) : answer;
-}
-
-/**
- * The wire answer as today's (the data rework's read adapter, removed in 3.2), keeping its mark when it came
- * from a kept copy: the mark is beside the answer, so the new object must carry it, or a kept copy would show
- * as fresh (R3).
- */
-function fromWireKeepingMark(raw: any, adapt: (resp: any) => any): any {
-  const resp = adapt(raw);
-  if (resp !== raw && isKept(raw)) noteKept(resp);
-  return resp;
 }
 
 /** The config answer both config reads share (WireConfig: the dashboards and the read's facts; notices). */
@@ -845,9 +833,8 @@ export interface FreshLayout {
 }
 
 function freshOf(resp: { layout?: unknown } | null | undefined): FreshLayout {
-  // The dashboards as the server holds them now, in the wire form, read as today's document (the data rework's
-  // adapter, removed in 3.2b).
-  const l = configFromWire(resp?.layout) as TreeConfig | undefined;
+  // The dashboards as the server holds them now, in the wire form, held as sent.
+  const l = resp?.layout as TreeConfig | undefined;
   return l && typeof l === 'object' && Array.isArray(l.dashboards) ? { layout: l } : {};
 }
 
@@ -890,6 +877,17 @@ export async function reorderDashboards(order: string[]): Promise<{ warning?: st
 }
 
 /**
+ * What a save sends of a dashboard: the draft is the wire Dashboard the server sent (and the editor changed), so the
+ * save leaves out exactly the fields only the answer carries (WIRE_DASHBOARD_ANSWER_ONLY, generated from the Go
+ * struct: computed per read, never stored). Nothing else is changed.
+ */
+export function savedDashboard(dashboard: TreeDashboard): Dashboard {
+  const sent: Record<string, unknown> = { ...dashboard };
+  for (const k of WIRE_DASHBOARD_ANSWER_ONLY) delete sent[k];
+  return sent as unknown as Dashboard;
+}
+
+/**
  * Revision-checked save of one dashboard (an edit session's draft): PUT /api/dashboards/{id} with
  * `{format, dashboard, revision}`, the dashboard in the new wire form (design §4.1), turned from this page's
  * shape by the data rework's adapter (removed in 3.2b). A 409 surfaces as ConflictError and a 503 as
@@ -915,14 +913,14 @@ export async function saveDashboardV3(
       'Not saved: this page holds the signed-out view of your dashboards, which leaves out some tile settings. Reload the page while signed in, then make your change again.'
     );
   }
-  const wire = dashboardToWire(dashboard as unknown as Record<string, unknown>);
+  const sent = savedDashboard(dashboard);
   const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}`, {
     method: 'PUT',
     // The edit session's own save carries its lease token (the server refuses anyone else's).
     headers: leaseHeaders(opts.leaseToken),
     // format: the wire form this page sends. The server refuses another, so a page loaded before HOPS
     // was updated can never store an old form.
-    body: JSON.stringify({ format: READ_FORMAT, dashboard: wire.dashboard, revision }),
+    body: JSON.stringify({ format: READ_FORMAT, dashboard: sent, revision }),
   });
   if (!resp || typeof resp.revision !== 'number') {
     throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
