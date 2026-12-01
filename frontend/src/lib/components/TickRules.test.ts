@@ -41,7 +41,7 @@ class FakeRO {
 const kid = (id: string, name: string): TreeItem =>
   ({ kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium' }) as unknown as TreeItem;
 const tile = (id: string, name: string, x: number, y: number): TreeItem =>
-  ({ ...kid(id, name), placement: { x, y, w: 4, h: 4 } }) as unknown as TreeItem;
+  ({ ...kid(id, name), placement: { x, y } }) as unknown as TreeItem;
 
 // Main: tiles Alpha, Bravo, folder Services (Kilo, Lima) open on the tab, folder Box (Inner folder (Deep)) open too.
 const dash: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],

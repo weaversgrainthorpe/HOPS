@@ -25,9 +25,10 @@ class FakeRO {
   disconnect() {}
 }
 
-const note = (id: string, p: { x: number; y: number; w: number; h: number }, extra: Record<string, unknown> = {}): any => ({
+/** A note: placed by its corner, or with w and h when it is wider than its size (a wide note). */
+const note = (id: string, p: { x: number; y: number; w?: number; h?: number }, extra: Record<string, unknown> = {}): any => ({
   kind: 'note', id, name: `Note ${id}`, description: 'All of this text shows on a wide note.', icon: '',
-  openMode: 'newtab', size: 'medium', placement: p, ...extra
+  size: 'medium', placement: p, ...extra
 });
 const link = (id: string, p: any): any => ({
   kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', placement: p
@@ -87,8 +88,8 @@ describe('a wide note on a tab', () => {
   });
   it('a square note is not wide; neither is a note inside a folder', async () => {
     const { container } = await view([
-      note('sq', { x: 0, y: 0, w: 4, h: 4 }),
-      folder('f', { x: 0, y: 6, w: 20, h: 12 }, [{ ...note('in', { x: 0, y: 0, w: 4, h: 4 }), placement: undefined }])
+      note('sq', { x: 0, y: 0 }),
+      folder('f', { x: 0, y: 6, w: 20, h: 12 }, [{ ...note('in', { x: 0, y: 0 }), placement: undefined }])
     ]);
     expect(cell(container, 'sq').querySelector('.entry')!.classList.contains('wide-note')).toBe(false);
     expect(cell(container, 'in').querySelector('.entry')!.classList.contains('wide-note')).toBe(false);
@@ -98,10 +99,10 @@ describe('a wide note on a tab', () => {
 describe('the width handle in edit mode', () => {
   it('a note on a tab has the folder\'s right-edge handle only; a link tile and a note in a folder have none', async () => {
     const { container } = await editing([
-      note('n', { x: 0, y: 0, w: 4, h: 4 }),
+      note('n', { x: 0, y: 0 }),
       note('w', { x: 0, y: 4, w: 20, h: 3 }),
-      link('l', { x: 8, y: 0, w: 4, h: 4 }),
-      folder('f', { x: 0, y: 8, w: 20, h: 12 }, [{ ...note('in', { x: 0, y: 0, w: 4, h: 4 }), placement: undefined }])
+      link('l', { x: 8, y: 0 }),
+      folder('f', { x: 0, y: 8, w: 20, h: 12 }, [{ ...note('in', { x: 0, y: 0 }), placement: undefined }])
     ]);
     for (const id of ['n', 'w']) {
       const handles = [...cell(container, id).querySelectorAll(':scope > [data-resize]')].map((h) => h.getAttribute('data-resize'));
@@ -120,7 +121,7 @@ describe('the width handle in edit mode', () => {
 describe('on a phone (stacked)', () => {
   it('a wide note is the full width, on its own row; a square note keeps its square', async () => {
     width = 400;
-    const { container } = await view([note('w', { x: 0, y: 0, w: 30, h: 3 }), note('sq', { x: 30, y: 0, w: 4, h: 4 })]);
+    const { container } = await view([note('w', { x: 0, y: 0, w: 30, h: 3 }), note('sq', { x: 30, y: 0 })]);
     expect(container.querySelector('.container-stacked')).not.toBeNull();
     expect(cell(container, 'w').getAttribute('style')).toContain('grid-column: 1 / span 12');
     expect(cell(container, 'sq').getAttribute('style')).toContain('span 4');
@@ -133,7 +134,7 @@ describe('note shapes', () => {
   for (const shape of NOTE_SHAPES) {
     it(`${shape}: drawn${shape === 'plain' ? ' as the tile\'s own surface' : ' behind the text, with its paper'} (square and wide)`, async () => {
       const { container } = await view([
-        note('sq', { x: 0, y: 0, w: 8, h: 8 }, { note: { shape: shape === 'plain' ? undefined : shape, noteDroop: false }, size: 'large' }),
+        note('sq', { x: 0, y: 0 }, { note: { shape: shape === 'plain' ? undefined : shape, noteDroop: false }, size: 'large' }),
         note('w', { x: 0, y: 8, w: 40, h: 3 }, { note: { shape: shape === 'plain' ? undefined : shape, noteDroop: false } })
       ]);
       for (const id of ['sq', 'w']) {
@@ -158,8 +159,8 @@ describe('note shapes', () => {
   }
   it('a sticky note with no colour is yellow paper with dark text; with a colour, its colour', async () => {
     const { container } = await view([
-      note('y', { x: 0, y: 0, w: 8, h: 8 }, { note: { shape: 'sticky', noteDroop: false }, size: 'large' }),
-      note('c', { x: 8, y: 0, w: 8, h: 8 }, { note: { shape: 'sticky', noteDroop: false }, size: 'large', color: '#1e3a8a' })
+      note('y', { x: 0, y: 0 }, { note: { shape: 'sticky', noteDroop: false }, size: 'large' }),
+      note('c', { x: 8, y: 0 }, { note: { shape: 'sticky', noteDroop: false }, size: 'large', color: '#1e3a8a' })
     ]);
     const y = cell(container, 'y').querySelector('.entry') as HTMLElement;
     expect((y.querySelector('path.paper') as SVGElement).style.fill).toMatch(/fde68a|253, 230, 138/);
@@ -169,9 +170,9 @@ describe('note shapes', () => {
   });
   it('the pin and the tape are drawn; an index card has its red line and ruled lines', async () => {
     const { container } = await view([
-      note('p', { x: 0, y: 0, w: 8, h: 8 }, { note: { shape: 'pinned', noteDroop: false }, size: 'large' }),
-      note('t', { x: 8, y: 0, w: 8, h: 8 }, { note: { shape: 'taped', noteDroop: false }, size: 'large' }),
-      note('i', { x: 16, y: 0, w: 8, h: 8 }, { note: { shape: 'index-card', noteDroop: false }, size: 'large' })
+      note('p', { x: 0, y: 0 }, { note: { shape: 'pinned', noteDroop: false }, size: 'large' }),
+      note('t', { x: 8, y: 0 }, { note: { shape: 'taped', noteDroop: false }, size: 'large' }),
+      note('i', { x: 16, y: 0 }, { note: { shape: 'index-card', noteDroop: false }, size: 'large' })
     ]);
     expect(cell(container, 'p').querySelector('.note-pin[data-pin="push"] path.pin-needle')).not.toBeNull();
     expect(cell(container, 't').querySelector('path.tape')).not.toBeNull();
@@ -200,7 +201,7 @@ describe('the safety net: a note whose text overflows says so (fix round 1)', ()
   it('wide or square: its text fades out at the bottom, and More… shows all of it in a dialog', async () => {
     const { container, getByRole, findByTestId } = await view([
       note('w', { x: 0, y: 0, w: 30, h: 2 }, { description: 'Line one.\nLine two.\nLine three, the end.' }),
-      note('sq', { x: 0, y: 4, w: 4, h: 4 })
+      note('sq', { x: 0, y: 4 })
     ]);
     await settle();
     for (const id of ['w', 'sq']) {
@@ -222,7 +223,7 @@ describe('the safety net: a note whose text overflows says so (fix round 1)', ()
   it('a square note too small to draw its body: no fade (nothing drawn), but More… says there is more', async () => {
     overflow = false;
     width = 1280; // a Medium note is under 110 px: compact, its body isn't drawn
-    const { container } = await view([note('sq', { x: 0, y: 0, w: 4, h: 4 })]);
+    const { container } = await view([note('sq', { x: 0, y: 0 })]);
     await settle();
     expect(cell(container, 'sq').querySelector('.note-body')).toBeNull();
     expect(cell(container, 'sq').querySelector('[data-testid="note-more"]')).not.toBeNull();

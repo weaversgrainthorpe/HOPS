@@ -14,10 +14,11 @@ import type { TreeDashboard, TreeItem, GridBox } from '$lib/types/layout';
 // their Size's square, and a note inside a folder is a normal square tile.
 
 const p = (x: number, y: number, w: number, h: number): GridBox => ({ x, y, w, h });
-const note = (id: string, pl: GridBox, extra: Record<string, unknown> = {}): TreeItem =>
+/** A note: placed by its corner, or by its box when it is wider than its size (a wide note). */
+const note = (id: string, pl: GridBox | { x: number; y: number }, extra: Record<string, unknown> = {}): TreeItem =>
   ({ kind: 'note', id, name: 'About', description: 'Some words. '.repeat(20), size: 'medium', placement: pl, ...extra }) as unknown as TreeItem;
 const link = (id: string, pl?: GridBox): TreeItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
+  ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, size: 'medium', ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) }) as unknown as TreeItem;
 const dash = (...children: TreeItem[]): TreeDashboard =>
   ({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: children }] }) as unknown as TreeDashboard;
 const placementOf = (d: TreeDashboard, id: string) => boxOf(d.tabs[0].items.find((n) => n.id === id) as never);
@@ -104,8 +105,8 @@ describe('a wide shaped note through the editor\'s actions', () => {
   const wideDash = (): TreeDashboard => ({
     id: 'd1', name: 'Home', path: '/home', revision: 5,
     tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [
-      note('n', p(0, 0, 4, 4), { shape: 'speech' }),
-      note('w', p(0, 6, 30, 3), { shape: 'sticky' })
+      note('n', { x: 0, y: 0 }, { note: { shape: 'speech' } }),
+      note('w', p(0, 6, 30, 3), { note: { shape: 'sticky' } })
     ] }]
   }) as unknown as TreeDashboard;
   beforeEach(() => {
@@ -117,9 +118,9 @@ describe('a wide shaped note through the editor\'s actions', () => {
 
   it('Duplicate: the copy keeps its width, height and shape', () => {
     const id = duplicate('w')!;
-    const copy = nodeIn(draft(), id)! as TreeItem & { shape?: string };
+    const copy = nodeIn(draft(), id)! as TreeItem & { note?: { shape?: string } };
     expect(boxOf(copy as never)).toMatchObject({ w: 30, h: 3 });
-    expect(copy.shape).toBe('sticky');
+    expect(copy.note?.shape).toBe('sticky');
   });
   it('Undo after making a note wide gives back its square; Redo the wide box again', () => {
     const t = resizeTarget(draft(), 'n', 24, 4, 25);

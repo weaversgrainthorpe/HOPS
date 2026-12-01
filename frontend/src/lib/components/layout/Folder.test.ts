@@ -29,6 +29,7 @@ import { resetHoverCard, HOVER_DELAY_MS } from '$lib/utils/hoverCard';
 import { COLLAPSED_HINT } from '$lib/editor/resize';
 import { openFolderContentBox } from '$lib/layout/geometry';
 import { boxNotes, notesHeightPx } from '$lib/layout/folderNotes';
+import { allowOddConfigThisTest } from '../../../test/configShapeCheck';
 
 let width = 1440; // 30 px cells: a Medium item (4 cells) is 120 px
 class FakeRO {
@@ -40,7 +41,7 @@ class FakeRO {
   unobserve() {}
   disconnect() {}
 }
-const tile = (id: string, x = 0, y = 0): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', placement: { x, y, w: 2, h: 2 } });
+const tile = (id: string, x = 0, y = 0): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', placement: { x, y } });
 const kid = (id: string, extra: any = {}): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', ...extra });
 const kids = (n: number, prefix = 'k') => Array.from({ length: n }, (_, i) => kid(`${prefix}${i + 1}`));
 const sub = (id: string, children: any[], extra: any = {}): any => ({
@@ -121,6 +122,7 @@ describe('minimised: a tile of its size with its name and up to four icons', () 
     const { container, unmount } = await renderTab([min([])]);
     expect(within(el(container, 'f')).getByText('Empty folder')).toBeInTheDocument();
     unmount();
+    allowOddConfigThisTest('a folder child the page cannot draw: the page says so instead of drawing nothing');
     const r = await renderTab([min([{ bad: true }])]);
     expect(within(el(r.container, 'f')).getByText(/Can't display this folder's contents/)).toBeInTheDocument();
   });

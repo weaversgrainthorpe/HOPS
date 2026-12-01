@@ -25,8 +25,9 @@ import type { FolderItem, TreeDashboard, TreeConfig, TreeItem, GridBox } from '$
 // 48 columns, a Medium tile 4 x 4; folder contents are ordered, with no placements. Placements are
 // written in 3.1's 24-column cells and doubled by `p` (as 3.2 converts every 3.1 layout).
 const p = (x: number, y: number, w = 2, h = 2): GridBox => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
-const tile = (id: string, pl?: GridBox): TreeItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
+/** A tile; on a tab it is placed by its corner (its box is its Size's square). */
+const tile = (id: string, pl?: { x: number; y: number }): TreeItem =>
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) }) as unknown as TreeItem;
 const folder = (id: string, pl: GridBox | undefined, children: TreeItem[]): FolderItem => ({
   kind: 'folder', id, name: id, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium',
   ...(pl ? { placement: pl } : {})

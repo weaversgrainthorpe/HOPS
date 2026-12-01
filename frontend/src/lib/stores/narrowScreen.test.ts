@@ -81,7 +81,7 @@ function setWidth(px: number, coarse = false) {
 const dash: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
 	id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
 	tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [
-		{ kind: 'link', id: 'x', name: 'X', link: { url: 'http://x.example.lan', statusCheck: false }, placement: { x: 0, y: 0, w: 4, h: 4 } } as unknown as TreeItem
+		{ kind: 'link', id: 'x', name: 'X', link: { url: 'http://x.example.lan', statusCheck: false }, placement: { x: 0, y: 0 } } as unknown as TreeItem
 	] }]
 };
 

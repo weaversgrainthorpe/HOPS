@@ -68,7 +68,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 describe('free layout is gone', () => {
   it('a tab still carrying the retired free-layout keys renders as the 24-column grid', async () => {
     width = 1200;
-    const { dash, tab } = mk([tile('a', 'Alpha', { x: 2, y: 1, w: 2, h: 2 })], true);
+    const { dash, tab } = mk([tile('a', 'Alpha', { x: 2, y: 1 })], true);
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
     expect(container.querySelector('.container-free')).toBeNull();
@@ -150,9 +150,9 @@ describe('phone stacking', () => {
   it('a tab at 700px renders stacked in reading order', async () => {
     width = 700;
     const { dash, tab } = mk([
-      tile('c', 'C', { x: 0, y: 20, w: 2, h: 2 }),
-      tile('b', 'B', { x: 20, y: 0, w: 2, h: 2 }),
-      tile('a', 'A', { x: 0, y: 0, w: 2, h: 2 })
+      tile('c', 'C', { x: 0, y: 20 }),
+      tile('b', 'B', { x: 20, y: 0 }),
+      tile('a', 'A', { x: 0, y: 0 })
     ]);
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
@@ -188,9 +188,9 @@ describe('phone stacking', () => {
   it('phone: Medium is a third of the width, Large two thirds (tiles keep their sizes)', async () => {
     width = 358;
     const { dash, tab } = mk([
-      { ...tile('m', 'M', { x: 0, y: 0, w: 4, h: 4 }), size: 'medium' },
-      { ...tile('l', 'L', { x: 4, y: 0, w: 8, h: 8 }), size: 'large' },
-      { ...tile('s', 'S', { x: 20, y: 0, w: 2, h: 2 }), size: 'small' }
+      { ...tile('m', 'M', { x: 0, y: 0 }), size: 'medium' },
+      { ...tile('l', 'L', { x: 4, y: 0 }), size: 'large' },
+      { ...tile('s', 'S', { x: 20, y: 0 }), size: 'small' }
     ]);
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();

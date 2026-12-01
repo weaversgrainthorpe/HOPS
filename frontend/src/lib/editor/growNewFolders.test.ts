@@ -10,7 +10,7 @@ import { folderMinCells } from '../layout/geometry';
 import type { FolderItem, TreeDashboard, TreeItem, GridBox } from '../types/layout';
 
 const tile = (id: string, pl?: GridBox): TreeItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) }) as unknown as TreeItem;
 const folder = (id: string, name: string, children: TreeItem[], pl?: GridBox): FolderItem =>
   ({ kind: 'folder', id, name, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as FolderItem;
 

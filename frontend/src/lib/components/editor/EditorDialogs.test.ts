@@ -9,7 +9,7 @@ import FolderEditModal from './FolderEditModal.svelte';
 import { editorDialog, editorMenu } from '$lib/editor/editorUi';
 import { editMode } from '$lib/stores/editMode';
 import { dirty, session, undo } from '$lib/stores/editSession';
-import { setLayout, resetEditor, startSession, draft, nodeIn, home, answerConfirm, p, noRequestsButSettingsRead, folder, tile } from './editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, home, answerConfirm, p, noRequestsButSettingsRead, folder, tile, at } from './editorTestKit';
 import type { FolderItem, TileItem } from '$lib/types/layout';
 import { folderMinCells } from '$lib/layout/geometry';
 import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
@@ -135,7 +135,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     const d = home();
     // f1 at its Medium minimum height (16 x 8); Large contents need 12.
     d.tabs[0].items.find((n) => n.id === 'f1')!.placement = p(0, 2, 8, 4);
-    d.tabs[0].items.push(tile('under', p(0, 6)));
+    d.tabs[0].items.push(tile('under', at(0, 6)));
     resetEditor();
     setLayout([d]);
     startSession();
@@ -244,7 +244,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Router' } });
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     const t = nodeIn(draft(), 'a') as TileItem;
-    expect(t).toMatchObject({ kind: 'link', id: 'a', name: 'Router', placement: p(0, 0) });
+    expect(t).toMatchObject({ kind: 'link', id: 'a', name: 'Router', placement: at(0, 0) });
     noRequestsButSettingsRead(fetchSpy);
   });
 
@@ -252,7 +252,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   it('a stored Small+ / Medium+ size survives opening and saving the tile and folder dialogs', async () => {
     const d = home();
     const kids = d.tabs[0].items;
-    Object.assign(kids.find((n) => n.id === 'a')!, { size: 'smallplus', placement: { x: 0, y: 0, w: 3, h: 3 } });
+    Object.assign(kids.find((n) => n.id === 'a')!, { size: 'smallplus', placement: { x: 0, y: 0 } });
     Object.assign(kids.find((n) => n.id === 'f1')!, { size: 'mediumplus', folder: { contentSize: 'smallplus' } });
     resetEditor();
     setLayout([d]);
@@ -261,7 +261,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Renamed' } });
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(get(editorDialog)).toBeNull();
-    expect(nodeIn(draft(), 'a')).toMatchObject({ name: 'Renamed', size: 'smallplus', placement: { x: 0, y: 0, w: 3, h: 3 } });
+    expect(nodeIn(draft(), 'a')).toMatchObject({ name: 'Renamed', size: 'smallplus', placement: { x: 0, y: 0 } });
     editorDialog.set({ kind: 'folder', id: 'f1'  });
     await tick();
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Box' } });

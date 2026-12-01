@@ -32,3 +32,8 @@ afterEach(() => {
 		localStorage.clear();
 	}
 });
+
+// Every dashboard a test puts into the config store is the wire form, or the test fails at once, naming the
+// problem (configShapeCheck.ts): a fixture in an old or impossible shape can't make a test pass.
+import { installConfigShapeCheck } from './configShapeCheck';
+installConfigShapeCheck();

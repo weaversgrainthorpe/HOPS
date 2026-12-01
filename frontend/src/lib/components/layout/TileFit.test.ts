@@ -24,8 +24,9 @@ class FakeRO {
   disconnect() {}
 }
 
-function tile(id: string, size: 'small' | 'medium' | 'large', x: number, y: number, w = 1, h = 1): any {
-  return { kind: 'link', id, name: 'N-' + id, description: 'Desc ' + id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size, placement: { x, y, w, h } };
+/** A tile of `size` on the tab at its corner (its box is its Size's square). */
+function tile(id: string, size: 'small' | 'medium' | 'large', x: number, y: number): any {
+  return { kind: 'link', id, name: 'N-' + id, description: 'Desc ' + id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size, placement: { x, y } };
 }
 /** A folder's child (no placement). */
 function kid(id: string, size: 'small' | 'medium' | 'large'): any {
@@ -52,7 +53,7 @@ describe('tiles fit their grid cell', () => {
       // On the tab every tile is exactly its Size's span (Small 2 x 2, Medium 4 x 4, Large 8 x 8);
       // inside a folder every item shows the folder's contents size (here Medium), in order.
       const { dash, tab } = mk([
-        tile('r-s', 'small', 0, 0, 2, 2), tile('r-m', 'medium', 4, 0, 4, 4), tile('r-big', 'large', 12, 0, 8, 8),
+        tile('r-s', 'small', 0, 0), tile('r-m', 'medium', 4, 0), tile('r-big', 'large', 12, 0),
         { kind: 'folder', id: 'f', name: 'F', folder: { open: true, contentSize: 'medium', items: [kid('f-m', 'medium'), kid('f-l', 'large'), kid('f-s', 'small')], showTitle: true, stopsStatusChecks: false }, size: 'medium',
           placement: { x: 0, y: 8, w: 24, h: 12 } }
       ]);

@@ -23,7 +23,7 @@ class FakeRO {
 }
 const tile = (id: string, x: number): any => ({
   kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium',
-  placement: { x, y: 0, w: 4, h: 4 }
+  placement: { x, y: 0 }
 });
 
 async function renderEditing(children: any[]) {

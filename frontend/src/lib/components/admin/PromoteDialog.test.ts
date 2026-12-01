@@ -7,13 +7,14 @@ import PromoteDialog from './PromoteDialog.svelte';
 import { config } from '$lib/stores/config';
 import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
-const folder = (id: string, name: string, children: TreeItem[] = []): TreeItem =>
-  ({ kind: 'folder', id, name, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, placement: { x: 0, y: 0, w: 8, h: 6 }, size: 'medium' }) as TreeItem;
+/** A folder; `onTab` gives it its open box (a folder inside a folder has no placement). */
+const folder = (id: string, name: string, children: TreeItem[] = [], onTab = false): TreeItem =>
+  ({ kind: 'folder', id, name, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, ...(onTab ? { placement: { x: 0, y: 0, w: 16, h: 12 } } : {}), size: 'medium' }) as TreeItem;
 
 // Home: tab Main > folder Media > folder Deep (depth 2). Showcase: a free tab.
 const home: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 3, 
-  tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [folder('f1', 'Media', [folder('f2', 'Deep')])] }]
+  tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [folder('f1', 'Media', [folder('f2', 'Deep')], true)] }]
 };
 const showcase: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 's1', name: 'Showcase', path: '/showcase', position: 1, revision: 2, 

@@ -17,7 +17,7 @@ import type { FolderItem, TreeDashboard, TreeItem, GridBox } from '../types/layo
 const p = (x: number, y: number, w = 2, h = 2): GridBox => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
 /** A tile; `pl` only at the tab level (folder children have none). */
 const tile = (id: string, pl?: GridBox, size: 'small' | 'medium' | 'large' = 'medium'): TreeItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size, ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size, ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) }) as unknown as TreeItem;
 const folder = (id: string, children: TreeItem[], pl?: GridBox, over: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem =>
   ({
     kind: 'folder', id, name: id, size: 'medium',

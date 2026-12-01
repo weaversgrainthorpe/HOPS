@@ -37,7 +37,7 @@ class FakeRO {
 }
 
 const entry = (id: string, name: string) => ({ id, name, link: { url: 'http://x.test', openMode: 'newtab' as const, statusCheck: false }, icon: '', size: 'medium' as const });
-const tile = (id: string, name: string, x = 0, y = 0): any => ({ kind: 'link', ...entry(id, name), placement: { x, y, w: 4, h: 4 } });
+const tile = (id: string, name: string, x = 0, y = 0): any => ({ kind: 'link', ...entry(id, name), placement: { x, y } });
 const folder = (id: string, name: string, children: any[], open = true): any => ({
   kind: 'folder', id, name, folder: { open, contentSize: 'medium', items: children.map(({ placement: _p, ...c }) => c), showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 }
 });

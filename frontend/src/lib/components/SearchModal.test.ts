@@ -41,7 +41,7 @@ class FakeRO {
 
 const tile = (id: string, name: string, extra: any = {}): any => ({
   kind: 'link', id, name, link: { url: 'http://deep.test/' + id, statusCheck: false }, icon: '', size: 'medium',
-  placement: { x: 0, y: 0, w: 2, h: 2 }, ...extra
+  placement: { x: 0, y: 0 }, ...extra
 });
 const folder = (id: string, name: string, open: boolean, children: any[]): any => ({
   kind: 'folder', id, name, size: 'medium', placement: { x: 0, y: 2, w: 8, h: 6 },
@@ -280,7 +280,7 @@ describe('SearchModal open vs show', () => {
   it('Enter on an SSH script tile shows and clicks it on its dashboard (it runs there), never opening an address', async () => {
     config.set({
       format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
-      dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('s1', 'Backup script', { kind: 'script', script: { action: 'backup', computer: '', showOutput: true, whenClicked: 'run', signedInOnly: true } })] }] }]
+      dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('s1', 'Backup script', { kind: 'script', link: undefined, script: { action: 'backup', computer: '', showOutput: true, whenClicked: 'run', signedInOnly: true } })] }] }]
     } as Config);
     render(SearchModal, { onClose: () => {} });
     await tick();

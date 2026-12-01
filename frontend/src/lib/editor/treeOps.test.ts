@@ -21,7 +21,7 @@ const q = (x: number, y: number, w = 1, h = 1): GridBox => ({ x, y, w, h });
 const M = (x: number, y: number): GridBox => p(x, y, 2, 2);
 /** A tile (Medium unless `size`); `pl` only on a tab. */
 const tile = (id: string, pl?: GridBox, size?: string): TreeItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(size ? { size } : {}), ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(size ? { size } : {}), ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) }) as unknown as TreeItem;
 /** A box of any shape on the tab (the grid mechanics): a folder holds its whole box; a tile only its corner. */
 const held = (id: string, pl?: GridBox): TreeItem =>
   ({ kind: 'folder', id, name: id, ...(pl ? { placement: pl } : {}), folder: { open: true, showTitle: true, stopsStatusChecks: false, items: [] } }) as unknown as TreeItem;

@@ -1,3 +1,4 @@
+import { onTab } from '../../../../test/wireShape';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, waitFor, fireEvent, screen, within } from '@testing-library/svelte';
 import { writable } from 'svelte/store';
@@ -580,7 +581,7 @@ describe('a check of the addresses in your file', () => {
 
   it('Task 164: a tile at the forwarded-to address does NOT mark the name row (a tile cares only about its own address); an address checked because its name gave no site says so', async () => {
     setLayout([{ id: 'd1', name: 'Media', path: '/m', position: 0, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
-      { id: 'x', kind: 'link', name: 'Sonarr', link: { url: 'http://192.0.2.10:8003', statusCheck: false }, icon: '', size: 'medium' }] }] }]);
+      { id: 'x', kind: 'link', name: 'Sonarr', placement: { x: 0, y: 0 }, link: { url: 'http://192.0.2.10:8003', statusCheck: false }, icon: '', size: 'medium' }] }] }]);
     m.getScan.mockResolvedValue({
       scan: { id: 's1', createdAt: '2026-11-20T10:00:00Z', cidr: 'from-file', intensity: 'file', label: 'From your file', state: 'complete', progressTotal: 2, progressDone: 2 },
       results: [
@@ -618,7 +619,7 @@ describe('a check of the addresses in your file', () => {
 // kinds of job: a network scan here, a check of a file further down.
 describe('already on your dashboards', () => {
   const tile = (id: string, name: string, url: string) => ({ id, kind: 'link', name, link: { url, statusCheck: false }, icon: '', size: 'medium' });
-  const dash = (id: string, name: string, tiles: unknown[]) => ({ id, name, path: `/${id}`, tabs: [{ id: `${id}-t`, name: 'Main', stopsStatusChecks: false, items: tiles }] });
+  const dash = (id: string, name: string, tiles: unknown[]) => ({ id, name, path: `/${id}`, tabs: [{ id: `${id}-t`, name: 'Main', stopsStatusChecks: false, items: onTab(tiles) }] });
   function rows() {
     return [
       { ...result('a1', 'https://JELLYFIN.example.com:443'), suggestedName: 'Jellyfin', confidence: 'high' },
@@ -913,7 +914,7 @@ describe('a file check: where every address went (Task 142)', () => {
 
   it('the groups add up to what the file held, each listing its addresses with why; public sites by name only', async () => {
     setLayout([{ id: 'd1', name: 'Media', path: '/m', position: 0, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
-      { id: 'x', kind: 'link', name: 'Jellyfin', link: { url: 'http://jellyfin.lan/', statusCheck: false }, icon: '', size: 'medium' }] }] }]);
+      { id: 'x', kind: 'link', name: 'Jellyfin', placement: { x: 0, y: 0 }, link: { url: 'http://jellyfin.lan/', statusCheck: false }, icon: '', size: 'medium' }] }] }]);
     m.getScan.mockResolvedValue({
       scan: fileScan('complete'), recentHosts: [], phase: '', warnings: [],
       results: [fileRow('r1', 'http://wiki.lan/'), fileRow('r2', 'http://jellyfin.lan/'), fileRow('r3', 'http://proxy.lan/grafana/', { pathWord: true })],

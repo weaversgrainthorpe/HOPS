@@ -8,7 +8,7 @@ import type { FolderItem, GridBox } from '../types/layout';
 
 const m = (cell: number): ContainerMetrics => ({ columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 48 * cell });
 const p = (x: number, y: number, w: number, h: number): GridBox => ({ x, y, w, h });
-const tile = (id: string, pl: GridBox) => ({ kind: 'link', id, name: id, size: 'medium', placement: pl });
+const tile = (id: string, pl: GridBox) => ({ kind: 'link', id, name: id, size: 'medium', placement: { x: pl.x, y: pl.y } });
 
 describe('a box with a folder open in place inside it is drawn at its saved size (batch D, Ruling D)', () => {
   const t = (id: string, size = 'medium') => ({ kind: 'link', id, name: id, size });

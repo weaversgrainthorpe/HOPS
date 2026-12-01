@@ -256,7 +256,7 @@ describe('/settings/icons', () => {
 			dashboards: [{
 				id: 'd1', name: 'Home', path: '/home', revision: 4, icons: [{ ref: 'yours:ia', address: '/icons/a.png' }],
 				tabs: [{ id: 'tab1', name: 'Main', stopsStatusChecks: false, items: [
-					{ id: 't1', kind: 'link', name: 'Plex', link: { url: 'http://plex.example.lan', statusCheck: false }, icon: 'yours:ia', placement: { x: 0, y: 0, w: 4, h: 4 } }
+					{ id: 't1', kind: 'link', name: 'Plex', link: { url: 'http://plex.example.lan', statusCheck: false }, icon: 'yours:ia', placement: { x: 0, y: 0 } }
 				] }]
 			}]
 		} as never);
@@ -281,7 +281,7 @@ describe('/settings/icons', () => {
 			dashboards: [{
 				id: 'd1', name: 'Home', path: '/home', revision: 4, icons: [{ ref: 'yours:ia', address: '/icons/a.png' }],
 				tabs: [{ id: 'tab1', name: 'Main', stopsStatusChecks: false, items: [
-					{ id: 't1', kind: 'link', name: 'Plex', link: { url: 'http://plex.example.lan', statusCheck: false }, icon: 'yours:ia', size: 'small', placement: { x: 0, y: 0, w: 4, h: 4 } }
+					{ id: 't1', kind: 'link', name: 'Plex', link: { url: 'http://plex.example.lan', statusCheck: false }, icon: 'yours:ia', size: 'small', placement: { x: 0, y: 0 } }
 				] }]
 			}]
 		} as never);

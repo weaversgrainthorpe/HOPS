@@ -29,14 +29,18 @@ class FakeRO {
 }
 
 type P = { x: number; y: number; w: number; h: number };
+/** A note drawn in box `p`: its size is the square it fits; a square note is placed by its corner, a wider one keeps
+ *  its box (a wide note). */
 const note = (id: string, shape: string, p: P, extra: Record<string, unknown> = {}): any => ({
   kind: 'note', id, name: `Note ${id}`, description: 'Body text.', icon: '',
-  size: p.w >= 8 ? 'large' : p.w === 2 ? 'small' : 'medium', placement: p, ...extra,
+  size: p.w >= 8 ? 'large' : p.w === 2 ? 'small' : 'medium',
+  placement: p.w === p.h && [2, 4, 8].includes(p.w) ? { x: p.x, y: p.y } : p, ...extra,
   note: { noteDroop: false, ...(shape === 'plain' ? {} : { shape }), ...(extra.note as object | undefined) }
 });
 const SIZES: [string, number][] = [['small', 2], ['smallplus', 3], ['medium', 4], ['mediumplus', 6], ['large', 8]];
+/** A link tile of `size` at the corner of `p` (its box is its size's square). */
 const link = (id: string, size: string, p: P, description?: string): any => ({
-  kind: 'link', id, name: `A long tile name ${id}`, link: { url: 'http://x.test', statusCheck: false }, description, icon: 'mdi:home', size, placement: p
+  kind: 'link', id, name: `A long tile name ${id}`, link: { url: 'http://x.test', statusCheck: false }, description, icon: 'mdi:home', size, placement: { x: p.x, y: p.y }
 });
 const folder = (id: string, open: boolean, p: P): any => ({
   kind: 'folder', id, name: `Folder ${id}`, folder: { open, shape: 'rounded', contentSize: 'medium', items: [{ kind: 'link', id: `${id}-k`, name: 'Inner', link: { url: 'http://y.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium' }], showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: p

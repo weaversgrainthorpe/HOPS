@@ -48,6 +48,7 @@ const setUrl = (u: string) => ((page as unknown as { url: URL }).url = new URL(u
 import Page from './+page.svelte';
 import { config } from '$lib/stores/config';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
+import type { TreeDashboard } from '$lib/types/layout';
 import { showOnDashboard } from '$lib/utils/showIt';
 import { BACKGROUND_PRESETS } from '$lib/generated/backgrounds';
 import { ConflictError, EditLeaseError, CategoryNotEmptyError } from '$lib/utils/api';
@@ -115,6 +116,10 @@ async function shown() {
 	await waitFor(() => expect(yours()).toBeTruthy());
 	await waitFor(() => expect(usedOf(rowOf(yours(), A))).toContain('used by'));
 }
+
+/** A dashboard as the list answer gives it before its content arrives (an index entry: no tabs). */
+const indexEntry = ({ id, name, path, position, revision, adminOnly, header, settings, display }: TreeDashboard) =>
+	({ id, name, path, position, revision, adminOnly, header, settings, display, partial: true as const });
 
 describe('Settings › Backgrounds', () => {
 	it('the largest-upload line links to Global settings in the same tab: no edit is open on this page (Task 123)', async () => {
@@ -811,7 +816,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 	});
 
 	it("a replaced editor's late close never closes the newer picker (Edit… on A, then on B while A is still opening)", async () => {
-		config.set({ ...(doc(4) as object), dashboards: (doc(4) as { dashboards: unknown[] }).dashboards.map((d) => ({ ...(d as object), partial: true })) } as never);
+		config.set({ ...(doc(4) as object), dashboards: (doc(4) as unknown as { dashboards: TreeDashboard[] }).dashboards.map(indexEntry) } as never);
 		await shown();
 		// A's open waits for the full dashboards; B's finds them already there.
 		let failA!: () => void;

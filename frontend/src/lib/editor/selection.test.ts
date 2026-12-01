@@ -13,7 +13,7 @@ const tabsTickedWords = (n: number) => {
 };
 
 const tile = (id: string, x?: number, y?: number): TreeItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(x !== undefined ? { placement: { x, y, w: 4, h: 4 } } : {}) }) as unknown as TreeItem;
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(x !== undefined ? { placement: { x, y } } : {}) }) as unknown as TreeItem;
 const folder = (id: string, children: TreeItem[], x?: number, y?: number): TreeItem =>
   ({
     kind: 'folder', id, name: id, folder: { open: true, items: children, showTitle: true, stopsStatusChecks: false },

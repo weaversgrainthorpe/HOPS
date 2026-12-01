@@ -30,9 +30,10 @@ class FakeRO {
   disconnect() {}
 }
 
-const noteNode = (id: string, p: { x: number; y: number; w: number; h: number }, extra: Record<string, unknown> = {}): any => ({
+/** A Large note: placed by its corner, or with w and h when it is wider than its size (a wide note). */
+const noteNode = (id: string, p: { x: number; y: number; w?: number; h?: number }, extra: Record<string, unknown> = {}): any => ({
   kind: 'note', id, name: `Note ${id}`, description: 'Some text.', icon: '',
-  openMode: 'newtab', size: 'large', placement: p, ...extra
+  size: 'large', placement: p, ...extra
 });
 async function view(children: any[]) {
   const d: TreeDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: children }] };
@@ -76,8 +77,8 @@ describe('the defaults when the fields are missing', () => {
   });
   it('a Pinned note with no pin fields draws a red push pin; a Taped note with no tape field, one strip', async () => {
     const { container } = await view([
-      noteNode('p', { x: 0, y: 0, w: 8, h: 8 }, { note: { shape: 'pinned', noteDroop: false } }),
-      noteNode('t', { x: 8, y: 0, w: 8, h: 8 }, { note: { shape: 'taped', noteDroop: false } })
+      noteNode('p', { x: 0, y: 0 }, { note: { shape: 'pinned', noteDroop: false } }),
+      noteNode('t', { x: 8, y: 0 }, { note: { shape: 'taped', noteDroop: false } })
     ]);
     const pin = cell(container, 'p').querySelector('.note-pin')!;
     expect(pin.getAttribute('data-pin')).toBe('push');
@@ -91,10 +92,10 @@ describe('the defaults when the fields are missing', () => {
 describe('every pin and tape renders, square and wide', () => {
   it('each pin, in its colour or metal', async () => {
     const { container } = await view([
-      noteNode('a', { x: 0, y: 0, w: 8, h: 8 }, { note: { shape: 'pinned', pin: 'push', pinColor: '#ffffff', noteDroop: false } }),
-      noteNode('b', { x: 8, y: 0, w: 8, h: 8 }, { note: { shape: 'pinned', pin: 'round', pinColor: '#3b82f6', noteDroop: false } }),
-      noteNode('c', { x: 16, y: 0, w: 8, h: 8 }, { note: { shape: 'pinned', pin: 'flat', pinColor: '#000000', noteDroop: false } }),
-      noteNode('d', { x: 24, y: 0, w: 8, h: 8 }, { note: { shape: 'pinned', pin: 'tack', noteDroop: false } }),
+      noteNode('a', { x: 0, y: 0 }, { note: { shape: 'pinned', pin: 'push', pinColor: '#ffffff', noteDroop: false } }),
+      noteNode('b', { x: 8, y: 0 }, { note: { shape: 'pinned', pin: 'round', pinColor: '#3b82f6', noteDroop: false } }),
+      noteNode('c', { x: 16, y: 0 }, { note: { shape: 'pinned', pin: 'flat', pinColor: '#000000', noteDroop: false } }),
+      noteNode('d', { x: 24, y: 0 }, { note: { shape: 'pinned', pin: 'tack', noteDroop: false } }),
       noteNode('e', { x: 0, y: 8, w: 30, h: 3 }, { note: { shape: 'pinned', pin: 'tack', pinMetal: 'silver', noteDroop: false } })
     ]);
     const got = ['a', 'b', 'c', 'd', 'e'].map((id) => {
@@ -112,9 +113,9 @@ describe('every pin and tape renders, square and wide', () => {
   });
   it('each tape position', async () => {
     const { container } = await view([
-      noteNode('a', { x: 0, y: 0, w: 8, h: 8 }, { note: { shape: 'taped', tape: 'top', noteDroop: false } }),
-      noteNode('b', { x: 8, y: 0, w: 8, h: 8 }, { note: { shape: 'taped', tape: 'top-corners', noteDroop: false } }),
-      noteNode('c', { x: 16, y: 0, w: 8, h: 8 }, { note: { shape: 'taped', tape: 'corners', noteDroop: false } }),
+      noteNode('a', { x: 0, y: 0 }, { note: { shape: 'taped', tape: 'top', noteDroop: false } }),
+      noteNode('b', { x: 8, y: 0 }, { note: { shape: 'taped', tape: 'top-corners', noteDroop: false } }),
+      noteNode('c', { x: 16, y: 0 }, { note: { shape: 'taped', tape: 'corners', noteDroop: false } }),
       noteNode('d', { x: 0, y: 8, w: 30, h: 3 }, { note: { shape: 'taped', tape: 'corners', noteDroop: false } })
     ]);
     const strips = (id: string) => cell(container, id).querySelectorAll('path.tape').length;
@@ -122,7 +123,7 @@ describe('every pin and tape renders, square and wide', () => {
     expect(cell(container, 'c').querySelector('.note-shape')!.getAttribute('data-note-tape')).toBe('corners');
   });
   it('a pin or tape on a note of another shape is not drawn (and is kept)', async () => {
-    const { container } = await view([noteNode('a', { x: 0, y: 0, w: 8, h: 8 }, { note: { shape: 'sticky', pin: 'round', tape: 'corners', noteDroop: false } })]);
+    const { container } = await view([noteNode('a', { x: 0, y: 0 }, { note: { shape: 'sticky', pin: 'round', tape: 'corners', noteDroop: false } })]);
     expect(cell(container, 'a').querySelector('.note-pin')).toBeNull();
     expect(cell(container, 'a').querySelector('path.tape')).toBeNull();
   });

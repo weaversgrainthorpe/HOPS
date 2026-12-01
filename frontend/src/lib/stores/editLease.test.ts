@@ -42,7 +42,7 @@ function dash(id = 'd', name = 'D'): TreeDashboard {
 	return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
 		id, name, path: '/' + id, position: 0, revision: 7,
 		tabs: [{ stopsStatusChecks: false, id: id + 't', name: 'One', items: [
-			{ kind: 'link', id: id + 'a', name: 'a', link: { url: 'http://x', statusCheck: false }, placement: { x: 0, y: 0, w: 2, h: 2 } } as unknown as TreeItem
+			{ kind: 'link', id: id + 'a', name: 'a', link: { url: 'http://x', statusCheck: false }, placement: { x: 0, y: 0 } } as unknown as TreeItem
 		] }]
 	};
 }

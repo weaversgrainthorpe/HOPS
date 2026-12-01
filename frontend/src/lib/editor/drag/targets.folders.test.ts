@@ -31,7 +31,7 @@ import { drag, dragSource, setDragEnv, resetDragForTests, setActiveTab, OPEN_DWE
 import { flowIndex } from './targets';
 import { moveOrCopyTo } from '../editorActions';
 import { undo } from '$lib/stores/editSession';
-import { setLayout, resetEditor, startSession, draft, nodeIn, tile, folder, p } from '$lib/components/editor/editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, tile, folder, p, at } from '$lib/components/editor/editorTestKit';
 import { toggleNode } from '$lib/stores/nodeSelection';
 
 const GRID = containerMetrics(48, 1200);
@@ -47,7 +47,7 @@ function dash(): TreeDashboard {
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
       { id: 't1', name: 'Main', stopsStatusChecks: false, items: [
-        tile('a', p(0, 0)),
+        tile('a', at(0, 0)),
         folder('F', p(0, 4, 8, 8), [...ks(10), folder('S', undefined, [tile('z')], { folder: { open: false } })]),
         folder('E', p(10, 4, 6, 6), []),
         folder('G', p(18, 0, 6, 6), [folder('H', undefined, [tile('h1')], { folder: { open: false } })])

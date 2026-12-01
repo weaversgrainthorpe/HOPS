@@ -19,7 +19,7 @@ import { liveTabSelection, selectTabsOnly } from '$lib/stores/nodeSelection';
 import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
 import { MAX_TABS } from '$lib/editor/bounds';
-import { setLayout, resetEditor, startSession, draft, answerConfirm, home, other, tile, p } from './editorTestKit';
+import { setLayout, resetEditor, startSession, draft, answerConfirm, home, other, tile, p, at } from './editorTestKit';
 import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 // Task 18: ticked tabs, Delete N tabs, Duplicate, and Move or copy for whole tabs (the one dialog).
@@ -28,7 +28,7 @@ function lab(tabs = 2): TreeDashboard {
   return {
     id: 'lab', name: 'Lab', path: '/lab', position: 0, revision: 3, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     tabs: Array.from({ length: tabs }, (_, i) => ({
-      id: `l${i}`, name: `L${i}`, stopsStatusChecks: false, items: i === 0 ? [tile('l1', p(0, 0))] : []
+      id: `l${i}`, name: `L${i}`, stopsStatusChecks: false, items: i === 0 ? [tile('l1', at(0, 0))] : []
     }))
   };
 }

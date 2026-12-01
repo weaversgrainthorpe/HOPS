@@ -13,7 +13,7 @@ import { session } from '$lib/stores/editSession';
 import { deleteNodes } from '$lib/editor/treeOps';
 import { extractAndDelete } from '$lib/editor/editorActions';
 import type { TreeDashboard, TreeItem } from '$lib/types/layout';
-import { setLayout, resetEditor, startSession, home, other, tile, p, folder } from '$lib/components/editor/editorTestKit';
+import { setLayout, resetEditor, startSession, home, other, tile, p, folder, at } from '$lib/components/editor/editorTestKit';
 import {
   setAnimationEnv, resetDropAnimationForTests, cancelDropAnimations, claimFlourish, type AnimationEnv, type AnimationsMode, type Box
 } from './dropAnimation';
@@ -260,7 +260,8 @@ describe('3. page change', () => {
 const moveTo = (id: string, pl: ReturnType<typeof p>) => (d: TreeDashboard): TreeDashboard => {
   const c = structuredClone(d);
   const n = c.tabs[0].items.find((x) => x.id === id)!;
-  (n as { placement: unknown }).placement = pl;
+  // A folder keeps its open box; a tile is placed by its corner (its box is its Size's square).
+  (n as { placement: unknown }).placement = n.kind === 'folder' ? pl : { x: pl.x, y: pl.y };
   return c;
 };
 const addTile = (t: TreeItem) => (d: TreeDashboard): TreeDashboard => {
@@ -338,7 +339,7 @@ describe('4, 5, 7. edits: delete, glide, pop-in (and undo / redo)', () => {
   });
 
   it('7. a new item pops in at its spot', () => {
-    apply('Add tile', addTile(tile('n1', p(20, 0))));
+    apply('Add tile', addTile(tile('n1', at(20, 0))));
     const n1 = node('n1', B(500, 0));
     flush();
     expect(calls.map((c) => c.el)).toEqual([n1]);
@@ -367,7 +368,7 @@ describe('4, 5, 7. edits: delete, glide, pop-in (and undo / redo)', () => {
   });
 
   it(`Tenet 4: at most ${MAX_ANIMATED} items animate for one edit; the rest snap`, () => {
-    const many = Array.from({ length: 60 }, (_, i) => tile(`m${i}`, p(0, 10 + i * 2)));
+    const many = Array.from({ length: 60 }, (_, i) => tile(`m${i}`, at(0, 10 + i * 2)));
     const els = many.map((t, i) => node(t.id, B(0, 100 + i * 10, 50, 10)));
     apply('Add many', (d) => { const c = structuredClone(d); c.tabs[0].items.push(...many); return c; });
     flush();
@@ -632,7 +633,7 @@ describe('8. duplicate: cell division', () => {
 
   /** The duplicate as the editor makes it: the draft gains the copy, then playDuplicate (before the redraw). */
   function duplicateDrawn(at: Box | null, reveal = vi.fn(), make: (id: string, b: Box) => HTMLElement = node) {
-    apply('Duplicate', addTile(tile('copy', p(20, 0))));
+    apply('Duplicate', addTile(tile('copy', { x: 40, y: 0 })));
     playDuplicate('d1', 'a', 'copy', { reveal });
     const copy = at ? make('copy', at) : null;
     return { reveal, copy };
@@ -825,7 +826,7 @@ describe('8. duplicate: cell division', () => {
     const a = tileNode('a', B(0, 0));
     let page = 0;
     const reveal = vi.fn(() => { page = 2; });
-    apply('Duplicate', addTile(tile('copy', p(20, 0))));
+    apply('Duplicate', addTile(tile('copy', { x: 40, y: 0 })));
     playDuplicate('d1', 'a', 'copy', { reveal, folderId: 'f', pageOf: () => page });
     flush(); // the copy is not drawn (another page)
     expect(calls.map((c) => c.el)).toEqual([a, faceIn(a)]);

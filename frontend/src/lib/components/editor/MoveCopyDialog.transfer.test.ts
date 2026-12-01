@@ -32,14 +32,14 @@ import { TRANSFER_TIMEOUT_MS } from '$lib/editor/editorActions';
 import { selectedNodes, tickNode } from '$lib/stores/nodeSelection';
 import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
-import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, tile, p } from './editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, tile, p, at } from './editorTestKit';
 import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 /** A third dashboard with two tabs. */
 function lab(): TreeDashboard {
   return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'lab', name: 'Lab', path: '/lab', position: 0, revision: 3, tabs: [
-      { id: 'lm', name: 'Main', stopsStatusChecks: false, items: [tile('l1', p(0, 0))] },
+      { id: 'lm', name: 'Main', stopsStatusChecks: false, items: [tile('l1', at(0, 0))] },
       { id: 'lt', name: 'Tools', stopsStatusChecks: false, items: [] }
     ]
   };
@@ -85,7 +85,7 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
   it('re-review M-b: a copy whose Show fails to be made says so once, never also "couldn\'t find the copies"', async () => {
     const layout = afterMove([], 'lm');
     const lm = layout.dashboards[2].tabs.find((t) => t.id === 'lm')!;
-    lm.items.push(tile('nc', p(4, 0)));
+    lm.items.push(tile('nc', at(4, 0)));
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 4, layout, newIds: ['nc'] });
     showFail.on = true;
     try {
@@ -162,7 +162,7 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
 
   it("a destination the other dashboard can't take says why before sending, and nothing can be sent", async () => {
     const full = lab();
-    full.tabs[1].items = Array.from({ length: 4999 }, (_, i) => tile(`n${i}`));
+    full.tabs[1].items = Array.from({ length: 4999 }, (_, i) => tile(`n${i}`, at((i % 12) * 2, Math.floor(i / 12) * 2)));
     setLayout([home(), other(), full]);
     await chooseLab(['a', 'b'], 'Main');
     expect(screen.getByText(/a dashboard holds at most 5,000\. Choose another destination\./)).toBeInTheDocument();
@@ -175,7 +175,7 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
 
   it("refused before sending, naming the dashboard, when called directly too (the server isn't asked)", async () => {
     const full = lab();
-    full.tabs[1].items = Array.from({ length: 4999 }, (_, i) => tile(`n${i}`));
+    full.tabs[1].items = Array.from({ length: 4999 }, (_, i) => tile(`n${i}`, at((i % 12) * 2, Math.floor(i / 12) * 2)));
     setLayout([home(), other(), full]);
     const err = vi.spyOn(toast, 'error');
     expect(await transferSelection(['a', 'b'], 'move', 'lab', { tabId: 'lm' })).toBe(false);

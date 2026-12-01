@@ -919,7 +919,7 @@ describe('DashboardList: Tab order is a dialog over the list', () => {
   });
   const dashRow = (name: string) => within(screen.getByText(name).closest('[data-dashboard-row]') as HTMLElement);
   beforeEach(() => {
-    config.set(doc(two(), { ...home(), order: 1 } as never) as Config);
+    config.set(doc(two(), { ...home(), position: 1 }) as Config);
   });
   afterEach(async () => {
     const { pageUnsaved } = await import('$lib/stores/editSession');

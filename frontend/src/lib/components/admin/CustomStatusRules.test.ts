@@ -1,3 +1,4 @@
+import { onTab } from '../../../test/wireShape';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 
@@ -10,7 +11,7 @@ import type { Config } from '$lib/types';
 import type { TreeDashboard } from '$lib/types/layout';
 
 const dash = (children: unknown[]) =>
-  ({ id: 'd', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],  tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: children }] }) as unknown as TreeDashboard;
+  ({ id: 'd', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],  tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: onTab(children) }] }) as unknown as TreeDashboard;
 const tile = (id: string, rules: object) => ({ kind: 'link', id, name: id.toUpperCase(), link: { url: `https://${id}.lan/`, ...rules } });
 const set = (...c: unknown[]) => config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash(c)] } as Config);
 

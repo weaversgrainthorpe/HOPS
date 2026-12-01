@@ -26,12 +26,12 @@ import type { FolderItem, TreeDashboard } from '$lib/types/layout';
 function deepHome(): TreeDashboard {
   const h = home();
   const f1 = h.tabs[0].items.find((n) => n.id === 'f1') as FolderItem;
-  f1.folder.items.push(folder('g1', p(4, 0, 4, 4), [folder('h1', p(0, 0, 2, 2), [])]));
+  f1.folder.items.push(folder('g1', undefined, [folder('h1', undefined, [])]));
   return h;
 }
 function deepOther(): TreeDashboard {
   const o = other();
-  o.tabs[0].items.push(folder('of1', p(6, 0, 4, 4), [folder('of2', p(0, 0, 4, 4), [folder('of3', p(0, 0, 2, 2), [])])]));
+  o.tabs[0].items.push(folder('of1', p(6, 0, 4, 4), [folder('of2', undefined, [folder('of3', undefined, [])])]));
   return o;
 }
 
@@ -102,7 +102,7 @@ describe('MoveCopyDialog tree picker', () => {
     let deep = folder('z0', p(30, 0, 4, 4), []);
     let cur = deep;
     for (let i = 1; i < 11; i++) {
-      const next = folder(`z${i}`, p(0, 0, 2, 2), []);
+      const next = folder(`z${i}`, undefined, []);
       cur.folder.items.push(next);
       cur = next;
     }

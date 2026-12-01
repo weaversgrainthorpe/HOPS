@@ -17,8 +17,9 @@ class FakeRO {
   disconnect() {}
 }
 
-function tile(id: string, name: string, x: number, y: number, w = 1, h = 1): any {
-  return { kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', placement: { x, y, w, h } };
+/** A Medium tile on the tab at its corner (its box is its Size's square). */
+function tile(id: string, name: string, x: number, y: number): any {
+  return { kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', placement: { x, y } };
 }
 /** A folder's child (no placement). */
 function kid(id: string, name: string, extra: any = {}): any {
@@ -73,7 +74,7 @@ describe('TabCanvas', () => {
   });
 
   it('places a root tile at its cell', async () => {
-    const { dash, tab } = mk([tile('e1', 'Solo', 4, 2, 2, 2)]);
+    const { dash, tab } = mk([tile('e1', 'Solo', 4, 2)]);
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
     const el = container.querySelector('[data-node-id="e1"]') as HTMLElement;
@@ -167,7 +168,7 @@ describe('TabCanvas', () => {
   });
 
   it('clamps an out-of-range placement instead of dropping it', async () => {
-    const { dash, tab } = mk([tile('e1', 'Edge', 80, 0, 18)]);
+    const { dash, tab } = mk([tile('e1', 'Edge', 80, 0)]);
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
     expect(screen.getByText('Edge')).toBeInTheDocument();
@@ -193,7 +194,7 @@ describe('TabCanvas', () => {
 
   it('a tile inside a folder is drawn at the contents size; its own size is kept', async () => {
     const { dash, tab } = mk([
-      tile('top', 'Top', 0, 0, 4, 4),
+      tile('top', 'Top', 0, 0),
       folder('f1', 'F', 0, 4, 12, 6, [kid('big', 'Big', { size: 'large' })], { folder: { contentSize: 'small' } })
     ]);
     (tab.items[0] as any).size = 'large';
@@ -207,7 +208,7 @@ describe('TabCanvas', () => {
   });
 
   it('a Medium item in a folder is the same size as a Medium tile on the tab (consistent sizes)', async () => {
-    const { dash, tab } = mk([tile('top', 'Top', 0, 0, 2, 2), folder('f1', 'F', 0, 2, 24, 8, [kid('in', 'In')])]);
+    const { dash, tab } = mk([tile('top', 'Top', 0, 0), folder('f1', 'F', 0, 2, 24, 8, [kid('in', 'In')])]);
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
     const grid = container.querySelector('.container-grid') as HTMLElement;

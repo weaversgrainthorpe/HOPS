@@ -1,3 +1,4 @@
+import { onTab } from '../../../test/wireShape';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
@@ -1309,7 +1310,7 @@ describe('/settings/helpers: plain http and the uninstall note', () => {
 describe('/settings/helpers: Remove from HOPS lists the tiles that use the computer', () => {
 	const ssh = (id: string, name: string, computer: string) => ({ kind: 'script', id, name, script: { computer, action: 'backup', showOutput: true, whenClicked: 'run', signedInOnly: true }, size: 'medium' });
 	const dash = (id: string, name: string, children: unknown[]) => ({
-		id, name, path: `/${id}`, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', stopsStatusChecks: false, items: children }]
+		id, name, path: `/${id}`, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', stopsStatusChecks: false, items: onTab(children) }]
 	});
 	afterEach(() => {
 		config.set(null);

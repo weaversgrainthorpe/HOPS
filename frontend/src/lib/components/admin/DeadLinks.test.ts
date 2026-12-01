@@ -49,8 +49,8 @@ describe('DeadLinks rows (Task 54: THE report row)', () => {
     config.set({
       format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
       dashboards: [{ id: 'd', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, backgrounds: [], icons: [{ ref: 'yours:pic', address: '/icons/pic.png' }], tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
-        { kind: 'link', id: 'pic', name: 'Pic', link: { url: 'https://pic.example.lan/', statusCheck: false }, icon: 'yours:pic' },
-        { kind: 'link', id: 'bare', name: 'Bare', link: { url: 'https://bare.example.lan/', statusCheck: false } }
+        { kind: 'link', id: 'pic', name: 'Pic', placement: { x: 0, y: 0 }, link: { url: 'https://pic.example.lan/', statusCheck: false }, icon: 'yours:pic' },
+        { kind: 'link', id: 'bare', name: 'Bare', placement: { x: 4, y: 0 }, link: { url: 'https://bare.example.lan/', statusCheck: false } }
       ] }] }]
     } as unknown as Config);
     const link = (id: string, name: string): api.DeadLink => ({

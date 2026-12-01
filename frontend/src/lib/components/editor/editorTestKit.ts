@@ -13,54 +13,58 @@ import { toast } from '$lib/stores/toast';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
 import type { FolderItem, FolderPart, TreeDashboard, TreeItem, GridBox } from '$lib/types/layout';
+import { wireFixture } from '../../../test/wireShape';
 
 /**
  * A placement written in 3.1's 24-column cells, doubled onto the 48-column grid (as 3.2 converts every
  * 3.1 layout); w and h default to a Medium tile's span (2 x 2 there, 4 x 4 here).
  */
 export const p = (x: number, y: number, w = 2, h = 2): GridBox => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
+/** A tile's place on a tab: its corner, in 3.1's 24-column cells doubled onto the 48-column grid (a tile's box is
+ *  its Size's square, so its placement has no w or h). */
+export const at = (x: number, y: number): { x: number; y: number } => ({ x: 2 * x, y: 2 * y });
 /** A placement as given, in 48-column cells. */
 export const cells = (x: number, y: number, w: number, h: number): GridBox => ({ x, y, w, h });
-/** A tile; `pl` only on a tab (a tile inside a folder has no placement). */
-export const tile = (id: string, pl?: GridBox, extra: Record<string, unknown> = {}): TreeItem =>
-  ({
+/** A tile; `pl` (its corner) only on a tab: a tile inside a folder has no placement. Checked to be the wire form. */
+export const tile = (id: string, pl?: { x: number; y: number }, extra: Record<string, unknown> = {}): TreeItem =>
+  wireFixture({
     kind: 'link', id, name: id.toUpperCase(), link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', ...(pl ? { placement: pl } : {}), ...extra
-  }) as unknown as TreeItem;
-/** A folder (Medium, Medium contents, ordered children); `pl` only on a tab. */
+  } as unknown as TreeItem, 'item', !!pl);
+/** A folder (Medium, Medium contents, ordered children); `pl` (its open box) only on a tab. Checked to be the wire form. */
 export const folder = (
   id: string, pl: GridBox | undefined, children: TreeItem[], over: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderPart> } = {}
-): FolderItem => ({
+): FolderItem => wireFixture({
   kind: 'folder', id, name: id.toUpperCase(), size: 'medium',
   ...(pl ? { placement: pl } : {}),
   ...over,
   folder: { open: true, contentSize: 'medium', showTitle: true, stopsStatusChecks: false, items: children, ...over.folder }
-});
+} as FolderItem, 'item', !!pl);
 
 /**
  * d1 (48 columns, Medium tiles 4 x 4): tab t1 (a, b, folder f1 [x], minimised folder
  * c1 [y]) and tab t2 (fa, fb).
  */
 export function home(): TreeDashboard {
-  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
+  return wireFixture({ adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     header: { title: 'own', titleText: 'Saved title' },
     tabs: [
       { id: 't1', name: 'Main', stopsStatusChecks: false, items: [
-        tile('a', p(0, 0)), tile('b', p(2, 0)),
+        tile('a', at(0, 0)), tile('b', at(2, 0)),
         folder('f1', p(0, 2, 8, 6), [tile('x')]),
         folder('c1', p(10, 2, 4, 4), [tile('y')], { folder: { open: false } })
       ] },
       { id: 't2', name: 'Two', stopsStatusChecks: false, items: [
-        tile('fa', p(0, 0)), tile('fb', p(4, 0))
+        tile('fa', at(0, 0)), tile('fb', at(4, 0))
       ] }
     ]
-  };
+  });
 }
 
 export function other(): TreeDashboard {
-  return { id: 'o', name: 'Other', path: '/other', position: 0, revision: 2, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [
-    { id: 'ot', name: 'OT', stopsStatusChecks: false, items: [tile('o1', p(0, 0))] }
-  ] };
+  return wireFixture({ id: 'o', name: 'Other', path: '/other', position: 0, revision: 2, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [
+    { id: 'ot', name: 'OT', stopsStatusChecks: false, items: [tile('o1', at(0, 0))] }
+  ] });
 }
 
 export function setLayout(dashes: TreeDashboard[] = [home(), other()], extra: Partial<Config> = {}): void {

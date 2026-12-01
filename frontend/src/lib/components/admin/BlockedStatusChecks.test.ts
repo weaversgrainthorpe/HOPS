@@ -15,6 +15,7 @@ import BlockedStatusChecks from './BlockedStatusChecks.svelte';
 import { config, configError } from '$lib/stores/config';
 import type { Config } from '$lib/types';
 import type { TreeDashboard } from '$lib/types/layout';
+import { onTab } from '../../../test/wireShape';
 
 const tile = (id: string, enabled?: boolean) => ({
   kind: 'link', id, name: id.toUpperCase(), link: { url: `https://${id}.lan/`, statusCheck: enabled === true }
@@ -25,7 +26,7 @@ const folder = (id: string, children: unknown[], gate?: boolean) => ({
 const dash = (id: string, name: string, children: unknown[], gate?: boolean) => ({
   id, name, path: `/${id}`, position: 0, revision: 2, 
   ...(gate === undefined ? {} : { settings: { statusChecksEnabled: gate } }),
-  tabs: [{ id: `${id}-t`, name: 'Main', stopsStatusChecks: false, items: children }]
+  tabs: [{ id: `${id}-t`, name: 'Main', stopsStatusChecks: false, items: onTab(children) }]
 }) as unknown as TreeDashboard;
 
 function setConfig(...ds: TreeDashboard[]) {

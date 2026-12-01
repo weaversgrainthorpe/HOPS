@@ -21,14 +21,14 @@ const f = (children: TreeItem[], over: Omit<Partial<FolderItem>, 'folder'> & { f
  */
 function services(): FolderItem {
   const google = (i: number) => t(`g${i}`, { icon: 'mdi:google' });
-  const newFolder = folder('nf', undefined, [google(100), google(101), t('note', { kind: 'note' })], {
+  const newFolder = folder('nf', undefined, [google(100), google(101), t('note', { kind: 'note', link: undefined })], {
     name: 'New folder', folder: { itemSizing: 'own', open: false, shape: 'folder-flat' }
   });
   const long = folder('long', undefined, [
     t('yt', { icon: 'mdi:youtube' }), t('gh', { icon: 'mdi:github' }), ...Array.from({ length: 7 }, (_, i) => google(i)), newFolder,
     ...Array.from({ length: 6 }, (_, i) => google(10 + i))
   ], { name: 'this folder has a much longer name', folder: { open: false, shape: 'folder-flat', maxTiles: { cols: 6, rows: 3 } } });
-  const script = (id: string) => t(id, { kind: 'script', name: 'Slow count', icon: 'mdi:script-text-play-outline' });
+  const script = (id: string) => t(id, { kind: 'script', name: 'Slow count', icon: 'mdi:script-text-play-outline', link: undefined, script: { computer: 'nas', action: 'count', showOutput: true, whenClicked: 'run', signedInOnly: true } });
   return folder('svc', cells(11, 0, 32, 13), [long, script('s1'), script('s2')], {
     name: 'Services', folder: { contentSize: 'small', open: true, shape: 'rounded' }, color: '#8b5cf6'
   });

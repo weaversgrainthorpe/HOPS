@@ -22,7 +22,7 @@ import { FakeRO } from './editorTestKit';
 import { toast } from '$lib/stores/toast';
 
 const entry = (id: string, name: string) => ({ id, name, link: { url: 'http://x.test', openMode: 'newtab' as const, statusCheck: false }, icon: '', size: 'medium' as const });
-const tile = (id: string, name: string): any => ({ kind: 'link', ...entry(id, name), placement: { x: 0, y: 0, w: 2, h: 2 } });
+const tile = (id: string, name: string): any => ({ kind: 'link', ...entry(id, name), placement: { x: 0, y: 0 } });
 
 const layoutD1: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,

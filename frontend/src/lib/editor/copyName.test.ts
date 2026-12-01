@@ -41,7 +41,7 @@ describe('copyName', () => {
 });
 
 const tile = (id: string, name: string, x = 0, y = 0): TreeItem =>
-  ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false }, placement: { x, y, w: 4, h: 4 } }) as unknown as TreeItem;
+  ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false }, placement: { x, y } }) as unknown as TreeItem;
 const inner = (id: string, name: string): TreeItem => ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false } }) as unknown as TreeItem;
 
 function dash(): TreeDashboard {

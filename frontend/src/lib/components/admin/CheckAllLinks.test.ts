@@ -32,8 +32,8 @@ const check = (over: Partial<api.LinkCheck>): api.LinkCheck => ({
 const layout = () => ({
   format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
   dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
-    { kind: 'link', id: 'a', name: 'Tile a', link: { url: 'http://a.example.lan', statusCheck: false } },
-    { kind: 'link', id: 'b', name: 'Tile b', link: { url: 'http://b.example.lan', statusCheck: false } }
+    { kind: 'link', id: 'a', name: 'Tile a', placement: { x: 0, y: 0 }, link: { url: 'http://a.example.lan', statusCheck: false } },
+    { kind: 'link', id: 'b', name: 'Tile b', placement: { x: 4, y: 0 }, link: { url: 'http://b.example.lan', statusCheck: false } }
   ] }] }]
 });
 
@@ -220,7 +220,7 @@ describe('Check all links now', () => {
 
   it('a save failing part-way across dashboards names the ones already saved', async () => {
     const lab = { id: 'd2', name: 'Lab', path: '/lab', revision: 7, tabs: [{ id: 't2', name: 'Main', stopsStatusChecks: false, items: [
-      { kind: 'link', id: 'c', name: 'Tile c', link: { url: 'http://c.example.lan', statusCheck: false } }
+      { kind: 'link', id: 'c', name: 'Tile c', placement: { x: 0, y: 0 }, link: { url: 'http://c.example.lan', statusCheck: false } }
     ] }] };
     config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [...layout().dashboards, lab] } as unknown as Config);
     const c = { ...failure('c'), dashboardId: 'd2', dashboardName: 'Lab', dashboardPath: '/lab', tabId: 't2' };

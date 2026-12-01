@@ -23,8 +23,7 @@ import type { FolderItem } from '$lib/types/layout';
 import { folderMinCells } from '$lib/layout/geometry';
 import { toast } from '$lib/stores/toast';
 import {
-  setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, folder, tile, p
-} from '$lib/components/editor/editorTestKit';
+  setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, folder, tile, p, at } from '$lib/components/editor/editorTestKit';
 import type { TreeDashboard, TreeItem, GridBox, TileItem } from '$lib/types/layout';
 
 // One tab: tiles t1..t7 along row 0 (reading order = t1..t7), folder F (holding u1, u2 and
@@ -34,8 +33,8 @@ function dash(): TreeDashboard {
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
       { id: 'tab', name: 'Main', stopsStatusChecks: false, items: [
-        tile('t3', p(4, 0)), tile('t1', p(0, 0)), tile('t2', p(2, 0)), tile('t4', p(6, 0)),
-        tile('t5', p(8, 0)), tile('t6', p(10, 0)), tile('t7', p(12, 0)),
+        tile('t3', at(4, 0)), tile('t1', at(0, 0)), tile('t2', at(2, 0)), tile('t4', at(6, 0)),
+        tile('t5', at(8, 0)), tile('t6', at(10, 0)), tile('t7', at(12, 0)),
         folder('F', p(0, 2, 8, 6), [tile('u1'), tile('u2'), folder('G', undefined, [tile('g1')])]),
         folder('E', p(10, 2, 4, 4), [])
       ] }
@@ -516,7 +515,7 @@ describe('Size for the selection', () => {
     const narrow: TreeDashboard = { ...dash(), tabs: [{ id: 'tab', name: 'Main', stopsStatusChecks: false, items: [
       folder('N', { x: 0, y: 0, w: 2, h: 2 }, [tile('n1', undefined, { size: 'small' }), tile('n2', undefined, { size: 'small' })],
         { folder: { itemSizing: 'own' } }),
-      tile('t1', { x: 0, y: 2, w: 4, h: 4 })
+      tile('t1', { x: 0, y: 2 })
     ] }] };
     resetEditor();
     setLayout([narrow]);
@@ -915,7 +914,7 @@ describe('selection messages over 999 items', () => {
   const many = (n: number): TreeDashboard => ({ adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [{ id: 'tab', name: 'Main', stopsStatusChecks: false, items: Array.from({ length: n }, (_, i) =>
-      tile(`m${i}`, { x: (i % 24) * 2, y: Math.floor(i / 24) * 2, w: 2, h: 2 }, { size: 'small' })) }]
+      tile(`m${i}`, { x: (i % 24) * 2, y: Math.floor(i / 24) * 2 }, { size: 'small' })) }]
   });
   const ids = (n: number) => Array.from({ length: n }, (_, i) => `m${i}`);
   it('the delete question: the total and "and 1,495 more"', () => {

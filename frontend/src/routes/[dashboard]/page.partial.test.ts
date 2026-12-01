@@ -40,7 +40,7 @@ class FakeRO {
 
 const tileNode = (id: string, name: string) => ({
   kind: 'link', id, name, link: { url: 'http://x.test/' + id, statusCheck: false }, icon: '', size: 'medium',
-  placement: { x: 0, y: 0, w: 2, h: 2 }
+  placement: { x: 0, y: 0 }
 });
 const full = (id: string, name: string, revision: number, tile: string): TreeDashboard => ({
   id, name, path: `/${id}`, position: id.charCodeAt(0), revision,

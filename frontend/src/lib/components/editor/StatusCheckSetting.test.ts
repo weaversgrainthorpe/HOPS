@@ -10,7 +10,7 @@ import { editMode } from '$lib/stores/editMode';
 import { undo, session } from '$lib/stores/editSession';
 import { editTab } from '$lib/editor/editorActions';
 import { resetStatusBaseCache, refreshStatusBase } from '$lib/stores/statusCheckBase';
-import { setLayout, resetEditor, startSession, draft, nodeIn, home, folder, tile, p } from './editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, home, folder, tile, p, at } from './editorTestKit';
 import type { FolderItem, TileItem } from '$lib/types/layout';
 
 // A tile's status check is On / Off; a dashboard, tab or folder is a gate, Enabled / Disabled.
@@ -71,7 +71,7 @@ afterEach(() => {
 function withF1(over: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}, x: Record<string, unknown> = {}, dashGate = base !== 'fail' && base.override === false ? false : null) {
   const d = home();
   d.settings = dashGate === false ? { statusChecksEnabled: false } : {};
-  d.tabs[0].items[2] = folder('f1', p(0, 2, 8, 6), [tile('x', p(0, 0), x)], over);
+  d.tabs[0].items[2] = folder('f1', p(0, 2, 8, 6), [tile('x', undefined, x)], over);
   setLayout([d]);
   startSession();
 }

@@ -21,7 +21,7 @@ import TabCanvas from '$lib/components/layout/TabCanvas.svelte';
 import EditToolbar from '$lib/components/editor/EditToolbar.svelte';
 import { session } from '$lib/stores/editSession';
 import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
-import { setLayout, resetEditor, startSession, draft, nodeIn, folder, tile, p } from '$lib/components/editor/editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, folder, tile, p, at } from '$lib/components/editor/editorTestKit';
 
 // A phone: 3 stacked columns of 120 px. Stacked metrics are not used for positions.
 const STACK = containerMetrics(24, 0);
@@ -37,11 +37,11 @@ function phoneDash(): TreeDashboard {
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
       { id: 't1', name: 'Main', stopsStatusChecks: false, items: [
-        tile('a', p(0, 0)), tile('b', p(2, 0)), tile('c', p(4, 0)), tile('d', p(6, 0)),
+        tile('a', at(0, 0)), tile('b', at(2, 0)), tile('c', at(4, 0)), tile('d', at(6, 0)),
         folder('fc', p(0, 2, 2, 2), [tile('y')], { folder: { open: false } }),
         folder('fe', p(2, 2, 6, 4), [tile('e1')])
       ] },
-      { id: 't2', name: 'Other', stopsStatusChecks: false, items: [tile('z', p(0, 0))] }
+      { id: 't2', name: 'Other', stopsStatusChecks: false, items: [tile('z', at(0, 0))] }
     ]
   };
 }

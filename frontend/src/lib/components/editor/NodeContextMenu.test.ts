@@ -1004,7 +1004,7 @@ describe('NodeContextMenu — Paste says truly where it goes, and is off on the 
   it('Paste beside a tile on a tab lands in the nearest free cells to it, not the first free cells of the tab', async () => {
     resetEditor();
     const h = home();
-    h.tabs[0].items = [tile('a', cells(30, 20, 4, 4)), tile('b', cells(0, 0, 4, 4))];
+    h.tabs[0].items = [tile('a', { x: 30, y: 20 }), tile('b', { x: 0, y: 0 })];
     setLayout([h, other()]);
     startSession();
     let r = open({ kind: 'node', id: 'b' });

@@ -45,10 +45,11 @@ import ParkedDraftBanner from '$lib/components/ParkedDraftBanner.svelte';
 import type { Config } from '$lib/types';
 import type { TreeDashboard, TreeConfig, TreeItem, GridBox } from '$lib/types/layout';
 
-// 24 columns, p() defaults to a Medium tile's 2 x 2; folder contents have no placements.
+// p() is a box (a folder's); a tile on a tab is placed by its corner (its box is its Size's square); folder
+// contents have no placements.
 const p = (x: number, y: number, w = 2, h = 2): GridBox => ({ x, y, w, h });
-const tile = (id: string, pl?: GridBox): TreeItem =>
-	({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
+const tile = (id: string, pl?: { x: number; y: number }): TreeItem =>
+	({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) }) as unknown as TreeItem;
 
 function dash(): TreeDashboard {
 	return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
@@ -369,7 +370,7 @@ describe('save', () => {
 	it('takes the saved dashboard from the server response when present', async () => {
 		begin('d');
 		apply('1', setName('one'));
-		const normalised = { ...draft(), revision: 8, normalisedByServer: true };
+		const normalised = { ...draft(), revision: 8, name: 'Normalised by the server' };
 		const fresh: TreeConfig = { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [normalised] };
 		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8, layout: fresh });
 		vi.mocked(api.getConfig).mockResolvedValue(fresh);

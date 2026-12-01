@@ -8,7 +8,7 @@ import { addNode, blankFolder, editFolder, shapeProblem, currentDraft, documentI
 import { mergeIntoNewFolder } from './treeOps';
 import { session, undo } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
-import { setLayout, resetEditor, startSession, draft, nodeIn, p, tile, folder } from '$lib/components/editor/editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, p, tile, folder, at } from '$lib/components/editor/editorTestKit';
 import type { FolderItem, TreeDashboard } from '$lib/types/layout';
 
 /** One tab: folder g at 6 x 6 (below the Medium minimum 6 x 8; `narrow`: 2 x 6) with tile `below` under it. */
@@ -17,7 +17,7 @@ function tight(narrow = false): TreeDashboard {
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [
       folder('g', p(0, 0, narrow ? 1 : 3, 3), [tile('x')], { folder: { shape: 'rounded' } }),
-      tile('below', p(0, 3))
+      tile('below', at(0, 3))
     ] }]
   };
 }

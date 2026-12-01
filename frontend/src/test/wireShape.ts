@@ -1,5 +1,6 @@
 import type { Background, Dashboard, DashSettings, Folder, Header, Item, Link, MaxTiles, Note, Placement, Script, Tab } from '$lib/generated/wire';
 import { WIRE_DASHBOARD_ANSWER_ONLY } from '$lib/generated/wire';
+import { SIZE_SPANS } from '$lib/generated/layout';
 import { droppedPaths } from './dropHidden';
 
 // The wire form's shape, for tests (review #9 and review 4, finding 4): every key at its level is one of the
@@ -54,19 +55,26 @@ export function unknownKeys(level: string, o: unknown, at = level): string[] {
 
 const PARTS = ['folder', 'link', 'note', 'script'] as const;
 
-/** Every known key in the wrong place in a dashboard (the wire form), by where it is. */
-export function misplacedKeys(d: unknown): string[] {
+/** Every known key in the wrong place among `items` (on a tab when `onTab`, else inside a folder), by where it is:
+ *  a placement inside a folder or missing on a tab; on a tab, a folder without its open box, and a tile with a size of
+ *  its own (a tile's box is its size's square; only a note wider than that keeps w and h, as the server's checkPlace). */
+export function misplacedInItems(items: unknown, onTab: boolean, at: string): string[] {
   const out: string[] = [];
-  const dash = d as { tabs?: { items?: Obj[] }[] };
-  const walk = (items: Obj[] | undefined, onTab: boolean, at: string) => {
-    (items ?? []).forEach((it, i) => {
+  const walk = (list: Obj[] | undefined, onTab: boolean, at: string) => {
+    (list ?? []).forEach((it, i) => {
       const here = `${at}[${i}]`;
       const kind = it.kind as string;
       const p = it.placement as Obj | undefined;
       if (!onTab && p !== undefined) out.push(`${here}.placement (inside a folder)`);
       if (onTab) {
         if (!p || typeof p.x !== 'number' || typeof p.y !== 'number') out.push(`${here}.placement (missing on a tab)`);
-        else if (kind === 'folder' && (typeof p.w !== 'number' || typeof p.h !== 'number')) out.push(`${here}.placement (a folder without its size)`);
+        else if (kind === 'folder' && (typeof p.w !== 'number' || typeof p.h !== 'number' || p.w === 0 || p.h === 0)) out.push(`${here}.placement (a folder without its size)`);
+        else if ((p.w === undefined || p.w === 0) !== (p.h === undefined || p.h === 0)) out.push(`${here}.placement (w or h alone)`);
+        else if (kind !== 'folder' && typeof p.w === 'number' && p.w !== 0) {
+          const span = SIZE_SPANS[it.size as keyof typeof SIZE_SPANS] ?? SIZE_SPANS.medium;
+          if (kind !== 'note') out.push(`${here}.placement (a tile with a size of its own: it is always its size's square)`);
+          else if (p.w <= span) out.push(`${here}.placement (a note given its own width no wider than its size)`);
+        }
       }
       for (const part of PARTS) {
         if (it[part] !== undefined && part !== kind) out.push(`${here}.${part} (on a ${kind})`);
@@ -74,8 +82,14 @@ export function misplacedKeys(d: unknown): string[] {
       if (kind === 'folder') walk((it.folder as { items?: Obj[] } | undefined)?.items, false, `${here}.folder.items`);
     });
   };
-  (dash.tabs ?? []).forEach((t, i) => walk(t.items, true, `dashboard.tabs[${i}].items`));
+  walk(Array.isArray(items) ? (items as Obj[]) : undefined, onTab, at);
   return out;
+}
+
+/** Every known key in the wrong place in a dashboard (the wire form), by where it is. */
+export function misplacedKeys(d: unknown): string[] {
+  const dash = d as { tabs?: { items?: unknown }[] };
+  return (dash.tabs ?? []).flatMap((t, i) => misplacedInItems(t.items, true, `dashboard.tabs[${i}].items`));
 }
 
 /** Everything wrong with a draft's shape: unknown keys (the read's own fields allowed at the top) and misplaced ones. */
@@ -91,4 +105,47 @@ export function draftShapeProblems(d: unknown): string[] {
 export function saveShapeProblems(body: unknown): string[] {
   const plain = JSON.parse(JSON.stringify(body)) as Obj;
   return [...unknownKeys('dashboard', plain), ...misplacedKeys(plain), ...droppedPaths(plain).map((p) => `${p} (a save drops it)`)];
+}
+
+/**
+ * A test fixture, checked to be the wire form before any test uses it: no key outside the generated types (a
+ * dashboard may carry the read's own fields), none misplaced for where it sits (`onTab` for an item: on a tab, or
+ * inside a folder). Throws at once, naming each problem, so a fixture in an old or impossible shape can't make a test
+ * pass against data the server would never send. Returns the fixture unchanged.
+ */
+export function wireFixture<T>(v: T, level: 'dashboard' | 'tab' | 'item' = 'dashboard', onTab = true): T {
+  const plain = JSON.parse(JSON.stringify(v)) as Obj;
+  const problems =
+    level === 'dashboard' ? draftShapeProblems(plain)
+      : level === 'tab' ? [...unknownKeys('tab', plain), ...misplacedInItems(plain.items, true, 'tab.items')]
+        : [...unknownKeys('item', plain), ...misplacedInItems([plain], onTab, 'item')];
+  if (problems.length) throw new Error(`not a wire-form ${level} fixture:\n  ${problems.join('\n  ')}`);
+  return v;
+}
+
+/**
+ * For a fixture whose test is not about where things sit on the tab: `items` with a place each, in rows across the
+ * 48-column grid, as the server would send them: a tile by its corner (its box is its Size's square), a folder by an
+ * open box of 16 × 12 cells. An item that already has a placement keeps it. Nothing else changes.
+ */
+export function onTab<T>(items: T[]): T[] {
+  let x = 0;
+  let y = 0;
+  let rowH = 0;
+  return items.map((raw) => {
+    const it = raw as Obj;
+    if (it.placement) return raw;
+    const folder = it.kind === 'folder';
+    const w = folder ? 16 : (SIZE_SPANS[it.size as keyof typeof SIZE_SPANS] ?? SIZE_SPANS.medium);
+    const h = folder ? 12 : w;
+    if (x + w > 48) {
+      x = 0;
+      y += rowH;
+      rowH = 0;
+    }
+    const placement = folder ? { x, y, w, h } : { x, y };
+    x += w;
+    rowH = Math.max(rowH, h);
+    return { ...it, placement } as T;
+  });
 }

@@ -8,7 +8,7 @@ import type { FolderItem, TreeItem, TreeTab, GridBox } from '../types/layout';
 const p = (x: number, y: number, w = 1, h = 1): GridBox => ({ x, y, w, h });
 /** A tile; `pl` only on a tab (folder contents have no placements). */
 const tile = (id: string, pl?: GridBox): TreeItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) }) as unknown as TreeItem;
 const folder = (children: TreeItem[] = []): FolderItem => ({
   kind: 'folder', id: 'f', name: 'f', folder: { open: false, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: p(0, 0)
 });

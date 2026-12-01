@@ -25,7 +25,7 @@ import {
 } from './dragController';
 import * as api from '$lib/utils/api';
 import { save } from '$lib/stores/editSession';
-import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, tile, p, FakeRO } from '$lib/components/editor/editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, tile, p, FakeRO, at } from '$lib/components/editor/editorTestKit';
 import { dragOpenLayer, openChildOf, openInPlaceFor, resetOpenInPlaceForTests, setDragPage } from '$lib/stores/openInPlace';
 import { applyDragOut, folderNavFor, setFolderPage } from '$lib/stores/folderView';
 import { flowIndex } from './targets';
@@ -524,7 +524,7 @@ describe('touch handling', () => {
     // The server's stored copy differs (normalised), so the draft is replaced.
     vi.mocked(api.saveDashboardV3).mockResolvedValue({
       revision: 6,
-      layout: { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...JSON.parse(JSON.stringify(savedDraft)), revision: 6, normalisedByServer: true }] }
+      layout: { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...JSON.parse(JSON.stringify(savedDraft)), revision: 6, name: 'Normalised by the server' }] }
     } as never);
     expect(await save()).toBe('saved');
     expect(draft()).not.toBe(savedDraft); // the save swapped the draft reference
@@ -824,7 +824,7 @@ function holdDash(): TreeDashboard {
   return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [
-      tile('a', p(0, 0)),
+      tile('a', at(0, 0)),
       folder('F', p(0, 4, 8, 8), [
         tile('k1'), tile('k2'),
         folder('S', undefined, [tile('z'), folder('T', undefined, [tile('x1')], { folder: { open: false } })], { folder: { open: false } }),
@@ -1300,10 +1300,10 @@ function groupDash(inF: string[] = ['k1', 'k2']): TreeDashboard {
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
       { id: 't1', name: 'Main', stopsStatusChecks: false, items: [
-        tile('a', p(0, 0)), tile('b', p(2, 0)), tile('g', p(6, 0)),
+        tile('a', at(0, 0)), tile('b', at(2, 0)), tile('g', at(6, 0)),
         folder('F', p(0, 4, 8, 6), inF.map((k) => tile(k)), { folder: { open: false } })
       ] },
-      { id: 't2', name: 'Two', stopsStatusChecks: false, items: [tile('fa', p(0, 0))] }
+      { id: 't2', name: 'Two', stopsStatusChecks: false, items: [tile('fa', at(0, 0))] }
     ]
   };
 }
