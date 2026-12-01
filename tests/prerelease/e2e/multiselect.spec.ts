@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone, releaseEditLeases } from '../helpers';
+import { getCsrfToken, flourishesDone, readDashboard, releaseEditLeases, seedDashboard } from '../helpers';
+import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 import { tickInsetPx } from '../tickInset';
 
 // Multi-select in edit mode (3.2), end to end in Chromium: tick boxes, the editing bar's ticked row (Delete,
@@ -8,42 +9,24 @@ import { tickInsetPx } from '../tickInset';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
-type AnyNode = { id: string; kind: string; name?: string; placement?: { x: number; y: number; w: number; h: number }; content?: { children: AnyNode[] } };
+type AnyNode = { id: string; kind: string; name?: string; size?: string; placement?: { x: number; y: number; w?: number; h?: number }; folder?: { open?: boolean; items?: AnyNode[] } };
 
-const tile = (id: string, name: string, x: number, y: number): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, placement: { x, y, w: 2, h: 2 }
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its corner.
+const tile = (id: string, name: string, x: number, y: number): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', placement: { x, y }, link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
 });
-const kid = (id: string, name: string): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0
+const kid = (id: string, name: string): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
 });
 
-/** Import one dashboard (stored form, one Main tab) and return its path, id maker and name. */
-async function importDash(page: Page, context: BrowserContext, label: string, children: (id: (s: string) => string) => Child[]) {
+/** Seed one dashboard with one Main tab and return its path, id maker and name. */
+async function importDash(page: Page, context: BrowserContext, label: string, children: (id: (s: string) => string) => WireItem[]) {
   const p = `msel${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const name = `${label} ${p}`;
-  const dash = {
-    id: id('dash'), name, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'msel.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id, name, dashId: id('dash') };
+  const d = await seedDashboard(page, context, name, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id, name, dashId: d.id };
 }
 
 // Cleanup is checked, never silent: a leftover dashboard changes later specs' navbar.
@@ -92,15 +75,11 @@ async function tick(page: Page, id: string) {
   await expect(t).toHaveAttribute('aria-checked', 'true');
 }
 
-/** The saved dashboard (GET /api/config). */
+/** The saved dashboard (the wire form). */
 async function saved(page: Page, dashId: string) {
-  const r = await page.request.get('/api/config');
-  expect(r.status()).toBe(200);
-  const d = (await r.json()).dashboards.find((x: { id: string }) => x.id === dashId);
-  expect(d, 'the dashboard is saved').toBeTruthy();
-  return d as { revision: number; tabs: { root: { children: AnyNode[] } }[] } & Record<string, unknown>;
+  return (await readDashboard(page, dashId)) as unknown as { revision: number; tabs: { items: AnyNode[] }[] } & Record<string, unknown>;
 }
-const savedIds = async (page: Page, dashId: string) => (await saved(page, dashId)).tabs[0].root.children.map((n) => n.id);
+const savedIds = async (page: Page, dashId: string) => (await saved(page, dashId)).tabs[0].items.map((n) => n.id);
 
 async function saveDraft(page: Page) {
   const save = editBar(page).getByRole('button', { name: /Save/ });
@@ -119,8 +98,8 @@ test.describe('multi-select on a computer', () => {
 
   test('tick four tiles, the bar shows 4 ticked, Delete names them, one Undo restores all', async ({ page, context }) => {
     const f = await importDash(page, context, 'Delete', (id) => [
-      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('c'), 'Charlie', 4, 0),
-      tile(id('d'), 'Delta', 6, 0), tile(id('e'), 'Echo', 8, 0)
+      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 4, 0), tile(id('c'), 'Charlie', 8, 0),
+      tile(id('d'), 'Delta', 12, 0), tile(id('e'), 'Echo', 16, 0)
     ]);
     const errors = await openEditing(page, f.path, f.id('a'));
     const four = ['a', 'b', 'c', 'd'].map(f.id);
@@ -169,8 +148,8 @@ test.describe('multi-select on a computer', () => {
     // Alpha and Bravo are ticked; Bravo is the one grabbed. The new folder holds Target first, then
     // the group in READING order (Alpha, Bravo), not in the order grabbed.
     const f = await importDash(page, context, 'Group drag', (id) => [
-      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('x'), 'Xray', 4, 0),
-      tile(id('t'), 'Target', 10, 0)
+      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 4, 0), tile(id('x'), 'Xray', 8, 0),
+      tile(id('t'), 'Target', 20, 0)
     ]);
     const errors = await openEditing(page, f.path, f.id('a'));
     await tick(page, f.id('a'));
@@ -204,10 +183,10 @@ test.describe('multi-select on a computer', () => {
     await expect(dlg).toHaveCount(0);
     await saveDraft(page);
 
-    const root = (await saved(page, f.dashId)).tabs[0].root.children;
+    const root = (await saved(page, f.dashId)).tabs[0].items;
     const folder = root.find((n) => n.kind === 'folder');
     expect(folder, 'a new folder on the tab').toBeTruthy();
-    expect(folder!.content!.children.map((n) => n.id)).toEqual([f.id('t'), f.id('a'), f.id('b')]);
+    expect(folder!.folder!.items!.map((n) => n.id)).toEqual([f.id('t'), f.id('a'), f.id('b')]);
     expect(root.map((n) => n.id)).not.toContain(f.id('a'));
     expect(root.map((n) => n.id)).not.toContain(f.id('b'));
     expect(root.map((n) => n.id)).toContain(f.id('x'));
@@ -215,9 +194,9 @@ test.describe('multi-select on a computer', () => {
   });
 
   test('Move or copy to… from the bar, to another dashboard, lands at the end of that tab; Undo brings them back; Undo after the other dashboard changed is refused with its name', async ({ page, context }) => {
-    const lab = await importDash(page, context, 'Lab', (id) => [tile(id('l1'), 'Lima', 0, 0), tile(id('l2'), 'Lynx', 0, 4)]);
+    const lab = await importDash(page, context, 'Lab', (id) => [tile(id('l1'), 'Lima', 0, 0), tile(id('l2'), 'Lynx', 0, 8)]);
     const home = await importDash(page, context, 'Home', (id) => [
-      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('c'), 'Charlie', 4, 0)
+      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 4, 0), tile(id('c'), 'Charlie', 8, 0)
     ]);
     const errors = await openEditing(page, home.path, home.id('a'));
     const pair = [home.id('a'), home.id('b')];
@@ -246,7 +225,7 @@ test.describe('multi-select on a computer', () => {
     // 1. The move: saved on both at once, the pair at the END of Lab's tab (below everything there).
     for (const id of pair) await tick(page, id);
     await moveTo();
-    const labRoot = (await saved(page, lab.dashId)).tabs[0].root.children;
+    const labRoot = (await saved(page, lab.dashId)).tabs[0].items;
     expect(labRoot.slice(-2).map((n) => n.id)).toEqual(pair);
     const bottom = Math.max(...labRoot.filter((n) => !pair.includes(n.id)).map((n) => n.placement!.y + n.placement!.h));
     for (const n of labRoot.slice(-2)) expect(n.placement!.y, `${n.id} below everything on Lab`).toBeGreaterThanOrEqual(bottom);
@@ -270,10 +249,11 @@ test.describe('multi-select on a computer', () => {
     await moveTo();
     const stored = await (await page.request.get(`/api/config/dashboard/${lab.dashId}`)).json();
     const changed = structuredClone(stored.dashboard);
-    changed.tabs[0].root.children[0].name = 'Lima changed';
+    for (const k of WIRE_DASHBOARD_ANSWER_ONLY) delete changed[k];
+    changed.tabs[0].items[0].name = 'Lima changed';
     const put = await page.request.put(`/api/dashboards/${encodeURIComponent(lab.dashId)}`, {
       headers: { 'X-CSRF-Token': await getCsrfToken(context), 'Content-Type': 'application/json' },
-      data: JSON.stringify({ schema: 3, dashboard: changed, revision: stored.revision, layoutVersion: (await (await page.request.get('/api/config')).json()).layoutVersion })
+      data: JSON.stringify({ format: READ_FORMAT, dashboard: changed, revision: stored.revision })
     });
     expect(put.status(), await put.text()).toBe(200);
     await toastWith(page, `Moved the 2 tiles to ${where} and saved both dashboards.`).last().getByRole('button', { name: 'Undo' }).click();
@@ -283,13 +263,13 @@ test.describe('multi-select on a computer', () => {
     const labAfter = await savedIds(page, lab.dashId);
     expect(labAfter.slice(-2)).toEqual(pair);
     expect(await savedIds(page, home.dashId)).toEqual([home.id('c')]);
-    expect((await saved(page, lab.dashId)).tabs[0].root.children[0].name).toBe('Lima changed');
+    expect((await saved(page, lab.dashId)).tabs[0].items[0].name).toBe('Lima changed');
     expect(errors).toEqual([]);
   });
 
   test('Size, Make a folder and Delete from the bar: each one step with Undo in its message, saved as shown', async ({ page, context }) => {
     const f = await importDash(page, context, 'Bar', (id) => [
-      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('c'), 'Charlie', 4, 0)
+      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 4, 0), tile(id('c'), 'Charlie', 8, 0)
     ]);
     const errors = await openEditing(page, f.path, f.id('a'));
     const pair = [f.id('a'), f.id('b')];
@@ -306,11 +286,11 @@ test.describe('multi-select on a computer', () => {
     await expect(toastWith(page, 'Made a folder with 2 tiles.').getByRole('button', { name: 'Undo' })).toBeVisible();
     await expect(selectionBar(page)).toHaveCount(0);
     await saveDraft(page);
-    const root = (await saved(page, f.dashId)).tabs[0].root.children;
+    const root = (await saved(page, f.dashId)).tabs[0].items;
     const newFolder = root.find((n) => n.kind === 'folder')!;
     expect(newFolder, 'the new folder is saved').toBeTruthy();
-    expect(newFolder.content!.children.map((n) => n.id)).toEqual(pair);
-    for (const n of newFolder.content!.children) expect((n as unknown as { size: string }).size).toBe('large');
+    expect(newFolder.folder!.items!.map((n) => n.id)).toEqual(pair);
+    for (const n of newFolder.folder!.items!) expect((n as unknown as { size: string }).size).toBe('large');
 
     // Delete from the bar: one confirm, then a message whose Undo brings it back.
     await tick(page, f.id('c'));
@@ -327,7 +307,7 @@ test.describe('multi-select on a computer', () => {
 
   test('T2: Cut dims its items with a dashed edge and the bar says where to paste; Escape cancels; Paste from the menu and Ctrl+V move them and say so with Undo', async ({ page, context }) => {
     const f = await importDash(page, context, 'Cut', (id) => [
-      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('c'), 'Charlie', 6, 0)
+      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 4, 0), tile(id('c'), 'Charlie', 12, 0)
     ]);
     const errors = await openEditing(page, f.path, f.id('a'));
     const pair = [f.id('a'), f.id('b')];
@@ -393,7 +373,7 @@ test.describe('multi-select on a computer', () => {
   });
 
   test('Task 21: a pending cut ends when edit mode ends: back in, nothing is cut and Paste says there is nothing to paste', async ({ page, context }) => {
-    const f = await importDash(page, context, 'CutEnds', (id) => [tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0)]);
+    const f = await importDash(page, context, 'CutEnds', (id) => [tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 4, 0)]);
     const errors = await openEditing(page, f.path, f.id('a'));
     await tick(page, f.id('a'));
     await selectionBar(page).getByRole('button', { name: 'Cut', exact: true }).click();
@@ -415,11 +395,10 @@ test.describe('multi-select on a computer', () => {
   test('Select all on a folder that pages counts its tiles and folders and says how many aren\'t shown', async ({ page, context }) => {
     const n = 24;
     const f = await importDash(page, context, 'Paged', (id) => [{
-      id: id('f'), kind: 'folder', name: 'Pages', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-      placement: { x: 0, y: 0, w: 8, h: 6 },
+      id: id('f'), kind: 'folder', name: 'Pages', size: 'medium', placement: { x: 0, y: 0, w: 16, h: 12 },
       // A mix: K3 and K4 are (empty, minimised) folders, the rest tiles, so the toast counts both kinds.
-      content: { children: Array.from({ length: n }, (_, i) => i === 2 || i === 3
-        ? { id: id(`k${i + 1}`), kind: 'folder', name: `K${i + 1}`, display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium', order: 0, content: { children: [] } }
+      folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: Array.from({ length: n }, (_, i): WireItem => i === 2 || i === 3
+        ? { id: id(`k${i + 1}`), kind: 'folder', name: `K${i + 1}`, size: 'medium', folder: { open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [] } }
         : kid(id(`k${i + 1}`), `K${i + 1}`)) }
     }]);
     const errors = await openEditing(page, f.path, f.id('f'));
@@ -461,9 +440,9 @@ test.describe('multi-select on a computer', () => {
   // Task 130 part B (owner 2026-11-22, option (a)): only what you ticked shows a tick; the count names it by kind.
   test('a ticked folder: its tiles show no tick of their own, the count says what it holds, and the ticks you see equal the count', async ({ page, context }) => {
     const f = await importDash(page, context, 'Folder ticks', (id) => [
-      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0),
-      { id: id('svc'), kind: 'folder', name: 'Services', display: 'expanded', size: 'medium', contentSize: 'medium',
-        placement: { x: 0, y: 2, w: 8, h: 4 }, content: { children: [kid(id('k1'), 'Kilo'), kid(id('k2'), 'Lima')] } }
+      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 4, 0),
+      { id: id('svc'), kind: 'folder', name: 'Services', size: 'medium', placement: { x: 0, y: 4, w: 16, h: 8 },
+        folder: { open: true, showTitle: true, contentSize: 'medium', items: [kid(id('k1'), 'Kilo'), kid(id('k2'), 'Lima')] } }
     ]);
     const errors = await openEditing(page, f.path, f.id('a'));
     const shownTicks = () => page.locator('.tab-canvas [data-tick-box][aria-checked="true"], .tab-container [data-tick-box][aria-checked="true"]').count();
@@ -551,7 +530,7 @@ test.describe('multi-select on a 720 x 844 touch screen (the narrowest that edit
     // The bar is one row, at most 28px tall, that scrolls sideways; it covers nothing of the first
     // row and takes no layout room, so nothing moves under the finger.
     const f = await importDash(page, context, 'Phone', (id) => [
-      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('c'), 'Charlie', 4, 0), tile(id('d'), 'Delta', 6, 0)
+      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 4, 0), tile(id('c'), 'Charlie', 8, 0), tile(id('d'), 'Delta', 12, 0)
     ]);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -641,28 +620,21 @@ test.describe('multi-select on a 720 x 844 touch screen (the narrowest that edit
 test.describe('every tick box: the same badge inside its item\'s corner', () => {
   test('Small, Medium and Large tiles, minimised folders and an open folder: the same spot and size', async ({ page, context }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    const sized = (id: string, name: string, size: string, x: number, w: number, h: number): Child => ({
-      ...tile(id, name.replace(/ /g, ''), x, 1), name, description: 'Containers and snapshots', size, placement: { x, y: 1, w, h }
+    // A tile is placed by its corner, its Size its span; a folder's placement is its open box (at least its
+    // minimum: a save refuses less), closed or not.
+    const sized = (id: string, name: string, size: 'small' | 'medium' | 'large', x: number): WireItem => ({
+      ...tile(id, name.replace(/ /g, ''), x, 2), name, description: 'Containers and snapshots', size
     });
     const f = await importDash(page, context, 'Tick spot', (id) => [
-      sized(id('s'), 'Home automation', 'small', 0, 1, 1),
-      sized(id('m'), 'Home automation', 'medium', 2, 2, 2),
-      sized(id('l'), 'Home automation and more', 'large', 4, 4, 4),
-      {
-        id: id('f'), kind: 'folder', name: 'Infrastructure', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-        placement: { x: 8, y: 1, w: 4, h: 3 }, order: 0,
-        content: { children: [kid(id('fk'), 'Inner')] }
-      },
-      {
-        id: id('mf'), kind: 'folder', name: 'Home automation', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium',
-        placement: { x: 0, y: 5, w: 2, h: 2 }, order: 0,
-        content: { children: [kid(id('mk'), 'InnerTwo')] }
-      },
-      {
-        id: id('ms'), kind: 'folder', name: 'Home automation', display: 'collapsed', shape: 'rounded', size: 'small', contentSize: 'medium',
-        placement: { x: 3, y: 5, w: 1, h: 1 }, order: 0,
-        content: { children: [kid(id('mk2'), 'InnerThree')] }
-      }
+      sized(id('s'), 'Home automation', 'small', 0),
+      sized(id('m'), 'Home automation', 'medium', 4),
+      sized(id('l'), 'Home automation and more', 'large', 8),
+      { id: id('f'), kind: 'folder', name: 'Infrastructure', size: 'medium', placement: { x: 16, y: 2, w: 8, h: 8 },
+        folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('fk'), 'Inner')] } },
+      { id: id('mf'), kind: 'folder', name: 'Home automation', size: 'medium', placement: { x: 0, y: 12, w: 8, h: 8 },
+        folder: { open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('mk'), 'InnerTwo')] } },
+      { id: id('ms'), kind: 'folder', name: 'Home automation', size: 'small', placement: { x: 8, y: 12, w: 8, h: 8 },
+        folder: { open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('mk2'), 'InnerThree')] } }
     ]);
     const errors = await openEditing(page, f.path, f.id('s'));
     for (const k of ['s', 'm', 'l', 'f', 'mf', 'ms']) {
