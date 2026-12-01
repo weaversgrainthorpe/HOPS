@@ -1,0 +1,92 @@
+import type { Background, Dashboard, DashSettings, Folder, Header, Item, Link, MaxTiles, Note, Placement, Script, Tab } from '$lib/generated/wire';
+import { WIRE_DASHBOARD_ANSWER_ONLY } from '$lib/generated/wire';
+
+// The wire form's shape, for tests (review #9 and review 4, finding 4): every key at its level is one of the
+// generated types' (each `Required<…>` below has EVERY field of its generated type, so a field the Go model gains or
+// loses fails svelte-check here: these key lists are the server's, never typed out by hand), and every key is in its
+// right place: a placement only on what sits on a tab (never inside a folder), a tab-level folder with its open
+// size, and an item's part (folder, link, note, script) only on its own kind.
+
+type Obj = Record<string, unknown>;
+
+export const placement: Required<Placement> = { x: 0, y: 0, w: 4, h: 4 };
+export const maxTiles: Required<MaxTiles> = { cols: 4, rows: 3 };
+export const background: Required<Background> = {
+  kind: 'slideshow', color: '#000', picture: 'preset:a.jpg', images: ['preset:a.jpg'], opacity: 1, fit: 'cover', overlayOpacity: 0.5,
+  overlayBlur: 2, interval: 30, transition: 'crossfade', transitionDuration: 1
+};
+export const link: Required<Link> = { url: 'https://a.example.com', awayUrl: 'https://b.example.com', openMode: 'newtab', statusCheck: true,
+  timeoutSeconds: 5, mustContain: 'ok', upCodes: [{ from: 200, to: 299 }] };
+export const note: Required<Note> = { shape: 'pinned', pin: 'round', pinColor: '#123456', pinMetal: 'brass', notePinAt: 'left', noteDroop: true,
+  tape: 'corners', noteTail: 'left', noteFold: 'right' };
+export const script: Required<Script> = { computer: 'h1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 5, signedInOnly: true };
+export const folder: Required<Folder> = { open: true, contentSize: 'small', itemSizing: 'own', maxTiles, shape: 'rounded', tabPosition: 'left',
+  minimisedIcon: 'own', showTitle: true, stopsStatusChecks: false, background, items: [] };
+export const item: Required<Item> = { id: 'i', kind: 'link', placement, size: 'small', name: 'n', description: 'd', icon: 'mdi:home',
+  iconBgColor: '#000', color: '#000', opacity: 1, textOpacity: 1, iconOpacity: 1, textColor: 'auto', folder, link, note, script };
+export const tab: Required<Tab> = { id: 't', name: 'n', icon: 'mdi:home', iconBgColor: '#000', color: '#000', opacity: 1, textOpacity: 1,
+  iconOpacity: 1, textColor: 'auto', stopsStatusChecks: false, background, items: [] };
+export const header: Required<Header> = { left: 'own', leftText: 'l', title: 'own', titleText: 't' };
+export const settings: Required<DashSettings> = { statusChecksEnabled: false, statusCheckIntervalMinutes: 1, statusCheckTimeoutSeconds: 1,
+  editIdleTimeoutMinutes: 1, animatedFolderBackgrounds: true };
+export const dashboard: Required<Dashboard> = { id: 'd', name: 'n', path: '/d', position: 0, revision: 1, adminOnly: false, newItemSize: 'small',
+  header, settings, background, tabs: [] };
+export const known: Record<string, string[]> = {
+  dashboard: Object.keys(dashboard), header: Object.keys(header), settings: Object.keys(settings), background: Object.keys(background),
+  tab: Object.keys(tab), item: Object.keys(item), placement: Object.keys(placement), folder: Object.keys(folder),
+  maxTiles: Object.keys(maxTiles), link: Object.keys(link), upCode: ['from', 'to'], note: Object.keys(note), script: Object.keys(script)
+};
+
+/** Every key of tree (the wire form) not in its generated type, by where it is. */
+export function unknownKeys(level: string, o: unknown, at = level): string[] {
+  if (!o || typeof o !== 'object') return [];
+  if (Array.isArray(o)) return o.flatMap((x, i) => unknownKeys(level, x, `${at}[${i}]`));
+  const out: string[] = [];
+  for (const [k, v] of Object.entries(o as Obj)) {
+    if (!known[level].includes(k)) out.push(`${at}.${k}`);
+    const sub = { header: 'header', settings: 'settings', background: 'background', tabs: 'tab', items: 'item', placement: 'placement',
+      folder: 'folder', maxTiles: 'maxTiles', link: 'link', upCodes: 'upCode', note: 'note', script: 'script' }[k];
+    if (sub) out.push(...unknownKeys(sub, v, `${at}.${k}`));
+  }
+  return out;
+}
+
+const PARTS = ['folder', 'link', 'note', 'script'] as const;
+
+/** Every known key in the wrong place in a dashboard (the wire form), by where it is. */
+export function misplacedKeys(d: unknown): string[] {
+  const out: string[] = [];
+  const dash = d as { tabs?: { items?: Obj[] }[] };
+  const walk = (items: Obj[] | undefined, onTab: boolean, at: string) => {
+    (items ?? []).forEach((it, i) => {
+      const here = `${at}[${i}]`;
+      const kind = it.kind as string;
+      const p = it.placement as Obj | undefined;
+      if (!onTab && p !== undefined) out.push(`${here}.placement (inside a folder)`);
+      if (onTab) {
+        if (!p || typeof p.x !== 'number' || typeof p.y !== 'number') out.push(`${here}.placement (missing on a tab)`);
+        else if (kind === 'folder' && (typeof p.w !== 'number' || typeof p.h !== 'number')) out.push(`${here}.placement (a folder without its size)`);
+      }
+      for (const part of PARTS) {
+        if (it[part] !== undefined && part !== kind) out.push(`${here}.${part} (on a ${kind})`);
+      }
+      if (kind === 'folder') walk((it.folder as { items?: Obj[] } | undefined)?.items, false, `${here}.folder.items`);
+    });
+  };
+  (dash.tabs ?? []).forEach((t, i) => walk(t.items, true, `dashboard.tabs[${i}].items`));
+  return out;
+}
+
+/** Everything wrong with a draft's shape: unknown keys (the read's own fields allowed at the top) and misplaced ones. */
+export function draftShapeProblems(d: unknown): string[] {
+  const answerOnly: readonly string[] = WIRE_DASHBOARD_ANSWER_ONLY;
+  const plain = JSON.parse(JSON.stringify(d)) as Obj;
+  const top = Object.fromEntries(Object.entries(plain).filter(([k]) => !answerOnly.includes(k)));
+  return [...unknownKeys('dashboard', top), ...misplacedKeys(plain)];
+}
+
+/** Everything wrong with what a save sends: no key outside the generated types at all, and none misplaced. */
+export function saveShapeProblems(body: unknown): string[] {
+  const plain = JSON.parse(JSON.stringify(body)) as Obj;
+  return [...unknownKeys('dashboard', plain), ...misplacedKeys(plain)];
+}

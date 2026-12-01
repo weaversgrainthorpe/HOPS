@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import cases from '../../../../backend/internal/api/testdata/read_cases.generated.json';
-import type { Background, Dashboard, DashSettings, Folder, Header, Item, Link, MaxTiles, Note, Placement, Script, Tab } from '$lib/generated/wire';
+import type { Header } from '$lib/generated/wire';
 import type { Background as TodaysBackground, DashboardSettings } from '$lib/types';
 import type { FolderItem, FolderPart, TreeDashboard, TreeItem, TreeTab, GridBox as TodaysPlacement, TileItem } from '$lib/types/layout';
 import { isFolderItem } from '$lib/types/views';
 import { blankFolder, blankTile } from '$lib/editor/editorActions';
-import { addTab, deleteNodes, duplicateNode, duplicateTab, groupIntoNewFolder, reorderTabs, resizeNode, setFolderOpen, updateTab } from '$lib/editor/treeOps';
-import { insertNew, sizeFor, withNodeEdit, withOwnerBackground } from '$lib/editor/editorActions';
+import { addTab, copyNodes, deleteNodes, duplicateNode, duplicateTab, extractFolder, firstFreeCell, groupIntoNewFolder, mergeIntoNewFolder, moveBetween, moveNodes, pasteSnapshot, pushAside, reorderTabs, resizeNode, setFolderOpen, updateTab } from '$lib/editor/treeOps';
+import { insertNew, sizeFor, sizeTarget, withNodeEdit, withOwnerBackground } from '$lib/editor/editorActions';
+import type { GridBox } from '$lib/types/layout';
 import { WIRE_DASHBOARD_ANSWER_ONLY } from '$lib/generated/wire';
 import { savedDashboard } from '$lib/utils/api';
 
@@ -19,49 +20,8 @@ import { savedDashboard } from '$lib/utils/api';
 //   - every field the editor writes (every field of today's types, and what blankTile, blankFolder and addTab
 //     make), turned into the tree by the save adapter, uses only those keys.
 
+import { link, note, script, unknownKeys, draftShapeProblems, saveShapeProblems } from '../../test/wireShape';
 type Obj = Record<string, unknown>;
-
-const placement: Required<Placement> = { x: 0, y: 0, w: 4, h: 4 };
-const maxTiles: Required<MaxTiles> = { cols: 4, rows: 3 };
-const background: Required<Background> = {
-  kind: 'slideshow', color: '#000', picture: 'preset:a.jpg', images: ['preset:a.jpg'], opacity: 1, fit: 'cover', overlayOpacity: 0.5,
-  overlayBlur: 2, interval: 30, transition: 'crossfade', transitionDuration: 1
-};
-const link: Required<Link> = { url: 'https://a.example.com', awayUrl: 'https://b.example.com', openMode: 'newtab', statusCheck: true,
-  timeoutSeconds: 5, mustContain: 'ok', upCodes: [{ from: 200, to: 299 }] };
-const note: Required<Note> = { shape: 'pinned', pin: 'round', pinColor: '#123456', pinMetal: 'brass', notePinAt: 'left', noteDroop: true,
-  tape: 'corners', noteTail: 'left', noteFold: 'right' };
-const script: Required<Script> = { computer: 'h1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 5, signedInOnly: true };
-const folder: Required<Folder> = { open: true, contentSize: 'small', itemSizing: 'own', maxTiles, shape: 'rounded', tabPosition: 'left',
-  minimisedIcon: 'own', showTitle: true, stopsStatusChecks: false, background, items: [] };
-const item: Required<Item> = { id: 'i', kind: 'link', placement, size: 'small', name: 'n', description: 'd', icon: 'mdi:home',
-  iconBgColor: '#000', color: '#000', opacity: 1, textOpacity: 1, iconOpacity: 1, textColor: 'auto', folder, link, note, script };
-const tab: Required<Tab> = { id: 't', name: 'n', icon: 'mdi:home', iconBgColor: '#000', color: '#000', opacity: 1, textOpacity: 1,
-  iconOpacity: 1, textColor: 'auto', stopsStatusChecks: false, background, items: [] };
-const header: Required<Header> = { left: 'own', leftText: 'l', title: 'own', titleText: 't' };
-const settings: Required<DashSettings> = { statusChecksEnabled: false, statusCheckIntervalMinutes: 1, statusCheckTimeoutSeconds: 1,
-  editIdleTimeoutMinutes: 1, animatedFolderBackgrounds: true };
-const dashboard: Required<Dashboard> = { id: 'd', name: 'n', path: '/d', position: 0, revision: 1, adminOnly: false, newItemSize: 'small',
-  header, settings, background, tabs: [] };
-const known: Record<string, string[]> = {
-  dashboard: Object.keys(dashboard), header: Object.keys(header), settings: Object.keys(settings), background: Object.keys(background),
-  tab: Object.keys(tab), item: Object.keys(item), placement: Object.keys(placement), folder: Object.keys(folder),
-  maxTiles: Object.keys(maxTiles), link: Object.keys(link), upCode: ['from', 'to'], note: Object.keys(note), script: Object.keys(script)
-};
-
-/** Every key of tree (the wire form) not in its generated type, by where it is. */
-function unknownKeys(level: string, o: unknown, at = level): string[] {
-  if (!o || typeof o !== 'object') return [];
-  if (Array.isArray(o)) return o.flatMap((x, i) => unknownKeys(level, x, `${at}[${i}]`));
-  const out: string[] = [];
-  for (const [k, v] of Object.entries(o as Obj)) {
-    if (!known[level].includes(k)) out.push(`${at}.${k}`);
-    const sub = { header: 'header', settings: 'settings', background: 'background', tabs: 'tab', items: 'item', placement: 'placement',
-      folder: 'folder', maxTiles: 'maxTiles', link: 'link', upCodes: 'upCode', note: 'note', script: 'script' }[k];
-    if (sub) out.push(...unknownKeys(sub, v, `${at}.${k}`));
-  }
-  return out;
-}
 
 // Today's shape with every field the editor can write (as the retired known_fields test held them).
 const todaysPlacement: Required<TodaysPlacement> = { x: 0, y: 0, w: 4, h: 4 };
@@ -127,11 +87,6 @@ const fixtureDashboards: [string, TreeDashboard][] = (cases as { fixture: string
   (c.wire as TreeDashboard[]).map((d): [string, TreeDashboard] => [`${c.fixture} ${d.id}`, d]));
 const answerOnly: readonly string[] = WIRE_DASHBOARD_ANSWER_ONLY;
 
-/** Keys of a draft outside the generated types: the read's own fields are allowed at the top. */
-function draftUnknownKeys(d: TreeDashboard): string[] {
-  const top = Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(d)) as Obj).filter(([k]) => !answerOnly.includes(k)));
-  return unknownKeys('dashboard', top);
-}
 
 function allItems(d: TreeDashboard): TreeItem[] {
   const out: TreeItem[] = [];
@@ -179,6 +134,46 @@ function editorActions(d0: TreeDashboard): [string, () => TreeDashboard][] {
       ['a folder background', () => withOwnerBackground(d(), { kind: 'folder', id: folder.id }, { kind: 'colour', color: '#abcdef' })]
     );
   }
+  // Review 4, finding 4: moves, copies, paste, push-aside, extract, merge and a tile's Size.
+  const rootTiles = (tab?.items ?? []).filter((n) => n.kind !== 'folder');
+  const inner = folder?.folder.items[0];
+  const cellFor = (n: TreeItem): GridBox => { const { w, h } = sizeFor(n); return firstFreeCell(tab!.items, w, h); };
+  if (rootTiles[0] && rootFolder) {
+    out.push(['moved into a folder', () => moveNodes(d(), [rootTiles[0].id], { tabId: tab!.id, folderId: rootFolder.id }, [])]);
+  }
+  if (inner && tab) {
+    out.push(['moved out of a folder onto the tab', () => moveBetween(d(), [inner.id], { tabId: tab.id }, [cellFor(inner)])]);
+    out.push(['pasted onto the tab (from inside a folder)', () => pasteSnapshot(d(), [structuredClone(inner)], { tabId: tab.id }, [cellFor(inner)], ids(d0)).dashboard]);
+  }
+  if (top && tab) {
+    const other = d0.tabs[1] ?? tab;
+    const at = firstFreeCell(other.items, sizeFor(top).w, sizeFor(top).h);
+    out.push(['Move or copy: copied to a tab', () => copyNodes(d(), [top.id], { tabId: other.id }, [at], ids(d0)).dashboard]);
+    if (other !== tab) out.push(['Move or copy: moved to another tab', () => moveBetween(d(), [top.id], { tabId: other.id }, [at])]);
+    if (rootFolder && rootFolder.id !== top.id) {
+      out.push(['Move or copy: copied into a folder', () => copyNodes(d(), [top.id], { tabId: tab.id, folderId: rootFolder.id }, Number.MAX_SAFE_INTEGER, ids(d0)).dashboard]);
+    }
+    out.push(['pasted onto the tab', () => pasteSnapshot(d(), [structuredClone(top)], { tabId: tab.id }, [cellFor(top)], ids(d0)).dashboard]);
+  }
+  if (rootTiles.length >= 2 && tab) {
+    const [a, b] = rootTiles;
+    const target = { ...b.placement!, w: sizeFor(a).w, h: sizeFor(a).h } as GridBox;
+    out.push(['dropped onto another tile, the rest pushed aside', () => {
+      const push = pushAside(tab.items, new Set([a.id]), target);
+      return moveNodes(d(), [a.id], { tabId: tab.id }, [target], push);
+    }]);
+    out.push(['two tiles merged into a new folder', () => mergeIntoNewFolder(d(), [a.id], b.id, ids(d0)).dashboard]);
+  }
+  if (rootFolder) out.push(['a folder taken apart (extract)', () => extractFolder(d(), rootFolder.id)]);
+  if (rootTiles[0]) {
+    const t0 = rootTiles[0];
+    out.push(['a tile\'s Size changed', () => {
+      const r = sizeTarget(d0, t0.id, 'small');
+      if (r.kind === 'invalid') throw new Error(r.reason);
+      return withNodeEdit(d(), t0.id, {}, { size: 'small' });
+    }]);
+  }
+  if (inner && inner.kind !== 'folder') out.push(['a tile\'s Size changed inside a folder', () => withNodeEdit(d(), inner.id, {}, { size: 'large' })]);
   return out;
 }
 
@@ -189,13 +184,13 @@ describe('the editor\'s own output over every fixture (review #9)', () => {
   });
 
   it.each(fixtureDashboards)('%s: after each editor action, no key outside the generated types', (_name, d0) => {
-    expect(draftUnknownKeys(d0)).toEqual([]);
+    expect(draftShapeProblems(d0)).toEqual([]);
     const actions = editorActions(d0);
     expect(actions.length).toBeGreaterThanOrEqual(d0.tabs.length ? 8 : 2);
     for (const [what, act] of actions) {
       const draft = act();
-      expect({ what, keys: draftUnknownKeys(draft) }).toEqual({ what, keys: [] });
-      expect({ what, keys: unknownKeys('dashboard', JSON.parse(JSON.stringify(savedDashboard(draft)))) }).toEqual({ what, keys: [] });
+      expect({ what, keys: draftShapeProblems(draft) }).toEqual({ what, keys: [] });
+      expect({ what, keys: saveShapeProblems(savedDashboard(draft)) }).toEqual({ what, keys: [] });
     }
   });
 
@@ -205,8 +200,35 @@ describe('the editor\'s own output over every fixture (review #9)', () => {
     expect(JSON.stringify(savedDashboard(structuredClone(d0)))).toBe(want);
   });
 
+  it('every editor action runs on at least one fixture', () => {
+    const ran = new Set(fixtureDashboards.flatMap(([, d]) => editorActions(d).map(([what]) => what)));
+    expect([...ran].sort()).toEqual([
+      'Move or copy: copied into a folder', 'Move or copy: copied to a tab', 'Move or copy: moved to another tab', 'a folder background',
+      'a folder opened or closed', 'a folder resized (to the size it has)', 'a folder taken apart (extract)', 'a new folder', 'a new tab',
+      'a new tile', 'a tab background', 'a tab duplicated', 'a tab renamed', 'a tile or folder deleted', 'a tile or folder duplicated',
+      'a tile or folder renamed', "a tile's Size changed", "a tile's Size changed inside a folder", 'dropped onto another tile, the rest pushed aside',
+      'moved into a folder', 'moved out of a folder onto the tab', 'pasted onto the tab', 'pasted onto the tab (from inside a folder)',
+      'put in a new folder', 'the dashboard background', 'the tabs reordered', 'two tiles merged into a new folder'
+    ].sort());
+  });
+
+  it('a known key in the wrong place fails', () => {
+    const [, d0] = fixtureDashboards.find(([, d]) => allItems(d).some(isFolderItem) && d.tabs[0]?.items.some(isFolderItem))!;
+    const d = structuredClone(d0);
+    const f = d.tabs[0].items.find(isFolderItem)!;
+    const placedInside = { ...structuredClone(f.folder.items[0] ?? d.tabs[0].items[0]), placement: { x: 0, y: 0 } } as TreeItem;
+    f.folder.items = [placedInside];
+    (f as unknown as { link: unknown }).link = { url: 'https://x.example.com' };
+    delete (f.placement as Partial<GridBox>).w;
+    expect(draftShapeProblems(d)).toEqual([
+      'dashboard.tabs[0].items[' + d.tabs[0].items.indexOf(f) + '].placement (a folder without its size)',
+      'dashboard.tabs[0].items[' + d.tabs[0].items.indexOf(f) + '].link (on a folder)',
+      'dashboard.tabs[0].items[' + d.tabs[0].items.indexOf(f) + '].folder.items[0].placement (inside a folder)'
+    ]);
+  });
+
   it('the draft check can fail', () => {
     const [, d0] = fixtureDashboards[0];
-    expect(draftUnknownKeys({ ...structuredClone(d0), slug: 'x' } as never)).toEqual(['dashboard.slug']);
+    expect(draftShapeProblems({ ...structuredClone(d0), slug: 'x' } as never)).toEqual(['dashboard.slug']);
   });
 });
