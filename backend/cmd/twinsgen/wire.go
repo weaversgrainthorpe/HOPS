@@ -18,7 +18,7 @@ func wire(f *file) error {
 	for _, c := range choiceLists() {
 		known[c.typeName] = true
 	}
-	used, err := listTypesOf(known)
+	used, err := listTypesOf(known, wireRoots())
 	if err != nil {
 		return err
 	}
@@ -53,11 +53,11 @@ func wireNamed() map[reflect.Type]bool {
 	return named
 }
 
-// listTypesOf is every list type a wire field names (sorted), each checked to be a choice list's type and to sit on a
+// listTypesOf is every list type a field of roots (the wire roots) names (sorted), each checked to be a choice list's type and to sit on a
 // text field (or a list of texts).
-func listTypesOf(known map[string]bool) ([]string, error) {
+func listTypesOf(known map[string]bool, roots []any) ([]string, error) {
 	seen := map[string]bool{}
-	for _, r := range wireRoots() {
+	for _, r := range roots {
 		t := reflect.TypeOf(r)
 		for i := 0; i < t.NumField(); i++ {
 			sf := t.Field(i)
