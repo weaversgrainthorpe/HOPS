@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Request } from './fixtures';
-import { getCsrfToken, recordEditLeases, dropEditLease } from '../helpers';
+import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
+import { getCsrfToken, recordEditLeases, dropEditLease, seedDashboard } from '../helpers';
 
 // Viewer pages load only the open dashboard first (GET /api/config?dashboard=…), then the other
 // dashboards in the background (GET /api/config). In a real browser against a real server:
@@ -11,28 +12,22 @@ import { getCsrfToken, recordEditLeases, dropEditLease } from '../helpers';
 let seq = 0;
 const made: string[] = [];
 
-const tile = (id: string, name: string) => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 }
-});
-
-/** Import two small dashboards, each with one uniquely named tile. */
+/** Seed two small dashboards (the wire form, through seedDashboard), each with one uniquely named tile. */
 async function setup(page: Page, context: BrowserContext) {
   const p = `pl${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const mk = (k: string, order: number) => ({
-    id: `${p}-${k}`, name: `Partial ${k.toUpperCase()} ${p}`, order: 900 + order, path: `/${p}-${k}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: `${p}-${k}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [tile(`${p}-${k}-tile`, `Tile${k}${p}`)] } }]
-  });
-  const a = mk('a', 0);
-  const b = mk('b', 1);
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'full', config: { layoutVersion: 2, dashboards: [a, b] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'partial.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(a.id, b.id);
+  const mk = async (k: string) => {
+    const tile = `${p}-${k}-tile`;
+    const name = `Partial ${k.toUpperCase()} ${p}`;
+    const tabs: WireTab[] = [{ id: `${p}-${k}-tab`, name: 'Main', items: [
+      { id: tile, kind: 'link', name: `Tile${k}${p}`, icon: 'mdi:lan', size: 'medium', placement: { x: 0, y: 0 },
+        link: { url: `https://tile${k}${p}.example.lan/`, openMode: 'newtab' } }
+    ] }];
+    const d = await seedDashboard(page, context, name, `/${p}-${k}`, tabs);
+    made.push(d.id);
+    return { id: d.id, name, path: d.path, tile };
+  };
+  const a = await mk('a');
+  const b = await mk('b');
   return { p, a, b };
 }
 
@@ -48,6 +43,8 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
+/** A read dashboard as a save sends it: less what the read alone sends. */
+const savedOf = (d: Record<string, unknown>) => Object.fromEntries(Object.entries(d).filter(([k]) => !(WIRE_DASHBOARD_ANSWER_ONLY as readonly string[]).includes(k)));
 const isWholeConfig = (url: string) => new URL(url).pathname === '/api/config' && !new URL(url).searchParams.has('dashboard');
 const node = (page: Page, id: string) => page.locator(`[data-node-id="${id}"]`).first();
 
@@ -77,7 +74,7 @@ test.describe('viewer loads only the open dashboard', () => {
       if (new URL(r.url()).pathname.startsWith('/api/config')) reads.push(r.url());
     });
     await page.goto(f.a.path);
-    await expect(node(page, f.a.tabs[0].root.children[0].id)).toBeVisible();
+    await expect(node(page, f.a.tile)).toBeVisible();
     await expect.poll(() => reads.some(isWholeConfig)).toBe(true);
     const first = new URL(reads[0]);
     expect(first.pathname).toBe('/api/config');
@@ -90,10 +87,10 @@ test.describe('viewer loads only the open dashboard', () => {
     await page.route((u) => isWholeConfig(u.toString()), () => {});
     const one = page.waitForRequest((r) => new URL(r.url()).pathname === `/api/config/dashboard/${f.b.id}`);
     await page.goto(f.a.path);
-    await expect(node(page, f.a.tabs[0].root.children[0].id)).toBeVisible();
+    await expect(node(page, f.a.tile)).toBeVisible();
     await clientNavigate(page, f.b.path);
     await one;
-    await expect(node(page, f.b.tabs[0].root.children[0].id)).toBeVisible();
+    await expect(node(page, f.b.tile)).toBeVisible();
     await expect(page.getByText('Dashboard not found')).toHaveCount(0);
   });
 
@@ -115,7 +112,7 @@ test.describe('viewer loads only the open dashboard', () => {
     let fail = true;
     await page.route((u) => isWholeConfig(u.toString()), (route) => (fail ? route.abort() : route.continue()));
     await page.goto(f.a.path);
-    const tileA = node(page, f.a.tabs[0].root.children[0].id);
+    const tileA = node(page, f.a.tile);
     await expect(tileA).toBeVisible();
     const bar = page.getByRole('alert').filter({ hasText: "Couldn't load the other dashboards" });
     await expect(bar).toBeVisible();
@@ -148,7 +145,7 @@ test.describe('viewer loads only the open dashboard', () => {
     let fail = true;
     await page.route((u) => isWholeConfig(u.toString()), (route) => (fail ? route.abort() : route.continue()));
     await page.goto(f.a.path);
-    await expect(node(page, f.a.tabs[0].root.children[0].id)).toBeVisible();
+    await expect(node(page, f.a.tile)).toBeVisible();
     await clientNavigate(page, '/settings/dashboards');
     await page.waitForURL('**/settings/dashboards'); // the dashboard page's own bar has gone
     const failed = page.getByRole('alert').filter({ hasText: "Couldn't load the other dashboards" });
@@ -169,7 +166,7 @@ test.describe('viewer loads only the open dashboard', () => {
       await (mode === 'fail' ? route.abort() : route.continue());
     });
     await page.goto(f.a.path);
-    await expect(node(page, f.a.tabs[0].root.children[0].id)).toBeVisible();
+    await expect(node(page, f.a.tile)).toBeVisible();
     const pencil = page.locator('[aria-label="Enter edit mode"]');
     await pencil.click();
     await expect(pencil).toBeDisabled();
@@ -195,7 +192,7 @@ test.describe('viewer loads only the open dashboard', () => {
     let fail = true;
     await page.route((u) => isWholeConfig(u.toString()), (route) => (fail ? route.abort() : route.continue()));
     await page.goto(f.a.path);
-    await expect(node(page, f.a.tabs[0].root.children[0].id)).toBeVisible();
+    await expect(node(page, f.a.tile)).toBeVisible();
     await clientNavigate(page, '/add?url=https%3A%2F%2Fnew.example.lan%2F&name=New');
     await page.waitForURL('**/add?*'); // the dashboard page's own bar has gone
     const failed = page.getByRole('alert').filter({ hasText: "Couldn't load the other dashboards" });
@@ -210,7 +207,7 @@ test.describe('viewer loads only the open dashboard', () => {
     const f = await setup(page, context);
     const leases = recordEditLeases(page);
     await page.goto(f.a.path);
-    await expect(node(page, f.a.tabs[0].root.children[0].id)).toBeVisible();
+    await expect(node(page, f.a.tile)).toBeVisible();
     await page.locator('[aria-label="Enter edit mode"]').click();
     const toolbar = page.getByRole('toolbar', { name: 'Editing' });
     await expect(toolbar).toBeVisible();
@@ -234,7 +231,7 @@ test.describe('viewer loads only the open dashboard', () => {
     await dropEditLease(page, leases, f.a.id);
     const put = await page.request.put(`/api/dashboards/${encodeURIComponent(f.a.id)}`, {
       headers: { 'X-CSRF-Token': await getCsrfToken(context), 'Content-Type': 'application/json' },
-      data: JSON.stringify({ schema: 3, dashboard: { ...stored.dashboard, name: `${f.a.name} elsewhere` }, revision: stored.revision, layoutVersion: 3 })
+      data: JSON.stringify({ format: READ_FORMAT, dashboard: { ...savedOf(stored.dashboard), name: `${f.a.name} elsewhere` }, revision: stored.revision })
     });
     expect(put.status(), await put.text()).toBe(200);
     await addTab('Conflicting tab');
