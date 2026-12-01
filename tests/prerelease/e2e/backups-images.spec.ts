@@ -7,6 +7,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
+import { seedDashboard } from '../helpers';
+import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Option B): backups keep their images, in a REAL browser and server. This starts its own
 // HOPS on its own data directory (a restore restarts the server, which the shared test server
@@ -175,24 +177,17 @@ c.commit()
 			multipart: { categoryId: 'uploads', name: 'Synthetic router', file: { name: 'router.png', mimeType: 'image/png', buffer: PNG } }
 		});
 		expect(up.status(), await up.text()).toBe(200);
-		iconUrl = (await up.json()).url;
+		const uploaded = (await up.json()) as { id: string; url: string };
+		iconUrl = uploaded.url;
 		iconFile = iconUrl.replace('/icons/', '');
 		iconSha = createHash('sha256').update(fs.readFileSync(path.join(dataDir, 'icons', iconFile))).digest('hex');
+		// The dashboard, seeded in the wire form: the tile points at the uploaded icon ("yours:<id>").
 		const p = 'imgs';
-		const dash = {
-			id: `${p}-dash`, name: dashName, order: 0, path: dashPath, revision: 1,
-			settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-			tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
-				{ id: `${p}-t1`, kind: 'tile', type: 'link', name: 'Router', url: 'https://router.example.lan/', iconUrl,
-					openMode: 'newtab', size: 'small', order: 0, placement: { x: 0, y: 0, w: 1, h: 1 } }
-			] } }]
-		};
-		const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-		const r = await page.request.post('/api/config/import', {
-			headers: await csrf(),
-			multipart: { file: { name: 'imgs.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-		});
-		expect(r.status(), await r.text()).toBe(200);
+		const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
+			{ id: `${p}-t1`, kind: 'link', name: 'Router', icon: `yours:${uploaded.id}`, size: 'small', placement: { x: 0, y: 0 },
+				link: { url: 'https://router.example.lan/', openMode: 'newtab' } }
+		] }];
+		await seedDashboard(page, ctx!, dashName, dashPath, tabs);
 		await expectTileImageShows();
 	});
 
@@ -338,6 +333,8 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
 		expect(A.equals(C)).toBe(false);
 		const url = '/backgrounds/verx.png';
 		const file = path.join(dataDir, 'backgrounds', 'verx.png');
+		// Deliberate input: the image arrives inside an import document (an export with its assets), as a 3.x export
+		// carries it; the import's form is phase 3.9's, so this one stays an import.
 		const importWith = async (id: string, bytes: Buffer) => {
 			const dash = {
 				id: `${id}-dash`, name: `Version ${id}`, order: 0, path: `/${id}`, revision: 1,
@@ -378,7 +375,8 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
 
 	test('unknown images after a lost attic index: kept, explained, and cleared only after a confirmed preview', async () => {
 		test.setTimeout(60_000);
-		// A dashboard uses an image that isn't in place, so HOPS can't clear unknowns by itself.
+		// A dashboard uses an image that isn't in place, so HOPS can't clear unknowns by itself. Deliberate input, by
+		// import: a save refuses a picture HOPS doesn't have, so only an import (phase 3.9) can bring one.
 		const dash = {
 			id: 'unk-dash', name: 'Unknown e2e', order: 0, path: '/unk', revision: 1,
 			settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
