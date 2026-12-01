@@ -6,6 +6,11 @@ hops-darwin-*
 hops-windows-*
 backend/hops
 backend/hops-testdev
+# What `go build ./cmd/twinsgen` drops when run in backend/ (a 34 MB binary with build paths; never committed).
+/backend/twinsgen
+/backend/cmd/twinsgen/twinsgen
+/helper/hops-helper
+/helper/cmd/hops-helper/hops-helper
 helper/hops-helper-testdev
 backend/*.db
 *.exe
