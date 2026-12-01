@@ -41,7 +41,7 @@ func TestMissingFieldSaysWhere(t *testing.T) {
 	if !ok || field != "showTitle" || where != `the folder "Inner" on the "Main" tab` {
 		t.Errorf("got %q %q %v, want showTitle on the inner folder", field, where, ok)
 	}
-	if _, _, ok := MissingField([]byte(`{"id":"d","tabs":[{"name":"Main","items":[{"kind":"folder","name":"Box","folder":{"showTitle":false,"items":[]}}]}]}`)); ok {
+	if _, _, ok := MissingField([]byte(`{"id":"d","tabs":[{"name":"Main","items":[{"kind":"folder","name":"Box","placement":{"x":0,"y":0,"w":12,"h":12},"folder":{"open":true,"showTitle":false,"items":[]}}]}]}`)); ok {
 		t.Error("a folder that says showTitle false was said to leave it out")
 	}
 }
