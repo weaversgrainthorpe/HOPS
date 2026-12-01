@@ -42,7 +42,7 @@ const box = async (l: Locator) => {
 };
 
 
-type AnyNode = { id: string; kind: string; size?: string; placement?: unknown; folder?: { contentSize?: string; items?: AnyNode[] } };
+type AnyNode = { id: string; kind: string; size?: string; placement?: unknown; folder?: { contentSize?: string; itemSizing?: string; items?: AnyNode[] } };
 
 // The wire form (data rework §4.1), seeded through seedDashboard: a tile on a tab is placed by its corner.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
@@ -272,7 +272,7 @@ test.describe('merge works the same inside folders', () => {
     expect(s.errors).toEqual([]);
   });
 
-  test('inside a Large-contents folder the new sub-folder\'s size and contents size are Large', async ({ page, context }) => {
+  test('inside a Large-contents folder the new sub-folder is Large and its items keep their own size', async ({ page, context }) => {
     const s = await sizesInEdit(page, context);
     await dragGhostOnto(page, node(page, s.id('sc-fa')), node(page, s.id('sc-lg-1')));
     await page.waitForTimeout(700);
@@ -287,6 +287,9 @@ test.describe('merge works the same inside folders', () => {
     expect(order[0]).toMatchObject({ kind: 'folder', size: 'large' });
     expect(order[0].folder?.contentSize).toBeUndefined();
     expect(order[0].folder!.items!.map((n) => n.id)).toEqual([s.id('sc-lg-1'), s.id('sc-fa')]);
+    // Its items keep their own size (a folder made in HOPS), whatever the Large contents around it.
+    expect(order[0].folder?.itemSizing).toBe('own');
+    expect(order[0].folder!.items!.map((n) => n.size)).toEqual(['medium', 'medium']);
     expect(s.errors).toEqual([]);
   });
 

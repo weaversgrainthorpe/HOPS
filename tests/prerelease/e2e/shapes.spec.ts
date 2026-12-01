@@ -1,8 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
+import { getCsrfToken, flourishesDone, folderButtonName, readDashboard, seedDashboard, seedShowcase } from '../helpers';
+import type { Folder, Item as WireItem, Placement } from '../../../frontend/src/lib/generated/wire';
 
 // ONE FolderShape
 // draws every folder state in each of the seven looks. In a REAL browser (layout needs Chromium):
@@ -24,42 +22,27 @@ const insetOf = (s: Shape) => ({ left: 9, top: s === 'rounded' ? 49 : 73, right:
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
 
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// corner (its size sets its span); a folder's items are an ordered list with no placements.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });
-const tile = (id: string, name: string, x: number, y: number): Child => kid(id, name, { placement: { x, y, w: 2, h: 2 } });
-const folder = (id: string, name: string, box: { x: number; y: number; w: number; h: number } | null, children: Child[], extra: Child = {}): Child => ({
-  id, kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-  ...(box ? { placement: box } : {}), content: { children }, ...extra
+const tile = (id: string, name: string, x: number, y: number): WireItem => kid(id, name, { placement: { x, y } });
+/** A folder: `item` its own look (colour, size...), `part` its folder settings (open, shape...). */
+const folder = (id: string, name: string, box: Required<Placement> | null, items: WireItem[], part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
+  folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }, ...item
 });
 const kids = (id: (s: string) => string, n: number, prefix = 'K') =>
   Array.from({ length: n }, (_, i) => kid(id(`${prefix.toLowerCase()}${i + 1}`), `${prefix}${i + 1}`));
 
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `m6s${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `shapes ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'm6s.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `shapes ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -132,12 +115,12 @@ async function drilled(page: Page, dash: string, folderId: string, path: string[
 
 /** One dashboard per shape: an open folder (12 items, a sub-folder first) that pages, a minimised one, a tab tile. */
 const fixture = (shape: Shape) => (id: (s: string) => string) => [
-  folder(id('o'), 'Services', { x: 0, y: 0, w: 12, h: 7 }, [
-    folder(id('sub'), 'Media', null, kids(id, 3, 'S'), { shape, color: '#0891b2' }),
+  folder(id('o'), 'Services', { x: 0, y: 0, w: 24, h: 14 }, [
+    folder(id('sub'), 'Media', null, kids(id, 3, 'S'), { shape }, { color: '#0891b2' }),
     ...kids(id, 12)
-  ], { shape, color: '#d97706' }),
-  folder(id('m'), 'Mini', { x: 13, y: 0, w: 6, h: 7 }, kids(id, 3, 'M'), { shape, display: 'collapsed', color: '#7c3aed' }),
-  tile(id('tt'), 'TabTile', 20, 0)
+  ], { shape }, { color: '#d97706' }),
+  folder(id('m'), 'Mini', { x: 26, y: 0, w: 12, h: 14 }, kids(id, 3, 'M'), { shape, open: false }, { color: '#7c3aed' }),
+  tile(id('tt'), 'TabTile', 40, 0)
 ];
 
 /** The open folder's content inset in the page, and every item on its page (and its page bar) inside it. */
@@ -332,10 +315,10 @@ test.describe('a tab-shape folder open in place keeps its tab (Jonathan 2026-11-
   for (const pos of ['left', 'centre', 'right'] as const) {
     test(`${pos} tab: on its own side of the bar's row; its controls beside it; its minimise closes it`, async ({ page, context }) => {
       const f = await importDash(page, context, (id) => [
-        folder(id('o'), 'Services', { x: 0, y: 0, w: 16, h: 8 }, [
-          folder(id('sub'), 'Media', null, kids(id, 3, 'S'), { shape: 'folder-paper', tabPosition: pos, color: '#0891b2' }),
+        folder(id('o'), 'Services', { x: 0, y: 0, w: 32, h: 16 }, [
+          folder(id('sub'), 'Media', null, kids(id, 3, 'S'), { shape: 'folder-paper', tabPosition: pos }, { color: '#0891b2' }),
           ...kids(id, 2)
-        ], { shape: 'folder-flat', color: '#d97706' })
+        ], { shape: 'folder-flat' }, { color: '#d97706' })
       ]);
       await page.goto(f.path);
       for (const mode of ['view', 'edit'] as const) {
@@ -370,8 +353,8 @@ test.describe('keyboard focus ring (WCAG 2.4.7)', () => {
 
   test('a tab-shape tile at opacity 0 and 0.3 shows a fully opaque, high-contrast focus ring on Tab', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('z'), 'Zero', { x: 0, y: 0, w: 6, h: 7 }, kids(id, 2, 'Z'), { shape: 'folder-flat', display: 'collapsed', color: '#d97706', opacity: 0 }),
-      folder(id('t'), 'Third', { x: 8, y: 0, w: 6, h: 7 }, kids(id, 2, 'T'), { shape: 'folder-cartoon', display: 'collapsed', color: '#1e3a8a', opacity: 0.3 })
+      folder(id('z'), 'Zero', { x: 0, y: 0, w: 12, h: 14 }, kids(id, 2, 'Z'), { shape: 'folder-flat', open: false }, { color: '#d97706', opacity: 0 }),
+      folder(id('t'), 'Third', { x: 16, y: 0, w: 12, h: 14 }, kids(id, 2, 'T'), { shape: 'folder-cartoon', open: false }, { color: '#1e3a8a', opacity: 0.3 })
     ]);
     await page.goto(f.path);
     for (const k of ['z', 't']) {
@@ -419,9 +402,9 @@ test.describe('tab position and the dialog', () => {
 
   test('the tab position puts the tab (label and drawn tab) left, centre or right', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('l'), 'Left', { x: 0, y: 0, w: 8, h: 7 }, kids(id, 2, 'L'), { shape: 'folder-flat', tabPosition: 'left' }),
-      folder(id('c'), 'Centre', { x: 8, y: 0, w: 8, h: 7 }, kids(id, 2, 'C'), { shape: 'folder-paper', tabPosition: 'centre' }),
-      folder(id('r'), 'Right', { x: 16, y: 0, w: 8, h: 7 }, kids(id, 2, 'R'), { shape: 'simple-tab', tabPosition: 'right' })
+      folder(id('l'), 'Left', { x: 0, y: 0, w: 16, h: 14 }, kids(id, 2, 'L'), { shape: 'folder-flat', tabPosition: 'left' }),
+      folder(id('c'), 'Centre', { x: 16, y: 0, w: 16, h: 14 }, kids(id, 2, 'C'), { shape: 'folder-paper', tabPosition: 'centre' }),
+      folder(id('r'), 'Right', { x: 32, y: 0, w: 16, h: 14 }, kids(id, 2, 'R'), { shape: 'simple-tab', tabPosition: 'right' })
     ]);
     await page.goto(f.path);
     for (const [k, pos] of [['l', 'left'], ['c', 'centre'], ['r', 'right']] as const) {
@@ -449,8 +432,8 @@ test.describe('tab position and the dialog', () => {
     // a tab shape at the same box is one row and a page bar. The minimum has no shape parameter,
     // so the box (at or above it) never needs to grow for a look: it only re-pages.
     const f = await importDash(page, context, (id) => [
-      folder(id('o'), 'Box', { x: 0, y: 0, w: 3, h: 6 }, kids(id, 3), { shape: 'rounded', color: '#2563eb' }),
-      tile(id('tt'), 'TabTile', 10, 0)
+      folder(id('o'), 'Box', { x: 0, y: 0, w: 6, h: 12 }, kids(id, 3), { shape: 'rounded' }, { color: '#2563eb' }),
+      tile(id('tt'), 'TabTile', 20, 0)
     ]);
     await page.goto(f.path);
     await enterEdit(page);
@@ -490,16 +473,15 @@ test.describe('tab position and the dialog', () => {
     expect(n).toBe(1);
     await expect(o.locator('.page-bar')).toBeVisible();
     await saveAndExit(page);
-    const cfg = await (await page.request.get('/api/config')).json();
-    const saved = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).tabs[0].root.children.find((n: { id: string }) => n.id === f.id('o'));
-    expect(saved.shape).toBe('folder-open');
-    expect(saved.tabPosition).toBe('right');
-    expect(saved.placement.h).toBeGreaterThanOrEqual(12); // its imported 6 rows, doubled: never shrunk
+    const saved = (await readDashboard(page, f.dash)).tabs[0].items.find((n) => n.id === f.id('o'))!;
+    expect(saved.folder?.shape).toBe('folder-open');
+    expect(saved.folder?.tabPosition).toBe('right');
+    expect(saved.placement!.h).toBeGreaterThanOrEqual(12); // its seeded 12 rows: never shrunk
   });
 
   test('the contrast warning: an explicit text colour that fails on the panels is shown; Auto clears it', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('o'), 'Pale', { x: 0, y: 0, w: 8, h: 7 }, kids(id, 2), { shape: 'folder-flat', color: '#fde68a', textColor: 'auto' })
+      folder(id('o'), 'Pale', { x: 0, y: 0, w: 16, h: 14 }, kids(id, 2), { shape: 'folder-flat' }, { color: '#fde68a' }) // text colour Auto: none stored
     ]);
     await page.goto(f.path);
     // Auto on a pale colour draws dark text on the tab.
@@ -519,7 +501,7 @@ test.describe('tab position and the dialog', () => {
   test('a dark colour gets light text on every tab shape (contrast-safe Auto)', async ({ page, context }) => {
     const f = await importDash(page, context, (id) =>
       SHAPES.filter((s) => s !== 'rounded' && s !== 'folder-outline').map((s, i) =>
-        folder(id(`f${i}`), `F${i}`, { x: (i % 3) * 8, y: Math.floor(i / 3) * 7, w: 8, h: 7 }, kids(id, 1, `K${i}`), { shape: s, color: '#1e3a8a' })
+        folder(id(`f${i}`), `F${i}`, { x: (i % 3) * 16, y: Math.floor(i / 3) * 14, w: 16, h: 14 }, kids(id, 1, `K${i}`), { shape: s }, { color: '#1e3a8a' })
       )
     );
     await page.goto(f.path);
@@ -548,13 +530,13 @@ const sameBox = (a: Box, b: Box, what: string) => {
 /** Every shape on one tab: an open Medium-contents folder of 2 Medium tiles and a sub-folder (same shape, 2 Medium tiles). */
 const everyShape = (id: (s: string) => string) => [
   ...SHAPES.map((shape, i) =>
-    folder(id(`f${i}`), `Look ${i}`, { x: (i % 3) * 8, y: Math.floor(i / 3) * 7, w: 8, h: 7 }, [
+    folder(id(`f${i}`), `Look ${i}`, { x: (i % 3) * 16, y: Math.floor(i / 3) * 14, w: 16, h: 14 }, [
       kid(id(`f${i}a`), `A${i}`),
       kid(id(`f${i}b`), `B${i}`),
-      folder(id(`f${i}s`), `Sub ${i}`, null, [kid(id(`f${i}sa`), `SA${i}`), kid(id(`f${i}sb`), `SB${i}`)], { shape, tabPosition: 'centre' })
-    ], { shape, color: '#0d9488' })
+      folder(id(`f${i}s`), `Sub ${i}`, null, [kid(id(`f${i}sa`), `SA${i}`), kid(id(`f${i}sb`), `SB${i}`)], { shape, ...(shape === 'rounded' ? {} : { tabPosition: 'centre' as const }) }) // only a shape with a tab has a tab position
+    ], { shape }, { color: '#0d9488' })
   ),
-  tile(id('tt'), 'TabTile', 8, 14)
+  tile(id('tt'), 'TabTile', 16, 28)
 ];
 
 for (const [width, height] of [[1280, 1000], [1920, 1080]] as const) {
@@ -653,26 +635,14 @@ test.describe('the Showcase Shapes tab', () => {
   test('every look, every tab position, nested looks and a Small minimised folder draw as stored', async ({ page, context }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    const fixture = JSON.parse(fs.readFileSync(
-      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend/internal/configdoc/testdata/v3_showcase_export.json'), 'utf8'));
     const p = `m6sc${Date.now().toString(36)}${(seq++).toString(36)}`;
-    const dash = fixture.config.dashboards[0];
-    const prefix = (n: { id: string; content?: { children: unknown[] }; root?: { children: unknown[] } }) => {
-      n.id = `${p}-${n.id}`;
-      for (const c of (n.content ?? n.root)?.children ?? []) prefix(c as typeof n);
-    };
-    prefix(dash);
-    for (const t of dash.tabs) prefix(t);
-    dash.path = `/${p}`;
-    dash.name = `Showcase ${p}`;
-    const r = await page.request.post('/api/config/import', {
-      headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-      multipart: { file: { name: 'sc.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...fixture, config: { ...fixture.config, dashboards: [dash] } })) } }
-    });
-    expect(r.status(), await r.text()).toBe(200);
-    made.push(dash.id);
-    const id = (s: string) => `${p}-${s}`;
-    const tabKids: Child[] = dash.tabs.find((t: { name: string }) => t.name === 'Shapes').root.children;
+    const sc = await seedShowcase(page, context, `Showcase ${p}`, p);
+    made.push(sc.dash);
+    const id = sc.id;
+    const dash = { path: sc.path };
+    // The Shapes tab's folders, flattened to the fields this test reads (the wire form keeps them in `folder`).
+    const tabKids = (await readDashboard(page, sc.dash)).tabs.find((t) => t.name === 'Shapes')!.items
+      .map((n) => ({ id: n.id, tabPosition: n.folder?.tabPosition }));
 
     await page.goto(dash.path);
     await page.getByRole('tab', { name: 'Switch to Shapes tab', exact: true }).click();

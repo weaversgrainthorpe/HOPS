@@ -411,7 +411,8 @@ test.describe('Settings › Icons', () => {
 	test('the offline note gives the bundled counts and links to Global settings › Uploads', async ({ page }) => {
 		await openIcons(page);
 		// The exact counts are checked in packaged-icons.spec.ts.
-		await expect(page.getByTestId('shipped-counts')).toContainText(/The built-in icons \([\d,]+ app icons and [\d,]+ symbols\) show with no internet/);
+		// The page's words since Task 171: every set by name, counts by pattern.
+		await expect(page.getByTestId('shipped-counts')).toContainText(/The built-in icons \([\d,]+ app icons, [\d,]+ Material Design icons, [\d,]+ Simple Icons and [\d,]+ Font Awesome icons\) all work with no internet/);
 		await page.getByRole('link', { name: 'Settings › Global settings › Uploads' }).click();
 		await expect(page).toHaveURL(/\/settings\/global#uploads$/);
 		await expect(page.getByRole('heading', { name: 'Uploads' })).toBeVisible();
