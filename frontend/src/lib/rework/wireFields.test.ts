@@ -71,8 +71,7 @@ const todaysSettings: Required<DashboardSettings> = { statusChecksEnabled: false
 const tile = (kind: TileNode['kind']): Required<TileNode> => ({
   kind, id: `t-${kind}`, name: 'n', link, icon: 'mdi:home', iconUrl: '',
   description: '', size: 'medium', color: '#000', opacity: 1, textOpacity: 1, iconOpacity: 1, noIcon: false,
-  note, computer: 'h1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 60,
-  signedInOnly: false, iconBgColor: '#000', textColor: 'auto', order: 0, showStatus: true, placement: todaysPlacement
+  note, script, iconBgColor: '#000', textColor: 'auto', order: 0, showStatus: true, placement: todaysPlacement
 });
 const container: Required<Container> = { columns: 48, children: [] };
 const todaysFolder: Required<FolderNode> = {

@@ -1,6 +1,6 @@
 import type { ItemSize, LayoutDoc, TileKind, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from './layout';
 import type { BackgroundFit, TextColorMode, TransitionName } from '$lib/generated/lists';
-import type { Link, Note } from '$lib/generated/wire';
+import type { Link, Note, Script } from '$lib/generated/wire';
 // Type definitions matching the backend models. Dashboards themselves are the
 // v3 tree (types/layout.ts); the types here are the shared leaf shapes.
 
@@ -27,18 +27,13 @@ export interface Entry {
    * its status check (on or off) with that check's rules.
    */
   link?: Link;
-  /** SSH script tile: the computer it runs on (the HOPS helper's id, 1–64 characters; Settings › HOPS helpers). */
-  computer?: string;
-  /** SSH script tile: the name of the script in the HOPS actions folder (1–200 characters, no / or \). */
-  action?: string;
-  /** SSH script tile: show the run's output pop-up. Missing = true. */
-  showOutput?: boolean;
-  /** SSH script tile: "run" at once or "confirm" first. Missing = run. */
-  whenClicked?: 'run' | 'confirm';
-  /** SSH script tile: stop the run after this many minutes (1–10080). Missing = never. */
-  stopAfterMinutes?: number;
-  /** SSH script tile: only signed-in people may run it (signed-out viewers see nothing of its runs, nor its computer, action or time limit: the server leaves those out of their config). Missing = true (safe by default): only an explicit false lets visitors run it. */
-  signedInOnly?: boolean;
+  /**
+   * A script tile's own part, as the server sends it (script tiles only): the computer it runs on (the HOPS helper's
+   * id; Settings › HOPS helpers), the script's name in the HOPS actions folder, whether its output shows, whether a
+   * click runs it at once or asks first, its time limit (absent = none), and whether only signed-in people may run
+   * it. A signed-out viewer's copy of a signed-in-only tile comes without its computer, script and time limit (R17).
+   */
+  script?: Script;
   name: string;
   icon: string;
   iconUrl?: string;

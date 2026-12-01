@@ -65,8 +65,8 @@
       return words ? `${m.label}, ${words}` : m.label;
     }
     if (m.dot === 'script' && dashboardId) {
-      const t = node as { id: string; signedInOnly?: boolean; computer?: string };
-      const d = dotFor(t, $dotsStore[dashboardId], $isAuthenticated, { computerName: t.computer ? $knownComputerNames.get(t.computer) : undefined });
+      const t = node as { id: string; script?: { signedInOnly?: boolean; computer?: string } };
+      const d = dotFor(t, $dotsStore[dashboardId], $isAuthenticated, { computerName: t.script?.computer ? $knownComputerNames.get(t.script.computer) : undefined });
       return d.text ? `${m.label}: ${d.text}` : m.label;
     }
     return m.label;

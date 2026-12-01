@@ -4,6 +4,7 @@ import ScriptRunPopup from './ScriptRunPopup.svelte';
 import { createRuns, tileInfo, type RunsDeps } from '$lib/helper/runs';
 import { RunError, type EndInfo, type RunEvent } from '$lib/helper/runApi';
 import type { Entry } from '$lib/types';
+import type { Script } from '$lib/generated/wire';
 
 // The SSH script pop-up: live lines (errors marked), a running timer and Stop, the end line for each
 // status (HOPS's lost and offline too), and a refused start in its own words (an admin's link to
@@ -34,8 +35,10 @@ function setup(over: Partial<RunsDeps> = {}) {
 	return { runs, deps, streams };
 }
 
-const tile = (over: Partial<Entry> = {}): Entry =>
-	({ id: 't1', kind: 'script', name: 'Restart Plex', computer: 'h1', action: 'restart-plex', icon: '', size: 'medium', ...over }) as Entry;
+// A script tile; `over.script` changes some of its script part.
+const tile = (over: Omit<Partial<Entry>, 'script'> & { script?: Partial<Script> } = {}): Entry =>
+	({ id: 't1', kind: 'script', name: 'Restart Plex', icon: '', size: 'medium', ...over,
+		script: { computer: 'h1', action: 'restart-plex', showOutput: true, whenClicked: 'run', signedInOnly: true, ...over.script } }) as Entry;
 const text = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
 
 beforeEach(() => {
@@ -79,7 +82,7 @@ describe('ScriptRunPopup: a run', () => {
 		[{ status: 'offline', durationMs: 0, reason: "\"pgdev\" stopped answering while \"restart-plex\" ran; its end wasn't seen." }, "Ended early. \"pgdev\" stopped answering while \"restart-plex\" ran; its end wasn't seen.", 'warn']
 	])('end %o reads "%s" in a %s bar; Stop goes, Run again and Close come', async (e, want, tone) => {
 		const { runs, streams } = setup();
-		await runs.run(tileInfo(tile({ stopAfterMinutes: 5 }), 'd1'));
+		await runs.run(tileInfo(tile({ script: { stopAfterMinutes: 5 } }), 'd1'));
 		streams.get('r1')!({ type: 'end', seq: 9, durationMs: 0, ...e } as RunEvent);
 		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe(want));
 		// The first word is bold.
@@ -102,7 +105,7 @@ describe('ScriptRunPopup: a run', () => {
 
 	it('says where it runs, once HOPS has named the computer', async () => {
 		const { runs } = setup();
-		await runs.run(tileInfo(tile({ whenClicked: 'confirm' }), 'd1'));
+		await runs.run(tileInfo(tile({ script: { whenClicked: 'confirm' } }), 'd1'));
 		expect((await screen.findByTestId('run-where')).textContent).toBe('on pgdev');
 	});
 
@@ -119,7 +122,7 @@ describe('ScriptRunPopup: a run', () => {
 
 	it('Run again runs the same tile again, as a click would', async () => {
 		const { runs, deps, streams } = setup();
-		await runs.run(tileInfo(tile({ whenClicked: 'confirm' }), 'd1'));
+		await runs.run(tileInfo(tile({ script: { whenClicked: 'confirm' } }), 'd1'));
 		streams.get('r1')!({ type: 'end', seq: 9, status: 'finished', exitCode: 0, durationMs: 1000 });
 		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^Finished/));
 		(deps.startRun as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ runId: 'r2', existing: false });
@@ -143,9 +146,9 @@ describe('ScriptRunPopup: a run', () => {
 
 	it('output off: the pop-up (reopened from the tile) has the timer and Stop, and says the output is off', async () => {
 		const { runs } = setup();
-		await runs.run(tileInfo(tile({ showOutput: false }), 'd1'));
+		await runs.run(tileInfo(tile({ script: { showOutput: false } }), 'd1'));
 		expect(screen.queryByRole('dialog')).toBeNull();
-		await runs.run(tileInfo(tile({ showOutput: false }), 'd1'));
+		await runs.run(tileInfo(tile({ script: { showOutput: false } }), 'd1'));
 		await screen.findByRole('dialog', { name: 'Restart Plex' });
 		expect(text()).toContain('This tile is set not to show what the script prints.');
 		expect(screen.queryByRole('log')).toBeNull();

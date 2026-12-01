@@ -128,12 +128,10 @@ describe('the read adapter (removed in 3.2b)', () => {
       display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true },
       tabs: [{ id: 't', name: 'T', items: [{ id: 's', kind: 'script', name: 'S', script }] }] } as any) as Obj).tabs[0].items[0];
     expect(tile({ computer: 'h-1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 30, signedInOnly: true }))
-      .toMatchObject({ kind: 'script', computer: 'h-1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 30, signedInOnly: true });
+      .toMatchObject({ kind: 'script', script: { computer: 'h-1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 30, signedInOnly: true } });
+    // A viewer's comes without what it runs (R17), held as sent.
     const viewer = tile({ computer: '', action: '', showOutput: false, whenClicked: 'ask', signedInOnly: true });
-    expect(viewer.computer).toBeUndefined();
-    expect(viewer.action).toBeUndefined();
-    expect(viewer.stopAfterMinutes).toBeUndefined();
-    expect(viewer).toMatchObject({ showOutput: false, whenClicked: 'ask', signedInOnly: true });
+    expect(viewer.script).toEqual({ computer: '', action: '', showOutput: false, whenClicked: 'ask', signedInOnly: true });
   });
 
   it('passes an answer in today\'s form through, and marks the converted one as today\'s document', () => {

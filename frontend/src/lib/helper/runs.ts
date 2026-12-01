@@ -268,20 +268,20 @@ export function runOutcome(run: Pick<TileRun, 'phase' | 'end' | 'refused'> | und
 	}
 }
 
-/** The SSH script fields of a tile, with their defaults (absent: show output, run at once, no limit, open to all). */
+/** The SSH script part of a tile, as a run needs it (no part: show output, run at once, no limit, signed-in only). */
 export function tileInfo(entry: Entry, dashboardId: string): ScriptTileInfo {
 	return {
 		key: `${dashboardId}/${entry.id}`,
 		dashboardId,
 		tileId: entry.id,
 		name: entry.name,
-		action: entry.action ?? '',
-		showOutput: entry.showOutput !== false,
-		whenClicked: entry.whenClicked === 'confirm' ? 'confirm' : 'run',
-		stopAfterMinutes: typeof entry.stopAfterMinutes === 'number' ? entry.stopAfterMinutes : undefined,
-		// Absent is signed-in only (safe by default); only an explicit false lets visitors run it.
-		signedInOnly: entry.signedInOnly !== false,
-		...(entry.computer ? { computer: entry.computer } : {})
+		action: entry.script?.action ?? '',
+		showOutput: entry.script?.showOutput !== false,
+		whenClicked: entry.script?.whenClicked === 'confirm' ? 'confirm' : 'run',
+		stopAfterMinutes: typeof entry.script?.stopAfterMinutes === 'number' ? entry.script.stopAfterMinutes : undefined,
+		// No script part (never sent so) is signed-in only (safe by default); only an explicit false lets visitors run it.
+		signedInOnly: entry.script?.signedInOnly !== false,
+		...(entry.script?.computer ? { computer: entry.script.computer } : {})
 	};
 }
 

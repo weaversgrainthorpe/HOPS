@@ -49,8 +49,7 @@ import type { Config } from '$lib/types';
 import type { Entry as EntryType } from '$lib/types';
 
 const tile: EntryType = {
-  id: 't1', kind: 'script', name: 'Restart Plex', computer: 'h1', action: 'restart-plex', icon: '', size: 'medium', order: 0,
-  signedInOnly: false
+  id: 't1', kind: 'script', name: 'Restart Plex', script: { computer: 'h1', action: 'restart-plex', signedInOnly: false, showOutput: true, whenClicked: 'run' }, icon: '', size: 'medium', order: 0
 };
 
 beforeEach(() => {
@@ -103,7 +102,7 @@ describe('Entry: SSH script tile computer dot', () => {
   });
 
   it('a signed-in-only tile: no dot at all while signed out, the dot once signed in', async () => {
-    const gated = { ...tile, signedInOnly: true };
+    const gated = { ...tile, script: { ...tile.script!, signedInOnly: true } };
     dots.store.set({ d1: { tiles: { t1: { state: 'online', computer: 'h1', computerName: 'pgdev' } } } });
     const { container } = render(Entry, { entry: gated, dashboardId: 'd1' });
     await tick();
@@ -133,7 +132,7 @@ describe('Entry: SSH script tile computer dot', () => {
   it('in the editor, another computer chosen and not saved yet: grey "Save the dashboard…", never the saved green or its name', async () => {
     rememberComputerNames([{ id: 'h2', name: 'nas' }]);
     dots.store.set({ d1: { tiles: { t1: { state: 'online', computer: 'h1', computerName: 'pgdev' } } } });
-    const { container } = render(Entry, { entry: { ...tile, computer: 'h2' }, dashboardId: 'd1', editorSelected: false });
+    const { container } = render(Entry, { entry: { ...tile, script: { ...tile.script!, computer: 'h2' } }, dashboardId: 'd1', editorSelected: false });
     await tick();
     expect(dotOf(container)?.dataset.look).toBe('unsure');
     expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether 'nas' is connected.");
@@ -142,7 +141,7 @@ describe('Entry: SSH script tile computer dot', () => {
 
   it('in the editor the Save text names the computer as soon as the page learns its name (R2-N1)', async () => {
     dots.store.set({ d1: { tiles: { t1: { state: 'online', computer: 'h1', computerName: 'pgdev' } } } });
-    const { container } = render(Entry, { entry: { ...tile, computer: 'h7' }, dashboardId: 'd1', editorSelected: false });
+    const { container } = render(Entry, { entry: { ...tile, script: { ...tile.script!, computer: 'h7' } }, dashboardId: 'd1', editorSelected: false });
     await tick();
     expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether 'h7' is connected.");
     rememberComputerNames([{ id: 'h7', name: 'garage-pi' }]); // the tile dialog's computer list
@@ -153,7 +152,7 @@ describe('Entry: SSH script tile computer dot', () => {
   it('in the editor, a new tile not saved yet: grey "Save the dashboard…", not "Reload the page"', async () => {
     rememberComputerNames([{ id: 'h2', name: 'nas' }]);
     dots.store.set({ d1: { tiles: {} } });
-    const { container } = render(Entry, { entry: { ...tile, id: 'fresh', computer: 'h2' }, dashboardId: 'd1', editorSelected: false });
+    const { container } = render(Entry, { entry: { ...tile, id: 'fresh', script: { ...tile.script!, computer: 'h2' } }, dashboardId: 'd1', editorSelected: false });
     await tick();
     expect(dotOf(container)?.dataset.look).toBe('unsure');
     expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether 'nas' is connected.");
@@ -161,7 +160,7 @@ describe('Entry: SSH script tile computer dot', () => {
 
   it('a signed-in-only tile edited (a new tile object each time) keeps one watch', async () => {
     isAuthenticated.set(true);
-    const gated = { ...tile, signedInOnly: true };
+    const gated = { ...tile, script: { ...tile.script!, signedInOnly: true } };
     const t = writable<EntryType>(gated);
     render(DotHarness, { tile: t });
     await tick();
@@ -191,7 +190,7 @@ describe('Entry: SSH script tile computer dot', () => {
   });
 
   it('a signed-in-only tile while signed out doesn\'t even ask; signed in, it does', async () => {
-    render(Entry, { entry: { ...tile, signedInOnly: true }, dashboardId: 'd1' });
+    render(Entry, { entry: { ...tile, script: { ...tile.script!, signedInOnly: true } }, dashboardId: 'd1' });
     await tick();
     expect(dots.watch).not.toHaveBeenCalled();
     isAuthenticated.set(true);

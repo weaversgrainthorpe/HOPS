@@ -174,12 +174,12 @@ export interface DotContext {
  * names another computer), or nothing (a signed-in-only tile while not signed in).
  */
 export function dotFor(
-	tile: { id: string; signedInOnly?: boolean; computer?: string },
+	tile: { id: string; script?: { signedInOnly?: boolean; computer?: string } },
 	dash: DashboardComputers | undefined,
 	signedIn: boolean,
 	ctx: DotContext = {}
 ): Dot {
-	if (tile.signedInOnly !== false && !signedIn) return { look: 'none', text: '' };
+	if (tile.script?.signedInOnly !== false && !signedIn) return { look: 'none', text: '' };
 	if (!dash) return { look: 'checking', text: "Checking whether this tile's computer is connected…" };
 	if (dash.error !== undefined) {
 		return { look: 'unsure', text: `HOPS couldn't say whether this tile's computer is connected: ${dash.error}` };
@@ -188,9 +188,9 @@ export function dotFor(
 	// HOPS answers for the saved tile. One being edited (a new tile, or another computer chosen) isn't
 	// that tile yet: never its old state, never the old computer's name.
 	// (HOPS always names the stored computer, "" when the tile has none; a missing field counts as "".)
-	const changed = !!s && (s.computer ?? '') !== (tile.computer ?? '');
+	const changed = !!s && (s.computer ?? '') !== (tile.script?.computer ?? '');
 	if (ctx.inEditor && (!s || changed)) {
-		const which = ctx.computerName || tile.computer;
+		const which = ctx.computerName || tile.script?.computer;
 		return {
 			look: 'unsure',
 			text: which

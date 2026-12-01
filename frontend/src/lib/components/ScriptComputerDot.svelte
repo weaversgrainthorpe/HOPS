@@ -13,7 +13,7 @@
   import { playStatusPulse, statusChanged } from '$lib/editor/drag/flourishes';
 
   interface Props {
-    tile: { id: string; signedInOnly?: boolean; computer?: string };
+    tile: { id: string; script?: { signedInOnly?: boolean; computer?: string } };
     dashboardId: string;
     /** Drawn in the editor: HOPS answers for the saved tile, which this one may not be yet. */
     inEditor?: boolean;
@@ -25,14 +25,14 @@
   // While the tile is shown, the page asks HOPS about its dashboard's computers (one ask for all). A
   // signed-in-only tile while signed out shows nothing, so it doesn't ask either.
   // (signedInOnly read once into a $derived: an edit gives a new tile object, which mustn't re-watch.)
-  const signedInOnly = $derived(tile.signedInOnly !== false); // absent: signed-in only
+  const signedInOnly = $derived(tile.script?.signedInOnly !== false); // no script part: signed-in only
   $effect(() => {
     if (signedInOnly && !$isAuthenticated) return;
     return page.watch(dashboardId);
   });
 
   const dot: Dot = $derived(
-    dotFor(tile, $dotsStore[dashboardId], $isAuthenticated, { inEditor, computerName: tile.computer ? $knownComputerNames.get(tile.computer) : undefined })
+    dotFor(tile, $dotsStore[dashboardId], $isAuthenticated, { inEditor, computerName: tile.script?.computer ? $knownComputerNames.get(tile.script.computer) : undefined })
   );
   const spin = $derived(dot.look === 'checking' && !!$config && animationsAllowed(dashboardId));
 

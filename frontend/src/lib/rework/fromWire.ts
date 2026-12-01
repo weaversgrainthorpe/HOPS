@@ -159,14 +159,8 @@ function itemFromWire(it: Item, pics: Pics): Obj {
     // The note part is held as sent (phase 3.2b step 8).
     out.note = { ...it.note };
   } else if (it.kind === 'script' && it.script) {
-    const s = it.script;
-    // A signed-out view's script tile comes without what it runs (R17): left out, as today.
-    if (s.computer) out.computer = s.computer;
-    if (s.action) out.action = s.action;
-    out.showOutput = s.showOutput;
-    out.whenClicked = s.whenClicked;
-    if (s.stopAfterMinutes !== undefined) out.stopAfterMinutes = s.stopAfterMinutes;
-    out.signedInOnly = s.signedInOnly;
+    // The script part is held as sent (phase 3.2b step 9); a signed-out view's comes without what it runs (R17).
+    out.script = { ...it.script };
   } else if (it.link) {
     // The link part is held as sent (phase 3.2b step 7).
     out.link = { ...it.link, ...(it.link.upCodes ? { upCodes: it.link.upCodes.map((r) => ({ ...r })) } : {}) };
@@ -337,13 +331,10 @@ function itemToWire(n: Obj, tab: string, onTab: boolean, dropped: string[]): Ite
     out.note = n.note ? (structuredClone(n.note) as Note) : { noteDroop: false };
   } else if (n.kind === 'script') {
     out.kind = 'script';
-    const s: Script = {
-      computer: typeof n.computer === 'string' ? n.computer : '', action: typeof n.action === 'string' ? n.action : '',
-      showOutput: n.showOutput !== false, whenClicked: typeof n.whenClicked === 'string' && n.whenClicked ? n.whenClicked : 'run',
-      signedInOnly: n.signedInOnly !== false
-    };
-    if (typeof n.stopAfterMinutes === 'number') s.stopAfterMinutes = n.stopAfterMinutes;
-    out.script = s;
+    // The script part is held in the wire form (phase 3.2b step 9): sent as it is.
+    out.script = n.script
+      ? (structuredClone(n.script) as Script)
+      : { computer: '', action: '', showOutput: true, whenClicked: 'run', signedInOnly: true };
   } else {
     // The link part is held in the wire form (phase 3.2b step 7): sent as it is.
     out.link = n.link ? (structuredClone(n.link) as Link) : { statusCheck: false };

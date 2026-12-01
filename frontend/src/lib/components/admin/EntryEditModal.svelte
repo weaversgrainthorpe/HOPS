@@ -206,18 +206,18 @@
     return isSshUrl(e.link?.url) ? 'ssh' : 'link';
   }
 
-  // --- SSH script fields (kind script). Defaults are stored as absent: show the output, run at
-  // once, no time limit. The server's rules are checked before Save (sshScriptProblems). ---
+  // --- SSH script fields (kind script, its script part). No time limit is stored as absent; the rest is always
+  // said (the script part holds each as a yes/no or a choice). The server's rules are checked before Save (sshScriptProblems). ---
   type StopUnit = 'minutes' | 'hours';
   const SCRIPT_ICON = 'mdi:script-text-play-outline';
   // svelte-ignore state_referenced_locally
-  let scriptComputer = $state(entry.computer ?? '');
+  let scriptComputer = $state(entry.script?.computer ?? '');
   // svelte-ignore state_referenced_locally
-  let scriptAction = $state(entry.action ?? '');
+  let scriptAction = $state(entry.script?.action ?? '');
   // svelte-ignore state_referenced_locally
-  let scriptShowOutput = $state(entry.showOutput !== false);
+  let scriptShowOutput = $state(entry.script?.showOutput !== false);
   // svelte-ignore state_referenced_locally
-  let scriptWhenClicked = $state<'run' | 'confirm'>(entry.whenClicked === 'confirm' ? 'confirm' : 'run');
+  let scriptWhenClicked = $state<'run' | 'confirm'>(entry.script?.whenClicked === 'confirm' ? 'confirm' : 'run');
   // svelte-ignore state_referenced_locally
   let scriptSignedInOnly = $state(startsSignedInOnly(entry));
   let stopTicked = $state(false);
@@ -225,12 +225,12 @@
   let stopUnit = $state<StopUnit>('minutes');
   let scriptShowErrors = $state(false);
   function resetScript(e: Entry) {
-    scriptComputer = e.computer ?? '';
-    scriptAction = e.action ?? '';
+    scriptComputer = e.script?.computer ?? '';
+    scriptAction = e.script?.action ?? '';
     scriptSignedInOnly = startsSignedInOnly(e);
-    scriptShowOutput = e.showOutput !== false;
-    scriptWhenClicked = e.whenClicked === 'confirm' ? 'confirm' : 'run';
-    const m = typeof e.stopAfterMinutes === 'number' ? e.stopAfterMinutes : undefined;
+    scriptShowOutput = e.script?.showOutput !== false;
+    scriptWhenClicked = e.script?.whenClicked === 'confirm' ? 'confirm' : 'run';
+    const m = typeof e.script?.stopAfterMinutes === 'number' ? e.script?.stopAfterMinutes : undefined;
     stopTicked = m !== undefined;
     stopUnit = m !== undefined && m % 60 === 0 ? 'hours' : 'minutes';
     stopAmount = m === undefined ? '' : String(stopUnit === 'hours' ? m / 60 : m);
@@ -574,14 +574,11 @@
       if (!editedEntry.noIcon) editedEntry.noIcon = undefined;
       const fields = {
         ...editedEntry,
-        computer: scriptComputer,
-        action: scriptAction,
-        // The defaults are stored as absent (undefined = removed on save).
-        showOutput: scriptShowOutput ? undefined : false,
-        whenClicked: scriptWhenClicked === 'confirm' ? ('confirm' as const) : undefined,
-        stopAfterMinutes: stopMinutes,
-        // Signed-in only is stored as absent (the safe default); Anyone as an explicit false.
-        signedInOnly: scriptSignedInOnly ? undefined : false,
+        // The script part: no time limit is absent.
+        script: {
+          computer: scriptComputer, action: scriptAction, showOutput: scriptShowOutput, whenClicked: scriptWhenClicked,
+          signedInOnly: scriptSignedInOnly, ...(stopMinutes !== undefined ? { stopAfterMinutes: stopMinutes } : {})
+        },
         showStatus: undefined
       };
       onSave(withCleared(fields, fieldsForType(fields, 'script')), sizePicked ? { size: sizeValue as TileSize } : {});
@@ -644,7 +641,7 @@
       if (!link.url) delete link.url;
       editedEntry.link = $state.snapshot(link);
     }
-    // A tile that was an SSH script loses its four SSH script fields (cleared, so the save removes them).
+    // A tile that was another kind loses that kind's own part (cleared, so the save removes it).
     onSave(withCleared(editedEntry, fieldsForType(editedEntry, editedEntry.kind)), sizePicked ? { size: sizeValue as TileSize } : {});
   }
 

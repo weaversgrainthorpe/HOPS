@@ -223,7 +223,7 @@ describe('editorActions', () => {
     expect(editNode('a', { kind: 'note' } as never)).toBe(true);
     expect(nodeIn(draft(), 'a')!.kind).toBe('note');
     expect(get(session)!.undo.length).toBe(before + 1);
-    expect(editNode('a', { kind: 'script', computer: 'h1', action: 'backup' } as never)).toBe(true);
+    expect(editNode('a', { kind: 'script', script: { computer: 'h1', action: 'backup', showOutput: true, whenClicked: 'run', signedInOnly: true } } as never)).toBe(true);
     expect(nodeIn(draft(), 'a')!.kind).toBe('script');
   });
 

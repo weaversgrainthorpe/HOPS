@@ -4,7 +4,7 @@ import type { Entry } from '$lib/types';
 
 const ssh: Entry = {
   id: 't', kind: 'script', name: 'Backup', icon: '', size: 'medium', order: 0,
-  computer: 'h-pgdev', action: 'backup', showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 30, signedInOnly: true,
+  script: { computer: 'h-pgdev', action: 'backup', showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 30, signedInOnly: true },
   description: 'nightly', color: '#112233', noIcon: true
 };
 const link: Entry = {
@@ -35,7 +35,7 @@ describe('fieldsForType', () => {
   });
 
   it('keeps the SSH fields when staying script, and the link fields when staying link', () => {
-    expect(fieldsForType(ssh, 'script')).toMatchObject({ computer: 'h-pgdev', action: 'backup', stopAfterMinutes: 30, signedInOnly: true });
+    expect(fieldsForType(ssh, 'script')).toMatchObject({ script: { computer: 'h-pgdev', action: 'backup', stopAfterMinutes: 30, signedInOnly: true } });
     expect(fieldsForType(link, 'link')).toMatchObject({ link: { url: 'https://plex.example.com', openMode: 'iframe' } });
   });
 });
@@ -81,7 +81,7 @@ describe('startsSignedInOnly (safe by default)', () => {
   });
   it('an existing SSH script tile (or its duplicate, copy or HOPS import) keeps its own setting; absent is signed-in only', () => {
     expect(startsSignedInOnly(ssh)).toBe(true);
-    expect(startsSignedInOnly({ ...ssh, signedInOnly: undefined })).toBe(true);
-    expect(startsSignedInOnly({ ...ssh, signedInOnly: false })).toBe(false);
+    expect(startsSignedInOnly({ ...ssh, script: undefined })).toBe(true);
+    expect(startsSignedInOnly({ ...ssh, script: { ...ssh.script!, signedInOnly: false } })).toBe(false);
   });
 });

@@ -169,19 +169,19 @@ describe('dotFor: what a tile shows', () => {
 	};
 
 	it('green, red, red for a computer not set up here, red for a helper too old', () => {
-		expect(dotFor({ id: 'on', signedInOnly: false }, dash, false)).toEqual({ look: 'online', text: "'pgdev' is connected." });
-		expect(dotFor({ id: 'off', signedInOnly: false }, dash, false)).toEqual({
+		expect(dotFor({ id: 'on', script: { signedInOnly: false } }, dash, false)).toEqual({ look: 'online', text: "'pgdev' is connected." });
+		expect(dotFor({ id: 'off', script: { signedInOnly: false } }, dash, false)).toEqual({
 			look: 'offline',
 			text: "'pgdev' is offline: this tile can't run until it connects."
 		});
-		expect(dotFor({ id: 'ghost', signedInOnly: false }, dash, false)).toEqual({ look: 'offline', text: "This tile's computer isn't set up on this HOPS." });
-		expect(dotFor({ id: 'old', signedInOnly: false }, dash, false).look).toBe('offline');
-		expect(dotFor({ id: 'old', signedInOnly: false }, dash, false).text).toContain("'nas' is too old");
+		expect(dotFor({ id: 'ghost', script: { signedInOnly: false } }, dash, false)).toEqual({ look: 'offline', text: "This tile's computer isn't set up on this HOPS." });
+		expect(dotFor({ id: 'old', script: { signedInOnly: false } }, dash, false).look).toBe('offline');
+		expect(dotFor({ id: 'old', script: { signedInOnly: false } }, dash, false).text).toContain("'nas' is too old");
 	});
 
 	it('signed out, a tile without signedInOnly is signed-in only (safe by default): no dot', () => {
 		expect(dotFor({ id: 'on' }, dash, false)).toEqual({ look: 'none', text: '' });
-		expect(dotFor({ id: 'on', signedInOnly: true }, dash, false)).toEqual({ look: 'none', text: '' });
+		expect(dotFor({ id: 'on', script: { signedInOnly: true } }, dash, false)).toEqual({ look: 'none', text: '' });
 		expect(dotFor({ id: 'on' }, dash, true).look).toBe('online');
 	});
 
@@ -195,17 +195,17 @@ describe('dotFor: what a tile shows', () => {
 		const saved = { tiles: { t1: { state: 'online', computer: 'h1', computerName: 'pgdev' } } as Record<string, ComputerState> };
 
 		it('another computer chosen, unsaved: grey, "Save the dashboard…" naming the new one, never the old green or name', () => {
-			const dot = dotFor({ id: 't1', computer: 'h2' }, saved, true, { inEditor: true, computerName: 'nas' });
+			const dot = dotFor({ id: 't1', script: { computer: 'h2' } }, saved, true, { inEditor: true, computerName: 'nas' });
 			expect(dot).toEqual({ look: 'unsure', text: "Save the dashboard to see whether 'nas' is connected." });
 			expect(dot.text).not.toContain('pgdev');
 			// The page doesn't know the name: the id, still never the old computer.
-			expect(dotFor({ id: 't1', computer: 'h2' }, saved, true, { inEditor: true }).text).toBe(
+			expect(dotFor({ id: 't1', script: { computer: 'h2' } }, saved, true, { inEditor: true }).text).toBe(
 				"Save the dashboard to see whether 'h2' is connected."
 			);
 		});
 
 		it('a new tile HOPS has no answer for: grey, "Save the dashboard…", never "Reload the page"', () => {
-			const dot = dotFor({ id: 'new', computer: 'h2' }, saved, true, { inEditor: true, computerName: 'nas' });
+			const dot = dotFor({ id: 'new', script: { computer: 'h2' } }, saved, true, { inEditor: true, computerName: 'nas' });
 			expect(dot).toEqual({ look: 'unsure', text: "Save the dashboard to see whether 'nas' is connected." });
 			expect(dotFor({ id: 'new' }, saved, true, { inEditor: true }).text).toBe(
 				"Choose this tile's computer, then save the dashboard to see whether it is connected."
@@ -214,28 +214,28 @@ describe('dotFor: what a tile shows', () => {
 
 		it('a saved tile with no computer, one chosen and not saved yet: grey "Save…", not the saved red (R2-L1)', () => {
 			const none = { tiles: { t1: { state: 'unknown', computer: '' } } as Record<string, ComputerState> };
-			expect(dotFor({ id: 't1', computer: 'h2' }, none, true, { inEditor: true, computerName: 'nas' })).toEqual({
+			expect(dotFor({ id: 't1', script: { computer: 'h2' } }, none, true, { inEditor: true, computerName: 'nas' })).toEqual({
 				look: 'unsure',
 				text: "Save the dashboard to see whether 'nas' is connected."
 			});
 			// An older answer without the field counts as "no computer" too.
 			const old = { tiles: { t1: { state: 'unknown' } } as Record<string, ComputerState> };
-			expect(dotFor({ id: 't1', computer: 'h2' }, old, true, { inEditor: true }).look).toBe('unsure');
+			expect(dotFor({ id: 't1', script: { computer: 'h2' } }, old, true, { inEditor: true }).look).toBe('unsure');
 			expect(dotFor({ id: 't1' }, none, true, { inEditor: true }).look).toBe('offline');
 		});
 
 		it('the saved computer: its state as usual; outside the editor a changed tile says reload, never the other state', () => {
-			expect(dotFor({ id: 't1', computer: 'h1' }, saved, true, { inEditor: true }).look).toBe('online');
-			const view = dotFor({ id: 't1', computer: 'h2' }, saved, true);
+			expect(dotFor({ id: 't1', script: { computer: 'h1' } }, saved, true, { inEditor: true }).look).toBe('online');
+			const view = dotFor({ id: 't1', script: { computer: 'h2' } }, saved, true);
 			expect(view.look).toBe('unsure');
 			expect(view.text).not.toContain('pgdev');
 		});
 	});
 
 	it('a signed-in-only tile shows nothing at all while not signed in, whatever is known', () => {
-		expect(dotFor({ id: 'on', signedInOnly: true }, dash, false)).toEqual({ look: 'none', text: '' });
-		expect(dotFor({ id: 'on', signedInOnly: true }, undefined, false).look).toBe('none');
-		expect(dotFor({ id: 'on', signedInOnly: true }, { error: 'x' }, false).look).toBe('none');
-		expect(dotFor({ id: 'on', signedInOnly: true }, dash, true).look).toBe('online');
+		expect(dotFor({ id: 'on', script: { signedInOnly: true } }, dash, false)).toEqual({ look: 'none', text: '' });
+		expect(dotFor({ id: 'on', script: { signedInOnly: true } }, undefined, false).look).toBe('none');
+		expect(dotFor({ id: 'on', script: { signedInOnly: true } }, { error: 'x' }, false).look).toBe('none');
+		expect(dotFor({ id: 'on', script: { signedInOnly: true } }, dash, true).look).toBe('online');
 	});
 });

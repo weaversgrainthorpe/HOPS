@@ -279,7 +279,7 @@ describe('SearchModal open vs show', () => {
   it('Enter on an SSH script tile shows and clicks it on its dashboard (it runs there), never opening an address', async () => {
     config.set({
       schemaVersion: 3,
-      dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', items: [tile('s1', 'Backup script', { kind: 'script', action: 'backup' })] }] }]
+      dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', items: [tile('s1', 'Backup script', { kind: 'script', script: { action: 'backup', computer: '', showOutput: true, whenClicked: 'run', signedInOnly: true } })] }] }]
     } as Config);
     render(SearchModal, { onClose: () => {} });
     await tick();
