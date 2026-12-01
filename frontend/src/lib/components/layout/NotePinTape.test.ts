@@ -75,8 +75,8 @@ describe('the defaults when the fields are missing', () => {
   });
   it('a Pinned note with no pin fields draws a red push pin; a Taped note with no tape field, one strip', async () => {
     const { container } = await view([
-      noteNode('p', { x: 0, y: 0, w: 8, h: 8 }, { shape: 'pinned' }),
-      noteNode('t', { x: 8, y: 0, w: 8, h: 8 }, { shape: 'taped' })
+      noteNode('p', { x: 0, y: 0, w: 8, h: 8 }, { note: { shape: 'pinned', noteDroop: false } }),
+      noteNode('t', { x: 8, y: 0, w: 8, h: 8 }, { note: { shape: 'taped', noteDroop: false } })
     ]);
     const pin = cell(container, 'p').querySelector('.note-pin')!;
     expect(pin.getAttribute('data-pin')).toBe('push');
@@ -90,11 +90,11 @@ describe('the defaults when the fields are missing', () => {
 describe('every pin and tape renders, square and wide', () => {
   it('each pin, in its colour or metal', async () => {
     const { container } = await view([
-      noteNode('a', { x: 0, y: 0, w: 8, h: 8 }, { shape: 'pinned', pin: 'push', pinColor: '#ffffff' }),
-      noteNode('b', { x: 8, y: 0, w: 8, h: 8 }, { shape: 'pinned', pin: 'round', pinColor: '#3b82f6' }),
-      noteNode('c', { x: 16, y: 0, w: 8, h: 8 }, { shape: 'pinned', pin: 'flat', pinColor: '#000000' }),
-      noteNode('d', { x: 24, y: 0, w: 8, h: 8 }, { shape: 'pinned', pin: 'tack' }),
-      noteNode('e', { x: 0, y: 8, w: 30, h: 3 }, { shape: 'pinned', pin: 'tack', pinMetal: 'silver' })
+      noteNode('a', { x: 0, y: 0, w: 8, h: 8 }, { note: { shape: 'pinned', pin: 'push', pinColor: '#ffffff', noteDroop: false } }),
+      noteNode('b', { x: 8, y: 0, w: 8, h: 8 }, { note: { shape: 'pinned', pin: 'round', pinColor: '#3b82f6', noteDroop: false } }),
+      noteNode('c', { x: 16, y: 0, w: 8, h: 8 }, { note: { shape: 'pinned', pin: 'flat', pinColor: '#000000', noteDroop: false } }),
+      noteNode('d', { x: 24, y: 0, w: 8, h: 8 }, { note: { shape: 'pinned', pin: 'tack', noteDroop: false } }),
+      noteNode('e', { x: 0, y: 8, w: 30, h: 3 }, { note: { shape: 'pinned', pin: 'tack', pinMetal: 'silver', noteDroop: false } })
     ]);
     const got = ['a', 'b', 'c', 'd', 'e'].map((id) => {
       const g = cell(container, id).querySelector('.note-pin')!;
@@ -111,17 +111,17 @@ describe('every pin and tape renders, square and wide', () => {
   });
   it('each tape position', async () => {
     const { container } = await view([
-      noteNode('a', { x: 0, y: 0, w: 8, h: 8 }, { shape: 'taped', tape: 'top' }),
-      noteNode('b', { x: 8, y: 0, w: 8, h: 8 }, { shape: 'taped', tape: 'top-corners' }),
-      noteNode('c', { x: 16, y: 0, w: 8, h: 8 }, { shape: 'taped', tape: 'corners' }),
-      noteNode('d', { x: 0, y: 8, w: 30, h: 3 }, { shape: 'taped', tape: 'corners' })
+      noteNode('a', { x: 0, y: 0, w: 8, h: 8 }, { note: { shape: 'taped', tape: 'top', noteDroop: false } }),
+      noteNode('b', { x: 8, y: 0, w: 8, h: 8 }, { note: { shape: 'taped', tape: 'top-corners', noteDroop: false } }),
+      noteNode('c', { x: 16, y: 0, w: 8, h: 8 }, { note: { shape: 'taped', tape: 'corners', noteDroop: false } }),
+      noteNode('d', { x: 0, y: 8, w: 30, h: 3 }, { note: { shape: 'taped', tape: 'corners', noteDroop: false } })
     ]);
     const strips = (id: string) => cell(container, id).querySelectorAll('path.tape').length;
     expect(['a', 'b', 'c', 'd'].map(strips)).toEqual([1, 2, 4, 4]);
     expect(cell(container, 'c').querySelector('.note-shape')!.getAttribute('data-note-tape')).toBe('corners');
   });
   it('a pin or tape on a note of another shape is not drawn (and is kept)', async () => {
-    const { container } = await view([noteNode('a', { x: 0, y: 0, w: 8, h: 8 }, { shape: 'sticky', pin: 'round', tape: 'corners' })]);
+    const { container } = await view([noteNode('a', { x: 0, y: 0, w: 8, h: 8 }, { note: { shape: 'sticky', pin: 'round', tape: 'corners', noteDroop: false } })]);
     expect(cell(container, 'a').querySelector('.note-pin')).toBeNull();
     expect(cell(container, 'a').querySelector('path.tape')).toBeNull();
   });
@@ -213,8 +213,8 @@ describe('the drawing stays in the box, in proportion, clear of the text', () =>
     for (const tape of NOTE_TAPES) expect(noteShapeParts('taped', wide, { tape }).inset).toEqual(noteShapeParts('taped', square, { tape }).inset);
   });
   it('a wide note with all-corner tape is given the rows its text needs inside the tape', () => {
-    const n = { name: 'Tape', description: 'A line of text.', shape: 'taped' };
-    expect(noteFitRows({ ...n, tape: 'corners' }, 30, 38)).toBeGreaterThanOrEqual(noteFitRows(n, 30, 38));
+    const n = { name: 'Tape', description: 'A line of text.', note: { shape: 'taped' } };
+    expect(noteFitRows({ ...n, note: { shape: 'taped', tape: 'corners' } }, 30, 38)).toBeGreaterThanOrEqual(noteFitRows(n, 30, 38));
   });
 });
 
@@ -286,7 +286,7 @@ describe('the dialog: Pin under Shape for a Pinned note, Tape for a Taped note',
     expect(radio('Top').checked).toBe(true);
   });
   it('Pin colour for push, round and flat; Brass and Silver for a thumbtack', async () => {
-    open({ ...note, shape: 'pinned' });
+    open({ ...note, note: { shape: 'pinned', noteDroop: false } });
     await tick();
     for (const p of ['Push pin', 'Round pin', 'Flat pin']) {
       await fireEvent.click(radio(p));
@@ -300,7 +300,7 @@ describe('the dialog: Pin under Shape for a Pinned note, Tape for a Taped note',
     expect(radio('Brass').checked).toBe(true);
   });
   it('each pin preview shows its pin; each tape preview its tape', async () => {
-    open({ ...note, shape: 'pinned' });
+    open({ ...note, note: { shape: 'pinned', noteDroop: false } });
     await tick();
     const pins = screen.getByRole('radiogroup', { name: 'Pin' });
     expect([...pins.querySelectorAll('.note-pin')].map((g) => g.getAttribute('data-pin'))).toEqual(['push', 'round', 'flat', 'tack']);
@@ -309,33 +309,33 @@ describe('the dialog: Pin under Shape for a Pinned note, Tape for a Taped note',
     expect([...tapes.querySelectorAll('[data-note-tape]')].map((g) => g.getAttribute('data-note-tape'))).toEqual(['top', 'top-corners', 'corners']);
   });
   it('a round blue pin saves its pin and colour; a silver thumbtack its metal; the defaults save no key', async () => {
-    let onSave = open({ ...note, shape: 'pinned' });
+    let onSave = open({ ...note, note: { shape: 'pinned', noteDroop: false } });
     await tick();
     await fireEvent.click(radio('Round pin'));
     await fireEvent.click(document.querySelector('[data-pin-colour-choice] button[aria-label="Blue"]')!);
     await save();
-    expect(onSave.mock.calls[0][0]).toMatchObject({ shape: 'pinned', pin: 'round', pinColor: '#3b82f6' });
-    expect(onSave.mock.calls[0][0].pinMetal).toBeUndefined();
-    expect(onSave.mock.calls[0][0].tape).toBeUndefined();
+    expect(onSave.mock.calls[0][0]).toMatchObject({ note: { shape: 'pinned', pin: 'round', pinColor: '#3b82f6', noteDroop: false } });
+    expect(onSave.mock.calls[0][0].note.pinMetal).toBeUndefined();
+    expect(onSave.mock.calls[0][0].note.tape).toBeUndefined();
     document.body.innerHTML = '';
 
-    onSave = open({ ...note, shape: 'pinned', pin: 'tack' });
+    onSave = open({ ...note, note: { shape: 'pinned', pin: 'tack', noteDroop: false } });
     await tick();
     expect(radio('Thumbtack').checked).toBe(true);
     await fireEvent.click(radio('Silver'));
     await save();
-    expect(onSave.mock.calls[0][0]).toMatchObject({ pin: 'tack', pinMetal: 'silver' });
-    expect(onSave.mock.calls[0][0].pinColor).toBeUndefined();
+    expect(onSave.mock.calls[0][0]).toMatchObject({ note: { pin: 'tack', pinMetal: 'silver', noteDroop: false } });
+    expect(onSave.mock.calls[0][0].note.pinColor).toBeUndefined();
     document.body.innerHTML = '';
 
-    onSave = open({ ...note, shape: 'pinned' });
+    onSave = open({ ...note, note: { shape: 'pinned', noteDroop: false } });
     await tick();
     await save();
     const d = onSave.mock.calls[0][0];
-    expect([d.pin, d.pinColor, d.pinMetal, d.tape]).toEqual([undefined, undefined, undefined, undefined]);
+    expect(d.note).toEqual({ shape: 'pinned', noteDroop: false });
   });
   it('All corners saves its tape; switching to another shape and back keeps the pin and tape', async () => {
-    const onSave = open({ ...note, shape: 'pinned', pin: 'flat', pinColor: '#22c55e' });
+    const onSave = open({ ...note, note: { shape: 'pinned', pin: 'flat', pinColor: '#22c55e', noteDroop: false } });
     await tick();
     expect(radio('Flat pin').checked).toBe(true);
     await fireEvent.click(radio('Taped note'));
@@ -346,10 +346,10 @@ describe('the dialog: Pin under Shape for a Pinned note, Tape for a Taped note',
     await fireEvent.click(radio('Taped note'));
     expect(radio('All corners').checked).toBe(true);
     await save();
-    expect(onSave.mock.calls[0][0]).toMatchObject({ shape: 'taped', tape: 'corners', pin: 'flat', pinColor: '#22c55e' });
+    expect(onSave.mock.calls[0][0]).toMatchObject({ note: { shape: 'taped', tape: 'corners', pin: 'flat', pinColor: '#22c55e', noteDroop: false } });
   });
   it('a note made a link tile saves no pin or tape', async () => {
-    const onSave = open({ ...note, shape: 'pinned', pin: 'round', tape: 'corners' });
+    const onSave = open({ ...note, note: { shape: 'pinned', pin: 'round', tape: 'corners', noteDroop: false } });
     await tick();
     await fireEvent.change(screen.getByLabelText('Tile type'), { target: { value: 'link' } });
     await tick();
@@ -357,6 +357,16 @@ describe('the dialog: Pin under Shape for a Pinned note, Tape for a Taped note',
     await save();
     expect(onSave).toHaveBeenCalledTimes(1);
     const d = onSave.mock.calls[0][0];
-    expect([d.shape, d.pin, d.pinColor, d.pinMetal, d.tape]).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    expect(d.note).toBeUndefined(); // a link tile has no note part
+  });
+
+  // Decision 4 (phase 3.2b step 8): the draft keeps the pin whatever the shape. Saved as a Speech bubble, the pin is
+  // sent as it is; the server drops it and its answer says so, in one wording (store.DropHidden).
+  it('a pinned note saved as a Speech bubble still sends its pin (the server drops it and says so)', async () => {
+    const onSave = open({ ...note, note: { shape: 'pinned', pin: 'round', pinColor: '#3b82f6', noteDroop: false } });
+    await tick();
+    await fireEvent.click(radio('Speech bubble'));
+    await save();
+    expect(onSave.mock.calls[0][0].note).toEqual({ shape: 'speech', pin: 'round', pinColor: '#3b82f6', noteDroop: false });
   });
 });

@@ -121,7 +121,7 @@ describe('a wide note\'s height follows its text (noteFitRows)', () => {
   it('the rows hold the text and a spare line inside the shape and padding at the counted cell', () => {
     const text = n('A long line of words. '.repeat(12));
     for (const shape of NOTE_SHAPES) {
-      const rows = noteFitRows({ ...text, shape }, 24, 25);
+      const rows = noteFitRows({ ...text, note: { shape } }, 24, 25);
       const W = 24 * 25, H = rows * 25;
       const inset = noteShapeParts(shape, { widthPx: W, heightPx: H }).inset;
       const need = noteTextHeightPx(text, W - inset.left - inset.right - 32);
@@ -162,8 +162,8 @@ describe('a wide note\'s height follows its text (noteFitRows)', () => {
   it('a shape with a tail or trailing circles needs at least as many rows as Plain', () => {
     const text = n('A long line of words. '.repeat(8));
     const plain = noteFitRows(text, 20, 25);
-    expect(noteFitRows({ ...text, shape: 'speech' }, 20, 25)).toBeGreaterThanOrEqual(plain);
-    expect(noteFitRows({ ...text, shape: 'thought' }, 20, 25)).toBeGreaterThanOrEqual(plain);
+    expect(noteFitRows({ ...text, note: { shape: 'speech' } }, 20, 25)).toBeGreaterThanOrEqual(plain);
+    expect(noteFitRows({ ...text, note: { shape: 'thought' } }, 20, 25)).toBeGreaterThanOrEqual(plain);
   });
   it('is counted at a 1280 px screen\'s cell at most (a scrollbar allowed for); a phone counts at its own cells and text size', () => {
     const text = n('A long line of words. '.repeat(20));

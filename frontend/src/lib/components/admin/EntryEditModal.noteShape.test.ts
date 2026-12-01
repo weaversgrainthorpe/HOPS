@@ -42,10 +42,10 @@ describe('the note Look picker', () => {
     await fireEvent.click(screen.getByRole('radio', { name: 'Speech bubble' }));
     await save();
     expect(onSave).toHaveBeenCalledTimes(1);
-    expect(onSave.mock.calls[0][0].shape).toBe('speech');
+    expect(onSave.mock.calls[0][0].note?.shape).toBe('speech');
   });
   it('a stored shape is picked when the dialog opens; Rounded saves no shape', async () => {
-    const onSave = open({ ...note, shape: 'taped' });
+    const onSave = open({ ...note, note: { shape: 'taped', noteDroop: false } });
     await tick();
     expect((screen.getByRole('radio', { name: 'Taped note' }) as HTMLInputElement).checked).toBe(true);
     await fireEvent.click(screen.getByRole('radio', { name: 'Rounded' }));
@@ -54,11 +54,11 @@ describe('the note Look picker', () => {
     expect('shape' in saved ? saved.shape : undefined).toBeUndefined();
   });
   it('a link tile has no Look picker and saves no shape', async () => {
-    const onSave = open({ ...link, shape: 'sticky' } as Entry);
+    const onSave = open({ ...link, note: { shape: 'sticky', noteDroop: false } } as Entry);
     await tick();
     expect(screen.queryByRole('radiogroup', { name: 'Look' })).toBeNull();
     await save();
-    expect(onSave.mock.calls[0][0].shape).toBeUndefined();
+    expect(onSave.mock.calls[0][0].note?.shape).toBeUndefined();
   });
   it('a wide note says its height follows its text and what picking a Size does; a square one does not', async () => {
     open({ ...note, placement: { x: 0, y: 0, w: 30, h: 3 } } as unknown as Entry);
@@ -81,7 +81,7 @@ describe("the note dialog's colour", () => {
   const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
   it('a Pinned note: Look, then Pin, then Pin colour, all inside Look; then the Note colour section', async () => {
-    open({ ...note, shape: 'pinned' });
+    open({ ...note, note: { shape: 'pinned', noteDroop: false } });
     await tick();
     expect(sectionTitles()).toEqual(['Look', 'Note colour']);
     const look = screen.getByRole('heading', { name: 'Look', level: 3 });

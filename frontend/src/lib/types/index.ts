@@ -1,6 +1,6 @@
 import type { ItemSize, LayoutDoc, TileKind, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from './layout';
 import type { BackgroundFit, TextColorMode, TransitionName } from '$lib/generated/lists';
-import type { Link } from '$lib/generated/wire';
+import type { Link, Note } from '$lib/generated/wire';
 // Type definitions matching the backend models. Dashboards themselves are the
 // v3 tree (types/layout.ts); the types here are the shared leaf shapes.
 
@@ -68,28 +68,14 @@ export interface Entry {
    * colour of its own shows the theme's text.
    */
   textColor?: TextColorMode;
-  /** A note's shape (Task 108; notes only, the server refuses it on any other tile). Missing = Rounded (`plain`). */
-  shape?: NoteShape;
   /**
-   * A Pinned note's pin, its colour (push, round and flat pins; a colour as `color` has it) and a Thumbtack's
-   * metal (Task 111; notes only, the server refuses them on any other tile). Missing = a red Push pin, a
-   * Brass thumbtack. Kept when the note is given another shape, so switching back keeps the choice.
+   * A note's own part, as the server sends it (notes only): its shape (absent = Rounded), its pin (absent = a red Push
+   * pin; a Thumbtack's metal, absent = Brass), its tape (absent = Top), where a bubble's tail sits (absent = left),
+   * where a pin goes (absent = centre), whether a side pin droops, and which corner of a Sticky note is folded (absent
+   * = right). Decision 4: the dialog keeps every one whatever the shape, so Speech bubble and back keeps the pin;
+   * saved with a shape that doesn't use one, the server drops it and says so.
    */
-  pin?: NotePin;
-  pinColor?: string;
-  pinMetal?: PinMetal;
-  /** Where a Taped note's tape goes (Task 111; notes only). Missing = Top. Kept as `pin` is. */
-  tape?: NoteTape;
-  /**
-   * Task 139 (notes only; each kept whatever the shape, as `pin` is; missing = the default, today's look): where a
-   * Speech bubble's tail or a Thought bubble's bubbles sit (missing = left), where a Pinned note's pin goes (missing =
-   * centre), whether a Pinned note with its pin at the left or right droops (missing = no), and which
-   * bottom corner of a Sticky note is folded (missing = right).
-   */
-  noteTail?: NoteTail;
-  notePinAt?: NotePinAt;
-  noteDroop?: boolean;
-  noteFold?: NoteFold;
+  note?: Note;
   order: number;
   showStatus?: boolean;
 }

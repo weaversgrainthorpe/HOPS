@@ -156,11 +156,8 @@ function itemFromWire(it: Item, pics: Pics): Obj {
   if (it.size) out.size = it.size;
   Object.assign(out, lookFromWire(it, pics, it.kind !== 'note'));
   if (it.kind === 'note' && it.note) {
-    const n = it.note;
-    for (const k of ['shape', 'pin', 'pinColor', 'pinMetal', 'notePinAt', 'tape', 'noteTail', 'noteFold'] as const) {
-      if (n[k]) out[k] = n[k];
-    }
-    if (n.noteDroop) out.noteDroop = true;
+    // The note part is held as sent (phase 3.2b step 8).
+    out.note = { ...it.note };
   } else if (it.kind === 'script' && it.script) {
     const s = it.script;
     // A signed-out view's script tile comes without what it runs (R17): left out, as today.
@@ -336,11 +333,8 @@ function itemToWire(n: Obj, tab: string, onTab: boolean, dropped: string[]): Ite
   }
   if (isNote) {
     out.kind = 'note';
-    const note: Note = { noteDroop: n.noteDroop === true };
-    for (const k of ['shape', 'pin', 'pinColor', 'pinMetal', 'notePinAt', 'tape', 'noteTail', 'noteFold'] as const) {
-      if (typeof n[k] === 'string' && n[k]) note[k] = n[k] as string;
-    }
-    out.note = note;
+    // The note part is held in the wire form (phase 3.2b step 8): sent as it is.
+    out.note = n.note ? (structuredClone(n.note) as Note) : { noteDroop: false };
   } else if (n.kind === 'script') {
     out.kind = 'script';
     const s: Script = {

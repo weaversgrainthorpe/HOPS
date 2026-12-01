@@ -132,8 +132,8 @@ describe('note shapes', () => {
   for (const shape of NOTE_SHAPES) {
     it(`${shape}: drawn${shape === 'plain' ? ' as the tile\'s own surface' : ' behind the text, with its paper'} (square and wide)`, async () => {
       const { container } = await view([
-        note('sq', { x: 0, y: 0, w: 8, h: 8 }, { shape: shape === 'plain' ? undefined : shape, size: 'large' }),
-        note('w', { x: 0, y: 8, w: 40, h: 3 }, { shape: shape === 'plain' ? undefined : shape })
+        note('sq', { x: 0, y: 0, w: 8, h: 8 }, { note: { shape: shape === 'plain' ? undefined : shape, noteDroop: false }, size: 'large' }),
+        note('w', { x: 0, y: 8, w: 40, h: 3 }, { note: { shape: shape === 'plain' ? undefined : shape, noteDroop: false } })
       ]);
       for (const id of ['sq', 'w']) {
         const face = cell(container, id).querySelector('.entry')!;
@@ -157,8 +157,8 @@ describe('note shapes', () => {
   }
   it('a sticky note with no colour is yellow paper with dark text; with a colour, its colour', async () => {
     const { container } = await view([
-      note('y', { x: 0, y: 0, w: 8, h: 8 }, { shape: 'sticky', size: 'large' }),
-      note('c', { x: 8, y: 0, w: 8, h: 8 }, { shape: 'sticky', size: 'large', color: '#1e3a8a' })
+      note('y', { x: 0, y: 0, w: 8, h: 8 }, { note: { shape: 'sticky', noteDroop: false }, size: 'large' }),
+      note('c', { x: 8, y: 0, w: 8, h: 8 }, { note: { shape: 'sticky', noteDroop: false }, size: 'large', color: '#1e3a8a' })
     ]);
     const y = cell(container, 'y').querySelector('.entry') as HTMLElement;
     expect((y.querySelector('path.paper') as SVGElement).style.fill).toMatch(/fde68a|253, 230, 138/);
@@ -168,9 +168,9 @@ describe('note shapes', () => {
   });
   it('the pin and the tape are drawn; an index card has its red line and ruled lines', async () => {
     const { container } = await view([
-      note('p', { x: 0, y: 0, w: 8, h: 8 }, { shape: 'pinned', size: 'large' }),
-      note('t', { x: 8, y: 0, w: 8, h: 8 }, { shape: 'taped', size: 'large' }),
-      note('i', { x: 16, y: 0, w: 8, h: 8 }, { shape: 'index-card', size: 'large' })
+      note('p', { x: 0, y: 0, w: 8, h: 8 }, { note: { shape: 'pinned', noteDroop: false }, size: 'large' }),
+      note('t', { x: 8, y: 0, w: 8, h: 8 }, { note: { shape: 'taped', noteDroop: false }, size: 'large' }),
+      note('i', { x: 16, y: 0, w: 8, h: 8 }, { note: { shape: 'index-card', noteDroop: false }, size: 'large' })
     ]);
     expect(cell(container, 'p').querySelector('.note-pin[data-pin="push"] path.pin-needle')).not.toBeNull();
     expect(cell(container, 't').querySelector('path.tape')).not.toBeNull();

@@ -44,7 +44,7 @@ describe('Task 139: where the tail, bubbles, pin and fold go', () => {
     }
   });
   it('the choices in the order they sit on the note, the default picked for a note with none', async () => {
-    open({ ...note, shape: 'speech' });
+    open({ ...note, note: { shape: 'speech', noteDroop: false } });
     await tick();
     expect(labelsOf('Tail')).toEqual(['Left', 'Centre', 'Right']);
     expect(checked('Tail')).toBe('Left');
@@ -58,14 +58,14 @@ describe('Task 139: where the tail, bubbles, pin and fold go', () => {
     expect(checked('Fold')).toBe('Right');
   });
   it('Pin position and Droop come right under the Pin, above Pin colour (owner 2026-11-23)', async () => {
-    open({ ...note, shape: 'pinned', notePinAt: 'left' });
+    open({ ...note, note: { shape: 'pinned', notePinAt: 'left', noteDroop: false } });
     await tick();
     const order = [...document.querySelectorAll('[data-pin-choice], [data-pin-at-choice], [data-droop-choice], [data-pin-colour-choice], [data-pin-metal]')]
       .map((el) => [...el.attributes].map((a) => a.name).find((n) => n.startsWith('data-p') || n.startsWith('data-d')));
     expect(order).toEqual(['data-pin-choice', 'data-pin-at-choice', 'data-droop-choice', 'data-pin-colour-choice']);
   });
   it('Droop shows only when the pin is at the Left or Right', async () => {
-    open({ ...note, shape: 'pinned' });
+    open({ ...note, note: { shape: 'pinned', noteDroop: false } });
     await tick();
     expect(group('Droop')).toBeNull();
     await pick('Pin position', 'Left');
@@ -77,7 +77,7 @@ describe('Task 139: where the tail, bubbles, pin and fold go', () => {
     expect(group('Droop')).toBeNull();
   });
   it('each choice is saved; the defaults save no key', async () => {
-    const onSave = open({ ...note, shape: 'pinned' });
+    const onSave = open({ ...note, note: { shape: 'pinned', noteDroop: false } });
     await tick();
     await pick('Pin position', 'Right');
     await pick('Droop', 'Droops');
@@ -88,17 +88,18 @@ describe('Task 139: where the tail, bubbles, pin and fold go', () => {
     await save();
     const saved = onSave.mock.calls[0][0] as Entry;
     // Kept whatever the shape (the note is now a Sticky note).
-    expect(saved).toMatchObject({ shape: 'sticky', noteTail: 'centre', notePinAt: 'right', noteDroop: true, noteFold: 'left' });
+    expect(saved).toMatchObject({ note: { shape: 'sticky', noteTail: 'centre', notePinAt: 'right', noteDroop: true, noteFold: 'left' } });
 
     cleanup();
-    const onSave2 = open({ ...note, shape: 'pinned' });
+    const onSave2 = open({ ...note, note: { shape: 'pinned', noteDroop: false } });
     await tick();
     await save();
     const plain = onSave2.mock.calls[0][0] as Entry;
-    for (const k of ['noteTail', 'notePinAt', 'noteDroop', 'noteFold'] as const) expect(plain[k], k).toBeUndefined();
+    for (const k of ['noteTail', 'notePinAt', 'noteFold'] as const) expect(plain.note?.[k], k).toBeUndefined();
+    expect(plain.note?.noteDroop).toBe(false);
   });
   it('a stored choice is picked when the dialog opens, and kept when the shape changes and back', async () => {
-    const onSave = open({ ...note, shape: 'pinned', notePinAt: 'left', noteDroop: true, noteTail: 'right', noteFold: 'left' });
+    const onSave = open({ ...note, note: { shape: 'pinned', notePinAt: 'left', noteDroop: true, noteTail: 'right', noteFold: 'left' } });
     await tick();
     expect(checked('Pin position')).toBe('Left');
     expect(checked('Droop')).toBe('Droops');
@@ -107,10 +108,10 @@ describe('Task 139: where the tail, bubbles, pin and fold go', () => {
     await fireEvent.click(screen.getByRole('radio', { name: 'Pinned note' }));
     expect(checked('Pin position')).toBe('Left');
     await save();
-    expect(onSave.mock.calls[0][0]).toMatchObject({ notePinAt: 'left', noteDroop: true, noteTail: 'right', noteFold: 'left' });
+    expect(onSave.mock.calls[0][0]).toMatchObject({ note: { notePinAt: 'left', noteDroop: true, noteTail: 'right', noteFold: 'left' } });
   });
   it('the Droops preview is turned; the Straight one is not', async () => {
-    open({ ...note, shape: 'pinned', notePinAt: 'left' });
+    open({ ...note, note: { shape: 'pinned', notePinAt: 'left', noteDroop: false } });
     await tick();
     const cards = [...group('Droop')!.querySelectorAll('.look-shape')] as HTMLElement[];
     expect(cards[0].style.transform).toBe('');

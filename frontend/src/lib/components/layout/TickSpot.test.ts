@@ -30,7 +30,8 @@ class FakeRO {
 type P = { x: number; y: number; w: number; h: number };
 const note = (id: string, shape: string, p: P, extra: Record<string, unknown> = {}): any => ({
   kind: 'note', id, name: `Note ${id}`, description: 'Body text.', icon: '',
-  openMode: 'newtab', size: p.w >= 8 ? 'large' : p.w === 2 ? 'small' : 'medium', order: 0, placement: p, ...(shape === 'plain' ? {} : { shape }), ...extra
+  size: p.w >= 8 ? 'large' : p.w === 2 ? 'small' : 'medium', order: 0, placement: p, ...extra,
+  note: { noteDroop: false, ...(shape === 'plain' ? {} : { shape }), ...(extra.note as object | undefined) }
 });
 const SIZES: [string, number][] = [['small', 2], ['smallplus', 3], ['medium', 4], ['mediumplus', 6], ['large', 8]];
 const link = (id: string, size: string, p: P, description?: string): any => ({
@@ -76,7 +77,7 @@ describe('one tick spot for everything you can tick', () => {
     kids.push(note(`L-${s}`, s, { x: i * 8, y: 18, w: 8, h: 8 }));
     kids.push(note(`I-${s}`, s, { x: i * 4, y: 26, w: 4, h: 4 }, { icon: 'mdi:lan' }));
     kids.push(note(`S-${s}`, s, { x: 28 + i * 2, y: 26, w: 2, h: 2 }));
-    kids.push(note(`W-${s}`, s, { x: 0, y: 30 + i * 4, w: 20, h: 4 }, s === 'pinned' ? { pin: 'tack' } : s === 'taped' ? { tape: 'corners' } : {}));
+    kids.push(note(`W-${s}`, s, { x: 0, y: 30 + i * 4, w: 20, h: 4 }, s === 'pinned' ? { note: { pin: 'tack', noteDroop: false } } : s === 'taped' ? { note: { tape: 'corners', noteDroop: false } } : {}));
     ids.push(`L-${s}`, `I-${s}`, `S-${s}`, `W-${s}`);
   });
   kids.push(folder('fo', 'expanded', { x: 24, y: 30, w: 12, h: 8 }));
@@ -111,8 +112,8 @@ describe('one tick spot for everything you can tick', () => {
 // pencil and width handle stay the tile's own children, never inside the turned part.
 describe('a drooping note in edit mode', () => {
   const kids = [
-    note('dl', 'pinned', { x: 0, y: 0, w: 8, h: 8 }, { notePinAt: 'left', noteDroop: true }),
-    note('dr', 'pinned', { x: 10, y: 0, w: 8, h: 8 }, { notePinAt: 'right', noteDroop: true })
+    note('dl', 'pinned', { x: 0, y: 0, w: 8, h: 8 }, { note: { notePinAt: 'left', noteDroop: true } }),
+    note('dr', 'pinned', { x: 10, y: 0, w: 8, h: 8 }, { note: { notePinAt: 'right', noteDroop: true } })
   ];
   it('is turned as in view mode; its marks are on the tile, not turned', async () => {
     const { container } = await editing(kids);

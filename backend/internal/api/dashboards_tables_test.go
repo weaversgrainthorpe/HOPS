@@ -291,6 +291,40 @@ func TestTablesSaveDropsHiddenValues(t *testing.T) {
 	}
 }
 
+// Decision 4 for a note (phase 3.2b step 8): the editor keeps a note's pin whatever its shape and sends it; saved as a
+// Speech bubble, the server drops the pin and its answer says so once, in the one wording; the rest is saved.
+func TestTablesSaveDropsSpeechBubblePin(t *testing.T) {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	d := wireOf(t, h, session, "d1")
+	tab := d["tabs"].([]any)[0].(map[string]any)
+	tab["items"] = append(tab["items"].([]any), map[string]any{
+		"id": "speech-1", "kind": "note", "name": "Shopping", "placement": map[string]any{"x": 0, "y": 400},
+		"note": map[string]any{"shape": "speech", "pin": "round", "pinColor": "#3b82f6", "noteDroop": false},
+	})
+	code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, d["revision"]), session, csrf)
+	if code != http.StatusOK {
+		t.Fatalf("%d %v", code, body)
+	}
+	dropped, _ := body["dropped"].([]any)
+	warning, _ := body["warning"].(string)
+	if len(dropped) != 1 || strings.Count(warning, "its pin") != 1 ||
+		!strings.Contains(warning, `the note "Shopping" on the "`+tab["name"].(string)+`" tab: its pin (only a pinned note has one, and this note is a speech bubble)`) ||
+		!strings.HasPrefix(warning, "Saved. HOPS left out settings that other choices hide") {
+		t.Fatalf("%v / %q", dropped, warning)
+	}
+	tree, _ := store.Assemble(t.Context(), db, "d1")
+	for _, it := range tree.Dashboard.Tabs[0].Items {
+		if it.ID == "speech-1" {
+			if it.Note == nil || it.Note.Shape != "speech" || it.Note.Pin != "" || it.Note.PinColor != "" {
+				t.Fatalf("note: %+v", it.Note)
+			}
+			return
+		}
+	}
+	t.Fatal("the note wasn't saved")
+}
+
 // Two browsers: while one edits (its lease), another's save is refused saying who is editing; the editor's own
 // save, carrying its lease, goes ahead (as today).
 func TestTablesSaveLease(t *testing.T) {

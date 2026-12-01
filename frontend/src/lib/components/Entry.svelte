@@ -148,14 +148,14 @@
   const wideNote = $derived(isNote && wide);
   // A note's shape (Task 108): Rounded (`plain`, missing or unknown) is the tile's own surface; any other is drawn by
   // NoteShape behind the text, which keeps inside the shape's room (its inset) and padding.
-  const noteShape = $derived(isNote ? noteShapeOf(entry.shape) : 'plain');
+  const noteShape = $derived(isNote ? noteShapeOf(entry.note?.shape) : 'plain');
   const shaped = $derived(noteShape !== 'plain');
   // A pin or tape lies across a note's top edge and reaches above it (Task 132): the tile doesn't cut it off (its
   // text clips itself), and NoteShape keeps it inside whatever room a container or the tab leaves above.
   const reachesAbove = $derived(isNote && noteReachesAbove(noteShape));
   let measuredBox = $state<{ widthPx: number; heightPx: number } | null>(null);
   const shapeBox = $derived(measuredBox ?? boxPx ?? { widthPx: 160, heightPx: 120 });
-  const noteLook = $derived({ tape: entry.tape, pin: entry.pin, tail: entry.noteTail, pinAt: entry.notePinAt, fold: entry.noteFold });
+  const noteLook = $derived({ tape: entry.note?.tape, pin: entry.note?.pin, tail: entry.note?.noteTail, pinAt: entry.note?.notePinAt, fold: entry.note?.noteFold });
   const shapeInset = $derived(shaped ? noteShapeParts(noteShape, shapeBox, noteLook).inset : null);
   /**
    * A drooping Pinned note (Task 139): the whole note (its paper, pin, text and More…) turns a little about its pin, the
@@ -163,7 +163,7 @@
    * or stops (R9). The editor's marks (tick box, pencil, width handle, selection ring) are the tile's own, outside this
    * turned part (ContainerView), so they stay on the tile's box. Static: no transition.
    */
-  const droop = $derived(isNote ? noteDroop(noteShape, shapeBox, { ...noteLook, droop: entry.noteDroop }) : null);
+  const droop = $derived(isNote ? noteDroop(noteShape, shapeBox, { ...noteLook, droop: entry.note?.noteDroop }) : null);
   /** The note's own padding inside its shape's room: fixed on a wide note, 5% of its shorter side on a square one. */
   const notePad = $derived.by(() => {
     if (wideNote) return NOTE_WIDE_PAD;
@@ -471,8 +471,8 @@
         widthPx={boxPx?.widthPx} heightPx={boxPx?.heightPx} measure
         onSize={(w, h) => (measuredBox = w > 0 && h > 0 ? { widthPx: w, heightPx: h } : null)}
         headPx={cardHead} linePx={bodyLinePx} firstLinePx={noteIcon && !wideNote ? undefined : cardFirstLine}
-        pin={entry.pin} pinColor={entry.pinColor} pinMetal={entry.pinMetal} tape={entry.tape}
-        tail={entry.noteTail} pinAt={entry.notePinAt} fold={entry.noteFold} />
+        pin={entry.note?.pin} pinColor={entry.note?.pinColor} pinMetal={entry.note?.pinMetal} tape={entry.note?.tape}
+        tail={entry.note?.noteTail} pinAt={entry.note?.notePinAt} fold={entry.note?.noteFold} />
     {:else}
       <span class="entry-bg" aria-hidden="true" data-item-surface={coloured && text.fill ? text.fill : 'var(--bg-secondary)'} style:background-color={coloured ? text.fill : undefined} style:opacity={bgOpacity}></span>
     {/if}

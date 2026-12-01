@@ -236,6 +236,14 @@ function named(today: Obj, wire: Obj): Obj {
       }
       for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck']) delete n[k];
       if (n.kind === 'link') n.link = link;
+      // Phase 3.2b step 8: a note's own fields are held as sent, in its `note` part.
+      const NOTE = ['shape', 'pin', 'pinColor', 'pinMetal', 'notePinAt', 'noteDroop', 'tape', 'noteTail', 'noteFold'];
+      if (n.kind === 'note') {
+        const note: Obj = { noteDroop: n.noteDroop === true };
+        for (const k of NOTE) if (k !== 'noteDroop' && n[k] !== undefined) note[k] = n[k];
+        n.note = note;
+      }
+      for (const k of NOTE) delete n[k];
     }
     (n.items ?? n.content?.children ?? []).forEach(kinds);
   };
@@ -252,13 +260,14 @@ function named(today: Obj, wire: Obj): Obj {
         !n.icon.startsWith('app:') && wireItem.get(n.id) && !wireItem.get(n.id)!.icon) delete n.icon;
     // Decision 4: a note keeps only what its shape uses (the pin on a pinned note, the tape on a taped one, the
     // tail on a bubble, the fold on a sticky note; the droop only with a side pin), the rest dropped and listed.
-    if (n.kind === 'note') {
-      const shape = n.shape;
-      if (shape !== 'pinned') for (const k of ['pin', 'pinColor', 'pinMetal', 'notePinAt', 'noteDroop']) delete n[k];
-      else if (n.noteDroop && n.notePinAt !== 'left' && n.notePinAt !== 'right') delete n.noteDroop;
-      if (shape !== 'taped') delete n.tape;
-      if (shape !== 'speech' && shape !== 'thought') delete n.noteTail;
-      if (shape !== 'sticky') delete n.noteFold;
+    if (n.kind === 'note' && n.note) {
+      const m = n.note;
+      const shape = m.shape;
+      if (shape !== 'pinned') { for (const k of ['pin', 'pinColor', 'pinMetal', 'notePinAt']) delete m[k]; m.noteDroop = false; }
+      else if (m.noteDroop && m.notePinAt !== 'left' && m.notePinAt !== 'right') m.noteDroop = false;
+      if (shape !== 'taped') delete m.tape;
+      if (shape !== 'speech' && shape !== 'thought') delete m.noteTail;
+      if (shape !== 'sticky') delete m.noteFold;
     }
     // Owner, 2026-11-28, "Kept while empty": a folder whose items keep their own size keeps its one size only
     // while it is empty (listed).
@@ -355,7 +364,7 @@ describe('the save adapter (removed in 3.2b)', () => {
       header: { left: 'none', leftText: 'Hi', title: 'none', titleText: 'Mine' },
       background: { inherit: true, type: 'image', value: '/presets/a.jpg' },
       tabs: [{ id: 't', name: 'T', items: [
-        { kind: 'note', id: 'n', name: 'N', shape: 'speech', pin: 'round', placement: { x: 0, y: 0, w: 4, h: 4 } },
+        { kind: 'note', id: 'n', name: 'N', note: { shape: 'speech', pin: 'round', noteDroop: false }, placement: { x: 0, y: 0, w: 4, h: 4 } },
         { kind: 'link', id: 'a', name: 'A', link: { url: 'https://a.example.com', statusCheck: false, mustContain: 'ok', upCodes: [{ from: 200, to: 299 }] },
           placement: { x: 4, y: 0, w: 4, h: 4 } }
       ] }]

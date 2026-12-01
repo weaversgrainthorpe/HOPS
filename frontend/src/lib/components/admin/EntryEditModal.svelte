@@ -12,7 +12,7 @@
   import StatusCheckRules from '../editor/StatusCheckRules.svelte';
   import { tileSetting, type TileSetting, type StatusContext } from '$lib/editor/statusChecks';
   import { upCodeRanges, upCodesText } from '$lib/editor/upCodes';
-  import type { Link } from '$lib/generated/wire';
+  import type { Link, Note } from '$lib/generated/wire';
   import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
   import { tileSizeOf, type TileSize } from '$lib/editor/editorActions';
   import { isSshUrl, parseSshUrl, buildSshUrl, validateSsh, SSH_DEFAULT_PORT } from '$lib/utils/ssh';
@@ -101,7 +101,7 @@
   let openMode = $state(entry.link?.openMode ?? 'newtab');
   // A note's look (Task 108): Rounded (Task 134; stored as no shape, value `plain`) or one of the note shapes. Saved with the dialog.
   // svelte-ignore state_referenced_locally
-  let noteShape = $state<NoteShape>(noteShapeOf(entry.shape));
+  let noteShape = $state<NoteShape>(noteShapeOf(entry.note?.shape));
   const NOTE_SHAPE_LABELS: Record<NoteShape, string> = {
     plain: 'Rounded', speech: 'Speech bubble', thought: 'Thought bubble', sticky: 'Sticky note',
     pinned: 'Pinned note', taped: 'Taped note', 'index-card': 'Index card'
@@ -109,26 +109,26 @@
   // A Pinned note's pin and a Taped note's tape (Task 111). Kept whatever the shape, so switching away and
   // back keeps the choice; the defaults (a red Push pin, Brass, Top) are stored as no key.
   // svelte-ignore state_referenced_locally
-  let notePin = $state<NotePin>(notePinOf(entry.pin));
+  let notePin = $state<NotePin>(notePinOf(entry.note?.pin));
   // svelte-ignore state_referenced_locally
-  let pinColour = $state<string>(pinColourOf(entry.pinColor));
+  let pinColour = $state<string>(pinColourOf(entry.note?.pinColor));
   // svelte-ignore state_referenced_locally
-  let pinMetal = $state<PinMetal>(pinMetalOf(entry.pinMetal));
+  let pinMetal = $state<PinMetal>(pinMetalOf(entry.note?.pinMetal));
   // svelte-ignore state_referenced_locally
-  let noteTape = $state<NoteTape>(noteTapeOf(entry.tape));
+  let noteTape = $state<NoteTape>(noteTapeOf(entry.note?.tape));
   const NOTE_PIN_LABELS: Record<NotePin, string> = { push: 'Push pin', round: 'Round pin', flat: 'Flat pin', tack: 'Thumbtack' };
   const PIN_METAL_LABELS: Record<PinMetal, string> = { brass: 'Brass', silver: 'Silver' };
   const NOTE_TAPE_LABELS: Record<NoteTape, string> = { top: 'Top', 'top-corners': 'Top corners', corners: 'All corners' };
   // Task 139: where a bubble's tail (or a thought's bubbles) sit, where a Pinned note's pin goes and whether it droops, and
   // which corner of a Sticky note is folded. Kept whatever the shape, as the pin is; the defaults are stored as no key.
   // svelte-ignore state_referenced_locally
-  let noteTail = $state<NoteTail>(noteTailOf(entry.noteTail));
+  let noteTail = $state<NoteTail>(noteTailOf(entry.note?.noteTail));
   // svelte-ignore state_referenced_locally
-  let notePinAt = $state<NotePinAt>(notePinAtOf(entry.notePinAt));
+  let notePinAt = $state<NotePinAt>(notePinAtOf(entry.note?.notePinAt));
   // svelte-ignore state_referenced_locally
-  let noteDroop = $state<boolean>(entry.noteDroop === true);
+  let noteDroop = $state<boolean>(entry.note?.noteDroop === true);
   // svelte-ignore state_referenced_locally
-  let noteFold = $state<NoteFold>(noteFoldOf(entry.noteFold));
+  let noteFold = $state<NoteFold>(noteFoldOf(entry.note?.noteFold));
   const SIDE_LABELS: Record<NoteTail, string> = { left: 'Left', centre: 'Centre', right: 'Right' };
   /** Shown left to right as they sit on the note; Centre stays the default (Task 139, owner 2026-11-23). */
   const PIN_AT_ORDER: readonly NotePinAt[] = ['left', 'centre', 'right'];
@@ -582,16 +582,7 @@
         stopAfterMinutes: stopMinutes,
         // Signed-in only is stored as absent (the safe default); Anyone as an explicit false.
         signedInOnly: scriptSignedInOnly ? undefined : false,
-        showStatus: undefined,
-        shape: undefined,
-        pin: undefined,
-        pinColor: undefined,
-        pinMetal: undefined,
-        tape: undefined,
-        noteTail: undefined,
-        notePinAt: undefined,
-        noteDroop: undefined,
-        noteFold: undefined
+        showStatus: undefined
       };
       onSave(withCleared(fields, fieldsForType(fields, 'script')), sizePicked ? { size: sizeValue as TileSize } : {});
       return;
@@ -625,18 +616,22 @@
     // previous link form). A note's icon is its own (optional, batch T): kept.
     // No icon is stored only when chosen (missing = an icon, or the generic one); a note ignores it.
     if (isNote || !editedEntry.noIcon) editedEntry.noIcon = undefined;
-    // Only a note has a shape; Rounded (`plain`) is stored as none (missing = Rounded).
-    editedEntry.shape = isNote && noteShape !== 'plain' ? noteShape : undefined;
-    // A note's pin and tape (Task 111): kept whatever its shape; the defaults are stored as no key.
-    editedEntry.pin = isNote && notePin !== 'push' ? notePin : undefined;
-    editedEntry.pinColor = isNote && pinColour.toLowerCase() !== PIN_DEFAULT_COLOUR ? pinColour : undefined;
-    editedEntry.pinMetal = isNote && pinMetal !== 'brass' ? pinMetal : undefined;
-    editedEntry.tape = isNote && noteTape !== 'top' ? noteTape : undefined;
-    // Task 139: likewise kept whatever the shape; the defaults (Left, Centre, Straight, Right) are stored as no key.
-    editedEntry.noteTail = isNote && noteTail !== 'left' ? noteTail : undefined;
-    editedEntry.notePinAt = isNote && notePinAt !== 'centre' ? notePinAt : undefined;
-    editedEntry.noteDroop = isNote && noteDroop ? true : undefined;
-    editedEntry.noteFold = isNote && noteFold !== 'right' ? noteFold : undefined;
+    // A note's own part (decision 4: the dialog keeps every choice whatever the shape, so Speech bubble and back keeps
+    // the pin; saved with a shape that doesn't use one, the server drops it and says so). The defaults are stored as
+    // no key: Rounded (`plain`), Push pin, red, Brass, Top, Left, Centre, Straight, Right. A link or script tile has
+    // no note part (fieldsForType).
+    if (isNote) {
+      const note: Note = { noteDroop };
+      if (noteShape !== 'plain') note.shape = noteShape;
+      if (notePin !== 'push') note.pin = notePin;
+      if (pinColour.toLowerCase() !== PIN_DEFAULT_COLOUR) note.pinColor = pinColour;
+      if (pinMetal !== 'brass') note.pinMetal = pinMetal;
+      if (noteTape !== 'top') note.tape = noteTape;
+      if (noteTail !== 'left') note.noteTail = noteTail;
+      if (notePinAt !== 'centre') note.notePinAt = notePinAt;
+      if (noteFold !== 'right') note.noteFold = noteFold;
+      editedEntry.note = note;
+    }
     if (isNote) {
       // A note has no link part: fieldsForType leaves it out.
       editedEntry.showStatus = false;

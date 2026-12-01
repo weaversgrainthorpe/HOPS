@@ -1035,7 +1035,7 @@ function layoutKey(d: LayoutDashboard): string {
     for (const n of Array.isArray(items) ? items : []) {
       if (!n) continue;
       const x = n as unknown as Record<string, unknown>;
-      out.push([at, x.id, x.kind, x.placement, x.size, x.display, x.contentSize, x.shape, x.tabPosition]);
+      out.push([at, x.id, x.kind, x.placement, x.size, x.display, x.contentSize, x.shape, x.tabPosition, (x.note as { shape?: unknown } | undefined)?.shape]);
       if (n.kind === 'folder') walk(n.content?.children, String(x.id));
     }
   };
