@@ -14,12 +14,12 @@ import type { ItemSizing } from '$lib/generated/lists';
 
 /** A folder's item sizing; missing or unknown is 'one'. */
 export function itemSizingOf(f: FolderNode): ItemSizing {
-  return f.itemSizing === 'own' ? 'own' : 'one';
+  return f.folder.itemSizing === 'own' ? 'own' : 'one';
 }
 
 /** The cells an item spans each way inside `parent` (an unreadable child, drawn as a placeholder, as Medium). */
 export function itemSpan(parent: FolderNode, item: LayoutNode): number {
-  return sizeSpan(itemSizingOf(parent) === 'own' ? (item as { size?: unknown } | null)?.size : parent.contentSize);
+  return sizeSpan(itemSizingOf(parent) === 'own' ? (item as { size?: unknown } | null)?.size : parent.folder.contentSize);
 }
 
 /**
@@ -111,7 +111,7 @@ function grid(cols: number) {
 /** The index of f's open child folder, or -1. */
 function openChild(f: FolderNode, openOf: OpenOf): number {
   const id = openOf(f);
-  return id === null ? -1 : f.content.children.findIndex((c) => c?.kind === 'folder' && c.id === id);
+  return id === null ? -1 : f.folder.items.findIndex((c) => c?.kind === 'folder' && c.id === id);
 }
 
 /** A positive cell size, or 0 (unmeasurable: the bar's minimum is the one every screen keeps). */
@@ -119,7 +119,7 @@ const cellOf = (px: number) => (Number.isFinite(px) && px > 0 ? px : 0);
 
 /** The cells one of a folder's own tiles takes each way (R4): its contentSize's when 'one', Medium's when 'own'. */
 export function tileUnitCells(f: FolderNode): number {
-  return sizeSpan(itemSizingOf(f) === 'own' ? 'medium' : f.contentSize);
+  return sizeSpan(itemSizingOf(f) === 'own' ? 'medium' : f.folder.contentSize);
 }
 
 /** A whole number 1..MAX_TILES_LIMIT, or null. */
@@ -132,7 +132,7 @@ function tileCount(v: unknown): number | null {
  * none. (The server refuses a value outside 1..12, so one here is never stored; read as the default.)
  */
 export function maxTilesOf(f: FolderNode): MaxTiles {
-  const m = f.maxTiles as { cols?: unknown; rows?: unknown } | undefined;
+  const m = f.folder.maxTiles as { cols?: unknown; rows?: unknown } | undefined;
   return { cols: tileCount(m?.cols) ?? DEFAULT_MAX_TILES.cols, rows: tileCount(m?.rows) ?? DEFAULT_MAX_TILES.rows };
 }
 
@@ -262,7 +262,7 @@ function layout(f: FolderNode, colsIn: number, cx: Ctx, px: number, stopBelow = 
   const k = openChild(f, cx.openOf);
   let rows = 0, squeezed = false, from = 0;
   const put = (s: Slot) => { g.take(s.x, s.y, s.w, s.h); slots.push(s); rows = Math.max(rows, s.y + s.h); };
-  const kids = f.content.children;
+  const kids = f.folder.items;
   for (let i = 0; i < kids.length && rows <= stopBelow; i++) {
     const node = kids[i];
     const s = Math.min(itemSpan(f, node), tileCols);
@@ -338,7 +338,7 @@ function block(n: FolderNode, roomCols: number, roomRows: number, cx: Ctx, px: n
   const key = `${ic}|${ir}|${roomCols}|${roomRows}|${shallow ? 's' : page}`;
   const known = memo.get(key);
   if (known) return known;
-  const kids = n.content.children;
+  const kids = n.folder.items;
   // Its tile grid is at most its maximum (R4, at every screen width): its tiles (and closed folders) keep
   // to maxTiles columns and rows of its own tiles (one of its largest items at least); its minimum's
   // extra width (its title bar, a folder open inside) is room in its outline, never more tiles a row
@@ -412,7 +412,7 @@ export interface FolderPage { slots: Slot[]; pages: number; page: number; start:
 function pageLayout(f: FolderNode, cols: number, rows: number, fitR: number, cx: Ctx, px: number, page: number, firstOnly = false, tileCols = Infinity): FolderPage {
   const whole = (v: number) => (Number.isFinite(v) ? Math.max(1, Math.floor(v)) : 1);
   const c = whole(cols), r = whole(rows), fr = Math.max(r, whole(fitR));
-  const kids = f.content.children;
+  const kids = f.folder.items;
   // A page holds at most this many items: each covers at least the smallest square (clamped to the
   // columns), so flowing one more than that always finds the first that does not fit; the flow also
   // stops at it (Pi Zero: one page's worth of work a page, never the whole remainder).
@@ -427,7 +427,7 @@ function pageLayout(f: FolderNode, cols: number, rows: number, fitR: number, cx:
   const asked = Number.isFinite(page) ? Math.max(0, Math.floor(page)) : 0;
   const shallow = cx.shallow ? cx : { ...cx, shallow: true };
   const pageAt = (s: number, deep: boolean): Slot[] => {
-    const slice = { ...f, content: { ...f.content, children: kids.slice(s, s + chunk) } };
+    const slice = { ...f, folder: { ...f.folder, items: kids.slice(s, s + chunk) } };
     const withOpen = ko >= s && ko < s + chunk;
     const lay = layout(slice, c, deep ? cx : shallow, px, withOpen ? fr : r, withOpen ? fr : Infinity, tileCols);
     let k = lay.slots.findIndex((x) => x.y + x.h > (x.open ? fr : r));
@@ -489,8 +489,8 @@ export function pagedFolder(
   const fit = (px: number) => (cellPx > 0 && Number.isFinite(px) && px > 0 ? Math.max(1, Math.floor(px / cellPx + 1e-9)) : 1);
   const cells = (heightPx: number) => {
     if (itemSizingOf(f) === 'own') return { cols: fit(content.widthPx), rows: fit(heightPx), fitRows: fit(heightPx) };
-    const g = folderPage({ widthPx: content.widthPx, heightPx }, f.contentSize, cellPx);
-    const s = sizeSpan(f.contentSize);
+    const g = folderPage({ widthPx: content.widthPx, heightPx }, f.folder.contentSize, cellPx);
+    const s = sizeSpan(f.folder.contentSize);
     // With a folder open inside, its block may use every whole cell of the width (fix round 1: the
     // minimum counts them). Its items keep 3.1's places: a row of the wider grid still holds perRow of
     // them (it is less than one item wider), so only the block sees the extra cells.
@@ -546,7 +546,7 @@ export function pagedFolder(
   }
   if (!pageBar && p.pages > 1) {
     // No page bar to reach the others: they are named too.
-    const kids = f.content.children;
+    const kids = f.folder.items;
     hidden.push(...kids.slice(p.end));
     p = { ...p, pages: 1, page: 0, starts: [0] };
   }

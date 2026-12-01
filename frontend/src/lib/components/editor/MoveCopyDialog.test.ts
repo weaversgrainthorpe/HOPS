@@ -26,7 +26,7 @@ import type { FolderNode, LayoutDashboard } from '$lib/types/layout';
 function deepHome(): LayoutDashboard {
   const h = home();
   const f1 = h.tabs[0].items.find((n) => n.id === 'f1') as FolderNode;
-  f1.content.children.push(folder('g1', p(4, 0, 4, 4), [folder('h1', p(0, 0, 2, 2), [])]));
+  f1.folder.items.push(folder('g1', p(4, 0, 4, 4), [folder('h1', p(0, 0, 2, 2), [])]));
   return h;
 }
 function deepOther(): LayoutDashboard {
@@ -103,7 +103,7 @@ describe('MoveCopyDialog tree picker', () => {
     let cur = deep;
     for (let i = 1; i < 11; i++) {
       const next = folder(`z${i}`, p(0, 0, 2, 2), []);
-      cur.content.children.push(next);
+      cur.folder.items.push(next);
       cur = next;
     }
     apply('add', (d) => ({ ...d, tabs: d.tabs.map((t, i) => (i === 0 ? { ...t, items: [...t.items, deep] } : t)) }));
@@ -270,7 +270,7 @@ describe('Move or copy from the ticked row (the same dialog)', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
     await tick();
     const c1 = nodeIn(draft(), 'c1') as FolderNode;
-    expect(c1.content.children.map((n) => n.id)).toEqual(['y', 'a', 'b']);
+    expect(c1.folder.items.map((n) => n.id)).toEqual(['y', 'a', 'b']);
     expect(screen.queryByRole('dialog', { name: 'Move or copy' })).toBeNull();
   });
 

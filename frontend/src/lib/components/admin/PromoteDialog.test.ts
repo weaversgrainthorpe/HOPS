@@ -8,7 +8,7 @@ import { config } from '$lib/stores/config';
 import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
 const folder = (id: string, name: string, children: LayoutNode[] = []): LayoutNode =>
-  ({ kind: 'folder', id, name, display: 'expanded', placement: { x: 0, y: 0, w: 8, h: 6 }, size: 'medium', contentSize: 'medium', content: { children } }) as LayoutNode;
+  ({ kind: 'folder', id, name, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, placement: { x: 0, y: 0, w: 8, h: 6 }, size: 'medium' }) as LayoutNode;
 
 // Home: tab Main > folder Media > folder Deep (depth 2). Showcase: a free tab.
 const home: LayoutDashboard = {

@@ -300,10 +300,10 @@ describe('makeFolderFromSelection', () => {
     for (const id of ['t3', 't1', 'u1']) tickNode(id);
     const id = makeFolderFromSelection(get(liveSelection));
     expect(id).toBeTruthy();
-    const f = nodeIn(draft(), id!) as { kind: string; name: string; content: { children: { id: string }[] } };
+    const f = nodeIn(draft(), id!) as FolderNode;
     expect(f).toMatchObject({ kind: 'folder', name: 'New folder' });
     // In reading order: t1, t3, then u1 (inside F, on the row below).
-    expect(f.content.children.map((n) => n.id)).toEqual(['t1', 't3', 'u1']);
+    expect(f.folder.items.map((n) => n.id)).toEqual(['t1', 't3', 'u1']);
     expect(get(session)!.undo.length).toBe(1);
     expect(get(session)!.lastLabel).toBe('Make a folder');
     undo();
@@ -456,7 +456,7 @@ describe('Size for the selection', () => {
   it('a tile inside an own-size folder takes the size, and its folder grows to fit when it must', () => {
     const own = draft();
     expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((t) => ({ ...t, items: t.items.map((n) =>
-      n.id === 'F' ? ({ ...n, itemSizing: 'own' } as LayoutNode) : n) })) }))).toBe(true);
+      n.id === 'F' && n.kind === 'folder' ? ({ ...n, folder: { ...n.folder, itemSizing: 'own' } } as LayoutNode) : n) })) }))).toBe(true);
     expect(draft()).not.toBe(own);
     const before = nodeIn(draft(), 'F') as LayoutNode & { placement: Placement };
     const r = sizeAll(draft(), ['u1'], 'large');
@@ -514,7 +514,7 @@ describe('Size for the selection', () => {
   it('tiles in a narrow folder take the size: the folder grows to its new minimum, in one undo step (never refused for room)', () => {
     const narrow: LayoutDashboard = { ...dash(), tabs: [{ id: 'tab', name: 'Main', items: [
       folder('N', { x: 0, y: 0, w: 2, h: 2 }, [tile('n1', undefined, { size: 'small' }), tile('n2', undefined, { size: 'small' })],
-        { itemSizing: 'own' }),
+        { folder: { itemSizing: 'own' } }),
       tile('t1', { x: 0, y: 2, w: 4, h: 4 })
     ] }] };
     resetEditor();
@@ -551,7 +551,7 @@ describe('Size for the selection', () => {
   /** F and G inside it each at their own size, so the tiles inside them show the size they are given. */
   function ownSizes(): void {
     const own = (n: LayoutNode): LayoutNode =>
-      n.kind === 'folder' ? ({ ...n, itemSizing: 'own', content: { ...n.content, children: n.content.children.map(own) } } as LayoutNode) : n;
+      n.kind === 'folder' ? ({ ...n, folder: { ...n.folder, itemSizing: 'own', items: n.folder.items.map(own) } } as LayoutNode) : n;
     expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((t) => ({ ...t, items: t.items.map(own) })) }))).toBe(true);
   }
 
@@ -590,7 +590,7 @@ describe('Status checks for the selection', () => {
       if (n.id === 't3') return { ...n, kind: 'note', link: undefined } as unknown as LayoutNode;
       if (n.id === 't4') return { ...n, kind: 'script', link: undefined } as unknown as LayoutNode;
       if (n.id === 't5') return { ...n, link: { statusCheck: false } } as unknown as LayoutNode;
-      if (n.id === 'F' && extra.gateOff) return { ...n, stopsStatusChecks: true } as unknown as LayoutNode;
+      if (n.id === 'F' && n.kind === 'folder' && extra.gateOff) return { ...n, folder: { ...n.folder, stopsStatusChecks: true } } as unknown as LayoutNode;
       return n;
     });
     return d;
@@ -655,7 +655,7 @@ describe('Status checks for the selection', () => {
     expect(r.set).toBe(3);
     for (const id of ['u1', 'u2', 'g1']) expect(checkOf(r.dashboard, id)?.statusCheck).toBe(true);
     // The folders' own Enabled/Disabled is left alone.
-    expect((nodeIn(r.dashboard, 'F') as FolderNode).stopsStatusChecks).toBeUndefined();
+    expect((nodeIn(r.dashboard, 'F') as FolderNode).folder.stopsStatusChecks).toBe(false);
 
     const t = collectToasts();
     expect(await setStatusChecksForSelection(['F', 't2'], true)).toBe(true);
@@ -686,8 +686,8 @@ describe('Status checks for the selection', () => {
 
     // Size: each tile once, so a tile is placed and its folder grown once, never twice.
     expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((tb) => ({ ...tb, items: tb.items.map((n) =>
-      n.id === 'F' ? ({ ...n, itemSizing: 'own', content: { children: (n as FolderNode).content.children.map((c) =>
-        c.id === 'G' ? ({ ...c, itemSizing: 'own' } as LayoutNode) : c) } } as LayoutNode) : n) })) }))).toBe(true);
+      n.id === 'F' ? ({ ...n, folder: { ...(n as FolderNode).folder, itemSizing: 'own', items: (n as FolderNode).folder.items.map((c) =>
+        c.id === 'G' ? ({ ...c, folder: { ...(c as FolderNode).folder, itemSizing: 'own' } } as LayoutNode) : c) } } as LayoutNode) : n) })) }))).toBe(true);
     const s = sizeAll(draft(), ['u1', 'F', 'g1', 'G'], 'small');
     expect(s).toMatchObject({ sized: 3, skippedFolders: 2 });
   });
@@ -843,7 +843,7 @@ describe('selectAllIn', () => {
 
   it('inside a minimised folder: says none of them are shown, in a toast and to the bar', () => {
     const d = dash();
-    (d.tabs[0].items[7] as FolderNode).display = 'collapsed';
+    (d.tabs[0].items[7] as FolderNode).folder.open = false;
     resetEditor();
     setLayout([d]);
     startSession();
@@ -927,7 +927,7 @@ describe('selection messages over 999 items', () => {
     const inFolder: LayoutDashboard = {
       id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
       tabs: [{ id: 'tab', name: 'Main', items: [
-        folder('BIG', p(0, 0, 8, 6), Array.from({ length: 1000 }, (_, i) => tile(`m${i}`, undefined, { size: 'small' })), { itemSizing: 'own' })
+        folder('BIG', p(0, 0, 8, 6), Array.from({ length: 1000 }, (_, i) => tile(`m${i}`, undefined, { size: 'small' })), { folder: { itemSizing: 'own' } })
       ] }]
     };
     resetEditor();

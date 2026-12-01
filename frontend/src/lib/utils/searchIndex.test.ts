@@ -4,7 +4,7 @@ import type { LayoutDoc } from '$lib/types/layout';
 
 const tile = (id: string, name: string, extra: any = {}): any => ({ kind: 'link', id, name, link: { url: 'http://x.test/' + id, statusCheck: false }, ...extra });
 const folder = (id: string, name: string, children: any[], extra: any = {}): any => ({
-  kind: 'folder', id, name, display: 'expanded', content: { children }, ...extra
+  kind: 'folder', id, name, ...extra, folder: { open: true, items: children, showTitle: true, stopsStatusChecks: false, ...extra.folder }
 });
 
 // Media (minimised, paged) > Downloads > Sonarr, on tab "Media"; plus a flat tab.
@@ -20,7 +20,7 @@ const doc = (): LayoutDoc => ({
             folder('dl', 'Downloads', [
               ...Array.from({ length: 30 }, (_, i) => tile('f' + i, 'Filler ' + i)),
               folder('sub', 'Sub', [tile('sonarr', 'Sonarr', { link: { url: 'https://tv.example.org:8989/app', statusCheck: false } })])
-            ], { display: 'collapsed', paging: { perPage: 10 } })
+            ], { folder: { open: false }, paging: { perPage: 10 } })
           ]
         }
       ]

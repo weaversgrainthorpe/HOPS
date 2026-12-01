@@ -98,7 +98,7 @@ export function foldersOf(d: LayoutDashboard, tabId: string): { id: string; labe
 			if (n?.kind !== 'folder') continue;
 			const p = [...path, n.name || 'Unnamed folder'];
 			out.push({ id: n.id, label: p.join(' › ') });
-			walk(n.content?.children, p);
+			walk(n.folder?.items, p);
 		}
 	};
 	walk(tab?.items, []);
@@ -118,7 +118,7 @@ export function treePlace(d: LayoutDashboard, tabId: string, folderId?: string):
 		for (const n of Array.isArray(items) ? items : []) {
 			if (n?.kind !== 'folder') continue;
 			if (n.id === folderId) return trail;
-			const deeper = path(n.content?.children, [...trail, `f:${d.id}:${n.id}`]);
+			const deeper = path(n.folder?.items, [...trail, `f:${d.id}:${n.id}`]);
 			if (deeper) return deeper;
 		}
 		return null;

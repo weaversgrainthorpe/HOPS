@@ -4,7 +4,7 @@ import type { LayoutDashboard } from '$lib/types/layout';
 
 const ssh = (id: string, computer: string, name = id.toUpperCase()) => ({ kind: 'script', id, name, script: { computer, action: 'backup', showOutput: true, whenClicked: 'run', signedInOnly: true } });
 const link = (id: string) => ({ kind: 'link', id, name: id, link: { url: 'https://x.lan', statusCheck: false }, computer: 'pc1' });
-const folder = (id: string, name: string, children: unknown[]) => ({ kind: 'folder', id, name, content: { children } });
+const folder = (id: string, name: string, children: unknown[]) => ({ kind: 'folder', id, name, folder: { items: children, open: false, showTitle: true, stopsStatusChecks: false } });
 const dash = (id: string, name: string, tabs: [string, string, unknown[]][]) => ({
   id, name, path: `/${id}`, revision: 1, tabs: tabs.map(([tid, tname, children]) => ({ id: tid, name: tname, items: children }))
 }) as unknown as LayoutDashboard;

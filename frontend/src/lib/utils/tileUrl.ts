@@ -30,7 +30,7 @@ export function dashboardHasAway(d: LayoutDashboard | null | undefined): boolean
 		Array.isArray(nodes) &&
 		nodes.some((n) =>
 			n?.kind === 'folder'
-				? walk(n.content?.children)
+				? walk(n.folder?.items)
 				: n?.kind === 'link' && hasAwayUrl(n)
 		);
 	return d.tabs.some((t) => walk(t?.items));

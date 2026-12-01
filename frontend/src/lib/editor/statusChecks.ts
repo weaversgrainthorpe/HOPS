@@ -39,6 +39,8 @@ export type TileSetting = 'on' | 'off';
 export type GateSetting = 'enabled' | 'disabled' | 'invalid';
 
 type Level = { id?: unknown; stopsStatusChecks?: boolean };
+/** A folder as a gate: its own part says whether it stops the checks below it. */
+type FolderLevel = { id?: unknown; folder?: { stopsStatusChecks?: boolean } };
 
 /** The dashboard's own gate as Edit dashboard › Settings reads it: false is Disabled; true, null and absent are Enabled. */
 export function gateSetting(v: unknown): GateSetting {
@@ -61,7 +63,7 @@ export function dashboardBase(dashboardId: string, override: unknown, global: bo
   return { dashboardId, global, dashboard: override !== false };
 }
 
-const idOf = (o: Level | null | undefined): string => (typeof o?.id === 'string' ? o.id : '');
+const idOf = (o: Level | FolderLevel | null | undefined): string => (typeof o?.id === 'string' ? o.id : '');
 
 /** What stops the checks below a level. `more` counts the other Disabled gates on the path. */
 export interface Block {
@@ -78,7 +80,7 @@ export interface Block {
 export function gatesAbove(
   base: DashboardBase | null,
   tab: Level | null,
-  folders: Level[],
+  folders: FolderLevel[],
   skipDashboard = false
 ): Block | null | undefined {
   if (!base) return undefined;
@@ -87,7 +89,7 @@ export function gatesAbove(
   if (!skipDashboard && !base.dashboard) closed.push({ source: 'dashboard', sourceId: base.dashboardId });
   if (tab?.stopsStatusChecks === true) closed.push({ source: 'tab', sourceId: idOf(tab) });
   for (const f of folders) {
-    if (f.stopsStatusChecks === true) closed.push({ source: 'folder', sourceId: idOf(f) });
+    if (f.folder?.stopsStatusChecks === true) closed.push({ source: 'folder', sourceId: idOf(f) });
   }
   return closed.length ? { ...closed[0], more: closed.length - 1 } : null;
 }
@@ -110,8 +112,8 @@ export function tileMayBeChecked(tile: { link?: { statusCheck?: boolean } }): bo
 
 // ------------------------------------------------------------------ names
 
-const kids = (c: unknown): LayoutNode[] => {
-  const ch = (c as { children?: unknown } | null | undefined)?.children;
+const kids = (f: unknown): LayoutNode[] => {
+  const ch = (f as { items?: unknown } | null | undefined)?.items;
   return Array.isArray(ch) ? (ch as LayoutNode[]) : [];
 };
 
@@ -123,7 +125,7 @@ function nameIn(dashboards: LayoutDashboard[], id: string): string | undefined {
       if (!n || typeof n !== 'object') continue;
       if (n.id === id) return label(n) ?? (n.kind === 'folder' ? 'an untitled folder' : 'an untitled tile');
       if (n.kind === 'folder') {
-        const r = walk(kids(n.content));
+        const r = walk(kids(n.folder));
         if (r) return r;
       }
     }
@@ -192,7 +194,7 @@ function folderById(d: LayoutDashboard, id: string): FolderNode | undefined {
   const loc = locate(d, id);
   if (!loc) return undefined;
   let list = d.tabs.find((t) => t.id === loc.tabId)?.items ?? [];
-  for (const fid of loc.folderChain) list = kids((list.find((n) => n.id === fid) as FolderNode | undefined)?.content);
+  for (const fid of loc.folderChain) list = kids((list.find((n) => n.id === fid) as FolderNode | undefined)?.folder);
   const n = list[loc.index];
   return n && n.kind === 'folder' ? n : undefined;
 }

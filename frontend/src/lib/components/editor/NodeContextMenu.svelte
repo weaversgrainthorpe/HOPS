@@ -7,7 +7,7 @@
   import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
   import { openDialog } from '$lib/editor/editorUi';
   import { childLevel, locate } from '$lib/editor/treeOps';
-  import { duplicate, extractAndDelete, findIn, makeFolderBigEnough, setDisplay } from '$lib/editor/editorActions';
+  import { duplicate, extractAndDelete, findIn, makeFolderBigEnough, setOpen } from '$lib/editor/editorActions';
   import { folderMinCells } from '$lib/layout/geometry';
   import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
   import { refusedWhileBusy, session } from '$lib/stores/editSession';
@@ -200,7 +200,7 @@
         playDrill(d.id, id, chain[0], 'up');
         closeInPlace(d.id, parentId);
       } });
-    } else if (!many && node.kind === 'folder' && (nested || node.display === 'collapsed')) {
+    } else if (!many && node.kind === 'folder' && (nested || !node.folder.open)) {
       out.push({
         label: 'Open',
         icon: 'mdi:folder-open',
@@ -211,7 +211,7 @@
             return;
           }
           playFolderToggle(d.id, id, 'open');
-          return setDisplay(id, 'expanded');
+          return setOpen(id, true);
         }
       });
     }
@@ -242,21 +242,21 @@
       }
     }
     // A folder with items: they all move to its own container and it is deleted (one undo step, no confirm).
-    if (!many && node.kind === 'folder' && (node.content?.children?.length ?? 0) > 0) {
+    if (!many && node.kind === 'folder' && (node.folder?.items?.length ?? 0) > 0) {
       out.push({ label: 'Take everything out, then delete folder', icon: 'mdi:folder-arrow-up-outline', run: () => extractAndDelete(id) });
     }
     // A folder stored below its smallest open box (its red mark in the title bar): the fix, reachable without the
     // bar too — in the tightest bar it is only in the mark's popup (owner K2; Task 56 fix round 1, M2).
-    if (!many && node.kind === 'folder' && !nested && node.display !== 'collapsed' && node.placement) {
+    if (!many && node.kind === 'folder' && !nested && node.folder.open && node.placement) {
       const m = folderMinCells(node);
       if (node.placement.w < m.w || node.placement.h < m.h) {
         out.push({ label: NOTE_TEXT.makeBigEnough, icon: 'mdi:arrow-expand', run: () => makeFolderBigEnough(id) });
       }
     }
-    if (!many && node.kind === 'folder' && !nested && node.display !== 'collapsed') {
+    if (!many && node.kind === 'folder' && !nested && node.folder.open) {
       out.push({ label: 'Minimise', icon: 'mdi:window-minimize', run: () => {
         playFolderToggle(d.id, id, 'minimise');
-        return setDisplay(id, 'collapsed');
+        return setOpen(id, false);
       } });
     }
     // Then the selection's one action list, exactly as the ticked row shows it (no subset). Paste

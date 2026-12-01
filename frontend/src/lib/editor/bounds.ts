@@ -15,7 +15,7 @@ export interface Bounds {
 }
 
 const children = (n: LayoutNode): LayoutNode[] =>
-  n.kind === 'folder' && Array.isArray(n.content?.children) ? n.content.children : [];
+  n.kind === 'folder' && Array.isArray(n.folder?.items) ? n.folder.items : [];
 
 const measured = new WeakMap<LayoutDashboard, Bounds>();
 

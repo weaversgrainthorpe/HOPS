@@ -230,11 +230,11 @@ export function revealInFolders(
 export function effectiveDisplay(folder: FolderNode, remembered: FolderViewState | undefined): 'collapsed' | 'expanded' {
   if (remembered === 'collapsed') return 'collapsed';
   if (remembered === 'expanded') return 'expanded';
-  return folder.display === 'collapsed' ? 'collapsed' : 'expanded';
+  return folder.folder.open ? 'expanded' : 'collapsed';
 }
 
 /** True when the remembered view differs from what the saved default would show. */
-export function differsFromSaved(saved: FolderNode['display'] | undefined, remembered: FolderViewState | undefined): boolean {
+export function differsFromSaved(saved: FolderViewState | undefined, remembered: FolderViewState | undefined): boolean {
   if (remembered === undefined) return false;
   const savedState: FolderViewState = saved === 'collapsed' ? 'collapsed' : 'expanded';
   return remembered !== savedState;
@@ -260,15 +260,15 @@ export function applyFolderViews(_dash: LayoutDashboard, tab: LayoutTab, views: 
     const next = kids.map((n: LayoutNode) => {
       if (!n || (n as { kind?: unknown }).kind !== 'folder') return n;
       const f = n as FolderNode;
-      const inner = walk(f.content?.children);
-      const innerChanged = inner !== f.content?.children;
+      const inner = walk(f.folder?.items);
+      const innerChanged = inner !== f.folder?.items;
       const v = views[f.id];
-      const display = v === undefined ? f.display : effectiveDisplay(f, v);
+      const open = v === undefined ? f.folder.open : effectiveDisplay(f, v) === 'expanded';
       // ANY effectively collapsed folder on the tab (saved or remembered) is a tile of its own size; render-only.
-      const shrink = display === 'collapsed' && !!f.placement;
+      const shrink = !open && !!f.placement;
       let out = f;
-      if (innerChanged || display !== f.display || shrink) {
-        out = { ...f, display, ...(innerChanged ? { content: { ...f.content, children: inner ?? [] } } : {}) } as FolderNode;
+      if (innerChanged || open !== f.folder.open || shrink) {
+        out = { ...f, folder: { ...f.folder, open, ...(innerChanged ? { items: inner ?? [] } : {}) } } as FolderNode;
         if (shrink && f.placement) out.placement = minimisedPlacement(f.placement, f.size);
       }
       if (out !== f) changed = true;
@@ -301,19 +301,19 @@ export function applyDragOut(tab: LayoutTab, inner: Record<string, string>, drag
     const next = kids.map((n: LayoutNode) => {
       if (!n || (n as { kind?: unknown }).kind !== 'folder') return n;
       const f = n as FolderNode;
-      const innerKids = walk(f.content?.children);
-      let content = innerKids !== f.content?.children ? { ...f.content, children: innerKids ?? [] } : f.content;
+      const innerKids = walk(f.folder?.items);
+      let part = innerKids !== f.folder?.items ? { ...f.folder, items: innerKids ?? [] } : f.folder;
       let left: string[] = [];
       const opened = inner[f.id];
-      const ks = Array.isArray(content?.children) ? content.children : [];
+      const ks = Array.isArray(part?.items) ? part.items : [];
       const at = opened !== undefined ? ks.findIndex((k) => (k as { id?: unknown } | null)?.id === opened) : -1;
       if (at >= 0) {
         left = ks.slice(at + 1).filter((k) => !!k && out.has((k as LayoutNode).id)).map((k) => (k as LayoutNode).id);
-        if (left.length > 0) content = { ...content, children: ks.filter((k, i) => i <= at || !(k && out.has((k as LayoutNode).id))) };
+        if (left.length > 0) part = { ...part, items: ks.filter((k, i) => i <= at || !(k && out.has((k as LayoutNode).id))) };
       }
-      if (content === f.content) return f;
+      if (part === f.folder) return f;
       changed = true;
-      return { ...f, content, ...(left.length > 0 ? { dragOut: left } : {}) } as DrawnFolder;
+      return { ...f, folder: part, ...(left.length > 0 ? { dragOut: left } : {}) } as DrawnFolder;
     });
     return changed ? next : list;
   }
@@ -326,6 +326,6 @@ export const FOLDER_VIEW_CONTEXT = 'hops.folderViewContext';
 export interface FolderViewContext {
   dashboardId: string;
   remembered(folderId: string): FolderViewState | undefined;
-  /** The folder's saved `display` (before this viewer's choice was applied). */
-  saved(folderId: string): FolderNode['display'] | undefined;
+  /** How the folder is saved, open or closed (before this viewer's choice was applied). */
+  saved(folderId: string): FolderViewState | undefined;
 }

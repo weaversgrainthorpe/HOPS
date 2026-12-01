@@ -38,7 +38,7 @@
   import DragLayer from '$lib/editor/drag/DragLayer.svelte';
   import { tabSource } from '$lib/editor/drag/dragController';
   import {
-    addTabWith, editTab, findIn, setDisplay,
+    addTabWith, editTab, findIn, setOpen,
     type TabFields
   } from '$lib/editor/editorActions';
   import { reorderTabs } from '$lib/editor/treeOps';
@@ -249,7 +249,7 @@
     // menu's "Open" does: an undoable draft change, never a dead end.
     if (editing && draft && req.folderIds.length > 0) {
       const top = findIn(draft, req.folderIds[0]);
-      if (top?.kind === 'folder' && top.display === 'collapsed') setDisplay(top.id, 'expanded');
+      if (top?.kind === 'folder' && !top.folder.open) setOpen(top.id, true);
     }
     // (Edit mode never writes this viewer's open/minimised view; the page and the folders open inside it does.)
     revealInFolders(dashboard.id, req.folderIds, req.tileId, { view: !editing });

@@ -5,25 +5,25 @@ import type { FolderNode, TileNode } from '$lib/types/layout';
 
 const tile = (id: string, extra: Partial<TileNode> = {}): TileNode =>
   ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0, ...extra }) as TileNode;
-const folder = (id: string, children: unknown[], extra: Partial<FolderNode> = {}): FolderNode =>
-  ({ kind: 'folder', id, name: id, display: 'collapsed', size: 'medium', contentSize: 'medium', content: { children }, ...extra }) as FolderNode;
+const folder = (id: string, children: unknown[], extra: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}): FolderNode =>
+  ({ kind: 'folder', id, name: id, size: 'medium', ...extra, folder: { open: false, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...extra.folder } }) as FolderNode;
 
 describe('a nested folder looks like itself in the preview', () => {
   it('carries its colour, shape and tab position', () => {
-    const m = miniFolder(folder('f', [tile('a')], { color: '#8b5cf6', shape: 'folder-flat', tabPosition: 'right', opacity: 0.8 }));
+    const m = miniFolder(folder('f', [tile('a')], { color: '#8b5cf6', folder: { shape: 'folder-flat', tabPosition: 'right' }, opacity: 0.8 }));
     expect(m.look).toEqual({ color: '#8b5cf6', shape: 'folder-flat', tabPosition: 'right', opacity: 0.8 });
     expect(m.glyphColour).toMatch(/^#[0-9a-f]{6}/i); // its colour as the folder draws it
     expect(m.text).toMatch(/^#|^rgb|var\(/);
   });
   it('shows its own icon when it shows one closed', () => {
-    const m = miniFolder(folder('f', [tile('a')], { minimisedIcon: 'own', icon: 'mdi:star', iconBgColor: '#123456' }));
+    const m = miniFolder(folder('f', [tile('a')], { folder: { minimisedIcon: 'own' }, icon: 'mdi:star', iconBgColor: '#123456' }));
     expect(m.inside).toEqual({ kind: 'own', icon: { icon: 'mdi:star' }, iconBgColor: '#123456' });
-    const img = miniFolder(folder('g', [], { minimisedIcon: 'own', iconUrl: '/icons/x.png' }));
+    const img = miniFolder(folder('g', [], { folder: { minimisedIcon: 'own' }, iconUrl: '/icons/x.png' }));
     expect(img.inside).toEqual({ kind: 'own', icon: { iconUrl: '/icons/x.png' } });
   });
   it('otherwise a tiny preview of its first items, at most four', () => {
     const many = Array.from({ length: 9 }, (_, i) => tile(`t${i}`, { icon: `mdi:n${i}` }));
-    const m = miniFolder(folder('f', many, { minimisedIcon: 'contents9' }));
+    const m = miniFolder(folder('f', many, { folder: { minimisedIcon: 'contents9' } }));
     expect(m.inside.kind).toBe('items');
     if (m.inside.kind !== 'items') return;
     expect(m.inside.items).toHaveLength(MINI_FOLDER_ITEMS);
@@ -34,12 +34,12 @@ describe('a nested folder looks like itself in the preview', () => {
   it('a plain folder glyph only when it is empty (or shows a folder icon and has none), in its own colour', () => {
     expect(miniFolder(folder('e', [], { color: '#22c55e' })).inside).toEqual({ kind: 'glyph' });
     expect(miniFolder(folder('e', [], { color: '#22c55e' })).glyphColour?.toLowerCase()).toBe('#22c55e');
-    expect(miniFolder(folder('o', [tile('a')], { minimisedIcon: 'own' })).inside).toEqual({ kind: 'glyph' });
+    expect(miniFolder(folder('o', [tile('a')], { folder: { minimisedIcon: 'own' } })).inside).toEqual({ kind: 'glyph' });
     // No colour of its own: the colour around it (the closed folder's text colour), never a fixed colour.
     expect(miniFolder(folder('t', [])).glyphColour).toBeNull();
   });
   it('the owner\'s case: "this folder has a much longer name" shows YouTube and GitHub, not a folder glyph', () => {
-    const inner = folder('long', [tile('yt', { icon: 'mdi:youtube' }), tile('gh', { icon: 'mdi:github' }), folder('nf', [tile('g')])], { shape: 'folder-flat' });
+    const inner = folder('long', [tile('yt', { icon: 'mdi:youtube' }), tile('gh', { icon: 'mdi:github' }), folder('nf', [tile('g')])], { folder: { shape: 'folder-flat' } });
     const m = miniItem(inner);
     expect(m.kind).toBe('folder');
     if (m.kind !== 'folder' || m.inside.kind !== 'items') throw new Error('expected items');

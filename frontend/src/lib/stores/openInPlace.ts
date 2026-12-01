@@ -232,13 +232,13 @@ export function pruneOpen(dashboardId: string, tab: LayoutTab, dash?: LayoutDash
     for (const n of Array.isArray(items) ? items : []) {
       if (!n || (n as { kind?: unknown }).kind !== 'folder') continue;
       const f = n as FolderNode;
-      const kids = Array.isArray(f.content?.children) ? f.content.children : [];
+      const kids = Array.isArray(f.folder?.items) ? f.folder.items : [];
       const open = cur[f.id];
       if (open !== undefined) {
         const still = kids.some((k) => !!k && (k as { kind?: unknown }).kind === 'folder' && (k as FolderNode).id === open);
         if (!still) gone.push(f.id);
       }
-      walk(f.content?.children);
+      walk(f.folder?.items);
     }
   };
   walk(tab?.items);
@@ -250,7 +250,7 @@ export function pruneOpen(dashboardId: string, tab: LayoutTab, dash?: LayoutDash
       for (const n of Array.isArray(items) ? items : []) {
         if (!n || (n as { kind?: unknown }).kind !== 'folder') continue;
         ids.add((n as FolderNode).id);
-        all((n as FolderNode).content?.children);
+        all((n as FolderNode).folder?.items);
       }
     };
     for (const t of Array.isArray(dash.tabs) ? dash.tabs : []) all(t?.items);

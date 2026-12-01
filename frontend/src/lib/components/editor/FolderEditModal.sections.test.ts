@@ -9,15 +9,15 @@ import type { FolderNode } from '$lib/types/layout';
 import { FOLDER_SHAPES } from '$lib/layout/geometry';
 import { contrastRatio, deriveFolderColours } from '$lib/layout/folderColours';
 
-const f = (extra: Partial<FolderNode> = {}): FolderNode => ({
-  kind: 'folder', id: 'f1', name: 'Media', display: 'expanded', size: 'medium', contentSize: 'medium',
-  placement: { x: 0, y: 0, w: 12, h: 8 }, content: { children: [] }, ...extra
+const f = (extra: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}): FolderNode => ({
+  kind: 'folder', id: 'f1', name: 'Media', size: 'medium',
+  placement: { x: 0, y: 0, w: 12, h: 8 }, ...extra, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...extra.folder }
 });
 const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 describe('the dialog order and sections', () => {
   it('the look (picker and tab position) sits between Icon and the colour and Background', () => {
-    render(FolderEditModal, { folder: f({ shape: 'folder-flat' }), onSave: vi.fn(), onCancel: vi.fn(), onMoveCopy: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { shape: 'folder-flat' } }), onSave: vi.fn(), onCancel: vi.fn(), onMoveCopy: vi.fn() });
     // A folder with no icon of its own: the one icon field says Choose an icon (as the tab dialog).
     const icon = screen.getByRole('button', { name: /Choose an icon/ });
     const look = screen.getByRole('radiogroup', { name: 'Look' });
@@ -47,7 +47,7 @@ describe('the dialog order and sections', () => {
 
 describe('look previews on a light card', () => {
   it('every look sits on the light neutral card, drawn opaque in the folder colour', () => {
-    render(FolderEditModal, { folder: f({ shape: 'folder-flat', color: '#0f172a', opacity: 0.2 }), onSave: vi.fn(), onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { shape: 'folder-flat' }, color: '#0f172a', opacity: 0.2 }), onSave: vi.fn(), onCancel: vi.fn() });
     const cards = document.querySelectorAll('.shape-picker [data-preview-card]');
     expect(cards).toHaveLength(FOLDER_SHAPES.length);
     for (const c of cards) expect((c as HTMLElement).style.backgroundColor).toBe('rgb(238, 242, 247)');
@@ -92,7 +92,7 @@ describe('look previews on a light card', () => {
 
 describe('the Background section at folder level', () => {
   it('an outlined folder hides Background opacity only and says why; Text colour and Text opacity stay', () => {
-    const { unmount } = render(FolderEditModal, { folder: f({ shape: 'folder-outline' }), onSave: vi.fn(), onCancel: vi.fn() });
+    const { unmount } = render(FolderEditModal, { folder: f({ folder: { shape: 'folder-outline' } }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(screen.getByText('Text colour')).toBeTruthy();
     expect(screen.queryByRole('slider', { name: /Background opacity/i })).toBeNull();
     expect(screen.getByRole('slider', { name: /^Text opacity/ })).toBeTruthy();
@@ -103,19 +103,19 @@ describe('the Background section at folder level', () => {
       'An outlined folder is see-through, so its colour draws the outline only and it has no background opacity.'
     );
     unmount();
-    render(FolderEditModal, { folder: f({ shape: 'folder-flat' }), onSave: vi.fn(), onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { shape: 'folder-flat' } }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(screen.getByText('Text colour')).toBeTruthy();
     expect(screen.getByRole('slider', { name: /^Background opacity/ })).toBeTruthy();
     expect(document.querySelector('[data-outline-note]')).toBeNull();
   });
   it('an outlined folder never shows a contrast number: there is no fill to measure against', async () => {
     const onSave = vi.fn();
-    render(FolderEditModal, { folder: f({ shape: 'folder-outline', color: '#fde68a', textColor: 'auto' }), onSave, onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { shape: 'folder-outline' }, color: '#fde68a', textColor: 'auto' }), onSave, onCancel: vi.fn() });
     await fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
     expect(screen.queryByText(/hard to read|contrast/i)).toBeNull();
     expect(document.querySelector('[data-contrast-warning]')).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ textColor: 'light', shape: 'folder-outline' }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ textColor: 'light', folder: expect.objectContaining({ shape: 'folder-outline' }) }));
   });
   it('no background of its own says so in the new words', () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });
@@ -124,7 +124,7 @@ describe('the Background section at folder level', () => {
 
   it('a stored colour background is shown with "Use as folder colour"; one click moves it to the folder colour', async () => {
     const onSave = vi.fn();
-    render(FolderEditModal, { folder: f({ color: '#ff0000', background: { type: 'color', value: '#123456', opacity: 0.6 } }), onSave, onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ color: '#ff0000', folder: { background: { type: 'color', value: '#123456', opacity: 0.6 } } }), onSave, onCancel: vi.fn() });
     expect(screen.getByText(/Colour background \(set the folder colour instead\)/)).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: 'Use as folder colour' }));
     expect(screen.queryByText(/set the folder colour instead/)).toBeNull();
@@ -135,13 +135,13 @@ describe('the Background section at folder level', () => {
 
   it('untouched, a stored colour background is not written (kept as stored)', async () => {
     const onSave = vi.fn();
-    render(FolderEditModal, { folder: f({ background: { type: 'color', value: '#123456' } }), onSave, onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { background: { type: 'color', value: '#123456' } } }), onSave, onCancel: vi.fn() });
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave.mock.calls[0][0]).not.toHaveProperty('background');
   });
 
   it('a colour that is not #rrggbb says why it cannot be used (and offers no button)', () => {
-    render(FolderEditModal, { folder: f({ background: { type: 'color', value: 'rebeccapurple' } }), onSave: vi.fn(), onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { background: { type: 'color', value: 'rebeccapurple' } } }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(screen.queryByRole('button', { name: 'Use as folder colour' })).toBeNull();
     expect(screen.getByText("Its colour can't be read, so it can't become the folder colour. Pick a colour under Colour above instead.")).toBeInTheDocument();
   });
@@ -162,7 +162,7 @@ describe('closed preview choice (the radios: FolderEditModal.test.ts)', () => {
 
 describe('names and description (item 19: the same words as the tile dialog)', () => {
   it('Name, Description and Icon; Colour under a Colour heading; Background opacity', () => {
-    render(FolderEditModal, { folder: f({ shape: 'folder-flat' }), onSave: vi.fn(), onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { shape: 'folder-flat' } }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(screen.getByLabelText('Name *')).toBeTruthy();
     expect(screen.getByLabelText('Description')).toBeTruthy();
     expect(screen.getByText('Icon', { selector: '.label' })).toBeTruthy();
@@ -192,7 +192,7 @@ describe('fix round 1', () => {
     expect(screen.getByRole('group', { name: 'Colour' }).querySelector('.sr-only')?.textContent).toBe('Colour');
   });
   it('Text colour applies with or without a colour: no "applies when the folder has a colour" note (Batch A)', () => {
-    for (const look of [{ shape: 'folder-flat' }, { shape: 'rounded' }, { shape: 'folder-outline' }, { shape: 'folder-flat', color: '#0f172a' }] as Partial<FolderNode>[]) {
+    for (const look of [{ folder: { shape: 'folder-flat' } }, { folder: { shape: 'rounded' } }, { folder: { shape: 'folder-outline' } }, { folder: { shape: 'folder-flat' }, color: '#0f172a' }] as Partial<FolderNode>[]) {
       const r = render(FolderEditModal, { folder: f(look), onSave: vi.fn(), onCancel: vi.fn() });
       expect(screen.queryByText(/applies when the folder has a colour/)).toBeNull();
       expect(document.querySelector('[data-no-colour-note]')).toBeNull();
@@ -225,7 +225,7 @@ describe('text colour contrast on a folder with no colour', () => {
 
   it('the light theme: Light warns (same wording and threshold as a coloured folder), Dark and Auto do not', async () => {
     setSurface('#f1f5f9');
-    render(FolderEditModal, { folder: f({ shape: 'folder-flat' }), onSave: vi.fn(), onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { shape: 'folder-flat' } }), onSave: vi.fn(), onCancel: vi.fn() });
     await tick();
     expect(document.querySelector('[data-contrast-warning]')).toBeNull();
     await pick('Light');
@@ -238,21 +238,21 @@ describe('text colour contrast on a folder with no colour', () => {
 
   it('the dark theme: Dark warns', async () => {
     setSurface('#1e293b');
-    render(FolderEditModal, { folder: f({ shape: 'rounded', textColor: 'dark' }), onSave: vi.fn(), onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { shape: 'rounded' }, textColor: 'dark' }), onSave: vi.fn(), onCancel: vi.fn() });
     await tick();
     expect(document.querySelector('[data-contrast-warning]')).not.toBeNull();
   });
 
   it('a theme fill that cannot be read says nothing (no guessed warning)', async () => {
     setSurface('color-mix(in srgb, red 50%, blue)');
-    render(FolderEditModal, { folder: f({ shape: 'folder-flat', textColor: 'light' }), onSave: vi.fn(), onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { shape: 'folder-flat' }, textColor: 'light' }), onSave: vi.fn(), onCancel: vi.fn() });
     await tick();
     expect(document.querySelector('[data-contrast-warning]')).toBeNull();
   });
 
   it('an outlined folder (see-through) never warns', async () => {
     setSurface('#f1f5f9');
-    render(FolderEditModal, { folder: f({ shape: 'folder-outline', textColor: 'light' }), onSave: vi.fn(), onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { shape: 'folder-outline' }, textColor: 'light' }), onSave: vi.fn(), onCancel: vi.fn() });
     await tick();
     expect(document.querySelector('[data-contrast-warning]')).toBeNull();
   });
@@ -274,7 +274,7 @@ describe('Task 34: Fit to contents in the folder dialog', () => {
     expect(screen.getByText('Already fits its contents.')).toBeInTheDocument();
   });
   it('waits for a staged change to the size of its items to be saved first', async () => {
-    render(FolderEditModal, { folder: f({ itemSizing: 'one' }), onSave: vi.fn(), onCancel: vi.fn(), onFit: vi.fn(), fitOff: null });
+    render(FolderEditModal, { folder: f({ folder: { itemSizing: 'one' } }), onSave: vi.fn(), onCancel: vi.fn(), onFit: vi.fn(), fitOff: null });
     await fireEvent.click(screen.getByRole('radio', { name: /Each at its own size/ }));
     expect(screen.getByRole('button', { name: /Fit to contents/ })).toBeDisabled();
     expect(screen.getByText(/Save your change to the size of what's inside first/)).toBeInTheDocument();

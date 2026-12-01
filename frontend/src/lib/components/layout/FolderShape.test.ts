@@ -32,11 +32,11 @@ class FakeRO {
 const kid = (id: string): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0 });
 const kids = (n: number, p = 'k') => Array.from({ length: n }, (_, i) => kid(`${p}${i + 1}`));
 const sub = (id: string, children: any[], extra: any = {}): any => ({
-  kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium', content: { children }, ...extra
+  kind: 'folder', id, name: id, size: 'medium', ...extra, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...extra.folder }
 });
 const folder = (id: string, children: any[], extra: any = {}): any => ({
-  kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium',
-  placement: { x: 0, y: 0, w: 12, h: 8 }, content: { children }, ...extra
+  kind: 'folder', id, name: id, size: 'medium',
+  placement: { x: 0, y: 0, w: 12, h: 8 }, ...extra, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...extra.folder }
 });
 function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
   const tab: LayoutTab = { id: 't1', name: 'Main', items: children };
@@ -82,8 +82,8 @@ describe('every shape at every state draws through FolderShape', () => {
     it(`${shape}: minimised, open and open in place, in view and edit mode`, async () => {
       for (const editing of [false, true]) {
         const tree = [
-          folder('m', kids(3), { shape, display: 'collapsed' }),
-          folder('o', [sub('s', kids(2), { shape })], { shape, placement: { x: 12, y: 0, w: 12, h: 10 } })
+          folder('m', kids(3), { folder: { shape, open: false } }),
+          folder('o', [sub('s', kids(2), { folder: { shape } })], { folder: { shape }, placement: { x: 12, y: 0, w: 12, h: 10 } })
         ];
         const r = editing ? await renderEditing(tree) : await renderTab(tree);
         const min = shapeOfEl(el(r.container, 'm'));
@@ -108,7 +108,7 @@ describe('every shape at every state draws through FolderShape', () => {
     });
   }
   it('the shape is decoration: aria-hidden, and never in the accessibility tree', async () => {
-    const { container } = await renderTab([folder('o', kids(2), { shape: 'folder-paper', color: '#2563eb' })]);
+    const { container } = await renderTab([folder('o', kids(2), { folder: { shape: 'folder-paper' }, color: '#2563eb' })]);
     const s = shapeOfEl(el(container, 'o'));
     expect(s.getAttribute('aria-hidden')).toBe('true');
     expect(s.querySelector('svg')).toBeTruthy();
@@ -120,7 +120,7 @@ describe('every shape at every state draws through FolderShape', () => {
 describe('tab shapes: the name on the tab, the controls at the top-right of the body', () => {
   for (const shape of TAB_SHAPES) {
     it(`${shape}: name on the tab; minimise and edit handle in the body's controls row`, async () => {
-      const { container } = await renderEditing([folder('o', kids(2), { shape, name: 'Media' })]);
+      const { container } = await renderEditing([folder('o', kids(2), { folder: { shape }, name: 'Media' })]);
       const box = el(container, 'o');
       const tab = box.querySelector('[data-folder-tab]') as HTMLElement;
       expect(tab.textContent).toContain('Media');
@@ -133,7 +133,7 @@ describe('tab shapes: the name on the tab, the controls at the top-right of the 
     });
   }
   it('Rounded keeps the plain title bar: name, handle and minimise in one bar; no tab', async () => {
-    const { container } = await renderEditing([folder('o', kids(2), { shape: 'rounded', name: 'Media' })]);
+    const { container } = await renderEditing([folder('o', kids(2), { folder: { shape: 'rounded' }, name: 'Media' })]);
     const box = el(container, 'o');
     expect(box.querySelector('[data-folder-tab]')).toBeNull();
     const header = box.querySelector(':scope > .folder-header') as HTMLElement;
@@ -141,20 +141,20 @@ describe('tab shapes: the name on the tab, the controls at the top-right of the 
     expect(header.querySelector('.folder-controls')).toBeTruthy();
   });
   it('an untitled tab-shape folder has an empty tab', async () => {
-    const { container } = await renderTab([folder('o', kids(2), { shape: 'folder-flat', showTitle: false })]);
+    const { container } = await renderTab([folder('o', kids(2), { folder: { shape: 'folder-flat', showTitle: false } })]);
     const tab = el(container, 'o').querySelector('[data-folder-tab]') as HTMLElement;
     expect(tab.textContent!.trim()).toBe('');
   });
   for (const pos of TAB_POSITIONS) {
     it(`tab position ${pos} is drawn (data-tab-position) and moves the label`, async () => {
-      const { container } = await renderTab([folder('o', kids(2), { shape: 'folder-flat', tabPosition: pos })]);
+      const { container } = await renderTab([folder('o', kids(2), { folder: { shape: 'folder-flat', tabPosition: pos } })]);
       const box = el(container, 'o');
       expect(shapeOfEl(box).getAttribute('data-tab-position')).toBe(pos);
       expect((box.querySelector('[data-folder-tab]') as HTMLElement).getAttribute('data-tab-position')).toBe(pos);
     });
   }
   it('a tab shape opened in place keeps its tab: its name on the tab, in its bar\'s row (Jonathan 2026-11-09)', async () => {
-    const { container } = await renderTab([folder('o', [sub('s', kids(2), { shape: 'folder-cartoon', name: 'Inner' })], { shape: 'folder-flat', placement: { x: 0, y: 0, w: 12, h: 10 } })]);
+    const { container } = await renderTab([folder('o', [sub('s', kids(2), { folder: { shape: 'folder-cartoon' }, name: 'Inner' })], { folder: { shape: 'folder-flat' }, placement: { x: 0, y: 0, w: 12, h: 10 } })]);
     openInPlace('d1', 'o', 's');
     await tick();
     const inPlace = el(container, 'o').querySelector('[data-open-in-place="s"]') as HTMLElement;
@@ -173,7 +173,7 @@ describe('minimised', () => {
   it('a tab shape shows its name at every size, Small too, inside the body below the tab', async () => {
     for (const [h, size] of [[120, 'medium'], [50, 'small']] as const) {
       shapeH = h;
-      const r = await renderTab([folder('m', kids(3), { shape: 'folder-flat', display: 'collapsed', size })]);
+      const r = await renderTab([folder('m', kids(3), { folder: { shape: 'folder-flat', open: false }, size })]);
       const t = el(r.container, 'm');
       expect(t.querySelector('.collapsed-name')!.textContent).toBe('m');
       expect(t.querySelectorAll('.preview-cell')).toHaveLength(3);
@@ -186,7 +186,7 @@ describe('minimised', () => {
   });
   it('a tab shape tall enough carries its name IN its tab (aria-hidden: the tile already says it); a short one keeps it in the body', async () => {
     shapeH = 120;
-    const r = await renderTab([folder('m', kids(3), { shape: 'folder-paper', display: 'collapsed', iconUrl: '/icons/f.png' })]);
+    const r = await renderTab([folder('m', kids(3), { folder: { shape: 'folder-paper', open: false }, iconUrl: '/icons/f.png' })]);
     const tab = el(r.container, 'm').querySelector('[data-folder-mini-tab]') as HTMLElement;
     expect(tab).toBeTruthy();
     expect(tab.getAttribute('aria-hidden')).toBe('true');
@@ -197,18 +197,18 @@ describe('minimised', () => {
     expect(screen.getByRole('button', { name: /^m, folder with 3 tiles/ })).toBeTruthy();
     r.unmount();
     shapeH = 60;
-    const s = await renderTab([folder('m', kids(3), { shape: 'folder-paper', display: 'collapsed', size: 'small' })]);
+    const s = await renderTab([folder('m', kids(3), { folder: { shape: 'folder-paper', open: false }, size: 'small' })]);
     expect(el(s.container, 'm').querySelector('[data-folder-mini-tab]')).toBeNull();
     expect(el(s.container, 'm').querySelector('.tc-name')!.textContent!.trim()).toBe('m');
     s.unmount();
     shapeH = 120;
-    const u = await renderTab([folder('m', kids(3), { shape: 'folder-paper', display: 'collapsed', showTitle: false })]);
+    const u = await renderTab([folder('m', kids(3), { folder: { shape: 'folder-paper', open: false, showTitle: false } })]);
     expect(el(u.container, 'm').querySelector('[data-folder-mini-tab]')).toBeNull();
   });
   it('a Rounded tile at every size: its name above the 2 x 2 preview (one rule with the tiles; no Small-only layout)', async () => {
     for (const [h, size] of [[48, 'small'], [120, 'medium'], [250, 'large']] as const) {
       shapeH = h;
-      const r = await renderTab([folder('m', kids(4), { display: 'collapsed', size })]);
+      const r = await renderTab([folder('m', kids(4), { folder: { open: false }, size })]);
       const t = el(r.container, 'm');
       expect(t.querySelector('.tc')!.classList.contains(size)).toBe(true);
       expect(t.querySelector('.collapsed-name')!.textContent).toBe('m');
@@ -219,10 +219,10 @@ describe('minimised', () => {
   });
   it('a Small tile keeps both notes readable: shorter words', async () => {
     shapeH = 48;
-    const r = await renderTab([folder('m', [], { display: 'collapsed', size: 'small' })]);
+    const r = await renderTab([folder('m', [], { folder: { open: false }, size: 'small' })]);
     expect(el(r.container, 'm').querySelector('.empty-note')!.textContent).toBe('Empty');
     r.unmount();
-    const broken = await renderTab([folder('m', [{ kind: 'mystery', id: 'x' }], { display: 'collapsed', size: 'small' })]);
+    const broken = await renderTab([folder('m', [{ kind: 'mystery', id: 'x' }], { folder: { open: false }, size: 'small' })]);
     const t = el(broken.container, 'm');
     expect(t.querySelector('.empty-note.unreadable')!.textContent).toBe("Can't display");
     expect(t.querySelector('.collapsed-name')!.textContent).toBe('m');
@@ -231,7 +231,7 @@ describe('minimised', () => {
     let made = 0;
     class CountingRO extends FakeRO { constructor(cb: ResizeObserverCallback) { super(cb); made++; } }
     vi.stubGlobal('ResizeObserver', CountingRO);
-    await renderTab([folder('m', kids(3), { shape: 'folder-flat', display: 'collapsed' }), folder('o', kids(2), { shape: 'folder-paper', placement: { x: 12, y: 0, w: 12, h: 8 } })]);
+    await renderTab([folder('m', kids(3), { folder: { shape: 'folder-flat', open: false } }), folder('o', kids(2), { folder: { shape: 'folder-paper' }, placement: { x: 12, y: 0, w: 12, h: 8 } })]);
     expect(made).toBe(1);
   });
 });
@@ -261,7 +261,7 @@ describe('a nested box always shows where it ends', () => {
 
 describe('unknown shape: drawn Rounded with a visible note in edit mode', () => {
   it('view mode: Rounded, no note; edit mode: the note names the value', async () => {
-    const tree = [folder('o', kids(2), { shape: 'folder-tab' }), folder('m', kids(1), { shape: 'blob', display: 'collapsed', placement: { x: 12, y: 0, w: 6, h: 8 } })];
+    const tree = [folder('o', kids(2), { folder: { shape: 'folder-tab' } }), folder('m', kids(1), { folder: { shape: 'blob', open: false }, placement: { x: 12, y: 0, w: 6, h: 8 } })];
     const r = await renderTab(tree);
     expect(shapeOfEl(el(r.container, 'o')).getAttribute('data-folder-shape')).toBe('rounded');
     expect(r.container.querySelector('[data-shape-unknown]')).toBeNull();
@@ -301,7 +301,7 @@ describe('FolderShape alone (the picker previews use it too)', () => {
   });
   it('a background picture fills the front panel, clipped to it', () => {
     const r = render(FolderShape, {
-      look: { shape: 'folder-open', color: '#2563eb', background: { type: 'color', value: '#ff0000' } as any },
+      look: { shape: 'folder-open', background: { type: 'color', value: '#ff0000' } as any, color: '#2563eb' },
       variant: 'open', dashboardId: 'd1'
     });
     const front = r.container.querySelector('[data-shape-front]') as HTMLElement;

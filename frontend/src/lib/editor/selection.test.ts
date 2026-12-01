@@ -16,7 +16,7 @@ const tile = (id: string, x?: number, y?: number): LayoutNode =>
   ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(x !== undefined ? { placement: { x, y, w: 4, h: 4 } } : {}) }) as unknown as LayoutNode;
 const folder = (id: string, children: LayoutNode[], x?: number, y?: number): LayoutNode =>
   ({
-    kind: 'folder', id, name: id, display: 'expanded', content: { children },
+    kind: 'folder', id, name: id, folder: { open: true, items: children, showTitle: true, stopsStatusChecks: false },
     ...(x !== undefined ? { placement: { x, y, w: 8, h: 8 } } : {})
   }) as unknown as LayoutNode;
 

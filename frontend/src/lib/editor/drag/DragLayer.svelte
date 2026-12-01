@@ -53,7 +53,7 @@
     const push: NodeBox[] = [];
     for (const [id, p] of t.push) {
       const n = d ? findIn(d, id) : undefined;
-      const shown = n?.kind === 'folder' && n.display === 'collapsed' ? minimisedPlacement(p, n.size) : p;
+      const shown = n?.kind === 'folder' && !n.folder.open ? minimisedPlacement(p, n.size) : p;
       push.push(nodeBox(shown, m));
     }
     return { at: (t.kind === 'resize' ? [t.at] : t.at).map((p) => nodeBox(p, m)), push };

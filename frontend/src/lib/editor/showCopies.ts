@@ -34,7 +34,7 @@ function nodeIn(children: LayoutNode[], id: string): LayoutNode | undefined {
   for (const n of children) {
     if (n.id === id) return n;
     if (n.kind === 'folder') {
-      const f = nodeIn(n.content?.children ?? [], id);
+      const f = nodeIn(n.folder?.items ?? [], id);
       if (f) return f;
     }
   }
@@ -55,7 +55,7 @@ export function copyPlace(d: LayoutDashboard, id: string): CopyPlace | null {
   for (let i = 0; i < loc.folderChain.length; i++) {
     const f = loc.folderChain[i];
     const isOpen = i === 0
-      ? (nodeIn(kids, f) as FolderNode | undefined)?.display !== 'collapsed'
+      ? (nodeIn(kids, f) as FolderNode | undefined)?.folder.open !== false
       : openChildOf(d.id, loc.folderChain[i - 1]) === f;
     if (!isOpen) return { tabId: loc.tabId, folderIds: open, targetId: f, isCopy: false };
     open.push(f);

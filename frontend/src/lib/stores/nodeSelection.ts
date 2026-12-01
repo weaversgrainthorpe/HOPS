@@ -45,7 +45,7 @@ const nameOf = (d: LayoutDashboard, id: string): string => {
     for (const n of list ?? []) {
       if (hit || !n) return;
       if (n.id === id) hit = n;
-      else if (n.kind === 'folder') walk(n.content?.children);
+      else if (n.kind === 'folder') walk(n.folder?.items);
     }
   };
   for (const t of d.tabs ?? []) walk(t.items);
@@ -246,7 +246,7 @@ export const coveredNodes: Readable<Set<string>> = derived([liveSelection, sessi
     for (const n of list ?? []) {
       if (!n) continue;
       if (inside) out.add(n.id);
-      if (n.kind === 'folder') walk(n.content?.children, inside || ticked.has(n.id));
+      if (n.kind === 'folder') walk(n.folder?.items, inside || ticked.has(n.id));
     }
   };
   for (const t of s.draft.tabs ?? []) walk(t.items, false);

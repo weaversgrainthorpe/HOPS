@@ -26,8 +26,8 @@ beforeEach(() => resetCanvasWidthForTests());
 describe('which tiles have the width handle', () => {
   it('a note on a tab can be resized; a link tile, a note in a folder and the phone layout cannot', () => {
     const d = dash(note('n', p(0, 0, 4, 4)), link('l', p(8, 0, 4, 4)), {
-      kind: 'folder', id: 'f', name: 'F', display: 'expanded', size: 'medium', contentSize: 'medium',
-      placement: p(0, 10, 14, 14), content: { children: [{ ...note('inner', p(0, 0, 4, 4)), placement: undefined }] }
+      kind: 'folder', id: 'f', name: 'F', folder: { open: true, contentSize: 'medium', items: [{ ...note('inner', p(0, 0, 4, 4)), placement: undefined }], showTitle: true, stopsStatusChecks: false }, size: 'medium',
+      placement: p(0, 10, 14, 14)
     } as unknown as LayoutNode);
     expect(resizeBlocked(d, 'n', false)).toBeNull();
     expect(resizeBlocked(d, 'l', false)).toBe(GRID_TILE_HINT);

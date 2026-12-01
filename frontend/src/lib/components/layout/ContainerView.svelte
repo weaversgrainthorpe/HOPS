@@ -152,7 +152,7 @@
     if (isFolder || effective !== 'stacked') return [];
     // A wide note (Task 108) is the full width too, as tall as its text needs at the phone's width and text size.
     const flow = phoneTabFlow(
-      ordered, columns, (f) => (f.display === 'collapsed' ? null : (f.placement?.h ?? null)),
+      ordered, columns, (f) => (!f.folder.open ? null : (f.placement?.h ?? null)),
       (t, cols) => (isWideNote(t) ? noteFitRows(t, cols, metrics.unitPx, true, textSizeConfigs[$textSize]?.scale ?? 1) : null)
     );
     return flow.slots.map((x) => ({ x: x.x, y: x.y, w: x.w, h: x.h }));

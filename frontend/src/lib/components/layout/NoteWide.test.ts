@@ -32,7 +32,7 @@ const link = (id: string, p: any): any => ({
   kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0, placement: p
 });
 const folder = (id: string, p: any, children: any[]): any => ({
-  kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium', itemSizing: 'own', placement: p, content: { children }
+  kind: 'folder', id, name: id, folder: { open: true, contentSize: 'medium', itemSizing: 'own', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: p
 });
 
 function dashOf(children: any[]): LayoutDashboard {

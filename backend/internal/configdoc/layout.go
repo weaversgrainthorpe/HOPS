@@ -55,7 +55,9 @@ const (
 // in px. The browser's copies (frontend/src/lib/generated/layout.ts, used by
 // geometry.ts FOLDER_CHROME, PAGE_BAR_PX, MIN_GRID_CELL_PX, REFERENCE_CELL_PX)
 // are generated from these (backend/cmd/twinsgen). The minimum rules that use
-// them are two copies that both pass testdata/folder_min_cases.json.
+// them: this old copy's form passes testdata/folder_min_cases.json (its own cases, in the old copy's
+// form, until configdoc goes in phase 3.12); the model's (store.FolderMinCells) and the browser's
+// pass the shared wire-form cases, backend/internal/store/testdata/folder_min_cases.json.
 const (
 	// FolderTitlePx is an open folder's title bar.
 	FolderTitlePx = 40
@@ -129,9 +131,9 @@ const InnerBarMinCells = 11
 // never narrower than its title bar needs, InnerBarMinCells), so a folder open
 // inside always has room for one row of its tiles at their size and its bar.
 // Empty: one item of its contents size. depth bounds a malformed tree (a
-// saved tree is bounded by MaxNestingDepth before this runs). Twin of
-// geometry.ts itemsMinCells; shared cases:
-// backend/internal/configdoc/testdata/folder_min_cases.json.
+// saved tree is bounded by MaxNestingDepth before this runs). The old copy's form of
+// store's folderItemsMin (whose browser copy is geometry.ts itemsMinCells), kept until phase 3.12; its own
+// cases: testdata/folder_min_cases.json.
 func itemsMinCells(f Obj, depth int) (w, h int) {
 	content, _ := f["content"].(Obj)
 	kids, _ := content["children"].([]any)
@@ -165,9 +167,8 @@ func itemsMinCells(f Obj, depth int) (w, h int) {
 // one of its largest, and a folder inside open with one row of its tiles, at
 // every depth — ruling E). An empty folder's is one item of its contents size:
 // Small 4×6, Small+ 5×7, Medium 6×8, Medium+ 8×10, Large 10×12, for every
-// shape. Twin of geometry.ts folderMinCells (and, for an empty folder,
-// minOpenFolderCells); shared cases:
-// backend/internal/configdoc/testdata/folder_min_cases.json.
+// shape. The old copy's form of store.FolderMinCells (whose browser copy is geometry.ts folderMinCells), kept
+// until phase 3.12; its own cases: testdata/folder_min_cases.json.
 func FolderMinCellsOf(folder Obj) (w, h int) {
 	iw, ih := itemsMinCells(folder, 0)
 	return iw + minWidthPadCells, ih + MinHeightChromeCells

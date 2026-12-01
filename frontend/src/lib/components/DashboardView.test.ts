@@ -47,8 +47,9 @@ class FakeRO {
 const entry = (id: string, name: string) => ({ id, name, link: { url: 'http://x.test', openMode: 'newtab' as const, statusCheck: false }, icon: '', size: 'medium' as const, order: 0 });
 const tile = (id: string, name: string, x = 0, y = 0): any => ({ kind: 'link', ...entry(id, name), placement: { x, y, w: 4, h: 4 } });
 const folder = (id: string, name: string, children: any[], display = 'expanded'): any => ({
-  kind: 'folder', id, name, display, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 },
-  content: { children: children.map(({ placement: _p, ...c }) => c) } // folder contents have no placements
+  kind: 'folder', id, name, size: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 },
+  // folder contents have no placements
+  folder: { open: display === 'expanded', contentSize: 'medium', showTitle: true, stopsStatusChecks: false, items: children.map(({ placement: _p, ...c }) => c) }
 });
 
 const layoutD1: LayoutDashboard = {
@@ -420,11 +421,11 @@ describe('route resolution and reveal lifetime', () => {
 
   it('search reveal: opens the box, opens the folder inside it in place, flips each to the page holding the tile and focuses it', async () => {
     const kids = Array.from({ length: 100 }, (_, i) => entry(`k${i + 1}`, `Kid${i + 1}`));
-    const sub = { kind: 'folder', id: 'sb', name: 'Sub', display: 'expanded', size: 'medium', contentSize: 'medium', content: { children: kids } };
+    const sub = { kind: 'folder', id: 'sb', name: 'Sub', folder: { open: true, contentSize: 'medium', items: kids, showTitle: true, stopsStatusChecks: false }, size: 'medium' };
     const deep: LayoutDashboard = {
       ...legacy,
       tabs: [legacy.tabs[0], { id: 't2', name: 'Second', items: [
-        { ...folder('box2', 'Box2', [], 'collapsed'), content: { children: [entry('first', 'First'), sub] } }
+        folder('box2', 'Box2', [entry('first', 'First'), sub], 'collapsed')
       ] }]
     };
     config.set(cfg([deep, v3d]));
@@ -683,11 +684,11 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
     await tick();
     const f = cellOf(container, 'grp');
     await fireEvent.click(screen.getByRole('button', { name: 'Edit Group' }));
-    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'grp' });
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'grp'  });
     expect(get(selectedNodes).has('grp')).toBe(false);
     editorDialog.set(null);
     await fireEvent.dblClick(f);
-    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'grp' });
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'grp'  });
     // The inner tile's own handle edits the tile, not the folder.
     editorDialog.set(null);
     await fireEvent.click(screen.getByRole('button', { name: 'Edit InGroup' }));
@@ -701,10 +702,10 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
     const face = cellOf(container, 'box').querySelector('.folder-collapsed-tile') as HTMLElement;
     await fireEvent.dblClick(face);
     await tick();
-    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'box' });
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'box'  });
     editorDialog.set(null);
     await fireEvent.click(screen.getByRole('button', { name: 'Edit Box' }));
-    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'box' });
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'box'  });
     editorDialog.set(null);
     await fireEvent.contextMenu(cellOf(container, 'box'), { clientX: 5, clientY: 5 });
     await tick();
@@ -712,7 +713,7 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
     expect(within(menu).getByRole('menuitem', { name: 'Edit…' })).toBeInTheDocument();
     await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Open' }));
     await tick();
-    expect((get(session)!.draft.tabs[0].items[1] as any).display).toBe('expanded');
+    expect((get(session)!.draft.tabs[0].items[1] as any).folder.open).toBe(true);
     expect(cellOf(container, 'box').classList.contains('collapsed')).toBe(false);
   });
 
@@ -724,7 +725,7 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
     expect(cellOf(container, 'box').classList.contains('collapsed')).toBe(true);
     requestReveal({ dashboardId: 'd1', tabId: 't1', folderIds: ['box'], tileId: 'in1' });
     await waitFor(() => expect(cellOf(container, 'in1')).not.toBeNull());
-    expect((get(session)!.draft.tabs[0].items[1] as any).display).toBe('expanded');
+    expect((get(session)!.draft.tabs[0].items[1] as any).folder.open).toBe(true);
     expect(get(session)!.undo).toHaveLength(1);
     expect(get(session)!.lastLabel).toBe('Open folder');
     expect(get(toast).filter((t) => t.type === 'error')).toEqual([]);

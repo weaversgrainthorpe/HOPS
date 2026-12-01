@@ -59,7 +59,7 @@ const said = (name: unknown) => (typeof name === 'string' && name.trim() ? name 
 export function servedFolders(tabs: unknown, out: Map<string, ServedFolder>): void {
 	for (const t of Array.isArray(tabs) ? tabs : []) for (const n of (t as any)?.items ?? []) {
 		const p = n?.placement;
-		if (n?.kind !== 'folder' || n.display === 'collapsed' || !p || typeof p.w !== 'number' || typeof p.h !== 'number') continue;
+		if (n?.kind !== 'folder' || n.folder?.open !== true || !p || typeof p.w !== 'number' || typeof p.h !== 'number') continue;
 		const m = folderMinCells(n);
 		const f: ServedFolder = { w: p.w, h: p.h, kids: [], names: {}, under: {}, belowMin: p.w < m.w || p.h < m.h };
 		const inside = (nodes: any[], into: string[]) => {
@@ -67,15 +67,15 @@ export function servedFolders(tabs: unknown, out: Map<string, ServedFolder>): vo
 				if (!k || typeof k.id !== 'string') continue;
 				f.names[k.id] = said(k.name);
 				into.push(k.id);
-				if (k.kind === 'folder') inside(k.content?.children, into);
+				if (k.kind === 'folder') inside(k.folder?.items, into);
 			}
 		};
-		for (const k of n.content?.children ?? []) {
+		for (const k of n.folder?.items ?? []) {
 			if (!k || typeof k.id !== 'string') continue;
 			f.kids.push(k.id);
 			f.names[k.id] = said(k.name);
 			f.under[k.id] = [];
-			if (k.kind === 'folder') inside(k.content?.children, f.under[k.id]);
+			if (k.kind === 'folder') inside(k.folder?.items, f.under[k.id]);
 		}
 		out.set(n.id, f);
 	}

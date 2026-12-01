@@ -20,7 +20,8 @@
   import { getContext } from 'svelte';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
 
-  type Look = Partial<Pick<FolderNode, 'shape' | 'tabPosition' | 'color' | 'textColor' | 'opacity' | 'background'>>;
+  /** What the shape draws: the folder's colour and opacity, and its part's shape, tab position and background. */
+  type Look = Partial<Pick<FolderNode, 'color' | 'textColor' | 'opacity'> & Pick<FolderNode['folder'], 'shape' | 'tabPosition' | 'background'>>;
   interface Props {
     look: Look;
     variant: ShapeState;

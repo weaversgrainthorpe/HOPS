@@ -291,6 +291,19 @@ function named(today: Obj, wire: Obj): Obj {
   });
   (today.tabs ?? []).forEach(kinds);
   (today.tabs ?? []).forEach(fix);
+  // Phase 3.2b step 10: a folder's own fields are held as sent, in its `folder` part (open, not display; items,
+  // not content.children).
+  const PART = ['contentSize', 'itemSizing', 'maxTiles', 'shape', 'tabPosition', 'minimisedIcon', 'showTitle', 'background'];
+  const folders = (list: Obj[] = []) => list.forEach((n) => {
+    if (n?.kind !== 'folder') return;
+    const part: Obj = { open: n.display === 'expanded', stopsStatusChecks: n.stopsStatusChecks === true };
+    for (const k of PART) if (n[k] !== undefined) part[k] = n[k];
+    part.items = n.content?.children ?? [];
+    for (const k of [...PART, 'display', 'stopsStatusChecks', 'content']) delete n[k];
+    n.folder = part;
+    folders(part.items);
+  });
+  (today.tabs ?? []).forEach((t: Obj) => folders(t.items));
   return today;
 }
 

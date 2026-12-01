@@ -65,14 +65,14 @@
       for (const n of Array.isArray(items) ? items : ([] as LayoutNode[])) {
         if (n.kind !== 'folder') continue;
         const key = `f:${d.id}:${n.id}`;
-        const sub = hasFolders(n.content?.children);
+        const sub = hasFolders(n.folder?.items);
         const row: TreeRow = {
           key, kind: 'folder', label: n.name || 'Untitled folder', level, dashboardId: d.id, tabId, folderId: n.id,
           expandable: sub, expanded: sub && !!expandedKeys[key], parent, selectable: true
         };
         annotate(row);
         out.push(row);
-        if (row.expanded) walk(n.content?.children, d, tabId, level + 1, key);
+        if (row.expanded) walk(n.folder?.items, d, tabId, level + 1, key);
       }
     };
     for (const d of dashboards) {
@@ -112,7 +112,7 @@
     if (kind === 'd') return true;
     if (kind === 't') return d.tabs.some((t) => t.id === id);
     const find = (items: LayoutNode[] | undefined): boolean =>
-      (Array.isArray(items) ? items : []).some((n) => n.kind === 'folder' && (n.id === id || find(n.content?.children)));
+      (Array.isArray(items) ? items : []).some((n) => n.kind === 'folder' && (n.id === id || find(n.folder?.items)));
     return d.tabs.some((t) => find(t.items));
   }
   $effect(() => {

@@ -115,13 +115,13 @@ export function clampPlacement(p: Placement, columns: number): Placement {
 }
 
 /** How many items' icons a closed folder shows: 9 for its 3 × 3 preview (minimisedIcon 'contents9'), else 4 (2 × 2). */
-export function previewCount(folder: Pick<FolderNode, 'minimisedIcon'>): number {
-  return folder.minimisedIcon === 'contents9' ? 9 : 4;
+export function previewCount(folder: { folder: Pick<FolderNode['folder'], 'minimisedIcon'> }): number {
+  return folder.folder.minimisedIcon === 'contents9' ? 9 : 4;
 }
 
 /** First previewCount renderable children, in their order; non-renderable ones are skipped. */
 export function previewChildren(folder: FolderNode): LayoutNode[] {
-  const kids = Array.isArray(folder.content?.children) ? folder.content.children : [];
+  const kids = Array.isArray(folder.folder?.items) ? folder.folder.items : [];
   return kids.filter(isRenderable).slice(0, previewCount(folder));
 }
 
@@ -290,7 +290,7 @@ export const FOLDER_CHROME = {
  * short for its items at their size: it is still drawn at its stored size, in view and edit mode alike (Task 38);
  * what does not fit pages, and an item that can't be drawn at its size is drawn smaller and named.
  * Twin of configdoc.FolderMinCellsOf for an empty folder.
- * Shared cases: backend/internal/configdoc/testdata/folder_min_cases.json.
+ * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
  */
 export function minOpenFolderCells(contentSize: unknown): { w: number; h: number } {
   const span = sizeSpan(contentSize);
@@ -303,11 +303,11 @@ export function minOpenFolderCells(contentSize: unknown): { w: number; h: number
  * The largest item one level of `folder` shows (its page holds at least one of it): a one-size folder
  * (itemSizing missing or 'one') its contents size; an own-size folder its largest item's own size, or
  * its contents size when it is empty. Twin of configdoc.levelItemSize.
- * Shared cases: backend/internal/configdoc/testdata/folder_min_cases.json.
+ * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
  */
 export function levelItemSize(f: FolderNode): ItemSize {
-  const kids = Array.isArray(f.content?.children) ? f.content.children : [];
-  if (f.itemSizing !== 'own' || kids.length === 0) return sizeOf(f.contentSize);
+  const kids = Array.isArray(f.folder?.items) ? f.folder.items : [];
+  if (f.folder.itemSizing !== 'own' || kids.length === 0) return sizeOf(f.folder.contentSize);
   let best: ItemSize = 'small';
   for (const k of kids) {
     const s = sizeOf((k as { size?: unknown } | null)?.size);
@@ -324,19 +324,19 @@ export function levelItemSize(f: FolderNode): ItemSize {
  * for one row of its tiles at their size and its whole title bar (ruling E). Empty: one item of its
  * contents size. Twin of configdoc.itemsMinCells (which always counts NESTED_BAR_MIN_CELLS; the
  * renderer passes the fewer cells its bar needs at the screen's real cell, inPlace.barMinCols).
- * Shared cases: backend/internal/configdoc/testdata/folder_min_cases.json.
+ * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
  */
 export function itemsMinCells(f: FolderNode, barCells: number = NESTED_BAR_MIN_CELLS): { w: number; h: number } {
-  const kids = Array.isArray(f.content?.children) ? f.content.children : [];
+  const kids = Array.isArray(f.folder?.items) ? f.folder.items : [];
   if (kids.length === 0) {
-    const s = sizeSpan(f.contentSize);
+    const s = sizeSpan(f.folder.contentSize);
     return { w: s, h: s };
   }
   let w = 0, h = 0;
   for (const k of kids) {
-    const s = sizeSpan(f.itemSizing === 'own' ? (k as { size?: unknown } | null)?.size : f.contentSize);
+    const s = sizeSpan(f.folder.itemSizing === 'own' ? (k as { size?: unknown } | null)?.size : f.folder.contentSize);
     let iw = s, ih = s;
-    if (k && (k as { kind?: unknown }).kind === 'folder' && (k as FolderNode).content) {
+    if (k && (k as { kind?: unknown }).kind === 'folder' && (k as FolderNode).folder) {
       const m = itemsMinCells(k as FolderNode, barCells);
       iw = Math.max(s, m.w + NESTED_CHROME_CELLS, barCells);
       ih = Math.max(s, m.h + NESTED_CHROME_CELLS);
@@ -351,7 +351,7 @@ export function itemsMinCells(f: FolderNode, barCells: number = NESTED_BAR_MIN_C
  * The smallest open box of `folder` on a tab: its bar, tab allowance, border, padding and page bar
  * (minOpenFolderCells' chrome) around the room its items need (itemsMinCells: one of its largest, and
  * a folder inside it open with one row of its tiles, at every depth). Twin of configdoc.FolderMinCellsOf.
- * Shared cases: backend/internal/configdoc/testdata/folder_min_cases.json.
+ * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
  */
 export function folderMinCells(folder: FolderNode): { w: number; h: number } {
   const m = itemsMinCells(folder);
@@ -644,7 +644,7 @@ function validPlacement(p: unknown): p is Placement {
 }
 
 /**
- * SHALLOW check: validates this node only (and that a folder's content.children is an array).
+ * SHALLOW check: validates this node only (and that a folder's folder.items is an array).
  * Contract: the renderer calls it on every child at every container level.
  * True only for nodes the renderer can draw; false => show a visible placeholder.
  * Folder contents have no placements: a tab-level node must also pass isPlaced.
@@ -654,8 +654,8 @@ export function isRenderable(n: unknown): n is LayoutNode {
   const o = n as Record<string, unknown>;
   if (!(ITEM_KINDS as readonly unknown[]).includes(o.kind)) return false;
   if (o.kind === 'folder') {
-    const c = o.content as Record<string, unknown> | undefined;
-    if (!c || typeof c !== 'object' || !Array.isArray(c.children)) return false;
+    const f = o.folder as Record<string, unknown> | undefined;
+    if (!f || typeof f !== 'object' || !Array.isArray(f.items)) return false;
   }
   return true;
 }
@@ -685,11 +685,11 @@ export function minimisedPlacement(p: Placement, size: unknown): Placement {
  * raised, each way, to its smallest open box at its largest contents size (folderMinCells), since an
  * open folder box is never below its minimum. Medium with Medium contents: 12 x 8.
  */
-export function defaultFolderBox(folder: Pick<FolderNode, 'size' | 'contentSize'> & { content?: FolderNode['content'] }): {
+export function defaultFolderBox(f: { size?: FolderNode['size']; folder: Partial<FolderNode['folder']> }): {
   w: number; h: number;
 } {
-  const s = sizeSpan(folder.size);
-  const min = folderMinCells({ content: { children: [] }, ...folder } as FolderNode);
+  const s = sizeSpan(f.size);
+  const min = folderMinCells({ ...f, folder: { items: [], ...f.folder } } as FolderNode);
   return { w: Math.max(3 * s, min.w), h: Math.max(2 * s, min.h) };
 }
 
@@ -698,7 +698,7 @@ export function defaultFolderBox(folder: Pick<FolderNode, 'size' | 'contentSize'
  * box; a folder its stored open box, or the default box when it has none (it comes from inside a folder).
  */
 export function tabSpan(
-  n: Pick<LayoutNode, 'kind' | 'placement'> & { size?: unknown; contentSize?: unknown; content?: unknown }
+  n: Pick<LayoutNode, 'kind' | 'placement'> & { size?: unknown; folder?: unknown }
 ): { w: number; h: number } {
   if (n.kind !== 'folder') {
     // A wide note keeps its own box (Task 108), as a folder does; every other tile is its Size's square.

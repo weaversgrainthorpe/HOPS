@@ -24,8 +24,8 @@ export interface BlockedRow {
   blockedBy: (Block | { source: 'invalid'; sourceId: string; more: number }) & { name: string };
 }
 
-const kids = (c: unknown): LayoutNode[] => {
-  const ch = (c as { children?: unknown } | null | undefined)?.children;
+const kids = (f: unknown): LayoutNode[] => {
+  const ch = (f as { items?: unknown } | null | undefined)?.items;
   return Array.isArray(ch) ? (ch as LayoutNode[]) : [];
 };
 const nameOf = (n: { name?: unknown }): string => (typeof n.name === 'string' ? n.name : '');
@@ -46,7 +46,7 @@ export function findBlocked(dashboards: LayoutDashboard[]): BlockedRow[] {
         if (!n || typeof n !== 'object') continue;
         const p = [...path, nameOf(n)];
         if (n.kind === 'folder') {
-          visit(kids(n.content), tab, [...folders, n], p);
+          visit(kids(n.folder), tab, [...folders, n], p);
           continue;
         }
         if (!isCheckableTile(n)) continue;

@@ -37,7 +37,7 @@ function phoneDash(): LayoutDashboard {
     tabs: [
       { id: 't1', name: 'Main', items: [
         tile('a', p(0, 0)), tile('b', p(2, 0)), tile('c', p(4, 0)), tile('d', p(6, 0)),
-        folder('fc', p(0, 2, 2, 2), [tile('y')], { display: 'collapsed' }),
+        folder('fc', p(0, 2, 2, 2), [tile('y')], { folder: { open: false } }),
         folder('fe', p(2, 2, 6, 4), [tile('e1')])
       ] },
       { id: 't2', name: 'Other', items: [tile('z', p(0, 0))] }
@@ -122,7 +122,7 @@ const drop2 = (x: number, y: number) => document.body.dispatchEvent(pe('pointeru
 /** Ids in a container's order as the stacked layout shows it: a tab's reading order, a folder's own order. */
 function orderOf(d: LayoutDashboard, tabId: string, folderId?: string): string[] {
   const tab = d.tabs.find((t) => t.id === tabId)!;
-  if (folderId) return (nodeIn(d, folderId) as { content: { children: LayoutNode[] } }).content.children.map((n) => n.id);
+  if (folderId) return (nodeIn(d, folderId) as { folder: { items: LayoutNode[] } }).folder.items.map((n) => n.id);
   return readingOrder(tab.items).map((n) => n.id);
 }
 
@@ -254,7 +254,7 @@ describe('stacked (phone) drag: folders, merge and other tabs', () => {
     expect(get(drag)!.target?.kind).toBe('merge');
     drop(180, 60);
     const merged = draft().tabs[0].items.find((n) => n.kind === 'folder' && n.id !== 'fc' && n.id !== 'fe');
-    expect(merged && merged.kind === 'folder' ? merged.content.children.map((n) => n.id).sort() : []).toEqual(['a', 'b']);
+    expect(merged && merged.kind === 'folder' ? merged.folder.items.map((n) => n.id).sort() : []).toEqual(['a', 'b']);
   });
 
   it('a drop on another tab\'s button appends it there; a drag that switches tab drops in reading order there', () => {

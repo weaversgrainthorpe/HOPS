@@ -34,11 +34,6 @@ export interface Placement {
   z?: number;
 }
 
-/** A folder's content: an ORDERED list, no placements, no columns (until phase 3.2b step 10: `folder.items`). */
-export interface Container {
-  columns?: number;
-  children: LayoutNode[];
-}
 
 /** A tile's kind, as the server sends it (every item kind but a folder): a link, a note or a script tile. */
 export type TileKind = Exclude<ItemKind, 'folder'>;
@@ -68,9 +63,20 @@ export interface FolderNode {
   iconOpacity?: number;
   /** Auto (the one rule: the more readable of white and black), Light or Dark. Missing = Auto. */
   textColor?: TextColorMode;
-  display: 'expanded' | 'collapsed';
   /** Its size when closed: its square, on a tab and inside a folder whose items are each at their own size. */
   size?: ItemSize;
+  /** On a tab only (its open box); a folder inside a folder has none. */
+  placement?: Placement;
+  /** Its own part, as the server sends it (FolderPart). */
+  folder: FolderPart;
+}
+
+/**
+ * A folder's own part: the generated wire Folder ($lib/generated/wire), its items held as this page's nodes.
+ */
+export interface FolderPart {
+  /** Open (expanded) or closed (minimised). */
+  open: boolean;
   /** The size every item inside it shows at when its itemSizing is 'one'. Missing = Medium. */
   contentSize?: ItemSize;
   /**
@@ -92,15 +98,13 @@ export interface FolderNode {
   tabPosition?: TabPosition;
   /** What it shows when closed: its items' icons 2 × 2 ('contents') or 3 × 3 ('contents9'), or a folder icon ('own': its own icon, else a plain folder icon). Missing = 'contents'. */
   minimisedIcon?: FolderMinimisedIcon;
-  showTitle?: boolean;
-  /** Stops the status checks of every tile inside it (decision 7). Absent = no. */
-  stopsStatusChecks?: boolean;
-  /** Folder background; missing or inherit form = none of its own. */
+  showTitle: boolean;
+  /** Stops the status checks of every tile inside it (decision 7). */
+  stopsStatusChecks: boolean;
+  /** Folder background; missing = none of its own. */
   background?: Background;
-  /** On a tab only (its open box); a folder inside a folder has none. */
-  placement?: Placement;
-  content: Container;
-  [k: string]: unknown;
+  /** Its tiles and folders, in order (no placements). */
+  items: LayoutNode[];
 }
 
 export type LayoutNode = TileNode | FolderNode;

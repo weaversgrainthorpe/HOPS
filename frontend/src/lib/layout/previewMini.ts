@@ -103,11 +103,11 @@ export function miniTile(t: TileNode): MiniTile {
 
 /** A folder's miniature (pure): its look, and what it shows inside. */
 export function miniFolder(f: FolderNode): MiniFolder {
-  const outlined = f.shape === 'folder-outline';
+  const outlined = f.folder.shape === 'folder-outline';
   const c = deriveFolderColours(f.color, f.textColor, null, outlined);
   const look: MiniFolder['look'] = {};
-  if (f.shape !== undefined) look.shape = f.shape;
-  if (f.tabPosition !== undefined) look.tabPosition = f.tabPosition;
+  if (f.folder.shape !== undefined) look.shape = f.folder.shape;
+  if (f.folder.tabPosition !== undefined) look.tabPosition = f.folder.tabPosition;
   if (f.color !== undefined) look.color = f.color;
   if (f.textColor !== undefined) look.textColor = f.textColor;
   if (f.opacity !== undefined) look.opacity = f.opacity;

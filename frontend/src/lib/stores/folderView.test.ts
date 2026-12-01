@@ -10,7 +10,7 @@ import type { LayoutDashboard } from '$lib/types/layout';
 
 const KEY = 'hops.folderView.d1';
 const f = (id: string, extra: any = {}): any => ({
-  kind: 'folder', id, name: id, display: 'expanded', placement: { x: 0, y: 0, w: 4, h: 4 }, size: 'medium', contentSize: 'medium', content: { children: [] }, ...extra
+  kind: 'folder', id, name: id, placement: { x: 0, y: 0, w: 4, h: 4 }, size: 'medium', ...extra, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...extra.folder }
 });
 
 beforeEach(() => {
@@ -66,12 +66,12 @@ describe('folderView store: for this visit only (owner ruling 2026-11-19, one st
 describe('effectiveDisplay', () => {
   it('follows the saved display without an entry', () => {
     expect(effectiveDisplay(f('a'), undefined)).toBe('expanded');
-    expect(effectiveDisplay(f('a', { display: 'collapsed' }), undefined)).toBe('collapsed');
+    expect(effectiveDisplay(f('a', { folder: { open: false } }), undefined)).toBe('collapsed');
   });
   it('a remembered view beats the saved default, including after the default changes', () => {
-    expect(effectiveDisplay(f('a', { display: 'expanded' }), 'collapsed')).toBe('collapsed');
-    expect(effectiveDisplay(f('a', { display: 'collapsed' }), 'collapsed')).toBe('collapsed');
-    expect(effectiveDisplay(f('a', { display: 'collapsed' }), 'expanded')).toBe('expanded');
+    expect(effectiveDisplay(f('a', { folder: { open: true } }), 'collapsed')).toBe('collapsed');
+    expect(effectiveDisplay(f('a', { folder: { open: false } }), 'collapsed')).toBe('collapsed');
+    expect(effectiveDisplay(f('a', { folder: { open: false } }), 'expanded')).toBe('expanded');
   });
 });
 
@@ -89,7 +89,7 @@ describe('applyFolderViews', () => {
     const d = dash([f('a', { placement: { x: 12, y: 4, w: 16, h: 12 } }), f('b', { placement: { x: 28, y: 0, w: 8, h: 8 } })]);
     const t = applyFolderViews(d, d.tabs[0], { a: 'collapsed' });
     const [a, b] = t.items as any[];
-    expect(a.display).toBe('collapsed');
+    expect(a.folder.open).toBe(false);
     expect(a.placement).toMatchObject({ x: 12, y: 4, w: 4, h: 4 });
     expect(a.content).toBe((d.tabs[0].items[0] as any).content); // its contents are untouched
     expect(b).toBe(d.tabs[0].items[1]);
@@ -100,22 +100,22 @@ describe('applyFolderViews', () => {
     expect((t.items[0] as any).placement).toEqual({ x: 20, y: 40, w: 8, h: 8 });
   });
   it('expanded overrides a saved collapsed default, keeping its placement', () => {
-    const d = dash([f('a', { display: 'collapsed' }), f('b', { display: 'collapsed' })]);
+    const d = dash([f('a', { folder: { open: false } }), f('b', { folder: { open: false } })]);
     const t = applyFolderViews(d, d.tabs[0], { a: 'expanded', b: 'expanded' });
-    expect((t.items as any[]).map((c) => c.display)).toEqual(['expanded', 'expanded']);
+    expect((t.items as any[]).map((c) => c.folder.open)).toEqual([true, true]);
     expect((t.items[0] as any).placement).toEqual({ x: 0, y: 0, w: 4, h: 4 });
   });
   it('a saved-collapsed (Medium) folder is one Medium tile with no remembered view; stored data is untouched', () => {
-    const d = dash([f('a', { display: 'collapsed', placement: { x: 4, y: 8, w: 48, h: 12 } })]);
+    const d = dash([f('a', { folder: { open: false }, placement: { x: 4, y: 8, w: 48, h: 12 } })]);
     const orig = JSON.stringify(d);
     const t = applyFolderViews(d, d.tabs[0], {});
     expect((t.items[0] as any).placement).toMatchObject({ x: 4, y: 8, w: 4, h: 4 });
     expect(JSON.stringify(d)).toBe(orig);
   });
   it('reaches nested folders', () => {
-    const d = dash([f('o', { content: { children: [{ ...f('i'), placement: undefined }] } })]);
+    const d = dash([f('o', { folder: { items: [{ ...f('i'), placement: undefined }] } })]);
     const t = applyFolderViews(d, d.tabs[0], { i: 'collapsed' });
-    expect(((t.items[0] as any).content.children[0]).display).toBe('collapsed');
+    expect(((t.items[0] as any).folder.items[0]).folder.open).toBe(false);
   });
 });
 

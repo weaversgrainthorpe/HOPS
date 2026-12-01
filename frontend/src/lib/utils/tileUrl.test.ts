@@ -29,7 +29,7 @@ describe('dashboardHasAway', () => {
 		expect(dashboardHasAway(undefined)).toBe(false);
 	});
 	it('finds an away address inside nested folders', () => {
-		const deep = { kind: 'folder', content: { children: [{ kind: 'folder', content: { children: [{ kind: 'link', link: { url: 'a', awayUrl: 'https://b', statusCheck: false } }] } }] } };
+		const deep = { kind: 'folder', folder: { items: [{ kind: 'folder', folder: { items: [{ kind: 'link', link: { url: 'a', awayUrl: 'https://b', statusCheck: false } }], open: false, showTitle: true, stopsStatusChecks: false } }], open: false, showTitle: true, stopsStatusChecks: false } };
 		expect(dashboardHasAway(dash([deep]))).toBe(true);
 	});
 	it('ignores note tiles', () => {

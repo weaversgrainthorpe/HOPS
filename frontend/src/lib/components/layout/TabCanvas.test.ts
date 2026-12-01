@@ -26,13 +26,13 @@ function kid(id: string, name: string, extra: any = {}): any {
 }
 function folder(id: string, name: string, x: number, y: number, w: number, h: number, children: any[], extra: any = {}): any {
   return {
-    kind: 'folder', id, name, display: 'expanded', size: 'medium', contentSize: 'medium',
-    placement: { x, y, w, h }, content: { children }, ...extra
+    kind: 'folder', id, name, size: 'medium',
+    placement: { x, y, w, h }, ...extra, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...extra.folder }
   };
 }
 /** A sub-folder (no placement). */
 function sub(id: string, name: string, children: any[]): any {
-  return { kind: 'folder', id, name, display: 'expanded', size: 'medium', contentSize: 'medium', content: { children } };
+  return { kind: 'folder', id, name, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium' };
 }
 /**
  * The fixtures' tab placements are written in 3.1's 24-column cells; mk doubles them in place onto the
@@ -194,7 +194,7 @@ describe('TabCanvas', () => {
   it('a tile inside a folder is drawn at the contents size; its own size is kept', async () => {
     const { dash, tab } = mk([
       tile('top', 'Top', 0, 0, 4, 4),
-      folder('f1', 'F', 0, 4, 12, 6, [kid('big', 'Big', { size: 'large' })], { contentSize: 'small' })
+      folder('f1', 'F', 0, 4, 12, 6, [kid('big', 'Big', { size: 'large' })], { folder: { contentSize: 'small' } })
     ]);
     (tab.items[0] as any).size = 'large';
     const { container } = render(TabCanvas, { dashboard: dash, tab });
@@ -203,7 +203,7 @@ describe('TabCanvas', () => {
     const inFolder = container.querySelector('[data-node-id="big"] button.entry')!;
     expect(inFolder.classList.contains('small')).toBe(true);
     expect(inFolder.classList.contains('large')).toBe(false);
-    expect((tab.items[1] as any).content.children[0].size).toBe('large');
+    expect((tab.items[1] as any).folder.items[0].size).toBe('large');
   });
 
   it('a Medium item in a folder is the same size as a Medium tile on the tab (consistent sizes)', async () => {

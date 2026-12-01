@@ -12,10 +12,10 @@ describe('gatesAbove', () => {
     expect(gatesAbove(base(true, true), { id: 't', stopsStatusChecks: false }, [{ id: 'f0' }])).toBeNull();
   });
   it('names the outermost Disabled gate and counts the rest', () => {
-    expect(gatesAbove(base(false, false), { id: 't', stopsStatusChecks: true }, [{ id: 'f0', stopsStatusChecks: true }])).toEqual({
+    expect(gatesAbove(base(false, false), { id: 't', stopsStatusChecks: true }, [{ id: 'f0', folder: { stopsStatusChecks: true } }])).toEqual({
       source: 'global', sourceId: '', more: 3
     });
-    expect(gatesAbove(base(true, true), { id: 't' }, [{ id: 'f0', stopsStatusChecks: true }, { id: 'f1', stopsStatusChecks: true }])).toEqual({
+    expect(gatesAbove(base(true, true), { id: 't' }, [{ id: 'f0', folder: { stopsStatusChecks: true } }, { id: 'f1', folder: { stopsStatusChecks: true } }])).toEqual({
       source: 'folder', sourceId: 'f0', more: 1
     });
   });
@@ -54,8 +54,7 @@ describe('level names and the badge tooltip', () => {
   const dash = {
     id: 'd', name: 'Home', path: '/h', revision: 1,
     tabs: [{ id: 't', name: 'Main', items: [
-      { kind: 'folder', id: 'f0', name: 'Media', display: 'expanded', placement: { x: 0, y: 0, w: 2, h: 2 },
-        content: { children: [{ kind: 'link', id: 'x', name: 'Plex' }] } }
+      { kind: 'folder', id: 'f0', name: 'Media', folder: { open: true, items: [{ kind: 'link', id: 'x', name: 'Plex' }], showTitle: true, stopsStatusChecks: false }, placement: { x: 0, y: 0, w: 2, h: 2 } }
     ] }]
   } as unknown as LayoutDashboard;
 

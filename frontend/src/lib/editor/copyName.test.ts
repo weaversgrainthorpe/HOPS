@@ -53,8 +53,8 @@ function dash(): LayoutDashboard {
         items: [
             tile('a', 'Router'), tile('b', 'NAS', 4),
             {
-              kind: 'folder', id: 'f', name: 'Router', display: 'collapsed', size: 'medium', contentSize: 'medium',
-              placement: { x: 0, y: 8, w: 12, h: 8 }, content: { children: [inner('in', 'Printer')] }
+              kind: 'folder', id: 'f', name: 'Router', folder: { open: false, contentSize: 'medium', items: [inner('in', 'Printer')], showTitle: true, stopsStatusChecks: false }, size: 'medium',
+              placement: { x: 0, y: 8, w: 12, h: 8 }
             } as unknown as LayoutNode
           ]
       },
@@ -65,7 +65,7 @@ function dash(): LayoutDashboard {
 const ids = (d: LayoutDashboard) => new Set(JSON.stringify(d).match(/"id":"[^"]+"/g)!.map((s) => s.slice(6, -1)));
 const nameOf = (d: LayoutDashboard, id: string): string => {
   let out = '';
-  const walk = (ns: LayoutNode[]) => ns.forEach((n) => { if (n.id === id) out = n.name; if (n.kind === 'folder') walk(n.content.children); });
+  const walk = (ns: LayoutNode[]) => ns.forEach((n) => { if (n.id === id) out = n.name; if (n.kind === 'folder') walk(n.folder.items); });
   d.tabs.forEach((t) => walk(t.items));
   return out;
 };

@@ -13,7 +13,7 @@ const dash = (id: string, name: string, children: unknown[], tab2: unknown[] = [
     { id: `${id}-t2`, name: 'Other', items: tab2 }
   ]
 });
-const folder = (id: string, name: string, children: unknown[]) => ({ id, kind: 'folder', name, display: 'expanded', content: { children } });
+const folder = (id: string, name: string, children: unknown[]) => ({ id, kind: 'folder', name, folder: { open: true, items: children, showTitle: true, stopsStatusChecks: false } });
 
 describe('normalizeAddress', () => {
   it('lower-cases scheme and host, drops default ports and the trailing slash', () => {
@@ -73,9 +73,9 @@ describe('removeTiles', () => {
   it('removes tiles at any depth and leaves everything else', () => {
     const d = dash('a', 'Home', [tile('p1', 'Plex', 'https://plex.lan/'), folder('f1', 'Media', [tile('p2', 'Plex', 'https://plex.lan/'), tile('k', 'Keep', 'https://k.lan')])]);
     const out = removeTiles(d as never, new Set(['p1', 'p2']));
-    const kids = out.tabs[0].items as Array<{ id: string; content?: { children: Array<{ id: string }> } }>;
+    const kids = out.tabs[0].items as Array<{ id: string; folder?: { items: Array<{ id: string }> } }>;
     expect(kids.map((n) => n.id)).toEqual(['f1']);
-    expect(kids[0].content!.children.map((n) => n.id)).toEqual(['k']);
+    expect(kids[0].folder!.items.map((n) => n.id)).toEqual(['k']);
     expect((d.tabs[0].items as unknown[]).length).toBe(2); // input untouched
   });
 });

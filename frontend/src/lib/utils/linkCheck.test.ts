@@ -98,9 +98,9 @@ describe('watchTiles', () => {
     tabs: [{ id: 't', name: 'Main', items: [
       { kind: 'link', id: 'a', name: 'A', link: { url: 'http://a.example.lan', statusCheck: false } },
       { kind: 'link', id: 'b', name: 'B', link: { url: 'http://b.example.lan', upCodes: [{ from: 200, to: 299 }], statusCheck: false } },
-      { kind: 'folder', id: 'f', name: 'F', display: 'expanded', content: { children: [
+      { kind: 'folder', id: 'f', name: 'F', folder: { open: true, items: [
         { kind: 'link', id: 'c', name: 'C', link: { url: 'http://c.example.lan', statusCheck: false } }
-      ] } }
+      ], showTitle: true, stopsStatusChecks: false } }
     ] }]
   } as unknown as LayoutDashboard;
 
@@ -110,7 +110,7 @@ describe('watchTiles', () => {
     const kids = dashboard.tabs[0].items as unknown as Array<Record<string, unknown>>;
     expect(kids[0].link).toEqual({ url: 'http://a.example.lan', statusCheck: false });
     expect(kids[1].link).toEqual({ url: 'http://b.example.lan', upCodes: [{ from: 200, to: 299 }], statusCheck: true });
-    const inner = (kids[2].content as { children: Array<Record<string, unknown>> }).children[0];
+    const inner = (kids[2].folder as { items: Array<Record<string, unknown>> }).items[0];
     expect(inner.link).toEqual({ url: 'http://c.example.lan', statusCheck: true });
     // The original is untouched.
     expect((dash.tabs[0].items[1] as unknown as { link: { statusCheck: boolean } }).link.statusCheck).toBe(false);

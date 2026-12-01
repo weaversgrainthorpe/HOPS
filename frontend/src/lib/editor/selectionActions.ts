@@ -3,7 +3,7 @@
  * so one Undo restores everything it changed. A ticked folder carries its contents: an item inside
  * a ticked folder is acted on once, through the folder (selectionTargets).
  */
-import type { Container, ItemSize, LayoutDashboard, LayoutNode, Placement, TileNode } from '$lib/types/layout';
+import type { FolderPart, ItemSize, LayoutDashboard, LayoutNode, Placement, TileNode } from '$lib/types/layout';
 import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '$lib/stores/editSession';
 import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
 import { boundsProblem } from './bounds';
@@ -39,7 +39,7 @@ export const NAMES_SHOWN = 5;
 
 export { counted };
 
-const kids = (c: Container | undefined): LayoutNode[] => (Array.isArray(c?.children) ? c!.children : []);
+const kids = (f: FolderPart | undefined): LayoutNode[] => (Array.isArray(f?.items) ? f!.items : []);
 
 /**
  * The one confirm a group Delete asks (pure). It names what goes, in reading order: the items acted
@@ -423,7 +423,7 @@ export function selectAllIn(ref: ContainerRef): number {
 function unseenIn(d: LayoutDashboard, folderId: string, ids: string[]): { count: number; why: string } | null {
   const chain = [...(locate(d, folderId)?.folderChain ?? []), folderId];
   const top = findIn(d, chain[0]);
-  if (top?.kind === 'folder' && top.display === 'collapsed') return { count: ids.length, why: 'inside a minimised folder' };
+  if (top?.kind === 'folder' && !top.folder.open) return { count: ids.length, why: 'inside a minimised folder' };
   for (let i = 1; i < chain.length; i++) {
     if (openChildOf(d.id, chain[i - 1]) !== chain[i]) return { count: ids.length, why: "inside a folder that isn't open" };
   }
@@ -448,7 +448,7 @@ function allInReadingOrder(d: LayoutDashboard): string[] {
     for (const n of list) {
       if (!n || typeof n.id !== 'string') continue;
       ids.push(n.id);
-      if (n.kind === 'folder') walk(kids(n.content));
+      if (n.kind === 'folder') walk(kids(n.folder));
     }
   };
   for (const t of d.tabs ?? []) walk((t.items ?? []));
@@ -519,8 +519,8 @@ function withAdded(d: LayoutDashboard, to: ContainerRef, nodes: LayoutNode[]): L
   const into = (list: LayoutNode[]): LayoutNode[] =>
     list.map((n) => {
       if (n.kind !== 'folder') return n;
-      if (n.id === to.folderId) return { ...n, content: { ...n.content, children: [...kids(n.content), ...nodes] } };
-      return { ...n, content: { ...n.content, children: into(kids(n.content)) } };
+      if (n.id === to.folderId) return { ...n, folder: { ...n.folder, items: [...kids(n.folder), ...nodes] } };
+      return { ...n, folder: { ...n.folder, items: into(kids(n.folder)) } };
     });
   return {
     ...d,

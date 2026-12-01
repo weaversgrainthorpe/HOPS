@@ -11,7 +11,7 @@ import type { FolderNode, LayoutDashboard, LayoutNode, Placement } from '../type
 const tile = (id: string, pl?: Placement): LayoutNode =>
   ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
 const folder = (id: string, name: string, children: LayoutNode[], pl?: Placement): FolderNode =>
-  ({ kind: 'folder', id, name, display: 'expanded', size: 'medium', contentSize: 'medium', ...(pl ? { placement: pl } : {}), content: { children } }) as FolderNode;
+  ({ kind: 'folder', id, name, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as FolderNode;
 
 /** t1: "Media" stored at 4 x 4 (below its minimum), a tile beside it, a roomy folder "Big" below. */
 function dash(): LayoutDashboard {
@@ -28,7 +28,7 @@ function findNode(d: LayoutDashboard, id: string): LayoutNode {
   const walk = (ns: LayoutNode[]): LayoutNode | undefined => {
     for (const n of ns) {
       if (n.id === id) return n;
-      const inner = n.kind === 'folder' ? walk(n.content?.children ?? []) : undefined;
+      const inner = n.kind === 'folder' ? walk(n.folder?.items ?? []) : undefined;
       if (inner) return inner;
     }
     return undefined;

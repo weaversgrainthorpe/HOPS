@@ -43,12 +43,12 @@ const tile = (id: string, x = 0, y = 0): any => ({ kind: 'link', id, name: id, l
 const kid = (id: string, extra: any = {}): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0, ...extra });
 const kids = (n: number, prefix = 'k') => Array.from({ length: n }, (_, i) => kid(`${prefix}${i + 1}`));
 const sub = (id: string, children: any[], extra: any = {}): any => ({
-  kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium', content: { children }, ...extra
+  kind: 'folder', id, name: id, size: 'medium', ...extra, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...extra.folder }
 });
 /** A 12 x 6 open folder in 3.1 cells (24 x 12 here) at 30 px cells: content 702 x 302 px → 5 Medium items a row, 2 rows (10 a page). */
 const folder = (id: string, children: any[], extra: any = {}): any => ({
-  kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium',
-  placement: { x: 0, y: 0, w: 12, h: 6 }, content: { children }, ...extra
+  kind: 'folder', id, name: id, size: 'medium',
+  placement: { x: 0, y: 0, w: 12, h: 6 }, ...extra, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...extra.folder }
 });
 /**
  * The fixtures' tab placements are written in 3.1's 24-column cells; mk doubles them in place onto the
@@ -101,7 +101,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); config.set(null); editMode.set(false); });
 
 describe('minimised: a tile of its size with its name and up to four icons', () => {
-  const min = (children: any[], extra: any = {}) => folder('f', children, { display: 'collapsed', ...extra });
+  const min = (children: any[], extra: any = {}) => folder('f', children, { ...extra, folder: { open: false, ...extra.folder } });
   it('shows the name and four icons for six children', async () => {
     const { container } = await renderTab([min(kids(6))]);
     const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
@@ -143,7 +143,7 @@ describe('minimised: a tile of its size with its name and up to four icons', () 
 
 describe('opening in place: click, Enter and the restore control; neighbours never move', () => {
   it('a click opens it in place into the space it kept; the neighbour is unmoved; this browser remembers', async () => {
-    const { container } = await renderTab([folder('f', kids(3), { display: 'collapsed' }), tile('n', 14, 0)]);
+    const { container } = await renderTab([folder('f', kids(3), { folder: { open: false } }), tile('n', 14, 0)]);
     const before = el(container, 'n').getAttribute('style');
     expect(el(container, 'f').style.gridColumn).toBe('1 / span 4');
     await fireEvent.click(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }));
@@ -154,7 +154,7 @@ describe('opening in place: click, Enter and the restore control; neighbours nev
     expect(document.querySelector('[role="dialog"]')).toBeNull(); // nothing pops over
   });
   it('Enter (and Space) open it in place too', async () => {
-    const { container } = await renderTab([folder('f', kids(3), { display: 'collapsed' })]);
+    const { container } = await renderTab([folder('f', kids(3), { folder: { open: false } })]);
     await fireEvent.keyDown(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }), { key: 'Enter' });
     expect(el(container, 'f').style.gridColumn).toBe('1 / span 24');
   });
@@ -174,7 +174,7 @@ describe('opening in place: click, Enter and the restore control; neighbours nev
   it('an older build\'s stored view is ignored (and removed): the folder starts as saved', async () => {
     localStorage.setItem('hops.folderView.d1', JSON.stringify({ f: 'maximised' }));
     resetFolderViewsForTests();
-    const { container } = await renderTab([folder('f', kids(1), { display: 'collapsed' })]);
+    const { container } = await renderTab([folder('f', kids(1), { folder: { open: false } })]);
     expect(el(container, 'f').classList.contains('collapsed')).toBe(true);
     expect(localStorage.getItem('hops.folderView.d1')).toBeNull();
   });
@@ -223,7 +223,7 @@ describe('pages: only the current page renders', () => {
     expect(container.querySelector('[data-page-bar]')).toBeNull();
   });
   it('items are drawn at the contents size: a Small-contents folder lays out one-cell tracks', async () => {
-    const { container } = await renderTab([folder('f', kids(3), { contentSize: 'small' })]);
+    const { container } = await renderTab([folder('f', kids(3), { folder: { contentSize: 'small' } })]);
     const flow = page(container).querySelector('[data-container-id="f"]') as HTMLElement;
     expect(flow.style.gridAutoRows).toBe('60px');
     expect(flow.style.gridTemplateColumns).toBe('repeat(11, 60px)'); // 702 px / 60 px
@@ -254,10 +254,10 @@ const slotsOf = (c: ParentNode, boxId: string) => {
 };
 const openSub = (name: string) => fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}, (?:empty )?folder`) }));
 describe('folders open in place inside a box (view mode)', () => {
-  const own = { itemSizing: 'own' };
+  const own = { folder: { itemSizing: 'own' } };
   /** A 24 x 12 cell box at 30 px cells: content 702 px wide, so 5 Medium items a row (23 cells). */
   const tree = (extra: any = {}) => [
-    folder('f', [kid('a'), kid('b'), sub('s', kids(5, 'x'), own), kid('c'), kid('d'), kid('e')], { ...own, ...extra }),
+    folder('f', [kid('a'), kid('b'), sub('s', kids(5, 'x'), own), kid('c'), kid('d'), kid('e')], { ...extra, folder: { ...own.folder, ...extra.folder } }),
     tile('below', 0, 6)
   ];
   it('a sub-folder shows in the page as its minimised tile, whatever its saved display', async () => {
@@ -368,7 +368,7 @@ describe('folders open in place inside a box (view mode)', () => {
   });
   it('a folder opened inside a folder open in place that no longer fits on its page there: that folder shows the page it is on (batch D2)', async () => {
     // New folder's maximum is 2 x 1 Medium: Nova on its first page; Deep, opened, does not fit after it.
-    const nf = sub('nf', [kid('nova'), sub('deep', kids(3, 'd'), own), kid('nile')], { ...own, maxTiles: { cols: 2, rows: 1 } });
+    const nf = sub('nf', [kid('nova'), sub('deep', kids(3, 'd'), own), kid('nile')], { folder: { ...own.folder, maxTiles: { cols: 2, rows: 1 } } });
     const { container } = await renderTab([folder('f', [nf], own)]);
     await openSub('nf');
     await tick();
@@ -549,7 +549,7 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(within(inPlaceEl(container, 's')!).getByText('Empty folder')).toBeInTheDocument();
   });
   it('an untitled sub-folder\'s bar says "Untitled folder" (muted), and its minimise is named so', async () => {
-    const { container } = await renderTab([folder('f', [kid('a'), sub('s', [kid('deep')], { ...own, showTitle: false })], own)]);
+    const { container } = await renderTab([folder('f', [kid('a'), sub('s', [kid('deep')], { folder: { ...own.folder, showTitle: false } })], own)]);
     await fireEvent.click(screen.getByRole('button', { name: /folder with 1 tile/ }));
     const h = head(container, 's');
     expect(within(h).getByText('Untitled folder').closest('.nested-name')!.classList.contains('muted')).toBe(true);
@@ -710,7 +710,7 @@ describe('every box\'s controls are named for their box: no two controls share a
     setFolderView('d1', 'Media', 'expanded'); // saved minimised, open here: Restore is on its open bar
     const { container } = await renderTab([
       folder('Lights', kids(2)),
-      folder('Media', kids(2), { display: 'collapsed', placement: { x: 12, y: 0, w: 12, h: 6 } })
+      folder('Media', kids(2), { folder: { open: false }, placement: { x: 12, y: 0, w: 12, h: 6 } })
     ]);
     expect(el(container, 'Lights').classList.contains('collapsed')).toBe(true);
     expect(el(container, 'Media').classList.contains('collapsed')).toBe(false);
@@ -727,7 +727,7 @@ describe('every box\'s controls are named for their box: no two controls share a
 
 describe('untitled folders (showTitle: false): the bar shows only the controls', () => {
   it('no name in the bar, but Minimise is there; a sub-folder opens in place inside it', async () => {
-    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')])], { showTitle: false, name: 'Hidden' })]);
+    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')])], { folder: { showTitle: false }, name: 'Hidden' })]);
     const bar = el(container, 'f').querySelector('.folder-header') as HTMLElement;
     expect(within(bar).queryByText('Hidden')).toBeNull();
     // Named as an inset box is: a hidden title reads "Untitled folder", as it does there.
@@ -738,7 +738,7 @@ describe('untitled folders (showTitle: false): the bar shows only the controls',
     expect(within(head(container, 's')).getByRole('button', { name: 'Minimise s' })).toBeInTheDocument();
   });
   it('while shapes are not drawn, a "folder-paper" folder draws the same rounded box', async () => {
-    const { container } = await renderTab([folder('f', kids(1), { shape: 'folder-paper' })]);
+    const { container } = await renderTab([folder('f', kids(1), { folder: { shape: 'folder-paper' } })]);
     expect(el(container, 'f').classList.contains('folder-style')).toBe(false);
   });
 });
@@ -746,31 +746,31 @@ describe('untitled folders (showTitle: false): the bar shows only the controls',
 describe('a minimised folder can show its own icon', () => {
   addIcon('mdi:home', { body: '<path d="M0 0h24v24H0z"/>', width: 24, height: 24 }); // offline: no fetch
   addIcon('mdi:folder', { body: '<path d="M0 0h24v24H0z"/>', width: 24, height: 24 });
-  const min = (extra: any = {}, children: any[] = kids(3)) => folder('f', children, { display: 'collapsed', ...extra });
+  const min = (extra: any = {}, children: any[] = kids(3)) => folder('f', children, { ...extra, folder: { open: false, ...extra.folder } });
   const tileOf = (c: ParentNode) => el(c, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
   it('own icon replaces the previews', async () => {
-    const { container } = await renderTab([min({ minimisedIcon: 'own', iconUrl: '/icons/f.png' })]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, iconUrl: '/icons/f.png' })]);
     const own = tileOf(container).querySelector('[data-own-icon]')!;
     expect(own.querySelector('img')!.getAttribute('src')).toBe('/icons/f.png');
     expect(tileOf(container).querySelector('.preview-grid')).toBeNull();
     expect(within(tileOf(container)).getByText('f')).toBeInTheDocument();
   });
   it('an iconify icon is drawn too, on its backing colour', async () => {
-    const { container } = await renderTab([min({ minimisedIcon: 'own', icon: 'mdi:home', iconBgColor: '#336699' })]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, icon: 'mdi:home', iconBgColor: '#336699' })]);
     const own = tileOf(container).querySelector('[data-own-icon]') as HTMLElement;
     expect(own.querySelector('svg')).not.toBeNull();
     expect(own.style.backgroundColor).toBe('rgb(51, 102, 153)');
     expect(own.classList.contains('has-bg')).toBe(true);
   });
   it('with both an uploaded image and an iconify icon, the image wins (as in the header)', async () => {
-    const { container } = await renderTab([min({ minimisedIcon: 'own', iconUrl: '/icons/f.png', icon: 'mdi:home' })]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, iconUrl: '/icons/f.png', icon: 'mdi:home' })]);
     const own = tileOf(container).querySelector('[data-own-icon]')!;
     expect(own.querySelector('img')!.getAttribute('src')).toBe('/icons/f.png');
     expect(own.querySelector('svg')).toBeNull();
   });
   it('"A folder icon" with no icon set shows a plain folder icon, never the icons inside (no note needed)', async () => {
     for (const editing of [false, true]) {
-      const { container, unmount } = editing ? await renderEditing([min({ minimisedIcon: 'own' })]) : await renderTab([min({ minimisedIcon: 'own' })]);
+      const { container, unmount } = editing ? await renderEditing([min({ folder: { minimisedIcon: 'own' } })]) : await renderTab([min({ folder: { minimisedIcon: 'own' } })]);
       const own = tileOf(container).querySelector('[data-own-icon]');
       expect(own, String(editing)).not.toBeNull();
       expect(own!.querySelector('svg')).not.toBeNull();
@@ -782,18 +782,18 @@ describe('a minimised folder can show its own icon', () => {
     }
   });
   it('an empty folder set to "A folder icon" with none set shows the folder icon, not "Empty folder"', async () => {
-    const { container } = await renderTab([min({ minimisedIcon: 'own' }, [])]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' } }, [])]);
     expect(tileOf(container).querySelector('[data-own-icon] svg')).not.toBeNull();
     expect(within(tileOf(container)).queryByText('Empty folder')).toBeNull();
   });
   it('a closed folder inside a folder, set to "A folder icon" with none set, shows the folder icon', async () => {
-    const { container } = await renderTab([folder('f', [sub('s', kids(3), { minimisedIcon: 'own' })])]);
+    const { container } = await renderTab([folder('f', [sub('s', kids(3), { folder: { minimisedIcon: 'own' } })])]);
     const t = el(container, 's').querySelector('.folder-collapsed-tile') as HTMLElement;
     expect(t.querySelector('[data-own-icon] svg')).not.toBeNull();
     expect(t.querySelector('.preview-grid')).toBeNull();
   });
   it('contents or absent keeps the previews', async () => {
-    for (const extra of [{}, { minimisedIcon: 'contents' }]) {
+    for (const extra of [{}, { folder: { minimisedIcon: 'contents' } }]) {
       const { container, unmount } = await renderTab([min({ ...extra, iconUrl: '/icons/f.png' })]);
       expect(tileOf(container).querySelector('.preview-grid')).not.toBeNull();
       expect(tileOf(container).querySelector('[data-own-icon]')).toBeNull();
@@ -801,28 +801,28 @@ describe('a minimised folder can show its own icon', () => {
     }
   });
   it('a Small tile shows the own icon, under its name (as a Small tile shows its icon)', async () => {
-    const { container } = await renderTab([min({ minimisedIcon: 'own', iconUrl: '/icons/f.png', size: 'small' })]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, iconUrl: '/icons/f.png', size: 'small' })]);
     expect(tileOf(container).querySelector('[data-own-icon]')).not.toBeNull();
     expect(tileOf(container).querySelector('.preview-grid')).toBeNull();
     expect(tileOf(container).querySelector('.collapsed-name')).not.toBeNull();
   });
   it('a tab look shows it on the front panel, under the name', async () => {
-    const { container } = await renderTab([min({ minimisedIcon: 'own', iconUrl: '/icons/f.png', shape: 'folder-paper' })]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own', shape: 'folder-paper' }, iconUrl: '/icons/f.png' })]);
     const t = tileOf(container);
     expect(t.classList.contains('tabbed')).toBe(true);
     expect(t.querySelector('.collapsed-name')!.compareDocumentPosition(t.querySelector('[data-own-icon]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it('untitled with own still shows its icon', async () => {
-    const { container } = await renderTab([min({ minimisedIcon: 'own', iconUrl: '/icons/f.png', showTitle: false })]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own', showTitle: false }, iconUrl: '/icons/f.png' })]);
     expect(tileOf(container).querySelector('[data-own-icon]')).not.toBeNull();
   });
   it('an empty folder with an own icon shows the icon, not "Empty folder"', async () => {
-    const { container } = await renderTab([min({ minimisedIcon: 'own', iconUrl: '/icons/f.png' }, [])]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, iconUrl: '/icons/f.png' }, [])]);
     expect(tileOf(container).querySelector('[data-own-icon]')).not.toBeNull();
     expect(within(tileOf(container)).queryByText('Empty folder')).toBeNull();
   });
   it('an uploaded image that will not load shows a folder glyph, never an empty face', async () => {
-    const { container } = await renderTab([min({ minimisedIcon: 'own', iconUrl: '/icons/gone.png' })]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, iconUrl: '/icons/gone.png' })]);
     const img = tileOf(container).querySelector('[data-own-icon] img') as HTMLImageElement;
     await fireEvent.error(img);
     await tick();
@@ -833,7 +833,7 @@ describe('a minimised folder can show its own icon', () => {
     expect(within(tileOf(container)).getByText('f')).toBeInTheDocument();
   });
   it('a folder inside a folder shows its own icon on its minimised tile', async () => {
-    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { minimisedIcon: 'own', iconUrl: '/icons/s.png' })])]);
+    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { folder: { minimisedIcon: 'own' }, iconUrl: '/icons/s.png' })])]);
     expect(el(container, 's').querySelector('.folder-collapsed-tile [data-own-icon] img')).not.toBeNull();
   });
 });
@@ -848,7 +848,7 @@ describe('a folder opened inside another shows its icon', () => {
     expect(img.getAttribute('src')).toBe('/icons/s.png');
   });
   it('a tab-shape folder opened in place keeps its tab: its icon is on the tab', async () => {
-    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { iconUrl: '/icons/s.png', shape: 'folder-paper' })], { shape: 'folder-paper' })]);
+    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { iconUrl: '/icons/s.png', folder: { shape: 'folder-paper' } })], { folder: { shape: 'folder-paper' } })]);
     await drill();
     const t = head(container, 's').querySelector('[data-folder-tab="s"]') as HTMLElement;
     expect(t).not.toBeNull();
@@ -856,28 +856,28 @@ describe('a folder opened inside another shows its icon', () => {
   });
   it('an iconify icon too (in the bar of a Rounded one, on the tab of a tab shape)', async () => {
     addIcon('mdi:home', { body: '<path d="M0 0h24v24H0z"/>', width: 24, height: 24 }); // offline: no fetch
-    const { container, unmount } = await renderTab([folder('f', [sub('s', [kid('deep')], { icon: 'mdi:home' })], { shape: 'folder-paper' })]);
+    const { container, unmount } = await renderTab([folder('f', [sub('s', [kid('deep')], { icon: 'mdi:home' })], { folder: { shape: 'folder-paper' } })]);
     await drill();
     expect(head(container, 's').querySelector('.folder-icon-backing svg')).not.toBeNull();
     unmount();
     resetOpenInPlaceForTests();
-    const r = await renderTab([folder('f', [sub('s', [kid('deep')], { icon: 'mdi:home', shape: 'folder-paper' })], { shape: 'folder-paper' })]);
+    const r = await renderTab([folder('f', [sub('s', [kid('deep')], { icon: 'mdi:home', folder: { shape: 'folder-paper' } })], { folder: { shape: 'folder-paper' } })]);
     await drill();
     expect(head(r.container, 's').querySelector('[data-folder-tab="s"] svg.tab-icon')).not.toBeNull();
   });
   it('untitled: no icon', async () => {
-    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { iconUrl: '/icons/s.png', showTitle: false })])]);
+    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { iconUrl: '/icons/s.png', folder: { showTitle: false } })])]);
     await fireEvent.click(screen.getByRole('button', { name: /folder with 1 tile/ }));
     expect(head(container, 's').querySelector('img')).toBeNull();
   });
 });
 
 describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-09)', () => {
-  const own = { itemSizing: 'own' };
+  const own = { folder: { itemSizing: 'own' } };
   const shapeEl = (c: ParentNode, id: string) => inPlaceEl(c, id)!.querySelector(':scope > [data-folder-shape]') as HTMLElement;
   for (const tabPosition of ['left', 'centre', 'right'] as const) {
     it(`${tabPosition}: its own shape and tab position (never Rounded); its name on the tab, which is in its bar`, async () => {
-      const { container } = await renderTab([folder('f', [kid('a'), sub('s', kids(3, 'x'), { ...own, shape: 'folder-flat', tabPosition, color: '#0891b2' })], own)]);
+      const { container } = await renderTab([folder('f', [kid('a'), sub('s', kids(3, 'x'), { folder: { ...own.folder, shape: 'folder-flat', tabPosition }, color: '#0891b2' })], own)]);
       await openSub('s');
       const s = shapeEl(container, 's');
       expect(s.getAttribute('data-folder-shape')).toBe('folder-flat');
@@ -898,7 +898,7 @@ describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-
     });
   }
   it('a click on the name on its tab closes it; so does its minimise', async () => {
-    const tree = () => [folder('f', [kid('a'), sub('s', kids(3, 'x'), { ...own, shape: 'folder-cartoon' })], own)];
+    const tree = () => [folder('f', [kid('a'), sub('s', kids(3, 'x'), { folder: { ...own.folder, shape: 'folder-cartoon' } })], own)];
     const { container } = await renderTab(tree());
     await openSub('s');
     await fireEvent.click(head(container, 's').querySelector('[data-folder-tab="s"] [data-folder-title-close="s"]')!);
@@ -908,7 +908,7 @@ describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-
     expect(get(openInPlaceFor('d1'))).toEqual({});
   });
   it('an untitled one: an empty tab (as a folder open on a tab), its minimise still there', async () => {
-    const { container } = await renderTab([folder('f', [sub('s', kids(2, 'x'), { shape: 'simple-tab', showTitle: false })])]);
+    const { container } = await renderTab([folder('f', [sub('s', kids(2, 'x'), { folder: { showTitle: false, shape: 'simple-tab' } })])]);
     await fireEvent.click(screen.getByRole('button', { name: /folder with 2 tiles/ }));
     const t = head(container, 's').querySelector('[data-folder-tab="s"]') as HTMLElement;
     expect(t).not.toBeNull();
@@ -921,14 +921,14 @@ describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-
     expect(get(openInPlaceFor('d1'))).toEqual({});
   });
   it('a Rounded folder open in place still draws its bar (no tab)', async () => {
-    const { container } = await renderTab([folder('f', [sub('s', kids(2, 'x'))], { shape: 'folder-paper' })]);
+    const { container } = await renderTab([folder('f', [sub('s', kids(2, 'x'))], { folder: { shape: 'folder-paper' } })]);
     await openSub('s');
     expect(shapeEl(container, 's').getAttribute('data-folder-shape')).toBe('rounded');
     expect(head(container, 's').querySelector('[data-folder-tab]')).toBeNull();
     expect(head(container, 's').querySelector(':scope > .nested-name')).not.toBeNull();
   });
   it('its page arrows stay in its bar beside the tab, and work', async () => {
-    const { container } = await renderTab([folder('f', [kid('a'), sub('s', kids(40, 'x'), { ...own, shape: 'folder-open', tabPosition: 'right' })], own)]);
+    const { container } = await renderTab([folder('f', [kid('a'), sub('s', kids(40, 'x'), { folder: { ...own.folder, shape: 'folder-open', tabPosition: 'right' } })], own)]);
     await openSub('s');
     const h = head(container, 's');
     expect(h.querySelector('[data-folder-tab="s"]')).not.toBeNull();
@@ -938,7 +938,7 @@ describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-
     expect(inPlaceEl(container, 's')!.querySelector('.inplace-body')!.getAttribute('data-folder-page')).toBe('1');
   });
   it('edit mode: its tick box is the badge on its corner, not in its tab, which it keeps as in view mode; ticking keeps the rest', async () => {
-    const tree = () => [folder('f', [kid('a'), sub('s', kids(40, 'x'), { ...own, shape: 'folder-open', tabPosition: 'right' })], own)];
+    const tree = () => [folder('f', [kid('a'), sub('s', kids(40, 'x'), { folder: { ...own.folder, shape: 'folder-open', tabPosition: 'right' } })], own)];
     openInPlace('d1', 'f', 's');
     const view = await renderTab(tree());
     const viewNav = head(view.container, 's').querySelector(':scope > nav.inplace-pages')!.textContent;
@@ -957,16 +957,16 @@ describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-
   });
   it('edit mode: its edit handle edits it; a right-click on its tab opens its menu; a double-click on the tab edits it', async () => {
     openInPlace('d1', 'f', 's');
-    const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(2, 'x'), { shape: 'folder-paper', tabPosition: 'centre' })], { placement: { x: 0, y: 0, w: 24, h: 12 } })]);
+    const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(2, 'x'), { folder: { shape: 'folder-paper', tabPosition: 'centre' } })], { placement: { x: 0, y: 0, w: 24, h: 12 } })]);
     const h = head(container, 's');
     const t = h.querySelector('[data-folder-tab="s"]') as HTMLElement;
     expect(t).not.toBeNull();
     try {
       await fireEvent.click(within(h).getByRole('button', { name: 'Edit s' }));
-      expect(get(editorDialog)).toEqual({ kind: 'folder', id: 's' });
+      expect(get(editorDialog)).toEqual({ kind: 'folder', id: 's'  });
       editorDialog.set(null);
       await fireEvent.dblClick(t);
-      expect(get(editorDialog)).toEqual({ kind: 'folder', id: 's' });
+      expect(get(editorDialog)).toEqual({ kind: 'folder', id: 's'  });
       editorDialog.set(null);
       await fireEvent.contextMenu(t, { clientX: 50, clientY: 60 });
       expect(get(editorMenu)?.target).toEqual({ kind: 'node', id: 's' });
@@ -986,13 +986,13 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(screen.getByRole('button', { name: 'Minimise f' }).getAttribute('title')).toBe('Minimise f (sets how it starts)');
     await fireEvent.click(screen.getByRole('button', { name: 'Minimise f' }));
     const s = get(session)!;
-    expect((s.draft.tabs[0].items[0] as any).display).toBe('collapsed');
+    expect((s.draft.tabs[0].items[0] as any).folder.open).toBe(false);
     expect(s.undo).toHaveLength(1);
     expect(get(folderViewFor('d1'))).toEqual({});
     expect(get(selectedNodes).has('f')).toBe(false);
   });
   it('edit mode draws the saved box, as view mode does: a folder open inside that needs more room pages, never a note', async () => {
-    const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(12, 'x'), { itemSizing: 'own' })], { itemSizing: 'own' })]);
+    const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(12, 'x'), { folder: { itemSizing: 'own' } })], { folder: { itemSizing: 'own' } })]);
     // Opened while shown (as a click does): the box shows the page it is on.
     openInPlace('d1', 'f', 's');
     await tick();
@@ -1090,7 +1090,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     const h = head(container, 's');
     try {
       await fireEvent.click(within(h).getByRole('button', { name: 'Edit s' }));
-      expect(get(editorDialog)).toEqual({ kind: 'folder', id: 's' });
+      expect(get(editorDialog)).toEqual({ kind: 'folder', id: 's'  });
       expect(get(selectedNodes).has('f')).toBe(false); // the click is the handle's own
       editorDialog.set(null);
       await fireEvent.click(within(h).getByRole('button', { name: 'Minimise s' }));
@@ -1104,11 +1104,11 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
   });
   // Click, Enter and the menu's Open ALL open a minimised folder, in edit
   // mode too — the draft's saved default, one undo step. A double-click still only edits.
-  const displayOf = () => (get(session)!.draft.tabs[0].items[0] as any).display;
+  const displayOf = () => ((get(session)!.draft.tabs[0].items[0] as any).folder.open ? 'expanded' : 'collapsed');
   it('a click on a minimised folder opens it (the draft, one undo step) and selects it', async () => {
     vi.useFakeTimers();
     try {
-      await renderEditing([folder('f', kids(2), { display: 'collapsed' })]);
+      await renderEditing([folder('f', kids(2), { folder: { open: false } })]);
       await fireEvent.click(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }), { detail: 1 });
       expect(get(selectedNodes).has('f')).toBe(true);
       await vi.advanceTimersByTimeAsync(1000);
@@ -1122,7 +1122,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
   it('tick box on a minimised folder ticks without opening it', async () => {
     vi.useFakeTimers();
     try {
-      await renderEditing([folder('f', kids(2), { display: 'collapsed' }), tile('t', 14, 0)]);
+      await renderEditing([folder('f', kids(2), { folder: { open: false } }), tile('t', 14, 0)]);
       toggleNode('t', true); // another item already ticked: kept
       await fireEvent.click(screen.getByRole('checkbox', { name: 'Select f' }), { detail: 1 });
       expect([...get(selectedNodes)].sort()).toEqual(['f', 't']);
@@ -1147,7 +1147,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(el(container, 'f').classList.contains('selected')).toBe(true);
   });
   it('Enter opens it like the menu\'s Open', async () => {
-    await renderEditing([folder('f', kids(2), { display: 'collapsed' })]);
+    await renderEditing([folder('f', kids(2), { folder: { open: false } })]);
     await fireEvent.keyDown(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }), { key: 'Enter' });
     expect(displayOf()).toBe('expanded');
     expect(get(session)!.undo).toHaveLength(1);
@@ -1155,12 +1155,12 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
   it('a double-click edits it and never also opens it', async () => {
     vi.useFakeTimers();
     try {
-      await renderEditing([folder('f', kids(2), { display: 'collapsed' })]);
+      await renderEditing([folder('f', kids(2), { folder: { open: false } })]);
       const t = screen.getByRole('button', { name: /^f, (?:empty )?folder/ });
       await fireEvent.click(t, { detail: 1 });
       await fireEvent.click(t, { detail: 2 });
       await fireEvent.dblClick(t, { detail: 2 });
-      expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f' });
+      expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f'  });
       await vi.advanceTimersByTimeAsync(1000);
       expect(displayOf()).toBe('collapsed');
       expect(get(session)!.undo).toHaveLength(0);
@@ -1172,7 +1172,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
   it('Ctrl+click only adds it to the selection (it does not open)', async () => {
     vi.useFakeTimers();
     try {
-      await renderEditing([folder('f', kids(2), { display: 'collapsed' }), tile('t9', 20, 0)]);
+      await renderEditing([folder('f', kids(2), { folder: { open: false } }), tile('t9', 20, 0)]);
       await fireEvent.click(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }), { detail: 1, ctrlKey: true });
       await vi.advanceTimersByTimeAsync(1000);
       expect(get(selectedNodes).has('f')).toBe(true);
@@ -1209,7 +1209,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
 describe('phone (stacked): the same component at full width', () => {
   it('an open folder spans the row at its stored height and pages its items; its items keep their size; a minimised one is a tile', async () => {
     width = 500; // 15 phone cells of 33.3 px (ruling 7)
-    const { container } = await renderTab([folder('f', kids(30)), folder('m', kids(2), { display: 'collapsed', placement: { x: 0, y: 6, w: 6, h: 4 } })]);
+    const { container } = await renderTab([folder('f', kids(30)), folder('m', kids(2), { folder: { open: false }, placement: { x: 0, y: 6, w: 6, h: 4 } })]);
     expect(el(container, 'f').getAttribute('style')).toContain('grid-column: 1 / span 15');
     // Its stored height (12 cells) is its maximum: 30 Mediums page (the one paging rule).
     expect(container.querySelector('[data-node-id="f"] [data-page-bar]')).not.toBeNull();
@@ -1246,7 +1246,7 @@ describe('drag targets on an open folder', () => {
     expect(body.getAttribute('data-folder-page')).toBe('0');
   });
   it('a minimised folder has no title bar target', async () => {
-    const { container } = await renderTab([folder('f', kids(2), { display: 'collapsed' })]);
+    const { container } = await renderTab([folder('f', kids(2), { folder: { open: false } })]);
     expect(container.querySelector('[data-folder-bar]')).toBeNull();
   });
 });
@@ -1280,7 +1280,7 @@ describe('an undersized open box is flagged, never clipped silently', () => {
   for (const mode of ['view', 'edit'] as const) {
     it(`${mode} mode: a Small box at its minimum on a 16.7 px cell draws one item fitted to the box, named`, async () => {
       width = 800;
-      const items = [folder('f', Array.from({ length: 6 }, (_, i) => kid(`s${i + 1}`, { size: 'small' })), { contentSize: 'small', shape: 'rounded', placement: { x: 0, y: 0, w: 2, h: 3 } })];
+      const items = [folder('f', Array.from({ length: 6 }, (_, i) => kid(`s${i + 1}`, { size: 'small' })), { folder: { contentSize: 'small', shape: 'rounded' }, placement: { x: 0, y: 0, w: 2, h: 3 } })];
       const { container } = mode === 'view' ? await renderTab(items) : await renderEditing(items);
       const page = el(container, 'f').querySelector('[data-folder-page-content]')!;
       const cells = Array.from(page.querySelectorAll(':scope [data-container-id] > [data-node-id]')) as HTMLElement[];
@@ -1334,7 +1334,7 @@ describe('an undersized open box is flagged, never clipped silently', () => {
   }
   it('edit mode: a MINIMISED folder is its own-size tile, never covered by the below-minimum note', async () => {
     width = 1280;
-    const { container } = await renderEditing([folder('f', kids(3), { display: 'collapsed', placement: { x: 0, y: 0, w: 3, h: 5 } })]);
+    const { container } = await renderEditing([folder('f', kids(3), { folder: { open: false }, placement: { x: 0, y: 0, w: 3, h: 5 } })]);
     expect(el(container, 'f').querySelector('[data-folder-below-min]')).toBeNull();
     expect(container.querySelector('[data-folder-below-min]')).toBeNull();
   });
@@ -1352,12 +1352,12 @@ describe('folder text colour: one rule with tiles', () => {
     (c.querySelector(`[aria-label="${id} folder"]`) as HTMLElement).style.color;
   // Batch B 2 (option A): APCA picks white on #3b82f6 (the colour is drawn darker so it reaches 4.5:1).
   it.each(['rounded', 'folder-flat', 'simple-tab'])('#3b82f6 gives white text on a %s folder', async (shape) => {
-    const { container } = await renderTab([folder('f', [kid('a')], { color: '#3b82f6', shape })]);
+    const { container } = await renderTab([folder('f', [kid('a')], { color: '#3b82f6', folder: { shape } })]);
     expect(openText(container, 'f')).toBe('rgb(255, 255, 255)');
   });
   it('an outlined folder uses Light and Dark as chosen; Auto is the theme text', async () => {
     for (const [tc, want] of [['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(0, 0, 0)'], ['auto', 'inherit'], [undefined, 'inherit']] as const) {
-      const { container, unmount } = await renderTab([folder('f', [kid('a')], { color: '#3b82f6', shape: 'folder-outline', textColor: tc })]);
+      const { container, unmount } = await renderTab([folder('f', [kid('a')], { color: '#3b82f6', textColor: tc, folder: { shape: 'folder-outline' } })]);
       expect(openText(container, 'f')).toBe(want);
       unmount();
     }
@@ -1367,7 +1367,7 @@ describe('folder text colour: one rule with tiles', () => {
   const WANT = { light: 'rgb(255, 255, 255)', dark: 'rgb(0, 0, 0)' } as const;
   it.each(['rounded', 'folder-flat', 'simple-tab'])('a folder with no colour of its own: Light and Dark are used on an open %s folder', async (shape) => {
     for (const tc of ['light', 'dark'] as const) {
-      const { container, unmount } = await renderTab([folder('f', [kid('a')], { shape, textColor: tc })]);
+      const { container, unmount } = await renderTab([folder('f', [kid('a')], { folder: { shape }, textColor: tc })]);
       expect(openText(container, 'f'), tc).toBe(WANT[tc]);
       unmount();
     }
@@ -1376,7 +1376,7 @@ describe('folder text colour: one rule with tiles', () => {
     document.documentElement.setAttribute('data-theme', 'dark');
     try {
       for (const shape of ['rounded', 'folder-flat']) {
-        const { container, unmount } = await renderTab([folder('f', [kid('a')], { shape, display: 'collapsed', background: { type: 'color', value: '#fde68a', opacity: 1 } })]);
+        const { container, unmount } = await renderTab([folder('f', [kid('a')], { folder: { shape, open: false, background: { type: 'color', value: '#fde68a', opacity: 1 } } })]);
         const face = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
         // Pale yellow: black text (the theme's dark-mode text would be light, unreadable on it).
         expect(face.style.color, shape).toBe('rgb(0, 0, 0)');
@@ -1389,7 +1389,7 @@ describe('folder text colour: one rule with tiles', () => {
   it('a closed folder with no colour of its own: Light and Dark reach its name (and its tab)', async () => {
     for (const shape of ['rounded', 'folder-flat']) {
       for (const tc of ['light', 'dark'] as const) {
-        const { container, unmount } = await renderTab([folder('f', [kid('a')], { shape, textColor: tc, display: 'collapsed' })]);
+        const { container, unmount } = await renderTab([folder('f', [kid('a')], { folder: { shape, open: false }, textColor: tc })]);
         const face = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
         expect(face.style.color, `${shape} ${tc}`).toBe(WANT[tc]);
         unmount();
@@ -1404,7 +1404,7 @@ describe('folder text colour: one rule with tiles', () => {
       for (const tc of ['light', 'dark', 'auto'] as const) {
         openInPlace('d1', 'f', 's');
         const { container, unmount } = await renderTab([
-          folder('f', [sub('s', [kid('deep')], { shape, textColor: tc })], { color: '#8b5cf6', textColor: 'light' })
+          folder('f', [sub('s', [kid('deep')], { folder: { shape }, textColor: tc })], { color: '#8b5cf6', textColor: 'light' })
         ]);
         const want = tc !== 'auto' ? WANT[tc] : THEME_TEXT;
         const box = inPlaceEl(container, 's')!;
@@ -1425,7 +1425,7 @@ describe('folder text colour: one rule with tiles', () => {
   const NAVY = { type: 'color', value: '#1e3a8a', opacity: 1 };
   it('a Rounded folder with a colour background: Auto on that colour (white on navy), Light and Dark as chosen', async () => {
     for (const [tc, want] of [['auto', 'rgb(255, 255, 255)'], [undefined, 'rgb(255, 255, 255)'], ['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(0, 0, 0)']] as const) {
-      const { container, unmount } = await renderTab([folder('f', [kid('a')], { shape: 'rounded', textColor: tc, background: NAVY })]);
+      const { container, unmount } = await renderTab([folder('f', [kid('a')], { textColor: tc, folder: { shape: 'rounded', background: NAVY } })]);
       expect(openText(container, 'f'), String(tc)).toBe(want);
       unmount();
     }
@@ -1434,7 +1434,7 @@ describe('folder text colour: one rule with tiles', () => {
     for (const theme of ['light', 'dark']) {
       document.documentElement.setAttribute('data-theme', theme);
       try {
-        const { container, unmount } = await renderTab([folder('f', [kid('a')], { shape, background: NAVY })]);
+        const { container, unmount } = await renderTab([folder('f', [kid('a')], { folder: { shape, background: NAVY } })]);
         expect(openText(container, 'f'), `${shape} ${theme}: body`).toBe('rgb(255, 255, 255)');
         const tab = el(container, 'f').querySelector('[data-folder-tab="f"]') as HTMLElement | null;
         if (shape === 'simple-tab' || shape === 'folder-paper') expect(tab, `${shape}: its tab`).not.toBeNull();
@@ -1447,7 +1447,7 @@ describe('folder text colour: one rule with tiles', () => {
   });
   it('a folder open in place with a colour background: Auto on that colour', async () => {
     openInPlace('d1', 'f', 's');
-    const { container, unmount } = await renderTab([folder('f', [sub('s', [kid('deep')], { shape: 'rounded', background: NAVY })])]);
+    const { container, unmount } = await renderTab([folder('f', [sub('s', [kid('deep')], { folder: { shape: 'rounded', background: NAVY } })])]);
     expect(inPlaceEl(container, 's')!.style.color).toBe('rgb(255, 255, 255)');
     unmount();
     resetOpenInPlaceForTests();
@@ -1460,7 +1460,7 @@ describe('folder text colour: one rule with tiles', () => {
   // A folder inside a folder, closed: its tile.
   const faceText = (c: HTMLElement, id: string) => (el(c, id).querySelector('.folder-collapsed-tile') as HTMLElement).style.color;
   it.each(['rounded', 'folder-flat', 'simple-tab'])('a closed %s folder with no colour of its own inside a coloured one: Auto is the theme text', async (shape) => {
-    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { shape, display: 'collapsed' })], { color: '#8b5cf6', textColor: 'light' })]);
+    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { folder: { shape, open: false } })], { color: '#8b5cf6', textColor: 'light' })]);
     expect(faceText(container, 's')).toBe(THEME_TEXT);
     expect(openText(container, 'f')).toBe(WANT.light);
   });
@@ -1469,7 +1469,7 @@ describe('folder text colour: one rule with tiles', () => {
     expect(openText(container, 'f')).toBe(THEME_TEXT);
   });
   it('in edit mode too: Auto on a folder with no colour is the theme text', async () => {
-    const { container } = await renderEditing([folder('f', [sub('s', [kid('deep')], { display: 'collapsed' })], { color: '#8b5cf6' })]);
+    const { container } = await renderEditing([folder('f', [sub('s', [kid('deep')], { folder: { open: false } })], { color: '#8b5cf6' })]);
     expect(faceText(container, 's')).toBe(THEME_TEXT);
   });
   it('in edit mode, Light still reaches an open folder with no colour', async () => {
@@ -1492,7 +1492,7 @@ describe('the hover popup (one for tiles and folders): the name, then the descri
   });
 
   it('a minimised folder: its name and description, no native title; the description is its accessible description', async () => {
-    const { container } = await renderTab([folder('f', kids(2), { display: 'collapsed', name: 'Media', description: 'Films and music' })]);
+    const { container } = await renderTab([folder('f', kids(2), { folder: { open: false }, name: 'Media', description: 'Films and music' })]);
     const slot = el(container, 'f');
     const t = slot.querySelector('.folder-collapsed-tile') as HTMLElement;
     expect(slot.hasAttribute('title')).toBe(false);
@@ -1511,7 +1511,7 @@ describe('the hover popup (one for tiles and folders): the name, then the descri
   it('hovered: shows after the delay; a minimised folder with no description has its name only', async () => {
     vi.useFakeTimers();
     try {
-      const { container } = await renderTab([folder('f', kids(2), { display: 'collapsed', name: 'Media' })]);
+      const { container } = await renderTab([folder('f', kids(2), { folder: { open: false }, name: 'Media' })]);
       const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
       t.dispatchEvent(new Event('pointerenter'));
       await tick();
@@ -1528,7 +1528,7 @@ describe('the hover popup (one for tiles and folders): the name, then the descri
   });
 
   it('edit mode: the minimised hint is in the popup (folded in), never a native title; still described for screen readers', async () => {
-    const { container } = await renderEditing([folder('f', kids(2), { display: 'collapsed', name: 'Media', description: 'Films' })]);
+    const { container } = await renderEditing([folder('f', kids(2), { folder: { open: false }, name: 'Media', description: 'Films' })]);
     const slot = el(container, 'f');
     const t = slot.querySelector('.folder-collapsed-tile') as HTMLElement;
     expect(slot.hasAttribute('title')).toBe(false);
@@ -1599,7 +1599,7 @@ describe('item sizing inside an open folder', () => {
     return [w / 30, h / 30];
   };
   it('a folder with no itemSizing draws its items at contentSize (their own sizes ignored, as 3.1)', async () => {
-    const { container } = await renderTab([folder('f', [kid('L', { size: 'large' }), kid('s', { size: 'small' })], { contentSize: 'small' })]);
+    const { container } = await renderTab([folder('f', [kid('L', { size: 'large' }), kid('s', { size: 'small' })], { folder: { contentSize: 'small' } })]);
     const flow = page(container).querySelector('[data-container-id="f"]') as HTMLElement;
     expect(flow.style.gridTemplateColumns).toBe('repeat(11, 60px)'); // 3.1's tracks: 702 px / 60 px
     expect(flow.style.gridAutoRows).toBe('60px');
@@ -1608,20 +1608,20 @@ describe('item sizing inside an open folder', () => {
     expect(el(page(container), 's').style.gridColumn).toBe('2 / span 1');
   });
   it('own: a Large tile inside draws 8 cells square; a Small one beside it 2', async () => {
-    const { container } = await renderTab([folder('f', [kid('L', { size: 'large' }), kid('s', { size: 'small' })], { itemSizing: 'own' })]);
+    const { container } = await renderTab([folder('f', [kid('L', { size: 'large' }), kid('s', { size: 'small' })], { folder: { itemSizing: 'own' } })]);
     expect(cellsOf(container, 'L')).toEqual([8, 8]);
     expect(cellsOf(container, 's')).toEqual([2, 2]);
     expect(shownIds(container)).toEqual(['L', 's']);
   });
   it('own: a folder inside draws its closed square at its own size', async () => {
-    const { container } = await renderTab([folder('f', [kid('a'), sub('g', kids(2, 'g'), { size: 'mediumplus' })], { itemSizing: 'own' })]);
+    const { container } = await renderTab([folder('f', [kid('a'), sub('g', kids(2, 'g'), { size: 'mediumplus' })], { folder: { itemSizing: 'own' } })]);
     expect(cellsOf(container, 'g')).toEqual([6, 6]);
   });
   it('own: a box too short for its items pages by whole items (page 2 starts with the first item that did not fit)', async () => {
     // 702 x 302 px of 30 px cells; with the page bar 23 x 9 cells: two Large side by side, the third
     // (and the Medium after it, though it would fit beside them) on page 2.
     const items = [kid('L1', { size: 'large' }), kid('L2', { size: 'large' }), kid('L3', { size: 'large' }), kid('m')];
-    const { container } = await renderTab([folder('f', items, { itemSizing: 'own' })]);
+    const { container } = await renderTab([folder('f', items, { folder: { itemSizing: 'own' } })]);
     expect(shownIds(container)).toEqual(['L1', 'L2']);
     expect(container.querySelector('nav.page-bar')).not.toBeNull();
     await fireEvent.click(container.querySelector('[data-page-bar="next"]')!);
@@ -1630,7 +1630,7 @@ describe('item sizing inside an open folder', () => {
     expect(page(container).getAttribute('data-folder-page-start')).toBe('2');
   });
   it('one: pages are 3.1\'s (10 Medium a page in this box)', async () => {
-    const { container } = await renderTab([folder('f', kids(23), { itemSizing: 'one' })]);
+    const { container } = await renderTab([folder('f', kids(23), { folder: { itemSizing: 'one' } })]);
     expect(shownIds(container)).toEqual(kids(10).map((k) => k.id));
     await fireEvent.click(within(container.querySelector('nav.page-bar') as HTMLElement).getByRole('button', { name: 'Page 3' }));
     expect(shownIds(container)).toEqual(['k21', 'k22', 'k23']);
@@ -1638,15 +1638,15 @@ describe('item sizing inside an open folder', () => {
 });
 
 describe('the closed preview: 2 × 2 or 3 × 3', () => {
-  const min = (extra: any = {}, children: any[] = kids(12)) => folder('f', children, { display: 'collapsed', ...extra });
+  const min = (extra: any = {}, children: any[] = kids(12)) => folder('f', children, { ...extra, folder: { open: false, ...extra.folder } });
   const tileOf = (c: ParentNode) => el(c, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
   it('3 × 3 preview shows 9 items, in a three-column grid', async () => {
-    const { container } = await renderTab([min({ minimisedIcon: 'contents9' })]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'contents9' } })]);
     expect(tileOf(container).querySelectorAll('.preview-cell')).toHaveLength(9);
     expect(tileOf(container).querySelector('.preview-grid')!.classList.contains('nine')).toBe(true);
   });
   it('2 × 2 (contents, or absent) still shows 4', async () => {
-    for (const extra of [{}, { minimisedIcon: 'contents' }]) {
+    for (const extra of [{}, { folder: { minimisedIcon: 'contents' } }]) {
       const { container, unmount } = await renderTab([min(extra)]);
       expect(tileOf(container).querySelectorAll('.preview-cell')).toHaveLength(4);
       expect(tileOf(container).querySelector('.preview-grid')!.classList.contains('nine')).toBe(false);
@@ -1670,7 +1670,7 @@ describe('an item bigger than its own-size folder\'s box', () => {
   };
   it('a Large tile merged into a default new folder: its box is big enough, no note', async () => {
     // The merged folder's box is at least its minimum, 10 x 12 cells for a Large item (5 x 6 in 3.1 cells).
-    const { container } = await renderTab([folder('f', [kid('a'), kid('L', { size: 'large' })], { itemSizing: 'own', placement: { x: 0, y: 0, w: 5, h: 6 } })]);
+    const { container } = await renderTab([folder('f', [kid('a'), kid('L', { size: 'large' })], { folder: { itemSizing: 'own' }, placement: { x: 0, y: 0, w: 5, h: 6 } })]);
     expect(bigNote(container, 'f')).toBeNull();
     expect(container.querySelector('[data-folder-too-small]')).toBeNull();
     expect(cellsOf(container, 'a')).toMatchObject({ w: 4, h: 4 });
@@ -1680,7 +1680,7 @@ describe('an item bigger than its own-size folder\'s box', () => {
     // 24 x 8 cells: 6 content rows, less its notes' strip below the items (edit mode draws the saved box,
     // so the strip comes off its page): the Large tile is drawn 5 x 5, inside, clear of the note, which
     // names it and offers the fix.
-    const { container } = await renderEditing([folder('f', [kid('L', { name: 'Plex', size: 'large' })], { itemSizing: 'own', placement: { x: 0, y: 0, w: 12, h: 4 } })]);
+    const { container } = await renderEditing([folder('f', [kid('L', { name: 'Plex', size: 'large' })], { folder: { itemSizing: 'own' }, placement: { x: 0, y: 0, w: 12, h: 4 } })]);
     const c = cellsOf(container, 'L');
     expect(c.x).toBe(0);
     expect(c.w).toBe(c.h);
@@ -1698,7 +1698,7 @@ describe('an item bigger than its own-size folder\'s box', () => {
     expect(el(container, 'f').querySelector('[data-folder-below-min]')).toBeNull();
   });
   it('a Large tile in a 6-cell-wide own box (view mode): drawn the box\'s width, and the note is visible', async () => {
-    const { container } = await renderTab([folder('f', [kid('L', { size: 'large' })], { itemSizing: 'own', placement: { x: 0, y: 0, w: 3, h: 10 } })]);
+    const { container } = await renderTab([folder('f', [kid('L', { size: 'large' })], { folder: { itemSizing: 'own' }, placement: { x: 0, y: 0, w: 3, h: 10 } })]);
     const c = cellsOf(container, 'L');
     expect(c.w).toBeLessThanOrEqual(5); // 162 px of content: 5 cells
     expect(bigNote(container, 'f')!.textContent).toMatch(/"L" can't be shown at its full size — make this folder bigger in edit mode\./);
@@ -1706,7 +1706,7 @@ describe('an item bigger than its own-size folder\'s box', () => {
 });
 
 describe('clicking an open folder\'s title closes it (view mode, batch C; edit mode too, batch F)', () => {
-  const own = { itemSizing: 'own' };
+  const own = { folder: { itemSizing: 'own' } };
   it('a box on the tab: its title is a "<name>: minimise" button (aria-expanded); a click minimises it for this visit', async () => {
     const { container } = await renderTab([folder('f', kids(3)), tile('n', 14, 0)]);
     const title = screen.getByRole('button', { name: 'f: minimise' });
@@ -1728,7 +1728,7 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
     expect(el(container, 'g').classList.contains('collapsed')).toBe(true);
   });
   it('a tab-shaped box: the name in its tab closes it', async () => {
-    const { container } = await renderTab([folder('f', kids(3), { shape: 'folder-flat' })]);
+    const { container } = await renderTab([folder('f', kids(3), { folder: { shape: 'folder-flat' } })]);
     const title = screen.getByRole('button', { name: 'f: minimise' });
     expect(title.closest('.shape-tab')).not.toBeNull();
     await fireEvent.click(title);
@@ -1779,7 +1779,7 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
     const title = screen.getByRole('button', { name: 'f: minimise' });
     await fireEvent.click(title, { detail: 1 });
     await vi.advanceTimersByTimeAsync(1000);
-    expect((get(session)!.draft.tabs[0].items[0] as any).display).toBe('collapsed');
+    expect((get(session)!.draft.tabs[0].items[0] as any).folder.open).toBe(false);
     expect(get(selectedNodes).size).toBe(0);
   }));
   it('edit mode: a double-click on a box\'s title opens its dialog; it stays open and the draft is untouched', () => later(async () => {
@@ -1788,9 +1788,9 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
     await fireEvent.click(title, { detail: 1 });
     await fireEvent.click(title, { detail: 2 });
     await fireEvent.dblClick(title, { detail: 2 });
-    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f' });
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f'  });
     await vi.advanceTimersByTimeAsync(1000);
-    expect((get(session)!.draft.tabs[0].items[0] as any).display).toBe('expanded');
+    expect((get(session)!.draft.tabs[0].items[0] as any).folder.open).toBe(true);
     expect(get(session)!.undo).toHaveLength(0);
   }));
   it('edit mode: a double-click on an open inner folder\'s title opens its dialog; it stays open', () => later(async () => {
@@ -1801,7 +1801,7 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
     await fireEvent.click(title, { detail: 1 });
     await fireEvent.click(title, { detail: 2 });
     await fireEvent.dblClick(title, { detail: 2 });
-    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'A' });
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'A'  });
     await vi.advanceTimersByTimeAsync(1000);
     expect(get(openInPlaceFor('d1'))).toEqual({ f: 'A' });
     expect(get(session)!.undo).toHaveLength(0);
@@ -1811,7 +1811,7 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
     editorMenu.set({ x: 1, y: 1, target: { kind: 'node', id: 'f' } } as any);
     await fireEvent.click(screen.getByRole('button', { name: 'f: minimise' }), { detail: 1 });
     await vi.advanceTimersByTimeAsync(1000);
-    expect((get(session)!.draft.tabs[0].items[0] as any).display).toBe('expanded');
+    expect((get(session)!.draft.tabs[0].items[0] as any).folder.open).toBe(true);
     editorMenu.set(null);
   }));
   it('view mode: a double-click on a box\'s title closes it once and does not open it again', async () => {
@@ -1829,7 +1829,7 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
     await fireEvent.keyDown(within(head(container, 'A')).getByRole('button', { name: 'A: minimise' }), { key: 'Enter' });
     expect(get(openInPlaceFor('d1'))).toEqual({});
     await fireEvent.keyDown(screen.getByRole('button', { name: 'g: minimise' }), { key: ' ' });
-    expect((get(session)!.draft.tabs[0].items[1] as any).display).toBe('collapsed');
+    expect((get(session)!.draft.tabs[0].items[1] as any).folder.open).toBe(false);
   });
 });
 
@@ -1839,7 +1839,7 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
 describe('drag layer: a folder opened by a drag\'s hold follows R1 paging, nothing remembered', () => {
   it('opening on the parent\'s next page: the box shows that page for the drag only, then returns', async () => {
     // f holds 10 a page; S is its 10th item, so drawn open it no longer fits after the 9 before it (R1).
-    const { container } = await renderEditing([folder('f', [...kids(9), sub('S', kids(3, 's'), { display: 'collapsed' }), kid('z')])]);
+    const { container } = await renderEditing([folder('f', [...kids(9), sub('S', kids(3, 's'), { folder: { open: false } }), kid('z')])]);
     expect(page(container).getAttribute('data-folder-page')).toBe('0');
     expect(inPlaceEl(container, 'S')).toBeNull();
     setDragOpens('d1', [{ id: 'S', parent: 'f' }]);
@@ -1861,7 +1861,7 @@ describe('drag layer: a folder opened by a drag\'s hold follows R1 paging, nothi
   });
 
   it('an inner folder paged by its maximum (maxTiles) pages inside the drag too, on its own page of the layer', async () => {
-    const { container } = await renderEditing([folder('f', [kid('a'), sub('S', kids(6, 's'), { display: 'collapsed', maxTiles: { cols: 2, rows: 1 } })], {
+    const { container } = await renderEditing([folder('f', [kid('a'), sub('S', kids(6, 's'), { folder: { open: false, maxTiles: { cols: 2, rows: 1 } } })], {
       placement: { x: 0, y: 0, w: 16, h: 10 }
     })]);
     setDragOpens('d1', [{ id: 'S', parent: 'f' }]);
@@ -1887,7 +1887,7 @@ describe('drag layer: a folder opened by a drag\'s hold follows R1 paging, nothi
 describe('the same pages in view and edit mode (Task 6 bug: page count)', () => {
   for (const w of [1440, 1920]) it(`an open inner folder holding an open folder: same page count and items a page, ${w} px`, async () => {
     width = w;
-    const nf = () => sub('NF', [...kids(9, 'g'), sub('NF2', kids(1, 'h'), { display: 'collapsed' }), ...kids(6, 'j')], { display: 'collapsed', maxTiles: { cols: 6, rows: 3 } });
+    const nf = () => sub('NF', [...kids(9, 'g'), sub('NF2', kids(1, 'h'), { folder: { open: false } }), ...kids(6, 'j')], { folder: { open: false, maxTiles: { cols: 6, rows: 3 } } });
     const shape = () => [folder('svc', [nf()], { placement: { x: 0, y: 0, w: 12.5, h: 6 } })];
     const read = (c: ParentNode) => {
       const b = c.querySelector('[data-open-in-place="NF"] > .inplace-body') as HTMLElement;
@@ -1922,7 +1922,7 @@ describe('the follow memory is pruned on close and removal', () => {
   const settle = () => new Promise((r) => setTimeout(r, 0));
   it('a closed folder forgets; a folder drawn nowhere is dropped', async () => {
     openInPlace('d1', 'f', 'S');
-    const { unmount } = await renderTab([folder('f', [kid('a'), sub('S', kids(2, 's'), { display: 'collapsed' })])]);
+    const { unmount } = await renderTab([folder('f', [kid('a'), sub('S', kids(2, 's'), { folder: { open: false } })])]);
     await tick();
     expect(keys(), 'the box and the folder open in it').toEqual(['d1/S', 'd1/f']);
     closeInPlace('d1', 'f');
@@ -1944,7 +1944,7 @@ describe('the follow memory is pruned on close and removal', () => {
 
   it('a drawing replaced in the same update keeps the memory (its follow still works)', async () => {
     openInPlace('d1', 'f', 'S');
-    const { container } = await renderTab([folder('f', [kid('a'), sub('S', [sub('T', kids(2, 't'), { display: 'collapsed' })], { display: 'collapsed' })])]);
+    const { container } = await renderTab([folder('f', [kid('a'), sub('S', [sub('T', kids(2, 't'), { folder: { open: false } })], { folder: { open: false } })])]);
     await tick();
     expect(keys()).toContain('d1/S');
     openInPlace('d1', 'S', 'T');
@@ -1960,7 +1960,7 @@ describe('the follow memory is pruned on close and removal', () => {
 describe('a folder\'s text and icon opacity apply where it draws its name and its own icon', () => {
   addIcon('mdi:home', { body: '<path d="M0 0h24v24H0z"/>', width: 24, height: 24 });
   it('minimised: the name and the own icon are faded, the items\' previews are not', async () => {
-    const { container } = await renderTab([folder('f', kids(3), { display: 'collapsed', minimisedIcon: 'own', icon: 'mdi:home', textOpacity: 0.4, iconOpacity: 0.3 })]);
+    const { container } = await renderTab([folder('f', kids(3), { folder: { open: false, minimisedIcon: 'own' }, icon: 'mdi:home', textOpacity: 0.4, iconOpacity: 0.3 })]);
     const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
     expect((t.querySelector('.collapsed-name') as HTMLElement).style.opacity).toBe('0.4');
     expect((t.querySelector('[data-own-icon]') as HTMLElement).style.opacity).toBe('0.3');
@@ -1986,9 +1986,9 @@ describe('a folder\'s text and icon opacity apply where it draws its name and it
 describe('Task 34: a closed folder previews a folder inside it as a miniature of that folder', () => {
   it('its colour and shape, and its first items inside it, never a plain folder glyph', async () => {
     const inner = sub('inner', [kid('yt', { icon: 'mdi:youtube' }), kid('gh', { icon: 'mdi:github' })], {
-      display: 'collapsed', color: '#22c55e', shape: 'folder-flat'
+      folder: { open: false, shape: 'folder-flat' }, color: '#22c55e'
     });
-    const { container } = await renderTab([folder('f', [inner, kid('a')], { display: 'collapsed' })]);
+    const { container } = await renderTab([folder('f', [inner, kid('a')], { folder: { open: false } })]);
     const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
     const mini = t.querySelector('[data-mini="folder"]') as HTMLElement;
     expect(mini).not.toBeNull();
@@ -1998,9 +1998,9 @@ describe('Task 34: a closed folder previews a folder inside it as a miniature of
     expect(mini.querySelector('[data-mini-items="2"]')).not.toBeNull();
   });
   it('its own icon when it shows one closed; an empty one is the folder glyph in its colour', async () => {
-    const own = sub('own', [kid('x')], { display: 'collapsed', minimisedIcon: 'own', icon: 'mdi:star' });
-    const empty = sub('empty', [], { display: 'collapsed', color: '#22c55e' });
-    const { container } = await renderTab([folder('f', [own, empty], { display: 'collapsed' })]);
+    const own = sub('own', [kid('x')], { folder: { open: false, minimisedIcon: 'own' }, icon: 'mdi:star' });
+    const empty = sub('empty', [], { folder: { open: false }, color: '#22c55e' });
+    const { container } = await renderTab([folder('f', [own, empty], { folder: { open: false } })]);
     const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
     const [a, b] = Array.from(t.querySelectorAll('[data-mini="folder"]')) as HTMLElement[];
     expect(a.getAttribute('data-mini-inside')).toBe('own');
@@ -2013,7 +2013,7 @@ describe('Task 34: preview items are mini tiles', () => {
   it('each carries its colour, background opacity and icon opacity, its name as its label', async () => {
     const { container } = await renderTab([folder('f', [
       kid('red', { color: '#dc2626', opacity: 0.5, iconOpacity: 0.3 }), kid('plain')
-    ], { display: 'collapsed' })]);
+    ], { folder: { open: false } })]);
     const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
     const [red, plain] = Array.from(t.querySelectorAll('[data-mini="tile"]')) as HTMLElement[];
     expect(red.getAttribute('aria-label')).toBe('red');
@@ -2029,7 +2029,7 @@ describe('Task 34: preview items are mini tiles', () => {
     expect(t.querySelector('.preview-grid')!.textContent!.trim()).toBe('');
   });
   it('a checked tile shows its status dot in miniature', async () => {
-    const { container } = await renderTab([folder('f', [kid('up', { link: { url: 'http://x.test', statusCheck: true } })], { display: 'collapsed' })]);
+    const { container } = await renderTab([folder('f', [kid('up', { link: { url: 'http://x.test', statusCheck: true } })], { folder: { open: false } })]);
     const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
     expect(t.querySelector('[data-mini-wrap] [data-mini-dot="status"]')).not.toBeNull();
   });

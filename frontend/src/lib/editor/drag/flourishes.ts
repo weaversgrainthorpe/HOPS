@@ -402,7 +402,7 @@ function idsOf(d: LayoutDashboard): Set<string> {
     for (const n of Array.isArray(items) ? items : []) {
       if (!n || typeof (n as { id?: unknown }).id !== 'string') continue;
       out.add(n.id);
-      if (n.kind === 'folder') walk(n.content?.children);
+      if (n.kind === 'folder') walk(n.folder?.items);
     }
   };
   for (const t of Array.isArray(d?.tabs) ? d.tabs : []) walk(t.items);
@@ -466,7 +466,7 @@ function shallowNodes(d: LayoutDashboard): Map<string, string> {
       if (!n || typeof (n as { id?: unknown }).id !== 'string') continue;
       const { content: _content, ...own } = n as unknown as Record<string, unknown>;
       out.set(n.id, JSON.stringify(own));
-      if (n.kind === 'folder') walk(n.content?.children);
+      if (n.kind === 'folder') walk(n.folder?.items);
     }
   };
   for (const t of Array.isArray(d?.tabs) ? d.tabs : []) walk(t.items);
@@ -1035,8 +1035,9 @@ function layoutKey(d: LayoutDashboard): string {
     for (const n of Array.isArray(items) ? items : []) {
       if (!n) continue;
       const x = n as unknown as Record<string, unknown>;
-      out.push([at, x.id, x.kind, x.placement, x.size, x.display, x.contentSize, x.shape, x.tabPosition, (x.note as { shape?: unknown } | undefined)?.shape]);
-      if (n.kind === 'folder') walk(n.content?.children, String(x.id));
+      const f = n.kind === 'folder' ? n.folder : undefined;
+      out.push([at, x.id, x.kind, x.placement, x.size, f?.open, f?.contentSize, f?.shape, f?.tabPosition, (x.note as { shape?: unknown } | undefined)?.shape]);
+      if (n.kind === 'folder') walk(n.folder?.items, String(x.id));
     }
   };
   for (const t of Array.isArray(d?.tabs) ? d.tabs : []) walk(t.items, `tab:${t.id}`);

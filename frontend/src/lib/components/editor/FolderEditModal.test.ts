@@ -6,9 +6,9 @@ import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import FolderEditModal from './FolderEditModal.svelte';
 import type { FolderNode } from '$lib/types/layout';
 
-const f = (extra: Partial<FolderNode> = {}): FolderNode => ({
-  kind: 'folder', id: 'f1', name: 'Media', display: 'expanded', size: 'medium', contentSize: 'medium',
-  placement: { x: 0, y: 0, w: 12, h: 8 }, content: { children: [] }, ...extra
+const f = (extra: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}): FolderNode => ({
+  kind: 'folder', id: 'f1', name: 'Media', size: 'medium',
+  placement: { x: 0, y: 0, w: 12, h: 8 }, ...extra, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...extra.folder }
 });
 const save = () => fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
 const saved = (onSave: ReturnType<typeof vi.fn>) => onSave.mock.calls[0][0];
@@ -25,15 +25,15 @@ describe('When minimised, show', () => {
   it('3 × 3 saves minimisedIcon contents9; a folder icon saves own; 2 × 2 removes the field', async () => {
     for (const [choice, want] of [["Icons of what's inside, 3 × 3", 'contents9'], ['A folder icon', 'own'], ["Icons of what's inside, 2 × 2", undefined]] as const) {
       const onSave = vi.fn();
-      const { unmount } = render(FolderEditModal, { folder: f({ minimisedIcon: 'contents9', iconUrl: '/i.png' }), onSave, onCancel: vi.fn() });
+      const { unmount } = render(FolderEditModal, { folder: f({ folder: { minimisedIcon: 'contents9' }, iconUrl: '/i.png' }), onSave, onCancel: vi.fn() });
       await fireEvent.click(screen.getByRole('radio', { name: choice }));
       await save();
-      expect(saved(onSave).minimisedIcon, choice).toBe(want);
+      expect(saved(onSave).folder.minimisedIcon, choice).toBe(want);
       unmount();
     }
   });
   it('a stored 3 × 3 opens checked', () => {
-    render(FolderEditModal, { folder: f({ minimisedIcon: 'contents9' }), onSave: vi.fn(), onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { minimisedIcon: 'contents9' } }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(screen.getByRole('radio', { name: "Icons of what's inside, 3 × 3" })).toBeChecked();
   });
 });
@@ -45,11 +45,11 @@ describe('When open, its tiles are', () => {
     expect(within(g).getByRole('radio', { name: 'All the same size' })).toBeChecked();
     expect(within(g).getByRole('radio', { name: 'Each at its own size' })).not.toBeChecked();
     unmount();
-    render(FolderEditModal, { folder: f({ itemSizing: 'own' }), onSave: vi.fn(), onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { itemSizing: 'own' } }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(screen.getByRole('radio', { name: 'Each at its own size' })).toBeChecked();
   });
   it('the one-size slider is disabled while own is chosen', async () => {
-    render(FolderEditModal, { folder: f({ itemSizing: 'own' }), onSave: vi.fn(), onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { itemSizing: 'own' } }), onSave: vi.fn(), onCancel: vi.fn() });
     const slider = screen.getByRole('slider', { name: 'Contents size' }) as HTMLInputElement;
     expect(slider.disabled).toBe(true);
     await fireEvent.click(screen.getByRole('radio', { name: 'All the same size' }));
@@ -62,14 +62,14 @@ describe('When open, its tiles are', () => {
     const r = render(FolderEditModal, { folder: f(), onSave, onCancel: vi.fn() });
     await fireEvent.click(screen.getByRole('radio', { name: 'Each at its own size' }));
     await save();
-    expect(saved(onSave).itemSizing).toBe('own');
+    expect(saved(onSave).folder.itemSizing).toBe('own');
     r.unmount();
     onSave = vi.fn();
-    render(FolderEditModal, { folder: f({ itemSizing: 'own' }), onSave, onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { itemSizing: 'own' } }), onSave, onCancel: vi.fn() });
     await fireEvent.click(screen.getByRole('radio', { name: 'All the same size' }));
     await save();
-    expect('itemSizing' in saved(onSave)).toBe(true);
-    expect(saved(onSave).itemSizing).toBeUndefined();
+    expect('itemSizing' in saved(onSave).folder).toBe(true);
+    expect(saved(onSave).folder.itemSizing).toBeUndefined();
   });
   it('the closed size is "Size when closed"', () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });

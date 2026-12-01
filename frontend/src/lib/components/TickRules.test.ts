@@ -49,8 +49,8 @@ const dash: LayoutDashboard = {
   tabs: [
     { id: 't1', name: 'Main', items: [
       tile('a', 'Alpha', 0, 0), tile('b', 'Bravo', 4, 0),
-      { kind: 'folder', id: 'svc', name: 'Services', display: 'expanded', size: 'medium', contentSize: 'medium',
-        placement: { x: 0, y: 4, w: 16, h: 12 }, content: { children: [kid('k1', 'Kilo'), kid('k2', 'Lima')] } } as unknown as LayoutNode
+      { kind: 'folder', id: 'svc', name: 'Services', folder: { open: true, contentSize: 'medium', items: [kid('k1', 'Kilo'), kid('k2', 'Lima')], showTitle: true, stopsStatusChecks: false }, size: 'medium',
+        placement: { x: 0, y: 4, w: 16, h: 12 } } as unknown as LayoutNode
     ] },
     { id: 't2', name: 'Second', items: [tile('s1', 'SecondTile', 0, 0)] }
   ]

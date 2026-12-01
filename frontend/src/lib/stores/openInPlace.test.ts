@@ -6,7 +6,7 @@ import {
 import type { LayoutTab } from '$lib/types/layout';
 
 const tile = (id: string): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.invalid', statusCheck: false }, size: 'medium' });
-const folder = (id: string, children: any[]): any => ({ kind: 'folder', id, name: id, size: 'medium', content: { children } });
+const folder = (id: string, children: any[]): any => ({ kind: 'folder', id, name: id, size: 'medium', folder: { items: children, open: false, showTitle: true, stopsStatusChecks: false } });
 const tabOf = (children: any[]): LayoutTab => ({ id: 't', name: 'T', items: children } as LayoutTab);
 
 beforeEach(() => {

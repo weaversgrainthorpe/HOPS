@@ -7,7 +7,7 @@
   import { editMode } from '$lib/stores/editMode';
   import { canvasStacked } from '$lib/editor/editorUi';
   import {
-    FOLDER_VIEW_CONTEXT, applyDragOut, applyFolderViews, folderViewFor, type FolderViewContext
+    FOLDER_VIEW_CONTEXT, applyDragOut, applyFolderViews, folderViewFor, type FolderViewContext, type FolderViewState
   } from '$lib/stores/folderView';
   import { dragOpenLayer, pruneOpen } from '$lib/stores/openInPlace';
   import { drag } from '$lib/editor/drag/dragController';
@@ -113,12 +113,12 @@
     )
   );
   const savedDisplay = $derived.by(() => {
-    const m = new Map<string, FolderNode['display']>();
+    const m = new Map<string, FolderViewState>();
     const walk = (items: LayoutNode[] | undefined) => {
       for (const n of Array.isArray(items) ? items : []) {
         if (n && (n as { kind?: unknown }).kind === 'folder') {
-          m.set((n as FolderNode).id, (n as FolderNode).display);
-          walk((n as FolderNode).content?.children);
+          m.set((n as FolderNode).id, (n as FolderNode).folder.open ? 'expanded' : 'collapsed');
+          walk((n as FolderNode).folder?.items);
         }
       }
     };

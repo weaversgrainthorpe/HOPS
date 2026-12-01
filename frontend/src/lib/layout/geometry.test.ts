@@ -3,7 +3,6 @@ import { readingOrder, clampPlacement, previewChildren, previewCount, planCanvas
 import {
   containerMetrics, nodeBox, FOLDER_CHROME, openFolderContentBox, folderPaging, folderFlowMetrics, ROOT_COLUMNS, pointToCell
 } from './geometry';
-import type { Container } from '../types/layout';
 import type { FolderNode, LayoutNode, LayoutTab, Placement } from '../types/layout';
 
 const p = (x: number, y: number, w = 1, h = 1): Placement => ({ x, y, w, h });
@@ -11,8 +10,7 @@ const p = (x: number, y: number, w = 1, h = 1): Placement => ({ x, y, w, h });
 const tile = (id: string, pl?: Placement): LayoutNode =>
   ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
 const folder = (children: LayoutNode[] = []): FolderNode => ({
-  kind: 'folder', id: 'f', name: 'f', display: 'collapsed', size: 'medium', contentSize: 'medium', placement: p(0, 0),
-  content: { children }
+  kind: 'folder', id: 'f', name: 'f', folder: { open: false, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: p(0, 0)
 });
 const tab = (over: Partial<LayoutTab> = {}): LayoutTab =>
   ({ id: 't', name: 't', items: [], ...over });
@@ -49,11 +47,11 @@ describe('previewChildren', () => {
     expect(previewChildren(mk(6))).toHaveLength(4);
   });
   it('3 × 3 (minimisedIcon contents9) caps at 9; previewCount is 4 or 9', () => {
-    const nine = { ...mk(12), minimisedIcon: 'contents9' as const };
+    const nine = { ...mk(12), folder: { ...mk(12).folder, minimisedIcon: 'contents9' as const } };
     expect(previewChildren(nine)).toHaveLength(9);
     expect(previewCount(nine)).toBe(9);
     expect(previewCount(mk(12))).toBe(4);
-    expect(previewCount({ ...mk(12), minimisedIcon: 'own' as const })).toBe(4);
+    expect(previewCount({ ...mk(12), folder: { minimisedIcon: 'own' as const } })).toBe(4);
   });
 });
 
@@ -74,7 +72,8 @@ describe('isRenderable / isPlaced', () => {
     expect(isRenderable({ kind: 'widget', placement: p(0, 0) })).toBe(false);
     expect(isPlaced({ kind: 'link', id: 'a' })).toBe(false);
     expect(isPlaced({ kind: 'link', placement: { x: 'a', y: 0, w: 1, h: 1 } })).toBe(false);
-    expect(isRenderable({ kind: 'folder', placement: p(0, 0), content: {} })).toBe(false);
+    expect(isRenderable({ kind: 'folder', placement: p(0, 0) })).toBe(false);
+    expect(isRenderable({ kind: 'folder', placement: p(0, 0), folder: { items: 'nope' } })).toBe(false);
     expect(isRenderable(null)).toBe(false);
   });
 });
@@ -119,9 +118,9 @@ describe('clampPlacement z validation', () => {
 
 // ---- one geometry source (containerMetrics / nodeBox / FOLDER_CHROME) ----
 
-const ffold = (over: Partial<FolderNode> = {}): FolderNode => ({
-  kind: 'folder', id: 'ff', name: 'ff', display: 'expanded', size: 'medium', contentSize: 'medium',
-  placement: p(0, 0, 5, 4), content: { children: [] }, ...over
+const ffold = (over: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}): FolderNode => ({
+  kind: 'folder', id: 'ff', name: 'ff', size: 'medium',
+  placement: p(0, 0, 5, 4), ...over, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...over.folder }
 });
 
 describe('containerMetrics: one columns fallback everywhere', () => {

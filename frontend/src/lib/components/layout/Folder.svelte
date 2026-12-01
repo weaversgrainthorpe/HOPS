@@ -103,7 +103,7 @@
   import { cutIds } from '$lib/stores/nodeClipboard';
   import { editorMenu, openDialog, openMenu, menuPointFor, type MenuTarget } from '$lib/editor/editorUi';
   import { get } from 'svelte/store';
-  import { displaySize, makeFolderBigEnough, setDisplay } from '$lib/editor/editorActions';
+  import { displaySize, makeFolderBigEnough, setOpen } from '$lib/editor/editorActions';
   import { counted } from '$lib/editor/selection';
   import { playDrill, playFolderToggle, playPageSlide } from '$lib/editor/drag/flourishes';
   import { drag, dragSource } from '$lib/editor/drag/dragController';
@@ -159,7 +159,7 @@
    * where it is drawn), on a tab and on a phone alike.
    */
   const inPlace = $derived(item && !!parentFolder && block !== undefined);
-  const minimised = $derived((item && !inPlace) || (!item && folder.display === 'collapsed'));
+  const minimised = $derived((item && !inPlace) || (!item && !folder.folder.open));
 
   // ---- editing: select, edit, menu, drag (as every item)
   const selected = $derived(editing && $selectedNodes.has(folder.id));
@@ -210,10 +210,15 @@
   // ---- this viewer's remembered view and the saved default (TabCanvas has already applied the view)
   const views = getContext<FolderViewContext | undefined>(FOLDER_VIEW_CONTEXT);
   const remembered = $derived(views?.remembered(folder.id));
-  const saved = $derived(views?.saved(folder.id) ?? folder.display);
+  const saved = $derived(views?.saved(folder.id) ?? (folder.folder.open ? 'expanded' : 'collapsed'));
+  /** What its shape draws (FolderShape's look): its colour and opacity, and its part's shape, tab position and background. */
+  const shapeLook = $derived({
+    color: folder.color, textColor: folder.textColor, opacity: folder.opacity,
+    shape: folder.folder.shape, tabPosition: folder.folder.tabPosition, background: folder.folder.background
+  });
   const showRestore = $derived(!editing && !item && !!views && differsFromSaved(saved, remembered));
   /** The folder's name in its controls' labels ("Untitled folder" when it shows none). */
-  const boxName = $derived(folder.showTitle === false || !folder.name?.trim() ? 'Untitled folder' : folder.name);
+  const boxName = $derived(folder.folder.showTitle === false || !folder.name?.trim() ? 'Untitled folder' : folder.name);
   /** Its description, for screen readers (the hover popup shows it too; the popup itself is hidden from them). */
   const descId = $props.id();
   const hasDesc = $derived(!!folder.description?.trim());
@@ -244,14 +249,14 @@
       return;
     }
     playFolderToggle(dashboard.id, folder.id, 'open'); // it grows from its tile into its box
-    if (editing) setDisplay(folder.id, 'expanded');
+    if (editing) setOpen(folder.id, true);
     else setFolderView(dashboard.id, folder.id, 'expanded');
     void thenFocus();
   }
   function minimise(e: Event) {
     own(e);
     playFolderToggle(dashboard.id, folder.id, 'minimise'); // it shrinks back into its tile
-    if (editing) setDisplay(folder.id, 'collapsed');
+    if (editing) setOpen(folder.id, false);
     else setFolderView(dashboard.id, folder.id, 'collapsed');
     void thenFocus();
   }
@@ -341,10 +346,10 @@
 
   // ---- look: the folder's shape is drawn by FolderShape behind its content, in every state. Its
   // colour look applies to the SHAPE only, never to the tiles inside.
-  const showTitle = $derived(folder.showTitle !== false);
+  const showTitle = $derived(folder.folder.showTitle !== false);
   /** Tab shapes put the name on the tab and the controls at the top-right of the body. */
-  const tabbed = $derived(hasTab(folder.shape));
-  const tabPos = $derived(folder.tabPosition === 'centre' || folder.tabPosition === 'right' ? folder.tabPosition : 'left');
+  const tabbed = $derived(hasTab(folder.folder.shape));
+  const tabPos = $derived(folder.folder.tabPosition === 'centre' || folder.folder.tabPosition === 'right' ? folder.folder.tabPosition : 'left');
   /**
    * The text colour on a look: the one rule (deriveFolderColours, the same Auto choice as tiles) for every
    * look with a fill; Light and Dark are used as chosen, with a colour or without. An outline is
@@ -355,13 +360,13 @@
   function lookText(f: FolderNode): string | undefined {
     // A stored colour background fills the body of every look (FolderShape's front panel; Rounded's whole
     // surface): the text on the body is that colour's, by the same one rule. A tab keeps its panel's (tabText).
-    const onBackground = colourBackgroundText(f.color, f.textColor, f.background);
+    const onBackground = colourBackgroundText(f.color, f.textColor, f.folder.background);
     if (onBackground) return onBackground;
     return tabText(f);
   }
   /** The text on a tab shape's tab: its look's panel (a colour background fills only the body, never the tab). */
   function tabText(f: FolderNode): string | undefined {
-    if (shapeOf(f.shape) === 'folder-outline') return outlineText(f.textColor);
+    if (shapeOf(f.folder.shape) === 'folder-outline') return outlineText(f.textColor);
     return deriveFolderColours(f.color, f.textColor).text;
   }
   const textColor = $derived(lookText(folder) ?? 'inherit');
@@ -371,21 +376,21 @@
    * inherited onto the theme surface. A stored colour background is its surface too (colourBackgroundText).
    */
   const inPlaceText = $derived(
-    colourBackgroundText(folder.color, folder.textColor, folder.background) || deriveFolderColours(folder.color, folder.textColor).text || 'var(--text-primary)'
+    colourBackgroundText(folder.color, folder.textColor, folder.folder.background) || deriveFolderColours(folder.color, folder.textColor).text || 'var(--text-primary)'
   );
   /** Never silent: a stored look or colour that can't be drawn says so in edit mode. */
   function lookProblems(f: FolderNode): { unknownShape: string | null; unreadableColour: boolean } {
     return {
-      unknownShape: f.shape !== undefined && !isFolderShape(f.shape) ? String(f.shape) : null,
+      unknownShape: f.folder.shape !== undefined && !isFolderShape(f.folder.shape) ? String(f.folder.shape) : null,
       unreadableColour: deriveFolderColours(f.color, f.textColor).invalid
     };
   }
   const problems = $derived(lookProblems(folder));
   /** What the live region says (bgFailedLive): set after it is mounted, so the change is announced. */
   let bgFailedSaid = $state('');
-  const bgFailedNow = $derived(editing && failedFor(folder.background, $failedBackgroundUrls).length > 0);
+  const bgFailedNow = $derived(editing && failedFor(folder.folder.background, $failedBackgroundUrls).length > 0);
   $effect(() => {
-    bgFailedSaid = bgFailedNow ? `${backgroundNote(failedFor(folder.background, $failedBackgroundUrls), 'folder')}: ${boxName}` : '';
+    bgFailedSaid = bgFailedNow ? `${backgroundNote(failedFor(folder.folder.background, $failedBackgroundUrls), 'folder')}: ${boxName}` : '';
   });
   /**
    * Never silent: a tab-level folder STORED below its smallest open box (imported, converted, or saved
@@ -410,7 +415,7 @@
   });
   /** The width a tab's label asks for: its name (measured) and icon; an untitled tab asks for none. */
   function wantOf(f: FolderNode, opts?: TabWantOptions): number {
-    return f.showTitle === false ? 0 : tabWantPx(f.name ?? '', !!(f.iconUrl || f.icon), opts);
+    return f.folder.showTitle === false ? 0 : tabWantPx(f.name ?? '', !!(f.iconUrl || f.icon), opts);
   }
 
   // ---- minimised tile: a compact version of its shape (measured: its size depends on where it is)
@@ -421,22 +426,22 @@
    * tile is tall enough for a readable tab (folderShapePaths.miniTabLabel); the body then holds only the
    * preview. An untitled folder, or a tile too short, keeps its name in the body (as a Rounded tile does).
    */
-  const miniLabel = $derived(tabbed && tileH > 0 && folder.showTitle !== false ? miniTabLabel(tileH) : null);
+  const miniLabel = $derived(tabbed && tileH > 0 && folder.folder.showTitle !== false ? miniTabLabel(tileH) : null);
   /** The tab the name asks for: its name measured at the tab's font, with the minimised tab's padding. */
   const miniTab = $derived(miniLabel ? { heightPx: miniLabel.tabPx, wantPx: wantOf(folder, { fontPx: miniLabel.fontPx }) } : null);
   const miniParts = $derived(
     tabbed
-      ? shapeParts(folder.shape, folder.tabPosition, 'minimised', { widthPx: tileW || 120, heightPx: tileH || 120 }, miniTab?.wantPx, miniTab?.heightPx)
+      ? shapeParts(folder.folder.shape, folder.folder.tabPosition, 'minimised', { widthPx: tileW || 120, heightPx: tileH || 120 }, miniTab?.wantPx, miniTab?.heightPx)
       : null
   );
   /** A tab shape's tile lays its content out on the front panel, below the tab. */
   const miniFrontPx = $derived(miniParts ? miniParts.frontRect.topPx : 0);
   const previews = $derived(previewChildren(folder));
   /** Its 3 × 3 preview (minimisedIcon 'contents9'); otherwise 2 × 2. */
-  const nine = $derived(folder.minimisedIcon === 'contents9');
-  const itemCount = $derived(Array.isArray(folder.content?.children) ? folder.content.children.length : 0);
+  const nine = $derived(folder.folder.minimisedIcon === 'contents9');
+  const itemCount = $derived(Array.isArray(folder.folder?.items) ? folder.folder.items.length : 0);
   /** Its own folders among them: the label counts tiles and folders, in HOPS words (never "items"). */
-  const innerFolderCount = $derived(Array.isArray(folder.content?.children) ? folder.content.children.filter((c) => c?.kind === 'folder').length : 0);
+  const innerFolderCount = $derived(Array.isArray(folder.folder?.items) ? folder.folder.items.filter((c) => c?.kind === 'folder').length : 0);
   // Children exist but none can be drawn: say so, never "Empty folder" (no silent failures).
   const unreadable = $derived(previews.length === 0 && itemCount > 0);
   /**
@@ -460,7 +465,7 @@
    */
   const iconOnOf = (f: FolderNode, backing: boolean) =>
     iconBackdrop({
-      color: shapeOf(f.shape) === 'folder-outline' ? null : deriveFolderColours(f.color, f.textColor).fill,
+      color: shapeOf(f.folder.shape) === 'folder-outline' ? null : deriveFolderColours(f.color, f.textColor).fill,
       opacity: f.opacity ?? 0.95,
       iconBgColor: backing ? f.iconBgColor : null,
       iconBgOpacity: Number(iconOpacityOf(f))
@@ -474,7 +479,7 @@
 
   // ---- open: the page model and the page shown (one geometry source: geometry.ts / inPlace.ts)
   const nav = $derived(folderNavFor(dashboard.id));
-  const kids = $derived(Array.isArray(folder.content?.children) ? folder.content.children : []);
+  const kids = $derived(Array.isArray(folder.folder?.items) ? folder.folder.items : []);
   /**
    * Where a box on the tab is drawn: its stored placement, or on a phone its place on the phone's cells
    * (`at`: the full width at its stored height, ContainerView's phoneTabFlow). Its items keep their spans of
@@ -483,12 +488,12 @@
   const drawnAt = $derived(item ? undefined : (at ?? folder.placement));
   // The open box: its content inset is its shape's (shapeInset), so a tab shape's page is the tab
   // allowance shorter than Rounded's.
-  const openContent = $derived(drawnAt ? openFolderContentBox(nodeBox(drawnAt, parent), folder.shape, folder.tabPosition) : null);
+  const openContent = $derived(drawnAt ? openFolderContentBox(nodeBox(drawnAt, parent), folder.folder.shape, folder.folder.tabPosition) : null);
   const openBoxWidthPx = $derived(drawnAt ? nodeBox(drawnAt, parent).widthPx : 0);
   const contentWidthPx = $derived(openContent?.widthPx ?? 0);
   /** Where the open folder's tab and its name sit (the same rect FolderShape draws). */
   const topTab = $derived(
-    tabbed && !item ? folderTabRect(folder.shape, folder.tabPosition, { widthPx: openBoxWidthPx, heightPx: 0 }, wantOf(folder, { tabPosition: folder.tabPosition })) : null
+    tabbed && !item ? folderTabRect(folder.folder.shape, folder.folder.tabPosition, { widthPx: openBoxWidthPx, heightPx: 0 }, wantOf(folder, { tabPosition: folder.folder.tabPosition })) : null
   );
   /** A drag holding folders open (openInPlace's drag layer): the page it shows here is the drag's, never remembered. */
   const layerPage = $derived($dragLayer?.dashboardId === dashboard.id ? $dragLayer.pages[folder.id] : undefined);
@@ -527,13 +532,13 @@
   const barWarnings = $derived(
     (problems.unknownShape !== null ? 1 : 0) +
       (problems.unreadableColour ? 1 : 0) +
-      (failedFor(folder.background, $failedBackgroundUrls).length > 0 ? 1 : 0) +
+      (failedFor(folder.folder.background, $failedBackgroundUrls).length > 0 ? 1 : 0) +
       (model?.barWarn ? 1 : 0)
   );
   const paging = $derived.by(() => {
     // A folder open in place on a tab has no page of its own (its block holds all its items).
-    if (!pagingContent || !flowPage) return { ...folderPaging({ widthPx: 0, heightPx: 0 }, folder.contentSize, parent.unitPx, 0, 0), starts: null };
-    const g = folderPaging(pagingContent!, folder.contentSize, parent.unitPx, kids.length, asked);
+    if (!pagingContent || !flowPage) return { ...folderPaging({ widthPx: 0, heightPx: 0 }, folder.folder.contentSize, parent.unitPx, 0, 0), starts: null };
+    const g = folderPaging(pagingContent!, folder.folder.contentSize, parent.unitPx, kids.length, asked);
     const p = flowPage!;
     // A box always draws its page (an item too big for a box stored below its minimum is drawn smaller
     // inside it and named in its notes).
@@ -607,7 +612,7 @@
       t.push({ kind: 'shape', danger: false, text: `${NOTE_TEXT.unknownShape(problems.unknownShape)}. ${NOTE_TEXT.unknownShapeFix}`, attrs: { 'data-shape-unknown': folder.id } });
     if (problems.unreadableColour)
       t.push({ kind: 'colour', danger: false, text: NOTE_TEXT.unreadableColour, attrs: { 'data-colour-unreadable': folder.id } });
-    const bgFailed = failedFor(folder.background, $failedBackgroundUrls);
+    const bgFailed = failedFor(folder.folder.background, $failedBackgroundUrls);
     if (bgFailed.length)
       t.push({ kind: 'bg', danger: true, text: backgroundNote(bgFailed, 'folder'), attrs: { 'data-bg-failed': 'folder' } });
     return t;
@@ -622,7 +627,7 @@
       ? innerNavBudgetPx({
           widthPx: block.cols * parent.unitPx,
           cellPx: parent.unitPx,
-          icon: folder.showTitle !== false && !!(folder.iconUrl || folder.icon),
+          icon: folder.folder.showTitle !== false && !!(folder.iconUrl || folder.icon),
           iconBacked: !!folder.iconBgColor,
           name: boxName,
           notes: innerBarNotes.length
@@ -657,8 +662,8 @@
       tab: (budgetPx) =>
         inPlace && tabbed && block
           ? inPlaceTab({
-              shape: folder.shape,
-              tabPosition: folder.tabPosition,
+              shape: folder.folder.shape,
+              tabPosition: folder.folder.tabPosition,
               widthPx: block.cols * parent.unitPx,
               cellPx: parent.unitPx,
               wantPx: wantOf(folder),
@@ -938,7 +943,7 @@
 <!-- A folder's own icon: on a tab shape a small icon on the tab, else the (optionally backed) icon beside the
      name. Nothing for an untitled folder or one with no icon. Reused wherever a folder draws its icon. -->
 {#snippet headerIcon(f: FolderNode, tab: boolean, compact = false)}
-  {#if f.showTitle !== false && (f.iconUrl || f.icon)}
+  {#if f.folder.showTitle !== false && (f.iconUrl || f.icon)}
     {#if tab}
       {#if f.iconUrl}
         <img use:chosenIconOnError={f.iconUrl} src={iconSrc(f.iconUrl, iconOnOf(f, false))} alt="" class="tab-icon" style:opacity={iconOpacityOf(f)} />
@@ -956,7 +961,7 @@
      it before this slot, Task 134 part C). At least 24 px wide, the icon
      centred in it. A folder with no icon has no slot. -->
 {#snippet iconSlot(tab: boolean, compact = false)}
-  {@const hasIcon = folder.showTitle !== false && !!(folder.iconUrl || folder.icon)}
+  {@const hasIcon = folder.folder.showTitle !== false && !!(folder.iconUrl || folder.icon)}
   {#if hasIcon}
     <span class="icon-slot" class:tab-slot={tab} class:compact>
       {@render headerIcon(folder, tab, compact)}
@@ -1105,7 +1110,7 @@
     data-cut={cut ? '' : undefined}
     data-open-in-place={folder.id}
     role="group"
-    aria-label={folder.showTitle === false || !folder.name?.trim() ? boxName : `${boxName} folder`}
+    aria-label={folder.folder.showTitle === false || !folder.name?.trim() ? boxName : `${boxName} folder`}
     aria-describedby={hasDesc ? descId : undefined}
     {style}
     onclick={editing ? select : undefined}
@@ -1120,7 +1125,7 @@
     style:--nest-cell={block ? `${parent.unitPx}px` : undefined}
     style:color={inTab ? undefined : inPlaceText}
   >
-    <FolderShape look={inTab ? folder : { ...folder, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} nestedFrontMaxPx={inTab?.bodyTopPx} />
+    <FolderShape look={inTab ? shapeLook : { ...shapeLook, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} nestedFrontMaxPx={inTab?.bodyTopPx} />
     <!-- Edit mode: its tick box, inside its top-left corner (TickBox, Task 134), first in its Tab order. -->
     {#if editing && !covered}<TickBox id={folder.id} name={boxName} checked={selected} />{/if}
     <div
@@ -1170,7 +1175,7 @@
       {@render iconSlot(false, true)}
       <span
         class="nested-name"
-        class:muted={folder.showTitle === false || !folder.name?.trim()}
+        class:muted={folder.folder.showTitle === false || !folder.name?.trim()}
         use:hoverCard={folderHoverContent({ name: boxName, description: folder.description })}
         >{@render closeTitle(boxName, minimiseInPlace)}</span
       >
@@ -1216,7 +1221,7 @@
         />
       {/if}
       {#if !block}
-        <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="inline" reveal />
+        <BackgroundFailedBadge background={folder.folder.background} {editing} level="folder" placement="inline" reveal />
       {/if}
       {@render controls(
         `Minimise ${boxName}`,
@@ -1325,7 +1330,7 @@
       <!-- Its shape, compact (the first image, still, on its front); the name and icons on the front.
            Every size shows its name, Small too. -->
       <FolderShape
-        look={folder}
+        look={shapeLook}
         variant="minimised"
         dashboardId={dashboard.id}
         {miniTab}
@@ -1382,7 +1387,7 @@
       </TileContent>
     </div>
     <!-- Edit mode: a failed background image, flagged on a tab outside the tile (never on its content). -->
-    <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="corner" />
+    <BackgroundFailedBadge background={folder.folder.background} {editing} level="folder" placement="corner" />
     {#if editing && (problems.unknownShape !== null || problems.unreadableColour)}
       <span class="tile-notes">
         {@render lookNotes(folder, 'tile-note')}
@@ -1435,7 +1440,7 @@
     style:--group-bg={folder.color || 'var(--bg-secondary)'}
     style:color={textColor}
   >
-    <FolderShape look={folder} variant="open" dashboardId={dashboard.id} tabRect={topTab} />
+    <FolderShape look={shapeLook} variant="open" dashboardId={dashboard.id} tabRect={topTab} />
     <!-- Edit mode: its tick box, inside its top-left corner (TickBox, Task 134), first in its Tab order. -->
     {#if editing && !covered}<TickBox id={folder.id} name={boxName} checked={selected} />{/if}
     <!-- Every open folder has its bar: an untitled one shows only its controls. A tab shape's bar is
@@ -1513,7 +1518,7 @@
           {#if model.barFix}<span class="bar-fix bar-fix-room"><Icon icon="mdi:arrow-expand" width="14" /></span>{/if}
         </span>
       {/if}
-      <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="inline" reveal />
+      <BackgroundFailedBadge background={folder.folder.background} {editing} level="folder" placement="inline" reveal />
       {@render controls(`Minimise ${boxName}`, editing ? `Minimise ${boxName} (sets how it starts)` : `Minimise ${boxName}`, minimise, false)}
     </div>
     <!-- data-drop-area: the whole body is a drop target for the folder, not just its items' rows. -->

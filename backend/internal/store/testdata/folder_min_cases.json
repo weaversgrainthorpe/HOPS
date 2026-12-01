@@ -1,0 +1,410 @@
+{
+ "_comment": "THE open-folder minimum table, in the wire form (a folder is the generated Item, its own part in `folder`). Shared by the model's Go copy (store.FolderMinCells, layout_rules_test.go) and the browser's (geometry.ts folderMinCells / minOpenFolderCells: folderMin.test.ts, finerGrid.test.ts): both pass every case (decision 16). minOpen: an empty folder of that contents size; folders: a folder and its smallest open box. The rule in words: configdoc/testdata/folder_min_cases.README.md.",
+ "minOpen": [
+  {
+   "contentSize": "small",
+   "want": {
+    "w": 4,
+    "h": 6
+   }
+  },
+  {
+   "contentSize": "smallplus",
+   "want": {
+    "w": 5,
+    "h": 7
+   }
+  },
+  {
+   "contentSize": "medium",
+   "want": {
+    "w": 6,
+    "h": 8
+   }
+  },
+  {
+   "contentSize": "mediumplus",
+   "want": {
+    "w": 8,
+    "h": 10
+   }
+  },
+  {
+   "contentSize": "large",
+   "want": {
+    "w": 10,
+    "h": 12
+   }
+  },
+  {
+   "contentSize": null,
+   "want": {
+    "w": 6,
+    "h": 8
+   }
+  },
+  {
+   "contentSize": "huge",
+   "want": {
+    "w": 6,
+    "h": 8
+   }
+  }
+ ],
+ "folders": [
+  {
+   "name": "empty small folder",
+   "folder": {
+    "kind": "folder",
+    "folder": {
+     "open": true,
+     "contentSize": "small",
+     "showTitle": true,
+     "stopsStatusChecks": false,
+     "items": []
+    }
+   },
+   "min": {
+    "w": 4,
+    "h": 6
+   }
+  },
+  {
+   "name": "tiles do not count",
+   "folder": {
+    "kind": "folder",
+    "folder": {
+     "open": true,
+     "contentSize": "small",
+     "showTitle": true,
+     "stopsStatusChecks": false,
+     "items": [
+      {
+       "kind": "link",
+       "size": "large"
+      }
+     ]
+    }
+   },
+   "min": {
+    "w": 4,
+    "h": 6
+   }
+  },
+  {
+   "name": "a sub-folder's size counts, not its own size",
+   "folder": {
+    "kind": "folder",
+    "folder": {
+     "open": true,
+     "contentSize": "small",
+     "showTitle": true,
+     "stopsStatusChecks": false,
+     "items": [
+      {
+       "kind": "folder",
+       "size": "large",
+       "folder": {
+        "open": true,
+        "contentSize": "medium",
+        "showTitle": true,
+        "stopsStatusChecks": false,
+        "items": []
+       }
+      }
+     ]
+    }
+   },
+   "min": {
+    "w": 13,
+    "h": 9
+   }
+  },
+  {
+   "name": "deep large wins",
+   "folder": {
+    "kind": "folder",
+    "folder": {
+     "open": true,
+     "contentSize": "medium",
+     "showTitle": true,
+     "stopsStatusChecks": false,
+     "items": [
+      {
+       "kind": "folder",
+       "folder": {
+        "open": true,
+        "contentSize": "small",
+        "showTitle": true,
+        "stopsStatusChecks": false,
+        "items": [
+         {
+          "kind": "folder",
+          "folder": {
+           "open": true,
+           "contentSize": "large",
+           "showTitle": true,
+           "stopsStatusChecks": false,
+           "items": []
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "min": {
+    "w": 14,
+    "h": 14
+   }
+  },
+  {
+   "name": "own large beats smaller subs",
+   "folder": {
+    "kind": "folder",
+    "folder": {
+     "open": true,
+     "contentSize": "large",
+     "showTitle": true,
+     "stopsStatusChecks": false,
+     "items": [
+      {
+       "kind": "folder",
+       "folder": {
+        "open": true,
+        "contentSize": "small",
+        "showTitle": true,
+        "stopsStatusChecks": false,
+        "items": []
+       }
+      }
+     ]
+    }
+   },
+   "min": {
+    "w": 13,
+    "h": 12
+   }
+  },
+  {
+   "name": "missing contentSize is medium",
+   "folder": {
+    "kind": "folder",
+    "folder": {
+     "open": true,
+     "showTitle": true,
+     "stopsStatusChecks": false,
+     "items": []
+    }
+   },
+   "min": {
+    "w": 6,
+    "h": 8
+   }
+  },
+  {
+   "name": "a Medium+ sub-folder beats a Small+ parent",
+   "folder": {
+    "kind": "folder",
+    "folder": {
+     "open": true,
+     "contentSize": "smallplus",
+     "showTitle": true,
+     "stopsStatusChecks": false,
+     "items": [
+      {
+       "kind": "folder",
+       "folder": {
+        "open": true,
+        "contentSize": "mediumplus",
+        "showTitle": true,
+        "stopsStatusChecks": false,
+        "items": []
+       }
+      }
+     ]
+    }
+   },
+   "min": {
+    "w": 13,
+    "h": 11
+   }
+  },
+  {
+   "name": "Small+ alone",
+   "folder": {
+    "kind": "folder",
+    "folder": {
+     "open": true,
+     "contentSize": "smallplus",
+     "showTitle": true,
+     "stopsStatusChecks": false,
+     "items": []
+    }
+   },
+   "min": {
+    "w": 5,
+    "h": 7
+   }
+  },
+  {
+   "name": "own: its largest item counts (a Large tile in a Medium folder)",
+   "folder": {
+    "kind": "folder",
+    "folder": {
+     "open": true,
+     "contentSize": "medium",
+     "itemSizing": "own",
+     "showTitle": true,
+     "stopsStatusChecks": false,
+     "items": [
+      {
+       "kind": "link",
+       "size": "small"
+      },
+      {
+       "kind": "link",
+       "size": "large"
+      }
+     ]
+    }
+   },
+   "min": {
+    "w": 10,
+    "h": 12
+   }
+  },
+  {
+   "name": "own: all Small items, not its contents size",
+   "folder": {
+    "kind": "folder",
+    "folder": {
+     "open": true,
+     "contentSize": "large",
+     "itemSizing": "own",
+     "showTitle": true,
+     "stopsStatusChecks": false,
+     "items": [
+      {
+       "kind": "link",
+       "size": "small"
+      },
+      {
+       "kind": "link"
+      }
+     ]
+    }
+   },
+   "min": {
+    "w": 6,
+    "h": 8
+   }
+  },
+  {
+   "name": "own: a sub-folder counts at its own size",
+   "folder": {
+    "kind": "folder",
+    "folder": {
+     "open": true,
+     "contentSize": "small",
+     "itemSizing": "own",
+     "showTitle": true,
+     "stopsStatusChecks": false,
+     "items": [
+      {
+       "kind": "folder",
+       "size": "mediumplus",
+       "folder": {
+        "open": true,
+        "contentSize": "small",
+        "showTitle": true,
+        "stopsStatusChecks": false,
+        "items": []
+       }
+      }
+     ]
+    }
+   },
+   "min": {
+    "w": 13,
+    "h": 10
+   }
+  },
+  {
+   "name": "own empty: its contents size",
+   "folder": {
+    "kind": "folder",
+    "folder": {
+     "open": true,
+     "contentSize": "smallplus",
+     "itemSizing": "own",
+     "showTitle": true,
+     "stopsStatusChecks": false,
+     "items": []
+    }
+   },
+   "min": {
+    "w": 5,
+    "h": 7
+   }
+  },
+  {
+   "name": "an own sub-folder's items count inside a one-size folder",
+   "folder": {
+    "kind": "folder",
+    "folder": {
+     "open": true,
+     "contentSize": "small",
+     "showTitle": true,
+     "stopsStatusChecks": false,
+     "items": [
+      {
+       "kind": "folder",
+       "folder": {
+        "open": true,
+        "contentSize": "small",
+        "itemSizing": "own",
+        "showTitle": true,
+        "stopsStatusChecks": false,
+        "items": [
+         {
+          "kind": "link",
+          "size": "large"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "min": {
+    "w": 13,
+    "h": 13
+   }
+  },
+  {
+   "name": "one size: its items' own sizes do not count",
+   "folder": {
+    "kind": "folder",
+    "folder": {
+     "open": true,
+     "contentSize": "small",
+     "itemSizing": "one",
+     "showTitle": true,
+     "stopsStatusChecks": false,
+     "items": [
+      {
+       "kind": "link",
+       "size": "large"
+      }
+     ]
+    }
+   },
+   "min": {
+    "w": 4,
+    "h": 6
+   }
+  }
+ ]
+}

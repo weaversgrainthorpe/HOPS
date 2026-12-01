@@ -6,7 +6,7 @@ const tile = (id: string, enabled?: boolean, extra: Record<string, unknown> = {}
   kind: 'link', id, name: id.toUpperCase(), link: { url: `https://${id}.lan/`, statusCheck: enabled === true }, ...extra
 });
 const folder = (id: string, children: unknown[], gate?: boolean) => ({
-  kind: 'folder', id, name: id.toUpperCase(), ...(gate === false ? { stopsStatusChecks: true } : {}), content: { children }
+  kind: 'folder', id, name: id.toUpperCase(), folder: { items: children, open: false, showTitle: true, stopsStatusChecks: gate === false }
 });
 const dash = (id: string, children: unknown[], opts: { gate?: unknown; tabGate?: unknown } = {}) => ({
   id, name: `Dash ${id}`, path: `/${id}`, revision: 1,

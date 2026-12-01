@@ -67,8 +67,9 @@ const tile = (id: string, name: string, x = 0, y = 0): any => ({
   kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', order: 0, placement: { x, y, w: 2, h: 2 }
 });
 const folder = (id: string, name: string, children: any[], extra: any = {}): any => ({
-  kind: 'folder', id, name, display: 'expanded', size: 'medium', contentSize: 'medium', placement: { x: 0, y: 2, w: 8, h: 6 },
-  content: { children: children.map(({ placement: _p, ...c }) => c) }, ...extra // folder contents have no placements
+  kind: 'folder', id, name, size: 'medium', placement: { x: 0, y: 2, w: 8, h: 6 }, ...extra,
+  // folder contents have no placements
+  folder: { open: true, contentSize: 'medium', items: children.map(({ placement: _p, ...c }) => c), showTitle: true, stopsStatusChecks: false, ...extra.folder }
 });
 const image = (value: string, extra: Partial<Background> = {}): Background => ({ type: 'image', value, ...extra });
 const slideshow = (images: string[], extra: Partial<Background> = {}): Background => ({
@@ -325,7 +326,7 @@ describe('folder layers', () => {
   });
 
   it('a folder picture draws in the folder box, at its opacity, over the surface', async () => {
-    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { color: '#00ff00', background: image('/backgrounds/f.jpg', { opacity: 0.6 }) })]);
+    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { color: '#00ff00', folder: { background: image('/backgrounds/f.jpg', { opacity: 0.6 }) } })]);
     const { container } = render(TabCanvas, { dashboard: d, tab });
     await settle();
     const f = node(container, 'f1');
@@ -343,8 +344,8 @@ describe('folder layers', () => {
 
   it('an inherit folder renders no layer (and a bare {inherit:true} does not crash)', async () => {
     const { d, tab } = mkTab([
-      folder('f1', 'Kept', [tile('a', 'A')], { background: { inherit: true, type: 'image', value: '/backgrounds/k.jpg' } }),
-      { ...folder('f2', 'Bare', [tile('b', 'B')], { background: { inherit: true } }), placement: { x: 8, y: 2, w: 8, h: 6 } }
+      folder('f1', 'Kept', [tile('a', 'A')], { folder: { background: { inherit: true, type: 'image', value: '/backgrounds/k.jpg' } } }),
+      { ...folder('f2', 'Bare', [tile('b', 'B')], { folder: { background: { inherit: true } } }), placement: { x: 8, y: 2, w: 8, h: 6 } }
     ]);
     const { container } = render(TabCanvas, { dashboard: d, tab });
     await settle();
@@ -357,7 +358,7 @@ describe('folder layers', () => {
 
   it('the collapsed tile shows a still first image behind the preview', async () => {
     const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], {
-      display: 'collapsed', background: slideshow(['/backgrounds/c1.jpg', '/backgrounds/c2.jpg'])
+      folder: { open: false, background: slideshow(['/backgrounds/c1.jpg', '/backgrounds/c2.jpg']) }
     })]);
     const { container } = render(TabCanvas, { dashboard: d, tab });
     await settle();
@@ -373,7 +374,7 @@ describe('folder layers', () => {
   });
 
   it('an expanded folder slideshow animates per the dashboard setting (display block)', async () => {
-    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { background: slideshow(['/backgrounds/s1.jpg', '/backgrounds/s2.jpg']) })]);
+    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { folder: { background: slideshow(['/backgrounds/s1.jpg', '/backgrounds/s2.jpg']) } })]);
     const { container } = render(TabCanvas, { dashboard: d, tab });
     await settle();
     const root = () => node(container, 'f1').querySelector<HTMLElement>('.background-root');
@@ -385,7 +386,7 @@ describe('folder layers', () => {
 
   it('failed folder image: fallback colour with indicator in edit mode; cleared when it later loads', async () => {
     const bg = image('/backgrounds/missing.jpg');
-    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { color: '#123456', background: bg })]);
+    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { color: '#123456', folder: { background: bg } })]);
     const { container, unmount } = render(TabCanvas, { dashboard: d, tab, editing: true });
     await settle();
     img('/backgrounds/missing.jpg').onerror?.();
@@ -406,7 +407,7 @@ describe('folder layers', () => {
   });
 
   it('a folder image failing while editing is announced: a live region mounted empty, then given the words and the folder', async () => {
-    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { background: image('/backgrounds/missing.jpg') })]);
+    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { folder: { background: image('/backgrounds/missing.jpg') } })]);
     const { container } = render(TabCanvas, { dashboard: d, tab, editing: true });
     await settle();
     const live = node(container, 'f1').querySelector('[data-bg-failed-live]') as HTMLElement;
@@ -425,14 +426,14 @@ describe('folder layers', () => {
   });
 
   it('view mode has no live region', async () => {
-    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { background: image('/backgrounds/missing.jpg') })]);
+    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { folder: { background: image('/backgrounds/missing.jpg') } })]);
     const { container } = render(TabCanvas, { dashboard: d, tab });
     await settle();
     expect(container.querySelector('[data-bg-failed-live]')).toBeNull();
   });
 
   it('failed folder image shows no indicator in view mode', async () => {
-    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { background: image('/backgrounds/missing.jpg') })]);
+    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { folder: { background: image('/backgrounds/missing.jpg') } })]);
     const { container } = render(TabCanvas, { dashboard: d, tab });
     await settle();
     img('/backgrounds/missing.jpg').onerror?.();
@@ -443,7 +444,7 @@ describe('folder layers', () => {
 
   it('the indicator only lists URLs the level still references', async () => {
     failedBackgroundUrls.set(['/backgrounds/old.jpg']);
-    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { background: image('/backgrounds/new.jpg') })]);
+    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { folder: { background: image('/backgrounds/new.jpg') } })]);
     const { container } = render(TabCanvas, { dashboard: d, tab, editing: true });
     await settle();
     expect(container.querySelector('[data-bg-failed]')).toBeNull();
@@ -452,9 +453,9 @@ describe('folder layers', () => {
   it('the failure badge sits off the content: in the bar of an open folder (titled or not), or on a tab outside a minimised one', async () => {
     const broken = image('/backgrounds/missing.jpg');
     const { d, tab } = mkTab([
-      folder('ft', 'Titled', [tile('a', 'A')], { background: broken }),
-      { ...folder('fu', 'Untitled', [tile('b', 'B')], { background: broken, showTitle: false }), placement: { x: 8, y: 2, w: 8, h: 6 } },
-      { ...folder('fc', 'Collapsed', [tile('c', 'C')], { background: broken, display: 'collapsed' }), placement: { x: 16, y: 2, w: 4, h: 4 } }
+      folder('ft', 'Titled', [tile('a', 'A')], { folder: { background: broken } }),
+      { ...folder('fu', 'Untitled', [tile('b', 'B')], { folder: { background: broken, showTitle: false } }), placement: { x: 8, y: 2, w: 8, h: 6 } },
+      { ...folder('fc', 'Collapsed', [tile('c', 'C')], { folder: { background: broken, open: false } }), placement: { x: 16, y: 2, w: 4, h: 4 } }
     ]);
     const { container } = render(TabCanvas, { dashboard: d, tab, editing: true });
     await settle();
@@ -477,7 +478,7 @@ describe('folder layers', () => {
   });
 
   it('an open folder (opened in place) draws its own background in its box, at its opacity', async () => {
-    const f = folder('f1', 'Box', [tile('in1', 'Inside')], { display: 'expanded', background: image('/backgrounds/o.jpg', { opacity: 0.7 }) });
+    const f = folder('f1', 'Box', [tile('in1', 'Inside')], { folder: { open: true, background: image('/backgrounds/o.jpg', { opacity: 0.7 }) } });
     const { d, tab } = mkTab([f]);
     const { container } = render(TabCanvas, { dashboard: d, tab });
     await settle();
@@ -515,13 +516,13 @@ describe('folder lazy loading', () => {
 
   it('collapsed and single-image folders load only once visible, and never take an animation slot', async () => {
     const anims = [0, 1, 2, 3].map((i) => ({
-      ...folder(`a${i}`, `Anim${i}`, [tile(`at${i}`, `AT${i}`)], { background: slideshow([`/backgrounds/a${i}-1.jpg`, `/backgrounds/a${i}-2.jpg`]) }),
+      ...folder(`a${i}`, `Anim${i}`, [tile(`at${i}`, `AT${i}`)], { folder: { background: slideshow([`/backgrounds/a${i}-1.jpg`, `/backgrounds/a${i}-2.jpg`]) } }),
       placement: { x: i * 6, y: 0, w: 6, h: 6 }
     }));
     const { d, tab } = mkTab([
       ...anims,
-      { ...folder('fc', 'Collapsed', [tile('c', 'C')], { display: 'collapsed', background: slideshow(['/backgrounds/c1.jpg', '/backgrounds/c2.jpg']) }), placement: { x: 0, y: 6, w: 4, h: 4 } },
-      { ...folder('fi', 'Single', [tile('s', 'S')], { background: image('/backgrounds/single.jpg') }), placement: { x: 2, y: 3, w: 4, h: 3 } }
+      { ...folder('fc', 'Collapsed', [tile('c', 'C')], { folder: { open: false, background: slideshow(['/backgrounds/c1.jpg', '/backgrounds/c2.jpg']) } }), placement: { x: 0, y: 6, w: 4, h: 4 } },
+      { ...folder('fi', 'Single', [tile('s', 'S')], { folder: { background: image('/backgrounds/single.jpg') } }), placement: { x: 2, y: 3, w: 4, h: 3 } }
     ]);
     const { container } = render(TabCanvas, { dashboard: d, tab });
     await settle();
@@ -545,9 +546,9 @@ describe('folder lazy loading', () => {
 
   it('folders open in place share the cap: of 5 animated slideshows open one inside another, 4 animate', async () => {
     const show = (id: string) => slideshow([`/backgrounds/${id}-1.jpg`, `/backgrounds/${id}-2.jpg`]);
-    const sub = (id: string, children: any[]) => ({ ...folder(id, id.toUpperCase(), children, { background: show(id) }), placement: undefined });
+    const sub = (id: string, children: any[]) => ({ ...folder(id, id.toUpperCase(), children, { folder: { background: show(id) } }), placement: undefined });
     const chain = sub('n1', [sub('n2', [sub('n3', [sub('n4', [tile('z', 'Z')])])])]);
-    const { d, tab } = mkTab([{ ...folder('top', 'Top', [chain], { background: show('top') }), placement: { x: 0, y: 0, w: 24, h: 20 } }]);
+    const { d, tab } = mkTab([{ ...folder('top', 'Top', [chain], { folder: { background: show('top') } }), placement: { x: 0, y: 0, w: 24, h: 20 } }]);
     resetOpenInPlaceForTests();
     openInPlace(d.id, 'top', 'n1');
     openInPlace(d.id, 'n1', 'n2');
@@ -563,7 +564,7 @@ describe('folder lazy loading', () => {
     expect(animating).toHaveLength(4);
   });
   it('an off-screen single-image folder never loads', async () => {
-    const { d, tab } = mkTab([folder('fi', 'Single', [tile('s', 'S')], { background: image('/backgrounds/far.jpg') })]);
+    const { d, tab } = mkTab([folder('fi', 'Single', [tile('s', 'S')], { folder: { background: image('/backgrounds/far.jpg') } })]);
     const { container } = render(TabCanvas, { dashboard: d, tab });
     await settle();
     emitVisible(node(container, 'fi').querySelector('.folder-surface')!, 0);

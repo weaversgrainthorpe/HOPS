@@ -68,7 +68,7 @@ afterEach(() => {
 
 // The dashboard's own gate is in the draft while editing (as it is stored when the session starts):
 // by default the same as the server's `base`.
-function withF1(over: Partial<FolderNode> = {}, x: Record<string, unknown> = {}, dashGate = base !== 'fail' && base.override === false ? false : null) {
+function withF1(over: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}, x: Record<string, unknown> = {}, dashGate = base !== 'fail' && base.override === false ? false : null) {
   const d = home();
   d.settings = dashGate === false ? { statusChecksEnabled: false } : {};
   d.tabs[0].items[2] = folder('f1', p(0, 2, 8, 6), [tile('x', p(0, 0), x)], over);
@@ -86,7 +86,7 @@ const radio = (name: 'On' | 'Off') => screen.getByRole('radio', { name }) as HTM
 
 describe('tile dialog: On / Off', () => {
   it('a tile with no setting is Off and asks nothing of the server; there is no Inherit', async () => {
-    withF1({ stopsStatusChecks: true });
+    withF1({ folder: { stopsStatusChecks: true } });
     await show({ kind: 'tile', id: 'x' });
     expect(screen.getByRole('group', { name: 'Status check' })).toBeInTheDocument();
     expect(radio('Off').checked).toBe(true);
@@ -111,7 +111,7 @@ describe('tile dialog: On / Off', () => {
 
   it('On names the outermost Disabled gate: the folder under an Enabled dashboard, Settings above all', async () => {
     base = { override: null, global: true };
-    withF1({ stopsStatusChecks: true }, { link: { url: 'http://x.test', statusCheck: true } });
+    withF1({ folder: { stopsStatusChecks: true } }, { link: { url: 'http://x.test', statusCheck: true } });
     await show({ kind: 'tile', id: 'x' });
     expect(radio('On').checked).toBe(true);
     expect(await screen.findByText('Not checked: status checks are Off for folder F1')).toBeInTheDocument();
@@ -162,7 +162,7 @@ describe('tile dialog: On / Off', () => {
 describe('folder dialog: Enabled / Disabled', () => {
   it('shows Checking… while the gates above load, then that the dashboard makes it have no effect', async () => {
     withF1();
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     expect(screen.getByRole('group', { name: 'Status checks for tiles in this folder' })).toBeInTheDocument();
     expect(radio('On').checked).toBe(true);
     expect(screen.getByText('Checking…')).toBeInTheDocument();
@@ -172,14 +172,14 @@ describe('folder dialog: Enabled / Disabled', () => {
   it('Off saves stopsStatusChecks: true with its hint (one undo step); On removes the key', async () => {
     base = { override: null, global: true };
     withF1();
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     await fireEvent.click(radio('Off'));
     expect(screen.getByText('No tile in this folder is checked, whatever its own setting.')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect((nodeIn(draft(), 'f1') as FolderNode).stopsStatusChecks).toBe(true);
+    expect((nodeIn(draft(), 'f1') as FolderNode).folder.stopsStatusChecks).toBe(true);
     const stack = get(session)!.undo.length;
 
-    editorDialog.set({ kind: 'folder', id: 'f1' });
+    editorDialog.set({ kind: 'folder', id: 'f1'  });
     await tick();
     await fireEvent.click(radio('On'));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
@@ -190,15 +190,15 @@ describe('folder dialog: Enabled / Disabled', () => {
 
   it('a stored false reads as On', async () => {
     base = { override: null, global: true };
-    withF1({ stopsStatusChecks: false });
-    await show({ kind: 'folder', id: 'f1' });
+    withF1({ folder: { stopsStatusChecks: false } });
+    await show({ kind: 'folder', id: 'f1'  });
     expect(radio('On').checked).toBe(true);
   });
 
   it('a failed settings fetch is a visible error, never a guessed value', async () => {
     base = 'fail';
     withF1();
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toMatch(/couldn't check/i);
     expect(screen.queryByTestId('status-blocked')).toBeNull();
@@ -207,7 +207,7 @@ describe('folder dialog: Enabled / Disabled', () => {
   it('Retry after a failed read fetches again and then shows the result', async () => {
     base = 'fail';
     withF1({}, {}, false);
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     await screen.findByRole('alert');
     base = { override: false, global: true };
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -219,11 +219,11 @@ describe('folder dialog: Enabled / Disabled', () => {
   it('the gates are fetched once per dashboard, and again after a settings save', async () => {
     base = { override: null, global: true };
     withF1();
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     await waitFor(() => expect(screen.queryByText('Checking…')).toBeNull());
     editorDialog.set(null);
     await tick();
-    editorDialog.set({ kind: 'folder', id: 'c1' });
+    editorDialog.set({ kind: 'folder', id: 'c1'  });
     await tick();
     await waitFor(() => expect(screen.queryByText('Checking…')).toBeNull());
     expect(settingsCalls()).toHaveLength(1);

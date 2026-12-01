@@ -26,8 +26,8 @@ afterEach(() => editMode.set(false));
 const LONG = 'A very long name for a thing that will never fit on one line of a dialog title bar at all';
 
 const folder = (name: string): FolderNode => ({
-  kind: 'folder', id: 'f1', name, display: 'expanded', size: 'medium', contentSize: 'medium',
-  placement: { x: 0, y: 0, w: 12, h: 8 }, content: { children: [] }
+  kind: 'folder', id: 'f1', name, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false }, size: 'medium',
+  placement: { x: 0, y: 0, w: 12, h: 8 }
 });
 const tile = (extra: Partial<Entry> = {}): Entry =>
   ({ id: 'e1', name: 'Jellyfin', link: { url: 'http://jellyfin.example.lan', statusCheck: false }, icon: 'mdi:lan', size: 'medium', order: 0, ...extra }) as Entry;

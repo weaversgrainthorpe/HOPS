@@ -53,9 +53,9 @@ const minWidthPadCells = (configdoc.FolderPadPx + configdoc.MinGridCellPx - 1) /
 
 // folderItemsMin is the room folder f's items need when it is open, in cells: one of its largest
 // items each way; a folder inside it the larger of its square and its own open minimum, never narrower
-// than its title bar. Empty: one item of its contents size. Twin of configdoc's itemsMinCells (a Go
-// copy for the model, until configdoc goes in phase 3.12) and of geometry.ts itemsMinCells; shared
-// cases: backend/internal/configdoc/testdata/folder_min_cases.json.
+// than its title bar. Empty: one item of its contents size. Twin of geometry.ts itemsMinCells (configdoc's
+// itemsMinCells is the old copy's form of the rule, until configdoc goes in phase 3.12); shared cases:
+// backend/internal/store/testdata/folder_min_cases.json.
 func folderItemsMin(f *Item, depth int) (w, h int) {
 	if len(f.Folder.Items) == 0 {
 		s := spanOf(f.Folder.ContentSize)
@@ -77,8 +77,8 @@ func folderItemsMin(f *Item, depth int) (w, h int) {
 }
 
 // FolderMinCells is the smallest open box of a tab-level folder, in cells: its padding and chrome
-// around the room its items need. Twin of configdoc.FolderMinCellsOf; shared cases:
-// backend/internal/configdoc/testdata/folder_min_cases.json.
+// around the room its items need. Twin of geometry.ts folderMinCells (configdoc.FolderMinCellsOf is the old
+// copy's form); shared cases: backend/internal/store/testdata/folder_min_cases.json.
 func FolderMinCells(f *Item) (w, h int) {
 	iw, ih := folderItemsMin(f, 0)
 	return iw + minWidthPadCells, ih + configdoc.MinHeightChromeCells

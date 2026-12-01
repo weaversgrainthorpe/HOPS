@@ -4,7 +4,7 @@
  * or copy to another dashboard is saved on both at once (the transfer endpoint), as for items.
  */
 import { get } from 'svelte/store';
-import type { Container, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
+import type { FolderPart, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
 import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '$lib/stores/editSession';
 import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
 import { clearTabSelection, liveTabSelection, selectTabsOnly } from '$lib/stores/nodeSelection';
@@ -22,7 +22,7 @@ import { countWords, formatCount } from '$lib/utils/formatCount';
 /** How many names a confirm lists before "and N more" (as for items). */
 const NAMES_SHOWN = 5;
 
-const kids = (c: Container | undefined): LayoutNode[] => (Array.isArray(c?.children) ? c!.children : []);
+const kids = (f: FolderPart | undefined): LayoutNode[] => (Array.isArray(f?.items) ? f!.items : []);
 const tabName = (t: { name?: string } | undefined) => t?.name || 'Untitled';
 
 /** These tabs of `d`, in the tab strip's order (ids not in `d` are dropped). */
@@ -46,7 +46,7 @@ export function heldOnTabs(tabs: LayoutTab[]): { tiles: number; folders: number 
       if (!n) continue;
       if (n.kind === 'folder') {
         folders++;
-        walk(kids(n.content));
+        walk(kids(n.folder));
       } else tiles++;
     }
   };

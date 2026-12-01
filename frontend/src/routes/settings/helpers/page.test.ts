@@ -1317,7 +1317,7 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 
 	it('two tiles use it: the shared in-use question, both listed with their path and a Locate each; Remove anyway forces', async () => {
 		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [
-			dash('d1', 'Home', [ssh('t1', 'Backup', 'a1'), ssh('t2', 'Other', 'b2'), { kind: 'folder', id: 'f', name: 'Admin', content: { children: [ssh('t3', 'Reboot', 'a1')] } }])
+			dash('d1', 'Home', [ssh('t1', 'Backup', 'a1'), ssh('t2', 'Other', 'b2'), { kind: 'folder', id: 'f', name: 'Admin', folder: { items: [ssh('t3', 'Reboot', 'a1')], open: false, showTitle: true, stopsStatusChecks: false } }])
 		] } as unknown as Config);
 		api.removeHelperComputer.mockResolvedValue(undefined);
 		render(Page);

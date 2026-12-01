@@ -138,7 +138,7 @@ describe('foldersOf', () => {
 			id: 'd', name: 'D', path: '/d', revision: 1,
 			tabs: [{ id: 't', name: 'T', items: [
 				{ kind: 'link', id: 'x', name: 'x' },
-				{ kind: 'folder', id: 'f1', name: 'Media', content: { children: [{ kind: 'folder', id: 'f2', name: 'Old', content: { children: [] } }] } }
+				{ kind: 'folder', id: 'f1', name: 'Media', folder: { items: [{ kind: 'folder', id: 'f2', name: 'Old', folder: { items: [], open: false, showTitle: true, stopsStatusChecks: false } }], open: false, showTitle: true, stopsStatusChecks: false } }
 			] }]
 		} as unknown as LayoutDashboard;
 		expect(foldersOf(d, 't')).toEqual([{ id: 'f1', label: 'Media' }, { id: 'f2', label: 'Media › Old' }]);

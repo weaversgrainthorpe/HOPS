@@ -15,11 +15,11 @@ function withInner(inner: FolderNode): LayoutDashboard {
   const d = home();
   const f1 = d.tabs[0].items.find((c) => c.id === 'f1') as FolderNode;
   f1.placement = p(0, 2, 16, 10);
-  f1.content.children = [tile('x'), inner];
+  f1.folder.items = [tile('x'), inner];
   return d;
 }
-const inner = (o: Partial<FolderNode> = {}) =>
-  folder('in', undefined, [tile('i1'), tile('i2'), tile('i3'), tile('i4'), tile('i5')], { itemSizing: 'own', ...o });
+const inner = (o: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}) =>
+  folder('in', undefined, [tile('i1'), tile('i2'), tile('i3'), tile('i4'), tile('i5')], { ...o, folder: { itemSizing: 'own', ...o.folder } });
 
 /** The handles' limits as Folder.svelte gives them, for a room of `room` parent cells (its chrome off). */
 function handles(f: FolderNode, room = { cols: 30, rows: 18 }, cellPx = 20): InnerResize {
@@ -43,22 +43,22 @@ describe('maxTilesLimits: where the handles stop (R4, R5)', () => {
     expect(maxTilesLimits(inner(), { cols: Infinity, rows: Infinity }).max).toEqual({ cols: 12, rows: 12 });
   });
   it('a Large item in an own-size folder: its minimum is 2 x 2 of its Medium tiles (rounded up)', () => {
-    const f = folder('in', undefined, [tile('L', undefined, { size: 'large' })], { itemSizing: 'own' });
+    const f = folder('in', undefined, [tile('L', undefined, { size: 'large' })], { folder: { itemSizing: 'own' } });
     expect(maxTilesLimits(f, { cols: 40, rows: 40 }).min).toEqual({ cols: 2, rows: 2 });
   });
   it('a folder holding a folder: the folder inside at its minimum (11 cells for its bar) — 3 Medium tiles across', () => {
-    const f = folder('in', undefined, [folder('deep', undefined, [tile('d1')])], { itemSizing: 'own' });
+    const f = folder('in', undefined, [folder('deep', undefined, [tile('d1')])], { folder: { itemSizing: 'own' } });
     const l = maxTilesLimits(f, { cols: 40, rows: 40 });
     expect(l.min.cols).toBe(3); // ceil(11 / 4)
     expect(l.min.rows).toBe(2); // ceil((4 + 1) / 4)
   });
   it('a parent smaller than its minimum: the handles still allow its minimum (never "too small")', () => {
-    const f = folder('in', undefined, [tile('L', undefined, { size: 'large' })], { itemSizing: 'own' });
+    const f = folder('in', undefined, [tile('L', undefined, { size: 'large' })], { folder: { itemSizing: 'own' } });
     const l = maxTilesLimits(f, { cols: 5, rows: 5 });
     expect(l.max).toEqual(l.min);
   });
   it('a one-size Small folder counts in Small tiles', () => {
-    const f = folder('in', undefined, [tile('s')], { contentSize: 'small' });
+    const f = folder('in', undefined, [tile('s')], { folder: { contentSize: 'small' } });
     const l = maxTilesLimits(f, { cols: 30, rows: 18 });
     expect(l.unit).toBe(2);
     expect(l.max).toEqual({ cols: 12, rows: 9 });
@@ -108,7 +108,7 @@ describe('innerResizeTarget: snapping and clamping', () => {
   });
   it('an axis not moved keeps its stored value; no move at all changes nothing', () => {
     resetEditor();
-    setLayout([withInner(inner({ maxTiles: { cols: 9, rows: 3 } })), other()]);
+    setLayout([withInner(inner({ folder: { maxTiles: { cols: 9, rows: 3 } } })), other()]);
     startSession();
     const d = draft();
     const h = handles(nodeIn(d, 'in') as FolderNode); // its parent allows 7 across: drawn at 7
@@ -149,15 +149,15 @@ describe('commitResize of a folder inside a folder: one undo step', () => {
     const t = innerResizeTarget(d, 'in', handles(nodeIn(d, 'in') as FolderNode), -2, -1);
     if (t.kind !== 'resize') throw new Error(t.reason);
     expect(commitResize(t)).toBe('Resize "IN"');
-    expect((nodeIn(draft(), 'in') as FolderNode).maxTiles).toEqual({ cols: 2, rows: 2 });
+    expect((nodeIn(draft(), 'in') as FolderNode).folder.maxTiles).toEqual({ cols: 2, rows: 2 });
     // Nothing else changed: its parent keeps its placement.
     expect((nodeIn(draft(), 'f1') as FolderNode).placement).toEqual(p(0, 2, 16, 10));
     const steps = get(session)!.undo.length;
     expect(steps).toBe(1);
     undo();
-    expect((nodeIn(draft(), 'in') as FolderNode).maxTiles).toBeUndefined();
+    expect((nodeIn(draft(), 'in') as FolderNode).folder.maxTiles).toBeUndefined();
     redo();
-    expect((nodeIn(draft(), 'in') as FolderNode).maxTiles).toEqual({ cols: 2, rows: 2 });
+    expect((nodeIn(draft(), 'in') as FolderNode).folder.maxTiles).toEqual({ cols: 2, rows: 2 });
   });
   it('T1 review fix 2: set to more tiles than it holds, it says so on release (drawn smaller until it fills); full, no note', () => {
     toast.clear();
@@ -200,11 +200,11 @@ describe('keyboard: Shift+Arrow on a folder inside a folder steps its maximum a 
     setInnerLimits('in', h);
     try {
       expect(resizeBy('in', -1, 0)).toBe(true);
-      expect((nodeIn(draft(), 'in') as FolderNode).maxTiles).toEqual({ cols: 3, rows: 3 });
+      expect((nodeIn(draft(), 'in') as FolderNode).folder.maxTiles).toEqual({ cols: 3, rows: 3 });
       expect(get(session)!.undo.length).toBe(1);
       setInnerLimits('in', handles(nodeIn(draft(), 'in') as FolderNode)); // Folder.svelte redraws it
       expect(resizeBy('in', 0, 1)).toBe(true);
-      expect((nodeIn(draft(), 'in') as FolderNode).maxTiles).toEqual({ cols: 3, rows: 4 });
+      expect((nodeIn(draft(), 'in') as FolderNode).folder.maxTiles).toEqual({ cols: 3, rows: 4 });
       expect(get(session)!.undo.length).toBe(2);
       // At its parent's limit (4 rows of Mediums in 18 cells): nothing changes, and it says so.
       setInnerLimits('in', handles(nodeIn(draft(), 'in') as FolderNode));
@@ -212,7 +212,7 @@ describe('keyboard: Shift+Arrow on a folder inside a folder steps its maximum a 
       expect(get(session)!.undo.length).toBe(2);
       expect(get(toast).at(-1)?.message).toBe('"IN" is already as tall as the folder it\'s in allows.');
       undo();
-      expect((nodeIn(draft(), 'in') as FolderNode).maxTiles).toEqual({ cols: 3, rows: 3 });
+      expect((nodeIn(draft(), 'in') as FolderNode).folder.maxTiles).toEqual({ cols: 3, rows: 3 });
     } finally {
       setInnerLimits('in', null);
     }

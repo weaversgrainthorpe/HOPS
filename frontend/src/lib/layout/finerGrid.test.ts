@@ -4,7 +4,7 @@
 // for comparison; it must never be changed to follow the live code. (3.1's render-only growth is gone: a
 // folder is drawn at its stored size on every screen, Task 38.)
 import { describe, it, expect } from 'vitest';
-import cases from '../../../../backend/internal/configdoc/testdata/folder_min_cases.json';
+import cases from '../../../../backend/internal/store/testdata/folder_min_cases.json';
 import {
   ITEM_SIZES, LAYOUT_VERSION, MEDIUM_CELLS, MIN_GRID_CELL_PX, REFERENCE_CELL_PX, phoneMetrics, ROOT_COLUMNS,
   SIZE_LABELS, containerMetrics, folderMinCells, folderPaging, gridTrackStyle, minOpenFolderCells, minimisedPlacement, nodeBox, nodeFit,
@@ -162,7 +162,7 @@ describe('new items at 48 columns', () => {
     expect('placement' in blankTile()).toBe(false);
   });
   it('a new folder is Medium with Medium contents and the default open box 12 x 8 (3.1\'s 6 x 4 doubled), Flat', () => {
-    expect(blankFolder()).toMatchObject({ size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 12, h: 8 }, shape: 'folder-flat' });
+    expect(blankFolder()).toMatchObject({ size: 'medium', folder: { contentSize: 'medium', shape: 'folder-flat' }, placement: { x: 0, y: 0, w: 12, h: 8 } });
   });
   it('a minimised folder is a tile of its own size at its top-left, never larger than its footprint', () => {
     expect(minimisedPlacement({ x: 8, y: 12, w: 16, h: 12 }, 'medium')).toEqual({ x: 8, y: 12, w: 4, h: 4 });

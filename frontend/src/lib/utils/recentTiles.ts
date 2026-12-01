@@ -67,7 +67,7 @@ export function liveTiles(d: LayoutDashboard | null | undefined): Map<string, La
 		if (!Array.isArray(nodes)) return;
 		for (const n of nodes) {
 			if (!n || typeof n !== 'object') continue;
-			if (n.kind === 'folder') walk(n.content?.children);
+			if (n.kind === 'folder') walk(n.folder?.items);
 			else if (n.kind === 'link' && typeof n.id === 'string') m.set(n.id, n);
 		}
 	};

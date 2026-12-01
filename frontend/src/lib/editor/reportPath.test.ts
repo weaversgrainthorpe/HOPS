@@ -11,9 +11,9 @@ const doc = {
       { kind: 'link', id: 'a', name: 'A', link: { url: 'https://a.example.lan/', statusCheck: false }, icon: 'mdi:nas' },
       { kind: 'link', id: 'b', name: 'B', link: { url: 'https://b.example.lan/', statusCheck: false }, iconUrl: '/icons/b.png' },
       { kind: 'link', id: 'c', name: 'C', link: { url: 'https://c.example.lan/', statusCheck: false }, icon: '' },
-      { kind: 'folder', id: 'f', name: 'Lab', icon: 'mdi:folder', content: { children: [
+      { kind: 'folder', id: 'f', name: 'Lab', icon: 'mdi:folder', folder: { items: [
         { kind: 'link', id: 'in', name: 'In', link: { url: 'https://in.example.lan/', statusCheck: false }, icon: 'mdi:server' }
-      ] } }
+      ], open: false, showTitle: true, stopsStatusChecks: false } }
     ] }]
   }]
 } as unknown as LayoutDoc;

@@ -178,18 +178,13 @@ function folderFromWire(it: Item, pics: Pics): Obj {
   const out: Obj = { kind: 'folder', id: it.id, name: it.name };
   if (it.description) out.description = it.description;
   Object.assign(out, lookFromWire(it, pics, false));
-  out.display = f.open ? 'expanded' : 'collapsed';
   if (it.size) out.size = it.size;
-  for (const k of ['contentSize', 'itemSizing', 'shape', 'tabPosition', 'minimisedIcon'] as const) {
-    if (f[k]) out[k] = f[k];
-  }
-  if (f.maxTiles) out.maxTiles = { ...f.maxTiles };
-  out.showTitle = f.showTitle;
-  if (f.stopsStatusChecks) out.stopsStatusChecks = true;
-  const bg = backgroundFromWire(f.background, pics);
-  if (bg) out.background = bg;
   if (it.placement) out.placement = { x: it.placement.x, y: it.placement.y, w: it.placement.w ?? 0, h: it.placement.h ?? 0 };
-  out.content = { children: (f.items ?? []).map((c) => itemFromWire(c, pics)) };
+  // The folder part is held as sent (phase 3.2b step 10), its background in today's form until step 13.
+  const { background, items, ...part } = f;
+  const bg = backgroundFromWire(background, pics);
+  out.folder = { ...part, ...(part.maxTiles ? { maxTiles: { ...part.maxTiles } } : {}), ...(bg ? { background: bg } : {}),
+    items: (items ?? []).map((c) => itemFromWire(c, pics)) };
   return out;
 }
 
@@ -302,15 +297,13 @@ function itemToWire(n: Obj, tab: string, onTab: boolean, dropped: string[]): Ite
     out.kind = 'folder';
     Object.assign(out, lookToWire(n, where, false));
     if (onTab && p) out.placement = { x: Number(p.x ?? 0), y: Number(p.y ?? 0), w: Number(p.w ?? 0), h: Number(p.h ?? 0) };
-    const f: Folder = { open: n.display === 'expanded', showTitle: n.showTitle !== false, stopsStatusChecks: n.stopsStatusChecks === true, items: [] };
-    for (const k of ['contentSize', 'itemSizing', 'shape', 'tabPosition', 'minimisedIcon'] as const) {
-      if (typeof n[k] === 'string' && n[k]) f[k] = n[k] as string;
-    }
-    const mt = n.maxTiles as Obj | undefined;
-    if (mt && typeof mt.cols === 'number' && typeof mt.rows === 'number') f.maxTiles = { cols: mt.cols, rows: mt.rows };
-    const bg = backgroundToWire(n.background as Obj | undefined, where, dropped);
+    // The folder part is held in the wire form (phase 3.2b step 10): sent as it is, its background turned back
+    // until step 13.
+    const { background, items, ...part } = (n.folder ?? {}) as Obj;
+    const f = structuredClone(part) as unknown as Folder;
+    const bg = backgroundToWire(background as Obj | undefined, where, dropped);
     if (bg) f.background = bg;
-    f.items = (((n.content as Obj | undefined)?.children ?? []) as Obj[]).map((k) => itemToWire(k, tab, false, dropped));
+    f.items = ((Array.isArray(items) ? items : []) as Obj[]).map((k) => itemToWire(k, tab, false, dropped));
     out.folder = f;
     return out;
   }

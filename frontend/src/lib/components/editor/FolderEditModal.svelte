@@ -1,21 +1,14 @@
 <script lang="ts" module>
+  import type { FolderEdit } from '$lib/editor/editorActions';
   import type { FolderMinimisedIcon, TextColorMode } from '$lib/generated/lists';
   import type { FolderNode } from '$lib/types/layout';
   import type { Background } from '$lib/types';
   /**
-   * The folder's own fields a dialog may change (never id, kind, placement or content).
-   * `background` is present only when one was picked: a Background, or null = removed.
+   * What the dialog saves (editorActions.FolderEdit): the folder's own fields and its part's settings (never id,
+   * kind, placement or its items). `background` is present only when one was picked: a Background, or null =
+   * removed.
    */
-  export type FolderFields = Pick<
-    FolderNode,
-    | 'name' | 'description' | 'icon' | 'iconUrl' | 'iconBgColor' | 'color' | 'opacity' | 'textOpacity' | 'iconOpacity' | 'textColor'
-    | 'display' | 'showTitle' | 'shape'
-    | 'tabPosition' | 'size' | 'contentSize' | 'minimisedIcon' | 'itemSizing'
-  > & {
-    background?: Background | null;
-    /** Stops the status checks of every tile inside it: absent = unchanged. */
-    stopsStatusChecks?: boolean;
-  };
+  export type FolderFields = FolderEdit;
 </script>
 
 <script lang="ts">
@@ -83,7 +76,7 @@
   // A picked background is staged here and saved with the dialog (one undo step);
   // Cancel discards it.
   let stagedBackground = $state<{ value: Background | undefined } | null>(null);
-  const shownBackground = $derived(stagedBackground ? stagedBackground.value : folder.background);
+  const shownBackground = $derived(stagedBackground ? stagedBackground.value : folder.folder.background);
   // A colour background stored before folders took their colour from this dialog. It keeps
   // rendering and is shown here with a one-click "Use as folder colour" — never dropped silently.
   const legacyColour = $derived(isLegacyFolderColour(shownBackground));
@@ -116,14 +109,14 @@
   // svelte-ignore state_referenced_locally
   let textColor = $state<TextColorMode>(folder.textColor ?? 'auto');
   // svelte-ignore state_referenced_locally
-  let display = $state<'expanded' | 'collapsed'>(folder.display === 'collapsed' ? 'collapsed' : 'expanded');
+  let display = $state<'expanded' | 'collapsed'>(folder.folder.open ? 'expanded' : 'collapsed');
   // svelte-ignore state_referenced_locally
-  let showTitle = $state(folder.showTitle !== false);
+  let showTitle = $state(folder.folder.showTitle !== false);
   // What a closed folder shows: its items' icons 2 × 2 (the default, key absent) or 3 × 3, or a folder icon
   // (its own icon, or a plain folder icon when none is set).
   // svelte-ignore state_referenced_locally
   let minimisedIcon = $state<FolderMinimisedIcon>(
-    folder.minimisedIcon === 'own' || folder.minimisedIcon === 'contents9' ? folder.minimisedIcon : 'contents'
+    folder.folder.minimisedIcon === 'own' || folder.folder.minimisedIcon === 'contents9' ? folder.folder.minimisedIcon : 'contents'
   );
   const CLOSED_SHOWS: { value: FolderMinimisedIcon; label: string }[] = [
     { value: 'own', label: 'A folder icon' },
@@ -136,15 +129,15 @@
   // The one size every item inside shows at when they are all the same size. Staged here; saved with
   // the dialog as one undo step.
   // svelte-ignore state_referenced_locally
-  let contentSize = $state<ItemSize>(sizeOf(folder.contentSize));
+  let contentSize = $state<ItemSize>(sizeOf(folder.folder.contentSize));
   // svelte-ignore state_referenced_locally
   let size = $state<ItemSize>(sizeOf(folder.size));
   // svelte-ignore state_referenced_locally
   // An unknown stored look (e.g. the retired folder-tab) is kept, shown as unknown and refused on Save
   // with the reason (editFolder) — never silently swapped for another look.
-  let shape = $state<string>(folder.shape ?? 'rounded');
+  let shape = $state<string>(folder.folder.shape ?? 'rounded');
   // svelte-ignore state_referenced_locally
-  let tabPosition = $state<TabPosition>(folder.tabPosition === 'centre' || folder.tabPosition === 'right' ? folder.tabPosition : 'left');
+  let tabPosition = $state<TabPosition>(folder.folder.tabPosition === 'centre' || folder.folder.tabPosition === 'right' ? folder.folder.tabPosition : 'left');
   const TAB_POSITION_LABELS: Record<TabPosition, string> = { left: 'Left', centre: 'Centre', right: 'Right' };
   /**
    * The theme's folder fill where this dialog is drawn (the live --bg-secondary, so it follows the
@@ -166,7 +159,7 @@
     'folder-outline': 'Folder (outlined)', 'folder-cartoon': 'Folder (cartoon)', 'folder-open': 'Folder (open flap)'
   };
   // svelte-ignore state_referenced_locally
-  const initialStatus: GateSetting = folder.stopsStatusChecks === true ? 'disabled' : 'enabled';
+  const initialStatus: GateSetting = folder.folder.stopsStatusChecks === true ? 'disabled' : 'enabled';
   let statusSetting = $state<GateSetting>(initialStatus);
   let showIconEditor = $state(false);
   let problem = $state('');
@@ -178,7 +171,7 @@
    * left out, so it waits until that change is saved (said, never a fit to the old sizes).
    */
   const fitBlocked = $derived(
-    itemSizing !== itemSizingOf(folder) || contentSize !== sizeOf(folder.contentSize)
+    itemSizing !== itemSizingOf(folder) || contentSize !== sizeOf(folder.folder.contentSize)
       ? 'Save your change to the size of what\'s inside first, then fit it.'
       : fitOff
   );
@@ -249,17 +242,19 @@
       textOpacity,
       iconOpacity,
       textColor,
-      display,
-      showTitle,
-      // 2 × 2 and "All the same size" remove their fields (absent = the default); an unset key is
-      // cleared by editFolder.
-      minimisedIcon: minimisedIcon === 'contents' ? undefined : minimisedIcon,
-      itemSizing: itemSizing === 'own' ? 'own' : undefined,
-      shape: shape as FolderShape,
-      // The tab position is written for a tab shape (or kept when one was stored).
-      ...(hasTab(shape) || folder.tabPosition !== undefined ? { tabPosition } : {}),
       size,
-      contentSize,
+      // Its folder part: 2 × 2 and "All the same size" remove their fields (absent = the default); an unset key
+      // is cleared by editFolder.
+      folder: {
+        open: display === 'expanded',
+        showTitle,
+        minimisedIcon: minimisedIcon === 'contents' ? undefined : minimisedIcon,
+        itemSizing: itemSizing === 'own' ? 'own' : undefined,
+        shape: shape as FolderShape,
+        // The tab position is written for a tab shape (or kept when one was stored).
+        ...(hasTab(shape) || folder.folder.tabPosition !== undefined ? { tabPosition } : {}),
+        contentSize
+      },
       ...(stagedBackground ? { background: stagedBackground.value ?? null } : {}),
       // Only a changed choice is written.
       ...(statusSetting !== initialStatus ? { stopsStatusChecks: statusSetting === 'disabled' } : {})

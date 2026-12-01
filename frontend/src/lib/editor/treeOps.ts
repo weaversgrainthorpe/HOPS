@@ -7,7 +7,7 @@
  * - a TAB's items: a 48-column grid of placed items. Gaps persist: moving or deleting never shifts
  *   any other node; only pushAside (an explicit reflow for a drop target) relocates displaced
  *   nodes. A tile on a tab always takes its Size's span (S 2 x 2, S+ 3 x 3, M 4 x 4, M+ 6 x 6, L 8 x 8).
- * - a FOLDER's content: an ORDERED list with no placements. Items are inserted at an index.
+ * - a FOLDER's items (folder.items): an ORDERED list with no placements. Items are inserted at an index.
  */
 import type { FolderNode, LayoutDashboard, LayoutNode, LayoutTab, Placement } from '../types/layout';
 import {
@@ -60,7 +60,7 @@ function tabItems(t: LayoutTab | undefined): LayoutNode[] {
 
 /** A folder's tiles and folders, in order. */
 function folderItems(f: FolderNode | undefined): LayoutNode[] {
-  return Array.isArray(f?.content?.children) ? (f as FolderNode).content.children : [];
+  return Array.isArray(f?.folder?.items) ? (f as FolderNode).folder.items : [];
 }
 
 function findTab(d: LayoutDashboard, tabId: string): LayoutTab {
@@ -164,7 +164,7 @@ function mapChildren(children: LayoutNode[], fn: (n: LayoutNode) => LayoutNode |
   const out: LayoutNode[] = [];
   for (const n of children) {
     const inner: LayoutNode =
-      n.kind === 'folder' ? { ...n, content: { ...n.content, children: mapChildren(folderItems(n), fn) } } : n;
+      n.kind === 'folder' ? { ...n, folder: { ...n.folder, items: mapChildren(folderItems(n), fn) } } : n;
     const r = fn(inner);
     if (r) out.push(r);
   }
@@ -182,7 +182,7 @@ function editContainer(d: LayoutDashboard, ref: ContainerRef, fn: (items: Layout
   const rewrite = (items: LayoutNode[], rest: string[]): LayoutNode[] => {
     if (rest.length === 0) return fn(items);
     return items.map((n) =>
-      n.kind === 'folder' && n.id === rest[0] ? { ...n, content: { ...n.content, children: rewrite(folderItems(n), rest.slice(1)) } } : n
+      n.kind === 'folder' && n.id === rest[0] ? { ...n, folder: { ...n.folder, items: rewrite(folderItems(n), rest.slice(1)) } } : n
     );
   };
   return { ...d, tabs: d.tabs.map((t) => (t.id === ref.tabId ? { ...t, items: rewrite(tabItems(t), chainIds) } : t)) };
@@ -238,7 +238,7 @@ function placedOnTab(n: LayoutNode, at: Placement, cols: number, fromFolder: boo
         `"${n.name || 'Untitled'}" needs at least ${min.w} x ${min.h} cells on a tab when open, not ${p.w} x ${p.h}.`
       );
     }
-    return { ...n, display: 'collapsed', placement: p };
+    return { ...n, folder: { ...n.folder, open: false }, placement: p };
   }
   return { ...n, placement: p } as LayoutNode;
 }
@@ -523,7 +523,7 @@ export function duplicateNode(
 
 /**
  * Merge `draggedIds` and the target tile into a new minimised folder in the target's place:
- * `{ size: 'medium', contentSize: 'medium', itemSizing: 'own', content: { children: [target, ...dragged] } }`, the
+ * `{ size: 'medium', folder: { contentSize: 'medium', itemSizing: 'own', items: [target, ...dragged] } }`, the
  * children in that order with no placements. On a tab the folder keeps the default open box
  * (defaultFolderBox: 12 x 8 for a Medium folder with Medium contents, raised to its minimum) at the target's top-left (shifted left at the right edge);
  * nodes it now overlaps are pushed aside (pushAside), so the result never overlaps. Inside a folder
@@ -598,12 +598,14 @@ function newFolderInPlace(d: LayoutDashboard, anchorId: string, members: string[
   const anchor = findNode(d, anchorId);
   const ref = refOf(locate(d, anchorId)!);
   const parent = ref.folderId !== undefined ? findNode(d, ref.folderId) : undefined;
-  const size: FolderNode['contentSize'] =
-    parent?.kind !== 'folder' ? sizeOf(d.newItemSize) : itemSizingOf(parent) === 'own' ? sizeOf(anchor.size) : (parent.contentSize ?? 'medium');
+  const size: FolderNode['folder']['contentSize'] =
+    parent?.kind !== 'folder' ? sizeOf(d.newItemSize) : itemSizingOf(parent) === 'own' ? sizeOf(anchor.size) : (parent.folder.contentSize ?? 'medium');
   const folder: FolderNode = {
-    kind: 'folder', id: folderId, name: 'New folder', display: 'collapsed', size,
-    contentSize: parent?.kind === 'folder' ? size : 'medium', itemSizing: 'own',
-    shape: SHAPE_CREATED, showTitle: true, content: { children: members.map((id) => unplaced(findNode(d, id))) }
+    kind: 'folder', id: folderId, name: 'New folder', size,
+    folder: {
+      open: false, contentSize: parent?.kind === 'folder' ? size : 'medium', itemSizing: 'own', shape: SHAPE_CREATED, showTitle: true,
+      stopsStatusChecks: false, items: members.map((id) => unplaced(findNode(d, id)))
+    }
   };
   // The anchor stays in the tree until the folder replaces it, so the folder keeps its place.
   const without = removeIds(d, new Set(members.filter((id) => id !== anchorId)));
@@ -689,28 +691,33 @@ export function extractFolder(d: LayoutDashboard, folderId: string): LayoutDashb
 export function updateNode(d: LayoutDashboard, id: string, patch: Partial<LayoutNode>): LayoutDashboard {
   const node = findNode(d, id);
   const p = patch as Record<string, unknown>;
-  for (const k of ['id', 'placement', 'content']) {
+  for (const k of ['id', 'placement']) {
     if (k in p) throw new TreeOpError("That can't be changed here.");
   }
   // A tile may become another kind of tile (the tile dialog's Tile type); a tile never becomes a folder, nor a folder a tile.
   if ('kind' in p && p.kind !== node.kind && (node.kind === 'folder' || p.kind === 'folder' || !(ITEM_KINDS as readonly unknown[]).includes(p.kind))) {
     throw new TreeOpError("That can't be changed here.");
   }
-  return mapTabs(d, (n) => (n.id === id ? ({ ...n, ...patch } as LayoutNode) : n));
+  // A folder's own part is merged (only its settings: what it holds moves by the tree ops, never by a patch).
+  const part = p.folder as Record<string, unknown> | undefined;
+  if (part !== undefined && (node.kind !== 'folder' || !part || typeof part !== 'object' || 'items' in part)) {
+    throw new TreeOpError("That can't be changed here.");
+  }
+  return mapTabs(d, (n) =>
+    n.id === id ? ({ ...n, ...patch, ...(part && n.kind === 'folder' ? { folder: { ...n.folder, ...part } } : {}) } as LayoutNode) : n
+  );
 }
 
 /**
- * Set a folder's SAVED default display (what a browser with no remembered view shows).
+ * Set whether a folder is saved open or closed (what a browser with no remembered view shows).
  * Unchanged → the same dashboard (no undo step).
  */
-export function setFolderDisplay(
-  d: LayoutDashboard, id: string, display: FolderNode['display']
-): LayoutDashboard {
-  if (display !== 'expanded' && display !== 'collapsed') throw new TreeOpError("That folder setting isn't valid. Pick one from the list.");
+export function setFolderOpen(d: LayoutDashboard, id: string, open: boolean): LayoutDashboard {
+  if (typeof open !== 'boolean') throw new TreeOpError("That folder setting isn't valid. Pick one from the list.");
   const node = findNode(d, id);
   if (node.kind !== 'folder') throw new TreeOpError('Only folders can start collapsed or expanded.');
-  if (node.display === display) return d;
-  return mapTabs(d, (n) => (n.id === id ? ({ ...n, display } as LayoutNode) : n));
+  if (node.folder.open === open) return d;
+  return mapTabs(d, (n) => (n.id === id && n.kind === 'folder' ? { ...n, folder: { ...n.folder, open } } : n));
 }
 
 export function deleteNodes(d: LayoutDashboard, ids: string[]): LayoutDashboard {

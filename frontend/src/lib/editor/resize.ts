@@ -24,7 +24,7 @@ import { TreeOpError, locate, pushAside, resizeNode, resizedPlacement, resolveCo
 import { revealItemPage } from '$lib/stores/folderView';
 import { containerOfNode, currentDraft, findIn } from './editorActions';
 import { canvasStacked } from './editorUi';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 import { apply } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import { NOT_EDITING } from '$lib/editor/editWords';
@@ -110,7 +110,7 @@ export function resizeBlocked(d: LayoutDashboard, id: string, stacked: boolean):
   if (!ref) return 'That tile or folder is no longer on this dashboard.';
   if (ref.folderId !== undefined) return n.kind === 'folder' ? INNER_FOLDER_HINT : IN_FOLDER_HINT;
   if (n.kind !== 'folder') return n.kind === 'note' ? null : GRID_TILE_HINT;
-  if (n.display === 'collapsed') return COLLAPSED_HINT;
+  if (!n.folder.open) return COLLAPSED_HINT;
   return null;
 }
 
@@ -240,11 +240,11 @@ export function commitResize(t: ResizeTarget): string | null {
   const label = `Resize "${findIn(d, t.id)?.name || 'Untitled'}"`;
   const tiles = t.tiles;
   if (tiles) {
-    if (!apply(label, (dd) => updateNode(dd, t.id, { maxTiles: { cols: tiles.cols, rows: tiles.rows } }))) return null;
+    if (!apply(label, (dd) => updateNode(dd, t.id, { folder: { maxTiles: { cols: tiles.cols, rows: tiles.rows } } } as Partial<LayoutNode>))) return null;
     // Fewer items than its new maximum holds: it is still drawn at what they take (R2), so say what changed
     // (T1 review fix 2: never a resize that looks like nothing happened).
     const f = findIn(currentDraft() ?? d, t.id);
-    const items = f && f.kind === 'folder' && Array.isArray(f.content?.children) ? f.content.children.length : 0;
+    const items = f && f.kind === 'folder' && Array.isArray(f.folder?.items) ? f.folder.items.length : 0;
     const sh = t.shown ?? tiles;
     if (items < sh.cols * sh.rows) {
       toast.info(`"${f?.name || 'Untitled'}" now shows at most ${sh.cols} × ${sh.rows} tiles; it grows to that as you add tiles.`);
@@ -348,7 +348,7 @@ export function fitState(d: LayoutDashboard, id: string, stacked = false): { off
   const ref = containerOfNode(d, id);
   if (!ref) return { off: 'That folder no longer exists.' };
   if (ref.folderId !== undefined) return { off: FIT_INNER };
-  if (n.display === 'collapsed') return { off: FIT_COLLAPSED };
+  if (!n.folder.open) return { off: FIT_COLLAPSED };
   if (!n.placement) return { off: "That folder has no place on the tab, so it can't be fitted." };
   const want = fitToContentsCells(n, n.placement.w);
   const t = resizeTarget(d, id, want.w, want.h);

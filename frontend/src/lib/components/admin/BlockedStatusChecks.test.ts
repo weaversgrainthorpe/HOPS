@@ -19,7 +19,7 @@ const tile = (id: string, enabled?: boolean) => ({
   kind: 'link', id, name: id.toUpperCase(), link: { url: `https://${id}.lan/`, statusCheck: enabled === true }
 });
 const folder = (id: string, children: unknown[], gate?: boolean) => ({
-  kind: 'folder', id, name: id.toUpperCase(), ...(gate === false ? { stopsStatusChecks: true } : {}), content: { children }
+  kind: 'folder', id, name: id.toUpperCase(), folder: { items: children, open: false, showTitle: true, stopsStatusChecks: gate === false }
 });
 const dash = (id: string, name: string, children: unknown[], gate?: boolean) => ({
   id, name, path: `/${id}`, position: 0, revision: 2, 

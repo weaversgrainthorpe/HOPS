@@ -47,9 +47,9 @@ function dash(): LayoutDashboard {
     tabs: [
       { id: 't1', name: 'Main', items: [
         tile('a', p(0, 0)),
-        folder('F', p(0, 4, 8, 8), [...ks(10), folder('S', undefined, [tile('z')], { display: 'collapsed' })]),
+        folder('F', p(0, 4, 8, 8), [...ks(10), folder('S', undefined, [tile('z')], { folder: { open: false } })]),
         folder('E', p(10, 4, 6, 6), []),
-        folder('G', p(18, 0, 6, 6), [folder('H', undefined, [tile('h1')], { display: 'collapsed' })])
+        folder('G', p(18, 0, 6, 6), [folder('H', undefined, [tile('h1')], { folder: { open: false } })])
       ] },
       { id: 't2', name: 'Two', items: [] }
     ]
@@ -102,7 +102,7 @@ const moveTo = (x: number, y: number) => {
   flush();
 };
 const drop = (x: number, y: number) => document.body.dispatchEvent(pe('pointerup', x, y));
-const order = (id: string) => (nodeIn(draft(), id) as FolderNode).content.children.map((n) => n.id);
+const order = (id: string) => (nodeIn(draft(), id) as FolderNode).folder.items.map((n) => n.id);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -378,7 +378,7 @@ describe('a sub-folder dragged out to the tab', () => {
     drop(1000, 1000);
     const s = nodeIn(draft(), 'S') as FolderNode;
     expect(s.placement).toBeTruthy();
-    expect(s.display).toBe('collapsed');
+    expect(s.folder.open).toBe(false);
     expect(get(folderViewFor('d1'))).toEqual({ F: 'expanded' });
     expect(get(folderNavFor('d1'))).toEqual({ page: {} });
     expect(get(openInPlaceFor('d1'))).toEqual({});
@@ -388,7 +388,7 @@ describe('a sub-folder dragged out to the tab', () => {
     setFolderView('d1', 'S', 'expanded');
     setFolderPage('d1', 'S', 1);
     expect(moveOrCopyTo(['S'], { tabId: 't1' }, 'move')).toBe(true);
-    expect((nodeIn(draft(), 'S') as FolderNode).display).toBe('collapsed');
+    expect((nodeIn(draft(), 'S') as FolderNode).folder.open).toBe(false);
     expect(get(folderViewFor('d1'))).toEqual({});
     expect(get(folderNavFor('d1')).page).toEqual({});
   });
@@ -451,13 +451,13 @@ describe('merge inside a folder', () => {
     vi.advanceTimersByTime(500);
     flush();
     drop(150, 310);
-    const kids = (nodeIn(draft(), 'F') as FolderNode).content.children;
+    const kids = (nodeIn(draft(), 'F') as FolderNode).folder.items;
     const made = kids[1] as FolderNode;
     expect(kids.map((n) => n.id)).toEqual(['k1', made.id, ...ks(10).slice(2).map((k) => k.id), 'S']);
     expect(made.kind).toBe('folder');
-    const cs = (nodeIn(before, 'F') as FolderNode).contentSize ?? 'medium';
-    expect(made).toMatchObject({ size: cs, contentSize: cs });
-    expect(made.content.children.map((n) => n.id)).toEqual(['k2', 'a']);
+    const cs = (nodeIn(before, 'F') as FolderNode).folder.contentSize ?? 'medium';
+    expect(made).toMatchObject({ size: cs, folder: { contentSize: cs } });
+    expect(made.folder.items.map((n) => n.id)).toEqual(['k2', 'a']);
     undo();
     expect(draft()).toEqual(before);
   });
@@ -503,7 +503,7 @@ describe('receiving-box growth on a drag merge inside a folder', () => {
     const d = dash();
     // F at its Medium-contents minimum, G (a folder with Large contents) on the tab beside it.
     (d.tabs[0].items[1] as FolderNode).placement = p(0, 4, 3, 4);
-    d.tabs[0].items[3] = folder('G', p(18, 0, 6, 8), [tile('g1')], { contentSize: 'large' });
+    d.tabs[0].items[3] = folder('G', p(18, 0, 6, 8), [tile('g1')], { folder: { contentSize: 'large' } });
     setLayout([d]);
     startSession();
     setActiveTab('t1');
@@ -517,8 +517,8 @@ describe('receiving-box growth on a drag merge inside a folder', () => {
     expect(get(drag)!.target).toEqual({ kind: 'merge', targetTileId: 'k2' });
     drop(150, 350);
     const F = nodeIn(draft(), 'F') as FolderNode;
-    const made = F.content.children[1] as FolderNode;
-    expect(made.content.children.map((n) => n.id)).toEqual(['k2', 'G']);
+    const made = F.folder.items[1] as FolderNode;
+    expect(made.folder.items.map((n) => n.id)).toEqual(['k2', 'G']);
     expect(F.placement).toMatchObject({ w: 14, h: 14 }); // G (Large) open inside the new folder inside F: 10 x 12 and two chrome cells (across: the inner bar's 11, batch D2)
     undo();
     expect(draft()).toEqual(before);
@@ -535,7 +535,7 @@ describe('the ghost follows the target: out of a folder onto the tab', () => {
     resetEditor();
     const d = dash();
     const f = d.tabs[0].items[1] as FolderNode;
-    f.content.children[0] = tile('k1', undefined, { size: 'large' });
+    f.folder.items[0] = tile('k1', undefined, { size: 'large' });
     setLayout([d]);
     startSession();
     setActiveTab('t1');
@@ -586,7 +586,7 @@ describe('the ghost follows the target: out of a folder onto the tab', () => {
     resetEditor();
     const d = dash();
     const f = d.tabs[0].items[1] as FolderNode;
-    f.content.children[0] = tile('k1', undefined, { size: 'large' });
+    f.folder.items[0] = tile('k1', undefined, { size: 'large' });
     setLayout([d]);
     startSession();
     setActiveTab('t1');

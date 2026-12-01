@@ -88,7 +88,7 @@ describe('frecency (pure)', () => {
 		const d = {
 			id: 'd',
 			tabs: [
-				{ id: 't1', items: [tile('a'), tile('n', { kind: 'note' }), { id: 'f', kind: 'folder', content: { children: [tile('b')] } }] },
+				{ id: 't1', items: [tile('a'), tile('n', { kind: 'note' }), { id: 'f', kind: 'folder', folder: { items: [tile('b')], open: false, showTitle: true, stopsStatusChecks: false } }] },
 				{ id: 't2', items: [tile('c')] },
 				{ id: 't3' }
 			]

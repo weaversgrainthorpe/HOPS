@@ -19,7 +19,7 @@ vi.mock('$lib/editor/treeOps', async () => {
     pasteSnapshot: spy('pasteSnapshot'),
     moveNodes: spy('moveNodes'),
     moveBetween: spy('moveBetween'),
-    setFolderDisplay: spy('setFolderDisplay'),
+    setFolderOpen: spy('setFolderOpen'),
     insertNode: spy('insertNode')
   };
 });
@@ -114,7 +114,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     r.unmount();
     open({ kind: 'node', id: 'f1' });
     await fireEvent.click(item('Edit…'));
-    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f1' });
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f1'  });
   });
 
   it('Duplicate (folder) → duplicateNode: a deep copy with new ids', async () => {
@@ -125,7 +125,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     const copy = root[root.length - 1] as FolderNode;
     expect(copy.kind).toBe('folder');
     expect(copy.id).not.toBe('f1');
-    expect(copy.content.children[0].id).not.toBe('x');
+    expect(copy.folder.items[0].id).not.toBe('x');
     expect([...get(selectedNodes)]).toEqual([copy.id]);
   });
 
@@ -363,7 +363,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     await fireEvent.click(item('Paste'));
     await tick();
     expect(ops.pasteSnapshot).toHaveBeenCalledTimes(1);
-    expect((nodeIn(draft(), 'f1') as FolderNode).content.children).toHaveLength(2);
+    expect((nodeIn(draft(), 'f1') as FolderNode).folder.items).toHaveLength(2);
     r.unmount();
     r = open({ kind: 'node', id: 'b' });
     await fireEvent.click(item('Cut'));
@@ -374,7 +374,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     await fireEvent.click(item('Paste'));
     await tick();
     expect(ops.moveBetween).toHaveBeenCalledTimes(1);
-    const kids = (nodeIn(draft(), 'f1') as FolderNode).content.children.map((n) => n.id);
+    const kids = (nodeIn(draft(), 'f1') as FolderNode).folder.items.map((n) => n.id);
     expect(kids.slice(0, 2)).toEqual(['x', 'b']);
   });
 
@@ -402,21 +402,21 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(screen.queryByRole('menuitem', { name: 'Open' })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /Start (collapsed|expanded)/ })).toBeNull();
     await fireEvent.click(item('Minimise'));
-    expect(ops.setFolderDisplay).toHaveBeenLastCalledWith(expect.anything(), 'f1', 'collapsed');
-    expect((nodeIn(draft(), 'f1') as FolderNode).display).toBe('collapsed');
+    expect(ops.setFolderOpen).toHaveBeenLastCalledWith(expect.anything(), 'f1', false);
+    expect((nodeIn(draft(), 'f1') as FolderNode).folder.open).toBe(false);
     r.unmount();
     r = open({ kind: 'node', id: 'f1' });
     expect(screen.queryByRole('menuitem', { name: 'Minimise' })).toBeNull();
     await fireEvent.click(item('Open'));
-    expect((nodeIn(draft(), 'f1') as FolderNode).display).toBe('expanded');
+    expect((nodeIn(draft(), 'f1') as FolderNode).folder.open).toBe(true);
     undo();
-    expect((nodeIn(draft(), 'f1') as FolderNode).display).toBe('collapsed');
+    expect((nodeIn(draft(), 'f1') as FolderNode).folder.open).toBe(false);
     expect(document.querySelector('[role="dialog"]')).toBeNull(); // nothing pops over
   });
 
   it('a sub-folder inside a folder: Open opens it in place (never saved; the draft is unchanged)', async () => {
     const d = home();
-    (d.tabs[0].items[2] as FolderNode).content.children.push(folder('s', undefined, [tile('z')]));
+    (d.tabs[0].items[2] as FolderNode).folder.items.push(folder('s', undefined, [tile('z')]));
     setLayout([d]);
     resetEditor();
     startSession();
@@ -431,7 +431,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
 
   it('a sub-folder open in place: Minimise puts it back to its tile, no Open, and closes the folder open inside it', async () => {
     const d = home();
-    (d.tabs[0].items[2] as FolderNode).content.children.push(folder('s', undefined, [folder('s2', undefined, [tile('z')])]));
+    (d.tabs[0].items[2] as FolderNode).folder.items.push(folder('s', undefined, [folder('s2', undefined, [tile('z')])]));
     setLayout([d]);
     resetEditor();
     startSession();
@@ -474,7 +474,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(names).not.toContain('Paste');
     expect(screen.getByRole('menu').getAttribute('aria-label')).toMatch(/^Folder actions: /);
     await fireEvent.click(item('Edit…'));
-    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f1' });
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f1'  });
   });
 
   it('on the tab itself (no folder): the add items, then Select everything on the tab', async () => {
@@ -499,18 +499,18 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(screen.getByRole('menu').textContent).toMatch(/no longer on this dashboard/i);
   });
 
-  it('the folder dialog saves "Starts" via setFolderDisplay with its look, as ONE undo step', async () => {
+  it('the folder dialog saves "Starts" via setFolderOpen with its look, as ONE undo step', async () => {
     editMode.set(true);
     render(EditorDialogs, { tabId: 't1' });
-    editorDialog.set({ kind: 'folder', id: 'f1' });
+    editorDialog.set({ kind: 'folder', id: 'f1'  });
     await tick();
     await fireEvent.click(screen.getByRole('radio', { name: 'Minimised' }));
     await fireEvent.click(screen.getByRole('radio', { name: 'Folder with paper' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(ops.setFolderDisplay).toHaveBeenLastCalledWith(expect.anything(), 'f1', 'collapsed');
+    expect(ops.setFolderOpen).toHaveBeenLastCalledWith(expect.anything(), 'f1', false);
     const f1 = nodeIn(draft(), 'f1') as FolderNode;
-    expect(f1.display).toBe('collapsed');
-    expect(f1.shape).toBe('folder-paper');
+    expect(f1.folder.open).toBe(false);
+    expect(f1.folder.shape).toBe('folder-paper');
     expect('layout' in f1).toBe(false);
     expect(get(session)!.undo).toHaveLength(1);
     editMode.set(false);
@@ -558,13 +558,13 @@ describe('NodeContextMenu — Extract and delete', () => {
     expect(toasts()).toContain('Moved 1 tile out of "F1" and deleted the folder');
     undo();
     expect(nodeIn(draft(), 'f1')).toBeDefined();
-    expect((nodeIn(draft(), 'f1') as FolderNode).content.children.map((n) => n.id)).toEqual(['x']);
+    expect((nodeIn(draft(), 'f1') as FolderNode).folder.items.map((n) => n.id)).toEqual(['x']);
     expect(nodeIn(draft(), 'x')?.placement).toBeUndefined();
   });
 
   it('forgets the folder being open / on a page, a sub-folder open in place inside it, and a remembered-open sub-folder that lands on the tab', async () => {
     const d = home();
-    (d.tabs[0].items[2] as FolderNode).content.children.push(folder('s', undefined, [tile('z')]));
+    (d.tabs[0].items[2] as FolderNode).folder.items.push(folder('s', undefined, [tile('z')]));
     setLayout([d]);
     resetEditor();
     startSession();
@@ -892,7 +892,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
 
   it('Size opens its choices in the menu; one sets every tile of the group (a ticked folder carries its tiles), one undo step', async () => {
     const h = home();
-    (h.tabs[0].items.find((n) => n.id === 'f1') as FolderNode).itemSizing = 'own';
+    (h.tabs[0].items.find((n) => n.id === 'f1') as FolderNode).folder.itemSizing = 'own';
     resetEditor();
     setLayout([h, other()]);
     startSession();
@@ -943,7 +943,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     await tick();
     const root = draft().tabs[0].items;
     const made = root.find((n) => n.kind === 'folder' && n.name === 'New folder') as FolderNode;
-    expect(made.content.children.map((n) => n.id)).toEqual(['a', 'b']);
+    expect(made.folder.items.map((n) => n.id)).toEqual(['a', 'b']);
     expect(get(selectedNodes).size).toBe(0);
     undo();
     expect(draft().tabs[0].items.map((n) => n.id)).toEqual(before.tabs[0].items.map((n) => n.id));
@@ -954,7 +954,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     await fireEvent.click(item('Make a folder'));
     await tick();
     const made = draft().tabs[0].items.find((n) => n.kind === 'folder' && n.name === 'New folder') as FolderNode;
-    expect(made.content.children.map((n) => n.id)).toEqual(['b']);
+    expect(made.folder.items.map((n) => n.id)).toEqual(['b']);
   });
 
   it('while the editor is busy, Size is refused at once with the reason (its choices never open)', async () => {

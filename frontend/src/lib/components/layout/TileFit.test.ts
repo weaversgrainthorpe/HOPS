@@ -53,9 +53,8 @@ describe('tiles fit their grid cell', () => {
       // inside a folder every item shows the folder's contents size (here Medium), in order.
       const { dash, tab } = mk([
         tile('r-s', 'small', 0, 0, 2, 2), tile('r-m', 'medium', 4, 0, 4, 4), tile('r-big', 'large', 12, 0, 8, 8),
-        { kind: 'folder', id: 'f', name: 'F', display: 'expanded', size: 'medium', contentSize: 'medium',
-          placement: { x: 0, y: 8, w: 24, h: 12 },
-          content: { children: [kid('f-m', 'medium'), kid('f-l', 'large'), kid('f-s', 'small')] } }
+        { kind: 'folder', id: 'f', name: 'F', folder: { open: true, contentSize: 'medium', items: [kid('f-m', 'medium'), kid('f-l', 'large'), kid('f-s', 'small')], showTitle: true, stopsStatusChecks: false }, size: 'medium',
+          placement: { x: 0, y: 8, w: 24, h: 12 } }
       ]);
       const { container } = render(TabCanvas, { dashboard: dash, tab });
       await tick();

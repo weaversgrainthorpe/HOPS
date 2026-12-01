@@ -6,9 +6,9 @@ import { describe, it, expect } from 'vitest';
 import {
   TreeOpError, newNodeId, locate, isDescendant, moveNodes, copyNodes, mergeIntoNewFolder, insertNode,
   updateNode, deleteNodes, duplicateNode, resizeNode, reorderTabs, addTab, updateTab, deleteTab,
-  firstFreeCell, pushAside, assertGridNoOverlap, setFolderDisplay, duplicateTab
+  firstFreeCell, pushAside, assertGridNoOverlap, setFolderOpen, duplicateTab
 } from './treeOps';
-import type { Container, FolderNode, LayoutDashboard, LayoutNode, Placement } from '../types/layout';
+import type { FolderNode, LayoutDashboard, LayoutNode, Placement } from '../types/layout';
 import pushCases from '../../../../backend/internal/configdoc/testdata/push_below_cases.json';
 import freeCellCases from '../../../../backend/internal/api/testdata/first_free_cell_cases.json';
 
@@ -22,9 +22,9 @@ const M = (x: number, y: number): Placement => p(x, y, 2, 2);
 /** A tile (Medium unless `size`); `pl` only on a tab. */
 const tile = (id: string, pl?: Placement, size?: string): LayoutNode =>
   ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(size ? { size } : {}), ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
-const folder = (id: string, pl: Placement | undefined, children: LayoutNode[] = [], over: Partial<FolderNode> = {}): FolderNode => ({
-  kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium',
-  ...(pl ? { placement: pl } : {}), content: { children }, ...over
+const folder = (id: string, pl: Placement | undefined, children: LayoutNode[] = [], over: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}): FolderNode => ({
+  kind: 'folder', id, name: id, size: 'medium',
+  ...(pl ? { placement: pl } : {}), ...over, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...over.folder }
 });
 function deepFreeze<T>(o: T): T {
   if (o && typeof o === 'object' && !Object.isFrozen(o)) {
@@ -53,7 +53,7 @@ const rootOf = (d: LayoutDashboard, t = 't1'): LayoutNode[] => d.tabs.find((x) =
 const byId = (kids: LayoutNode[], id: string) => kids.find((k) => k.id === id)!;
 function allNodeIds(d: LayoutDashboard): string[] {
   const out: string[] = [];
-  const walk = (cs: LayoutNode[]) => cs.forEach((n) => { out.push(n.id); if (n.kind === 'folder') walk(n.content.children); });
+  const walk = (cs: LayoutNode[]) => cs.forEach((n) => { out.push(n.id); if (n.kind === 'folder') walk(n.folder.items); });
   d.tabs.forEach((t) => walk(t.items));
   return out;
 }
@@ -97,7 +97,7 @@ describe('moveNodes', () => {
     expect(byId(rootOf(r), 'c').placement).toEqual(M(12, 4));
     const r2 = moveNodes(d, ['c'], { tabId: 't1', folderId: 'f2' }, []);
     expect(locate(r2, 'c')).toEqual({ tabId: 't1', folderChain: ['f1', 'f2'], index: 1 });
-    expect('placement' in (r2.tabs[0].items.find((n) => n.id === 'f1') as FolderNode).content.children[1]).toBe(false);
+    expect('placement' in (r2.tabs[0].items.find((n) => n.id === 'f1') as FolderNode).folder.items[1]).toBe(false);
   });
   it('rejects a folder into itself or its descendant', () => {
     const d = dash();
@@ -129,7 +129,7 @@ describe('copyNodes / duplicateNode', () => {
     expect(all.has(r1.newIds[0])).toBe(false);
     // copy is deep: same shape
     const copy = byId(rootOf(r2.dashboard, 't2'), r1.newIds[0]) as FolderNode;
-    expect(copy.content.children).toHaveLength(2);
+    expect(copy.folder.items).toHaveLength(2);
     expect(copy.placement).toEqual(p(0, 0, 8, 6));
   });
   it('avoids ids already in allIds even if generator collides', () => {
@@ -160,11 +160,10 @@ describe('mergeIntoNewFolder', () => {
     const d = dash();
     const r = mergeIntoNewFolder(d, ['b', 'a'], 'c', new Set(allNodeIds(d)));
     const f = byId(rootOf(r.dashboard), r.folderId) as FolderNode;
-    expect(f).toMatchObject({ kind: 'folder', name: 'New folder', display: 'collapsed', size: 'medium', contentSize: 'medium', shape: 'folder-flat', showTitle: true });
+    expect(f).toMatchObject({ kind: 'folder', name: 'New folder', folder: { open: false, contentSize: 'medium', shape: 'folder-flat', showTitle: true, stopsStatusChecks: false }, size: 'medium' });
     expect(f.placement).toEqual({ x: 24, y: 8, w: 12, h: 8 }); // the default open box of a Medium folder
-    expect(f.content.children.map((c) => c.id)).toEqual(['c', 'b', 'a']);
-    expect(f.content.children.every((c) => !('placement' in c))).toBe(true);
-    expect('columns' in f.content).toBe(false);
+    expect(f.folder.items.map((c) => c.id)).toEqual(['c', 'b', 'a']);
+    expect(f.folder.items.every((c) => !('placement' in c))).toBe(true);
     expect(locate(r.dashboard, 'a')!.folderChain).toEqual([r.folderId]);
     expect(rootOf(r.dashboard).some((n) => n.id === 'c')).toBe(false);
     expect(byId(rootOf(r.dashboard), 'f1').placement).toEqual(p(0, 6, 8, 6));
@@ -174,7 +173,7 @@ describe('mergeIntoNewFolder', () => {
     const r = mergeIntoNewFolder(d, ['a', 'b', 'x', 'z', 'y'], 'c', new Set(allNodeIds(d)));
     const f = byId(rootOf(r.dashboard), r.folderId) as FolderNode;
     expect(f.placement).toMatchObject({ w: 12, h: 8 });
-    expect(f.content.children.map((n) => n.id)).toEqual(['c', 'a', 'b', 'x', 'z', 'y']);
+    expect(f.folder.items.map((n) => n.id)).toEqual(['c', 'a', 'b', 'x', 'z', 'y']);
   });
   it('rejects bad input', () => {
     const d = dash();
@@ -193,7 +192,7 @@ describe('mergeIntoNewFolder', () => {
     const f = r.dashboard.tabs[0].items.find((n) => n.id === r.folderId) as FolderNode;
     // 12 wide (3 x Medium), and 12 high: an own-size folder's minimum holds its Large item (10 x 12).
     expect(f.placement).toEqual({ x: 20, y: 20, w: 12, h: 12 });
-    expect(f.content.children.map((c) => (c as { size?: string }).size)).toEqual(['large', 'small']);
+    expect(f.folder.items.map((c) => (c as { size?: string }).size)).toEqual(['large', 'small']);
   });
 });
 
@@ -275,11 +274,11 @@ describe('insert/update/delete', () => {
   });
   it('updateNode patches and refuses id/kind changes', () => {
     const d = dash();
-    for (const bad of [{ id: 'y' }, { kind: 'tile' }, { placement: p(0, 0) }, { content: { children: [] } }]) {
+    for (const bad of [{ id: 'y' }, { kind: 'tile' }, { placement: p(0, 0) }, { folder: { items: [] } }]) {
       expect(() => updateNode(d, 'y', bad as unknown as Partial<LayoutNode>)).toThrow(TreeOpError);
     }
     const r = updateNode(d, 'y', { name: 'renamed' } as Partial<LayoutNode>);
-    const y = byId(((byId((byId(rootOf(r), 'f1') as FolderNode).content.children, 'f2')) as FolderNode).content.children, 'y');
+    const y = byId(((byId((byId(rootOf(r), 'f1') as FolderNode).folder.items, 'f2')) as FolderNode).folder.items, 'y');
     expect(y.name).toBe('renamed');
     expect(() => updateNode(d, 'y', { id: 'q' } as Partial<LayoutNode>)).toThrow(TreeOpError);
     expect(() => updateNode(d, 'nope', {})).toThrow(TreeOpError);
@@ -308,7 +307,7 @@ describe('insert/update/delete', () => {
     expect(allNodeIds(r)).toContain('a');
     const u = updateNode(d, 'dup', { name: 'renamed' } as Partial<LayoutNode>);
     const names: string[] = [];
-    const walk = (cs: LayoutNode[]) => cs.forEach((n) => { if (n.id === 'dup') names.push(n.name ?? ''); if (n.kind === 'folder') walk(n.content.children); });
+    const walk = (cs: LayoutNode[]) => cs.forEach((n) => { if (n.id === 'dup') names.push(n.name ?? ''); if (n.kind === 'folder') walk(n.folder.items); });
     u.tabs.forEach((t) => walk(t.items));
     expect(names).toEqual(['renamed', 'renamed']);
   });
@@ -558,25 +557,25 @@ describe('purity', () => {
 
 // ---------------------------------------------------------------- additions
 
-describe('setFolderDisplay', () => {
-  it("sets a folder's saved display and leaves everything else alone", () => {
+describe('setFolderOpen', () => {
+  it("sets whether a folder is saved open and leaves everything else alone", () => {
     const d = dash();
-    const out = setFolderDisplay(d, 'f2', 'collapsed');
+    const out = setFolderOpen(d, 'f2', false);
     const f1 = rootOf(out).find((n) => n.id === 'f1') as FolderNode;
-    const f2 = f1.content.children.find((n) => n.id === 'f2') as FolderNode;
-    expect(f2.display).toBe('collapsed');
+    const f2 = f1.folder.items.find((n) => n.id === 'f2') as FolderNode;
+    expect(f2.folder.open).toBe(false);
     expect('placement' in f2).toBe(false);
     expect(rootOf(out).find((n) => n.id === 'a')).toBe(rootOf(d).find((n) => n.id === 'a'));
   });
   it('returns the same dashboard when nothing changes (no undo step)', () => {
     const d = dash();
-    expect(setFolderDisplay(d, 'f1', 'expanded')).toBe(d);
+    expect(setFolderOpen(d, 'f1', true)).toBe(d);
   });
   it('refuses tiles, unknown ids and bad values', () => {
     const d = dash();
-    expect(() => setFolderDisplay(d, 'a', 'collapsed')).toThrow(TreeOpError);
-    expect(() => setFolderDisplay(d, 'nope', 'collapsed')).toThrow(TreeOpError);
-    expect(() => setFolderDisplay(d, 'f1', 'maximised' as never)).toThrow(TreeOpError);
+    expect(() => setFolderOpen(d, 'a', false)).toThrow(TreeOpError);
+    expect(() => setFolderOpen(d, 'nope', false)).toThrow(TreeOpError);
+    expect(() => setFolderOpen(d, 'f1', 'maximised' as never)).toThrow(TreeOpError);
   });
 });
 
@@ -590,7 +589,7 @@ describe('duplicateTab', () => {
     expect(copy.id).toBe(tabId);
     expect(copy.name).toBe('One (Copy)');
     const ids = (c: LayoutNode[]): string[] =>
-      c.flatMap((n) => [n.id, ...(n.kind === 'folder' ? ids(n.content.children) : [])]);
+      c.flatMap((n) => [n.id, ...(n.kind === 'folder' ? ids(n.folder.items) : [])]);
     const copied = ids(copy.items);
     expect(copied).toHaveLength(ids(rootOf(d)).length);
     for (const id of copied) expect(all.has(id)).toBe(false);

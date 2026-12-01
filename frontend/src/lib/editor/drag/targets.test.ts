@@ -158,9 +158,9 @@ describe('merge', () => {
     const d = draft();
     const made = d.tabs[0].items.find((n) => n.kind === 'folder' && n.name === 'New folder') as FolderNode;
     expect(made).toBeTruthy();
-    expect(made.display).toBe('collapsed');
-    expect(made.content.children.map((n) => n.id).sort()).toEqual(['a', 'b']);
-    expect(get(editorDialog)).toEqual({ kind: 'folder', id: made.id });
+    expect(made.folder.open).toBe(false);
+    expect(made.folder.items.map((n) => n.id).sort()).toEqual(['a', 'b']);
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: made.id  });
     await tick();
     await tick();
     const input = document.getElementById('folder-name') as HTMLInputElement;
@@ -251,8 +251,8 @@ describe('into folders', () => {
     expect(t.kind).toBe('into-folder');
     drop(550, 150);
     const c1 = nodeIn(draft(), 'c1') as FolderNode;
-    expect(c1.content.children.map((n) => n.id)).toEqual(['y', 'a']);
-    expect('placement' in c1.content.children[1]).toBe(false);
+    expect(c1.folder.items.map((n) => n.id)).toEqual(['y', 'a']);
+    expect('placement' in c1.folder.items[1]).toBe(false);
     expect(get(toast).at(-1)?.message).toBe('Moved "A" to C1');
   });
 
@@ -268,8 +268,8 @@ describe('into folders', () => {
     expect(get(drag)?.target).toMatchObject({ kind: 'into-folder', folderId: 'c1' });
     drop(550, 150);
     const c1 = nodeIn(draft(), 'c1') as FolderNode;
-    expect(c1.content.children.map((n) => n.id)).toEqual(['y', 'a']);
-    expect(c1.display, 'stored open by the drop (change round 2)').toBe('expanded');
+    expect(c1.folder.items.map((n) => n.id)).toEqual(['y', 'a']);
+    expect(c1.folder.open, 'stored open by the drop (change round 2)').toBe(true);
     expect(get(dragOpenLayer)).toBeNull();
   });
 
@@ -277,7 +277,7 @@ describe('into folders', () => {
     resetEditor();
     const d = home();
     const f1 = d.tabs[0].items.find((n) => n.id === 'f1') as FolderNode;
-    f1.content.children.push(folder('g', undefined, [tile('z')], { display: 'collapsed' }));
+    f1.folder.items.push(folder('g', undefined, [tile('z')], { folder: { open: false } }));
     setLayout([d, other()]);
     startSession();
     render(DragLayer);

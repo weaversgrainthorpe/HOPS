@@ -51,7 +51,7 @@ describe('FolderEditModal', () => {
     await fireEvent.click(screen.getByRole('radio', { name: 'Folder with paper' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
-      name: 'Media', display: 'collapsed', showTitle: false, shape: 'folder-paper',
+      name: 'Media', folder: expect.objectContaining({ open: false, showTitle: false, shape: 'folder-paper' }),
       color: '#112233', opacity: 0.5, textColor: 'dark'
     }));
     const patch = onSave.mock.calls[0][0];
@@ -72,13 +72,13 @@ describe('FolderEditModal', () => {
 
 describe('EditorDialogs (the dialogs edit the draft only)', () => {
   it('a FolderEditModal save updates the draft only — no api call', async () => {
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Renamed' } });
     await fireEvent.click(screen.getByRole('radio', { name: 'Minimised' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     const f = nodeIn(draft(), 'f1') as FolderNode;
     expect(f.name).toBe('Renamed');
-    expect(f.display).toBe('collapsed');
+    expect(f.folder.open).toBe(false);
     expect(f.placement).toEqual(p(0, 2, 8, 6));
     expect(get(dirty)).toBe(true);
     noRequestsButSettingsRead(fetchSpy);
@@ -86,11 +86,11 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   });
 
   it('A folder icon survives the real save path into the draft; 2 × 2 removes the field', async () => {
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     await fireEvent.click(screen.getByRole('radio', { name: 'A folder icon' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect((nodeIn(draft(), 'f1') as FolderNode).minimisedIcon).toBe('own');
-    editorDialog.set({ kind: 'folder', id: 'f1' });
+    expect((nodeIn(draft(), 'f1') as FolderNode).folder.minimisedIcon).toBe('own');
+    editorDialog.set({ kind: 'folder', id: 'f1'  });
     await tick();
     expect(screen.getByRole('radio', { name: 'A folder icon' })).toBeChecked();
     await fireEvent.click(screen.getByRole('radio', { name: "Icons of what's inside, 2 × 2" }));
@@ -99,11 +99,11 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   });
 
   it('Each at its own size survives the real save path; All the same size removes the field', async () => {
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     await fireEvent.click(screen.getByRole('radio', { name: 'Each at its own size' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect((nodeIn(draft(), 'f1') as FolderNode).itemSizing).toBe('own');
-    editorDialog.set({ kind: 'folder', id: 'f1' });
+    expect((nodeIn(draft(), 'f1') as FolderNode).folder.itemSizing).toBe('own');
+    editorDialog.set({ kind: 'folder', id: 'f1'  });
     await tick();
     await fireEvent.click(screen.getByRole('radio', { name: 'All the same size' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
@@ -111,7 +111,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   });
 
   it('folder dialog "Contents size" and "Size when closed": staged until Save, then ONE undo step', async () => {
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     const contents = screen.getByRole('slider', { name: 'Contents size' }) as HTMLInputElement;
     const minimised = screen.getByRole('slider', { name: 'Size when minimised' }) as HTMLInputElement;
     expect(contents.getAttribute('aria-valuetext')).toBe('Medium');
@@ -122,7 +122,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     expect(draft()).toEqual(before); // staged
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     const f = nodeIn(draft(), 'f1') as FolderNode;
-    expect(f).toMatchObject({ contentSize: 'small', size: 'large', placement: p(0, 2, 8, 6) });
+    expect(f).toMatchObject({ folder: { contentSize: 'small' }, size: 'large', placement: p(0, 2, 8, 6) });
     expect(get(session)!.undo).toHaveLength(1);
     undo();
     expect(draft()).toEqual(before);
@@ -138,14 +138,14 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     resetEditor();
     setLayout([d]);
     startSession();
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     const before = draft();
     await fireEvent.input(screen.getByRole('slider', { name: 'Contents size' }), { target: { value: '4' } });
     expect(screen.queryByText(/isn't room/)).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(get(editorDialog)).toBeNull();
     const f = nodeIn(draft(), 'f1') as FolderNode;
-    expect(f).toMatchObject({ contentSize: 'large', placement: p(0, 2, 8, 6) }); // Large minimum is 10 x 12
+    expect(f).toMatchObject({ folder: { contentSize: 'large' }, placement: p(0, 2, 8, 6) }); // Large minimum is 10 x 12
     const u = nodeIn(draft(), 'under')!.placement!; // pushed aside, clear of the grown box
     expect(u).not.toEqual(p(0, 6));
     expect(u.x >= 16 || u.y >= 16 || u.y + u.h <= 4).toBe(true);
@@ -160,18 +160,18 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
       { id: 't1', name: 'Main', items: [folder('nf', p(0, 0, 1, 1), [tile('q')])] }
     ] }]);
     startSession();
-    await show({ kind: 'folder', id: 'nf' });
+    await show({ kind: 'folder', id: 'nf'  });
     await fireEvent.input(screen.getByRole('slider', { name: 'Contents size' }), { target: { value: '4' } });
     expect(screen.queryByText(/room/)).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(get(editorDialog)).toBeNull();
     const nf = nodeIn(draft(), 'nf') as FolderNode;
-    expect(nf.contentSize).toBe('large');
+    expect(nf.folder.contentSize).toBe('large');
     expect(nf.placement).toEqual({ x: 0, y: 0, ...folderMinCells(nf) });
   });
 
   it('folder dialog Cancel discards a staged size change', async () => {
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     const before = draft();
     await fireEvent.input(screen.getByRole('slider', { name: 'Contents size' }), { target: { value: '4' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -186,17 +186,17 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     const f = root[root.length - 1] as FolderNode;
     expect(f.kind).toBe('folder');
     expect(f.name).toBe('Tools');
-    expect(f.content.children).toEqual([]);
+    expect(f.folder.items).toEqual([]);
     noRequestsButSettingsRead(fetchSpy);
   });
 
   it('folder dialog Delete asks, then deletes; Duplicate deep-copies', async () => {
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     await fireEvent.click(screen.getByRole('button', { name: /^Duplicate/ }));
     const root = draft().tabs[0].items;
     expect(root.filter((n) => n.kind === 'folder' && n.name === 'F1')).toHaveLength(1);
     expect(root.filter((n) => n.kind === 'folder' && n.name === 'F1 (Copy)')).toHaveLength(1); // Task 31
-    editorDialog.set({ kind: 'folder', id: 'f1' });
+    editorDialog.set({ kind: 'folder', id: 'f1'  });
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: /^Delete/ }));
     await answerConfirm(true);
@@ -252,7 +252,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     const d = home();
     const kids = d.tabs[0].items;
     Object.assign(kids.find((n) => n.id === 'a')!, { size: 'smallplus', placement: { x: 0, y: 0, w: 3, h: 3 } });
-    Object.assign(kids.find((n) => n.id === 'f1')!, { size: 'mediumplus', contentSize: 'smallplus' });
+    Object.assign(kids.find((n) => n.id === 'f1')!, { size: 'mediumplus', folder: { contentSize: 'smallplus' } });
     resetEditor();
     setLayout([d]);
     startSession();
@@ -261,12 +261,12 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(get(editorDialog)).toBeNull();
     expect(nodeIn(draft(), 'a')).toMatchObject({ name: 'Renamed', size: 'smallplus', placement: { x: 0, y: 0, w: 3, h: 3 } });
-    editorDialog.set({ kind: 'folder', id: 'f1' });
+    editorDialog.set({ kind: 'folder', id: 'f1'  });
     await tick();
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Box' } });
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(get(editorDialog)).toBeNull();
-    expect(nodeIn(draft(), 'f1')).toMatchObject({ name: 'Box', size: 'mediumplus', contentSize: 'smallplus' });
+    expect(nodeIn(draft(), 'f1')).toMatchObject({ name: 'Box', size: 'mediumplus', folder: { contentSize: 'smallplus' } });
   });
 
   it('tile dialog Size: Large saves a 4 x 4 span with neighbours pushed, as ONE undo step', async () => {
@@ -312,13 +312,13 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   });
 
   it('folder dialog sets size and contents size independently (Small+ and Medium+)', async () => {
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     await fireEvent.input(screen.getByRole('slider', { name: 'Contents size' }), { target: { value: '1' } });
     await fireEvent.input(screen.getByRole('slider', { name: 'Size when minimised' }), { target: { value: '3' } });
     expect(screen.getByRole('slider', { name: 'Contents size' }).getAttribute('aria-valuetext')).toBe('Small+');
     expect(screen.getByRole('slider', { name: 'Size when minimised' }).getAttribute('aria-valuetext')).toBe('Medium+');
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(nodeIn(draft(), 'f1')).toMatchObject({ contentSize: 'smallplus', size: 'mediumplus' });
+    expect(nodeIn(draft(), 'f1')).toMatchObject({ folder: { contentSize: 'smallplus' }, size: 'mediumplus' });
   });
 
   it('tile dialog refuses a javascript: URL inline and leaves the draft alone', async () => {
@@ -357,7 +357,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     await fireEvent.keyDown(screen.getByRole('treeitem', { name: /^Main/ }), { key: 'ArrowRight' });
     await fireEvent.click(screen.getByRole('treeitem', { name: /^F1/ }));
     await fireEvent.click(screen.getByRole('button', { name: /^Copy$/ }));
-    expect((nodeIn(draft(), 'f1') as FolderNode).content.children).toHaveLength(2);
+    expect((nodeIn(draft(), 'f1') as FolderNode).folder.items).toHaveLength(2);
   });
 
   it('Move/Copy dialog disables a folder as a destination for itself and its descendants', async () => {
@@ -397,13 +397,13 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
       await menuFor('f1');
       await pick('Edit…');
       await tick();
-      expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f1' });
+      expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f1'  });
       editorDialog.set(null);
       await tick();
       await menuFor('c1');
       await pick('Edit…');
       await tick();
-      expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'c1' });
+      expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'c1'  });
     });
 
     it('Move or copy to… opens the move/copy dialog for the item', async () => {
@@ -455,16 +455,16 @@ describe('FolderEditModal background', () => {
   };
 
   it('a picked background is staged: the status shows it, but the draft is untouched until the dialog saves', async () => {
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     expect(screen.getByText(/No background of its own/i)).toBeInTheDocument();
     await pickPicture();
     expect(screen.getByText(/Image, 50% opacity/i, { selector: '.background-status' }).textContent).toMatch(/applies when you save/i);
-    expect((nodeIn(draft(), 'f1') as FolderNode).background).toBeUndefined();
+    expect((nodeIn(draft(), 'f1') as FolderNode).folder.background).toBeUndefined();
     expect(get(session)!.undo).toHaveLength(0);
   });
 
   it('Cancel discards a picked background: draft unchanged, no undo entry', async () => {
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     const before = draft();
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Renamed' } });
     await pickPicture();
@@ -477,13 +477,13 @@ describe('FolderEditModal background', () => {
   });
 
   it('Save applies the fields and the background as ONE undo step; undo reverts both', async () => {
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Renamed' } });
     await pickPicture();
     await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     const f = nodeIn(draft(), 'f1') as FolderNode;
     expect(f.name).toBe('Renamed');
-    expect(f.background).toMatchObject({ type: 'image', value: '/presets/network-grid.jpg', opacity: 0.5 });
+    expect(f.folder.background).toMatchObject({ type: 'image', value: '/presets/network-grid.jpg', opacity: 0.5 });
     expect(get(session)!.undo).toHaveLength(1);
     noWrites();
     undo();
@@ -495,11 +495,11 @@ describe('FolderEditModal background', () => {
 
   it('"No background of its own" + "Remove it" removes an existing background on Save (key gone)', async () => {
     const d = home();
-    (d.tabs[0].items.find((n) => n.id === 'f1') as FolderNode).background = { type: 'image', value: '/presets/network-grid.jpg' };
+    (d.tabs[0].items.find((n) => n.id === 'f1') as FolderNode).folder.background = { type: 'image', value: '/presets/network-grid.jpg' };
     resetEditor();
     setLayout([d]);
     startSession();
-    await show({ kind: 'folder', id: 'f1' });
+    await show({ kind: 'folder', id: 'f1'  });
     await fireEvent.click(screen.getByRole('button', { name: /Background/ }));
     await fireEvent.click(screen.getByRole('radio', { name: "No background of its own — show what's behind" }));
     await fireEvent.click(screen.getByRole('button', { name: /^Remove it/ }));
@@ -517,26 +517,26 @@ describe('FolderEditModal background', () => {
     const root = draft().tabs[0].items;
     const f = root[root.length - 1] as FolderNode;
     expect(f.name).toBe('Tools');
-    expect(f.background).toMatchObject({ type: 'image', opacity: 0.5 });
+    expect(f.folder.background).toMatchObject({ type: 'image', opacity: 0.5 });
   });
 
   // A colour background stored before folders took their colour from this dialog is never dropped silently; one click moves it
   // to the folder colour, saved with the dialog as ONE undo step.
   describe('a stored colour background', () => {
-    async function withColourBackground(bg: FolderNode['background']) {
+    async function withColourBackground(bg: FolderNode['folder']['background']) {
       const d = home();
-      (d.tabs[0].items.find((n) => n.id === 'f1') as FolderNode).background = bg;
+      (d.tabs[0].items.find((n) => n.id === 'f1') as FolderNode).folder.background = bg;
       resetEditor();
       setLayout([d]);
       startSession();
-      await show({ kind: 'folder', id: 'f1' });
+      await show({ kind: 'folder', id: 'f1'  });
     }
 
     it('is shown in the dialog, and an untouched Save keeps it exactly', async () => {
       await withColourBackground({ type: 'color', value: '#123456', opacity: 0.6 });
       expect(screen.getByText(/Colour background \(set the folder colour instead\)/)).toBeInTheDocument();
       await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
-      expect((nodeIn(draft(), 'f1') as FolderNode).background).toEqual({ type: 'color', value: '#123456', opacity: 0.6 });
+      expect((nodeIn(draft(), 'f1') as FolderNode).folder.background).toEqual({ type: 'color', value: '#123456', opacity: 0.6 });
     });
 
     it('"Use as folder colour" sets the colour and opacity and removes the background, as one undo step', async () => {
@@ -550,7 +550,7 @@ describe('FolderEditModal background', () => {
       expect(f).not.toHaveProperty('background');
       expect(get(session)!.undo).toHaveLength(1);
       undo();
-      expect((nodeIn(draft(), 'f1') as FolderNode).background).toEqual({ type: 'color', value: '#123456', opacity: 0.6 });
+      expect((nodeIn(draft(), 'f1') as FolderNode).folder.background).toEqual({ type: 'color', value: '#123456', opacity: 0.6 });
     });
 
     it('"Use as folder colour" works from the background picker too', async () => {

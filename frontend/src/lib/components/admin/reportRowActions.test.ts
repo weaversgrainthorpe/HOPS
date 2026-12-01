@@ -62,10 +62,10 @@ function home(): LayoutDashboard {
   return {
     id: 'd', name: 'Home', path: '/home', revision: 4,
     tabs: [{ id: 't', name: 'Main', items: [
-      { kind: 'folder', id: 'f', name: 'Media', stopsStatusChecks: true, content: { children: [
+      { kind: 'folder', id: 'f', name: 'Media', folder: { stopsStatusChecks: true, items: [
         tile('plex', 'Plex', 'http://plex.example.lan'),
         tile('plex2', 'Plex 2', 'http://plex.example.lan/')
-      ] } }
+      ], open: false, showTitle: true } }
     ] }]
   } as unknown as LayoutDashboard;
 }
@@ -80,7 +80,7 @@ function savedOk() {
 }
 const tilesIn = (d: LayoutDashboard): string[] => {
   const out: string[] = [];
-  const walk = (ns: LayoutNode[]) => ns.forEach((n) => (n.kind === 'folder' ? walk(n.content.children) : out.push(n.id)));
+  const walk = (ns: LayoutNode[]) => ns.forEach((n) => (n.kind === 'folder' ? walk(n.folder.items) : out.push(n.id)));
   d.tabs.forEach((t) => walk(t.items));
   return out;
 };
@@ -253,7 +253,7 @@ describe.each(cases)('$name rows', (c) => {
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
     const [, sent, rev] = vi.mocked(api.saveDashboardV3).mock.calls[0];
     expect(rev).toBe(4);
-    const media = (sent.tabs[0].items[0] as unknown as { content: { children: { id: string; name: string }[] } }).content.children;
+    const media = (sent.tabs[0].items[0] as unknown as { folder: { items: { id: string; name: string }[] } }).folder.items;
     expect(media.find((n) => n.id === 'plex')?.name).toBe('Plex server');
     await waitFor(() => expect(document.getElementById('entry-edit')).toBeNull());
   });
@@ -324,7 +324,7 @@ function changedElsewhere(edit: (d: LayoutDashboard) => void, more: LayoutDashbo
   serverDoc = { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d, ...more] };
 }
 const mediaOf = (d: LayoutDashboard) =>
-  (d.tabs[0].items[0] as unknown as { content: { children: Record<string, unknown>[] } }).content.children;
+  (d.tabs[0].items[0] as unknown as { folder: { items: Record<string, unknown>[] } }).folder.items;
 const conflict = () => new api.ConflictError('d', 5, undefined, 'Home');
 const noteOf = (row: HTMLElement) =>
   waitFor(() => {

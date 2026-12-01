@@ -10,12 +10,12 @@ import type {
 } from './treeOps';
 import {
   TreeOpError, cellIsFree, copyNodes, deleteNodes, extractFolder, duplicateNode, firstFreeCell,
-  insertNode, locate, moveNodes, newNodeId, resolveContainer, setFolderDisplay,
+  insertNode, locate, moveNodes, newNodeId, resolveContainer, setFolderOpen,
   addTab, assertFolderLook, fitFolderMinimum, placeNode, pushAside, resizedPlacement,
   updateNode, updateTab
 } from './treeOps';
 import type {
-  FolderNode, ItemSize, LayoutDashboard, LayoutDoc, LayoutNode, LayoutTab, Placement, TileNode
+  FolderNode, FolderPart, ItemSize, LayoutDashboard, LayoutDoc, LayoutNode, LayoutTab, Placement, TileNode
 } from '$lib/types/layout';
 import type { Background } from '$lib/types';
 import type { Header } from '$lib/generated/wire';
@@ -60,7 +60,7 @@ export function documentIds(): Set<string> {
     for (const n of Array.isArray(items) ? items : []) {
       if (!n || typeof n.id !== 'string') continue;
       out.add(n.id);
-      if (n.kind === 'folder') walk(n.content?.children);
+      if (n.kind === 'folder') walk(n.folder?.items);
     }
   };
   const addDash = (d: LayoutDashboard) => {
@@ -95,7 +95,7 @@ export type TileSize = ItemSize;
  * being in a folder. Missing or unknown = Medium.
  */
 export function displaySize(node: Pick<LayoutNode, 'kind'> & { size?: unknown }, parent: FolderNode | undefined): ItemSize {
-  return sizeOf(parent && itemSizingOf(parent) === 'one' ? parent.contentSize : node.size);
+  return sizeOf(parent && itemSizingOf(parent) === 'one' ? parent.folder.contentSize : node.size);
 }
 
 /** A tile's own Size, as the dialog shows it: one of the five sizes (missing or unknown = Medium). */
@@ -257,10 +257,10 @@ export function blankTile(d?: { newItemSize?: unknown } | null): TileNode {
 
 export function blankFolder(d?: { newItemSize?: unknown } | null): FolderNode {
   const size = newItemSizeOf(d);
-  const box = defaultFolderBox({ size, contentSize: 'medium' });
+  const box = defaultFolderBox({ size, folder: { contentSize: 'medium' } });
   return {
-    kind: 'folder', id: '', name: 'New folder', display: 'expanded', size, contentSize: 'medium',
-    itemSizing: 'own', shape: SHAPE_CREATED, showTitle: true, placement: { x: 0, y: 0, ...box }, content: { children: [] }
+    kind: 'folder', id: '', name: 'New folder', size, placement: { x: 0, y: 0, ...box },
+    folder: { open: true, contentSize: 'medium', itemSizing: 'own', shape: SHAPE_CREATED, showTitle: true, stopsStatusChecks: false, items: [] }
   };
 }
 
@@ -332,7 +332,7 @@ export function addNode(node: LayoutNode, to: ContainerRef, cell?: Cell): string
   }
   const placed = { ...plain(node), id } as LayoutNode;
   if (placed.kind === 'folder') {
-    placed.content = { ...placed.content, children: [] };
+    placed.folder = { ...placed.folder, items: [] };
     // A new folder's box is its default box for the size and contents size picked in the dialog,
     // never below its minimum.
     if (to.folderId === undefined) placed.placement = { ...(placed.placement ?? { x: 0, y: 0 }), ...defaultFolderBox(placed) } as Placement;
@@ -361,7 +361,7 @@ function showItsPage(id: string): void {
 // ---------------------------------------------------------------- edit
 
 /** What a dialog never changes. A tile's kind (its Tile type) is the dialog's to change; updateNode refuses a tile made a folder. */
-const LOCKED = ['id', 'placement', 'content'];
+const LOCKED = ['id', 'placement'];
 
 /**
  * A dialog's fields as a patch: a field set to undefined is REMOVED from the node (e.g. "no
@@ -452,31 +452,52 @@ function refitWideNote(d: LayoutDashboard, id: string): LayoutDashboard {
 
 /**
  * Save the folder dialog as ONE undo step: its look (and sizes) through updateNode, and "Starts"
- * through setFolderDisplay.
+ * through setFolderOpen.
  */
-export function editFolder(
-  id: string, fields: Omit<Partial<FolderNode>, 'background'> & { background?: Background | null }
-): boolean {
+export function editFolder(id: string, fields: FolderEdit): boolean {
   // background: undefined = unchanged, null = removed (a picker choice staged in the dialog).
-  // stopsStatusChecks: undefined = unchanged.
-  const { background: rawBackground, stopsStatusChecks, display: rawDisplay, ...rest } = fields as {
-    background?: Background | null; stopsStatusChecks?: boolean; display?: FolderNode['display']
-  } & Record<string, unknown>;
+  // stopsStatusChecks: undefined = unchanged. A part field set to undefined is removed (its default).
+  const { background: rawBackground, stopsStatusChecks, folder: rawPart = {}, ...rest } = fields;
   const background = plain(rawBackground);
-  const display = plain(rawDisplay);
-  const { patch, cleared } = toPatch(rest);
+  const { open, ...partFields } = rawPart;
+  const { patch, cleared } = toPatch(rest as Record<string, unknown>);
+  const part = toPatch(partFields as Record<string, unknown>);
   return apply('Edit folder', (dd) => {
-    assertFolderLook(patch);
-    let next = withoutFields(updateNode(dd, id, patch as Partial<LayoutNode>), id, cleared);
-    if (display !== undefined) next = setFolderDisplay(next, id, display);
+    assertFolderLook(part.patch);
+    const withPart = Object.keys(part.patch).length ? { ...patch, folder: part.patch } : patch;
+    let next = withoutFields(updateNode(dd, id, withPart as Partial<LayoutNode>), id, cleared);
+    if (part.cleared.length) next = withoutPartFields(next, id, part.cleared);
+    if (open !== undefined) next = setFolderOpen(next, id, open);
     if (background !== undefined) next = folderWithBackground(next, id, background ?? undefined);
     if (stopsStatusChecks !== undefined) {
-      next = mapNode(next, id, (f) => withStatusChecks(f, stopsStatusChecks) as LayoutNode);
+      next = mapNode(next, id, (f) => (f.kind === 'folder' ? { ...f, folder: { ...f.folder, stopsStatusChecks } } : f));
     }
     // A larger contents size needs a larger smallest open box, and a shape change needs room
     // for its tab (a box below the tab-aware minimum): grown here, neighbours pushed, in this
     // same undo step — or the whole Save is refused with the reason (TreeOpError → toast).
-    return LOOK_KEYS.some((k) => k in patch || cleared.includes(k)) ? fitFolderMinimum(next, id) : next;
+    const changed = (k: string) => k in patch || cleared.includes(k) || k in part.patch || part.cleared.includes(k);
+    return LOOK_KEYS.some(changed) ? fitFolderMinimum(next, id) : next;
+  });
+}
+
+/**
+ * What the folder dialog changes: its own fields, and its folder part's settings (each undefined = back to its
+ * default, removed); background (null = removed) and stopsStatusChecks are given only when changed. Open or
+ * closed is the part's `open`.
+ */
+export type FolderEdit = Omit<Partial<FolderNode>, 'folder'> & {
+  folder?: Partial<Omit<FolderPart, 'items' | 'background' | 'stopsStatusChecks'>>;
+  background?: Background | null;
+  stopsStatusChecks?: boolean;
+};
+
+/** Folder `id` with the `cleared` settings of its folder part removed (their defaults). */
+function withoutPartFields(d: LayoutDashboard, id: string, cleared: string[]): LayoutDashboard {
+  return mapNode(d, id, (n) => {
+    if (n.kind !== 'folder') return n;
+    const part = { ...n.folder } as Record<string, unknown>;
+    for (const k of cleared) delete part[k];
+    return { ...n, folder: part as unknown as FolderPart };
   });
 }
 
@@ -495,7 +516,7 @@ export function shapeProblem(d: LayoutDashboard, id: string, shape: unknown, tab
   try {
     const patch = { shape, ...(tabPosition !== undefined ? { tabPosition } : {}) };
     assertFolderLook(patch);
-    fitFolderMinimum(updateNode(d, id, patch as Partial<LayoutNode>), id);
+    fitFolderMinimum(updateNode(d, id, { folder: patch } as Partial<LayoutNode>), id);
     return null;
   } catch (e) {
     return e instanceof Error && e.message ? e.message : "That look isn't possible here.";
@@ -509,7 +530,7 @@ export function shapeProblem(d: LayoutDashboard, id: string, shape: unknown, tab
  */
 export function contentSizeProblem(d: LayoutDashboard, id: string, contentSize: unknown): string | null {
   try {
-    fitFolderMinimum(updateNode(d, id, { contentSize: sizeOf(contentSize) } as Partial<LayoutNode>), id);
+    fitFolderMinimum(updateNode(d, id, { folder: { contentSize: sizeOf(contentSize) } } as Partial<LayoutNode>), id);
     return null;
   } catch (e) {
     return e instanceof Error && e.message ? e.message : "That contents size isn't possible here.";
@@ -520,7 +541,7 @@ export function findIn(d: LayoutDashboard, id: string): LayoutNode | undefined {
   const loc = locate(d, id);
   if (!loc) return undefined;
   let list = tabOf(d, loc.tabId)?.items ?? [];
-  for (const fid of loc.folderChain) list = (list.find((n) => n.id === fid) as FolderNode).content.children;
+  for (const fid of loc.folderChain) list = (list.find((n) => n.id === fid) as FolderNode).folder.items;
   return list[loc.index];
 }
 
@@ -569,7 +590,7 @@ export function extractAndDelete(id: string): boolean {
     toast.error('That folder no longer exists.');
     return false;
   }
-  const itemIds = folder.content.children.map((n) => n.id);
+  const itemIds = folder.folder.items.map((n) => n.id);
   const parent = containerOfNode(d, id);
   const start = safely(() => startExtract(d.id, id, itemIds)); // measured before the change is drawn
   const ok = apply('Take everything out, then delete folder', (dd) => extractFolder(dd, id));
@@ -630,8 +651,8 @@ export function duplicate(id: string): string | null {
 }
 
 /** Edit mode's open / minimise of a folder on the tab: its saved default (how it starts), one undo step. */
-export function setDisplay(id: string, display: FolderNode['display']): boolean {
-  return apply(display === 'collapsed' ? 'Minimise folder' : 'Open folder', (dd) => setFolderDisplay(dd, id, display));
+export function setOpen(id: string, open: boolean): boolean {
+  return apply(open ? 'Open folder' : 'Minimise folder', (dd) => setFolderOpen(dd, id, open));
 }
 
 /**
@@ -780,10 +801,11 @@ function folderWithBackground(dd: LayoutDashboard, folderId: string, background:
   if (n.kind !== 'folder') throw new TreeOpError('Only folders have a background here.');
   const bg = plain(background);
   return mapNode(dd, folderId, (f) => {
-    const next = { ...f } as FolderNode;
-    if (bg === undefined) delete next.background;
-    else next.background = bg;
-    return next;
+    const node = f as FolderNode;
+    const part = { ...node.folder };
+    if (bg === undefined) delete part.background;
+    else part.background = bg;
+    return { ...node, folder: part };
   });
 }
 
@@ -798,7 +820,7 @@ export function backgroundOf(d: LayoutDashboard, owner: BackgroundOwner): { foun
     return t ? { found: true, background: t.background } : { found: false };
   }
   const n = Array.isArray(d.tabs) ? findIn(d, owner.id) : undefined;
-  return n?.kind === 'folder' ? { found: true, background: n.background } : { found: false };
+  return n?.kind === 'folder' ? { found: true, background: n.folder.background } : { found: false };
 }
 
 /**
@@ -833,7 +855,7 @@ function mapNode(d: LayoutDashboard, id: string, fn: (n: LayoutNode) => LayoutNo
   // A malformed list is passed through untouched (never emptied).
   const walk = (items: LayoutNode[]): LayoutNode[] => !Array.isArray(items) ? items : items.map((n) => {
     if (n?.id === id) return fn(n);
-    return n?.kind === 'folder' && n.content ? { ...n, content: { ...n.content, children: walk(n.content.children) } } : n;
+    return n?.kind === 'folder' && n.folder ? { ...n, folder: { ...n.folder, items: walk(n.folder.items) } } : n;
   });
   return { ...d, tabs: d.tabs.map((t) => ({ ...t, items: walk(t.items) })) };
 }

@@ -93,7 +93,7 @@ describe('editorActions', () => {
     const t = nodeIn(draft(), id) as TileNode;
     expect(t.placement).toEqual(p(2, 0));
     const inF = addNode({ ...blankTile(), name: 'G', link: { url: 'https://g.test', statusCheck: false } }, { tabId: 't1', folderId: 'f1' })!;
-    const kids = (nodeIn(draft(), 'f1') as FolderNode).content.children;
+    const kids = (nodeIn(draft(), 'f1') as FolderNode).folder.items;
     expect(kids.map((n) => n.id)).toEqual(['x', inF]);
     expect('placement' in kids[1]).toBe(false);
   });
@@ -102,8 +102,7 @@ describe('editorActions', () => {
     const id = addNode({ ...blankFolder(), name: 'G' }, { tabId: 't1' })!;
     const f = nodeIn(draft(), id) as FolderNode;
     expect(f.placement).toEqual(p(14, 0, 6, 4));
-    expect(f).toMatchObject({ size: 'medium', contentSize: 'medium', content: { children: [] } });
-    expect('columns' in f.content).toBe(false);
+    expect(f).toMatchObject({ size: 'medium', folder: { contentSize: 'medium', items: [] } });
     expect('layout' in f).toBe(false);
   });
 
@@ -124,12 +123,14 @@ describe('editorActions', () => {
     expect(err).toHaveBeenCalled();
   });
 
-  it('editNode never patches id, placement or content', () => {
-    editNode('f1', { name: 'N', id: 'zz', placement: p(9, 9), content: { children: [] } } as never);
+  it('editNode never patches id or placement, and never what a folder holds', () => {
+    editNode('f1', { name: 'N', id: 'zz', placement: p(9, 9) } as never);
     const f = nodeIn(draft(), 'f1') as FolderNode;
     expect(f.name).toBe('N');
     expect(f.placement).toEqual(p(0, 2, 8, 6));
-    expect(f.content.children).toHaveLength(1);
+    // Its items move by the tree ops only: a patch of them is refused, and nothing changes.
+    expect(editNode('f1', { folder: { items: [] } } as never)).toBe(false);
+    expect((nodeIn(draft(), 'f1') as FolderNode).folder.items).toHaveLength(1);
   });
 
   it('moveOrCopyTo moves to another tab, or copies with new ids', () => {
@@ -137,7 +138,7 @@ describe('editorActions', () => {
     expect(nodeIn(draft(), 'a')).toBeDefined();
     expect(draft().tabs[1].items.some((n) => n.id === 'a')).toBe(true);
     expect(moveOrCopyTo(['b'], { tabId: 't1', folderId: 'f1' }, 'copy')).toBe(true);
-    const inF1 = (nodeIn(draft(), 'f1') as FolderNode).content.children;
+    const inF1 = (nodeIn(draft(), 'f1') as FolderNode).folder.items;
     expect(inF1).toHaveLength(2);
     expect(inF1[1].id).not.toBe('b');
     // the one copy is selected alone, not multi-select (decision 1)
@@ -193,7 +194,7 @@ describe('editorActions', () => {
 
   it('editFolder with a background is ONE undo step that reverts fields and background', () => {
     expect(editFolder('f1', { name: 'Renamed', background: { type: 'image', value: '/presets/network-grid.jpg' } })).toBe(true);
-    expect(nodeIn(draft(), 'f1')).toMatchObject({ name: 'Renamed', background: { type: 'image' } });
+    expect(nodeIn(draft(), 'f1')).toMatchObject({ name: 'Renamed', folder: { background: { type: 'image' } } });
     expect(get(session)!.undo).toHaveLength(1);
     undo();
     expect(nodeIn(draft(), 'f1')!.name).toBe('F1');
@@ -252,12 +253,11 @@ describe('forgetMovedOutFolders: a reorder keeps an inner folder open', async ()
   const { forgetMovedOutFolders } = await import('./editorActions');
   const { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } = await import('$lib/stores/openInPlace');
   const kid = (id: string) => ({ kind: 'link', id, name: id, link: { url: 'http://x.invalid', statusCheck: false } });
-  const sub = (id: string) => ({ kind: 'folder', id, name: id, display: 'collapsed', contentSize: 'medium', content: { children: [kid(id + 'x')] } });
+  const sub = (id: string) => ({ kind: 'folder', id, name: id, folder: { open: false, contentSize: 'medium', items: [kid(id + 'x')], showTitle: true, stopsStatusChecks: false } });
   const dash = () => ({
     id: 'dm', name: 'D', path: '/dm', revision: 1,
     tabs: [{ id: 'tm', name: 'T', items: [
-      { kind: 'folder', id: 'P', name: 'P', display: 'expanded', contentSize: 'medium', placement: { x: 0, y: 0, w: 24, h: 12 },
-        content: { children: [kid('a'), sub('S'), sub('Q')] } }
+      { kind: 'folder', id: 'P', name: 'P', folder: { open: true, contentSize: 'medium', items: [kid('a'), sub('S'), sub('Q')], showTitle: true, stopsStatusChecks: false }, placement: { x: 0, y: 0, w: 24, h: 12 } }
     ] }]
   }) as any;
   beforeEach(() => resetOpenInPlaceForTests());
@@ -291,8 +291,8 @@ describe('New item size: the dashboard setting for items added from now on', () 
     expect(blankTile().size).toBe('large');
     const f = blankFolder();
     expect(f.size).toBe('large');
-    expect(f.contentSize).toBe('medium');
-    expect(f.itemSizing).toBe('own');
+    expect(f.folder.contentSize).toBe('medium');
+    expect(f.folder.itemSizing).toBe('own');
     expect(f.placement).toMatchObject({ w: 24, h: 16 });
     // One undo step; undo restores Medium.
     expect(get(session)!.undo).toHaveLength(1);

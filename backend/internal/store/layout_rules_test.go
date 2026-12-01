@@ -7,8 +7,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 // The layout rules the database can't hold (design §2.3), copied from configdoc/verify.go onto the
@@ -90,10 +88,10 @@ func TestFolderBelowMinimumKeptWhenUnchanged(t *testing.T) {
 	}
 }
 
-// The model's copy of the open-folder minimum passes configdoc's shared case file (the same file the
-// browser's twin and configdoc's copy pass).
+// The model's copy of the open-folder minimum passes the shared case file, in the wire form (the same file the
+// browser's twin passes).
 func TestFolderMinimumSharedCases(t *testing.T) {
-	raw, err := os.ReadFile("../configdoc/testdata/folder_min_cases.json")
+	raw, err := os.ReadFile("testdata/folder_min_cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +102,7 @@ func TestFolderMinimumSharedCases(t *testing.T) {
 		} `json:"minOpen"`
 		Folders []struct {
 			Name   string             `json:"name"`
-			Folder configdoc.Obj      `json:"folder"`
+			Folder *Item              `json:"folder"`
 			Min    struct{ W, H int } `json:"min"`
 		} `json:"folders"`
 	}
@@ -123,25 +121,8 @@ func TestFolderMinimumSharedCases(t *testing.T) {
 			t.Errorf("an empty folder of %v: %d×%d, want %d×%d", c.ContentSize, w, h, c.Want.W, c.Want.H)
 		}
 	}
-	var toModel func(o configdoc.Obj) *Item
-	toModel = func(o configdoc.Obj) *Item {
-		s, _ := o["size"].(string)
-		it := &Item{Kind: KindLink, Size: s, Link: &Link{}}
-		if o["kind"] == "folder" {
-			cs, _ := o["contentSize"].(string)
-			sz, _ := o["itemSizing"].(string)
-			it = &Item{Kind: KindFolder, Size: s, Folder: &Folder{ContentSize: cs, ItemSizing: sz, Items: []*Item{}}}
-			content, _ := o["content"].(configdoc.Obj)
-			kids, _ := content["children"].([]any)
-			for _, k := range kids {
-				km, _ := k.(configdoc.Obj)
-				it.Folder.Items = append(it.Folder.Items, toModel(km))
-			}
-		}
-		return it
-	}
 	for _, c := range cases.Folders {
-		if w, h := FolderMinCells(toModel(c.Folder)); w != c.Min.W || h != c.Min.H {
+		if w, h := FolderMinCells(c.Folder); w != c.Min.W || h != c.Min.H {
 			t.Errorf("%s: %d×%d, want %d×%d", c.Name, w, h, c.Min.W, c.Min.H)
 		}
 	}
@@ -163,12 +144,12 @@ func TestFolderMinimumSharedCases(t *testing.T) {
 				refused = name(k) || refused
 			}
 		default:
-			it.Link.URL = "https://x.example.com"
+			it.Link = &Link{URL: "https://x.example.com"}
 		}
 		return refused
 	}
 	for i, c := range cases.Folders {
-		f := toModel(c.Folder)
+		f := c.Folder
 		f.Folder.ShowTitle = true
 		refused := name(f)
 		f.Placement = &Placement{W: c.Min.W, H: c.Min.H}

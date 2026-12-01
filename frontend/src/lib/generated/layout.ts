@@ -3,7 +3,7 @@
 // The twins-generated guard fails when this file differs from what the Go lists make.
 //
 // The numbers both sides' layout rules use (the rules themselves are two copies with one shared case
-// file, backend/internal/configdoc/testdata/folder_min_cases.json: decision 16), and the limits a save
+// file, backend/internal/store/testdata/folder_min_cases.json: decision 16), and the limits a save
 // enforces on one dashboard.
 import type { ItemSize } from './lists';
 

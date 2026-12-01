@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Background, Dashboard, DashSettings, Folder, Header, Item, Link, MaxTiles, Note, Placement, Script, Tab } from '$lib/generated/wire';
 import type { Background as TodaysBackground, DashboardSettings } from '$lib/types';
-import type { Container, FolderNode, LayoutDashboard, LayoutTab, Placement as TodaysPlacement, TileNode } from '$lib/types/layout';
+import type { FolderNode, FolderPart, LayoutDashboard, LayoutTab, Placement as TodaysPlacement, TileNode } from '$lib/types/layout';
 import { blankFolder, blankTile } from '$lib/editor/editorActions';
 import { addTab } from '$lib/editor/treeOps';
 import { dashboardToWire } from './fromWire';
@@ -73,13 +73,14 @@ const tile = (kind: TileNode['kind']): Required<TileNode> => ({
   description: '', size: 'medium', color: '#000', opacity: 1, textOpacity: 1, iconOpacity: 1, noIcon: false,
   note, script, iconBgColor: '#000', textColor: 'auto', order: 0, showStatus: true, placement: todaysPlacement
 });
-const container: Required<Container> = { columns: 48, children: [] };
+const todaysPart: Required<FolderPart> = {
+  open: true, contentSize: 'medium', itemSizing: 'one', maxTiles: { cols: 4, rows: 3 }, shape: 'rounded', tabPosition: 'left',
+  minimisedIcon: 'contents9', showTitle: true, stopsStatusChecks: true, background: todaysBackground,
+  items: [{ ...tile('link'), placement: undefined }, blankTile() as unknown as Obj] as never
+};
 const todaysFolder: Required<FolderNode> = {
   kind: 'folder', id: 'f', name: 'n', description: '', icon: 'mdi:home', iconUrl: '', iconBgColor: '#000', color: '#000', opacity: 1,
-  textOpacity: 1, iconOpacity: 1, textColor: 'auto', display: 'expanded', size: 'medium', contentSize: 'medium', shape: 'rounded',
-  tabPosition: 'left', minimisedIcon: 'contents9', itemSizing: 'one', maxTiles: { cols: 4, rows: 3 }, showTitle: true,
-  background: todaysBackground, placement: todaysPlacement, stopsStatusChecks: true,
-  content: { columns: 48, children: [{ ...tile('link'), placement: undefined }, blankTile() as unknown as Obj] as never }
+  textOpacity: 1, iconOpacity: 1, textColor: 'auto', size: 'medium', placement: todaysPlacement, folder: todaysPart
 };
 const todaysTab: Required<LayoutTab> = { id: 't', name: 'n', background: todaysBackground, stopsStatusChecks: true,
   items: [tile('link'), tile('note'), tile('script'), todaysFolder, blankFolder()] as never };

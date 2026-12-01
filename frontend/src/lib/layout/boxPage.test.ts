@@ -8,8 +8,8 @@ import type { FolderNode } from '../types/layout';
 
 const tile = (id: string, name: string, size = 'large') => ({ kind: 'link', id, name, size });
 const box = (n: number, placement = { x: 0, y: 0, w: 8, h: 6 }) => ({
-  kind: 'folder', id: 'f', name: 'F', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'large',
-  placement, content: { children: Array.from({ length: n }, (_, i) => tile(`t${i}`, i === 0 ? 'Plex' : `Tile ${i}`)) }
+  kind: 'folder', id: 'f', name: 'F', folder: { open: true, shape: 'rounded', contentSize: 'large', items: Array.from({ length: n }, (_, i) => tile(`t${i}`, i === 0 ? 'Plex' : `Tile ${i}`)), showTitle: true, stopsStatusChecks: false }, size: 'medium',
+  placement
 }) as unknown as FolderNode;
 const none = () => null;
 function ids(f: FolderNode, page: number, editing: boolean, width = 0, height = 0, belowMin: { w: number; h: number } | null = null, cell = 20) {
@@ -40,7 +40,7 @@ describe('boxPage: the same pages and items in view and edit mode (Task 38 revie
   }
   it('the two modes really word their notes differently here (so the shared reserve matters)', () => {
     const f = box(12);
-    const scaled = f.content.children.slice(0, 3);
+    const scaled = f.folder.items.slice(0, 3);
     const view = boxNotes({ editing: false, scaled, belowMin: null });
     const edit = boxNotes({ editing: true, scaled, belowMin: { w: 16, h: 16 } });
     expect(edit.map((n) => n.text)).not.toEqual(view.map((n) => n.text));

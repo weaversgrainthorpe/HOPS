@@ -95,10 +95,11 @@
       return;
     }
     // A new folder: a picked background is set on it (null = removed = no key).
-    const { background, stopsStatusChecks, ...rest } = fields;
+    const { background, stopsStatusChecks, folder: part, ...rest } = fields;
+    const blank = blankFolder();
     const node = {
-      ...blankFolder(), ...rest, ...(background ? { background } : {}),
-      ...(stopsStatusChecks ? { stopsStatusChecks } : {})
+      ...blank, ...rest,
+      folder: { ...blank.folder, ...part, ...(background ? { background } : {}), stopsStatusChecks: stopsStatusChecks === true }
     } as FolderNode;
     if (addNode(node, dlg.to ?? { tabId }, dlg.cell)) close();
   }

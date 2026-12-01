@@ -311,7 +311,7 @@ describe('EditToolbar', () => {
     await key('v', { ctrlKey: true });
     await tick();
     expect(draft().tabs[0].items).toHaveLength(before + 1);
-    expect((nodeIn(draft(), 'f1') as FolderNode).content.children).toHaveLength(1);
+    expect((nodeIn(draft(), 'f1') as FolderNode).folder.items).toHaveLength(1);
     toggleNode('b', false);
     await key('x', { ctrlKey: true });
     expect(get(nodeClipboard)!.mode).toBe('cut');

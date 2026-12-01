@@ -315,12 +315,12 @@ describe('upgrade proof B4: the served layout (applyServed, servedFolders)', () 
     dashboards: [{
       id: 'd', path: '/d', tabs: [{
         id: 't', name: 'Main', items: [
-          { id: 'b3', kind: 'folder', name: 'Holds a folder', placement: { x: 0, y: 0, w: 12, h: 14 }, content: { children: [
+          { id: 'b3', kind: 'folder', name: 'Holds a folder', placement: { x: 0, y: 0, w: 12, h: 14 }, folder: { open: true, showTitle: true, stopsStatusChecks: false, items: [
             { id: 'a', kind: 'link', name: 'Plex' },
-            { id: 'sub', kind: 'folder', name: ' ', content: { children: [{ id: 'in', kind: 'link', name: 'Inner' }] } }
+            { id: 'sub', kind: 'folder', name: ' ', folder: { open: true, showTitle: true, stopsStatusChecks: false, items: [{ id: 'in', kind: 'link', name: 'Inner' }] } }
           ] } },
-          { id: 'bo-a', kind: 'folder', name: 'Below one item', placement: { x: 12, y: 0, w: 6, h: 8 }, content: { children: [] } },
-          { id: 'mini', kind: 'folder', display: 'collapsed', placement: { x: 0, y: 14, w: 2, h: 2 }, content: { children: [] } },
+          { id: 'bo-a', kind: 'folder', name: 'Below one item', placement: { x: 12, y: 0, w: 6, h: 8 }, folder: { open: true, showTitle: true, stopsStatusChecks: false, items: [] } },
+          { id: 'mini', kind: 'folder', placement: { x: 0, y: 14, w: 2, h: 2 }, folder: { open: false, showTitle: true, stopsStatusChecks: false, items: [] } },
           { id: 'tile', kind: 'link', placement: { x: 0, y: 16, w: 2, h: 2 } }
         ]
       }]

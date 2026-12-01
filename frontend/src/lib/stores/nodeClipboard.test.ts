@@ -26,8 +26,8 @@ const p = (x: number, y: number, w = 2, h = 2): Placement => ({ x: 2 * x, y: 2 *
 const tile = (id: string, pl?: Placement): LayoutNode =>
   ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
 const folder = (id: string, pl: Placement | undefined, children: LayoutNode[]): FolderNode => ({
-  kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium',
-  ...(pl ? { placement: pl } : {}), content: { children }
+  kind: 'folder', id, name: id, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium',
+  ...(pl ? { placement: pl } : {})
 });
 function home(): LayoutDashboard {
   return {
@@ -54,18 +54,18 @@ const kidsOf = (folderId: string): LayoutNode[] => {
     for (const n of c) {
       if (n.kind === 'folder') {
         if (n.id === folderId) return n;
-        const r = walk(n.content.children);
+        const r = walk(n.folder.items);
         if (r) return r;
       }
     }
     return undefined;
   };
-  for (const t of draft().tabs) { const f = walk(t.items); if (f) return f.content.children; }
+  for (const t of draft().tabs) { const f = walk(t.items); if (f) return f.folder.items; }
   throw new Error('no folder ' + folderId);
 };
 const allIds = (d: LayoutDashboard) => {
   const out: string[] = [];
-  const walk = (c: LayoutNode[]) => c.forEach((n) => { out.push(n.id); if (n.kind === 'folder') walk(n.content.children); });
+  const walk = (c: LayoutNode[]) => c.forEach((n) => { out.push(n.id); if (n.kind === 'folder') walk(n.folder.items); });
   d.tabs.forEach((t) => walk(t.items));
   return out;
 };
@@ -156,7 +156,7 @@ describe('copy then paste', () => {
   it('a collapsed folder\'s reserved footprint counts as taken', async () => {
     config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [{
       ...home(), tabs: [{ id: 't1', name: 'One', items: [
-        { ...folder('c', p(0, 0, 4, 4), []), display: 'collapsed' }, tile('a', p(0, 4))
+        { ...folder('c', p(0, 0, 4, 4), []), folder: { ...folder('c', p(0, 0, 4, 4), []).folder, open: false } }, tile('a', p(0, 4))
       ] }]
     }] } as unknown as Config);
     begin('d');
@@ -215,7 +215,7 @@ describe('copy and paste of many (the ticked row)', () => {
     await pasteInto({ tabId: 't2' });
     const kids = draft().tabs[1].items;
     expect(kids.map((k) => k.name)).toEqual(['a', 'src']);
-    expect((kids[1] as FolderNode).content.children.map((n) => n.name)).toEqual(['s1', 'deep']);
+    expect((kids[1] as FolderNode).folder.items.map((n) => n.name)).toEqual(['s1', 'deep']);
   });
 
   it('paste selects all pasted (ticking)', async () => {
@@ -363,7 +363,7 @@ describe('cut then paste', () => {
     expect(cutSelection()).toBe(true);
     await pasteInto({ tabId: 't2' });
     const pasted = draft().tabs[1].items.find((n) => n.id === 'deep') as FolderNode;
-    expect(pasted.display).toBe('collapsed');
+    expect(pasted.folder.open).toBe(false);
     expect(get(folderViewFor('d'))).toEqual({ f1: 'collapsed' });
     expect(get(folderNavFor('d'))).toEqual({ page: {} });
     expect(get(openInPlaceFor('d'))).toEqual({});
@@ -496,8 +496,8 @@ describe('paste of a copy uses the snapshot taken at Copy time', () => {
     const pasted = draft().tabs[1].items[0] as FolderNode;
     expect(pasted.name).toBe('src');
     expect(pasted.id).not.toBe('src');
-    expect(pasted.content.children).toHaveLength(2);
-    expect(pasted.content.children.map((n) => n.id)).not.toContain('s1');
+    expect(pasted.folder.items).toHaveLength(2);
+    expect(pasted.folder.items.map((n) => n.id)).not.toContain('s1');
   });
 
   it('copy → edit the original → paste gives the pre-edit version', async () => {
@@ -541,8 +541,8 @@ describe('paste of a copy uses the snapshot taken at Copy time', () => {
     copySelection();
     await pasteInto({ tabId: 't2' });
     const pasted = draft().tabs[1].items[0] as FolderNode;
-    expect(pasted.display).toBe('collapsed');
+    expect(pasted.folder.open).toBe(false);
     expect(pasted.placement).toEqual(p(0, 0, 6, 4));
-    expect('placement' in pasted.content.children[0]).toBe(false);
+    expect('placement' in pasted.folder.items[0]).toBe(false);
   });
 });

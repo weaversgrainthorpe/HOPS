@@ -44,8 +44,9 @@ const tile = (id: string, name: string, extra: any = {}): any => ({
   placement: { x: 0, y: 0, w: 2, h: 2 }, ...extra
 });
 const folder = (id: string, name: string, display: string, children: any[]): any => ({
-  kind: 'folder', id, name, display, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 2, w: 8, h: 6 },
-  content: { children: children.map(({ placement: _p, ...c }) => c) } // folder contents have no placements
+  kind: 'folder', id, name, size: 'medium', placement: { x: 0, y: 2, w: 8, h: 6 },
+  // folder contents have no placements
+  folder: { open: display === 'expanded', contentSize: 'medium', showTitle: true, stopsStatusChecks: false, items: children.map(({ placement: _p, ...c }) => c) }
 });
 
 // Tab "Second" > Outer (collapsed) > Mid (expanded) > Inner (collapsed) > "Deep Thing"

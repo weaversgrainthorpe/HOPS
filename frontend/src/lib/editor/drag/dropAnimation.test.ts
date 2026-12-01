@@ -497,7 +497,7 @@ describe('a drop never waits for its animation', () => {
       expect(get(drag)!.target?.kind).toBe('into-folder');
       dropAt(550, 150);
       // Synchronously, no frames flushed and no timers run: the change is already in the draft.
-      expect((nodeIn(draft(), 'c1') as FolderNode).content.children.map((n) => n.id)).toEqual(['y', 'a']);
+      expect((nodeIn(draft(), 'c1') as FolderNode).folder.items.map((n) => n.id)).toEqual(['y', 'a']);
       expect(layerEls()).toHaveLength(on ? 1 : 0);
       expect(calls.length).toBe(0); // nothing has even started yet: the animation follows the change
     });
@@ -513,7 +513,7 @@ describe('a drop never waits for its animation', () => {
     expect(get(drag)!.target?.kind).toBe('merge');
     dropAt(150, 50);
     const merged = draft().tabs[0].items.find((n) => n.kind === 'folder' && n.id !== 'f1' && n.id !== 'c1') as FolderNode;
-    expect(merged.content.children.map((n) => n.id)).toEqual(['b', 'a']);
+    expect(merged.folder.items.map((n) => n.id)).toEqual(['b', 'a']);
     expect(layerEls()).toHaveLength(2);
   });
 
@@ -535,7 +535,7 @@ describe('a drop never waits for its animation', () => {
     expect(get(editorDialog)).toBeNull();
     flushFrames();
     calls.forEach((c) => c.anim.finish());
-    expect(get(editorDialog)).toEqual({ kind: 'folder', id: made.id });
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: made.id  });
   });
 
   it('merge, animations on: the dialog still opens (the animation + a 100 ms margin, from its start) if the animation never reports its end', () => {
@@ -547,12 +547,12 @@ describe('a drop never waits for its animation', () => {
     vi.advanceTimersByTime(MERGE_DIALOG_CAP_MS - 1);
     expect(get(editorDialog)).toBeNull();
     vi.advanceTimersByTime(1);
-    expect(get(editorDialog)).toEqual({ kind: 'folder', id: made.id });
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: made.id  });
   });
 
   it('merge, animations off: the folder dialog opens at once', () => {
     const made = mergeDrop(false);
-    expect(get(editorDialog)).toEqual({ kind: 'folder', id: made.id });
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: made.id  });
   });
 
   it('merge, Always under reduced motion: the dialog waits for the animation', () => {
@@ -573,7 +573,7 @@ describe('a drop never waits for its animation', () => {
   it('merge, reduced motion: the folder dialog opens at once', () => {
     reduced = true;
     const made = mergeDrop(true);
-    expect(get(editorDialog)).toEqual({ kind: 'folder', id: made.id });
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: made.id  });
   });
 
   it('merge then Undo before the animation ends: no dialog for the folder that is gone', () => {
@@ -592,7 +592,7 @@ describe('a drop never waits for its animation', () => {
     dropAt(550, 150);
     expect(draft()).not.toBe(before);
     undo();
-    expect((nodeIn(draft(), 'c1') as FolderNode).content.children.map((n) => n.id)).toEqual(['y']);
+    expect((nodeIn(draft(), 'c1') as FolderNode).folder.items.map((n) => n.id)).toEqual(['y']);
     expect(nodeIn(draft(), 'a')).toBeTruthy();
     const afterUndo = draft();
     flushFrames(); // its animations start on the next frame…
@@ -608,7 +608,7 @@ describe('a drop never waits for its animation', () => {
     animEnv({ animate: () => { throw new Error('boom'); } });
     dragOnto('a', [50, 50], [550, 150]);
     dropAt(550, 150);
-    expect((nodeIn(draft(), 'c1') as FolderNode).content.children.map((n) => n.id)).toEqual(['y', 'a']);
+    expect((nodeIn(draft(), 'c1') as FolderNode).folder.items.map((n) => n.id)).toEqual(['y', 'a']);
     expect(get(toast).some((t) => t.message === 'Moved "A" to C1')).toBe(true);
   });
 });
@@ -835,7 +835,7 @@ describe('items leaving a folder animate out, and the draft changes at once', ()
     expect(get(drag)!.target?.kind).toBe('place');
     dropAt(1500, 1500);
     expect(nodeIn(draft(), 'x')).toBeTruthy();
-    expect((nodeIn(draft(), 'f1') as FolderNode).content.children).toHaveLength(0);
+    expect((nodeIn(draft(), 'f1') as FolderNode).folder.items).toHaveLength(0);
     expect(calls).toHaveLength(0); // nothing started before the change
     const g = layerEls();
     expect(g.map((e) => e.dataset.kind)).toEqual(['out']);
@@ -851,7 +851,7 @@ describe('items leaving a folder animate out, and the draft changes at once', ()
     dragOnto('x', [50, 50], [550, 150]);
     expect(get(drag)!.target?.kind).toBe('into-folder');
     dropAt(550, 150);
-    expect((nodeIn(draft(), 'c1') as FolderNode).content.children.map((n) => n.id)).toEqual(['y', 'x']);
+    expect((nodeIn(draft(), 'c1') as FolderNode).folder.items.map((n) => n.id)).toEqual(['y', 'x']);
     expect(layerEls().map((e) => e.dataset.kind)).toEqual(['out']);
     flushFrames();
     expect(calls.some((c) => c.el === els.c1)).toBe(true);
@@ -869,7 +869,7 @@ describe('items leaving a folder animate out, and the draft changes at once', ()
     it(`menu ${mode === 'move' ? 'Move' : 'Copy'} out of a folder: the change is made at once, then it pops out`, () => {
       start('on', { x: src, f1: { left: 0, top: 200, width: 800, height: 600 } });
       expect(moveOrCopyTo(['x'], { tabId: 't1' }, mode)).toBe(true);
-      const kids = (nodeIn(draft(), 'f1') as FolderNode).content.children;
+      const kids = (nodeIn(draft(), 'f1') as FolderNode).folder.items;
       expect(kids).toHaveLength(mode === 'move' ? 0 : 1);
       expect(calls).toHaveLength(0);
       expect(layerEls().map((e) => e.dataset.kind)).toEqual(['out']);
@@ -888,7 +888,7 @@ describe('items leaving a folder animate out, and the draft changes at once', ()
       start(mode, { x: src, f1: { left: 0, top: 200, width: 800, height: 600 } });
       dragOnto('x', [50, 250], [1500, 1500]);
       dropAt(1500, 1500);
-      expect((nodeIn(draft(), 'f1') as FolderNode).content.children).toHaveLength(0);
+      expect((nodeIn(draft(), 'f1') as FolderNode).folder.items).toHaveLength(0);
       expect(nodeIn(draft(), 'x')).toBeTruthy();
       flushFrames();
       expect(layerEls()).toHaveLength(0);
@@ -900,7 +900,7 @@ describe('items leaving a folder animate out, and the draft changes at once', ()
         reduced = red;
         start(mode, { x: src, f1: { left: 0, top: 200, width: 800, height: 600 } });
         expect(moveOrCopyTo(['x'], { tabId: 't1' }, how)).toBe(true);
-        expect((nodeIn(draft(), 'f1') as FolderNode).content.children).toHaveLength(how === 'move' ? 0 : 1);
+        expect((nodeIn(draft(), 'f1') as FolderNode).folder.items).toHaveLength(how === 'move' ? 0 : 1);
         expect(draft().tabs[0].items.some((n) => n.id === 'x' || (n.kind !== 'folder' && n.name === 'X'))).toBe(true);
         flushFrames();
         expect(layerEls()).toHaveLength(0);
@@ -1022,8 +1022,8 @@ describe('multi-select out of folders', () => {
   function startMany(n: number, mode: AnimationsMode = 'on') {
     const d = home();
     const f1 = d.tabs[0].items.find((x) => x.id === 'f1') as FolderNode;
-    const x = f1.content.children[0];
-    f1.content.children = Array.from({ length: n }, (_, i) => ({ ...x, id: `x${i}`, name: `X${i}` }));
+    const x = f1.folder.items[0];
+    f1.folder.items = Array.from({ length: n }, (_, i) => ({ ...x, id: `x${i}`, name: `X${i}` }));
     setLayout([{ ...d, display: { animatedFolderBackgrounds: false, animations: mode } }, other()]);
     startSession();
     setActiveTab('t1');
@@ -1075,7 +1075,7 @@ describe('multi-select out of folders', () => {
     expect(moveOrCopyTo(Array.from({ length: 15 }, (_, i) => `x${i}`), { tabId: 't1' }, 'move')).toBe(true);
     expect(OUT_MAX_ITEMS).toBe(12);
     expect(layerEls()).toHaveLength(12);
-    expect((nodeIn(draft(), 'f1') as FolderNode).content.children).toHaveLength(0);
+    expect((nodeIn(draft(), 'f1') as FolderNode).folder.items).toHaveLength(0);
   });
 });
 

@@ -1,4 +1,4 @@
-import type { Container, LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { FolderPart, LayoutDashboard, LayoutNode } from '$lib/types/layout';
 import { readingOrder } from '$lib/layout/geometry';
 import { locate } from './treeOps';
 import { countWords, formatCount } from '$lib/utils/formatCount';
@@ -6,7 +6,7 @@ import { countWords, formatCount } from '$lib/utils/formatCount';
 // Pure helpers every multi-select action shares: the order a group is acted on in (reading order),
 // and the items it acts on (a ticked folder carries its contents, so an item inside it counts once).
 
-const kids = (c: Container | undefined): LayoutNode[] => (Array.isArray(c?.children) ? c!.children : []);
+const kids = (f: FolderPart | undefined): LayoutNode[] => (Array.isArray(f?.items) ? f!.items : []);
 
 /**
  * Each item's place in the dashboard's reading order: tab by tab; on a tab its items by rows then
@@ -18,7 +18,7 @@ function readingRanks(d: LayoutDashboard): Map<string, number> {
     for (const n of list) {
       if (!n || typeof n.id !== 'string' || rank.has(n.id)) continue;
       rank.set(n.id, rank.size);
-      if (n.kind === 'folder') walk(kids(n.content));
+      if (n.kind === 'folder') walk(kids(n.folder));
     }
   };
   for (const t of d.tabs ?? []) walk(readingOrder((t.items ?? [])));
@@ -67,7 +67,7 @@ export function tilesReached(d: LayoutDashboard, ids: string[]): { tiles: string
       if (!c || typeof c.id !== 'string') continue;
       if (c.kind === 'folder') {
         folders++;
-        n += walk(kids(c.content));
+        n += walk(kids(c.folder));
       } else {
         found.push(c.id);
         n++;
@@ -80,7 +80,7 @@ export function tilesReached(d: LayoutDashboard, ids: string[]): { tiles: string
     if (!node) continue;
     if (node.kind === 'folder') {
       folders++;
-      if (walk(kids(node.content)) === 0) emptyFolders++;
+      if (walk(kids(node.folder)) === 0) emptyFolders++;
     } else found.push(id);
   }
   return { tiles: inReadingOrder(d, found), folders, emptyFolders };
@@ -93,7 +93,7 @@ function findNode(d: LayoutDashboard, id: string): LayoutNode | undefined {
       if (hit) return;
       if (!n) continue;
       if (n.id === id) hit = n;
-      else if (n.kind === 'folder') walk(kids(n.content));
+      else if (n.kind === 'folder') walk(kids(n.folder));
     }
   };
   for (const t of d.tabs ?? []) walk((t.items ?? []));
@@ -110,11 +110,11 @@ export function heldBy(folders: LayoutNode[]): { tiles: number; folders: number 
       if (!n) continue;
       if (n.kind === 'folder') {
         subs++;
-        walk(kids(n.content));
+        walk(kids(n.folder));
       } else tiles++;
     }
   };
-  for (const f of folders) if (f?.kind === 'folder') walk(kids(f.content));
+  for (const f of folders) if (f?.kind === 'folder') walk(kids(f.folder));
   return { tiles, folders: subs };
 }
 

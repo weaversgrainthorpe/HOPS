@@ -13,7 +13,7 @@ import { flowFolder, itemSizingOf } from './inPlace';
 /** The cells across an open folder's border and side padding (counted at the narrowest grid cell, as its minimum). */
 export const FOLDER_PAD_CELLS = Math.ceil(FOLDER_CHROME.padXPx / MIN_GRID_CELL_PX);
 
-const kidsOf = (f: FolderNode): LayoutNode[] => (Array.isArray(f.content?.children) ? f.content.children : []);
+const kidsOf = (f: FolderNode): LayoutNode[] => (Array.isArray(f.folder?.items) ? f.folder.items : []);
 const nameOf = (n: { name?: unknown }) => `"${typeof n.name === 'string' && n.name.trim() ? n.name : 'Untitled'}"`;
 
 /**
@@ -31,9 +31,9 @@ export function folderMinReason(f: FolderNode): { w: string; h: string; min: { w
   let bh: { n: LayoutNode; v: number; open: boolean } | null = null;
   for (const k of kids) {
     if (!k) continue;
-    const s = sizeSpan(itemSizingOf(f) === 'own' ? (k as { size?: unknown }).size : f.contentSize);
+    const s = sizeSpan(itemSizingOf(f) === 'own' ? (k as { size?: unknown }).size : f.folder.contentSize);
     let iw = s, ih = s;
-    if (k.kind === 'folder' && k.content) {
+    if (k.kind === 'folder' && k.folder) {
       const m = itemsMinCells(k);
       iw = Math.max(s, m.w + NESTED_CHROME_CELLS, NESTED_BAR_MIN_CELLS);
       ih = Math.max(s, m.h + NESTED_CHROME_CELLS);
@@ -59,7 +59,7 @@ export function fitToContentsCells(f: FolderNode, curW: number): { w: number; h:
   if (kids.length === 0) return { ...min };
   const room = Math.max(1, Math.floor(curW) - FOLDER_PAD_CELLS);
   // A one-size folder's rows hold whole items (as it is drawn); an own-size folder's the cells.
-  const span = sizeSpan(f.contentSize);
+  const span = sizeSpan(f.folder.contentSize);
   const cols = itemSizingOf(f) === 'own' ? room : Math.max(1, Math.floor(room / span)) * span;
   const flow = flowFolder(f, cols, () => null, REFERENCE_CELL_PX);
   let usedW = 0, usedH = 0;

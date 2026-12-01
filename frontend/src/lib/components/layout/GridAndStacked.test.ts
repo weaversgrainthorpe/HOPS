@@ -43,8 +43,8 @@ function kid(id: string, name: string): any {
 }
 function folder(id: string, name: string, p: any, children: any[], extra: any = {}): any {
   return {
-    kind: 'folder', id, name, display: 'expanded', size: 'medium', contentSize: 'medium',
-    ...(p ? { placement: p } : {}), content: { children }, ...extra
+    kind: 'folder', id, name, size: 'medium',
+    ...(p ? { placement: p } : {}), ...extra, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...extra.folder }
   };
 }
 /** Every tab is a 24-column grid. `legacy` adds the retired free-layout keys, which are ignored. */
@@ -102,8 +102,8 @@ describe('nested folders', () => {
   // the engine assumes (NESTED_CHROME_CELLS: one cell each way, scaling with the cells — ruling E; no tab: Ruling D), and its
   // own items on its block's cells, each `frac` of a parent cell.
   it('a folder open in place: its block at its slot, its items on tracks of the parent cell (tiles keep their size)', async () => {
-    const inner = folder('s', 'S', undefined, Array.from({ length: 5 }, (_, i) => kid(`x${i}`, `X${i}`)), { itemSizing: 'own' });
-    const box = folder('f', 'F', { x: 0, y: 0, w: 12, h: 6 }, [kid('a', 'A'), inner, kid('b', 'B')], { itemSizing: 'own' });
+    const inner = folder('s', 'S', undefined, Array.from({ length: 5 }, (_, i) => kid(`x${i}`, `X${i}`)), { folder: { itemSizing: 'own' } });
+    const box = folder('f', 'F', { x: 0, y: 0, w: 12, h: 6 }, [kid('a', 'A'), inner, kid('b', 'B')], { folder: { itemSizing: 'own' } });
     const { dash, tab } = mk([box]);
     box.placement = { x: 0, y: 0, w: 24, h: 12 };
     config.set({ schemaVersion: 3, dashboards: [dash] } as any);
@@ -166,7 +166,7 @@ describe('phone stacking', () => {
     const { dash, tab } = mk([
       tile('t2', 'T2', { x: 6, y: 4, w: 2, h: 2 }),
       folder('exp', 'Big', { x: 0, y: 2, w: 24, h: 8 }, [kid('in2', 'In2'), kid('in1', 'In1')]),
-      folder('col', 'Small', { x: 10, y: 0, w: 4, h: 4 }, [kid('hid', 'Hid')], { display: 'collapsed' }),
+      folder('col', 'Small', { x: 10, y: 0, w: 4, h: 4 }, [kid('hid', 'Hid')], { folder: { open: false } }),
       tile('t1', 'T1', { x: 0, y: 4, w: 2, h: 2 })
     ]);
     const { container } = render(TabCanvas, { dashboard: dash, tab });
@@ -207,7 +207,7 @@ describe('phone stacking', () => {
 
   it('crossing the breakpoint keeps a folder opened in place open (the same component on a phone)', async () => {
     const { dash, tab } = mk([
-      folder('f', 'Box', { x: 0, y: 0, w: 4, h: 4 }, [kid('x', 'Inside')], { display: 'collapsed' })
+      folder('f', 'Box', { x: 0, y: 0, w: 4, h: 4 }, [kid('x', 'Inside')], { folder: { open: false } })
     ]);
     config.set({ schemaVersion: 3, dashboards: [dash] } as any);
     width = 1024;
@@ -237,7 +237,7 @@ describe('phone: the more-pages note where the arrows can not be drawn', () => {
     // A box on the tab, then L1..L8 open inside it, each the only item of its parent; L8 holds 30 tiles.
     const many = Array.from({ length: 30 }, (_, i) => kid(`x${i}`, `X${i}`));
     // Each with an icon on a backing and a name (the bar's parts, as the layout test counts them).
-    const look = { display: 'collapsed', icon: 'mdi:folder', iconBgColor: '#334455' };
+    const look = { folder: { open: false }, icon: 'mdi:folder', iconBgColor: '#334455' };
     let chain: any = folder('L8', 'Level 8', null, many, look);
     for (let d = 7; d >= 1; d--) chain = folder(`L${d}`, `Level ${d}`, null, [chain], look);
     const box = folder('L0', 'Box', { x: 0, y: 0, w: 24, h: 40 }, [chain]);
@@ -278,7 +278,7 @@ describe('phone: the more-pages note where the arrows can not be drawn', () => {
 // open there (a view kept from a wider screen, a search reveal) is closed again with the same message.
 describe('phone: a folder too deep to draw is not opened, and says so', () => {
   const TOO_DEEP = 'Too many folders open to show this one here. Minimise one above it.';
-  const look = { display: 'collapsed', icon: 'mdi:folder', iconBgColor: '#334455' };
+  const look = { folder: { open: false }, icon: 'mdi:folder', iconBgColor: '#334455' };
   /** Box L0 > L1 > … > L9 (L9: the folder L10 first, then 30 tiles) > L10 (2 tiles). */
   function deepChain() {
     const l10 = folder('L10', 'Level 10', null, [kid('y0', 'Y0'), kid('y1', 'Y1')], look);

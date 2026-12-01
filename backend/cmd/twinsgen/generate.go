@@ -250,7 +250,7 @@ func (f *file) nameMap(goName, doc, constName string, m map[string]string) error
 func layout(f *file) error {
 	f.line("//")
 	f.line("// The numbers both sides' layout rules use (the rules themselves are two copies with one shared case")
-	f.line("// file, backend/internal/configdoc/testdata/folder_min_cases.json: decision 16), and the limits a save")
+	f.line("// file, backend/internal/store/testdata/folder_min_cases.json: decision 16), and the limits a save")
 	f.line("// enforces on one dashboard.")
 	f.line("import type { ItemSize } from './lists';")
 	f.number("configdoc.RootColumns", "A tab's grid: 48 columns.", "ROOT_COLUMNS", configdoc.RootColumns)

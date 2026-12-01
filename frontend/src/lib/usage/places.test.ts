@@ -70,7 +70,7 @@ describe('backgroundPlace', () => {
 			{ kind: 'folder', id: 'f1', name: 'Home › Media › Services (off)', dashboardId: 'd1', dashboardName: 'Home' }
 		]);
 		expect(ps[0].dashboardPath).toBe('/home');
-		expect(ps[2].locate).toMatchObject({ kind: 'folder', id: 'f1', folderIds: ['f1'] });
+		expect(ps[2].locate).toMatchObject({ kind: 'folder', id: 'f1', folderIds: ['f1']  });
 	});
 });
 

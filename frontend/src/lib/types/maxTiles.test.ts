@@ -7,7 +7,7 @@ import type { FolderNode } from './layout';
 // THE maxTiles limit and default, shared with the Go verifier (configdoc.MaxTilesLimit,
 // testdata/max_tiles.json): what the server accepts, the client reads as stored.
 describe('maxTiles twins (testdata/max_tiles.json)', () => {
-  const f = (cols: number, rows: number) => ({ kind: 'folder', id: 'f', content: { children: [] }, maxTiles: { cols, rows } }) as unknown as FolderNode;
+  const f = (cols: number, rows: number) => ({ kind: 'folder', id: 'f', folder: { items: [], maxTiles: { cols, rows }, open: false, showTitle: true, stopsStatusChecks: false } }) as unknown as FolderNode;
   it('limit and default agree with the server', () => {
     expect(MAX_TILES_LIMIT).toBe(shared.limit);
     expect(DEFAULT_MAX_TILES).toEqual(shared.default);

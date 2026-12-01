@@ -86,7 +86,7 @@ export function watchTiles(d: LayoutDashboard, ids: ReadonlySet<string>): { dash
   const found = new Set<string>();
   const turnOn = (items: LayoutNode[] | undefined): LayoutNode[] =>
     (items ?? []).map((n): LayoutNode => {
-      if (n.kind === 'folder') return { ...n, content: { ...n.content, children: turnOn(n.content?.children) } };
+      if (n.kind === 'folder') return { ...n, folder: { ...n.folder, items: turnOn(n.folder?.items) } };
       if (!ids.has(n.id)) return n;
       found.add(n.id);
       return { ...n, link: { ...n.link, statusCheck: true } };

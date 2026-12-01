@@ -22,8 +22,8 @@ export interface CustomRulesRow {
   checkIsOn: boolean;
 }
 
-const kids = (c: unknown): LayoutNode[] => {
-  const ch = (c as { children?: unknown } | null | undefined)?.children;
+const kids = (f: unknown): LayoutNode[] => {
+  const ch = (f as { items?: unknown } | null | undefined)?.items;
   return Array.isArray(ch) ? (ch as LayoutNode[]) : [];
 };
 const nameOf = (n: { name?: unknown }): string => (typeof n.name === 'string' ? n.name : '');
@@ -36,7 +36,7 @@ export function findCustomRules(dashboards: LayoutDashboard[]): CustomRulesRow[]
         if (!n || typeof n !== 'object') continue;
         const p = [...path, nameOf(n)];
         if (n.kind === 'folder') {
-          visit(kids(n.content), tabId, [...folderIds, n.id], p);
+          visit(kids(n.folder), tabId, [...folderIds, n.id], p);
           continue;
         }
         if (!isCheckableTile(n) || !n.link) continue;

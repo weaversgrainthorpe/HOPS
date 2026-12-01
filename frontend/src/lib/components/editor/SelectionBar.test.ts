@@ -143,7 +143,7 @@ describe('SelectionBar', () => {
     await tick();
     expect(bar()).toBeNull();
     const made = draft().tabs[0].items.find((n) => n.kind === 'folder' && n.name === 'New folder');
-    expect(made && made.kind === 'folder' && made.content.children.map((n) => n.id)).toEqual(['a', 'b']);
+    expect(made && made.kind === 'folder' && made.folder.items.map((n) => n.id)).toEqual(['a', 'b']);
   });
 
   it('Copy puts the ticked items on the clipboard in reading order; the selection stays', async () => {
@@ -262,14 +262,14 @@ describe('SelectionBar', () => {
     undo();
     expect(count(draft())).toBe(count(before));
     // Only a folder ticked: into it.
-    const f1Before = (nodeIn(draft(), 'f1') as { content: { children: unknown[] } }).content.children.length;
+    const f1Before = (nodeIn(draft(), 'f1') as { folder: { items: unknown[] } }).folder.items.length;
     clearSelection(); // the paste selected what it made
     tickNode('f1');
     await tick();
     expect(screen.getByRole('button', { name: 'Paste' })).toHaveAttribute('title', 'Paste into "F1"');
     await fireEvent.click(screen.getByRole('button', { name: 'Paste' }));
     await tick();
-    expect((nodeIn(draft(), 'f1') as { content: { children: unknown[] } }).content.children.length).toBe(f1Before + 1);
+    expect((nodeIn(draft(), 'f1') as { folder: { items: unknown[] } }).folder.items.length).toBe(f1Before + 1);
   });
 
   it('while an Undo of a move is under way, the bar actions are refused with that reason', async () => {

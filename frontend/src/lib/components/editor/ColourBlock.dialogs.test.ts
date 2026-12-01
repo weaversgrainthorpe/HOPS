@@ -13,9 +13,9 @@ import type { Entry } from '$lib/types';
 beforeEach(() => editMode.set(true));
 afterEach(() => editMode.set(false));
 
-const folder = (extra: Partial<FolderNode> = {}): FolderNode => ({
-  kind: 'folder', id: 'f1', name: 'Media', display: 'expanded', size: 'medium', contentSize: 'medium',
-  placement: { x: 0, y: 0, w: 12, h: 8 }, content: { children: [] }, ...extra
+const folder = (extra: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}): FolderNode => ({
+  kind: 'folder', id: 'f1', name: 'Media', size: 'medium',
+  placement: { x: 0, y: 0, w: 12, h: 8 }, ...extra, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...extra.folder }
 });
 const tile = (extra: Partial<Entry> = {}): Entry => ({
   id: 'e1', name: 'Plex', link: { url: 'https://plex.lan', statusCheck: false }, icon: 'mdi:plex', size: 'medium', order: 0, ...extra
@@ -63,7 +63,7 @@ describe('the same colour block in the tile, folder and tab dialogs', () => {
   });
 
   it('a folder shown closed as "A folder icon" shows its folder icon, so Icon opacity is offered', () => {
-    render(FolderEditModal, { folder: folder({ minimisedIcon: 'own' }), onSave: vi.fn(), onCancel: vi.fn() });
+    render(FolderEditModal, { folder: folder({ folder: { minimisedIcon: 'own' } }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(slider(/^Icon opacity/)).toBeTruthy();
   });
 });

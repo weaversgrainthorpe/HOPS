@@ -19,7 +19,7 @@ afterEach(() => { config.set(null); configError.set(null); });
 
 describe('CustomStatusRules', () => {
   it('shows heading, path and the rules in words', () => {
-    set({ kind: 'folder', id: 'f', name: 'Fol', content: { children: [tile('a', { statusCheck: true, timeoutSeconds: 20, upCodes: [{ from: 200, to: 299 }, { from: 404, to: 404 }], mustContain: 'Welcome' })] } });
+    set({ kind: 'folder', id: 'f', name: 'Fol', folder: { items: [tile('a', { statusCheck: true, timeoutSeconds: 20, upCodes: [{ from: 200, to: 299 }, { from: 404, to: 404 }], mustContain: 'Welcome' })], open: false, showTitle: true, stopsStatusChecks: false } });
     render(CustomStatusRules);
     expect(screen.getByRole('heading', { name: 'Tiles with their own status rules' })).toBeTruthy();
     const row = screen.getByTestId('csr-row');
@@ -51,7 +51,7 @@ describe('CustomStatusRules', () => {
     expect(screen.queryByText('No tile has its own status rules.')).toBeNull();
   });
   it('Locate on the row opens the tile on its dashboard', () => {
-    set({ kind: 'folder', id: 'f', name: 'Fol', content: { children: [tile('a', { statusCheck: true, upCodes: [{ from: 404, to: 404 }] })] } });
+    set({ kind: 'folder', id: 'f', name: 'Fol', folder: { items: [tile('a', { statusCheck: true, upCodes: [{ from: 404, to: 404 }] })], open: false, showTitle: true, stopsStatusChecks: false } });
     render(CustomStatusRules);
     screen.getByRole('button', { name: 'Locate A' }).click();
     expect(showOnDashboard).toHaveBeenCalledWith(expect.objectContaining({ kind: 'tile', id: 'a', dashboardId: 'd', tabId: 't', folderIds: ['f'] }));

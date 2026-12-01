@@ -357,7 +357,7 @@ describe('/settings/icons', () => {
 		// Their kind's symbol, not the icon itself (only a tile shows its own picture).
 		for (const r of rows) expect(r.querySelector('.row-pic img')).toBeNull();
 		await fireEvent.click(within(rows[0]).getByRole('button', { name: 'Locate Media' }));
-		expect(showOnDashboard).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'folder', id: 'f9', folderIds: ['f9'], tabId: 'tab1' }));
+		expect(showOnDashboard).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'folder', id: 'f9', folderIds: ['f9'], tabId: 'tab1'  }));
 		await fireEvent.click(within(rows[2]).getByRole('button', { name: 'Locate Home' }));
 		expect(goto).toHaveBeenLastCalledWith('/home');
 	});

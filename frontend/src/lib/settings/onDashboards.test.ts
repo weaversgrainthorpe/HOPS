@@ -40,7 +40,7 @@ const doc = {
 			tile('s', 'Sonarr', 'http://192.0.2.10:8003'),
 			{ ...tile('w', 'Wiki', 'http://192.0.2.20:8080/'), link: { url: 'http://192.0.2.20:8080/', awayUrl: 'https://wiki.example.com/', statusCheck: false } },
 			tile('ad', 'NAS admin', 'http://192.0.2.30/admin'),
-			{ id: 'f', kind: 'folder', name: 'Boxes', content: { children: [tile('b', 'Jellyfin copy', 'https://JELLYFIN.example.com:443')] } }
+			{ id: 'f', kind: 'folder', name: 'Boxes', folder: { items: [tile('b', 'Jellyfin copy', 'https://JELLYFIN.example.com:443')], open: false, showTitle: true, stopsStatusChecks: false } }
 		] }] },
 		{ id: 'd2', name: 'Home', path: '/', position: 1, tabs: [{ id: 't2', name: 'Main', order: 0, items: [tile('c', 'NAS', 'http://192.0.2.5:5000/')] }] }
 	]

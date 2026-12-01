@@ -26,6 +26,7 @@ import { isAuthenticated, logout } from './auth';
 import { editMode, enableEditMode, disableEditMode } from './editMode';
 import { initEditModeIdleWatcher } from './editModeIdleWatcher';
 import { confirmModalState, closeConfirmModal } from './confirmModal';
+import type { FolderNode } from '$lib/types/layout';
 import { toast } from './toast';
 import {
 	session, dirty, begin, apply, undo, redo, save, discard, end, sessionConflict,
@@ -56,8 +57,8 @@ function dash(): LayoutDashboard {
 				id: 't1', name: 'One',
 				items: [
 						tile('a', p(0, 0)), tile('b', p(6, 0)), tile('c', p(12, 4)),
-						{ kind: 'folder', id: 'f1', name: 'F', display: 'expanded', size: 'medium', contentSize: 'medium',
-							placement: p(0, 8, 8, 6), content: { children: [tile('x')] } }
+						{ kind: 'folder', id: 'f1', name: 'F', folder: { open: true, contentSize: 'medium', items: [tile('x')], showTitle: true, stopsStatusChecks: false }, size: 'medium',
+							placement: p(0, 8, 8, 6) }
 					]
 			},
 			{ id: 't2', name: 'Two', items: [tile('z', p(10, 10))] }
@@ -108,7 +109,7 @@ describe('begin', () => {
 		localStorage.setItem('hops.folderView.d', JSON.stringify({ f1: 'collapsed' }));
 		begin('d');
 		const f1 = draft().tabs[0].items.find((n) => n.id === 'f1')!;
-		expect((f1 as { display: string }).display).toBe('expanded');
+		expect((f1 as FolderNode).folder.open).toBe(true);
 	});
 
 	it('refuses with a visible error when the layout is stale', () => {

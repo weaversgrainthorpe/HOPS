@@ -48,7 +48,7 @@ import type { ContainerMetrics } from '$lib/layout/geometry';
 import { clampPlacement, isRenderable, nodeBox } from '$lib/layout/geometry';
 import {
   TreeOpError, childLevel, copyNodes, deleteNodes, firstFreeCell, isDescendant, locate, mergeIntoNewFolder, moveBetween, moveNodes,
-  pushAside, reorderTabs, resolveContainer, setFolderDisplay, type ContainerRef
+  pushAside, reorderTabs, resolveContainer, setFolderOpen, type ContainerRef
 } from '../treeOps';
 import {
   containerOfNode, currentDraft, documentIds, findIn, forgetMovedOutFolders, nodesOf, placementsFor, sizeFor
@@ -924,7 +924,7 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
       out = r.dashboard;
     }
     // One step with the drop: one undo puts the item back and closes the folder; redo does both.
-    return openBox !== undefined ? setFolderDisplay(out, openBox, 'expanded') : out;
+    return openBox !== undefined ? setFolderOpen(out, openBox, true) : out;
   });
   if (!ok) return; // apply has already said why (and nothing of the folder it opened is remembered)
   if (openBox !== undefined && opts.boxPage !== undefined) rememberBoxPage(d.id, openBox, opts.boxPage, before, currentDraft());
@@ -1552,7 +1552,7 @@ function closedNow(d: LayoutDashboard, id: string): boolean {
   const parent = loc.folderChain[loc.folderChain.length - 1];
   if (parent === undefined) {
     const lay = get(dragOpenLayer);
-    return n.display === 'collapsed' && !(lay?.dashboardId === d.id && lay.boxes.includes(id));
+    return n.kind === 'folder' && !n.folder.open && !(lay?.dashboardId === d.id && lay.boxes.includes(id));
   }
   return get(openInPlaceFor(d.id))[parent] !== id;
 }

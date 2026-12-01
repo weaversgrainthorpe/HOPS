@@ -38,8 +38,7 @@ const link = (id: string, size: string, p: P, description?: string): any => ({
   kind: 'link', id, name: `A long tile name ${id}`, link: { url: 'http://x.test', statusCheck: false }, description, icon: 'mdi:home', size, order: 0, placement: p
 });
 const folder = (id: string, display: 'expanded' | 'collapsed', p: P): any => ({
-  kind: 'folder', id, name: `Folder ${id}`, display, shape: 'rounded', size: 'medium', contentSize: 'medium', placement: p, order: 0,
-  content: { children: [{ kind: 'link', id: `${id}-k`, name: 'Inner', link: { url: 'http://y.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium', order: 0 }] }
+  kind: 'folder', id, name: `Folder ${id}`, folder: { open: (display) === 'expanded', shape: 'rounded', contentSize: 'medium', items: [{ kind: 'link', id: `${id}-k`, name: 'Inner', link: { url: 'http://y.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium', order: 0 }], showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: p, order: 0
 });
 
 async function editing(children: any[]) {

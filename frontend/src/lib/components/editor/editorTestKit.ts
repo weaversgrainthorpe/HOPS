@@ -11,7 +11,7 @@ import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
-import type { FolderNode, LayoutDashboard, LayoutNode, Placement } from '$lib/types/layout';
+import type { FolderNode, FolderPart, LayoutDashboard, LayoutNode, Placement } from '$lib/types/layout';
 
 /**
  * A placement written in 3.1's 24-column cells, doubled onto the 48-column grid (as 3.2 converts every
@@ -28,10 +28,13 @@ export const tile = (id: string, pl?: Placement, extra: Record<string, unknown> 
     order: 0, ...(pl ? { placement: pl } : {}), ...extra
   }) as unknown as LayoutNode;
 /** A folder (Medium, Medium contents, ordered children); `pl` only on a tab. */
-export const folder = (id: string, pl: Placement | undefined, children: LayoutNode[], over: Partial<FolderNode> = {}): FolderNode => ({
-  kind: 'folder', id, name: id.toUpperCase(), display: 'expanded', size: 'medium', contentSize: 'medium',
-  ...(pl ? { placement: pl } : {}), content: { children },
-  ...over
+export const folder = (
+  id: string, pl: Placement | undefined, children: LayoutNode[], over: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderPart> } = {}
+): FolderNode => ({
+  kind: 'folder', id, name: id.toUpperCase(), size: 'medium',
+  ...(pl ? { placement: pl } : {}),
+  ...over,
+  folder: { open: true, contentSize: 'medium', showTitle: true, stopsStatusChecks: false, items: children, ...over.folder }
 });
 
 /**
@@ -46,7 +49,7 @@ export function home(): LayoutDashboard {
       { id: 't1', name: 'Main', items: [
         tile('a', p(0, 0)), tile('b', p(2, 0)),
         folder('f1', p(0, 2, 8, 6), [tile('x')]),
-        folder('c1', p(10, 2, 4, 4), [tile('y')], { display: 'collapsed' })
+        folder('c1', p(10, 2, 4, 4), [tile('y')], { folder: { open: false } })
       ] },
       { id: 't2', name: 'Two', items: [
         tile('fa', p(0, 0)), tile('fb', p(4, 0))
@@ -90,7 +93,7 @@ export function nodeIn(d: LayoutDashboard, id: string): LayoutNode | undefined {
     for (const n of c) {
       if (n.id === id) return n;
       if (n.kind === 'folder') {
-        const r = walk(n.content.children);
+        const r = walk(n.folder.items);
         if (r) return r;
       }
     }

@@ -5,7 +5,7 @@ import type { FolderNode } from '$lib/types/layout';
  * one, else a plain folder icon (FOLDER_ICON).
  */
 export function minimisedShowsOwnIcon(f: FolderNode): boolean {
-  return f.minimisedIcon === 'own';
+  return f.folder.minimisedIcon === 'own';
 }
 
 /** The plain folder icon a closed folder shows when "A folder icon" is chosen and none is set (bundled offline). */

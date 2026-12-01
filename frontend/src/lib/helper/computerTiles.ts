@@ -6,8 +6,8 @@
 import type { FolderNode, LayoutDashboard, LayoutNode } from '$lib/types/layout';
 import type { Place } from '$lib/components/shared/PlacesList.svelte';
 
-const kids = (c: unknown): LayoutNode[] => {
-  const ch = (c as { children?: unknown } | null | undefined)?.children;
+const kids = (f: unknown): LayoutNode[] => {
+  const ch = (f as { items?: unknown } | null | undefined)?.items;
   return Array.isArray(ch) ? (ch as LayoutNode[]) : [];
 };
 const named = (n: unknown, fallback: string): string => (typeof n === 'string' && n.trim() ? n : fallback);
@@ -21,7 +21,7 @@ export function tilesUsingComputer(dashboards: readonly LayoutDashboard[], compu
         for (const n of list) {
           if (!n || typeof n !== 'object') continue;
           if (n.kind === 'folder') {
-            visit(kids(n.content), [...folders, n]);
+            visit(kids(n.folder), [...folders, n]);
             continue;
           }
           const t = n as { kind?: unknown; script?: { computer?: unknown }; name?: unknown; id: string };

@@ -40,8 +40,7 @@ class FakeRO {
 const entry = (id: string, name: string) => ({ id, name, link: { url: 'http://x.invalid', openMode: 'newtab' as const, statusCheck: false }, icon: '', size: 'medium' as const, order: 0 });
 const tile = (id: string, name: string, x = 0, y = 0): any => ({ kind: 'link', ...entry(id, name), placement: { x, y, w: 4, h: 4 } });
 const folder = (id: string, name: string, children: any[], display = 'expanded'): any => ({
-  kind: 'folder', id, name, display, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 },
-  content: { children: children.map(({ placement: _p, ...c }) => c) }
+  kind: 'folder', id, name, folder: { open: (display) === 'expanded', contentSize: 'medium', items: children.map(({ placement: _p, ...c }) => c), showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 }
 });
 
 const d1: LayoutDashboard = {
@@ -56,7 +55,7 @@ const draft = () => get(session)!.draft;
 const cell = (c: HTMLElement, id: string) => c.querySelector(`.tab-canvas [data-node-id="${id}"]`) as HTMLElement | null;
 const newIn = (before: Set<string>) => {
   const out: string[] = [];
-  const walk = (ns: any[]) => ns.forEach((n) => { if (!before.has(n.id)) out.push(n.id); if (n.kind === 'folder') walk(n.content.children); });
+  const walk = (ns: any[]) => ns.forEach((n) => { if (!before.has(n.id)) out.push(n.id); if (n.kind === 'folder') walk(n.folder.items); });
   draft().tabs.forEach((t) => walk(t.items));
   return out;
 };
@@ -130,7 +129,7 @@ describe('after Duplicate or Paste the new copy is shown', () => {
     expect(await pasteInto({ tabId: 't1', folderId: 'box' })).toBe(true);
     expect(newIn(before)).toHaveLength(1);
     await waitFor(() => expect(cell(container, 'box')?.getAttribute('data-copy-hit')).toBeTruthy());
-    expect((draft().tabs[0].items.find((n) => n.id === 'box') as any).display).toBe('collapsed');
+    expect((draft().tabs[0].items.find((n) => n.id === 'box') as any).folder.open).toBe(false);
   });
 
   it('Copy to another tab: the tab stays, and a message with Show switches to it and marks the copy', async () => {

@@ -6,8 +6,8 @@ import type { FolderNode, LayoutNode } from '$lib/types/layout';
 
 const tile = (size?: unknown): LayoutNode =>
   ({ kind: 'link', id: 't', name: 't', link: { url: 'http://x', statusCheck: false }, ...(size === undefined ? {} : { size }) }) as unknown as LayoutNode;
-const folder = (over: Partial<FolderNode> = {}): FolderNode =>
-  ({ kind: 'folder', id: 'f', name: 'f', display: 'expanded', size: 'medium', contentSize: 'medium', content: { children: [] }, ...over }) as FolderNode;
+const folder = (over: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}): FolderNode =>
+  ({ kind: 'folder', id: 'f', name: 'f', size: 'medium', ...over, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...over.folder } }) as FolderNode;
 
 describe('displaySize', () => {
   it('on the tab: the item\'s own size', () => {
@@ -16,15 +16,15 @@ describe('displaySize', () => {
     expect(displaySize(folder({ size: 'large' }), undefined)).toBe('large');
   });
   it('inside a folder: the folder\'s contents size, for tiles and sub-folders alike', () => {
-    const parent = folder({ contentSize: 'small' });
+    const parent = folder({ folder: { contentSize: 'small' } });
     expect(displaySize(tile('large'), parent)).toBe('small');
     expect(displaySize(folder({ size: 'large' }), parent)).toBe('small');
-    expect(displaySize(tile('small'), folder({ contentSize: 'large' }))).toBe('large');
+    expect(displaySize(tile('small'), folder({ folder: { contentSize: 'large' } }))).toBe('large');
   });
   it('a missing or unknown size is Medium', () => {
     expect(displaySize(tile(), undefined)).toBe('medium');
     expect(displaySize(tile('custom'), undefined)).toBe('medium');
-    expect(displaySize(tile('large'), folder({ contentSize: undefined as never }))).toBe('medium');
+    expect(displaySize(tile('large'), folder({ folder: { contentSize: undefined as never } }))).toBe('medium');
   });
 });
 
