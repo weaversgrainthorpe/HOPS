@@ -241,6 +241,53 @@ func TestTablesSaveRefusals(t *testing.T) {
 			delete(itemByID(d, "g2")["folder"].(map[string]any), "showTitle")
 			return nil
 		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("showTitle") on the folder "Half1" on the "Main" tab; reload the page, then make your change again.`},
+		{"a folder that doesn't say whether it's open", func(d map[string]any) any {
+			delete(itemByID(d, "g2")["folder"].(map[string]any), "open")
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("open") on the folder "Half1" on the "Main" tab; reload the page, then make your change again.`},
+		{"a tile on a tab without its across place", func(d map[string]any) any {
+			delete(itemByID(d, "g2")["placement"].(map[string]any), "x")
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("x") on the folder "Half1" on the "Main" tab; reload the page, then make your change again.`},
+		{"a tile on a tab without its down place", func(d map[string]any) any {
+			delete(itemByID(d, "g2")["placement"].(map[string]any), "y")
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("y") on the folder "Half1" on the "Main" tab; reload the page, then make your change again.`},
+		{"a tile without its name", func(d map[string]any) any {
+			delete(itemByID(d, "e1"), "name")
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("name") on the tile "Untitled" on the "Main" tab; reload the page, then make your change again.`},
+		{"a tab without its name", func(d map[string]any) any {
+			delete(d["tabs"].([]any)[1].(map[string]any), "name")
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("name") on the "Untitled" tab; reload the page, then make your change again.`},
+		{"a script tile that leaves out showOutput", func(d map[string]any) any {
+			e := itemByID(d, "e1")
+			e["kind"] = "script"
+			delete(e, "link")
+			sc := map[string]any{"computer": "nas", "action": "backup", "showOutput": true, "whenClicked": "run", "signedInOnly": true}
+			delete(sc, "showOutput")
+			e["script"] = sc
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("showOutput") on the script tile "A" on the "Main" tab; reload the page, then make your change again.`},
+		{"a script tile that leaves out whenClicked", func(d map[string]any) any {
+			e := itemByID(d, "e1")
+			e["kind"] = "script"
+			delete(e, "link")
+			sc := map[string]any{"computer": "nas", "action": "backup", "showOutput": true, "whenClicked": "run", "signedInOnly": true}
+			delete(sc, "whenClicked")
+			e["script"] = sc
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("whenClicked") on the script tile "A" on the "Main" tab; reload the page, then make your change again.`},
+		{"a script tile that leaves out signedInOnly", func(d map[string]any) any {
+			e := itemByID(d, "e1")
+			e["kind"] = "script"
+			delete(e, "link")
+			sc := map[string]any{"computer": "nas", "action": "backup", "showOutput": true, "whenClicked": "run", "signedInOnly": true}
+			delete(sc, "signedInOnly")
+			e["script"] = sc
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("signedInOnly") on the script tile "A" on the "Main" tab; reload the page, then make your change again.`},
 		{"a folder below its minimum", func(d map[string]any) any {
 			itemByID(d, "g2")["placement"] = map[string]any{"x": 0, "y": 8, "w": 24, "h": 3}
 			return nil

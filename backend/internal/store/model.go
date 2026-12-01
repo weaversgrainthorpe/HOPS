@@ -78,7 +78,7 @@ type Look struct {
 // Tab is one tab and its tiles and folders.
 type Tab struct {
 	ID   string `json:"id"`
-	Name string `json:"name"`
+	Name string `json:"name" wire:"required"`
 	Look
 	StopsStatusChecks bool        `json:"stopsStatusChecks"` // decision 7
 	Background        *Background `json:"background,omitempty"`
@@ -100,7 +100,7 @@ type Item struct {
 	// Placement is set exactly for an item on a tab (not inside a folder).
 	Placement   *Placement `json:"placement,omitempty"`
 	Size        string     `json:"size,omitempty" ts:"ItemSize"` // empty = Medium
-	Name        string     `json:"name"`
+	Name        string     `json:"name" wire:"required"`
 	Description string     `json:"description,omitempty"`
 	Look
 	Folder *Folder `json:"folder,omitempty"`
@@ -113,15 +113,15 @@ type Item struct {
 // open box (always) and a wide note's own box; every other tile's box is its size's square, so not
 // written.
 type Placement struct {
-	X int `json:"x"`
-	Y int `json:"y"`
+	X int `json:"x" wire:"required"` // 0 is a place: left out is refused, never read as 0
+	Y int `json:"y" wire:"required"`
 	W int `json:"w,omitempty"`
 	H int `json:"h,omitempty"`
 }
 
 // Folder is a folder's own part.
 type Folder struct {
-	Open        bool      `json:"open"`
+	Open        bool      `json:"open" wire:"required"` // no table default: left out is refused
 	ContentSize string    `json:"contentSize,omitempty" ts:"ItemSize"`
 	ItemSizing  string    `json:"itemSizing,omitempty" ts:"ItemSizing"`
 	MaxTiles    *MaxTiles `json:"maxTiles,omitempty"` // a folder inside a folder only
@@ -177,12 +177,12 @@ type Note struct {
 
 // Script is a script tile's own part.
 type Script struct {
-	Computer         string `json:"computer"` // the helper's id
-	Action           string `json:"action"`   // the script's name on that helper
-	ShowOutput       bool   `json:"showOutput"`
-	WhenClicked      string `json:"whenClicked" ts:"WhenClicked"`
-	StopAfterMinutes *int   `json:"stopAfterMinutes,omitempty"` // empty = never
-	SignedInOnly     bool   `json:"signedInOnly"`
+	Computer         string `json:"computer"`                   // the helper's id
+	Action           string `json:"action"`                     // the script's name on that helper
+	ShowOutput       bool   `json:"showOutput" wire:"required"` // table default yes: left out is refused, never read as no
+	WhenClicked      string `json:"whenClicked" ts:"WhenClicked" wire:"required"`
+	StopAfterMinutes *int   `json:"stopAfterMinutes,omitempty"`   // empty = never
+	SignedInOnly     bool   `json:"signedInOnly" wire:"required"` // table default yes: left out is refused, never read as no
 }
 
 // The kinds of background (BackgroundKinds).
