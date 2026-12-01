@@ -8,10 +8,8 @@
 //      the menu's "Open" all open it in place — in edit mode as the draft's saved default (undoable);
 //      a double-click still edits it.
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getCsrfToken, setUsableWidth } from '../helpers';
+import { getCsrfToken, seedDashboard, seedShowcase, setUsableWidth } from '../helpers';
+import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 let seq = 0;
 const made: string[] = [];
@@ -29,47 +27,21 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
-async function importDoc(page: Page, context: BrowserContext, dash: Record<string, unknown>) {
-  const doc = { format: 'hops-export', schemaVersion: 3, exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'w1a.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id as string);
-}
-
-/** The bundled Showcase, every id prefixed so this copy never collides with another. */
+/** The bundled Showcase (the wire form, through seedShowcase), every id prefixed so this copy never collides with another. */
 async function showcase(page: Page, context: BrowserContext, name: string) {
-  const fixture = JSON.parse(fs.readFileSync(
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend/internal/configdoc/testdata/v3_showcase_export.json'), 'utf8'));
   const p = `w1a${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const dash = fixture.config.dashboards[0];
-  const prefix = (n: { id: string; content?: { children: unknown[] }; root?: { children: unknown[] } }) => {
-    n.id = `${p}-${n.id}`;
-    for (const c of (n.content ?? n.root)?.children ?? []) prefix(c as typeof n);
-  };
-  prefix(dash);
-  for (const t of dash.tabs) prefix(t);
-  dash.path = `/${p}`;
-  dash.name = name;
-  await importDoc(page, context, dash);
-  return { path: dash.path as string, id: (s: string) => `${p}-${s}` };
+  const sc = await seedShowcase(page, context, name, p);
+  made.push(sc.dash);
+  return { path: sc.path, id: sc.id };
 }
 
-/** A small one-tab dashboard called `name`. */
+/** A small one-tab dashboard called `name` (the wire form, through seedDashboard). */
 async function plainDash(page: Page, context: BrowserContext, name: string) {
   const p = `w1a${Date.now().toString(36)}${(seq++).toString(36)}`;
-  await importDoc(page, context, {
-    id: `${p}-dash`, name, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
-      { kind: 'tile', id: `${p}-a`, name: 'A tile', url: 'http://a.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } }
-    ] } }]
-  });
+  const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
+    { kind: 'link', id: `${p}-a`, name: 'A tile', icon: 'mdi:home', size: 'medium', placement: { x: 0, y: 0 }, link: { url: 'http://a.test', openMode: 'newtab' } }
+  ] }];
+  made.push((await seedDashboard(page, context, name, `/${p}`, tabs)).id);
 }
 
 /**
@@ -150,16 +122,16 @@ async function headerHolds(page: Page, all: string[]) {
 }
 
 async function viewerNames(page: Page) {
-  return ((await (await page.request.get('/api/config')).json()).dashboards as { name: string; order: number; adminOnly?: boolean }[])
+  return ((await (await page.request.get('/api/config')).json()).dashboards as { name: string; position: number; adminOnly?: boolean }[])
     .filter((d) => d.adminOnly !== true)
-    .sort((a, b) => a.order - b.order)
+    .sort((a, b) => a.position - b.position)
     .map((d) => d.name);
 }
 
 async function allNames(page: Page) {
-  return ((await (await page.request.get('/api/config')).json()).dashboards as { name: string; order: number }[])
+  return ((await (await page.request.get('/api/config')).json()).dashboards as { name: string; position: number }[])
     .slice()
-    .sort((a, b) => a.order - b.order)
+    .sort((a, b) => a.position - b.position)
     .map((d) => d.name);
 }
 

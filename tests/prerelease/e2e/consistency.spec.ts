@@ -1,7 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, readDashboard, seedDashboard } from '../helpers';
-import readCases from '../../../backend/internal/api/testdata/read_cases.generated.json' with { type: 'json' };
-import type { Dashboard as WireDashboard, Folder, Item as WireItem, Placement, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
+import { getCsrfToken, readDashboard, seedDashboard, seedShowcase } from '../helpers';
+import type { Folder, Item as WireItem, Placement } from '../../../frontend/src/lib/generated/wire';
 
 // Consistency acceptance.
 // "One view, one code base, one approach per thing": in a REAL browser, at 1280 and 1920 px, within
@@ -254,20 +253,11 @@ for (const [width, height] of [[1280, 1000], [1920, 1080]] as const) {
     });
 
     test('the Showcase: overfull folders page; minimised folders are the tile of their own size', async ({ page, context }) => {
-      // The bundled Showcase fixture, every id prefixed so this copy never collides with another.
-      // The Showcase export as the server reads it (the wire form, made by Go from configdoc's fixture: the read
-      // cases), its ids made this run's own, seeded through seedDashboard.
-      const wire = (readCases as { fixture: string; wire: WireDashboard[] }[]).find((c) => c.fixture === 'v3_showcase_export.json')!.wire[0];
+      // The Showcase export, as the server reads it, seeded with this run's own ids (seedShowcase).
       const p = `m5csc${Date.now().toString(36)}${(seq++).toString(36)}`;
-      const id = (s: string) => `${p}-${s}`;
-      const renamed = (items: WireItem[]): WireItem[] => items.map((n) => ({
-        ...n, id: id(n.id), ...(n.folder ? { folder: { ...n.folder, items: renamed(n.folder.items ?? []) } } : {})
-      }));
-      const tabs: WireTab[] = wire.tabs.map((t) => ({ ...t, id: id(t.id), items: renamed(t.items) }));
-      const seeded = await seedDashboard(page, context, `Showcase ${p}`, `/${p}`, tabs, {
-        header: wire.header, settings: wire.settings, background: wire.background, newItemSize: wire.newItemSize
-      });
-      made.push(seeded.id);
+      const seeded = await seedShowcase(page, context, `Showcase ${p}`, p);
+      const id = seeded.id;
+      made.push(seeded.dash);
       const dash = { path: seeded.path };
       await page.goto(dash.path);
       const tabOf = (n: string) => page.getByRole('tab', { name: `Switch to ${n} tab`, exact: true });

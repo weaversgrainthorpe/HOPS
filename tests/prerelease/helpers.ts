@@ -5,7 +5,8 @@ import { ADMIN_USERNAME, ADMIN_TEST_PASSWORD } from './constants';
 // the 720 px rule is followed here too.
 import { EDIT_QUERY } from '../../frontend/src/lib/stores/phoneScreen';
 // The wire form the server reads and saves (data rework §4.1), generated from the Go lists.
-import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard as WireDashboard, type Tab as WireTab } from '../../frontend/src/lib/generated/wire';
+import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard as WireDashboard, type Item as WireItem, type Tab as WireTab } from '../../frontend/src/lib/generated/wire';
+import readCases from '../../backend/internal/api/testdata/read_cases.generated.json' with { type: 'json' };
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -539,4 +540,22 @@ export async function readDashboard(page: Page, id: string): Promise<WireDashboa
   const r = await page.request.get(`/api/config/dashboard/${encodeURIComponent(id)}`);
   expect(r.status(), `read dashboard ${id}: ${await r.text()}`).toBe(200);
   return ((await r.json()) as { dashboard: WireDashboard }).dashboard;
+}
+
+/**
+ * The v3 Showcase export as the server reads it (the wire form Go makes from configdoc's fixture: the read cases),
+ * seeded through seedDashboard as `name` at `/<p>`, every item and tab id prefixed with `p` so this copy never
+ * collides with another. Returns the dashboard's id (`dash`), its address and the id maker.
+ */
+export async function seedShowcase(page: Page, context: BrowserContext, name: string, p: string) {
+  const wire = (readCases as unknown as { fixture: string; wire: WireDashboard[] }[]).find((c) => c.fixture === 'v3_showcase_export.json')!.wire[0];
+  const id = (s: string) => `${p}-${s}`;
+  const renamed = (items: WireItem[]): WireItem[] => items.map((n) => ({
+    ...n, id: id(n.id), ...(n.folder ? { folder: { ...n.folder, items: renamed(n.folder.items ?? []) } } : {})
+  }));
+  const tabs: WireTab[] = wire.tabs.map((t) => ({ ...t, id: id(t.id), items: renamed(t.items) }));
+  const d = await seedDashboard(page, context, name, `/${p}`, tabs, {
+    header: wire.header, settings: wire.settings, background: wire.background, newItemSize: wire.newItemSize
+  });
+  return { dash: d.id, path: d.path, id };
 }
