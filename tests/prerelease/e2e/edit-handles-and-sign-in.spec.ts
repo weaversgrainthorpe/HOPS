@@ -1,8 +1,7 @@
 import { test, expect, type Page, type BrowserContext, type Browser } from './fixtures';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getCsrfToken, flourishesDone, login, longPress, signInDialog, setSetting, closeContext } from '../helpers';
+import { getCsrfToken, flourishesDone, login, longPress, readDashboard, seedDashboard, signInDialog, setSetting, closeContext } from '../helpers';
+import readCases from '../../../backend/internal/api/testdata/read_cases.generated.json' with { type: 'json' };
+import type { Background, Dashboard as WireDashboard, Folder, Item as WireItem, Placement, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 import { ADMIN_USERNAME, ADMIN_TEST_PASSWORD } from '../constants';
 
 // Editing changes, in a REAL browser: selection rendering, compositing (pixels) and layout need Chromium.
@@ -10,62 +9,37 @@ import { ADMIN_USERNAME, ADMIN_TEST_PASSWORD } from '../constants';
 let seq = 0;
 const made: string[] = [];
 
-const placement = (x: number, y: number, w = 2, h = 2) => ({ x, y, w, h });
-type Child = Record<string, unknown>;
-
-// The stored form (layoutVersion 2): 24-column grid tabs; a tab tile is exactly its Size's span;
-// folder contents are an ordered list with no placements; folders carry size and contentSize.
-const SPAN: Record<string, number> = { small: 1, medium: 2, large: 4 };
+// The wire form (data rework §4.1), seeded through seedDashboard: 48-column grid tabs; a tab tile is placed by its
+// corner, its Size its span; folder contents are an ordered list with no placements; a folder's box is `box`.
+const placement = (x: number, y: number, w: number, h: number): Required<Placement> => ({ x, y, w, h });
 /** A tile as it sits inside a folder: no placement. */
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium',
+  link: { url: `https://${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}.example.lan/`, openMode: 'newtab' }, ...extra
 });
-/** A tile on a tab at cell (x, y) of the 24-column grid, its Size's span each way. */
-const tile = (id: string, name: string, x = 0, y = 0, extra: Child = {}): Child => {
-  const t = kid(id, name, extra);
-  const s = SPAN[String(t.size)] ?? 2;
-  return { placement: placement(x, y, s, s), ...t };
-};
-/** A folder on a tab (`box` in cells) or inside a folder (`box` null). */
-const folder = (id: string, name: string, box: ReturnType<typeof placement> | null, children: Child[], extra: Child = {}): Child => ({
-  id, kind: 'folder', name, display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'medium',
-  ...(box ? { placement: box } : {}), content: { children }, ...extra
+/** A tile on a tab at cell (x, y) of the 48-column grid. */
+const tile = (id: string, name: string, x = 0, y = 0, extra: Partial<WireItem> = {}): WireItem => ({ ...kid(id, name, extra), placement: { x, y } });
+/** A folder on a tab (`box` in cells) or inside a folder (`box` null): `part` its folder settings, `item` its own look. */
+const folder = (id: string, name: string, box: Required<Placement> | null, items: WireItem[], part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
+  folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }, ...item
 });
 
-type TabSpec = { name: string; children: (id: (s: string) => string) => Child[] };
+type TabSpec = { name: string; children: (id: (s: string) => string) => WireItem[] };
 
-/** Import one dashboard with the given tabs (default: one Main tab); returns its path and id maker. */
+/** Seed one dashboard with the given tabs (default: one Main tab); returns its path, id maker and id. */
 async function importDash(
   page: Page,
   context: BrowserContext,
   tabs: TabSpec[],
-  opts: { background?: Record<string, unknown> } = {}
+  opts: { background?: Background } = {}
 ) {
   const p = `m4bw${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash: Record<string, unknown> = {
-    id: id('dash'), name: `walkthrough ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: tabs.map((t, i) => ({
-      id: id(`tab${i}`), name: t.name, order: i, root: { columns: 24, children: t.children(id) }
-    }))
-  };
-  if (opts.background) dash.background = opts.background;
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'm4bw.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `walkthrough ${p}`, `/${p}`,
+    tabs.map((t, i) => ({ id: id(`tab${i}`), name: t.name, items: t.children(id) })), opts.background ? { background: opts.background } : {});
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -151,8 +125,8 @@ test.describe('editing changes in a real browser', () => {
     const f = await importDash(page, context, [{
       name: 'Main',
       children: (id) => [
-        tile(id('anchor'), 'Anchor', 22, 0),
-        folder(id('fold'), 'Folder', placement(0, 2, 8, 6), [kid(id('in'), 'Inner')])
+        tile(id('anchor'), 'Anchor', 44, 0),
+        folder(id('fold'), 'Folder', placement(0, 4, 16, 12), [kid(id('in'), 'Inner')])
       ]
     }]);
     const sel = `[data-node-id="${f.id('fold')}"]`;
@@ -199,9 +173,9 @@ test.describe('editing changes in a real browser', () => {
       name: 'Main',
       children: (id) => [
         tile(id('faint'), 'Faint', 0, 0, { size: 'large', color: '#0000ff', opacity: 0.2 }),
-        tile(id('solid'), 'Solid', 8, 0, { size: 'large', color: '#0000ff', opacity: 1 })
+        tile(id('solid'), 'Solid', 16, 0, { size: 'large', color: '#0000ff', opacity: 1 })
       ]
-    }], { background: { type: 'color', value: '#ffff00', overlayOpacity: 0, overlayBlur: 0 } });
+    }], { background: { kind: 'colour', color: '#ffff00', overlayOpacity: 0, overlayBlur: 0 } });
     await page.goto(f.path);
     const faint = page.locator(`[data-node-id="${f.id('faint')}"] .entry`);
     const solid = page.locator(`[data-node-id="${f.id('solid')}"] .entry`);
@@ -259,9 +233,9 @@ test.describe('editing changes in a real browser', () => {
   test('the panel reaches the bottom of the screen on a short tab with a background, in view and edit mode', async ({ page, context }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const f = await importDash(page, context, [
-      { name: 'Long', children: (id) => [tile(id('first'), 'First', 0, 0), tile(id('far'), 'Far', 0, 40)] },
-      { name: 'Short', children: (id) => [tile(id('a'), 'Alpha', 2, 2), tile(id('big'), 'Big', 8, 2, { size: 'large' })] }
-    ], { background: { type: 'image', value: '/presets/galaxy.jpg', fit: 'cover', overlayOpacity: 0, overlayBlur: 0, opacity: 0.6 } });
+      { name: 'Long', children: (id) => [tile(id('first'), 'First', 0, 0), tile(id('far'), 'Far', 0, 80)] },
+      { name: 'Short', children: (id) => [tile(id('a'), 'Alpha', 4, 4), tile(id('big'), 'Big', 16, 4, { size: 'large' })] }
+    ], { background: { kind: 'picture', picture: 'preset:galaxy.jpg', fit: 'cover', overlayOpacity: 0, overlayBlur: 0, opacity: 0.6 } });
     await page.goto(f.path);
     await page.getByRole('tab', { name: 'Switch to Short tab' }).click();
     await expect(page.getByRole('tab', { name: 'Switch to Short tab' })).toHaveAttribute('aria-selected', 'true');
@@ -289,7 +263,7 @@ test.describe('editing changes in a real browser', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const f = await importDash(page, context, [{
       name: 'Long',
-      children: (id) => [tile(id('first'), 'First', 0, 0), tile(id('last'), 'Last', 0, 80)]
+      children: (id) => [tile(id('first'), 'First', 0, 0), tile(id('last'), 'Last', 0, 160)]
     }]);
     await page.goto(f.path);
     const last = page.locator(`[data-node-id="${f.id('last')}"]`);
@@ -397,8 +371,7 @@ test.describe('editing changes in a real browser', () => {
       await expect(anon.locator(`[data-node-id="${f.id('a')}"]`)).toContainText('Alpha draft');
       await expect(anon.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(1);
       // Nothing reached the server while signed out.
-      const cfg = await (await page.request.get('/api/config')).json();
-      const stored = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash'));
+      const stored = await readDashboard(page, f.dash);
       expect(JSON.stringify(stored)).toContain('"Alpha"');
       expect(JSON.stringify(stored)).not.toContain('Alpha draft');
     } finally {
@@ -415,8 +388,8 @@ test.describe('editing changes in a real browser', () => {
         name: 'Main',
         children: (id) => [
           tile(id('a'), 'Alpha', 0, 0),
-          folder(id('grp'), 'Group', placement(4, 0, 8, 6), [kid(id('in'), 'Inner')]),
-          folder(id('box'), 'Box', placement(16, 0, 8, 6), [kid(id('bx'), 'Boxed')], { display: 'collapsed' })
+          folder(id('grp'), 'Group', placement(8, 0, 16, 12), [kid(id('in'), 'Inner')]),
+          folder(id('box'), 'Box', placement(32, 0, 16, 12), [kid(id('bx'), 'Boxed')], { open: false })
         ]
       },
       { name: 'Two', children: (id) => [tile(id('t2a'), 'Tango')] }
@@ -578,7 +551,7 @@ async function nestedDash(page: Page, context: BrowserContext) {
     name: 'Main',
     children: (id) => [
       tile(id('out'), 'Outside', 0, 0),
-      folder(id('nf'), 'Plain', placement(4, 2, 8, 6), [kid(id('corner'), 'Corner')], { showTitle: false })
+      folder(id('nf'), 'Plain', placement(8, 4, 16, 12), [kid(id('corner'), 'Corner')], { showTitle: false })
     ]
   }]);
 }
@@ -657,7 +630,7 @@ test.describe('handles on a touch device (hover: none)', () => {
 test.describe('Escape in edit dialogs (real browser)', () => {
   async function escDash(page: Page, context: BrowserContext) {
     return importDash(page, context, [
-      { name: 'Main', children: (id) => [tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0)] },
+      { name: 'Main', children: (id) => [tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 4, 0)] },
       { name: 'Two', children: (id) => [tile(id('t2'), 'Tango')] }
     ]);
   }
@@ -775,7 +748,8 @@ test.describe('one dashboard dialog', () => {
   });
 
   test('a header title and a background preset in one Save: one undo step; both persist after the toolbar Save and a reload', async ({ page, context }) => {
-    const f = await dash(page, context);
+    // A dashboard with a background of its own (a colour), so its Background section offers Image.
+    const f = await importDash(page, context, [{ name: 'Main', children: (id) => [tile(id('a'), 'Alpha')] }], { background: { kind: 'colour', color: '#1e293b' } });
     await page.goto(f.path);
     await enterEdit(page);
     await page.getByRole('button', { name: 'Edit dashboard' }).click();
@@ -803,11 +777,9 @@ test.describe('one dashboard dialog', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
     await page.reload();
     await expect(page.locator('nav').getByText('Walkthrough Title')).toBeVisible();
-    const cfg = await (await page.request.get('/api/config')).json();
-    const stored = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash'));
-    expect(stored.header?.centerTitle).toBe('Walkthrough Title');
-    expect(stored.background?.type).toBe('image');
-    expect(stored.background?.value).toBe('/presets/network-grid.jpg');
+    const stored = await readDashboard(page, f.dash);
+    expect(stored.header).toMatchObject({ title: 'own', titleText: 'Walkthrough Title' });
+    expect(stored.background).toMatchObject({ kind: 'picture', picture: 'preset:network-grid.jpg' });
   });
 
   test('the dashboard\'s Settings go into the draft with the header (one step): nothing is sent until the toolbar\'s Save', async ({ page, context }) => {
@@ -834,11 +806,11 @@ test.describe('one dashboard dialog', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
     await bar.getByRole('button', { name: /^Redo/ }).click();
     // The toolbar's Save sends them in one write.
-    const put = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith(`/api/dashboards/${encodeURIComponent(f.id('dash'))}`));
+    const put = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith(`/api/dashboards/${encodeURIComponent(f.dash)}`));
     await bar.getByRole('button', { name: /Save/ }).click();
     expect((await put).status()).toBe(200);
     expect(settingsPuts).toEqual([]);
-    const s = await (await page.request.get(`/api/dashboards/${encodeURIComponent(f.id('dash'))}/settings`)).json();
+    const s = await (await page.request.get(`/api/dashboards/${encodeURIComponent(f.dash)}/settings`)).json();
     expect(s.overrides.editIdleTimeoutMinutes).not.toBeNull();
   });
 });
@@ -1334,10 +1306,10 @@ test.describe('background on/off wording', () => {
     const f = await importDash(page, context, [{
       name: 'Main',
       children: (id) => [
-        tile(id('anchor'), 'Anchor', 22, 0),
-        folder(id('fold'), 'Folder', placement(0, 2, 8, 6), [kid(id('in'), 'Inner')])
+        tile(id('anchor'), 'Anchor', 44, 0),
+        folder(id('fold'), 'Folder', placement(0, 4, 16, 12), [kid(id('in'), 'Inner')])
       ]
-    }]);
+    }], { background: { kind: 'colour', color: '#1e293b' } }); // the dashboard has a background (its switch is on)
     const sel = `[data-node-id="${f.id('fold')}"]`;
     await page.goto(f.path);
     await expect(page.locator(sel)).toBeVisible();
@@ -1386,46 +1358,33 @@ test.describe('background on/off wording', () => {
 
 // ---- edit mode looks like the real thing (WYSIWYG)
 
-/** Import a copy of a bundled/stored dashboard under a fresh id, path and name; returns its stored entry. */
-/**
- * `dash` is in a stored form already: the bundled Showcase (3.1's, layout version 2: the import upgrades
- * it) or this server's own export (`layoutVersion` 3).
- */
-async function importCopy(page: Page, context: BrowserContext, dash: Record<string, unknown>, label: string, layoutVersion: number) {
+/** Seed a copy of `dash` (the wire form, as the server reads it) under a fresh path and name, every tab and item id
+ *  prefixed; returns its stored entry. */
+async function importCopy(page: Page, context: BrowserContext, dash: WireDashboard, label: string) {
   const p = `m4bw72${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const copy = JSON.parse(JSON.stringify(dash));
-  copy.id = `${p}-dash`;
-  copy.path = `/${p}`;
-  copy.name = `${label} ${p}`;
-  const config = { layoutVersion, dashboards: [copy] };
-  const bundle = { format: 'hops-export', schemaVersion: 3, exportType: 'full', config };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'copy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bundle)) } }
+  const id = (s: string) => `${p}-${s}`;
+  const renamed = (items: WireItem[]): WireItem[] => items.map((n) => ({
+    ...n, id: id(n.id), ...(n.folder ? { folder: { ...n.folder, items: renamed(n.folder.items ?? []) } } : {})
+  }));
+  const tabs: WireTab[] = dash.tabs.map((t) => ({ ...t, id: id(t.id), items: renamed(t.items) }));
+  const d = await seedDashboard(page, context, `${label} ${p}`, `/${p}`, tabs, {
+    header: dash.header, settings: dash.settings, background: dash.background, newItemSize: dash.newItemSize
   });
-  expect(r.status(), await r.text()).toBe(200);
-  const cfg = await (await page.request.get('/api/config')).json();
-  const stored = cfg.dashboards.find((d: { name: string }) => d.name === copy.name);
-  expect(stored, `imported ${label} copy is stored`).toBeTruthy();
-  made.push(stored.id);
-  return stored as { id: string; path: string; tabs: { name: string }[] };
+  made.push(d.id);
+  return { id: d.id, path: d.path, tabs: dash.tabs.map((t) => ({ name: t.name })) };
 }
 
+/** The Showcase export as the server reads it (the read cases Go makes from configdoc's fixture), copied. */
 async function showcaseCopy(page: Page, context: BrowserContext) {
-  const fixture = JSON.parse(fs.readFileSync(
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend/internal/configdoc/testdata/v3_showcase_export.json'), 'utf8'));
-  return importCopy(page, context, fixture.config.dashboards[0], 'Showcase', fixture.config.layoutVersion);
+  const wire = (readCases as unknown as { fixture: string; wire: WireDashboard[] }[]).find((c) => c.fixture === 'v3_showcase_export.json')!.wire[0];
+  return importCopy(page, context, structuredClone(wire), 'Showcase');
 }
 
-/** The Sample dashboard every fresh install starts with (the test server's), copied. */
+/** The Sample dashboard every fresh install starts with (the test server's), as the server reads it, copied. */
 async function sampleCopy(page: Page, context: BrowserContext) {
-  const exp = await page.request.get('/api/config/export');
-  expect(exp.status()).toBe(200);
-  const cfg = (await exp.json()).config;
-  const sample = cfg.dashboards.find((d: { path: string }) => d.path === '/sample');
-  expect(sample, 'the test server has the default Sample dashboard').toBeTruthy();
-  expect(cfg.layoutVersion, 'the export carries the layout version').toBe(3);
-  return importCopy(page, context, sample, 'Sample', cfg.layoutVersion);
+  const listed = ((await (await page.request.get('/api/config')).json()).dashboards as { id: string; path: string }[]).find((d) => d.path === '/sample');
+  expect(listed, 'the test server has the default Sample dashboard').toBeTruthy();
+  return importCopy(page, context, await readDashboard(page, listed!.id), 'Sample');
 }
 
 type Boxes = Record<string, { x: number; y: number; w: number; h: number }>;
@@ -1495,8 +1454,8 @@ async function folderDash(page: Page, context: BrowserContext) {
       name: 'Main',
       children: (id) => [
         tile(id('a'), 'Alpha', 0, 0),
-        folder(id('grp'), 'Group', placement(4, 0, 8, 6), [kid(id('in'), 'Inner')]),
-        folder(id('plain'), 'Plain', placement(14, 2, 8, 6), [kid(id('pin'), 'Pinned')], { showTitle: false })
+        folder(id('grp'), 'Group', placement(8, 0, 16, 12), [kid(id('in'), 'Inner')]),
+        folder(id('plain'), 'Plain', placement(28, 4, 16, 12), [kid(id('pin'), 'Pinned')], { showTitle: false })
       ]
     },
     { name: 'Two', children: (id) => [tile(id('t2a'), 'Tango')] }
@@ -1647,16 +1606,20 @@ test.describe('edit mode keeps the view layout', () => {
 });
 
 test.describe('toolbar, failed backgrounds and drops', () => {
-  const broken = (p: string) => ({ type: 'image', value: `/backgrounds/${p}-missing.jpg` });
+  // A background that fails to load: a built-in picture whose file this test blocks in the browser (blockBroken), since
+  // a save refuses a picture HOPS doesn't have.
+  const broken = (_p: string): Background => ({ kind: 'picture', picture: 'preset:dark-gradient.jpg' });
+  const blockBroken = (page: Page) => page.route(/\/presets\/dark-gradient\.jpg/, (r) => r.abort());
 
   /** A long Main tab (a tile at row 0 and a last row far below) and a second tab; a broken dashboard background. */
   async function longDash(page: Page, context: BrowserContext) {
+    await blockBroken(page);
     return importDash(page, context, [
       {
         name: 'Main',
         children: (id) => [
           tile(id('a'), 'Alpha', 0, 0),
-          ...Array.from({ length: 12 }, (_, i) => tile(id(`last${i}`), `Last${i}`, 2 * i, 28))
+          ...Array.from({ length: 12 }, (_, i) => tile(id(`last${i}`), `Last${i}`, 4 * i, 56))
         ]
       },
       { name: 'Two', children: (id) => [tile(id('t2a'), 'Tango')] }
@@ -1742,7 +1705,7 @@ test.describe('toolbar, failed backgrounds and drops', () => {
       name: 'Main',
       children: (id) => [
         tile(id('a'), 'Alpha', 0, 0),
-        folder(id('f'), 'Big', placement(0, 2, 24, 20), Array.from({ length: 120 }, (_, i) => kid(id(`k${i}`), `K${i}`)))
+        folder(id('f'), 'Big', placement(0, 4, 48, 40), Array.from({ length: 120 }, (_, i) => kid(id(`k${i}`), `K${i}`)))
       ]
     }]);
     await page.goto(f.path);
@@ -1779,10 +1742,8 @@ test.describe('toolbar, failed backgrounds and drops', () => {
     const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
     await save.click();
     expect((await saved).status()).toBe(200);
-    const cfg = await (await page.request.get('/api/config')).json();
-    const d = cfg.dashboards.find((x: { id: string }) => x.id === f.id('dash'));
-    const big = d.tabs[0].root.children.find((n: { id: string }) => n.id === f.id('f'));
-    const order: string[] = big.content.children.map((n: { id: string }) => n.id);
+    const big = (await readDashboard(page, f.dash)).tabs[0].items.find((n) => n.id === f.id('f'))!;
+    const order: string[] = (big.folder?.items ?? []).map((n) => n.id);
     const want = Array.from({ length: 120 }, (_, i) => f.id(`k${i}`));
     // Its left half: before it; its right half: after it.
     want.splice(want.indexOf(under) + (hitItem!.right ? 1 : 0), 0, f.id('a'));
@@ -1791,10 +1752,11 @@ test.describe('toolbar, failed backgrounds and drops', () => {
 
   test('a titled folder\'s edit handle never covers its failed-background warning or its controls', async ({ page, context }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
+    await blockBroken(page);
     const f = await importDash(page, context, [{
       name: 'Main',
       children: (id) => [
-        folder(id('grp'), 'Group', placement(0, 0, 8, 6), [kid(id('in'), 'Inner')], { background: broken(`m4bw-fold${Date.now().toString(36)}`) })
+        folder(id('grp'), 'Group', placement(0, 0, 16, 12), [kid(id('in'), 'Inner')], { background: broken(`m4bw-fold${Date.now().toString(36)}`) })
       ]
     }]);
     await page.goto(f.path);
@@ -1848,7 +1810,7 @@ test.describe('nested untitled folders on a touch device', () => {
     const f = await importDash(page, context, [{
       name: 'Main',
       children: (id) => [
-        folder(id('outer'), 'Outer', placement(2, 2, 16, 10), [
+        folder(id('outer'), 'Outer', placement(4, 4, 32, 20), [
           folder(id('inner'), 'InnerF', null, [kid(id('deep'), 'Deep')], { showTitle: false })
         ], { showTitle: false })
       ]
@@ -1900,8 +1862,8 @@ test.describe('tile size sets the space it takes', () => {
     return importDash(page, context, [{
       name: 'Main',
       children: (id) => [
-        tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('d'), 'Delta', 0, 2),
-        tile(id('e'), 'Edge', 22, 0), tile(id('f'), 'Foxtrot', 20, 2)
+        tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 4, 0), tile(id('d'), 'Delta', 0, 4),
+        tile(id('e'), 'Edge', 44, 0), tile(id('f'), 'Foxtrot', 40, 4)
       ]
     }]);
   }
@@ -2061,16 +2023,15 @@ test.describe('tile size sets the space it takes', () => {
     near(n.height, sp.height, 'Jellyfin is drawn at the contents size, like Radarr');
     await expect(storage.locator('button.entry')).toHaveClass(/\bmedium\b/);
     // Stored: its own size, Large, and no placement inside the folder (nothing silently resized).
-    const cfg = await (await page.request.get('/api/config')).json();
-    const dash = cfg.dashboards.find((d: { id: string }) => d.id === s.id);
+    const dash = await readDashboard(page, s.id);
     const found: { size?: string; placement?: unknown }[] = [];
-    const walk = (c: { children?: unknown[] } | undefined, inFolder: boolean) => {
-      for (const x of (c?.children ?? []) as { name?: string; kind?: string; size?: string; content?: { children?: unknown[] } }[]) {
-        if (x.kind === 'tile' && x.name === 'Jellyfin' && x.size === 'large' && inFolder) found.push(x as never);
-        if (x.kind === 'folder') walk(x.content, true);
+    const walk = (items: WireItem[] | undefined, inFolder: boolean) => {
+      for (const x of items ?? []) {
+        if (x.kind === 'link' && x.name === 'Jellyfin' && x.size === 'large' && inFolder) found.push(x);
+        if (x.kind === 'folder') walk(x.folder?.items, true);
       }
     };
-    for (const t of dash.tabs) walk(t.root, false);
+    for (const t of dash.tabs) walk(t.items, false);
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ size: 'large' });
     expect(found[0]).not.toHaveProperty('placement');
@@ -2106,11 +2067,11 @@ test.describe('tile size sets the space it takes', () => {
     return importDash(page, context, [{
       name: 'Main',
       children: (id) => [
-        folder(id('services'), 'Services', placement(0, 0, 24, 6), [
+        folder(id('services'), 'Services', placement(0, 0, 48, 12), [
           kid(id('google'), 'Google', { description: 'Search Engine', icon: 'mdi:google' }),
-          kid(id('github'), 'GitHub', { description: 'Code Repository', icon: 'mdi:github', order: 1 }),
-          kid(id('youtube'), 'YouTube', { description: 'Video Platform', icon: 'mdi:youtube', order: 2 })
-        ], { color: '#8b5cf6', opacity: 0.95 })
+          kid(id('github'), 'GitHub', { description: 'Code Repository', icon: 'mdi:github' }),
+          kid(id('youtube'), 'YouTube', { description: 'Video Platform', icon: 'mdi:youtube' })
+        ], {}, { color: '#8b5cf6', opacity: 0.95 })
       ]
     }]);
   }
@@ -2176,9 +2137,7 @@ test.describe('tile size sets the space it takes', () => {
     const bar = page.getByRole('toolbar', { name: 'Editing' });
     await bar.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(bar.getByText('Unsaved changes')).toHaveCount(0);
-    const cfg = await (await page.request.get('/api/config')).json();
-    const dash = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash'));
-    const kids = dash.tabs[0].root.children[0].content.children as { id: string; size: string; placement?: unknown }[];
+    const kids = ((await readDashboard(page, f.dash)).tabs[0].items[0].folder?.items ?? []) as { id: string; size: string; placement?: unknown }[];
     const by = (n: Name) => kids.find((k) => k.id === ids[n])!;
     expect(by('Google')).toMatchObject({ size: 'large' });
     expect(by('YouTube')).toMatchObject({ size: 'medium' });
@@ -2239,9 +2198,9 @@ test.describe('tile content layout', () => {
     return importDash(page, context, [{
       name: 'Main',
       children: (id) => [
-        tile(id('lg'), 'Google', 0, 0, { description: 'Search Engine', icon: 'mdi:google', size: 'large', placement: placement(0, 0, 4, 4) }),
-        tile(id('md'), 'YouTube', 4, 0, { description: 'Video Platform', icon: 'mdi:youtube', placement: placement(4, 0, 2, 2) }),
-        tile(id('sm'), 'GitHub', 6, 0, { description: 'Code Repository', icon: 'mdi:github', size: 'small', placement: placement(6, 0, 1, 1) })
+        tile(id('lg'), 'Google', 0, 0, { description: 'Search Engine', icon: 'mdi:google', size: 'large' }),
+        tile(id('md'), 'YouTube', 8, 0, { description: 'Video Platform', icon: 'mdi:youtube' }),
+        tile(id('sm'), 'GitHub', 12, 0, { description: 'Code Repository', icon: 'mdi:github', size: 'small' })
       ]
     }]);
   }
@@ -2358,7 +2317,7 @@ test.describe('tile content layout', () => {
     const long = 'A very long description that goes on and on and certainly needs more than two lines to show it all';
     const f = await importDash(page, context, [{
       name: 'Main',
-      children: (id) => [tile(id('md'), 'An extremely long tile name', 0, 0, { description: long, placement: placement(0, 0, 2, 2) })]
+      children: (id) => [tile(id('md'), 'An extremely long tile name', 0, 0, { description: long })]
     }]);
     await page.goto(f.path);
     const m = await page.locator(`.tab-canvas [data-node-id="${f.id('md')}"] button.entry`).evaluate((btn) => {
