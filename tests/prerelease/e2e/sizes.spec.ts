@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 // One size slider, five stops (Small, Small+, Medium, Medium+, Large) for a tile, a closed
 // folder and a folder's contents. On a 1920 px screen the tab grid is 48 cells across its drawn width (1856 px,
@@ -17,40 +18,21 @@ const SIZES = [
 ] as const;
 
 const made: string[] = [];
-type Child = Record<string, unknown>;
 let seq = 0;
 
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.example.lan/`,
-  icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tile on a tab is placed by its corner only (its
+// size sets its span); a folder's items are an ordered list with no placements.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium',
+  link: { url: `https://${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.example.lan/`, openMode: 'newtab' }, ...extra
 });
 
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `sz${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  // The layout version the running server writes, never a hard-coded one.
-  const cfg = await (await page.request.get('/api/config')).json();
-  const layoutVersion = cfg.layoutVersion;
-  expect(typeof layoutVersion, 'GET /api/config names its layoutVersion').toBe('number');
-  const dash = {
-    id: id('dash'), name: `sizes ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 48, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'sz.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `sizes ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -120,7 +102,7 @@ async function openEdit(page: Page, id: string, dialogName: string) {
 }
 
 test('a tile takes each of the five sizes from the slider, square, and keeps it after a reload', async ({ page, context }) => {
-  const f = await importDash(page, context, (id) => [kid(id('t'), 'Sized', { size: 'medium', placement: { x: 4, y: 2, w: 4, h: 4 } })]);
+  const f = await importDash(page, context, (id) => [kid(id('t'), 'Sized', { size: 'medium', placement: { x: 4, y: 2 } })]);
   await page.goto(f.path);
   await expect(node(page, f.id('t'))).toBeVisible();
   await enterEdit(page);
@@ -142,13 +124,13 @@ test('a tile takes each of the five sizes from the slider, square, and keeps it 
 
 test('each size, saved, draws the same square after a reload', async ({ page, context }) => {
   const f = await importDash(page, context, (id) =>
-    SIZES.map((s, i) => kid(id(s.key), s.name, { size: s.key, placement: { x: 0, y: i * 9, w: s.span, h: s.span } })));
+    SIZES.map((s, i) => kid(id(s.key), s.name, { size: s.key, placement: { x: 0, y: i * 9 } })));
   await page.goto(f.path);
   for (const s of SIZES) await expectSquare(page, await size(node(page, f.id(s.key))), s.span, s.name);
 });
 
 test('arrow keys on the slider step one size, and the names sit under stops 0, 2 and 4', async ({ page, context }) => {
-  const f = await importDash(page, context, (id) => [kid(id('t'), 'Keys', { size: 'medium', placement: { x: 0, y: 0, w: 4, h: 4 } })]);
+  const f = await importDash(page, context, (id) => [kid(id('t'), 'Keys', { size: 'medium', placement: { x: 0, y: 0 } })]);
   await page.goto(f.path);
   await enterEdit(page);
   const dlg = await openEdit(page, f.id('t'), 'Edit tile');
@@ -164,9 +146,8 @@ test('arrow keys on the slider step one size, and the names sit under stops 0, 2
 
 test('a folder: contents at Medium+ draw items 6 cells square; its closed size and contents size are separate sliders', async ({ page, context }) => {
   const f = await importDash(page, context, (id) => [{
-    id: id('f'), kind: 'folder', name: 'Box', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-    placement: { x: 0, y: 0, w: 24, h: 16 },
-    content: { children: [kid(id('a'), 'Aa'), kid(id('b'), 'Bb')] }
+    id: id('f'), kind: 'folder', name: 'Box', size: 'medium', placement: { x: 0, y: 0, w: 24, h: 16 },
+    folder: { open: true, shape: 'rounded', contentSize: 'medium', items: [kid(id('a'), 'Aa'), kid(id('b'), 'Bb')] }
   }]);
   await page.goto(f.path);
   await expect(node(page, f.id('f'))).toBeVisible();
@@ -184,7 +165,6 @@ test('a folder: contents at Medium+ draw items 6 cells square; its closed size a
   await page.reload();
   await expect(node(page, f.id('a'))).toBeVisible();
   await expectSquare(page, await size(node(page, f.id('a'))), 6, 'a Medium+ item after a reload');
-  const cfg = await (await page.request.get('/api/config')).json();
-  const saved = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).tabs[0].root.children.find((n: { id: string }) => n.id === f.id('f'));
-  expect(saved).toMatchObject({ contentSize: 'mediumplus', size: 'smallplus' });
+  const saved = (await readDashboard(page, f.dash)).tabs[0].items.find((n) => n.id === f.id('f'));
+  expect(saved).toMatchObject({ size: 'smallplus', folder: { contentSize: 'mediumplus' } });
 });

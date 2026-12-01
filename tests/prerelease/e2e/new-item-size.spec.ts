@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard } from '../helpers';
+import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Dashboard setting "New item size" in a REAL browser: set to Large, a new tile and a new folder are
 // Large, an existing tile is untouched, Save + reload keeps it, and Medium again makes Medium items.
@@ -17,35 +18,21 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
+/** Seed two Medium link tiles (the wire form, through seedDashboard). */
 async function importDash(page: Page, context: BrowserContext) {
   const p = `nis${Date.now().toString(36)}`;
-  const cfg = await (await page.request.get('/api/config')).json();
-  const dash = {
-    id: `${p}-dash`, name: `size ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: [
-      { id: `${p}-old`, kind: 'tile', type: 'link', name: 'Old tile', url: 'https://old.example.lan/', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 4, h: 4 } },
-      { id: `${p}-two`, kind: 'tile', type: 'link', name: 'Second tile', url: 'https://two.example.lan/', openMode: 'newtab', size: 'medium', order: 1, placement: { x: 8, y: 0, w: 4, h: 4 } }
-    ] } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  const tile = (key: string, name: string, x: number): WireItem => ({
+    id: `${p}-${key}`, kind: 'link', name, size: 'medium', placement: { x, y: 0 }, link: { url: `https://${key}.example.lan/`, openMode: 'newtab' }
   });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { path: `/${p}`, dashId: dash.id };
+  const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [tile('old', 'Old tile', 0), tile('two', 'Second tile', 8)] }];
+  const d = await seedDashboard(page, context, `size ${p}`, `/${p}`, tabs);
+  made.push(d.id);
+  return { path: d.path, dashId: d.id };
 }
 
 async function stored(page: Page, dashId: string) {
-  const r = await page.request.get('/api/config');
-  expect(r.ok()).toBeTruthy();
-  const d = (await r.json()).dashboards.find((x: { id: string }) => x.id === dashId);
-  const kids = d.tabs[0].root.children as { name: string; size: string }[];
+  const d = await readDashboard(page, dashId);
+  const kids = d.tabs[0].items;
   return { dash: d, size: (n: string) => kids.find((k) => k.name === n)?.size };
 }
 
@@ -154,12 +141,8 @@ test('New item size: a folder made by merging two tiles is closed at the New ite
   const save = page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ });
   await expect(save).toBeEnabled();
   await save.click();
-  await expect.poll(async () => {
-    const d = (await (await page.request.get('/api/config')).json()).dashboards.find((x: { id: string }) => x.id === f.dashId);
-    return d.tabs[0].root.children.find((n: { kind: string }) => n.kind === 'folder')?.size ?? null;
-  }).toBe('large');
-  const d = (await (await page.request.get('/api/config')).json()).dashboards.find((x: { id: string }) => x.id === f.dashId);
-  const folder = d.tabs[0].root.children.find((n: { kind: string }) => n.kind === 'folder');
-  expect(folder.contentSize).toBe('medium');
-  expect(folder.content.children.map((c: { size: string }) => c.size)).toEqual(['medium', 'medium']);
+  await expect.poll(async () => (await readDashboard(page, f.dashId)).tabs[0].items.find((n) => n.kind === 'folder')?.size ?? null).toBe('large');
+  const folder = (await readDashboard(page, f.dashId)).tabs[0].items.find((n) => n.kind === 'folder')!;
+  expect(folder.folder?.contentSize, 'Medium contents: absent (empty = Medium, decision 5)').toBeUndefined();
+  expect(folder.folder?.items?.map((c) => c.size)).toEqual(['medium', 'medium']);
 });
