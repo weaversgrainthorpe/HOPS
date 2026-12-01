@@ -256,11 +256,12 @@ test.describe('opening a folder in edit mode', () => {
     const isMinimised = (fid: string) => expect(face(page, id(fid))).toBeVisible();
 
     for (const fid of ['sc-f-min-s', 'sc-f-min-m', 'sc-f-min-l']) {
-      // 1. A click, on its name: clear of its edit handle in the top-right corner and of its tick box,
-      // which sits in the bottom-left corner of a minimised folder.
+      // 1. A click on its face: clear of its edit handle in the top-right corner and of its tick box, which sits in
+      // its top-left corner (Task 134: every tick box inside its item's top-left corner; on a Small face that
+      // corner reaches 30 % in).
       await face(page, id(fid)).scrollIntoViewIfNeeded();
       const b = (await face(page, id(fid)).boundingBox())!;
-      const onName = { x: b.width * 0.25, y: b.height * 0.3 };
+      const onName = { x: b.width * 0.5, y: b.height * 0.7 };
       await page.mouse.click(b.x + onName.x, b.y + onName.y);
       await isOpen(fid);
       await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -314,9 +315,9 @@ test.describe('opening a folder in edit mode', () => {
     const cfg = await (await page.request.get('/api/config')).json();
     const dash = cfg.dashboards.find((d: { path: string }) => d.path === sc.path);
     const sizes = dash.tabs.find((t: { name: string }) => t.name === 'Sizes');
-    const disp = (fid: string) => sizes.root.children.find((n: { id: string }) => n.id === id(fid)).display;
-    expect(disp('sc-f-min-m')).toBe('expanded');
-    expect(disp('sc-f-min-s')).toBe('collapsed');
-    expect(disp('sc-f-min-l')).toBe('collapsed');
+    const isStoredOpen = (fid: string) => (sizes.items as { id: string; folder?: { open: boolean } }[]).find((n) => n.id === id(fid))!.folder!.open;
+    expect(isStoredOpen('sc-f-min-m')).toBe(true);
+    expect(isStoredOpen('sc-f-min-s')).toBe(false);
+    expect(isStoredOpen('sc-f-min-l')).toBe(false);
   });
 });
