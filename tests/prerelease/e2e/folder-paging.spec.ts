@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, readDashboard, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 // Batch D (Jonathan, checkpoint B, 2026-11-06): "if there is not enough space for a folder to open or
 // have a new tile/folder added then it paginates. there should never be a 'not enough space' type
@@ -8,27 +9,28 @@ import { getCsrfToken, flourishesDone } from '../helpers';
 // own items. Jonathan's case: Services (28 x 12) holding New folder, Google duplicated inside it.
 
 const made: string[] = [];
-type Child = Record<string, unknown>;
-type AnyNode = { id: string; content?: { children: AnyNode[] } };
+type AnyNode = { id: string; folder?: { items?: AnyNode[] } };
 let seq = 0;
 
-const tile = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
+// ordered list with no placements.
+const tile = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });
 
-async function importDash(page: Page, context: BrowserContext, kids: (id: (s: string) => string) => { svc: Child[]; nf: Child[] }) {
+async function importDash(page: Page, context: BrowserContext, kids: (id: (s: string) => string) => { svc: WireItem[]; nf: WireItem[] }) {
   const p = `fpg${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const k = kids(id);
-  const nf = { id: id('new'), kind: 'folder', name: 'New folder', display: 'collapsed', shape: 'folder-flat', showTitle: true, size: 'medium', contentSize: 'medium', content: { children: k.nf } };
-  const svc = { id: id('svc'), kind: 'folder', name: 'Services', color: '#8b5cf6', opacity: 0.95, display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 14, h: 6 }, content: { children: [...k.svc, nf] } };
-  const dev = { id: id('dev'), kind: 'folder', name: 'Development Tools', color: '#10b981', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium', placement: { x: 0, y: 6, w: 14, h: 4 }, content: { children: [tile(id('a'), 'A'), tile(id('b'), 'B')] } };
-  const dash = { id: id('dash'), name: p, order: 0, path: `/${p}`, revision: 1, settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null }, tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: [svc, dev] } }] };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', { headers: { 'X-CSRF-Token': await getCsrfToken(context) }, multipart: { file: { name: 'p.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } } });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const nf: WireItem = { id: id('new'), kind: 'folder', name: 'New folder', size: 'medium',
+    folder: { open: false, shape: 'folder-flat', showTitle: true, contentSize: 'medium', items: k.nf } };
+  const svc: WireItem = { id: id('svc'), kind: 'folder', name: 'Services', color: '#8b5cf6', opacity: 0.95, size: 'medium',
+    placement: { x: 0, y: 0, w: 28, h: 12 }, folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [...k.svc, nf] } };
+  const dev: WireItem = { id: id('dev'), kind: 'folder', name: 'Development Tools', color: '#10b981', size: 'medium',
+    placement: { x: 0, y: 12, w: 28, h: 8 }, folder: { open: true, shape: 'rounded', contentSize: 'medium', items: [tile(id('a'), 'A'), tile(id('b'), 'B')] } };
+  const d = await seedDashboard(page, context, p, `/${p}`, [{ id: id('tab'), name: 'Main', items: [svc, dev] }]);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 test.afterEach(async ({ page, context }) => {
   while (made.length) {
@@ -125,11 +127,10 @@ for (const width of [900, 1280]) {
       const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
       await save.click();
       expect((await saved).status()).toBe(200);
-      const cfg = await (await page.request.get('/api/config')).json();
-      const tab = cfg.dashboards.find((x: { id: string }) => x.id === d.id('dash')).tabs[0];
-      const box = tab.root.children.find((c: AnyNode) => c.id === d.id('svc')) as AnyNode;
-      const nf = box.content!.children.find((c) => c.id === d.id('new')) as AnyNode;
-      expect(nf.content!.children.map((c) => c.id).sort()).toEqual([...ids].sort());
+      const tab = (await readDashboard(page, d.dash)).tabs[0];
+      const box = tab.items.find((c) => c.id === d.id('svc')) as AnyNode;
+      const nf = box.folder!.items!.find((c) => c.id === d.id('new')) as AnyNode;
+      expect(nf.folder!.items!.map((c) => c.id).sort()).toEqual([...ids].sort());
     });
 
     test('view mode: a New folder of 12 items opens in Services at its size, pages inside itself, never a note', async ({ page, context }) => {
