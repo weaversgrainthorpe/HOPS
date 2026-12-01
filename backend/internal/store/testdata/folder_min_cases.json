@@ -1,5 +1,5 @@
 {
- "_comment": "THE open-folder minimum table, in the wire form (a folder is the generated Item, its own part in `folder`). Shared by the model's Go copy (store.FolderMinCells, layout_rules_test.go) and the browser's (geometry.ts folderMinCells / minOpenFolderCells: folderMin.test.ts, finerGrid.test.ts): both pass every case (decision 16). minOpen: an empty folder of that contents size; folders: a folder and its smallest open box. The rule in words: configdoc/testdata/folder_min_cases.README.md.",
+ "_comment": "THE open-folder minimum table, in the wire form (a folder is the generated Item, its own part in `folder`). Shared by the model's Go copy (store.FolderMinCells, layout_rules_test.go) and the browser's (geometry.ts folderMinCells / minOpenFolderCells: folderMin.test.ts, finerGrid.test.ts): both pass every case (decision 16). minOpen: an empty folder of that contents size; folders: a folder and its smallest open box. The rule in words: folder_min_cases.README.md, beside this file.",
  "minOpen": [
   {
    "contentSize": "small",

@@ -4,7 +4,7 @@ import { folderMinCells, minOpenFolderCells } from './geometry';
 import type { FolderNode } from '$lib/types/layout';
 
 // THE open-folder minimum table (wire form), shared with the Go twin (store.FolderMinCells). Conventions:
-// backend/internal/configdoc/testdata/folder_min_cases.README.md.
+// backend/internal/store/testdata/folder_min_cases.README.md.
 describe('folder minimum (shared Go/TS cases)', () => {
   it('has cases', () => {
     expect(cases.minOpen.length).toBeGreaterThan(0);

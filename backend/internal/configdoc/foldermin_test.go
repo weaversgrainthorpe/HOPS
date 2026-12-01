@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// folderMinCases is testdata/folder_min_cases.json, THE open-folder minimum
-// table shared with the frontend's geometry test.
+// folderMinCases is testdata/folder_min_cases.json: the old copy's own open-folder
+// minimum cases, until phase 3.12 (the shared table is store/testdata/folder_min_cases.json).
 type folderMinCases struct {
 	MinOpen []struct {
 		ContentSize any            `json:"contentSize"`

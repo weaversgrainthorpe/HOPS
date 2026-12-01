@@ -73,10 +73,8 @@
   let showIframeModal = $state(false);
   let showPopupModal = $state(false);
 
-  // Note tiles are text-only — name + description, no URL, no icon, no
-  // status, no click-to-open behaviour. Treated as "link" when type is
-  // undefined so configs from older HOPS releases keep their existing
-  // tile semantics.
+  // Note tiles (kind 'note') are text-only: name and description, no address, no
+  // status, no click-to-open behaviour.
   let isNote = $derived(entry.kind === 'note');
   // An SSH script tile runs a script on its computer through HOPS: no address, never status-checked.
   const isScript = $derived(entry.kind === 'script');
