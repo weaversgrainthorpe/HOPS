@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"image"
@@ -533,22 +532,4 @@ func oldPictureBytes(t *testing.T, rel string) []byte {
 		t.Fatal(err)
 	}
 	return buf.Bytes()
-}
-
-// newPictureAddresses is, for each old address of a picture of yours in doc, the address the tables serve it
-// at (/pictures/<its fingerprint>.<ext>, found in dir's pictures folder): what the read cases compare a
-// picture by, so a tile drawn with another's picture is a difference (review 1, finding 7).
-func newPictureAddresses(t *testing.T, dir, doc string) map[string]string {
-	t.Helper()
-	out := map[string]string{}
-	for _, m := range oldPictureRef.FindAllStringSubmatch(doc, -1) {
-		rel := m[1]
-		sum := sha256.Sum256(oldPictureBytes(t, rel))
-		found, _ := filepath.Glob(filepath.Join(dir, "pictures", hex.EncodeToString(sum[:])+".*"))
-		if len(found) != 1 {
-			t.Fatalf("%s: its picture in the pictures folder: %v", rel, found)
-		}
-		out[rel] = "/pictures/" + filepath.Base(found[0])
-	}
-	return out
 }
