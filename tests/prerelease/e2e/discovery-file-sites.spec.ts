@@ -138,11 +138,12 @@ test.describe('Sites from a file', () => {
 		expect(cfg).toContain(wiki.replace('http://', ''));
 		const dashUrl = page.url();
 		// The wiki tile's id, to check Locate marks it.
-		type Node = { id: string; kind?: string; url?: string; children?: Node[]; content?: { children?: Node[] } };
-		const doc = (await (await page.request.get('/api/config')).json()) as { dashboards: Array<{ name: string; tabs: Array<{ root: { children: Node[] } }> }> };
+		// The wire form (GET /api/config): items, a folder's under its `folder` part, a link tile's address in `link`.
+		type Node = { id: string; kind?: string; link?: { url?: string }; folder?: { items?: Node[] } };
+		const doc = (await (await page.request.get('/api/config')).json()) as { dashboards: Array<{ name: string; tabs: Array<{ items: Node[] }> }> };
 		// Added tiles go in their category's folder: walk folders too.
-		const all = (list: Node[]): Node[] => list.flatMap((n) => [n, ...all(n.content?.children ?? n.children ?? [])]);
-		const wikiTile = all(doc.dashboards.find((d) => d.name === DASH)!.tabs.flatMap((t) => t.root.children)).find((n) => n.kind === 'tile' && (n.url ?? '').startsWith(wiki))!;
+		const all = (list: Node[]): Node[] => list.flatMap((n) => [n, ...all(n.folder?.items ?? [])]);
+		const wikiTile = all(doc.dashboards.find((d) => d.name === DASH)!.tabs.flatMap((t) => t.items)).find((n) => n.kind === 'link' && (n.link?.url ?? '').startsWith(wiki))!;
 		expect(wikiTile, 'the added wiki tile').toBeTruthy();
 
 		try {
