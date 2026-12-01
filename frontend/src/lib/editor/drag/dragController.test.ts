@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
 
 vi.mock('$lib/utils/api', async () => ({
@@ -221,7 +222,7 @@ describe('drag engine — dropping', () => {
     // the pointer moves on but no frame has highlighted it yet: the drop is where the highlight was
     moveTo(950, 50);
     drop(950, 50);
-    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(12, 4));
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(12, 4));
     expect(get(drag)).toBeNull();
   });
 
@@ -253,11 +254,11 @@ describe('drag engine — dropping', () => {
     expect(get(drag)?.copy).toBe(true);
     drop(350, 50, { ctrlKey: true });
     const d = draft();
-    expect(nodeIn(d, 'a')!.placement).toEqual(p(0, 0)); // original stays
+    expect(boxOf(nodeIn(d, 'a') as never)).toEqual(p(0, 0)); // original stays
     // A copying drag names the copy as a paste does: "A" is taken on this tab, so "A (Copy)" (Task 31).
     const copies = d.tabs[0].items.filter((n) => n.kind !== 'folder' && n.name === 'A (Copy)' && n.id !== 'a');
     expect(copies).toHaveLength(1);
-    expect(copies[0].placement).toEqual(p(6, 0));
+    expect(boxOf(copies[0] as never)).toEqual(p(6, 0));
     expect(get(selectedNodes).has(copies[0].id)).toBe(true);
     expect(get(ticking)).toBe(false); // one copy is a single selection, not multi-select (decision 1)
 
@@ -266,7 +267,7 @@ describe('drag engine — dropping', () => {
     flush();
     expect(get(drag)?.copy).toBe(false);
     drop(450, 150);
-    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(8, 2));
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(8, 2));
     // A move never renames: the original "A" and its copy "A (Copy)".
     expect(draft().tabs[0].items.map((n) => n.name).filter((n) => n.startsWith('A')).sort()).toEqual(['A', 'A (Copy)']);
   });
@@ -280,8 +281,8 @@ describe('drag engine — dropping', () => {
     flush();
     expect(get(drag)?.ids).toEqual(['a', 'b']);
     drop(850, 550);
-    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(16, 10));
-    expect(nodeIn(draft(), 'b')!.placement).toEqual(p(18, 10));
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(16, 10));
+    expect(boxOf(nodeIn(draft(), 'b') as never)).toEqual(p(18, 10));
     expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to Main');
   });
 
@@ -297,8 +298,8 @@ describe('drag engine — dropping', () => {
     expect(t.push.has('b')).toBe(true);
     const pushedTo = t.push.get('b');
     drop(150, 50);
-    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(2, 0));
-    expect(nodeIn(draft(), 'b')!.placement).toEqual(pushedTo);
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(2, 0));
+    expect(boxOf(nodeIn(draft(), 'b') as never)).toEqual(pushedTo);
   });
 
   it('a collapsed folder\'s stored footprint is occupied: a drop there pushes it rather than overlapping', () => {
@@ -351,7 +352,7 @@ describe('drag engine — dropping', () => {
     moveTo(950, 50);
     flush();
     drop(950, 50);
-    expect(nodeIn(draft(), 'x')!.placement).toEqual(p(18, 0));
+    expect(boxOf(nodeIn(draft(), 'x') as never)).toEqual(p(18, 0));
     expect((nodeIn(draft(), 'f1') as { folder: { items: unknown[] } }).folder.items).toHaveLength(0);
   });
 
@@ -397,7 +398,7 @@ describe('drag engine — dropping', () => {
     apply('Other', (d: LayoutDashboard) => ({ ...d, name: 'Renamed' }));
     expect(get(drag)).toBeNull();
     drop(350, 50);
-    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(0, 0));
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(0, 0));
     expect(get(session)?.draft.name).toBe('Renamed');
   });
 });
@@ -434,7 +435,7 @@ describe('drag engine — through the real renderer', () => {
     expect(document.querySelector('.drag-layer .ghost')?.textContent).toContain('A');
     drop(180, 60);
     await tick();
-    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(2, 0));
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(2, 0));
     expect(document.querySelector('.drag-layer')).toBeNull();
   });
 
@@ -528,7 +529,7 @@ describe('touch handling', () => {
     expect(await save()).toBe('saved');
     expect(draft()).not.toBe(savedDraft); // the save swapped the draft reference
     undoToast.action!.onClick();
-    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(0, 0));
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(0, 0));
   });
 
   it('a save landing mid-drag (nothing edited meanwhile) does not cancel the drag', async () => {
@@ -548,7 +549,7 @@ describe('touch handling', () => {
     expect(draft()).toBe(sent);
     expect(get(drag)).not.toBeNull(); // still dragging
     drop(350, 50);
-    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(6, 0));
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(6, 0));
     expect(get(toast).map((t) => t.message).join('|')).not.toMatch(/changed during the drag/);
   });
 
@@ -563,7 +564,7 @@ describe('touch handling', () => {
     apply('Other', (d: LayoutDashboard) => ({ ...d, name: 'Renamed' }));
     undoToast.action!.onClick();
     expect(draft().name).toBe('Renamed');
-    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(6, 0));
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(6, 0));
     expect(get(toast).at(-1)?.message).toMatch(/Ctrl\+Z/);
   });
 });
@@ -1383,13 +1384,13 @@ describe('a group drag (multi-select, Task 6)', () => {
     go(850, 550);
     drop(850, 550);
     // b (grabbed in its middle) at the cell under the ghost's top-left; a keeps its 4 cells to b's left.
-    expect(nodeIn(draft(), 'b')!.placement).toEqual({ x: 32, y: 20, w: 4, h: 4 });
-    expect(nodeIn(draft(), 'a')!.placement).toEqual({ x: 28, y: 20, w: 4, h: 4 });
+    expect(boxOf(nodeIn(draft(), 'b') as never)).toEqual({ x: 32, y: 20, w: 4, h: 4 });
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual({ x: 28, y: 20, w: 4, h: 4 });
     expect(undos()).toBe(1);
     expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to Main');
     undoEdit();
-    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(0, 0));
-    expect(nodeIn(draft(), 'b')!.placement).toEqual(p(2, 0));
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(0, 0));
+    expect(boxOf(nodeIn(draft(), 'b') as never)).toEqual(p(2, 0));
   });
 
   it('group into a gap in a folder inserts in reading order', () => {
@@ -1453,8 +1454,8 @@ describe('a group drag (multi-select, Task 6)', () => {
     const before = draft();
     drop(0, 0, { ctrlKey: true });
     // The originals stay; two copies land; one undo step.
-    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(0, 0));
-    expect(nodeIn(draft(), 'g')!.placement).toEqual(p(6, 0));
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(0, 0));
+    expect(boxOf(nodeIn(draft(), 'g') as never)).toEqual(p(6, 0));
     const fresh = where().filter((n) => !nodeIn(before, n.id));
     expect(fresh).toHaveLength(2);
     if (kind !== 'place') expect(names(fresh)).toEqual(['A', 'G']); // inserted in reading order

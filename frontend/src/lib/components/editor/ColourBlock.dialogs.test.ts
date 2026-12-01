@@ -18,7 +18,7 @@ const folder = (extra: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<
   placement: { x: 0, y: 0, w: 12, h: 8 }, ...extra, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...extra.folder }
 });
 const tile = (extra: Partial<Entry> = {}): Entry => ({
-  id: 'e1', name: 'Plex', link: { url: 'https://plex.lan', statusCheck: false }, icon: 'mdi:plex', size: 'medium', order: 0, ...extra
+  id: 'e1', name: 'Plex', link: { url: 'https://plex.lan', statusCheck: false }, icon: 'mdi:plex', size: 'medium', ...extra
 } as Entry);
 
 const block = () => document.querySelector('[data-colour-block]') as HTMLElement;

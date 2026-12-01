@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
@@ -79,7 +80,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     const f = nodeIn(draft(), 'f1') as FolderNode;
     expect(f.name).toBe('Renamed');
     expect(f.folder.open).toBe(false);
-    expect(f.placement).toEqual(p(0, 2, 8, 6));
+    expect(boxOf(f as never)).toEqual(p(0, 2, 8, 6));
     expect(get(dirty)).toBe(true);
     noRequestsButSettingsRead(fetchSpy);
     expect(get(editorDialog)).toBeNull();
@@ -146,7 +147,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     expect(get(editorDialog)).toBeNull();
     const f = nodeIn(draft(), 'f1') as FolderNode;
     expect(f).toMatchObject({ folder: { contentSize: 'large' }, placement: p(0, 2, 8, 6) }); // Large minimum is 10 x 12
-    const u = nodeIn(draft(), 'under')!.placement!; // pushed aside, clear of the grown box
+    const u = boxOf(nodeIn(draft(), 'under') as never); // pushed aside, clear of the grown box
     expect(u).not.toEqual(p(0, 6));
     expect(u.x >= 16 || u.y >= 16 || u.y + u.h <= 4).toBe(true);
     expect(get(session)!.undo).toHaveLength(1);
@@ -167,7 +168,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     expect(get(editorDialog)).toBeNull();
     const nf = nodeIn(draft(), 'nf') as FolderNode;
     expect(nf.folder.contentSize).toBe('large');
-    expect(nf.placement).toEqual({ x: 0, y: 0, ...folderMinCells(nf) });
+    expect(boxOf(nf as never)).toEqual({ x: 0, y: 0, ...folderMinCells(nf) });
   });
 
   it('folder dialog Cancel discards a staged size change', async () => {
@@ -274,14 +275,15 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     const sel = screen.getByRole('slider', { name: /^Size/ }) as HTMLInputElement;
     expect(sel.getAttribute('aria-valuetext')).toBe('Medium');
     await fireEvent.input(sel, { target: { value: '4' } });
-    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(0, 0)); // staged until Save
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(0, 0)); // staged until Save
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(nodeIn(draft(), 'a')).toMatchObject({ size: 'large', placement: p(0, 0, 4, 4) });
-    expect(nodeIn(draft(), 'b')!.placement).not.toEqual(p(2, 0));
+    expect(nodeIn(draft(), 'a')).toMatchObject({ size: 'large' });
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(0, 0, 4, 4));
+    expect(boxOf(nodeIn(draft(), 'b') as never)).not.toEqual(p(2, 0));
     expect(get(session)!.undo).toHaveLength(1);
     undo();
-    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(0, 0));
-    expect(nodeIn(draft(), 'b')!.placement).toEqual(p(2, 0));
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(0, 0));
+    expect(boxOf(nodeIn(draft(), 'b') as never)).toEqual(p(2, 0));
   });
 
   it('tile dialog Size inside a folder: any size is accepted, nothing is placed, the folder is untouched', async () => {
@@ -336,7 +338,8 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     await fireEvent.input(screen.getByLabelText(/^Address/), { target: { value: 'https://new.test' } });
     await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
     const root = draft().tabs[0].items;
-    expect(root[root.length - 1]).toMatchObject({ kind: 'link', name: 'New one', placement: p(18, 0) });
+    expect(root[root.length - 1]).toMatchObject({ kind: 'link', name: 'New one' });
+    expect(boxOf(root[root.length - 1] as never)).toEqual(p(18, 0));
   });
 
   it("the tile dialog's move/copy section opens the move/copy dialog", async () => {

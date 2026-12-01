@@ -54,7 +54,7 @@ import CheckAllLinks from './CheckAllLinks.svelte';
 import BlockedStatusChecks from './BlockedStatusChecks.svelte';
 
 const tile = (id: string, name: string, url: string, on = true) => ({
-  kind: 'link', id, name, link: { url, statusCheck: on }, icon: '', size: 'medium', order: 0
+  kind: 'link', id, name, link: { url, statusCheck: on }, icon: '', size: 'medium'
 });
 
 /** Home › Main › Media holds Plex (dead, duplicated and blocked by the Media folder) and Plex 2 (its duplicate). */

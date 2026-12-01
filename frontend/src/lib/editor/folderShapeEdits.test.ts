@@ -2,6 +2,7 @@
 // pushing neighbours, in the Save's one undo step — or refuses visibly. New and
 // merged folders start Flat.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
 import { addNode, blankFolder, editFolder, shapeProblem, currentDraft, documentIds } from './editorActions';
 import { mergeIntoNewFolder } from './treeOps';
@@ -34,7 +35,7 @@ describe('a shape change grows the box to the minimum, or refuses visibly', () =
     const g = nodeIn(draft(), 'g') as FolderNode;
     expect(g.folder.shape).toBe('folder-paper');
     expect(g.folder.tabPosition).toBe('right');
-    expect(g.placement).toEqual(p(0, 0, 3, 4));
+    expect(boxOf(g as never)).toEqual(p(0, 0, 3, 4));
     const below = nodeIn(draft(), 'below')!.placement!;
     expect(below.x >= 6 || below.y >= 8).toBe(true); // pushed clear of the grown box
     expect(get(session)!.undo).toHaveLength(1);

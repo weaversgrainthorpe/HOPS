@@ -2,6 +2,7 @@
 // Medium 4 x 4, Large 8 x 8 of the 48-column grid); inside a folder the tile shows the folder's
 // contents size, and its own size is kept for when it goes back to a tab. There is no "Custom".
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
 import {
   displaySize, tileSizeOf, sizeTarget, editNode, addNode, blankTile, moveOrCopyTo, documentIds
@@ -83,8 +84,11 @@ describe('editNode with a picked size: one undo step', () => {
     const before = draft();
     expect(editNode('a', { name: 'Big', size: 'large' } as Partial<TileNode>, { size: 'large' })).toBe(true);
     const a = nodeIn(draft(), 'a') as TileNode;
-    expect(a).toMatchObject({ name: 'Big', size: 'large', placement: { x: 0, y: 0, w: 8, h: 8 } });
-    expect(nodeIn(draft(), 'b')!.placement).not.toEqual(p(2, 0));
+    expect(a).toMatchObject({ name: 'Big', size: 'large' });
+    // A tile holds only its corner, as the server does (phase 3.2b step 11): its box is its Size's square.
+    expect(a.placement).toEqual({ x: 0, y: 0 });
+    expect(boxOf(a as never)).toEqual({ x: 0, y: 0, w: 8, h: 8 });
+    expect(boxOf(nodeIn(draft(), 'b') as never)).not.toEqual(p(2, 0));
     expect(() => assertGridNoOverlap(draft().tabs[0].items)).not.toThrow();
     expect(get(session)!.undo).toHaveLength(1);
     expect(get(session)!.lastLabel).toBe('Edit tile');
@@ -95,15 +99,15 @@ describe('editNode with a picked size: one undo step', () => {
   it('a save without a picked size never changes the span', () => {
     withRoot([tile('l', p(0, 0, 4, 4), { size: 'large' }), tile('m', p(4, 0))]);
     expect(editNode('l', { name: 'Renamed' } as Partial<TileNode>)).toBe(true);
-    expect(nodeIn(draft(), 'l')!.placement).toEqual(p(0, 0, 4, 4));
+    expect(boxOf(nodeIn(draft(), 'l') as never)).toEqual(p(0, 0, 4, 4));
   });
 
   it('Medium on an 8 x 8 tile shrinks it to 4 x 4; Small to 2 x 2', () => {
     withRoot([tile('l', p(6, 0, 4, 4), { size: 'large' })]);
     expect(editNode('l', { size: 'medium' } as Partial<TileNode>, { size: 'medium' })).toBe(true);
-    expect(nodeIn(draft(), 'l')!.placement).toEqual(p(6, 0));
+    expect(boxOf(nodeIn(draft(), 'l') as never)).toEqual(p(6, 0));
     expect(editNode('l', { size: 'small' } as Partial<TileNode>, { size: 'small' })).toBe(true);
-    expect(nodeIn(draft(), 'l')!.placement).toEqual(p(6, 0, 1, 1));
+    expect(boxOf(nodeIn(draft(), 'l') as never)).toEqual(p(6, 0, 1, 1));
   });
 
   it('inside a folder: the own size changes, nothing is placed, the folder is untouched', () => {
@@ -133,7 +137,7 @@ describe('editNode with a picked size: one undo step', () => {
 describe('a tile keeps its own size everywhere', () => {
   it('a new Large tile takes 8 x 8 cells on a tab', () => {
     const id = addNode({ ...blankTile(), name: 'N', link: { url: 'https://n.test', statusCheck: false }, size: 'large' }, { tabId: 't1' }, { x: 36, y: 0 });
-    expect(nodeIn(draft(), id!)!.placement).toEqual({ x: 36, y: 0, w: 8, h: 8 });
+    expect(boxOf(nodeIn(draft(), id!) as never)).toEqual({ x: 36, y: 0, w: 8, h: 8 });
   });
 
   it('a Large tile moved into a Small-contents folder shows Small; back on the tab it is 8 x 8 again', () => {
@@ -145,7 +149,7 @@ describe('a tile keeps its own size everywhere', () => {
     expect(displaySize(big, nodeIn(draft(), 'f') as FolderNode)).toBe('small');
     // Back on the tab its footprint is its own Size's span (tabSpan), the same as every caller asks.
     const back = moveBetween(draft(), ['big'], { tabId: 't1' }, [{ x: 24, y: 0, ...tabSpan(big) }]);
-    expect(nodeIn(back, 'big')!.placement).toEqual(p(12, 0, 4, 4));
+    expect(boxOf(nodeIn(back, 'big') as never)).toEqual(p(12, 0, 4, 4));
   });
 
   it('merging keeps each member\'s own size (a merged folder shows each at it; one size shows the contents size)', () => {
@@ -191,7 +195,7 @@ describe("the Services folder: each tile's size is its own", () => {
     services();
     expect(editNode('google', { size: 'large' } as Partial<TileNode>, { size: 'large' })).toBe(true);
     expect((nodeIn(draft(), 'svc') as FolderNode).placement).toEqual(p(0, 0, 24, 4));
-    expect(nodeIn(draft(), 'below')!.placement).toEqual(p(0, 4));
+    expect(boxOf(nodeIn(draft(), 'below') as never)).toEqual(p(0, 4));
     expect(get(session)!.undo).toHaveLength(1);
   });
 
@@ -204,6 +208,6 @@ describe("the Services folder: each tile's size is its own", () => {
     expect(moveOrCopyTo(['big'], { tabId: 't1', folderId: 'svc' }, 'move')).toBe(true);
     expect((nodeIn(draft(), 'svc') as FolderNode).placement).toEqual(p(0, 0, 24, 4));
     expect((nodeIn(draft(), 'svc') as FolderNode).folder.items.map((n) => n.id)).toEqual(['google', 'big']);
-    expect(nodeIn(draft(), 'next')!.placement).toEqual(p(6, 4));
+    expect(boxOf(nodeIn(draft(), 'next') as never)).toEqual(p(6, 4));
   });
 });

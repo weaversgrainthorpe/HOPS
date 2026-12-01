@@ -71,8 +71,6 @@ export interface Entry {
    * saved with a shape that doesn't use one, the server drops it and says so.
    */
   note?: Note;
-  order: number;
-  showStatus?: boolean;
 }
 
 /**

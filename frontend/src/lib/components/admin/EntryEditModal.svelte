@@ -578,8 +578,7 @@
         script: {
           computer: scriptComputer, action: scriptAction, showOutput: scriptShowOutput, whenClicked: scriptWhenClicked,
           signedInOnly: scriptSignedInOnly, ...(stopMinutes !== undefined ? { stopAfterMinutes: stopMinutes } : {})
-        },
-        showStatus: undefined
+        }
       };
       onSave(withCleared(fields, fieldsForType(fields, 'script')), sizePicked ? { size: sizeValue as TileSize } : {});
       return;
@@ -629,10 +628,8 @@
       if (noteFold !== 'right') note.noteFold = noteFold;
       editedEntry.note = note;
     }
-    if (isNote) {
-      // A note has no link part: fieldsForType leaves it out.
-      editedEntry.showStatus = false;
-    } else {
+    // A note has no link part: fieldsForType leaves it out.
+    if (!isNote) {
       // Only a changed choice is written; how it opens, unchanged, keeps what was stored (none = In a new tab).
       if (openMode !== (entry.link?.openMode ?? 'newtab')) link.openMode = openMode;
       if (statusSetting !== initialStatus) link.statusCheck = statusSetting === 'on';

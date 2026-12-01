@@ -3,6 +3,7 @@
 // aside by the push-aside rules, and said. The original is untouched. A save refuses a NEW folder below its
 // minimum, so without this the copy could never be saved.
 import { describe, it, expect } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 import { assertGridNoOverlap, copyNodes, duplicateNode, duplicateTab, pasteSnapshot } from './treeOps';
 import { grownCopyText, grownCopiesText } from './grownCopies';
 import { folderMinCells } from '../layout/geometry';
@@ -75,7 +76,7 @@ describe('a copy of a folder below its minimum is made big enough when it is mad
     const r = duplicateTab(d, 't1', ids(d));
     const copyTab = r.dashboard.tabs.find((t) => t.id === r.tabId)!;
     const media = copyTab.items.find((n) => n.kind === 'folder' && n.name === 'Media')!;
-    expect(media.placement!.w >= min.w && media.placement!.h >= min.h).toBe(true);
+    expect(boxOf(media as never).w >= min.w && boxOf(media as never).h >= min.h).toBe(true);
     expect(box(r.dashboard, 'small')).toEqual({ x: 0, y: 0, w: 4, h: 4 });
     expect(r.grown.map((g) => g.name)).toEqual(['Media']);
   });

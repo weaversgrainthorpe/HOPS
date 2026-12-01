@@ -18,11 +18,11 @@ class FakeRO {
 }
 
 function tile(id: string, name: string, x: number, y: number, w = 1, h = 1): any {
-  return { kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', order: 0, placement: { x, y, w, h } };
+  return { kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', placement: { x, y, w, h } };
 }
 /** A folder's child (no placement). */
 function kid(id: string, name: string, extra: any = {}): any {
-  return { kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', order: 0, ...extra };
+  return { kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', ...extra };
 }
 function folder(id: string, name: string, x: number, y: number, w: number, h: number, children: any[], extra: any = {}): any {
   return {
@@ -97,7 +97,7 @@ describe('TabCanvas', () => {
 
   it('renders a placeholder for a node without placement', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const bad: any = { kind: 'link', id: 'bad-1', name: 'Broken', link: { url: '', statusCheck: false }, icon: '', size: 'medium', order: 0 };
+    const bad: any = { kind: 'link', id: 'bad-1', name: 'Broken', link: { url: '', statusCheck: false }, icon: '', size: 'medium' };
     const { dash, tab } = mk([bad, tile('ok', 'Fine', 0, 0)]);
     render(TabCanvas, { dashboard: dash, tab });
     await tick();

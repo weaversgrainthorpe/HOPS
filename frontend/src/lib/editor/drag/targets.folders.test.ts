@@ -6,6 +6,7 @@
 // - a folder never goes into itself or a descendant (a visible reason);
 // - a sub-folder dragged out to the tab forgets this browser's memory of it (drawn minimised).
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 
@@ -519,7 +520,7 @@ describe('receiving-box growth on a drag merge inside a folder', () => {
     const F = nodeIn(draft(), 'F') as FolderNode;
     const made = F.folder.items[1] as FolderNode;
     expect(made.folder.items.map((n) => n.id)).toEqual(['k2', 'G']);
-    expect(F.placement).toMatchObject({ w: 14, h: 14 }); // G (Large) open inside the new folder inside F: 10 x 12 and two chrome cells (across: the inner bar's 11, batch D2)
+    expect(boxOf(F as never)).toMatchObject({ w: 14, h: 14 }); // G (Large) open inside the new folder inside F: 10 x 12 and two chrome cells (across: the inner bar's 11, batch D2)
     undo();
     expect(draft()).toEqual(before);
   });
@@ -575,7 +576,7 @@ describe('the ghost follows the target: out of a folder onto the tab', () => {
     drop(900, 700);
     const k1 = nodeIn(draft(), 'k1')!;
     // Ghost top-left (800, 680) → cell (32, 27.2 → 27), 8×8.
-    expect(k1.placement).toMatchObject({ x: 32, y: 27, w: 8, h: 8 });
+    expect(boxOf(k1 as never)).toMatchObject({ x: 32, y: 27, w: 8, h: 8 });
   });
 
   // a multi-select drag's ghost is sized for the GROUP, not for
@@ -604,8 +605,8 @@ describe('the ghost follows the target: out of a folder onto the tab', () => {
     expect(g.style.width).toBe('200px');
     drop(900, 700);
     // Ghost top-left (800, 680) → cell (32, 27.2 → 27); k2 (Medium, 4×4) lands there.
-    expect(nodeIn(draft(), 'k2')!.placement).toMatchObject({ x: 32, y: 27, w: 4, h: 4 });
-    expect(nodeIn(draft(), 'k1')!.placement).toMatchObject({ w: 8, h: 8 });
+    expect(boxOf(nodeIn(draft(), 'k2') as never)).toMatchObject({ x: 32, y: 27, w: 4, h: 4 });
+    expect(boxOf(nodeIn(draft(), 'k1') as never)).toMatchObject({ w: 8, h: 8 });
   });
 
   it('an item dragged on the tab keeps its rendered ghost (nothing changes for tab-to-tab drags)', () => {

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
@@ -461,7 +462,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     await fireEvent.click(item('Paste here'));
     await tick();
     const root = draft().tabs[0].items;
-    expect(root[root.length - 1].placement).toEqual({ x: 36, y: 0, w: 4, h: 4 });
+    expect(boxOf(root[root.length - 1] as never)).toEqual({ x: 36, y: 0, w: 4, h: 4 });
   });
 
   it("inside a folder: the add items, then the folder's own items (Edit, Duplicate, Cut, Copy, Move or copy, Delete), one Paste here", async () => {
@@ -1014,7 +1015,7 @@ describe('NodeContextMenu — Paste says truly where it goes, and is off on the 
     await tick();
     const made = draft().tabs[0].items.filter((n) => n.id !== 'a' && n.id !== 'b');
     expect(made).toHaveLength(1);
-    expect(made[0].placement).toMatchObject({ x: 34, y: 20, w: 4, h: 4 }); // right beside A, on its row
+    expect(boxOf(made[0] as never)).toMatchObject({ x: 34, y: 20, w: 4, h: 4 }); // right beside A, on its row
     r.unmount();
     // A cut moves the original beside it the same way.
     r = open({ kind: 'node', id: 'b' });

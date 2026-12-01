@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
 import { GRID_TILE_HINT, IN_FOLDER_HINT, NARROW_HINT, commitResize, resizeBlocked, resizeTarget } from './resize';
 import { duplicate, placementsFor, withNodeEdit } from './editorActions';
@@ -19,7 +20,7 @@ const link = (id: string, pl?: Placement): LayoutNode =>
   ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
 const dash = (...children: LayoutNode[]): LayoutDashboard =>
   ({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', items: children }] }) as unknown as LayoutDashboard;
-const placementOf = (d: LayoutDashboard, id: string) => d.tabs[0].items.find((n) => n.id === id)!.placement!;
+const placementOf = (d: LayoutDashboard, id: string) => boxOf(d.tabs[0].items.find((n) => n.id === id) as never);
 
 beforeEach(() => resetCanvasWidthForTests());
 
@@ -117,7 +118,7 @@ describe('a wide shaped note through the editor\'s actions', () => {
   it('Duplicate: the copy keeps its width, height and shape', () => {
     const id = duplicate('w')!;
     const copy = nodeIn(draft(), id)! as LayoutNode & { shape?: string };
-    expect(copy.placement).toMatchObject({ w: 30, h: 3 });
+    expect(boxOf(copy as never)).toMatchObject({ w: 30, h: 3 });
     expect(copy.shape).toBe('sticky');
   });
   it('Undo after making a note wide gives back its square; Redo the wide box again', () => {
@@ -128,9 +129,9 @@ describe('a wide shaped note through the editor\'s actions', () => {
     expect(wide.w).toBe(24);
     expect(get(session)!.undo).toHaveLength(1);
     undo();
-    expect(nodeIn(draft(), 'n')!.placement).toMatchObject({ w: 4, h: 4 });
+    expect(boxOf(nodeIn(draft(), 'n') as never)).toMatchObject({ w: 4, h: 4 });
     redo();
-    expect(nodeIn(draft(), 'n')!.placement).toEqual(wide);
+    expect(boxOf(nodeIn(draft(), 'n') as never)).toEqual(wide);
   });
   it('Paste: a wide note is placed at its own box', () => {
     const w = nodeIn(draft(), 'w')!;

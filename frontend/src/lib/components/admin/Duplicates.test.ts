@@ -15,7 +15,7 @@ import type { Config } from '$lib/types';
 // A big setup can have thousands of duplicate groups. Drawing them all at once froze the browser
 // with no sign of work; the report says it is working, then shows a page of groups at a time.
 const tile = (id: string, url: string) =>
-  ({ id, kind: 'link', name: id, link: { url, statusCheck: false }, icon: 'mdi:lan', size: 'medium', order: 0 });
+  ({ id, kind: 'link', name: id, link: { url, statusCheck: false }, icon: 'mdi:lan', size: 'medium' });
 
 function withGroups(n: number) {
   const children = [];

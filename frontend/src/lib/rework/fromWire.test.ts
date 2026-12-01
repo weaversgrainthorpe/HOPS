@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sizeSpan } from '$lib/layout/geometry';
 import cases from '../../../../backend/internal/api/testdata/read_cases.generated.json';
 import { configFromWire, dashboardAnswerFromWire, dashboardFromWire, dashboardToWire, isWireAnswer, WireSaveError } from './fromWire';
 import { READ_FORMAT } from '$lib/generated/wire';
@@ -170,8 +171,9 @@ describe('the read adapter (removed in 3.2b)', () => {
     expect(d.background).toEqual({ type: 'slideshow', images: ['/pictures/bb.jpg', '/presets/a.jpg'], imageRefs: ['yours:2', 'preset:a.jpg', 'yours:9'] });
     const [a, b, c, s] = d.tabs[0].items;
     expect(d.tabs[0].stopsStatusChecks).toBe(true);
-    expect(a).toMatchObject({ iconUrl: '/pictures/aa.png', placement: { x: 0, y: 0, w: 4, h: 4 } });
-    expect(b).toMatchObject({ iconUrl: '/api/icons/dashboard/plex.svg', placement: { w: 8, h: 8 },
+    expect(a).toMatchObject({ iconUrl: '/pictures/aa.png' });
+    expect(a.placement).toEqual({ x: 0, y: 0 }); // held as sent: a tile's corner
+    expect(b).toMatchObject({ iconUrl: '/api/icons/dashboard/plex.svg', placement: { x: 4, y: 0 },
       link: { url: 'https://b.example.com', statusCheck: true, upCodes: [{ from: 200, to: 299 }, { from: 404, to: 404 }] } });
     expect(c.iconUrl).toBeUndefined();
     expect(c.icon).toBeUndefined();
@@ -242,6 +244,12 @@ function named(today: Obj, wire: Obj): Obj {
         n.note = note;
       }
       for (const k of NOTE) delete n[k];
+      // Phase 3.2b step 11: a tile holds its corner only (its box is its Size's square); a wide note its own box.
+      if (n.placement) {
+        const pl = n.placement;
+        const wide = n.kind === 'note' && pl.w > sizeSpan(n.size) && pl.h >= 1;
+        n.placement = wide ? { x: pl.x, y: pl.y, w: pl.w, h: pl.h } : { x: pl.x, y: pl.y };
+      }
     }
     (n.items ?? n.content?.children ?? []).forEach(kinds);
   };
@@ -375,9 +383,9 @@ describe('the save adapter (removed in 3.2b)', () => {
       header: { left: 'none', leftText: 'Hi', title: 'none', titleText: 'Mine' },
       background: { inherit: true, type: 'image', value: '/presets/a.jpg' },
       tabs: [{ id: 't', name: 'T', items: [
-        { kind: 'note', id: 'n', name: 'N', note: { shape: 'speech', pin: 'round', noteDroop: false }, placement: { x: 0, y: 0, w: 4, h: 4 } },
+        { kind: 'note', id: 'n', name: 'N', note: { shape: 'speech', pin: 'round', noteDroop: false }, placement: { x: 0, y: 0 } },
         { kind: 'link', id: 'a', name: 'A', link: { url: 'https://a.example.com', statusCheck: false, mustContain: 'ok', upCodes: [{ from: 200, to: 299 }] },
-          placement: { x: 4, y: 0, w: 4, h: 4 } }
+          placement: { x: 4, y: 0 } }
       ] }]
     });
     const { dashboard, dropped } = dashboardToWire(d);

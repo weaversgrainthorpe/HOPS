@@ -39,8 +39,8 @@ class FakeRO {
   unobserve() {}
   disconnect() {}
 }
-const tile = (id: string, x = 0, y = 0): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0, placement: { x, y, w: 2, h: 2 } });
-const kid = (id: string, extra: any = {}): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0, ...extra });
+const tile = (id: string, x = 0, y = 0): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', placement: { x, y, w: 2, h: 2 } });
+const kid = (id: string, extra: any = {}): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', ...extra });
 const kids = (n: number, prefix = 'k') => Array.from({ length: n }, (_, i) => kid(`${prefix}${i + 1}`));
 const sub = (id: string, children: any[], extra: any = {}): any => ({
   kind: 'folder', id, name: id, size: 'medium', ...extra, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...extra.folder }

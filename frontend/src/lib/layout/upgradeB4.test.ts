@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
+import { boxOf } from './geometry';
 // The upgrade proof's B4 judgment (tests/prerelease/upgrade/upgrade.spec.ts runs it on the real captures; that
 // proof needs the old and new release binaries, so its judgment is proved here on synthetic rectangles).
 import {
@@ -347,8 +348,8 @@ describe('upgrade proof B4: the served layout (applyServed, servedFolders)', () 
     expect(f.get('b3')).toMatchObject({ w: 12, h: 10 });
     expect(f.get('bo-a')).toMatchObject({ w: 2, h: 2 });
     // The very object the route fulfils with: its placements are the served ones.
-    expect(json.dashboards[0].tabs[0].items[0].placement).toEqual({ x: 0, y: 0, w: 12, h: 10 });
-    expect(json.dashboards[0].tabs[0].items[1].placement).toEqual({ x: 12, y: 0, w: 2, h: 2 });
+    expect(boxOf(json.dashboards[0].tabs[0].items[0] as never)).toEqual({ x: 0, y: 0, w: 12, h: 10 });
+    expect(boxOf(json.dashboards[0].tabs[0].items[1] as never)).toEqual({ x: 12, y: 0, w: 2, h: 2 });
   });
 });
 

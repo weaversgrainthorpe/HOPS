@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
 
 vi.mock('$lib/utils/api', async () => ({
@@ -395,7 +396,7 @@ describe('phone editing rules', () => {
 
 describe('stacked (phone) drag: a ticked group (multi-select, Task 6)', () => {
   const size = (id: string) => {
-    const pl = nodeIn(draft(), id)!.placement!;
+    const pl = boxOf(nodeIn(draft(), id) as never);
     return { w: pl.w, h: pl.h };
   };
 

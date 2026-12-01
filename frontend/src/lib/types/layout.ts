@@ -26,12 +26,23 @@ export type {
   ItemSize, FolderShape, NoteShape, NotePin, PinMetal, NoteTape, NoteTail, NotePinAt, NoteFold, TabPosition
 } from '$lib/generated/lists';
 
+/** A box on a tab's grid, in cells (a folder's stored open box; any item's box as the layout code works it out). */
 export interface Placement {
   x: number;
   y: number;
   w: number;
   h: number;
-  z?: number;
+}
+
+/**
+ * Where a tile sits on a tab, as the server sends it: its top-left cell. A tile's box is its Size's square
+ * (geometry.boxOf), so it has no width or height of its own, except a wide note (Task 108), whose own box it is.
+ */
+export interface TilePlacement {
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
 }
 
 
@@ -40,10 +51,10 @@ export type TileKind = Exclude<ItemKind, 'folder'>;
 
 export interface TileNode extends Entry {
   /**
-   * On a tab only (its Size's span; a wide note, Task 108: wider than that, its height following its text);
-   * a tile inside a folder has none.
+   * On a tab only: its top-left cell (its box is its Size's square; a wide note, Task 108, has its own width and
+   * height, its height following its text); a tile inside a folder has none.
    */
-  placement?: Placement;
+  placement?: TilePlacement;
 }
 
 export interface FolderNode {
@@ -117,7 +128,7 @@ export const DEFAULT_MAX_TILES: Readonly<MaxTiles> = { cols: 4, rows: 3 };
 export { MAX_TILES_LIMIT } from '$lib/generated/layout';
 
 /** A node that sits on a tab: it has a placement (geometry.isPlaced is the runtime guard). */
-export type PlacedNode = LayoutNode & { placement: Placement };
+export type PlacedNode = (TileNode & { placement: TilePlacement }) | (FolderNode & { placement: Placement });
 
 export interface LayoutTab {
   id: string;

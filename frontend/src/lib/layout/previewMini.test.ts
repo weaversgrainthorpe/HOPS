@@ -4,7 +4,7 @@ import { MINI_FOLDER_ITEMS, miniFolder, miniItem, miniTile } from './previewMini
 import type { FolderNode, TileNode } from '$lib/types/layout';
 
 const tile = (id: string, extra: Partial<TileNode> = {}): TileNode =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0, ...extra }) as TileNode;
+  ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', ...extra }) as TileNode;
 const folder = (id: string, children: unknown[], extra: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<FolderNode['folder']> } = {}): FolderNode =>
   ({ kind: 'folder', id, name: id, size: 'medium', ...extra, folder: { open: false, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...extra.folder } }) as FolderNode;
 

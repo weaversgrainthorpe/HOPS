@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
 
 vi.mock('$lib/utils/api', async () => ({
@@ -112,7 +113,7 @@ describe('copy then paste', () => {
     copySelection();
     await pasteInto({ tabId: 't2' });
     const kids = draft().tabs[1].items;
-    expect(kids.map((k) => k.placement)).toEqual([p(0, 0), p(2, 0)]);
+    expect(kids.map((k) => boxOf(k as never))).toEqual([p(0, 0), p(2, 0)]);
   });
 
   it('an item inside a selected folder is not copied twice', () => {
@@ -147,10 +148,10 @@ describe('copy then paste', () => {
     copySelection();
     await pasteInto({ tabId: 't1' }, { x: 36, y: 0 });
     const kids = draft().tabs[0].items;
-    expect(kids[kids.length - 1].placement).toEqual(p(18, 0));
+    expect(boxOf(kids[kids.length - 1] as never)).toEqual(p(18, 0));
     await pasteInto({ tabId: 't1' }, { x: 0, y: 0 }); // taken by a
     const k2 = draft().tabs[0].items;
-    expect(k2[k2.length - 1].placement).toEqual(p(4, 0));
+    expect(boxOf(k2[k2.length - 1] as never)).toEqual(p(4, 0));
   });
 
   it('a collapsed folder\'s reserved footprint counts as taken', async () => {
@@ -164,7 +165,7 @@ describe('copy then paste', () => {
     copySelection();
     await pasteInto({ tabId: 't1' }, { x: 4, y: 4 }); // inside c's reserved cells
     const kids = draft().tabs[0].items;
-    expect(kids[kids.length - 1].placement).toEqual(p(4, 0)); // the first free cell, just right of c's footprint
+    expect(boxOf(kids[kids.length - 1] as never)).toEqual(p(4, 0)); // the first free cell, just right of c's footprint
   });
 });
 
@@ -197,7 +198,7 @@ describe('copy and paste of many (the ticked row)', () => {
     expect(get(session)!.undo.length).toBe(steps + 1);
     const kids = draft().tabs[0].items;
     expect(kids).toHaveLength(8);
-    const pls = kids.map((k) => k.placement!);
+    const pls = kids.map((k) => boxOf(k as never));
     for (let i = 0; i < pls.length; i++)
       for (let j = i + 1; j < pls.length; j++) expect(overlaps(pls[i], pls[j]), `${kids[i].id} / ${kids[j].id}`).toBe(false);
     // The copies are added in reading order; pasted beside their originals, each name is taken, so
@@ -542,7 +543,7 @@ describe('paste of a copy uses the snapshot taken at Copy time', () => {
     await pasteInto({ tabId: 't2' });
     const pasted = draft().tabs[1].items[0] as FolderNode;
     expect(pasted.folder.open).toBe(false);
-    expect(pasted.placement).toEqual(p(0, 0, 6, 4));
+    expect(boxOf(pasted as never)).toEqual(p(0, 0, 6, 4));
     expect('placement' in pasted.folder.items[0]).toBe(false);
   });
 });

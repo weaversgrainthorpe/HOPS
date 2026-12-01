@@ -17,15 +17,13 @@ import type { FolderNode, FolderPart, LayoutDashboard, LayoutNode, Placement } f
  * A placement written in 3.1's 24-column cells, doubled onto the 48-column grid (as 3.2 converts every
  * 3.1 layout); w and h default to a Medium tile's span (2 x 2 there, 4 x 4 here).
  */
-export const p = (x: number, y: number, w = 2, h = 2, z?: number): Placement =>
-  z === undefined ? { x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h } : { x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h, z };
+export const p = (x: number, y: number, w = 2, h = 2): Placement => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
 /** A placement as given, in 48-column cells. */
 export const cells = (x: number, y: number, w: number, h: number): Placement => ({ x, y, w, h });
 /** A tile; `pl` only on a tab (a tile inside a folder has no placement). */
 export const tile = (id: string, pl?: Placement, extra: Record<string, unknown> = {}): LayoutNode =>
   ({
-    kind: 'link', id, name: id.toUpperCase(), link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium',
-    order: 0, ...(pl ? { placement: pl } : {}), ...extra
+    kind: 'link', id, name: id.toUpperCase(), link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', ...(pl ? { placement: pl } : {}), ...extra
   }) as unknown as LayoutNode;
 /** A folder (Medium, Medium contents, ordered children); `pl` only on a tab. */
 export const folder = (

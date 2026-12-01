@@ -60,7 +60,7 @@ function unknownKeys(level: string, o: unknown, at = level): string[] {
 }
 
 // Today's shape with every field the editor can write (as the retired known_fields test held them).
-const todaysPlacement: Required<TodaysPlacement> = { x: 0, y: 0, w: 4, h: 4, z: 1 };
+const todaysPlacement: Required<TodaysPlacement> = { x: 0, y: 0, w: 4, h: 4 };
 const todaysBackground: Required<TodaysBackground> = {
   type: 'slideshow', inherit: false, opacity: 1, value: '/presets/a.jpg', images: ['/presets/a.jpg'], interval: 30, fit: 'cover',
   transition: 'crossfade', transitionDuration: 1, overlayOpacity: 0.7, overlayBlur: 10
@@ -71,7 +71,7 @@ const todaysSettings: Required<DashboardSettings> = { statusChecksEnabled: false
 const tile = (kind: TileNode['kind']): Required<TileNode> => ({
   kind, id: `t-${kind}`, name: 'n', link, icon: 'mdi:home', iconUrl: '',
   description: '', size: 'medium', color: '#000', opacity: 1, textOpacity: 1, iconOpacity: 1, noIcon: false,
-  note, script, iconBgColor: '#000', textColor: 'auto', order: 0, showStatus: true, placement: todaysPlacement
+  note, script, iconBgColor: '#000', textColor: 'auto', placement: todaysPlacement
 });
 const todaysPart: Required<FolderPart> = {
   open: true, contentSize: 'medium', itemSizing: 'one', maxTiles: { cols: 4, rows: 3 }, shape: 'rounded', tabPosition: 'left',

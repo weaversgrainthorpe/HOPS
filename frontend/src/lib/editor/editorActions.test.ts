@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
 import {
   documentIds, setLook, addNode, blankTile, blankFolder, placementsFor,
@@ -48,13 +49,13 @@ describe('editorActions', () => {
     expect(min.w > 4 || min.h > 4).toBe(true); // the fixture really is below its minimum
     const before = structuredClone(draft());
     const id = duplicate('f1')!;
-    const grown = structuredClone(nodeIn(draft(), id)!.placement!);
+    const grown = boxOf(nodeIn(draft(), id) as never);
     expect(grown.w >= min.w && grown.h >= min.h).toBe(true);
     expect(get(session)!.undo).toHaveLength(1);
     undo();
     expect(draft()).toEqual(before);
     redo();
-    expect(nodeIn(draft(), id)!.placement).toEqual(grown);
+    expect(boxOf(nodeIn(draft(), id) as never)).toEqual(grown);
     const orig = nodeIn(draft(), 'f1')!.placement!;
     expect([orig.w, orig.h]).toEqual([4, 4]); // the original is never resized
   });
@@ -91,7 +92,7 @@ describe('editorActions', () => {
   it('a new (Medium) tile on a tab takes its 2 x 2 span at the first free cell; in a folder it goes last, unplaced', () => {
     const id = addNode({ ...blankTile(), name: 'F', link: { url: 'https://f.test', statusCheck: false } }, { tabId: 't2' })!;
     const t = nodeIn(draft(), id) as TileNode;
-    expect(t.placement).toEqual(p(2, 0));
+    expect(boxOf(t as never)).toEqual(p(2, 0));
     const inF = addNode({ ...blankTile(), name: 'G', link: { url: 'https://g.test', statusCheck: false } }, { tabId: 't1', folderId: 'f1' })!;
     const kids = (nodeIn(draft(), 'f1') as FolderNode).folder.items;
     expect(kids.map((n) => n.id)).toEqual(['x', inF]);
@@ -101,7 +102,7 @@ describe('editorActions', () => {
   it('a new folder on a tab takes its default box (Medium: 6 x 4 at the reference cell) at the first free cell, Medium with Medium contents', () => {
     const id = addNode({ ...blankFolder(), name: 'G' }, { tabId: 't1' })!;
     const f = nodeIn(draft(), id) as FolderNode;
-    expect(f.placement).toEqual(p(14, 0, 6, 4));
+    expect(boxOf(f as never)).toEqual(p(14, 0, 6, 4));
     expect(f).toMatchObject({ size: 'medium', folder: { contentSize: 'medium', items: [] } });
     expect('layout' in f).toBe(false);
   });
@@ -127,7 +128,7 @@ describe('editorActions', () => {
     editNode('f1', { name: 'N', id: 'zz', placement: p(9, 9) } as never);
     const f = nodeIn(draft(), 'f1') as FolderNode;
     expect(f.name).toBe('N');
-    expect(f.placement).toEqual(p(0, 2, 8, 6));
+    expect(boxOf(f as never)).toEqual(p(0, 2, 8, 6));
     // Its items move by the tree ops only: a patch of them is refused, and nothing changes.
     expect(editNode('f1', { folder: { items: [] } } as never)).toBe(false);
     expect((nodeIn(draft(), 'f1') as FolderNode).folder.items).toHaveLength(1);
@@ -149,12 +150,12 @@ describe('editorActions', () => {
   it('Move/Copy to… a tab on this dashboard lands at the end of it, below everything, in order (as between dashboards)', () => {
     // t2 holds fa and fb on row 0, with a gap between them that the first free cell would take.
     const bottomOf = (ids: string[]) =>
-      Math.max(...draft().tabs[1].items.filter((n) => ids.includes(n.id)).map((n) => n.placement!.y + n.placement!.h));
+      Math.max(...draft().tabs[1].items.filter((n) => ids.includes(n.id)).map((n) => { const x = boxOf(n as never); return x.y + x.h; }));
     const before = bottomOf(['fa', 'fb']);
     expect(moveOrCopyTo(['b', 'a'], { tabId: 't2' }, 'move')).toBe(true);
     const t2 = draft().tabs[1].items;
-    const b = t2.find((n) => n.id === 'b')!.placement!;
-    const a = t2.find((n) => n.id === 'a')!.placement!;
+    const b = boxOf(t2.find((n) => n.id === 'b') as never);
+    const a = boxOf(t2.find((n) => n.id === 'a') as never);
     expect(b).toMatchObject({ x: 0, y: before });
     expect(a.y).toBe(before);
     expect(a.x).toBe(b.x + b.w); // in the order given, side by side
@@ -172,7 +173,7 @@ describe('editorActions', () => {
     expect(t.name).toBe('Renamed');
     expect('layout' in t).toBe(false);
     expect('designWidth' in t).toBe(false);
-    expect(nodeIn(draft(), 'b')!.placement).toEqual(p(2, 0));
+    expect(boxOf(nodeIn(draft(), 'b') as never)).toEqual(p(2, 0));
     expect(get(session)!.undo).toHaveLength(1);
   });
 
@@ -282,7 +283,7 @@ describe('New item size: the dashboard setting for items added from now on', () 
     expect(blankTile().size).toBe('medium');
     const f = blankFolder();
     expect(f.size).toBe('medium');
-    expect(f.placement).toMatchObject({ w: 12, h: 8 });
+    expect(boxOf(f as never)).toMatchObject({ w: 12, h: 8 });
   });
 
   it('Large: a new tile is Large, a new folder is Large closed and opens at its Large default box', () => {
@@ -293,7 +294,7 @@ describe('New item size: the dashboard setting for items added from now on', () 
     expect(f.size).toBe('large');
     expect(f.folder.contentSize).toBe('medium');
     expect(f.folder.itemSizing).toBe('own');
-    expect(f.placement).toMatchObject({ w: 24, h: 16 });
+    expect(boxOf(f as never)).toMatchObject({ w: 24, h: 16 });
     // One undo step; undo restores Medium.
     expect(get(session)!.undo).toHaveLength(1);
     undo();

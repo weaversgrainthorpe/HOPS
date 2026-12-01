@@ -31,7 +31,7 @@ class FakeRO {
 
 const noteNode = (id: string, p: { x: number; y: number; w: number; h: number }, extra: Record<string, unknown> = {}): any => ({
   kind: 'note', id, name: `Note ${id}`, description: 'Some text.', icon: '',
-  openMode: 'newtab', size: 'large', order: 0, placement: p, ...extra
+  openMode: 'newtab', size: 'large', placement: p, ...extra
 });
 async function view(children: any[]) {
   const d: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [{ id: 't1', name: 'Main', items: children }] };
@@ -42,7 +42,7 @@ async function view(children: any[]) {
 }
 const cell = (c: ParentNode, id: string) => c.querySelector(`[data-node-id="${id}"]`) as HTMLElement;
 
-const note: Entry = { id: 'n1', kind: 'note', name: 'Note', icon: '', size: 'medium', order: 0 };
+const note: Entry = { id: 'n1', kind: 'note', name: 'Note', icon: '', size: 'medium' };
 function open(e: Entry) {
   const onSave = vi.fn();
   render(EntryEditModal, { entry: e, onSave, onCancel: vi.fn() });

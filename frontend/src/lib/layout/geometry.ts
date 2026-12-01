@@ -1,6 +1,6 @@
 import { PIN_RED } from '$lib/constants/colors';
 import type {
-  FolderNode, FolderShape, ItemSize, LayoutNode, LayoutTab, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal, PlacedNode, Placement, TabPosition
+  FolderNode, FolderShape, ItemSize, LayoutNode, LayoutTab, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal, PlacedNode, Placement, TabPosition, TilePlacement
 } from '../types/layout';
 import {
   ITEM_KINDS, ITEM_SIZES, FOLDER_SHAPES, FOLDER_SHAPES_WITH_TAB, TAB_POSITIONS, SHAPE_CREATED, NOTE_SHAPES, NOTE_PINS, PIN_METALS,
@@ -90,12 +90,12 @@ function hasPos(c: unknown): boolean {
  * sorts AFTER the valid children, in original array order. (Tab level only: folder contents
  * are already in order.)
  */
-export function readingOrder<T extends { placement?: Placement }>(children: T[]): T[] {
+export function readingOrder<T extends { placement?: { x: number; y: number } }>(children: T[]): T[] {
   const valid: { c: T; i: number }[] = [];
   const bad: T[] = [];
   children.forEach((c, i) => (hasPos(c) ? valid.push({ c, i }) : bad.push(c)));
   valid.sort((a, b) => {
-    const ap = a.c.placement as Placement, bp = b.c.placement as Placement;
+    const ap = a.c.placement!, bp = b.c.placement!;
     return ap.y - bp.y || ap.x - bp.x || a.i - b.i;
   });
   return [...valid.map((e) => e.c), ...bad];
@@ -109,9 +109,7 @@ export function clampPlacement(p: Placement, columns: number): Placement {
   const cols = resolveColumns(columns, ROOT_COLUMNS);
   const x = Math.min(Math.max(fin(p?.x, 0), 0), cols - 1);
   const w = Math.min(Math.max(fin(p?.w, 1), 1), cols - x);
-  const out: Placement = { x, y: Math.max(fin(p?.y, 0), 0), w, h: Math.max(fin(p?.h, 1), 1) };
-  if (typeof p?.z === 'number' && Number.isFinite(p.z)) out.z = Math.min(1000, Math.max(-1000, Math.trunc(p.z)));
-  return out;
+  return { x, y: Math.max(fin(p?.y, 0), 0), w, h: Math.max(fin(p?.h, 1), 1) };
 }
 
 /** How many items' icons a closed folder shows: 9 for its 3 × 3 preview (minimisedIcon 'contents9'), else 4 (2 × 2). */
@@ -454,7 +452,7 @@ export function pinColourOf(v: unknown): string {
 export function isWideNote(n: unknown): boolean {
   if (!n || typeof n !== 'object') return false;
   const o = n as { kind?: unknown; size?: unknown; placement?: unknown };
-  if (o.kind !== 'note' || !validPlacement(o.placement)) return false;
+  if (o.kind !== 'note' || !validBox(o.placement)) return false;
   const p = o.placement as Placement;
   return Number.isInteger(p.w) && Number.isInteger(p.h) && p.h >= 1 && p.w > sizeSpan(o.size);
 }
@@ -637,10 +635,38 @@ function isNum(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
 }
 
-function validPlacement(p: unknown): p is Placement {
+function validBox(p: unknown): p is Placement {
   if (!p || typeof p !== 'object') return false;
   const o = p as Record<string, unknown>;
   return isNum(o.x) && isNum(o.y) && isNum(o.w) && isNum(o.h);
+}
+
+/**
+ * A node's place on a tab: a folder's is its open box; a tile's its top-left cell (its box is its Size's square),
+ * with a width and height only on a wide note.
+ */
+function validPlacement(n: Record<string, unknown>): boolean {
+  const p = n.placement;
+  if (!p || typeof p !== 'object') return false;
+  const o = p as Record<string, unknown>;
+  if (!isNum(o.x) || !isNum(o.y)) return false;
+  if (n.kind === 'folder') return isNum(o.w) && isNum(o.h);
+  return (o.w === undefined || isNum(o.w)) && (o.h === undefined || isNum(o.h));
+}
+
+/**
+ * The place a node keeps for box `b` on a tab, as the server holds it: a folder its whole open box; a tile its
+ * top-left cell (its box is its Size's square), and a wide note (a note wider than its Size) its own box too.
+ */
+export function placeFor(n: Pick<LayoutNode, 'kind'> & { size?: unknown }, b: Placement): Placement | TilePlacement {
+  if (n.kind === 'folder') return { x: b.x, y: b.y, w: b.w, h: b.h };
+  if (n.kind === 'note' && b.w > sizeSpan(n.size) && b.h >= 1) return { x: b.x, y: b.y, w: b.w, h: b.h };
+  return { x: b.x, y: b.y };
+}
+
+/** The box a placed node takes on its tab, in cells: its place and its span (tabSpan). */
+export function boxOf(n: PlacedNode): Placement {
+  return { x: n.placement.x, y: n.placement.y, ...tabSpan(n) };
 }
 
 /**
@@ -662,7 +688,7 @@ export function isRenderable(n: unknown): n is LayoutNode {
 
 /** A renderable node with a valid placement: what may sit on a tab. */
 export function isPlaced(n: unknown): n is PlacedNode {
-  return isRenderable(n) && validPlacement((n as { placement?: unknown }).placement);
+  return isRenderable(n) && validPlacement(n as unknown as Record<string, unknown>);
 }
 
 /**
@@ -675,9 +701,7 @@ export function minimisedPlacement(p: Placement, size: unknown): Placement {
   // A non-finite side (unreachable for placed nodes) is the span, never NaN.
   const w = isNum(p.w) ? Math.min(span, Math.max(1, p.w)) : span;
   const h = isNum(p.h) ? Math.min(span, Math.max(1, p.h)) : span;
-  const out: Placement = { x: p.x, y: p.y, w, h };
-  if (p.z !== undefined) out.z = p.z;
-  return out;
+  return { x: p.x, y: p.y, w, h };
 }
 
 /**
@@ -702,7 +726,7 @@ export function tabSpan(
 ): { w: number; h: number } {
   if (n.kind !== 'folder') {
     // A wide note keeps its own box (Task 108), as a folder does; every other tile is its Size's square.
-    if (isWideNote(n)) return { w: n.placement!.w, h: n.placement!.h };
+    if (isWideNote(n)) return { w: n.placement!.w!, h: n.placement!.h! };
     const s = sizeSpan(n.size);
     return { w: s, h: s };
   }

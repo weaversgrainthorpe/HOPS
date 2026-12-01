@@ -26,10 +26,10 @@ class FakeRO {
 
 const note = (id: string, p: { x: number; y: number; w: number; h: number }, extra: Record<string, unknown> = {}): any => ({
   kind: 'note', id, name: `Note ${id}`, description: 'All of this text shows on a wide note.', icon: '',
-  openMode: 'newtab', size: 'medium', order: 0, placement: p, ...extra
+  openMode: 'newtab', size: 'medium', placement: p, ...extra
 });
 const link = (id: string, p: any): any => ({
-  kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0, placement: p
+  kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', placement: p
 });
 const folder = (id: string, p: any, children: any[]): any => ({
   kind: 'folder', id, name: id, folder: { open: true, contentSize: 'medium', itemSizing: 'own', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: p

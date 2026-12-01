@@ -62,7 +62,7 @@ describe('folderPage: how many items one page of an open folder holds', () => {
 
 describe('minimisedPlacement: a minimised folder is a tile of its own size in its kept space', () => {
   it('draws at its size at the top-left of the space it keeps', () => {
-    expect(minimisedPlacement({ x: 6, y: 8, w: 16, h: 12, z: 2 }, 'large')).toEqual({ x: 6, y: 8, w: 8, h: 8, z: 2 });
+    expect(minimisedPlacement({ x: 6, y: 8, w: 16, h: 12 }, 'large')).toEqual({ x: 6, y: 8, w: 8, h: 8 });
     expect(minimisedPlacement({ x: 6, y: 8, w: 16, h: 12 }, 'small')).toEqual({ x: 6, y: 8, w: 2, h: 2 });
     expect(minimisedPlacement({ x: 6, y: 8, w: 16, h: 12 }, 'smallplus')).toEqual({ x: 6, y: 8, w: 3, h: 3 });
     expect(minimisedPlacement({ x: 6, y: 8, w: 16, h: 12 }, undefined)).toEqual({ x: 6, y: 8, w: 4, h: 4 });

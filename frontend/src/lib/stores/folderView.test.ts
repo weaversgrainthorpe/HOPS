@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
 import {
   folderViewFor, setFolderView, clearFolderView, effectiveDisplay, applyFolderViews, resetFolderViewsForTests,
@@ -90,26 +91,26 @@ describe('applyFolderViews', () => {
     const t = applyFolderViews(d, d.tabs[0], { a: 'collapsed' });
     const [a, b] = t.items as any[];
     expect(a.folder.open).toBe(false);
-    expect(a.placement).toMatchObject({ x: 12, y: 4, w: 4, h: 4 });
+    expect(boxOf(a as never)).toMatchObject({ x: 12, y: 4, w: 4, h: 4 });
     expect(a.content).toBe((d.tabs[0].items[0] as any).content); // its contents are untouched
     expect(b).toBe(d.tabs[0].items[1]);
   });
   it('a minimised folder is a tile of its own size', () => {
     const d = dash([f('a', { size: 'large', placement: { x: 20, y: 40, w: 16, h: 12 } })]);
     const t = applyFolderViews(d, d.tabs[0], { a: 'collapsed' });
-    expect((t.items[0] as any).placement).toEqual({ x: 20, y: 40, w: 8, h: 8 });
+    expect(boxOf((t.items[0] as any) as never)).toEqual({ x: 20, y: 40, w: 8, h: 8 });
   });
   it('expanded overrides a saved collapsed default, keeping its placement', () => {
     const d = dash([f('a', { folder: { open: false } }), f('b', { folder: { open: false } })]);
     const t = applyFolderViews(d, d.tabs[0], { a: 'expanded', b: 'expanded' });
     expect((t.items as any[]).map((c) => c.folder.open)).toEqual([true, true]);
-    expect((t.items[0] as any).placement).toEqual({ x: 0, y: 0, w: 4, h: 4 });
+    expect(boxOf((t.items[0] as any) as never)).toEqual({ x: 0, y: 0, w: 4, h: 4 });
   });
   it('a saved-collapsed (Medium) folder is one Medium tile with no remembered view; stored data is untouched', () => {
     const d = dash([f('a', { folder: { open: false }, placement: { x: 4, y: 8, w: 48, h: 12 } })]);
     const orig = JSON.stringify(d);
     const t = applyFolderViews(d, d.tabs[0], {});
-    expect((t.items[0] as any).placement).toMatchObject({ x: 4, y: 8, w: 4, h: 4 });
+    expect(boxOf((t.items[0] as any) as never)).toMatchObject({ x: 4, y: 8, w: 4, h: 4 });
     expect(JSON.stringify(d)).toBe(orig);
   });
   it('reaches nested folders', () => {

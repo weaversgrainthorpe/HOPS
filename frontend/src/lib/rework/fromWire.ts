@@ -25,13 +25,13 @@ import {
   type Look,
   type Note,
   type PictureEntry,
+  type Placement,
   type Script,
   type Tab,
   type WireDashboard,
   type WireIndexEntry
 } from '$lib/generated/wire';
 import { LAYOUT_VERSION } from '$lib/generated/layout';
-import { sizeSpan } from '$lib/layout/geometry';
 
 type Obj = Record<string, unknown>;
 
@@ -165,11 +165,8 @@ function itemFromWire(it: Item, pics: Pics): Obj {
     // The link part is held as sent (phase 3.2b step 7).
     out.link = { ...it.link, ...(it.link.upCodes ? { upCodes: it.link.upCodes.map((r) => ({ ...r })) } : {}) };
   }
-  if (it.placement) {
-    // A tile's box is its size's square, except a wide note's own box.
-    const span = sizeSpan(it.size);
-    out.placement = { x: it.placement.x, y: it.placement.y, w: it.placement.w || span, h: it.placement.h || span };
-  }
+  // Held as sent (phase 3.2b step 11): its top-left cell; a wide note's own box too.
+  if (it.placement) out.placement = { ...it.placement };
   return out;
 }
 
@@ -309,15 +306,8 @@ function itemToWire(n: Obj, tab: string, onTab: boolean, dropped: string[]): Ite
   }
   const isNote = n.kind === 'note';
   Object.assign(out, lookToWire(n, where, !isNote));
-  if (onTab && p) {
-    out.placement = { x: Number(p.x ?? 0), y: Number(p.y ?? 0) };
-    // A tile's box is its size's square, so not sent; a wide note's own box is.
-    const span = sizeSpan(typeof n.size === 'string' ? n.size : undefined);
-    if (isNote && (Number(p.w) !== span || Number(p.h) !== span) && p.w && p.h) {
-      out.placement.w = Number(p.w);
-      out.placement.h = Number(p.h);
-    }
-  }
+  // Held in the wire form (phase 3.2b step 11): sent as it is.
+  if (onTab && p) out.placement = { ...(p as unknown as Placement) };
   if (isNote) {
     out.kind = 'note';
     // The note part is held in the wire form (phase 3.2b step 8): sent as it is.

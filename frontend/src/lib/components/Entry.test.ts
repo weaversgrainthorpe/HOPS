@@ -12,7 +12,7 @@ import { resetHoverCard } from '$lib/utils/hoverCard';
 import { awayMode } from '$lib/stores/awayMode';
 
 const entry: EntryType = {
-  id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', order: 0
+  id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium'
 };
 
 // The tile only renders: editing (selection, menus, dialogs) belongs to the
@@ -449,7 +449,7 @@ describe('a note with an icon', () => {
   });
 
   it('clicking it does nothing and it has no status dot; the hover popup shows the full text', async () => {
-    const { container } = render(Entry, { entry: { ...note, icon: 'mdi:note', showStatus: true, link: { url: 'http://x.test', statusCheck: true } } as EntryType });
+    const { container } = render(Entry, { entry: { ...note, icon: 'mdi:note', link: { url: 'http://x.test', statusCheck: true } } as EntryType });
     await tick();
     const btn = container.querySelector('button.entry') as HTMLElement;
     const open = window.open;

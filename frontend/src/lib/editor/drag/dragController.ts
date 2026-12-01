@@ -43,9 +43,9 @@
  */
 import { closeRevealNotes } from '$lib/utils/revealNote';
 import { get, writable, type Readable } from 'svelte/store';
-import type { LayoutDashboard, LayoutNode, Placement } from '$lib/types/layout';
+import type { LayoutDashboard, LayoutNode, PlacedNode, Placement } from '$lib/types/layout';
 import type { ContainerMetrics } from '$lib/layout/geometry';
-import { clampPlacement, isRenderable, nodeBox } from '$lib/layout/geometry';
+import { boxOf, clampPlacement, isRenderable, nodeBox, placeFor } from '$lib/layout/geometry';
 import {
   TreeOpError, childLevel, copyNodes, deleteNodes, firstFreeCell, isDescendant, locate, mergeIntoNewFolder, moveBetween, moveNodes,
   pushAside, reorderTabs, resolveContainer, setFolderOpen, type ContainerRef
@@ -553,7 +553,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
     const dropSlots = new Set<string>(); // the group's items already placed: never pushed by the next one
     const slot = (i: number, p: Placement) => {
       dropSlots.add(`\u0000drop-${i}`);
-      work.push({ kind: 'link', id: `\u0000drop-${i}`, placement: p } as unknown as LayoutNode);
+      work.push({ kind: 'folder', id: `\u0000drop-${i}`, placement: p, folder: { items: [] } } as unknown as LayoutNode);
     };
     nodes.forEach((n, i) => {
       let t = wanted[i];
@@ -564,11 +564,9 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
       } else {
         for (const [pid, pp] of pushAside(work, new Set(), t, dropSlots)) {
           push.set(pid, pp);
-          work = work.map((k) => (k.id === pid ? ({ ...k, placement: pp } as LayoutNode) : k));
+          work = work.map((k) => (k.id === pid ? ({ ...k, placement: placeFor(k, pp) } as LayoutNode) : k));
         }
       }
-      const z = n.placement?.z;
-      if (typeof z === 'number' && Number.isFinite(z)) t = { ...t, z };
       at.push(t);
       slot(i, t);
     });
@@ -693,9 +691,8 @@ function resolveStacked(state: DragState, hit: HitResult, draft: LayoutDashboard
   }
   const target = memoised(JSON.stringify(['stack', ids, state.copy, to, index]), draft, () => {
     const sizes = nodes.map((n) => sizeFor(n));
-    const zs = nodes.map((n) => (typeof n.placement?.z === 'number' && Number.isFinite(n.placement.z) ? n.placement.z : undefined));
     let lastError = '';
-    for (const plan of stackPlans(r.items, cols, moving, sizes, index, zs)) {
+    for (const plan of stackPlans(r.items, cols, moving, sizes, index)) {
       try {
         let result: LayoutDashboard;
         let placedIds = ids;
@@ -1168,7 +1165,7 @@ function startResize(p: Press, x: number, y: number) {
     toast.info(blocked ?? "That area can't be measured right now, so it can't be resized; try again.");
     return;
   }
-  const stored = clampPlacement(n.placement!, m.columns); // resizeBlocked refused anything not on a tab
+  const stored = clampPlacement(boxOf(n as PlacedNode), m.columns); // resizeBlocked refused anything not on a tab
   const rect = p.rect;
   const b = nodeBox(stored, m);
   const view0 = rect ? { left: rect.left - b.leftPx, top: rect.top - b.topPx } : undefined;

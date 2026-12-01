@@ -7,7 +7,7 @@ import type { Entry as EntryType } from '$lib/types';
 
 const D = '/api/icons/dashboard/';
 const tile = (over: Partial<EntryType>): EntryType => ({
-  id: 'e1', kind: 'link', name: 'GitHub', link: { url: 'http://git.example.lan', statusCheck: false }, icon: '', iconUrl: `${D}github.svg`, size: 'medium', order: 0, ...over
+  id: 'e1', kind: 'link', name: 'GitHub', link: { url: 'http://git.example.lan', statusCheck: false }, icon: '', iconUrl: `${D}github.svg`, size: 'medium', ...over
 });
 const drawn = (c: HTMLElement) => {
   const src = (c.querySelector('.icon-backing img') as HTMLImageElement).getAttribute('src') ?? '';

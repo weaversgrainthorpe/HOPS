@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
 
 vi.mock('$lib/utils/api', async () => ({
@@ -136,12 +137,12 @@ describe('resize handles', () => {
     expect(document.querySelectorAll('.drag-layer .push').length).toBe(1);
     expect(document.querySelectorAll('.drag-layer .target').length).toBe(1);
     document.body.dispatchEvent(pe('pointerup', 718, 718));
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ x: 0, y: 4, w: 24, h: 20 });
-    expect(nodeIn(draft(), 'c1')!.placement).toEqual(t.push.get('c1'));
+    expect(boxOf(nodeIn(draft(), 'f1') as never)).toMatchObject({ x: 0, y: 4, w: 24, h: 20 });
+    expect(boxOf(nodeIn(draft(), 'c1') as never)).toEqual(t.push.get('c1'));
     expect(get(session)!.undo.length).toBe(undoBefore + 1);
     undo();
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 16, h: 12 });
-    expect(nodeIn(draft(), 'c1')!.placement).toMatchObject({ x: 20, y: 4 });
+    expect(boxOf(nodeIn(draft(), 'f1') as never)).toMatchObject({ w: 16, h: 12 });
+    expect(boxOf(nodeIn(draft(), 'c1') as never)).toMatchObject({ x: 20, y: 4 });
   });
 
   it("a folder can't shrink below its bar, padding, one item at its contents size and the page bar", async () => {
@@ -153,7 +154,7 @@ describe('resize handles', () => {
     if (t?.kind !== 'resize') throw new Error('not a resize');
     expect(t.at.h).toBe(8); // geometry.minOpenFolderCells('medium').h (with the tab allowance, at the reference cell)
     document.body.dispatchEvent(pe('pointerup', 240, -122));
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 16, h: 8 });
+    expect(boxOf(nodeIn(draft(), 'f1') as never)).toMatchObject({ w: 16, h: 8 });
   });
 
   it('Escape cancels a resize and leaves the draft unchanged', async () => {
@@ -193,7 +194,7 @@ describe('resize scrolling', () => {
     if (t?.kind !== 'resize') throw new Error('not a resize');
     expect(t.at.h).toBe(20);
     document.body.dispatchEvent(pe('pointerup', 240, 478));
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 16, h: 20 });
+    expect(boxOf(nodeIn(draft(), 'f1') as never)).toMatchObject({ w: 16, h: 20 });
   });
 
   it('the cursor follows the edge while resizing, never "grabbing"; it is cleared afterwards', async () => {
@@ -237,13 +238,13 @@ describe('keyboard resize and z-order', () => {
     render(EditToolbar, { tabId: 't1', onAddTab: () => {} });
     toggleNode('f1', false);
     await fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true });
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 17, h: 12 });
+    expect(boxOf(nodeIn(draft(), 'f1') as never)).toMatchObject({ w: 17, h: 12 });
     await fireEvent.keyDown(window, { key: 'ArrowDown', shiftKey: true });
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 17, h: 13 });
+    expect(boxOf(nodeIn(draft(), 'f1') as never)).toMatchObject({ w: 17, h: 13 });
     await fireEvent.keyDown(window, { key: 'ArrowLeft', shiftKey: true });
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 16, h: 13 });
+    expect(boxOf(nodeIn(draft(), 'f1') as never)).toMatchObject({ w: 16, h: 13 });
     undo();
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 17, h: 13 });
+    expect(boxOf(nodeIn(draft(), 'f1') as never)).toMatchObject({ w: 17, h: 13 });
   });
 
   it('Shift+Arrow on a grid tile or a collapsed folder changes nothing and says why', async () => {
@@ -260,24 +261,6 @@ describe('keyboard resize and z-order', () => {
     expect(draft()).toBe(before);
   });
 
-  it('a stored z still renders on a tab item', async () => {
-    width = 1280;
-    const { container, refresh } = canvas('t2');
-    await tick();
-    const z = (id: string) => Number((container.querySelector(`[data-node-id="${id}"]`) as HTMLElement).style.zIndex);
-    // A z stored before free layout went (no screen sets one now).
-    const withZ = (d: LayoutDashboard): LayoutDashboard => ({
-      ...d,
-      tabs: d.tabs.map((t) => ({
-        ...t,
-        items: t.items.map((n) => (n.id === 'fa' ? ({ ...n, placement: { ...n.placement!, z: 1 } } as LayoutNode) : n))
-      }))
-    });
-    expect(apply('z', withZ)).toBe(true);
-    await refresh();
-    expect(nodeIn(draft(), 'fa')!.placement!.z).toBe(1);
-    expect(z('fa')).toBeGreaterThan(z('fb'));
-  });
 
   it('Ctrl+] and Ctrl+[ are retired (tiles and folders never overlap): the editor leaves them to the page', async () => {
     render(EditToolbar, { tabId: 't1', onAddTab: () => {} });

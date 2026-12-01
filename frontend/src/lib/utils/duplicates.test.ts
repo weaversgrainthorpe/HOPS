@@ -3,7 +3,7 @@ import { normalizeAddress, findDuplicates, removeTiles, scopeGroups } from './du
 import type { LayoutDoc } from '$lib/types/layout';
 
 const tile = (id: string, name: string, url: string, extra: Record<string, unknown> = {}, awayUrl?: string) =>
-  ({ id, kind: 'link', name, link: { url, statusCheck: false, ...(awayUrl ? { awayUrl } : {}) }, icon: 'mdi:lan', size: 'medium', order: 0, ...extra });
+  ({ id, kind: 'link', name, link: { url, statusCheck: false, ...(awayUrl ? { awayUrl } : {}) }, icon: 'mdi:lan', size: 'medium', ...extra });
 
 const doc = (dashboards: unknown[]) => ({ schemaVersion: 3, dashboards }) as unknown as LayoutDoc;
 const dash = (id: string, name: string, children: unknown[], tab2: unknown[] = []) => ({

@@ -21,7 +21,7 @@ class FakeRO {
   disconnect() {}
 }
 const tile = (id: string, x: number): any => ({
-  kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0,
+  kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium',
   placement: { x, y: 0, w: 4, h: 4 }
 });
 

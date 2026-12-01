@@ -8,8 +8,8 @@ import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
 import type { Entry } from '$lib/types';
 
-const note: Entry = { id: 'n1', kind: 'note', name: 'Note', icon: '', size: 'medium', order: 0 };
-const link: Entry = { id: 'l1', kind: 'link', name: 'Link', link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium', order: 0 };
+const note: Entry = { id: 'n1', kind: 'note', name: 'Note', icon: '', size: 'medium' };
+const link: Entry = { id: 'l1', kind: 'link', name: 'Link', link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium' };
 
 function open(e: Entry) {
   const onSave = vi.fn();

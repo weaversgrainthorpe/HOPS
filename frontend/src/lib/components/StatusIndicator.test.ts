@@ -24,7 +24,7 @@ import { setAnimationEnv } from '$lib/editor/drag/dropAnimation';
 // says whether the tile is Off or which Disabled gate stops it.
 
 const base: EntryType = {
-  id: 'e1', kind: 'link', name: 'Plex', link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', order: 0
+  id: 'e1', kind: 'link', name: 'Plex', link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium'
 };
 const withCheck = (on: boolean): EntryType => ({ ...base, link: { url: 'http://x.test', statusCheck: on } });
 

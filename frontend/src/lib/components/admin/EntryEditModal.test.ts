@@ -7,7 +7,7 @@ import type { Entry } from '$lib/types';
 import { iconLibrary, resetIconLibrary } from '$lib/icons/iconLibrary';
 
 const entry: Entry = {
-  id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium', order: 0
+  id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium'
 };
 
 function open(e: Entry = entry) {

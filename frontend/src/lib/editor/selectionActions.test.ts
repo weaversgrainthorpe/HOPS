@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 
 vi.mock('$lib/utils/api', async () => {
   const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
@@ -433,8 +434,8 @@ describe('Size for the selection', () => {
     // F, G inside it, and E. F and G use one size for all, so u1, u2 and g1 stay as they are.
     expect(r.skippedFolders).toBe(3);
     expect(r.skippedOneSize).toBe(3);
-    expect(nodeIn(r.dashboard, 't1')).toMatchObject({ size: 'small', placement: { x: 0, y: 0, w: 2, h: 2 } });
-    expect(nodeIn(r.dashboard, 't2')).toMatchObject({ size: 'small', placement: { x: 4, y: 0, w: 2, h: 2 } });
+    expect(nodeIn(r.dashboard, 't1')).toMatchObject({ size: 'small', placement: { x: 0, y: 0 } }); // a tile's place is its corner
+    expect(nodeIn(r.dashboard, 't2')).toMatchObject({ size: 'small', placement: { x: 4, y: 0 } });
     // The folders (and, as they use one size for all, what they hold) are left as they were.
     expect(nodeIn(r.dashboard, 'F')).toEqual(nodeIn(before, 'F'));
     expect(nodeIn(r.dashboard, 'E')).toEqual(nodeIn(before, 'E'));
@@ -448,7 +449,7 @@ describe('Size for the selection', () => {
     for (const id of ['t1', 't2', 't3']) {
       const n = nodeIn(r.dashboard, id) as LayoutNode & { placement: Placement };
       expect(n.size).toBe('large');
-      expect([n.placement.w, n.placement.h]).toEqual([8, 8]);
+      expect([boxOf(n as never).w, boxOf(n as never).h]).toEqual([8, 8]);
     }
     expect(overlaps(r.dashboard)).toEqual([]);
   });
@@ -527,7 +528,7 @@ describe('Size for the selection', () => {
     expect(nodeIn(draft(), 'n1')).toMatchObject({ size: 'large' });
     expect(nodeIn(draft(), 'n2')).toMatchObject({ size: 'large' });
     const n = nodeIn(draft(), 'N') as FolderNode;
-    expect(n.placement).toEqual({ x: 0, y: 0, ...folderMinCells(n) });
+    expect(boxOf(n as never)).toEqual({ x: 0, y: 0, ...folderMinCells(n) });
     const below = nodeIn(draft(), 't1')!.placement!;
     expect(below.x >= n.placement!.w || below.y >= n.placement!.h).toBe(true); // pushed clear of the grown box
     expect(get(session)!.undo.length).toBe(1);

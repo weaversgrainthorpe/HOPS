@@ -9,10 +9,10 @@
  *   nodes. A tile on a tab always takes its Size's span (S 2 x 2, S+ 3 x 3, M 4 x 4, M+ 6 x 6, L 8 x 8).
  * - a FOLDER's items (folder.items): an ORDERED list with no placements. Items are inserted at an index.
  */
-import type { FolderNode, LayoutDashboard, LayoutNode, LayoutTab, Placement } from '../types/layout';
+import type { FolderNode, LayoutDashboard, LayoutNode, LayoutTab, PlacedNode, Placement } from '../types/layout';
 import {
   ROOT_COLUMNS, SHAPE_CREATED, clampPlacement, defaultFolderBox, folderMinCells, isFolderShape, isPlaced,
-  isTabPosition, sizeOf, sizeSpan, tabSpan
+  isTabPosition, sizeOf, sizeSpan, tabSpan, boxOf, placeFor
 } from '../layout/geometry';
 import { itemSizingOf } from '../layout/inPlace';
 import { landingProblem } from './bounds';
@@ -222,7 +222,6 @@ function placedOnTab(n: LayoutNode, at: Placement, cols: number, fromFolder: boo
     }
   }
   const p: Placement = { x: at.x, y: at.y, w: at.w, h: at.h };
-  if (at.z !== undefined) p.z = at.z;
   if (!Number.isInteger(p.x) || !Number.isInteger(p.y) || !Number.isInteger(p.w) || !Number.isInteger(p.h)) {
     throw new TreeOpError('That position is not valid.');
   }
@@ -240,7 +239,7 @@ function placedOnTab(n: LayoutNode, at: Placement, cols: number, fromFolder: boo
     }
     return { ...n, folder: { ...n.folder, open: false }, placement: p };
   }
-  return { ...n, placement: p } as LayoutNode;
+  return { ...n, placement: placeFor(n, p) } as LayoutNode;
 }
 
 function finitePlacement(p: Placement): void {
@@ -269,7 +268,7 @@ const overlaps = (a: Placement, b: Placement): boolean =>
  */
 export function assertGridNoOverlap(items: LayoutNode[], only?: Set<string>): void {
   const cols = ROOT_COLUMNS;
-  const nodes = items.filter(isPlaced).map((n) => ({ id: n.id, p: clampPlacement(n.placement, cols) }));
+  const nodes = items.filter(isPlaced).map((n) => ({ id: n.id, p: clampPlacement(boxOf(n), cols) }));
   for (let i = 0; i < nodes.length; i++) {
     for (let j = i + 1; j < nodes.length; j++) {
       if (only && !only.has(nodes[i].id) && !only.has(nodes[j].id)) continue;
@@ -286,13 +285,13 @@ export function cellIsFree(items: LayoutNode[], p: Placement): boolean {
   if (![p.x, p.y, p.w, p.h].every((v) => typeof v === 'number' && Number.isFinite(v))) return false;
   const cols = ROOT_COLUMNS;
   if (p.x < 0 || p.y < 0 || p.w < 1 || p.h < 1 || p.x + p.w > cols) return false;
-  return !items.filter(isPlaced).some((n) => overlaps(clampPlacement(n.placement, cols), p));
+  return !items.filter(isPlaced).some((n) => overlaps(clampPlacement(boxOf(n), cols), p));
 }
 
 /** Apply a pushAside map to a children list (ids not present are ignored). */
 function applyPush(children: LayoutNode[], push?: Map<string, Placement>): LayoutNode[] {
   if (!push || push.size === 0) return children;
-  return children.map((n) => (push.has(n.id) ? ({ ...n, placement: push.get(n.id) } as LayoutNode) : n));
+  return children.map((n) => (push.has(n.id) ? ({ ...n, placement: placeFor(n, push.get(n.id)!) } as LayoutNode) : n));
 }
 
 /**
@@ -512,7 +511,6 @@ export function duplicateNode(
     const r = resolveRef(d, ref);
     const span = tabSpan(node);
     const cell = firstFreeCell(r.items, span.w, span.h);
-    if (node.placement?.z !== undefined) cell.z = node.placement.z;
     where = [cell];
   }
   const out = copyNodes(d, [id], ref, where, allIds, undefined, 'always');
@@ -619,7 +617,6 @@ function newFolderInPlace(d: LayoutDashboard, anchorId: string, members: string[
   const w = Math.min(box.w, cols);
   const tp = anchor.placement as Placement;
   const placement: Placement = { x: Math.max(0, Math.min(Math.floor(tp.x), cols - w)), y: Math.floor(tp.y), w, h: box.h };
-  if (tp.z !== undefined) placement.z = tp.z;
   folder.placement = placement;
   const push = pushAside(after.items, new Set(members), placement);
   return editContainer(without, ref, (c) => {
@@ -637,7 +634,7 @@ function nearestFreeCell(items: LayoutNode[], w: number, h: number, near: { x: n
   const cols = ROOT_COLUMNS;
   const cw = Math.min(Math.max(1, Math.floor(w) || 1), cols);
   const ch = Math.max(1, Math.floor(h) || 1);
-  const taken = items.filter(isPlaced).map((n) => clampPlacement(n.placement, cols));
+  const taken = items.filter(isPlaced).map((n) => clampPlacement(boxOf(n), cols));
   const bottom = taken.reduce((m, t) => Math.max(m, t.y + t.h), 0);
   let best: Placement | undefined;
   let bestD = Infinity;
@@ -680,7 +677,7 @@ export function extractFolder(d: LayoutDashboard, folderId: string): LayoutDashb
   const add: LayoutNode[] = items.map((n, i) => {
     const { w, h } = tabSpan(n);
     const at = nearestFreeCell(work, w, h, fp);
-    work.push({ kind: 'link', id: `\u0000slot-${i}`, placement: at } as unknown as LayoutNode);
+    work.push({ kind: 'folder', id: `\u0000slot-${i}`, placement: at, folder: { items: [] } } as unknown as LayoutNode);
     return placedOnTab(n, at, cols, true);
   });
   return commit(without, ref, add, undefined);
@@ -784,7 +781,6 @@ export function fitFolderMinimum(d: LayoutDashboard, id: string): LayoutDashboar
   // level adding one, MAX_NESTING_DEPTH) and a tab has 48. Should it not, placeNode refuses visibly.
   const w = Math.max(cur.w, min.w);
   const at: Placement = { x: Math.min(cur.x, cols - w), y: cur.y, w, h: Math.max(cur.h, min.h) };
-  if (cur.z !== undefined) at.z = cur.z;
   return placeNode(d, topId, at, pushAside(r.items, new Set([topId]), at));
 }
 
@@ -911,7 +907,7 @@ export function firstFreeCell(items: LayoutNode[], w: number, h: number): Placem
   const cols = ROOT_COLUMNS;
   const cw = Math.min(Math.max(1, Math.floor(w) || 1), cols);
   const chh = Math.max(1, Math.floor(h) || 1);
-  const taken = items.filter(isPlaced).map((n) => n.placement);
+  const taken = items.filter(isPlaced).map((n) => boxOf(n));
   const bottom = taken.reduce((m, t) => Math.max(m, t.y + t.h), 0);
   for (let y = 0; y <= bottom; y++) {
     for (let x = 0; x + cw <= cols; x++) {
@@ -945,10 +941,10 @@ export function pushAside(
   const cols = ROOT_COLUMNS;
   const tgt = clampPlacement(target, cols);
   const placed = items.filter((n) => isPlaced(n) && !moving.has(n.id));
-  const pinned = placed.filter((n) => fixed.has(n.id)).map((n) => clampPlacement(n.placement as Placement, cols));
+  const pinned = placed.filter((n) => fixed.has(n.id)).map((n) => clampPlacement(boxOf(n as PlacedNode), cols));
   const others = placed
     .filter((n) => !fixed.has(n.id))
-    .map((n, i) => ({ id: n.id, i, p: clampPlacement(n.placement as Placement, cols) }))
+    .map((n, i) => ({ id: n.id, i, p: clampPlacement(boxOf(n as PlacedNode), cols) }))
     .sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x || a.i - b.i);
   const order = new Map(others.map((o, k) => [o.id, k]));
   const where = new Map(others.map((o) => [o.id, o.p]));

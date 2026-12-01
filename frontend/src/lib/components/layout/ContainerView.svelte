@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
-  import { clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, isWideNote, readingOrder, nodeFit, spanFit } from '$lib/layout/geometry';
+  import { boxOf as boxOnTab, clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, isWideNote, readingOrder, nodeFit, spanFit } from '$lib/layout/geometry';
   import { noteFitRows } from '$lib/layout/noteFit';
   import { textSize, textSizeConfigs } from '$lib/stores/textSize';
   import ResizeHandles from '../editor/ResizeHandles.svelte';
-  import type { Placement } from '$lib/types/layout';
+  import type { PlacedNode, Placement } from '$lib/types/layout';
   import Entry from '../Entry.svelte';
   import Folder from './Folder.svelte';
   import NodePlaceholder from './NodePlaceholder.svelte';
@@ -162,9 +162,8 @@
     return p ? `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h};` : '';
   }
   function cellStyle(n: LayoutNode): string {
-    const p = clampPlacement(n.placement as Placement, columns);
-    return `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h};` +
-      (p.z !== undefined ? ` z-index: ${p.z};` : '');
+    const p = clampPlacement(boxOnTab(n as PlacedNode), columns);
+    return `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h};`;
   }
 
   /** How a tile fits its box: the box is the tile's cell span, in px. `i`: its place on a folder's page. */
@@ -172,7 +171,7 @@
     if (placed?.[i]) return spanFit(placed[i].w, metrics.unitPx); // its size there: its own, or the folder's one size
     if (metrics.flow) return spanFit(metrics.flow.span, metrics.unitPx); // the folder's contents size
     if (phoneAt[i]) return nodeFit(phoneAt[i]!, metrics); // a phone: its span of the phone's cells
-    return nodeFit(n.placement as Placement, metrics); // Small (2 x 2) is always compact
+    return nodeFit(boxOnTab(n as PlacedNode), metrics); // Small (2 x 2) is always compact
   }
   /**
    * The tile as it is drawn here: on a tab at its own size; inside a folder at the folder's
@@ -192,7 +191,7 @@
     const s = placed?.[i];
     if (s) return s.fitPx ? { widthPx: s.fitPx, heightPx: s.fitPx } : { widthPx: s.w * metrics.unitPx, heightPx: s.h * metrics.unitPx };
     if (metrics.flow) return { widthPx: metrics.flow.span * metrics.unitPx, heightPx: metrics.flow.span * metrics.unitPx };
-    const p = phoneAt[i] ?? (n.placement ? clampPlacement(n.placement, columns) : null);
+    const p = phoneAt[i] ?? (isPlaced(n) ? clampPlacement(boxOnTab(n), columns) : null);
     return p ? { widthPx: p.w * metrics.unitPx, heightPx: p.h * metrics.rowPx } : undefined;
   }
   /** Can this child be drawn here? On a tab it needs a placement; in a folder it has none. */
@@ -202,13 +201,8 @@
   // above its siblings so a tile can never hide it; the rest stack after every
   // positioned item, in array order.
   const unplaced = $derived(isFolder ? [] : kids.filter((k) => !isPlaced(k) && !hasPosition(k)));
-  const topZ = $derived(
-    kids.reduce((m: number, k) => {
-      if (!isPlaced(k)) return m;
-      const z = clampPlacement(k.placement, columns).z;
-      return z !== undefined && z > m ? z : m;
-    }, 0) + 1
-  );
+  // Above every positioned item (they draw in order, with no z-index of their own).
+  const topZ = 1;
   /** A placement with numeric x/y (w/h default to 1 via clampPlacement). */
   function rawPlacement(n: unknown): Placement {
     return (n as { placement: Placement }).placement;

@@ -19,7 +19,7 @@ import type {
 } from '$lib/types/layout';
 import type { Background } from '$lib/types';
 import type { Header } from '$lib/generated/wire';
-import { SHAPE_CREATED, defaultFolderBox, isPlaced, isWideNote, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
+import { SHAPE_CREATED, boxOf, defaultFolderBox, isPlaced, isWideNote, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
 import { itemSizingOf } from '$lib/layout/inPlace';
 import { noteFitRows } from '$lib/layout/noteFit';
 import { lastCellPx } from '$lib/layout/canvasWidth';
@@ -128,10 +128,9 @@ export function sizeTarget(d: LayoutDashboard, id: string, size: unknown): SizeR
     }
     const r = resolveContainer(d, to);
     const span = sizeSpan(size);
-    const cur = n.placement as Placement;
+    const cur = n.placement!;
     const x = Math.min(Math.max(0, Math.floor(cur.x)), r.columns - span);
     const at: Placement = { x, y: Math.max(0, Math.floor(cur.y)), w: span, h: span };
-    if (cur.z !== undefined) at.z = cur.z;
     const push = pushAside(r.items, new Set([id]), at);
     placeNode(updateNode(d, id, { size: sizeOf(size) } as Partial<LayoutNode>), id, at, push); // the very op the commit runs
     return { kind: 'size', id, at, push };
@@ -166,7 +165,7 @@ export function placementsFor(
   if (r.kind === 'folder') return [];
   const work: LayoutNode[] = [...r.items];
   const bottom = Math.ceil(
-    work.filter((n) => isPlaced(n)).reduce((m, n) => Math.max(m, n.placement!.y + n.placement!.h), 0)
+    work.filter(isPlaced).reduce((m, n) => { const b = boxOf(n); return Math.max(m, b.y + b.h); }, 0)
   );
   const out: Placement[] = [];
   nodes.forEach((n, i) => {
@@ -189,7 +188,7 @@ export function placementsFor(
       at.h = h;
     }
     out.push(at);
-    work.push({ kind: 'link', id: `\u0000slot-${i}`, placement: at } as unknown as LayoutNode);
+    work.push({ kind: 'folder', id: `\u0000slot-${i}`, placement: at, folder: { items: [] } } as unknown as LayoutNode);
   });
   return out;
 }
@@ -217,8 +216,8 @@ export function placementsNear(
     const { w, h } = sizeFor(n);
     const cw = Math.min(w, r.columns);
     const bottom = work
-      .filter((c) => isPlaced(c))
-      .reduce((m, c) => Math.max(m, c.placement!.y + c.placement!.h), near.y + near.h);
+      .filter(isPlaced)
+      .reduce((m, c) => { const b = boxOf(c); return Math.max(m, b.y + b.h); }, near.y + near.h);
     let best: Placement | undefined;
     let bestScore: number[] = [];
     for (let y = 0; y <= bottom; y++) {
@@ -236,7 +235,7 @@ export function placementsNear(
     }
     const at = best ?? { ...firstFreeCell(work, w, h), h };
     out.push(at);
-    work.push({ kind: 'link', id: `\u0000near-${i}`, placement: at } as unknown as LayoutNode);
+    work.push({ kind: 'folder', id: `\u0000near-${i}`, placement: at, folder: { items: [] } } as unknown as LayoutNode);
   });
   return out;
 }
@@ -252,7 +251,7 @@ export function newItemSizeOf(d?: { newItemSize?: unknown } | null): ItemSize {
 }
 
 export function blankTile(d?: { newItemSize?: unknown } | null): TileNode {
-  return { kind: 'link', id: '', name: '', link: { statusCheck: false }, icon: '', size: newItemSizeOf(d), order: 0 };
+  return { kind: 'link', id: '', name: '', link: { statusCheck: false }, icon: '', size: newItemSizeOf(d) };
 }
 
 export function blankFolder(d?: { newItemSize?: unknown } | null): FolderNode {
@@ -442,9 +441,10 @@ function refitWideNote(d: LayoutDashboard, id: string): LayoutDashboard {
     if (t.kind === 'invalid') throw new TreeOpError(t.reason);
     return t.at ? placeNode(d, id, t.at, t.push) : d;
   }
-  const rows = noteFitRows(n, n.placement.w, lastCellPx());
-  if (rows === n.placement.h) return d;
-  const at = resizedPlacement(d, id, n.placement.w, rows);
+  const box = tabSpan(n);
+  const rows = noteFitRows(n, box.w, lastCellPx());
+  if (rows === box.h) return d;
+  const at = resizedPlacement(d, id, box.w, rows);
   const ref = containerOfNode(d, id);
   if (!ref) return d;
   return placeNode(d, id, at, pushAside(resolveContainer(d, ref).items, new Set([id]), at));

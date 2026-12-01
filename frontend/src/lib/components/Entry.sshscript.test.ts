@@ -49,7 +49,7 @@ import type { Config } from '$lib/types';
 import type { Entry as EntryType } from '$lib/types';
 
 const tile: EntryType = {
-  id: 't1', kind: 'script', name: 'Restart Plex', script: { computer: 'h1', action: 'restart-plex', signedInOnly: false, showOutput: true, whenClicked: 'run' }, icon: '', size: 'medium', order: 0
+  id: 't1', kind: 'script', name: 'Restart Plex', script: { computer: 'h1', action: 'restart-plex', signedInOnly: false, showOutput: true, whenClicked: 'run' }, icon: '', size: 'medium'
 };
 
 beforeEach(() => {

@@ -35,11 +35,11 @@ async function resizeTo(w: number) {
 }
 
 function tile(id: string, name: string, p: any): any {
-  return { kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0, placement: p };
+  return { kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', placement: p };
 }
 /** A folder's child (no placement). */
 function kid(id: string, name: string): any {
-  return { kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0 };
+  return { kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium' };
 }
 function folder(id: string, name: string, p: any, children: any[], extra: any = {}): any {
   return {
@@ -73,7 +73,7 @@ describe('free layout is gone', () => {
     await tick();
     expect(container.querySelector('.container-free')).toBeNull();
     const el = container.querySelector('[data-node-id="a"]') as HTMLElement;
-    expect(el.getAttribute('style')).toContain('grid-column: 3 / span 2');
+    expect(el.getAttribute('style')).toContain('grid-column: 3 / span 4'); // a Medium tile's square: its Size, not a stored width
   });
 
   it('still shows a placeholder for an unrenderable child', async () => {

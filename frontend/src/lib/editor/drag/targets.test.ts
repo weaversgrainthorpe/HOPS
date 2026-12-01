@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
 import { dragOpenLayer, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 
@@ -183,7 +184,7 @@ describe('merge', () => {
     flush();
     expect(get(drag)?.target?.kind).toBe('place');
     drop(105, 50);
-    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(1, 0)); // snapped to the finer cell
+    expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(1, 0)); // snapped to the finer cell
     expect(nodeIn(draft(), 'b')!.kind).toBe('link');
   });
 });
@@ -334,7 +335,7 @@ describe('across tabs', () => {
     const a = t2.find((n) => n.id === 'a') as LayoutNode;
     expect(a).toBeTruthy();
     for (const o of t2.filter((n) => n.id !== 'a')) {
-      const q = o.placement!, r = a.placement!;
+      const q = boxOf(o as never), r = boxOf(a as never);
       expect(r.x < q.x + q.w && q.x < r.x + r.w && r.y < q.y + q.h && q.y < r.y + r.h).toBe(false);
     }
     expect(get(toast).at(-1)?.message).toBe('Moved "A" to Two');

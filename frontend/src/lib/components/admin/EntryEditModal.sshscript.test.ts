@@ -16,11 +16,11 @@ import type { Computer } from '$lib/helper/computers';
 import type { Entry } from '$lib/types';
 
 const link: Entry = {
-  id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: true }, icon: 'mdi:lan', size: 'medium', order: 0
+  id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: true }, icon: 'mdi:lan', size: 'medium'
 };
 const script: Entry = {
   id: 'e2', kind: 'script', name: 'Restart Plex', script: { computer: 'h-pg', action: 'restart-plex', showOutput: true, whenClicked: 'run', signedInOnly: true }, icon: 'mdi:plex',
-  size: 'medium', order: 0
+  size: 'medium'
 };
 const pc = (over: Partial<Computer>): Computer => ({
   id: 'h-pg', name: 'pgdev', account: 'sam', os: 'linux', arch: 'amd64', version: '3.2.0', folder: '/home/sam/HOPS actions',

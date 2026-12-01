@@ -3,13 +3,13 @@ import { fieldsForType, sshScriptProblems, startsSignedInOnly } from './tileType
 import type { Entry } from '$lib/types';
 
 const ssh: Entry = {
-  id: 't', kind: 'script', name: 'Backup', icon: '', size: 'medium', order: 0,
+  id: 't', kind: 'script', name: 'Backup', icon: '', size: 'medium',
   script: { computer: 'h-pgdev', action: 'backup', showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 30, signedInOnly: true },
   description: 'nightly', color: '#112233', noIcon: true
 };
 const link: Entry = {
   id: 't', kind: 'link', name: 'Plex', link: { url: 'https://plex.example.com', awayUrl: 'https://plex.example.net', openMode: 'iframe', statusCheck: true },
-  icon: 'mdi:plex', size: 'large', order: 0,
+  icon: 'mdi:plex', size: 'large',
   description: 'Films', color: '#aa3300'
 };
 

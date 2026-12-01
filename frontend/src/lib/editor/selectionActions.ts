@@ -23,7 +23,7 @@ import {
 import { copySelection, cutSelection, pasteInto, type NodeClipboard } from '$lib/stores/nodeClipboard';
 import { canvasStacked, openDialog } from './editorUi';
 import { fitReason, fitToContents } from './resize';
-import { ITEM_SIZES, SIZE_LABELS, isPlaced, isRenderable } from '$lib/layout/geometry';
+import { ITEM_SIZES, SIZE_LABELS, boxOf, isPlaced, isRenderable } from '$lib/layout/geometry';
 import { isCheckableTile, tileSetting } from './statusChecks';
 import { itemSizingOf } from '$lib/layout/inPlace';
 import { freshStatusBaseFor, settledStatusBase } from '$lib/stores/statusCheckBase';
@@ -209,7 +209,7 @@ export function sizeAll(
     const t = sizeTarget(next, id, size);
     if (t.kind === 'invalid') throw new TreeOpError(`"${n.name || 'Untitled'}" can't be ${SIZE_LABELS[size]}: ${t.reason}`);
     // Already this size where it stands: counted, but not rewritten (no change, no empty undo step).
-    if (n.size === size && t.push.size === 0 && (!t.at || samePlace(t.at, n.placement))) {
+    if (n.size === size && t.push.size === 0 && (!t.at || (isPlaced(n) && samePlace(t.at, boxOf(n))))) {
       sized++;
       continue;
     }
@@ -221,7 +221,7 @@ export function sizeAll(
 }
 
 function samePlace(a: Placement, b: Placement | undefined): boolean {
-  return !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.z === b.z;
+  return !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 }
 
 /**

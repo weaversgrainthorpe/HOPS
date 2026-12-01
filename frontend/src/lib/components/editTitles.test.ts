@@ -30,7 +30,7 @@ const folder = (name: string): FolderNode => ({
   placement: { x: 0, y: 0, w: 12, h: 8 }
 });
 const tile = (extra: Partial<Entry> = {}): Entry =>
-  ({ id: 'e1', name: 'Jellyfin', link: { url: 'http://jellyfin.example.lan', statusCheck: false }, icon: 'mdi:lan', size: 'medium', order: 0, ...extra }) as Entry;
+  ({ id: 'e1', name: 'Jellyfin', link: { url: 'http://jellyfin.example.lan', statusCheck: false }, icon: 'mdi:lan', size: 'medium', ...extra }) as Entry;
 
 /** The title heading: its text, and the title attribute of the cut part (the name). */
 function heading(dialogName: string) {

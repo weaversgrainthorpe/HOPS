@@ -13,7 +13,7 @@
  * Only spots that overlap nothing are taken. Pure; no layout reads.
  */
 import type { LayoutNode, Placement } from '$lib/types/layout';
-import { clampPlacement, isPlaced, isRenderable, readingOrder } from '$lib/layout/geometry';
+import { boxOf, clampPlacement, isPlaced, isRenderable, readingOrder } from '$lib/layout/geometry';
 
 export interface StackPlan {
   /** Placements for the incoming items, in their order. */
@@ -56,26 +56,22 @@ function firstFree(occ: Placement[], size: Size, from: Pos, before: Pos | null, 
   return null;
 }
 
-const keepZ = (p: Placement, base: Placement): Placement => (base.z !== undefined ? { ...p, z: base.z } : p);
-
 /**
  * Plans for inserting `sizes.length` items at `index` of the container's reading order (the
  * order of its items minus `moving`). `moving` are the dragged ids (empty for a copy); those in
- * this container vacate their spots. `z[i]` carries an incoming item's z.
+ * this container vacate their spots.
  */
 export function* stackPlans(
-  items: LayoutNode[], cols: number, moving: ReadonlySet<string>, sizes: Size[], index: number,
-  z: (number | undefined)[] = []
+  items: LayoutNode[], cols: number, moving: ReadonlySet<string>, sizes: Size[], index: number
 ): Generator<StackPlan> {
   const all: Item[] = readingOrder((Array.isArray(items) ? items : []).filter(isPlaced)).map((n) => ({
-    id: n.id, p: clampPlacement(n.placement, cols)
+    id: n.id, p: clampPlacement(boxOf(n), cols)
   }));
   const others = all.filter((i) => !moving.has(i.id));
   const k = Math.min(Math.max(0, index), others.length);
   const prev = k > 0 ? others[k - 1].p : null;
   const nxt = k < others.length ? others[k].p : null;
   const fit = (s: Size): Size => ({ w: Math.min(Math.max(1, s.w), cols), h: Math.max(1, s.h) });
-  const withZ = (p: Placement, i: number): Placement => (z[i] !== undefined ? { ...p, z: z[i] } : p);
 
   // 1. gap: free spots strictly between the neighbours; nothing else moves.
   {
@@ -86,7 +82,7 @@ export function* stackPlans(
       const s = fit(sizes[i]);
       const pos = firstFree([...occ, ...at], s, from, nxt, cols);
       if (!pos) break;
-      at.push(withZ({ ...pos, ...s }, i));
+      at.push({ ...pos, ...s });
       from = next(pos);
     }
     if (at.length === sizes.length) yield { at, push: new Map() };
@@ -99,8 +95,8 @@ export function* stackPlans(
     const at: Placement[] = [];
     const push = new Map<string, Placement>();
     order.forEach((e, t) => {
-      if (typeof e === 'number') at[e] = withZ(placed[t], e);
-      else if (placed[t].x !== e.p.x || placed[t].y !== e.p.y) push.set(e.id, keepZ(placed[t], e.p));
+      if (typeof e === 'number') at[e] = placed[t];
+      else if (placed[t].x !== e.p.x || placed[t].y !== e.p.y) push.set(e.id, placed[t]);
     });
     return { at, push };
   };

@@ -14,6 +14,7 @@ import {
 } from '$lib/editor/editorActions';
 import type { LayoutDashboard, Placement } from '$lib/types/layout';
 import { NOT_EDITING } from '$lib/editor/editWords';
+import { boxOf, isPlaced } from '$lib/layout/geometry';
 import { formatCount } from '$lib/utils/formatCount';
 
 // Edit-mode clipboard for tiles and folders (Ctrl+C / Ctrl+X / Ctrl+V and the
@@ -141,7 +142,7 @@ function tabPlaces(d: LayoutDashboard, to: ContainerRef, nodes: LayoutNode[], ce
   if (after !== undefined) {
     const loc = locate(d, after);
     const n = findIn(d, after);
-    if (loc && n && loc.tabId === to.tabId && loc.folderChain.length === 0 && n.placement) return placementsNear(d, to, nodes, n.placement);
+    if (loc && n && loc.tabId === to.tabId && loc.folderChain.length === 0 && isPlaced(n)) return placementsNear(d, to, nodes, boxOf(n));
   }
   return placementsFor(d, to, nodes, cell);
 }

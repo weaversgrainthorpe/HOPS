@@ -16,7 +16,7 @@
 import { get } from 'svelte/store';
 import type { MaxTiles, Placement } from '$lib/types/layout';
 import { clampMaxTiles, maxTilesOf } from '$lib/layout/inPlace';
-import { isRenderable, sizeSpan } from '$lib/layout/geometry';
+import { boxOf, isRenderable, sizeSpan } from '$lib/layout/geometry';
 import { noteFitRows } from '$lib/layout/noteFit';
 import { lastCellPx } from '$lib/layout/canvasWidth';
 import { fitToContentsCells, folderMinReason } from '$lib/layout/folderFit';
@@ -24,7 +24,7 @@ import { TreeOpError, locate, pushAside, resizeNode, resizedPlacement, resolveCo
 import { revealItemPage } from '$lib/stores/folderView';
 import { containerOfNode, currentDraft, findIn } from './editorActions';
 import { canvasStacked } from './editorUi';
-import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, LayoutNode, PlacedNode } from '$lib/types/layout';
 import { apply } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import { NOT_EDITING } from '$lib/editor/editWords';
@@ -291,7 +291,7 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
     return false;
   }
   const n = findIn(d, id)!;
-  const cur = n.placement!; // resizeBlocked refused anything without a placement
+  const cur = boxOf(n as PlacedNode); // resizeBlocked refused anything without a placement
   if (n.kind === 'note') {
     // A note (Task 108): Shift+Left / Shift+Right change its width; its height follows its text.
     if (dw === 0) {
