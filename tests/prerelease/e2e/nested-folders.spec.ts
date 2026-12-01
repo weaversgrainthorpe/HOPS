@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
+import { getCsrfToken, flourishesDone, folderButtonName, readDashboard, seedDashboard } from '../helpers';
+import type { Folder, Item as WireItem, Placement } from '../../../frontend/src/lib/generated/wire';
 
 // 3.2: a sub-folder opens IN PLACE, a folder inside a folder: the box keeps its own title; each opened
 // sub-folder is drawn in its block among its parent's items, with its own compact bar — its name on
@@ -9,45 +10,29 @@ import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
-type AnyNode = { id: string; content?: { children: AnyNode[] } };
+type AnyNode = { id: string; kind: string; size?: string; placement?: { x: number; y: number; w?: number; h?: number }; folder?: { open?: boolean; items?: AnyNode[] } & Record<string, unknown> } & Record<string, unknown>;
 
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// corner (its size sets its span); a folder's items are an ordered list with no placements.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });
-const tile = (id: string, name: string, x: number, y: number): Child => kid(id, name, { placement: { x, y, w: 2, h: 2 } });
-const folder = (id: string, name: string, box: { x: number; y: number; w: number; h: number } | null, children: Child[], extra: Child = {}): Child => ({
-  id, kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-  ...(box ? { placement: box } : {}), content: { children }, ...extra
+const tile = (id: string, name: string, x: number, y: number): WireItem => kid(id, name, { placement: { x, y } });
+/** A folder: `item` its own look (colour, size...), `part` its folder settings (open, shape...). */
+const folder = (id: string, name: string, box: Required<Placement> | null, items: WireItem[], part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
+  folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }, ...item
 });
 const kids = (id: (s: string) => string, n: number, prefix = 'K') =>
   Array.from({ length: n }, (_, i) => kid(id(`${prefix.toLowerCase()}${i + 1}`), `${prefix}${i + 1}`));
 
-/** Import one dashboard (stored form, layoutVersion 2, one Main tab). */
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[], v3 = false) {
+/** Seed one dashboard with one Main tab. */
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `m5n${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `nested ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: v3 ? 48 : 24, children: children(id) } }]
-  };
-  // (v3: the 3.2 grid, 48 columns, imported as it is; otherwise 3.1's 24, doubled on import)
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: v3 ? 3 : 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'm5n.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `nested ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -96,14 +81,14 @@ async function enterEdit(page: Page) {
 
 /** Services › New folder › Deeper, beside a Medium tab tile (one level more). */
 const servicesIn = (shape: string) => (id: (s: string) => string) => [
-  tile(id('tabmed'), 'TabMed', 20, 0),
-  folder(id('svc'), 'Services', { x: 0, y: 0, w: 18, h: 9 }, [
+  tile(id('tabmed'), 'TabMed', 40, 0),
+  folder(id('svc'), 'Services', { x: 0, y: 0, w: 36, h: 18 }, [
     kid(id('plex'), 'Plex'),
     folder(id('nf'), 'New folder', null, [
       kid(id('yt'), 'YouTube'), kid(id('gh'), 'GitHub'),
       folder(id('deeper'), 'Deeper', null, [kid(id('wiki'), 'Wiki')], { shape })
     ], { shape })
-  ], { color: '#7c3aed', shape })
+  ], { shape }, { color: '#7c3aed' })
 ];
 const services = servicesIn('rounded');
 /** The narrowest an inner bar's name draws (about three letters and an ellipsis at 11 px). */
@@ -231,7 +216,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     await page.reload();
     await expect(svc).toBeVisible();
     await expect(svc.locator('[data-open-in-place]')).toHaveCount(0);
-    const nav = await page.evaluate((d) => localStorage.getItem(`hops.folderNav.${d}`), f.id('dash'));
+    const nav = await page.evaluate((d) => localStorage.getItem(`hops.folderNav.${d}`), f.dash);
     expect(nav ?? '').not.toContain(f.id('nf'));
     // The box's own minimise still minimises the whole box.
     await svc.locator(':scope > .folder-header').getByRole('button', { name: 'Minimise Services' }).click();
@@ -266,7 +251,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
           folder(id('svc'), 'Services', { x: 0, y: 0, w: 13, h: 9 }, [
             folder(id('nf'), 'New folder with a name', null, kids(id, 12), { shape }), kid(id('plex'), 'Plex')
           ], { shape })
-        ], true);
+        ]);
         await page.goto(f.path);
         await openSub(page, 'New folder with a name', 12);
         await flourishesDone(page);
@@ -336,13 +321,15 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
   });
 
   test('edit mode, the smallest box at 1024 and 1280, a note in the inner bar (a failed background): counted, the bar never overflows on any page', async ({ page, context }) => {
+    // A background that fails: a built-in picture whose file the page is refused (a save refuses one HOPS doesn't have).
+    await page.route(/\/presets\/dark-gradient\.jpg/, (r) => r.abort());
     for (const W of [1024, 1280]) {
       await page.setViewportSize({ width: W, height: 1000 });
       const f = await importDash(page, context, (id) => [
         folder(id('svc'), 'Services', { x: 0, y: 0, w: 13, h: 9 }, [
-          folder(id('nf'), 'New folder with a name', null, kids(id, 12), { background: { type: 'image', value: `/backgrounds/${id('nope')}.jpg` } }), kid(id('plex'), 'Plex')
+          folder(id('nf'), 'New folder with a name', null, kids(id, 12), { background: { kind: 'picture', picture: 'preset:dark-gradient.jpg' } }), kid(id('plex'), 'Plex')
         ])
-      ], true);
+      ]);
       await page.goto(f.path);
       await enterEdit(page);
       await openSub(page, 'New folder with a name', 12);
@@ -383,7 +370,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
 
   test('a small folder with deep nesting is drawn at its saved size, viewing and editing: each level opens, nothing clipped, never "no room"', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Tiny', { x: 0, y: 0, w: 6, h: 4 }, [
+      folder(id('f'), 'Tiny', { x: 0, y: 0, w: 15, h: 11 }, [
         folder(id('a'), 'A', null, [folder(id('b'), 'B', null, [folder(id('c'), 'C', null, [kid(id('z'), 'Zed')])])])
       ])
     ]);
@@ -419,17 +406,16 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     await openSub(page, 'C', 1);
     await check('editing');
     // The saved box is never changed by opening a sub-folder.
-    const cfg = await (await page.request.get('/api/config')).json();
-    const saved = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).tabs[0].root.children[0];
-    // As imported: 3.1's 6 x 4 doubled, made 11 high by the import (ruling E: A, B and C open inside it
-    // each need a cell of chrome around a Medium row: 4 + 3 + its own 4 rows of chrome) and 15 wide (batch
-    // D2: C's title bar is 11 cells, B and A a cell of chrome each around it, and its own padding).
+    const saved = (await readDashboard(page, f.dash)).tabs[0].items[0];
+    // As seeded, at its minimum: 11 high (ruling E: A, B and C open inside it each need a cell of chrome around a
+    // Medium row: 4 + 3 + its own 4 rows of chrome) and 15 wide (batch D2: C's title bar is 11 cells, B and A a cell
+    // of chrome each around it, and its own padding).
     expect(saved.placement).toEqual({ x: 0, y: 0, w: 15, h: 11 });
   });
 
   test('a box too narrow for a folder deep inside it: that folder still opens (never "no room"); its bar always shows', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Narrow', { x: 0, y: 0, w: 4, h: 4 }, [
+      folder(id('f'), 'Narrow', { x: 0, y: 0, w: 15, h: 11 }, [ // at least its minimum (a save refuses less; the old import grew it there)
         folder(id('a'), 'A', null, [folder(id('b'), 'B', null, [folder(id('c'), 'C', null, [kid(id('z'), 'Zed')])])])
       ])
     ]);
@@ -453,10 +439,10 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
 
   test('search reveal opens the chain in place, shows the page holding the tile at every level and focuses it', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Outer', { x: 0, y: 0, w: 12, h: 9 }, [
+      folder(id('f'), 'Outer', { x: 0, y: 0, w: 24, h: 18 }, [
         kid(id('a'), 'First'),
         folder(id('s'), 'Middle', null, [folder(id('s2'), 'Inner', null, [...kids(id, 30), kid(id('needle'), 'Needlefind')])])
-      ], { display: 'collapsed' })
+      ], { open: false })
     ]);
     await page.goto(f.path);
     await expect(node(page, f.id('f'))).toHaveClass(/collapsed/);
@@ -513,8 +499,8 @@ test.describe('T1 (owner try): a new folder inside a folder resizes and moves in
 
   test('Add folder here after two tiles, open it in place: its handles never outline or set it past its parent; it still moves', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('out'), 'Outer', { x: 0, y: 0, w: 18, h: 14 }, [kid(id('nf'), 'Netflix'), kid(id('sp'), 'Spotify')], { itemSizing: 'own' })
-    ], true);
+      folder(id('out'), 'Outer', { x: 0, y: 0, w: 18, h: 14 }, [kid(id('nf'), 'Netflix'), kid(id('sp'), 'Spotify')], { itemSizing: 'own', contentSize: undefined })
+    ]);
     await page.goto(f.path);
     await enterEdit(page);
     const out = node(page, f.id('out'));
