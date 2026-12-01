@@ -5,7 +5,7 @@ import { displaySize, tileSizeOf } from './editorActions';
 import type { FolderNode, LayoutNode } from '$lib/types/layout';
 
 const tile = (size?: unknown): LayoutNode =>
-  ({ kind: 'link', id: 't', name: 't', url: 'http://x', ...(size === undefined ? {} : { size }) }) as unknown as LayoutNode;
+  ({ kind: 'link', id: 't', name: 't', link: { url: 'http://x', statusCheck: false }, ...(size === undefined ? {} : { size }) }) as unknown as LayoutNode;
 const folder = (over: Partial<FolderNode> = {}): FolderNode =>
   ({ kind: 'folder', id: 'f', name: 'f', display: 'expanded', size: 'medium', contentSize: 'medium', content: { children: [] }, ...over }) as FolderNode;
 

@@ -56,8 +56,8 @@
     dashboardName: d.name, tabId: r.tabId, folderIds: r.folderIds
   });
   const addressOf = (d: LayoutDashboard, r: BlockedRow): string | undefined => {
-    const n = findIn(d, r.tileId) as { url?: unknown } | undefined;
-    return typeof n?.url === 'string' && n.url ? n.url : undefined;
+    const n = findIn(d, r.tileId);
+    return n && n.kind !== 'folder' && n.link?.url ? n.link.url : undefined;
   };
 </script>
 

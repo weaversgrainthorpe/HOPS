@@ -67,13 +67,12 @@ func tileTri(tile Obj) tri {
 	return containerTri(v)
 }
 
-// IsCheckableTile reports whether a tile could ever be probed: not a note,
+// IsCheckableTile reports whether a tile of the old copy could ever be probed: not a note,
 // not an SSH script tile (it runs a script on the viewer's computer, nothing to probe),
 // and with a non-empty URL. The checker skips every other tile whatever its
-// setting, so the frontend's isCheckableTile (the Blocked status checks
-// report) skips them too. Twin of the browser's isCheckableTile
-// (frontend/src/lib/editor/statusChecks.ts); shared cases:
-// backend/internal/configdoc/testdata/checkable_tile_cases.json.
+// setting. It is store.Checkable's rule in the old copy's form, kept while the checker
+// and Dead links read the old copy (until phase 3.10 moves them to the tables); the
+// shared cases are the model's (store.Checkable and the browser's isCheckableTile).
 func IsCheckableTile(tile Obj) bool {
 	if t, _ := tile["type"].(string); t == "note" || t == "sshScript" {
 		return false

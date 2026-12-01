@@ -24,7 +24,7 @@ import { toast } from '$lib/stores/toast';
 import {
   setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, folder, tile, p
 } from '$lib/components/editor/editorTestKit';
-import type { LayoutDashboard, LayoutNode, Placement } from '$lib/types/layout';
+import type { LayoutDashboard, LayoutNode, Placement, TileNode } from '$lib/types/layout';
 
 // One tab: tiles t1..t7 along row 0 (reading order = t1..t7), folder F (holding u1, u2 and
 // sub-folder G holding g1) and an empty folder E on the row below.
@@ -582,14 +582,14 @@ describe('Size for the selection', () => {
 });
 
 describe('Status checks for the selection', () => {
-  const rules = { type: 'http', enabled: false, interval: 30, timeoutSeconds: 5, upCodes: '200-299', mustContain: 'ok' };
+  const rules = { url: 'http://x.test', statusCheck: false, timeoutSeconds: 5, upCodes: [{ from: 200, to: 299 }], mustContain: 'ok' };
   function withKinds(extra: { gateOff?: boolean } = {}): LayoutDashboard {
     const d = dash();
     d.tabs[0].items = d.tabs[0].items.map((n) => {
-      if (n.id === 't1') return { ...n, statusCheck: rules } as unknown as LayoutNode;
-      if (n.id === 't3') return { ...n, kind: 'note', url: '' } as unknown as LayoutNode;
-      if (n.id === 't4') return { ...n, kind: 'script', url: '' } as unknown as LayoutNode;
-      if (n.id === 't5') return { ...n, url: '' } as unknown as LayoutNode;
+      if (n.id === 't1') return { ...n, link: rules } as unknown as LayoutNode;
+      if (n.id === 't3') return { ...n, kind: 'note', link: undefined } as unknown as LayoutNode;
+      if (n.id === 't4') return { ...n, kind: 'script', link: undefined } as unknown as LayoutNode;
+      if (n.id === 't5') return { ...n, link: { statusCheck: false } } as unknown as LayoutNode;
       if (n.id === 'F' && extra.gateOff) return { ...n, stopsStatusChecks: true } as unknown as LayoutNode;
       return n;
     });
@@ -612,11 +612,10 @@ describe('Status checks for the selection', () => {
   it('status On keeps existing rules fields', () => {
     const r = statusAll(draft(), ['t1', 't2'], true);
     expect(r.set).toBe(2);
-    expect((nodeIn(r.dashboard, 't1') as unknown as { statusCheck: unknown }).statusCheck).toEqual({ ...rules, enabled: true });
-    // No stored check: the dialog's defaults.
-    expect((nodeIn(r.dashboard, 't2') as unknown as { statusCheck: unknown }).statusCheck).toEqual({ interval: 60, type: 'http', enabled: true });
+    expect((nodeIn(r.dashboard, 't1') as TileNode).link).toEqual({ ...rules, statusCheck: true });
+    expect((nodeIn(r.dashboard, 't2') as TileNode).link).toEqual({ url: 'http://x.test', statusCheck: true });
     const off = statusAll(r.dashboard, ['t1'], false);
-    expect((nodeIn(off.dashboard, 't1') as unknown as { statusCheck: unknown }).statusCheck).toEqual(rules);
+    expect((nodeIn(off.dashboard, 't1') as TileNode).link).toEqual(rules);
   });
 
   it('note and SSH script tiles are skipped with count', async () => {
@@ -624,7 +623,7 @@ describe('Status checks for the selection', () => {
     // t2, t6, and u1, u2, g1 inside the ticked folder F.
     expect(r.set).toBe(5);
     expect(r.skipped).toEqual({ folders: 0, notLink: 3 });
-    for (const id of ['t3', 't4', 't5']) expect((nodeIn(r.dashboard, id) as unknown as { statusCheck?: unknown }).statusCheck).toBeUndefined();
+    for (const id of ['t3', 't4', 't5']) expect((nodeIn(r.dashboard, id) as TileNode).link?.statusCheck ?? false).toBe(false);
 
     const t = collectToasts();
     expect(await setStatusChecksForSelection(['t2', 't3', 't4', 't5', 'F', 't6'], true)).toBe(true);
@@ -648,13 +647,13 @@ describe('Status checks for the selection', () => {
     ]);
   });
 
-  const checkOf = (d: LayoutDashboard, id: string) => (nodeIn(d, id) as unknown as { statusCheck?: { enabled?: boolean } }).statusCheck;
+  const checkOf = (d: LayoutDashboard, id: string) => (nodeIn(d, id) as TileNode).link;
 
   it('Status checks On reaches tiles inside a ticked folder, at any depth', async () => {
     const before = draft();
     const r = statusAll(before, ['F'], true);
     expect(r.set).toBe(3);
-    for (const id of ['u1', 'u2', 'g1']) expect(checkOf(r.dashboard, id)?.enabled).toBe(true);
+    for (const id of ['u1', 'u2', 'g1']) expect(checkOf(r.dashboard, id)?.statusCheck).toBe(true);
     // The folders' own Enabled/Disabled is left alone.
     expect((nodeIn(r.dashboard, 'F') as FolderNode).stopsStatusChecks).toBeUndefined();
 
@@ -662,7 +661,7 @@ describe('Status checks for the selection', () => {
     expect(await setStatusChecksForSelection(['F', 't2'], true)).toBe(true);
     t.stop();
     expect(get(session)!.undo.length).toBe(1);
-    for (const id of ['t2', 'u1', 'u2', 'g1']) expect(checkOf(draft(), id)?.enabled).toBe(true);
+    for (const id of ['t2', 'u1', 'u2', 'g1']) expect(checkOf(draft(), id)?.statusCheck).toBe(true);
     expect(t.list.find((x) => x.type === 'success')?.message).toBe('Status checks on for 4 tiles.');
   });
 
@@ -671,7 +670,7 @@ describe('Status checks for the selection', () => {
     const t = collectToasts();
     expect(await setStatusChecksForSelection(['F'], false)).toBe(true);
     t.stop();
-    for (const id of ['u1', 'u2', 'g1']) expect(checkOf(draft(), id)?.enabled).toBe(false);
+    for (const id of ['u1', 'u2', 'g1']) expect(checkOf(draft(), id)?.statusCheck).toBe(false);
     expect(t.list.filter((x) => x.type === 'success').at(-1)?.message).toBe('Status checks off for 3 tiles.');
   });
 
@@ -701,7 +700,7 @@ describe('Status checks for the selection', () => {
     t.stop();
     expect(get(session)!.undo.length).toBe(2);
     expect(get(session)!.lastLabel).toBe('Status checks off');
-    expect((nodeIn(draft(), 't1') as unknown as { statusCheck: unknown }).statusCheck).toEqual(rules);
+    expect((nodeIn(draft(), 't1') as TileNode).link).toEqual(rules);
     expect(t.list.filter((x) => x.type === 'success').at(-1)?.message).toBe('Status checks off for 3 tiles.');
     undo();
     expect(draft()).toEqual(before);
@@ -710,7 +709,7 @@ describe('Status checks for the selection', () => {
   it('Off on tiles that never had a check, or are already off: nothing written, no undo step, said', async () => {
     const before = draft();
     const t = collectToasts();
-    // t1 stores enabled:false; t2 and t6 have no check at all: all are already Off.
+    // t1, t2 and t6 store statusCheck false: all are already Off.
     expect(await setStatusChecksForSelection(['t1', 't2', 't6'], false)).toBe(true);
     t.stop();
     expect(draft()).toBe(before);
@@ -718,9 +717,9 @@ describe('Status checks for the selection', () => {
     expect(t.list.map((x) => [x.type, x.message])).toEqual([['info', 'Status checks were already off for 3 tiles.']]);
   });
 
-  it('On for a tile already On but stored without a type: left exactly as it is', () => {
-    expect(apply('Untyped', (d) => ({ ...d, tabs: d.tabs.map((tb) => ({ ...tb, items: tb.items.map((n) =>
-      n.id === 't2' ? ({ ...n, statusCheck: { enabled: true, interval: 30 } } as unknown as LayoutNode) : n) })) }))).toBe(true);
+  it('On for a tile already On: left exactly as it is', () => {
+    expect(apply('On', (d) => ({ ...d, tabs: d.tabs.map((tb) => ({ ...tb, items: tb.items.map((n) =>
+      n.id === 't2' ? ({ ...n, link: { url: 'http://x.test', statusCheck: true, mustContain: 'ok' } } as unknown as LayoutNode) : n) })) }))).toBe(true);
     const r = statusAll(draft(), ['t2'], true);
     expect(r.set).toBe(1);
     expect(r.dashboard).toBe(draft());
@@ -744,7 +743,7 @@ describe('Status checks for the selection', () => {
     const done = setStatusChecksForSelection(['t2'], true);
     // Made straight away: one undo step, before the answer.
     expect(get(session)!.undo.length).toBe(1);
-    expect((nodeIn(draft(), 't2') as unknown as { statusCheck: { enabled: boolean } }).statusCheck.enabled).toBe(true);
+    expect((nodeIn(draft(), 't2') as TileNode).link?.statusCheck).toBe(true);
     expect(t.list.filter((x) => x.type === 'success')).toEqual([]);
     answer({ settings: [{ key: 'status.checks_enabled', value: 'false' }] });
     expect(await done).toBe(true);

@@ -24,7 +24,7 @@ import { copySelection, cutSelection, pasteInto, type NodeClipboard } from '$lib
 import { canvasStacked, openDialog } from './editorUi';
 import { fitReason, fitToContents } from './resize';
 import { ITEM_SIZES, SIZE_LABELS, isPlaced, isRenderable } from '$lib/layout/geometry';
-import { isCheckableTile, tileSetting, withStatusEnabled } from './statusChecks';
+import { isCheckableTile, tileSetting } from './statusChecks';
 import { itemSizingOf } from '$lib/layout/inPlace';
 import { freshStatusBaseFor, settledStatusBase } from '$lib/stores/statusCheckBase';
 import { findBlocked } from './blockedStatusChecks';
@@ -276,8 +276,8 @@ export function setSizeForSelection(ids: string[], size: ItemSize): boolean {
  * counted, and so are ticked folders with no tile in them (`skipped.folders`). `tiles`: every
  * checkable tile reached, set or already so. A tile whose
  * own setting already is On (or Off: a tile with no check is Off) counts as set but is not rewritten,
- * as the tile dialog writes only a changed choice; the write itself is the dialog's
- * (withStatusEnabled: the other check fields kept).
+ * as the tile dialog writes only a changed choice; the write keeps the link's other fields (its
+ * check's rules among them).
  */
 export function statusAll(
   d: LayoutDashboard, ids: string[], on: boolean
@@ -296,8 +296,8 @@ export function statusAll(
   // Tiles already set this way count as set, but are not rewritten (no change, no empty undo step).
   let next = d;
   for (const id of change) {
-    const statusCheck = withStatusEnabled((findIn(next, id) as TileNode).statusCheck, on) as unknown as TileNode['statusCheck'];
-    next = updateNode(next, id, { statusCheck } as Partial<LayoutNode>);
+    const link = { ...(findIn(next, id) as TileNode).link, statusCheck: on };
+    next = updateNode(next, id, { link } as Partial<LayoutNode>);
   }
   return { dashboard: next, set: change.size + already.size, tiles: [...change, ...already], skipped };
 }

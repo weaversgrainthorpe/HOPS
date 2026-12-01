@@ -7,7 +7,7 @@ import type { Entry } from '$lib/types';
 import { iconLibrary, resetIconLibrary } from '$lib/icons/iconLibrary';
 
 const entry: Entry = {
-  id: 'e1', kind: 'link', name: 'Plain', url: 'http://x.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0
+  id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium', order: 0
 };
 
 function open(e: Entry = entry) {
@@ -151,7 +151,7 @@ describe('EntryEditModal URL check', () => {
 
   it('a mistyped URL is named in the dialog on leaving the field, and Save does not go through', async () => {
     const onSave = vi.fn();
-    render(EntryEditModal, { entry: { ...entry, url: 'https://ok.example' } as Entry, onSave, onCancel: vi.fn() });
+    render(EntryEditModal, { entry: { ...entry, link: { url: 'https://ok.example', statusCheck: false } }, onSave, onCancel: vi.fn() });
     await fireEvent.input(urlInput(), { target: { value: 'http:\\\\172.16.0.1' } });
     await fireEvent.blur(urlInput());
     expect(screen.getByRole('alert').textContent).toMatch(/forward slashes/);
@@ -162,7 +162,7 @@ describe('EntryEditModal URL check', () => {
 
   it('a refused scheme is named too, and a fixed URL saves', async () => {
     const onSave = vi.fn();
-    render(EntryEditModal, { entry: { ...entry, url: 'https://ok.example' } as Entry, onSave, onCancel: vi.fn() });
+    render(EntryEditModal, { entry: { ...entry, link: { url: 'https://ok.example', statusCheck: false } }, onSave, onCancel: vi.fn() });
     await fireEvent.input(urlInput(), { target: { value: 'file:///etc/passwd' } });
     await save();
     expect(onSave).not.toHaveBeenCalled();
@@ -171,14 +171,14 @@ describe('EntryEditModal URL check', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     await save();
     expect(onSave).toHaveBeenCalledOnce();
-    expect(onSave.mock.calls[0][0].url).toBe('http://172.16.0.1');
+    expect(onSave.mock.calls[0][0].link.url).toBe('http://172.16.0.1');
   });
 
   it('a saved address HOPS does not open (kept from v2) says why at once; Save waits, Cancel leaves it', async () => {
     const onSave = vi.fn();
     const onCancel = vi.fn();
     editMode.set(true);
-    render(EntryEditModal, { entry: { ...entry, url: 'rdp://pc.lan' } as Entry, onSave, onCancel });
+    render(EntryEditModal, { entry: { ...entry, link: { url: 'rdp://pc.lan', statusCheck: false } }, onSave, onCancel });
     await tick();
     expect(screen.getByRole('alert').textContent).toBe(
       "This address uses rdp:, which HOPS doesn't open. Change it or leave the tile as it is."
@@ -229,7 +229,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
   });
 
   it('a note keeps its fields (Body text, no open mode or status check); its icon is optional (batch T)', async () => {
-    open({ ...entry, kind: 'note', url: '', icon: '' });
+    open({ ...entry, kind: 'note', icon: '' });
     await tick();
     expect(screen.getByLabelText('Body text')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Choose an icon/ })).toBeTruthy();
@@ -241,14 +241,14 @@ describe('EntryEditModal sections, words and Text colour', () => {
   });
 
   it("a note's icon is saved with it; a note without one saves none", async () => {
-    const { onSave } = open({ ...entry, kind: 'note', url: '', icon: 'mdi:note' });
+    const { onSave } = open({ ...entry, kind: 'note', icon: 'mdi:note' });
     await tick();
     expect(screen.getByRole('slider', { name: /^Icon opacity/ })).toBeTruthy();
     await save();
     const out = onSave.mock.calls[0][0] as Entry;
     expect(out.kind).toBe('note');
     expect(out.icon).toBe('mdi:note');
-    expect(out.url).toBe('');
+    expect(out.link).toBeUndefined(); // a note has no link part
   });
 
   it('No icon: a link tile becomes text only (saved as noIcon); choosing an icon again undoes it', async () => {
@@ -276,7 +276,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
   });
 
   it('a note: No icon removes its icon (a note without one is text only anyway)', async () => {
-    const { onSave } = open({ ...entry, kind: 'note', url: '', icon: 'mdi:note' });
+    const { onSave } = open({ ...entry, kind: 'note', icon: 'mdi:note' });
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: /^No icon$/ }));
     await save();
@@ -286,7 +286,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
   });
 
   it('a note without an icon saves no icon (as before)', async () => {
-    const { onSave } = open({ ...entry, kind: 'note', url: '', icon: '' });
+    const { onSave } = open({ ...entry, kind: 'note', icon: '' });
     await tick();
     await save();
     const out = onSave.mock.calls[0][0] as Entry;
@@ -381,6 +381,18 @@ describe('EntryEditModal fix round 1', () => {
     await fireEvent.input(screen.getByLabelText('Name *'), { target: { value: 'Plain' } });
     expect(dup.disabled).toBe(false);
     await fireEvent.click(screen.getByRole('radio', { name: 'Dark' }));
+    expect(dup.disabled).toBe(true);
+  });
+
+  it("a changed address or open mode is an unsaved change too (the link part, phase 3.2b step 7)", async () => {
+    render(EntryEditModal, { entry, onSave: vi.fn(), onCancel: vi.fn(), onDuplicate: vi.fn() });
+    await tick();
+    const dup = screen.getByRole('button', { name: /Duplicate/ }) as HTMLButtonElement;
+    await fireEvent.input(screen.getByLabelText('Address *'), { target: { value: 'http://other.test' } });
+    expect(dup.disabled).toBe(true);
+    await fireEvent.input(screen.getByLabelText('Address *'), { target: { value: 'http://x.test' } });
+    expect(dup.disabled).toBe(false);
+    await fireEvent.change(screen.getByLabelText('When clicked, open'), { target: { value: 'sametab' } });
     expect(dup.disabled).toBe(true);
   });
 });

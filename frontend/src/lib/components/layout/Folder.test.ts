@@ -39,8 +39,8 @@ class FakeRO {
   unobserve() {}
   disconnect() {}
 }
-const tile = (id: string, x = 0, y = 0): any => ({ kind: 'link', id, name: id, url: 'http://x.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0, placement: { x, y, w: 2, h: 2 } });
-const kid = (id: string, extra: any = {}): any => ({ kind: 'link', id, name: id, url: 'http://x.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0, ...extra });
+const tile = (id: string, x = 0, y = 0): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0, placement: { x, y, w: 2, h: 2 } });
+const kid = (id: string, extra: any = {}): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0, ...extra });
 const kids = (n: number, prefix = 'k') => Array.from({ length: n }, (_, i) => kid(`${prefix}${i + 1}`));
 const sub = (id: string, children: any[], extra: any = {}): any => ({
   kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium', content: { children }, ...extra
@@ -2029,7 +2029,7 @@ describe('Task 34: preview items are mini tiles', () => {
     expect(t.querySelector('.preview-grid')!.textContent!.trim()).toBe('');
   });
   it('a checked tile shows its status dot in miniature', async () => {
-    const { container } = await renderTab([folder('f', [kid('up', { statusCheck: { enabled: true } })], { display: 'collapsed' })]);
+    const { container } = await renderTab([folder('f', [kid('up', { link: { url: 'http://x.test', statusCheck: true } })], { display: 'collapsed' })]);
     const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
     expect(t.querySelector('[data-mini-wrap] [data-mini-dot="status"]')).not.toBeNull();
   });

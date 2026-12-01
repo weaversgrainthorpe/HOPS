@@ -14,9 +14,9 @@ import type { LayoutDashboard, LayoutNode, Placement } from '$lib/types/layout';
 
 const p = (x: number, y: number, w: number, h: number): Placement => ({ x, y, w, h });
 const note = (id: string, pl: Placement, extra: Record<string, unknown> = {}): LayoutNode =>
-  ({ kind: 'note', id, name: 'About', description: 'Some words. '.repeat(20), url: '', size: 'medium', placement: pl, ...extra }) as unknown as LayoutNode;
+  ({ kind: 'note', id, name: 'About', description: 'Some words. '.repeat(20), size: 'medium', placement: pl, ...extra }) as unknown as LayoutNode;
 const link = (id: string, pl?: Placement): LayoutNode =>
-  ({ kind: 'link', id, name: id, url: 'http://x.test', size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
+  ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
 const dash = (...children: LayoutNode[]): LayoutDashboard =>
   ({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', items: children }] }) as unknown as LayoutDashboard;
 const placementOf = (d: LayoutDashboard, id: string) => d.tabs[0].items.find((n) => n.id === id)!.placement!;
@@ -89,7 +89,7 @@ describe('the note\'s dialog keeps a wide note fitted to its text', () => {
   });
   it('made a link tile, it is its Size\'s square again', () => {
     const d = dash(note('n', p(0, 0, 24, 3)));
-    expect(placementOf(withNodeEdit(d, 'n', { kind: 'link', url: 'http://x.test' } as never), 'n')).toMatchObject({ w: 4, h: 4 });
+    expect(placementOf(withNodeEdit(d, 'n', { kind: 'link', link: { url: 'http://x.test', statusCheck: false } } as never), 'n')).toMatchObject({ w: 4, h: 4 });
   });
   it('a square note stays square when its text changes', () => {
     const d = dash(note('n', p(0, 0, 4, 4)));

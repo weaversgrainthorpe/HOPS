@@ -25,7 +25,7 @@ beforeEach(() => {
 
 describe('editorActions', () => {
   it('documentIds covers every dashboard in the stored layout plus the draft', () => {
-    addNode({ ...blankTile(), name: 'N', url: 'https://n.test' }, { tabId: 't1' });
+    addNode({ ...blankTile(), name: 'N', link: { url: 'https://n.test', statusCheck: false } }, { tabId: 't1' });
     const ids = documentIds();
     for (const id of ['a', 'f1', 'x', 'c1', 'y', 'fa', 't1', 't2', 'o1', 'ot']) expect(ids.has(id)).toBe(true);
     const added = draft().tabs[0].items.at(-1)!;
@@ -89,10 +89,10 @@ describe('editorActions', () => {
   });
 
   it('a new (Medium) tile on a tab takes its 2 x 2 span at the first free cell; in a folder it goes last, unplaced', () => {
-    const id = addNode({ ...blankTile(), name: 'F', url: 'https://f.test' }, { tabId: 't2' })!;
+    const id = addNode({ ...blankTile(), name: 'F', link: { url: 'https://f.test', statusCheck: false } }, { tabId: 't2' })!;
     const t = nodeIn(draft(), id) as TileNode;
     expect(t.placement).toEqual(p(2, 0));
-    const inF = addNode({ ...blankTile(), name: 'G', url: 'https://g.test' }, { tabId: 't1', folderId: 'f1' })!;
+    const inF = addNode({ ...blankTile(), name: 'G', link: { url: 'https://g.test', statusCheck: false } }, { tabId: 't1', folderId: 'f1' })!;
     const kids = (nodeIn(draft(), 'f1') as FolderNode).content.children;
     expect(kids.map((n) => n.id)).toEqual(['x', inF]);
     expect('placement' in kids[1]).toBe(false);
@@ -115,12 +115,12 @@ describe('editorActions', () => {
   });
 
   it('tiles need a name and an allowed URL (notes need no URL)', () => {
-    expect(tileProblem({ name: 'x', url: 'javascript:alert(1)' })).toMatch(/URL/);
-    expect(tileProblem({ name: 'x', url: 'https://ok.test' })).toBeNull();
-    expect(tileProblem({ name: 'x', kind: 'note', url: '' })).toBeNull();
-    expect(tileProblem({ name: ' ', url: 'https://ok.test' })).toMatch(/name/);
+    expect(tileProblem({ name: 'x', link: { url: 'javascript:alert(1)', statusCheck: false } })).toMatch(/URL/);
+    expect(tileProblem({ name: 'x', link: { url: 'https://ok.test', statusCheck: false } })).toBeNull();
+    expect(tileProblem({ name: 'x', kind: 'note' })).toBeNull();
+    expect(tileProblem({ name: ' ', link: { url: 'https://ok.test', statusCheck: false } })).toMatch(/name/);
     const err = vi.spyOn(toast, 'error');
-    expect(editNode('a', { url: 'data:text/html,hi' } as never)).toBe(false);
+    expect(editNode('a', { link: { url: 'data:text/html,hi', statusCheck: false } } as never)).toBe(false);
     expect(err).toHaveBeenCalled();
   });
 
@@ -220,7 +220,7 @@ describe('editorActions', () => {
 
   it("the tile dialog's Tile type changes the tile's kind, in one undo step (phase 3.2b step 6)", () => {
     const before = get(session)!.undo.length;
-    expect(editNode('a', { kind: 'note', url: '' } as never)).toBe(true);
+    expect(editNode('a', { kind: 'note' } as never)).toBe(true);
     expect(nodeIn(draft(), 'a')!.kind).toBe('note');
     expect(get(session)!.undo.length).toBe(before + 1);
     expect(editNode('a', { kind: 'script', computer: 'h1', action: 'backup' } as never)).toBe(true);
@@ -251,7 +251,7 @@ describe('editorActions', () => {
 describe('forgetMovedOutFolders: a reorder keeps an inner folder open', async () => {
   const { forgetMovedOutFolders } = await import('./editorActions');
   const { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } = await import('$lib/stores/openInPlace');
-  const kid = (id: string) => ({ kind: 'link', id, name: id, url: 'http://x.invalid' });
+  const kid = (id: string) => ({ kind: 'link', id, name: id, link: { url: 'http://x.invalid', statusCheck: false } });
   const sub = (id: string) => ({ kind: 'folder', id, name: id, display: 'collapsed', contentSize: 'medium', content: { children: [kid(id + 'x')] } });
   const dash = () => ({
     id: 'dm', name: 'D', path: '/dm', revision: 1,

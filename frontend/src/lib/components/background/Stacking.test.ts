@@ -64,7 +64,7 @@ function stubMatchMedia() {
 // ---- fixtures ---------------------------------------------------------------
 
 const tile = (id: string, name: string, x = 0, y = 0): any => ({
-  kind: 'link', id, name, url: 'http://x.test', icon: '', openMode: 'newtab', size: 'medium', order: 0, placement: { x, y, w: 2, h: 2 }
+  kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', order: 0, placement: { x, y, w: 2, h: 2 }
 });
 const folder = (id: string, name: string, children: any[], extra: any = {}): any => ({
   kind: 'folder', id, name, display: 'expanded', size: 'medium', contentSize: 'medium', placement: { x: 0, y: 2, w: 8, h: 6 },

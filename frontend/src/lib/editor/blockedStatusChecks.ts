@@ -49,15 +49,9 @@ export function findBlocked(dashboards: LayoutDashboard[]): BlockedRow[] {
           visit(kids(n.content), tab, [...folders, n], p);
           continue;
         }
-        if (!isCheckableTile(n as { type?: unknown; url?: unknown })) continue;
-        const own = tileSetting(n as { statusCheck?: unknown });
-        if (own === 'off') continue;
+        if (!isCheckableTile(n)) continue;
+        if (tileSetting(n) === 'off') continue;
         const row = { key: `${d.id}:${n.id}`, dashboardId: d.id, tileId: n.id, tabId: tab.id, folderIds: folders.map((f) => f.id), path: p };
-        // A wrong-typed setting on the tile itself is never checked either: list it, never hide it.
-        if (own === 'invalid') {
-          rows.push({ ...row, blockedBy: { source: 'invalid', sourceId: n.id, more: 0, name: 'this tile' } });
-          continue;
-        }
         const b = gatesAbove(base, tab, folders);
         if (!b) continue;
         rows.push({ ...row, blockedBy: { ...b, name: levelNameIn([d], b.source, b.sourceId) } });

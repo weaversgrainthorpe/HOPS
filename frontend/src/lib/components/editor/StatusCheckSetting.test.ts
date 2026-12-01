@@ -102,16 +102,16 @@ describe('tile dialog: On / Off', () => {
     await fireEvent.click(radio('On'));
     expect(await screen.findByText('Not checked: status checks are Off for dashboard Home')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect((nodeIn(draft(), 'a') as TileNode).statusCheck?.enabled).toBe(true);
+    expect((nodeIn(draft(), 'a') as TileNode).link?.statusCheck).toBe(true);
     expect(mutations()).toHaveLength(0);
     undo();
     expect(draft()).toEqual(before);
-    expect((nodeIn(draft(), 'a') as TileNode).statusCheck).toBeUndefined();
+    expect((nodeIn(draft(), 'a') as TileNode).link?.statusCheck).toBe(false);
   });
 
   it('On names the outermost Disabled gate: the folder under an Enabled dashboard, Settings above all', async () => {
     base = { override: null, global: true };
-    withF1({ stopsStatusChecks: true }, { statusCheck: { type: 'http', enabled: true } });
+    withF1({ stopsStatusChecks: true }, { link: { url: 'http://x.test', statusCheck: true } });
     await show({ kind: 'tile', id: 'x' });
     expect(radio('On').checked).toBe(true);
     expect(await screen.findByText('Not checked: status checks are Off for folder F1')).toBeInTheDocument();
@@ -126,18 +126,18 @@ describe('tile dialog: On / Off', () => {
 
   it('On with every gate Enabled says nothing more', async () => {
     base = { override: null, global: true };
-    withF1({}, { statusCheck: { type: 'http', enabled: true } });
+    withF1({}, { link: { url: 'http://x.test', statusCheck: true } });
     await show({ kind: 'tile', id: 'x' });
     await waitFor(() => expect(screen.queryByText('Checking…')).toBeNull());
     expect(screen.queryByTestId('status-blocked')).toBeNull();
   });
 
-  it('Off keeps the other statusCheck fields and stores enabled: false', async () => {
-    withF1({}, { statusCheck: { type: 'http', enabled: true, interval: 60 } });
+  it("Off keeps the link's other fields and stores statusCheck false", async () => {
+    withF1({}, { link: { url: 'http://x.test', statusCheck: true, mustContain: 'ok' } });
     await show({ kind: 'tile', id: 'x' });
     await fireEvent.click(radio('Off'));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect((nodeIn(draft(), 'x') as TileNode).statusCheck).toEqual({ type: 'http', enabled: false, interval: 60 });
+    expect((nodeIn(draft(), 'x') as TileNode).link).toEqual({ url: 'http://x.test', statusCheck: false, mustContain: 'ok' });
   });
 
   it('Cancel discards the choice', async () => {

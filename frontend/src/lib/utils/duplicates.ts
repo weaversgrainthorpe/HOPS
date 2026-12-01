@@ -90,16 +90,16 @@ export function findDuplicates(doc: LayoutDoc | null | undefined): DupReport {
   let totalTiles = 0;
   eachTile(doc, ({ tile: n, dashboard: d, tabId, tabName, folders: chain }) => {
     totalTiles++;
-    const key = normalizeAddress(n.url);
+    const key = normalizeAddress(n.link?.url);
     if (key === null) return;
     const tile: DupTile = {
       id: n.id,
       name: typeof n.name === 'string' ? n.name : '',
       icon: typeof n.icon === 'string' ? n.icon : '',
       ...(typeof n.iconUrl === 'string' && n.iconUrl ? { iconUrl: n.iconUrl } : {}),
-      openMode: typeof n.openMode === 'string' ? n.openMode : '',
-      url: n.url,
-      awayUrl: typeof n.awayUrl === 'string' ? n.awayUrl : '',
+      openMode: n.link?.openMode ?? '',
+      url: n.link?.url ?? '',
+      awayUrl: n.link?.awayUrl ?? '',
       dashboardId: d.id,
       dashboardPath: d.path,
       dashboardName: d.name,

@@ -29,7 +29,7 @@ class FakeRO {
   unobserve() {}
   disconnect() {}
 }
-const kid = (id: string): any => ({ kind: 'link', id, name: id, url: 'http://x.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0 });
+const kid = (id: string): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0 });
 const kids = (n: number, p = 'k') => Array.from({ length: n }, (_, i) => kid(`${p}${i + 1}`));
 const sub = (id: string, children: any[], extra: any = {}): any => ({
   kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium', content: { children }, ...extra

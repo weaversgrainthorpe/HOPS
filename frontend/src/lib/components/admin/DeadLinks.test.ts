@@ -49,8 +49,8 @@ describe('DeadLinks rows (Task 54: THE report row)', () => {
     config.set({
       schemaVersion: 3, layoutVersion: 2,
       dashboards: [{ id: 'd', name: 'Home', path: '/home', position: 0, revision: 1,  tabs: [{ id: 't', name: 'Main', items: [
-        { kind: 'link', id: 'pic', name: 'Pic', url: 'https://pic.example.lan/', iconUrl: '/icons/pic.png' },
-        { kind: 'link', id: 'bare', name: 'Bare', url: 'https://bare.example.lan/' }
+        { kind: 'link', id: 'pic', name: 'Pic', link: { url: 'https://pic.example.lan/', statusCheck: false }, iconUrl: '/icons/pic.png' },
+        { kind: 'link', id: 'bare', name: 'Bare', link: { url: 'https://bare.example.lan/', statusCheck: false } }
       ] }] }]
     } as unknown as Config);
     const link = (id: string, name: string): api.DeadLink => ({

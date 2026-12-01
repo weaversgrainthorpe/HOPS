@@ -287,6 +287,7 @@ func TestIsCheckableTile(t *testing.T) {
 		{Obj{"kind": "tile", "type": "link", "url": "http://a"}, true},
 		{Obj{"kind": "tile", "type": "note", "url": "http://a"}, false},
 		{Obj{"kind": "tile", "type": "note"}, false},
+		{Obj{"kind": "tile", "type": "sshScript", "url": "http://a"}, false},
 		{Obj{"kind": "tile", "url": ""}, false},
 		{Obj{"kind": "tile"}, false},
 		{Obj{"kind": "tile", "url": 7}, false},
@@ -295,32 +296,6 @@ func TestIsCheckableTile(t *testing.T) {
 	for i, c := range cases {
 		if got := IsCheckableTile(c.tile); got != c.want {
 			t.Errorf("case %d %v: got %v, want %v", i, c.tile, got, c.want)
-		}
-	}
-}
-
-// testdata/checkable_tile_cases.json is THE checkable-tile rule's shared cases: the browser's copy
-// (frontend/src/lib/editor/statusChecks.ts isCheckableTile) runs the same file (decision 16).
-func TestIsCheckableTile_SharedCases(t *testing.T) {
-	raw, err := os.ReadFile("testdata/checkable_tile_cases.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var table struct {
-		Cases []struct {
-			Tile Obj  `json:"tile"`
-			Want bool `json:"want"`
-		} `json:"cases"`
-	}
-	if err := json.Unmarshal(raw, &table); err != nil {
-		t.Fatal(err)
-	}
-	if len(table.Cases) == 0 {
-		t.Fatal("no cases")
-	}
-	for i, c := range table.Cases {
-		if got := IsCheckableTile(c.Tile); got != c.Want {
-			t.Errorf("case %d %v: got %v, want %v", i, c.Tile, got, c.Want)
 		}
 	}
 }

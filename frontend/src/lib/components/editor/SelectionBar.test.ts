@@ -648,7 +648,7 @@ describe('SelectionBar — Size and Status checks menus', () => {
     await tick();
     await fireEvent.click(within(menu()!).getByRole('menuitem', { name: 'On' }));
     for (const id of ['a', 'b']) {
-      expect((nodeIn(draft(), id) as unknown as { statusCheck: unknown }).statusCheck).toEqual({ interval: 60, type: 'http', enabled: true });
+      expect((nodeIn(draft(), id) as unknown as { link: unknown }).link).toEqual({ url: 'http://x.test', statusCheck: true });
     }
   });
 

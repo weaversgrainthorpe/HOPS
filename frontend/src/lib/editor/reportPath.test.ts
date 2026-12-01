@@ -8,11 +8,11 @@ const doc = {
   dashboards: [{
     id: 'd', name: 'Home', path: '/home', position: 0, revision: 1, 
     tabs: [{ id: 't', name: 'Main', items: [
-      { kind: 'link', id: 'a', name: 'A', url: 'https://a.example.lan/', icon: 'mdi:nas' },
-      { kind: 'link', id: 'b', name: 'B', url: 'https://b.example.lan/', iconUrl: '/icons/b.png' },
-      { kind: 'link', id: 'c', name: 'C', url: 'https://c.example.lan/', icon: '' },
+      { kind: 'link', id: 'a', name: 'A', link: { url: 'https://a.example.lan/', statusCheck: false }, icon: 'mdi:nas' },
+      { kind: 'link', id: 'b', name: 'B', link: { url: 'https://b.example.lan/', statusCheck: false }, iconUrl: '/icons/b.png' },
+      { kind: 'link', id: 'c', name: 'C', link: { url: 'https://c.example.lan/', statusCheck: false }, icon: '' },
       { kind: 'folder', id: 'f', name: 'Lab', icon: 'mdi:folder', content: { children: [
-        { kind: 'link', id: 'in', name: 'In', url: 'https://in.example.lan/', icon: 'mdi:server' }
+        { kind: 'link', id: 'in', name: 'In', link: { url: 'https://in.example.lan/', statusCheck: false }, icon: 'mdi:server' }
       ] } }
     ] }]
   }]

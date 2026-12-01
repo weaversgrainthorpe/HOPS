@@ -287,7 +287,8 @@
       return;
     }
 
-    switch (entry.openMode) {
+    const openMode = entry.link?.openMode ?? 'newtab';
+    switch (openMode) {
       case 'newtab':
         safeOpenUrl(openUrl, '_blank');
         break;
@@ -298,10 +299,10 @@
       case 'popup':
         // The dialogs show only http(s) addresses; anything else is refused here too.
         if (!safeFrameUrl(openUrl)) {
-          toast.error(`"${entry.name}" didn't open: only web addresses (http:// or https://) can open ${entry.openMode === 'iframe' ? 'inside HOPS' : 'from the Ask each time window'}. Edit the tile and set "When clicked, open" to In a new tab.`);
+          toast.error(`"${entry.name}" didn't open: only web addresses (http:// or https://) can open ${openMode === 'iframe' ? 'inside HOPS' : 'from the Ask each time window'}. Edit the tile and set "When clicked, open" to In a new tab.`);
           break;
         }
-        if (entry.openMode === 'iframe') showIframeModal = true;
+        if (openMode === 'iframe') showIframeModal = true;
         else showPopupModal = true;
         break;
       default:

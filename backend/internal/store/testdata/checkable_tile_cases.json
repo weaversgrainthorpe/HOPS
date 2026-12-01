@@ -1,0 +1,14 @@
+{
+  "_comment": "THE 'could this tile ever be probed' rule: a link tile with an address (a note, a script tile and a link with no address never are). The server's store.Checkable (check_links.go) and the browser's isCheckableTile (frontend/src/lib/editor/statusChecks.ts) are two copies of the rule (decision 16): both sides' tests run every case here, in the wire form (the generated Item). A null tile is no tile.",
+  "cases": [
+    { "tile": { "id": "a", "kind": "link", "name": "A", "link": { "url": "http://a", "statusCheck": false } }, "want": true },
+    { "tile": { "id": "a", "kind": "link", "name": "A", "link": { "url": "http://a", "statusCheck": true } }, "want": true },
+    { "tile": { "id": "n", "kind": "note", "name": "N", "note": { "noteDroop": false } }, "want": false },
+    { "tile": { "id": "s", "kind": "script", "name": "S", "script": { "computer": "h1", "action": "a", "showOutput": true, "whenClicked": "run", "signedInOnly": true } }, "want": false },
+    { "tile": { "id": "a", "kind": "link", "name": "A", "link": { "statusCheck": true } }, "want": false },
+    { "tile": { "id": "a", "kind": "link", "name": "A", "link": { "url": "", "statusCheck": false } }, "want": false },
+    { "tile": { "id": "a", "kind": "link", "name": "A" }, "want": false },
+    { "tile": { "id": "f", "kind": "folder", "name": "F", "folder": { "open": true, "showTitle": true, "stopsStatusChecks": false, "items": [] } }, "want": false },
+    { "tile": null, "want": false }
+  ]
+}

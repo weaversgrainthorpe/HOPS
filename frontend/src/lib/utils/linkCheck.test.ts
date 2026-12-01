@@ -96,10 +96,10 @@ describe('watchTiles', () => {
   const dash = {
     id: 'd', name: 'D', path: '/d', revision: 3,
     tabs: [{ id: 't', name: 'Main', items: [
-      { kind: 'link', id: 'a', name: 'A', url: 'http://a.example.lan' },
-      { kind: 'link', id: 'b', name: 'B', url: 'http://b.example.lan', statusCheck: { type: 'http', enabled: false, interval: 5, upCodes: '200-299' } },
+      { kind: 'link', id: 'a', name: 'A', link: { url: 'http://a.example.lan', statusCheck: false } },
+      { kind: 'link', id: 'b', name: 'B', link: { url: 'http://b.example.lan', upCodes: [{ from: 200, to: 299 }], statusCheck: false } },
       { kind: 'folder', id: 'f', name: 'F', display: 'expanded', content: { children: [
-        { kind: 'link', id: 'c', name: 'C', url: 'http://c.example.lan' }
+        { kind: 'link', id: 'c', name: 'C', link: { url: 'http://c.example.lan', statusCheck: false } }
       ] } }
     ] }]
   } as unknown as LayoutDashboard;
@@ -108,12 +108,12 @@ describe('watchTiles', () => {
     const { dashboard, found } = watchTiles(dash, new Set(['b', 'c', 'gone']));
     expect([...found].sort()).toEqual(['b', 'c']);
     const kids = dashboard.tabs[0].items as unknown as Array<Record<string, unknown>>;
-    expect(kids[0].statusCheck).toBeUndefined();
-    expect(kids[1].statusCheck).toEqual({ type: 'http', enabled: true, interval: 5, upCodes: '200-299' });
+    expect(kids[0].link).toEqual({ url: 'http://a.example.lan', statusCheck: false });
+    expect(kids[1].link).toEqual({ url: 'http://b.example.lan', upCodes: [{ from: 200, to: 299 }], statusCheck: true });
     const inner = (kids[2].content as { children: Array<Record<string, unknown>> }).children[0];
-    expect(inner.statusCheck).toEqual({ type: 'http', enabled: true, interval: 60 });
+    expect(inner.link).toEqual({ url: 'http://c.example.lan', statusCheck: true });
     // The original is untouched.
-    expect((dash.tabs[0].items[1] as unknown as { statusCheck: { enabled: boolean } }).statusCheck.enabled).toBe(false);
+    expect((dash.tabs[0].items[1] as unknown as { link: { statusCheck: boolean } }).link.statusCheck).toBe(false);
   });
 });
 

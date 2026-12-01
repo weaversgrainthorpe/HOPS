@@ -10,7 +10,9 @@
   import { editMode } from '$lib/stores/editMode';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
   import StatusCheckRules from '../editor/StatusCheckRules.svelte';
-  import { tileSetting, withStatusEnabled, type TileSetting, type StatusContext } from '$lib/editor/statusChecks';
+  import { tileSetting, type TileSetting, type StatusContext } from '$lib/editor/statusChecks';
+  import { upCodeRanges, upCodesText } from '$lib/editor/upCodes';
+  import type { Link } from '$lib/generated/wire';
   import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
   import { tileSizeOf, type TileSize } from '$lib/editor/editorActions';
   import { isSshUrl, parseSshUrl, buildSshUrl, validateSsh, SSH_DEFAULT_PORT } from '$lib/utils/ssh';
@@ -88,6 +90,15 @@
   // Form state initialized from props (intentionally captures initial values)
   // svelte-ignore state_referenced_locally
   let editedEntry = $state<Entry>({ ...entry });
+  /**
+   * A link tile's own part as the dialog edits it (its address, away address, how it opens, its status check and
+   * the check's rules), written to the tile at Save; a note or script tile is saved without one (fieldsForType).
+   */
+  // svelte-ignore state_referenced_locally
+  let link = $state<Link>({ statusCheck: false, ...entry.link });
+  /** How it opens, as the drop-down shows it (none chosen = In a new tab); only a changed choice is written. */
+  // svelte-ignore state_referenced_locally
+  let openMode = $state(entry.link?.openMode ?? 'newtab');
   // A note's look (Task 108): Rounded (Task 134; stored as no shape, value `plain`) or one of the note shapes. Saved with the dialog.
   // svelte-ignore state_referenced_locally
   let noteShape = $state<NoteShape>(noteShapeOf(entry.shape));
@@ -138,12 +149,13 @@
   // The tile's own status rules, as typed in the dialog (shown only while the check is On). A stored
   // value, even an invalid one, is shown as it is; only a changed field is written on Save.
   // svelte-ignore state_referenced_locally
-  const storedCheck = entry.statusCheck && typeof entry.statusCheck === 'object' ? entry.statusCheck : undefined;
+  const storedCheck = entry.link;
   const ruleText = (v: unknown) => (v === undefined || v === null ? '' : String(v));
   const initialRules = {
     timeoutSeconds: ruleText(storedCheck?.timeoutSeconds),
-    upMode: (typeof storedCheck?.upCodes === 'string' && storedCheck.upCodes !== '' ? 'custom' : 'normal') as 'normal' | 'custom',
-    upCodes: ruleText(storedCheck?.upCodes),
+    upMode: (storedCheck?.upCodes?.length ? 'custom' : 'normal') as 'normal' | 'custom',
+    // The ranges a link holds, shown as the text the box takes ("200-299, 404"); read back at Save.
+    upCodes: upCodesText(storedCheck?.upCodes),
     mustContain: ruleText(storedCheck?.mustContain)
   };
   let ruleTimeout = $state(initialRules.timeoutSeconds);
@@ -155,17 +167,19 @@
   // Update editedEntry when entry prop changes.
   $effect(() => {
     editedEntry = { ...entry };
+    link = { statusCheck: false, ...entry.link };
+    openMode = entry.link?.openMode ?? 'newtab';
     textColor = modeOf(entry);
     kind = kindOf(entry);
-    const f = parseSshUrl(entry.url ?? '');
+    const f = parseSshUrl(entry.link?.url ?? '');
     sshHost = f?.host ?? '';
     sshPort = f?.port ?? SSH_DEFAULT_PORT;
     sshUser = f?.user ?? '';
-    const af = parseSshUrl(entry.awayUrl ?? '');
+    const af = parseSshUrl(entry.link?.awayUrl ?? '');
     sshAwayHost = af?.host ?? '';
     sshAwayPort = af?.port ?? SSH_DEFAULT_PORT;
-    awayUrlText = entry.awayUrl ?? '';
-    lastLookedUp = entry.url ?? '';
+    awayUrlText = entry.link?.awayUrl ?? '';
+    lastLookedUp = entry.link?.url ?? '';
     suggested = null;
     lookupStatus = '';
     lookupFailed = false;
@@ -176,7 +190,7 @@
 
   /** Everything the dialog can change, as one string (compared with the form as opened). */
   function formSnapshot(): string {
-    return JSON.stringify([editedEntry, noteShape, notePin, pinColour, pinMetal, noteTape, noteTail, notePinAt, noteDroop, noteFold, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText, scriptComputer, scriptAction, scriptShowOutput, scriptWhenClicked, scriptSignedInOnly, stopTicked, stopAmount, stopUnit]);
+    return JSON.stringify([editedEntry, link, openMode, noteShape, notePin, pinColour, pinMetal, noteTape, noteTail, notePinAt, noteDroop, noteFold, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText, scriptComputer, scriptAction, scriptShowOutput, scriptWhenClicked, scriptSignedInOnly, stopTicked, stopAmount, stopUnit]);
   }
   let baseline = $state<string | null>(null);
   /** Unsaved changes in the dialog (Duplicate would copy the saved tile without them). */
@@ -189,7 +203,7 @@
   function kindOf(e: Entry): Kind {
     if (e.kind === 'note') return 'note';
     if (e.kind === 'script') return 'script';
-    return isSshUrl(e.url) ? 'ssh' : 'link';
+    return isSshUrl(e.link?.url) ? 'ssh' : 'link';
   }
 
   // --- SSH script fields (kind script). Defaults are stored as absent: show the output, run at
@@ -351,7 +365,7 @@
   // svelte-ignore state_referenced_locally
   let kind = $state<Kind>(kindOf(entry));
   // svelte-ignore state_referenced_locally
-  const initialSsh = parseSshUrl(entry.url ?? '');
+  const initialSsh = parseSshUrl(entry.link?.url ?? '');
   let sshHost = $state(initialSsh?.host ?? '');
   let sshPort = $state(initialSsh?.port ?? SSH_DEFAULT_PORT);
   let sshUser = $state(initialSsh?.user ?? '');
@@ -361,7 +375,7 @@
   // Home/Away: an SSH tile's away address is its own host and port (same user), built into an
   // ssh:// awayUrl exactly like the home one. Blank away host: no away address.
   // svelte-ignore state_referenced_locally
-  const initialAwaySsh = parseSshUrl(entry.awayUrl ?? '');
+  const initialAwaySsh = parseSshUrl(entry.link?.awayUrl ?? '');
   let sshAwayHost = $state(initialAwaySsh?.host ?? '');
   let sshAwayPort = $state(initialAwaySsh?.port ?? SSH_DEFAULT_PORT);
   const sshAwayErrors = $derived(
@@ -371,23 +385,23 @@
   // A saved address HOPS doesn't open (rdp:, vnc: … kept from v2) says so as soon as the dialog
   // opens: the tile can't be saved with it, and Cancel leaves it as it is.
   // svelte-ignore state_referenced_locally
-  let awayShowError = $state(!!entry.awayUrl && awayUrlProblem(entry.awayUrl, entry.awayUrl) !== null);
+  let awayShowError = $state(!!entry.link?.awayUrl && awayUrlProblem(entry.link?.awayUrl, entry.link?.awayUrl) !== null);
   // svelte-ignore state_referenced_locally
-  let awayUrlText = $state(entry.awayUrl ?? '');
-  const awayError = $derived(awayUrlProblem(awayUrlText, entry.awayUrl));
+  let awayUrlText = $state(entry.link?.awayUrl ?? '');
+  const awayError = $derived(awayUrlProblem(awayUrlText, entry.link?.awayUrl));
   // A link tile's URL: checked here as a save would, so a typo is caught in the dialog.
   // svelte-ignore state_referenced_locally
-  let urlShowError = $state(entry.kind !== 'note' && !!entry.url && linkUrlProblem(entry.url, entry.url) !== null);
-  const urlError = $derived(linkUrlProblem(editedEntry.url, entry.url));
+  let urlShowError = $state(entry.kind !== 'note' && !!entry.link?.url && linkUrlProblem(entry.link?.url, entry.link?.url) !== null);
+  const urlError = $derived(linkUrlProblem(link.url, entry.link?.url));
   const isSsh = $derived(kind === 'ssh');
   // ssh:// can't be framed: the iframe and popup modes are unavailable for it.
-  const sshLike = $derived(isSsh || (kind === 'link' && isSshUrl(editedEntry.url)));
+  const sshLike = $derived(isSsh || (kind === 'link' && isSshUrl(link.url)));
 
   // Fill in Name and Icon from the Address (batch T): when the Address is left (blur, Tab, Enter) with an
   // http(s) address that changed since the last lookup, the server suggests a name and icon. Never over
   // what the admin typed or picked (addressLookup.applyLookup); always said in a status line.
   // svelte-ignore state_referenced_locally
-  let lastLookedUp = $state(entry.url ?? '');
+  let lastLookedUp = $state(entry.link?.url ?? '');
   let suggested = $state<Suggested | null>(null);
   let lookupStatus = $state('');
   let lookupBusy = $state(false);
@@ -400,7 +414,7 @@
    * dropped, the line cleared, and the address in the field is looked up when it is next left.
    */
   function dropIfStale(lookedUp: string): boolean {
-    if (lookupStillApplies(kind, editedEntry.url, lookedUp)) return false;
+    if (lookupStillApplies(kind, link.url, lookedUp)) return false;
     lookupStatus = '';
     lookupFailed = false;
     lookupBusy = false;
@@ -409,8 +423,8 @@
   }
 
   async function lookUpAddress(): Promise<void> {
-    if (kind !== 'link' || !shouldLookUp(editedEntry.url, lastLookedUp)) return;
-    const target = lookupTarget(editedEntry.url)!;
+    if (kind !== 'link' || !shouldLookUp(link.url, lastLookedUp)) return;
+    const target = lookupTarget(link.url)!;
     lastLookedUp = target.url;
     const seq = ++lookupSeq;
     lookupBusy = true;
@@ -451,8 +465,8 @@
    * sees it, and is then checked and looked up like any full address.
    */
   function leaveAddress() {
-    const full = withHttps(editedEntry.url);
-    if (full !== null) editedEntry.url = full;
+    const full = withHttps(link.url);
+    if (full !== null) link.url = full;
     urlShowError = true;
     void lookUpAddress();
   }
@@ -463,10 +477,10 @@
    */
   function addressKeydown(e: KeyboardEvent) {
     if (e.key !== 'Enter' || kind !== 'link') return;
-    if (withHttps(editedEntry.url) !== null) {
+    if (withHttps(link.url) !== null) {
       e.preventDefault();
       leaveAddress();
-    } else if (shouldLookUp(editedEntry.url, lastLookedUp)) {
+    } else if (shouldLookUp(link.url, lastLookedUp)) {
       e.preventDefault();
       void lookUpAddress();
     }
@@ -476,15 +490,15 @@
     editedEntry.kind = kind === 'note' ? 'note' : kind === 'script' ? 'script' : 'link';
     if (kind === 'script' && !editedEntry.icon && !editedEntry.iconUrl && !editedEntry.noIcon) editedEntry.icon = SCRIPT_ICON;
     if (kind === 'ssh') {
-      const f = parseSshUrl(editedEntry.url ?? '');
+      const f = parseSshUrl(link.url ?? '');
       if (f) { sshHost = f.host; sshPort = f.port; sshUser = f.user; }
       if (!editedEntry.icon && !editedEntry.iconUrl && !editedEntry.noIcon) editedEntry.icon = 'mdi:console';
       const af = parseSshUrl(awayUrlText);
       if (af) { sshAwayHost = af.host; sshAwayPort = af.port; }
     } else if (kind === 'link' && sshHost.trim() && Object.keys(sshErrors).length === 0
-      && (!editedEntry.url || isSshUrl(editedEntry.url))) {
+      && (!link.url || isSshUrl(link.url))) {
       // SSH -> Link keeps what was typed, as the URL.
-      editedEntry.url = buildSshUrl({ host: sshHost, port: sshPort, user: sshUser });
+      link.url = buildSshUrl({ host: sshHost, port: sshPort, user: sshUser });
       if (sshAwayHost.trim() && Object.keys(sshAwayErrors).length === 0 && (!awayUrlText.trim() || isSshUrl(awayUrlText))) {
         awayUrlText = buildSshUrl({ host: sshAwayHost, port: sshAwayPort, user: sshUser });
       }
@@ -586,22 +600,20 @@
       sshShowErrors = true;
       if (Object.keys(sshErrors).length > 0 || Object.keys(sshAwayErrors).length > 0) return;
       editedEntry.kind = 'link';
-      editedEntry.url = buildSshUrl({ host: sshHost, port: sshPort, user: sshUser });
-      if (sshAwayHost.trim()) editedEntry.awayUrl = buildSshUrl({ host: sshAwayHost, port: sshAwayPort, user: sshUser });
-      else editedEntry.awayUrl = undefined; // undefined = removed on save
+      link.url = buildSshUrl({ host: sshHost, port: sshPort, user: sshUser });
+      if (sshAwayHost.trim()) link.awayUrl = buildSshUrl({ host: sshAwayHost, port: sshAwayPort, user: sshUser });
+      else link.awayUrl = undefined; // undefined = removed on save
     } else if (!isNote) {
       urlShowError = true;
       awayShowError = true;
       if (urlError || awayError) return;
       // Optional: a blank away address is absent, never an empty string.
-      if (awayUrlText.trim()) editedEntry.awayUrl = awayUrlText.trim();
-      else editedEntry.awayUrl = undefined; // undefined = removed on save
+      if (awayUrlText.trim()) link.awayUrl = awayUrlText.trim();
+      else link.awayUrl = undefined; // undefined = removed on save
     }
     // Auto is the default: stored as no key (missing = Auto).
     editedEntry.textColor = textColor === 'auto' ? undefined : textColor;
-    if (sshLike && (editedEntry.openMode === 'iframe' || editedEntry.openMode === 'popup')) {
-      editedEntry.openMode = 'sametab';
-    }
+    if (sshLike && (openMode === 'iframe' || openMode === 'popup')) openMode = 'sametab';
     if (sizePicked) {
       // Re-checked at Save (the draft may have changed); a refusal stays in the dialog, inline.
       sizeError = checkSize ? checkSize(sizeValue as TileSize) : null;
@@ -626,17 +638,17 @@
     editedEntry.noteDroop = isNote && noteDroop ? true : undefined;
     editedEntry.noteFold = isNote && noteFold !== 'right' ? noteFold : undefined;
     if (isNote) {
-      editedEntry.url = '';
-      editedEntry.awayUrl = undefined;
-      editedEntry.openMode = 'newtab';
-      editedEntry.statusCheck = undefined;
+      // A note has no link part: fieldsForType leaves it out.
       editedEntry.showStatus = false;
-    } else if (statusSetting !== initialStatus && statusSetting !== 'invalid') {
-      // Only a changed choice is written; unchanged (including an absent setting and an invalid stored
-      // value) keeps the stored statusCheck exactly.
-      editedEntry.statusCheck = withStatusEnabled(editedEntry.statusCheck, statusSetting === 'on') as unknown as Entry['statusCheck'];
+    } else {
+      // Only a changed choice is written; how it opens, unchanged, keeps what was stored (none = In a new tab).
+      if (openMode !== (entry.link?.openMode ?? 'newtab')) link.openMode = openMode;
+      if (statusSetting !== initialStatus) link.statusCheck = statusSetting === 'on';
+      if (statusSetting === 'on') applyRules();
+      // No address yet: no url at all (the tile shows "No address" in edit mode), never an empty one.
+      if (!link.url) delete link.url;
+      editedEntry.link = $state.snapshot(link);
     }
-    if (!isNote && statusSetting === 'on') applyRules();
     // A tile that was an SSH script loses its four SSH script fields (cleared, so the save removes them).
     onSave(withCleared(editedEntry, fieldsForType(editedEntry, editedEntry.kind)), sizePicked ? { size: sizeValue as TileSize } : {});
   }
@@ -648,27 +660,27 @@
     return out as unknown as Entry;
   }
 
-  /** Writes the changed rule fields into statusCheck: empty/Normal removes the key (absent = today). */
+  /**
+   * Writes the changed rule fields into the link part: empty/Normal removes the key (absent = today). The codes
+   * box's text becomes ranges here; Save is off while the box holds text it can't read (StatusCheckRules).
+   */
   function applyRules() {
-    const prev = editedEntry.statusCheck && typeof editedEntry.statusCheck === 'object' ? editedEntry.statusCheck : undefined;
-    if (!prev) return;
-    const next: Record<string, unknown> = { ...prev };
     if (ruleTimeout !== initialRules.timeoutSeconds) {
-      if (ruleTimeout.trim() === '') delete next.timeoutSeconds;
-      else next.timeoutSeconds = Number(ruleTimeout.trim());
+      if (ruleTimeout.trim() === '') delete link.timeoutSeconds;
+      else link.timeoutSeconds = Number(ruleTimeout.trim());
     }
     if (!sshLike) {
       const codes = ruleUpMode === 'custom' ? ruleUpCodes.trim() : '';
       if (ruleUpMode !== initialRules.upMode || ruleUpCodes !== initialRules.upCodes) {
-        if (codes === '') delete next.upCodes;
-        else next.upCodes = codes;
+        const read = upCodeRanges(codes);
+        if (codes === '' || !read.ok || read.ranges.length === 0) delete link.upCodes;
+        else link.upCodes = read.ranges;
       }
       if (ruleMust !== initialRules.mustContain) {
-        if (ruleMust === '') delete next.mustContain;
-        else next.mustContain = ruleMust.trim();
+        if (ruleMust === '') delete link.mustContain;
+        else link.mustContain = ruleMust.trim();
       }
     }
-    editedEntry.statusCheck = next as unknown as Entry['statusCheck'];
   }
 
   // The editor's delete asks (once, with the same words as right-click › Delete); this dialog
@@ -801,6 +813,7 @@
             <small>Opens <code data-testid="ssh-url-preview">{buildSshUrl({ host: sshHost, port: sshPort, user: sshUser })}</code></small>
           {/if}
         </div>
+        {#if !forRow}
         <div class="form-group">
           <label for="ssh-away-host">Away host (optional)</label>
           <input id="ssh-away-host" type="text" bind:value={sshAwayHost} placeholder="e.g. nas.tailnet.ts.net"
@@ -824,6 +837,7 @@
         <div class="form-group full-width away-hint-row">
           <small id="away-hint">Used when this browser is set to Away, e.g. your Tailscale or public address. Same user as above.</small>
         </div>
+        {/if}
       {:else if isScript}
         <!-- SSH script, in four groups: what it runs (the Computer from Settings › HOPS helpers and its
              Script), the Name, when it's clicked, while it runs, who can run it; then "In short", saying
@@ -995,7 +1009,7 @@
           <input
             id="url"
             type="url"
-            bind:value={editedEntry.url}
+            bind:value={link.url}
             required
             placeholder="e.g. http://192.168.1.1"
             onblur={leaveAddress}
@@ -1009,6 +1023,7 @@
           <small id="url-hint">Opened at home, and away too unless the tile has an away address.</small>
           <p id="url-lookup" class="lookup-status" class:busy={lookupBusy} class:failed={lookupFailed} role="status" data-testid="url-lookup">{lookupStatus}</p>
         </div>
+        {#if !forRow}
         <div class="form-group full-width">
           <label for="away-url">Away address (optional)</label>
           <input
@@ -1025,6 +1040,7 @@
           {/if}
           <small id="away-hint">Used when this browser is set to Away, e.g. your Tailscale or public address.</small>
         </div>
+        {/if}
       {@render nameAndDescription()}
       {/if}
 
@@ -1188,7 +1204,10 @@
           </div>
         {/if}
 
-        {#if !isNote}
+        {#if forRow}
+          <!-- A Discovery row: these are set on the tile once it is added (until Discovery moves to the new storage). -->
+          <p class="hint full-width" data-testid="row-link-settings-note">How it opens, its away address and its status check are set after you add it.</p>
+        {:else if !isNote}
           <div class="form-group">
             <label for="openMode">When clicked, open</label>
             {#if sshLike}
@@ -1197,7 +1216,7 @@
               </select>
               <small id="openMode-ssh">SSH tiles open your computer's SSH app, so they can't open inside HOPS.</small>
             {:else}
-              <select id="openMode" bind:value={editedEntry.openMode}>
+              <select id="openMode" bind:value={openMode}>
                 <option value="newtab">In a new tab</option>
                 <option value="sametab">In this tab</option>
                 <option value="iframe">Inside HOPS (in a window over the dashboard)</option>
@@ -1210,7 +1229,7 @@
     </section>
     {/if}
 
-    {#if !isNote && !isScript}
+    {#if !isNote && !isScript && !forRow}
       <section class="dialog-section status-section">
         <StatusCheckSetting level="tile" bind:value={statusSetting} context={statusContext} />
         {#if statusSetting === 'on'}

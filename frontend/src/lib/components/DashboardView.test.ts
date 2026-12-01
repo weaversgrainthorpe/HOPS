@@ -44,7 +44,7 @@ class FakeRO {
   disconnect() {}
 }
 
-const entry = (id: string, name: string) => ({ id, name, url: 'http://x.test', icon: '', openMode: 'newtab' as const, size: 'medium' as const, order: 0 });
+const entry = (id: string, name: string) => ({ id, name, link: { url: 'http://x.test', openMode: 'newtab' as const, statusCheck: false }, icon: '', size: 'medium' as const, order: 0 });
 const tile = (id: string, name: string, x = 0, y = 0): any => ({ kind: 'link', ...entry(id, name), placement: { x, y, w: 4, h: 4 } });
 const folder = (id: string, name: string, children: any[], display = 'expanded'): any => ({
   kind: 'folder', id, name, display, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 },

@@ -30,7 +30,7 @@ const folder = (name: string): FolderNode => ({
   placement: { x: 0, y: 0, w: 12, h: 8 }, content: { children: [] }
 });
 const tile = (extra: Partial<Entry> = {}): Entry =>
-  ({ id: 'e1', name: 'Jellyfin', url: 'http://jellyfin.example.lan', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, ...extra }) as Entry;
+  ({ id: 'e1', name: 'Jellyfin', link: { url: 'http://jellyfin.example.lan', statusCheck: false }, icon: 'mdi:lan', size: 'medium', order: 0, ...extra }) as Entry;
 
 /** The title heading: its text, and the title attribute of the cut part (the name). */
 function heading(dialogName: string) {
@@ -72,10 +72,10 @@ describe('each edit dialog names what it edits', () => {
     let r = render(EntryEditModal, { entry: tile(), onSave: vi.fn(), onCancel: vi.fn() });
     expect(heading('Edit tile: Jellyfin').text).toBe('Edit tile: Jellyfin');
     r.unmount();
-    r = render(EntryEditModal, { entry: tile({ kind: 'note', name: 'About these tiles', url: '' }), onSave: vi.fn(), onCancel: vi.fn() });
+    r = render(EntryEditModal, { entry: tile({ kind: 'note', name: 'About these tiles' }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(heading('Edit note: About these tiles').text).toBe('Edit note: About these tiles');
     r.unmount();
-    r = render(EntryEditModal, { entry: tile({ kind: 'script', name: 'Restart Plex', url: '' }), onSave: vi.fn(), onCancel: vi.fn() });
+    r = render(EntryEditModal, { entry: tile({ kind: 'script', name: 'Restart Plex' }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(heading('Edit tile: Restart Plex').text).toBe('Edit tile: Restart Plex');
     r.unmount();
     render(EntryEditModal, { entry: tile({ id: '', name: '' }), onSave: vi.fn(), onCancel: vi.fn() });

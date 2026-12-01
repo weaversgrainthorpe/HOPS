@@ -24,7 +24,7 @@ export const cells = (x: number, y: number, w: number, h: number): Placement => 
 /** A tile; `pl` only on a tab (a tile inside a folder has no placement). */
 export const tile = (id: string, pl?: Placement, extra: Record<string, unknown> = {}): LayoutNode =>
   ({
-    kind: 'link', id, name: id.toUpperCase(), url: 'http://x.test', icon: '', openMode: 'newtab', size: 'medium',
+    kind: 'link', id, name: id.toUpperCase(), link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium',
     order: 0, ...(pl ? { placement: pl } : {}), ...extra
   }) as unknown as LayoutNode;
 /** A folder (Medium, Medium contents, ordered children); `pl` only on a tab. */

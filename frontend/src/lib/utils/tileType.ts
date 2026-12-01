@@ -4,18 +4,19 @@ import type { Entry } from '$lib/types';
 /** The tile fields only an SSH script tile may carry (the server refuses them on any other type). */
 export const SSH_ONLY_FIELDS = ['computer', 'action', 'showOutput', 'whenClicked', 'stopAfterMinutes', 'signedInOnly'] as const;
 
-/** The tile fields an SSH script tile may not carry: it opens no address and is never status-checked. */
-export const LINK_ONLY_FIELDS = ['url', 'awayUrl', 'openMode', 'statusCheck'] as const;
+/** The tile fields only a link tile carries: its link part (address, away address, how it opens, its status check). */
+export const LINK_ONLY_FIELDS = ['link'] as const;
 
 /**
  * The entry as it must be stored once it is of `kind`: the other kinds' own fields removed (pure; the
- * input is untouched). To link or note it drops the six SSH script fields; to script it drops url,
- * awayUrl, openMode and statusCheck. The editor calls this on save so that switching a tile's kind never
- * produces a save the server refuses. Nothing else is touched, and `kind` is set.
+ * input is untouched). To link it drops the six SSH script fields; to note, those and the link part; to
+ * script, the link part. The editor calls this on save so that switching a tile's kind never produces a
+ * save the server refuses. Nothing else is touched, and `kind` is set.
  */
 export function fieldsForType<T extends Partial<Entry>>(entry: T, kind: Entry['kind']): T {
   const out: Record<string, unknown> = { ...entry };
-  const drop: readonly string[] = kind === 'script' ? LINK_ONLY_FIELDS : SSH_ONLY_FIELDS;
+  const drop: readonly string[] =
+    kind === 'script' ? LINK_ONLY_FIELDS : kind === 'note' ? [...SSH_ONLY_FIELDS, ...LINK_ONLY_FIELDS] : SSH_ONLY_FIELDS;
   for (const k of drop) delete out[k];
   out.kind = kind;
   return out as T;

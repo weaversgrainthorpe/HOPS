@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { tileOpenUrl, hasAwayUrl, dashboardHasAway, awayUrlProblem, linkUrlProblem } from './tileUrl';
 import type { LayoutDashboard } from '$lib/types/layout';
 
-const tile = (url: string, awayUrl?: string) => ({ url, ...(awayUrl === undefined ? {} : { awayUrl }) });
+const tile = (url: string, awayUrl?: string) => ({ link: { url, ...(awayUrl === undefined ? {} : { awayUrl }) } });
 
 describe('tileOpenUrl (which URL a tile opens)', () => {
 	it('Home always opens url', () => {
@@ -25,15 +25,15 @@ describe('dashboardHasAway', () => {
 	const dash = (children: unknown[]): LayoutDashboard =>
 		({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', items: children }] }) as unknown as LayoutDashboard;
 	it('false with no away addresses', () => {
-		expect(dashboardHasAway(dash([{ kind: 'link', url: 'a' }]))).toBe(false);
+		expect(dashboardHasAway(dash([{ kind: 'link', link: { url: 'a', statusCheck: false } }]))).toBe(false);
 		expect(dashboardHasAway(undefined)).toBe(false);
 	});
 	it('finds an away address inside nested folders', () => {
-		const deep = { kind: 'folder', content: { children: [{ kind: 'folder', content: { children: [{ kind: 'link', url: 'a', awayUrl: 'https://b' }] } }] } };
+		const deep = { kind: 'folder', content: { children: [{ kind: 'folder', content: { children: [{ kind: 'link', link: { url: 'a', awayUrl: 'https://b', statusCheck: false } }] } }] } };
 		expect(dashboardHasAway(dash([deep]))).toBe(true);
 	});
 	it('ignores note tiles', () => {
-		expect(dashboardHasAway(dash([{ kind: 'note', url: '', awayUrl: 'https://b' }]))).toBe(false);
+		expect(dashboardHasAway(dash([{ kind: 'note', link: { url: 'a', awayUrl: 'https://b', statusCheck: false } }]))).toBe(false);
 	});
 });
 

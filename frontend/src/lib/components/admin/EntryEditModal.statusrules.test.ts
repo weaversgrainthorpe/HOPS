@@ -6,8 +6,7 @@ import { editMode } from '$lib/stores/editMode';
 import type { Entry } from '$lib/types';
 
 const base: Entry = {
-  id: 'e1', kind: 'link', name: 'Plain', url: 'http://x.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0,
-  statusCheck: { type: 'http', enabled: true, interval: 60 }
+  id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: true }, icon: 'mdi:lan', size: 'medium', order: 0
 };
 async function open(e: Entry = base) {
   const onSave = vi.fn();
@@ -17,16 +16,16 @@ async function open(e: Entry = base) {
 }
 const save = () => fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
 const field = (l: string) => screen.getByLabelText(l) as HTMLInputElement;
-const saved = (f: ReturnType<typeof vi.fn>) => (f.mock.calls[0][0] as Entry).statusCheck;
+const saved = (f: ReturnType<typeof vi.fn>) => (f.mock.calls[0][0] as Entry).link;
 
 describe('EntryEditModal status rules', () => {
   beforeEach(() => editMode.set(true));
   afterEach(() => editMode.set(false));
 
-  it('an unchanged tile saves its statusCheck exactly', async () => {
+  it('an unchanged tile saves its link part exactly', async () => {
     const onSave = await open();
     await save();
-    expect(saved(onSave)).toEqual({ type: 'http', enabled: true, interval: 60 });
+    expect(saved(onSave)).toEqual({ url: 'http://x.test', statusCheck: true });
   });
 
   it('writes the three rules, trimmed', async () => {
@@ -36,25 +35,26 @@ describe('EntryEditModal status rules', () => {
     await fireEvent.input(screen.getByPlaceholderText('e.g. 200-299, 404'), { target: { value: ' 200-299, 404 ' } });
     await fireEvent.input(field('Page must contain'), { target: { value: ' Welcome ' } });
     await save();
+    // The codes box's text is read into ranges at Save (the field's input: phase 3.2b step 7).
     expect(saved(onSave)).toEqual({
-      type: 'http', enabled: true, interval: 60, upCodes: '200-299, 404', mustContain: 'Welcome', timeoutSeconds: 20
+      url: 'http://x.test', statusCheck: true, upCodes: [{ from: 200, to: 299 }, { from: 404, to: 404 }], mustContain: 'Welcome', timeoutSeconds: 20
     });
   });
 
   it('clearing a field removes the key', async () => {
     const onSave = await open({
-      ...base, statusCheck: { type: 'http', enabled: true, interval: 60, timeoutSeconds: 5, upCodes: '404', mustContain: 'x' }
+      ...base, link: { url: 'http://x.test', statusCheck: true, timeoutSeconds: 5, upCodes: [{ from: 404, to: 404 }], mustContain: 'x' }
     });
     await fireEvent.input(field('Wait for an answer for'), { target: { value: '' } });
     await fireEvent.click(screen.getByRole('radio', { name: /^Normal/ }));
     await fireEvent.input(field('Page must contain'), { target: { value: '' } });
     await save();
-    expect(saved(onSave)).toEqual({ type: 'http', enabled: true, interval: 60 });
+    expect(saved(onSave)).toEqual({ url: 'http://x.test', statusCheck: true });
     expect(saved(onSave)).not.toHaveProperty('mustContain');
   });
 
   it('is hidden while the check is Off', async () => {
-    await open({ ...base, statusCheck: { type: 'http', enabled: false, interval: 60 } });
+    await open({ ...base, link: { url: 'http://x.test', statusCheck: false } });
     expect(screen.queryByLabelText('Page must contain')).toBeNull();
     await fireEvent.click(screen.getByRole('radio', { name: 'On' }));
     expect(screen.getByLabelText('Page must contain')).toBeTruthy();
@@ -71,12 +71,12 @@ describe('EntryEditModal status rules', () => {
 
   it('an ssh:// URL hides the two web-only controls and leaves their stored values alone', async () => {
     const onSave = await open({
-      ...base, url: 'ssh://host', statusCheck: { type: 'http', enabled: true, interval: 60, upCodes: '404', mustContain: 'x' }
+      ...base, link: { url: 'ssh://host', statusCheck: true, upCodes: [{ from: 404, to: 404 }], mustContain: 'x' }
     });
     expect(screen.getByLabelText('Wait for an answer for')).toBeTruthy();
     expect(screen.queryByLabelText('Page must contain')).toBeNull();
     await fireEvent.input(field('Wait for an answer for'), { target: { value: '7' } });
     await save();
-    expect(saved(onSave)).toEqual({ type: 'http', enabled: true, interval: 60, upCodes: '404', mustContain: 'x', timeoutSeconds: 7 });
+    expect(saved(onSave)).toEqual({ url: 'ssh://host', statusCheck: true, upCodes: [{ from: 404, to: 404 }], mustContain: 'x', timeoutSeconds: 7 });
   });
 });

@@ -11,7 +11,7 @@ import type { LayoutDashboard } from '$lib/types/layout';
 
 const dash = (children: unknown[]) =>
   ({ id: 'd', name: 'Home', path: '/home', position: 0, revision: 1,  tabs: [{ id: 't', name: 'Main', items: children }] }) as unknown as LayoutDashboard;
-const tile = (id: string, sc: object) => ({ kind: 'link', id, name: id.toUpperCase(), url: `https://${id}.lan/`, statusCheck: sc });
+const tile = (id: string, rules: object) => ({ kind: 'link', id, name: id.toUpperCase(), link: { url: `https://${id}.lan/`, ...rules } });
 const set = (...c: unknown[]) => config.set({ schemaVersion: 3, layoutVersion: 2, dashboards: [dash(c)] } as Config);
 
 beforeEach(() => { vi.clearAllMocks(); configError.set(null); });
@@ -19,7 +19,7 @@ afterEach(() => { config.set(null); configError.set(null); });
 
 describe('CustomStatusRules', () => {
   it('shows heading, path and the rules in words', () => {
-    set({ kind: 'folder', id: 'f', name: 'Fol', content: { children: [tile('a', { enabled: true, timeoutSeconds: 20, upCodes: '200-299, 404', mustContain: 'Welcome' })] } });
+    set({ kind: 'folder', id: 'f', name: 'Fol', content: { children: [tile('a', { statusCheck: true, timeoutSeconds: 20, upCodes: [{ from: 200, to: 299 }, { from: 404, to: 404 }], mustContain: 'Welcome' })] } });
     render(CustomStatusRules);
     expect(screen.getByRole('heading', { name: 'Tiles with their own status rules' })).toBeTruthy();
     const row = screen.getByTestId('csr-row');
@@ -30,12 +30,12 @@ describe('CustomStatusRules', () => {
     expect(row).not.toHaveTextContent('Check is off');
   });
   it('marks an Off tile', () => {
-    set(tile('a', { enabled: false, upCodes: '404' }));
+    set(tile('a', { statusCheck: false, upCodes: [{ from: 404, to: 404 }] }));
     render(CustomStatusRules);
     expect(screen.getByTestId('csr-row')).toHaveTextContent('Check is off');
   });
   it('empty state once loaded', () => {
-    set(tile('a', { enabled: true }));
+    set(tile('a', { statusCheck: true }));
     render(CustomStatusRules);
     expect(screen.getByText('No tile has its own status rules.')).toBeTruthy();
   });
@@ -51,7 +51,7 @@ describe('CustomStatusRules', () => {
     expect(screen.queryByText('No tile has its own status rules.')).toBeNull();
   });
   it('Locate on the row opens the tile on its dashboard', () => {
-    set({ kind: 'folder', id: 'f', name: 'Fol', content: { children: [tile('a', { enabled: true, upCodes: '404' })] } });
+    set({ kind: 'folder', id: 'f', name: 'Fol', content: { children: [tile('a', { statusCheck: true, upCodes: [{ from: 404, to: 404 }] })] } });
     render(CustomStatusRules);
     screen.getByRole('button', { name: 'Locate A' }).click();
     expect(showOnDashboard).toHaveBeenCalledWith(expect.objectContaining({ kind: 'tile', id: 'a', dashboardId: 'd', tabId: 't', folderIds: ['f'] }));

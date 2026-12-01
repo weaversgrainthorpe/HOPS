@@ -32,7 +32,6 @@ import {
 } from '$lib/generated/wire';
 import { LAYOUT_VERSION } from '$lib/generated/layout';
 import { sizeSpan } from '$lib/layout/geometry';
-import { parseUpCodes } from '$lib/editor/upCodes';
 
 type Obj = Record<string, unknown>;
 
@@ -172,18 +171,8 @@ function itemFromWire(it: Item, pics: Pics): Obj {
     if (s.stopAfterMinutes !== undefined) out.stopAfterMinutes = s.stopAfterMinutes;
     out.signedInOnly = s.signedInOnly;
   } else if (it.link) {
-    const l = it.link;
-    if (l.url) out.url = l.url;
-    if (l.awayUrl) out.awayUrl = l.awayUrl;
-    if (l.openMode) out.openMode = l.openMode;
-    // A check's rules are kept only while it is on (decision 4); off is today's absent check.
-    if (l.statusCheck) {
-      const check: Obj = { enabled: true };
-      if (l.timeoutSeconds !== undefined) check.timeoutSeconds = l.timeoutSeconds;
-      if (l.mustContain) check.mustContain = l.mustContain;
-      if (l.upCodes?.length) check.upCodes = l.upCodes.map((r) => (r.from === r.to ? `${r.from}` : `${r.from}-${r.to}`)).join(', ');
-      out.statusCheck = check;
-    }
+    // The link part is held as sent (phase 3.2b step 7).
+    out.link = { ...it.link, ...(it.link.upCodes ? { upCodes: it.link.upCodes.map((r) => ({ ...r })) } : {}) };
   }
   if (it.placement) {
     // A tile's box is its size's square, except a wide note's own box.
@@ -362,20 +351,8 @@ function itemToWire(n: Obj, tab: string, onTab: boolean, dropped: string[]): Ite
     if (typeof n.stopAfterMinutes === 'number') s.stopAfterMinutes = n.stopAfterMinutes;
     out.script = s;
   } else {
-    const sc = n.statusCheck as Obj | undefined;
-    const l: Link = { statusCheck: sc?.enabled === true };
-    if (typeof n.url === 'string' && n.url) l.url = n.url;
-    if (typeof n.awayUrl === 'string' && n.awayUrl) l.awayUrl = n.awayUrl;
-    if (typeof n.openMode === 'string' && n.openMode) l.openMode = n.openMode;
-    // The check's settings are sent as they are, on or off: with the check off, the server drops them and says so.
-    if (sc && typeof sc.timeoutSeconds === 'number') l.timeoutSeconds = sc.timeoutSeconds;
-    if (sc && typeof sc.mustContain === 'string' && sc.mustContain) l.mustContain = sc.mustContain;
-    if (sc && typeof sc.upCodes === 'string' && sc.upCodes.trim()) {
-      const parsed = parseUpCodes(sc.upCodes);
-      if (!parsed.ok) throw new WireSaveError(`Not saved: the status codes of ${where} can't be read: ${parsed.error}. Correct them, then Save again.`);
-      l.upCodes = parsed.ranges.map(([from, to]) => ({ from, to }));
-    }
-    out.link = l;
+    // The link part is held in the wire form (phase 3.2b step 7): sent as it is.
+    out.link = n.link ? (structuredClone(n.link) as Link) : { statusCheck: false };
   }
   return out;
 }

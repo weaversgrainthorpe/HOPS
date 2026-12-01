@@ -325,7 +325,7 @@
       addIntoDraft(target);
       return;
     }
-    const tile: TileNode = { ...blankTile(target), name: cleaned, url: address, ...iconFields() };
+    const tile: TileNode = { ...blankTile(target), name: cleaned, link: { statusCheck: false, url: address }, ...iconFields() };
     const to = folderId ? { tabId, folderId } : { tabId };
     let next;
     try {
@@ -424,8 +424,9 @@
 
   /** Into this tab's edit draft (an undoable edit, saved with the rest), then back to the editor on it. */
   function addIntoDraft(target: LayoutDashboard) {
-    const tile: TileNode = { ...blankTile(target), name: cleanName(name), url: url.trim(), ...iconFields() };
-    if (tile.url.length > URL_MAX) {
+    const address = url.trim();
+    const tile: TileNode = { ...blankTile(target), name: cleanName(name), link: { statusCheck: false, url: address }, ...iconFields() };
+    if (address.length > URL_MAX) {
       error = `That address is too long (over ${URL_MAX} characters).`;
       return;
     }

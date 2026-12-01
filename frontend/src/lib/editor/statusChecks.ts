@@ -4,12 +4,12 @@
  * (its resolver runs every case of backend/internal/configdoc/testdata/status_checks_cases.json);
  * the dialogs show its answers.
  *
- * Only tiles are checked. A tile is On (statusCheck.enabled true) or Off (false, null or absent).
+ * Only link tiles are checked. A tile is On (its link's statusCheck true) or Off.
  * Everything above a tile is a gate, Enabled or Disabled: the global setting, the dashboard, the
  * tab, then its folders (outermost first). A tile is checked when it is On and every gate on its
  * path is Enabled. A tab or folder with stopsStatusChecks is Disabled (decision 7); the dashboard's own
- * gate is its settings.statusChecksEnabled false. A wrong-typed value on the tile makes it unchecked with
- * source "invalid".
+ * gate is its settings.statusChecksEnabled false. (A status answer may still name source "invalid": the
+ * server's checker reads the old copy until it moves to the tables.)
  */
 import type { FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
 import type { ContainerRef } from './treeOps';
@@ -35,7 +35,7 @@ export interface DashboardBase {
   dashboard: boolean;
 }
 
-export type TileSetting = 'on' | 'off' | 'invalid';
+export type TileSetting = 'on' | 'off';
 export type GateSetting = 'enabled' | 'disabled' | 'invalid';
 
 type Level = { id?: unknown; stopsStatusChecks?: boolean };
@@ -47,15 +47,9 @@ export function gateSetting(v: unknown): GateSetting {
   return 'invalid';
 }
 
-/** A tile's own setting: enabled true is On; false, null, absent (or no statusCheck) is Off. */
-export function tileSetting(tile: { statusCheck?: unknown }): TileSetting {
-  const raw = tile.statusCheck;
-  if (raw === undefined || raw === null) return 'off';
-  if (typeof raw !== 'object' || Array.isArray(raw)) return 'invalid';
-  const v = (raw as { enabled?: unknown }).enabled;
-  if (v === true) return 'on';
-  if (v === false || v === null || v === undefined) return 'off';
-  return 'invalid';
+/** A tile's own setting: its link's statusCheck true is On; anything else (false, no link part) is Off. */
+export function tileSetting(tile: { link?: { statusCheck?: boolean } }): TileSetting {
+  return tile.link?.statusCheck === true ? 'on' : 'off';
 }
 
 /**
@@ -99,29 +93,19 @@ export function gatesAbove(
 }
 
 /**
- * True when the checker could ever probe this tile: not a note or SSH script tile, and with a non-empty URL; anything
- * else is skipped whatever its setting says. Twin of configdoc.IsCheckableTile; shared cases:
- * backend/internal/configdoc/testdata/checkable_tile_cases.json.
+ * True when the checker could ever probe this tile: a link tile with an address; anything else (a note, a script
+ * tile, a link with no address) is skipped whatever its setting says. Twin of the server's store.Checkable
+ * (backend/internal/store/check_links.go); shared cases: backend/internal/store/testdata/checkable_tile_cases.json.
  */
-export function isCheckableTile(tile: { kind?: unknown; url?: unknown } | null | undefined): boolean {
-  if (!tile || typeof tile !== 'object') return false;
-  if (tile.kind === 'note' || tile.kind === 'script') return false;
-  return typeof tile.url === 'string' && tile.url !== '';
-}
-
-/**
- * A tile's stored status check with its own setting turned On or Off: its other check fields
- * (interval, timeout, rules) kept, the type made 'http'; a tile with no check (or a wrong-typed one)
- * gets the defaults. The one write the tile dialog and the ticked row both use.
- */
-export function withStatusEnabled(prev: unknown, on: boolean): Record<string, unknown> {
-  const p = prev && typeof prev === 'object' && !Array.isArray(prev) ? (prev as Record<string, unknown>) : undefined;
-  return { ...(p ?? { interval: 60 }), type: 'http', enabled: on };
+export function isCheckableTile(tile: { kind?: unknown; link?: { url?: unknown } } | null | undefined): boolean {
+  if (!tile || typeof tile !== 'object' || tile.kind !== 'link') return false;
+  const url = tile.link?.url;
+  return typeof url === 'string' && url !== '';
 }
 
 /** True when the tile's own setting could let it be checked (so its status is worth asking for). */
-export function tileMayBeChecked(tile: { statusCheck?: unknown }): boolean {
-  return tileSetting(tile) !== 'off';
+export function tileMayBeChecked(tile: { link?: { statusCheck?: boolean } }): boolean {
+  return tileSetting(tile) === 'on';
 }
 
 // ------------------------------------------------------------------ names

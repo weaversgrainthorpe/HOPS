@@ -41,8 +41,8 @@ describe('copyName', () => {
 });
 
 const tile = (id: string, name: string, x = 0, y = 0): LayoutNode =>
-  ({ kind: 'link', id, name, url: 'http://x.invalid', placement: { x, y, w: 4, h: 4 } }) as unknown as LayoutNode;
-const inner = (id: string, name: string): LayoutNode => ({ kind: 'link', id, name, url: 'http://x.invalid' }) as unknown as LayoutNode;
+  ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false }, placement: { x, y, w: 4, h: 4 } }) as unknown as LayoutNode;
+const inner = (id: string, name: string): LayoutNode => ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false } }) as unknown as LayoutNode;
 
 function dash(): LayoutDashboard {
   return {

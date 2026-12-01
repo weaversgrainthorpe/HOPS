@@ -5,6 +5,7 @@
  */
 import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 import { isCheckableTile, tileSetting } from './statusChecks';
+import { upCodesText } from './upCodes';
 
 export interface CustomRulesRow {
   key: string;            // `${dashboardId}:${tileId}`; unique
@@ -38,16 +39,14 @@ export function findCustomRules(dashboards: LayoutDashboard[]): CustomRulesRow[]
           visit(kids(n.content), tabId, [...folderIds, n.id], p);
           continue;
         }
-        if (!isCheckableTile(n as { type?: unknown; url?: unknown })) continue;
-        const sc = (n as { statusCheck?: unknown }).statusCheck;
-        if (!sc || typeof sc !== 'object' || Array.isArray(sc)) continue;
-        const { timeoutSeconds, upCodes, mustContain } = sc as Record<string, unknown>;
+        if (!isCheckableTile(n) || !n.link) continue;
+        const { timeoutSeconds, upCodes, mustContain } = n.link;
         const row: CustomRulesRow = {
           key: `${d.id}:${n.id}`, dashboardId: d.id, tileId: n.id, tabId, folderIds, path: p,
-          checkIsOn: tileSetting(n as { statusCheck?: unknown }) === 'on'
+          checkIsOn: tileSetting(n) === 'on'
         };
         if (typeof timeoutSeconds === 'number' && timeoutSeconds > 0) row.timeoutSeconds = timeoutSeconds;
-        if (typeof upCodes === 'string' && upCodes !== '') row.upCodes = upCodes;
+        if (upCodes?.length) row.upCodes = upCodesText(upCodes);
         if (typeof mustContain === 'string' && mustContain !== '') row.mustContain = mustContain;
         if (row.timeoutSeconds === undefined && row.upCodes === undefined && row.mustContain === undefined) continue;
         rows.push(row);

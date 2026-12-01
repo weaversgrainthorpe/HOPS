@@ -434,7 +434,7 @@ function withDash(extra: Record<string, unknown>, children: unknown[] = []): Con
 		]
 	} as unknown as Config;
 }
-const awayTile = { kind: 'link', id: 'a', name: 'A', url: 'http://a.example.lan', awayUrl: 'https://a.example.invalid' };
+const awayTile = { kind: 'link', id: 'a', name: 'A', link: { url: 'http://a.example.lan', awayUrl: 'https://a.example.invalid', statusCheck: false } };
 
 describe('Navbar on a phone: the header settings and Home/Away', () => {
 	beforeEach(() => phoneWidth(true));

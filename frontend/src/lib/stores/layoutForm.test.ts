@@ -24,7 +24,7 @@ function dash(): LayoutDashboard {
   return {
     id: 'd', name: 'D', path: '/d', position: 0, revision: 7,
     tabs: [{ id: 't', name: 'T', items: [
-      { kind: 'link', id: 'a', name: 'A', url: 'http://a.test', placement: { x: 0, y: 0, w: 4, h: 4 } } as never
+      { kind: 'link', id: 'a', name: 'A', link: { url: 'http://a.test', statusCheck: false }, placement: { x: 0, y: 0, w: 4, h: 4 } } as never
     ] }]
   };
 }

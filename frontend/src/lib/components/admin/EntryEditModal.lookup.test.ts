@@ -14,7 +14,7 @@ import { editMode } from '$lib/stores/editMode';
 import type { Entry } from '$lib/types';
 
 // Batch T part 2: leaving the Address fills in Name and Icon (never over the admin's), and says so.
-const blank: Entry = { id: '', name: '', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0 } as Entry;
+const blank: Entry = { id: '', name: '', link: { url: '', statusCheck: false }, icon: '', size: 'medium', order: 0 } as Entry;
 const lookup = vi.mocked(api.lookupAddress);
 
 function open(e: Entry = blank) {
@@ -80,7 +80,7 @@ describe('EntryEditModal address lookup', () => {
 
   it("an existing tile: opening it does not look up; changing the address does, keeping the tile's name", async () => {
     lookup.mockResolvedValue({ host: 'new.lan', reached: true, name: 'New', nameSource: 'title' });
-    open({ ...blank, id: 'e1', name: 'Router', url: 'http://old.lan/', icon: 'mdi:router' });
+    open({ ...blank, id: 'e1', name: 'Router', link: { url: 'http://old.lan/', statusCheck: false }, icon: 'mdi:router' });
     await tick();
     await fireEvent.blur(address());
     expect(lookup).not.toHaveBeenCalled();

@@ -64,7 +64,7 @@ function doc(extra: Partial<Config> = {}): Config {
 		dashboards: [{
 			id: 'd', name: 'D', path: '/d', revision: 1,
 			tabs: [{ id: 't', name: 'T', items: [
-				{ kind: 'link', id: 'a', name: 'a', url: 'http://x', placement: { x: 0, y: 0, w: 2, h: 2 } } as unknown as LayoutNode
+				{ kind: 'link', id: 'a', name: 'a', link: { url: 'http://x', statusCheck: false }, placement: { x: 0, y: 0, w: 2, h: 2 } } as unknown as LayoutNode
 			] }]
 		}],
 		...extra

@@ -18,7 +18,7 @@ const folder = (extra: Partial<FolderNode> = {}): FolderNode => ({
   placement: { x: 0, y: 0, w: 12, h: 8 }, content: { children: [] }, ...extra
 });
 const tile = (extra: Partial<Entry> = {}): Entry => ({
-  id: 'e1', name: 'Plex', url: 'https://plex.lan', icon: 'mdi:plex', openMode: 'newtab', size: 'medium', order: 0, ...extra
+  id: 'e1', name: 'Plex', link: { url: 'https://plex.lan', statusCheck: false }, icon: 'mdi:plex', size: 'medium', order: 0, ...extra
 } as Entry);
 
 const block = () => document.querySelector('[data-colour-block]') as HTMLElement;

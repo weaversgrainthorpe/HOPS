@@ -16,11 +16,10 @@ import type { Computer } from '$lib/helper/computers';
 import type { Entry } from '$lib/types';
 
 const link: Entry = {
-  id: 'e1', kind: 'link', name: 'Plain', url: 'http://x.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0,
-  statusCheck: { type: 'http', enabled: true, interval: 60 }
+  id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: true }, icon: 'mdi:lan', size: 'medium', order: 0
 };
 const script: Entry = {
-  id: 'e2', kind: 'script', name: 'Restart Plex', computer: 'h-pg', action: 'restart-plex', url: '', icon: 'mdi:plex', openMode: 'newtab',
+  id: 'e2', kind: 'script', name: 'Restart Plex', computer: 'h-pg', action: 'restart-plex', icon: 'mdi:plex',
   size: 'medium', order: 0
 };
 const pc = (over: Partial<Computer>): Computer => ({
@@ -109,16 +108,16 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(out.kind).toBe('script');
     expect(out.computer).toBe('h-pg');
     expect(out.action).toBe('backup');
-    // The link fields are cleared (undefined = removed on save), the defaults stored as absent.
+    // The link part is cleared (undefined = removed on save), the defaults stored as absent.
     // Only people signed in to HOPS is the safe default, stored as absent.
-    for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck', 'showOutput', 'whenClicked', 'stopAfterMinutes', 'signedInOnly']) {
+    for (const k of ['link', 'showOutput', 'whenClicked', 'stopAfterMinutes', 'signedInOnly']) {
       expect(k in out ? out[k] : undefined).toBeUndefined();
     }
-    expect('url' in out).toBe(true);
+    expect('link' in out).toBe(true);
   });
 
   it('a new tile takes the action as its name when it has none, and an SSH script icon', async () => {
-    const { onSave } = open({ ...link, id: '', name: '', icon: '', url: '' });
+    const { onSave } = open({ ...link, id: '', name: '', icon: '', link: { statusCheck: false } });
     await fireEvent.change(typeSelect(), { target: { value: 'script' } });
     await chooseComputer('h-pg');
     const action = (await screen.findByRole('combobox', { name: 'Script *' })) as HTMLSelectElement;
@@ -150,7 +149,7 @@ describe('EntryEditModal: SSH script tiles', () => {
   });
 
   it('a new tile made an SSH script tile and switched to Anyone saves Anyone', async () => {
-    const { onSave } = open({ ...link, id: '', name: '', icon: '', url: '' });
+    const { onSave } = open({ ...link, id: '', name: '', icon: '', link: { statusCheck: false } });
     await fireEvent.change(typeSelect(), { target: { value: 'script' } });
     await chooseComputer('h-pg');
     const action = (await screen.findByRole('combobox', { name: 'Script *' })) as HTMLSelectElement;

@@ -252,7 +252,7 @@ export function newItemSizeOf(d?: { newItemSize?: unknown } | null): ItemSize {
 }
 
 export function blankTile(d?: { newItemSize?: unknown } | null): TileNode {
-  return { kind: 'link', id: '', name: '', url: '', icon: '', openMode: 'newtab', size: newItemSizeOf(d), order: 0 };
+  return { kind: 'link', id: '', name: '', link: { statusCheck: false }, icon: '', size: newItemSizeOf(d), order: 0 };
 }
 
 export function blankFolder(d?: { newItemSize?: unknown } | null): FolderNode {
@@ -276,7 +276,7 @@ function freshId(kind: 'tile' | 'folder'): string {
 /** A link tile needs a URL (a note and an SSH script tile need none; the SSH script editor checks its own fields) the allow-list accepts (security checklist). Returns the reason, or null. */
 export function tileProblem(t: Partial<TileNode>): string | null {
   if (!t.name || !String(t.name).trim()) return 'A tile needs a name.';
-  if (t.kind !== 'note' && t.kind !== 'script' && !isValidUrl(String(t.url ?? ''))) {
+  if (t.kind !== 'note' && t.kind !== 'script' && !isValidUrl(String(t.link?.url ?? ''))) {
     return "That URL can't be used: it must start with http://, https:// or another allowed scheme.";
   }
   return null;

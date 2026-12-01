@@ -2,25 +2,25 @@
 // the address to use when this browser is set to Away (a Tailscale, VPN or
 // public address). Every place that opens a tile — a click, Enter on a focused
 // tile, the iframe/popup modes, search — asks this module, so they all agree.
-// Status checks are not affected: the server is at home and checks `url`.
+// Status checks are not affected: the server is at home and checks the address (`link.url`).
 import { isValidUrl } from './url';
 import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
+/** A tile's addresses: a link tile's own part (link.url, link.awayUrl); a note or script tile has none. */
 interface HasUrls {
-	url?: string;
-	awayUrl?: string;
-	type?: string;
+	link?: { url?: string; awayUrl?: string };
 }
 
 /** True when the tile has a non-blank away address. */
 export function hasAwayUrl(t: HasUrls): boolean {
-	return typeof t.awayUrl === 'string' && t.awayUrl.trim() !== '';
+	const a = t.link?.awayUrl;
+	return typeof a === 'string' && a.trim() !== '';
 }
 
-/** The URL the tile opens: its awayUrl when `away` and it has one, else its url. */
+/** The address the tile opens: its away address when `away` and it has one, else its address ("" for none). */
 export function tileOpenUrl(t: HasUrls, away: boolean): string {
-	if (away && hasAwayUrl(t)) return (t.awayUrl as string).trim();
-	return t.url ?? '';
+	if (away && hasAwayUrl(t)) return (t.link!.awayUrl as string).trim();
+	return t.link?.url ?? '';
 }
 
 /** True when any link tile on the dashboard (any tab, any folder depth) has an away address. */

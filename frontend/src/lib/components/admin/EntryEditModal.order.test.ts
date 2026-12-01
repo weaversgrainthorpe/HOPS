@@ -7,7 +7,7 @@ import type { Entry } from '$lib/types';
 
 // Batch T part 1: the tile dialog's field order (Jonathan, 2026-11-07). The focus order is the
 // document order, so checking the document order checks both.
-const link: Entry = { id: 'e1', kind: 'link', name: 'Plain', url: 'http://x.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 };
+const link: Entry = { id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium', order: 0 };
 
 const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 function inOrder(els: Element[]) {
@@ -42,7 +42,7 @@ describe('EntryEditModal field order', () => {
   });
 
   it('a note tile: Tile type, Name, Body text, Icon, Size, Look, then Colour (no Display section left)', async () => {
-    render(EntryEditModal, { entry: { ...link, kind: 'note', url: '', icon: '' }, onSave: vi.fn(), onCancel: vi.fn() });
+    render(EntryEditModal, { entry: { ...link, kind: 'note', icon: '' }, onSave: vi.fn(), onCancel: vi.fn() });
     await tick();
     inOrder([
       screen.getByLabelText('Tile type'),
@@ -58,7 +58,7 @@ describe('EntryEditModal field order', () => {
   });
 
   it('an SSH tile is unchanged: Name, Description, Host …, Icon, then Colour, then Size and Open mode under Display', async () => {
-    render(EntryEditModal, { entry: { ...link, url: 'ssh://pi@nas.lan' }, onSave: vi.fn(), onCancel: vi.fn() });
+    render(EntryEditModal, { entry: { ...link, link: { url: 'ssh://pi@nas.lan', statusCheck: false } }, onSave: vi.fn(), onCancel: vi.fn() });
     await tick();
     inOrder([
       screen.getByLabelText('Tile type'),

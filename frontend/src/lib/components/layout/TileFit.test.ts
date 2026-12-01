@@ -25,7 +25,7 @@ class FakeRO {
 }
 
 function tile(id: string, size: 'small' | 'medium' | 'large', x: number, y: number, w = 1, h = 1): any {
-  return { kind: 'link', id, name: 'N-' + id, description: 'Desc ' + id, url: 'http://x.test', icon: 'mdi:home', openMode: 'newtab', size, order: 0, placement: { x, y, w, h } };
+  return { kind: 'link', id, name: 'N-' + id, description: 'Desc ' + id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size, order: 0, placement: { x, y, w, h } };
 }
 /** A folder's child (no placement). */
 function kid(id: string, size: 'small' | 'medium' | 'large'): any {

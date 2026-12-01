@@ -15,9 +15,8 @@ import { config, configError } from '$lib/stores/config';
 import type { Config } from '$lib/types';
 import type { LayoutDashboard } from '$lib/types/layout';
 
-const tile = (id: string, enabled?: unknown) => ({
-  kind: 'link', id, name: id.toUpperCase(), url: `https://${id}.lan/`,
-  ...(enabled === undefined ? {} : { statusCheck: { type: 'http', enabled } })
+const tile = (id: string, enabled?: boolean) => ({
+  kind: 'link', id, name: id.toUpperCase(), link: { url: `https://${id}.lan/`, statusCheck: enabled === true }
 });
 const folder = (id: string, children: unknown[], gate?: boolean) => ({
   kind: 'folder', id, name: id.toUpperCase(), ...(gate === false ? { stopsStatusChecks: true } : {}), content: { children }

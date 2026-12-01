@@ -68,14 +68,14 @@ export function tilePlaces(doc: LayoutDoc | null | undefined): Map<string, TileP
 		else out.set(key, [place]);
 	};
 	eachTile(doc, ({ tile, dashboard, tabId, tabName, folders }) => {
-		const name = typeof tile.name === 'string' && tile.name.trim() ? tile.name : tile.url;
+		const name = typeof tile.name === 'string' && tile.name.trim() ? tile.name : (tile.link?.url ?? '');
 		const at = {
 			tile: name, dashboard: dashboard.name, tileId: tile.id, dashboardId: dashboard.id, dashboardPath: dashboard.path,
 			tabId, tabName, folders
 		};
-		const key = linkKey(tile.url);
+		const key = linkKey(tile.link?.url);
 		put(key, at);
-		const away = linkKey(typeof tile.awayUrl === 'string' ? tile.awayUrl : '');
+		const away = linkKey(typeof tile.link?.awayUrl === 'string' ? tile.link.awayUrl : '');
 		if (away !== null && away !== key) put(away, { ...at, away: true });
 	});
 	return out;

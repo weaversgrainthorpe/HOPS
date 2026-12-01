@@ -49,7 +49,7 @@ import type { Config } from '$lib/types';
 import type { Entry as EntryType } from '$lib/types';
 
 const tile: EntryType = {
-  id: 't1', kind: 'script', name: 'Restart Plex', computer: 'h1', action: 'restart-plex', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0,
+  id: 't1', kind: 'script', name: 'Restart Plex', computer: 'h1', action: 'restart-plex', icon: '', size: 'medium', order: 0,
   signedInOnly: false
 };
 
@@ -119,12 +119,12 @@ describe('Entry: SSH script tile computer dot', () => {
 
   it('in the editor too, as a link tile\'s dot is; never a status check dot (even with a stray status check setting)', async () => {
     dots.store.set({ d1: { tiles: { t1: { state: 'offline', computer: 'h1', computerName: 'pgdev' } } } });
-    const { container } = render(Entry, { entry: { ...tile, statusCheck: { enabled: true } } as EntryType, dashboardId: 'd1', editorSelected: false });
+    const { container } = render(Entry, { entry: { ...tile, link: { url: 'http://x.test', statusCheck: true } } as EntryType, dashboardId: 'd1', editorSelected: false });
     await tick();
     expect(container.querySelectorAll('.status-badge')).toHaveLength(1);
     expect(dotOf(container)?.dataset.look).toBe('offline');
     expect(imgOf(container).getAttribute('title')).toBe("'pgdev' is offline: this tile can't run until it connects.");
-    const view = render(Entry, { entry: { ...tile, statusCheck: { enabled: true } } as EntryType, dashboardId: 'd1' });
+    const view = render(Entry, { entry: { ...tile, link: { url: 'http://x.test', statusCheck: true } } as EntryType, dashboardId: 'd1' });
     await tick();
     expect(view.container.querySelectorAll('.status-badge')).toHaveLength(1);
     expect(dotOf(view.container)).not.toBeNull();

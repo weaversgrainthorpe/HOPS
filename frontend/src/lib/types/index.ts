@@ -1,5 +1,6 @@
 import type { ItemSize, LayoutDoc, TileKind, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from './layout';
-import type { BackgroundFit, OpenMode, TextColorMode, TransitionName } from '$lib/generated/lists';
+import type { BackgroundFit, TextColorMode, TransitionName } from '$lib/generated/lists';
+import type { Link } from '$lib/generated/wire';
 // Type definitions matching the backend models. Dashboards themselves are the
 // v3 tree (types/layout.ts); the types here are the shared leaf shapes.
 
@@ -19,6 +20,13 @@ export interface Entry {
   id: string;
   /** A link (opens its address), a note (text only: no address, no status check, nothing on click) or a script tile (runs a script on a computer through the HOPS helper there; never status-checked), as the server sends it. */
   kind: TileKind;
+  /**
+   * A link tile's own part, as the server sends it (link tiles only): its address (absent = none yet: the tile
+   * shows "No address" in edit mode and the dialog asks for one), its away address (opened instead when this
+   * browser is set to Away; status checks always use the address), how it opens (absent = in a new tab), and
+   * its status check (on or off) with that check's rules.
+   */
+  link?: Link;
   /** SSH script tile: the computer it runs on (the HOPS helper's id, 1–64 characters; Settings › HOPS helpers). */
   computer?: string;
   /** SSH script tile: the name of the script in the HOPS actions folder (1–200 characters, no / or \). */
@@ -32,14 +40,9 @@ export interface Entry {
   /** SSH script tile: only signed-in people may run it (signed-out viewers see nothing of its runs, nor its computer, action or time limit: the server leaves those out of their config). Missing = true (safe by default): only an explicit false lets visitors run it. */
   signedInOnly?: boolean;
   name: string;
-  url: string;
-  /** Optional away address (Tailscale/VPN/public): opened instead of url when this browser is set to Away. Absent = none. Status checks always use url. */
-  awayUrl?: string;
   icon: string;
   iconUrl?: string;
   description?: string;
-  openMode: OpenMode;
-  statusCheck?: StatusCheck;
   /** Its square size (geometry.ITEM_SIZES). */
   size: ItemSize;
   color?: string;
@@ -112,22 +115,6 @@ export interface Background {
   transitionDuration?: number; // Duration in seconds (0.5 to 5)
   overlayOpacity?: number; // 0-1, darkness of overlay on content area (default 0.7)
   overlayBlur?: number; // 0-20, blur in px on content area (default 10)
-}
-
-export interface StatusCheck {
-  type: 'http';
-  /**
-   * The tile's own switch: true = On, anything else (false, null or missing) = Off. It is
-   * checked only when On and every gate above it (global, dashboard, tab, folders) is Enabled.
-   */
-  enabled?: boolean | null;
-  interval: number;
-  /** Optional: seconds to wait for this tile's answer (1 to 60); absent = the global timeout. */
-  timeoutSeconds?: number;
-  /** Optional: codes or ranges that count as up, as typed (e.g. "200-299, 404"); absent = Normal. */
-  upCodes?: string;
-  /** Optional: text the page must contain (exact, case-insensitive); absent = not checked. */
-  mustContain?: string;
 }
 
 /** GET /api/config: the stored v3 document, plus this start's migration notices. */

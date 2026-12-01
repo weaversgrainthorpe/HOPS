@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { normalizeAddress, findDuplicates, removeTiles, scopeGroups } from './duplicates';
 import type { LayoutDoc } from '$lib/types/layout';
 
-const tile = (id: string, name: string, url: string, extra: Record<string, unknown> = {}) =>
-  ({ id, kind: 'link', name, url, icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, ...extra });
+const tile = (id: string, name: string, url: string, extra: Record<string, unknown> = {}, awayUrl?: string) =>
+  ({ id, kind: 'link', name, link: { url, statusCheck: false, ...(awayUrl ? { awayUrl } : {}) }, icon: 'mdi:lan', size: 'medium', order: 0, ...extra });
 
 const doc = (dashboards: unknown[]) => ({ schemaVersion: 3, dashboards }) as unknown as LayoutDoc;
 const dash = (id: string, name: string, children: unknown[], tab2: unknown[] = []) => ({
@@ -40,7 +40,7 @@ describe('findDuplicates', () => {
   it('groups across dashboards, tabs and nested folders, with paths', () => {
     const d = doc([
       dash('a', 'Home', [tile('p1', 'Plex', 'https://plex.lan/'), folder('f1', 'Media', [folder('f2', 'Deep', [tile('p2', 'Plex too', 'HTTPS://PLEX.lan:443')])])]),
-      dash('b', 'Lab', [tile('x', 'Other', 'https://other.lan/')], [tile('p3', 'Plex', 'https://plex.lan', { awayUrl: 'https://away.example/' })])
+      dash('b', 'Lab', [tile('x', 'Other', 'https://other.lan/')], [tile('p3', 'Plex', 'https://plex.lan', {}, 'https://away.example/')])
     ]);
     const r = findDuplicates(d);
     expect(r.totalTiles).toBe(4);
@@ -56,11 +56,11 @@ describe('findDuplicates', () => {
   it('does not group www with non-www, or different awayUrls apart', () => {
     const d = doc([dash('a', 'Home', [tile('1', 'A', 'https://a.lan/'), tile('2', 'B', 'https://www.a.lan/')])]);
     expect(findDuplicates(d).groups).toEqual([]);
-    const e = doc([dash('a', 'Home', [tile('1', 'A', 'https://a.lan/', { awayUrl: 'https://x/' }), tile('2', 'B', 'https://a.lan/')])]);
+    const e = doc([dash('a', 'Home', [tile('1', 'A', 'https://a.lan/', {}, 'https://x/'), tile('2', 'B', 'https://a.lan/')])]);
     expect(findDuplicates(e).groups).toHaveLength(1);
   });
   it('skips tiles with no address (notes)', () => {
-    const d = doc([dash('a', 'Home', [tile('1', 'N1', '', { kind: 'note' }), tile('2', 'N2', '', { kind: 'note' })])]);
+    const d = doc([dash('a', 'Home', [tile('1', 'N1', '', { kind: 'note', link: undefined }), tile('2', 'N2', '', { kind: 'note', link: undefined })])]);
     expect(findDuplicates(d).groups).toEqual([]);
     expect(findDuplicates(d).totalTiles).toBe(2);
   });

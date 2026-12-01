@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Background, Dashboard, DashSettings, Folder, Header, Item, Link, MaxTiles, Note, Placement, Script, Tab } from '$lib/generated/wire';
-import type { Background as TodaysBackground, DashboardSettings, StatusCheck } from '$lib/types';
+import type { Background as TodaysBackground, DashboardSettings } from '$lib/types';
 import type { Container, FolderNode, LayoutDashboard, LayoutTab, Placement as TodaysPlacement, TileNode } from '$lib/types/layout';
 import { blankFolder, blankTile } from '$lib/editor/editorActions';
 import { addTab } from '$lib/editor/treeOps';
@@ -65,13 +65,12 @@ const todaysBackground: Required<TodaysBackground> = {
   type: 'slideshow', inherit: false, opacity: 1, value: '/presets/a.jpg', images: ['/presets/a.jpg'], interval: 30, fit: 'cover',
   transition: 'crossfade', transitionDuration: 1, overlayOpacity: 0.7, overlayBlur: 10
 };
-const statusCheck: Required<StatusCheck> = { type: 'http', enabled: true, interval: 60, timeoutSeconds: 10, upCodes: '200-299', mustContain: 'ok' };
 const todaysHeader: Required<Header> = { left: 'own', leftText: 'l', title: 'own', titleText: 'c' };
 const todaysSettings: Required<DashboardSettings> = { statusChecksEnabled: false, statusCheckIntervalMinutes: 5, statusCheckTimeoutSeconds: 5,
   editIdleTimeoutMinutes: 5, animatedFolderBackgrounds: true };
 const tile = (kind: TileNode['kind']): Required<TileNode> => ({
-  kind, id: `t-${kind}`, name: 'n', url: 'https://example.com', awayUrl: 'https://example.net', icon: 'mdi:home', iconUrl: '',
-  description: '', openMode: 'newtab', statusCheck, size: 'medium', color: '#000', opacity: 1, textOpacity: 1, iconOpacity: 1, noIcon: false,
+  kind, id: `t-${kind}`, name: 'n', link, icon: 'mdi:home', iconUrl: '',
+  description: '', size: 'medium', color: '#000', opacity: 1, textOpacity: 1, iconOpacity: 1, noIcon: false,
   shape: 'pinned', pin: 'round', pinColor: '#3b82f6', pinMetal: 'silver', tape: 'corners', noteTail: 'centre', notePinAt: 'right',
   noteDroop: true, noteFold: 'left', computer: 'h1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 60,
   signedInOnly: false, iconBgColor: '#000', textColor: 'auto', order: 0, showStatus: true, placement: todaysPlacement

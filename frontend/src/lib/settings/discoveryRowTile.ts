@@ -57,10 +57,14 @@ export function iconOverrides(i: RowIcon): Record<string, unknown> {
 // are kept on the row (its overrides, saved with PATCH) and are what Add creates; the server checks
 // them with a normal tile save's checks. Name and address stay in the row's own inputs too.
 
-/** The tile dialog's fields a row keeps besides its name and address (the server's resultOverrideKeys). */
+/**
+ * The tile dialog's fields a row keeps besides its name and address (some of the server's resultOverrideKeys).
+ * How it opens, its away address and its status check are not offered for a row until Discovery moves to the
+ * new storage: they are set after the tile is added (controller ruling, 2026-12-01: a refusal, never a
+ * converter between the dialog's link part and the row's own fields).
+ */
 export const ROW_TILE_KEYS = [
-	'description', 'icon', 'iconUrl', 'iconBgColor', 'noIcon', 'openMode', 'size', 'awayUrl', 'statusCheck',
-	'color', 'opacity', 'textOpacity', 'iconOpacity', 'textColor'
+	'description', 'icon', 'iconUrl', 'iconBgColor', 'noIcon', 'size', 'color', 'opacity', 'textOpacity', 'iconOpacity', 'textColor'
 ] as const;
 export type RowTileKey = (typeof ROW_TILE_KEYS)[number];
 /** A row's tile fields as chosen (absent = the tile's default). */
@@ -87,9 +91,8 @@ export function draftIcon(d: RowDraft | undefined): RowIcon | null {
 export function rowEntry(r: DiscoveryResult, name: string, url: string, draft: RowDraft): Entry {
 	const shown = rowIcon(r, draftIcon(draft));
 	const e: Record<string, unknown> = {
-		id: '', kind: 'link', name, url,
+		id: '', kind: 'link', name, link: { url, statusCheck: false },
 		description: r.suggestedDesc ?? '',
-		openMode: 'newtab',
 		...draft,
 		icon: shown.icon ?? '',
 		iconUrl: shown.iconUrl,
@@ -115,7 +118,7 @@ export function draftFromEntry(e: Entry, picked: { size?: string }, prev: RowDra
 	draft.iconUrl = typeof src.iconUrl === 'string' ? src.iconUrl : '';
 	const size = picked.size ?? prev.size;
 	if (size !== undefined) draft.size = size;
-	return { name: e.name ?? '', url: e.url ?? '', draft };
+	return { name: e.name ?? '', url: e.link?.url ?? '', draft };
 }
 
 /** The overrides a row is saved with: name, address, its fields, the icon it shows, and the edited mark. */

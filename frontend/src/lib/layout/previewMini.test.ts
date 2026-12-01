@@ -4,7 +4,7 @@ import { MINI_FOLDER_ITEMS, miniFolder, miniItem, miniTile } from './previewMini
 import type { FolderNode, TileNode } from '$lib/types/layout';
 
 const tile = (id: string, extra: Partial<TileNode> = {}): TileNode =>
-  ({ kind: 'link', id, name: id, url: 'http://x.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0, ...extra }) as TileNode;
+  ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0, ...extra }) as TileNode;
 const folder = (id: string, children: unknown[], extra: Partial<FolderNode> = {}): FolderNode =>
   ({ kind: 'folder', id, name: id, display: 'collapsed', size: 'medium', contentSize: 'medium', content: { children }, ...extra }) as FolderNode;
 
@@ -75,11 +75,11 @@ describe('preview items are mini tiles', () => {
     expect(miniTile(tile('a', { kind: 'note', icon: '' })).glyph).toBeNull();
   });
   it('its dot: a checked link tile\'s status, a script tile\'s computer, none for a note or a tile switched off', () => {
-    expect(miniTile(tile('a', { statusCheck: { enabled: true } } as Partial<TileNode>)).dot).toBe('status');
+    expect(miniTile(tile('a', { link: { url: 'http://a.test', statusCheck: true } })).dot).toBe('status');
     expect(miniTile(tile('a')).dot).toBeNull();
     expect(miniTile(tile('a', { kind: 'script' } as Partial<TileNode>)).dot).toBe('script');
     expect(miniTile(tile('a', { kind: 'note' })).dot).toBeNull();
-    expect(miniTile(tile('a', { statusCheck: { enabled: false } } as Partial<TileNode>)).dot).toBeNull();
+    expect(miniTile(tile('a', { link: { url: 'http://a.test', statusCheck: false } })).dot).toBeNull();
   });
 });
 

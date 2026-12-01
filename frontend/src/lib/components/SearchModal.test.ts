@@ -40,7 +40,7 @@ class FakeRO {
 }
 
 const tile = (id: string, name: string, extra: any = {}): any => ({
-  kind: 'link', id, name, url: 'http://deep.test/' + id, icon: '', openMode: 'newtab', size: 'medium', order: 0,
+  kind: 'link', id, name, link: { url: 'http://deep.test/' + id, statusCheck: false }, icon: '', size: 'medium', order: 0,
   placement: { x: 0, y: 0, w: 2, h: 2 }, ...extra
 });
 const folder = (id: string, name: string, display: string, children: any[]): any => ({
@@ -279,7 +279,7 @@ describe('SearchModal open vs show', () => {
   it('Enter on an SSH script tile shows and clicks it on its dashboard (it runs there), never opening an address', async () => {
     config.set({
       schemaVersion: 3,
-      dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', items: [tile('s1', 'Backup script', { kind: 'script', action: 'backup', url: undefined })] }] }]
+      dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', items: [tile('s1', 'Backup script', { kind: 'script', action: 'backup' })] }] }]
     } as Config);
     render(SearchModal, { onClose: () => {} });
     await tick();

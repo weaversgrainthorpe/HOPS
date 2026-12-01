@@ -310,7 +310,7 @@
           return { ...f, gone: true };
         }
         const moved = p.dashboard.id !== f.dashboardId || p.tabId !== f.tabId || !sameList(p.folderIds, f.folderIds);
-        const url = p.tile.url ?? '';
+        const url = p.tile.link?.url ?? '';
         return {
           ...f, name: p.tile.name ?? f.name, dashboardId: p.dashboard.id, dashboardName: p.dashboard.name,
           dashboardPath: p.dashboard.path, tabId: p.tabId, folderIds: p.folderIds, path: p.path,
@@ -334,7 +334,7 @@
       ...check,
       failed: check.failed.map((f) => {
         if (f.id !== c.id) return f;
-        const url = c.after.url ?? '';
+        const url = c.after.link?.url ?? '';
         // A changed address hasn't been tested: the row says so ("Check again to test it").
         const nowUrl = url !== f.url ? url : undefined;
         const watched = !f.stoppedBy && tileSetting(c.after) === 'on';

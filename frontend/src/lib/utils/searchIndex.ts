@@ -45,7 +45,7 @@ export function hostOf(url: string | undefined): string {
 }
 
 function fields(name: string, entry?: Entry) {
-  const url = typeof entry?.url === 'string' ? entry.url : '';
+  const url = typeof entry?.link?.url === 'string' ? entry.link.url : '';
   return {
     lname: name.toLowerCase(),
     lhost: hostOf(url).toLowerCase(),

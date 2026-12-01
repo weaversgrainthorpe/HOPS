@@ -32,13 +32,13 @@ describe('linkKey: normalised links (Task 142)', () => {
 	});
 });
 
-const tile = (id: string, name: string, url: string) => ({ id, kind: 'link', name, url, icon: '', openMode: 'newtab', size: 'medium', order: 0 });
+const tile = (id: string, name: string, url: string) => ({ id, kind: 'link', name, link: { url, statusCheck: false }, icon: '', size: 'medium', order: 0 });
 const doc = {
 	dashboards: [
 		{ id: 'd1', name: 'Media', path: '/media', position: 0, tabs: [{ id: 't1', name: 'Main', order: 0, items: [
 			tile('a', 'Jellyfin', 'https://jellyfin.example.com/'),
 			tile('s', 'Sonarr', 'http://192.0.2.10:8003'),
-			{ ...tile('w', 'Wiki', 'http://192.0.2.20:8080/'), awayUrl: 'https://wiki.example.com/' },
+			{ ...tile('w', 'Wiki', 'http://192.0.2.20:8080/'), link: { url: 'http://192.0.2.20:8080/', awayUrl: 'https://wiki.example.com/', statusCheck: false } },
 			tile('ad', 'NAS admin', 'http://192.0.2.30/admin'),
 			{ id: 'f', kind: 'folder', name: 'Boxes', content: { children: [tile('b', 'Jellyfin copy', 'https://JELLYFIN.example.com:443')] } }
 		] }] },

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import cases from '../../../../backend/internal/configdoc/testdata/up_codes_cases.json';
-import { parseUpCodes } from './upCodes';
+import { parseUpCodes, upCodeRanges, upCodesText } from './upCodes';
 
 // The same cases as the Go test (statusrules_test.go): both parsers must accept and refuse alike.
 describe('parseUpCodes (shared fixture)', () => {
@@ -18,5 +18,19 @@ describe('parseUpCodes (shared fixture)', () => {
     expect(parseUpCodes('299-200')).toEqual({
       ok: false, error: '"299-200": the first number must not be bigger than the second'
     });
+  });
+});
+
+// The tile dialog's codes box (phase 3.2b step 7): a link holds ranges; the box shows them as text and reads them
+// back at Save.
+describe('the codes box and the ranges a link holds', () => {
+  it('shows ranges as the text the box takes, a single code once', () => {
+    expect(upCodesText([{ from: 200, to: 299 }, { from: 404, to: 404 }])).toBe('200-299, 404');
+    expect(upCodesText(undefined)).toBe('');
+  });
+  it('reads the text back into the same ranges, and refuses what it cannot read, saying why', () => {
+    expect(upCodeRanges(' 200-299, 404 ')).toEqual({ ok: true, ranges: [{ from: 200, to: 299 }, { from: 404, to: 404 }] });
+    expect(upCodeRanges(upCodesText([{ from: 301, to: 302 }]))).toEqual({ ok: true, ranges: [{ from: 301, to: 302 }] });
+    expect(upCodeRanges('200-, x')).toMatchObject({ ok: false });
   });
 });

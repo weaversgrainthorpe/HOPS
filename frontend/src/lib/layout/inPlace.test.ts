@@ -7,7 +7,7 @@ import type { FolderNode, ItemSize, LayoutNode } from '../types/layout';
 
 const CELL = 20;
 const tile = (id: string, size: ItemSize = 'medium'): LayoutNode =>
-  ({ kind: 'link', id, name: id, url: 'http://x', size }) as unknown as LayoutNode;
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size }) as unknown as LayoutNode;
 const folder = (id: string, children: LayoutNode[], o: Omit<Partial<FolderNode>, 'itemSizing'> & { itemSizing?: string } = {}): FolderNode => ({
   kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium', content: { children }, ...(o as Partial<FolderNode>)
 });
@@ -1211,7 +1211,7 @@ describe('edit mode outlines a folder inside a folder at its maximum, drawn as v
 
 describe('phones keep sizes (Task 7; ruling 7; revision: folders full width, maximum height applies)', () => {
   const placed = (id: string, x: number, y: number, w: number, h = w): LayoutNode =>
-    ({ kind: 'link', id, name: id, url: 'http://x', size: 'medium', placement: { x, y, w, h } }) as unknown as LayoutNode;
+    ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', placement: { x, y, w, h } }) as unknown as LayoutNode;
   const box = (id: string, p: { x: number; y: number; w: number; h: number }, children: LayoutNode[], o: Partial<FolderNode> = {}): FolderNode =>
     ({ ...folder(id, children, { itemSizing: 'own', ...o }), placement: p }) as FolderNode;
   const tabSlot = (r: { slots: { node: unknown; x: number; y: number; w: number; h: number }[] }, id: string) => {

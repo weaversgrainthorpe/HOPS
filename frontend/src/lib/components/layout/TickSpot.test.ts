@@ -29,16 +29,16 @@ class FakeRO {
 
 type P = { x: number; y: number; w: number; h: number };
 const note = (id: string, shape: string, p: P, extra: Record<string, unknown> = {}): any => ({
-  kind: 'note', id, name: `Note ${id}`, description: 'Body text.', url: '', icon: '',
+  kind: 'note', id, name: `Note ${id}`, description: 'Body text.', icon: '',
   openMode: 'newtab', size: p.w >= 8 ? 'large' : p.w === 2 ? 'small' : 'medium', order: 0, placement: p, ...(shape === 'plain' ? {} : { shape }), ...extra
 });
 const SIZES: [string, number][] = [['small', 2], ['smallplus', 3], ['medium', 4], ['mediumplus', 6], ['large', 8]];
 const link = (id: string, size: string, p: P, description?: string): any => ({
-  kind: 'link', id, name: `A long tile name ${id}`, url: 'http://x.test', description, icon: 'mdi:home', openMode: 'newtab', size, order: 0, placement: p
+  kind: 'link', id, name: `A long tile name ${id}`, link: { url: 'http://x.test', statusCheck: false }, description, icon: 'mdi:home', size, order: 0, placement: p
 });
 const folder = (id: string, display: 'expanded' | 'collapsed', p: P): any => ({
   kind: 'folder', id, name: `Folder ${id}`, display, shape: 'rounded', size: 'medium', contentSize: 'medium', placement: p, order: 0,
-  content: { children: [{ kind: 'link', id: `${id}-k`, name: 'Inner', url: 'http://y.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 }] }
+  content: { children: [{ kind: 'link', id: `${id}-k`, name: 'Inner', link: { url: 'http://y.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium', order: 0 }] }
 });
 
 async function editing(children: any[]) {

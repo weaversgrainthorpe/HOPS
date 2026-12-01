@@ -93,7 +93,7 @@ describe('Add to HOPS and the address lookup', () => {
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
     const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
     const tile = saved.tabs[0].items.find((n) => n.name === 'Proxmox')!;
-    expect(tile).toMatchObject({ url: 'https://example.lan/', iconUrl: '/api/icons/dashboard/proxmox.svg' });
+    expect(tile).toMatchObject({ link: { url: 'https://example.lan/', statusCheck: false }, iconUrl: '/api/icons/dashboard/proxmox.svg' });
     expect(tile.icon ?? '').toBe('');
   });
 
@@ -137,7 +137,7 @@ describe('Add to HOPS never adds with an older lookup', () => {
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
     expect(api.lookupAddress).toHaveBeenLastCalledWith('https://grafana.example.lan/', undefined);
     const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
-    expect(saved.tabs[0].items.at(-1)).toMatchObject({ name: 'Grafana', url: 'https://grafana.example.lan/', iconUrl: '/api/icons/dashboard/grafana.svg' });
+    expect(saved.tabs[0].items.at(-1)).toMatchObject({ name: 'Grafana', link: { url: 'https://grafana.example.lan/' }, iconUrl: '/api/icons/dashboard/grafana.svg' });
   });
 });
 

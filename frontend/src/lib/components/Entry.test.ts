@@ -12,7 +12,7 @@ import { resetHoverCard } from '$lib/utils/hoverCard';
 import { awayMode } from '$lib/stores/awayMode';
 
 const entry: EntryType = {
-  id: 'e1', kind: 'link', name: 'Plain', url: 'http://x.test', icon: '', openMode: 'newtab', size: 'medium', order: 0
+  id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', order: 0
 };
 
 // The tile only renders: editing (selection, menus, dialogs) belongs to the
@@ -85,7 +85,7 @@ describe('Entry', () => {
     });
 
     it('text and icon opacity 0 (and background 0) never fade the status badge', async () => {
-      const e = { ...entry, description: 'Desc', opacity: 0, textOpacity: 0, iconOpacity: 0, statusCheck: { enabled: true } } as unknown as EntryType;
+      const e = { ...entry, description: 'Desc', opacity: 0, textOpacity: 0, iconOpacity: 0, link: { url: 'http://x.test', statusCheck: true } } as unknown as EntryType;
       const { container } = render(Entry, { entry: e });
       await tick();
       const badge = container.querySelector('.status-badge') as HTMLElement;
@@ -372,14 +372,14 @@ describe('the hover popup (no native title): the name, then the description, the
   it('away: the away address and the home-check note, as before', async () => {
     awayMode.set(true);
     const { container } = render(Entry, {
-      entry: { ...entry, awayUrl: 'https://away.example', statusCheck: { enabled: true } } as EntryType
+      entry: { ...entry, link: { url: 'http://x.test', awayUrl: 'https://away.example', statusCheck: true } }
     });
     await show(container.querySelector('button.entry') as HTMLElement);
     expect(lines()).toEqual(['Opens away address: https://away.example', 'Status checked at home address']);
   });
 
   it('an address problem is a note in the popup', async () => {
-    const { container } = render(Entry, { entry: { ...entry, url: '' } });
+    const { container } = render(Entry, { entry: { ...entry, link: { statusCheck: false } } });
     await show(container.querySelector('button.entry') as HTMLElement);
     expect(lines()).toEqual(['No address: this tile will not open']);
   });
@@ -389,15 +389,15 @@ describe('the hover popup (no native title): the name, then the description, the
 
   it('screen readers keep the notes (away address, an address problem), with or without a description', async () => {
     awayMode.set(true);
-    const away = render(Entry, { entry: { ...entry, awayUrl: 'https://away.example' } as EntryType });
+    const away = render(Entry, { entry: { ...entry, link: { url: 'http://x.test', awayUrl: 'https://away.example', statusCheck: false } } });
     expect(describedText(away.container.querySelector('button.entry')!)).toEqual(['Opens away address: https://away.example']);
     away.unmount();
     awayMode.set(false);
-    const blank = render(Entry, { entry: { ...entry, url: '', description: 'Desc' } });
+    const blank = render(Entry, { entry: { ...entry, link: { statusCheck: false }, description: 'Desc' } });
     expect(describedText(blank.container.querySelector('button.entry')!)).toEqual(['Desc', 'No address: this tile will not open']);
     blank.unmount();
     // In the editor the address problem is already a visible note on the tile: not said twice.
-    const ed = render(Entry, { entry: { ...entry, url: '' }, editorSelected: false });
+    const ed = render(Entry, { entry: { ...entry, link: { statusCheck: false } }, editorSelected: false });
     expect(describedText(ed.container.querySelector('button.entry')!)).toEqual([]);
   });
 
@@ -413,7 +413,7 @@ describe('the hover popup (no native title): the name, then the description, the
 
 // Batch T part 3: a note may have an icon (Jonathan's ruling).
 describe('a note with an icon', () => {
-  const note = { ...entry, kind: 'note' as const, url: '', description: 'A long body of text that will not all fit under the icon' };
+  const note = { ...entry, kind: 'note' as const, description: 'A long body of text that will not all fit under the icon' };
   beforeEach(() => {
     resetHoverCard();
     render(HoverCard);
@@ -449,7 +449,7 @@ describe('a note with an icon', () => {
   });
 
   it('clicking it does nothing and it has no status dot; the hover popup shows the full text', async () => {
-    const { container } = render(Entry, { entry: { ...note, icon: 'mdi:note', showStatus: true, statusCheck: { enabled: true } } as EntryType });
+    const { container } = render(Entry, { entry: { ...note, icon: 'mdi:note', showStatus: true, link: { url: 'http://x.test', statusCheck: true } } as EntryType });
     await tick();
     const btn = container.querySelector('button.entry') as HTMLElement;
     const open = window.open;
@@ -497,7 +497,7 @@ describe('a link tile with No icon', () => {
 // Task 139: a drooping Pinned note turns about its pin. Task 194 (owner, 2026-11-27: "Droop in both modes"): it turns
 // the same way in the editor, so nothing moves when editing starts or stops (R9).
 describe('Entry: a drooping Pinned note', () => {
-  const pinned: EntryType = { ...entry, kind: 'note', url: '', shape: 'pinned', notePinAt: 'left', noteDroop: true };
+  const pinned: EntryType = { ...entry, kind: 'note', shape: 'pinned', notePinAt: 'left', noteDroop: true };
   const box = (c: HTMLElement) => c.querySelector('.entry-container') as HTMLElement;
   it('turns about its pin in view mode, and exactly the same in the editor', async () => {
     const { container, rerender } = render(Entry, { entry: pinned, fit: 'fill', boxPx: { widthPx: 154, heightPx: 154 } });

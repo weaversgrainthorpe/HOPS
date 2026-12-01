@@ -163,7 +163,7 @@
     if (r.kind !== 'tile' || !e || e.kind === 'note') return showResult(r);
     // The dialog kinds are shown and clicked on the dashboard, which records them like any click.
     // An SSH script tile too: its click (on the dashboard) confirms if asked, runs and shows the output.
-    if (e.kind === 'script' || e.openMode === 'iframe' || e.openMode === 'popup') return showResult(r, true);
+    if (e.kind === 'script' || e.link?.openMode === 'iframe' || e.link?.openMode === 'popup') return showResult(r, true);
     // Home/Away: the same address a click would open (tileUrl.ts).
     const url = tileOpenUrl(e, get(awayMode));
     recordTileOpen(r.dashboardId, e.id);
@@ -172,7 +172,7 @@
       onClose();
       return;
     }
-    safeOpenUrl(url, e.openMode === 'sametab' ? '_self' : '_blank');
+    safeOpenUrl(url, e.link?.openMode === 'sametab' ? '_self' : '_blank');
     onClose();
   }
 
@@ -328,10 +328,10 @@
               <div class="result-text">
                 <div class="result-name">{r.name}</div>
                 <!-- Cut short on a narrow screen: the whole line is its hover name (rulebook 33). -->
-                <div class="result-meta" title={`${scoped ? '' : `${r.dashboardName} › `}${r.path}${r.entry && r.entry.kind !== 'note' && r.entry.url ? ` — ${r.entry.url}` : ''}`}>
+                <div class="result-meta" title={`${scoped ? '' : `${r.dashboardName} › `}${r.path}${r.entry?.link?.url ? ` — ${r.entry.link.url}` : ''}`}>
                   {#if !scoped}{`${r.dashboardName} › `}{/if}<span class="result-path">{r.path}</span>
-                  {#if r.entry && r.entry.kind !== 'note' && r.entry.url}
-                    <span class="result-url">— {r.entry.url}</span>
+                  {#if r.entry?.link?.url}
+                    <span class="result-url">— {r.entry.link.url}</span>
                   {/if}
                 </div>
               </div>

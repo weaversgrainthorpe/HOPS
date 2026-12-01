@@ -1,6 +1,8 @@
 // Parses a tile's "counts as up" text ("200-299, 404"). The messages match the server's.
 // Twin of configdoc.ParseUpCodes (backend/internal/configdoc/statusrules.go); shared cases:
 // backend/internal/configdoc/testdata/up_codes_cases.json.
+import type { CodeRange } from '$lib/generated/wire';
+
 export type UpCodesResult = { ok: true; ranges: [number, number][] } | { ok: false; error: string };
 
 const number = (s: string): number | null => {
@@ -31,4 +33,15 @@ export function parseUpCodes(s: string): UpCodesResult {
     ranges.push([lo, hi]);
   }
   return { ok: true, ranges };
+}
+
+/** A link's ranges as the text its box shows: "200-299, 404" (a single code once). Empty: "". */
+export function upCodesText(ranges: readonly CodeRange[] | undefined): string {
+  return (ranges ?? []).map((r) => (r.from === r.to ? `${r.from}` : `${r.from}-${r.to}`)).join(', ');
+}
+
+/** The box's text as the ranges a link holds, read by parseUpCodes; the box refuses text it can't read first. */
+export function upCodeRanges(text: string): { ok: true; ranges: CodeRange[] } | { ok: false; error: string } {
+  const r = parseUpCodes(text);
+  return r.ok ? { ok: true, ranges: r.ranges.map(([from, to]) => ({ from, to })) } : r;
 }

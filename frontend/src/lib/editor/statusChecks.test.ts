@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import checkableCases from '../../../../backend/internal/configdoc/testdata/checkable_tile_cases.json';
+import checkableCases from '../../../../backend/internal/store/testdata/checkable_tile_cases.json';
 import {
   dashboardBase, isCheckableTile, tileSetting, gateSetting, gatesAbove, gatePlace, levelNameIn,
   disabledTooltip, tileMayBeChecked
@@ -30,15 +30,11 @@ describe('gatesAbove', () => {
 });
 
 describe('the settings as the dialogs see them', () => {
-  it('tile: On only for enabled true; null, false and absent are Off', () => {
-    expect(tileSetting({ statusCheck: { type: 'http', enabled: true } })).toBe('on');
-    expect(tileSetting({ statusCheck: { type: 'http', enabled: false } })).toBe('off');
-    expect(tileSetting({ statusCheck: { type: 'http', enabled: null } })).toBe('off');
+  it("tile: On only when its link's statusCheck is true; false, or no link part, is Off", () => {
+    expect(tileSetting({ link: { statusCheck: true } })).toBe('on');
+    expect(tileSetting({ link: { statusCheck: false } })).toBe('off');
+    expect(tileSetting({ link: {} })).toBe('off');
     expect(tileSetting({})).toBe('off');
-    expect(tileSetting({ statusCheck: null })).toBe('off');
-    expect(tileSetting({ statusCheck: { type: 'http' } })).toBe('off');
-    expect(tileSetting({ statusCheck: { type: 'http', enabled: 'yes' } })).toBe('invalid');
-    expect(tileSetting({ statusCheck: 'on' })).toBe('invalid');
   });
   it('gate: only false is Disabled', () => {
     expect(gateSetting(undefined)).toBe('enabled');
@@ -47,10 +43,9 @@ describe('the settings as the dialogs see them', () => {
     expect(gateSetting(false)).toBe('disabled');
     expect(gateSetting('yes')).toBe('invalid');
   });
-  it('tileMayBeChecked: On or invalid (the badge says why), never Off', () => {
-    expect(tileMayBeChecked({ statusCheck: { enabled: true } })).toBe(true);
-    expect(tileMayBeChecked({ statusCheck: { enabled: 'yes' } })).toBe(true);
-    expect(tileMayBeChecked({ statusCheck: { enabled: null } })).toBe(false);
+  it('tileMayBeChecked: On, never Off', () => {
+    expect(tileMayBeChecked({ link: { statusCheck: true } })).toBe(true);
+    expect(tileMayBeChecked({ link: { statusCheck: false } })).toBe(false);
     expect(tileMayBeChecked({})).toBe(false);
   });
 });
@@ -89,25 +84,21 @@ describe('level names and the badge tooltip', () => {
   });
 });
 
-// The twin of Go's configdoc.IsCheckableTile (same cases): the checker skips notes and URL-less tiles.
+// The twin of Go's store.Checkable: the checker skips notes, script tiles and links with no address. Beyond the
+// shared cases: what the wire form can't hold (no kind, an address that isn't text).
 describe('isCheckableTile', () => {
   it.each([
-    [{ url: 'http://a' }, true],
-    [{ kind: 'link', url: 'http://a' }, true],
-    [{ kind: 'note', url: 'http://a' }, false],
-    [{ kind: 'script', url: 'http://a' }, false],
-    [{ kind: 'note' }, false],
-    [{ url: '' }, false],
-    [{}, false],
-    [{ url: 7 }, false],
-    [null, false]
+    [{ link: { url: 'http://a' } }, false],
+    [{ kind: 'link', link: { url: 7 } }, false],
+    [{ kind: 'note', link: { url: 'http://a' } }, false],
+    [{}, false]
   ])('%j → %s', (tile, want) => {
     expect(isCheckableTile(tile as never)).toBe(want);
   });
 });
 
 // THE checkable-tile rule's shared cases, run by the server's tests too (decision 16):
-// backend/internal/configdoc/testdata/checkable_tile_cases.json.
+// backend/internal/store/testdata/checkable_tile_cases.json.
 describe('isCheckableTile: the shared cases (checkable_tile_cases.json)', () => {
   it("gives the server's answer for every case", () => {
     expect(checkableCases.cases.length).toBeGreaterThan(0);

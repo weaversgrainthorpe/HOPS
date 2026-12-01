@@ -13,7 +13,7 @@ import { pagedFolder } from './inPlace';
 
 const tab: LayoutTab = { id: 't', name: 't', items: [] };
 const tile = (id: string, extra: Record<string, unknown> = {}): LayoutNode =>
-  ({ kind: 'link', id, name: id, url: 'http://x', ...extra }) as unknown as LayoutNode;
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...extra }) as unknown as LayoutNode;
 
 describe('the layout version marker', () => {
   it('is 3 (the form the server stores: 48 columns, five sizes)', () => {
@@ -163,7 +163,7 @@ describe('folderPaging: one page at a time, a page bar only when there is more t
 });
 
 describe('phone (stacked): the tab\'s cells, fewer of them; a box full width at its stored height, paged (Task 7)', () => {
-  const phoneKids = (n: number) => Array.from({ length: n }, (_, i) => ({ kind: 'link', id: `k${i}`, name: `k${i}`, url: 'http://x', size: 'medium' }) as unknown as LayoutNode);
+  const phoneKids = (n: number) => Array.from({ length: n }, (_, i) => ({ kind: 'link', id: `k${i}`, name: `k${i}`, link: { url: 'http://x', statusCheck: false }, size: 'medium' }) as unknown as LayoutNode);
   const phoneBox = (n: number, size: 'small' | 'medium' | 'large' = 'medium'): FolderNode =>
     ({ kind: 'folder', id: 'f', name: 'f', display: 'expanded', size: 'medium', contentSize: size, content: { children: phoneKids(n) } }) as FolderNode;
   it('the phone tab grid per canvas width: 12 cells to 480 px, then about 32 px cells (ruling 7)', () => {

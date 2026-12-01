@@ -132,7 +132,7 @@ describe('editNode with a picked size: one undo step', () => {
 
 describe('a tile keeps its own size everywhere', () => {
   it('a new Large tile takes 8 x 8 cells on a tab', () => {
-    const id = addNode({ ...blankTile(), name: 'N', url: 'https://n.test', size: 'large' }, { tabId: 't1' }, { x: 36, y: 0 });
+    const id = addNode({ ...blankTile(), name: 'N', link: { url: 'https://n.test', statusCheck: false }, size: 'large' }, { tabId: 't1' }, { x: 36, y: 0 });
     expect(nodeIn(draft(), id!)!.placement).toEqual({ x: 36, y: 0, w: 8, h: 8 });
   });
 

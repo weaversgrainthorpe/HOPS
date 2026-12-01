@@ -32,8 +32,8 @@ const check = (over: Partial<api.LinkCheck>): api.LinkCheck => ({
 const layout = () => ({
   schemaVersion: 3,
   dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't', name: 'Main', items: [
-    { kind: 'link', id: 'a', name: 'Tile a', url: 'http://a.example.lan' },
-    { kind: 'link', id: 'b', name: 'Tile b', url: 'http://b.example.lan' }
+    { kind: 'link', id: 'a', name: 'Tile a', link: { url: 'http://a.example.lan', statusCheck: false } },
+    { kind: 'link', id: 'b', name: 'Tile b', link: { url: 'http://b.example.lan', statusCheck: false } }
   ] }] }]
 });
 
@@ -121,9 +121,9 @@ describe('Check all links now', () => {
     const [id, saved, rev] = vi.mocked(api.saveDashboardV3).mock.calls[0];
     expect(id).toBe('d');
     expect(rev).toBe(1);
-    const kids = saved.tabs[0].items as unknown as Array<{ id: string; statusCheck?: { enabled?: boolean } }>;
-    expect(kids.find((k) => k.id === 'b')?.statusCheck?.enabled).toBe(true);
-    expect(kids.find((k) => k.id === 'a')?.statusCheck).toBeUndefined();
+    const kids = saved.tabs[0].items as unknown as Array<{ id: string; link?: { statusCheck?: boolean } }>;
+    expect(kids.find((k) => k.id === 'b')?.link?.statusCheck).toBe(true);
+    expect(kids.find((k) => k.id === 'a')?.link?.statusCheck).toBe(false);
     expect(onwatched).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('checkbox', { name: 'Tick Tile b' })).toBeNull();
   });
@@ -220,7 +220,7 @@ describe('Check all links now', () => {
 
   it('a save failing part-way across dashboards names the ones already saved', async () => {
     const lab = { id: 'd2', name: 'Lab', path: '/lab', revision: 7, tabs: [{ id: 't2', name: 'Main', items: [
-      { kind: 'link', id: 'c', name: 'Tile c', url: 'http://c.example.lan' }
+      { kind: 'link', id: 'c', name: 'Tile c', link: { url: 'http://c.example.lan', statusCheck: false } }
     ] }] };
     config.set({ schemaVersion: 3, dashboards: [...layout().dashboards, lab] } as unknown as Config);
     const c = { ...failure('c'), dashboardId: 'd2', dashboardName: 'Lab', dashboardPath: '/lab', tabId: 't2' };
@@ -427,8 +427,8 @@ describe('Check all links now', () => {
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick Tile b' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Turn on status checks (2, 1 hidden)' }));
     await vi.waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
-    const kids = vi.mocked(api.saveDashboardV3).mock.calls[0][1].tabs[0].items as unknown as Array<{ id: string; statusCheck?: { enabled?: boolean } }>;
-    expect(kids.find((k) => k.id === 'a')?.statusCheck?.enabled).toBe(true);
-    expect(kids.find((k) => k.id === 'b')?.statusCheck?.enabled).toBe(true);
+    const kids = vi.mocked(api.saveDashboardV3).mock.calls[0][1].tabs[0].items as unknown as Array<{ id: string; link?: { statusCheck?: boolean } }>;
+    expect(kids.find((k) => k.id === 'a')?.link?.statusCheck).toBe(true);
+    expect(kids.find((k) => k.id === 'b')?.link?.statusCheck).toBe(true);
   });
 });

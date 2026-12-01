@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { buildSearchIndex, rankSearch, hostOf } from './searchIndex';
 import type { LayoutDoc } from '$lib/types/layout';
 
-const tile = (id: string, name: string, extra: any = {}): any => ({ kind: 'link', id, name, url: 'http://x.test/' + id, ...extra });
+const tile = (id: string, name: string, extra: any = {}): any => ({ kind: 'link', id, name, link: { url: 'http://x.test/' + id, statusCheck: false }, ...extra });
 const folder = (id: string, name: string, children: any[], extra: any = {}): any => ({
   kind: 'folder', id, name, display: 'expanded', content: { children }, ...extra
 });
@@ -19,7 +19,7 @@ const doc = (): LayoutDoc => ({
           items: [
             folder('dl', 'Downloads', [
               ...Array.from({ length: 30 }, (_, i) => tile('f' + i, 'Filler ' + i)),
-              folder('sub', 'Sub', [tile('sonarr', 'Sonarr', { url: 'https://tv.example.org:8989/app' })])
+              folder('sub', 'Sub', [tile('sonarr', 'Sonarr', { link: { url: 'https://tv.example.org:8989/app', statusCheck: false } })])
             ], { display: 'collapsed', paging: { perPage: 10 } })
           ]
         }
@@ -85,7 +85,7 @@ describe('rankSearch', () => {
     const items = buildSearchIndex({
       dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', items: [
         tile('1', 'my plex box'), tile('2', 'Other', { description: 'plex notes' }), tile('3', 'Plexus'), tile('4', 'Plex'),
-        tile('5', 'Z', { url: 'http://plex.lan/' })
+        tile('5', 'Z', { link: { url: 'http://plex.lan/', statusCheck: false } })
       ] }] }]
     } as unknown as LayoutDoc);
     expect(rankSearch(items, 'plex', 50).items.map((r) => r.id)).toEqual(['4', '3', '1', '5', '2']);
@@ -94,8 +94,8 @@ describe('rankSearch', () => {
     const dash = (id: string, kids: any[]) => ({ id, name: id, path: '/' + id, revision: 1, tabs: [{ id: id + 't', name: 'T', items: kids }] });
     const items = buildSearchIndex({
       dashboards: [
-        dash('lab', [tile('labExact', 'Plex'), tile('labHost', 'Q', { url: 'http://plex.lan/' })]),
-        dash('home', [tile('homeHost', 'Z', { url: 'http://plex.home/' }), tile('homeContains', 'my plex')]),
+        dash('lab', [tile('labExact', 'Plex'), tile('labHost', 'Q', { link: { url: 'http://plex.lan/', statusCheck: false } })]),
+        dash('home', [tile('homeHost', 'Z', { link: { url: 'http://plex.home/', statusCheck: false } }), tile('homeContains', 'my plex')]),
         dash('garage', [tile('garageContains', 'old plex'), tile('garageExact', 'plex')])
       ]
     } as unknown as LayoutDoc);

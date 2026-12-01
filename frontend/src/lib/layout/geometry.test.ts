@@ -9,7 +9,7 @@ import type { FolderNode, LayoutNode, LayoutTab, Placement } from '../types/layo
 const p = (x: number, y: number, w = 1, h = 1): Placement => ({ x, y, w, h });
 /** A tile; `pl` only on a tab (folder contents have no placements). */
 const tile = (id: string, pl?: Placement): LayoutNode =>
-  ({ kind: 'link', id, name: id, url: 'http://x', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
+  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
 const folder = (children: LayoutNode[] = []): FolderNode => ({
   kind: 'folder', id: 'f', name: 'f', display: 'collapsed', size: 'medium', contentSize: 'medium', placement: p(0, 0),
   content: { children }

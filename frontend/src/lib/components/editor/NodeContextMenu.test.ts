@@ -930,8 +930,8 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     await tick();
     expect(screen.getAllByRole('menuitem').map((b) => b.textContent!.trim())).toEqual(['Back', 'On', 'Off']);
     await fireEvent.click(item('On'));
-    await waitForDraft(() => (nodeIn(draft(), 'x') as unknown as { statusCheck?: { enabled?: boolean } }).statusCheck?.enabled === true);
-    expect((nodeIn(draft(), 'b') as unknown as { statusCheck: { enabled: boolean } }).statusCheck.enabled).toBe(true);
+    await waitForDraft(() => (nodeIn(draft(), 'x') as unknown as { link?: { statusCheck?: boolean } }).link?.statusCheck === true);
+    expect((nodeIn(draft(), 'b') as unknown as { link: { statusCheck: boolean } }).link.statusCheck).toBe(true);
   });
 
   it('Make a folder puts the group in a new folder, one undo step', async () => {

@@ -24,10 +24,9 @@ import { setAnimationEnv } from '$lib/editor/drag/dropAnimation';
 // says whether the tile is Off or which Disabled gate stops it.
 
 const base: EntryType = {
-  id: 'e1', kind: 'link', name: 'Plex', url: 'http://x.test', icon: '', openMode: 'newtab', size: 'medium', order: 0
+  id: 'e1', kind: 'link', name: 'Plex', link: { url: 'http://x.test', statusCheck: false }, icon: '', size: 'medium', order: 0
 };
-const withCheck = (enabled: unknown): EntryType =>
-  ({ ...base, statusCheck: { type: 'http', enabled } }) as unknown as EntryType;
+const withCheck = (on: boolean): EntryType => ({ ...base, link: { url: 'http://x.test', statusCheck: on } });
 
 beforeEach(() => {
   vi.mocked(getStatus).mockReset();
@@ -47,7 +46,7 @@ const badge = (c: HTMLElement) => c.querySelector('.status-badge [role="img"]') 
 
 describe('status badge and tooltip', () => {
   it('a tile that is Off (no setting, or enabled null / false) never asks the server and shows no badge', async () => {
-    for (const e of [base, withCheck(null), withCheck(false)]) {
+    for (const e of [base, { ...base, link: undefined }, withCheck(false)]) {
       const { container, unmount } = render(Entry, { entry: e, editorSelected: false });
       await new Promise((r) => setTimeout(r, 0));
       expect(badge(container)).toBeNull();

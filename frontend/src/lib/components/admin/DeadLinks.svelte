@@ -42,8 +42,8 @@
   async function changed(c: RowChange) {
     if (report && c.kind === 'deleted') report = { ...report, links: report.links.filter((l) => l.id !== c.id) };
     if (c.kind === 'edited') {
-      const was = c.before.url ?? '';
-      const now = c.after.url ?? '';
+      const was = c.before.link?.url ?? '';
+      const now = c.after.link?.url ?? '';
       rowNote = {
         ...rowNote,
         [c.id]: now !== was ? `Address changed to ${now || '(none)'}. It stays listed until its next status check answers.` : ''

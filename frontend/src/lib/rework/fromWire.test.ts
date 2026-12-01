@@ -174,7 +174,7 @@ describe('the read adapter (removed in 3.2b)', () => {
     expect(d.tabs[0].stopsStatusChecks).toBe(true);
     expect(a).toMatchObject({ iconUrl: '/pictures/aa.png', placement: { x: 0, y: 0, w: 4, h: 4 } });
     expect(b).toMatchObject({ iconUrl: '/api/icons/dashboard/plex.svg', placement: { w: 8, h: 8 },
-      statusCheck: { enabled: true, upCodes: '200-299, 404' } });
+      link: { url: 'https://b.example.com', statusCheck: true, upCodes: [{ from: 200, to: 299 }, { from: 404, to: 404 }] } });
     expect(c.iconUrl).toBeUndefined();
     expect(c.icon).toBeUndefined();
     expect(c.iconRef).toBe('app:gone');
@@ -216,10 +216,26 @@ function named(today: Obj, wire: Obj): Obj {
   // A dashboard with no address gets /<its id> (listed: "no address").
   if (!today.path && wire.path === `/${today.id}`) today.path = wire.path;
   // Phase 3.2b step 6: a tile's kind is held as sent (link, note or script); today's `type` (absent = link) is it.
+  // Phase 3.2b step 7: a link's own fields are held as sent, in its `link` part; a check that is off holds no rules
+  // (decision 4), its codes are ranges.
   const kinds = (n: Obj) => {
     if (n.kind === 'tile') {
       n.kind = n.type === 'note' ? 'note' : n.type === 'sshScript' ? 'script' : 'link';
       delete n.type;
+    }
+    if (n.kind === 'link' || n.kind === 'note' || n.kind === 'script') {
+      const sc = n.statusCheck && typeof n.statusCheck === 'object' ? n.statusCheck : undefined;
+      const on = sc?.enabled === true;
+      const link: Obj = { statusCheck: on };
+      for (const k of ['url', 'awayUrl', 'openMode']) if (n[k] !== undefined) link[k] = n[k];
+      if (on) {
+        if (sc.timeoutSeconds !== undefined) link.timeoutSeconds = sc.timeoutSeconds;
+        if (sc.mustContain) link.mustContain = sc.mustContain;
+        if (sc.upCodes) link.upCodes = String(sc.upCodes).split(',').map((t) => t.trim()).filter(Boolean)
+          .map((t) => { const [a, b] = t.split('-'); return { from: Number(a), to: Number(b ?? a) }; });
+      }
+      for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck']) delete n[k];
+      if (n.kind === 'link') n.link = link;
     }
     (n.items ?? n.content?.children ?? []).forEach(kinds);
   };
@@ -340,7 +356,7 @@ describe('the save adapter (removed in 3.2b)', () => {
       background: { inherit: true, type: 'image', value: '/presets/a.jpg' },
       tabs: [{ id: 't', name: 'T', items: [
         { kind: 'note', id: 'n', name: 'N', shape: 'speech', pin: 'round', placement: { x: 0, y: 0, w: 4, h: 4 } },
-        { kind: 'link', id: 'a', name: 'A', url: 'https://a.example.com', statusCheck: { enabled: false, mustContain: 'ok', upCodes: '200-299' },
+        { kind: 'link', id: 'a', name: 'A', link: { url: 'https://a.example.com', statusCheck: false, mustContain: 'ok', upCodes: [{ from: 200, to: 299 }] },
           placement: { x: 4, y: 0, w: 4, h: 4 } }
       ] }]
     });
@@ -354,17 +370,14 @@ describe('the save adapter (removed in 3.2b)', () => {
     ]);
   });
 
-  it('turns built-in addresses back into their pointers, and refuses a picture it can\'t name, saying which', () => {
+  it('turns built-in addresses back into their pointers, and refuses a picture it can\'t name, saying which (unreadable codes are the dialog\'s: its Save waits)', () => {
     const d = base({ tabs: [{ id: 't', name: 'Home', iconUrl: '/api/icons/dashboard/plex.svg', background: { type: 'slideshow', images: ['/presets/a.jpg'] },
       items: [] }] });
     const { dashboard } = dashboardToWire(d);
     expect(dashboard.tabs[0]).toMatchObject({ icon: 'app:plex', background: { kind: 'slideshow', images: ['preset:a.jpg'] } });
     const picked = base({ tabs: [{ id: 't', name: 'Home', items: [
-      { kind: 'link', id: 'a', name: 'NAS', url: 'https://a.example.com', iconUrl: '/icons/uploaded-nas.png', placement: { x: 0, y: 0, w: 4, h: 4 } }] }] });
+      { kind: 'link', id: 'a', name: 'NAS', link: { url: 'https://a.example.com', statusCheck: false }, iconUrl: '/icons/uploaded-nas.png', placement: { x: 0, y: 0, w: 4, h: 4 } }] }] });
     expect(() => dashboardToWire(picked)).toThrow(WireSaveError);
     expect(() => dashboardToWire(picked)).toThrow('Not saved: HOPS can\'t save the picture chosen for the tile "NAS" on the "Home" tab yet.');
-    const codes = base({ tabs: [{ id: 't', name: 'Home', items: [
-      { kind: 'link', id: 'a', name: 'A', url: 'https://a.example.com', statusCheck: { enabled: true, upCodes: '200-, x' }, placement: { x: 0, y: 0, w: 4, h: 4 } }] }] });
-    expect(() => dashboardToWire(codes)).toThrow('Not saved: the status codes of the tile "A" on the "Home" tab can\'t be read');
   });
 });

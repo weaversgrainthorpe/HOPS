@@ -3,13 +3,13 @@ import { fieldsForType, sshScriptProblems, startsSignedInOnly } from './tileType
 import type { Entry } from '$lib/types';
 
 const ssh: Entry = {
-  id: 't', kind: 'script', name: 'Backup', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0,
+  id: 't', kind: 'script', name: 'Backup', icon: '', size: 'medium', order: 0,
   computer: 'h-pgdev', action: 'backup', showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 30, signedInOnly: true,
   description: 'nightly', color: '#112233', noIcon: true
 };
 const link: Entry = {
-  id: 't', kind: 'link', name: 'Plex', url: 'https://plex.example.com', awayUrl: 'https://plex.example.net',
-  icon: 'mdi:plex', openMode: 'iframe', size: 'large', order: 0, statusCheck: { type: 'http', enabled: true, interval: 60 },
+  id: 't', kind: 'link', name: 'Plex', link: { url: 'https://plex.example.com', awayUrl: 'https://plex.example.net', openMode: 'iframe', statusCheck: true },
+  icon: 'mdi:plex', size: 'large', order: 0,
   description: 'Films', color: '#aa3300'
 };
 
@@ -18,12 +18,12 @@ describe('fieldsForType', () => {
     const out = fieldsForType(ssh, kind);
     for (const k of ['computer', 'action', 'showOutput', 'whenClicked', 'stopAfterMinutes', 'signedInOnly']) expect(out).not.toHaveProperty(k);
     expect(out.kind).toBe(kind);
-    expect(out).toMatchObject({ id: 't', name: 'Backup', description: 'nightly', color: '#112233', noIcon: true, openMode: 'newtab' });
+    expect(out).toMatchObject({ id: 't', name: 'Backup', description: 'nightly', color: '#112233', noIcon: true });
   });
 
-  it('link to script removes url, awayUrl, openMode and statusCheck only', () => {
+  it('link to script removes the link part only', () => {
     const out = fieldsForType(link, 'script');
-    for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck']) expect(out).not.toHaveProperty(k);
+    expect(out).not.toHaveProperty('link');
     expect(out.kind).toBe('script');
     expect(out).toMatchObject({ id: 't', name: 'Plex', icon: 'mdi:plex', size: 'large', description: 'Films', color: '#aa3300' });
   });
@@ -36,7 +36,7 @@ describe('fieldsForType', () => {
 
   it('keeps the SSH fields when staying script, and the link fields when staying link', () => {
     expect(fieldsForType(ssh, 'script')).toMatchObject({ computer: 'h-pgdev', action: 'backup', stopAfterMinutes: 30, signedInOnly: true });
-    expect(fieldsForType(link, 'link')).toMatchObject({ url: 'https://plex.example.com', openMode: 'iframe' });
+    expect(fieldsForType(link, 'link')).toMatchObject({ link: { url: 'https://plex.example.com', openMode: 'iframe' } });
   });
 });
 

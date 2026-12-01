@@ -35,7 +35,7 @@ function setup(over: Partial<RunsDeps> = {}) {
 }
 
 const tile = (over: Partial<Entry> = {}): Entry =>
-	({ id: 't1', kind: 'script', name: 'Restart Plex', computer: 'h1', action: 'restart-plex', url: '', icon: '', openMode: 'newtab', size: 'medium', ...over }) as Entry;
+	({ id: 't1', kind: 'script', name: 'Restart Plex', computer: 'h1', action: 'restart-plex', icon: '', size: 'medium', ...over }) as Entry;
 const text = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
 
 beforeEach(() => {

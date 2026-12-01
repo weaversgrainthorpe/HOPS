@@ -79,7 +79,7 @@ export function summaryText(c: LinkCheck): string {
 
 /**
  * `d` with the status check of every tile in `ids` turned On, keeping each tile's own rules (the
- * tile dialog's edit: an absent statusCheck gets the dialog's default interval). Also returns the
+ * tile dialog's edit: the link's other fields kept). Also returns the
  * ids it found, so a tile deleted since the scan is reported, never silently skipped.
  */
 export function watchTiles(d: LayoutDashboard, ids: ReadonlySet<string>): { dashboard: LayoutDashboard; found: Set<string> } {
@@ -89,8 +89,7 @@ export function watchTiles(d: LayoutDashboard, ids: ReadonlySet<string>): { dash
       if (n.kind === 'folder') return { ...n, content: { ...n.content, children: turnOn(n.content?.children) } };
       if (!ids.has(n.id)) return n;
       found.add(n.id);
-      const prev = n.statusCheck && typeof n.statusCheck === 'object' && !Array.isArray(n.statusCheck) ? n.statusCheck : undefined;
-      return { ...n, statusCheck: { ...(prev ?? { interval: 60 }), type: 'http', enabled: true } } as LayoutNode;
+      return { ...n, link: { ...n.link, statusCheck: true } };
     });
   return { dashboard: { ...d, tabs: d.tabs.map((t) => ({ ...t, items: turnOn(t.items) })) }, found };
 }

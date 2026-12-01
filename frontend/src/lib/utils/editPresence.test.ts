@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { chooseRoute, editorReply, foldPresence, type EditorDeps, type Msg, type Presence } from './editPresence';
 import type { TileNode } from '$lib/types/layout';
 
-const tile = { id: 'n1', kind: 'link', name: 'Grafana', url: 'https://g.test/' } as unknown as TileNode;
+const tile = { id: 'n1', kind: 'link', name: 'Grafana', link: { url: 'https://g.test/', statusCheck: false } } as unknown as TileNode;
 
 function deps(over: Partial<EditorDeps> = {}): EditorDeps & { adds: number } {
 	const d = {

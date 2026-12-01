@@ -35,11 +35,11 @@ async function resizeTo(w: number) {
 }
 
 function tile(id: string, name: string, p: any): any {
-  return { kind: 'link', id, name, url: 'http://x.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0, placement: p };
+  return { kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0, placement: p };
 }
 /** A folder's child (no placement). */
 function kid(id: string, name: string): any {
-  return { kind: 'link', id, name, url: 'http://x.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0 };
+  return { kind: 'link', id, name, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', order: 0 };
 }
 function folder(id: string, name: string, p: any, children: any[], extra: any = {}): any {
   return {
