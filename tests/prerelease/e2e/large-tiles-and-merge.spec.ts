@@ -1,8 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard, seedShowcase } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 // Large tiles and merge:
 //   - A Large tile's content is a scaled-up Medium — the icon about 45% of the tile's
@@ -15,29 +13,12 @@ import { getCsrfToken } from '../helpers';
 let seq = 0;
 const made: string[] = [];
 
-/** Import the bundled Showcase with every id prefixed; returns its path and the id mapper. */
+/** Seed the bundled Showcase (the wire form, through seedShowcase) with every id prefixed; its path and id mapper. */
 async function importShowcase(page: Page, context: BrowserContext) {
-  const fixture = JSON.parse(fs.readFileSync(
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend/internal/configdoc/testdata/v3_showcase_export.json'), 'utf8'));
   const p = `w1b${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const id = (s: string) => `${p}-${s}`;
-  const dash = fixture.config.dashboards[0];
-  const prefix = (n: { id: string; content?: { children: unknown[] }; root?: { children: unknown[] } }) => {
-    n.id = id(n.id);
-    for (const c of (n.content ?? n.root)?.children ?? []) prefix(c as typeof n);
-  };
-  prefix(dash);
-  for (const t of dash.tabs) prefix(t);
-  dash.path = `/${p}`;
-  dash.name = `Showcase ${p}`;
-  fixture.config.dashboards = [dash];
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'sc.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { path: dash.path as string, id, dashId: dash.id as string };
+  const sc = await seedShowcase(page, context, `Showcase ${p}`, p);
+  made.push(sc.dash);
+  return { path: sc.path, id: sc.id, dashId: sc.dash };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -61,37 +42,20 @@ const box = async (l: Locator) => {
 };
 
 
-type Child = Record<string, unknown>;
-type AnyNode = { id: string; kind: string; size?: string; contentSize?: string; placement?: unknown; content?: { children: AnyNode[] } };
+type AnyNode = { id: string; kind: string; size?: string; placement?: unknown; folder?: { contentSize?: string; items?: AnyNode[] } };
 
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase().replace(/\W/g, '')}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tile on a tab is placed by its corner.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase().replace(/\W/g, '')}.example.lan/`, openMode: 'newtab' }, ...extra
 });
 
-/** Import one dashboard (stored form, layoutVersion 2, one Main tab). */
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
+/** Seed one dashboard with one Main tab. */
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `w1d${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `W1B ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'w1b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id, dashId: id('dash') };
+  const d = await seedDashboard(page, context, `W1B ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id, dashId: d.id };
 }
 
 // ---------------------------------------------------------------- Large is a scaled-up Medium
@@ -121,9 +85,9 @@ const show = (l: Look) => `side ${l.side.toFixed(1)}: icon ${l.icon.toFixed(1)},
 
 async function sizesDash(page: Page, context: BrowserContext) {
   return importDash(page, context, (id) => [
-    kid(id('lg'), 'Google', { description: 'Search Engine', icon: 'mdi:google', size: 'large', placement: { x: 0, y: 0, w: 4, h: 4 } }),
-    kid(id('md'), 'YouTube', { description: 'Video Platform', icon: 'mdi:youtube', placement: { x: 4, y: 0, w: 2, h: 2 } }),
-    kid(id('sm'), 'GitHub', { description: 'Code Repository', icon: 'mdi:github', size: 'small', placement: { x: 6, y: 0, w: 1, h: 1 } })
+    kid(id('lg'), 'Google', { description: 'Search Engine', icon: 'mdi:google', size: 'large', placement: { x: 0, y: 0 } }),
+    kid(id('md'), 'YouTube', { description: 'Video Platform', icon: 'mdi:youtube', placement: { x: 8, y: 0 } }),
+    kid(id('sm'), 'GitHub', { description: 'Code Repository', icon: 'mdi:github', size: 'small', placement: { x: 12, y: 0 } })
   ]);
 }
 
@@ -199,18 +163,14 @@ for (const width of [1280, 1920]) test.describe(`one content rule at every size 
 
 // ---------------------------------------------------------------- merge inside folders
 
-/** The saved tab's children (GET /api/config). */
-async function savedTabs(page: Page, dashId: string): Promise<{ name: string; root: { children: AnyNode[] } }[]> {
-  const r = await page.request.get('/api/config');
-  expect(r.status()).toBe(200);
-  const d = (await r.json()).dashboards.find((x: { id: string }) => x.id === dashId);
-  expect(d, 'the dashboard is saved').toBeTruthy();
-  return d.tabs;
+/** The saved tabs (the wire form). */
+async function savedTabs(page: Page, dashId: string): Promise<{ name: string; items: AnyNode[] }[]> {
+  return (await readDashboard(page, dashId)).tabs as unknown as { name: string; items: AnyNode[] }[];
 }
 function find(ns: AnyNode[], id: string): AnyNode | undefined {
   for (const n of ns) {
     if (n.id === id) return n;
-    const r = n.content ? find(n.content.children, id) : undefined;
+    const r = n.folder?.items ? find(n.folder.items, id) : undefined;
     if (r) return r;
   }
   return undefined;
@@ -299,13 +259,15 @@ test.describe('merge works the same inside folders', () => {
     await expect(node(page, s.id('sc-big'))).toBeHidden();
     await saveDraft(page);
     const tabs = await savedTabs(page, s.dashId);
-    const sizes = tabs.find((t) => t.name === 'Sizes')!.root.children;
-    const order = find(sizes, s.id('sc-ff'))!.content!.children;
+    const sizes = tabs.find((t) => t.name === 'Sizes')!.items;
+    const order = find(sizes, s.id('sc-ff'))!.folder!.items!;
     expect(order.map((n) => n.id)[0]).toBe(s.id('sc-ff-1'));
     const sub = order[1];
-    expect(sub).toMatchObject({ kind: 'folder', size: 'medium', contentSize: 'medium' });
-    expect(sub.content!.children.map((n) => n.id)).toEqual([s.id('sc-ff-2'), s.id('sc-big')]);
-    expect(sub.content!.children.map((n) => n.size)).toEqual(['large', 'large']);
+    // A folder made in HOPS sizes its items each at their own size, so a save keeps no one contents size (decision 4).
+    expect(sub).toMatchObject({ kind: 'folder', size: 'medium' });
+    expect(sub.folder?.contentSize).toBeUndefined();
+    expect(sub.folder!.items!.map((n) => n.id)).toEqual([s.id('sc-ff-2'), s.id('sc-big')]);
+    expect(sub.folder!.items!.map((n) => n.size)).toEqual(['large', 'large']);
     expect(sizes.some((n) => n.id === s.id('sc-big')), 'Big tile left the tab').toBe(false);
     expect(s.errors).toEqual([]);
   });
@@ -319,10 +281,12 @@ test.describe('merge works the same inside folders', () => {
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await saveDraft(page);
-    const sizes = (await savedTabs(page, s.dashId)).find((t) => t.name === 'Sizes')!.root.children;
-    const order = find(sizes, s.id('sc-f-large'))!.content!.children;
-    expect(order[0]).toMatchObject({ kind: 'folder', size: 'large', contentSize: 'large' });
-    expect(order[0].content!.children.map((n) => n.id)).toEqual([s.id('sc-lg-1'), s.id('sc-fa')]);
+    const sizes = (await savedTabs(page, s.dashId)).find((t) => t.name === 'Sizes')!.items;
+    const order = find(sizes, s.id('sc-f-large'))!.folder!.items!;
+    // A folder made in HOPS sizes its items each at their own size, so a save keeps no one contents size (decision 4).
+    expect(order[0]).toMatchObject({ kind: 'folder', size: 'large' });
+    expect(order[0].folder?.contentSize).toBeUndefined();
+    expect(order[0].folder!.items!.map((n) => n.id)).toEqual([s.id('sc-lg-1'), s.id('sc-fa')]);
     expect(s.errors).toEqual([]);
   });
 
@@ -333,11 +297,11 @@ test.describe('merge works the same inside folders', () => {
     await page.mouse.up();
     await expect(page.getByRole('dialog', { name: 'Edit folder' })).toHaveCount(0);
     await saveDraft(page);
-    const sizes = (await savedTabs(page, s.dashId)).find((t) => t.name === 'Sizes')!.root.children;
-    const ids = find(sizes, s.id('sc-ff'))!.content!.children.map((n) => n.id);
+    const sizes = (await savedTabs(page, s.dashId)).find((t) => t.name === 'Sizes')!.items;
+    const ids = find(sizes, s.id('sc-ff'))!.folder!.items!.map((n) => n.id);
     expect(ids).toHaveLength(3);
     expect(ids).toContain(s.id('sc-big'));
-    expect(find(sizes, s.id('sc-ff'))!.content!.children.every((n) => n.kind === 'tile')).toBe(true);
+    expect(find(sizes, s.id('sc-ff'))!.folder!.items!.every((n) => n.kind !== 'folder')).toBe(true);
     expect(s.errors).toEqual([]);
   });
 
@@ -361,10 +325,12 @@ test.describe('merge works the same inside folders', () => {
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await saveDraft(page);
-    const sizes = (await savedTabs(page, s.dashId)).find((t) => t.name === 'Sizes')!.root.children;
-    const made = sizes.find((n) => n.kind === 'folder' && n.content!.children.map((c) => c.id).join() === [s.id('sc-fb'), s.id('sc-fa')].join());
+    const sizes = (await savedTabs(page, s.dashId)).find((t) => t.name === 'Sizes')!.items;
+    const made = sizes.find((n) => n.kind === 'folder' && n.folder!.items!.map((c) => c.id).join() === [s.id('sc-fb'), s.id('sc-fa')].join());
     expect(made, 'a new folder [Medium B, Medium A] on the tab').toBeTruthy();
-    expect(made).toMatchObject({ size: 'medium', contentSize: 'medium' });
+    // A folder made in HOPS sizes its items each at their own size, so a save keeps no one contents size (decision 4).
+    expect(made).toMatchObject({ size: 'medium' });
+    expect(made!.folder?.contentSize).toBeUndefined();
     expect(s.errors).toEqual([]);
   });
 });
