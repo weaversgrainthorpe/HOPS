@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard } from '../helpers';
+import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Stored fields HOPS doesn't recognise (kept from an older import): edit mode lists them once,
 // an unrelated save still works, "Remove them" clears them in one save, and a newly typed
@@ -73,14 +74,20 @@ test('edit mode lists a stored stray field, saves still work, Remove them clears
 });
 
 test('a save with a newly typed unknown field is refused, naming it', async ({ page, context }) => {
-  const d = await seed(page, context);
-  const dash = await stored(page, d.id);
-  dash.tabs[0].root.children[0].typoed = 1;
+  const p = `unk${Date.now().toString(36)}n`;
+  const tabs: WireTab[] = [{ id: `${p}-t1`, name: 'Main', items: [
+    { id: `${p}-a`, kind: 'link', name: 'Alpha', icon: 'mdi:lan', placement: { x: 0, y: 0 }, link: { url: 'https://alpha.example.lan/', openMode: 'newtab' } }
+  ] }];
+  const d = await seedDashboard(page, context, `Unknown ${p}`, `/${p}`, tabs);
+  made.push(d.id);
+  const dash = { ...(await readDashboard(page, d.id)) } as Record<string, unknown> & { tabs: { items: Record<string, unknown>[] }[]; revision: number };
+  for (const k of WIRE_DASHBOARD_ANSWER_ONLY) delete dash[k];
+  dash.tabs[0].items[0].typoed = 1;
   const r = await page.request.put(`/api/dashboards/${encodeURIComponent(d.id)}`, {
     headers: { 'X-CSRF-Token': await getCsrfToken(context), 'Content-Type': 'application/json' },
-    data: { schema: 3, dashboard: dash, revision: dash.revision, layoutVersion: d.layoutVersion }
+    data: { format: READ_FORMAT, dashboard: dash, revision: dash.revision }
   });
   expect(r.status()).toBe(400);
-  expect((await r.json()).error).toContain('typoed');
-  expect((await stored(page, d.id)).tabs[0].root.children[0].typoed).toBeUndefined();
+  expect((await r.json()).error).toBe(`Not saved: this page sent a setting HOPS doesn't know ("typoed") on the tile "Alpha" on the "Main" tab; reload the page, then make your change again.`);
+  expect((await readDashboard(page, d.id)).tabs[0].items[0]).not.toHaveProperty('typoed');
 });

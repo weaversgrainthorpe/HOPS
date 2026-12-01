@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, readDashboard, seedDashboard } from '../helpers';
+import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Jonathan's rule (2026-11-07): an item displaced on a tab by a resize or a move goes into the gap
 // directly below what displaced it, and whatever was below in those columns is pushed down to make
@@ -9,51 +10,33 @@ import { getCsrfToken, flourishesDone } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
 
-const kid = (id: string, name: string): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
+// ordered list with no placements.
+const kid = (id: string, name: string): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
 });
 
-/** Import the repro (3.1's stored form, 24 columns; the import doubles every placement onto 48). */
+/** Seed the repro: Services and New folder side by side at the top, Development Tools below them. */
 async function importRepro(page: Page, context: BrowserContext) {
   const p = `pb${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const id = (s: string) => `${p}-${s}`;
-  const svc = {
-    id: id('svc'), kind: 'folder', name: 'Services', color: '#8b5cf6', display: 'expanded', shape: 'rounded',
-    showTitle: true, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 12, h: 6 },
-    content: { children: [kid(id('s1'), 'Alpha'), kid(id('s2'), 'Beta')] }
+  const ids = (s: string) => `${p}-${s}`;
+  const svc: WireItem = {
+    id: ids('svc'), kind: 'folder', name: 'Services', color: '#8b5cf6', placement: { x: 0, y: 0, w: 24, h: 12 },
+    folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(ids('s1'), 'Alpha'), kid(ids('s2'), 'Beta')] }
   };
-  const nf = {
-    id: id('new'), kind: 'folder', name: 'New folder', display: 'collapsed', shape: 'folder-flat', showTitle: true,
-    size: 'medium', contentSize: 'medium', placement: { x: 14, y: 0, w: 2, h: 2 },
-    content: { children: [kid(id('n1'), 'Gamma')] }
+  const nf: WireItem = {
+    id: ids('new'), kind: 'folder', name: 'New folder', placement: { x: 28, y: 0, w: 12, h: 12 }, // at least its open box's minimum: a save refuses less
+    folder: { open: false, shape: 'folder-flat', showTitle: true, contentSize: 'medium', items: [kid(ids('n1'), 'Gamma')] }
   };
-  const dev = {
-    id: id('dev'), kind: 'folder', name: 'Development Tools', color: '#10b981', display: 'expanded', shape: 'rounded',
-    showTitle: true, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 6, w: 24, h: 4 },
-    content: { children: [kid(id('d1'), 'Delta'), kid(id('d2'), 'Epsilon')] }
+  const dev: WireItem = {
+    id: ids('dev'), kind: 'folder', name: 'Development Tools', color: '#10b981', placement: { x: 0, y: 12, w: 48, h: 8 },
+    folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(ids('d1'), 'Delta'), kid(ids('d2'), 'Epsilon')] }
   };
-  const dash = {
-    id: id('dash'), name: `push ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: [svc, nf, dev] } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'pb.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const tabs: WireTab[] = [{ id: ids('tab'), name: 'Main', items: [svc, nf, dev] }];
+  const d = await seedDashboard(page, context, `push ${p}`, `/${p}`, tabs);
+  made.push(d.id);
+  return { path: d.path, id: ids, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -144,9 +127,7 @@ for (const width of [1920, 1280]) {
     const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
     await save.click();
     expect((await saved).status()).toBe(200);
-    const cfg = await (await page.request.get('/api/config')).json();
-    const kids: { id: string; placement: { x: number; y: number; w: number; h: number } }[] =
-      cfg.dashboards.find((x: { id: string }) => x.id === d.id('dash')).tabs[0].root.children;
+    const kids = (await readDashboard(page, d.dash)).tabs[0].items as { id: string; placement: { x: number; y: number; w: number; h: number } }[];
     const at = (id: string) => kids.find((k) => k.id === d.id(id))!.placement;
     expect(at('svc')).toMatchObject({ x: 0, y: 0, w: 32, h: 12 });
     expect(at('new')).toMatchObject({ x: 28, y: 12 }); // own x, top = Services' bottom

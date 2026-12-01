@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard } from '../helpers';
+import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Folders are sized at a 1920 desktop cell. On a narrower grid (1024 here) a folder is still drawn at its
 // SAVED size, in view and edit mode alike (Task 38, the owner's ruling: the same size, the same pages,
@@ -7,45 +8,28 @@ import { getCsrfToken } from '../helpers';
 // page bar or drawn smaller and named, never clipped silently. Synthetic data only.
 
 const made: string[] = [];
-type Child = Record<string, unknown>;
-const kid = (id: string, name: string): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
+// ordered list with no placements.
+const kid = (id: string, name: string): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
 });
 
 async function importDash(page: Page, context: BrowserContext) {
   const p = `rc${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const kids = (n: number, tag: string) => Array.from({ length: n }, (_, i) => kid(id(`${tag}${i}`), `${tag}${i}`));
-  const dash = {
-    id: id('dash'), name: `Reference ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{
-      id: id('tab'), name: 'Main', order: 0, root: {
-        columns: 24, children: [
-          // A tab shape at 3.1's Medium minimum (24 x 4; 48 x 8 once imported) with a full row: too short for one row at 1024.
-          { id: id('infra'), kind: 'folder', name: 'Infra', display: 'expanded', shape: 'folder-flat', size: 'medium',
-            contentSize: 'medium', placement: { x: 0, y: 0, w: 24, h: 4 }, content: { children: kids(11, 'I') } },
-          { ...kid(id('next'), 'Next'), placement: { x: 0, y: 4, w: 2, h: 2 } }
-        ]
-      }
-    }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'rc.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  expect((await r.json()).foldersEnlarged ?? []).toEqual([]); // 48 x 8 is above the minimum: not enlarged
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const tabs: WireTab[] = [{
+    id: id('tab'), name: 'Main', items: [
+      // A tab shape at 3.1's Medium minimum (48 x 8) with a full row: too short for one row at 1024. A save refuses
+      // a folder below its minimum, so this seeding succeeding says 48 x 8 is at or above it.
+      { id: id('infra'), kind: 'folder', name: 'Infra', placement: { x: 0, y: 0, w: 48, h: 8 },
+        folder: { open: true, shape: 'folder-flat', contentSize: 'medium', items: kids(11, 'I') } },
+      { ...kid(id('next'), 'Next'), placement: { x: 0, y: 8 } }
+    ]
+  }];
+  const d = await seedDashboard(page, context, `Reference ${p}`, `/${p}`, tabs);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -63,7 +47,7 @@ test.afterEach(async ({ page, context }) => {
 
 test('1024: the folder is drawn at its saved size in view and edit mode alike, its page drawn, nothing silent', async ({ page, context }) => {
   await page.setViewportSize({ width: 1024, height: 900 });
-  const { path, id } = await importDash(page, context);
+  const { path, id, dash } = await importDash(page, context);
   await page.goto(path);
   const infra = page.locator(`.tab-canvas [data-node-id="${id('infra')}"]`).first();
   const next = page.locator(`.tab-canvas [data-node-id="${id('next')}"]`).first();
@@ -93,11 +77,9 @@ test('1024: the folder is drawn at its saved size in view and edit mode alike, i
   expect(v.shown.length, 'it shows items').toBeGreaterThan(0);
   expect(e.pages, 'the same page count in both modes').toBe(v.pages);
 
-  // The stored box is 48 x 8 (the import doubled 24 x 4).
-  const cfg = await (await page.request.get('/api/config')).json();
-  const dash = cfg.dashboards.find((d: { id: string }) => d.id === id('dash'));
-  const stored = dash.tabs[0].root.children.find((n: { id: string }) => n.id === id('infra'));
-  expect([stored.placement.w, stored.placement.h]).toEqual([48, 8]);
+  // The stored box is still 48 x 8.
+  const stored = (await readDashboard(page, dash)).tabs[0].items.find((n) => n.id === id('infra'))!;
+  expect([stored.placement?.w, stored.placement?.h]).toEqual([48, 8]);
 });
 
 test('1920 (the reference): the same folder is drawn at its saved size, with no note in either mode', async ({ page, context }) => {

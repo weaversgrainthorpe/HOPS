@@ -1,7 +1,8 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { getCsrfToken, deleteDashboardsNamed, setSetting } from '../helpers';
+import { deleteDashboardsNamed, readDashboard, seedDashboard, setSetting } from '../helpers';
+import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // In a REAL browser: a tile's own status rules. "Page must contain" text that is absent makes the
 // badge Offline with the reason in its tooltip; correcting it turns the tile up; a bad "counts as
@@ -24,21 +25,6 @@ test.afterAll(async () => {
   await new Promise((ok) => server.close(ok));
 });
 
-const placement = { x: 0, y: 0, w: 4, h: 4 };
-
-async function importDash(page: Page, context: BrowserContext, dash: Record<string, unknown>) {
-  const cfg = await (await page.request.get('/api/config')).json();
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'rules.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-}
-
 /** Runs a check pass: switching the global gate off and on makes the server probe straight away. */
 async function checkPass(page: Page) {
   await setSetting(page, 'status.checks_enabled', 'false');
@@ -51,18 +37,13 @@ test('page must contain: absent text is down with the reason; fixing it turns th
   const name = `Rules ${p}`;
   const before = await setSetting(page, 'status.checks_enabled', 'true');
   try {
-    await importDash(page, context, {
-      id: `${p}-dash`, name, order: 0, path: `/${p}`, revision: 1,
-      settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-      tabs: [{
-        id: `${p}-tab`, name: 'Main', order: 0,
-        root: { columns: 48, children: [{
-          id: tileId, kind: 'tile', type: 'link', name: 'Fixture', url: target, icon: 'mdi:lan', openMode: 'newtab',
-          size: 'medium', order: 0, placement,
-          statusCheck: { type: 'http', enabled: true, interval: 60, mustContain: 'no such words here' }
-        }] }
+    const tabs: WireTab[] = [{
+      id: `${p}-tab`, name: 'Main', items: [{
+        id: tileId, kind: 'link', name: 'Fixture', icon: 'mdi:lan', placement: { x: 0, y: 0 },
+        link: { url: target, openMode: 'newtab', statusCheck: true, mustContain: 'no such words here' }
       }]
-    });
+    }];
+    const d = await seedDashboard(page, context, name, `/${p}`, tabs);
     await checkPass(page);
     await expect.poll(async () => (await (await page.request.get(`/api/status/${tileId}`)).json()).status).toBe('down');
 
@@ -91,11 +72,8 @@ test('page must contain: absent text is down with the reason; fixing it turns th
     await must.fill('hello from the fixture');
     await dlg.getByRole('button', { name: /^Save$/ }).click();
     await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
-    await expect.poll(async () => {
-      const cfg = await (await page.request.get('/api/config')).json();
-      const d = cfg.dashboards.find((x: { id: string }) => x.id === `${p}-dash`);
-      return d.tabs[0].root.children[0].statusCheck;
-    }).toEqual({ type: 'http', enabled: true, interval: 60, mustContain: 'hello from the fixture' });
+    await expect.poll(async () => (await readDashboard(page, d.id)).tabs[0].items[0].link)
+      .toEqual({ url: target, openMode: 'newtab', statusCheck: true, mustContain: 'hello from the fixture' });
 
     await checkPass(page);
     await expect.poll(async () => (await (await page.request.get(`/api/status/${tileId}`)).json()).status).toBe('up');
