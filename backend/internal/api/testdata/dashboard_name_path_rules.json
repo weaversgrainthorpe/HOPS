@@ -69,12 +69,12 @@
   {
    "field": "path",
    "value": "/d1",
-   "want": "/d1 is already the address of \"First\". Choose another"
+   "want": "/d1 is already the address of \"First\"; choose another"
   },
   {
    "field": "path",
    "value": "d1",
-   "want": "d1 is already the address of \"First\". Choose another"
+   "want": "d1 is already the address of \"First\"; choose another"
   },
   {
    "field": "path",

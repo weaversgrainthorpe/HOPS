@@ -41,7 +41,7 @@ import { countWords, formatCount } from '$lib/utils/formatCount';
  * forms.
  */
 export const OLD_LAYOUT_FORM =
-  'HOPS was updated since this page was loaded, so this change was not saved. Reload the page, then make the change again.';
+  'HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again.';
 
 /**
  * The refusal of a write from the signed-out view of the dashboards (loaded with no full sign-in):
@@ -49,7 +49,7 @@ export const OLD_LAYOUT_FORM =
  * check's rules, so a save from it would erase them.
  */
 export const SIGNED_OUT_VIEW =
-  "Not saved: this page holds the signed-out view of your dashboards, which leaves out some tile settings. Reload the page while signed in, then make your change again.";
+  "Not saved: this page holds the signed-out view of your dashboards, which leaves out some tile settings; reload the page while signed in, then make your change again.";
 
 /** Why ensureFullConfig could not get past the signed-out view. */
 export const STILL_SIGNED_OUT_VIEW =

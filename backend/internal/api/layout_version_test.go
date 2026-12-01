@@ -89,7 +89,7 @@ func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
 			t.Errorf("%s: error %v, want layout_version_mismatch", tc.name, resp["error"])
 		}
 		detail, _ := resp["detail"].(string)
-		if !strings.Contains(detail, "Reload") || !strings.Contains(detail, "HOPS was updated") {
+		if !strings.Contains(detail, "reload the page") || !strings.Contains(detail, "HOPS was updated") {
 			t.Errorf("%s: detail %q does not say HOPS was updated and to reload", tc.name, detail)
 		}
 		if resp["layoutVersion"] != float64(configdoc.LayoutVersion) {

@@ -689,7 +689,7 @@ describe('DashboardEditModal Name section', () => {
 		await fireEvent.input(pathBox(), { target: { value: '/settings' } });
 		expect(screen.getByText(/\/settings is one of HOPS's own pages/)).toBeInTheDocument();
 		await fireEvent.input(pathBox(), { target: { value: '/other' } });
-		expect(screen.getByText('/other is already the address of "Other". Choose another')).toBeInTheDocument();
+		expect(screen.getByText('/other is already the address of "Other"; choose another')).toBeInTheDocument();
 		await fireEvent.input(pathBox(), { target: { value: '' } });
 		expect(screen.getByText('Give the dashboard an address, e.g. /home')).toBeInTheDocument();
 		await section('Header');
@@ -800,13 +800,13 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 	});
 
 	it('a refused save stays in the dialog with the reason; nothing looks saved', async () => {
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('/den is already the address of \"Den\". Choose another.'));
+		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('/den is already the address of \"Den\"; choose another.'));
 		const onClose = vi.fn();
 		openDirect(onClose);
 		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
 		await save();
-		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: /den is already the address of "Den". Choose another.');
+		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: /den is already the address of "Den"; choose another.');
 		expect(onClose).not.toHaveBeenCalled();
 		expect(get(config)!.dashboards[0].name).toBe('D');
 	});
@@ -869,7 +869,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 	});
 
 	it('one write: a refused save saves nothing, settings included, and a retry sends it all again', async () => {
-		vi.mocked(api.saveDashboardV3).mockRejectedValueOnce(new Error('/den is already the address of \"Den\". Choose another'));
+		vi.mocked(api.saveDashboardV3).mockRejectedValueOnce(new Error('/den is already the address of \"Den\"; choose another'));
 		const onClose = vi.fn();
 		openDirect(onClose);
 		await screen.findByText('Wait for an answer for');
@@ -878,7 +878,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '30' } });
 		await save();
-		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: /den is already the address of "Den". Choose another.');
+		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: /den is already the address of "Den"; choose another.');
 		expect(screen.getByRole('alert').textContent).not.toMatch(/settings changes are saved/);
 		expect(onClose).not.toHaveBeenCalled();
 		vi.mocked(api.saveDashboardV3).mockResolvedValueOnce({

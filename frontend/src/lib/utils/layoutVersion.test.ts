@@ -32,13 +32,13 @@ describe('the save marker', () => {
     expect(bodyOf()).toEqual({ ...req, layoutVersion: 3 });
   });
   it('a 409 layout_version_mismatch shows the server\'s reload message, never a revision conflict', async () => {
-    const detail = 'HOPS was updated since this page was loaded, so this change was not saved. Reload the page.';
+    const detail = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page.';
     respond(409, { error: 'layout_version_mismatch', detail });
     const err = (await saveDashboardV3('a', dash, 3).catch((e: unknown) => e)) as Error;
     expect(err).not.toBeInstanceOf(ConflictError);
     expect(err.message).toBe(detail);
     respond(409, { error: 'layout_version_mismatch' });
-    await expect(transferNodes(req)).rejects.toThrow(/Reload/);
+    await expect(transferNodes(req)).rejects.toThrow(/reload the page/);
   });
 });
 

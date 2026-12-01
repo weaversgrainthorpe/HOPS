@@ -109,7 +109,7 @@ describe('DashboardList create (POST /api/dashboards)', () => {
   });
 
   it('a refused create keeps the form open (nothing looks saved)', async () => {
-    vi.mocked(api.createDashboard).mockRejectedValue(new Error('/home is already the address of "Home". Choose another.'));
+    vi.mocked(api.createDashboard).mockRejectedValue(new Error('/home is already the address of "Home"; choose another.'));
     render(DashboardList);
     await fireEvent.click(screen.getByRole('button', { name: /new dashboard/i }));
     await tick();

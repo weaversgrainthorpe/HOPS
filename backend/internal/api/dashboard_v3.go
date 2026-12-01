@@ -78,9 +78,9 @@ func pathClash(stored configdoc.Obj, selfID, p string) *apiError {
 			e.body["dashboardId"] = id
 			e.body["path"] = p
 			if n, _ := d["name"].(string); strings.TrimSpace(n) != "" {
-				e.body["detail"] = fmt.Sprintf("%s is already the address of %q. Choose another.", p, n)
+				e.body["detail"] = fmt.Sprintf("%s is already the address of %q; choose another.", p, n)
 			} else {
-				e.body["detail"] = fmt.Sprintf("%s is already the address of another dashboard. Choose another.", p)
+				e.body["detail"] = fmt.Sprintf("%s is already the address of another dashboard; choose another.", p)
 			}
 			return e
 		}
@@ -119,7 +119,7 @@ var transientDashboardKeys = map[string]bool{
 
 // signedOutViewWriteText refuses a write of a dashboard taken from the
 // signed-out view.
-const signedOutViewWriteText = "Not saved: this is the signed-out view of the dashboard, which leaves out some tile settings. Reload the page while signed in, then make your change again."
+const signedOutViewWriteText = "Not saved: this is the signed-out view of the dashboard, which leaves out some tile settings; reload the page while signed in, then make your change again."
 
 // handlePutDashboardV3 saves a dashboard written by the v3 editor. The
 // dashboard's own settings field is ignored (the stored one is kept) and so is

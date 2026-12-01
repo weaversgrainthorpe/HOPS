@@ -55,8 +55,8 @@ describe('dashboardPathProblem', () => {
 		expect(dashboardPathProblem('/Settings/x', 'self', others)).toMatch(/^\/settings is one of HOPS's own pages/);
 		expect(dashboardPathProblem('/a\\b', 'self', others)).toBe('The address has a backslash ("\\") in it');
 		expect(dashboardPathProblem('/a\tb', 'self', others)).toBe("The address has a character that can't be used");
-		expect(dashboardPathProblem('alpha', 'self', others)).toBe('alpha is already the address of "Alpha". Choose another');
-		expect(dashboardPathProblem('//alpha', 'self', others)).toBe('//alpha is already the address of "Alpha". Choose another');
+		expect(dashboardPathProblem('alpha', 'self', others)).toBe('alpha is already the address of "Alpha"; choose another');
+		expect(dashboardPathProblem('//alpha', 'self', others)).toBe('//alpha is already the address of "Alpha"; choose another');
 	});
 });
 

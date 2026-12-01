@@ -107,7 +107,7 @@ type wireRequest struct {
 // before HOPS was updated): as layoutVersion's, so the page says to reload.
 func formatRefusal() *apiError {
 	e := newAPIError(http.StatusConflict, "layout_version_mismatch")
-	e.body["detail"] = "HOPS was updated since this page was loaded, so this change was not saved. Reload the page, then make the change again."
+	e.body["detail"] = "HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again."
 	return e
 }
 
@@ -178,13 +178,13 @@ func (r *Router) saveDashboardInTables(w http.ResponseWriter, req *http.Request,
 func decodeWireDashboard(raw json.RawMessage) (*store.Dashboard, *apiError) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &top); err != nil {
-		return nil, newAPIError(http.StatusBadRequest, "Not saved: HOPS couldn't read what this page sent. Reload the page and try again.")
+		return nil, newAPIError(http.StatusBadRequest, "Not saved: HOPS couldn't read what this page sent; reload the page and try again.")
 	}
 	if _, ok := top["signedOutView"]; ok {
 		return nil, newAPIError(http.StatusBadRequest, signedOutViewWriteText)
 	}
 	// What a read sends beside the dashboard (computed per read, never stored) may come back: it is dropped.
-	for _, k := range []string{"display", "icons", "backgrounds"} {
+	for _, k := range store.DashboardAnswerOnly() { // signedOutView, the one of them never taken back, is refused above
 		delete(top, k)
 	}
 	clean, _ := json.Marshal(top) // plain values read just now: can't fail
@@ -192,13 +192,17 @@ func decodeWireDashboard(raw json.RawMessage) (*store.Dashboard, *apiError) {
 	dec.DisallowUnknownFields()
 	var d store.Dashboard
 	if err := dec.Decode(&d); err != nil {
-		if field, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
-			slog.Warn("dashboard save: a field HOPS doesn't know", "component", "dashboards", "field", field)
-			return nil, newAPIError(http.StatusBadRequest, "Not saved: HOPS doesn't recognise the field "+field+
-				" in what this page sent. Reload the page, then make your change again.")
+		if _, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+			field, where, found := store.UnknownField(clean)
+			if !found { // the decoder and the model disagree: the place isn't known, so it says only "this dashboard"
+				field, where = strings.Trim(strings.TrimPrefix(err.Error(), "json: unknown field "), `"`), "this dashboard"
+			}
+			slog.Warn("dashboard save: a field HOPS doesn't know", "component", "dashboards", "field", field, "where", where)
+			return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: HOPS doesn't recognise the field %q on %s "+
+				"in what this page sent; reload the page, then make your change again.", field, where))
 		}
 		slog.Warn("dashboard save: unreadable dashboard", "component", "dashboards", "error", err)
-		return nil, newAPIError(http.StatusBadRequest, "Not saved: HOPS couldn't read what this page sent. Reload the page and try again.")
+		return nil, newAPIError(http.StatusBadRequest, "Not saved: HOPS couldn't read what this page sent; reload the page and try again.")
 	}
 	return &d, nil
 }

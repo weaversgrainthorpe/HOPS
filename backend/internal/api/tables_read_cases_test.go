@@ -13,9 +13,9 @@ import (
 
 // The read cases (data rework phase 3.1): for each fixture, the dashboards today's GET /api/config gives (the old
 // code, on the document in today's form) and the dashboards the tables give (after start-up's upgrade of the same
-// data), side by side. The frontend's one read adapter (frontend/src/lib/rework/fromWire.ts, removed in 3.2) must
-// turn the second into the first, every difference a named one (fromWire.test.ts): so every dashboard of these
-// fixtures draws as before. Regenerate with `go test ./internal/api -run TestReadCasesFile -update-read-cases`.
+// data), side by side. The browser's editor checks its own output over the second (frontend
+// src/lib/rework/wireFields.test.ts, review #9: no key outside the generated types after each editor action, and a
+// save of an unedited read sends the read less its own fields, byte for byte). Regenerate with `go test ./internal/api -run TestReadCasesFile -update-read-cases`.
 
 var updateReadCases = flag.Bool("update-read-cases", false, "rewrite the frontend's read cases file")
 

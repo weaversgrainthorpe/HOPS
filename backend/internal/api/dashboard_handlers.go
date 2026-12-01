@@ -78,7 +78,7 @@ func layoutVersionError(v any) *apiError {
 		return nil
 	}
 	e := newAPIError(http.StatusConflict, "layout_version_mismatch")
-	e.body["detail"] = "HOPS was updated since this page was loaded, so this change was not saved. Reload the page, then make the change again."
+	e.body["detail"] = "HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again."
 	e.body["layoutVersion"] = configdoc.LayoutVersion
 	return e
 }
@@ -711,7 +711,7 @@ func (r *Router) handlePutDashboard(w http.ResponseWriter, req *http.Request, id
 			return
 		}
 		slog.Warn("dashboard save: unreadable body", "component", "api", "error", err)
-		writeJSONError(w, "Not saved: HOPS couldn't read what this page sent. Reload the page and try again.", http.StatusBadRequest)
+		writeJSONError(w, "Not saved: HOPS couldn't read what this page sent; reload the page and try again.", http.StatusBadRequest)
 		return
 	}
 	if bid, _ := body.Dashboard["id"].(string); bid != id {

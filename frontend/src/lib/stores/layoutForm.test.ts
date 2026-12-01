@@ -105,7 +105,7 @@ describe('the editor refuses to save into a document at another layout version',
 // The server refuses a write without layoutVersion: 3 (a page loaded before the update).
 // The user sees the reason, and nothing is lost: the draft stays exactly as it was, still dirty.
 describe('the server refuses a write (409 layout_version_mismatch)', () => {
-  const REFUSED = 'HOPS was updated since this page was loaded, so this change was not saved. Reload the page, then make the change again.';
+  const REFUSED = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again.';
   it('save(): the reload message is shown and the draft is kept', async () => {
     load(READ_FORMAT);
     edit();

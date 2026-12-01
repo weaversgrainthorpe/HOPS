@@ -272,7 +272,7 @@ export function outcomeUnknown(e: unknown): boolean {
 }
 
 /** Fallback text for a 409 layout_version_mismatch whose body has no detail. */
-const LAYOUT_VERSION_REFUSED = 'HOPS was updated since this page was loaded, so this change was not saved. Reload the page, then make the change again.';
+const LAYOUT_VERSION_REFUSED = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again.';
 
 // Helper to make API requests. Session auth is handled via HttpOnly cookies,
 // CSRF protection via the double-submit cookie pattern.
@@ -905,12 +905,12 @@ export async function saveDashboardV3(
 ): Promise<{ revision: number; warning?: string } & FreshLayout> {
   // Never an index entry or anything else without its content: it would replace the real one.
   if (dashboard?.partial === true || !Array.isArray(dashboard?.tabs)) {
-    throw new Error('Not saved: this is not the whole dashboard. Reload the page, then make your change again.');
+    throw new Error('Not saved: this is not the whole dashboard; reload the page, then make your change again.');
   }
   // Never a dashboard from the signed-out view: it leaves out settings the save would erase.
   if (dashboard?.signedOutView === true) {
     throw new Error(
-      'Not saved: this page holds the signed-out view of your dashboards, which leaves out some tile settings. Reload the page while signed in, then make your change again.'
+      'Not saved: this page holds the signed-out view of your dashboards, which leaves out some tile settings; reload the page while signed in, then make your change again.'
     );
   }
   const sent = savedDashboard(dashboard);

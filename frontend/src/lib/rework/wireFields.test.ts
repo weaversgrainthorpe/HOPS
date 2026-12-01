@@ -1,9 +1,13 @@
 import { describe, it, expect } from 'vitest';
+import cases from '../../../../backend/internal/api/testdata/read_cases.generated.json';
 import type { Background, Dashboard, DashSettings, Folder, Header, Item, Link, MaxTiles, Note, Placement, Script, Tab } from '$lib/generated/wire';
 import type { Background as TodaysBackground, DashboardSettings } from '$lib/types';
-import type { FolderItem, FolderPart, TreeDashboard, TreeTab, GridBox as TodaysPlacement, TileItem } from '$lib/types/layout';
+import type { FolderItem, FolderPart, TreeDashboard, TreeItem, TreeTab, GridBox as TodaysPlacement, TileItem } from '$lib/types/layout';
+import { isFolderItem } from '$lib/types/views';
 import { blankFolder, blankTile } from '$lib/editor/editorActions';
-import { addTab } from '$lib/editor/treeOps';
+import { addTab, deleteNodes, duplicateNode, duplicateTab, groupIntoNewFolder, reorderTabs, resizeNode, setFolderOpen, updateTab } from '$lib/editor/treeOps';
+import { insertNew, sizeFor, withNodeEdit, withOwnerBackground } from '$lib/editor/editorActions';
+import { WIRE_DASHBOARD_ANSWER_ONLY } from '$lib/generated/wire';
 import { savedDashboard } from '$lib/utils/api';
 
 // Every field a save sends is one the server knows (replaces known_fields.json and its test, data rework phase
@@ -111,5 +115,98 @@ describe('every field a save sends is one the server knows (the generated wire t
   it('fails on a field the server doesn\'t know (the check can fail)', () => {
     expect(unknownKeys('dashboard', { id: 'd', tabs: [{ id: 't', items: [{ id: 'i', order: 0, link: { showStatus: false } }] }] }))
       .toEqual(['dashboard.tabs[0].items[0].order', 'dashboard.tabs[0].items[0].link.showStatus']);
+  });
+});
+
+// Review #9 (phase 3.2b step 16): the editor's own output, over every dashboard of the fixtures as the server reads
+// them (backend/internal/api/testdata/read_cases.generated.json, made by Go from configdoc's fixtures of every
+// released form, the Sample and a 3.2 development build). The draft is the read as received plus the editor's
+// changes: it may hold the read's own fields (WIRE_DASHBOARD_ANSWER_ONLY) and nothing else outside the generated
+// types; what a save sends holds no key outside them at all.
+const fixtureDashboards: [string, TreeDashboard][] = (cases as { fixture: string; wire: unknown[] }[]).flatMap((c) =>
+  (c.wire as TreeDashboard[]).map((d): [string, TreeDashboard] => [`${c.fixture} ${d.id}`, d]));
+const answerOnly: readonly string[] = WIRE_DASHBOARD_ANSWER_ONLY;
+
+/** Keys of a draft outside the generated types: the read's own fields are allowed at the top. */
+function draftUnknownKeys(d: TreeDashboard): string[] {
+  const top = Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(d)) as Obj).filter(([k]) => !answerOnly.includes(k)));
+  return unknownKeys('dashboard', top);
+}
+
+function allItems(d: TreeDashboard): TreeItem[] {
+  const out: TreeItem[] = [];
+  const walk = (items: TreeItem[]) => items.forEach((i) => { out.push(i); if (i.kind === 'folder') walk(i.folder.items); });
+  d.tabs.forEach((t) => walk(t.items));
+  return out;
+}
+
+const ids = (d: TreeDashboard) => new Set([...allItems(d).map((i) => i.id), ...d.tabs.map((t) => t.id)]);
+
+/** The editor's actions, each over a fresh copy of d; an action the dashboard has nothing for is left out. */
+function editorActions(d0: TreeDashboard): [string, () => TreeDashboard][] {
+  const d = () => structuredClone(d0);
+  const tab = d0.tabs[0];
+  const items = allItems(d0);
+  const top = tab?.items[0];
+  const folder = items.find(isFolderItem);
+  const out: [string, () => TreeDashboard][] = [
+    ['a new tab', () => addTab(d(), 'New').dashboard],
+    ['the dashboard background', () => withOwnerBackground(d(), { kind: 'dashboard' }, { kind: 'colour', color: '#123456' })]
+  ];
+  if (tab) {
+    out.push(
+      ['a new tile', () => insertNew(d(), { ...blankTile(d0), id: 'new-tile', name: 'New', link: { url: 'https://new.example.com' } } as TileItem, { tabId: tab.id })],
+      ['a new folder', () => insertNew(d(), { ...blankFolder(d0), id: 'new-folder', name: 'New' }, { tabId: tab.id })],
+      ['a tab renamed', () => updateTab(d(), tab.id, { name: 'Renamed' })],
+      ['a tab duplicated', () => duplicateTab(d(), tab.id, ids(d0)).dashboard],
+      ['the tabs reordered', () => reorderTabs(d(), [...d0.tabs].reverse().map((t) => t.id))],
+      ['a tab background', () => withOwnerBackground(d(), { kind: 'tab', id: tab.id }, { kind: 'colour', color: '#654321' })]
+    );
+  }
+  if (top) {
+    out.push(
+      ['a tile or folder renamed', () => withNodeEdit(d(), top.id, { name: 'Renamed' })],
+      ['a tile or folder duplicated', () => duplicateNode(d(), top.id, ids(d0)).dashboard],
+      ['a tile or folder deleted', () => deleteNodes(d(), [top.id])],
+      ['put in a new folder', () => groupIntoNewFolder(d(), [top.id], ids(d0)).dashboard]
+    );
+  }
+  const rootFolder = tab?.items.find(isFolderItem);
+  if (rootFolder) out.push(['a folder resized (to the size it has)', () => { const { w, h } = sizeFor(rootFolder); return resizeNode(d(), rootFolder.id, w, h); }]);
+  if (folder) {
+    out.push(
+      ['a folder opened or closed', () => setFolderOpen(d(), folder.id, !folder.folder.open)],
+      ['a folder background', () => withOwnerBackground(d(), { kind: 'folder', id: folder.id }, { kind: 'colour', color: '#abcdef' })]
+    );
+  }
+  return out;
+}
+
+describe('the editor\'s own output over every fixture (review #9)', () => {
+  it('has fixtures to check', () => {
+    expect(fixtureDashboards.length).toBeGreaterThan(6);
+    expect(fixtureDashboards.some(([, d]) => allItems(d).some(isFolderItem))).toBe(true);
+  });
+
+  it.each(fixtureDashboards)('%s: after each editor action, no key outside the generated types', (_name, d0) => {
+    expect(draftUnknownKeys(d0)).toEqual([]);
+    const actions = editorActions(d0);
+    expect(actions.length).toBeGreaterThanOrEqual(d0.tabs.length ? 8 : 2);
+    for (const [what, act] of actions) {
+      const draft = act();
+      expect({ what, keys: draftUnknownKeys(draft) }).toEqual({ what, keys: [] });
+      expect({ what, keys: unknownKeys('dashboard', JSON.parse(JSON.stringify(savedDashboard(draft)))) }).toEqual({ what, keys: [] });
+    }
+  });
+
+  it.each(fixtureDashboards)('%s: read, edit nothing, save: what is sent is the read less its own fields, byte for byte', (_name, d0) => {
+    const read = JSON.stringify(d0);
+    const want = JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(read) as Obj).filter(([k]) => !answerOnly.includes(k))));
+    expect(JSON.stringify(savedDashboard(structuredClone(d0)))).toBe(want);
+  });
+
+  it('the draft check can fail', () => {
+    const [, d0] = fixtureDashboards[0];
+    expect(draftUnknownKeys({ ...structuredClone(d0), slug: 'x' } as never)).toEqual(['dashboard.slug']);
   });
 });

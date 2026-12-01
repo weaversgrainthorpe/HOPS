@@ -71,7 +71,7 @@ export function dashboardPathProblem(
 	for (const d of others) {
 		if (d.id !== selfId && d.path && norm(d.path) === norm(path)) {
 			// Named by its name, never its id.
-			return d.name?.trim() ? `${path} is already the address of "${d.name}". Choose another` : `${path} is already the address of another dashboard. Choose another`;
+			return d.name?.trim() ? `${path} is already the address of "${d.name}"; choose another` : `${path} is already the address of another dashboard; choose another`;
 		}
 	}
 	return '';

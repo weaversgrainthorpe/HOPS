@@ -342,10 +342,10 @@ describe('createDashboard (POST /api/dashboards)', () => {
 
   it('a 409 path_taken is shown and the store is untouched', async () => {
     const err = vi.spyOn(toast, 'error');
-    vi.mocked(api.createDashboard).mockRejectedValue(new Error('/a is already the address of "a". Choose another.'));
+    vi.mocked(api.createDashboard).mockRejectedValue(new Error('/a is already the address of "a"; choose another.'));
     const before = get(config);
     await expect(createDashboard('A', '/a')).rejects.toThrow();
-    expect(err).toHaveBeenCalledWith('Not created: /a is already the address of "a". Choose another.');
+    expect(err).toHaveBeenCalledWith('Not created: /a is already the address of "a"; choose another.');
     expect(get(config)).toBe(before);
     err.mockRestore();
   });

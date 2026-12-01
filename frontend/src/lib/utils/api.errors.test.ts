@@ -33,10 +33,10 @@ describe('fetchAPI error mapping', () => {
   });
 
   it('a 409 path_taken shows the server sentence', async () => {
-    respond(409, { error: 'path_taken', detail: '/a is already the address of "a". Choose another.' });
+    respond(409, { error: 'path_taken', detail: '/a is already the address of "a"; choose another.' });
     const err = await createDashboard('X', '/a').catch((e: unknown) => e) as Error;
     expect(err).not.toBeInstanceOf(ConflictError);
-    expect(err.message).toBe('/a is already the address of "a". Choose another.');
+    expect(err.message).toBe('/a is already the address of "a"; choose another.');
   });
 
   it('maps 503 migration_failed to MigrationFailedError', async () => {
@@ -159,7 +159,7 @@ describe('every placement-carrying write says which layout version it is in', ()
     expect(JSON.parse(init.body as string)).toEqual({ ...req, layoutVersion: 3 });
   });
   it('a 409 layout_version_mismatch surfaces the server\'s reload message (and is not a revision conflict)', async () => {
-    const detail = 'HOPS was updated since this page was loaded, so this change was not saved. Reload the page.';
+    const detail = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page.';
     respond(409, { error: 'layout_version_mismatch', detail, layoutVersion: 3 });
     const err = await saveDashboardV3('a', dash, 3).catch((e: unknown) => e) as Error;
     expect(err).not.toBeInstanceOf(ConflictError);
@@ -169,7 +169,7 @@ describe('every placement-carrying write says which layout version it is in', ()
   });
   it('a 409 layout_version_mismatch without a detail still says to reload', async () => {
     respond(409, { error: 'layout_version_mismatch' });
-    await expect(saveDashboardV3('a', dash, 3)).rejects.toThrow(/HOPS was updated.*Reload/);
+    await expect(saveDashboardV3('a', dash, 3)).rejects.toThrow(/HOPS was updated.*; reload the page/);
   });
 });
 
