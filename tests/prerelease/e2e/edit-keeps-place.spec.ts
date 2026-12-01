@@ -1,8 +1,7 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, flourishesDone, storeFolderBox, setSetting } from '../helpers';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { getCsrfToken, flourishesDone, readDashboard, seedDashboard, storeFolderBox, setSetting } from '../helpers';
+import readCases from '../../../backend/internal/api/testdata/read_cases.generated.json' with { type: 'json' };
+import type { Dashboard as WireDashboard, Folder, Item as WireItem, Placement, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Entering or leaving edit mode keeps your place (the owner's finding, 2026-11-15): on a long
 // dashboard, scrolled down, turning edit mode on or off (the pencil), saving, discarding or the idle
@@ -22,57 +21,45 @@ const TOLERANCE_PX = 4;
 interface Fixture {
   path: string;
   id: (s: string) => string;
+  /** The dashboard's id, as the server made it. */
+  dash: string;
 }
 
-function kid(id: string, name: string, order = 0) {
-  return {
-    id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase().replace(/\s+/g, '-')}.example.lan/`, icon: 'mdi:lan',
-    openMode: 'newtab', size: 'medium', order
-  };
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// corner (its Size its span); a folder's items are an ordered list with no placements.
+
+function kid(id: string, name: string, _order = 0): WireItem {
+  return { id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase().replace(/\s+/g, '-')}.example.lan/`, openMode: 'newtab' } };
 }
 
-function tile(id: string, name: string, x: number, y: number, order: number) {
-  return { ...kid(id, name, order), placement: { x, y, w: 2, h: 2 } };
+function tile(id: string, name: string, x: number, y: number, order: number): WireItem {
+  return { ...kid(id, name, order), placement: { x, y } };
+}
+
+/** A folder on the tab (open unless `part` says otherwise): `items` in order. */
+function folderAt(id: string, name: string, placement: Required<Placement>, items: WireItem[], part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem {
+  return { id, kind: 'folder', name, size: 'medium', placement, folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }, ...item };
 }
 
 /** A tall dashboard: 40 rows of tiles, the target tile and an open folder with two pages far down. */
 async function importTall(page: Page, context: BrowserContext): Promise<Fixture> {
   const p = `ekp${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const children: unknown[] = [];
+  const children: WireItem[] = [];
   let order = 0;
   for (let row = 0; row < 40; row++) {
     for (let col = 0; col < 3; col++) {
       const name = row === 30 && col === 1 ? 'Target' : `R${row}C${col}`;
       const tid = row === 30 && col === 1 ? id('target') : id(`r${row}c${col}`);
-      children.push(tile(tid, name, col * 2, row * 2, order++));
+      children.push(tile(tid, name, col * 4, row * 4, order++));
     }
   }
   // An open folder beside the target, with more items than one page holds.
   const kids = Array.from({ length: 40 }, (_, i) => kid(id(`k${i}`), `Kid ${i}`, i));
-  children.push({
-    id: id('fold'), kind: 'folder', name: 'Paged', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-    showTitle: true, placement: { x: 8, y: 56, w: 6, h: 6 }, content: { children: kids }
-  });
-  const dash = {
-    id: id('dash'), name: `keep place ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Long', order: 0, root: { columns: 24, children } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'keep-place.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made = { id: id('dash') };
-  return { path: `/${p}`, id };
+  children.push(folderAt(id('fold'), 'Paged', { x: 16, y: 112, w: 12, h: 12 }, kids));
+  const d = await seedDashboard(page, context, `keep place ${p}`, `/${p}`, [{ id: id('tab'), name: 'Long', items: children }]);
+  made = { id: d.id };
+  return { path: d.path, id, dash: d.id };
 }
 
 let made: { id: string } | null = null;
@@ -297,7 +284,7 @@ test.describe('edit mode on or off moves nothing with the tabs kept at the top',
           localStorage.setItem('hops_recent_on', 'on');
           localStorage.setItem('hops_recent_tiles', JSON.stringify({ v: 1, d: { [dashId]: tiles.map((id) => ({ id, count: 2, last: Date.now() })) } }));
         },
-        { dashId: f.id('dash'), tiles: [f.id('r0c0'), f.id('r1c1')] }
+        { dashId: f.dash, tiles: [f.id('r0c0'), f.id('r1c1')] }
       );
       const before = await openScrolled(page, f);
       const bars = () =>
@@ -359,7 +346,7 @@ test.describe('edit mode on or off moves nothing with the tabs kept at the top',
 const X_TOLERANCE_PX = 1;
 
 /**
- * A dashboard with folders side by side on the tab: Left (x 0), Right (x 12 of the export's 24 columns), each with tiles, and a tall
+ * A dashboard with folders side by side on the tab: Left (x 0), Right (x 24 of the 48 columns), each with tiles, and a tall
  * folder Below them. `tall`: Below is tall enough that the page scrolls in both modes; otherwise the page
  * fits the window once this viewer has minimised Below in view mode (a per-browser view: edit mode shows
  * the saved layout, Below open, and the page scrolls there).
@@ -367,34 +354,16 @@ const X_TOLERANCE_PX = 1;
 async function importSideways(page: Page, context: BrowserContext, tall: boolean): Promise<Fixture> {
   const p = `eks${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const folder = (fid: string, name: string, placement: { x: number; y: number; w: number; h: number }, n: number) => ({
-    id: id(fid), kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-    showTitle: true, placement, content: { children: Array.from({ length: n }, (_, i) => kid(id(`${fid}-k${i}`), `${name} ${i}`, i)) }
-  });
+  const folder = (fid: string, name: string, placement: Required<Placement>, n: number) =>
+    folderAt(id(fid), name, placement, Array.from({ length: n }, (_, i) => kid(id(`${fid}-k${i}`), `${name} ${i}`, i)));
   const children = [
-    folder('left', 'Left', { x: 0, y: 0, w: 10, h: 5 }, 4),
-    folder('right', 'Right', { x: 12, y: 0, w: 10, h: 5 }, 4),
-    folder('below', 'Below', { x: 0, y: 6, w: 12, h: tall ? 30 : 12 }, 30)
+    folder('left', 'Left', { x: 0, y: 0, w: 20, h: 10 }, 4),
+    folder('right', 'Right', { x: 24, y: 0, w: 20, h: 10 }, 4),
+    folder('below', 'Below', { x: 0, y: 12, w: 24, h: tall ? 60 : 24 }, 30)
   ];
-  const dash = {
-    id: id('dash'), name: `sideways ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'sideways.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made = { id: id('dash') };
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `sideways ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children }]);
+  made = { id: d.id };
+  return { path: d.path, id, dash: d.id };
 }
 
 type Xs = Record<string, number>;
@@ -473,43 +442,16 @@ test.describe('edit mode on or off moves nothing sideways', () => {
 async function importNested(page: Page, context: BrowserContext): Promise<Fixture> {
   const p = `ekn${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const l2 = {
-    id: id('l2'), kind: 'folder', name: 'Level 2 folder', display: 'collapsed', shape: 'folder-open', showTitle: true,
-    size: 'medium', contentSize: 'medium', order: 3,
-    content: {
-      children: [
-        kid(id('l2t1'), 'L2 tile 1', 0), kid(id('l2t2'), 'L2 tile 2', 1),
-        {
-          id: id('l3'), kind: 'folder', name: 'Level 3', display: 'collapsed', shape: 'rounded', showTitle: true, size: 'medium',
-          contentSize: 'medium', order: 2, content: { children: [kid(id('l3t1'), 'L3 tile', 0)] }
-        }
-      ]
-    }
-  };
-  const l1 = {
-    id: id('l1'), kind: 'folder', name: 'Level 1 folder', display: 'expanded', shape: 'simple-tab', showTitle: true,
-    size: 'medium', contentSize: 'medium', placement: { x: 0, y: 2, w: 7, h: 4 },
-    content: { children: [kid(id('t1'), 'L1 tile 1', 0), kid(id('t2'), 'L1 tile 2', 1), kid(id('t3'), 'L1 tile 3', 2), l2] }
-  };
-  const dash = {
-    id: id('dash'), name: `nested ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Grid', order: 0, root: { columns: 24, children: [l1] } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'nested.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made = { id: id('dash') };
-  return { path: `/${p}`, id };
+  const l3: WireItem = { id: id('l3'), kind: 'folder', name: 'Level 3', size: 'medium',
+    folder: { open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('l3t1'), 'L3 tile', 0)] } };
+  const l2: WireItem = { id: id('l2'), kind: 'folder', name: 'Level 2 folder', size: 'medium',
+    folder: { open: false, shape: 'folder-open', showTitle: true, contentSize: 'medium', items: [kid(id('l2t1'), 'L2 tile 1', 0), kid(id('l2t2'), 'L2 tile 2', 1), l3] } };
+  // At least its minimum (a save refuses less; the old import raised it there).
+  const l1 = folderAt(id('l1'), 'Level 1 folder', { x: 0, y: 4, w: 14, h: 10 },
+    [kid(id('t1'), 'L1 tile 1', 0), kid(id('t2'), 'L1 tile 2', 1), kid(id('t3'), 'L1 tile 3', 2), l2], { shape: 'simple-tab' });
+  const d = await seedDashboard(page, context, `nested ${p}`, `/${p}`, [{ id: id('tab'), name: 'Grid', items: [l1] }]);
+  made = { id: d.id };
+  return { path: d.path, id, dash: d.id };
 }
 
 interface FolderLook { box: { x: number; y: number; width: number; height: number }; page: string | null; ids: string[] }
@@ -585,9 +527,7 @@ test.describe('a folder is the same size in view and edit mode', () => {
       await openLevel2(page, f);
       const before = await folderLook(page, f.id('l1'));
       // Drawn at its stored rows (as the server keeps it: the import may have raised it to its minimum), not taller.
-      const cfg = await (await page.request.get('/api/config')).json();
-      const dash = cfg.dashboards.find((d: { path: string }) => d.path === f.path);
-      const rows: number = dash.tabs[0].root.children.find((n: { id: string }) => n.id === f.id('l1')).placement.h;
+      const rows = (await readDashboard(page, f.dash)).tabs[0].items.find((n) => n.id === f.id('l1'))!.placement!.h!;
       const cell = (await page.locator('.tab-canvas').first().boundingBox())!.width / 48;
       expect(Math.abs(before.box.height - rows * cell), `drawn at its stored ${rows} rows (${rows * cell} px), not taller`).toBeLessThanOrEqual(2);
       await pencilOff(page).click();
@@ -748,106 +688,87 @@ async function openSubFolders(page: Page) {
   }
 }
 
-type DashDoc = { id: string; name: string; path: string; tabs: { id: string; name: string; root: { children: unknown[] } }[]; [k: string]: unknown };
-type NodeDoc = { id: string; kind: string; shape?: string; content?: { children: NodeDoc[] }; root?: { children: NodeDoc[] } };
+type DashDoc = WireDashboard;
 
-/** Import `dash` as a copy: every id prefixed, its own path and name. */
-async function importCopy(page: Page, context: BrowserContext, dash: DashDoc, name: string, layoutVersion: number): Promise<Fixture & { tabs: string[] }> {
+/** Seed `dash` (the wire form, as the server reads it) as a copy: every tab and item id prefixed, its own path and name. */
+async function importCopy(page: Page, context: BrowserContext, dash: DashDoc, name: string): Promise<Fixture & { tabs: string[] }> {
   const p = `eki${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const prefix = (n: NodeDoc) => {
-    n.id = `${p}-${n.id}`;
-    for (const c of (n.content ?? n.root)?.children ?? []) prefix(c);
-  };
-  prefix(dash as unknown as NodeDoc);
-  for (const t of dash.tabs) prefix(t as unknown as NodeDoc);
-  dash.path = `/${p}`;
-  dash.name = name;
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'copy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  const id = (s: string) => `${p}-${s}`;
+  const renamed = (items: WireItem[]): WireItem[] => items.map((n) => ({
+    ...n, id: id(n.id), ...(n.folder ? { folder: { ...n.folder, items: renamed(n.folder.items ?? []) } } : {})
+  }));
+  const tabs: WireTab[] = dash.tabs.map((t) => ({ ...t, id: id(t.id), items: renamed(t.items) }));
+  const d = await seedDashboard(page, context, name, `/${p}`, tabs, {
+    header: dash.header, settings: dash.settings, background: dash.background, newItemSize: dash.newItemSize
   });
-  expect(r.status(), await r.text()).toBe(200);
-  made = { id: dash.id };
-  return { path: dash.path, id: (s: string) => `${p}-${s}`, tabs: dash.tabs.map((t) => t.name) };
+  made = { id: d.id };
+  return { path: d.path, id, dash: d.id, tabs: dash.tabs.map((t) => t.name) };
 }
 
+/** The Showcase export as the server reads it (the read cases Go makes from configdoc's fixture). */
 const showcaseDoc = (): DashDoc =>
-  JSON.parse(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend/internal/configdoc/testdata/v3_showcase_export.json'), 'utf8'))
-    .config.dashboards[0];
+  structuredClone((readCases as unknown as { fixture: string; wire: WireDashboard[] }[]).find((c) => c.fixture === 'v3_showcase_export.json')!.wire[0]);
+
+/** Every item of `items`, folders walked. */
+const everyItem = (items: WireItem[]): WireItem[] => items.flatMap((n) => [n, ...everyItem(n.folder?.items ?? [])]);
 
 /** The Showcase with its Grid tab only, its nested folders drawn tab-shaped (the owner's copy) when `tabbed`. */
 function showcaseGrid(tabbed: boolean): DashDoc {
   const dash = showcaseDoc();
   dash.tabs = dash.tabs.filter((t) => t.name === 'Grid');
   if (tabbed) {
-    const shapes: Record<string, string> = { 'sc-f-l1': 'simple-tab', 'sc-f-l2': 'folder-open', 'sc-f-six': 'folder-flat', 'sc-f-slide': 'simple-tab' };
-    const walk = (n: NodeDoc) => {
-      if (shapes[n.id]) n.shape = shapes[n.id];
-      for (const c of (n.content ?? n.root)?.children ?? []) walk(c);
-    };
-    for (const t of dash.tabs) walk(t as unknown as NodeDoc);
-    // A background that fails to load (the owner's red ⓘ): edit mode's warning in the bar of a top-level
-    // folder and of folders open in place, whose room is kept in both modes.
-    const failing = { type: 'image', value: '/presets/no-such-picture.jpg', images: [], interval: 0, fit: 'cover', transition: 'fade', transitionDuration: 0, opacity: 1 };
+    const shapes: Record<string, Folder['shape']> = { 'sc-f-l1': 'simple-tab', 'sc-f-l2': 'folder-open', 'sc-f-six': 'folder-flat', 'sc-f-slide': 'simple-tab' };
+    // A background that fails to load (the owner's red ⓘ): edit mode's warning in the bar of a top-level folder and
+    // of folders open in place, whose room is kept in both modes. A built-in picture whose file the test blocks in
+    // the browser (blockFailing), since a save refuses a picture HOPS doesn't have.
     const withBg = new Set(['sc-f-l1', 'sc-f-l2', 'sc-f-l3']);
-    const bg = (n: NodeDoc & { background?: unknown }) => {
-      if (withBg.has(n.id)) n.background = failing;
-      for (const c of (n.content ?? n.root)?.children ?? []) bg(c);
-    };
-    for (const t of dash.tabs) bg(t as unknown as NodeDoc);
+    for (const n of everyItem(dash.tabs.flatMap((t) => t.items))) {
+      if (!n.folder) continue;
+      if (shapes[n.id]) n.folder.shape = shapes[n.id];
+      if (withBg.has(n.id)) n.folder.background = { kind: 'picture', picture: FAILING_PICTURE };
+    }
   }
   return dash;
 }
+
+/** A built-in picture whose file the tests that use it block in the browser: drawn as failed to load. */
+const FAILING_PICTURE = 'preset:dark-gradient.jpg';
+const blockFailing = (page: Page) => page.route(/\/presets\/dark-gradient\.jpg/, (r) => r.abort());
 
 /**
  * Two note tiles with no icon (drawn as a title and body text, not as a tile name), so their text is measured
  * too: one on every tab, below everything on it, and one in the tab's first folder.
  */
-function withNoteTiles(dash: DashDoc, layoutVersion: number): DashDoc {
-  // A Medium tile is 4 x 4 cells of the 48-column grid: 2 x 2 in a 24-column (layout version 2) export.
-  const span = layoutVersion >= 3 ? 4 : 2;
+function withNoteTiles(dash: DashDoc): DashDoc {
   let n = 0;
-  const note = (order: number) => ({
-    id: `note-${n++}`, kind: 'tile', type: 'note', name: 'A note', description: 'Text a note tile shows, measured in both modes.',
-    size: 'medium', order
+  const note = (): WireItem => ({
+    id: `note-${n++}`, kind: 'note', name: 'A note', description: 'Text a note tile shows, measured in both modes.', size: 'medium', note: {}
   });
   for (const t of dash.tabs) {
-    const kids = t.root.children as (NodeDoc & { placement?: { y: number; h: number } })[];
-    const bottom = Math.max(0, ...kids.map((k) => (k.placement ? k.placement.y + k.placement.h : 0)));
-    kids.push({ ...note(kids.length), placement: { x: 0, y: bottom, w: span, h: span } } as never);
-    const folder = kids.find((k) => k.kind === 'folder' && k.content);
-    if (folder) folder.content!.children.push(note(folder.content!.children.length) as never);
+    const bottom = Math.max(0, ...t.items.map((k) => (k.placement ? k.placement.y + (k.placement.h ?? 8) : 0)));
+    t.items.push({ ...note(), placement: { x: 0, y: bottom } });
+    const folder = t.items.find((k) => k.kind === 'folder' && k.folder);
+    if (folder) folder.folder!.items = [...(folder.folder!.items ?? []), note()];
   }
   return dash;
 }
 
-/** The first `n` link tiles of a dashboard document, in order (any tab, any folder depth). */
+/** The first `n` link tiles of a dashboard, in order (any tab, any folder depth). */
 function linkTiles(dash: DashDoc, n: number): string[] {
-  const out: string[] = [];
-  const walk = (x: NodeDoc & { type?: string }) => {
-    if (x.kind === 'tile' && x.type !== 'note' && x.type !== 'sshScript') out.push(x.id);
-    for (const c of (x.content ?? x.root)?.children ?? []) walk(c);
-  };
-  for (const t of dash.tabs) walk(t as unknown as NodeDoc);
-  return out.slice(0, n);
+  return everyItem(dash.tabs.flatMap((t) => t.items)).filter((x) => x.kind === 'link').map((x) => x.id).slice(0, n);
 }
 
-/** The seeded Sample, as the server holds it now (its layout version with it). */
-async function sampleDoc(page: Page): Promise<{ dash: DashDoc; layoutVersion: number }> {
-  const cfg = await (await page.request.get('/api/config')).json();
-  const dash = cfg.dashboards.find((d: DashDoc) => d.path === '/sample');
-  expect(dash, 'the seeded Sample is on the server').toBeTruthy();
-  return { dash, layoutVersion: cfg.layoutVersion };
+/** The seeded Sample, as the server holds it now (the wire form). */
+async function sampleDoc(page: Page): Promise<{ dash: DashDoc }> {
+  const listed = ((await (await page.request.get('/api/config')).json()).dashboards as { id: string; path: string }[]).find((d) => d.path === '/sample');
+  expect(listed, 'the seeded Sample is on the server').toBeTruthy();
+  return { dash: await readDashboard(page, listed!.id) };
 }
 
-const fixtures: { label: string; doc: (page: Page) => Promise<{ dash: DashDoc; layoutVersion: number }> }[] = [
+const fixtures: { label: string; doc: (page: Page) => Promise<{ dash: DashDoc }> }[] = [
   { label: 'Sample (Imported)', doc: sampleDoc },
-  { label: 'v3 Showcase › Grid', doc: async () => ({ dash: showcaseGrid(false), layoutVersion: 2 }) },
-  { label: 'v3 Showcase › Grid, tab-shaped folders', doc: async () => ({ dash: showcaseGrid(true), layoutVersion: 2 }) }
+  { label: 'v3 Showcase › Grid', doc: async () => ({ dash: showcaseGrid(false) }) },
+  { label: 'v3 Showcase › Grid, tab-shaped folders', doc: async () => ({ dash: showcaseGrid(true) }) }
 ];
 
 test.describe('edit mode on or off moves nothing inside folders', () => {
@@ -857,11 +778,12 @@ test.describe('edit mode on or off moves nothing inside folders', () => {
         test.setTimeout(120_000);
         await page.setViewportSize({ width, height: 1080 });
         await page.goto('/');
-        const { dash, layoutVersion } = await fx.doc(page);
-        const copy = withNoteTiles(structuredClone(dash), layoutVersion);
-        const f = await importCopy(page, context, copy, fx.label, layoutVersion);
+        await blockFailing(page);
+        const { dash } = await fx.doc(page);
+        const copy = withNoteTiles(structuredClone(dash));
+        const f = await importCopy(page, context, copy, fx.label);
         // This browser's "Recently used" row, on, with three of its tiles (it must not move either).
-        const recent = { v: 1, d: { [copy.id]: linkTiles(copy, 3).map((id, i) => ({ id, count: 3 - i, last: Date.now() })) } };
+        const recent = { v: 1, d: { [f.dash]: linkTiles(copy, 3).map((tid, i) => ({ id: f.id(tid), count: 3 - i, last: Date.now() })) } };
         await page.evaluate((r) => {
           localStorage.setItem('hops_recent_on', 'on');
           localStorage.setItem('hops_recent_tiles', JSON.stringify(r));
@@ -897,35 +819,21 @@ test.describe('edit mode on or off moves nothing inside folders', () => {
 async function importSmall(page: Page, context: BrowserContext): Promise<Fixture> {
   const p = `eks${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const failing = { type: 'image', value: '/presets/no-such-picture.jpg', images: [], interval: 0, fit: 'cover', transition: 'fade', transitionDuration: 0, opacity: 1 };
-  const folder = (fid: string, name: string, placement: { x: number; y: number; w: number; h: number }, n: number, extra: Record<string, unknown> = {}) => ({
-    id: id(fid), kind: 'folder', name, icon: 'mdi:server', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-    showTitle: true, placement, content: { children: Array.from({ length: n }, (_, i) => kid(id(`${fid}-k${i}`), `${name} ${i}`, i)) }, ...extra
-  });
+  const folder = (fid: string, name: string, placement: Required<Placement>, n: number, part: Partial<Folder> = {}) =>
+    folderAt(id(fid), name, placement, Array.from({ length: n }, (_, i) => kid(id(`${fid}-k${i}`), `${name} ${i}`, i)), part, { icon: 'mdi:server' });
   const children = [
-    folder('warn', 'Warning folder', { x: 0, y: 0, w: 2, h: 4 }, 3, { background: failing }),
-    folder('tiny', 'Tiny folder', { x: 4, y: 0, w: 2, h: 2 }, 8),
-    folder('plain', 'Plain folder', { x: 8, y: 0, w: 2, h: 4 }, 3)
+    folder('warn', 'Warning folder', { x: 0, y: 0, w: 6, h: 8 }, 3, { background: { kind: 'picture', picture: FAILING_PICTURE } }),
+    folder('tiny', 'Tiny folder', { x: 8, y: 0, w: 8, h: 8 }, 8),
+    folder('plain', 'Plain folder', { x: 16, y: 0, w: 6, h: 8 }, 3)
   ];
-  const dash = {
-    id: id('dash'), name: `small ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children } }]
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'small.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made = { id: id('dash') };
-  // The import enlarges a folder below its minimum, so the Tiny folder is then stored below it straight in
-  // the database, as an older HOPS leaves one (Task 41: such a folder is kept as stored by every save).
-  storeFolderBox(id('dash'), id('tiny'), TINY.w, TINY.h);
-  const cfg = await (await page.request.get('/api/config')).json();
-  const tiny = cfg.dashboards.find((d: { id: string }) => d.id === id('dash')).tabs[0].root.children.find((n: { id: string }) => n.id === id('tiny'));
-  expect([tiny.placement.w, tiny.placement.h], 'the Tiny folder is stored below its minimum').toEqual([TINY.w, TINY.h]);
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `small ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children }]);
+  made = { id: d.id };
+  // A save refuses a folder below its minimum, so the Tiny folder is then stored below it straight in the tables,
+  // as an older HOPS leaves one (Task 41: such a folder is kept as stored by every save).
+  storeFolderBox(d.id, id('tiny'), TINY.w, TINY.h);
+  const tiny = (await readDashboard(page, d.id)).tabs[0].items.find((n) => n.id === id('tiny'))!;
+  expect([tiny.placement?.w, tiny.placement?.h], 'the Tiny folder is stored below its minimum').toEqual([TINY.w, TINY.h]);
+  return { path: d.path, id, dash: d.id };
 }
 
 /** The Tiny folder's stored box: well below the minimum of its eight Medium tiles. */
@@ -935,7 +843,9 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
   for (const width of [1920, 1280]) {
     test(`${width} px: a failed background and a folder stored small keep their name, icon and "−" in place`, async ({ page, context }) => {
       await page.setViewportSize({ width, height: 1000 });
-      const f = await importSmall(page, context);
+      await blockFailing(page);
+      await blockFailing(page);
+    const f = await importSmall(page, context);
       await page.goto(f.path);
       const warnBar = node(page, f.id('warn')).locator(':scope > .folder-header');
       await expect(warnBar).toBeVisible();
@@ -1011,6 +921,7 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
   // target stays at least 24 px wide.
   test('a very narrow bar shows its "−" in view mode, and still has a name to click, at least 24 px wide', async ({ page, context }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
+    await blockFailing(page);
     const f = await importSmall(page, context);
     await page.goto(f.path);
     const bar = node(page, f.id('plain')).locator(':scope > .folder-header');
