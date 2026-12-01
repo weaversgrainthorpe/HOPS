@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard } from '../helpers';
+import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 import { HOPS_ICON_ROUTE, parseHopsIconRequest, refuseOutsideHops, type HopsIconRequest } from './outsideHops';
 
 // The icon-name field in "Edit icon" has a readable placeholder and hint, and type-ahead suggestions
@@ -8,6 +9,7 @@ import { HOPS_ICON_ROUTE, parseHopsIconRequest, refuseOutsideHops, type HopsIcon
 // HOPS; the specs watch (and, where they say so, hold up or refuse) HOPS's own icon address.
 
 let made = '';
+let madeTile = '';
 let outside: string[] = [];
 
 type IconifyRequest = HopsIconRequest;
@@ -63,21 +65,13 @@ function expectBatched(reqs: IconifyRequest[], expected: string[], visible: stri
 async function seedAndOpenIconEditor(page: Page, context: BrowserContext): Promise<Locator> {
 	const p = `m6ta${Date.now().toString(36)}`;
 	const id = (s: string) => `${p}-${s}`;
-	const dash = {
-		id: id('dash'), name: `Typeahead ${p}`, order: 0, path: `/${p}`, revision: 1,
-		settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-		tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: [
-			{ id: id('t'), kind: 'tile', type: 'link', name: 'Anchor', url: 'https://anchor.example.lan/', icon: 'mdi:lan',
-				openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } }
-		] } }]
-	};
-	const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-	const r = await page.request.post('/api/config/import', {
-		headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-		multipart: { file: { name: 'ta.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-	});
-	expect(r.status(), await r.text()).toBe(200);
-	made = id('dash');
+	const tabs: WireTab[] = [{ id: id('tab'), name: 'Main', items: [
+		{ id: id('t'), kind: 'link', name: 'Anchor', icon: 'mdi:lan', size: 'medium', placement: { x: 0, y: 0 },
+			link: { url: 'https://anchor.example.lan/', openMode: 'newtab' } }
+	] }];
+	const d = await seedDashboard(page, context, `Typeahead ${p}`, `/${p}`, tabs);
+	made = d.id;
+	madeTile = id('t');
 	await page.goto(`/${p}`);
 	await page.locator('[aria-label="Enter edit mode"]').click();
 	await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
@@ -461,22 +455,10 @@ test.describe('icon type-ahead', () => {
 			const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === `/api/dashboards/${made}`);
 			await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: 'Save' }).click();
 			expect((await saved).ok()).toBe(true);
-			const tileId = made.replace(/-dash$/, '-t');
-			const cfg = await (await page.request.get('/api/config')).json();
-			// The saved tile, wherever it sits in the config.
-			const find = (v: unknown): Record<string, unknown> | undefined => {
-				if (!v || typeof v !== 'object') return undefined;
-				if ((v as { id?: unknown }).id === tileId) return v as Record<string, unknown>;
-				for (const x of Object.values(v)) {
-					const hit = find(x);
-					if (hit) return hit;
-				}
-				return undefined;
-			};
-			const tile = find(cfg);
+			const tile = (await readDashboard(page, made)).tabs[0].items.find((n) => n.id === madeTile);
 			expect(tile, 'the saved tile').toBeTruthy();
-			expect(String(tile!.iconUrl))
-				.toMatch(/^\/api\/icons\/dashboard\/proxmox\.svg(\?v=[0-9a-f]{10})?$/);
+			// The saved tile points at the built-in by its key (the wire form): its file is drawn from it.
+			expect(tile!.icon).toBe('app:proxmox');
 		});
 	}
 
