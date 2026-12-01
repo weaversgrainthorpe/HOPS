@@ -13,8 +13,12 @@ import (
 //   - A value that may be empty in its table (NULL = the default, decision 5) is absent from the tree
 //     when it is at the default, so there is one spelling for "the default". A behaviour or safety
 //     switch (admin only, show title, a script tile's switches, a link's status check, the
-//     stops-status-checks switches, a folder's open) is always written. A note's droop is a look:
-//     stored as 0 when off (its column can't be empty), written only when on.
+//     stops-status-checks switches, a folder's open, a note's droop) is always written, and so are
+//     the ids, names, places and lists.
+//   - Every field the read always writes (no omitempty) is `wire:"required"`: a save that leaves it
+//     out is refused by name (MissingField), never read as empty or false. A field written only when
+//     set is optional, absent meaning its default (controller's ruling, 2026-12-01;
+//     api's TestWireRequiredAgrees keeps Go's tags, the read and the generated types in step).
 //   - Order is the order of the lists: tabs in order, each tab's items in order, a folder's items in
 //     order. Positions are not written; they are the place in the list.
 //   - Today's field names are kept wherever the meaning is unchanged (controller's ruling, 2026-11-28);
@@ -29,18 +33,18 @@ import (
 
 // Dashboard is one dashboard with everything on it.
 type Dashboard struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Path     string `json:"path"`
-	Position int    `json:"position"` // its place in the dashboards list; Save keeps the stored one
-	Revision int64  `json:"revision"`
+	ID       string `json:"id" wire:"required"`
+	Name     string `json:"name" wire:"required"`
+	Path     string `json:"path" wire:"required"`
+	Position int    `json:"position" wire:"required"` // its place in the dashboards list; Save keeps the stored one
+	Revision int64  `json:"revision" wire:"required"`
 	// AdminOnly is a safety switch: always stored (decision 5).
-	AdminOnly   bool         `json:"adminOnly"`
+	AdminOnly   bool         `json:"adminOnly" wire:"required"`
 	NewItemSize string       `json:"newItemSize,omitempty" ts:"ItemSize"` // empty = Medium
 	Header      Header       `json:"header,omitzero"`
 	Settings    DashSettings `json:"settings,omitzero"`
 	Background  *Background  `json:"background,omitempty"` // nil = the global background
-	Tabs        []*Tab       `json:"tabs"`
+	Tabs        []*Tab       `json:"tabs" wire:"required"`
 }
 
 // Header is the dashboard's header texts.
@@ -77,12 +81,12 @@ type Look struct {
 
 // Tab is one tab and its tiles and folders.
 type Tab struct {
-	ID   string `json:"id"`
+	ID   string `json:"id" wire:"required"`
 	Name string `json:"name" wire:"required"`
 	Look
-	StopsStatusChecks bool        `json:"stopsStatusChecks"` // decision 7
+	StopsStatusChecks bool        `json:"stopsStatusChecks" wire:"required"` // decision 7
 	Background        *Background `json:"background,omitempty"`
-	Items             []*Item     `json:"items"`
+	Items             []*Item     `json:"items" wire:"required"`
 }
 
 // The kinds of item (ItemKinds).
@@ -95,8 +99,8 @@ const (
 
 // Item is a tile or a folder. Exactly the part for its Kind is set.
 type Item struct {
-	ID   string `json:"id"`
-	Kind string `json:"kind" ts:"ItemKind"`
+	ID   string `json:"id" wire:"required"`
+	Kind string `json:"kind" ts:"ItemKind" wire:"required"`
 	// Placement is set exactly for an item on a tab (not inside a folder).
 	Placement   *Placement `json:"placement,omitempty"`
 	Size        string     `json:"size,omitempty" ts:"ItemSize"` // empty = Medium
@@ -130,15 +134,15 @@ type Folder struct {
 	// MinimisedIcon is the closed folder's picture.
 	MinimisedIcon     string      `json:"minimisedIcon,omitempty" ts:"FolderMinimisedIcon"`
 	ShowTitle         bool        `json:"showTitle" wire:"required"` // always stored (decision 5): absent is refused, never read as false
-	StopsStatusChecks bool        `json:"stopsStatusChecks"`
+	StopsStatusChecks bool        `json:"stopsStatusChecks" wire:"required"`
 	Background        *Background `json:"background,omitempty"`
-	Items             []*Item     `json:"items"`
+	Items             []*Item     `json:"items" wire:"required"`
 }
 
 // MaxTiles is the most of a folder's own tiles it shows per page when open inside a folder.
 type MaxTiles struct {
-	Cols int `json:"cols"`
-	Rows int `json:"rows"`
+	Cols int `json:"cols" wire:"required"`
+	Rows int `json:"rows" wire:"required"`
 }
 
 // Link is a link tile's own part.
@@ -149,7 +153,7 @@ type Link struct {
 	URL         string `json:"url,omitempty"`
 	AwayURL     string `json:"awayUrl,omitempty"`
 	OpenMode    string `json:"openMode,omitempty" ts:"OpenMode"` // empty = a new tab
-	StatusCheck bool   `json:"statusCheck"`
+	StatusCheck bool   `json:"statusCheck" wire:"required"`
 	// The check's rules: only while StatusCheck is on (decision 4).
 	TimeoutSeconds *int        `json:"timeoutSeconds,omitempty"` // empty = the global
 	MustContain    string      `json:"mustContain,omitempty"`
@@ -158,8 +162,8 @@ type Link struct {
 
 // CodeRange is one run of status codes that count as up: From to To (one code: From = To).
 type CodeRange struct {
-	From int `json:"from"`
-	To   int `json:"to"`
+	From int `json:"from" wire:"required"`
+	To   int `json:"to" wire:"required"`
 }
 
 // Note is a note tile's own part. Each value only where the shape uses it (decision 4).
@@ -169,7 +173,7 @@ type Note struct {
 	PinColor string `json:"pinColor,omitempty"`
 	PinMetal string `json:"pinMetal,omitempty" ts:"PinMetal"`
 	PinAt    string `json:"notePinAt,omitempty" ts:"NotePinAt"` // empty = centre
-	Droop    bool   `json:"noteDroop"`
+	Droop    bool   `json:"noteDroop" wire:"required"`
 	Tape     string `json:"tape,omitempty" ts:"NoteTape"`
 	Tail     string `json:"noteTail,omitempty" ts:"NoteTail"`
 	Fold     string `json:"noteFold,omitempty" ts:"NoteFold"`
@@ -177,8 +181,8 @@ type Note struct {
 
 // Script is a script tile's own part.
 type Script struct {
-	Computer         string `json:"computer"`                   // the helper's id
-	Action           string `json:"action"`                     // the script's name on that helper
+	Computer         string `json:"computer" wire:"required"`   // the helper's id
+	Action           string `json:"action" wire:"required"`     // the script's name on that helper
 	ShowOutput       bool   `json:"showOutput" wire:"required"` // table default yes: left out is refused, never read as no
 	WhenClicked      string `json:"whenClicked" ts:"WhenClicked" wire:"required"`
 	StopAfterMinutes *int   `json:"stopAfterMinutes,omitempty"`   // empty = never
@@ -194,7 +198,7 @@ const (
 
 // Background is a dashboard's, tab's or folder's own background; none = what's behind.
 type Background struct {
-	Kind    string   `json:"kind" ts:"BackgroundKind"`
+	Kind    string   `json:"kind" ts:"BackgroundKind" wire:"required"`
 	Color   string   `json:"color,omitempty"`   // a colour background's colour
 	Picture string   `json:"picture,omitempty"` // a picture background's: a built-in key or "yours:<id>"
 	Images  []string `json:"images,omitempty"`  // a slideshow's pictures, in order

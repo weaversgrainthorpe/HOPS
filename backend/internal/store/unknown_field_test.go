@@ -36,12 +36,16 @@ func TestDashboardAnswerOnlyIsTheReadsOwnFields(t *testing.T) {
 }
 
 func TestMissingFieldSaysWhere(t *testing.T) {
-	field, where, ok := MissingField([]byte(`{"id":"d","tabs":[{"name":"Main","items":[{"kind":"folder","name":"Box","folder":{"open":true,"items":[
-		{"kind":"folder","name":"Inner","folder":{"open":false,"items":[]}}],"showTitle":true}}]}]}`))
+	field, where, ok := MissingField([]byte(`{"id":"d","name":"D","path":"/d","position":0,"revision":1,"adminOnly":false,"tabs":[{"id":"t","name":"Main",
+		"stopsStatusChecks":false,"items":[{"id":"b","kind":"folder","name":"Box","placement":{"x":0,"y":0,"w":12,"h":12},
+		"folder":{"open":true,"stopsStatusChecks":false,"items":[{"id":"i","kind":"folder","name":"Inner",
+		"folder":{"open":false,"stopsStatusChecks":false,"items":[]}}],"showTitle":true}}]}]}`))
 	if !ok || field != "showTitle" || where != `the folder "Inner" on the "Main" tab` {
 		t.Errorf("got %q %q %v, want showTitle on the inner folder", field, where, ok)
 	}
-	if _, _, ok := MissingField([]byte(`{"id":"d","tabs":[{"name":"Main","items":[{"kind":"folder","name":"Box","placement":{"x":0,"y":0,"w":12,"h":12},"folder":{"open":true,"showTitle":false,"items":[]}}]}]}`)); ok {
+	if _, _, ok := MissingField([]byte(`{"id":"d","name":"D","path":"/d","position":0,"revision":1,"adminOnly":false,"tabs":[{"id":"t","name":"Main",
+		"stopsStatusChecks":false,"items":[{"id":"b","kind":"folder","name":"Box","placement":{"x":0,"y":0,"w":12,"h":12},
+		"folder":{"open":true,"showTitle":false,"stopsStatusChecks":false,"items":[]}}]}]}`)); ok {
 		t.Error("a folder that says showTitle false was said to leave it out")
 	}
 }

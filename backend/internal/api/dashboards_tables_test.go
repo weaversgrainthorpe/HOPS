@@ -288,6 +288,42 @@ func TestTablesSaveRefusals(t *testing.T) {
 			e["script"] = sc
 			return nil
 		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("signedInOnly") on the script tile "A" on the "Main" tab; reload the page, then make your change again.`},
+		// The read always sends these (the required-field principle, 2026-12-01): left out, a save is refused by
+		// name, never read as empty or false (review step 17, finding 2: a tab or folder emptied, a dashboard
+		// shown to visitors).
+		{"a dashboard that leaves out its tabs", func(d map[string]any) any { delete(d, "tabs"); return nil }, http.StatusBadRequest,
+			`Not saved: this page left out a setting HOPS needs ("tabs") on the dashboard; reload the page, then make your change again.`},
+		{"a dashboard that leaves out adminOnly", func(d map[string]any) any { delete(d, "adminOnly"); return nil }, http.StatusBadRequest,
+			`Not saved: this page left out a setting HOPS needs ("adminOnly") on the dashboard; reload the page, then make your change again.`},
+		{"a tab that leaves out its items", func(d map[string]any) any {
+			delete(d["tabs"].([]any)[0].(map[string]any), "items")
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("items") on the "Main" tab; reload the page, then make your change again.`},
+		{"a tab that leaves out stopsStatusChecks", func(d map[string]any) any {
+			delete(d["tabs"].([]any)[0].(map[string]any), "stopsStatusChecks")
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("stopsStatusChecks") on the "Main" tab; reload the page, then make your change again.`},
+		{"a folder that leaves out its items", func(d map[string]any) any {
+			delete(itemByID(d, "g2")["folder"].(map[string]any), "items")
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("items") on the folder "Half1" on the "Main" tab; reload the page, then make your change again.`},
+		{"a folder that leaves out stopsStatusChecks", func(d map[string]any) any {
+			delete(itemByID(d, "g2")["folder"].(map[string]any), "stopsStatusChecks")
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("stopsStatusChecks") on the folder "Half1" on the "Main" tab; reload the page, then make your change again.`},
+		{"a link tile that leaves out statusCheck", func(d map[string]any) any {
+			delete(itemByID(d, "e1")["link"].(map[string]any), "statusCheck")
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("statusCheck") on the tile "A" on the "Main" tab; reload the page, then make your change again.`},
+		{"a tile that leaves out its id", func(d map[string]any) any { delete(itemByID(d, "e1"), "id"); return nil }, http.StatusBadRequest,
+			`Not saved: this page left out a setting HOPS needs ("id") on the tile "A" on the "Main" tab; reload the page, then make your change again.`},
+		{"a note tile that leaves out noteDroop", func(d map[string]any) any {
+			e := itemByID(d, "e1")
+			e["kind"] = "note"
+			delete(e, "link")
+			e["note"] = map[string]any{}
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("noteDroop") on the note "A" on the "Main" tab; reload the page, then make your change again.`},
 		{"a folder below its minimum", func(d map[string]any) any {
 			itemByID(d, "g2")["placement"] = map[string]any{"x": 0, "y": 8, "w": 24, "h": 3}
 			return nil
