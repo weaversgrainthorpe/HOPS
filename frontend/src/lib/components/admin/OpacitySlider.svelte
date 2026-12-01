@@ -89,7 +89,12 @@
     }
   }
 
-  const valueText = $derived(isAmount ? (unit ? `${shown} ${unit}` : `${shown}`) : `${Math.round(shown)}%`);
+  // Decision 5 (phase 3.2b step 14): a value at its default is stored absent, and an absent one says "Default" (its
+  // track still shows where the default sits).
+  const isDefault = $derived(resetValue === undefined && !(typeof opacity === 'number' && Number.isFinite(opacity)));
+  const valueText = $derived(
+    isDefault ? 'Default' : isAmount ? (unit ? `${shown} ${unit}` : `${shown}`) : `${Math.round(shown)}%`
+  );
 </script>
 
 <RangeField {id} {label} {valueText} onreset={handleReset} {disabled} {hint} hintId={hint ? `${id}-hint` : undefined}>

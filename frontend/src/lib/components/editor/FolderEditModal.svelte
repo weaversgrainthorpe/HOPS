@@ -240,7 +240,8 @@
       opacity,
       textOpacity,
       iconOpacity,
-      textColor,
+      // Auto is the default: stored absent (decision 5).
+      textColor: textColor === 'auto' ? undefined : textColor,
       size,
       // Its folder part: 2 × 2 and "All the same size" remove their fields (absent = the default); an unset key
       // is cleared by editFolder.

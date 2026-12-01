@@ -90,3 +90,19 @@ describe('When open, its tiles are', () => {
     expect(screen.getByRole('slider', { name: 'Size when minimised' })).toBeTruthy();
   });
 });
+
+// Decision 5 (phase 3.2b step 14): Reset sets a look value absent and shows "Default"; the save holds the key absent.
+describe('the folder dialog: Reset shows Default and saves the key absent', () => {
+  it('background opacity and text colour', async () => {
+    const onSave = vi.fn();
+    render(FolderEditModal, { folder: f({ color: '#334455', opacity: 0.5, textColor: 'dark' }), onSave, onCancel: vi.fn() });
+    expect(screen.getByLabelText(/^Background opacity/).closest('[data-range-field]')!.textContent).toContain('50%');
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset to default: background opacity' }));
+    expect(screen.getByLabelText(/^Background opacity/).closest('[data-range-field]')!.textContent).toContain('Default');
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset to default: text colour' }));
+    expect(document.querySelector('[data-text-colour-value]')!.textContent).toBe('Default');
+    await save();
+    expect(saved(onSave).opacity).toBeUndefined();
+    expect(saved(onSave).textColor).toBeUndefined();
+  });
+});

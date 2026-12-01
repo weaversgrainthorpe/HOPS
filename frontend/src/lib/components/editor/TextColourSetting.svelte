@@ -9,6 +9,7 @@
    * Light or Dark is never silently ignored. The component has no outer margin: each dialog spaces it.
    */
   import { MIN_TEXT_CONTRAST, type TextColorMode } from '$lib/utils/colorContrast';
+  import ActionButton from '../shared/ActionButton.svelte';
 
   interface Props {
     value: TextColorMode;
@@ -22,8 +23,12 @@
   const CHOICES: [TextColorMode, string][] = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
 </script>
 
-<fieldset class="text-colour" data-text-colour>
-  <legend>Text colour</legend>
+<fieldset class="text-colour" data-text-colour aria-labelledby="{name}-legend">
+  <!-- Decision 5 (phase 3.2b step 14): Auto is the default, stored absent; the same Reset as the sliders (RangeField). -->
+  <div class="choice-head">
+    <span class="legend"><span id="{name}-legend">Text colour</span>: <span class="choice-value" data-text-colour-value>{value === 'auto' ? 'Default' : value === 'light' ? 'Light' : 'Dark'}</span></span>
+    <ActionButton action="reset" small disabled={value === 'auto'} onclick={() => (value = 'auto')} ariaLabel="Reset to default: text colour" />
+  </div>
   <div class="choice-row">
     {#each CHOICES as [v, label] (v)}
       <label class="choice">
@@ -53,8 +58,15 @@
     padding: 0;
     min-width: 0;
   }
-  legend {
+  .legend {
     padding: 0;
+  }
+  .choice-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
     margin-bottom: 0.5rem;
   }
   .choice-row {

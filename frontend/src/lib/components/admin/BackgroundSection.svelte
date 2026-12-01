@@ -138,7 +138,8 @@
   const hadOwn = !!background?.kind;
   // One show-through opacity per level (call 2), 0–1, default 1.
   // svelte-ignore state_referenced_locally
-  let surfaceOpacity = $state(clamp01(background?.opacity, 1));
+  // Absent (undefined) = the default, 1: Reset sets it absent (decision 5, phase 3.2b step 14).
+  let surfaceOpacity = $state<number | undefined>(background?.opacity === undefined ? undefined : clamp01(background.opacity, 1));
   /** The table, live: the runtime context and the form's own state (see-through as the slider moves). */
   const caps = $derived(
     backgroundCapabilities(level, runtime, { seeThrough: clamp01(Number(surfaceOpacity), 1) < 1 })
@@ -215,9 +216,10 @@
     background?.kind === 'slideshow' && background.transitionDuration !== undefined && background.transitionDuration !== transitionDuration
       ? String(background.transitionDuration) : null;
   // svelte-ignore state_referenced_locally
-  let overlayOpacity = $state(background?.overlayOpacity ?? 0.7);
+  // Absent = the defaults (0.7 and 10); Reset sets them absent (decision 5).
+  let overlayOpacity = $state<number | undefined>(background?.overlayOpacity);
   // svelte-ignore state_referenced_locally
-  let overlayBlur = $state(background?.overlayBlur ?? 10);
+  let overlayBlur = $state<number | undefined>(background?.overlayBlur);
 
   // Exact round trip: Save starts from the stored background (unknown keys and
   // fields the current type doesn't use are kept) and writes only what the form
@@ -320,9 +322,10 @@
     const owns = (changed: boolean) => typeChanged || changed;
     out.kind = backgroundType === 'color' ? 'colour' : backgroundType === 'image' ? 'picture' : 'slideshow';
     if (owns(backgroundFit !== initial.fit)) out.fit = backgroundFit;
-    const op = clamp01(Number(surfaceOpacity), 1);
-    // Write the opacity when the user moved it, or when the stored value needed clamping.
-    if (op !== initial.opacity || (stored.opacity !== undefined && stored.opacity !== op)) out.opacity = op;
+    // Reset (absent) removes it; otherwise it is written when the user moved it, or when the stored value needed
+    // clamping.
+    if (surfaceOpacity === undefined) delete out.opacity;
+    else if (surfaceOpacity !== initial.opacity || stored.opacity !== surfaceOpacity) out.opacity = surfaceOpacity;
 
     if (backgroundType === 'color') {
       if (owns(colorValue !== initial.color)) out.color = colorValue;
@@ -357,8 +360,14 @@
     // No overlay or blur of its own here (folders, call 1): the picker never writes them. A colour has them too
     // (B1, owner 2026-11-30: "Allow it, with sliders").
     if (caps.overlay) {
-      if (owns(overlayOpacity !== initial.overlayOpacity)) out.overlayOpacity = overlayOpacity;
-      if (owns(overlayBlur !== initial.overlayBlur)) out.overlayBlur = overlayBlur;
+      if (owns(overlayOpacity !== initial.overlayOpacity)) {
+        if (overlayOpacity === undefined) delete out.overlayOpacity;
+        else out.overlayOpacity = overlayOpacity;
+      }
+      if (owns(overlayBlur !== initial.overlayBlur)) {
+        if (overlayBlur === undefined) delete out.overlayBlur;
+        else out.overlayBlur = overlayBlur;
+      }
     }
     return { bg: out };
   }
@@ -571,11 +580,10 @@
   <OpacitySlider
     id="bg-opacity"
     label={caps.opacityLabel}
-    opacity={Number(surfaceOpacity)}
+    opacity={surfaceOpacity}
     defaultValue={1}
-    resetValue={1}
     hint={BACKGROUND_HINTS.opacity(caps.opacityNoun)}
-    onSelect={(v) => (surfaceOpacity = v ?? 1)}
+    onSelect={(v) => (surfaceOpacity = v)}
   />
 {/if}
 
@@ -597,25 +605,23 @@
     label="Overlay darkness"
     opacity={overlayOpacity}
     defaultValue={0.7}
-    resetValue={0.7}
     minLabel="Clear"
     maxLabel="Dark"
     hint={BACKGROUND_HINTS.overlayDarkness}
-    onSelect={(v) => (overlayOpacity = v ?? 0.7)}
+    onSelect={(v) => (overlayOpacity = v)}
   />
   <OpacitySlider
     id="bg-overlay-blur"
     label="Overlay blur"
     opacity={overlayBlur}
     defaultValue={10}
-    resetValue={10}
     amount
     min={0}
     max={20}
     minLabel="None"
     maxLabel="Heavy"
     hint={BACKGROUND_HINTS.overlayBlur}
-    onSelect={(v) => (overlayBlur = v ?? 10)}
+    onSelect={(v) => (overlayBlur = v)}
   />
 {/if}
 

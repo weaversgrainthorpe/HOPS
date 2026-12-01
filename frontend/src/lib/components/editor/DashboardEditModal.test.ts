@@ -141,6 +141,20 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		expect(draft().background).toEqual({ kind: 'colour', color: '#3b82f6' });
 	});
 
+	// Decision 5 (phase 3.2b step 14): Reset sets a look value absent and shows "Default".
+	it('Reset on the background\'s overlay darkness shows Default, and the save holds the key absent', async () => {
+		open();
+		await screen.findByText('Wait for an answer for');
+		await section('Background');
+		await fireEvent.input(screen.getByLabelText(/^Overlay darkness/), { target: { value: '40' } });
+		expect(screen.getByText('40%')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Reset to default: overlay darkness' }));
+		expect(screen.getByLabelText(/^Overlay darkness/).closest('[data-range-field]')!.textContent).toContain('Default');
+		await save();
+		await waitFor(() => expect(draft().background).toEqual(BACKGROUND));
+		expect(draft().background).not.toHaveProperty('overlayOpacity');
+	});
+
 	it('a Save with nothing changed adds no undo step and sends nothing', async () => {
 		const onClose = vi.fn();
 		open(onClose);

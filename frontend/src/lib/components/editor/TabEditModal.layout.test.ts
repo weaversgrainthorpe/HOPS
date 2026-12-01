@@ -116,3 +116,19 @@ describe('TabEditModal Duplicate (audit #6)', () => {
     expect(dup.disabled).toBe(true);
   });
 });
+
+// Decision 5 (phase 3.2b step 14): Reset sets a look value absent and shows "Default"; the save passes it absent.
+describe('the tab dialog: Reset shows Default and saves the key absent', () => {
+  it('icon opacity and background opacity', async () => {
+    const onSave = vi.fn();
+    render(TabEditModal, { tabName: 'Media', tabIcon: 'mdi:movie', tabColor: '#334455', tabOpacity: 0.5, tabIconOpacity: 0.6, onSave, onCancel: vi.fn() });
+    for (const name of ['icon opacity', 'background opacity']) {
+      await fireEvent.click(screen.getByRole('button', { name: `Reset to default: ${name}` }));
+      expect(screen.getByRole('button', { name: `Reset to default: ${name}` }).closest('[data-range-field]')!.textContent).toContain('Default');
+    }
+    await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    const args = onSave.mock.calls[0];
+    expect(args[4]).toBeUndefined(); // opacity
+    expect(args[9]).toBeUndefined(); // icon opacity
+  });
+});

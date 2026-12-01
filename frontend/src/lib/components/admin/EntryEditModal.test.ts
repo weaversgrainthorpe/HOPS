@@ -432,3 +432,24 @@ describe('EntryEditModal icon summary for one of your icons', () => {
     expect(out).not.toHaveProperty('iconUrl');
   });
 });
+
+// Decision 5 (phase 3.2b step 14): Reset sets a look value absent and shows "Default"; the save holds the key absent.
+describe('the tile dialog: Reset shows Default and saves the key absent', () => {
+  beforeEach(() => editMode.set(true));
+  afterEach(() => editMode.set(false));
+  it('text opacity, icon opacity and text colour', async () => {
+    const { onSave } = open({ ...entry, icon: 'mdi:server', color: '#0f172a', textOpacity: 0.5, iconOpacity: 0.4, textColor: 'light' });
+    await tick();
+    for (const name of ['text opacity', 'icon opacity']) {
+      await fireEvent.click(screen.getByRole('button', { name: `Reset to default: ${name}` }));
+      expect(screen.getByRole('button', { name: `Reset to default: ${name}` }).closest('[data-range-field]')!.textContent).toContain('Default');
+    }
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset to default: text colour' }));
+    expect(document.querySelector('[data-text-colour-value]')!.textContent).toBe('Default');
+    await save();
+    const out = onSave.mock.calls[0][0] as Entry;
+    expect(out.textOpacity).toBeUndefined();
+    expect(out.iconOpacity).toBeUndefined();
+    expect(out.textColor).toBeUndefined();
+  });
+});
