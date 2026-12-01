@@ -39,7 +39,7 @@ describe('EntryEditModal address lookup', () => {
   afterEach(() => editMode.set(false));
 
   it('a new tile: leaving the Address fills in Name and Icon and says so', async () => {
-    lookup.mockResolvedValue({ host: 'pi.lan', reached: true, name: 'Pi-hole', nameSource: 'app', app: 'Pi-hole', iconUrl: '/api/icons/dashboard/pi-hole.svg' });
+    lookup.mockResolvedValue({ host: 'pi.lan', reached: true, name: 'Pi-hole', nameSource: 'app', app: 'Pi-hole', iconUrl: '/api/icons/dashboard/pi-hole.svg', iconRef: 'app:pi-hole' });
     const { onSave } = open();
     await tick();
     await typeAddress('http://pi.lan/admin/');

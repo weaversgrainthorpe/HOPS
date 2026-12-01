@@ -79,6 +79,9 @@ func TestLookup_AppMatchByContent(t *testing.T) {
 	if r.IconURL != "/api/icons/dashboard/pi-hole.svg" || r.Icon != "" {
 		t.Errorf("icon routed wrongly: %+v", r)
 	}
+	if r.IconRef != "app:pi-hole" {
+		t.Errorf("iconRef %q, want app:pi-hole (the pointer a tile holds)", r.IconRef)
+	}
 }
 
 // Apps are no longer recognised by their icon (3.2): a site with a favicon
@@ -407,6 +410,9 @@ func TestLookup_PublicNameGetsShippedIcon(t *testing.T) {
 	if !r.Reached || r.Name != "Example Domain" || r.IconURL != "/api/icons/dashboard/example.svg" {
 		t.Fatalf("got %+v, want the title and the shipped icon", r)
 	}
+	if r.IconRef != "app:example" {
+		t.Errorf("iconRef %q, want app:example", r.IconRef)
+	}
 }
 
 // iconSite is a page that names /icon.png, with /icon.png and /favicon.ico
@@ -469,5 +475,29 @@ func TestLookup_IconProblem(t *testing.T) {
 	b, _ := json.Marshal(LookupResult{Reached: true})
 	if strings.Contains(string(b), "iconProblem") {
 		t.Errorf("iconProblem sent when empty: %s", b)
+	}
+}
+
+// The lookup answers the icon as the pointer a tile holds (review of R3.2b piece 3, #3: no converter in the browser):
+// a set icon's name, a shipped Dashboard Icon's "app:<file>", and nothing for the page's own picture.
+func TestLookupIconRef(t *testing.T) {
+	for _, c := range []struct{ icon, iconURL, want string }{
+		{"mdi:server", "", "mdi:server"},
+		{"", DashboardIconPrefix + "plex.svg", "app:plex"},
+		{"", DashboardIconPrefix + "home-assistant.svg", "app:home-assistant"},
+		{"", "data:image/png;base64,AAAA", ""},
+		{"", DashboardIconPrefix + "a/b.svg", ""},
+		{"", DashboardIconPrefix + "x.png", ""},
+		{"", "", ""},
+	} {
+		if got := iconRef(c.icon, c.iconURL); got != c.want {
+			t.Errorf("iconRef(%q, %q) = %q, want %q", c.icon, c.iconURL, got, c.want)
+		}
+	}
+	// The answer itself carries it, whatever route set the icon.
+	r := LookupResult{}
+	r.setApp("Plex", "plex")
+	if got := iconRef(r.Icon, r.IconURL); got != "app:plex" {
+		t.Errorf("a recognised app: iconRef %q, want app:plex", got)
 	}
 }

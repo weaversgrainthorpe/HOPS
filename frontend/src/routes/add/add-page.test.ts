@@ -75,7 +75,7 @@ describe('Add to HOPS and the signed-out view', () => {
 describe('Add to HOPS and the address lookup', () => {
   it('fills the name and shows the looked-up icon in the icon field, and adds the tile with it', async () => {
     vi.mocked(api.lookupAddress).mockResolvedValue({
-      host: 'example.lan', reached: true, name: 'Proxmox', nameSource: 'app', app: 'Proxmox', iconUrl: '/api/icons/dashboard/proxmox.svg'
+      host: 'example.lan', reached: true, name: 'Proxmox', nameSource: 'app', app: 'Proxmox', iconUrl: '/api/icons/dashboard/proxmox.svg', iconRef: 'app:proxmox'
     });
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: whole() } as never);
     config.set(whole());
@@ -127,7 +127,7 @@ describe('Add to HOPS never adds with an older lookup', () => {
   it('an Address changed and submitted without leaving the field is looked up first', async () => {
     vi.mocked(api.lookupAddress).mockImplementation(async (u: string) =>
       u.includes('grafana')
-        ? { host: 'grafana.example.lan', reached: true, name: 'Grafana', nameSource: 'app', app: 'Grafana', iconUrl: '/api/icons/dashboard/grafana.svg' }
+        ? { host: 'grafana.example.lan', reached: true, name: 'Grafana', nameSource: 'app', app: 'Grafana', iconUrl: '/api/icons/dashboard/grafana.svg', iconRef: 'app:grafana' }
         : { host: 'example.lan', reached: true, name: 'Example', nameSource: 'title' });
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: whole() } as never);
     config.set(whole());

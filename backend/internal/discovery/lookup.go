@@ -80,6 +80,11 @@ type LookupResult struct {
 	// address: a candidate, saved to the icon library only when a tile is
 	// made with it).
 	IconSource string `json:"iconSource,omitempty"`
+	// IconRef is the icon as the pointer a tile holds (the dashboard model's Look.Icon): a set icon's name
+	// ("mdi:server"), a shipped Dashboard Icon by its key ("app:plex"), or absent when the only icon is the
+	// page's own (a tile can hold that only as one of your icons, which the lookup doesn't make). The tile
+	// dialogs hold it as sent.
+	IconRef string `json:"iconRef,omitempty"`
 	// IconProblem says why there is no picture of the page's own icon when
 	// that was not "the site has none": IconUnfetched (an icon request got no
 	// answer, or an error answer) or IconUnreadable (the icon the page names
@@ -148,6 +153,26 @@ func ParseLookupURL(raw string) (*url.URL, error) {
 // LookupURL fetches u and suggests a name and icon. It never returns an
 // error: a failure is in the result (Reached false, Error).
 func LookupURL(ctx context.Context, u *url.URL, deps LookupDeps) LookupResult {
+	res := lookupURL(ctx, u, deps)
+	res.IconRef = iconRef(res.Icon, res.IconURL)
+	return res
+}
+
+// iconRef is the pointer a tile holds for a lookup's icon: a set icon's name, a shipped Dashboard Icon's
+// "app:<file>", or "" (none, or a picture that is no built-in: the page's own).
+func iconRef(icon, iconURL string) string {
+	if icon != "" {
+		return icon
+	}
+	if slug, ok := strings.CutPrefix(iconURL, DashboardIconPrefix); ok {
+		if name, ok := strings.CutSuffix(slug, ".svg"); ok && name != "" && !strings.ContainsAny(name, "/?#") {
+			return "app:" + name
+		}
+	}
+	return ""
+}
+
+func lookupURL(ctx context.Context, u *url.URL, deps LookupDeps) LookupResult {
 	res, favicon := lookupIdentify(ctx, u, deps)
 	if !res.Reached || res.Icon != "" || res.IconURL != "" {
 		return res

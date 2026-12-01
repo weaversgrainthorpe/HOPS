@@ -1,5 +1,4 @@
 import { errorReasonInline } from '$lib/utils/errors';
-import { pickedPointer } from '$lib/icons/iconPointer';
 /**
  * The tile dialog's "fill in Name and Icon from the Address" (batch T). The server looks the address
  * up (POST /api/lookup); this module decides what the dialog does with the answer:
@@ -36,6 +35,11 @@ export interface LookupResult {
    */
   iconSource?: 'app' | 'site' | 'page';
   /**
+   * The icon as the pointer a tile holds, as the server sends it (discovery.LookupResult.IconRef): a set icon's
+   * name, a shipped icon's "app:<file>", or absent when the only icon is the page's own.
+   */
+  iconRef?: string;
+  /**
    * Why the site's own icon isn't there (backend discovery.LookupResult.IconProblem): 'unfetched' (it
    * couldn't be fetched) or 'unreadable' (there is one, but HOPS couldn't read it). Absent when the site
    * has no icon, or its icon was read fine: "couldn't get it" is never said as "it has none".
@@ -56,12 +60,11 @@ export const ICON_NONE_USABLE = 'This site has no icon HOPS can use. Pick one un
 export const REVERSE_DNS_WARNING = "The address's host name couldn't be looked up";
 
 /**
- * The icon a lookup offers, as the pointer a tile holds (iconPointer.ts): a set icon's name or a built-in app
- * icon's key; '' when it offers none a tile can hold (none at all, or only the page's own icon).
+ * The icon a lookup offers, as the pointer a tile holds, as the server sent it (its iconRef); '' when it offers
+ * none a tile can hold (none at all, or only the page's own icon).
  */
 export function lookupIcon(res: LookupResult): string {
-  if (!res.reached) return '';
-  return pickedPointer(res.icon, res.iconUrl).pointer ?? '';
+  return res.reached ? (res.iconRef ?? '') : '';
 }
 
 /** Reached, the site has an icon, but only its page's own, which a tile can't hold yet (phase 3.4). */
