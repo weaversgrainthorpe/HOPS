@@ -210,7 +210,7 @@
   // ---- this viewer's remembered view and the saved default (TabCanvas has already applied the view)
   const views = getContext<FolderViewContext | undefined>(FOLDER_VIEW_CONTEXT);
   const remembered = $derived(views?.remembered(folder.id));
-  const saved = $derived(views?.saved(folder.id) ?? (folder.folder.open ? 'expanded' : 'collapsed'));
+  const saved = $derived(views?.saved(folder.id) ?? folder.folder.open);
   /** What its shape draws (FolderShape's look): its colour and opacity, and its part's shape, tab position and background. */
   const shapeLook = $derived({
     color: folder.color, textColor: folder.textColor, opacity: folder.opacity,
@@ -250,14 +250,14 @@
     }
     playFolderToggle(dashboard.id, folder.id, 'open'); // it grows from its tile into its box
     if (editing) setOpen(folder.id, true);
-    else setFolderView(dashboard.id, folder.id, 'expanded');
+    else setFolderView(dashboard.id, folder.id, true);
     void thenFocus();
   }
   function minimise(e: Event) {
     own(e);
     playFolderToggle(dashboard.id, folder.id, 'minimise'); // it shrinks back into its tile
     if (editing) setOpen(folder.id, false);
-    else setFolderView(dashboard.id, folder.id, 'collapsed');
+    else setFolderView(dashboard.id, folder.id, false);
     void thenFocus();
   }
   function restore(e: Event) {

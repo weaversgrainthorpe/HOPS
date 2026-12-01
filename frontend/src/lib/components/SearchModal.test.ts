@@ -43,10 +43,10 @@ const tile = (id: string, name: string, extra: any = {}): any => ({
   kind: 'link', id, name, link: { url: 'http://deep.test/' + id, statusCheck: false }, icon: '', size: 'medium',
   placement: { x: 0, y: 0, w: 2, h: 2 }, ...extra
 });
-const folder = (id: string, name: string, display: string, children: any[]): any => ({
+const folder = (id: string, name: string, open: boolean, children: any[]): any => ({
   kind: 'folder', id, name, size: 'medium', placement: { x: 0, y: 2, w: 8, h: 6 },
   // folder contents have no placements
-  folder: { open: display === 'expanded', contentSize: 'medium', showTitle: true, stopsStatusChecks: false, items: children.map(({ placement: _p, ...c }) => c) }
+  folder: { open, contentSize: 'medium', showTitle: true, stopsStatusChecks: false, items: children.map(({ placement: _p, ...c }) => c) }
 });
 
 // Tab "Second" > Outer (collapsed) > Mid (expanded) > Inner (collapsed) > "Deep Thing"
@@ -57,9 +57,9 @@ const layoutD1: LayoutDashboard = {
     {
       id: 't2', name: 'Second',
       items: [
-        folder('outer', 'Outer', 'collapsed', [
-          folder('mid', 'Mid', 'expanded', [
-            folder('inner', 'Inner', 'collapsed', [tile('deep', 'Deep Thing')])
+        folder('outer', 'Outer', false, [
+          folder('mid', 'Mid', true, [
+            folder('inner', 'Inner', false, [tile('deep', 'Deep Thing')])
           ])
         ])
       ]
@@ -112,7 +112,7 @@ describe('SearchModal recursive search', () => {
     // Switched to the tile's tab, opened the outermost folder and each folder inside it in place,
     // down to Inner (as if the user had done it) — nothing pops over.
     await vi.waitFor(() => expect(container.querySelector('.tab-canvas[data-tab-id="t2"]')).not.toBeNull());
-    await vi.waitFor(() => expect(get(folderViewFor('d1'))).toEqual({ outer: 'expanded' }));
+    await vi.waitFor(() => expect(get(folderViewFor('d1'))).toEqual({ outer: true }));
     expect(get(openInPlaceFor('d1'))).toEqual({ outer: 'mid', mid: 'inner' });
     await vi.waitFor(() => expect(container.querySelector('.tab-canvas [data-node-id="deep"]')).not.toBeNull()); // in place
     // ...and focused the tile.
@@ -728,7 +728,7 @@ describe('SearchModal title and scope switch', () => {
 
     it('over 999 matches: every chip shows its count in the one number style, not just All', async () => {
       const many = Array.from({ length: 1500 }, (_, i) => tile(`m${i}`, `Many ${i}`));
-      const folders1200 = Array.from({ length: 1200 }, (_, i) => folder(`f${i}`, `Many folder ${i}`, 'collapsed', []));
+      const folders1200 = Array.from({ length: 1200 }, (_, i) => folder(`f${i}`, `Many folder ${i}`, false, []));
       config.set({ schemaVersion: 3, dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', items: [...many, ...folders1200] }] }] } as Config);
       setPage({ dashboard: 'home' });
       render(SearchModal, { onClose: () => {} });

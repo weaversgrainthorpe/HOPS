@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
 import {
-  folderViewFor, setFolderView, clearFolderView, effectiveDisplay, applyFolderViews, resetFolderViewsForTests,
+  folderViewFor, setFolderView, clearFolderView, drawnOpen, applyFolderViews, resetFolderViewsForTests,
   folderNavFor, setFolderPage, revealInFolders, revealItemPage, pageReveal, takePageReveal, clearPageReveal, forgetFolderMemory,
   forgetTemporaryFolderViews
 } from './folderView';
@@ -22,7 +22,7 @@ beforeEach(() => {
 });
 
 describe('folderView store: for this visit only (owner ruling 2026-11-19, one state for everyone)', () => {
-  it.each(['collapsed', 'expanded'] as const)('%s is held in memory and never stored', (s) => {
+  it.each([false, true])('open %s is held in memory and never stored', (s) => {
     const spy = vi.spyOn(Storage.prototype, 'setItem');
     setFolderView('d1', 'f1', s);
     expect(get(folderViewFor('d1'))).toEqual({ f1: s });
@@ -35,13 +35,13 @@ describe('folderView store: for this visit only (owner ruling 2026-11-19, one st
     expect(localStorage.getItem(KEY)).toBeNull();
   });
   it('a reload (a new store) shows every folder as it starts', () => {
-    setFolderView('d1', 'a', 'expanded');
+    setFolderView('d1', 'a', true);
     resetFolderViewsForTests();
     expect(get(folderViewFor('d1'))).toEqual({});
   });
   it('entering edit mode drops every temporary view first, folders opened inside folders too (R4)', () => {
-    setFolderView('d1', 'a', 'expanded');
-    setFolderView('d2', 'b', 'collapsed');
+    setFolderView('d1', 'a', true);
+    setFolderView('d2', 'b', false);
     openInPlace('d1', 'a', 's');
     forgetTemporaryFolderViews();
     expect(get(folderViewFor('d1'))).toEqual({});
@@ -49,30 +49,30 @@ describe('folderView store: for this visit only (owner ruling 2026-11-19, one st
     expect(get(openInPlaceFor('d1'))).toEqual({});
   });
   it('Restore removes the entry', () => {
-    setFolderView('d1', 'a', 'collapsed');
+    setFolderView('d1', 'a', false);
     clearFolderView('d1', 'a');
     expect(get(folderViewFor('d1'))).toEqual({});
   });
   it('storage throwing: works in memory, no error', () => {
     vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('denied'); });
-    expect(() => setFolderView('d1', 'a', 'collapsed')).not.toThrow();
-    expect(get(folderViewFor('d1'))).toEqual({ a: 'collapsed' });
+    expect(() => setFolderView('d1', 'a', false)).not.toThrow();
+    expect(get(folderViewFor('d1'))).toEqual({ a: false });
   });
   it('dashboards are independent', () => {
-    setFolderView('d1', 'a', 'collapsed');
+    setFolderView('d1', 'a', false);
     expect(get(folderViewFor('d2'))).toEqual({});
   });
 });
 
-describe('effectiveDisplay', () => {
-  it('follows the saved display without an entry', () => {
-    expect(effectiveDisplay(f('a'), undefined)).toBe('expanded');
-    expect(effectiveDisplay(f('a', { folder: { open: false } }), undefined)).toBe('collapsed');
+describe('drawnOpen', () => {
+  it('follows the saved open without an entry', () => {
+    expect(drawnOpen(f('a'), undefined)).toBe(true);
+    expect(drawnOpen(f('a', { folder: { open: false } }), undefined)).toBe(false);
   });
   it('a remembered view beats the saved default, including after the default changes', () => {
-    expect(effectiveDisplay(f('a', { folder: { open: true } }), 'collapsed')).toBe('collapsed');
-    expect(effectiveDisplay(f('a', { folder: { open: false } }), 'collapsed')).toBe('collapsed');
-    expect(effectiveDisplay(f('a', { folder: { open: false } }), 'expanded')).toBe('expanded');
+    expect(drawnOpen(f('a', { folder: { open: true } }), false)).toBe(false);
+    expect(drawnOpen(f('a', { folder: { open: false } }), false)).toBe(false);
+    expect(drawnOpen(f('a', { folder: { open: false } }), true)).toBe(true);
   });
 });
 
@@ -84,11 +84,11 @@ describe('applyFolderViews', () => {
   it('returns the same tab when nothing is remembered; ignores unknown ids', () => {
     const d = dash([f('a')]);
     expect(applyFolderViews(d, d.tabs[0], {})).toBe(d.tabs[0]);
-    expect(applyFolderViews(d, d.tabs[0], { gone: 'collapsed' })).toBe(d.tabs[0]);
+    expect(applyFolderViews(d, d.tabs[0], { gone: false })).toBe(d.tabs[0]);
   });
   it('a minimised Medium folder becomes one Medium tile (4 x 4) at its x,y; siblings are untouched', () => {
     const d = dash([f('a', { placement: { x: 12, y: 4, w: 16, h: 12 } }), f('b', { placement: { x: 28, y: 0, w: 8, h: 8 } })]);
-    const t = applyFolderViews(d, d.tabs[0], { a: 'collapsed' });
+    const t = applyFolderViews(d, d.tabs[0], { a: false });
     const [a, b] = t.items as any[];
     expect(a.folder.open).toBe(false);
     expect(boxOf(a as never)).toMatchObject({ x: 12, y: 4, w: 4, h: 4 });
@@ -97,12 +97,12 @@ describe('applyFolderViews', () => {
   });
   it('a minimised folder is a tile of its own size', () => {
     const d = dash([f('a', { size: 'large', placement: { x: 20, y: 40, w: 16, h: 12 } })]);
-    const t = applyFolderViews(d, d.tabs[0], { a: 'collapsed' });
+    const t = applyFolderViews(d, d.tabs[0], { a: false });
     expect(boxOf((t.items[0] as any) as never)).toEqual({ x: 20, y: 40, w: 8, h: 8 });
   });
   it('expanded overrides a saved collapsed default, keeping its placement', () => {
     const d = dash([f('a', { folder: { open: false } }), f('b', { folder: { open: false } })]);
-    const t = applyFolderViews(d, d.tabs[0], { a: 'expanded', b: 'expanded' });
+    const t = applyFolderViews(d, d.tabs[0], { a: true, b: true });
     expect((t.items as any[]).map((c) => c.folder.open)).toEqual([true, true]);
     expect(boxOf((t.items[0] as any) as never)).toEqual({ x: 0, y: 0, w: 4, h: 4 });
   });
@@ -115,7 +115,7 @@ describe('applyFolderViews', () => {
   });
   it('reaches nested folders', () => {
     const d = dash([f('o', { folder: { items: [{ ...f('i'), placement: undefined }] } })]);
-    const t = applyFolderViews(d, d.tabs[0], { i: 'collapsed' });
+    const t = applyFolderViews(d, d.tabs[0], { i: false });
     expect(((t.items[0] as any).folder.items[0]).folder.open).toBe(false);
   });
 });
@@ -163,7 +163,7 @@ describe('page memory: for this visit only (one state for everyone, 2026-11-19)'
 describe('revealInFolders: search opens the chain in place and asks the box for the page holding it', () => {
   it('search reveals an item three folders deep: the box opens, each folder opens in its parent, the box pages to the chain', () => {
     revealInFolders('d1', ['top', 'a', 'b'], 'deep');
-    expect(get(folderViewFor('d1'))).toEqual({ top: 'expanded' });
+    expect(get(folderViewFor('d1'))).toEqual({ top: true });
     expect(get(openInPlaceFor('d1'))).toEqual({ top: 'a', a: 'b' });
     // Each folder on the way is asked for the page holding the chain's next step (one that pages its own
     // items flips to it; batch D).
@@ -217,12 +217,12 @@ describe('revealInFolders: search opens the chain in place and asks the box for 
 
 describe('forgetFolderMemory', () => {
   it('clears the open/minimised view and the page of those folders only', () => {
-    setFolderView('d1', 'sub', 'expanded');
-    setFolderView('d1', 'keep', 'collapsed');
+    setFolderView('d1', 'sub', true);
+    setFolderView('d1', 'keep', false);
     setFolderPage('d1', 'sub', 2);
     setFolderPage('d1', 'keep', 1);
     forgetFolderMemory('d1', ['sub']);
-    expect(get(folderViewFor('d1'))).toEqual({ keep: 'collapsed' });
+    expect(get(folderViewFor('d1'))).toEqual({ keep: false });
     expect(get(folderNavFor('d1'))).toEqual({ page: { keep: 1 } });
     expect(localStorage.getItem(KEY)).toBeNull(); // views are never stored
     expect(localStorage.getItem('hops.folderNav.d1')).toBeNull(); // pages are never stored

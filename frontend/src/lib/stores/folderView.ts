@@ -5,7 +5,7 @@ import { forgetOpenInPlace, openInPlace, openInPlaceFor } from './openInPlace';
 
 /**
  * How each folder is viewed. Nothing here is ever sent to the server or saved to the layout:
- * - the view: a folder minimised or open in view mode (absent = follow the saved `display`, its Starts).
+ * - the view: a folder open (true) or minimised (false) in view mode (absent = follow its saved `open`, its Starts).
  *   For this visit only (owner ruling 2026-11-19: one state for everyone): kept in memory, never in
  *   the browser's storage, so a reload shows every folder as it starts; entering edit mode drops it
  *   first (forgetTemporaryFolderViews), so edit mode shows the saved layout exactly as a reload would.
@@ -14,8 +14,8 @@ import { forgetOpenInPlace, openInPlace, openInPlaceFor } from './openInPlace';
  *   how its contents are reached). An older build's stored pages (hops.folderNav.*) are removed quietly.
  * Which folder is open inside a folder is not remembered here: that is openInPlace (forgotten on reload).
  */
-export type FolderViewState = 'collapsed' | 'expanded';
-type Views = Record<string, FolderViewState>;
+/** Per folder id: open (true) or minimised (false) in view mode this visit. */
+type Views = Record<string, boolean>;
 /** Per folder id: its page (> 0 only). */
 export interface FolderNav {
   page: Record<string, number>;
@@ -102,9 +102,9 @@ export function folderNavFor(dashboardId: string): Readable<FolderNav> {
 }
 
 /** A folder opened or minimised in view mode: for this visit only (never stored). */
-export function setFolderView(dashboardId: string, folderId: string, s: FolderViewState): void {
+export function setFolderView(dashboardId: string, folderId: string, open: boolean): void {
   const st = viewsOf(dashboardId);
-  st.set({ ...get(st), [folderId]: s });
+  st.set({ ...get(st), [folderId]: open });
 }
 
 /** Restore: forget the temporary view so the folder follows its saved Starts again. */
@@ -221,23 +221,19 @@ export function revealInFolders(
 ): void {
   if (folderIds.length === 0) return;
   // Edit mode opens the outermost folder in the draft instead (the caller), as its menu's Open does.
-  if (opts.view !== false) setFolderView(dashboardId, folderIds[0], 'expanded');
+  if (opts.view !== false) setFolderView(dashboardId, folderIds[0], true);
   for (let i = 0; i + 1 < folderIds.length; i++) openInPlace(dashboardId, folderIds[i], folderIds[i + 1]);
   revealItemPage(dashboardId, folderIds, itemId);
 }
 
-/** How a folder is drawn in place. */
-export function effectiveDisplay(folder: FolderNode, remembered: FolderViewState | undefined): 'collapsed' | 'expanded' {
-  if (remembered === 'collapsed') return 'collapsed';
-  if (remembered === 'expanded') return 'expanded';
-  return folder.folder.open ? 'expanded' : 'collapsed';
+/** Whether a folder is drawn open in place: this viewer's view when there is one, else its saved `open`. */
+export function drawnOpen(folder: FolderNode, remembered: boolean | undefined): boolean {
+  return remembered ?? folder.folder.open;
 }
 
-/** True when the remembered view differs from what the saved default would show. */
-export function differsFromSaved(saved: FolderViewState | undefined, remembered: FolderViewState | undefined): boolean {
-  if (remembered === undefined) return false;
-  const savedState: FolderViewState = saved === 'collapsed' ? 'collapsed' : 'expanded';
-  return remembered !== savedState;
+/** True when the remembered view differs from what the saved default would show (none saved: open). */
+export function differsFromSaved(saved: boolean | undefined, remembered: boolean | undefined): boolean {
+  return remembered !== undefined && remembered !== (saved ?? true);
 }
 
 /**
@@ -263,7 +259,7 @@ export function applyFolderViews(_dash: LayoutDashboard, tab: LayoutTab, views: 
       const inner = walk(f.folder?.items);
       const innerChanged = inner !== f.folder?.items;
       const v = views[f.id];
-      const open = v === undefined ? f.folder.open : effectiveDisplay(f, v) === 'expanded';
+      const open = drawnOpen(f, v);
       // ANY effectively collapsed folder on the tab (saved or remembered) is a tile of its own size; render-only.
       const shrink = !open && !!f.placement;
       let out = f;
@@ -325,7 +321,8 @@ export function applyDragOut(tab: LayoutTab, inner: Record<string, string>, drag
 export const FOLDER_VIEW_CONTEXT = 'hops.folderViewContext';
 export interface FolderViewContext {
   dashboardId: string;
-  remembered(folderId: string): FolderViewState | undefined;
-  /** How the folder is saved, open or closed (before this viewer's choice was applied). */
-  saved(folderId: string): FolderViewState | undefined;
+  /** This viewer's view: open (true), minimised (false), or none. */
+  remembered(folderId: string): boolean | undefined;
+  /** The folder's saved `open` (before this viewer's choice was applied). */
+  saved(folderId: string): boolean | undefined;
 }

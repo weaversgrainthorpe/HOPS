@@ -367,10 +367,10 @@ describe('dwell: the page bar', () => {
 
 describe('a sub-folder dragged out to the tab', () => {
   it('is minimised there, and this browser forgets that it was open and its page; open in place, it closes', () => {
-    setFolderView('d1', 'S', 'expanded');
+    setFolderView('d1', 'S', true);
     setFolderPage('d1', 'S', 1);
     openInPlace('d1', 'F', 'S');
-    setFolderView('d1', 'F', 'expanded');
+    setFolderView('d1', 'F', true);
     start('S');
     hit = (x, y) => ({ container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: x, dy: y });
     sourceRect = { left: 0, top: 0, width: 100, height: 100 };
@@ -380,13 +380,13 @@ describe('a sub-folder dragged out to the tab', () => {
     const s = nodeIn(draft(), 'S') as FolderNode;
     expect(s.placement).toBeTruthy();
     expect(s.folder.open).toBe(false);
-    expect(get(folderViewFor('d1'))).toEqual({ F: 'expanded' });
+    expect(get(folderViewFor('d1'))).toEqual({ F: true });
     expect(get(folderNavFor('d1'))).toEqual({ page: {} });
     expect(get(openInPlaceFor('d1'))).toEqual({});
   });
 
   it('the same through the menu\'s Move (not only a drag)', () => {
-    setFolderView('d1', 'S', 'expanded');
+    setFolderView('d1', 'S', true);
     setFolderPage('d1', 'S', 1);
     expect(moveOrCopyTo(['S'], { tabId: 't1' }, 'move')).toBe(true);
     expect((nodeIn(draft(), 'S') as FolderNode).folder.open).toBe(false);

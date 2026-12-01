@@ -213,12 +213,12 @@ describe('phone stacking', () => {
     width = 1024;
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
-    setFolderView('d1', 'f', 'expanded');
+    setFolderView('d1', 'f', true);
     await tick();
     const open = () => !container.querySelector('[data-node-id="f"]')!.classList.contains('collapsed');
     expect(open()).toBe(true);
     await resizeTo(600);
-    expect(get(folderViewFor('d1'))).toEqual({ f: 'expanded' });
+    expect(get(folderViewFor('d1'))).toEqual({ f: true });
     expect(open()).toBe(true);
     expect(container.querySelector('[data-node-id="f"]')!.getAttribute('style')).toContain('grid-column: 1 / span 18'); // 600 px: 18 phone cells
     await resizeTo(1024);

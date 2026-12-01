@@ -46,16 +46,16 @@ class FakeRO {
 
 const entry = (id: string, name: string) => ({ id, name, link: { url: 'http://x.test', openMode: 'newtab' as const, statusCheck: false }, icon: '', size: 'medium' as const });
 const tile = (id: string, name: string, x = 0, y = 0): any => ({ kind: 'link', ...entry(id, name), placement: { x, y, w: 4, h: 4 } });
-const folder = (id: string, name: string, children: any[], display = 'expanded'): any => ({
+const folder = (id: string, name: string, children: any[], open = true): any => ({
   kind: 'folder', id, name, size: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 },
   // folder contents have no placements
-  folder: { open: display === 'expanded', contentSize: 'medium', showTitle: true, stopsStatusChecks: false, items: children.map(({ placement: _p, ...c }) => c) }
+  folder: { open, contentSize: 'medium', showTitle: true, stopsStatusChecks: false, items: children.map(({ placement: _p, ...c }) => c) }
 });
 
 const layoutD1: LayoutDashboard = {
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
-    { id: 't1', name: 'Main', items: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], 'collapsed')] },
+    { id: 't1', name: 'Main', items: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], false)] },
     { id: 't2', name: 'Second', items: [tile('s1', 'SecondTile')] }
   ]
 };
@@ -204,7 +204,7 @@ describe('Dashboard view/edit rendering', () => {
     expect(container.querySelector('.tab-canvas [data-node-id="box"]')!.classList.contains('collapsed')).toBe(false);
     expect(within(container.querySelector('.tab-canvas') as HTMLElement).getByText('Inside')).toBeInTheDocument();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(get(folderViewFor('d1'))).toEqual({ box: 'expanded' });
+    expect(get(folderViewFor('d1'))).toEqual({ box: true });
   });
 });
 
@@ -402,7 +402,7 @@ describe('route resolution and reveal lifetime', () => {
     await tick();
     expect(container.querySelector('.tab-canvas[data-tab-id="t1"]')).not.toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: /^Box, folder/ }));
-    expect(get(folderViewFor('d1'))).toEqual({ box: 'expanded' });
+    expect(get(folderViewFor('d1'))).toEqual({ box: true });
     // A write response came back without a layout: stale, reload in flight.
     layoutStale.set(true);
     await tick();
@@ -425,7 +425,7 @@ describe('route resolution and reveal lifetime', () => {
     const deep: LayoutDashboard = {
       ...legacy,
       tabs: [legacy.tabs[0], { id: 't2', name: 'Second', items: [
-        folder('box2', 'Box2', [entry('first', 'First'), sub], 'collapsed')
+        folder('box2', 'Box2', [entry('first', 'First'), sub], false)
       ] }]
     };
     config.set(cfg([deep, v3d]));
@@ -436,7 +436,7 @@ describe('route resolution and reveal lifetime', () => {
     // First, takes that whole page and pages its own items (batch D); Box2 is never drawn bigger. Each
     // flips to the page holding the tile.
     await waitFor(() => expect(container.querySelector('.tab-canvas [data-node-id="k100"]')).not.toBeNull());
-    expect(get(folderViewFor('d1'))).toEqual({ box2: 'expanded' });
+    expect(get(folderViewFor('d1'))).toEqual({ box2: true });
     expect(get(openInPlaceFor('d1'))).toEqual({ box2: 'sb' });
     expect(get(folderNavFor('d1'))).toEqual({ page: { box2: 1 } }); // Sub is on Box2's second page
     expect(get(inPlacePagesFor('d1')).sb).toBeGreaterThan(0); // and k100 on one of Sub's later pages

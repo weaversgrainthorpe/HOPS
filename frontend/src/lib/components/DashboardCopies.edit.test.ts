@@ -39,14 +39,14 @@ class FakeRO {
 
 const entry = (id: string, name: string) => ({ id, name, link: { url: 'http://x.invalid', openMode: 'newtab' as const, statusCheck: false }, icon: '', size: 'medium' as const });
 const tile = (id: string, name: string, x = 0, y = 0): any => ({ kind: 'link', ...entry(id, name), placement: { x, y, w: 4, h: 4 } });
-const folder = (id: string, name: string, children: any[], display = 'expanded'): any => ({
-  kind: 'folder', id, name, folder: { open: (display) === 'expanded', contentSize: 'medium', items: children.map(({ placement: _p, ...c }) => c), showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 }
+const folder = (id: string, name: string, children: any[], open = true): any => ({
+  kind: 'folder', id, name, folder: { open, contentSize: 'medium', items: children.map(({ placement: _p, ...c }) => c), showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 }
 });
 
 const d1: LayoutDashboard = {
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
-    { id: 't1', name: 'Main', items: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], 'collapsed')] },
+    { id: 't1', name: 'Main', items: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], false)] },
     { id: 't2', name: 'Grid', items: [tile('s1', 'SecondTile')] }
   ]
 };

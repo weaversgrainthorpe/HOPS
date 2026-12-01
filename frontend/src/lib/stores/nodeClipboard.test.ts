@@ -355,17 +355,17 @@ describe('cut then paste', () => {
     localStorage.clear();
     resetFolderViewsForTests();
     resetOpenInPlaceForTests();
-    setFolderView('d', 'deep', 'expanded');
+    setFolderView('d', 'deep', true);
     setFolderPage('d', 'deep', 1);
     openInPlace('d', 'src', 'deep');
-    setFolderView('d', 'f1', 'collapsed'); // another folder's memory is kept
+    setFolderView('d', 'f1', false); // another folder's memory is kept
     begin('d');
     toggleNode('deep', false);
     expect(cutSelection()).toBe(true);
     await pasteInto({ tabId: 't2' });
     const pasted = draft().tabs[1].items.find((n) => n.id === 'deep') as FolderNode;
     expect(pasted.folder.open).toBe(false);
-    expect(get(folderViewFor('d'))).toEqual({ f1: 'collapsed' });
+    expect(get(folderViewFor('d'))).toEqual({ f1: false });
     expect(get(folderNavFor('d'))).toEqual({ page: {} });
     expect(get(openInPlaceFor('d'))).toEqual({});
   });

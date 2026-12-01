@@ -7,7 +7,7 @@
   import { editMode } from '$lib/stores/editMode';
   import { canvasStacked } from '$lib/editor/editorUi';
   import {
-    FOLDER_VIEW_CONTEXT, applyDragOut, applyFolderViews, folderViewFor, type FolderViewContext, type FolderViewState
+    FOLDER_VIEW_CONTEXT, applyDragOut, applyFolderViews, folderViewFor, type FolderViewContext
   } from '$lib/stores/folderView';
   import { dragOpenLayer, pruneOpen } from '$lib/stores/openInPlace';
   import { drag } from '$lib/editor/drag/dragController';
@@ -97,9 +97,9 @@
    * folder (dragOut), so the opening can't push them along. Render-only, for the drag only: never saved.
    */
   const dragLayer = $derived(editing && $dragOpenLayer?.dashboardId === dashboard.id ? $dragOpenLayer : null);
-  const drawnViews = $derived.by((): Record<string, 'expanded'> => {
-    const out: Record<string, 'expanded'> = {};
-    for (const id of dragLayer?.boxes ?? []) out[id] = 'expanded';
+  const drawnViews = $derived.by((): Record<string, boolean> => {
+    const out: Record<string, boolean> = {};
+    for (const id of dragLayer?.boxes ?? []) out[id] = true;
     return out;
   });
   // A string, so the tab is not re-derived on every frame of the drag (Tenet 4): only when the ids change.
@@ -112,12 +112,12 @@
       dragOutKey ? dragOutKey.split('\u0000') : []
     )
   );
-  const savedDisplay = $derived.by(() => {
-    const m = new Map<string, FolderViewState>();
+  const savedOpen = $derived.by(() => {
+    const m = new Map<string, boolean>();
     const walk = (items: LayoutNode[] | undefined) => {
       for (const n of Array.isArray(items) ? items : []) {
         if (n && (n as { kind?: unknown }).kind === 'folder') {
-          m.set((n as FolderNode).id, (n as FolderNode).folder.open ? 'expanded' : 'collapsed');
+          m.set((n as FolderNode).id, (n as FolderNode).folder.open);
           walk((n as FolderNode).folder?.items);
         }
       }
@@ -128,7 +128,7 @@
   setContext<FolderViewContext>(FOLDER_VIEW_CONTEXT, {
     get dashboardId() { return dashboard.id; },
     remembered: (id) => remembered[id],
-    saved: (id) => savedDisplay.get(id)
+    saved: (id) => savedOpen.get(id)
   });
   const plan = $derived(planCanvas(width));
   // The root's sizes: one source (geometry.containerMetrics), recomputed per width change only. On a phone

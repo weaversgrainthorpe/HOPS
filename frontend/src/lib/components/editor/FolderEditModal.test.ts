@@ -13,6 +13,20 @@ const f = (extra: Omit<Partial<FolderNode>, 'folder'> & { folder?: Partial<Folde
 const save = () => fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
 const saved = (onSave: ReturnType<typeof vi.fn>) => onSave.mock.calls[0][0];
 
+describe('Starts: the folder part\'s open, a yes/no', () => {
+  it('a minimised folder opens with Minimised picked; Open saves open true, and Minimised saves false', async () => {
+    for (const [start, choice, want] of [[false, 'Open', true], [true, 'Minimised', false], [false, 'Minimised', false]] as const) {
+      const onSave = vi.fn();
+      const { unmount } = render(FolderEditModal, { folder: f({ folder: { open: start } }), onSave, onCancel: vi.fn() });
+      expect(screen.getByRole('radio', { name: start ? 'Open' : 'Minimised' })).toBeChecked();
+      await fireEvent.click(screen.getByRole('radio', { name: choice }));
+      await save();
+      expect(saved(onSave).folder.open, `${start} → ${choice}`).toBe(want);
+      unmount();
+    }
+  });
+});
+
 describe('When minimised, show', () => {
   it('offers a folder icon and its items\' icons 2 × 2 (checked when absent) or 3 × 3', () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });

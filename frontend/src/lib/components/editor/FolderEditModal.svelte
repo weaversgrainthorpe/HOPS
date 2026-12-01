@@ -109,7 +109,7 @@
   // svelte-ignore state_referenced_locally
   let textColor = $state<TextColorMode>(folder.textColor ?? 'auto');
   // svelte-ignore state_referenced_locally
-  let display = $state<'expanded' | 'collapsed'>(folder.folder.open ? 'expanded' : 'collapsed');
+  let open = $state(folder.folder.open);
   // svelte-ignore state_referenced_locally
   let showTitle = $state(folder.folder.showTitle !== false);
   // What a closed folder shows: its items' icons 2 × 2 (the default, key absent) or 3 × 3, or a folder icon
@@ -179,7 +179,7 @@
   /** Everything the dialog can change, as one string (compared with the form as opened). */
   function formSnapshot(): string {
     return JSON.stringify([
-      name, description, icon, iconUrl, iconBgColor, color, opacity, textOpacity, iconOpacity, textColor, display, showTitle, minimisedIcon,
+      name, description, icon, iconUrl, iconBgColor, color, opacity, textOpacity, iconOpacity, textColor, open, showTitle, minimisedIcon,
       itemSizing, contentSize, size, shape, tabPosition, stagedBackground, statusSetting
     ]);
   }
@@ -246,7 +246,7 @@
       // Its folder part: 2 × 2 and "All the same size" remove their fields (absent = the default); an unset key
       // is cleared by editFolder.
       folder: {
-        open: display === 'expanded',
+        open,
         showTitle,
         minimisedIcon: minimisedIcon === 'contents' ? undefined : minimisedIcon,
         itemSizing: itemSizing === 'own' ? 'own' : undefined,
@@ -353,10 +353,10 @@
         <legend>Starts</legend>
         <div class="choice-row">
           <label class="choice">
-            <input type="radio" name="folder-display" value="expanded" bind:group={display} /> Open
+            <input type="radio" name="folder-starts" value={true} bind:group={open} /> Open
           </label>
           <label class="choice">
-            <input type="radio" name="folder-display" value="collapsed" bind:group={display} /> Minimised
+            <input type="radio" name="folder-starts" value={false} bind:group={open} /> Minimised
           </label>
         </div>
         <small>How the folder looks to anyone who hasn't opened or minimised it themselves.</small>

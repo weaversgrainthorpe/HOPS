@@ -37,8 +37,8 @@ const SIZES: [string, number][] = [['small', 2], ['smallplus', 3], ['medium', 4]
 const link = (id: string, size: string, p: P, description?: string): any => ({
   kind: 'link', id, name: `A long tile name ${id}`, link: { url: 'http://x.test', statusCheck: false }, description, icon: 'mdi:home', size, placement: p
 });
-const folder = (id: string, display: 'expanded' | 'collapsed', p: P): any => ({
-  kind: 'folder', id, name: `Folder ${id}`, folder: { open: (display) === 'expanded', shape: 'rounded', contentSize: 'medium', items: [{ kind: 'link', id: `${id}-k`, name: 'Inner', link: { url: 'http://y.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium' }], showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: p
+const folder = (id: string, open: boolean, p: P): any => ({
+  kind: 'folder', id, name: `Folder ${id}`, folder: { open, shape: 'rounded', contentSize: 'medium', items: [{ kind: 'link', id: `${id}-k`, name: 'Inner', link: { url: 'http://y.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium' }], showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: p
 });
 
 async function editing(children: any[]) {
@@ -79,8 +79,8 @@ describe('one tick spot for everything you can tick', () => {
     kids.push(note(`W-${s}`, s, { x: 0, y: 30 + i * 4, w: 20, h: 4 }, s === 'pinned' ? { note: { pin: 'tack', noteDroop: false } } : s === 'taped' ? { note: { tape: 'corners', noteDroop: false } } : {}));
     ids.push(`L-${s}`, `I-${s}`, `S-${s}`, `W-${s}`);
   });
-  kids.push(folder('fo', 'expanded', { x: 24, y: 30, w: 12, h: 8 }));
-  kids.push(folder('fm', 'collapsed', { x: 38, y: 30, w: 4, h: 4 }));
+  kids.push(folder('fo', true, { x: 24, y: 30, w: 12, h: 8 }));
+  kids.push(folder('fm', false, { x: 38, y: 30, w: 4, h: 4 }));
   ids.push('fo', 'fm');
 
   it('every kind: the same badge, the item\'s own child, at the same place from its top-left corner', async () => {

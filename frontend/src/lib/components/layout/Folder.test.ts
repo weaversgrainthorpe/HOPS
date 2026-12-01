@@ -150,7 +150,7 @@ describe('opening in place: click, Enter and the restore control; neighbours nev
     expect(el(container, 'f').style.gridColumn).toBe('1 / span 24');
     expect(el(container, 'f').style.gridRow).toBe('1 / span 12');
     expect(el(container, 'n').getAttribute('style')).toBe(before);
-    expect(get(folderViewFor('d1'))).toEqual({ f: 'expanded' });
+    expect(get(folderViewFor('d1'))).toEqual({ f: true });
     expect(document.querySelector('[role="dialog"]')).toBeNull(); // nothing pops over
   });
   it('Enter (and Space) open it in place too', async () => {
@@ -706,8 +706,8 @@ describe('every box\'s controls are named for their box: no two controls share a
     expect(new Set(all).size, `duplicate names: ${all.join(' | ')}`).toBe(all.length);
   });
   it('Restore is "Restore <name>" on the open bar and on the minimised tile', async () => {
-    setFolderView('d1', 'Lights', 'collapsed');
-    setFolderView('d1', 'Media', 'expanded'); // saved minimised, open here: Restore is on its open bar
+    setFolderView('d1', 'Lights', false);
+    setFolderView('d1', 'Media', true); // saved minimised, open here: Restore is on its open bar
     const { container } = await renderTab([
       folder('Lights', kids(2)),
       folder('Media', kids(2), { folder: { open: false }, placement: { x: 12, y: 0, w: 12, h: 6 } })
@@ -1104,7 +1104,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
   });
   // Click, Enter and the menu's Open ALL open a minimised folder, in edit
   // mode too — the draft's saved default, one undo step. A double-click still only edits.
-  const displayOf = () => ((get(session)!.draft.tabs[0].items[0] as any).folder.open ? 'expanded' : 'collapsed');
+  const savedOpen = () => (get(session)!.draft.tabs[0].items[0] as any).folder.open;
   it('a click on a minimised folder opens it (the draft, one undo step) and selects it', async () => {
     vi.useFakeTimers();
     try {
@@ -1112,7 +1112,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
       await fireEvent.click(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }), { detail: 1 });
       expect(get(selectedNodes).has('f')).toBe(true);
       await vi.advanceTimersByTimeAsync(1000);
-      expect(displayOf()).toBe('expanded');
+      expect(savedOpen()).toBe(true);
       expect(get(session)!.undo).toHaveLength(1);
       expect(get(session)!.lastLabel).toBe('Open folder');
     } finally {
@@ -1128,7 +1128,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
       expect([...get(selectedNodes)].sort()).toEqual(['f', 't']);
       await vi.advanceTimersByTimeAsync(300);
       await vi.advanceTimersByTimeAsync(700);
-      expect(displayOf()).toBe('collapsed');
+      expect(savedOpen()).toBe(false);
       expect(get(session)!.undo).toHaveLength(0);
       expect(screen.getByRole('checkbox', { name: 'Select f' }).getAttribute('aria-checked')).toBe('true');
     } finally {
@@ -1149,7 +1149,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
   it('Enter opens it like the menu\'s Open', async () => {
     await renderEditing([folder('f', kids(2), { folder: { open: false } })]);
     await fireEvent.keyDown(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }), { key: 'Enter' });
-    expect(displayOf()).toBe('expanded');
+    expect(savedOpen()).toBe(true);
     expect(get(session)!.undo).toHaveLength(1);
   });
   it('a double-click edits it and never also opens it', async () => {
@@ -1162,7 +1162,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
       await fireEvent.dblClick(t, { detail: 2 });
       expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f'  });
       await vi.advanceTimersByTimeAsync(1000);
-      expect(displayOf()).toBe('collapsed');
+      expect(savedOpen()).toBe(false);
       expect(get(session)!.undo).toHaveLength(0);
     } finally {
       vi.useRealTimers();
@@ -1176,7 +1176,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
       await fireEvent.click(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }), { detail: 1, ctrlKey: true });
       await vi.advanceTimersByTimeAsync(1000);
       expect(get(selectedNodes).has('f')).toBe(true);
-      expect(displayOf()).toBe('collapsed');
+      expect(savedOpen()).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -1199,7 +1199,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     }
   });
   it('remembered views are not applied while editing (the saved layout shows), so no Restore', async () => {
-    setFolderView('d1', 'f', 'collapsed');
+    setFolderView('d1', 'f', false);
     const { container } = await renderEditing([folder('f', kids(2))]);
     expect(el(container, 'f').classList.contains('collapsed')).toBe(false);
     expect(screen.queryByRole('button', { name: /^Restore / })).toBeNull();
@@ -1929,11 +1929,11 @@ describe('the follow memory is pruned on close and removal', () => {
     await tick();
     await tick();
     expect(keys(), 'S closed: forgotten').toEqual(['d1/f']);
-    setFolderView('d1', 'f', 'collapsed');
+    setFolderView('d1', 'f', false);
     await tick();
     await tick();
     expect(keys(), 'the box minimised: forgotten').toEqual([]);
-    setFolderView('d1', 'f', 'expanded');
+    setFolderView('d1', 'f', true);
     await tick();
     await tick();
     expect(keys(), 'shown again: remembered afresh').toEqual(['d1/f']);

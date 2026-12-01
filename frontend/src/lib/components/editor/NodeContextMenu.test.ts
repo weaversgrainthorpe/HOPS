@@ -569,9 +569,9 @@ describe('NodeContextMenu — Extract and delete', () => {
     setLayout([d]);
     resetEditor();
     startSession();
-    setFolderView('d1', 'f1', 'expanded');
+    setFolderView('d1', 'f1', true);
     setFolderPage('d1', 'f1', 2);
-    setFolderView('d1', 's', 'expanded');
+    setFolderView('d1', 's', true);
     openInPlace('d1', 'f1', 's');
     expect(get(openInPlaceFor('d1'))).toEqual({ f1: 's' });
     open({ kind: 'node', id: 'f1' });
