@@ -254,7 +254,7 @@ describe('editing a discovery row with the tile dialog', () => {
     expect(within(dlg).queryByLabelText('When clicked, open')).toBeNull();
     expect(within(dlg).queryByRole('group', { name: 'Status check' })).toBeNull();
     expect(within(dlg).getByTestId('row-link-settings-note').textContent).toBe(
-      'How it opens, its away address and its status check are set after you add it.'
+      'How it opens, its away address and its status check are set once it is added: on its dashboard, in edit mode, right-click the tile and choose its Edit…'
     );
     await fireEvent.click(within(dlg).getByRole('button', { name: 'No icon' }));
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));

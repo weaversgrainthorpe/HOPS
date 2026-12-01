@@ -69,6 +69,25 @@ describe('EntryEditModal status rules', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it('codes the box cannot read are refused at Save, never dropped: the reason names the entry and where it is', async () => {
+    const onSave = await open({ ...base, link: { url: 'http://x.test', statusCheck: true, upCodes: [{ from: 404, to: 404 }] } });
+    await fireEvent.input(screen.getByPlaceholderText('e.g. 200-299, 404'), { target: { value: '200-, x' } });
+    // The box says why at once, and Save is off.
+    expect(screen.getByRole('alert').textContent).toBe('"200-" isn\'t a code or range: use numbers like 404 or 200-299');
+    expect((screen.getByRole('button', { name: /^Save/ }) as HTMLButtonElement).disabled).toBe(true);
+    // A submit that reaches Save anyway (the form, not the button) is refused with where to look; nothing is saved.
+    await fireEvent.submit(document.getElementById('entry-edit-form')!);
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByTestId('entry-save-error').textContent).toBe(
+      'Not saved: "200-" isn\'t a code or range: use numbers like 404 or 200-299. Fix it in Answers that count as up, under Status check, or pick Normal, and save again.'
+    );
+    // Fixed: the refusal goes, and Save writes the ranges.
+    await fireEvent.input(screen.getByPlaceholderText('e.g. 200-299, 404'), { target: { value: '200-299' } });
+    expect(screen.queryByTestId('entry-save-error')).toBeNull();
+    await save();
+    expect(saved(onSave)).toEqual({ url: 'http://x.test', statusCheck: true, upCodes: [{ from: 200, to: 299 }] });
+  });
+
   it('an ssh:// URL hides the two web-only controls and leaves their stored values alone', async () => {
     const onSave = await open({
       ...base, link: { url: 'ssh://host', statusCheck: true, upCodes: [{ from: 404, to: 404 }], mustContain: 'x' }

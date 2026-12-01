@@ -594,6 +594,7 @@
       urlShowError = true;
       awayShowError = true;
       if (urlError || awayError) return;
+      if (rulesRefusal()) return;
       // Optional: a blank away address is absent, never an empty string.
       if (awayUrlText.trim()) link.awayUrl = awayUrlText.trim();
       else link.awayUrl = undefined; // undefined = removed on save
@@ -653,6 +654,31 @@
    * Writes the changed rule fields into the link part: empty/Normal removes the key (absent = today). The codes
    * box's text becomes ranges here; Save is off while the box holds text it can't read (StatusCheckRules).
    */
+  // Why Save is refused while the status check's rules hold something that can't be saved (the box says so too, and
+  // Save is off; this covers a submit that reaches Save anyway). Never dropped quietly: nothing is saved.
+  let rulesSaveError = $state('');
+  // Gone once the rules change (the box's own message takes over again).
+  $effect(() => {
+    void [statusSetting, ruleUpMode, ruleUpCodes, ruleTimeout, ruleMust];
+    rulesSaveError = '';
+  });
+  function rulesRefusal(): boolean {
+    rulesSaveError = '';
+    if (statusSetting !== 'on') return false;
+    if (!sshLike && ruleUpMode === 'custom') {
+      const read = upCodeRanges(ruleUpCodes.trim());
+      if (!read.ok) {
+        rulesSaveError = `Not saved: ${read.error}. Fix it in Answers that count as up, under Status check, or pick Normal, and save again.`;
+        return true;
+      }
+    }
+    if (!rulesValid) {
+      rulesSaveError = 'Not saved: a rule under Status check is not right yet (its reason is shown in red there). Fix it and save again.';
+      return true;
+    }
+    return false;
+  }
+
   function applyRules() {
     if (ruleTimeout !== initialRules.timeoutSeconds) {
       if (ruleTimeout.trim() === '') delete link.timeoutSeconds;
@@ -661,9 +687,10 @@
     if (!sshLike) {
       const codes = ruleUpMode === 'custom' ? ruleUpCodes.trim() : '';
       if (ruleUpMode !== initialRules.upMode || ruleUpCodes !== initialRules.upCodes) {
+        // Text the box can't read never gets here: Save refuses it first (rulesRefusal).
         const read = upCodeRanges(codes);
-        if (codes === '' || !read.ok || read.ranges.length === 0) delete link.upCodes;
-        else link.upCodes = read.ranges;
+        if (read.ok && read.ranges.length > 0) link.upCodes = read.ranges;
+        else if (read.ok) delete link.upCodes;
       }
       if (ruleMust !== initialRules.mustContain) {
         if (ruleMust === '') delete link.mustContain;
@@ -1195,7 +1222,7 @@
 
         {#if forRow}
           <!-- A Discovery row: these are set on the tile once it is added (until Discovery moves to the new storage). -->
-          <p class="hint full-width" data-testid="row-link-settings-note">How it opens, its away address and its status check are set after you add it.</p>
+          <p class="hint full-width" data-testid="row-link-settings-note">How it opens, its away address and its status check are set once it is added: on its dashboard, in edit mode, right-click the tile and choose its Edit…</p>
         {:else if !isNote}
           <div class="form-group">
             <label for="openMode">When clicked, open</label>
@@ -1249,8 +1276,8 @@
             aria-describedby={dirty ? 'entry-dup-hint' : undefined} />
         {/if}
       </div>
-      {#if saveError || iconSaveError}
-        <p class="field-error save-error" role="alert" data-testid="entry-save-error">{iconSaveError || saveError}</p>
+      {#if saveError || iconSaveError || rulesSaveError}
+        <p class="field-error save-error" role="alert" data-testid="entry-save-error">{rulesSaveError || iconSaveError || saveError}</p>
       {/if}
       {#if entry.id && onDuplicate && dirty}
         <p class="dup-hint" id="entry-dup-hint" role="status">Save your changes before duplicating.</p>
