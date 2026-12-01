@@ -3,7 +3,7 @@ import { configFromWire, dashboardAnswerFromWire, dashboardToWire } from '$lib/r
 import { READ_FORMAT, type DashSettings } from '$lib/generated/wire';
 import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
-import type { LayoutDoc, TreeDashboard } from '$lib/types/layout';
+import type { TreeConfig, TreeDashboard } from '$lib/types/layout';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { BACKUP_PROBLEMS, BACKUP_REASONS } from '$lib/generated/lists';
@@ -643,24 +643,23 @@ function fromWireKeepingMark(raw: any, adapt: (resp: any) => any): any {
   return resp;
 }
 
-/** The schema-3 document both config reads share (dashboards, layout version, notices). */
+/** The config answer both config reads share (WireConfig: the dashboards and the read's facts; notices). */
 function readConfigDocument(resp: any, what: string): Config {
-  if (!resp || typeof resp !== 'object' || resp.schemaVersion !== 3 || !Array.isArray(resp.dashboards)) {
+  // An answer with no format marker is in no form this page reads (a kept copy from before the wire form, say).
+  if (!resp || typeof resp !== 'object' || typeof resp.format !== 'number' || !Array.isArray(resp.dashboards)) {
     throw new Error("HOPS sent dashboards this page can't read. Reload the page; if it keeps happening, HOPS may be mid-update — wait a minute and reload.");
   }
-  const out: Config = { schemaVersion: 3, dashboards: resp.dashboards };
-  // The layout version is passed through as sent: the editor refuses to save into a
-  // document at another version, so it must never be dropped (or invented) here.
-  if (resp.layoutVersion !== undefined) out.layoutVersion = resp.layoutVersion;
-  if (typeof resp.signedOutButtons === 'boolean') out.signedOutButtons = resp.signedOutButtons;
-  const style = dateStyleValue(resp.dateStyle);
-  if (style) out.dateStyle = style;
+  // The format marker is held as sent: the editor refuses to save into an answer in another form, so it must
+  // never be dropped (or invented) here.
+  const out: Config = {
+    format: resp.format, dashboards: resp.dashboards, configRevision: typeof resp.configRevision === 'string' ? resp.configRevision : '',
+    signedOutButtons: resp.signedOutButtons, dateStyle: resp.dateStyle, timeZone: resp.timeZone
+  };
   // HOPS sends only the choices it offers (a stored value it doesn't offer is replaced by the default
   // and shown on Global settings), so another value means a page from another version: logged.
-  else if (resp.dateStyle !== undefined) console.error(`${what}: unknown dateStyle`, resp.dateStyle);
+  if (!dateStyleValue(resp.dateStyle)) console.error(`${what}: unknown dateStyle`, resp.dateStyle);
   // The HOPS time zone, as sent: lib/utils/dateTime.ts checks this browser can show it (setHopsTimeZone).
-  if (typeof resp.timeZone === 'string' && resp.timeZone) out.timeZone = resp.timeZone;
-  else if (resp.timeZone !== undefined) console.error(`${what}: unknown timeZone`, resp.timeZone);
+  if (!(typeof resp.timeZone === 'string' && resp.timeZone)) console.error(`${what}: unknown timeZone`, resp.timeZone);
   if (resp.signedOutView === true) out.signedOutView = true;
   if (resp.allAdminOnly === true) out.allAdminOnly = true;
   // Only the owner's internal builds send it: the party themes then come in order (stores/easterEggs.ts).
@@ -842,13 +841,13 @@ export async function changePassword(oldPassword: string, newPassword: string): 
  * than trusting it.
  */
 export interface FreshLayout {
-  layout?: LayoutDoc;
+  layout?: TreeConfig;
 }
 
 function freshOf(resp: { layout?: unknown } | null | undefined): FreshLayout {
   // The dashboards as the server holds them now, in the wire form, read as today's document (the data rework's
   // adapter, removed in 3.2b).
-  const l = configFromWire(resp?.layout) as LayoutDoc | undefined;
+  const l = configFromWire(resp?.layout) as TreeConfig | undefined;
   return l && typeof l === 'object' && Array.isArray(l.dashboards) ? { layout: l } : {};
 }
 

@@ -10,7 +10,7 @@
  *  - TreeItem: either one, so `n.kind === 'folder'` narrows.
  * A reviewer can check this header against the code below: nothing here builds, copies or changes a value.
  */
-import type { Folder, Item, Placement, Tab, WireDashboard, WireIndexEntry } from '$lib/generated/wire';
+import type { Folder, Item, Placement, Tab, WireConfig, WireDashboard, WireIndexEntry } from '$lib/generated/wire';
 import type { ItemKind } from '$lib/generated/lists';
 
 /** A tile's kind: a link, a note or a script tile. */
@@ -54,3 +54,6 @@ export type ConfigDashboard = TreeDashboard | IndexDashboard;
 
 /** Whether a listed dashboard is whole (not an index entry): a pure predicate. */
 export const isWholeDashboard = (d: ConfigDashboard): d is TreeDashboard => d.partial !== true;
+
+/** GET /api/config's answer about the dashboards, as the server sends it: its dashboards viewed as ConfigDashboards. */
+export type TreeConfig = Omit<WireConfig, 'dashboards'> & { dashboards: ConfigDashboard[] };

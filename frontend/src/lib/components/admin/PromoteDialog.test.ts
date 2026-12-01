@@ -33,7 +33,7 @@ const promote = () => screen.getByRole('button', { name: /^Add$/ });
 beforeEach(() => {
   onSubmit.mockReset();
   onCancel.mockReset();
-  config.set({ schemaVersion: 3, dashboards: [home, showcase] });
+  config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home, showcase] });
 });
 afterEach(() => config.set(null));
 
@@ -113,7 +113,7 @@ describe('PromoteDialog: targets from the v3 tree', () => {
     await expand(/^Home/);
     await expand(/^Main/);
     await fireEvent.click(item(/^Media/));
-    config.set({ schemaVersion: 3, dashboards: [{ ...home, tabs: [{ ...home.tabs[0], items: [] }] }, showcase] });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...home, tabs: [{ ...home.tabs[0], items: [] }] }, showcase] });
     await vi.waitFor(() => expect(screen.getByText('That destination no longer exists. Choose another.')).toBeInTheDocument());
     expect(promote()).toBeDisabled();
   });

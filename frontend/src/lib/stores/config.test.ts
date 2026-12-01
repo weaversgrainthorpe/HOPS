@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { get } from 'svelte/store';
 import type { Config } from '$lib/types';
 import type { TreeDashboard } from '$lib/types/layout';
@@ -55,10 +56,10 @@ function dash(id: string, revision: number, extra: Partial<TreeDashboard> = {}):
 }
 
 function makeConfig(...ds: TreeDashboard[]): Config {
-  return { schemaVersion: 3, layoutVersion: 3, dashboards: ds.length ? ds : [dash('a', 3), dash('b', 7)] };
+  return { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: ds.length ? ds : [dash('a', 3), dash('b', 7)] };
 }
 
-const doc = (...ds: TreeDashboard[]) => ({ schemaVersion: 3 as const, layoutVersion: 3, dashboards: ds });
+const doc = (...ds: TreeDashboard[]) => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: ds });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -88,7 +89,7 @@ describe('the store is the v3 document', () => {
   it('migration notices from GET are kept when a write response refreshes the document', () => {
     config.set({ ...makeConfig(), migrationNotices: ['renamed'] });
     applySavedLayout({ layout: doc(dash('a', 4)) });
-    expect(get(config)).toEqual({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash('a', 4)], migrationNotices: ['renamed'] });
+    expect(get(config)).toEqual({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('a', 4)], migrationNotices: ['renamed'] });
   });
 });
 
@@ -504,7 +505,7 @@ describe('dashboardHref', () => {
 });
 
 describe('movedDashboardHref (a dashboard whose address changed while open)', () => {
-  const one = (path: string) => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [{ id: 'm1', name: 'M', path, revision: 1, tabs: [] }] }) as unknown as Config;
+  const one = (path: string) => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'm1', name: 'M', path, revision: 1, tabs: [] }] }) as unknown as Config;
   it('the old address still reaches the dashboard and says where it went; its own address and id say nothing', () => {
     config.set(null);
     config.set(one('/old'));
@@ -525,7 +526,7 @@ describe('movedDashboardHref (a dashboard whose address changed while open)', ()
 describe('saveDashboardDetails applies the dialog as the draft does (withLook)', () => {
   it('nothing changed: nothing is sent; header and background replace the stored ones', async () => {
     const d = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], id: 'w', name: 'W', path: '/w', revision: 3, header: { title: 'own', titleText: 'A' }, background: { kind: 'colour', color: '#111111' }, tabs: [] };
-    config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d] } as unknown as Config);
+    config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d] } as unknown as Config);
     vi.mocked(api.saveDashboardV3).mockClear();
     expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: { title: 'own', titleText: 'A' }, background: { color: '#111111', kind: 'colour' } })).toBe(false);
     expect(api.saveDashboardV3).not.toHaveBeenCalled();

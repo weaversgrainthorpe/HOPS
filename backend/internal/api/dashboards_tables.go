@@ -292,7 +292,7 @@ func (r *Router) answerAfterTablesWrite(req *http.Request, resp map[string]inter
 		notes = append(notes, s)
 	}
 	index, trees, err := store.ReadAll(req.Context(), r.storeDB)
-	var view map[string]interface{}
+	var view *store.WireConfig
 	if err == nil {
 		view, err = r.tablesView(index, trees, true)
 	}

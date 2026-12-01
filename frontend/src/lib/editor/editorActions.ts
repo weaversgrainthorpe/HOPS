@@ -15,7 +15,7 @@ import {
   updateNode, updateTab
 } from './treeOps';
 import type {
-  FolderItem, FolderPart, ItemSize, ConfigDashboard, TreeDashboard, LayoutDoc, TreeItem, TreeTab, GridBox, TileItem
+  FolderItem, FolderPart, ItemSize, ConfigDashboard, TreeDashboard, TreeConfig, TreeItem, TreeTab, GridBox, TileItem
 } from '$lib/types/layout';
 import type { Background } from '$lib/types';
 import type { Header } from '$lib/generated/wire';
@@ -948,7 +948,7 @@ async function transferWhileBusy(
   failure: string,
   opts: { undoable?: boolean; reselect?: string[] },
   sessionId: string,
-  held: LayoutDoc | null,
+  held: TreeConfig | null,
   release: () => void
 ): Promise<boolean> {
   const verb = req.mode === 'copy' ? 'copied' : 'moved';

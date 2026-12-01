@@ -58,7 +58,7 @@ function narrow(on: boolean, tooNarrowToEdit = on) {
 
 beforeEach(() => {
 	vi.clearAllMocks();
-	config.set({ schemaVersion: 3, dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [] }] } as unknown as Config);
+	config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [] }] } as unknown as Config);
 	migrationFailure.set(null);
 	mustChangePassword.set(false);
 	authChecked.set(true);
@@ -84,7 +84,7 @@ describe('Settings on a narrow screen', () => {
 	}
 
 	it('signed in: nothing behind the panel is loaded (no notices read, no whole-config read)', async () => {
-		config.set({ schemaVersion: 3, signedOutView: true, dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [] }] } as unknown as Config);
+		config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', signedOutView: true, dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [] }] } as unknown as Config);
 		isAuthenticated.set(true);
 		renderShell();
 		await new Promise((r) => setTimeout(r, 0));

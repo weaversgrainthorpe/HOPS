@@ -18,7 +18,7 @@ const notices = [
 ];
 
 function cfg(migrationNotices?: string[]): Config {
-  return { schemaVersion: 3, dashboards: [], migrationNotices };
+  return { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], migrationNotices };
 }
 
 describe('NoticesBanner: rename notices', () => {
@@ -69,7 +69,7 @@ describe('NoticesBanner: server notices', () => {
     vi.mocked(dismissNotice).mockReset();
     migrationNoticesDismissed.set(false);
     noticesStale.set(null);
-    config.set({ schemaVersion: 3, dashboards: [], notices: [{ id: 'example-notice', text }] });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], notices: [{ id: 'example-notice', text }] });
   });
 
   it('shows the notice text as text (never markup)', () => {
@@ -104,7 +104,7 @@ describe('NoticesBanner: server notices', () => {
   });
 
   it('shows both kinds together; each has its own Dismiss', () => {
-    config.set({ schemaVersion: 3, dashboards: [], migrationNotices: notices, notices: [{ id: 'n', text: 'Hello' }] });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], migrationNotices: notices, notices: [{ id: 'n', text: 'Hello' }] });
     render(NoticesBanner);
     expect(screen.getByText('Hello')).toBeInTheDocument();
     expect(screen.getByText(notices[0])).toBeInTheDocument();
@@ -119,14 +119,14 @@ describe('NoticesBanner: never presents doubtful notices as fresh', () => {
   });
 
   it('marks the notices "may be out of date" when the last re-read failed', () => {
-    config.set({ schemaVersion: 3, dashboards: [], notices: [{ id: 'n', text: 'Hello' }] });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], notices: [{ id: 'n', text: 'Hello' }] });
     noticesStale.set('HOPS hit an error');
     render(NoticesBanner);
     expect(screen.getByText(/may be out of date/i)).toBeInTheDocument();
   });
 
   it('says when notices from the server could not be read', () => {
-    config.set({ schemaVersion: 3, dashboards: [], notices: [], noticesUnreadable: 2 });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], notices: [], noticesUnreadable: 2 });
     render(NoticesBanner);
     expect(screen.getByRole('alert').textContent).toMatch(/2 notices from HOPS couldn't be read[\s\S]*see Settings › Logs/i);
   });
@@ -139,7 +139,7 @@ describe('NoticesBanner: sticky warnings (backup problems)', () => {
 
   it('shows a backup problem as an alert with no Dismiss, next to an ordinary notice that has one', () => {
     config.set({
-      schemaVersion: 3,
+      format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
       dashboards: [],
       notices: [
         { id: 'backup-backup-failed-1', text: 'The automatic backup taken when HOPS started failed at 25 Oct 2026 10:00:00 UTC: disk full.', level: 'warning', sticky: true },
@@ -159,7 +159,7 @@ describe('NoticesBanner: notice link', () => {
 
   it('renders the link after the text', () => {
     config.set({
-      schemaVersion: 3,
+      format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
       dashboards: [],
       notices: [{ ...base, link: { href: '/settings/dashboards/dead-links', label: 'Review dead links' } }]
     });
@@ -174,7 +174,7 @@ describe('NoticesBanner: notice link', () => {
       { href: '/settings/icons', label: 'Settings › Icons' },
       { href: 'https://evil.example/', label: 'Click me' }
     ];
-    config.set({ schemaVersion: 3, dashboards: [], notices: [{ ...base, link: links[0], links }] });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], notices: [{ ...base, link: links[0], links }] });
     render(NoticesBanner);
     expect(screen.getByRole('link', { name: 'Settings › Backgrounds' })).toHaveAttribute('href', '/settings/backgrounds');
     expect(screen.getByRole('link', { name: 'Settings › Icons' })).toHaveAttribute('href', '/settings/icons');
@@ -183,7 +183,7 @@ describe('NoticesBanner: notice link', () => {
 
   it('does not render a link whose href is outside /settings/', () => {
     config.set({
-      schemaVersion: 3,
+      format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
       dashboards: [],
       notices: [
         { ...base, link: { href: 'https://evil.example/', label: 'Click me' } },
@@ -197,7 +197,7 @@ describe('NoticesBanner: notice link', () => {
 
   it('renders the notice with no link when the href is not a string', () => {
     config.set({
-      schemaVersion: 3,
+      format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
       dashboards: [],
       notices: [{ ...base, link: { href: 42, label: 'Number' } as unknown as { href: string; label: string } }]
     });
@@ -207,7 +207,7 @@ describe('NoticesBanner: notice link', () => {
   });
 
   it('renders no link when the notice has none', () => {
-    config.set({ schemaVersion: 3, dashboards: [], notices: [base] });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], notices: [base] });
     render(NoticesBanner);
     expect(screen.queryByRole('link')).toBeNull();
   });
@@ -225,7 +225,7 @@ describe('NoticesBanner: times, links and the Date and time style', () => {
     const d = new Date(at);
     const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     config.set({
-      schemaVersion: 3, dashboards: [], notices: [
+      format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], notices: [
         { id: 'status-save-failed', text: "HOPS couldn't save status check results (since 99:99: locked).", level: 'warning', sticky: true, at, atText: '99:99' },
         { id: 'status-checks-behind', text: 'Checks are behind.', level: 'warning', sticky: true, link: { href: '/settings/global#status-checks', label: 'Status check settings' } }
       ]
@@ -247,7 +247,7 @@ describe('NoticesBanner: times, links and the Date and time style', () => {
   });
 
   it('says nothing about the style when it was read', () => {
-    config.set({ schemaVersion: 3, dashboards: [], dateStyle: 'us' });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, timeZone: 'UTC', dashboards: [], dateStyle: 'us' });
     render(NoticesBanner);
     expect(screen.queryByTestId('date-style-unknown')).toBeNull();
   });
@@ -255,7 +255,7 @@ describe('NoticesBanner: times, links and the Date and time style', () => {
 
 describe('settings that may be out of date after a failed return re-read (AU7)', () => {
   it('a lasting line, with no notice on screen, until a read succeeds', async () => {
-    config.set({ schemaVersion: 3, dashboards: [] } as unknown as Config);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] } as unknown as Config);
     settingsStale.set('HOPS is not answering');
     render(NoticesBanner);
     const line = screen.getByTestId('settings-stale');

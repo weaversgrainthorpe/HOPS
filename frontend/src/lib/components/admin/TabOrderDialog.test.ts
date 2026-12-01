@@ -468,7 +468,7 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
     it('an old layout form is shown and nothing is sent', async () => {
       open();
       await fireEvent.click(btn('Move t1 down'));
-      config.update((c) => ({ ...c!, layoutVersion: 1 }));
+      config.update((c) => ({ ...c!, format: 0 }));
       await fireEvent.click(btn('Save'));
       expect(screen.getByRole('alert').textContent).toBe(OLD_LAYOUT_FORM);
       expect(save).not.toHaveBeenCalled();

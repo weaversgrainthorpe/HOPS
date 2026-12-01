@@ -2,6 +2,7 @@
 // has the folder's width handle (only the right edge), and no other tile has one; on a phone a wide note is
 // the full width. Every note shape draws, Plain draws the tile's own surface.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
@@ -40,13 +41,13 @@ function dashOf(children: any[]): TreeDashboard {
 }
 async function view(children: any[]) {
   const d = dashOf(children);
-  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [d] } as any);
+  config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d] } as any);
   const r = render(TabCanvas, { dashboard: d, tab: d.tabs[0] });
   await tick();
   return r;
 }
 async function editing(children: any[]) {
-  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dashOf(children)] } as any);
+  config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dashOf(children)] } as any);
   begin('d1');
   editMode.set(true);
   const d = get(session)!.draft;

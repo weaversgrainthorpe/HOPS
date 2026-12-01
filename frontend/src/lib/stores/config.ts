@@ -2,7 +2,7 @@ import { isKept, dropKeptConfigReads } from '$lib/utils/swCache';
 import { notePortAtLoad } from '$lib/settings/restartHops';
 import { writable, derived, get, type Readable } from 'svelte/store';
 import type { Config, DashboardSettings } from '$lib/types';
-import type { ConfigDashboard, LayoutDoc, TreeDashboard } from '$lib/types/layout';
+import type { ConfigDashboard, TreeConfig, TreeDashboard } from '$lib/types/layout';
 import type { FreshLayout } from '$lib/utils/api';
 import {
   getConfig,
@@ -30,15 +30,15 @@ import { isOffline } from './network';
 import { logError, errorReason, errorReasonInline } from '$lib/utils/errors';
 import { refreshStatusBase, refreshAllStatusBases } from './statusCheckBase';
 import { refreshAllStatuses } from './status';
-import { LAYOUT_VERSION } from '$lib/layout/geometry';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { withLook, sameSettings, type DashboardLook } from '$lib/editor/dashboardLook';
 import { dateStyle, dateStyleValue, setHopsTimeZone, zoneProblem } from '$lib/utils/dateTime';
 import { countWords, formatCount } from '$lib/utils/formatCount';
 
 /**
- * This build writes the layout form of LAYOUT_VERSION, so it never saves into a document
- * marked with another `layoutVersion` (or none: one served by another HOPS): the write is refused
- * with this visible message instead of mixing forms.
+ * This build reads and writes the wire form of READ_FORMAT, so it never saves into an answer marked with another
+ * `format` (or none: one served by another HOPS): the write is refused with this visible message instead of mixing
+ * forms.
  */
 export const OLD_LAYOUT_FORM =
   'HOPS was updated since this page was loaded, so this change was not saved. Reload the page, then make the change again.';
@@ -56,12 +56,12 @@ export const STILL_SIGNED_OUT_VIEW =
   'HOPS sent the signed-out view of your dashboards, which leaves out some tile settings. Sign in again, then try again.';
 
 /**
- * Why nothing may be saved into `doc`, or null: it is the signed-out view, or it is not at this
- * build's layout version. Every write that sends dashboards from the store asks this first.
+ * Why nothing may be saved into `doc`, or null: it is the signed-out view, or it is not in this build's wire
+ * form. Every write that sends dashboards from the store asks this first.
  */
-export function layoutFormProblem(doc: LayoutDoc | null | undefined): string | null {
+export function layoutFormProblem(doc: TreeConfig | null | undefined): string | null {
   if (doc?.signedOutView) return SIGNED_OUT_VIEW;
-  return doc?.layoutVersion === LAYOUT_VERSION ? null : OLD_LAYOUT_FORM;
+  return doc?.format === READ_FORMAT ? null : OLD_LAYOUT_FORM;
 }
 
 /** The layout-version guard for a write: toast and throw when the held document is not at it. */
@@ -73,8 +73,8 @@ export function assertLayoutForm(): void {
   }
 }
 
-// The stored v3 document as GET /api/config serves it: {schemaVersion: 3,
-// dashboards, migrationNotices?}. null until it has loaded (or when it failed).
+// GET /api/config's answer, as the server sends it (WireConfig: its format marker, dashboards and the read's
+// facts), with an admin's notices beside it. null until it has loaded (or when it failed).
 export const config = writable<Config | null>(null);
 
 // The "Date and time style" setting reaches every page (public dashboards too) with each config read,
@@ -123,7 +123,7 @@ export function sortedDashboards<T extends ConfigDashboard>(list: readonly T[] |
 export const dashboards = derived(config, ($config) => sortedDashboards($config?.dashboards));
 
 // The stored v3 document (the config itself), for the renderer and editor.
-export const layoutDoc = derived(config, ($config): LayoutDoc | null => $config ?? null);
+export const layoutDoc = derived(config, ($config): TreeConfig | null => $config ?? null);
 
 // The current page's dashboard, resolved exactly as the [dashboard] route
 // resolves it (path first, then id). Uses the route's DECODED param (as the
@@ -135,7 +135,7 @@ export const currentRoute = derived([config, page], ([$config, $page]) => {
 });
 
 /** The whole dashboard `id` of `doc` (an index entry, whose content has not arrived, is not one). */
-export function findLayoutDashboard(id: string, doc: LayoutDoc | null): TreeDashboard | undefined {
+export function findLayoutDashboard(id: string, doc: TreeConfig | null): TreeDashboard | undefined {
   const d = doc?.dashboards.find((x) => x.id === id);
   return d && d.partial !== true ? d : undefined;
 }
@@ -331,7 +331,7 @@ export type OtherDashboardsState = 'loading' | 'ready' | { error: string };
 export const otherDashboards = writable<OtherDashboardsState>('loading');
 
 /** True while `c` holds index entries (dashboards whose content has not arrived). */
-export function hasPartialDashboards(c: LayoutDoc | null | undefined): boolean {
+export function hasPartialDashboards(c: TreeConfig | null | undefined): boolean {
   return !!c && (c.dashboards ?? []).some((d) => d?.partial === true);
 }
 
@@ -339,7 +339,7 @@ export function hasPartialDashboards(c: LayoutDoc | null | undefined): boolean {
  * True while `c` is not the whole config a signed-in admin works on: it holds index entries, or it
  * is the signed-out view. Settings and Add to HOPS wait (ensureFullConfig) until it is false.
  */
-export function needsWholeConfig(c: LayoutDoc | null | undefined): boolean {
+export function needsWholeConfig(c: TreeConfig | null | undefined): boolean {
   return hasPartialDashboards(c) || c?.signedOutView === true;
 }
 
@@ -739,14 +739,10 @@ export function applySavedLayout(fresh: FreshLayout | undefined): void {
     const held = get(config);
     const notices = held?.migrationNotices;
     const serverNotices = held?.notices;
+    // The write's answer about the dashboards, as sent (its format marker included: a response without it blocks
+    // the next save); the admin's notices stay as held.
     config.set({
-      schemaVersion: 3,
-      // The marker comes from the fresh document only: a response without it blocks the next save.
-      ...(layout.layoutVersion !== undefined ? { layoutVersion: layout.layoutVersion } : {}),
-      ...(layout.signedOutButtons !== undefined ? { signedOutButtons: layout.signedOutButtons } : {}),
-      ...(layout.dateStyle !== undefined ? { dateStyle: layout.dateStyle } : {}),
-      ...(layout.timeZone !== undefined ? { timeZone: layout.timeZone } : {}),
-      dashboards: layout.dashboards,
+      ...layout,
       ...(notices ? { migrationNotices: notices } : {}),
       ...(serverNotices ? { notices: serverNotices } : {}),
       ...(held?.noticesUnreadable ? { noticesUnreadable: held.noticesUnreadable } : {})
@@ -939,9 +935,9 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
       return {
         ...rest,
         dashboards,
-        ...(fresh.signedOutButtons !== undefined ? { signedOutButtons: fresh.signedOutButtons } : {}),
-        ...(fresh.dateStyle !== undefined ? { dateStyle: fresh.dateStyle } : {}),
-        ...(fresh.timeZone !== undefined ? { timeZone: fresh.timeZone } : {}),
+        signedOutButtons: fresh.signedOutButtons,
+        dateStyle: fresh.dateStyle,
+        timeZone: fresh.timeZone,
         ...(kept.length > 0 ? { notices: kept } : {}),
         ...(fresh.noticesUnreadable ? { noticesUnreadable: fresh.noticesUnreadable } : {})
       };

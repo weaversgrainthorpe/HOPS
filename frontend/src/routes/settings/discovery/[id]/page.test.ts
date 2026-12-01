@@ -37,11 +37,11 @@ import { toast } from '$lib/stores/toast';
 import Page from './+page.svelte';
 import { config, configError, otherDashboards } from '$lib/stores/config';
 import { showOnDashboard } from '$lib/utils/showIt';
-import type { LayoutDoc } from '$lib/types/layout';
+import type { TreeConfig } from '$lib/types/layout';
 
 /** The dashboards the page reads (whole, as loadConfig leaves them). */
 function setLayout(dashboards: unknown[] = []) {
-  config.set({ layoutVersion: 2, dashboards } as unknown as LayoutDoc);
+  config.set({ layoutVersion: 2, dashboards } as unknown as TreeConfig);
   configError.set(null);
   otherDashboards.set('ready');
 }

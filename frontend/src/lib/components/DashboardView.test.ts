@@ -68,7 +68,7 @@ const v3d: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrou
 };
 
 function cfg(dashes: TreeDashboard[] = [layoutD1, v3d]): Config {
-  return { schemaVersion: 3, dashboards: dashes };
+  return { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: dashes };
 }
 
 function enterEdit(id = 'd1') {

@@ -197,3 +197,26 @@ export interface PictureEntry {
   color?: string;
   address?: string;
 }
+
+/** Go: store.WireConfig */
+export interface WireConfig {
+  format: number;
+  dashboards: (WireDashboard | WireIndexEntry)[];
+  configRevision: string;
+  signedOutButtons: boolean;
+  dateStyle: string;
+  timeZone: string;
+  partyCycle?: boolean;
+  signedOutView?: boolean;
+  allAdminOnly?: boolean;
+  missing?: string;
+}
+
+/** Go: store.WireDashboardAnswer */
+export interface WireDashboardAnswer {
+  format: number;
+  dashboard?: WireDashboard;
+  revision: number;
+  configRevision: string;
+  signedOutView?: boolean;
+}

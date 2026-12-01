@@ -5,6 +5,7 @@
 // and wide), a minimised folder and a folder open on the tab all use it, as the item's own child (so nothing
 // inside the item moves it), never inside its title bar.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
@@ -43,7 +44,7 @@ const folder = (id: string, open: boolean, p: P): any => ({
 
 async function editing(children: any[]) {
   const d0: TreeDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: children }] };
-  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [d0] } as any);
+  config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d0] } as any);
   begin('d1');
   editMode.set(true);
   const d = get(session)!.draft;

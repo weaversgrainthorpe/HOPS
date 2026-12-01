@@ -21,7 +21,7 @@ function respond(status: number, body: unknown) {
 afterEach(() => vi.unstubAllGlobals());
 
 const dash: TreeDashboard = { id: 'a', name: 'a', path: '/a', position: 0, revision: 3, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] };
-const doc = { schemaVersion: 3, dashboards: [dash] };
+const doc = { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] };
 
 describe('fetchAPI error mapping', () => {
   it('maps 409 conflict to ConflictError', async () => {
@@ -103,7 +103,8 @@ describe('GET /api/config', () => {
     expect(await getConfig()).toEqual({ ...doc, dateStyle: 'us' });
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     respond(200, { ...doc, dateStyle: 'klingon' });
-    expect(await getConfig()).toEqual({ ...doc });
+    // Held as sent (the answer's own), and said; the page's style falls back to the default (dateStyleValue).
+    expect(await getConfig()).toEqual({ ...doc, dateStyle: 'klingon' });
     expect(err).toHaveBeenCalled();
     err.mockRestore();
     respond(200, { ...doc });
@@ -122,11 +123,11 @@ describe('GET /api/config', () => {
     expect(await getConfig()).toEqual({ ...doc, notices: [{ id: 'backup-x', text: 'Backup failed', level: 'warning', sticky: true }, { id: 'n', text: 't' }] });
   });
 
-  it('keeps the layout version so the editor can tell the form; absent stays absent', async () => {
-    respond(200, { ...doc, layoutVersion: 3 });
-    expect(await getConfig()).toEqual({ ...doc, layoutVersion: 3 });
+  it('keeps the format marker as sent so the editor can tell the form', async () => {
+    respond(200, { ...doc, format: 7 });
+    expect((await getConfig()).format).toBe(7);
     respond(200, doc);
-    expect(await getConfig()).not.toHaveProperty('layoutVersion');
+    expect((await getConfig()).format).toBe(0);
   });
 
   it('dismissNotice POSTs to /api/notices/{id}/dismiss (id encoded)', async () => {
@@ -137,8 +138,8 @@ describe('GET /api/config', () => {
     expect(init.method).toBe('POST');
   });
 
-  it('anything that is not a schema-3 document is a visible error, never an empty dashboard list', async () => {
-    for (const body of [{ dashboards: [dash] }, { schemaVersion: 3 }, { schemaVersion: 2, dashboards: [] }, null]) {
+  it('anything with no format marker or no dashboards list is a visible error, never an empty dashboard list', async () => {
+    for (const body of [{ dashboards: [dash] }, { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC' }, { schemaVersion: 2, dashboards: [] }, null]) {
       respond(200, body);
       await expect(getConfig()).rejects.toThrow(/can't read/);
     }
@@ -200,9 +201,9 @@ describe('dashboard writes', () => {
     expect(r2.warning).toBe('HOPS made no backup before this change.');
   });
 
-  it('a fresh document in the wire form is read as today\'s', async () => {
+  it('a fresh answer in the wire form is held as sent', async () => {
     respond(200, { status: 'ok', layout: { format: READ_FORMAT, dashboards: [] } });
-    expect(await reorderDashboards(['b', 'a'])).toEqual({ layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [] } });
+    expect(await reorderDashboards(['b', 'a'])).toEqual({ layout: { format: READ_FORMAT, dashboards: [] } });
   });
 
   it('createDashboard POSTs {name, path} and needs the new id back', async () => {
@@ -240,26 +241,26 @@ describe('index-plus-one and one-dashboard reads', () => {
   const entry = { id: 'b', name: 'B', path: '/b', revision: 2, partial: true };
 
   it('getConfigFor asks for the dashboard (encoded) and returns the document and its revision', async () => {
-    ok({ schemaVersion: 3, dashboards: [whole, entry], configRevision: 'abc' });
+    ok({ format: 0, signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [whole, entry], configRevision: 'abc' });
     const got = await getConfigFor('my dash');
     expect(vi.mocked(fetch).mock.calls[0][0]).toContain('/config?dashboard=my%20dash');
     expect(got.configRevision).toBe('abc');
     expect(got.config.dashboards).toHaveLength(2);
-    ok({ schemaVersion: 3, dashboards: [entry], configRevision: 'abc', missing: 'nope' });
+    ok({ format: 0, signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [entry], configRevision: 'abc', missing: 'nope' });
     expect((await getConfigFor('nope')).missing).toBe('nope');
   });
   it('getConfigFor: index entries without a revision, or a dashboard with neither tabs nor the mark, are a visible error', async () => {
-    ok({ schemaVersion: 3, dashboards: [whole, entry] });
+    ok({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [whole, entry] });
     await expect(getConfigFor('a')).rejects.toThrow(/can't read/);
-    ok({ schemaVersion: 3, dashboards: [{ id: 'c', name: 'C', path: '/c', revision: 1 }], configRevision: 'abc' });
+    ok({ format: 0, signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'c', name: 'C', path: '/c', revision: 1 }], configRevision: 'abc' });
     await expect(getConfigFor('c')).rejects.toThrow(/can't read/);
   });
   it('getConfigFor accepts the whole config (the offline copy): nothing partial, no revision', async () => {
-    ok({ schemaVersion: 3, dashboards: [whole] });
+    ok({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [whole] });
     expect((await getConfigFor('a')).configRevision).toBe('');
   });
   it('getConfig refuses a document holding index entries', async () => {
-    ok({ schemaVersion: 3, dashboards: [whole, entry] });
+    ok({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [whole, entry] });
     await expect(getConfig()).rejects.toThrow(/can't read/);
   });
   it('getDashboard refuses another dashboard or one without content', async () => {
@@ -283,7 +284,7 @@ describe('index-plus-one and one-dashboard reads', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
   it('the config reads pass the signed-out view mark on', async () => {
-    ok({ schemaVersion: 3, dashboards: [whole], signedOutView: true });
+    ok({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [whole], signedOutView: true });
     expect((await getConfig()).signedOutView).toBe(true);
     ok({ dashboard: whole, revision: 1, configRevision: 'abc', signedOutView: true });
     expect((await getDashboard('a')).signedOutView).toBe(true);
@@ -312,7 +313,7 @@ describe('index-plus-one and one-dashboard reads', () => {
         await vi.advanceTimersByTimeAsync(LIGHT_READ_TIMEOUT_MS);
         await failed;
       }
-      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ schemaVersion: 3, dashboards: [] }), { status: 200 })));
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] }), { status: 200 })));
       await getConfigFor('a');
       expect(vi.getTimerCount()).toBe(0);
     } finally {
@@ -322,7 +323,7 @@ describe('index-plus-one and one-dashboard reads', () => {
   it('getConfig clears its timer once answered, and a failure that is not the timeout stays itself', async () => {
     vi.useFakeTimers();
     try {
-      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ schemaVersion: 3, dashboards: [] }), { status: 200 })));
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] }), { status: 200 })));
       await getConfig({ timeoutMs: 60_000 });
       expect(vi.getTimerCount()).toBe(0);
       vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));

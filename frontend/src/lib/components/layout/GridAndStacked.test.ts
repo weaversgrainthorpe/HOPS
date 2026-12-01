@@ -106,7 +106,7 @@ describe('nested folders', () => {
     const box = folder('f', 'F', { x: 0, y: 0, w: 12, h: 6 }, [kid('a', 'A'), inner, kid('b', 'B')], { folder: { itemSizing: 'own' } });
     const { dash, tab } = mk([box]);
     box.placement = { x: 0, y: 0, w: 24, h: 12 };
-    config.set({ schemaVersion: 3, dashboards: [dash] } as any);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] } as any);
     width = 1440; // 30 px cells
     openInPlace('d1', 'f', 's');
     const { container } = render(TabCanvas, { dashboard: dash, tab });
@@ -209,7 +209,7 @@ describe('phone stacking', () => {
     const { dash, tab } = mk([
       folder('f', 'Box', { x: 0, y: 0, w: 4, h: 4 }, [kid('x', 'Inside')], { folder: { open: false } })
     ]);
-    config.set({ schemaVersion: 3, dashboards: [dash] } as any);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] } as any);
     width = 1024;
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
@@ -242,7 +242,7 @@ describe('phone: the more-pages note where the arrows can not be drawn', () => {
     for (let d = 7; d >= 1; d--) chain = folder(`L${d}`, `Level ${d}`, null, [chain], look);
     const box = folder('L0', 'Box', { x: 0, y: 0, w: 24, h: 40 }, [chain]);
     const { dash, tab } = mk([box]);
-    config.set({ schemaVersion: 3, dashboards: [dash] } as any);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] } as any);
     for (let d = 0; d < 8; d++) openInPlace('d1', `L${d}`, `L${d + 1}`);
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
@@ -291,7 +291,7 @@ describe('phone: a folder too deep to draw is not opened, and says so', () => {
   it('320 px: 9 deep is drawn with its note; a tap on the folder 10 deep does not open it and says why', async () => {
     width = 320;
     const { dash, tab } = deepChain();
-    config.set({ schemaVersion: 3, dashboards: [dash] } as any);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] } as any);
     for (let d = 0; d < 9; d++) openInPlace('d1', `L${d}`, `L${d + 1}`);
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
@@ -310,7 +310,7 @@ describe('phone: a folder too deep to draw is not opened, and says so', () => {
   it('320 px: a folder found open 10 deep is closed again with the same message (never drawn with nothing)', async () => {
     width = 320;
     const { dash, tab } = deepChain();
-    config.set({ schemaVersion: 3, dashboards: [dash] } as any);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] } as any);
     for (let d = 0; d < 10; d++) openInPlace('d1', `L${d}`, `L${d + 1}`);
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
@@ -326,7 +326,7 @@ describe('phone: a folder too deep to draw is not opened, and says so', () => {
   it('a wider phone (540 px) opens the same folder 10 deep', async () => {
     width = 540;
     const { dash, tab } = deepChain();
-    config.set({ schemaVersion: 3, dashboards: [dash] } as any);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] } as any);
     for (let d = 0; d < 10; d++) openInPlace('d1', `L${d}`, `L${d + 1}`);
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();

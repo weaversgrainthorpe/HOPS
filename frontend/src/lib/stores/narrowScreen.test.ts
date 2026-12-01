@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, cleanup } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
@@ -97,7 +98,7 @@ beforeEach(() => {
 	editMode.set(false);
 	isAuthenticated.set(false);
 	layoutStale.set(false); // (a save in an earlier test marks it, and its reload can't run here)
-	config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [dash] } as unknown as Config);
+	config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] } as unknown as Config);
 });
 afterEach(() => {
 	stop();

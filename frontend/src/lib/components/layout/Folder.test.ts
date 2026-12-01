@@ -3,6 +3,7 @@
 // size, and a page bar only when there is more than one page) and a folder inside a folder opened in
 // place (its block among the box's items). No pop-over and no maximise.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { readFileSync } from 'node:fs';
 import { resetShownChainsForTests, shownChainKeysForTests } from './Folder.svelte';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
@@ -68,14 +69,14 @@ function mk(children: any[]): { dash: TreeDashboard; tab: TreeTab } {
 }
 async function renderTab(children: any[]) {
   const { dash, tab } = mk(children);
-  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash] } as any);
+  config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] } as any);
   const r = render(TabCanvas, { dashboard: dash, tab });
   await tick();
   return { ...r, dash, tab };
 }
 async function renderEditing(children: any[]) {
   const { dash } = mk(children);
-  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash] } as any);
+  config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] } as any);
   begin('d1');
   editMode.set(true);
   const d = get(session)!.draft;
@@ -510,7 +511,7 @@ describe('folders open in place inside a box (view mode)', () => {
     await openSub('s');
     toast.clear();
     const gone = { ...dash, tabs: [{ ...dash.tabs[0], items: [folder('f', [kid('a')], own), sub('s', kids(5, 'x'), { ...own, placement: { x: 30, y: 0, w: 12, h: 12 } })] }] };
-    config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [gone] } as any);
+    config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [gone] } as any);
     await rerender({ dashboard: gone, tab: gone.tabs[0] });
     await tick();
     expect(get(openInPlaceFor('d1'))).toEqual({});

@@ -1,4 +1,4 @@
-import type { LayoutDoc, TreeDashboard, TreeItem, TileItem } from '$lib/types/layout';
+import type { TreeConfig, TreeDashboard, TreeItem, TileItem } from '$lib/types/layout';
 
 /**
  * Duplicate finder: tiles that point at the same address. The address is compared after
@@ -66,7 +66,7 @@ export interface TileAt {
 }
 
 /** Calls fn for every tile of every dashboard, tab and folder (the duplicate finder's walk, shared). */
-export function eachTile(doc: LayoutDoc | null | undefined, fn: (t: TileAt) => void): void {
+export function eachTile(doc: TreeConfig | null | undefined, fn: (t: TileAt) => void): void {
   for (const d of doc?.dashboards ?? []) {
     if (d.partial === true) continue; // an index entry: its content has not arrived
     for (const t of d.tabs ?? []) {
@@ -86,7 +86,7 @@ export function eachTile(doc: LayoutDoc | null | undefined, fn: (t: TileAt) => v
   }
 }
 
-export function findDuplicates(doc: LayoutDoc | null | undefined): DupReport {
+export function findDuplicates(doc: TreeConfig | null | undefined): DupReport {
   const by = new Map<string, DupTile[]>();
   let totalTiles = 0;
   eachTile(doc, ({ tile: n, dashboard: d, tabId, tabName, folders: chain }) => {

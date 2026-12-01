@@ -60,7 +60,7 @@ const childShown = () => screen.queryByTestId('settings-child') !== null;
 
 function doc(extra: Partial<Config> = {}): Config {
 	return {
-		schemaVersion: 3,
+		format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 		dashboards: [{
 			id: 'd', name: 'D', path: '/d', revision: 1,
 			tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [

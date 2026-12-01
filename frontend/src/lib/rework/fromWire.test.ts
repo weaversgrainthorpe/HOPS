@@ -137,14 +137,14 @@ describe('the read adapter (removed in 3.2b)', () => {
     expect(viewer.script).toEqual({ computer: '', action: '', showOutput: false, whenClicked: 'ask', signedInOnly: true });
   });
 
-  it('passes an answer in today\'s form through, and marks the converted one as today\'s document', () => {
+  it('passes an answer in today\'s form through, and keeps the converted one\'s format marker', () => {
     const today = { schemaVersion: 3, dashboards: [] };
     expect(configFromWire(today)).toBe(today);
     expect(isWireAnswer(today)).toBe(false);
     const doc = configFromWire({ format: READ_FORMAT, dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, revision: 2,
       adminOnly: false, display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, partial: true }],
       configRevision: 'abc', timeZone: 'UTC' });
-    expect(doc).toEqual({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, configRevision: 'abc', timeZone: 'UTC',
+    expect(doc).toEqual({ format: READ_FORMAT, configRevision: 'abc', timeZone: 'UTC',
       dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, revision: 2,
         display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, partial: true }] });
     const one = dashboardAnswerFromWire({ format: READ_FORMAT, revision: 2, configRevision: 'abc',

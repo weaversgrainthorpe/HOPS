@@ -51,6 +51,39 @@ type WireDashboard struct {
 	SignedOutView bool `json:"signedOutView,omitempty"`
 }
 
+// WireConfig is GET /api/config's answer about the dashboards (design §4.1): each dashboard whole
+// (*WireDashboard) or as an index entry (*WireIndexEntry), and the read's global facts, computed per read and never
+// stored. The api package adds an admin's notices beside it (not layout). Its browser type is generated
+// (cmd/twinsgen): `dashboards` is the union its tsunion tag names.
+type WireConfig struct {
+	Format     int   `json:"format"`
+	Dashboards []any `json:"dashboards" tsunion:"WireDashboard,WireIndexEntry"`
+	// ConfigRevision changes whenever any dashboard's id, path, name, place, revision or display does.
+	ConfigRevision string `json:"configRevision"`
+	// SignedOutButtons: the global "Show the edit and Settings buttons when signed out".
+	SignedOutButtons bool `json:"signedOutButtons"`
+	// DateStyle: the global "Date and time style"; TimeZone: the HOPS time zone (an IANA name).
+	DateStyle string `json:"dateStyle"`
+	TimeZone  string `json:"timeZone"`
+	// PartyCycle: computed per read (dashboard_handlers.go).
+	PartyCycle bool `json:"partyCycle,omitempty"`
+	// SignedOutView: the answer is the signed-out view; AllAdminOnly: every dashboard is Admin only (the
+	// viewer's "/" says so, not "No dashboards yet").
+	SignedOutView bool `json:"signedOutView,omitempty"`
+	AllAdminOnly  bool `json:"allAdminOnly,omitempty"`
+	// Missing: the ?dashboard= key that matched no dashboard (the page decides where to go).
+	Missing string `json:"missing,omitempty"`
+}
+
+// WireDashboardAnswer is GET /api/config/dashboard/{id}'s answer: the one dashboard, whole.
+type WireDashboardAnswer struct {
+	Format         int            `json:"format"`
+	Dashboard      *WireDashboard `json:"dashboard"`
+	Revision       int64          `json:"revision"`
+	ConfigRevision string         `json:"configRevision"`
+	SignedOutView  bool           `json:"signedOutView,omitempty"`
+}
+
 // Index is every dashboard's index entry, in their order.
 func Index(ctx context.Context, db *sql.DB) ([]IndexEntry, error) {
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -117,10 +150,10 @@ func readIndex(ctx context.Context, q querier) ([]IndexEntry, error) {
 	out := []IndexEntry{}
 	for rows.Next() {
 		var (
-			e                               IndexEntry
+			e                                IndexEntry
 			left, leftText, title, titleText sql.NullString
-			checks, interval, timeout, idle sql.NullInt64
-			animated                        sql.NullInt64
+			checks, interval, timeout, idle  sql.NullInt64
+			animated                         sql.NullInt64
 		)
 		if err := rows.Scan(&e.ID, &e.Name, &e.Path, &e.Position, &e.Revision, &e.AdminOnly, &left, &leftText, &title, &titleText,
 			&checks, &interval, &timeout, &idle, &animated); err != nil {

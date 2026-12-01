@@ -1,7 +1,7 @@
 // The one path line and the row's icon (Task 54, L1): reportPath() and tileIconIn() in reportActions.
 import { describe, it, expect } from 'vitest';
 import { reportPath, tileIconIn } from './reportActions';
-import type { LayoutDoc } from '$lib/types/layout';
+import type { TreeConfig } from '$lib/types/layout';
 
 const doc = {
   layoutVersion: 2,
@@ -16,7 +16,7 @@ const doc = {
       ], open: false, showTitle: true, stopsStatusChecks: false } }
     ] }]
   }]
-} as unknown as LayoutDoc;
+} as unknown as TreeConfig;
 
 describe('reportPath', () => {
   it('joins dashboard › tab › folders, saying a missing name as "(no name)"', () => {

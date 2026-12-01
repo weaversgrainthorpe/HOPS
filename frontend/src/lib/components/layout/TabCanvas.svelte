@@ -1,6 +1,6 @@
 <script lang="ts">
   import { setContext, untrack } from 'svelte';
-  import type { FolderItem, TreeDashboard, LayoutDoc, TreeItem, TreeTab } from '$lib/types/layout';
+  import type { FolderItem, TreeDashboard, TreeConfig, TreeItem, TreeTab } from '$lib/types/layout';
   import { ROOT_COLUMNS, containerMetrics, phoneMetrics, planCanvas, rootBoxWidthPx } from '$lib/layout/geometry';
   import { layoutDoc, layoutStale } from '$lib/stores/config';
   import { toast } from '$lib/stores/toast';
@@ -71,7 +71,7 @@
   // A config reload (or, in edit mode, an undo or delete in the draft) may remove, move or empty a
   // folder open in place inside another: it closes (its parent draws it as its tile again), and says so.
   $effect(() => {
-    const doc: LayoutDoc | null = editing ? { schemaVersion: 3, dashboards: [dashboard] } : $layoutDoc;
+    const doc: Pick<TreeConfig, 'dashboards'> | null = editing ? { dashboards: [dashboard] } : $layoutDoc;
     const t = tab;
     // A transient reload gap (no layout held) must not close anything or toast.
     if (!doc) return;

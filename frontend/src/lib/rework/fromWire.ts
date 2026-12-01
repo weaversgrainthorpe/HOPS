@@ -30,7 +30,6 @@ import {
   type WireDashboard,
   type WireIndexEntry
 } from '$lib/generated/wire';
-import { LAYOUT_VERSION } from '$lib/generated/layout';
 
 type Obj = Record<string, unknown>;
 
@@ -42,12 +41,10 @@ export function isWireAnswer(resp: unknown): boolean {
 /** GET /api/config (and its ?dashboard= form): the wire answer as today's document. */
 export function configFromWire(resp: any): any {
   if (!isWireAnswer(resp)) return resp;
-  const { format: _format, dashboards, ...rest } = resp as Obj;
+  const { dashboards, ...rest } = resp as Obj;
   const list = Array.isArray(dashboards) ? dashboards : [];
   return {
     ...rest,
-    schemaVersion: 3,
-    layoutVersion: LAYOUT_VERSION,
     dashboards: list.map((d) =>
       d && typeof d === 'object' && (d as Obj).partial === true ? indexEntryFromWire(d as WireIndexEntry) : dashboardFromWire(d as WireDashboard)
     )

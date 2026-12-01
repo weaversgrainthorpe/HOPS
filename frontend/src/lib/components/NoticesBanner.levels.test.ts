@@ -15,7 +15,7 @@ describe('NoticesBanner: levels through the real parser', () => {
 
   it('level "error" shows red (tone-error, role alert); "warning" stays amber', async () => {
     const body = {
-      schemaVersion: 3,
+      format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
       dashboards: [],
       notices: [
         { id: 'backup-database-damaged-1', text: "HOPS's database is damaged (part of the database file can't be read correctly).", level: 'error', sticky: true },

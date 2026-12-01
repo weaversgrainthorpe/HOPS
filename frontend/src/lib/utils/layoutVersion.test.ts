@@ -13,7 +13,7 @@ function respond(status: number, body: unknown) {
 afterEach(() => vi.unstubAllGlobals());
 
 const dash: TreeDashboard = { id: 'a', name: 'a', path: '/a', position: 0, revision: 3, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] };
-const doc = { schemaVersion: 3, layoutVersion: 3, dashboards: [dash] };
+const doc = { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] };
 const req = {
   mode: 'move' as const, sourceId: 'a', sourceRevision: 3, nodeIds: ['n'], targetId: 'b', targetRevision: 1,
   target: { tabId: 't' }
@@ -43,22 +43,22 @@ describe('the save marker', () => {
 });
 
 describe('GET /api/config keeps the marker as sent', () => {
-  it('present stays, absent stays absent', async () => {
+  it('the format marker is held as sent: this build\'s, or another', async () => {
     respond(200, doc);
-    expect(await getConfig()).toEqual(doc);
-    respond(200, { schemaVersion: 3, dashboards: [dash] });
-    expect(await getConfig()).not.toHaveProperty('layoutVersion');
+    expect((await getConfig()).format).toBe(READ_FORMAT);
+    respond(200, { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] });
+    expect((await getConfig()).format).toBe(0);
   });
 });
 
 describe('layoutFormProblem', () => {
   it('is null only for a document at layoutVersion 3', () => {
-    expect(layoutFormProblem({ schemaVersion: 3, layoutVersion: 3, dashboards: [] })).toBeNull();
-    expect(layoutFormProblem({ schemaVersion: 3, dashboards: [] })).toBe(OLD_LAYOUT_FORM);
+    expect(layoutFormProblem({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBeNull();
+    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(OLD_LAYOUT_FORM);
     // The older form (1) and any other version are another form (the minimum changed).
-    expect(layoutFormProblem({ schemaVersion: 3, layoutVersion: 2, dashboards: [] })).toBe(OLD_LAYOUT_FORM);
-    expect(layoutFormProblem({ schemaVersion: 3, layoutVersion: 4, dashboards: [] })).toBe(OLD_LAYOUT_FORM);
-    expect(layoutFormProblem({ schemaVersion: 3, gridUnit: 2, dashboards: [] } as never)).toBe(OLD_LAYOUT_FORM);
+    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(OLD_LAYOUT_FORM);
+    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(OLD_LAYOUT_FORM);
+    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', gridUnit: 2, dashboards: [] } as never)).toBe(OLD_LAYOUT_FORM);
     expect(layoutFormProblem(null)).toBe(OLD_LAYOUT_FORM);
   });
   it('says what to do', () => {

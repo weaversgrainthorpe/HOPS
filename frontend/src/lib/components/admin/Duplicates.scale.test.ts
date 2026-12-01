@@ -19,7 +19,7 @@ function withGroups(n: number) {
   const children = [];
   for (let i = 0; i < n; i++) children.push(tile(`a${i}`, `https://h${i}.lan/`), tile(`b${i}`, `https://h${i}.lan`));
   config.set({
-    schemaVersion: 3,
+    format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
     dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: children }] }]
   } as unknown as Config);
 }

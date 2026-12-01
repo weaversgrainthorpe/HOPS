@@ -242,14 +242,14 @@ describe('picking a theme', () => {
 	});
 
 	it('a partyCycle flag that is not exactly true changes nothing', () => {
-		config.set({ schemaVersion: 3, dashboards: [], partyCycle: 'yes' } as unknown as Config);
+		config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], partyCycle: 'yes' } as unknown as Config);
 		const rnd = vi.spyOn(Math, 'random').mockReturnValue(0.5);
 		expect(pickPartyTheme().id).toBe('underwater');
 		expect(rnd).toHaveBeenCalled();
 	});
 
 	it("the owner's internal build (partyCycle: true) shows the next theme each party, 1 to 5 and round again", () => {
-		config.set({ schemaVersion: 3, dashboards: [], partyCycle: true } as Config);
+		config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], partyCycle: true } as Config);
 		const rnd = vi.spyOn(Math, 'random');
 		const seen = Array.from({ length: 7 }, () => {
 			startParty();
@@ -262,14 +262,14 @@ describe('picking a theme', () => {
 	});
 
 	it('the place in the order is kept per browser tab, and a later config without the flag keeps cycling', () => {
-		config.set({ schemaVersion: 3, dashboards: [], partyCycle: true } as Config);
+		config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], partyCycle: true } as Config);
 		sessionStorage.setItem(PARTY_CYCLE_KEY, '2');
-		config.set({ schemaVersion: 3, dashboards: [] } as Config);
+		config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] } as Config);
 		expect(pickPartyTheme().id).toBe('server-room');
 	});
 
 	it('with no sessionStorage the order still moves on', () => {
-		config.set({ schemaVersion: 3, dashboards: [], partyCycle: true } as Config);
+		config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], partyCycle: true } as Config);
 		vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
 			throw new Error('blocked');
 		});

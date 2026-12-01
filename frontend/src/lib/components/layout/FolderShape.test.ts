@@ -3,6 +3,7 @@
 // control and edit handle at the top-right of the body; Rounded keeps the plain title bar. An unknown
 // shape draws as Rounded with a visible note in edit mode. The shape is decoration (aria-hidden).
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
@@ -45,14 +46,14 @@ function mk(children: any[]): { dash: TreeDashboard; tab: TreeTab } {
 }
 async function renderTab(children: any[]) {
   const { dash, tab } = mk(children);
-  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash] } as any);
+  config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] } as any);
   const r = render(TabCanvas, { dashboard: dash, tab });
   await tick();
   return r;
 }
 async function renderEditing(children: any[]) {
   const { dash } = mk(children);
-  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash] } as any);
+  config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] } as any);
   begin('d1');
   editMode.set(true);
   const d = get(session)!.draft;

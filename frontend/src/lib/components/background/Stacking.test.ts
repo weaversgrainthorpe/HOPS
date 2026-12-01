@@ -146,7 +146,7 @@ describe('dashboard and tab layers', () => {
       { id: 't4', name: 'Inherit', stopsStatusChecks: false, items: [] },
       { stopsStatusChecks: false, id: 't5', name: 'Bare', background: { kind: '' } as unknown as Background, items: [] }
     ]);
-    config.set({ schemaVersion: 3, dashboards: [d] });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d] });
     const { container } = render(Dashboard, { dashboard: d });
     await settle();
     const vars = () => [panel(container).style.getPropertyValue('--overlay-opacity'), panel(container).style.getPropertyValue('--overlay-blur')];
@@ -178,7 +178,7 @@ describe('dashboard and tab layers', () => {
       { stopsStatusChecks: false, id: 't1', name: 'Wild', background: image('/backgrounds/t.jpg', { overlayOpacity: 7, overlayBlur: -4 }), items: [] },
       { id: 't2', name: 'None', stopsStatusChecks: false, items: [] }
     ]);
-    config.set({ schemaVersion: 3, dashboards: [d] });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d] });
     const { container } = render(Dashboard, { dashboard: d });
     await settle();
     expect(panel(container).style.getPropertyValue('--overlay-opacity')).toBe('1');
@@ -196,7 +196,7 @@ describe('dashboard and tab layers', () => {
       { stopsStatusChecks: false, id: 't2', name: 'Opaque', background: slideshow(['/backgrounds/t1.jpg', '/backgrounds/t2.jpg']), items: [] },
       { stopsStatusChecks: false, id: 't3', name: 'Half', background: image('/backgrounds/h.jpg', { opacity: 0.5 }), items: [] }
     ]);
-    config.set({ schemaVersion: 3, dashboards: [d] });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d] });
     const { container } = render(Dashboard, { dashboard: d });
     await settle();
     const dl = () => layer(container, 'dashboard')!;
@@ -237,7 +237,7 @@ describe('dashboard and tab layers', () => {
       { stopsStatusChecks: false, id: 't1', name: 'Opaque', background: image('/backgrounds/t.jpg'), items: [] },
       { id: 't2', name: 'Plain', stopsStatusChecks: false, items: [] }
     ]);
-    config.set({ schemaVersion: 3, dashboards: [d] });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d] });
     const { container } = render(Dashboard, { dashboard: d });
     await settle();
     expect(layer(container, 'dashboard')?.dataset.paused).toBe('true');
@@ -252,7 +252,7 @@ describe('dashboard and tab layers', () => {
     const d = dash({ background: dashBg }, [
       { stopsStatusChecks: false, id: 't1', name: 'Half', background: slideshow(['/backgrounds/t1.jpg', '/backgrounds/t2.jpg'], { opacity: 0.5 }), items: [] }
     ]);
-    config.set({ schemaVersion: 3, dashboards: [d] });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d] });
     const { container } = render(Dashboard, { dashboard: d });
     await settle();
     expect(layer(container, 'dashboard')?.dataset.animate).toBe('false');
@@ -261,7 +261,7 @@ describe('dashboard and tab layers', () => {
 
   it('failed image falls back to colour with indicator in edit mode', async () => {
     const d = dash({ background: image('/backgrounds/broken.jpg') });
-    config.set({ schemaVersion: 3, dashboards: [d] });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d] });
     isAuthenticated.set(true);
     begin('d1');
     editMode.set(true);
@@ -279,7 +279,7 @@ describe('dashboard and tab layers', () => {
 
   it('a failed dashboard image shows no indicator in view mode (fallback colour only)', async () => {
     const d = dash({ background: image('/backgrounds/broken.jpg') });
-    config.set({ schemaVersion: 3, dashboards: [d] });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d] });
     const { container } = render(Dashboard, { dashboard: d });
     await settle();
     img('/backgrounds/broken.jpg').onerror?.();
@@ -295,7 +295,7 @@ describe('dashboard and tab layers', () => {
 function mkTab(children: any[]): { d: TreeDashboard; tab: TreeTab } {
   const tab: TreeTab = { id: 't1', name: 'Main', stopsStatusChecks: false, items: children };
   const d = dash({}, [tab]);
-  config.set({ schemaVersion: 3, dashboards: [d] });
+  config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d] });
   return { d, tab };
 }
 function node(container: Element, id: string): HTMLElement {
@@ -387,7 +387,7 @@ describe('folder layers', () => {
     await settle();
     const root = () => node(container, 'f1').querySelector<HTMLElement>('.background-root');
     expect(root()?.dataset.animate).toBe('true');
-    config.set({ schemaVersion: 3, dashboards: [{ ...d, display: { animations: 'off', stickyBars: false, animatedFolderBackgrounds: false } }] });
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...d, display: { animations: 'off', stickyBars: false, animatedFolderBackgrounds: false } }] });
     await settle();
     expect(root()?.dataset.animate).toBe('false');
   });

@@ -21,7 +21,7 @@ import type { Config } from '$lib/types';
 
 beforeEach(() => {
 	migrationFailure.set(null);
-	config.set({ schemaVersion: 3, dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, tabs: [] }] } as unknown as Config);
+	config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, tabs: [] }] } as unknown as Config);
 });
 
 describe('Dashboards sub-pages', () => {

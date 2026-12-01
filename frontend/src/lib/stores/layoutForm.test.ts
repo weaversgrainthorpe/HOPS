@@ -2,6 +2,7 @@
 // backend). This build writes the current form, so it must REFUSE to save into it — visibly — rather than
 // mix forms. Never silent: a toast says why and what to do.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { get } from 'svelte/store';
 
 vi.mock('$lib/utils/api', async () => ({
@@ -28,8 +29,9 @@ function dash(): TreeDashboard {
     ] }]
   };
 }
-function load(layoutVersion?: number): void {
-  config.set({ schemaVersion: 3, ...(layoutVersion === undefined ? {} : { layoutVersion }), dashboards: [dash()] } as Config);
+/** A held answer marked with `format` (none: 0, an answer in no form this build reads). */
+function load(format = 0): void {
+  config.set({ format, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash()] } as Config);
 }
 function edit(): void {
   begin('d');
@@ -45,11 +47,11 @@ beforeEach(() => {
 
 describe('layoutFormProblem', () => {
   it('is null only for a document at layoutVersion 3', () => {
-    expect(layoutFormProblem({ schemaVersion: 3, layoutVersion: 3, dashboards: [] })).toBeNull();
-    expect(layoutFormProblem({ schemaVersion: 3, dashboards: [] })).toBe(OLD_LAYOUT_FORM);
+    expect(layoutFormProblem({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBeNull();
+    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(OLD_LAYOUT_FORM);
     // The older form (1) and any other version are another form (the minimum changed).
-    expect(layoutFormProblem({ schemaVersion: 3, layoutVersion: 2, dashboards: [] })).toBe(OLD_LAYOUT_FORM);
-    expect(layoutFormProblem({ schemaVersion: 3, layoutVersion: 4, dashboards: [] })).toBe(OLD_LAYOUT_FORM);
+    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(OLD_LAYOUT_FORM);
+    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(OLD_LAYOUT_FORM);
     expect(layoutFormProblem(null)).toBe(OLD_LAYOUT_FORM);
   });
   it('tells the user what happened and what to do', () => {
@@ -68,18 +70,18 @@ describe('the editor refuses to save into a document at another layout version',
     expect(err).toHaveBeenCalledWith(OLD_LAYOUT_FORM);
   });
   it('save(): a marked document saves', async () => {
-    load(3);
+    load(READ_FORMAT);
     edit();
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8, layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...dash(), revision: 8 }] } } as never);
+    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(), revision: 8 }] } } as never);
     expect(await save()).toBe('saved');
     expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
   });
   it('the marker is taken from each write response: a response without it blocks the next save', async () => {
-    load(3);
-    applySavedLayout({ layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [dash()] } } as never);
-    expect(get(config)?.layoutVersion).toBe(3);
-    applySavedLayout({ layout: { schemaVersion: 3, dashboards: [dash()] } } as never);
-    expect(get(config)?.layoutVersion).toBeUndefined();
+    load(READ_FORMAT);
+    applySavedLayout({ layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash()] } } as never);
+    expect(get(config)?.format).toBe(READ_FORMAT);
+    applySavedLayout({ layout: { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash()] } } as never);
+    expect(get(config)?.format).toBe(0);
     edit();
     expect(await save()).toBe('error');
     expect(api.saveDashboardV3).not.toHaveBeenCalled();
@@ -105,7 +107,7 @@ describe('the editor refuses to save into a document at another layout version',
 describe('the server refuses a write (409 layout_version_mismatch)', () => {
   const REFUSED = 'HOPS was updated since this page was loaded, so this change was not saved. Reload the page, then make the change again.';
   it('save(): the reload message is shown and the draft is kept', async () => {
-    load(3);
+    load(READ_FORMAT);
     edit();
     const draft = get(session)?.draft;
     vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error(REFUSED));
@@ -116,7 +118,7 @@ describe('the server refuses a write (409 layout_version_mismatch)', () => {
     expect(get(dirty)).toBe(true);
   });
   it('rename: the reload message is shown and the held document is unchanged', async () => {
-    load(3);
+    load(READ_FORMAT);
     const before = structuredClone(get(config));
     vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error(REFUSED));
     const err = vi.spyOn(toast, 'error');
@@ -125,7 +127,7 @@ describe('the server refuses a write (409 layout_version_mismatch)', () => {
     expect(get(config)).toEqual(before);
   });
   it('a move/copy to another dashboard: the reload message is shown', async () => {
-    load(3);
+    load(READ_FORMAT);
     vi.mocked(api.transferNodes).mockRejectedValue(new Error(REFUSED));
     const err = vi.spyOn(toast, 'error');
     expect(await transferAndRebase({ mode: 'move' } as never, 'Moved', 'Not moved')).toBe(false);

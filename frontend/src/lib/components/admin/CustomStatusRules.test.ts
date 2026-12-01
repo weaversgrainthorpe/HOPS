@@ -12,7 +12,7 @@ import type { TreeDashboard } from '$lib/types/layout';
 const dash = (children: unknown[]) =>
   ({ id: 'd', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],  tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: children }] }) as unknown as TreeDashboard;
 const tile = (id: string, rules: object) => ({ kind: 'link', id, name: id.toUpperCase(), link: { url: `https://${id}.lan/`, ...rules } });
-const set = (...c: unknown[]) => config.set({ schemaVersion: 3, layoutVersion: 2, dashboards: [dash(c)] } as Config);
+const set = (...c: unknown[]) => config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash(c)] } as Config);
 
 beforeEach(() => { vi.clearAllMocks(); configError.set(null); });
 afterEach(() => { config.set(null); configError.set(null); });

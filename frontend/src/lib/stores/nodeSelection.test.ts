@@ -17,7 +17,7 @@ const d = (id: string): TreeDashboard => ({ adminOnly: false, display: { animate
 beforeEach(() => {
   resetEditSessionForTests();
   clearSelection();
-  config.set({ schemaVersion: 3, dashboards: [d('p'), d('q')] } as unknown as Config);
+  config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d('p'), d('q')] } as unknown as Config);
 });
 
 describe('nodeSelection', () => {

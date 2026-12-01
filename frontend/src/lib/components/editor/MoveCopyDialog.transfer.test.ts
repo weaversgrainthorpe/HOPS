@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
@@ -66,7 +67,7 @@ function afterMove(ids: string[], tabId: string) {
   }
   const l = lab();
   l.tabs.find((t) => t.id === tabId)!.items.push(...moved);
-  return { schemaVersion: 3 as const, layoutVersion: 3, dashboards: [{ ...h, revision: 6 }, other(), { ...l, revision: 4 }] };
+  return { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...h, revision: 6 }, other(), { ...l, revision: 4 }] };
 }
 
 beforeEach(() => {
@@ -212,7 +213,7 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
     // Undo sends both dashboards' exact pre-move copies, at the revisions the move left.
     vi.mocked(api.undoTransfer).mockResolvedValue({
       sourceRevision: 7, targetRevision: 5,
-      layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...home(), revision: 7 }, other(), { ...lab(), revision: 5 }] }
+      layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...home(), revision: 7 }, other(), { ...lab(), revision: 5 }] }
     });
     const ok = vi.spyOn(toast, 'success');
     t.action!.onClick();

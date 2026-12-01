@@ -1,4 +1,5 @@
 import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { readFileSync } from 'node:fs';
@@ -251,7 +252,7 @@ describe('/settings/icons', () => {
 
 	it("a tile's Edit… opens the tile dialog with no Delete; a tile gone since reads where icons are used again", async () => {
 		config.set({
-			schemaVersion: 3, layoutVersion: LAYOUT_VERSION,
+			format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 			dashboards: [{
 				id: 'd1', name: 'Home', path: '/home', revision: 4, icons: [{ ref: 'yours:ia', address: '/icons/a.png' }],
 				tabs: [{ id: 'tab1', name: 'Main', stopsStatusChecks: false, items: [
@@ -276,7 +277,7 @@ describe('/settings/icons', () => {
 	/** Home › Main holds Plex, using Alpha's picture; the Edit… dialog changes it to mdi:one and saves. */
 	async function changePlexIcon() {
 		config.set({
-			schemaVersion: 3, layoutVersion: LAYOUT_VERSION,
+			format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 			dashboards: [{
 				id: 'd1', name: 'Home', path: '/home', revision: 4, icons: [{ ref: 'yours:ia', address: '/icons/a.png' }],
 				tabs: [{ id: 'tab1', name: 'Main', stopsStatusChecks: false, items: [
@@ -286,7 +287,7 @@ describe('/settings/icons', () => {
 		} as never);
 		api.saveDashboardV3.mockImplementation(async (_id: string, d: object, rev: number) => ({
 			revision: rev + 1,
-			layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...d, revision: rev + 1 }] }
+			layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...d, revision: rev + 1 }] }
 		}));
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });

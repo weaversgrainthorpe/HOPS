@@ -347,10 +347,10 @@ describe('the signed-out toast (a session that ended)', () => {
 		const { config } = await import('./config');
 		const handler = (api.setSessionExpiredHandler as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0] as () => void;
 		const info = vi.spyOn(toast, 'info');
-		config.set({ schemaVersion: 3, dashboards: [], signedOutButtons: false } as never);
+		config.set({ format: 0, configRevision: '', dateStyle: 'named', timeZone: 'UTC', dashboards: [], signedOutButtons: false } as never);
 		handler();
 		expect(info).toHaveBeenLastCalledWith(expect.stringContaining('/settings on your HOPS address'));
-		config.set({ schemaVersion: 3, dashboards: [], signedOutButtons: true } as never);
+		config.set({ format: 0, configRevision: '', dateStyle: 'named', timeZone: 'UTC', dashboards: [], signedOutButtons: true } as never);
 		handler();
 		expect(info).toHaveBeenLastCalledWith(expect.stringContaining('from the gear'));
 		info.mockRestore();

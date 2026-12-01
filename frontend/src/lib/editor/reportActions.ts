@@ -26,7 +26,7 @@ import { contextForNode } from './statusChecks';
 import { locate } from './treeOps';
 import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
 import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
-import type { TreeDashboard, LayoutDoc, TreeItem, TileItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeConfig, TreeItem, TileItem } from '$lib/types/layout';
 import type { Background } from '$lib/types';
 import { errorReason, errorReasonInline } from '$lib/utils/errors';
 
@@ -152,7 +152,7 @@ export function reportPath(parts: readonly (string | undefined)[]): string {
  * a picture's address (`iconUrl`), the row's picture; {} when it has none (or No icon) or is gone.
  */
 export function tileIconIn(
-  doc: LayoutDoc | null, dashboardId: string, id: string
+  doc: TreeConfig | null, dashboardId: string, id: string
 ): { icon?: string; iconUrl?: string } {
   const d = findLayoutDashboard(dashboardId, doc);
   const n = d ? findIn(d, id) : undefined;

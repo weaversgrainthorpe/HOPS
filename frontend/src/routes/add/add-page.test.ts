@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 
 // Add to HOPS writes a whole dashboard from the store: it must never save from the signed-out view
@@ -30,7 +31,7 @@ import { ICON_NONE_USABLE } from '$lib/utils/addressLookup';
 import AddPage from './+page.svelte';
 
 const dash = () => ({ id: 'a', name: 'Home', path: '/home', revision: 3, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [] }] });
-const whole = (): Config => ({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [dash()] }) as unknown as Config;
+const whole = (): Config => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash()] }) as unknown as Config;
 const signedOut = (): Config => ({ ...whole(), signedOutView: true });
 
 beforeEach(() => {

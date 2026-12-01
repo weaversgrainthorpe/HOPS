@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
@@ -47,14 +48,14 @@ const showcase = (): TreeDashboard => ({ adminOnly: false, display: { animatedFo
   id: 'v3d', name: 'Fancy', path: '/fancy', position: 1, revision: 6, 
   tabs: [{ id: 'ft', name: 'Free', stopsStatusChecks: false, items: [] }]
 });
-const doc = (...ds: TreeDashboard[]) => ({ schemaVersion: 3 as const, layoutVersion: 3, dashboards: ds });
+const doc = (...ds: TreeDashboard[]) => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: ds });
 const noOverrides = {
   statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
   editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
 };
 
 function cfg(): Config {
-  return { schemaVersion: 3, layoutVersion: 3, dashboards: [home(), showcase()] };
+  return { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home(), showcase()] };
 }
 
 beforeEach(() => {

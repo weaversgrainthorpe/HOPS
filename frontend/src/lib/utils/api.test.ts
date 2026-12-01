@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { exportConfig, getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS, ProbeTimeoutError } from './api';
 import { KEPT_HEADER, isKept } from './swCache';
 
@@ -216,7 +217,7 @@ describe('kept answers from the service worker', () => {
 	const serve = (body: unknown, kept: boolean) =>
 		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: kept ? { [KEPT_HEADER]: '1' } : {} })));
 	const dash = { id: 'a', name: 'A', tabs: [] };
-	const doc = { schemaVersion: 3, layoutVersion: 3, dashboards: [dash] };
+	const doc = { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] };
 
 	it('every config read says so', async () => {
 		serve(doc, true);

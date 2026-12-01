@@ -63,7 +63,7 @@ beforeEach(() => {
   localStorage.clear();
   resetFolderViewsForTests();
   resetOpenInPlaceForTests();
-  config.set({ schemaVersion: 3, dashboards: [dash] } as unknown as Config);
+  config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash] } as unknown as Config);
   toast.clear();
 });
 afterEach(() => {

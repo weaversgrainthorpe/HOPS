@@ -42,7 +42,7 @@ func wireRoots() []any {
 	return []any{store.WireIndexEntry{}, store.WireDashboard{}, store.WireDisplay{}, store.IndexEntry{},
 		store.Dashboard{}, store.Header{}, store.DashSettings{}, store.Look{}, store.Tab{}, store.Item{},
 		store.Placement{}, store.Folder{}, store.MaxTiles{}, store.Link{}, store.CodeRange{}, store.Note{},
-		store.Script{}, store.Background{}, store.PictureEntry{}}
+		store.Script{}, store.Background{}, store.PictureEntry{}, store.WireConfig{}, store.WireDashboardAnswer{}}
 }
 
 func wireNamed() map[reflect.Type]bool {
@@ -111,6 +111,18 @@ func wireInterface(f *file, t reflect.Type, named map[reflect.Type]bool) error {
 			return fmt.Errorf("store.%s.%s has no JSON name", t.Name(), sf.Name)
 		}
 		optional := strings.Contains(opts, "omitempty") || strings.Contains(opts, "omitzero") || ft.Kind() == reflect.Pointer
+		if union := sf.Tag.Get("tsunion"); union != "" {
+			ts, err := unionType(t, sf, union, named)
+			if err != nil {
+				return err
+			}
+			q := ""
+			if optional {
+				q = "?"
+			}
+			fields = append(fields, fmt.Sprintf("  %s%s: %s;", name, q, ts))
+			continue
+		}
 		ts, err := tsType(ft, named)
 		if err != nil {
 			return fmt.Errorf("store.%s.%s: %w", t.Name(), sf.Name, err)
@@ -139,6 +151,29 @@ func wireInterface(f *file, t reflect.Type, named map[reflect.Type]bool) error {
 	}
 	f.line("}")
 	return nil
+}
+
+// unionType is a field that holds one of several wire structs (a list of `any`, or an `any`): its tsunion tag names
+// them, each checked to be one wire.ts writes.
+func unionType(t reflect.Type, sf reflect.StructField, union string, named map[reflect.Type]bool) (string, error) {
+	names := map[string]bool{}
+	for nt := range named {
+		names[nt.Name()] = true
+	}
+	parts := strings.Split(union, ",")
+	for _, p := range parts {
+		if !names[p] {
+			return "", fmt.Errorf("store.%s.%s: tsunion names %q, which wire.ts doesn't write", t.Name(), sf.Name, p)
+		}
+	}
+	u := strings.Join(parts, " | ")
+	switch {
+	case sf.Type.Kind() == reflect.Slice && sf.Type.Elem().Kind() == reflect.Interface:
+		return "(" + u + ")[]", nil
+	case sf.Type.Kind() == reflect.Interface:
+		return u, nil
+	}
+	return "", fmt.Errorf("store.%s.%s: tsunion is only for an `any` or a list of them", t.Name(), sf.Name)
 }
 
 func tsType(t reflect.Type, named map[reflect.Type]bool) (string, error) {

@@ -1,4 +1,5 @@
 // Shared fixtures for the editor component tests (not shipped: only *.test.ts import it).
+import { READ_FORMAT } from '$lib/generated/wire';
 import { get } from 'svelte/store';
 import { expect, vi } from 'vitest';
 import { config, layoutStale } from '$lib/stores/config';
@@ -63,7 +64,7 @@ export function other(): TreeDashboard {
 }
 
 export function setLayout(dashes: TreeDashboard[] = [home(), other()], extra: Partial<Config> = {}): void {
-  config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: dashes, ...extra } as Config);
+  config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: dashes, ...extra } as Config);
 }
 
 export function resetEditor(): void {

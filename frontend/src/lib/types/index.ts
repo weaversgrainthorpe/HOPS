@@ -1,4 +1,4 @@
-import type { ItemSize, LayoutDoc, TileKind, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from './layout';
+import type { ItemSize, TreeConfig, TileKind, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from './layout';
 import type { BackgroundFit, TextColorMode, TransitionName } from '$lib/generated/lists';
 import type { Link, Note, Script } from '$lib/generated/wire';
 // Type definitions matching the backend models. Dashboards themselves are the
@@ -24,7 +24,7 @@ export interface DashboardSettings {
 export type { Background } from '$lib/generated/wire';
 
 /** GET /api/config: the stored v3 document, plus this start's migration notices. */
-export interface Config extends LayoutDoc {
+export interface Config extends TreeConfig {
   /** Ids the startup v2→v3 migration renamed (from GET only; never stored). */
   migrationNotices?: string[];
   /** Signed-in admin only: the port a saved change waits to move to (0: none), as of this read. */

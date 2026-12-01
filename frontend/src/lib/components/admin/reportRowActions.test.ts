@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/svelte';
 
 // Every Settings › Dashboards report offers the same row actions on a tile, in one order (Locate,
@@ -69,13 +70,13 @@ function home(): TreeDashboard {
     ] }]
   } as unknown as TreeDashboard;
 }
-const setConfig = (d = home()) => config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d] } as unknown as Config);
+const setConfig = (d = home()) => config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d] } as unknown as Config);
 
 /** The server's answer to a save: the dashboard as sent, one revision on. */
 function savedOk() {
   vi.mocked(api.saveDashboardV3).mockImplementation(async (_id, d, rev) => ({
     revision: rev + 1,
-    layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...d, revision: rev + 1 }] } as never
+    layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...d, revision: rev + 1 }] } as never
   }));
 }
 const tilesIn = (d: TreeDashboard): string[] => {
@@ -321,7 +322,7 @@ function changedElsewhere(edit: (d: TreeDashboard) => void, more: TreeDashboard[
   const d = home();
   edit(d);
   d.revision = 5;
-  serverDoc = { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d, ...more] };
+  serverDoc = { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d, ...more] };
 }
 const mediaOf = (d: TreeDashboard) =>
   (d.tabs[0].items[0] as unknown as { folder: { items: Record<string, unknown>[] } }).folder.items;
@@ -442,10 +443,10 @@ describe('Check all links: Delete for the ticked tiles, harder cases', () => {
   };
 
   it("a partial failure across two dashboards: the saved one's rows go, the message names it, the others stay", async () => {
-    config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [home(), other()] } as unknown as Config);
+    config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home(), other()] } as unknown as Config);
     vi.mocked(confirm).mockResolvedValue(true);
     vi.mocked(api.saveDashboardV3)
-      .mockImplementationOnce(async (_id, d, rev) => ({ revision: rev + 1, layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...d, revision: rev + 1 }, other()] } as never }))
+      .mockImplementationOnce(async (_id, d, rev) => ({ revision: rev + 1, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...d, revision: rev + 1 }, other()] } as never }))
       .mockRejectedValueOnce(new Error('disk full'));
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex'), nas()]));
     render(CheckAllLinks);
@@ -464,11 +465,11 @@ describe('Check all links: Delete for the ticked tiles, harder cases', () => {
     (lab.tabs[0].items as unknown[]).push(tile('plex2', 'Plex 2', 'http://plex.example.lan/'));
     const d = home();
     mediaOf(d).splice(1, 1);
-    config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d, lab] } as unknown as Config);
+    config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d, lab] } as unknown as Config);
     vi.mocked(confirm).mockResolvedValue(true);
     vi.mocked(api.saveDashboardV3).mockImplementation(async (_id, sent, rev) => ({
       revision: rev + 1,
-      layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...sent, revision: rev + 1 }, lab] } as never
+      layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...sent, revision: rev + 1 }, lab] } as never
     }));
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex'), failure('plex2', 'Plex 2')]));
     render(CheckAllLinks);
@@ -515,7 +516,7 @@ describe('the safety net and one message', () => {
     const d = home();
     mediaOf(d).splice(0, 1);
     const lab = { id: 'e', name: 'Lab', path: '/lab', revision: 2, tabs: [{ id: 'u', name: 'Bench', stopsStatusChecks: false, items: [tile('plex', 'Plex', 'http://plex.example.lan')] }] };
-    config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d, lab] } as unknown as Config);
+    config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d, lab] } as unknown as Config);
     vi.mocked(api.getDeadLinks).mockResolvedValue(deadReport(['plex']));
     render(DeadLinks);
     const row = await found('[data-dead-link="plex"]');

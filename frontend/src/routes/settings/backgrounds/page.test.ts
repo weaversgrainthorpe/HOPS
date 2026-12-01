@@ -1,4 +1,5 @@
 import { tick } from 'svelte';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
@@ -545,7 +546,7 @@ describe('Settings › Backgrounds when your backgrounds could not be read', () 
 // dialog opened at), never through edit mode.
 describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place', () => {
 	const doc = (rev: number, over: { tabBg?: unknown; folderBg?: unknown; noFolder?: boolean; dashBg?: unknown } = {}) => ({
-		schemaVersion: 3, layoutVersion: LAYOUT_VERSION,
+		format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 		dashboards: [{
 			id: 'd1', name: 'Home', path: '/home', revision: rev,
 			// Phase 3.2b step 13: pictures are pointers, drawn from the dashboard's entries.

@@ -1,5 +1,5 @@
 import type { TileItem } from '$lib/types';
-import type { FolderItem, LayoutDoc, TreeItem } from '$lib/types/layout';
+import type { FolderItem, TreeConfig, TreeItem } from '$lib/types/layout';
 
 /** What a search result is. */
 export type SearchKind = 'tab' | 'folder' | 'tile';
@@ -55,7 +55,7 @@ function fields(name: string, entry?: TileItem) {
 }
 
 /** Index every tab, tile and folder of the document (one dashboard, or all when none is given). Built once per open. */
-export function buildSearchIndex(doc: LayoutDoc | null, onlyDashboardId?: string): SearchItem[] {
+export function buildSearchIndex(doc: TreeConfig | null, onlyDashboardId?: string): SearchItem[] {
   if (!doc) return [];
   const out: SearchItem[] = [];
   for (const d of doc.dashboards ?? []) {

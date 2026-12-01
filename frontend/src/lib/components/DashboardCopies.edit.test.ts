@@ -69,7 +69,7 @@ beforeEach(() => {
   resetFolderViewsForTests();
   resetOpenInPlaceForTests();
   isAuthenticated.set(true);
-  config.set({ schemaVersion: 3, dashboards: [d1] });
+  config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d1] });
   toast.clear();
   revealRequest.set(null);
   begin('d1');

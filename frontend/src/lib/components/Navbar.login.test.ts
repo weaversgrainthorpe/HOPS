@@ -31,7 +31,7 @@ vi.mock('$lib/utils/api', async () => ({
 	getConfigFor: vi.fn(async () => ({ config: signedOutDoc(), configRevision: '' }))
 }));
 const signedOutDoc = vi.hoisted(() => () => ({
-	schemaVersion: 3,
+	format: 0, configRevision: '', dateStyle: 'named', timeZone: 'UTC',
 	signedOutView: true,
 	signedOutButtons: false,
 	dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
@@ -54,7 +54,7 @@ const apiLogin = api.login as unknown as ReturnType<typeof vi.fn>;
 
 function doc(): Config {
 	return {
-		schemaVersion: 3,
+		format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 		dashboards: [
 			{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }
 		]

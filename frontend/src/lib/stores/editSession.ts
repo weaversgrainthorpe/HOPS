@@ -1,6 +1,6 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
 import { nowStamp } from '$lib/utils/dateTime';
-import type { TreeDashboard, LayoutDoc } from '$lib/types/layout';
+import type { TreeDashboard, TreeConfig } from '$lib/types/layout';
 import { saveDashboardV3, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, EditLeaseError, MigrationFailedError, previewImport, importConfig } from '$lib/utils/api';
 import { importProblems } from '$lib/utils/importResult';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
@@ -135,7 +135,7 @@ function ownSide(s: EditSession, m: CrossMove) {
 }
 
 /** The other dashboard of the session's move has changed since it, as far as the layout held here shows. */
-function otherSideChanged(s: EditSession, m: CrossMove, doc: LayoutDoc | null): boolean {
+function otherSideChanged(s: EditSession, m: CrossMove, doc: TreeConfig | null): boolean {
   const other = ownSide(s, m) === m.source ? m.target : m.source;
   const held = findLayoutDashboard(other.id, doc);
   return !!held && typeof held.revision === 'number' && held.revision !== other.revisionAfter;
@@ -146,7 +146,7 @@ function otherSideChanged(s: EditSession, m: CrossMove, doc: LayoutDoc | null): 
  * empty, its base revision is still the one the move left it at, and the layout held here shows
  * the other dashboard at the revision the move left it at too (the server checks both again).
  */
-function isCrossMoveUndoable(s: EditSession | null, doc: LayoutDoc | null = get(layoutDoc)): boolean {
+function isCrossMoveUndoable(s: EditSession | null, doc: TreeConfig | null = get(layoutDoc)): boolean {
   const m = s?.crossMove;
   return (
     !!s && !!m && !isDirty(s) && s.undo.length === 0 && s.baseRevision === ownSide(s, m).revisionAfter &&
@@ -538,7 +538,7 @@ const retickOnUndo = new WeakMap<TreeDashboard, string[]>();
  * false (and changes nothing) when the session is dirty or the dashboard is
  * missing from the layout.
  */
-export function rebaseCleanSession(layout: LayoutDoc | undefined): boolean {
+export function rebaseCleanSession(layout: TreeConfig | undefined): boolean {
   const s = get(state);
   if (!s || isDirty(s) || !layout) return false;
   const d = findLayoutDashboard(s.dashboardId, layout);

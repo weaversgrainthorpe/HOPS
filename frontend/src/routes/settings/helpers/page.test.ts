@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 
 // /settings/helpers: how it works, the computers paired with this HOPS (each with its scripts and a
@@ -1316,7 +1317,7 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 	});
 
 	it('two tiles use it: the shared in-use question, both listed with their path and a Locate each; Remove anyway forces', async () => {
-		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [
 			dash('d1', 'Home', [ssh('t1', 'Backup', 'a1'), ssh('t2', 'Other', 'b2'), { kind: 'folder', id: 'f', name: 'Admin', folder: { items: [ssh('t3', 'Reboot', 'a1')], open: false, showTitle: true, stopsStatusChecks: false } }])
 		] } as unknown as Config);
 		api.removeHelperComputer.mockResolvedValue(undefined);
@@ -1340,7 +1341,7 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 	});
 
 	it('none use it: the plain question says so', async () => {
-		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash('d1', 'Home', [ssh('t2', 'Other', 'b2')])] } as unknown as Config);
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [ssh('t2', 'Other', 'b2')])] } as unknown as Config);
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await manage('pgdev', 'Remove from HOPS');
@@ -1363,9 +1364,9 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 	});
 
 	it('the server refuses and the dashboards, read again, have a tile on it: the in-use question, "put to use since"', async () => {
-		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash('d1', 'Home', [])] } as unknown as Config);
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [])] } as unknown as Config);
 		api.removeHelperComputer.mockRejectedValueOnce(new ComputerInUseError('1 tile runs scripts on this computer; removing it would stop that tile working.', 1));
-		api.getConfig.mockResolvedValue({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash('d1', 'Home', [ssh('t1', 'Backup', 'a1')])] });
+		api.getConfig.mockResolvedValue({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [ssh('t1', 'Backup', 'a1')])] });
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await removeIt('pgdev');
@@ -1378,7 +1379,7 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 	});
 
 	it('the server refuses (a tile was added since): the error is shown, never a silent remove', async () => {
-		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash('d1', 'Home', [])] } as unknown as Config);
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [])] } as unknown as Config);
 		api.removeHelperComputer.mockRejectedValue(new ComputerInUseError('1 tile runs scripts on this computer; removing it would stop that tile working.', 1));
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');

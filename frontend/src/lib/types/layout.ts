@@ -1,6 +1,6 @@
 import type { Background } from './index';
 import type { TreeItem } from './views';
-export type { ConfigDashboard, GridBox, FolderItem, FolderPart, IndexDashboard, PlacedItem, TileItem, TileKind, TreeDashboard, TreeItem, TreeTab } from './views';
+export type { ConfigDashboard, TreeConfig, GridBox, FolderItem, FolderPart, IndexDashboard, PlacedItem, TileItem, TileKind, TreeDashboard, TreeItem, TreeTab } from './views';
 import type { ConfigDashboard } from './views';
 export { isFolderItem, isTileItem, isWholeDashboard } from './views';
 /** A tile's or folder's placement, as the server sends it (a tile's is its corner). */
@@ -40,45 +40,3 @@ import type { MaxTiles } from '$lib/generated/wire';
 export const DEFAULT_MAX_TILES: Readonly<MaxTiles> = { cols: 4, rows: 3 };
 /** The most columns and rows a maxTiles may ask for (generated from configdoc.MaxTilesLimit). */
 export { MAX_TILES_LIMIT } from '$lib/generated/layout';
-
-export interface LayoutDoc {
-  schemaVersion: 3;
-  /**
-   * The stored layout format: geometry.LAYOUT_VERSION is the form this build writes.
-   * Absent or any other value: another form (or another server); the editor refuses to save into it.
-   */
-  layoutVersion?: number;
-  dashboards: ConfigDashboard[];
-  /**
-   * The global "Show the edit and Settings buttons when signed out" setting, computed per read and
-   * never stored. Absent (an older server): on. Read it through signedOutButtonsHidden.
-   */
-  signedOutButtons?: boolean;
-  /**
-   * The global "Date and time style" setting, computed per read and never stored. Absent (an older
-   * server): the default. lib/utils/dateTime.ts follows it.
-   */
-  dateStyle?: DateStyle;
-  /**
-   * The HOPS time zone (Settings › Global settings › Time zone; an IANA name such as "Europe/London"),
-   * computed per read and never stored. Absent (an older server): UTC. lib/utils/dateTime.ts shows
-   * every time in it (tenet 13).
-   */
-  timeZone?: string;
-  /**
-   * Only the owner's internal builds send it (true): the party themes (the edit-mode logo easter egg)
-   * then come in order, one per party. Absent in every release build: a random theme.
-   */
-  partyCycle?: boolean;
-  /**
-   * Set when the server sent the signed-out view (no full sign-in): a signed-in-only script tile
-   * without its computer, script and time limit, and status checks without their rules. Never
-   * edited or saved from: the editor reloads the whole config first (ensureFullConfig).
-   */
-  signedOutView?: boolean;
-  /**
-   * Signed-out view only: there are dashboards, and every one is Admin only, so this view has none.
-   * "/" then says so instead of "No dashboards yet".
-   */
-  allAdminOnly?: boolean;
-}

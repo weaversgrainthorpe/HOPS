@@ -30,7 +30,7 @@ const check = (over: Partial<api.LinkCheck>): api.LinkCheck => ({
 });
 
 const layout = () => ({
-  schemaVersion: 3,
+  format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
   dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
     { kind: 'link', id: 'a', name: 'Tile a', link: { url: 'http://a.example.lan', statusCheck: false } },
     { kind: 'link', id: 'b', name: 'Tile b', link: { url: 'http://b.example.lan', statusCheck: false } }
@@ -222,7 +222,7 @@ describe('Check all links now', () => {
     const lab = { id: 'd2', name: 'Lab', path: '/lab', revision: 7, tabs: [{ id: 't2', name: 'Main', stopsStatusChecks: false, items: [
       { kind: 'link', id: 'c', name: 'Tile c', link: { url: 'http://c.example.lan', statusCheck: false } }
     ] }] };
-    config.set({ schemaVersion: 3, dashboards: [...layout().dashboards, lab] } as unknown as Config);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [...layout().dashboards, lab] } as unknown as Config);
     const c = { ...failure('c'), dashboardId: 'd2', dashboardName: 'Lab', dashboardPath: '/lab', tabId: 't2' };
     vi.mocked(api.startLinkCheck).mockResolvedValue(check({ failed: [failure('a'), c] }));
     vi.mocked(api.saveDashboardV3).mockImplementation(async (id, dashboard) => {

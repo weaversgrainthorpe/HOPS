@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { get } from 'svelte/store';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 
@@ -42,7 +43,7 @@ import {
 import ConflictBanner from '$lib/components/ConflictBanner.svelte';
 import ParkedDraftBanner from '$lib/components/ParkedDraftBanner.svelte';
 import type { Config } from '$lib/types';
-import type { TreeDashboard, LayoutDoc, TreeItem, GridBox } from '$lib/types/layout';
+import type { TreeDashboard, TreeConfig, TreeItem, GridBox } from '$lib/types/layout';
 
 // 24 columns, p() defaults to a Medium tile's 2 x 2; folder contents have no placements.
 const p = (x: number, y: number, w = 2, h = 2): GridBox => ({ x, y, w, h });
@@ -65,8 +66,8 @@ function dash(): TreeDashboard {
 		]
 	};
 }
-function doc(): LayoutDoc {
-	return { schemaVersion: 3, layoutVersion: 3, dashboards: [dash(), { id: 'other', name: 'O', path: '/o', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] }] };
+function doc(): TreeConfig {
+	return { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash(), { id: 'other', name: 'O', path: '/o', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] }] };
 }
 const draft = () => get(session)!.draft;
 const setName = (n: string) => (d: TreeDashboard) => updateNode(d, 'a', { name: n } as Partial<TreeItem>);
@@ -277,10 +278,10 @@ describe('save', () => {
 		begin('d');
 		apply('1', setName('one'));
 		const sent = draft();
-		const fresh: LayoutDoc = { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...sent, revision: 8 }] };
+		const fresh: TreeConfig = { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...sent, revision: 8 }] };
 		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8, layout: fresh });
 		// A follow-up GET refreshes only the notices; its document is never taken.
-		vi.mocked(api.getConfig).mockResolvedValue({ schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...sent, name: 'from GET', revision: 99 }] });
+		vi.mocked(api.getConfig).mockResolvedValue({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...sent, name: 'from GET', revision: 99 }] });
 		expect(await save()).toBe('saved');
 		expect(api.saveDashboardV3).toHaveBeenCalledWith('d', sent, 7);
 		await new Promise((r) => setTimeout(r, 0));
@@ -329,7 +330,7 @@ describe('save', () => {
 		expect(await save()).toBe('conflict');
 		expect(draft()).toBe(mine);
 		await flush();
-		const fresh: LayoutDoc = { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...dash(), revision: 9, name: 'theirs' }] };
+		const fresh: TreeConfig = { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(), revision: 9, name: 'theirs' }] };
 		vi.mocked(api.getConfig).mockResolvedValue(fresh);
 		await fireEvent.click(screen.getByRole('button', { name: 'Reload (lose my changes)' }));
 		await vi.waitFor(() => expect(get(session)?.baseRevision).toBe(9));
@@ -359,7 +360,7 @@ describe('save', () => {
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
 		await save();
 		// The dashboard is gone from the reloaded layout.
-		vi.mocked(api.getConfig).mockResolvedValue({ schemaVersion: 3, layoutVersion: 3, dashboards: [] });
+		vi.mocked(api.getConfig).mockResolvedValue({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] });
 		await reloadAfterConflict();
 		expect(get(session)).toBeNull();
 		expect(get(editMode)).toBe(false);
@@ -369,7 +370,7 @@ describe('save', () => {
 		begin('d');
 		apply('1', setName('one'));
 		const normalised = { ...draft(), revision: 8, normalisedByServer: true };
-		const fresh: LayoutDoc = { schemaVersion: 3, layoutVersion: 3, dashboards: [normalised] };
+		const fresh: TreeConfig = { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [normalised] };
 		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8, layout: fresh });
 		vi.mocked(api.getConfig).mockResolvedValue(fresh);
 		expect(await save()).toBe('saved');
@@ -806,7 +807,7 @@ describe('save races', () => {
 		begin('d');
 		apply('1', setName('one'));
 		const sent = draft();
-		const fresh: LayoutDoc = { schemaVersion: 3, layoutVersion: 3, dashboards: [clone({ ...sent, revision: 8 })] };
+		const fresh: TreeConfig = { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [clone({ ...sent, revision: 8 })] };
 		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8, layout: fresh });
 		expect(await save()).toBe('saved');
 		const s = get(session)!;
@@ -821,7 +822,7 @@ describe('save races', () => {
 		begin('d');
 		apply('1', setName('one'));
 		const sent = draft();
-		const fresh: LayoutDoc = { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...clone(sent), revision: 8, name: 'normalised' }] };
+		const fresh: TreeConfig = { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...clone(sent), revision: 8, name: 'normalised' }] };
 		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8, layout: fresh });
 		await save();
 		expect(draft()).not.toBe(sent);
@@ -832,13 +833,13 @@ describe('save races', () => {
 		await enableEditMode();
 		apply('1', setName('mine'));
 		const sent = draft();
-		const d = deferred<{ revision: number; layout: LayoutDoc }>();
+		const d = deferred<{ revision: number; layout: TreeConfig }>();
 		vi.mocked(api.saveDashboardV3).mockReturnValue(d.promise);
 		const saving = save();
 		const off = disableEditMode();
 		await flush();
 		expect(get(confirmModalState).isOpen).toBe(false); // not asked while the save is unresolved
-		d.resolve({ revision: 8, layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [clone({ ...sent, revision: 8 })] } });
+		d.resolve({ revision: 8, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [clone({ ...sent, revision: 8 })] } });
 		await saving;
 		expect(await off).toBe(true);
 		expect(get(confirmModalState).isOpen).toBe(false);
@@ -850,13 +851,13 @@ describe('save races', () => {
 		begin('d');
 		apply('1', setName('mine'));
 		const sent = draft();
-		const d = deferred<{ revision: number; layout: LayoutDoc }>();
+		const d = deferred<{ revision: number; layout: TreeConfig }>();
 		vi.mocked(api.saveDashboardV3).mockReturnValue(d.promise);
 		const saving = save();
 		const dropping = discard();
 		await flush();
 		expect(get(confirmModalState).isOpen).toBe(false);
-		d.resolve({ revision: 8, layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [clone({ ...sent, revision: 8 })] } });
+		d.resolve({ revision: 8, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [clone({ ...sent, revision: 8 })] } });
 		await saving;
 		expect(await dropping).toBe(true);
 		expect(get(toast).at(-1)?.message).toMatch(/already saved, so there was nothing to discard/);
@@ -872,13 +873,13 @@ describe('save races', () => {
 		const off = disableEditMode();
 		await flush();
 		expect(get(confirmModalState).isOpen).toBe(true);
-		const d = deferred<{ revision: number; layout: LayoutDoc }>();
+		const d = deferred<{ revision: number; layout: TreeConfig }>();
 		vi.mocked(api.saveDashboardV3).mockReturnValue(d.promise);
 		const saving = save(); // e.g. a keyboard shortcut reached Save
 		closeConfirmModal('alternate');
 		await flush();
 		expect(get(session)).not.toBeNull(); // waits for the save
-		d.resolve({ revision: 8, layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [clone({ ...sent, revision: 8 })] } });
+		d.resolve({ revision: 8, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [clone({ ...sent, revision: 8 })] } });
 		await saving;
 		expect(await off).toBe(true);
 		expect(get(toast).at(-1)?.message).toMatch(/already saved/);
@@ -887,7 +888,7 @@ describe('save races', () => {
 	it('a newer layout revision rebases a CLEAN session, visibly', async () => {
 		begin('d');
 		const theirs = { ...dash(), revision: 9, name: 'theirs' };
-		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [theirs] } as unknown as Config);
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [theirs] } as unknown as Config);
 		await flush();
 		const s = get(session)!;
 		expect(s.baseRevision).toBe(9);
@@ -901,7 +902,7 @@ describe('save races', () => {
 		begin('d');
 		apply('1', setName('mine'));
 		const mine = draft();
-		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...dash(), revision: 9, name: 'theirs' }] } as unknown as Config);
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(), revision: 9, name: 'theirs' }] } as unknown as Config);
 		await flush();
 		expect(draft()).toBe(mine);
 		expect(get(session)!.baseRevision).toBe(7);
@@ -912,7 +913,7 @@ describe('save races', () => {
 		apply('1', setName('one'));
 		const sent = draft();
 		vi.mocked(api.saveDashboardV3).mockResolvedValue({
-			revision: 8, layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [clone({ ...sent, revision: 8 })] }
+			revision: 8, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [clone({ ...sent, revision: 8 })] }
 		});
 		await save();
 		await flush();
@@ -966,15 +967,15 @@ describe('undoToast: what counts as a later change', () => {
 describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 	// d moved tile a to "other" (its tab "OT"): d went 7 -> 8, other 1 -> 2.
 	const otherBefore = (): TreeDashboard => ({ id: 'other', name: 'O', path: '/o', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 'ot', name: 'OT', stopsStatusChecks: false, items: [] }] });
-	function afterMoveDoc(dRev = 8, oRev = 2): LayoutDoc {
+	function afterMoveDoc(dRev = 8, oRev = 2): TreeConfig {
 		const d = dash();
 		const a = d.tabs[0].items.shift()!;
 		const o = otherBefore();
 		o.tabs[0].items.push(a);
-		return { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...d, revision: dRev }, { ...o, revision: oRev }] };
+		return { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...d, revision: dRev }, { ...o, revision: oRev }] };
 	}
 	function moved(): CrossMove {
-		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash(), otherBefore()] } as Config);
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash(), otherBefore()] } as Config);
 		begin('d');
 		const layout = afterMoveDoc();
 		config.set(layout as Config);
@@ -988,7 +989,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		return m;
 	}
 	const setB = (n: string) => (d: TreeDashboard) => updateNode(d, 'b', { name: n } as Partial<TreeItem>);
-	const restored = (): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...dash(), revision: 9 }, { ...otherBefore(), revision: 3 }] });
+	const restored = (): TreeConfig => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(), revision: 9 }, { ...otherBefore(), revision: 3 }] });
 
 	it('crossMove undoable only while clean with empty stack', async () => {
 		const m = moved();
@@ -1029,7 +1030,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		apply('1', setB('one'));
 		const sent = draft();
 		vi.mocked(api.saveDashboardV3).mockResolvedValue({
-			revision: 9, layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...sent, revision: 9 }, { ...otherBefore(), revision: 2 }] }
+			revision: 9, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...sent, revision: 9 }, { ...otherBefore(), revision: 2 }] }
 		});
 		expect(await save()).toBe('saved');
 		expect(get(session)!.crossMove).toBeUndefined();

@@ -210,12 +210,13 @@ func (r *Router) handleGetConfigFromTables(w http.ResponseWriter, req *http.Requ
 		return
 	}
 	if keyed && chose == "" && strings.Trim(key[0], "/") != "" {
-		view["missing"] = key[0]
+		view.Missing = key[0]
 	}
-	if !r.attachTablesNotices(w, view, signedIn) {
+	notices, ok := r.tablesNotices(w, signedIn)
+	if !ok {
 		return
 	}
-	writeJSON(w, view)
+	writeJSON(w, configAnswer{WireConfig: view, adminNoticeParts: notices})
 }
 
 // handleConfigDashboardFromTables is GET /api/config/dashboard/{id} from the tables: one dashboard by id.
@@ -247,17 +248,13 @@ func (r *Router) handleConfigDashboardFromTables(w http.ResponseWriter, req *htt
 		return
 	}
 	var full *store.WireDashboard
-	for _, d := range view["dashboards"].([]any) {
+	for _, d := range view.Dashboards {
 		if wd, ok := d.(*store.WireDashboard); ok {
 			full = wd
 		}
 	}
-	resp := map[string]interface{}{"format": store.ReadFormat, "dashboard": full, "revision": full.Revision,
-		"configRevision": view["configRevision"]}
-	if !signedIn {
-		resp["signedOutView"] = true
-	}
-	writeJSON(w, resp)
+	writeJSON(w, store.WireDashboardAnswer{Format: store.ReadFormat, Dashboard: full, Revision: full.Revision,
+		ConfigRevision: view.ConfigRevision, SignedOutView: !signedIn})
 }
 
 // tablesReadStart is what every read starts with (as loadPublicView): the answer varies by session, an
@@ -319,7 +316,7 @@ func pickForRoute(visible []store.IndexEntry, key string) string {
 
 // tablesView is the answer: every visible dashboard, in full when trees holds it and as an index entry
 // otherwise, and what every read carries (the settings a viewer needs, the time zone).
-func (r *Router) tablesView(index []store.IndexEntry, trees []*store.Tree, signedIn bool) (map[string]interface{}, error) {
+func (r *Router) tablesView(index []store.IndexEntry, trees []*store.Tree, signedIn bool) (*store.WireConfig, error) {
 	full := map[string]*store.Tree{}
 	for _, t := range trees {
 		full[t.Dashboard.ID] = t
@@ -356,22 +353,17 @@ func (r *Router) tablesView(index []store.IndexEntry, trees []*store.Tree, signe
 		dashes = append(dashes, &store.WireDashboard{Dashboard: t.Dashboard, Display: display, Icons: t.Icons,
 			Backgrounds: t.Backgrounds, SignedOutView: !signedIn})
 	}
-	view := map[string]interface{}{
-		"format":           store.ReadFormat,
-		"dashboards":       dashes,
-		"configRevision":   hex.EncodeToString(h.Sum(nil))[:16],
-		"signedOutButtons": r.settings.GetBool(settings.KeyDisplaySignedOutButtons),
-		"dateStyle":        r.settings.Get(settings.KeyDisplayDateStyle),
-		"timeZone":         hopstime.Current().Name,
-	}
-	if partyCycle {
-		view["partyCycle"] = true
-	}
-	if !signedIn {
-		view["signedOutView"] = true
-		if len(index) > 0 && len(visible) == 0 {
-			view["allAdminOnly"] = true // the viewer's "/" says so, not "No dashboards yet"
-		}
+	view := &store.WireConfig{
+		Format:           store.ReadFormat,
+		Dashboards:       dashes,
+		ConfigRevision:   hex.EncodeToString(h.Sum(nil))[:16],
+		SignedOutButtons: r.settings.GetBool(settings.KeyDisplaySignedOutButtons),
+		DateStyle:        r.settings.Get(settings.KeyDisplayDateStyle),
+		TimeZone:         hopstime.Current().Name,
+		PartyCycle:       partyCycle,
+		SignedOutView:    !signedIn,
+		// The viewer's "/" says so, not "No dashboards yet".
+		AllAdminOnly: !signedIn && len(index) > 0 && len(visible) == 0,
 	}
 	return view, nil
 }
@@ -391,18 +383,25 @@ func (r *Router) wireDisplay(s store.DashSettings) store.WireDisplay {
 	}
 }
 
-// attachTablesNotices adds the admin's notices: today's (attachNotices, which still reads the old data for the
-// notices about it) and the upgrade's own. On failure it has written the error.
-func (r *Router) attachTablesNotices(w http.ResponseWriter, view map[string]interface{}, signedIn bool) bool {
+// configAnswer is GET /api/config's answer from the tables: the dashboards' wire (store.WireConfig, whose browser
+// type is generated) and, for a signed-in admin, the notices beside it (the browser's own Config type).
+type configAnswer struct {
+	*store.WireConfig
+	adminNoticeParts
+}
+
+// tablesNotices is the admin's notices: today's (noticeParts, which still reads the old data for the notices
+// about it) and the upgrade's own. ok false: it has written the error.
+func (r *Router) tablesNotices(w http.ResponseWriter, signedIn bool) (adminNoticeParts, bool) {
 	if !signedIn {
-		return true
+		return adminNoticeParts{}, true
 	}
 	stored, err := configdoc.Load(r.db)
 	if err != nil {
 		writeAPIError(w, loadErr(err))
-		return false
+		return adminNoticeParts{}, false
 	}
-	r.attachNotices(w, stored, view, signedIn)
+	parts := r.noticeParts(w, stored, signedIn)
 	ns := r.upgradeNotices()
 	if r.picturesNotice != nil {
 		ns = append(ns, *r.picturesNotice)
@@ -412,10 +411,9 @@ func (r *Router) attachTablesNotices(w http.ResponseWriter, view map[string]inte
 	}
 	if len(ns) > 0 {
 		w.Header().Set("Cache-Control", "private, no-store")
-		existing, _ := view["notices"].([]notice)
-		view["notices"] = append(ns, existing...)
+		parts.Notices = append(ns, parts.Notices...)
 	}
-	return true
+	return parts, true
 }
 
 // tablesReadErr is a failed read from the tables, said visibly: a dashboard that can't be assembled is that

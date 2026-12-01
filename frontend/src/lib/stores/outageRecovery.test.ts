@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   checkAuth: vi.fn(async () => ({ authenticated: true, mustChangePassword: false })),
-  getConfig: vi.fn(async () => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [] }))
+  getConfig: vi.fn(async () => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] }))
 }));
 vi.mock('$app/stores', async () => {
   const { writable } = await import('svelte/store');
@@ -19,7 +20,7 @@ import { recoverFromOutage } from './outageRecovery';
 import type { Config } from '$lib/types';
 
 const held = (): Config => ({
-  schemaVersion: 3, layoutVersion: 3,
+  format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
   dashboards: [{ id: 'a', name: 'A', path: '/a', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [] }] }]
 } as unknown as Config);
 const getConfig = vi.mocked(api.getConfig);

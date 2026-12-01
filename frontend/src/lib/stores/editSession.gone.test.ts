@@ -5,6 +5,7 @@
 // - The 409 banner offers Save my version as a new dashboard (the draft is kept).
 // - Other tabs of this browser count for the "being edited" rule.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { get } from 'svelte/store';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
@@ -37,12 +38,12 @@ import {
 	dashboardsBeingEdited, beingEditedRefusal, anyBeingEditedRefusal, setOtherTabsEditing, sessionBusy
 } from './editSession';
 import ConflictBanner from '$lib/components/ConflictBanner.svelte';
-import type { TreeDashboard, LayoutDoc } from '$lib/types/layout';
+import type { TreeDashboard, TreeConfig } from '$lib/types/layout';
 
 const dash = (over: Partial<TreeDashboard> = {}): TreeDashboard =>
 	({ id: 'd', name: 'Lab', path: '/lab', revision: 7, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }], ...over }) as TreeDashboard;
 const other = (): TreeDashboard => ({ id: 'o', name: 'Other', path: '/o', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] }) as TreeDashboard;
-const docOf = (...ds: TreeDashboard[]): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: ds });
+const docOf = (...ds: TreeDashboard[]): TreeConfig => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: ds });
 const rename = (n: string) => (d: TreeDashboard) => ({ ...d, name: n });
 const setRoute = (id: string | undefined) => (route.v as import('svelte/store').Writable<unknown>).set(id ? { id } : undefined);
 const flush = () => new Promise((r) => setTimeout(r, 0));

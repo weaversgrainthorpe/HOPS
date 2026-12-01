@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, within, fireEvent } from '@testing-library/svelte';
 
 vi.mock('$lib/utils/api', async () => {
@@ -28,7 +29,7 @@ const dash = (id: string, name: string, children: unknown[], gate?: boolean) => 
 }) as unknown as TreeDashboard;
 
 function setConfig(...ds: TreeDashboard[]) {
-  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: ds } as Config);
+  config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: ds } as Config);
 }
 function globalIs(v: string) {
   vi.mocked(api.listSettings).mockResolvedValue({

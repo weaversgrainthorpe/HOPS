@@ -7,17 +7,17 @@ import { dateStyle } from '$lib/utils/dateTime';
 // copy never puts back a style Global settings has just saved (review DT2, scenario C).
 describe('config → Date and time style', () => {
 	it('applies a served style once, and an unchanged copy never overrides a newer saved one', () => {
-		config.set({ schemaVersion: 3, dashboards: [], dateStyle: 'iso' });
+		config.set({ format: 0, configRevision: '', signedOutButtons: true, timeZone: 'UTC', dashboards: [], dateStyle: 'iso' });
 		expect(get(dateStyle)).toBe('iso');
 		dateStyle.set('us'); // Global settings saved US; the config re-read has not landed yet
 		config.update((c) => (c ? { ...c, dashboards: [] } : c)); // an unrelated update, old copy
 		expect(get(dateStyle)).toBe('us');
-		config.set({ schemaVersion: 3, dashboards: [], dateStyle: 'numeric' });
+		config.set({ format: 0, configRevision: '', signedOutButtons: true, timeZone: 'UTC', dashboards: [], dateStyle: 'numeric' });
 		expect(get(dateStyle)).toBe('numeric');
 	});
 	it('never applies a style it doesn\'t know', () => {
-		config.set({ schemaVersion: 3, dashboards: [], dateStyle: 'named' });
-		config.set({ schemaVersion: 3, dashboards: [], dateStyle: 'klingon' as never });
+		config.set({ format: 0, configRevision: '', signedOutButtons: true, timeZone: 'UTC', dashboards: [], dateStyle: 'named' });
+		config.set({ format: 0, configRevision: '', signedOutButtons: true, timeZone: 'UTC', dashboards: [], dateStyle: 'klingon' as never });
 		expect(get(dateStyle)).toBe('named');
 	});
 });

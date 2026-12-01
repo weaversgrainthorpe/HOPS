@@ -122,7 +122,7 @@ describe('MoveCopyDialog tree picker', () => {
 
   it('copy to another dashboard calls transfer with both revisions, then refreshes the session', async () => {
     const fresh = {
-      schemaVersion: 3 as const,
+      format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
       dashboards: [{ ...deepHome(), revision: 6 }, { ...deepOther(), revision: 3 }]
     };
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 3, layout: fresh });
@@ -240,7 +240,7 @@ describe('MoveCopyDialog tree picker', () => {
   it('a move to another dashboard offers Undo in its toast; a copy does not', async () => {
     const moved = deepHome();
     moved.tabs[0].items = moved.tabs[0].items.filter((n) => n.id !== 'a');
-    const fresh = { schemaVersion: 3 as const, dashboards: [{ ...moved, revision: 6 }, { ...deepOther(), revision: 3 }] };
+    const fresh = { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...moved, revision: 6 }, { ...deepOther(), revision: 3 }] };
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 3, layout: fresh });
     toast.clear();
     render(MoveCopyDialog, { ids: ['a'], onClose });

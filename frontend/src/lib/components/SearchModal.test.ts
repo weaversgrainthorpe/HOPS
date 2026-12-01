@@ -77,7 +77,7 @@ beforeEach(() => {
   resetOpenInPlaceForTests();
   revealRequest.set(null);
   editMode.set(false);
-  config.set({ schemaVersion: 3, dashboards: [layoutD1] } as Config);
+  config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [layoutD1] } as Config);
 });
 afterEach(() => {
   // Unmount first, so nothing re-renders after the stubs (ResizeObserver) are removed.
@@ -188,7 +188,7 @@ describe('SearchModal scope', () => {
 
   it('more than 50 matches: says how many it is showing of how many', async () => {
     const many = Array.from({ length: 73 }, (_, i) => tile(`m${i}`, `Many ${i}`));
-    config.set({ schemaVersion: 3, dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: many }] }] } as Config);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: many }] }] } as Config);
     render(SearchModal, { onClose: vi.fn() });
     await tick();
     const input = screen.getByRole('textbox', { name: /search tiles/i });
@@ -279,7 +279,7 @@ describe('SearchModal open vs show', () => {
 
   it('Enter on an SSH script tile shows and clicks it on its dashboard (it runs there), never opening an address', async () => {
     config.set({
-      schemaVersion: 3,
+      format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
       dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('s1', 'Backup script', { kind: 'script', script: { action: 'backup', computer: '', showOutput: true, whenClicked: 'run', signedInOnly: true } })] }] }]
     } as Config);
     render(SearchModal, { onClose: () => {} });
@@ -332,7 +332,7 @@ describe('SearchModal while the other dashboards are still arriving', () => {
   };
   beforeEach(() => {
     resetPartialLoadingForTests();
-    config.set({ schemaVersion: 3, dashboards: [layoutD1, labIndex] } as Config);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [layoutD1, labIndex] } as Config);
   });
 
   it('the search box only promises what is loaded, until everything is', async () => {
@@ -344,7 +344,7 @@ describe('SearchModal while the other dashboards are still arriving', () => {
     expect(box).toHaveAccessibleName(expect.stringContaining('Search the loaded dashboards'));
     expect(box).toHaveAccessibleName(expect.stringContaining('Home'));
     expect(screen.getByText(/Not searched yet \(still loading\): Lab\./)).toBeInTheDocument();
-    config.set({ schemaVersion: 3, dashboards: [layoutD1, labFull] } as Config);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [layoutD1, labFull] } as Config);
     await tick();
     expect(screen.getByRole('heading')).toHaveTextContent('Search all dashboards');
     expect(screen.queryByText(/Not searched/)).toBeNull();
@@ -364,7 +364,7 @@ describe('SearchModal while the other dashboards are still arriving', () => {
 
   it('when the other dashboards could not be loaded: says so with Retry, and Retry recovers', async () => {
     otherDashboards.set({ error: 'HOPS hit an error' });
-    vi.mocked(api.getConfig).mockResolvedValueOnce({ schemaVersion: 3, dashboards: [layoutD1, labFull] } as Config);
+    vi.mocked(api.getConfig).mockResolvedValueOnce({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [layoutD1, labFull] } as Config);
     render(SearchModal, { onClose: () => {} });
     await tick();
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the other dashboards");
@@ -391,7 +391,7 @@ describe('SearchModal while the other dashboards are still arriving', () => {
       cleanup();
     }
     // Nothing held in full (an unknown address): no hint, the status says it all.
-    config.set({ schemaVersion: 3, dashboards: [labIndex] } as Config);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [labIndex] } as Config);
     render(SearchModal, { onClose: () => {} });
     await tick();
     expect(document.querySelector('.search-empty-hint')).toBeNull();
@@ -431,7 +431,7 @@ describe('SearchModal title and scope switch', () => {
   } as TreeDashboard;
   // Display order: Garage (0), Home (1), Lab (2). Home is the open dashboard.
   const threeDashboards = () =>
-    config.set({ schemaVersion: 3, dashboards: [layoutD2, { ...layoutD1, position: 1 }, layoutD0] } as Config);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [layoutD2, { ...layoutD1, position: 1 }, layoutD0] } as Config);
   const input = () => screen.getByRole('textbox', { name: /search/i });
   const type = async (v: string) => {
     await fireEvent.input(input(), { target: { value: v } });
@@ -541,7 +541,7 @@ describe('SearchModal title and scope switch', () => {
       id, name, path: '/' + id, position: order, revision: 1,
       tabs: [{ id: id + 't', name: 'T', items: [tile(tileId, 'Printer')] }]
     }) as TreeDashboard;
-    config.set({ schemaVersion: 3, dashboards: [same('zlab', 'Lab', 2, 'p3'), same('home', 'Home', 1, 'p2'), same('agarage', 'Garage', 0, 'p1')] } as Config);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [same('zlab', 'Lab', 2, 'p3'), same('home', 'Home', 1, 'p2'), same('agarage', 'Garage', 0, 'p1')] } as Config);
     setPage({ dashboard: 'home' });
     localStorage.setItem('hops_search_scope', 'all');
     render(SearchModal, { onClose: () => {} });
@@ -729,7 +729,7 @@ describe('SearchModal title and scope switch', () => {
     it('over 999 matches: every chip shows its count in the one number style, not just All', async () => {
       const many = Array.from({ length: 1500 }, (_, i) => tile(`m${i}`, `Many ${i}`));
       const folders1200 = Array.from({ length: 1200 }, (_, i) => folder(`f${i}`, `Many folder ${i}`, false, []));
-      config.set({ schemaVersion: 3, dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [...many, ...folders1200] }] }] } as Config);
+      config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [...many, ...folders1200] }] }] } as Config);
       setPage({ dashboard: 'home' });
       render(SearchModal, { onClose: () => {} });
       await tick();
@@ -748,7 +748,7 @@ describe('SearchModal title and scope switch', () => {
     const labIndex = { id: 'd2', name: 'Lab', path: '/lab', revision: 1, partial: true } as unknown as TreeDashboard;
     beforeEach(() => {
       resetPartialLoadingForTests();
-      config.set({ schemaVersion: 3, dashboards: [layoutD1, labIndex] } as Config);
+      config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [layoutD1, labIndex] } as Config);
       setPage({ dashboard: 'home' });
       localStorage.setItem('hops_search_scope', 'all');
     });

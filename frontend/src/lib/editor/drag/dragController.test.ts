@@ -524,7 +524,7 @@ describe('touch handling', () => {
     // The server's stored copy differs (normalised), so the draft is replaced.
     vi.mocked(api.saveDashboardV3).mockResolvedValue({
       revision: 6,
-      layout: { schemaVersion: 3, dashboards: [{ ...JSON.parse(JSON.stringify(savedDraft)), revision: 6, normalisedByServer: true }] }
+      layout: { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...JSON.parse(JSON.stringify(savedDraft)), revision: 6, normalisedByServer: true }] }
     } as never);
     expect(await save()).toBe('saved');
     expect(draft()).not.toBe(savedDraft); // the save swapped the draft reference
@@ -544,7 +544,7 @@ describe('touch handling', () => {
     moveTo(350, 50);
     flush();
     expect(get(drag)).not.toBeNull();
-    land({ revision: 6, layout: { schemaVersion: 3, dashboards: [{ ...JSON.parse(JSON.stringify(sent)), revision: 6 }] } });
+    land({ revision: 6, layout: { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...JSON.parse(JSON.stringify(sent)), revision: 6 }] } });
     expect(await saving).toBe('saved');
     expect(draft()).toBe(sent);
     expect(get(drag)).not.toBeNull(); // still dragging

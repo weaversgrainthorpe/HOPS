@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { get } from 'svelte/store';
 import type { Config } from '$lib/types';
 import type { TreeDashboard } from '$lib/types/layout';
@@ -76,7 +77,7 @@ function full(id: string, revision: number): TreeDashboard {
 function index(id: string, revision: number): TreeDashboard {
   return { id, name: id.toUpperCase(), path: `/${id}`, position: id.charCodeAt(0), revision, partial: true } as unknown as TreeDashboard;
 }
-const doc = (...ds: TreeDashboard[]): Config => ({ schemaVersion: 3, layoutVersion: 3, dashboards: ds });
+const doc = (...ds: TreeDashboard[]): Config => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: ds });
 const idx = (configRevision: string, ...ds: TreeDashboard[]) => ({ config: doc(...ds), configRevision });
 
 function deferred<T>() {

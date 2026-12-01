@@ -224,19 +224,42 @@ func (r *Router) loadPublicView(w http.ResponseWriter, req *http.Request) (store
 	return stored, r.publicDoc(stored, signedIn), signedIn, true
 }
 
-// attachNotices adds migrationNotices and notices to a config view, for a
-// signed-in admin only (a signed-out caller, or a session that still owes a
-// password change, gets none), and marks the response no-store when it
-// carries admin-only notices.
+// adminNoticeParts are what an admin's config read carries beside the dashboards: the port a saved change waits
+// to move to, the startup migration's renames and the one-time notices.
+type adminNoticeParts struct {
+	RestartPortWaiting *int     `json:"restartPortWaiting,omitempty"`
+	MigrationNotices   []string `json:"migrationNotices,omitempty"`
+	Notices            []notice `json:"notices,omitempty"`
+}
+
+// attachNotices adds migrationNotices and notices to a config view (the old document's read), as noticeParts.
 func (r *Router) attachNotices(w http.ResponseWriter, stored configdoc.Obj, view map[string]interface{}, signedIn bool) {
+	p := r.noticeParts(w, stored, signedIn)
+	if p.RestartPortWaiting != nil {
+		view["restartPortWaiting"] = *p.RestartPortWaiting
+	}
+	if p.MigrationNotices != nil {
+		view["migrationNotices"] = p.MigrationNotices
+	}
+	if p.Notices != nil {
+		view["notices"] = p.Notices
+	}
+}
+
+// noticeParts is what a config read carries beside the dashboards, for a signed-in admin only (a signed-out
+// caller, or a session that still owes a password change, gets none); it marks the response no-store when it
+// carries admin-only notices.
+func (r *Router) noticeParts(w http.ResponseWriter, stored configdoc.Obj, signedIn bool) adminNoticeParts {
+	var out adminNoticeParts
 	if !signedIn {
-		return
+		return out
 	}
 	// The port a saved change waits to move to (0: none), read when the app's page loads: the only new
 	// port that page's picture rule lets Restart HOPS check (csp.go img-src; restartHops.ts).
-	view["restartPortWaiting"] = r.restartPortWaiting()
+	port := r.restartPortWaiting()
+	out.RestartPortWaiting = &port
 	if len(r.migration.Renames) > 0 {
-		view["migrationNotices"] = migrationNotices(r.migration.Renames, stored)
+		out.MigrationNotices = migrationNotices(r.migration.Renames, stored)
 	}
 	// One-time notices (notices.go), like migrationNotices only when any;
 	// backup problems first, and only for a signed-in admin (backup_notices.go).
@@ -264,8 +287,9 @@ func (r *Router) attachNotices(w http.ResponseWriter, stored configdoc.Obj, view
 		w.Header().Add("Vary", "Authorization")
 	}
 	if ns := append(adminNotices, r.currentNotices(stored)...); len(ns) > 0 {
-		view["notices"] = ns
+		out.Notices = ns
 	}
+	return out
 }
 
 // handleConfigDashboard serves GET /api/config/dashboard/{id} (public): one

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
@@ -33,7 +34,7 @@ class FakeRO {
 }
 
 const docWith = (name: string, path: string, extra: Record<string, unknown>[] = []): Config => ({
-  schemaVersion: 3, layoutVersion: 3,
+  format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
   dashboards: [
     { id: 'd1', name, path, revision: 2, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }] },
     ...extra

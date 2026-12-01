@@ -376,7 +376,7 @@ describe('fetchAndKeep', () => {
     cache.stored.set('http://hops.test/api/config?dashboard=lab', json({ dashboards: [{ id: 'home' }, { id: 'lab' }] }));
     cache.stored.set('http://hops.test/api/config?dashboard=home', json({ dashboards: [{ id: 'home' }] }));
     cache.stored.set('http://hops.test/icons/a.png', new Response('png'));
-    await fetchAndKeep(req(), async () => json({ schemaVersion: 3, dashboards: [{ id: 'home' }] }), async () => cache);
+    await fetchAndKeep(req(), async () => json({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'home' }] }), async () => cache);
     expect([...cache.stored.keys()].sort()).toEqual([
       'http://hops.test/api/config',
       'http://hops.test/api/config/dashboard/home',

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
 
 // Task 93: someone not signed in is never sent an Admin only dashboard, so an address with no dashboard
@@ -45,7 +46,7 @@ const dash = (id: string, order: number, extra: Partial<TreeDashboard> = {}): Tr
   tabs: [{ id: `t-${id}`, name: 'Main', stopsStatusChecks: false, items: [] }], ...extra
 }) as unknown as TreeDashboard;
 const doc = (dashboards: TreeDashboard[], signedOut: boolean): Config =>
-  ({ schemaVersion: 3, layoutVersion: 3, dashboards, ...(signedOut ? { signedOutView: true } : {}) }) as unknown as Config;
+  ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards, ...(signedOut ? { signedOutView: true } : {}) }) as unknown as Config;
 
 let realMatchMedia: typeof window.matchMedia;
 function narrow(on: boolean) {

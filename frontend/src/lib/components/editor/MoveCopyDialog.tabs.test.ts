@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
@@ -44,7 +45,7 @@ function afterTabMove(tabId: string) {
   h.tabs = h.tabs.filter((t) => t.id !== tabId);
   const l = lab();
   l.tabs.push(moved);
-  return { schemaVersion: 3 as const, layoutVersion: 3, dashboards: [{ ...h, revision: 6 }, other(), { ...l, revision: 4 }] };
+  return { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...h, revision: 6 }, other(), { ...l, revision: 4 }] };
 }
 
 beforeEach(() => {
@@ -206,7 +207,7 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
     // Undo: the server puts both back.
     vi.mocked(api.undoTransfer).mockResolvedValue({
       sourceRevision: 7, targetRevision: 5,
-      layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...home(), revision: 7 }, other(), { ...lab(), revision: 5 }] }
+      layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...home(), revision: 7 }, other(), { ...lab(), revision: 5 }] }
     });
     ok.action!.onClick();
     await waitFor(() => expect(api.undoTransfer).toHaveBeenCalledTimes(1));
@@ -220,7 +221,7 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
   });
 
   it('a copy to another dashboard says where, with no Undo (as for items); copies get fresh ids on the server', async () => {
-    vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 5, targetRevision: 4, layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [home(), other(), { ...lab(), revision: 4 }] } });
+    vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 5, targetRevision: 4, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home(), other(), { ...lab(), revision: 4 }] } });
     expect(await transferTabs(['t1', 't2'], 'copy', 'lab')).toBe(true);
     expect(vi.mocked(api.transferNodes).mock.calls[0][0]).toMatchObject({ mode: 'copy', tabIds: ['t1', 't2'] });
     expect(messages()).toContain('Copied the 2 tabs to "Lab" (at the end of its tabs) and saved.');

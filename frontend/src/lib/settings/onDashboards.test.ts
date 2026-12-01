@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { linkKey, tilePlaces, rowPlaces, alreadyPlaces, alreadyMark, alreadyCountText, ALREADY_RULE } from './onDashboards';
-import type { LayoutDoc } from '$lib/types/layout';
+import type { TreeConfig } from '$lib/types/layout';
 
 // Two links are the same site when their linkKeys match (and they are web addresses).
 const sameLink = (a: string, b: string) => {
@@ -44,7 +44,7 @@ const doc = {
 		] }] },
 		{ id: 'd2', name: 'Home', path: '/', position: 1, tabs: [{ id: 't2', name: 'Main', stopsStatusChecks: false, items: [tile('c', 'NAS', 'http://192.0.2.5:5000/')] }] }
 	]
-} as unknown as LayoutDoc;
+} as unknown as TreeConfig;
 
 describe('already on your dashboards', () => {
 	const places = tilePlaces(doc);
@@ -65,7 +65,7 @@ describe('already on your dashboards', () => {
 	describe('Task 164: a tile with the same web address, nothing else', () => {
 		const t4 = { dashboards: [{ id: 'd', name: 'Home', path: '/', position: 0, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
 			tile('j', 'Jellyfin', 'https://jellyfin.example.com/'), tile('ip', 'Box', 'http://192.0.2.4:80/'), tile('bare', 'Bare', 'http://192.0.2.4/')
-		] }] }] } as unknown as LayoutDoc;
+		] }] }] } as unknown as TreeConfig;
 		const p4 = tilePlaces(t4);
 		const ids = (r: Parameters<typeof rowPlaces>[0] & Record<string, unknown>, shown?: string) => rowPlaces(r, p4, shown).map((p) => p.tileId);
 		it('a file pair 192.0.2.4:80 → https://jellyfin.example.com (the row is the name): Already a tile', () => {
@@ -125,7 +125,7 @@ describe('already on your dashboards', () => {
 	});
 	it('two tiles of one name on one dashboard are two places', () => {
 		const twins = { dashboards: [{ id: 'd', name: 'Home', path: '/', position: 0, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
-			tile('x1', 'NAS', 'http://192.0.2.5/'), tile('x2', 'NAS', 'http://192.0.2.5/')] }] }] } as unknown as LayoutDoc;
+			tile('x1', 'NAS', 'http://192.0.2.5/'), tile('x2', 'NAS', 'http://192.0.2.5/')] }] }] } as unknown as TreeConfig;
 		expect(rowPlaces({ suggestedUrl: 'http://192.0.2.5/' }, tilePlaces(twins)).map((p) => p.tileId)).toEqual(['x1', 'x2']);
 	});
 	it("each place's Locate goes to the tile: its dashboard, tab and folders (the shared showOnDashboard target)", () => {

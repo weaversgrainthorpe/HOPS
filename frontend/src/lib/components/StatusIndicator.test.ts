@@ -31,7 +31,7 @@ const withCheck = (on: boolean): EntryType => ({ ...base, link: { url: 'http://x
 beforeEach(() => {
   vi.mocked(getStatus).mockReset();
   config.set({
-    schemaVersion: 3,
+    format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
     dashboards: [{ adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
       id: 'd1', name: 'Home', path: '/h', position: 0, revision: 1,
       tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [

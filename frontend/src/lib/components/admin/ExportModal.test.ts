@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 vi.mock('$lib/utils/api', async (orig) => ({
   ...(await orig<typeof import('$lib/utils/api')>()),
   getConfig: vi.fn(),
@@ -14,7 +15,7 @@ afterEach(() => config.set(null));
 describe('ExportModal (m7)', () => {
   it('counts and lists every dashboard (the free-layout Showcase included), each exportable, in display order', () => {
     config.set({
-      schemaVersion: 3,
+      format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
       dashboards: [
         { id: 'd2', name: 'Work', path: '/work', position: 1, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] },
         { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] },
@@ -42,7 +43,7 @@ describe('ExportModal with only the index of the other dashboards', () => {
     const { default: ExportModal } = await import('./ExportModal.svelte');
     const err = vi.spyOn(toast, 'error');
     resetPartialLoadingForTests();
-    config.set({ schemaVersion: 3, dashboards: [
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [
       { id: 'a', name: 'A', path: '/a', revision: 1, tabs: [] },
       { id: 'b', name: 'B', path: '/b', revision: 1, partial: true }
     ] } as never);
@@ -64,7 +65,7 @@ describe('ExportModal: one export, its reason on failure, and the unsaved-change
     const { toast } = await import('$lib/stores/toast');
     const { fireEvent, waitFor } = await import('@testing-library/svelte');
     const err = vi.spyOn(toast, 'error');
-    config.set({ schemaVersion: 3, dashboards: [home()] } as never);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home()] } as never);
     vi.mocked(api.exportConfig).mockRejectedValue(new Error('Server error (500): disk full'));
     const onClose = vi.fn();
     render(ExportModal, { onClose });
@@ -82,7 +83,7 @@ describe('ExportModal: one export, its reason on failure, and the unsaved-change
     const { fireEvent, waitFor } = await import('@testing-library/svelte');
     const { begin, apply, resetEditSessionForTests } = await import('$lib/stores/editSession');
     const { LAYOUT_VERSION } = await import('$lib/layout/geometry');
-    config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [home()] } as never);
+    config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home()] } as never);
     try {
       // No session: no note.
       const r1 = render(ExportModal, { onClose: () => {} });
@@ -97,7 +98,7 @@ describe('ExportModal: one export, its reason on failure, and the unsaved-change
       const note = await screen.findByTestId('export-unsaved');
       expect(note).toHaveTextContent("Your unsaved changes aren't in the export. Save first to include them.");
       const saveDashboardV3 = vi.spyOn(api, 'saveDashboardV3').mockResolvedValue({
-        revision: 5, layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...home(), name: 'Home 2', revision: 5 }] }
+        revision: 5, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...home(), name: 'Home 2', revision: 5 }] }
       } as never);
       await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(screen.queryByTestId('export-unsaved')).toBeNull());

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
 
@@ -19,7 +20,7 @@ import { updateNode, deleteNodes, moveBetween } from '$lib/editor/treeOps';
 import { folderNavFor, folderViewFor, resetFolderViewsForTests, setFolderPage, setFolderView } from './folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
 import type { Config } from '$lib/types';
-import type { FolderItem, TreeDashboard, LayoutDoc, TreeItem, GridBox } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard, TreeConfig, TreeItem, GridBox } from '$lib/types/layout';
 
 // 48 columns, a Medium tile 4 x 4; folder contents are ordered, with no placements. Placements are
 // written in 3.1's 24-column cells and doubled by `p` (as 3.2 converts every 3.1 layout).
@@ -48,7 +49,7 @@ function other(): TreeDashboard {
     { id: 'ot', name: 'OT', stopsStatusChecks: false, items: [tile('o1', p(0, 0))] }
   ] };
 }
-const doc = (): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [home(), other()] });
+const doc = (): TreeConfig => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home(), other()] });
 const draft = () => get(session)!.draft;
 const kidsOf = (folderId: string): TreeItem[] => {
   const walk = (c: TreeItem[]): FolderItem | undefined => {
@@ -155,7 +156,7 @@ describe('copy then paste', () => {
   });
 
   it('a collapsed folder\'s reserved footprint counts as taken', async () => {
-    config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [{
+    config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{
       ...home(), tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
         { ...folder('c', p(0, 0, 4, 4), []), folder: { ...folder('c', p(0, 0, 4, 4), []).folder, open: false } }, tile('a', p(0, 4))
       ] }]
@@ -405,8 +406,8 @@ describe('across dashboards', () => {
 
   it('a clean session uses the transfer endpoint with both revisions, then rebases on the fresh layout', async () => {
     copyFromOther('copy');
-    const fresh: LayoutDoc = {
-      schemaVersion: 3, layoutVersion: 3,
+    const fresh: TreeConfig = {
+      format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
       dashboards: [
         { ...home(), revision: 8, tabs: [{ ...home().tabs[0], items: [
           ...home().tabs[0].items, tile('o1', p(4, 0))
@@ -443,7 +444,7 @@ describe('across dashboards', () => {
 describe('paste across dashboards: many items, Undo', () => {
   it('Task 21 U3: a cut made on another dashboard is gone with its edit session: nothing to move, nothing sent', async () => {
     const o = other();
-    config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [home(), o] } as Config);
+    config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home(), o] } as Config);
     begin('o');
     tickNode('o1');
     cutSelection();

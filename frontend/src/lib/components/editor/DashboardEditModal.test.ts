@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
@@ -58,7 +59,7 @@ function dash(revision: number, settings: Record<string, unknown> = {}): TreeDas
 
 // A settings save's response: the new revision and the committed document.
 function saved(revision: number, settings: Record<string, unknown> = {}) {
-	return { revision, layout: { schemaVersion: 3 as const, layoutVersion: LAYOUT_VERSION, dashboards: [dash(revision, settings)] } };
+	return { revision, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash(revision, settings)] } };
 }
 
 function serverSettings(overrides = {}, eff = effective) {
@@ -84,7 +85,7 @@ beforeEach(() => {
 	resetEditSessionForTests();
 	migrationFailure.set(null);
 	saveConflict.set(null);
-	config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [dash(4)] } as never);
+	config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash(4)] } as never);
 	startSession('d1');
 	vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 	globalIs('true');
@@ -194,7 +195,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Old' } });
 		// A change made elsewhere comes in; the clean session follows it.
-		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(7), header: { title: 'own', titleText: 'Theirs' } }] } as never);
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(7), header: { title: 'own', titleText: 'Theirs' } }] } as never);
 		await waitFor(() => expect(get(session)!.baseRevision).toBe(7));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -243,7 +244,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		vi.mocked(api.saveDashboardV3).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
 		const onClose = vi.fn();
 		render(DashboardEditModal, { props: { dashboardId: 'd1', saveTo: 'server', onClose } });
-		const done = { revision: 5, layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(5, { editIdleTimeoutMinutes: 15 }), header: { title: 'own', titleText: 'During' } }] } };
+		const done = { revision: 5, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(5, { editIdleTimeoutMinutes: 15 }), header: { title: 'own', titleText: 'During' } }] } };
 		try {
 			await screen.findByText('Wait for an answer for');
 			await section('Header');
@@ -394,7 +395,7 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 describe('DashboardEditModal Settings section (from Settings › Dashboards)', () => {
 	async function openSettings(onClose: () => void = () => {}, stored: Record<string, unknown> = {}) {
 		resetEditSessionForTests();
-		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [dash(4, stored)] } as never);
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash(4, stored)] } as never);
 		render(DashboardEditModal, { props: { dashboardId: 'd1', saveTo: 'server', onClose } });
 		await section('Settings');
 	}
@@ -676,7 +677,7 @@ describe('DashboardEditModal Name section', () => {
 	});
 
 	it('checks a changed name and address in the server\'s words, and refuses Save with nothing applied', async () => {
-		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [dash(4), { ...dash(2), id: 'o', name: 'Other', path: '/other' }] } as never);
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash(4), { ...dash(2), id: 'o', name: 'Other', path: '/other' }] } as never);
 		const onClose = vi.fn();
 		open(onClose);
 		await screen.findByText('Wait for an answer for');
@@ -702,7 +703,7 @@ describe('DashboardEditModal Name section', () => {
 	});
 
 	it('an unchanged stored name or address is never refused (only a change is checked, as the server does)', async () => {
-		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(4), path: '/admin' }] } as never);
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(4), path: '/admin' }] } as never);
 		resetEditSessionForTests();
 		startSession('d1');
 		const onClose = vi.fn();
@@ -733,7 +734,7 @@ describe('DashboardEditModal Name section', () => {
 		redo();
 		vi.mocked(api.saveDashboardV3).mockResolvedValue({
 			revision: 5,
-			layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(5), name: 'Den', path: '/den', header: { title: 'own', titleText: 'With name' } }] }
+			layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(5), name: 'Den', path: '/den', header: { title: 'own', titleText: 'With name' } }] }
 		} as never);
 		expect(await saveDraft()).toBe('saved');
 		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Den', path: '/den' }), 4);
@@ -758,7 +759,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 	beforeEach(() => resetEditSessionForTests());
 
 	it('opens on Name with the stored dashboard\'s name, address, header and size', async () => {
-		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(4), newItemSize: 'large' }] } as never);
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(4), newItemSize: 'large' }] } as never);
 		openDirect();
 		expect(screen.getByRole('tab', { name: 'Name' })).toHaveAttribute('aria-selected', 'true');
 		expect((screen.getByLabelText('Dashboard name') as HTMLInputElement).value).toBe('D');
@@ -773,7 +774,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 	it('Save sends the settings, name, address and header in ONE revision-checked save, and says so', async () => {
 		vi.mocked(api.saveDashboardV3).mockResolvedValue({
 			revision: 6,
-			layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(6, { editIdleTimeoutMinutes: 30 }), name: 'Den', path: '/den' }] }
+			layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(6, { editIdleTimeoutMinutes: 30 }), name: 'Den', path: '/den' }] }
 		} as never);
 		const onClose = vi.fn();
 		openDirect(onClose);
@@ -854,7 +855,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		openDirect(onClose);
 		await screen.findByText('Wait for an answer for');
 		// A background reload brings in someone else's header change.
-		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(7), header: { title: 'own', titleText: 'Theirs' } }] } as never);
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(7), header: { title: 'own', titleText: 'Theirs' } }] } as never);
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Only the name' } });
 		await section('Settings');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
@@ -882,7 +883,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		expect(onClose).not.toHaveBeenCalled();
 		vi.mocked(api.saveDashboardV3).mockResolvedValueOnce({
 			revision: 5,
-			layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(5, { editIdleTimeoutMinutes: 30 }), name: 'Den' }] }
+			layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(5, { editIdleTimeoutMinutes: 30 }), name: 'Den' }] }
 		} as never);
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -892,7 +893,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 
 	it('the name is kept without spaces at its ends', async () => {
 		vi.mocked(api.saveDashboardV3).mockResolvedValue({
-			revision: 5, layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(5), name: 'Den' }] }
+			revision: 5, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(5), name: 'Den' }] }
 		} as never);
 		const onClose = vi.fn();
 		openDirect(onClose);
@@ -969,7 +970,7 @@ describe('DashboardEditModal: Admin only (Settings tab)', () => {
 		resetEditSessionForTests();
 		vi.mocked(api.saveDashboardV3).mockResolvedValue({
 			revision: 5,
-			layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(5), adminOnly: true }] }
+			layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(5), adminOnly: true }] }
 		} as never);
 		const onClose = vi.fn();
 		render(DashboardEditModal, { props: { dashboardId: 'd1', saveTo: 'server', onClose } });
@@ -984,7 +985,7 @@ describe('DashboardEditModal: Admin only (Settings tab)', () => {
 
 	it('shows ticked for a stored Admin only dashboard, and still shows when the settings fail to load', async () => {
 		resetEditSessionForTests();
-		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(4), adminOnly: true }] } as never);
+		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(4), adminOnly: true }] } as never);
 		vi.mocked(api.getDashboardSettings).mockRejectedValue(new Error('HOPS is down'));
 		render(DashboardEditModal, { props: { dashboardId: 'd1', saveTo: 'server', onClose: () => {} } });
 		await section('Settings');

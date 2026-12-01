@@ -47,7 +47,7 @@ describe('DeadLinks rows (Task 54: THE report row)', () => {
 
   it("each row shows the tile's own picture from the dashboards, its name and the one path line", async () => {
     config.set({
-      schemaVersion: 3, layoutVersion: 2,
+      format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
       dashboards: [{ id: 'd', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, backgrounds: [], icons: [{ ref: 'yours:pic', address: '/icons/pic.png' }], tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
         { kind: 'link', id: 'pic', name: 'Pic', link: { url: 'https://pic.example.lan/', statusCheck: false }, icon: 'yours:pic' },
         { kind: 'link', id: 'bare', name: 'Bare', link: { url: 'https://bare.example.lan/', statusCheck: false } }

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { get } from 'svelte/store';
 import type { Config } from '$lib/types';
 import type { TreeDashboard } from '$lib/types/layout';
@@ -29,7 +30,7 @@ import { toast } from './toast';
 function dash(id: string, extra: Partial<TreeDashboard> = {}): TreeDashboard {
   return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], id, name: id, path: `/${id}`, position: 0, revision: 1, tabs: [], ...extra };
 }
-const doc = (over: Partial<Config> = {}): Config => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash('a')], ...over });
+const doc = (over: Partial<Config> = {}): Config => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('a')], ...over });
 
 /** A tab: its document (visibilityState) and window (focus, blur). */
 let clock = 1_000_000;
@@ -197,7 +198,7 @@ describe('settings changed in another tab', () => {
     tab.show();
     await settle();
     expect(get(dateStyle)).toBe('named');
-    expect(get(config)?.signedOutButtons).toBeUndefined();
+    expect(get(config)?.signedOutButtons).toBe(true); // as held: nothing taken from the kept copy
     expect(get(settingsStale)).toMatch(/did not answer/);
     expect(err).toHaveBeenCalledTimes(1);
     tab.hide();

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 
 // Review round 3 of Task 179: counts over 999 in these messages are in the one number style (formatCount,
 // rulebook 55), never "1500" beside "1,500".
@@ -31,7 +32,7 @@ describe('counts over 999', () => {
   it('Dead links and Check all links: the delete question, its "and N more", its button and the hidden note', async () => {
     const n = 1500;
     const tiles = Array.from({ length: n }, (_, i) => ({ kind: 'link', id: `x${i}`, name: `X${i}`, link: { url: 'http://x.test', statusCheck: false }, size: 'small', placement: { x: (i % 24) * 2, y: Math.floor(i / 24) * 2, w: 2, h: 2 } }));
-    config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: tiles }] }] } as unknown as Config);
+    config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: tiles }] }] } as unknown as Config);
     const targets: ReportTile[] = tiles.map((t) => ({ id: t.id, name: t.name, dashboardId: 'd', dashboardPath: '/home', dashboardName: 'Home', tabId: 't', folderIds: [] }));
     const out = await deleteReportTiles(targets, { hidden: 1200 });
     expect(out).toMatchObject({ ok: false, cancelled: true });
@@ -41,7 +42,7 @@ describe('counts over 999', () => {
     expect(ask.notes).toContain('Including 1,200 not shown by your filters.');
     expect(ask.confirmText).toBe('Delete 1,500 tiles');
     // None of them where the list says any more.
-    config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [] }] }] } as unknown as Config);
+    config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [] }] }] } as unknown as Config);
     const gone = await deleteReportTiles(targets.slice(0, 1200));
     expect(gone.message).toMatch(/^Nothing was deleted: none of these 1,200 tiles is where the list says any more/);
     config.set(null);

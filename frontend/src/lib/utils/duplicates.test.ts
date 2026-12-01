@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeAddress, findDuplicates, removeTiles, scopeGroups } from './duplicates';
-import type { LayoutDoc } from '$lib/types/layout';
+import type { TreeConfig } from '$lib/types/layout';
 
 const tile = (id: string, name: string, url: string, extra: Record<string, unknown> = {}, awayUrl?: string) =>
   ({ id, kind: 'link', name, link: { url, statusCheck: false, ...(awayUrl ? { awayUrl } : {}) }, icon: 'mdi:lan', size: 'medium', ...extra });
 
-const doc = (dashboards: unknown[]) => ({ schemaVersion: 3, dashboards }) as unknown as LayoutDoc;
+const doc = (dashboards: unknown[]) => ({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards }) as unknown as TreeConfig;
 const dash = (id: string, name: string, children: unknown[], tab2: unknown[] = []) => ({
   id, name, path: `/${id}`, revision: 1,
   tabs: [

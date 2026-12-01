@@ -8,7 +8,7 @@
  * Links are compared normalised: the scheme and the host in lower case, the usual port dropped, a
  * final slash ignored, the path compared as written. The query and the fragment are ignored.
  */
-import type { LayoutDoc } from '$lib/types/layout';
+import type { TreeConfig } from '$lib/types/layout';
 import { eachTile } from '$lib/utils/duplicates';
 import type { DiscoveryResult } from '$lib/utils/api';
 import type { Place } from '$lib/components/shared/PlacesList.svelte';
@@ -59,7 +59,7 @@ export interface TilePlace {
 }
 
 /** Every tile's link key (its link, and its away link), with where each tile with that link is. */
-export function tilePlaces(doc: LayoutDoc | null | undefined): Map<string, TilePlace[]> {
+export function tilePlaces(doc: TreeConfig | null | undefined): Map<string, TilePlace[]> {
 	const out = new Map<string, TilePlace[]>();
 	const put = (key: string | null, place: TilePlace) => {
 		if (key === null) return;

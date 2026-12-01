@@ -33,7 +33,7 @@ const layoutD1: TreeDashboard = { adminOnly: false, display: { animatedFolderBac
   ]
 };
 const legacy = layoutD1; // the route's dashboard
-const cfg = (): Config => ({ schemaVersion: 3, dashboards: [layoutD1] });
+const cfg = (): Config => ({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [layoutD1] });
 
 let frames: FrameRequestCallback[] = [];
 const flush = () => {

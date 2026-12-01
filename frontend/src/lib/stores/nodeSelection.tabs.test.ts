@@ -22,7 +22,7 @@ beforeEach(() => {
   resetEditSessionForTests();
   resetViewedTabForTests();
   clearAllSelection();
-  config.set({ schemaVersion: 3, dashboards: [d('p'), d('q')] } as unknown as Config);
+  config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d('p'), d('q')] } as unknown as Config);
   begin('p');
 });
 

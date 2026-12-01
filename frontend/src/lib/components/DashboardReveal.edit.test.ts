@@ -67,7 +67,7 @@ beforeEach(() => {
   resetOpenInPlaceForTests();
   editMode.set(false);
   isAuthenticated.set(true);
-  config.set({ schemaVersion: 3, dashboards: [d1, d2] });
+  config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d1, d2] });
   toast.clear();
   revealRequest.set(null);
 });

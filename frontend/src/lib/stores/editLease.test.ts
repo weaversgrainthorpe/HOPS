@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { get } from 'svelte/store';
 import { render, screen } from '@testing-library/svelte';
 
@@ -32,7 +33,7 @@ import { toast } from './toast';
 import { confirmModalState, closeConfirmModal } from './confirmModal';
 import { updateNode } from '$lib/editor/treeOps';
 import ConflictBanner from '$lib/components/ConflictBanner.svelte';
-import type { TreeDashboard, LayoutDoc, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeConfig, TreeItem } from '$lib/types/layout';
 import type { Config } from '$lib/types';
 
 const WORDS = "\"D\" is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.";
@@ -45,7 +46,7 @@ function dash(id = 'd', name = 'D'): TreeDashboard {
 		] }]
 	};
 }
-const doc = (): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash(), dash('e', 'E')] });
+const doc = (): TreeConfig => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash(), dash('e', 'E')] });
 const setRoute = (id: string | undefined) => (route.v as import('svelte/store').Writable<unknown>).set(id ? { id } : undefined);
 const flush = async () => {
 	for (let i = 0; i < 5; i++) await Promise.resolve();

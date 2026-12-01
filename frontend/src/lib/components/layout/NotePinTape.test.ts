@@ -3,6 +3,7 @@
 // colour (the shared colour picker) for push, round and flat, Brass/Silver for a thumbtack. Every choice
 // renders, square and wide, inside the box and clear of the text; a missing field is the default.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import TabCanvas from './TabCanvas.svelte';
@@ -35,7 +36,7 @@ const noteNode = (id: string, p: { x: number; y: number; w: number; h: number },
 });
 async function view(children: any[]) {
   const d: TreeDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: children }] };
-  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [d] } as any);
+  config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d] } as any);
   const r = render(TabCanvas, { dashboard: d, tab: d.tabs[0] });
   await tick();
   return r;

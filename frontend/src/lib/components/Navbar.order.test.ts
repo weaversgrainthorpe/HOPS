@@ -32,7 +32,7 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 const latest = vi.hoisted(() => ({ state: 'current' as 'current' | 'newer' }));
 const signedOutDoc = vi.hoisted(() => () => ({
-	schemaVersion: 3,
+	format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 	signedOutView: true,
 	dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
 }));
@@ -49,7 +49,7 @@ import type { Config } from '$lib/types';
 
 function doc(): Config {
 	return {
-		schemaVersion: 3,
+		format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 		dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
 	} as unknown as Config;
 }
