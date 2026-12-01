@@ -163,7 +163,8 @@ describe('mergeIntoNewFolder', () => {
     const d = dash();
     const r = mergeIntoNewFolder(d, ['b', 'a'], 'c', new Set(allNodeIds(d)));
     const f = byId(rootOf(r.dashboard), r.folderId) as FolderItem;
-    expect(f).toMatchObject({ kind: 'folder', name: 'New folder', folder: { open: false, contentSize: 'medium', shape: 'folder-flat', showTitle: true, stopsStatusChecks: false }, size: 'medium' });
+    expect(f).toMatchObject({ kind: 'folder', name: 'New folder', folder: { open: false, itemSizing: 'own', shape: 'folder-flat', showTitle: true, stopsStatusChecks: false }, size: 'medium' });
+    expect(f.folder.contentSize).toBeUndefined(); // decision 4: a folder made with its items at their own size keeps no one size for them
     expect(boxOf(f as never)).toEqual({ x: 24, y: 8, w: 12, h: 8 }); // the default open box of a Medium folder
     expect(f.folder.items.map((c) => c.id)).toEqual(['c', 'b', 'a']);
     expect(f.folder.items.every((c) => !('placement' in c))).toBe(true);

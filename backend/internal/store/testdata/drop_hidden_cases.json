@@ -1,0 +1,66 @@
+{
+  "about": "Decision 4's drops (store.DropHidden), case by case: each dashboard as a page sends it, and the paths of the values a save leaves out (a value that becomes empty or false). Read by store's TestDropHiddenCases and by the browser's test twin (frontend/src/test/dropHidden.test.ts), so the twin the editor's output is checked with can't drift from the server.",
+  "cases": [
+    {
+      "name": "nothing hidden",
+      "dashboard": {"id": "d", "name": "D", "path": "/d", "header": {"left": "own", "leftText": "L", "title": "own", "titleText": "T"},
+        "background": {"kind": "colour", "color": "#112233", "overlayOpacity": 0.4},
+        "tabs": [{"id": "t", "name": "Main", "items": [
+          {"id": "f", "kind": "folder", "name": "F", "placement": {"x": 0, "y": 0, "w": 12, "h": 12}, "folder": {"open": true, "showTitle": true, "shape": "folder-flat", "tabPosition": "left", "itemSizing": "own", "items": []}},
+          {"id": "n", "kind": "note", "name": "N", "placement": {"x": 20, "y": 0}, "note": {"shape": "pinned", "pin": "round", "notePinAt": "left", "noteDroop": true}},
+          {"id": "l", "kind": "link", "name": "L", "placement": {"x": 30, "y": 0}, "link": {"url": "https://a.example.lan/", "statusCheck": true, "mustContain": "ok"}}
+        ]}]},
+      "dropped": []
+    },
+    {
+      "name": "header texts the header doesn't show",
+      "dashboard": {"id": "d", "name": "D", "path": "/d", "header": {"left": "logo", "leftText": "L", "title": "none", "titleText": "T"}, "tabs": []},
+      "dropped": ["header.leftText", "header.titleText"]
+    },
+    {
+      "name": "background values its kind doesn't use",
+      "dashboard": {"id": "d", "name": "D", "path": "/d",
+        "background": {"kind": "picture", "color": "#000000", "picture": "preset:network-grid.jpg", "images": ["preset:a.jpg"], "interval": 5, "transition": "flip", "transitionDuration": 1.5},
+        "tabs": [{"id": "t", "name": "Main", "background": {"kind": "colour", "color": "#111111", "fit": "cover", "picture": "preset:network-grid.jpg"}, "items": []}]},
+      "dropped": ["background.color", "background.images", "background.interval", "background.transition", "background.transitionDuration",
+        "tabs[0].background.picture", "tabs[0].background.fit"]
+    },
+    {
+      "name": "a folder made with items under own sizing keeps no one size; a tab position without a tab; most per page on a tab; an icon shown nowhere",
+      "dashboard": {"id": "d", "name": "D", "path": "/d", "tabs": [{"id": "t", "name": "Main", "items": [
+        {"id": "f", "kind": "folder", "name": "F", "icon": "mdi:home", "placement": {"x": 0, "y": 0, "w": 12, "h": 12},
+          "folder": {"open": true, "showTitle": false, "shape": "rounded", "tabPosition": "left", "itemSizing": "own", "contentSize": "medium", "maxTiles": {"cols": 2, "rows": 2}, "items": [
+            {"id": "k", "kind": "link", "name": "K", "link": {"url": "https://k.example.lan/"}},
+            {"id": "g", "kind": "folder", "name": "G", "folder": {"open": false, "showTitle": true, "itemSizing": "own", "contentSize": "small", "maxTiles": {"cols": 3, "rows": 2}, "items": [{"id": "gk", "kind": "link", "name": "GK", "link": {"url": "https://g.example.lan/"}}]}}
+          ]}},
+        {"id": "e", "kind": "folder", "name": "Empty", "placement": {"x": 20, "y": 0, "w": 12, "h": 12}, "folder": {"open": true, "showTitle": true, "itemSizing": "own", "contentSize": "large", "items": []}}
+      ]}]},
+      "dropped": ["tabs[0].items[0].icon", "tabs[0].items[0].folder.tabPosition", "tabs[0].items[0].folder.contentSize", "tabs[0].items[0].folder.maxTiles",
+        "tabs[0].items[0].folder.items[1].folder.contentSize"]
+    },
+    {
+      "name": "a folder's own background",
+      "dashboard": {"id": "d", "name": "D", "path": "/d", "tabs": [{"id": "t", "name": "Main", "items": [
+        {"id": "f", "kind": "folder", "name": "F", "placement": {"x": 0, "y": 0, "w": 12, "h": 12}, "folder": {"open": true, "showTitle": true, "background": {"kind": "colour", "color": "#222222", "images": ["preset:a.jpg"]}, "items": []}}
+      ]}]},
+      "dropped": ["tabs[0].items[0].folder.background.images"]
+    },
+    {
+      "name": "a link's status check settings with its check off",
+      "dashboard": {"id": "d", "name": "D", "path": "/d", "tabs": [{"id": "t", "name": "Main", "items": [
+        {"id": "l", "kind": "link", "name": "L", "placement": {"x": 0, "y": 0}, "link": {"url": "https://a.example.lan/", "statusCheck": false, "timeoutSeconds": 5, "mustContain": "ok", "upCodes": [{"from": 200, "to": 299}]}}
+      ]}]},
+      "dropped": ["tabs[0].items[0].link.timeoutSeconds", "tabs[0].items[0].link.mustContain", "tabs[0].items[0].link.upCodes"]
+    },
+    {
+      "name": "a note's values its shape doesn't use, and a droop with its pin in the centre",
+      "dashboard": {"id": "d", "name": "D", "path": "/d", "tabs": [{"id": "t", "name": "Main", "items": [
+        {"id": "a", "kind": "note", "name": "A", "placement": {"x": 0, "y": 0}, "note": {"shape": "taped", "tape": "corners", "pin": "round", "pinColor": "#3b82f6", "pinMetal": "brass", "notePinAt": "left", "noteDroop": true, "noteTail": "left", "noteFold": "right"}},
+        {"id": "b", "kind": "note", "name": "B", "placement": {"x": 10, "y": 0}, "note": {"shape": "pinned", "noteDroop": true}},
+        {"id": "c", "kind": "note", "name": "C", "placement": {"x": 20, "y": 0}, "note": {"shape": "speech", "noteTail": "right"}}
+      ]}]},
+      "dropped": ["tabs[0].items[0].note.pin", "tabs[0].items[0].note.pinColor", "tabs[0].items[0].note.pinMetal", "tabs[0].items[0].note.notePinAt",
+        "tabs[0].items[0].note.noteDroop", "tabs[0].items[0].note.noteTail", "tabs[0].items[0].note.noteFold", "tabs[0].items[1].note.noteDroop"]
+    }
+  ]
+}

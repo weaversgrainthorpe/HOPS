@@ -444,7 +444,7 @@ describe('merge inside a folder', () => {
     expect(get(drag)!.target).toEqual({ kind: 'merge', targetTileId: 'k2' });
   });
 
-  it('the drop makes one sub-folder in k2\'s place: [k2, a], at F\'s contents size; one Undo restores it', () => {
+  it('the drop makes one sub-folder in k2\'s place: [k2, a], at F\'s contents size, its items at their own size; one Undo restores it', () => {
     startLarge();
     hit = onPage(['k1', 'k2', 'k3', 'k4'], 0, 4);
     const before = draft();
@@ -457,7 +457,8 @@ describe('merge inside a folder', () => {
     expect(kids.map((n) => n.id)).toEqual(['k1', made.id, ...ks(10).slice(2).map((k) => k.id), 'S']);
     expect(made.kind).toBe('folder');
     const cs = (nodeIn(before, 'F') as FolderItem).folder.contentSize ?? 'medium';
-    expect(made).toMatchObject({ size: cs, folder: { contentSize: cs } });
+    expect(made).toMatchObject({ size: cs, folder: { itemSizing: 'own' } });
+    expect(made.folder.contentSize).toBeUndefined(); // decision 4: its items keep their own size, so no one size is kept
     expect(made.folder.items.map((n) => n.id)).toEqual(['k2', 'a']);
     undo();
     expect(draft()).toEqual(before);

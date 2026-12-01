@@ -1,5 +1,6 @@
 import type { Background, Dashboard, DashSettings, Folder, Header, Item, Link, MaxTiles, Note, Placement, Script, Tab } from '$lib/generated/wire';
 import { WIRE_DASHBOARD_ANSWER_ONLY } from '$lib/generated/wire';
+import { droppedPaths } from './dropHidden';
 
 // The wire form's shape, for tests (review #9 and review 4, finding 4): every key at its level is one of the
 // generated types' (each `Required<…>` below has EVERY field of its generated type, so a field the Go model gains or
@@ -85,8 +86,9 @@ export function draftShapeProblems(d: unknown): string[] {
   return [...unknownKeys('dashboard', top), ...misplacedKeys(plain)];
 }
 
-/** Everything wrong with what a save sends: no key outside the generated types at all, and none misplaced. */
+/** Everything wrong with what a save sends: no key outside the generated types at all, none misplaced, and nothing
+ *  the server would drop because another choice hides it (decision 4; dropHidden.ts mirrors its DropHidden). */
 export function saveShapeProblems(body: unknown): string[] {
   const plain = JSON.parse(JSON.stringify(body)) as Obj;
-  return [...unknownKeys('dashboard', plain), ...misplacedKeys(plain)];
+  return [...unknownKeys('dashboard', plain), ...misplacedKeys(plain), ...droppedPaths(plain).map((p) => `${p} (a save drops it)`)];
 }

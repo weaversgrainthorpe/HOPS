@@ -163,10 +163,10 @@ describe('copy, paste and duplicate inside folders', () => {
 });
 
 describe('mergeIntoNewFolder', () => {
-  it('on the tab: a Medium folder with Medium contents [target, dragged] at the target\'s position', () => {
+  it('on the tab: a Medium folder, its items at their own size, [target, dragged] at the target\'s position', () => {
     const r = mergeIntoNewFolder(dash(), ['L'], 'a', ALL);
     const f = node(root(r.dashboard), r.folderId) as FolderItem;
-    expect(f).toMatchObject({ kind: 'folder', size: 'medium', folder: { contentSize: 'medium', open: false, shape: 'folder-flat', showTitle: true, stopsStatusChecks: false } });
+    expect(f).toMatchObject({ kind: 'folder', size: 'medium', folder: { open: false, shape: 'folder-flat', showTitle: true, stopsStatusChecks: false } }); // decision 4: a folder made with its items at their own size keeps no one size for them
     expect(f.folder.items).toEqual([expect.objectContaining({ id: 'a' }), expect.objectContaining({ id: 'L' })]);
     expect(f.folder.items.every((c) => !('placement' in c))).toBe(true);
     expect('layout' in f).toBe(false);
@@ -186,9 +186,9 @@ describe('mergeIntoNewFolder', () => {
     expect(() => mergeIntoNewFolder(dash(), ['f1'], 'z', ALL)).toThrow(/into itself/);
   });
   // Merge works the same inside folders; the new sub-folder is an item of
-  // its parent, so it is drawn at — and its own size and contents size are — the parent's contents size.
+  // its parent, so it is drawn at — and its own size is — the parent's contents size; its items keep their own size.
   for (const cs of ['small', 'medium', 'large'] as const)
-    it(`inside a ${cs}-contents folder: the new sub-folder's size and contents size are ${cs} (the parent's)`, () => {
+    it(`inside a ${cs}-contents folder: the new sub-folder's size is ${cs} (the parent's), its items at their own size`, () => {
       const d = deepFreeze({
         id: 'd', name: 'D', path: '/d', revision: 1,
         tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
@@ -200,16 +200,16 @@ describe('mergeIntoNewFolder', () => {
       const kids = folderIn(r.dashboard, 'P').folder.items;
       expect(kids.map((n) => n.id)).toEqual(['i1', r.folderId]);
       const f = kids[1] as FolderItem;
-      expect(f).toMatchObject({ kind: 'folder', size: cs, folder: { contentSize: cs, open: false, showTitle: true, stopsStatusChecks: false } });
+      expect(f).toMatchObject({ kind: 'folder', size: cs, folder: { open: false, showTitle: true, stopsStatusChecks: false } }); // decision 4: a folder made with its items at their own size keeps no one size for them
       expect(f.folder.items.map((n) => n.id)).toEqual(['i2', 'B']);
       expect('placement' in f).toBe(false);
       // Each member keeps its own size; the dragged tile leaves the tab.
       expect(f.folder.items.map((n) => (n as { size?: string }).size)).toEqual(['large', 'large']);
       expect(root(r.dashboard).map((n) => n.id)).toEqual(['P']);
     });
-  it('on the tab the new folder is still Medium with Medium contents (unchanged)', () => {
+  it('on the tab the new folder is still Medium, its items at their own size (unchanged)', () => {
     const r = mergeIntoNewFolder(dash(), ['a'], 'L', ALL);
-    expect(node(root(r.dashboard), r.folderId)).toMatchObject({ size: 'medium', folder: { contentSize: 'medium' } });
+    expect(node(root(r.dashboard), r.folderId)).toMatchObject({ size: 'medium', folder: { itemSizing: 'own' } });
   });
 });
 
@@ -218,7 +218,7 @@ describe('groupIntoNewFolder (Make a folder)', () => {
     const r = groupIntoNewFolder(dash(), ['a', 'L'], ALL);
     const f = node(root(r.dashboard), r.folderId) as FolderItem;
     expect(f).toMatchObject({
-      kind: 'folder', name: 'New folder', folder: { open: false, contentSize: 'medium', itemSizing: 'own', showTitle: true, stopsStatusChecks: false }, size: 'medium'
+      kind: 'folder', name: 'New folder', folder: { open: false, itemSizing: 'own', showTitle: true, stopsStatusChecks: false }, size: 'medium'
     });
     // The default open box raised to its minimum (it holds L, a Large tile: 10 x 12), at a's top-left.
     expect(boxOf(f as never)).toEqual({ x: 0, y: 0, w: 12, h: 12 });
@@ -228,7 +228,7 @@ describe('groupIntoNewFolder (Make a folder)', () => {
   it('the folder is at the dashboard\'s New item size', () => {
     const d = deepFreeze({ ...dash(), newItemSize: 'large' } as TreeDashboard);
     const r = groupIntoNewFolder(d, ['a'], ALL);
-    expect(node(root(r.dashboard), r.folderId)).toMatchObject({ size: 'large', folder: { contentSize: 'medium' } });
+    expect(node(root(r.dashboard), r.folderId)).toMatchObject({ size: 'large', folder: { itemSizing: 'own' } });
   });
   it('holds items in reading order', () => {
     const r = groupIntoNewFolder(dash(), ['a', 'L', 'b'], ALL);
@@ -544,7 +544,7 @@ describe('mergeIntoNewFolder: New item size', () => {
     const r = mergeIntoNewFolder(two({ newItemSize: 'large' }), ['c'], 'a', ids);
     const f = findFolder(r.dashboard, r.folderId);
     expect(f.size).toBe('large');
-    expect(f.folder.contentSize).toBe('medium');
+    expect(f.folder.contentSize).toBeUndefined(); // decision 4: a folder made with its items at their own size keeps no one size for them
     expect(f.folder.itemSizing).toBe('own');
     expect(boxOf(f as never)).toMatchObject({ w: 24, h: 16 });
   });
@@ -559,16 +559,16 @@ describe('mergeIntoNewFolder: New item size', () => {
     // A one-size folder: the new folder is its contents size, whatever the setting.
     let r = mergeIntoNewFolder(inFolder({ folder: { itemSizing: 'one', contentSize: 'small' } }), ['c'], 'a', fids);
     let f = findFolder(r.dashboard, r.folderId);
-    expect([f.size, f.folder.contentSize, f.folder.itemSizing]).toEqual(['small', 'small', 'own']);
+    expect([f.size, f.folder.contentSize, f.folder.itemSizing]).toEqual(['small', undefined, 'own']);
     // An own-size folder: it takes the target's size.
     r = mergeIntoNewFolder(inFolder({ folder: { itemSizing: 'own' } }), ['c'], 'a', fids);
     f = findFolder(r.dashboard, r.folderId);
-    expect([f.size, f.folder.contentSize]).toEqual(['small', 'small']);
+    expect([f.size, f.folder.contentSize]).toEqual(['small', undefined]);
   });
   it('missing = Medium, as before', () => {
     const r = mergeIntoNewFolder(two(), ['c'], 'a', ids);
     const f = findFolder(r.dashboard, r.folderId);
-    expect([f.size, f.folder.contentSize]).toEqual(['medium', 'medium']);
+    expect([f.size, f.folder.contentSize]).toEqual(['medium', undefined]);
     expect(boxOf(f as never)).toMatchObject({ w: 12, h: 8 });
   });
 });

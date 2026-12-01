@@ -237,7 +237,10 @@ function placedOnTab(n: TreeItem, at: GridBox, cols: number, fromFolder: boolean
         `"${n.name || 'Untitled'}" needs at least ${min.w} x ${min.h} cells on a tab when open, not ${p.w} x ${p.h}.`
       );
     }
-    return { ...n, folder: { ...n.folder, open: false }, placement: p };
+    // On a tab it has no most per page (only a folder inside a folder has one): left out, as a save would drop it
+    // (decision 4).
+    const { maxTiles: _inner, ...part } = n.folder;
+    return { ...n, folder: { ...part, open: false }, placement: p };
   }
   return { ...n, placement: placeFor(n, p) } as TreeItem;
 }
@@ -601,7 +604,9 @@ function newFolderInPlace(d: TreeDashboard, anchorId: string, members: string[],
   const folder: FolderItem = {
     kind: 'folder', id: folderId, name: 'New folder', size,
     folder: {
-      open: false, contentSize: parent?.kind === 'folder' ? size : 'medium', itemSizing: 'own', shape: SHAPE_CREATED, showTitle: true,
+      // Its items each keep their own size, so it has no one size for them (decision 4: a save drops a value its
+      // other choices hide; "kept while empty" is an empty folder's only).
+      open: false, itemSizing: 'own', shape: SHAPE_CREATED, showTitle: true,
       stopsStatusChecks: false, items: members.map((id) => unplaced(findNode(d, id)))
     }
   };
