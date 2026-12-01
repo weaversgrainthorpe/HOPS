@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, routeStatus } from '../helpers';
+import { getCsrfToken, routeStatus, readDashboard, seedDashboard, setSetting } from '../helpers';
+import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 import { recordWaapi, waapi, clearWaapi, waapiSettled, drawn, ran, parseTransform, reachedEnd, type WaapiRecord } from '../waapi';
 
 // Visual flourishes, in a REAL
@@ -23,18 +24,16 @@ import { recordWaapi, waapi, clearWaapi, waapiSettled, drawn, ran, parseTransfor
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
-type AnyNode = { id: string; kind: string; content?: { children: AnyNode[] } };
+type AnyNode = { id: string; kind: string; folder?: { items?: AnyNode[] } };
 
-// Every tile's status check is Off unless it says otherwise (written out, though a tile with no
-// setting is Off too). Only Stat has a dot, so the status flourish
-// measured below is Stat's alone.
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, statusCheck: { enabled: false }, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its corner.
+// Every tile's status check is Off unless it says otherwise (written out). Only Stat has a dot, so the status
+// flourish measured below is Stat's alone.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}, statusCheck = false): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab', statusCheck }, ...extra
 });
-const tile = (id: string, name: string, x: number, y: number, extra: Child = {}): Child =>
-  kid(id, name, { placement: { x, y, w: 2, h: 2 }, ...extra });
+const tile = (id: string, name: string, x: number, y: number, statusCheck = false): WireItem =>
+  kid(id, name, { placement: { x, y } }, statusCheck);
 
 /**
  * Tiles Tee, You, Vee and Stat (status checked) in a row. Below them: a minimised folder "Mini"
@@ -43,51 +42,27 @@ const tile = (id: string, name: string, x: number, y: number, extra: Child = {})
 async function importDash(page: Page, context: BrowserContext) {
   const p = `m6f${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `flourish ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: [
-      tile(id('t'), 'Tee', 0, 0), tile(id('u'), 'You', 3, 0), tile(id('v'), 'Vee', 6, 0),
-      tile(id('s'), 'Stat', 9, 0, { statusCheck: { type: 'http', enabled: true, interval: 60 } }),
-      {
-        id: id('c'), kind: 'folder', name: 'Mini', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium',
-        placement: { x: 0, y: 4, w: 8, h: 8 }, content: { children: [
-          { id: id('sub'), kind: 'folder', name: 'Sub', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium',
-            content: { children: [kid(id('k1'), 'K1')] } },
-          kid(id('k2'), 'K2')
-        ] }
-      },
-      {
-        id: id('pg'), kind: 'folder', name: 'Pages', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-        placement: { x: 10, y: 4, w: 8, h: 8 },
-        content: { children: Array.from({ length: 24 }, (_, i) => kid(id(`p${i}`), `P${i}`)) }
-      }
-    ] } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'm6f.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id, prefix: p, dashId: id('dash') };
+  const tabs: WireTab[] = [{ id: id('tab'), name: 'Main', items: [
+    tile(id('t'), 'Tee', 0, 0), tile(id('u'), 'You', 6, 0), tile(id('v'), 'Vee', 12, 0),
+    tile(id('s'), 'Stat', 18, 0, true),
+    { id: id('c'), kind: 'folder', name: 'Mini', size: 'medium', placement: { x: 0, y: 8, w: 16, h: 16 },
+      folder: { open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [
+        { id: id('sub'), kind: 'folder', name: 'Sub', size: 'medium',
+          folder: { open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('k1'), 'K1')] } },
+        kid(id('k2'), 'K2')
+      ] } },
+    { id: id('pg'), kind: 'folder', name: 'Pages', size: 'medium', placement: { x: 20, y: 8, w: 16, h: 16 },
+      folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: Array.from({ length: 24 }, (_, i) => kid(id(`p${i}`), `P${i}`)) } }
+  ] }];
+  const d = await seedDashboard(page, context, `flourish ${p}`, `/${p}`, tabs);
+  made.push(d.id);
+  return { path: d.path, id, prefix: p, dashId: d.id };
 }
 type Dash = Awaited<ReturnType<typeof importDash>>;
 
 type Mode = 'on' | 'off' | 'always';
-async function setAnimations(page: Page, context: BrowserContext, mode: Mode) {
-  const r = await page.request.put('/api/settings/display.animations', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    data: { value: mode }
-  });
-  expect(r.status(), await r.text()).toBe(200);
+async function setAnimations(page: Page, _context: BrowserContext, mode: Mode) {
+  await setSetting(page, 'display.animations', mode); // sends nothing when it is already so
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -245,15 +220,14 @@ async function save(page: Page) {
 
 /** The saved tab root with this dashboard's id prefix stripped and generated ids replaced by NEW. */
 async function savedShape(page: Page, f: Dash): Promise<unknown> {
-  const d = (await (await page.request.get('/api/config')).json()).dashboards.find((x: { id: string }) => x.id === f.dashId);
-  expect(d, 'the dashboard is saved').toBeTruthy();
+  const d = await readDashboard(page, f.dashId);
   const norm = (ns: AnyNode[]): unknown =>
     ns.map((n) => ({
       ...n,
       id: n.id.startsWith(`${f.prefix}-`) ? n.id.slice(f.prefix.length + 1) : 'NEW',
-      ...(n.content ? { content: { ...n.content, children: norm(n.content.children) } } : {})
+      ...(n.folder ? { folder: { ...n.folder, items: norm(n.folder.items ?? []) } } : {})
     }));
-  return norm(d.tabs[0].root.children);
+  return norm(d.tabs[0].items as AnyNode[]);
 }
 
 test.describe('visual flourishes', () => {
