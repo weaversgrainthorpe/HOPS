@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { readDashboard, seedDashboard, getCsrfToken } from '../helpers';
 
 // The folder dialog, in a
 // REAL browser:
@@ -12,40 +12,27 @@ import { getCsrfToken } from '../helpers';
 //  5. the folder background is backgrounds only; a stored colour background keeps rendering, is shown
 //     as such, and "Use as folder colour" moves it to the folder colour (saved).
 
+import type { Folder, Item as WireItem, Placement, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
+
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// corner; a folder's items are an ordered list with no placements.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });
-const folder = (id: string, name: string, box: { x: number; y: number; w: number; h: number }, children: Child[], extra: Child = {}): Child => ({
-  id, kind: 'folder', name, display: 'expanded', shape: 'folder-flat', size: 'medium', contentSize: 'medium',
-  placement: box, content: { children }, ...extra
+/** A folder: `item` its own look (colour, opacity...), `part` its folder settings (shape, background...). */
+const folder = (id: string, name: string, box: Required<Placement> | undefined, items: WireItem[], item: Partial<WireItem> = {}, part: Partial<Folder> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
+  folder: { open: true, shape: 'folder-flat', showTitle: true, contentSize: 'medium', items, ...part }, ...item
 });
 
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[], tabExtra: Child = {}, moreTabs: Child[] = []) {
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[], tabExtra: Partial<WireTab> = {}, moreTabs: WireTab[] = []) {
   const p = `m6a${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `fixes A ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) }, ...tabExtra }, ...moreTabs]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'm6a.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `fixes A ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id), ...tabExtra }, ...moreTabs]);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -75,9 +62,7 @@ async function saveDraft(page: Page) {
   expect(r.status(), await r.text()).toBe(200);
 }
 async function storedNode(page: Page, dashId: string, nodeId: string) {
-  const cfg = await (await page.request.get('/api/config')).json();
-  const d = cfg.dashboards.find((x: { id: string }) => x.id === dashId);
-  return d.tabs[0].root.children.find((n: { id: string }) => n.id === nodeId);
+  return (await readDashboard(page, dashId)).tabs[0].items.find((n) => n.id === nodeId)!;
 }
 async function openEdit(page: Page, id: string, name: 'Edit folder' | 'Edit tile') {
   await node(page, id).click({ button: 'right', position: { x: 12, y: 12 } });
@@ -195,9 +180,9 @@ async function lowContrastText(root: Locator) {
 }
 
 const fixture = (id: (s: string) => string) => [
-  folder(id('f'), 'Services', { x: 0, y: 0, w: 12, h: 8 }, [kid(id('in1'), 'Inner')], { color: '#0f172a', statusChecksEnabled: null }),
-  folder(id('w'), 'Pale', { x: 13, y: 0, w: 8, h: 8 }, [kid(id('in2'), 'Two')], { color: '#ffffff' }),
-  kid(id('t'), 'Router', { placement: { x: 0, y: 9, w: 2, h: 2 } })
+  folder(id('f'), 'Services', { x: 0, y: 0, w: 24, h: 16 }, [kid(id('in1'), 'Inner')], { color: '#0f172a' }),
+  folder(id('w'), 'Pale', { x: 26, y: 0, w: 16, h: 16 }, [kid(id('in2'), 'Two')], { color: '#ffffff' }),
+  kid(id('t'), 'Router', { placement: { x: 0, y: 18 } })
 ];
 
 test.describe('the folder dialog order and sections', () => {
@@ -391,15 +376,18 @@ test.describe('the folder background is backgrounds only', () => {
     const tabDlg = page.getByRole('dialog', { name: 'Edit tab' });
     await tabDlg.getByRole('button', { name: 'Background…' }).click();
     const picker = page.getByRole('dialog', { name: 'Tab background' });
+    // A tab with no background of its own opens on "Same as the dashboard"; its own background shows the types.
+    await expect(picker.getByRole('radio', { name: 'Same as the dashboard' })).toBeChecked();
+    await picker.getByRole('radio', { name: 'Its own background' }).check();
     await expect(picker.getByRole('group', { name: /Background type/ }).getByRole('button')).toHaveText(['None', 'Colour', 'Image', 'Slideshow']);
   });
 
   test('a stored colour background keeps rendering, is shown, and "Use as folder colour" saves it as the folder colour', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('c'), 'Old', { x: 0, y: 0, w: 10, h: 8 }, [kid(id('ci'), 'Inside')], {
-        shape: 'rounded', background: { type: 'color', value: '#c82828', opacity: 0.7 }
+      folder(id('c'), 'Old', { x: 0, y: 0, w: 20, h: 16 }, [kid(id('ci'), 'Inside')], {}, {
+        shape: 'rounded', background: { kind: 'colour', color: '#c82828', opacity: 0.7 }
       }),
-      kid(id('t'), 'Anchor', { placement: { x: 12, y: 0, w: 2, h: 2 } })
+      kid(id('t'), 'Anchor', { placement: { x: 24, y: 0 } })
     ]);
     await page.goto(f.path);
     // Still drawn: the folder surface shows the stored colour.
@@ -421,9 +409,9 @@ test.describe('the folder background is backgrounds only', () => {
     await dlg.getByRole('textbox', { name: /^Name/ }).fill('Old one');
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await saveDraft(page);
-    let stored = await storedNode(page, f.id('dash'), f.id('c'));
+    let stored = await storedNode(page, f.dash, f.id('c'));
     expect(stored.name).toBe('Old one');
-    expect(stored.background).toEqual({ type: 'color', value: '#c82828', opacity: 0.7 });
+    expect(stored.folder?.background).toEqual({ kind: 'colour', color: '#c82828', opacity: 0.7 });
 
     // One click: the colour becomes the folder colour, the background goes, saved as one change.
     dlg = await openEdit(page, f.id('c'), 'Edit folder');
@@ -431,10 +419,10 @@ test.describe('the folder background is backgrounds only', () => {
     await expect(dlg.getByRole('status').filter({ hasText: 'Folder colour set from its colour background, at 70% opacity' })).toBeVisible();
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await saveDraft(page);
-    stored = await storedNode(page, f.id('dash'), f.id('c'));
+    stored = await storedNode(page, f.dash, f.id('c'));
     expect(stored.color).toBe('#c82828');
     expect(stored.opacity).toBe(0.7);
-    expect(stored).not.toHaveProperty('background');
+    expect(stored.folder).not.toHaveProperty('background');
     await expect(node(page, f.id('c')).locator('.folder-surface .background-root')).toHaveCount(0);
   });
 });
@@ -442,9 +430,9 @@ test.describe('the folder background is backgrounds only', () => {
 // Items 16, 18 and 19 (3.1 polish F1): one Auto text rule for tiles and folders, an outlined folder
 // keeps Text colour (hides only Background opacity), and the tile dialog matches the folder dialog.
 const blue = (id: (s: string) => string) => [
-  folder(id('f'), 'Blue folder', { x: 0, y: 0, w: 12, h: 8 }, [kid(id('in1'), 'Inner')], { color: '#3b82f6', shape: 'rounded' }),
-  folder(id('o'), 'Outlined', { x: 13, y: 0, w: 8, h: 8 }, [kid(id('in2'), 'Two')], { color: '#3b82f6', shape: 'folder-outline', opacity: 0.3 }),
-  kid(id('t'), 'Blue tile', { color: '#3b82f6', url: 'https://blue.example.lan/', placement: { x: 0, y: 9, w: 2, h: 2 } })
+  folder(id('f'), 'Blue folder', { x: 0, y: 0, w: 24, h: 16 }, [kid(id('in1'), 'Inner')], { color: '#3b82f6' }, { shape: 'rounded' }),
+  folder(id('o'), 'Outlined', { x: 26, y: 0, w: 16, h: 16 }, [kid(id('in2'), 'Two')], { color: '#3b82f6', opacity: 0.3 }, { shape: 'folder-outline' }),
+  kid(id('t'), 'Blue tile', { color: '#3b82f6', link: { url: 'https://blue.example.lan/', openMode: 'newtab' }, placement: { x: 0, y: 18 } })
 ];
 
 test.describe('one text colour rule, outlined folders and matching dialogs', () => {
@@ -458,17 +446,17 @@ test.describe('one text colour rule, outlined folders and matching dialogs', () 
     await expect(page.locator(`[aria-label="Blue folder folder"]`)).toHaveCSS('color', 'rgb(255, 255, 255)');
     await expect(node(page, f.id('t')).locator('.entry-bg')).toHaveCSS('background-color', 'rgb(52, 114, 216)');
     await expect(node(page, f.id('f')).locator('.folder-surface-color').first()).toHaveCSS('background-color', 'rgb(52, 114, 216)');
-    expect((await storedNode(page, f.id('dash'), f.id('t'))).color).toBe('#3b82f6');
-    expect((await storedNode(page, f.id('dash'), f.id('f'))).color).toBe('#3b82f6');
+    expect((await storedNode(page, f.dash, f.id('t'))).color).toBe('#3b82f6');
+    expect((await storedNode(page, f.dash, f.id('f'))).color).toBe('#3b82f6');
   });
 
   // Batch B 1: a folder with no colour inside a coloured one draws the theme surface, so its Auto text
   // is the theme's text, not the coloured parent's.
   test('a closed folder with no colour inside a violet one shows the theme text, not the parent\'s', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('v'), 'Services', { x: 0, y: 0, w: 12, h: 8 }, [
-        { ...folder(id('n'), 'New folder', { x: 0, y: 0, w: 4, h: 4 }, [kid(id('in3'), 'Deep')], { shape: 'folder-flat' }), display: 'collapsed', placement: undefined }
-      ], { color: '#8b5cf6', shape: 'rounded' })
+      folder(id('v'), 'Services', { x: 0, y: 0, w: 24, h: 16 }, [
+        folder(id('n'), 'New folder', undefined, [kid(id('in3'), 'Deep')], {}, { shape: 'folder-flat', open: false })
+      ], { color: '#8b5cf6' }, { shape: 'rounded' })
     ]);
     await page.goto(f.path);
     await expect(page.locator(`[aria-label="Services folder"]`)).toHaveCSS('color', 'rgb(255, 255, 255)');
@@ -493,7 +481,7 @@ test.describe('one text colour rule, outlined folders and matching dialogs', () 
     await expect(dlg).toHaveCount(0);
     await expect(page.locator(`[aria-label="Outlined folder"]`)).toHaveCSS('color', 'rgb(255, 255, 255)');
     await saveDraft(page);
-    const stored = await storedNode(page, `${f.id('dash')}`, f.id('o'));
+    const stored = await storedNode(page, f.dash, f.id('o'));
     expect(stored).toMatchObject({ textColor: 'light', description: 'Things with a line round them', opacity: 0.3 });
     // Any other look shows Background opacity again.
     const again = await openEdit(page, f.id('f'), 'Edit folder');
@@ -527,7 +515,7 @@ test.describe('one text colour rule, outlined folders and matching dialogs', () 
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await expect(dlg).toHaveCount(0);
     await saveDraft(page);
-    expect(await storedNode(page, f.id('dash'), f.id('t'))).toMatchObject({ textColor: 'dark' });
+    expect(await storedNode(page, f.dash, f.id('t'))).toMatchObject({ textColor: 'dark' });
     // Dark (not Auto's pick) draws the stored colour unchanged.
     await expect(node(page, f.id('t')).locator('.entry-bg')).toHaveCSS('background-color', 'rgb(59, 130, 246)');
 
@@ -593,7 +581,7 @@ test.describe('coloured tabs: hover on light, unreadable colours', () => {
   test('light theme: hovering a coloured tab changes its border to one that stands out from the page', async ({ page, context }) => {
     await page.addInitScript(() => localStorage.setItem('hops_theme', 'light'));
     const f = await importDash(page, context, blue, {}, [
-      { id: `amber-${Date.now().toString(36)}`, name: 'Amber', order: 1, color: '#f59e0b', root: { columns: 24, children: [] } }
+      { id: `amber-${Date.now().toString(36)}`, name: 'Amber', color: '#f59e0b', items: [] }
     ]);
     await page.goto(f.path);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
