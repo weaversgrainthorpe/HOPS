@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, deleteDashboardsNamed, setSetting, readsStatusOf, statusIn } from '../helpers';
+import { deleteDashboardsNamed, readDashboard, seedDashboard, setSetting, readsStatusOf, statusIn } from '../helpers';
+import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // In a REAL browser: a tile's status check is On or Off, and a Disabled dashboard, tab or folder
 // stops every check beneath it. The badge follows what the server resolves, the dialogs say when a
@@ -7,53 +8,32 @@ import { getCsrfToken, deleteDashboardsNamed, setSetting, readsStatusOf, statusI
 // Synthetic dashboards only, deleted afterwards; the global setting is set Enabled and put back.
 
 let seq = 0;
-const placement = (x: number, y: number, w = 2, h = 2) => ({ x, y, w, h });
-const nulls = { statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null };
-
-async function importDash(page: Page, context: BrowserContext, dash: Record<string, unknown>) {
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'gates.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-}
-
 /**
- * An Enabled dashboard: a tile On, a tile with no setting (Off), an old Inherit (enabled null:
- * Off), and a Disabled folder holding a tile that is On.
+ * An Enabled dashboard (the wire form, seeded through seedDashboard): a tile On, a tile with no setting (Off), a
+ * tile from an old Inherit (the upgrade made it Off: no setting), and a Disabled folder holding a tile that is On.
  */
 async function setup(page: Page, context: BrowserContext, names: string[], dashboardGate: boolean | null = null) {
   const p = `gt${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const tile = (key: string, name: string, extra: Record<string, unknown> = {}) => ({
-    id: id(key), kind: 'tile', type: 'link', name, url: `https://${key}.${p}.example.lan/`, icon: 'mdi:lan',
-    openMode: 'newtab', size: 'medium', order: 0, ...extra
+  const tile = (key: string, name: string, extra: Partial<WireItem> = {}, statusCheck = false): WireItem => ({
+    id: id(key), kind: 'link', name, icon: 'mdi:lan', link: { url: `https://${key}.${p}.example.lan/`, openMode: 'newtab', statusCheck }, ...extra
   });
-  const on = { type: 'http', enabled: true, interval: 60 };
   const name = `Gates ${p}`;
-  await importDash(page, context, {
-    id: id('dash'), name, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: dashboardGate, ...nulls },
-    tabs: [{
-      id: id('tab'), name: 'Main', order: 0,
-      root: { columns: 24, children: [
-        tile('on', 'Checked', { placement: placement(0, 0), statusCheck: on }),
-        tile('unset', 'Plain', { placement: placement(2, 0) }),
-        tile('inh', 'Old inherit', { placement: placement(4, 0), statusCheck: { type: 'http', enabled: null, interval: 60 } }),
-        {
-          id: id('lab'), kind: 'folder', name: 'Lab', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-          statusChecksEnabled: false, placement: placement(0, 2, 12, 9),
-          content: { children: [tile('in', 'Inner', { statusCheck: on })] }
-        }
-      ] }
-    }]
-  });
+  const tabs: WireTab[] = [{
+    id: id('tab'), name: 'Main', items: [
+      tile('on', 'Checked', { placement: { x: 0, y: 0 } }, true),
+      tile('unset', 'Plain', { placement: { x: 4, y: 0 } }),
+      tile('inh', 'Old inherit', { placement: { x: 8, y: 0 } }),
+      {
+        id: id('lab'), kind: 'folder', name: 'Lab', placement: { x: 0, y: 4, w: 24, h: 18 },
+        folder: { open: true, shape: 'rounded', contentSize: 'medium', stopsStatusChecks: true, items: [tile('in', 'Inner', {}, true)] }
+      }
+    ]
+  }];
+  const d = await seedDashboard(page, context, name, `/${p}`, tabs,
+    dashboardGate === null ? {} : { settings: { statusChecksEnabled: dashboardGate } });
   names.push(name);
-  return { p, id, name, path: `/${p}`, dashId: id('dash') };
+  return { p, id, name, path: d.path, dashId: d.id };
 }
 type Fixture = Awaited<ReturnType<typeof setup>>;
 
@@ -71,8 +51,7 @@ async function withFixture(
 }
 
 async function dashboardOf(page: Page, dashId: string) {
-  const cfg = await (await page.request.get('/api/config')).json();
-  return cfg.dashboards.find((d: { id: string }) => d.id === dashId);
+  return readDashboard(page, dashId);
 }
 
 async function editMode(page: Page) {
@@ -132,8 +111,8 @@ test.describe('status checks: tiles On / Off, gates above', () => {
       await dlg.getByRole('group', { name: 'Status check' }).getByRole('radio', { name: 'Off' }).check();
       await dlg.getByRole('button', { name: /^Save$/ }).click();
       await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
-      await expect.poll(async () => (await dashboardOf(page, f.dashId)).tabs[0].root.children[0].statusCheck)
-        .toEqual({ type: 'http', enabled: false, interval: 60 });
+      // Off: no status check (absent and false are the one meaning in the wire form).
+      await expect.poll(async () => (await dashboardOf(page, f.dashId)).tabs[0].items[0].link?.statusCheck ?? false).toBe(false);
     });
   });
 
@@ -150,7 +129,7 @@ test.describe('status checks: tiles On / Off, gates above', () => {
       await group.getByRole('radio', { name: 'On' }).check();
       await dlg.getByRole('button', { name: /^Save$/ }).click();
       await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
-      await expect.poll(async () => 'statusChecksEnabled' in (await dashboardOf(page, f.dashId)).tabs[0].root.children[3]).toBe(false);
+      await expect.poll(async () => (await dashboardOf(page, f.dashId)).tabs[0].items[3].folder?.stopsStatusChecks ?? false).toBe(false);
 
       await page.goto(f.path);
       await expect(page.locator(`[data-node-id="${f.id('in')}"] .status-badge .status-indicator`)).toBeVisible();
