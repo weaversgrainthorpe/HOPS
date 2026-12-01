@@ -205,7 +205,6 @@ func checkFolderMinimum(t *Tab, f *Item, c *checker, kept map[string]Placement) 
 	if k, ok := kept[f.ID]; ok && k.W == p.W && k.H == p.H {
 		return
 	}
-	c.add(itemWhere(t, f), "it is too small for what's in it. Make it bigger, or open the dashboard, click the pencil "+
-		"(top right), then right-click the folder's title and choose Fit to contents",
-		fmt.Sprintf("%d×%d cells; the least is %d×%d", p.W, p.H, mw, mh))
+	// One sentence, plain words with no grid sizes (owner K2; controller, 2026-12-01): the sizes are in the detail.
+	c.add(itemWhere(t, f), "it is smaller than its contents need; make it bigger, then save again", fmt.Sprintf("%d×%d cells; the least is %d×%d", p.W, p.H, mw, mh))
 }

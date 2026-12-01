@@ -31,7 +31,7 @@ func TestLayoutRules(t *testing.T) {
 				&Item{ID: "o1", Kind: KindFolder, Name: "One", Folder: &Folder{Open: true, Items: []*Item{}}},
 				&Item{ID: "o2", Kind: KindFolder, Name: "Two", Folder: &Folder{Open: true, Items: []*Item{}}})
 		}, `the folder "F"`, `more than one folder is open inside it ("One" and "Two")`},
-		{"below its minimum", func(d *Dashboard) { d.Tabs[0].Items[2].Placement.W = 5 }, `the folder "F"`, "it is too small for what's in it"},
+		{"below its minimum", func(d *Dashboard) { d.Tabs[0].Items[2].Placement.W = 5 }, `the folder "F"`, "it is smaller than its contents need"},
 		{"too many slides", func(d *Dashboard) {
 			for range MaxSlides {
 				d.Background.Images = append(d.Background.Images, "preset:switch-panel.jpg")
@@ -83,7 +83,7 @@ func TestFolderBelowMinimumKeptWhenUnchanged(t *testing.T) {
 	d.Tabs[0].Items[2].Name = "F renamed"
 	mustSave(t, db, d, 1)
 	d.Tabs[0].Items[2].Placement.H = 7
-	if _, err := SaveDashboard(bg, db, d, 2); err == nil || !strings.Contains(err.Error(), "too small for what's in it") {
+	if _, err := SaveDashboard(bg, db, d, 2); err == nil || !strings.Contains(err.Error(), "smaller than its contents need; make it bigger, then save again") {
 		t.Fatalf("got %v, want the folder refused as too small", err)
 	}
 }

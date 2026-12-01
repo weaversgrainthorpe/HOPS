@@ -151,7 +151,7 @@ for (const width of [1280, 1024]) {
   });
 }
 
-test('a box below its minimum is refused on save, naming the folder and both sizes', async ({ page, context }) => {
+test('a box below its minimum is refused on save, naming the folder and its tab in plain words', async ({ page, context }) => {
   // The refusal is the save's, whatever made the folder: seeded straight in the wire form.
   const p = `m5r${Date.now().toString(36)}${(seq++).toString(36)}`;
   const items: WireItem[] = Array.from({ length: N }, (_, i) => ({
@@ -172,7 +172,6 @@ test('a box below its minimum is refused on save, naming the folder and both siz
   });
   expect(r.status()).toBe(400);
   const msg = (await r.json()).error as string;
-  expect(msg).toContain('Row');
-  expect(msg).toContain('48×3');
-  expect(msg).toContain('6×8'); // the Medium minimum at the reference cell
+  // Plain words, no grid sizes (owner K2): the folder and its tab are named, the sizes are in Details and the log.
+  expect(msg).toBe('Couldn\'t save the dashboard, nothing was changed: the folder "Row" on the "Main" tab: it is smaller than its contents need; make it bigger, then save again.');
 });
