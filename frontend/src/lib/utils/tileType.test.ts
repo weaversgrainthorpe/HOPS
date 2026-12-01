@@ -3,9 +3,9 @@ import { fieldsForType, sshScriptProblems, startsSignedInOnly } from './tileType
 import type { Entry } from '$lib/types';
 
 const ssh: Entry = {
-  id: 't', kind: 'script', name: 'Backup', icon: '', size: 'medium',
+  id: 't', kind: 'script', name: 'Backup', size: 'medium',
   script: { computer: 'h-pgdev', action: 'backup', showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 30, signedInOnly: true },
-  description: 'nightly', color: '#112233', noIcon: true
+  description: 'nightly', color: '#112233', icon: 'none'
 };
 const link: Entry = {
   id: 't', kind: 'link', name: 'Plex', link: { url: 'https://plex.example.com', awayUrl: 'https://plex.example.net', openMode: 'iframe', statusCheck: true },
@@ -18,7 +18,7 @@ describe('fieldsForType', () => {
     const out = fieldsForType(ssh, kind);
     expect(out).not.toHaveProperty('script');
     expect(out.kind).toBe(kind);
-    expect(out).toMatchObject({ id: 't', name: 'Backup', description: 'nightly', color: '#112233', noIcon: true });
+    expect(out).toMatchObject({ id: 't', name: 'Backup', description: 'nightly', color: '#112233', icon: 'none' });
   });
 
   it('link to script removes the link part only', () => {

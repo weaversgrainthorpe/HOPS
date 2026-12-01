@@ -78,13 +78,14 @@ describe('the folder dialog saves its text and icon opacity, and No icon removes
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ textOpacity: 0.5, iconOpacity: 0.3 }));
   });
 
-  it('No icon clears the icon and the image, then goes away', async () => {
+  it('No icon clears the icon pointer, then goes away', async () => {
     const onSave = vi.fn();
     render(FolderEditModal, { folder: folder({ icon: 'mdi:movie' }), onSave, onCancel: vi.fn() });
     await fireEvent.click(screen.getByRole('button', { name: 'No icon' }));
     expect(screen.queryByRole('button', { name: 'No icon' })).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ icon: undefined, iconUrl: undefined }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ icon: undefined }));
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('iconUrl');
   });
 });
 
@@ -95,16 +96,17 @@ describe('the tab dialog saves its text and icon opacity, and No icon removes it
     await setSlider(/^Text opacity/, 40);
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     const args = onSave.mock.calls[0];
-    expect(args[9]).toBe(0.4);
-    expect(args[10]).toBe(0.6);
+    expect(args[8]).toBe(0.4);
+    expect(args[9]).toBe(0.6);
   });
 
   it('No icon clears the icon', async () => {
     const onSave = vi.fn();
-    render(TabEditModal, { tabName: 'Media', tabIconUrl: '/icons/x.png', onSave, onCancel: vi.fn() });
+    // One of your icons (its pointer, as held): No icon removes it.
+    render(TabEditModal, { tabName: 'Media', tabIcon: 'yours:x', onSave, onCancel: vi.fn() });
     await fireEvent.click(screen.getByRole('button', { name: 'No icon' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave.mock.calls[0][1]).toBeUndefined();
-    expect(onSave.mock.calls[0][2]).toBeUndefined();
+    expect(onSave.mock.calls[0]).toHaveLength(10);
   });
 });

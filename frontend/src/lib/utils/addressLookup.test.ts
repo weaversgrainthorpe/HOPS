@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { ICON_NONE_USABLE, applyLookup, settleAddLookup, addLookupFailedMessage, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, lookupStillApplies, withHttps, type LookupResult } from './addressLookup';
+import { ICON_NONE_USABLE, applyLookup, lookupIcon, settleAddLookup, addLookupFailedMessage, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, lookupStillApplies, withHttps, type LookupResult } from './addressLookup';
 
 const app: LookupResult = { host: 'pi.lan', reached: true, name: 'Pi-hole', nameSource: 'app', app: 'Pi-hole', iconUrl: '/api/icons/dashboard/pi-hole.svg' };
 const title: LookupResult = { host: 'nas.lan', reached: true, name: 'My NAS', nameSource: 'title' };
 const host: LookupResult = { host: 'nas.lan', reached: true, name: 'Nas', nameSource: 'host' };
 const down: LookupResult = { host: 'nas.lan', reached: false, error: 'no answer within 5 seconds' };
-const empty = { name: '', icon: '', iconUrl: '' };
+const empty = { name: '', icon: '' };
 
 describe('what is looked up', () => {
   it('an absolute http(s) address with a host, when it changed since the last lookup', () => {
@@ -23,54 +23,75 @@ describe('what is looked up', () => {
 describe('the overwrite rule: never what the admin typed or picked', () => {
   it('fills an empty name and no icon', () => {
     const r = applyLookup(empty, null, app);
-    expect(r.fields).toEqual({ name: 'Pi-hole', icon: '', iconUrl: '/api/icons/dashboard/pi-hole.svg' });
+    // The app's icon as the pointer a tile holds: its key (phase 3.2b step 12).
+    expect(r.fields).toEqual({ name: 'Pi-hole', icon: 'app:pi-hole' });
     expect(r.filled).toEqual({ name: true, icon: true });
-    expect(r.suggested).toEqual({ name: 'Pi-hole', icon: '', iconUrl: '/api/icons/dashboard/pi-hole.svg' });
+    expect(r.suggested).toEqual({ name: 'Pi-hole', icon: 'app:pi-hole' });
   });
 
   it('keeps a typed name and a picked icon', () => {
-    const r = applyLookup({ name: 'My router', icon: 'mdi:router', iconUrl: '' }, null, app);
-    expect(r.fields).toEqual({ name: 'My router', icon: 'mdi:router', iconUrl: '' });
+    const r = applyLookup({ name: 'My router', icon: 'mdi:router' }, null, app);
+    expect(r.fields).toEqual({ name: 'My router', icon: 'mdi:router' });
     expect(r.filled).toEqual({ name: false, icon: false });
   });
 
   it("replaces HOPS's own previous suggestion (the address changed), never an edited one", () => {
     const first = applyLookup(empty, null, app);
     const second = applyLookup(first.fields, first.suggested, { ...app, host: 'jf.lan', name: 'Jellyfin', app: 'Jellyfin', iconUrl: '/api/icons/dashboard/jellyfin.svg' });
-    expect(second.fields).toEqual({ name: 'Jellyfin', icon: '', iconUrl: '/api/icons/dashboard/jellyfin.svg' });
+    expect(second.fields).toEqual({ name: 'Jellyfin', icon: 'app:jellyfin' });
     // The admin edits the name: the next lookup keeps it, but may still replace the icon it suggested.
     const edited = { ...second.fields, name: 'Films' };
     const third = applyLookup(edited, second.suggested, app);
     expect(third.fields.name).toBe('Films');
-    expect(third.fields.iconUrl).toBe('/api/icons/dashboard/pi-hole.svg');
+    expect(third.fields.icon).toBe('app:pi-hole');
     expect(third.filled).toEqual({ name: false, icon: true });
   });
 
   it('a title or host name fills only the name; the icon is left as it is', () => {
-    const r = applyLookup({ name: '', icon: 'mdi:nas', iconUrl: '' }, null, title);
-    expect(r.fields).toEqual({ name: 'My NAS', icon: 'mdi:nas', iconUrl: '' });
+    const r = applyLookup({ name: '', icon: 'mdi:nas' }, null, title);
+    expect(r.fields).toEqual({ name: 'My NAS', icon: 'mdi:nas' });
     expect(r.filled).toEqual({ name: true, icon: false });
     // An icon HOPS suggested earlier stays (and stays HOPS's, so a later app match may replace it).
     const first = applyLookup(empty, null, app);
     const r2 = applyLookup(first.fields, first.suggested, host);
-    expect(r2.fields).toEqual({ name: 'Nas', icon: '', iconUrl: '/api/icons/dashboard/pi-hole.svg' });
-    expect(r2.suggested.iconUrl).toBe('/api/icons/dashboard/pi-hole.svg');
+    expect(r2.fields).toEqual({ name: 'Nas', icon: 'app:pi-hole' });
+    expect(r2.suggested.icon).toBe('app:pi-hole');
   });
 
   it('a public site with a shipped icon (google.com) fills the icon too, never over a picked one', () => {
     const site: LookupResult = { host: 'www.google.com', reached: true, name: 'Google', nameSource: 'title', iconUrl: '/api/icons/dashboard/google.svg' };
     const r = applyLookup(empty, null, site);
-    expect(r.fields).toEqual({ name: 'Google', icon: '', iconUrl: '/api/icons/dashboard/google.svg' });
+    expect(r.fields).toEqual({ name: 'Google', icon: 'app:google' });
     expect(r.filled).toEqual({ name: true, icon: true });
     expect(lookupMessage(site, r.filled)).toBe('Name filled in from the page title; icon filled in');
-    const kept = applyLookup({ name: '', icon: 'mdi:magnify', iconUrl: '' }, null, site);
+    const kept = applyLookup({ name: '', icon: 'mdi:magnify' }, null, site);
     expect(kept.fields.icon).toBe('mdi:magnify');
     expect(lookupMessage(site, kept.filled)).toBe('Name filled in from the page title; your icon was kept');
   });
 
   it('an existing tile whose address changes: its own name and icon are kept', () => {
-    const r = applyLookup({ name: 'Router', icon: '', iconUrl: '/icons/router.png' }, null, app);
-    expect(r.fields).toEqual({ name: 'Router', icon: '', iconUrl: '/icons/router.png' });
+    const r = applyLookup({ name: 'Router', icon: 'yours:4' }, null, app);
+    expect(r.fields).toEqual({ name: 'Router', icon: 'yours:4' });
+  });
+
+  // Owner ruling, 2026-12-01: a tile can't hold a page's own icon until phase 3.4 (it would be one of your icons,
+  // `yours:<id>`): the lookup never fills it, and the line says the site has no icon HOPS can use.
+  it("a page's own icon is never filled in: no icon HOPS can use, said under Icon", () => {
+    const page: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title',
+      iconUrl: 'data:image/png;base64,AAAA', iconSource: 'page' };
+    expect(lookupIcon(page)).toBe('');
+    const r = applyLookup(empty, null, page);
+    expect(r.fields).toEqual({ name: 'Box', icon: '' });
+    expect(r.filled).toEqual({ name: true, icon: false });
+    expect(lookupMessage(page, r.filled)).toBe(`Name filled in from the page title. ${ICON_NONE_USABLE}`);
+    // Already set (an icon or No icon): nothing to choose, nothing said.
+    expect(lookupMessage(page, { ...r.filled, iconSet: true })).toBe('Name filled in from the page title');
+  });
+
+  it('lookupIcon: a set icon by its name, an app or site icon by its key, none when not reached', () => {
+    expect(lookupIcon({ ...app, iconUrl: undefined, icon: 'mdi:pi-hole' })).toBe('mdi:pi-hole');
+    expect(lookupIcon(app)).toBe('app:pi-hole');
+    expect(lookupIcon({ host: 'x', reached: false, icon: 'mdi:x' })).toBe('');
   });
 
   it('not reached: nothing is filled', () => {
@@ -79,11 +100,11 @@ describe('the overwrite rule: never what the admin typed or picked', () => {
     expect(r.filled).toEqual({ name: false, icon: false });
   });
 
-  it('an Iconify icon replaces an uploaded one it suggested, and the other way round', () => {
+  it('an Iconify icon replaces an app icon it suggested, and the other way round', () => {
     const first = applyLookup(empty, null, { ...app, iconUrl: undefined, icon: 'mdi:pi-hole' });
-    expect(first.fields).toEqual({ name: 'Pi-hole', icon: 'mdi:pi-hole', iconUrl: '' });
+    expect(first.fields).toEqual({ name: 'Pi-hole', icon: 'mdi:pi-hole' });
     const second = applyLookup(first.fields, first.suggested, app);
-    expect(second.fields).toEqual({ name: 'Pi-hole', icon: '', iconUrl: '/api/icons/dashboard/pi-hole.svg' });
+    expect(second.fields).toEqual({ name: 'Pi-hole', icon: 'app:pi-hole' });
   });
 });
 
@@ -195,26 +216,33 @@ describe('withHttps', () => {
 });
 
 describe('Add to HOPS: the lookup decides, as in the tile dialog', () => {
-  const page = { name: 'Proxmox Virtual Environment', icon: '', iconUrl: 'https://pve.example.lan/favicon.ico' };
+  const page = { name: 'Proxmox Virtual Environment', icon: '' };
   const app: LookupResult = { host: 'pve.example.lan', reached: true, name: 'Proxmox', nameSource: 'app', app: 'Proxmox', iconUrl: '/api/icons/dashboard/proxmox.svg' };
 
   it("replaces the bookmark's title and icon with the lookup's", () => {
     const r = settleAddLookup(page, page, app);
-    expect(r.fields).toEqual({ name: 'Proxmox', icon: '', iconUrl: '/api/icons/dashboard/proxmox.svg' });
+    expect(r.fields).toEqual({ name: 'Proxmox', icon: 'app:proxmox' });
     expect(r.failed).toBe(false);
     expect(r.message).toBe('Name and icon filled in from pve.example.lan');
   });
 
   it('a page HOPS does not know gets the default icon, as in the tile dialog, and says so', () => {
     const r = settleAddLookup(page, page, { host: 'pve.example.lan', reached: true, name: 'PVE', nameSource: 'title' });
-    expect(r.fields).toEqual({ name: 'PVE', icon: '', iconUrl: '' });
+    expect(r.fields).toEqual({ name: 'PVE', icon: '' });
     expect(r.message).toContain("HOPS knows no icon for it and couldn't fetch one from the page, so the tile gets the default icon: choose one with Edit icon");
   });
 
+  it("a page whose only icon is its own: no icon HOPS can use (until 3.4), said with where to pick one", () => {
+    const r = settleAddLookup(page, page, { host: 'pve.example.lan', reached: true, name: 'PVE', nameSource: 'title',
+      iconUrl: 'data:image/png;base64,AAAA', iconSource: 'page' });
+    expect(r.fields).toEqual({ name: 'PVE', icon: '' });
+    expect(r.message).toBe(`Name filled in from the page title. ${ICON_NONE_USABLE}`);
+  });
+
   it('never overwrites what the admin changed, nor their No icon', () => {
-    const typed = { name: 'My hypervisor', icon: 'mdi:server', iconUrl: '' };
+    const typed = { name: 'My hypervisor', icon: 'mdi:server' };
     expect(settleAddLookup(typed, page, app).fields).toEqual(typed);
-    expect(settleAddLookup(page, page, app, true).fields.iconUrl).toBe(page.iconUrl);
+    expect(settleAddLookup(page, page, app, true).fields.icon).toBe(page.icon);
   });
 
   it('not reached: nothing changes, and the line says why in words', () => {

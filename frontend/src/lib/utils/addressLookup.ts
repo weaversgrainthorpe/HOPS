@@ -1,4 +1,5 @@
 import { errorReasonInline } from '$lib/utils/errors';
+import { pickedPointer } from '$lib/icons/iconPointer';
 /**
  * The tile dialog's "fill in Name and Icon from the Address" (batch T). The server looks the address
  * up (POST /api/lookup); this module decides what the dialog does with the answer:
@@ -30,7 +31,8 @@ export interface LookupResult {
   iconUrl?: string;
   /**
    * Where the icon came from: a recognised app's, a shipped icon named after a public site, or the
-   * page's own (a data: address, saved to the icon library when the tile is made).
+   * page's own (a data: address). A tile can't hold a page's own icon until phase 3.4 (it would be one of
+   * your icons, `yours:<id>`), so that one is never filled in: lookupIcon.
    */
   iconSource?: 'app' | 'site' | 'page';
   /**
@@ -53,26 +55,30 @@ export const ICON_NONE_USABLE = 'This site has no icon HOPS can use. Pick one un
 /** The start of the server's warning for a reverse-DNS lookup it couldn't do (discovery.ReverseDNSWarning). */
 export const REVERSE_DNS_WARNING = "The address's host name couldn't be looked up";
 
-/** Where a page's own icon goes when the tile is made (said wherever it is offered). */
-export const FOUND_ICON_NOTE = "the page's own icon, added to Settings › Icons › Discovered when the tile is made";
-
-/** True for a page's own icon still to be saved to the icon library (a data:image address). */
-export function isFoundIconCandidate(iconUrl: string | undefined): boolean {
-  return /^data:image\//i.test(iconUrl ?? '');
+/**
+ * The icon a lookup offers, as the pointer a tile holds (iconPointer.ts): a set icon's name or a built-in app
+ * icon's key; '' when it offers none a tile can hold (none at all, or only the page's own icon).
+ */
+export function lookupIcon(res: LookupResult): string {
+  if (!res.reached) return '';
+  return pickedPointer(res.icon, res.iconUrl).pointer ?? '';
 }
 
-/** The fields a lookup may fill. */
+/** Reached, the site has an icon, but only its page's own, which a tile can't hold yet (phase 3.4). */
+function pageIconOnly(res: LookupResult): boolean {
+  return res.reached && !!(res.icon || res.iconUrl) && lookupIcon(res) === '';
+}
+
+/** The fields a lookup may fill: the name, and the icon pointer ('' = none chosen). */
 export interface LookupFields {
   name: string;
   icon: string;
-  iconUrl: string;
 }
 
 /** What HOPS filled in last (so a later lookup may replace its own suggestion, never the admin's). */
 export interface Suggested {
   name?: string;
   icon?: string;
-  iconUrl?: string;
 }
 
 /** The address to look up, or null: an absolute http(s) address with a host. */
@@ -132,29 +138,19 @@ export function applyLookup(
 ): { fields: LookupFields; filled: { name: boolean; icon: boolean }; suggested: Suggested } {
   const out = { ...fields };
   const nameIsOurs = blank(fields.name) || (prev?.name !== undefined && fields.name === prev.name);
-  const hadSuggestedIcon = !!(prev && (prev.icon || prev.iconUrl));
-  const iconIsOurs =
-    (blank(fields.icon) && blank(fields.iconUrl)) ||
-    (hadSuggestedIcon && fields.icon === (prev!.icon ?? '') && fields.iconUrl === (prev!.iconUrl ?? ''));
+  const hadSuggestedIcon = !!prev?.icon;
+  const iconIsOurs = blank(fields.icon) || (hadSuggestedIcon && fields.icon === prev!.icon);
   const newName = res.reached ? (res.name ?? '').trim() : '';
-  const newIcon = res.reached ? { icon: res.icon ?? '', iconUrl: res.iconUrl ?? '' } : null;
+  const newIcon = lookupIcon(res);
   const fillName = nameIsOurs && newName !== '';
-  const fillIcon = iconIsOurs && !!newIcon && !!(newIcon.icon || newIcon.iconUrl);
+  const fillIcon = iconIsOurs && newIcon !== '';
   if (fillName) out.name = newName;
-  if (fillIcon) {
-    out.icon = newIcon!.icon;
-    out.iconUrl = newIcon!.iconUrl;
-  }
+  if (fillIcon) out.icon = newIcon;
   const suggested: Suggested = {};
   if (fillName) suggested.name = newName;
   else if (prev?.name !== undefined && fields.name === prev.name) suggested.name = prev.name;
-  if (fillIcon) {
-    suggested.icon = out.icon;
-    suggested.iconUrl = out.iconUrl;
-  } else if (hadSuggestedIcon && iconIsOurs) {
-    suggested.icon = prev!.icon;
-    suggested.iconUrl = prev!.iconUrl;
-  }
+  if (fillIcon) suggested.icon = out.icon;
+  else if (hadSuggestedIcon && iconIsOurs) suggested.icon = prev!.icon;
   return { fields: out, filled: { name: fillName, icon: fillIcon }, suggested };
 }
 
@@ -172,14 +168,13 @@ export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: 
     else if (filled.icon) msg = `Icon filled in from ${host} (${app}); your name was kept`;
     else msg = `${app} recognised at ${host}; your name and icon were kept`;
   } else {
-    const hasIcon = !!(res.icon || res.iconUrl);
-    // The icon here is a shipped icon named after a public site (photos.google.com → Google Photos),
-    // or the page's own icon (saved to the icon library when the tile is made).
-    const filledWhat = res.iconSource === 'page' ? `; icon: ${FOUND_ICON_NOTE}` : '; icon filled in';
-    // An icon that couldn't be got or read is said as that, never as "no icon" (a sentence of its own).
-    // Only when the Icon field is still empty (filled.iconSet: an icon, or No icon, is set).
-    const problem = res.iconProblem && !filled.icon && !filled.iconSet ? ICON_NONE_USABLE : '';
-    const iconPart = (filled.icon ? filledWhat : hasIcon ? '; your icon was kept' : '') + (problem ? `. ${problem}` : '');
+    // The icon here is a shipped icon named after a public site (photos.google.com → Google Photos). A page's
+    // own icon is not one a tile can hold yet (phase 3.4): said as no icon HOPS can use.
+    const hasIcon = lookupIcon(res) !== '';
+    // An icon that couldn't be got or read (or only the page's own) is said as that, never as "no icon" (a
+    // sentence of its own). Only when the Icon field is still empty (filled.iconSet: an icon, or No icon, is set).
+    const problem = (res.iconProblem || pageIconOnly(res)) && !filled.icon && !filled.iconSet ? ICON_NONE_USABLE : '';
+    const iconPart = (filled.icon ? '; icon filled in' : hasIcon ? '; your icon was kept' : '') + (problem ? `. ${problem}` : '');
     if (res.nameSource === 'title') {
       msg = filled.name
         ? `Name filled in from the page title${iconPart}`
@@ -235,23 +230,23 @@ export function settleAddLookup(
   const out = { ...fields };
   const newName = (res.name ?? '').trim();
   const nameIsOurs = blank(fields.name) || fields.name === prev.name;
-  const iconIsOurs = !noIcon && fields.icon === prev.icon && fields.iconUrl === prev.iconUrl;
+  const iconIsOurs = !noIcon && fields.icon === prev.icon;
   const fillName = nameIsOurs && newName !== '';
   if (fillName) out.name = newName;
-  const lookedIcon = { icon: res.icon ?? '', iconUrl: res.iconUrl ?? '' };
-  const hasIcon = !!(lookedIcon.icon || lookedIcon.iconUrl);
-  if (iconIsOurs) {
-    out.icon = lookedIcon.icon;
-    out.iconUrl = lookedIcon.iconUrl;
-  }
+  const lookedIcon = lookupIcon(res);
+  const hasIcon = lookedIcon !== '';
+  if (iconIsOurs) out.icon = lookedIcon;
   const suggested: LookupFields = {
     name: fillName ? newName : prev.name,
-    icon: iconIsOurs ? out.icon : prev.icon,
-    iconUrl: iconIsOurs ? out.iconUrl : prev.iconUrl
+    icon: iconIsOurs ? out.icon : prev.icon
   };
   // An empty icon here is said by the sentence below, with where to choose one.
   let message = lookupMessage(res, { name: fillName, icon: iconIsOurs && hasIcon, iconSet: true });
-  if (iconIsOurs && !hasIcon) message += ". HOPS knows no icon for it and couldn't fetch one from the page, so the tile gets the default icon: choose one with Edit icon";
+  if (iconIsOurs && !hasIcon) {
+    message += pageIconOnly(res)
+      ? `. ${ICON_NONE_USABLE}`
+      : ". HOPS knows no icon for it and couldn't fetch one from the page, so the tile gets the default icon: choose one with Edit icon";
+  }
   return { fields: out, suggested, message, failed: false };
 }
 

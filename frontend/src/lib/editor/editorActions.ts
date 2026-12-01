@@ -725,8 +725,8 @@ function safely<T>(fn: () => T): T | null {
 
 export interface TabFields {
   name: string;
+  /** Its icon pointer (iconPointer.ts): undefined = the key is removed (no icon). */
   icon?: string;
-  iconUrl?: string;
   iconBgColor?: string;
   color?: string;
   opacity?: number;
@@ -743,7 +743,7 @@ export interface TabFields {
 
 function tabPatch(f: TabFields): Partial<LayoutTab> {
   const patch: Partial<LayoutTab> = {
-    name: f.name, icon: f.icon, iconUrl: f.iconUrl, iconBgColor: f.iconBgColor, color: f.color, opacity: f.opacity,
+    name: f.name, icon: f.icon, iconBgColor: f.iconBgColor, color: f.color, opacity: f.opacity,
     textOpacity: f.textOpacity, iconOpacity: f.iconOpacity, textColor: f.textColor
   };
   return patch;

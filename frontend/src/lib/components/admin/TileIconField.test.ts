@@ -113,3 +113,40 @@ describe('TileIconField: an icon at another site', () => {
 		expect(document.body.textContent).not.toContain('Not copied into HOPS yet');
 	});
 });
+
+// Phase 3.2b step 12 (controller ruling, 2026-12-01): a dashboard's tile, folder or tab holds ONE icon pointer. A new
+// pick of a picture from the old picker (your icons, an upload, From address) is refused at once, in the picker, in
+// one wording naming what is being edited, until phase 3.4 moves the picker over; nothing changes.
+describe('TileIconField holding a dashboard pointer', () => {
+	const alpha = { id: 'ia', name: 'Alpha', icon: '', categoryId: 'uploads', imageUrl: '/icons/a.png', isPreset: false, createdAt: '' };
+	const cats = [{ id: 'uploads', name: 'Uploads', icon: 'mdi:cloud-upload-outline', order: -1, isPreset: true, createdAt: '' }];
+	for (const what of ['this tile', 'this folder', 'this tab']) {
+		it(`a new pick from your icons is refused at once for ${what}, saying what to do; the icon stays`, async () => {
+			api.getIcons.mockResolvedValue([structuredClone(alpha)]);
+			api.getIconCategories.mockResolvedValue(structuredClone(cats));
+			render(TileIconField, { props: { holdsPointer: true, pointer: 'mdi:home', pointerFor: what } });
+			await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
+			const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
+			await fireEvent.click(within(dlg).getByRole('button', { name: /Browse/ }));
+			await fireEvent.click(await screen.findByRole('button', { name: 'Choose Alpha' }));
+			const refusal = await screen.findByTestId('icon-pick-refusal');
+			expect(refusal.textContent).toBe(`HOPS can't save that picture for ${what} yet. Choose another for it (a built-in one, or none).`);
+			expect(refusal.getAttribute('role')).toBe('alert');
+			// Nothing changed: the picker shows the old icon still, and Save keeps it.
+			expect(screen.queryByRole('dialog', { name: 'Choose an icon' })).toBeNull();
+			expect(within(dlg).queryByTestId('icon-edit-image-label')).toBeNull();
+			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+			await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
+			expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:home');
+			expect(screen.queryByTestId('icon-summary-image')).toBeNull();
+		});
+	}
+	it('a set icon is taken by its name, and the refusal goes once one is picked', async () => {
+		render(TileIconField, { props: { holdsPointer: true, pointer: undefined, pointerFor: 'this tile' } });
+		const dlg = await typeIn('mdi:server');
+		expect(screen.queryByTestId('icon-pick-refusal')).toBeNull();
+		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');
+	});
+});

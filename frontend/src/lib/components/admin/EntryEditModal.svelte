@@ -20,8 +20,8 @@
   import ColourBlock from '../editor/ColourBlock.svelte';
   import TileIconField from './TileIconField.svelte';
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
-  import { lookupAddress, saveFoundIcon } from '$lib/utils/api';
-  import { isFoundIconCandidate } from '$lib/utils/addressLookup';
+  import { lookupAddress } from '$lib/utils/api';
+  import { NO_ICON, hasIcon } from '$lib/icons/iconPointer';
   import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, withHttps, type Suggested } from '$lib/utils/addressLookup';
   import { fieldsForType, sshScriptProblems, startsSignedInOnly } from '$lib/utils/tileType';
   import { getHelperComputers, getHelperActions } from '$lib/utils/api';
@@ -435,20 +435,17 @@
       if (seq !== lookupSeq) return; // the address changed again: a newer lookup answers
       if (dropIfStale(target.url)) return;
       const r = applyLookup(
-        { name: editedEntry.name ?? '', icon: editedEntry.icon ?? '', iconUrl: editedEntry.iconUrl ?? '' },
+        { name: editedEntry.name ?? '', icon: editedEntry.icon === NO_ICON ? '' : (editedEntry.icon ?? '') },
         suggested,
         res
       );
       // No icon is the admin's choice: a lookup never puts an icon over it.
-      if (editedEntry.noIcon) r.filled.icon = false;
+      if (editedEntry.icon === NO_ICON) r.filled.icon = false;
       if (r.filled.name) editedEntry.name = r.fields.name;
-      if (r.filled.icon) {
-        editedEntry.icon = r.fields.icon;
-        editedEntry.iconUrl = r.fields.iconUrl;
-      }
+      if (r.filled.icon) editedEntry.icon = r.fields.icon;
       suggested = r.suggested;
       lookupFailed = !res.reached;
-      lookupStatus = lookupMessage(res, { ...r.filled, iconSet: !!(editedEntry.icon || editedEntry.iconUrl || editedEntry.noIcon) });
+      lookupStatus = lookupMessage(res, { ...r.filled, iconSet: !!editedEntry.icon });
     } catch (e) {
       if (seq !== lookupSeq) return;
       if (dropIfStale(target.url)) return;
@@ -488,11 +485,11 @@
 
   function pickKind() {
     editedEntry.kind = kind === 'note' ? 'note' : kind === 'script' ? 'script' : 'link';
-    if (kind === 'script' && !editedEntry.icon && !editedEntry.iconUrl && !editedEntry.noIcon) editedEntry.icon = SCRIPT_ICON;
+    if (kind === 'script' && !editedEntry.icon) editedEntry.icon = SCRIPT_ICON;
     if (kind === 'ssh') {
       const f = parseSshUrl(link.url ?? '');
       if (f) { sshHost = f.host; sshPort = f.port; sshUser = f.user; }
-      if (!editedEntry.icon && !editedEntry.iconUrl && !editedEntry.noIcon) editedEntry.icon = 'mdi:console';
+      if (!editedEntry.icon) editedEntry.icon = 'mdi:console';
       const af = parseSshUrl(awayUrlText);
       if (af) { sshAwayHost = af.host; sshAwayPort = af.port; }
     } else if (kind === 'link' && sshHost.trim() && Object.keys(sshErrors).length === 0
@@ -535,31 +532,8 @@
   // No icon (noIcon): a link (or SSH) tile drawn as text only (TileIconField). A note is text only
   // without an icon anyway, so for a note No icon just removes the icon.
 
-  // The page's own icon (the lookup's candidate, a data: address) is saved to the icon library when the
-  // tile is saved, and the tile gets the library's address: never the device's. A failure is said here and
-  // the dialog stays open (choose another icon, or No icon). A Discovery row (forRow) keeps the candidate:
-  // its tile is made, and the icon saved, when the row is added.
-  let iconSaveError = $state('');
-  let iconSaving = $state(false);
-  async function handleSave() {
-    if (iconSaving) return;
-    iconSaveError = '';
-    const candidate = editedEntry.iconUrl;
-    if (!forRow && kind === 'link' && isFoundIconCandidate(candidate) && candidate === suggested?.iconUrl) {
-      iconSaving = true;
-      try {
-        const saved = await saveFoundIcon(candidate!, (editedEntry.name ?? '').trim());
-        editedEntry.iconUrl = saved.url;
-        if (suggested) suggested = { ...suggested, iconUrl: saved.url };
-      } catch (e) {
-        iconSaveError = `Not saved: ${e instanceof Error && e.message ? e.message.trim().replace(/\.+$/, '') : "the page's icon couldn't be added to Your icons"}. Choose another icon, or No icon, and save again.`;
-        return;
-      } finally {
-        iconSaving = false;
-      }
-    }
-    finishSave();
-  }
+  // (A page's own icon is not offered until phase 3.4: the lookup fills only set icons and app keys.)
+  const handleSave = () => finishSave();
 
   function finishSave() {
     if (isScript) {
@@ -571,7 +545,6 @@
         editedEntry.size = sizeValue as TileSize;
       }
       editedEntry.textColor = textColor === 'auto' ? undefined : textColor;
-      if (!editedEntry.noIcon) editedEntry.noIcon = undefined;
       const fields = {
         ...editedEntry,
         // The script part: no time limit is absent.
@@ -611,8 +584,6 @@
     // For note tiles, clear out the link-only fields so the saved record
     // is clean (no stale URL / open mode / status check left behind from a
     // previous link form). A note's icon is its own (optional, batch T): kept.
-    // No icon is stored only when chosen (missing = an icon, or the generic one); a note ignores it.
-    if (isNote || !editedEntry.noIcon) editedEntry.noIcon = undefined;
     // A note's own part (decision 4: the dialog keeps every choice whatever the shape, so Speech bubble and back keeps
     // the pin; saved with a shape that doesn't use one, the server drops it and says so). The defaults are stored as
     // no key: Rounded (`plain`), Push pin, red, Brass, Top, Left, Centre, Straight, Right. A link or script tile has
@@ -1060,15 +1031,16 @@
       {@render nameAndDescription()}
       {/if}
 
-      <!-- Icon: small preview + one button to open the icon sub-modal,
-           which handles picking / uploading / Iconify name / icon background. -->
-      <div class="form-group full-width">
-        <span class="label">Icon</span>
-        <TileIconField bind:icon={editedEntry.icon} bind:iconUrl={editedEntry.iconUrl}
-          bind:iconBgColor={editedEntry.iconBgColor} bind:noIcon={editedEntry.noIcon}
-          bind:open={showIconEditor} emptyIsNoIcon={isNote} ownerName={editedEntry.name}
-          foundCandidate={isFoundIconCandidate(editedEntry.iconUrl) && (forRow || editedEntry.iconUrl === suggested?.iconUrl)} />
-      </div>
+      <!-- Icon: small preview + one button to open the icon sub-modal, which handles picking / Iconify name / icon
+           background. It holds the tile's icon pointer. A Discovery row's icon is set once it is added (3.7). -->
+      {#if !forRow}
+        <div class="form-group full-width">
+          <span class="label">Icon</span>
+          <TileIconField holdsPointer bind:pointer={editedEntry.icon} pointerFor={isNote ? 'this note' : 'this tile'}
+            bind:iconBgColor={editedEntry.iconBgColor}
+            bind:open={showIconEditor} emptyIsNoIcon={isNote} ownerName={editedEntry.name} />
+        </div>
+      {/if}
 
       {#if !isSsh}
         <div class="form-group full-width">
@@ -1208,7 +1180,7 @@
       noColourNote={textOn.themed ? 'Text colour applies when the tile has a colour.' : null}
       textOpacity={editedEntry.textOpacity} onTextOpacity={(o) => (editedEntry.textOpacity = o)}
       iconOpacity={editedEntry.iconOpacity} onIconOpacity={(o) => (editedEntry.iconOpacity = o)}
-      showIconOpacity={(!isNote && !editedEntry.noIcon) || !!editedEntry.icon || !!editedEntry.iconUrl} />
+      showIconOpacity={(!isNote && editedEntry.icon !== NO_ICON) || hasIcon(editedEntry.icon)} />
 
     {#if !isNote && !isScript}
     <section class="dialog-section" aria-labelledby="entry-display-heading">
@@ -1221,8 +1193,8 @@
         {/if}
 
         {#if forRow}
-          <!-- A Discovery row: these are set on the tile once it is added (until Discovery moves to the new storage). -->
-          <p class="hint full-width" data-testid="row-link-settings-note">How it opens, its away address and its status check are set once it is added: on its dashboard, in edit mode, right-click the tile and choose its Edit…</p>
+          <!-- A Discovery row: these are set on the tile once it is added (until Discovery moves to the new storage, 3.7). -->
+          <p class="hint full-width" data-testid="row-link-settings-note">How it opens, its away address, its status check and its icon are set once it is added: on its dashboard, in edit mode, right-click the tile and choose its Edit…</p>
         {:else if !isNote}
           <div class="form-group">
             <label for="openMode">When clicked, open</label>
@@ -1276,8 +1248,8 @@
             aria-describedby={dirty ? 'entry-dup-hint' : undefined} />
         {/if}
       </div>
-      {#if saveError || iconSaveError || rulesSaveError}
-        <p class="field-error save-error" role="alert" data-testid="entry-save-error">{rulesSaveError || iconSaveError || saveError}</p>
+      {#if saveError || rulesSaveError}
+        <p class="field-error save-error" role="alert" data-testid="entry-save-error">{rulesSaveError || saveError}</p>
       {/if}
       {#if entry.id && onDuplicate && dirty}
         <p class="dup-hint" id="entry-dup-hint" role="status">Save your changes before duplicating.</p>

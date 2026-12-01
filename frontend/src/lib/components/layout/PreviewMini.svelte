@@ -14,6 +14,8 @@
   import { knownComputerNames } from '$lib/helper/runs';
   import { isAuthenticated } from '$lib/stores/auth';
   import { getContext } from 'svelte';
+  import { config } from '$lib/stores/config';
+  import { entryLists, iconEntriesGetter } from '$lib/icons/iconPointer';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
   import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
   import { iconBackdrop, type Backdrop } from '$lib/icons/iconVariant';
@@ -30,7 +32,8 @@
     dashboardId: string;
   }
   let { node, dashboardId }: Props = $props();
-  const m = $derived(miniItem(node));
+  const ownIconEntries = iconEntriesGetter();
+  const m = $derived(miniItem(node, entryLists(ownIconEntries(), $config)));
   /** The shape's nominal box: the SVG scales to the cell (it is square), so only the proportions count. */
   const BOX = 100;
 
@@ -73,11 +76,11 @@
   });
 </script>
 
-{#snippet glyph(g: { icon?: string; iconUrl?: string }, on: Backdrop, colour?: string)}
-  {#if g.iconUrl}
-    <img use:chosenIconOnError={g.iconUrl} src={iconSrc(g.iconUrl, on)} alt="" />
-  {:else if g.icon}
-    <ColoredIcon icon={g.icon} width="100%" color={colour} />
+{#snippet glyph(g: { name?: string; address?: string }, on: Backdrop, colour?: string)}
+  {#if g.address}
+    <img use:chosenIconOnError={g.address} src={iconSrc(g.address, on)} alt="" />
+  {:else if g.name}
+    <ColoredIcon icon={g.name} width="100%" color={colour} />
   {/if}
 {/snippet}
 

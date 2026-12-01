@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/svelte';
+import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
 import type { Entry } from '$lib/types';
 import { iconLibrary, resetIconLibrary } from '$lib/icons/iconLibrary';
+import { config } from '$lib/stores/config';
 
 const entry: Entry = {
   id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:lan', size: 'medium'
@@ -251,7 +252,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
     expect(out.link).toBeUndefined(); // a note has no link part
   });
 
-  it('No icon: a link tile becomes text only (saved as noIcon); choosing an icon again undoes it', async () => {
+  it('No icon: a link tile becomes text only (saved as the pointer "none"); choosing an icon again undoes it', async () => {
     const { onSave } = open({ ...entry, icon: 'mdi:server' });
     await tick();
     expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');
@@ -262,17 +263,17 @@ describe('EntryEditModal sections, words and Text colour', () => {
     expect(screen.queryByRole('slider', { name: /^Icon opacity/ })).toBeNull();
     await save();
     const out = onSave.mock.calls[0][0] as Entry;
-    expect(out.noIcon).toBe(true);
-    expect(out.icon ?? '').toBe('');
-    expect(out.iconUrl ?? '').toBe('');
+    expect(out.icon).toBe('none');
+    expect(out).not.toHaveProperty('noIcon');
+    expect(out).not.toHaveProperty('iconUrl');
   });
 
-  it('a link tile with no icon chosen says Default icon and saves no noIcon key', async () => {
-    const { onSave } = open({ ...entry, icon: '', iconUrl: undefined });
+  it('a link tile with no icon chosen says Default icon and saves no pointer', async () => {
+    const { onSave } = open({ ...entry, icon: undefined });
     await tick();
     expect(screen.getByTestId('icon-summary-text').textContent).toContain('Default icon');
     await save();
-    expect('noIcon' in (onSave.mock.calls[0][0] as Entry) && (onSave.mock.calls[0][0] as Entry).noIcon !== undefined).toBe(false);
+    expect((onSave.mock.calls[0][0] as Entry).icon ?? '').toBe('');
   });
 
   it('a note: No icon removes its icon (a note without one is text only anyway)', async () => {
@@ -282,7 +283,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
     await save();
     const out = onSave.mock.calls[0][0] as Entry;
     expect(out.icon ?? '').toBe('');
-    expect(out.noIcon).toBeUndefined();
+    expect(out).not.toHaveProperty('noIcon');
   });
 
   it('a note without an icon saves no icon (as before)', async () => {
@@ -291,7 +292,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
     await save();
     const out = onSave.mock.calls[0][0] as Entry;
     expect(out.icon ?? '').toBe('');
-    expect(out.iconUrl ?? '').toBe('');
+    expect(out).not.toHaveProperty('iconUrl');
   });
 
   it('Text colour: Auto by default (missing), saved as no key; Light and Dark are saved', async () => {
@@ -397,17 +398,37 @@ describe('EntryEditModal fix round 1', () => {
   });
 });
 
-describe('EntryEditModal icon summary for an uploaded icon', () => {
-  beforeEach(() => editMode.set(true));
-  afterEach(() => { editMode.set(false); resetIconLibrary(); });
+describe('EntryEditModal icon summary for one of your icons', () => {
+  // The dashboard's icon entries, as the server sends them: one of yours is drawn from its entry (phase 3.2b step 12).
+  beforeEach(() => {
+    editMode.set(true);
+    config.set({ dashboards: [{ id: 'd', icons: [{ ref: 'yours:7', name: 'My NAS', address: '/icons/abc.png' }] }] } as never);
+  });
+  afterEach(() => { editMode.set(false); resetIconLibrary(); config.set(null); });
 
   it('names the upload from the icon library: "Uploaded icon: <name>"', async () => {
     iconLibrary.set({
       state: 'ok', error: null, categories: [], loadedAt: '2026-11-08T00:00:00Z',
       icons: [{ id: 'abc', name: 'My NAS', icon: '', categoryId: 'uploads', imageUrl: '/icons/abc.png', isPreset: false, createdAt: '' }],
     });
-    open({ ...entry, icon: '', iconUrl: '/icons/abc.png' });
+    open({ ...entry, icon: 'yours:7' });
     await tick();
     expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe('Uploaded icon: My NAS');
+  });
+
+  // Controller ruling, 2026-12-01: a tile already showing one of your icons keeps its `yours:<id>` pointer untouched
+  // through edit and save (no address memory); only a NEW pick from the old picker is refused (TileIconField.test).
+  it('a tile showing one of your icons keeps its pointer through the icon dialog and Save', async () => {
+    const { onSave } = open({ ...entry, icon: 'yours:7', name: 'NAS' });
+    await tick();
+    expect((screen.getByTestId('icon-summary-image') as HTMLImageElement).getAttribute('src')).toBe('/icons/abc.png');
+    await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
+    const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+    await fireEvent.input(screen.getByLabelText('Name *'), { target: { value: 'Big NAS' } });
+    await save();
+    const out = onSave.mock.calls[0][0] as Entry;
+    expect(out).toMatchObject({ name: 'Big NAS', icon: 'yours:7' });
+    expect(out).not.toHaveProperty('iconUrl');
   });
 });

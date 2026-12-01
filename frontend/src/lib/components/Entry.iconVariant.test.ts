@@ -4,10 +4,11 @@ import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import Entry from './Entry.svelte';
 import type { Entry as EntryType } from '$lib/types';
+import { config } from '$lib/stores/config';
 
 const D = '/api/icons/dashboard/';
 const tile = (over: Partial<EntryType>): EntryType => ({
-  id: 'e1', kind: 'link', name: 'GitHub', link: { url: 'http://git.example.lan', statusCheck: false }, icon: '', iconUrl: `${D}github.svg`, size: 'medium', ...over
+  id: 'e1', kind: 'link', name: 'GitHub', link: { url: 'http://git.example.lan', statusCheck: false }, icon: 'app:github', size: 'medium', ...over
 });
 const drawn = (c: HTMLElement) => {
   const src = (c.querySelector('.icon-backing img') as HTMLImageElement).getAttribute('src') ?? '';
@@ -28,7 +29,7 @@ describe('a tile\'s built-in icon suits what is behind it', () => {
     expect(drawn(await draw({ color: '#fde68a' }, 'dark'))).toBe(`${D}github.svg`);
   });
   it('the stored name is not what decides: github-light on a light tile draws github', async () => {
-    expect(drawn(await draw({ color: '#ffffff', iconUrl: `${D}github-light.svg` }, 'dark'))).toBe(`${D}github.svg`);
+    expect(drawn(await draw({ color: '#ffffff', icon: 'app:github-light' }, 'dark'))).toBe(`${D}github.svg`);
   });
   it('a light icon background (Light backing) draws the dark version, even on a dark tile', async () => {
     expect(drawn(await draw({ color: '#111827', iconBgColor: '#ffffff' }, 'dark'))).toBe(`${D}github.svg`);
@@ -48,7 +49,7 @@ describe('a tile\'s built-in icon suits what is behind it', () => {
     expect(drawn(c)).toBe(`${D}github.svg`);
   });
   it('a built-in icon with no light/dark version is unchanged', async () => {
-    expect(drawn(await draw({ color: '#111827', iconUrl: `${D}hops.svg` }))).toBe(`${D}hops.svg`);
+    expect(drawn(await draw({ color: '#111827', icon: 'app:hops' }))).toBe(`${D}hops.svg`);
   });
   it('the other version can\'t be loaded (offline, not kept): the chosen icon shows instead, never a broken picture', async () => {
     const c = await draw({ color: '#111827' }, 'dark');
@@ -60,8 +61,13 @@ describe('a tile\'s built-in icon suits what is behind it', () => {
   it('a faint icon background (icon opacity under half) leaves the tile colour to decide', async () => {
     expect(drawn(await draw({ color: '#111827', iconBgColor: '#ffffff', iconOpacity: 0.3 }, 'light'))).toBe(`${D}github-light.svg`);
   });
-  it('an uploaded icon is unchanged', async () => {
-    expect(drawn(await draw({ color: '#111827', iconUrl: '/icons/github.svg' }))).toBe('/icons/github.svg');
-    expect(drawn(await draw({ color: '#ffffff', iconUrl: '/api/icons/uploaded/github-light.png' }))).toBe('/api/icons/uploaded/github-light.png');
+  it('one of your icons is unchanged (drawn from the dashboard\'s icon entries)', async () => {
+    config.set({ dashboards: [{ id: 'd', icons: [{ ref: 'yours:1', address: '/pictures/github.svg' }, { ref: 'yours:2', address: '/pictures/github-light.png' }] }] } as never);
+    try {
+      expect(drawn(await draw({ color: '#111827', icon: 'yours:1' }))).toBe('/pictures/github.svg');
+      expect(drawn(await draw({ color: '#ffffff', icon: 'yours:2' }))).toBe('/pictures/github-light.png');
+    } finally {
+      config.set(null);
+    }
   });
 });

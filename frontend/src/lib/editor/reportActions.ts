@@ -9,6 +9,7 @@
 // the server's words with Take over editing (editLease.ts), as every other write from outside an
 // edit session. A dashboard changed elsewhere is a conflict: nothing more is saved and the
 // dashboards are reloaded. Every refusal comes back as words for the row (never silent).
+import { drawnIcon, entryLists } from '$lib/icons/iconPointer';
 import { get } from 'svelte/store';
 import {
   config, configError, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, layoutFormProblem,
@@ -146,13 +147,18 @@ export function reportPath(parts: readonly (string | undefined)[]): string {
   return parts.map(named).join(' › ');
 }
 
-/** Tile `id`'s icon in dashboard `dashboardId` of `doc` (the row's picture); {} when it has none or is gone. */
+/**
+ * Tile `id`'s icon in dashboard `dashboardId` of `doc`, drawn (iconPointer.drawnIcon): a set icon's name (`icon`) or
+ * a picture's address (`iconUrl`), the row's picture; {} when it has none (or No icon) or is gone.
+ */
 export function tileIconIn(
   doc: LayoutDoc | null, dashboardId: string, id: string
 ): { icon?: string; iconUrl?: string } {
   const d = findLayoutDashboard(dashboardId, doc);
   const n = d ? findIn(d, id) : undefined;
-  return n && n.kind !== 'folder' ? { icon: n.icon || undefined, iconUrl: n.iconUrl || undefined } : {};
+  if (!n || n.kind === 'folder') return {};
+  const drawn = drawnIcon(n.icon, entryLists(d?.icons, doc));
+  return drawn.address ? { iconUrl: drawn.address } : drawn.name ? { icon: drawn.name } : {};
 }
 
 /** The tile `id` in its stored dashboard now (undefined: gone from it). */

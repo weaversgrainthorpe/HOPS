@@ -35,8 +35,11 @@ export interface Entry {
    */
   script?: Script;
   name: string;
-  icon: string;
-  iconUrl?: string;
+  /**
+   * Its icon pointer, as the server sends it (iconPointer.ts): absent = the generic icon (a note: none), "none" =
+   * No icon (a link tile drawn as text only), a built-in's key ("mdi:home", "app:plex") or "yours:<id>".
+   */
+  icon?: string;
   description?: string;
   /** Its square size (geometry.ITEM_SIZES). */
   size: ItemSize;
@@ -51,12 +54,6 @@ export interface Entry {
   // logos (e.g. GitHub's octocat) on dark tiles where they'd otherwise
   // vanish. Undefined means "no backing, icon sits directly on the tile".
   iconBgColor?: string;
-  /**
-   * No icon, chosen in the tile dialog: a link tile is drawn as text only (name and description). Missing
-   * or false: the chosen icon, or the generic one when none is chosen (as in 3.1). A note ignores it (a
-   * note without an icon is already text only).
-   */
-  noIcon?: boolean;
   /**
    * The colour of the name and description on a coloured tile: Auto (the more readable of white and
    * black on its colour, the one rule folders use too), Light or Dark. Missing = Auto. A tile with no

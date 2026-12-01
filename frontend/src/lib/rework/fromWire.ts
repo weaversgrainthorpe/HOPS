@@ -74,8 +74,10 @@ function indexEntryFromWire(e: WireIndexEntry): Obj {
 
 /** One dashboard, whole, as today's in-memory LayoutDashboard. */
 export function dashboardFromWire(d: WireDashboard): Obj {
-  const pics = pictureAddresses(d.icons, d.backgrounds);
+  const pics = pictureAddresses(d.backgrounds);
   const out: Obj = { id: d.id, name: d.name, path: d.path, position: d.position, revision: d.revision, display: d.display };
+  // The icon entries are held as sent (phase 3.2b step 12): the items' and tabs' icons are drawn from them.
+  out.icons = (d.icons ?? []).map((e) => ({ ...e }));
   if (d.adminOnly) out.adminOnly = true;
   if (d.newItemSize) out.newItemSize = d.newItemSize;
   if (d.header) out.header = { ...d.header };
@@ -88,35 +90,29 @@ export function dashboardFromWire(d: WireDashboard): Obj {
 }
 
 /**
- * Where each picture the dashboard points at is drawn from, by its pointer. Each address is also kept the other
- * way (address → pointer) for the save (dashboardToWire): today's shape names a picture by its address.
+ * Where each background picture the dashboard points at is drawn from, by its pointer. Each address is also kept
+ * the other way (address → pointer) for the save (dashboardToWire): today's background names a picture by its
+ * address (until step 13).
  */
-function pictureAddresses(icons: PictureEntry[] | undefined, backgrounds: PictureEntry[] | undefined) {
-  const icon = new Map<string, string>();
+function pictureAddresses(backgrounds: PictureEntry[] | undefined) {
   const bg = new Map<string, string>();
-  for (const e of icons ?? []) {
-    if (!e.address) continue;
-    icon.set(e.ref, e.address);
-    iconPointers.set(e.address, e.ref);
-  }
   for (const e of backgrounds ?? []) {
     if (!e.address) continue;
     bg.set(e.ref, e.address);
     backgroundPointers.set(e.address, e.ref);
     drawnBackgrounds.add(e.ref);
   }
-  return { icon, bg };
+  return { bg };
 }
 
-/** Every picture address this page was sent, and the pointer it stands for (filled by every read). */
-const iconPointers = new Map<string, string>();
+/** Every background picture address this page was sent, and the pointer it stands for (filled by every read). */
 const backgroundPointers = new Map<string, string>();
 /** Every background pointer this page was sent an address for (the rest: pictures this HOPS can't draw). */
 const drawnBackgrounds = new Set<string>();
 type Pics = ReturnType<typeof pictureAddresses>;
 
 function tabFromWire(t: Tab, pics: Pics): Obj {
-  const out: Obj = { id: t.id, name: t.name, ...lookFromWire(t, pics, false) };
+  const out: Obj = { id: t.id, name: t.name, ...lookFromWire(t) };
   if (t.stopsStatusChecks) out.stopsStatusChecks = true;
   const bg = backgroundFromWire(t.background, pics);
   if (bg) out.background = bg;
@@ -124,26 +120,10 @@ function tabFromWire(t: Tab, pics: Pics): Obj {
   return out;
 }
 
-/**
- * A look as today's fields. The icon pointer becomes today's two fields: a built-in set icon by its name
- * (icon), a picture (yours, or a built-in app icon) by its address (iconUrl), No icon as noIcon on a tile. A
- * pointer with no address (a built-in this HOPS doesn't have, a picture whose file is gone) draws the generic
- * icon, as today, and is kept as iconRef (which the renderer doesn't read) so a save sends it back, never
- * dropping it silently.
- */
-function lookFromWire(l: Look, pics: Pics, tile: boolean): Obj {
+/** A look as held: the icon pointer as sent (phase 3.2b step 12), and the colours and opacities. */
+function lookFromWire(l: Look): Obj {
   const out: Obj = {};
-  const ref = l.icon ?? '';
-  if (ref === 'none') {
-    if (tile) out.noIcon = true;
-  } else if (ref.startsWith('yours:') || ref.startsWith('app:')) {
-    const at = pics.icon.get(ref);
-    if (at) out.iconUrl = at;
-    else out.iconRef = ref;
-  } else if (ref) {
-    out.icon = ref;
-  }
-  for (const k of ['iconBgColor', 'color', 'opacity', 'textOpacity', 'iconOpacity', 'textColor'] as const) {
+  for (const k of ['icon', 'iconBgColor', 'color', 'opacity', 'textOpacity', 'iconOpacity', 'textColor'] as const) {
     if (l[k] !== undefined && l[k] !== '') out[k] = l[k];
   }
   return out;
@@ -154,7 +134,7 @@ function itemFromWire(it: Item, pics: Pics): Obj {
   const out: Obj = { kind: it.kind, id: it.id, name: it.name };
   if (it.description) out.description = it.description;
   if (it.size) out.size = it.size;
-  Object.assign(out, lookFromWire(it, pics, it.kind !== 'note'));
+  Object.assign(out, lookFromWire(it));
   if (it.kind === 'note' && it.note) {
     // The note part is held as sent (phase 3.2b step 8).
     out.note = { ...it.note };
@@ -174,7 +154,7 @@ function folderFromWire(it: Item, pics: Pics): Obj {
   const f = it.folder!;
   const out: Obj = { kind: 'folder', id: it.id, name: it.name };
   if (it.description) out.description = it.description;
-  Object.assign(out, lookFromWire(it, pics, false));
+  Object.assign(out, lookFromWire(it));
   if (it.size) out.size = it.size;
   if (it.placement) out.placement = { x: it.placement.x, y: it.placement.y, w: it.placement.w ?? 0, h: it.placement.h ?? 0 };
   // The folder part is held as sent (phase 3.2b step 10), its background in today's form until step 13.
@@ -249,21 +229,16 @@ export function dashboardToWire(d: Obj): { dashboard: Dashboard; dropped: string
 function pointerOf(address: string, list: Map<string, string>, what: string): string {
   const known = list.get(address);
   if (known) return known;
-  const app = /^\/api\/icons\/dashboard\/([^/]+)\.svg$/.exec(address);
-  if (app && list === iconPointers) return `app:${app[1]}`;
   const preset = /^\/presets\/([^/]+)$/.exec(address);
-  if (preset && list === backgroundPointers) return `preset:${preset[1]}`;
+  if (preset) return `preset:${preset[1]}`;
   throw new WireSaveError(`Not saved: HOPS can't save the picture chosen for ${what} yet. Choose another for it (a built-in one, ` +
     'one already on a dashboard, or none), then Save again.');
 }
 
-function lookToWire(n: Obj, what: string, tile: boolean): Look {
+function lookToWire(n: Obj): Look {
   const out: Look = {};
-  if (tile && n.noIcon === true) out.icon = 'none';
-  else if (typeof n.iconUrl === 'string' && n.iconUrl) out.icon = pointerOf(n.iconUrl, iconPointers, what);
-  else if (typeof n.icon === 'string' && n.icon) out.icon = n.icon;
-  else if (typeof n.iconRef === 'string' && n.iconRef) out.icon = n.iconRef; // one this HOPS can't draw, as read
-  for (const k of ['iconBgColor', 'color', 'textColor'] as const) if (typeof n[k] === 'string' && n[k]) out[k] = n[k] as string;
+  // The icon pointer is held in the wire form (phase 3.2b step 12): sent as it is.
+  for (const k of ['icon', 'iconBgColor', 'color', 'textColor'] as const) if (typeof n[k] === 'string' && n[k]) out[k] = n[k] as string;
   for (const k of ['opacity', 'textOpacity', 'iconOpacity'] as const) if (typeof n[k] === 'number') out[k] = n[k] as number;
   return out;
 }
@@ -271,7 +246,7 @@ function lookToWire(n: Obj, what: string, tile: boolean): Look {
 function tabToWire(t: Obj, dropped: string[]): Tab {
   const name = typeof t.name === 'string' ? t.name : '';
   const where = `the "${name}" tab`;
-  const out: Tab = { id: String(t.id ?? ''), name, ...lookToWire(t, where, false), stopsStatusChecks: t.stopsStatusChecks === true, items: [] };
+  const out: Tab = { id: String(t.id ?? ''), name, ...lookToWire(t), stopsStatusChecks: t.stopsStatusChecks === true, items: [] };
   const bg = backgroundToWire(t.background as Obj | undefined, where, dropped);
   if (bg) out.background = bg;
   const kids = (Array.isArray(t.items) ? t.items : []) as Obj[];
@@ -292,7 +267,7 @@ function itemToWire(n: Obj, tab: string, onTab: boolean, dropped: string[]): Ite
   const p = n.placement as Obj | undefined;
   if (n.kind === 'folder') {
     out.kind = 'folder';
-    Object.assign(out, lookToWire(n, where, false));
+    Object.assign(out, lookToWire(n));
     if (onTab && p) out.placement = { x: Number(p.x ?? 0), y: Number(p.y ?? 0), w: Number(p.w ?? 0), h: Number(p.h ?? 0) };
     // The folder part is held in the wire form (phase 3.2b step 10): sent as it is, its background turned back
     // until step 13.
@@ -305,7 +280,7 @@ function itemToWire(n: Obj, tab: string, onTab: boolean, dropped: string[]): Ite
     return out;
   }
   const isNote = n.kind === 'note';
-  Object.assign(out, lookToWire(n, where, !isNote));
+  Object.assign(out, lookToWire(n));
   // Held in the wire form (phase 3.2b step 11): sent as it is.
   if (onTab && p) out.placement = { ...(p as unknown as Placement) };
   if (isNote) {

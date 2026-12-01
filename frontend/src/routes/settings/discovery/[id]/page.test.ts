@@ -234,7 +234,8 @@ describe('editing a discovery row with the tile dialog', () => {
     expect((within(dlg).getByLabelText('Name *') as HTMLInputElement).value).toBe('svc-r1');
     expect((within(dlg).getByLabelText('Address *') as HTMLInputElement).value).toBe('https://10.0.0.5:8006/');
     expect((within(dlg).getByLabelText('Description') as HTMLInputElement).value).toBe('Hypervisor');
-    expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('Dashboard icon: proxmox');
+    // Its icon is set once it is added (controller ruling, 2026-12-01, until 3.7): no icon field for a row.
+    expect(within(dlg).queryByTestId('icon-summary-text')).toBeNull();
     expect(within(dlg).getByRole('button', { name: 'Save' })).toBeTruthy();
     expect(within(dlg).queryByRole('button', { name: /Move or copy/ })).toBeNull();
     expect(within(dlg).queryByRole('button', { name: 'Delete' })).toBeNull();
@@ -243,33 +244,34 @@ describe('editing a discovery row with the tile dialog', () => {
     expect(types).toEqual(['link', 'ssh']);
   });
 
-  it('Save stores the values on the row: saved, marked edited, the new name and icon shown', async () => {
+  it('Save stores the values on the row: saved, marked edited, the new name shown; the row keeps its icon', async () => {
     const { container } = render(Page);
     const dlg = await openEdit(container, 0);
     await fireEvent.input(within(dlg).getByLabelText('Name *'), { target: { value: 'Cluster' } });
     await fireEvent.input(within(dlg).getByLabelText('Description'), { target: { value: 'The cluster' } });
-    // Until Discovery moves to the new storage, how it opens, its away address and its status check are set after
-    // the tile is added (controller ruling, 2026-12-01): not offered for a row, and the dialog says so.
+    // Until Discovery moves to the new storage (3.7), how it opens, its away address, its status check and its icon
+    // are set after the tile is added (controller rulings, 2026-12-01): not offered for a row, and the dialog says so.
     expect(within(dlg).queryByLabelText('Away address (optional)')).toBeNull();
     expect(within(dlg).queryByLabelText('When clicked, open')).toBeNull();
     expect(within(dlg).queryByRole('group', { name: 'Status check' })).toBeNull();
     expect(within(dlg).getByTestId('row-link-settings-note').textContent).toBe(
-      'How it opens, its away address and its status check are set once it is added: on its dashboard, in edit mode, right-click the tile and choose its Edit…'
+      'How it opens, its away address, its status check and its icon are set once it is added: on its dashboard, in edit mode, right-click the tile and choose its Edit…'
     );
-    await fireEvent.click(within(dlg).getByRole('button', { name: 'No icon' }));
+    expect(within(dlg).queryByRole('button', { name: 'No icon' })).toBeNull();
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(m.updateScanResult).toHaveBeenCalled());
     const [, rid, body] = m.updateScanResult.mock.calls.at(-1)!;
     expect(rid).toBe('r1');
     expect(body.overrides).toMatchObject({
-      edited: true, name: 'Cluster', url: 'https://10.0.0.5:8006/', description: 'The cluster', icon: '', iconUrl: '', noIcon: true,
+      edited: true, name: 'Cluster', url: 'https://10.0.0.5:8006/', description: 'The cluster', icon: '', iconUrl: '/api/icons/dashboard/proxmox.svg'
     });
+    expect(body.overrides).not.toHaveProperty('noIcon');
     for (const k of ['link', 'openMode', 'awayUrl', 'statusCheck']) expect(body.overrides).not.toHaveProperty(k);
     expect(screen.queryByRole('dialog', { name: /^Edit the tile to add: / })).toBeNull();
     const row = container.querySelectorAll('tbody.result tr.fields')[0] as HTMLElement;
     expect(within(row).getByTestId('row-edited').textContent).toBe('Edited');
     expect((within(row).getByLabelText(/Name of the tile/) as HTMLInputElement).value).toBe('Cluster');
-    expect(within(row).getByTestId('row-icon').querySelector('img')).toBeNull(); // No icon, as chosen
+    expect(within(row).getByTestId('row-icon').querySelector('img')?.getAttribute('src')).toContain('/api/icons/dashboard/proxmox'); // its own, as before
   });
 
   it("a value HOPS refuses at Save shows in the dialog, which stays open; the row keeps its old values", async () => {

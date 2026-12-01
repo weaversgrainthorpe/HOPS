@@ -18,7 +18,6 @@ vi.mock('$lib/utils/api', async () => ({
   getConfig: vi.fn(),
   saveDashboardV3: vi.fn(),
   lookupAddress: vi.fn(),
-  saveFoundIcon: vi.fn(),
   getIcons: vi.fn(async () => ({ icons: [], categories: [] }))
 }));
 
@@ -27,6 +26,7 @@ import { config, resetPartialLoadingForTests, configError, layoutStale, STILL_SI
 import { isAuthenticated, authChecked, mustChangePassword } from '$lib/stores/auth';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
+import { ICON_NONE_USABLE } from '$lib/utils/addressLookup';
 import AddPage from './+page.svelte';
 
 const dash = () => ({ id: 'a', name: 'Home', path: '/home', revision: 3, tabs: [{ id: 't', name: 'Main', items: [] }] });
@@ -81,7 +81,8 @@ describe('Add to HOPS and the address lookup', () => {
     config.set(whole());
     render(AddPage);
     const form = await screen.findByRole('form', { name: 'Add to HOPS' });
-    expect(api.lookupAddress).toHaveBeenCalledWith('https://example.lan/', undefined);
+    // The bookmark's page icon is not used until phase 3.4: only the address is looked up.
+    expect(api.lookupAddress).toHaveBeenCalledWith('https://example.lan/');
     await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain('Dashboard icon: proxmox'));
     // Drawn in its version for the (default dark) theme (Task 115); the tile keeps proxmox.svg.
     expect((screen.getByTestId('icon-summary-image') as HTMLImageElement).getAttribute('src')).toContain('/api/icons/dashboard/proxmox-light.svg');
@@ -93,8 +94,9 @@ describe('Add to HOPS and the address lookup', () => {
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
     const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
     const tile = saved.tabs[0].items.find((n) => n.name === 'Proxmox')!;
-    expect(tile).toMatchObject({ link: { url: 'https://example.lan/', statusCheck: false }, iconUrl: '/api/icons/dashboard/proxmox.svg' });
-    expect(tile.icon ?? '').toBe('');
+    // The app's icon is held as its key (phase 3.2b step 12).
+    expect(tile).toMatchObject({ link: { url: 'https://example.lan/', statusCheck: false }, icon: 'app:proxmox' });
+    expect(tile).not.toHaveProperty('iconUrl');
   });
 
   it('says so in words when the address could not be looked up, and still adds the tile', async () => {
@@ -135,54 +137,31 @@ describe('Add to HOPS never adds with an older lookup', () => {
     await fireEvent.input(screen.getByLabelText('Address'), { target: { value: 'https://grafana.example.lan/' } });
     await fireEvent.submit(screen.getByRole('form', { name: 'Add to HOPS' })); // Enter: no blur
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
-    expect(api.lookupAddress).toHaveBeenLastCalledWith('https://grafana.example.lan/', undefined);
+    expect(api.lookupAddress).toHaveBeenLastCalledWith('https://grafana.example.lan/');
     const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
-    expect(saved.tabs[0].items.at(-1)).toMatchObject({ name: 'Grafana', link: { url: 'https://grafana.example.lan/' }, iconUrl: '/api/icons/dashboard/grafana.svg' });
+    expect(saved.tabs[0].items.at(-1)).toMatchObject({ name: 'Grafana', link: { url: 'https://grafana.example.lan/' }, icon: 'app:grafana' });
   });
 });
 
+// Owner ruling, 2026-12-01: a page's own icon is not used until phase 3.4 (a tile can hold it only as one of your
+// icons, `yours:<id>`): the lookup never offers it, nothing is saved to the icon library, and the line says so.
 describe("Add to HOPS and the page's own icon", () => {
   const fav = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
-  it('is offered by the lookup, saved to the icon library at Add, and the tile uses the library address', async () => {
+  it('is not offered: the default icon stays, the line says the site has no icon HOPS can use, and the tile is added without it', async () => {
     vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Plain box', nameSource: 'title', iconUrl: fav, iconSource: 'page' });
-    vi.mocked(api.saveFoundIcon).mockResolvedValue({ url: '/icons/found-abc.png', created: true });
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: whole() } as never);
     config.set(whole());
     render(AddPage);
     await screen.findByRole('form', { name: 'Add to HOPS' });
-    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
-    expect(api.saveFoundIcon).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId('add-lookup').textContent).toBe(`Name filled in from the page title. ${ICON_NONE_USABLE}`));
+    expect(screen.getByTestId('icon-summary-text').textContent).toContain('Default icon');
     screen.getByRole('button', { name: 'Add' }).click();
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
-    expect(api.saveFoundIcon).toHaveBeenCalledWith(fav, 'Plain box');
     const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
-    expect(saved.tabs[0].items.at(-1)).toMatchObject({ iconUrl: '/icons/found-abc.png' });
-  });
-
-  it('is not saved when the Add is refused before it is made', async () => {
-    vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Plain box', nameSource: 'title', iconUrl: fav, iconSource: 'page' });
-    vi.mocked(api.saveFoundIcon).mockReset();
-    config.set(whole());
-    render(AddPage);
-    await screen.findByRole('form', { name: 'Add to HOPS' });
-    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
-    layoutStale.set(true);
-    screen.getByRole('button', { name: 'Add' }).click();
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('The layout is refreshing'));
-    expect(api.saveFoundIcon).not.toHaveBeenCalled();
-  });
-
-  it('if it cannot be saved, nothing is added and that is said', async () => {
-    vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Plain box', nameSource: 'title', iconUrl: fav, iconSource: 'page' });
-    vi.mocked(api.saveFoundIcon).mockRejectedValue(new Error("The page's icon couldn't be saved to the icon library: it can't be decoded as an image"));
-    vi.mocked(api.saveDashboardV3).mockReset();
-    config.set(whole());
-    render(AddPage);
-    await screen.findByRole('form', { name: 'Add to HOPS' });
-    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
-    screen.getByRole('button', { name: 'Add' }).click();
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain("The tile was not added: The page's icon couldn't be saved"));
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    const tile = saved.tabs[0].items.at(-1)!;
+    expect(tile).toMatchObject({ name: 'Plain box' });
+    expect(tile.icon ?? '').toBe(''); // none chosen: the default icon
+    expect(JSON.stringify(saved)).not.toContain(fav);
   });
 });
 

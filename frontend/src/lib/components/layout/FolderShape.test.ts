@@ -40,7 +40,8 @@ const folder = (id: string, children: any[], extra: any = {}): any => ({
 });
 function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
   const tab: LayoutTab = { id: 't1', name: 'Main', items: children };
-  return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [tab] }, tab };
+  // The pictures of yours the tests point at, as the server sends them with the dashboard (phase 3.2b step 12).
+  return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, icons: [{ ref: 'yours:f', address: '/icons/f.png' }, { ref: 'yours:gone', address: '/icons/gone.png' }, { ref: 'yours:s', address: '/icons/s.png' }], tabs: [tab] }, tab };
 }
 async function renderTab(children: any[]) {
   const { dash, tab } = mk(children);
@@ -186,7 +187,7 @@ describe('minimised', () => {
   });
   it('a tab shape tall enough carries its name IN its tab (aria-hidden: the tile already says it); a short one keeps it in the body', async () => {
     shapeH = 120;
-    const r = await renderTab([folder('m', kids(3), { folder: { shape: 'folder-paper', open: false }, iconUrl: '/icons/f.png' })]);
+    const r = await renderTab([folder('m', kids(3), { folder: { shape: 'folder-paper', open: false }, icon: 'yours:f' })]);
     const tab = el(r.container, 'm').querySelector('[data-folder-mini-tab]') as HTMLElement;
     expect(tab).toBeTruthy();
     expect(tab.getAttribute('aria-hidden')).toBe('true');

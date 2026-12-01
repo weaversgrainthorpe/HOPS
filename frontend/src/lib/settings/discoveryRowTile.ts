@@ -37,11 +37,11 @@ function overrideIcon(ov: Record<string, unknown> | undefined): RowIcon | null {
 }
 
 /**
- * The icon the row shows and its tile gets: `chosen` (picked for this row on this page), else the
- * row's stored choice, else the server's settled icon.
+ * The icon the row shows and its tile gets: the row's stored choice, else the server's settled icon. It is not
+ * changed on this page until Discovery moves to the new storage (phase 3.7): the tile's icon is set once it is
+ * added (controller ruling, 2026-12-01).
  */
-export function rowIcon(r: DiscoveryResult, chosen?: RowIcon | null): RowIcon {
-	if (chosen) return chosen;
+export function rowIcon(r: DiscoveryResult): RowIcon {
 	const stored = overrideIcon(r.curateOverrides as Record<string, unknown> | undefined);
 	if (stored) return stored;
 	return { icon: r.tileIcon || undefined, iconUrl: r.tileIconUrl || undefined };
@@ -59,12 +59,13 @@ export function iconOverrides(i: RowIcon): Record<string, unknown> {
 
 /**
  * The tile dialog's fields a row keeps besides its name and address (some of the server's resultOverrideKeys).
- * How it opens, its away address and its status check are not offered for a row until Discovery moves to the
- * new storage: they are set after the tile is added (controller ruling, 2026-12-01: a refusal, never a
- * converter between the dialog's link part and the row's own fields).
+ * How it opens, its away address, its status check and its icon are not offered for a row until Discovery moves
+ * to the new storage (3.7): they are set after the tile is added (controller rulings, 2026-12-01: a refusal, never
+ * a converter between the dialog's link part or icon pointer and the row's own fields). The row's icon is sent
+ * with every save as it is (rowOverrides).
  */
 export const ROW_TILE_KEYS = [
-	'description', 'icon', 'iconUrl', 'iconBgColor', 'noIcon', 'size', 'color', 'opacity', 'textOpacity', 'iconOpacity', 'textColor'
+	'description', 'iconBgColor', 'size', 'color', 'opacity', 'textOpacity', 'iconOpacity', 'textColor'
 ] as const;
 export type RowTileKey = (typeof ROW_TILE_KEYS)[number];
 /** A row's tile fields as chosen (absent = the tile's default). */
@@ -77,34 +78,19 @@ export function draftFromOverrides(ov: Record<string, unknown> | undefined): Row
 	return out;
 }
 
-/** The icon chosen for a row in its draft, or null when its draft names none. */
-export function draftIcon(d: RowDraft | undefined): RowIcon | null {
-	if (!d || !('icon' in d || 'iconUrl' in d || d.noIcon === true)) return null;
-	return {
-		icon: typeof d.icon === 'string' && d.icon ? d.icon : undefined,
-		iconUrl: typeof d.iconUrl === 'string' && d.iconUrl ? d.iconUrl : undefined,
-		...(d.noIcon === true ? { noIcon: true } : {})
-	};
-}
-
-/** The tile dialog's starting values for a row: its name, address, shown icon and chosen fields. */
+/** The tile dialog's starting values for a row: its name, address and chosen fields (no icon: see ROW_TILE_KEYS). */
 export function rowEntry(r: DiscoveryResult, name: string, url: string, draft: RowDraft): Entry {
-	const shown = rowIcon(r, draftIcon(draft));
 	const e: Record<string, unknown> = {
 		id: '', kind: 'link', name, link: { url, statusCheck: false },
 		description: r.suggestedDesc ?? '',
-		...draft,
-		icon: shown.icon ?? '',
-		iconUrl: shown.iconUrl,
-		noIcon: shown.noIcon
+		...draft
 	};
 	return e as unknown as Entry;
 }
 
 /**
- * What the tile dialog's Done gives the row: its name, address and fields. The icon is always named
- * (empty for none), so the shown icon is the tile's. Size only when one was picked (else the row's
- * earlier size, else the dashboard's New item size).
+ * What the tile dialog's Done gives the row: its name, address and fields (its icon is the row's own, sent by
+ * rowOverrides). Size only when one was picked (else the row's earlier size, else the dashboard's New item size).
  */
 export function draftFromEntry(e: Entry, picked: { size?: string }, prev: RowDraft): { name: string; url: string; draft: RowDraft } {
 	const src = e as unknown as Record<string, unknown>;
@@ -112,10 +98,8 @@ export function draftFromEntry(e: Entry, picked: { size?: string }, prev: RowDra
 	for (const k of ROW_TILE_KEYS) {
 		if (k === 'size') continue;
 		const v = src[k];
-		if (v !== undefined && v !== null && !(k === 'noIcon' && v === false)) draft[k] = v;
+		if (v !== undefined && v !== null) draft[k] = v;
 	}
-	draft.icon = typeof src.icon === 'string' ? src.icon : '';
-	draft.iconUrl = typeof src.iconUrl === 'string' ? src.iconUrl : '';
 	const size = picked.size ?? prev.size;
 	if (size !== undefined) draft.size = size;
 	return { name: e.name ?? '', url: e.link?.url ?? '', draft };
@@ -127,7 +111,7 @@ export function rowOverrides(r: DiscoveryResult, name: string, url: string, draf
 		...draft,
 		name,
 		url,
-		...iconOverrides(rowIcon(r, draftIcon(draft))),
+		...iconOverrides(rowIcon(r)),
 		...(edited ? { edited: true } : {})
 	};
 }

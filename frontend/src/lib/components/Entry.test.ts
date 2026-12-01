@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { SMALL_TWO_LINES_MIN_PX } from '$lib/layout/folderShapePaths';
 import Entry from './Entry.svelte';
+import { config } from '$lib/stores/config';
 import { editMode } from '$lib/stores/editMode';
 import type { Entry as EntryType } from '$lib/types';
 import HoverCard from './shared/HoverCard.svelte';
@@ -442,10 +443,15 @@ describe('a note with an icon', () => {
     expect(desc.textContent).toBe(note.description);
     expect(!!(name.compareDocumentPosition(icon) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(!!(icon.compareDocumentPosition(desc) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-    // An uploaded icon too.
-    const up = render(Entry, { entry: { ...note, iconUrl: '/icons/n.png' } });
-    await tick();
-    expect(up.container.querySelector('.icon img')?.getAttribute('src')).toBe('/icons/n.png');
+    // One of your icons too (drawn from the dashboard's icon entries).
+    config.set({ dashboards: [{ id: 'd', icons: [{ ref: 'yours:3', address: '/pictures/n.png' }] }] } as never);
+    try {
+      const up = render(Entry, { entry: { ...note, icon: 'yours:3' } });
+      await tick();
+      expect(up.container.querySelector('.icon img')?.getAttribute('src')).toBe('/pictures/n.png');
+    } finally {
+      config.set(null);
+    }
   });
 
   it('clicking it does nothing and it has no status dot; the hover popup shows the full text', async () => {
@@ -470,7 +476,7 @@ describe('a note with an icon', () => {
 // No icon (Jonathan, 2026-11-08): a link tile set to No icon is text only and still opens.
 describe('a link tile with No icon', () => {
   it('draws its name and description only, and still opens its address', async () => {
-    const { container } = render(Entry, { entry: { ...entry, icon: 'mdi:server', noIcon: true, description: 'main host' } });
+    const { container } = render(Entry, { entry: { ...entry, icon: 'none', description: 'main host' } });
     await tick();
     const btn = container.querySelector('button.entry') as HTMLElement;
     expect(btn.classList.contains('text-only')).toBe(true);
@@ -486,8 +492,8 @@ describe('a link tile with No icon', () => {
     expect(opened).toBe(true);
   });
 
-  it('a link tile with no icon chosen (no noIcon) keeps the generic icon, as in 3.1', async () => {
-    const { container } = render(Entry, { entry: { ...entry, icon: '', iconUrl: undefined } });
+  it('a link tile with no icon chosen (no pointer) keeps the generic icon, as in 3.1', async () => {
+    const { container } = render(Entry, { entry: { ...entry, icon: undefined } });
     await tick();
     expect(container.querySelector('.icon')).toBeTruthy();
     expect(container.querySelector('button.entry')!.classList.contains('text-only')).toBe(false);

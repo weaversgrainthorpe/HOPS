@@ -27,7 +27,6 @@ vi.mock('$lib/utils/api', async () => ({
   getConfig: vi.fn(),
   saveDashboardV3: vi.fn(),
   lookupAddress: vi.fn(),
-  saveFoundIcon: vi.fn(),
   getIcons: vi.fn(async () => ({ icons: [], categories: [] }))
 }));
 

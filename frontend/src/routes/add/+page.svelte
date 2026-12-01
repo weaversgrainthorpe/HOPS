@@ -35,9 +35,10 @@
     needsWholeConfig, noteWholeConfigNeeded, ensureFullConfig
   } from '$lib/stores/config';
   import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
-  import { saveDashboardV3, lookupAddress, saveFoundIcon, ConflictError } from '$lib/utils/api';
+  import { saveDashboardV3, lookupAddress, ConflictError } from '$lib/utils/api';
   import TileIconField from '$lib/components/admin/TileIconField.svelte';
-  import { settleAddLookup, addLookupFailedMessage, lookupTarget, shouldLookUp, isFoundIconCandidate, type LookupFields } from '$lib/utils/addressLookup';
+  import { NO_ICON } from '$lib/icons/iconPointer';
+  import { settleAddLookup, addLookupFailedMessage, lookupTarget, shouldLookUp, type LookupFields } from '$lib/utils/addressLookup';
   import { blankTile, withNewTile } from '$lib/editor/editorActions';
   import { showTabRequest } from '$lib/editor/editorUi';
   import { session, parkedDraft, begin, apply } from '$lib/stores/editSession';
@@ -53,13 +54,10 @@
   const params = parseAddParams($page.url.searchParams);
   let name = $state(params.name);
   let url = $state(params.url);
-  // The icon, chosen with the tile dialog's icon field (TileIconField): an Iconify name or an image.
-  let icon = $state('');
-  // The bookmark's page icon is never linked to: the lookup fetches it (iconUrl below) and offers it as the
-  // page's own icon, saved to the icon library when the tile is added.
-  let iconUrl = $state<string | undefined>(undefined);
+  // The icon pointer (iconPointer.ts), chosen with the tile dialog's icon field (TileIconField): '' = none chosen
+  // (the default icon; undefined too), "none" = No icon, a set icon's name or a built-in app icon's key.
+  let icon = $state<string | undefined>(undefined);
   let iconBgColor = $state<string | undefined>(undefined);
-  let noIcon = $state<boolean | undefined>(undefined);
   const last = readLastTarget();
   const lastViewed = readLastViewed();
 
@@ -173,7 +171,7 @@
   let lastLookedUp = '';
   let lookupSeq = 0;
   // What HOPS (or the bookmark) put in the fields last: a later answer may replace only that.
-  let suggested: LookupFields = { name: params.name, icon: '', iconUrl: '' };
+  let suggested: LookupFields = { name: params.name, icon: '' };
   // The lookup running now (Add waits for it, so a tile never takes the answer for an older address).
   let lookupRunning: Promise<void> | null = null;
   function lookUp(): Promise<void> {
@@ -193,13 +191,11 @@
     lookupFailed = false;
     lookupStatus = `Looking up ${target.host}…`;
     try {
-      // The bookmark's page icon (same page only) is offered to the lookup as the page's own icon.
-      const res = await lookupAddress(target.url, params.iconUrl && target.url === params.url.trim() ? params.iconUrl : undefined);
+      const res = await lookupAddress(target.url);
       if (seq !== lookupSeq) return;
-      const r = settleAddLookup({ name, icon, iconUrl: iconUrl ?? '' }, suggested, res, noIcon === true);
+      const r = settleAddLookup({ name, icon: icon === NO_ICON ? '' : (icon ?? '') }, suggested, res, icon === NO_ICON);
       name = r.fields.name;
-      icon = r.fields.icon;
-      iconUrl = r.fields.iconUrl || undefined;
+      if (icon !== NO_ICON) icon = r.fields.icon || undefined;
       suggested = r.suggested;
       lookupFailed = r.failed;
       lookupStatus = r.message;
@@ -231,7 +227,7 @@
   let copyNote = $state('');
   let addId = '';
   $effect(() => {
-    void [name, url, icon, iconUrl, iconBgColor, noIcon, dashboardId, tabId, folderId];
+    void [name, url, icon, iconBgColor, dashboardId, tabId, folderId];
     addId = '';
     handoffFailed = false;
   });
@@ -305,21 +301,6 @@
     if (address.length > URL_MAX) {
       error = `That address is too long (over ${URL_MAX} characters).`;
       return;
-    }
-    // Only now, with the checks passed, does the page's own icon (the lookup's candidate) go into the
-    // icon library; the tile uses the library's address. If it can't be saved, nothing is added and
-    // that is said.
-    if (isFoundIconCandidate(iconUrl)) {
-      waitingForLookup = true;
-      try {
-        iconUrl = (await saveFoundIcon(iconUrl!, cleaned)).url;
-        suggested = { ...suggested, iconUrl: iconUrl };
-      } catch (err) {
-        error = `The tile was not added: ${err instanceof Error && err.message ? err.message : "the page's icon couldn't be saved to the icon library"}. Choose another icon, or No icon, and click Add again.`;
-        return;
-      } finally {
-        waitingForLookup = false;
-      }
     }
     if (intoDraft) {
       addIntoDraft(target);
@@ -405,15 +386,13 @@
   function iconFields(): Partial<TileNode> {
     return {
       ...(icon ? { icon } : {}),
-      ...(iconUrl ? { iconUrl } : {}),
-      ...(iconBgColor ? { iconBgColor } : {}),
-      ...(noIcon ? { noIcon: true } : {})
+      ...(iconBgColor ? { iconBgColor } : {})
     };
   }
 
   /** The tile's details as text, to paste somewhere when the hand-off failed. */
   function detailsText(): string {
-    const shown = iconUrl || icon;
+    const shown = icon === NO_ICON ? '' : (icon ?? '');
     return [`Name: ${cleanName(name)}`, `Address: ${url.trim()}`, ...(shown ? [`Icon: ${shown}`] : [])].join('\n');
   }
   // The result shows in the note under the buttons (it has a place on screen: no toast as well); a failure
@@ -577,7 +556,7 @@
         <p id="add-lookup" class="small lookup" class:muted={!lookupFailed} class:error={lookupFailed} role="status" data-testid="add-lookup">{lookupStatus}</p>
 
         <span class="field-label">Icon</span>
-        <TileIconField bind:icon bind:iconUrl bind:iconBgColor bind:noIcon ownerName={name} foundCandidate={isFoundIconCandidate(iconUrl)} />
+        <TileIconField holdsPointer bind:pointer={icon} pointerFor="this tile" bind:iconBgColor ownerName={name} />
 
         {#if error}<p class="error" role="alert" id="add-error">{error}</p>{/if}
         {#if handoffFailed}

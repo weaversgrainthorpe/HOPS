@@ -9,6 +9,7 @@
   // refused visibly when a dashboard is being edited or has changed elsewhere.
   import { onMount } from 'svelte';
   import { config } from '$lib/stores/config';
+  import { isAppIcon, isYoursIcon } from '$lib/icons/iconPointer';
   import { saveReportChanges, safetyNetText, SAFETY_NET_LINK, undoHint, reportPath, type ReportTile } from '$lib/editor/reportActions';
   import ReportRow from '$lib/components/shared/ReportRow.svelte';
   import { findDuplicates, removeTiles, scopeGroups, DUP_SCOPES, type DupScope, type ScopedGroup as DupGroup, type DupTile } from '$lib/utils/duplicates';
@@ -67,7 +68,7 @@
   function differences(g: DupGroup, t: DupTile): string[] {
     const out: string[] = [];
     if (g.tiles.some((o) => o.name !== t.name)) out.push(`name "${t.name || '(none)'}"`);
-    if (g.tiles.some((o) => o.icon !== t.icon || o.iconUrl !== t.iconUrl)) out.push(`icon ${t.iconUrl ? 'custom' : t.icon || '(none)'}`);
+    if (g.tiles.some((o) => o.icon !== t.icon)) out.push(`icon ${isYoursIcon(t.icon) || isAppIcon(t.icon) ? 'custom' : t.icon || '(none)'}`);
     if (g.tiles.some((o) => o.openMode !== t.openMode)) out.push(`opens ${t.openMode || '(default)'}`);
     if (g.tiles.some((o) => o.awayUrl !== t.awayUrl)) out.push(`away address ${t.awayUrl || '(none)'}`);
     if (g.tiles.some((o) => o.url !== t.url)) out.push(`written ${t.url}`);
@@ -165,8 +166,6 @@
                 name={t.name}
                 path={reportPath(t.path)}
                 tile={reportTile(t)}
-                icon={t.icon || ''}
-                iconUrl={t.iconUrl || ''}
                 address={t.url}
                 onchanged={() => rowChanged(g)}
                 labelled

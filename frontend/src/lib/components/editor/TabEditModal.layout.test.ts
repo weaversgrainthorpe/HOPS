@@ -15,9 +15,9 @@ describe('TabEditModal has no layout (every tab is a grid)', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave.mock.calls[0][0]).toBe('Media');
-    // name, icon, iconUrl, iconBgColor, color, opacity, background, status checks, text colour, text opacity, icon opacity
-    expect(onSave.mock.calls[0]).toHaveLength(11);
-    expect(onSave.mock.calls[0][8]).toBeUndefined(); // Auto: the key is removed
+    // name, icon (its pointer), iconBgColor, color, opacity, background, status checks, text colour, text opacity, icon opacity
+    expect(onSave.mock.calls[0]).toHaveLength(10);
+    expect(onSave.mock.calls[0][7]).toBeUndefined(); // Auto: the key is removed
   });
 });
 
@@ -51,13 +51,13 @@ describe('TabEditModal background', () => {
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByText(/applies when you save/i, { selector: '.background-status' })).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
-    expect(onSave.mock.calls[0][6]).toMatchObject({ type: 'color' });
+    expect(onSave.mock.calls[0][5]).toMatchObject({ type: 'color' });
   });
   it('without a pick, Save passes no background change; None passes null', async () => {
     const onSave = vi.fn();
     const { unmount } = render(TabEditModal, { tabName: 'Media', tabBackground: { type: 'color', value: '#000000' }, onSave, onCancel: vi.fn() });
     await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
-    expect(onSave.mock.calls[0][6]).toBeUndefined();
+    expect(onSave.mock.calls[0][5]).toBeUndefined();
     unmount();
     const onSave2 = vi.fn();
     render(TabEditModal, { tabName: 'Media', tabBackground: { type: 'color', value: '#000000' }, onSave: onSave2, onCancel: vi.fn() });
@@ -65,7 +65,7 @@ describe('TabEditModal background', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^None$/ }));
     await fireEvent.click(within(screen.getByRole('dialog', { name: /background$/i })).getByRole('button', { name: 'Save' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
-    expect(onSave2.mock.calls[0][6]).toBeNull();
+    expect(onSave2.mock.calls[0][5]).toBeNull();
   });
 });
 
@@ -76,7 +76,7 @@ describe('TabEditModal text colour', () => {
     render(TabEditModal, { tabName: 'Media', tabColor: '#0f172a', tabTextColor: 'light', onSave, onCancel: vi.fn() });
     expect(screen.getByRole('radio', { name: 'Light' })).toBeChecked();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(onSave.mock.calls[0][8]).toBe('light');
+    expect(onSave.mock.calls[0][7]).toBe('light');
   });
   it('an explicit choice that is hard to read is warned about, as on tiles and folders', async () => {
     render(TabEditModal, { tabName: 'Media', tabColor: '#f59e0b', onSave: vi.fn(), onCancel: vi.fn() });

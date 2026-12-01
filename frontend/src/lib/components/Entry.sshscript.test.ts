@@ -413,7 +413,7 @@ describe('Entry: SSH script tile shows its run', () => {
 
   it('a script tile with No icon: the ring sits in the middle of the tile', async () => {
     setup();
-    const { container } = render(Entry, { entry: { ...tile, noIcon: true }, dashboardId: 'd1' });
+    const { container } = render(Entry, { entry: { ...tile, icon: 'none' }, dashboardId: 'd1' });
     r.runs.set({ 'd1/t1': { phase: 'running' } });
     await tick();
     expect(ring(container)?.parentElement?.classList.contains('run-centre')).toBe(true);

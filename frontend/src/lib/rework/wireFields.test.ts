@@ -69,8 +69,8 @@ const todaysHeader: Required<Header> = { left: 'own', leftText: 'l', title: 'own
 const todaysSettings: Required<DashboardSettings> = { statusChecksEnabled: false, statusCheckIntervalMinutes: 5, statusCheckTimeoutSeconds: 5,
   editIdleTimeoutMinutes: 5, animatedFolderBackgrounds: true };
 const tile = (kind: TileNode['kind']): Required<TileNode> => ({
-  kind, id: `t-${kind}`, name: 'n', link, icon: 'mdi:home', iconUrl: '',
-  description: '', size: 'medium', color: '#000', opacity: 1, textOpacity: 1, iconOpacity: 1, noIcon: false,
+  kind, id: `t-${kind}`, name: 'n', link, icon: 'mdi:home',
+  description: '', size: 'medium', color: '#000', opacity: 1, textOpacity: 1, iconOpacity: 1,
   note, script, iconBgColor: '#000', textColor: 'auto', placement: todaysPlacement
 });
 const todaysPart: Required<FolderPart> = {
@@ -79,14 +79,15 @@ const todaysPart: Required<FolderPart> = {
   items: [{ ...tile('link'), placement: undefined }, blankTile() as unknown as Obj] as never
 };
 const todaysFolder: Required<FolderNode> = {
-  kind: 'folder', id: 'f', name: 'n', description: '', icon: 'mdi:home', iconUrl: '', iconBgColor: '#000', color: '#000', opacity: 1,
+  kind: 'folder', id: 'f', name: 'n', description: '', icon: 'mdi:home', iconBgColor: '#000', color: '#000', opacity: 1,
   textOpacity: 1, iconOpacity: 1, textColor: 'auto', size: 'medium', placement: todaysPlacement, folder: todaysPart
 };
-const todaysTab: Required<LayoutTab> = { id: 't', name: 'n', background: todaysBackground, stopsStatusChecks: true,
+const todaysTab: Required<LayoutTab> = { id: 't', name: 'n', icon: 'mdi:home', background: todaysBackground, stopsStatusChecks: true,
   items: [tile('link'), tile('note'), tile('script'), todaysFolder, blankFolder()] as never };
 // partial and signedOutView: per-request marks, never sent in a save (saveDashboardV3 refuses either).
 const todaysDashboard: Omit<Required<LayoutDashboard>, 'partial' | 'signedOutView'> = {
   id: 'd', name: 'n', path: '/d', position: 0, revision: 1, adminOnly: true, background: todaysBackground, newItemSize: 'large', display: {},
+  icons: [{ ref: 'mdi:home' }],
   tabs: [todaysTab]
 };
 

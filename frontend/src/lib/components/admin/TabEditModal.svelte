@@ -3,6 +3,7 @@
   import Icon from '@iconify/svelte';
   import BackgroundConfigModal from './BackgroundConfigModal.svelte';
   import TileIconField from './TileIconField.svelte';
+  import { hasIcon } from '$lib/icons/iconPointer';
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
   import type { Background } from '$lib/types';
@@ -24,8 +25,8 @@
 
   interface Props {
     tabName: string;
+    /** Its icon pointer, as held (iconPointer.ts). */
     tabIcon?: string;
-    tabIconUrl?: string;
     tabIconBgColor?: string;
     tabColor?: string;
     tabOpacity?: number;
@@ -36,7 +37,7 @@
     tabIconOpacity?: number;
     tabBackground?: Background;
     onSave: (
-      name: string, icon?: string, iconUrl?: string, iconBgColor?: string, color?: string, opacity?: number,
+      name: string, icon?: string, iconBgColor?: string, color?: string, opacity?: number,
       /** A background picked in this dialog: undefined = unchanged, null = removed. */
       background?: Background | null,
       /** Stops the status checks of every tile on the tab: undefined = unchanged. */
@@ -58,16 +59,14 @@
     statusContext?: StatusContext;
   }
 
-  let { tabName, tabIcon, tabIconUrl, tabIconBgColor, tabColor, tabOpacity, tabTextColor, tabTextOpacity, tabIconOpacity, tabBackground, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, tabStopsStatusChecks = false, statusContext }: Props = $props();
+  let { tabName, tabIcon, tabIconBgColor, tabColor, tabOpacity, tabTextColor, tabTextOpacity, tabIconOpacity, tabBackground, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, tabStopsStatusChecks = false, statusContext }: Props = $props();
   // Form state initialized from props (intentionally captures initial values)
   // svelte-ignore state_referenced_locally
   let name = $state(tabName);
   // The title names the tab as the dialog opened (Task 124); a new tab has no name yet.
   const heading = $derived(editTitle('tab', tabName, !tabName));
   // svelte-ignore state_referenced_locally
-  let icon = $state<string | undefined>(tabIcon || '');
-  // svelte-ignore state_referenced_locally
-  let iconUrl = $state<string | undefined>(tabIconUrl || '');
+  let icon = $state<string | undefined>(tabIcon);
   // svelte-ignore state_referenced_locally
   let iconBgColor = $state<string | undefined>(tabIconBgColor);
   // svelte-ignore state_referenced_locally
@@ -94,7 +93,7 @@
 
   /** Everything the dialog can change, as one string (compared with the form as opened). */
   function formSnapshot(): string {
-    return JSON.stringify([name, icon, iconUrl, iconBgColor, color, opacity, textOpacity, iconOpacity, textColor, stagedBackground, statusSetting]);
+    return JSON.stringify([name, icon, iconBgColor, color, opacity, textOpacity, iconOpacity, textColor, stagedBackground, statusSetting]);
   }
   // svelte-ignore state_referenced_locally
   const baseline = formSnapshot();
@@ -119,7 +118,7 @@
     const bg = stagedBackground ? (stagedBackground.value ?? null) : undefined;
     // Only a changed choice is written.
     const sc = statusSetting !== initialStatus ? statusSetting === 'disabled' : undefined;
-    onSave(name.trim(), icon || undefined, iconUrl || undefined, iconBgColor, color, opacity, bg, sc, textColor === 'auto' ? undefined : textColor, textOpacity, iconOpacity);
+    onSave(name.trim(), icon || undefined, iconBgColor, color, opacity, bg, sc, textColor === 'auto' ? undefined : textColor, textOpacity, iconOpacity);
   }
 
   function handleBackgroundSave(background: Background | undefined) {
@@ -153,7 +152,7 @@
     <!-- Icon: THE icon field (the tile dialog's): Edit icon opens the one icon editor; No icon beside it. -->
     <div class="form-group">
       <span class="label">Icon</span>
-      <TileIconField bind:icon bind:iconUrl bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
+      <TileIconField holdsPointer bind:pointer={icon} pointerFor="this tab" bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
     </div>
 
     <ColourBlock idPrefix="tab" {color} onColor={(c) => (color = c)}
@@ -162,7 +161,7 @@
       noColourNote={textOn.themed ? 'Text colour applies when the tab has a colour.' : null}
       {textOpacity} onTextOpacity={(o) => (textOpacity = o)}
       {iconOpacity} onIconOpacity={(o) => (iconOpacity = o)}
-      showIconOpacity={!!icon || !!iconUrl}>
+      showIconOpacity={hasIcon(icon)}>
       {#if textOn.invalid}
         <p class="colour-problem" role="status" data-colour-unreadable>Its colour can't be read, so the theme colour shows. Pick a colour above.</p>
       {/if}

@@ -253,9 +253,9 @@ describe('/settings/icons', () => {
 		config.set({
 			schemaVersion: 3, layoutVersion: LAYOUT_VERSION,
 			dashboards: [{
-				id: 'd1', name: 'Home', path: '/home', revision: 4,
+				id: 'd1', name: 'Home', path: '/home', revision: 4, icons: [{ ref: 'yours:ia', address: '/icons/a.png' }],
 				tabs: [{ id: 'tab1', name: 'Main', items: [
-					{ id: 't1', kind: 'link', name: 'Plex', link: { url: 'http://plex.example.lan', statusCheck: false }, iconUrl: '/icons/a.png', placement: { x: 0, y: 0, w: 4, h: 4 } }
+					{ id: 't1', kind: 'link', name: 'Plex', link: { url: 'http://plex.example.lan', statusCheck: false }, icon: 'yours:ia', placement: { x: 0, y: 0, w: 4, h: 4 } }
 				] }]
 			}]
 		} as never);
@@ -278,9 +278,9 @@ describe('/settings/icons', () => {
 		config.set({
 			schemaVersion: 3, layoutVersion: LAYOUT_VERSION,
 			dashboards: [{
-				id: 'd1', name: 'Home', path: '/home', revision: 4,
+				id: 'd1', name: 'Home', path: '/home', revision: 4, icons: [{ ref: 'yours:ia', address: '/icons/a.png' }],
 				tabs: [{ id: 'tab1', name: 'Main', items: [
-					{ id: 't1', kind: 'link', name: 'Plex', link: { url: 'http://plex.example.lan', statusCheck: false }, iconUrl: '/icons/a.png', size: 'small', placement: { x: 0, y: 0, w: 4, h: 4 } }
+					{ id: 't1', kind: 'link', name: 'Plex', link: { url: 'http://plex.example.lan', statusCheck: false }, icon: 'yours:ia', size: 'small', placement: { x: 0, y: 0, w: 4, h: 4 } }
 				] }]
 			}]
 		} as never);
@@ -302,9 +302,9 @@ describe('/settings/icons', () => {
 		await fireEvent.click(within(iconDlg).getByRole('button', { name: 'Save' }));
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
-		const sent = api.saveDashboardV3.mock.calls[0][1] as { tabs: { items: { icon?: string; iconUrl?: string }[] }[] };
+		const sent = api.saveDashboardV3.mock.calls[0][1] as { tabs: { items: { icon?: string }[] }[] };
 		expect(sent.tabs[0].items[0]).toMatchObject({ icon: 'mdi:one' });
-		expect(sent.tabs[0].items[0].iconUrl).toBeFalsy();
+		expect(sent.tabs[0].items[0]).not.toHaveProperty('iconUrl');
 		return plex;
 	}
 

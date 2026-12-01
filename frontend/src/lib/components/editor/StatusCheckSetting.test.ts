@@ -243,7 +243,7 @@ describe('tab dialog: Enabled / Disabled', () => {
     expect(radio('On').checked).toBe(true);
     expect(await screen.findByText('Status checks are Off for dashboard Home, so this setting has no effect')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(onSave.mock.calls[0][7]).toBeUndefined();
+    expect(onSave.mock.calls[0][6]).toBeUndefined();
   });
 
   it('Disabled is returned as false', async () => {
@@ -252,7 +252,7 @@ describe('tab dialog: Enabled / Disabled', () => {
     await fireEvent.click(radio('Off'));
     expect(screen.getByText('No tile in this tab is checked, whatever its own setting.')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(onSave.mock.calls[0][7]).toBe(true);
+    expect(onSave.mock.calls[0][6]).toBe(true);
   });
 
   it('On for a tab that stops its checks says it no longer stops them (false)', async () => {
@@ -261,7 +261,7 @@ describe('tab dialog: Enabled / Disabled', () => {
     expect(radio('Off').checked).toBe(true);
     await fireEvent.click(radio('On'));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(onSave.mock.calls[0][7]).toBe(false);
+    expect(onSave.mock.calls[0][6]).toBe(false);
   });
 
   it('editTab: true stops the checks, false removes the key, undefined leaves it (draft, undoable)', () => {

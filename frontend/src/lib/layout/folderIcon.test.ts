@@ -8,8 +8,8 @@ describe('minimisedShowsOwnIcon', () => {
   it('is true for own with an icon', () => {
     expect(minimisedShowsOwnIcon(f({ folder: { minimisedIcon: 'own' }, icon: 'mdi:home' }))).toBe(true);
   });
-  it('is true for own with an uploaded icon', () => {
-    expect(minimisedShowsOwnIcon(f({ folder: { minimisedIcon: 'own' }, iconUrl: '/icons/a.png' }))).toBe(true);
+  it('is true for own with one of your icons', () => {
+    expect(minimisedShowsOwnIcon(f({ folder: { minimisedIcon: 'own' }, icon: 'yours:1' }))).toBe(true);
   });
   it('is true for own with no icon (a plain folder icon is drawn)', () => {
     expect(minimisedShowsOwnIcon(f({ folder: { minimisedIcon: 'own' } }))).toBe(true);

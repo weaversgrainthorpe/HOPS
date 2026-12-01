@@ -49,7 +49,7 @@
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, noteWithoutChoice, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
-  import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, titleSignature, type RowDraft } from '$lib/settings/discoveryRowTile';
+  import { rowIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, titleSignature, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
   import { isFileScan, isFileRow, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote, isPathWordRow, warningsNotKeptText } from '$lib/settings/fileSites';
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
@@ -129,7 +129,7 @@
     editingRow = { r, entry: rowEntry(r, nameDrafts[r.id] ?? r.suggestedName, urlDrafts[r.id] ?? r.suggestedUrl, rowDrafts[r.id] ?? {}) };
   }
   /** The icon a row shows: exactly the one its tile gets. */
-  const shownIcon = (r: DiscoveryResult) => rowIcon(r, draftIcon(rowDrafts[r.id]));
+  const shownIcon = (r: DiscoveryResult) => rowIcon(r);
 
   // Promote dialog (PromoteDialog picks the target from the v3 tree).
   let showPromote = $state(false);

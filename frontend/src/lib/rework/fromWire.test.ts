@@ -93,7 +93,7 @@ describe('the read adapter (removed in 3.2b)', () => {
         wires.forEach((wire, i) => {
           const today = todays[i];
           const got = tidy(dashboardFromWire(wire as any));
-          const want = tidy(named(structuredClone(today), wire), '', c.pictures);
+          const want = tidy(named(structuredClone(today), wire, c.pictures), '', c.pictures);
           const diff = differences(got, want);
           expect(diff, `${c.fixture} dashboard ${today.id}, ${who}`).toEqual([]);
         });
@@ -111,17 +111,18 @@ describe('the read adapter (removed in 3.2b)', () => {
     expect(dev.wireSignedOut.length).toBeGreaterThan(0);
   });
 
-  // A built-in set icon's colour (PictureEntry.color) is NOT carried: today's renderer draws a set icon with no
-  // colour from the library (Entry.svelte's ColoredIcon gets none; ICON_COLORS is empty), so it changes nothing on
-  // screen (review 1, finding 19). Named here so 3.2 doesn't take the drop for parity.
-  it('a built-in icon\'s colour is the one named difference the adapter drops', () => {
+  // A built-in set icon's colour (PictureEntry.color) is held with its entry, as sent (phase 3.2b step 12), but not
+  // drawn: today's renderer draws a set icon with no colour from the library (Entry.svelte's ColoredIcon gets none;
+  // ICON_COLORS is empty), so it changes nothing on screen (review 1, finding 19).
+  it('a built-in icon\'s colour is held with its entry, as sent; the item holds only its pointer', () => {
     const d = dashboardFromWire({ id: 'd', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false,
       display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, icons: [{ ref: 'mdi:server', color: '#ff0000' }],
       tabs: [{ id: 't', name: 'T', items: [{ id: 'a', kind: 'link', name: 'A', icon: 'mdi:server', link: { url: 'https://a.example.com', statusCheck: false } }] }]
     } as any) as Obj;
     const a = d.tabs[0].items[0];
     expect(a.icon).toBe('mdi:server');
-    expect(JSON.stringify(d)).not.toContain('#ff0000');
+    expect(JSON.stringify(a)).not.toContain('#ff0000');
+    expect(d.icons).toEqual([{ ref: 'mdi:server', color: '#ff0000' }]);
   });
 
   it('a script tile: what it runs and when it stops for the admin; a viewer\'s comes without them', () => {
@@ -152,7 +153,7 @@ describe('the read adapter (removed in 3.2b)', () => {
     expect(one.format).toBeUndefined();
   });
 
-  it('draws a picture of yours, an app icon and a preset from their addresses, a missing one as the generic icon', () => {
+  it('holds each icon pointer and the icon entries as sent; draws a slideshow from its addresses', () => {
     const d = dashboardFromWire({
       id: 'd', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false,
       display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true },
@@ -171,14 +172,17 @@ describe('the read adapter (removed in 3.2b)', () => {
     expect(d.background).toEqual({ type: 'slideshow', images: ['/pictures/bb.jpg', '/presets/a.jpg'], imageRefs: ['yours:2', 'preset:a.jpg', 'yours:9'] });
     const [a, b, c, s] = d.tabs[0].items;
     expect(d.tabs[0].stopsStatusChecks).toBe(true);
-    expect(a).toMatchObject({ iconUrl: '/pictures/aa.png' });
+    // Phase 3.2b step 12: each icon is its pointer, as sent; the entries are held with the dashboard (iconPointer.ts
+    // draws them).
+    expect(d.icons).toEqual([{ ref: 'yours:1', name: 'NAS', address: '/pictures/aa.png' }, { ref: 'app:plex', address: '/api/icons/dashboard/plex.svg' },
+      { ref: 'app:gone' }]);
+    expect(a).toMatchObject({ icon: 'yours:1' });
     expect(a.placement).toEqual({ x: 0, y: 0 }); // held as sent: a tile's corner
-    expect(b).toMatchObject({ iconUrl: '/api/icons/dashboard/plex.svg', placement: { x: 4, y: 0 },
+    expect(b).toMatchObject({ icon: 'app:plex', placement: { x: 4, y: 0 },
       link: { url: 'https://b.example.com', statusCheck: true, upCodes: [{ from: 200, to: 299 }, { from: 404, to: 404 }] } });
-    expect(c.iconUrl).toBeUndefined();
-    expect(c.icon).toBeUndefined();
-    expect(c.iconRef).toBe('app:gone');
-    expect(s).toMatchObject({ kind: 'script', noIcon: true });
+    expect(c.icon).toBe('app:gone');
+    expect(s).toMatchObject({ kind: 'script', icon: 'none' });
+    for (const x of [a, b, c, s]) for (const k of ['iconUrl', 'noIcon', 'iconRef']) expect(x).not.toHaveProperty(k);
     expect(s.computer).toBeUndefined();
     expect(s.action).toBeUndefined();
   });
@@ -189,7 +193,7 @@ describe('the read adapter (removed in 3.2b)', () => {
  * dashboard (a copy) so the rest is compared as it is. Each is narrow: it changes today's side only where the
  * wire shows that very change.
  */
-function named(today: Obj, wire: Obj): Obj {
+function named(today: Obj, wire: Obj, pics: Pics = {}): Obj {
   const ids = new Set<string>();
   const walkWire = (items: Obj[] = []) => items.forEach((it) => { ids.add(it.id); walkWire(it.folder?.items); });
   (wire.tabs ?? []).forEach((t: Obj) => walkWire(t.items));
@@ -253,7 +257,26 @@ function named(today: Obj, wire: Obj): Obj {
     }
     (n.items ?? n.content?.children ?? []).forEach(kinds);
   };
+  // Phase 3.2b step 12: a look's icon is held as the server's pointer: a set icon by its name, a picture by its
+  // entry's ref (its address mapped through the case's own list, as tidy does), No icon on a tile as "none". A
+  // picture whose entry has no address (its file gone) is the wire's own pointer for that very item.
+  const entries: Obj[] = wire.icons ?? [];
+  const wireTab = new Map<string, Obj>((wire.tabs ?? []).map((t: Obj) => [t.id, t]));
+  const pointer = (n: Obj) => {
+    const tile = n.kind === 'link' || n.kind === 'script';
+    if (tile && n.noIcon === true) n.icon = 'none';
+    else if (typeof n.iconUrl === 'string' && n.iconUrl) {
+      const at = pics[n.iconUrl] ?? n.iconUrl;
+      const e = entries.find((x) => x.address === at);
+      const own = (n.items && !n.kind ? wireTab.get(n.id) : wireItem.get(n.id))?.icon;
+      if (e) n.icon = e.ref;
+      else if (own && !entries.find((x) => x.ref === own)?.address) n.icon = own;
+    }
+    delete n.iconUrl;
+    delete n.noIcon;
+  };
   const fix = (n: Obj) => {
+    pointer(n);
     // Phase 3.2b step 4: a tab's or folder's gate is held as the server sends it (stopsStatusChecks).
     if ((n.items || n.kind === 'folder') && n.statusChecksEnabled === false) {
       delete n.statusChecksEnabled;
@@ -288,6 +311,8 @@ function named(today: Obj, wire: Obj): Obj {
     }
   };
   if (today.background?.transition === 'fade') today.background.transition = 'crossfade';
+  // Phase 3.2b step 12: the dashboard holds its icon entries as sent.
+  today.icons = structuredClone(wire.icons ?? []);
   // A background whose pictures HOPS couldn't find (not an address HOPS serves pictures at) is removed and
   // listed: what's behind shows.
   const unfound = (b: Obj | undefined) => !!b && (b.images ?? [b.value]).every((a: string) => typeof a === 'string' && a.startsWith('/api/'));
@@ -358,7 +383,7 @@ describe('the save adapter (removed in 3.2b)', () => {
   it('a picture chosen in its place wins; a slideshow changed keeps the pictures it can\'t draw', () => {
     const d = dashboardFromWire(structuredClone(missing) as any) as Obj;
     const [a] = d.tabs[0].items;
-    a.iconUrl = '/pictures/aa.png';
+    a.icon = 'yours:1'; // a pointer the dashboard already holds, picked for another tile (phase 3.2b step 12)
     d.background.images = ['/presets/a.jpg', '/pictures/bb.jpg'];
     d.tabs[0].background.value = '/pictures/bb.jpg';
     const { dashboard, dropped } = dashboardToWire(d);
@@ -399,13 +424,13 @@ describe('the save adapter (removed in 3.2b)', () => {
   });
 
   it('turns built-in addresses back into their pointers, and refuses a picture it can\'t name, saying which (unreadable codes are the dialog\'s: its Save waits)', () => {
-    const d = base({ tabs: [{ id: 't', name: 'Home', iconUrl: '/api/icons/dashboard/plex.svg', background: { type: 'slideshow', images: ['/presets/a.jpg'] },
+    // An icon is held as its pointer (phase 3.2b step 12) and sent as it is.
+    const d = base({ tabs: [{ id: 't', name: 'Home', icon: 'app:plex', background: { type: 'slideshow', images: ['/presets/a.jpg'] },
       items: [] }] });
     const { dashboard } = dashboardToWire(d);
     expect(dashboard.tabs[0]).toMatchObject({ icon: 'app:plex', background: { kind: 'slideshow', images: ['preset:a.jpg'] } });
-    const picked = base({ tabs: [{ id: 't', name: 'Home', items: [
-      { kind: 'link', id: 'a', name: 'NAS', link: { url: 'https://a.example.com', statusCheck: false }, iconUrl: '/icons/uploaded-nas.png', placement: { x: 0, y: 0, w: 4, h: 4 } }] }] });
+    const picked = base({ tabs: [{ id: 't', name: 'Home', background: { type: 'image', value: '/backgrounds/uploaded-nas.jpg' }, items: [] }] });
     expect(() => dashboardToWire(picked)).toThrow(WireSaveError);
-    expect(() => dashboardToWire(picked)).toThrow('Not saved: HOPS can\'t save the picture chosen for the tile "NAS" on the "Home" tab yet.');
+    expect(() => dashboardToWire(picked)).toThrow('Not saved: HOPS can\'t save the picture chosen for the "Home" tab\'s background yet.');
   });
 });

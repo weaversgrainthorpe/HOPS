@@ -35,6 +35,8 @@
 </script>
 
 <script lang="ts">
+  import { config } from '$lib/stores/config';
+  import { drawnIcon, entryLists, hasIcon, iconEntriesGetter } from '$lib/icons/iconPointer';
   import { clamp01 } from '$lib/utils/opacity';
   import { iconSrc, chosenIconOnError, showChosenIcon } from '$lib/utils/packagedIcon';
   import { iconBackdrop } from '$lib/icons/iconVariant';
@@ -208,6 +210,10 @@
   }
 
   // ---- this viewer's remembered view and the saved default (TabCanvas has already applied the view)
+  // Its icon pointer, drawn (iconPointer.ts): a built-in by its key, one of yours from the dashboard's entries.
+  const ownIconEntries = iconEntriesGetter();
+  const iconLists = $derived(entryLists(ownIconEntries(), $config));
+  const drawnOf = (f: FolderNode) => drawnIcon(f.icon, iconLists);
   const views = getContext<FolderViewContext | undefined>(FOLDER_VIEW_CONTEXT);
   const remembered = $derived(views?.remembered(folder.id));
   const saved = $derived(views?.saved(folder.id) ?? folder.folder.open);
@@ -415,7 +421,7 @@
   });
   /** The width a tab's label asks for: its name (measured) and icon; an untitled tab asks for none. */
   function wantOf(f: FolderNode, opts?: TabWantOptions): number {
-    return f.folder.showTitle === false ? 0 : tabWantPx(f.name ?? '', !!(f.iconUrl || f.icon), opts);
+    return f.folder.showTitle === false ? 0 : tabWantPx(f.name ?? '', hasIcon(f.icon), opts);
   }
 
   // ---- minimised tile: a compact version of its shape (measured: its size depends on where it is)
@@ -627,7 +633,7 @@
       ? innerNavBudgetPx({
           widthPx: block.cols * parent.unitPx,
           cellPx: parent.unitPx,
-          icon: folder.folder.showTitle !== false && !!(folder.iconUrl || folder.icon),
+          icon: folder.folder.showTitle !== false && hasIcon(folder.icon),
           iconBacked: !!folder.iconBgColor,
           name: boxName,
           notes: innerBarNotes.length
@@ -943,12 +949,13 @@
 <!-- A folder's own icon: on a tab shape a small icon on the tab, else the (optionally backed) icon beside the
      name. Nothing for an untitled folder or one with no icon. Reused wherever a folder draws its icon. -->
 {#snippet headerIcon(f: FolderNode, tab: boolean, compact = false)}
-  {#if f.folder.showTitle !== false && (f.iconUrl || f.icon)}
+  {@const d = drawnOf(f)}
+  {#if f.folder.showTitle !== false && hasIcon(f.icon)}
     {#if tab}
-      {#if f.iconUrl}
-        <img use:chosenIconOnError={f.iconUrl} src={iconSrc(f.iconUrl, iconOnOf(f, false))} alt="" class="tab-icon" style:opacity={iconOpacityOf(f)} />
-      {:else if f.icon}
-        <Icon icon={drawnIconName(f.icon)} width="16" class="tab-icon" style="opacity: {iconOpacityOf(f)}" />
+      {#if d.address}
+        <img use:chosenIconOnError={d.address} src={iconSrc(d.address, iconOnOf(f, false))} alt="" class="tab-icon" style:opacity={iconOpacityOf(f)} />
+      {:else if d.name}
+        <Icon icon={drawnIconName(d.name)} width="16" class="tab-icon" style="opacity: {iconOpacityOf(f)}" />
       {/if}
     {:else}
       {@render iconBacking(f, { width: compact ? '18' : '24', imgClass: 'folder-icon-img' })}
@@ -961,8 +968,7 @@
      it before this slot, Task 134 part C). At least 24 px wide, the icon
      centred in it. A folder with no icon has no slot. -->
 {#snippet iconSlot(tab: boolean, compact = false)}
-  {@const hasIcon = folder.folder.showTitle !== false && !!(folder.iconUrl || folder.icon)}
-  {#if hasIcon}
+  {#if folder.folder.showTitle !== false && hasIcon(folder.icon)}
     <span class="icon-slot" class:tab-slot={tab} class:compact>
       {@render headerIcon(folder, tab, compact)}
     </span>
@@ -973,7 +979,8 @@
      Shared by the header (small) and the minimised own icon (large, in the previews' box). `own` draws the
      large form: brand-coloured, and with no icon set, or an uploaded image that won't load, a folder glyph, never nothing. -->
 {#snippet iconBacking(f: FolderNode, o: { width: string; imgClass?: string; own?: boolean })}
-  {@const failed = !!o.own && !!f.iconUrl && ownIconFailed === f.iconUrl}
+  {@const d = drawnOf(f)}
+  {@const failed = !!o.own && !!d.address && ownIconFailed === d.address}
   <span
     class="folder-icon-backing"
     class:own-icon={o.own}
@@ -983,12 +990,12 @@
     data-own-icon={o.own ? '' : undefined}
     data-own-icon-fallback={failed ? '' : undefined}
   >
-    {#if failed || (o.own && !f.iconUrl && !f.icon)}
+    {#if failed || (o.own && !d.address && !d.name)}
       <ColoredIcon icon={FOLDER_ICON} width="100%" />
-    {:else if f.iconUrl}
-      <img src={iconSrc(f.iconUrl, iconOnOf(f, true))} alt="" class={o.imgClass} onerror={(e) => { if (showChosenIcon(e.currentTarget as HTMLImageElement, f.iconUrl)) return; if (o.own) ownIconFailed = f.iconUrl ?? null; }} />
-    {:else if f.icon}
-      {#if o.own}<ColoredIcon icon={f.icon} width={o.width} />{:else}<Icon icon={drawnIconName(f.icon)} width={o.width} />{/if}
+    {:else if d.address}
+      <img src={iconSrc(d.address, iconOnOf(f, true))} alt="" class={o.imgClass} onerror={(e) => { if (showChosenIcon(e.currentTarget as HTMLImageElement, d.address)) return; if (o.own) ownIconFailed = d.address ?? null; }} />
+    {:else if d.name}
+      {#if o.own}<ColoredIcon icon={d.name} width={o.width} />{:else}<Icon icon={drawnIconName(d.name)} width={o.width} />{/if}
     {/if}
   </span>
 {/snippet}

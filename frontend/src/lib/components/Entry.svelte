@@ -27,6 +27,7 @@
   import { hoverCard, tileHoverContent } from '$lib/utils/hoverCard';
   import { runOutcome, runSshScript, scriptRuns, tileInfo } from '$lib/helper/runs';
   import { config } from '$lib/stores/config';
+  import { drawnIcon, entryLists, hasIcon, iconEntriesGetter } from '$lib/icons/iconPointer';
   import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
   import { playScriptEnd, type ScriptOutcome } from '$lib/editor/drag/flourishes';
   import { getContext, tick } from 'svelte';
@@ -140,7 +141,7 @@
   });
   // A note may have an icon (batch T): then it is drawn like a link tile (name, icon, as much text as
   // fits), still inert. Without one it is text only, exactly as before.
-  const noteIcon = $derived(isNote && !!(entry.icon || entry.iconUrl));
+  const noteIcon = $derived(isNote && hasIcon(entry.icon));
   // A wide note's icon sits before its heading (its text runs across the note); a square note with an icon
   // is drawn like a link tile.
   const wideNote = $derived(isNote && wide);
@@ -247,9 +248,12 @@
     bottom: px((notePadding ? notePad.bottom + (shapeInset?.bottom ?? 0) : 0) + 2)
   });
 
-  // A link tile set to No icon (noIcon) is text only: its name and description, centred, still opening
+  // Its icon pointer, drawn: a built-in by its key, one of yours from the dashboard's icon entries (iconPointer.ts).
+  const ownIconEntries = iconEntriesGetter();
+  const drawn = $derived(drawnIcon(entry.icon, entryLists(ownIconEntries(), $config)));
+  // A link tile set to No icon (icon "none") is text only: its name and description, centred, still opening
   // its address. A link tile that simply has no icon chosen keeps the generic icon (as in 3.1).
-  const textOnly = $derived(!isNote && entry.noIcon === true);
+  const textOnly = $derived(!isNote && drawn.none === true);
   // Home/Away (per browser): the address this tile opens now, the same for every way of opening it.
   const openUrl = $derived(tileOpenUrl(entry, $awayMode));
   const usingAway = $derived($awayMode && hasAwayUrl(entry));
@@ -381,10 +385,10 @@
   <!-- The icon's opacity is on its backing (the same look), so a run's ring over the icon is never faded. -->
   <div class="icon">
     <div class="icon-backing" class:has-bg={entry.iconBgColor} style:background-color={entry.iconBgColor} style:opacity={iconOpacity}>
-      {#if entry.iconUrl}
-        <img use:chosenIconOnError={entry.iconUrl} src={iconSrc(entry.iconUrl, iconOn)} alt="" />
+      {#if drawn.address}
+        <img use:chosenIconOnError={drawn.address} src={iconSrc(drawn.address, iconOn)} alt="" />
       {:else}
-        <ColoredIcon icon={entry.icon || 'mdi:application'} width="100%" />
+        <ColoredIcon icon={drawn.name || 'mdi:application'} width="100%" />
       {/if}
     </div>
     {#if isScript}{@render runMarks()}{/if}
@@ -408,12 +412,12 @@
     {#if srNotes}
       <span id={notesId} class="sr-only">{srNotes}</span>
     {/if}
-    {#if !entry.noIcon}
+    {#if !drawn.none}
       <span class="chip-icon" aria-hidden="true">
-        {#if entry.iconUrl}
-          <img use:chosenIconOnError={entry.iconUrl} src={iconSrc(entry.iconUrl, $themeBackdrop)} alt="" />
+        {#if drawn.address}
+          <img use:chosenIconOnError={drawn.address} src={iconSrc(drawn.address, $themeBackdrop)} alt="" />
         {:else}
-          <ColoredIcon icon={entry.icon || 'mdi:application'} width="20" />
+          <ColoredIcon icon={drawn.name || 'mdi:application'} width="20" />
         {/if}
       </span>
     {/if}
@@ -508,7 +512,7 @@
       </TileContent>
     {:else}
       {#if textOnly}
-        <!-- No icon (noIcon): the name and description only, centred, as a note without an icon is. -->
+        <!-- No icon (icon "none"): the name and description only, centred, as a note without an icon is. -->
         <div class="note-title" style:opacity={textOpacity}>{entry.name}</div>
         {#if entry.description && !compact}
           <div class="note-body" style:opacity={textOpacity}>{entry.description}</div>

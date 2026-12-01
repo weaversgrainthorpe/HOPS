@@ -14,7 +14,8 @@
   import BackgroundLayer from './background/BackgroundLayer.svelte';
   import PartyTime from './PartyTime.svelte';
   import { partyActive, endParty } from '$lib/stores/easterEggs';
-  import { layoutStale, loadConfig, configError, stickyBarsFor } from '$lib/stores/config';
+  import { config, layoutStale, loadConfig, configError, stickyBarsFor } from '$lib/stores/config';
+  import { drawnIcon, entryLists, provideIconEntries } from '$lib/icons/iconPointer';
   import { stickyBars, stuckHeight } from '$lib/layout/stickyBars';
   import { revealRequest, takeReveal, type RevealRequest } from '$lib/stores/reveal';
   import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
@@ -77,8 +78,8 @@
   interface BarTab {
     id: string;
     name: string;
+    /** Its icon pointer (iconPointer.ts). */
     icon?: string;
-    iconUrl?: string;
     iconBgColor?: string;
     color?: string;
     opacity?: number;
@@ -94,6 +95,10 @@
   // Edit mode on before this dashboard's draft is ready (arriving here in edit mode, the session still
   // starting) shows the saved tabs for that moment, never an empty bar; their editing chrome waits for
   // the draft (tabsEditable), since every tab edit goes to it.
+  // The icons its items and tabs point at, as the server sent them (the draft holds the same while editing).
+  provideIconEntries(() => draft?.icons ?? dashboard.icons);
+  const iconLists = $derived(entryLists(draft?.icons ?? dashboard.icons, $config));
+  const tabDrawnOf = (t: BarTab) => drawnIcon(t.icon, iconLists);
   const barTabs = $derived<BarTab[]>((draft?.tabs ?? dashboard.tabs) as unknown as BarTab[]);
   const tabsEditable = $derived(draft !== null);
   // Edit mode: tabs whose stored colour can't be read (drawn in the theme). Each is named in a visible
@@ -592,7 +597,7 @@
   // ---- edit mode: every change edits the draft (editorActions → apply).
 
   function tabFields(
-    name: string, icon?: string, iconUrl?: string, iconBgColor?: string, color?: string, opacity?: number,
+    name: string, icon?: string, iconBgColor?: string, color?: string, opacity?: number,
     background?: Background | null,
     stopsStatusChecks?: boolean,
     textColor?: 'light' | 'dark',
@@ -600,7 +605,7 @@
     iconOpacity?: number
   ): TabFields {
     return {
-      name, icon, iconUrl, iconBgColor, color, opacity, textColor, textOpacity, iconOpacity,
+      name, icon, iconBgColor, color, opacity, textColor, textOpacity, iconOpacity,
       ...(background !== undefined ? { background } : {}),
       ...(stopsStatusChecks !== undefined ? { stopsStatusChecks } : {})
     };
@@ -879,15 +884,15 @@
               onkeydown={(e) => handleTabKey(e, index)}
               onfocus={(e) => revealFocusedTab(e, tab.id)}
             >
-              {#if tab.iconUrl || tab.icon}
+              {#if tabDrawnOf(tab).address || tabDrawnOf(tab).name}
                 <span class="tab-icon-backing"
                       class:has-bg={tab.iconBgColor}
                       style:background-color={tab.iconBgColor}
                       style:opacity={String(clamp01(tab.iconOpacity, 1))}>
-                  {#if tab.iconUrl}
-                    <img use:chosenIconOnError={tab.iconUrl} src={iconSrc(tab.iconUrl, iconBackdrop({ color: tabText.fill, opacity: tab.opacity ?? 0.95, iconBgColor: tab.iconBgColor, iconBgOpacity: clamp01(tab.iconOpacity, 1) }, $themeBackdrop))} alt="" class="tab-icon-img" />
-                  {:else if tab.icon}
-                    <Icon icon={drawnIconName(tab.icon)} width="24" />
+                  {#if tabDrawnOf(tab).address}
+                    <img use:chosenIconOnError={tabDrawnOf(tab).address} src={iconSrc(tabDrawnOf(tab).address, iconBackdrop({ color: tabText.fill, opacity: tab.opacity ?? 0.95, iconBgColor: tab.iconBgColor, iconBgOpacity: clamp01(tab.iconOpacity, 1) }, $themeBackdrop))} alt="" class="tab-icon-img" />
+                  {:else if tabDrawnOf(tab).name}
+                    <Icon icon={drawnIconName(tabDrawnOf(tab).name)} width="24" />
                   {/if}
                 </span>
               {/if}
@@ -1003,7 +1008,6 @@
     <TabEditModal
       tabName={t.name}
       tabIcon={t.icon}
-      tabIconUrl={t.iconUrl}
       tabIconBgColor={t.iconBgColor}
       tabColor={t.color}
       tabOpacity={t.opacity}

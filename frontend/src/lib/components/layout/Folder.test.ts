@@ -63,7 +63,8 @@ function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
     }
   }
   const tab: LayoutTab = { id: 't1', name: 'Main', items: children };
-  return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [tab] }, tab };
+  // The pictures of yours the tests point at, as the server sends them with the dashboard (phase 3.2b step 12).
+  return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, icons: [{ ref: 'yours:f', address: '/icons/f.png' }, { ref: 'yours:gone', address: '/icons/gone.png' }, { ref: 'yours:s', address: '/icons/s.png' }], tabs: [tab] }, tab };
 }
 async function renderTab(children: any[]) {
   const { dash, tab } = mk(children);
@@ -749,7 +750,7 @@ describe('a minimised folder can show its own icon', () => {
   const min = (extra: any = {}, children: any[] = kids(3)) => folder('f', children, { ...extra, folder: { open: false, ...extra.folder } });
   const tileOf = (c: ParentNode) => el(c, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
   it('own icon replaces the previews', async () => {
-    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, iconUrl: '/icons/f.png' })]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, icon: 'yours:f' })]);
     const own = tileOf(container).querySelector('[data-own-icon]')!;
     expect(own.querySelector('img')!.getAttribute('src')).toBe('/icons/f.png');
     expect(tileOf(container).querySelector('.preview-grid')).toBeNull();
@@ -762,8 +763,8 @@ describe('a minimised folder can show its own icon', () => {
     expect(own.style.backgroundColor).toBe('rgb(51, 102, 153)');
     expect(own.classList.contains('has-bg')).toBe(true);
   });
-  it('with both an uploaded image and an iconify icon, the image wins (as in the header)', async () => {
-    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, iconUrl: '/icons/f.png', icon: 'mdi:home' })]);
+  it('one of your pictures is drawn as its picture, never as an iconify icon too (one pointer)', async () => {
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, icon: 'yours:f' })]);
     const own = tileOf(container).querySelector('[data-own-icon]')!;
     expect(own.querySelector('img')!.getAttribute('src')).toBe('/icons/f.png');
     expect(own.querySelector('svg')).toBeNull();
@@ -794,35 +795,35 @@ describe('a minimised folder can show its own icon', () => {
   });
   it('contents or absent keeps the previews', async () => {
     for (const extra of [{}, { folder: { minimisedIcon: 'contents' } }]) {
-      const { container, unmount } = await renderTab([min({ ...extra, iconUrl: '/icons/f.png' })]);
+      const { container, unmount } = await renderTab([min({ ...extra, icon: 'yours:f' })]);
       expect(tileOf(container).querySelector('.preview-grid')).not.toBeNull();
       expect(tileOf(container).querySelector('[data-own-icon]')).toBeNull();
       unmount();
     }
   });
   it('a Small tile shows the own icon, under its name (as a Small tile shows its icon)', async () => {
-    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, iconUrl: '/icons/f.png', size: 'small' })]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, icon: 'yours:f', size: 'small' })]);
     expect(tileOf(container).querySelector('[data-own-icon]')).not.toBeNull();
     expect(tileOf(container).querySelector('.preview-grid')).toBeNull();
     expect(tileOf(container).querySelector('.collapsed-name')).not.toBeNull();
   });
   it('a tab look shows it on the front panel, under the name', async () => {
-    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own', shape: 'folder-paper' }, iconUrl: '/icons/f.png' })]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own', shape: 'folder-paper' }, icon: 'yours:f' })]);
     const t = tileOf(container);
     expect(t.classList.contains('tabbed')).toBe(true);
     expect(t.querySelector('.collapsed-name')!.compareDocumentPosition(t.querySelector('[data-own-icon]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it('untitled with own still shows its icon', async () => {
-    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own', showTitle: false }, iconUrl: '/icons/f.png' })]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own', showTitle: false }, icon: 'yours:f' })]);
     expect(tileOf(container).querySelector('[data-own-icon]')).not.toBeNull();
   });
   it('an empty folder with an own icon shows the icon, not "Empty folder"', async () => {
-    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, iconUrl: '/icons/f.png' }, [])]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, icon: 'yours:f' }, [])]);
     expect(tileOf(container).querySelector('[data-own-icon]')).not.toBeNull();
     expect(within(tileOf(container)).queryByText('Empty folder')).toBeNull();
   });
   it('an uploaded image that will not load shows a folder glyph, never an empty face', async () => {
-    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, iconUrl: '/icons/gone.png' })]);
+    const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, icon: 'yours:gone' })]);
     const img = tileOf(container).querySelector('[data-own-icon] img') as HTMLImageElement;
     await fireEvent.error(img);
     await tick();
@@ -833,7 +834,7 @@ describe('a minimised folder can show its own icon', () => {
     expect(within(tileOf(container)).getByText('f')).toBeInTheDocument();
   });
   it('a folder inside a folder shows its own icon on its minimised tile', async () => {
-    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { folder: { minimisedIcon: 'own' }, iconUrl: '/icons/s.png' })])]);
+    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { folder: { minimisedIcon: 'own' }, icon: 'yours:s' })])]);
     expect(el(container, 's').querySelector('.folder-collapsed-tile [data-own-icon] img')).not.toBeNull();
   });
 });
@@ -841,14 +842,14 @@ describe('a minimised folder can show its own icon', () => {
 describe('a folder opened inside another shows its icon', () => {
   const drill = async () => fireEvent.click(screen.getByRole('button', { name: /^s, (?:empty )?folder/ }));
   it('its bar shows its icon (rounded)', async () => {
-    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { iconUrl: '/icons/s.png' })])]);
+    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { icon: 'yours:s' })])]);
     await drill();
     const img = head(container, 's').querySelector('img.folder-icon-img') as HTMLImageElement;
     expect(img).not.toBeNull();
     expect(img.getAttribute('src')).toBe('/icons/s.png');
   });
   it('a tab-shape folder opened in place keeps its tab: its icon is on the tab', async () => {
-    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { iconUrl: '/icons/s.png', folder: { shape: 'folder-paper' } })], { folder: { shape: 'folder-paper' } })]);
+    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { icon: 'yours:s', folder: { shape: 'folder-paper' } })], { folder: { shape: 'folder-paper' } })]);
     await drill();
     const t = head(container, 's').querySelector('[data-folder-tab="s"]') as HTMLElement;
     expect(t).not.toBeNull();
@@ -866,7 +867,7 @@ describe('a folder opened inside another shows its icon', () => {
     expect(head(r.container, 's').querySelector('[data-folder-tab="s"] svg.tab-icon')).not.toBeNull();
   });
   it('untitled: no icon', async () => {
-    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { iconUrl: '/icons/s.png', folder: { showTitle: false } })])]);
+    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { icon: 'yours:s', folder: { showTitle: false } })])]);
     await fireEvent.click(screen.getByRole('button', { name: /folder with 1 tile/ }));
     expect(head(container, 's').querySelector('img')).toBeNull();
   });

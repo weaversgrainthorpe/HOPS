@@ -10,6 +10,7 @@
  *    folder's own colour; PreviewMini draws that glyph too when the cell is too small for the rest.
  * Pure: the component (PreviewMini.svelte) draws exactly this.
  */
+import { drawnIcon, hasIcon, type DrawnIcon, type IconEntryLists } from '$lib/icons/iconPointer';
 import type { FolderNode, FolderShape, LayoutNode, TabPosition, TileNode } from '$lib/types/layout';
 import { clamp01 } from '$lib/utils/opacity';
 import { textColourOn } from '$lib/utils/colorContrast';
@@ -23,10 +24,10 @@ export const MINI_FOLDER_ITEMS = 4;
 /** A mini tile narrower than this drops its status dot (it would cover the icon). */
 export const MINI_DOT_MIN_PX = 16;
 
-/** One icon as drawn: an uploaded image, an iconify name, or nothing (no icon). */
+/** One icon as drawn (iconPointer.drawnIcon): a picture by its address, or a set icon by its name. */
 export interface MiniIcon {
-  icon?: string;
-  iconUrl?: string;
+  name?: string;
+  address?: string;
 }
 
 export interface MiniTile {
@@ -67,24 +68,26 @@ export type MiniItem = MiniTile | MiniFolder;
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
 
-/** An item's icon as the folder preview has always drawn it: its image, its icon, else a stand-in. */
-function iconOf(n: LayoutNode): MiniIcon {
-  const iconUrl = str((n as { iconUrl?: unknown }).iconUrl);
-  if (iconUrl) return { iconUrl };
-  const icon = str((n as { icon?: unknown }).icon);
-  if (icon) return { icon };
-  return { icon: n.kind === 'folder' ? FOLDER_ICON : 'mdi:application' };
+/** A drawn pointer as a miniature's icon. */
+function miniIcon(d: DrawnIcon): MiniIcon {
+  return d.address ? { address: d.address } : { name: d.name };
+}
+
+/** An item's icon as the folder preview has always drawn it: its icon, else a stand-in (No icon too). */
+function iconOf(n: LayoutNode, lists: IconEntryLists): MiniIcon {
+  const d = drawnIcon(n.icon, lists);
+  if (d.address || d.name) return miniIcon(d);
+  return { name: n.kind === 'folder' ? FOLDER_ICON : 'mdi:application' };
 }
 
 /** A tile's miniature (pure). */
-export function miniTile(t: TileNode): MiniTile {
+export function miniTile(t: TileNode, lists: IconEntryLists = []): MiniTile {
   const text = textColourOn(t.color, t.textColor);
   const note = t.kind === 'note';
   const script = t.kind === 'script';
-  const noIcon = !note && t.noIcon === true;
-  const hasIcon = !!(str(t.iconUrl) || str(t.icon));
+  const d = drawnIcon(t.icon, lists);
   // A note with no icon of its own and a No icon tile show no icon in full, so none in miniature.
-  const glyph = noIcon || (note && !hasIcon) ? null : str(t.iconUrl) ? { iconUrl: t.iconUrl } : { icon: str(t.icon) ?? 'mdi:application' };
+  const glyph = (!note && d.none) || (note && !hasIcon(t.icon)) ? null : d.address || d.name ? miniIcon(d) : { name: 'mdi:application' };
   const out: MiniTile = {
     kind: 'tile',
     id: t.id,
@@ -102,7 +105,7 @@ export function miniTile(t: TileNode): MiniTile {
 }
 
 /** A folder's miniature (pure): its look, and what it shows inside. */
-export function miniFolder(f: FolderNode): MiniFolder {
+export function miniFolder(f: FolderNode, lists: IconEntryLists = []): MiniFolder {
   const outlined = f.folder.shape === 'folder-outline';
   const c = deriveFolderColours(f.color, f.textColor, null, outlined);
   const look: MiniFolder['look'] = {};
@@ -113,10 +116,10 @@ export function miniFolder(f: FolderNode): MiniFolder {
   if (f.opacity !== undefined) look.opacity = f.opacity;
   let inside: MiniFolder['inside'];
   const items = previewChildren(f).slice(0, MINI_FOLDER_ITEMS);
-  if (minimisedShowsOwnIcon(f) && (str(f.iconUrl) || str(f.icon))) {
-    inside = { kind: 'own', icon: str(f.iconUrl) ? { iconUrl: f.iconUrl } : { icon: f.icon }, ...(str(f.iconBgColor) ? { iconBgColor: f.iconBgColor } : {}) };
+  if (minimisedShowsOwnIcon(f) && hasIcon(f.icon)) {
+    inside = { kind: 'own', icon: miniIcon(drawnIcon(f.icon, lists)), ...(str(f.iconBgColor) ? { iconBgColor: f.iconBgColor } : {}) };
   } else if (!minimisedShowsOwnIcon(f) && items.length > 0) {
-    inside = { kind: 'items', items: items.map((n) => ({ id: n.id, ...iconOf(n) })) };
+    inside = { kind: 'items', items: items.map((n) => ({ id: n.id, ...iconOf(n, lists) })) };
   } else {
     // Empty, its items unreadable, or set to a folder icon with none of its own: the plain glyph.
     inside = { kind: 'glyph' };
@@ -134,8 +137,8 @@ export function miniFolder(f: FolderNode): MiniFolder {
 }
 
 /** The miniature of one previewed item. */
-export function miniItem(n: LayoutNode): MiniItem {
-  return n.kind === 'folder' ? miniFolder(n) : miniTile(n);
+export function miniItem(n: LayoutNode, lists: IconEntryLists = []): MiniItem {
+  return n.kind === 'folder' ? miniFolder(n, lists) : miniTile(n, lists);
 }
 
 /**

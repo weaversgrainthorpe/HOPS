@@ -109,8 +109,8 @@ export function wrappedLines(text: string, px: number, widthPx: number, weight: 
 export interface NoteText {
   name?: string;
   description?: string;
+  /** Its icon pointer (iconPointer.ts): a note with one draws it before its heading. */
   icon?: string;
-  iconUrl?: string;
   /**
    * Its note part: the shape, a Taped note's tape (Task 111: corner tape takes room at the bottom too) and a Pinned
    * note's pin (Task 132: the text starts below it, and each pin reaches its own depth).
@@ -126,7 +126,7 @@ export function noteTextHeightPx(n: NoteText, widthPx: number, scale = 1): numbe
   const rem = NOTE_BASE_PX * (Number.isFinite(scale) && scale > 0 ? scale : 1);
   const t = NOTE_TEXT;
   const titlePx = t.titleRem * rem;
-  const hasIcon = !!(n.icon || n.iconUrl);
+  const hasIcon = n.icon !== undefined && n.icon.trim() !== '' && n.icon !== 'none';
   const iconPx = hasIcon ? t.iconRem * rem : 0;
   const titleW = widthPx - (hasIcon ? iconPx + t.iconGapRem * rem : 0);
   const titleLines = Math.max(1, wrappedLines(n.name ?? '', titlePx, titleW, 'bold'));

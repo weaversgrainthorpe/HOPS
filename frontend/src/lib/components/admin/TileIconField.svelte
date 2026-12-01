@@ -17,6 +17,8 @@
   import { iconUrlSummary } from '$lib/icons/iconManage';
   import { isOutsidePicture } from '$lib/utils/hopsPicture';
   import { iconSetIncluded } from '$lib/icons/iconSets';
+  import { config } from '$lib/stores/config';
+  import { NO_ICON, drawnIcon, entryLists, iconEntriesGetter, pickedPointer, pickedPictureRefusal } from '$lib/icons/iconPointer';
 
   interface Props {
     icon?: string;
@@ -37,10 +39,18 @@
     ownerName?: string;
     /** The icon picker is open (the dialog's Escape closes it first). */
     open?: boolean;
-    /** The icon is the page's own (found by the lookup or a scan), saved to the icon library when the tile is made. */
-    foundCandidate?: boolean;
     /** The icon editor's title, saying what the icon is for (`Icon for icon category "Pets"`); "Edit icon" when not given. */
     editorTitle?: string;
+    /**
+     * A dashboard's tile, folder or tab: the field holds its ONE icon pointer (`pointer`, iconPointer.ts), not
+     * `icon`/`iconUrl`/`noIcon`. A set icon is kept by its name and a built-in app icon by its key; the icon one
+     * already has is kept as it is. A new pick of any other picture (your icons, an upload, From address) is
+     * refused at once until phase 3.4 moves the picker over.
+     */
+    holdsPointer?: boolean;
+    pointer?: string;
+    /** What the icon is for, in the refusal ("this tile"). */
+    pointerFor?: string;
   }
 
   let {
@@ -53,24 +63,39 @@
     disabled = false,
     ownerName = '',
     open = $bindable(false),
-    foundCandidate = false,
-    editorTitle
+    editorTitle,
+    holdsPointer = false,
+    pointer = $bindable(),
+    pointerFor = 'this'
   }: Props = $props();
+
+  // A dashboard's pointer, drawn (a built-in by its key, one of yours from the dashboard's entries), and as the
+  // fields the picker shows. One this HOPS can't draw shows as nothing chosen, and is kept until another is picked.
+  const ownIconEntries = iconEntriesGetter();
+  const drawnPointer = $derived(holdsPointer ? drawnIcon(pointer, entryLists(ownIconEntries(), $config)) : {});
+  const curIcon = $derived(holdsPointer ? (drawnPointer.missing ? undefined : drawnPointer.name) : icon);
+  const curUrl = $derived(holdsPointer ? drawnPointer.address : iconUrl);
+  const curNoIcon = $derived(holdsPointer ? pointer === NO_ICON && !emptyIsNoIcon : noIcon);
+  /** A Save the pointer can't hold (a backstop: the picker refuses such a pick at once), said in the picker. */
+  let pickRefusal = $state('');
 
   // An image's summary names it from the icon library ("Uploaded icon: <name>").
   $effect(() => {
-    if (iconUrl) void ensureIconLibrary();
+    if (curUrl) void ensureIconLibrary();
   });
 
-  const textOnlyChosen = $derived(!emptyIsNoIcon && noIcon === true);
-  const nothingChosen = $derived(textOnlyChosen || (emptyIsNoIcon && !icon && !iconUrl));
+  const textOnlyChosen = $derived(!emptyIsNoIcon && curNoIcon === true);
+  const nothingChosen = $derived(textOnlyChosen || (emptyIsNoIcon && !curIcon && !curUrl && !drawnPointer.missing));
   // The icon dialog's draft (tenet 5: its Cancel throws away just its changes): copied when it opens, handed
   // to the field only on its Save.
   let draft = $state<{ icon?: string; iconUrl?: string; iconBgColor?: string; noIcon?: boolean }>({});
   let wasOpen = false;
   // Before the dialog draws (effect.pre), so it opens with the field's values, whoever opened it.
   $effect.pre(() => {
-    if (open && !wasOpen) draft = { icon, iconUrl, iconBgColor, noIcon };
+    if (open && !wasOpen) {
+      draft = { icon: curIcon, iconUrl: curUrl, iconBgColor, noIcon: curNoIcon };
+      pickRefusal = '';
+    }
     wasOpen = open;
   });
   /**
@@ -80,29 +105,59 @@
    */
   let deletedPicture = $state('');
   function pictureDeleted(p: { name: string; imageUrl?: string }) {
-    if (!p.imageUrl || p.imageUrl !== iconUrl) return;
-    iconUrl = undefined;
-    icon = '';
+    if (!p.imageUrl || p.imageUrl !== curUrl) return;
+    if (holdsPointer) pointer = undefined;
+    else {
+      iconUrl = undefined;
+      icon = '';
+    }
     deletedPicture = p.name;
   }
   $effect(() => {
-    if (icon || iconUrl || noIcon) deletedPicture = '';
+    if (curIcon || curUrl || curNoIcon) deletedPicture = '';
   });
 
   function saveDraft() {
+    iconBgColor = draft.iconBgColor;
+    if (holdsPointer) {
+      if (draft.noIcon) pointer = emptyIsNoIcon ? undefined : NO_ICON;
+      // The picture it already has (one of yours too) is kept as it is.
+      else if (!(draft.iconUrl && draft.iconUrl === curUrl)) {
+        const picked = pickedPointer(draft.icon, draft.iconUrl);
+        if (picked.refused) {
+          pickRefusal = pickedPictureRefusal(pointerFor);
+          return;
+        }
+        pointer = picked.pointer;
+      }
+      open = false;
+      return;
+    }
     icon = draft.icon;
     iconUrl = draft.iconUrl;
-    iconBgColor = draft.iconBgColor;
     noIcon = draft.noIcon;
     open = false;
+  }
+
+  /**
+   * Pointer fields only: a picture the pointer can't hold yet (anything but a built-in app icon, or the picture it
+   * already has), refused at once in the picker; an upload (no address yet) is always one of yours.
+   */
+  function refusePicture(v: string | undefined): string {
+    if (v && (v === curUrl || !pickedPointer(undefined, v).refused)) return '';
+    return pickedPictureRefusal(pointerFor);
   }
 
   // An icon at an outside address (put in the database by hand: HOPS copies them in or removes them
   // only when old data arrives, Task 195): it shows HOPS's generic icon, and a save refuses it, so the
   // field says so before the admin tries.
-  const webIcon = $derived(!foundCandidate && !!iconUrl && isOutsidePicture(iconUrl));
+  const webIcon = $derived(!!curUrl && isOutsidePicture(curUrl));
 
   function chooseNoIcon() {
+    if (holdsPointer) {
+      pointer = emptyIsNoIcon ? undefined : NO_ICON;
+      return;
+    }
     icon = '';
     iconUrl = undefined;
     if (!emptyIsNoIcon) noIcon = true;
@@ -120,10 +175,10 @@
         <span class="missing" role="img" aria-label="Icon deleted"><Icon icon="mdi:image-off-outline" width="28" /></span>
       {:else if nothingChosen}
         <!-- nothing: no icon (a tile drawn as text only) -->
-      {:else if iconUrl}
-        <img use:chosenIconOnError={iconUrl} src={iconSrc(iconUrl, iconBackdrop({ iconBgColor }, $themeBackdrop))} alt="" data-testid="icon-summary-image" />
-      {:else if icon}
-        <ColoredIcon {icon} width="32" />
+      {:else if curUrl}
+        <img use:chosenIconOnError={curUrl} src={iconSrc(curUrl, iconBackdrop({ iconBgColor }, $themeBackdrop))} alt="" data-testid="icon-summary-image" />
+      {:else if curIcon}
+        <ColoredIcon icon={curIcon} width="32" />
       {:else}
         <ColoredIcon icon="mdi:application-outline" width="32" />
       {/if}
@@ -133,12 +188,10 @@
         Icon deleted
       {:else if textOnlyChosen}
         No icon (name and description only)
-      {:else if iconUrl && foundCandidate}
-        The page's own icon
-      {:else if iconUrl}
-        {iconUrlSummary(iconUrl, $iconLibrary)}
-      {:else if icon}
-        <code>{icon}</code>
+      {:else if curUrl}
+        {iconUrlSummary(curUrl, $iconLibrary)}
+      {:else if curIcon}
+        <code>{curIcon}</code>
       {:else if emptyIsNoIcon}
         No icon
       {:else}
@@ -150,7 +203,7 @@
       {nothingChosen ? 'Choose an icon' : 'Edit icon'}
     </span>
   </button>
-  {#if !textOnlyChosen && (!emptyIsNoIcon || icon || iconUrl) && !disabled}
+  {#if !textOnlyChosen && (!emptyIsNoIcon || curIcon || curUrl || drawnPointer.missing) && !disabled}
     <NoIconButton onclick={chooseNoIcon} />
   {/if}
 </div>
@@ -165,13 +218,9 @@
   </p>
 {/if}
 
-{#if icon && !iconUrl && !deletedPicture && !textOnlyChosen && !iconSetIncluded(icon)}
+{#if curIcon && !curUrl && !deletedPicture && !textOnlyChosen && !iconSetIncluded(curIcon)}
   <!-- Never fetched (Task 166): it shows HOPS's generic icon until another is chosen. -->
-  <p class="alert-warning field-note" role="status" data-testid="icon-set-not-included">"{icon}" is from an icon set HOPS doesn't include, so it shows HOPS's generic icon. Click Edit icon and pick another.</p>
-{/if}
-
-{#if foundCandidate && iconUrl && !(noIcon && !emptyIsNoIcon)}
-  <small class="found-note" data-testid="found-icon-note">Added to Settings › Icons › Discovered when the tile is made, and the tile uses it from there.</small>
+  <p class="alert-warning field-note" role="status" data-testid="icon-set-not-included">"{curIcon}" is from an icon set HOPS doesn't include, so it shows HOPS's generic icon. Click Edit icon and pick another.</p>
 {/if}
 
 {#if open}
@@ -182,8 +231,10 @@
     iconUrl={draft.iconUrl}
     iconBgColor={draft.iconBgColor}
     {background}
-    onIconChange={(v) => { draft.icon = v ?? ''; if (v) draft.noIcon = undefined; }}
+    onIconChange={(v) => { draft.icon = v ?? ''; if (v) { draft.noIcon = undefined; pickRefusal = ''; } }}
     onIconUrlChange={(v) => { draft.iconUrl = v; if (v) draft.noIcon = undefined; }}
+    refusal={pickRefusal}
+    refusePicture={holdsPointer ? refusePicture : undefined}
     onIconBgColorChange={(v) => (draft.iconBgColor = v)}
     onSave={saveDraft}
     onPictureDeleted={pictureDeleted}
@@ -199,12 +250,6 @@
   /* app.css .alert-warning draws it; this only spaces it (CA3-12: one look for one kind of note). */
   .field-note {
     margin: 0.35rem 0 0;
-  }
-  .found-note {
-    display: block;
-    margin-top: 0.35rem;
-    color: var(--text-secondary);
-    font-size: var(--font-tiny);
   }
 
   /* Compact "Edit icon" summary row — clickable button that opens the

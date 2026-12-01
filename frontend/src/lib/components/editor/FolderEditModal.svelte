@@ -15,6 +15,7 @@
   import Button from '$lib/components/shared/Button.svelte';
   import Icon from '@iconify/svelte';
   import TileIconField from '../admin/TileIconField.svelte';
+  import { hasIcon } from '$lib/icons/iconPointer';
   import BackgroundConfigModal from '../admin/BackgroundConfigModal.svelte';
   import { editedAnimatedFolderBackgrounds } from '$lib/stores/editSession';
   import { reducedMotion } from '$lib/stores/backgroundAnimation';
@@ -93,9 +94,8 @@
   // svelte-ignore state_referenced_locally
   let description = $state(typeof folder.description === 'string' ? folder.description : '');
   // svelte-ignore state_referenced_locally
-  let icon = $state(folder.icon ?? '');
-  // svelte-ignore state_referenced_locally
-  let iconUrl = $state<string | undefined>(folder.iconUrl ?? '');
+  // Its icon pointer, held as the server sent it (iconPointer.ts).
+  let icon = $state<string | undefined>(folder.icon);
   // svelte-ignore state_referenced_locally
   let iconBgColor = $state<string | undefined>(folder.iconBgColor);
   // svelte-ignore state_referenced_locally
@@ -179,7 +179,7 @@
   /** Everything the dialog can change, as one string (compared with the form as opened). */
   function formSnapshot(): string {
     return JSON.stringify([
-      name, description, icon, iconUrl, iconBgColor, color, opacity, textOpacity, iconOpacity, textColor, open, showTitle, minimisedIcon,
+      name, description, icon, iconBgColor, color, opacity, textOpacity, iconOpacity, textColor, open, showTitle, minimisedIcon,
       itemSizing, contentSize, size, shape, tabPosition, stagedBackground, statusSetting
     ]);
   }
@@ -235,7 +235,6 @@
       name: name.trim(),
       description: description.trim() || undefined,
       icon: icon || undefined,
-      iconUrl: iconUrl || undefined,
       iconBgColor,
       color,
       opacity,
@@ -287,7 +286,7 @@
       <span class="label">Icon</span>
       <!-- THE icon field (the tile dialog's): Edit icon opens the one icon editor; No icon beside it. -->
       <div class="icon-field">
-        <TileIconField bind:icon bind:iconUrl bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
+        <TileIconField holdsPointer bind:pointer={icon} pointerFor="this folder" bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
       </div>
       <div class="choice-row" role="radiogroup" aria-labelledby="folder-min-icon-legend">
         <span id="folder-min-icon-legend" class="label">When minimised, show</span>
@@ -298,7 +297,7 @@
           </label>
         {/each}
       </div>
-      {#if minimisedIcon === 'own' && !icon && !iconUrl}
+      {#if minimisedIcon === 'own' && !hasIcon(icon)}
         <p class="hint" role="status" data-own-icon-hint>{NO_OWN_ICON_NOTE}</p>
       {/if}
     </div>
@@ -345,7 +344,7 @@
       bind:textColor contrast={!outlined && colours.contrastWarning ? colours.contrast : null}
       {textOpacity} onTextOpacity={(o) => (textOpacity = o)}
       {iconOpacity} onIconOpacity={(o) => (iconOpacity = o)}
-      showIconOpacity={!!icon || !!iconUrl || minimisedIcon === 'own'} />
+      showIconOpacity={hasIcon(icon) || minimisedIcon === 'own'} />
 
     <section class="dialog-section" aria-labelledby="folder-display-heading">
       <h3 id="folder-display-heading" class="part-title">Display</h3>

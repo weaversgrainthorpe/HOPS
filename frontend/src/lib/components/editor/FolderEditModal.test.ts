@@ -39,7 +39,7 @@ describe('When minimised, show', () => {
   it('3 × 3 saves minimisedIcon contents9; a folder icon saves own; 2 × 2 removes the field', async () => {
     for (const [choice, want] of [["Icons of what's inside, 3 × 3", 'contents9'], ['A folder icon', 'own'], ["Icons of what's inside, 2 × 2", undefined]] as const) {
       const onSave = vi.fn();
-      const { unmount } = render(FolderEditModal, { folder: f({ folder: { minimisedIcon: 'contents9' }, iconUrl: '/i.png' }), onSave, onCancel: vi.fn() });
+      const { unmount } = render(FolderEditModal, { folder: f({ folder: { minimisedIcon: 'contents9' }, icon: 'yours:1' }), onSave, onCancel: vi.fn() });
       await fireEvent.click(screen.getByRole('radio', { name: choice }));
       await save();
       expect(saved(onSave).folder.minimisedIcon, choice).toBe(want);

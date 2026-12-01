@@ -59,6 +59,14 @@
     onPictureDeleted?: (picture: { name: string; imageUrl?: string }) => void;
     /** Cancel, × or Escape: the caller throws this dialog's changes away. */
     onClose: () => void;
+    /** Why the caller refused to save (said at the top, as a pick's refusal is). */
+    refusal?: string;
+    /**
+     * A picture the caller can't hold yet (a dashboard's icon pointer, until phase 3.4): given a picked picture's
+     * address (undefined for an upload, before it is made), the reason it is refused, or '' when it is taken. A
+     * refused pick changes nothing and the reason is said at once.
+     */
+    refusePicture?: (imageUrl: string | undefined) => string;
   }
 
   let {
@@ -74,7 +82,17 @@
     onSave,
     onPictureDeleted,
     onClose,
+    refusal = '',
+    refusePicture,
   }: Props = $props();
+
+  /** Why the last pick was refused (refusePicture), said at once. */
+  let pickRefusal = $state('');
+  /** True (and the reason said) when the caller can't hold this picture; nothing is changed then. */
+  function pictureRefused(imageUrl: string | undefined): boolean {
+    pickRefusal = refusePicture ? refusePicture(imageUrl) : '';
+    return pickRefusal !== '';
+  }
 
   // Local copy of the iconify name so typing feels snappy.
   // svelte-ignore state_referenced_locally
@@ -306,6 +324,7 @@
 
   function acceptSuggestion(s: IconHit) {
     if (s.imageUrl) {
+      if (pictureRefused(s.imageUrl)) return;
       onIconUrlChange(s.imageUrl);
       onIconChange('');
       iconSearch = '';
@@ -352,6 +371,12 @@
 
   function handleIconSelect(selection: { icon: string; imageUrl?: string }) {
     deletedNotice = '';
+    // A picture the caller can't hold: the picker closes and the reason is said here, at once; nothing changes.
+    if (selection.imageUrl && pictureRefused(selection.imageUrl)) {
+      showIconPicker = false;
+      return;
+    }
+    pickRefusal = '';
     onIconChange(selection.icon);
     onIconUrlChange(selection.imageUrl);
     iconSearch = selection.icon || '';
@@ -378,6 +403,8 @@
   async function handleIconUpload(files: File[]) {
     const file = files[0];
     if (!file) return;
+    // Refused before anything is uploaded when the caller can't hold a new picture of yours.
+    if (pictureRefused(undefined)) return;
 
     const typeProblem = uploadTypeProblem(file);
     if (typeProblem) {
@@ -429,6 +456,9 @@
         <NoIconButton onclick={clearCustomIcon} />
       </div>
       <small>Or type an icon's name, for example mdi:server</small>
+    {/if}
+    {#if pickRefusal || refusal}
+      <p class="field-error pick-refusal" role="alert" data-testid="icon-pick-refusal">{pickRefusal || refusal}</p>
     {/if}
     {#if deletedNotice}
       <p class="alert-warning deleted-notice" role="status" data-testid="icon-deleted-notice">{deletedNotice}</p>

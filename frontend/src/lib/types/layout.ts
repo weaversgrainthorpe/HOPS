@@ -1,6 +1,6 @@
 import type { Background, Entry } from './index';
 import type { DateStyle } from '$lib/utils/dateTime';
-import type { DashSettings } from '$lib/generated/wire';
+import type { DashSettings, PictureEntry } from '$lib/generated/wire';
 import type { FolderMinimisedIcon, ItemKind, ItemSize, FolderShape, TextColorMode, ItemSizing, TabPosition } from '$lib/generated/lists';
 
 /*
@@ -63,8 +63,8 @@ export interface FolderNode {
   name: string;
   /** Optional text about the folder (the server checks it is text, as a tile's). Missing = none. */
   description?: string;
+  /** Its icon pointer, as the server sends it (iconPointer.ts): absent = none, "none", a built-in's key or "yours:<id>". */
   icon?: string;
-  iconUrl?: string;
   iconBgColor?: string;
   color?: string;
   opacity?: number;
@@ -133,6 +133,8 @@ export type PlacedNode = (TileNode & { placement: TilePlacement }) | (FolderNode
 export interface LayoutTab {
   id: string;
   name: string;
+  /** Its icon pointer, as the server sends it (iconPointer.ts): absent = none. */
+  icon?: string;
   /** Tab background; missing or inherit form = the dashboard's shows. */
   background?: Background;
   /** Stops the status checks of every tile on it (decision 7). Absent = no. */
@@ -156,6 +158,8 @@ export interface LayoutDashboard {
    * a viewer's config never holds it. Missing = off (stored only when on).
    */
   adminOnly?: boolean;
+  /** The icons its items and tabs point at, as the server sent them (drawn from; never sent back). */
+  icons?: PictureEntry[];
   /** Dashboard background; missing or inherit form = the global one. */
   background?: Background;
   /** The dashboard's own settings: each absent = follow the global setting (statusChecksEnabled: absent or false, decision 7). */

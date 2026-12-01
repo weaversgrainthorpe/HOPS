@@ -28,8 +28,8 @@ export function normalizeAddress(raw: string | undefined | null): string | null 
 export interface DupTile {
   id: string;
   name: string;
+  /** Its icon pointer, as held (iconPointer.ts); '' = none chosen. */
   icon: string;
-  iconUrl?: string;
   openMode: string;
   url: string;
   awayUrl: string;
@@ -96,7 +96,6 @@ export function findDuplicates(doc: LayoutDoc | null | undefined): DupReport {
       id: n.id,
       name: typeof n.name === 'string' ? n.name : '',
       icon: typeof n.icon === 'string' ? n.icon : '',
-      ...(typeof n.iconUrl === 'string' && n.iconUrl ? { iconUrl: n.iconUrl } : {}),
       openMode: n.link?.openMode ?? '',
       url: n.link?.url ?? '',
       awayUrl: n.link?.awayUrl ?? '',

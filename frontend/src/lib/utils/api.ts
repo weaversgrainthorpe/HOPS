@@ -2458,17 +2458,8 @@ export async function suggestDiscoveryCIDR(): Promise<{
  * name and icon. A failure to reach the address is in the answer (reached: false); a failure of the
  * request itself throws, with the server's reason.
  */
-export async function lookupAddress(url: string, iconUrl?: string): Promise<import('./addressLookup').LookupResult> {
-  return fetchAPI('/lookup', { method: 'POST', body: JSON.stringify(iconUrl ? { url, iconUrl } : { url }) });
-}
-
-/**
- * Saves a page's own icon (the lookup's candidate, a data: address) into the icon library when a tile is
- * made with it (Settings › Icons › Discovered; the same picture twice is one icon) and returns
- * its library address.
- */
-export async function saveFoundIcon(dataUrl: string, name: string): Promise<{ url: string; created: boolean }> {
-  return fetchAPI('/icons/found', { method: 'POST', body: JSON.stringify({ dataUrl, name }) });
+export async function lookupAddress(url: string): Promise<import('./addressLookup').LookupResult> {
+  return fetchAPI('/lookup', { method: 'POST', body: JSON.stringify({ url }) });
 }
 
 /**
