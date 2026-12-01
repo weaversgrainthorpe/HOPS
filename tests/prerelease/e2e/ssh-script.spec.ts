@@ -2,7 +2,8 @@ import { test, expect, type Page, type BrowserContext, type Request } from './fi
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getCsrfToken, closeContext } from '../helpers';
+import { getCsrfToken, closeContext, readDashboard, seedDashboard } from '../helpers';
+import type { Item as WireItem, Script } from '../../../frontend/src/lib/generated/wire';
 
 // SSH script tiles against the REAL dev HOPS helper, paired with the test HOPS by start-test-server.sh
 // (run --test-hops/--test-code/--test-folder --test-time-scale 60: a 1-minute limit lasts 1 s). The
@@ -27,35 +28,22 @@ const SCRIPTS: Record<string, string> = {
 	'blob.sh': "#!/bin/sh\ni=0\nwhile [ $i -lt 80 ]; do head -c 65536 /dev/zero | tr '\\000' 'x'; sleep 0.05; i=$((i+1)); done\necho\necho blob done\n",
 };
 
-type Tile = Record<string, unknown> & { id: string; name: string };
-// Open to all (signedInOnly false) unless extra says otherwise: a tile WITHOUT the field is signed-in only.
-function scriptTile(id: string, name: string, computer: string, action: string, x: number, extra: Record<string, unknown> = {}): Tile {
+type Tile = WireItem;
+// The wire form (data rework §4.1), seeded through seedDashboard: a script tile's settings are its `script` part, every
+// yes/no and its When clicked stated (a save refuses one left out). Open to all (signedInOnly false) unless `script`
+// says otherwise.
+function scriptTile(id: string, name: string, computer: string, action: string, x: number, script: Partial<Script> = {}): Tile {
 	return {
-		id, kind: 'tile', type: 'sshScript', name, computer, action, icon: 'mdi:script-text-play-outline', size: 'medium', order: x, signedInOnly: false,
-		placement: { x: (x % 12) * 2, y: Math.floor(x / 12) * 2, w: 2, h: 2 }, ...extra,
+		id, kind: 'script', name, icon: 'mdi:script-text-play-outline', size: 'medium',
+		placement: { x: (x % 12) * 4, y: Math.floor(x / 12) * 4 },
+		script: { computer, action, showOutput: true, whenClicked: 'run', signedInOnly: false, ...script },
 	};
 }
 
 async function importDash(page: Page, context: BrowserContext, children: Tile[]) {
 	const p = `script${Date.now().toString(36)}`;
-	const dash = {
-		id: `${p}-dash`, name: `Scripts ${p}`, order: 0, path: `/${p}`, revision: 1,
-		settings: {
-			statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-			editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null,
-		},
-		tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children } }],
-	};
-	const doc = {
-		format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-		config: { layoutVersion: 2, dashboards: [dash] },
-	};
-	const r = await page.request.post('/api/config/import', {
-		headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-		multipart: { file: { name: 'scripts.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } },
-	});
-	expect(r.status(), await r.text()).toBe(200);
-	return { id: dash.id, path: `/${p}` };
+	const d = await seedDashboard(page, context, `Scripts ${p}`, `/${p}`, [{ id: `${p}-tab`, name: 'Main', items: children }]);
+	return { id: d.id, path: d.path };
 }
 
 async function deleteDash(page: Page, context: BrowserContext, id: string) {
@@ -157,11 +145,10 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
 		await toolbar.getByRole('button', { name: /Save/ }).click();
 		expect((await saved).status()).toBe(200);
-		const stored = (await (await page.request.get('/api/config')).json()).dashboards.find((d: { id: string }) => d.id === dash.id);
-		const made = stored.tabs[0].root.children.find((c: { name: string }) => c.name === 'say-hello');
-		expect(made).toMatchObject({ type: 'sshScript', computer: computerId, action: 'say-hello' });
-		// Only people signed in to HOPS is stored as absent (the safe default the server reads too).
-		for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck', 'signedInOnly']) expect(made).not.toHaveProperty(k);
+		const made = (await readDashboard(page, dash.id)).tabs[0].items.find((c) => c.name === 'say-hello')!;
+		expect(made).toMatchObject({ kind: 'script', script: { computer: computerId, action: 'say-hello', signedInOnly: true } });
+		// A script tile has no link part: no address, open mode or status check.
+		expect(made).not.toHaveProperty('link');
 		await page.locator('[aria-label="Exit edit mode"]').click();
 		await expect(page.locator('[aria-label="Enter edit mode"]')).toBeVisible();
 
