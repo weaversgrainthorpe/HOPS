@@ -1,6 +1,7 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import type { Locator } from '@playwright/test';
-import { getCsrfToken, signInDialog, openSettings, setSetting, closeContext } from '../helpers';
+import { getCsrfToken, signInDialog, openSettings, setSetting, closeContext, readDashboard, seedDashboard } from '../helpers';
+import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // "Add to HOPS": the bookmarklet on Settings › Dashboards, and the /add page it opens. The query
 // parameters only prefill; nothing is created until a signed-in user clicks Add.
@@ -19,42 +20,28 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
-/** A dashboard with two tabs; the second holds a folder. */
+/** A dashboard with two tabs; the second holds a folder (the wire form, through seedDashboard). */
 async function importDash(page: Page, context: BrowserContext) {
   const p = `addh${Date.now().toString(36)}`;
-  const tab = (id: string, name: string, order: number, children: unknown[]) => ({ id: `${p}-${id}`, name, order, root: { columns: 24, children } });
-  const dash = {
-    id: `${p}-dash`, name: `AddTo ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [
-      tab('t1', 'Main', 0, [{
-        id: `${p}-x`, kind: 'tile', type: 'link', name: 'Existing', url: 'http://x.addh.test/', icon: 'mdi:server',
-        size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 }
-      }]),
-      tab('t2', 'Second', 1, [{
-        id: `${p}-f`, kind: 'folder', name: 'Media', display: 'expanded', size: 'medium', contentSize: 'medium',
-        showTitle: true, placement: { x: 0, y: 0, w: 6, h: 6 }, content: { children: [] }
-      }])
-    ]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'add.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  madeIds.push(dash.id);
-  return { id: dash.id, name: dash.name, path: `/${p}`, t1: `${p}-t1`, t2: `${p}-t2`, folder: `${p}-f` };
+  const name = `AddTo ${p}`;
+  const tabs: WireTab[] = [
+    { id: `${p}-t1`, name: 'Main', items: [{
+      id: `${p}-x`, kind: 'link', name: 'Existing', icon: 'mdi:server', size: 'medium', placement: { x: 0, y: 0 },
+      link: { url: 'http://x.addh.test/' }
+    }] },
+    { id: `${p}-t2`, name: 'Second', items: [{
+      id: `${p}-f`, kind: 'folder', name: 'Media', size: 'medium', placement: { x: 0, y: 0, w: 12, h: 12 },
+      folder: { open: true, showTitle: true, contentSize: 'medium', items: [] }
+    }] }
+  ];
+  const d = await seedDashboard(page, context, name, `/${p}`, tabs);
+  madeIds.push(d.id);
+  return { id: d.id, name, path: d.path, t1: `${p}-t1`, t2: `${p}-t2`, folder: `${p}-f` };
 }
 
+/** The dashboard as stored (the wire form). */
 async function storedDash(page: Page, id: string) {
-  return (await (await page.request.get('/api/config')).json()).dashboards.find((d: { id: string }) => d.id === id);
+  return readDashboard(page, id);
 }
 
 const addForm = (page: Page) => page.getByRole('form', { name: 'Add to HOPS' });
@@ -114,12 +101,12 @@ test('Add puts the tile on the chosen dashboard, tab and folder; then Open the d
   await f.getByRole('button', { name: 'Add' }).click();
   await expect(page.getByText(`Added "My Tool" to ${d.name}.`)).toBeVisible();
   let stored = await storedDash(page, d.id);
-  const t2 = stored.tabs.find((t: { id: string }) => t.id === d.t2);
-  const tile = t2.root.children.find((n: { name: string }) => n.name === 'My Tool');
-  expect(tile).toMatchObject({ kind: 'tile', url: 'https://tool.addh.test/' });
+  const t2 = stored.tabs.find((t) => t.id === d.t2)!;
+  const tile = t2.items.find((n) => n.name === 'My Tool')!;
+  expect(tile).toMatchObject({ kind: 'link', link: { url: 'https://tool.addh.test/' } });
   expect(tile.placement).toBeTruthy();
-  // First free spot: not on top of the folder at 0,0 (3.1's 6 x 6, doubled by the import).
-  expect(tile.placement.x >= 12 || tile.placement.y >= 12).toBe(true);
+  // First free spot: not on top of the folder at 0,0 (12 x 12).
+  expect(tile.placement!.x >= 12 || tile.placement!.y >= 12).toBe(true);
 
   // The browser remembers where it last added; into the folder this time.
   await page.goto(addUrl({ url: 'https://tool2.addh.test/', name: 'In Folder' }));
@@ -128,8 +115,8 @@ test('Add puts the tile on the chosen dashboard, tab and folder; then Open the d
   await f.getByRole('button', { name: 'Add' }).click();
   await expect(page.getByText(/Added "In Folder"/)).toBeVisible();
   stored = await storedDash(page, d.id);
-  const folder = stored.tabs.find((t: { id: string }) => t.id === d.t2).root.children.find((n: { id: string }) => n.id === d.folder);
-  expect(folder.content.children.map((n: { name: string }) => n.name)).toEqual(['In Folder']);
+  const folder = stored.tabs.find((t) => t.id === d.t2)!.items.find((n) => n.id === d.folder)!;
+  expect(folder.folder!.items!.map((n) => n.name)).toEqual(['In Folder']);
 
   await page.getByRole('link', { name: 'Open the dashboard' }).click();
   await expect(page).toHaveURL(new RegExp(`${d.path}$`));
@@ -316,7 +303,7 @@ async function addTileInEditor(p: Page, name: string) {
   await expect(p.getByText(name, { exact: true })).toBeVisible();
 }
 
-const tilesNamed = (dash: { tabs: { root: unknown }[] }, name: string) => JSON.stringify(dash.tabs).split(`"name":"${name}"`).length - 1;
+const tilesNamed = (dash: { tabs: unknown[] }, name: string) => JSON.stringify(dash.tabs).split(`"name":"${name}"`).length - 1;
 
 test('an edit with unsaved changes in another tab: told up front; Add hands the tile to that draft (undoable, nothing saved)', async ({ page, context }) => {
   const d = await importDash(page, context);
