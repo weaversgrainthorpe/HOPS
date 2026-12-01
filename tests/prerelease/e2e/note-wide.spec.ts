@@ -1,11 +1,21 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, readDashboard, seedDashboard } from '../helpers';
+import type { Item as WireItem, Note, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Task 108 in a REAL browser: a note on a tab is made wide by dragging its right edge (the folder's width
 // handle); its height follows its text, the neighbour it grows over moves aside, and the SAVED layout has
 // the new box. A note's dialog has a Look: picking a shape and saving draws it and stores it.
 
 const made: string[] = [];
+
+// The wire form (data rework §4.1), seeded through seedDashboard: a note's look is its `note` part; on a tab it is
+// placed by its corner, keeping its own box (w, h) only when wider than its size (a save refuses one that isn't).
+const SPAN: Record<string, number> = { small: 2, medium: 4, large: 8 };
+function noteAt(id: string, name: string, size: 'small' | 'medium' | 'large', at: { x: number; y: number; w: number; h: number },
+  description: string, look: Note = {}, item: Partial<WireItem> = {}): WireItem {
+  const placement = at.w > SPAN[size] ? at : { x: at.x, y: at.y };
+  return { id, kind: 'note', name, description, size, placement, note: look, ...item };
+}
 test.afterEach(async ({ page, context }) => {
   while (made.length) {
     const id = made.pop()!;
@@ -22,28 +32,14 @@ const body = 'A note that is made wide by dragging its right edge. Its height fo
 
 async function importNotes(page: Page, context: BrowserContext) {
   const p = `nw${Date.now().toString(36)}`;
-  const cfg = await (await page.request.get('/api/config')).json();
-  const dash = {
-    id: `${p}-dash`, name: `wide ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: [
-      { id: `${p}-note`, kind: 'tile', type: 'note', name: 'Wide note', url: '', description: body, openMode: 'newtab',
-        size: 'medium', order: 0, placement: { x: 0, y: 0, w: 4, h: 4 } },
-      { id: `${p}-link`, kind: 'tile', type: 'link', name: 'Neighbour', url: 'https://neighbour.example.lan/', icon: 'mdi:lan',
-        openMode: 'newtab', size: 'medium', order: 1, placement: { x: 12, y: 0, w: 4, h: 4 } }
-    ] } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'wide.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { path: `/${p}`, dashId: dash.id, id: (s: string) => `${p}-${s}` };
+  const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
+    noteAt(`${p}-note`, 'Wide note', 'medium', { x: 0, y: 0, w: 4, h: 4 }, body),
+    { id: `${p}-link`, kind: 'link', name: 'Neighbour', icon: 'mdi:lan', size: 'medium', placement: { x: 12, y: 0 },
+      link: { url: 'https://neighbour.example.lan/', openMode: 'newtab' } }
+  ] }];
+  const d = await seedDashboard(page, context, `wide ${p}`, `/${p}`, tabs);
+  made.push(d.id);
+  return { path: d.path, dashId: d.id, id: (s: string) => `${p}-${s}` };
 }
 
 const node = (page: Page, id: string) => page.locator(`.tab-canvas [data-node-id="${id}"]`).first();
@@ -57,9 +53,10 @@ async function saveDraft(page: Page) {
   expect(r.status(), await r.text()).toBe(200);
 }
 
+/** The tab's items as stored, each note's look flattened beside its placement (the note part's fields). */
 async function savedTiles(page: Page, dashId: string) {
-  const d = (await (await page.request.get('/api/config')).json()).dashboards.find((x: { id: string }) => x.id === dashId);
-  return d.tabs[0].root.children as { id: string; shape?: string; placement: { x: number; y: number; w: number; h: number } }[];
+  return (await readDashboard(page, dashId)).tabs[0].items.map((t) => ({ ...t.note, id: t.id, placement: t.placement! })) as
+    ({ id: string; placement: { x: number; y: number; w: number; h: number } } & Note & Record<string, unknown>)[];
 }
 
 test('drag a note\'s right edge to make it wide: its height follows its text, the neighbour moves aside, and it is saved', async ({ page, context }) => {
@@ -164,9 +161,9 @@ test('Task 111: pick a round pin in a colour, and tape on all corners: each is d
   let dlg = page.getByRole('dialog', { name: 'Edit note: Wide note' });
   const look = dlg.getByRole('radiogroup', { name: 'Look' });
   // No Pin or Tape choice until the shape needs one.
-  await expect(dlg.getByRole('radiogroup', { name: 'Pin' })).toHaveCount(0);
+  await expect(dlg.getByRole('radiogroup', { name: 'Pin', exact: true })).toHaveCount(0);
   await look.getByText('Pinned note', { exact: true }).click();
-  const pins = dlg.getByRole('radiogroup', { name: 'Pin' });
+  const pins = dlg.getByRole('radiogroup', { name: 'Pin', exact: true });
   await expect(pins.getByRole('radio')).toHaveCount(4);
   await expect(pins.getByRole('radio', { name: 'Push pin' })).toBeChecked();
   await pins.getByText('Round pin', { exact: true }).click();
@@ -190,7 +187,7 @@ test('Task 111: pick a round pin in a colour, and tape on all corners: each is d
   await node(page, f.id('note')).dblclick();
   dlg = page.getByRole('dialog', { name: 'Edit note: Wide note' });
   await dlg.getByRole('radiogroup', { name: 'Look' }).getByText('Taped note', { exact: true }).click();
-  await expect(dlg.getByRole('radiogroup', { name: 'Pin' })).toHaveCount(0);
+  await expect(dlg.getByRole('radiogroup', { name: 'Pin', exact: true })).toHaveCount(0);
   const tapes = dlg.getByRole('radiogroup', { name: 'Tape' });
   await expect(tapes.getByRole('radio', { name: 'Top', exact: true })).toBeChecked();
   await tapes.getByText('All corners', { exact: true }).click();
@@ -198,8 +195,8 @@ test('Task 111: pick a round pin in a colour, and tape on all corners: each is d
   await expect(dlg).toHaveCount(0);
   await saveDraft(page);
   saved = (await savedTiles(page, f.dashId)).find((t) => t.id === f.id('note')) as Record<string, unknown>;
-  // The pin is kept for when the note is pinned again.
-  expect([saved.shape, saved.tape, saved.pin, saved.pinColor]).toEqual(['taped', 'corners', 'round', '#3b82f6']);
+  // The Taped shape hides the pin, so the save drops it and says so (decision 4): it is no longer kept.
+  expect([saved.shape, saved.tape, saved.pin, saved.pinColor]).toEqual(['taped', 'corners', undefined, undefined]);
 
   await page.reload();
   viewFace = node(page, f.id('note')).locator('.entry');
@@ -214,22 +211,11 @@ test('Task 111: pick a round pin in a colour, and tape on all corners: each is d
 
 test('Task 111 fix round 2: a Medium note with tape on all corners holds the same text as a plain one, with no More…', async ({ page, context }) => {
   const p = `nt${Date.now().toString(36)}`;
-  const cfg = await (await page.request.get('/api/config')).json();
   const text = 'Some text on the note, a line or two of it.';
-  const looks: [string, Record<string, unknown>][] = [['plain', {}], ['top', { shape: 'taped', tape: 'top' }], ['topc', { shape: 'taped', tape: 'top-corners' }], ['all', { shape: 'taped', tape: 'corners' }]];
-  const dash = {
-    id: `${p}-dash`, name: `tape ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: looks.map(([id, look], i) => ({
-      id: `${p}-${id}`, kind: 'tile', type: 'note', name: 'Medium', url: '', description: text, openMode: 'newtab',
-      size: 'medium', order: i, placement: { x: i * 5, y: 0, w: 4, h: 4 }, ...look })) } }]
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'tape.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
+  const looks: [string, Note][] = [['plain', {}], ['top', { shape: 'taped', tape: 'top' }], ['topc', { shape: 'taped', tape: 'top-corners' }], ['all', { shape: 'taped', tape: 'corners' }]];
+  const d = await seedDashboard(page, context, `tape ${p}`, `/${p}`, [{ id: `${p}-tab`, name: 'Main',
+    items: looks.map(([id, look], i) => noteAt(`${p}-${id}`, 'Medium', 'medium', { x: i * 5, y: 0, w: 4, h: 4 }, text, look)) }]);
+  const dash = { id: d.id };
   made.push(dash.id);
   for (const width of [1920, 1280]) {
     await page.setViewportSize({ width, height: 900 });
@@ -280,40 +266,22 @@ const SHAPES = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'inde
 
 async function importShapes(page: Page, context: BrowserContext) {
   const p = `ns${Date.now().toString(36)}`;
-  const cfg = await (await page.request.get('/api/config')).json();
-  const children: unknown[] = [];
+  const children: WireItem[] = [];
   // (Row 0 left empty: a badge on the tab's top row is moved down to stay inside the tab, Task 120.)
   SHAPES.forEach((s, i) => {
-    const shape = s === 'plain' ? {} : { shape: s };
-    children.push({ id: `${p}-L-${s}`, kind: 'tile', type: 'note', name: `Large ${s}`, url: '', description: 'Some body text here.',
-      openMode: 'newtab', size: 'large', order: i, ...shape, placement: { x: (i % 5) * 9, y: 1 + Math.floor(i / 5) * 9, w: 8, h: 8 } });
-    children.push({ id: `${p}-I-${s}`, kind: 'tile', type: 'note', name: `Icon ${s}`, url: '', icon: 'mdi:lan', description: 'Body.',
-      openMode: 'newtab', size: 'large', order: 10 + i, ...shape, placement: { x: (i % 5) * 9, y: 18 + Math.floor(i / 5) * 9, w: 8, h: 8 } });
-    children.push({ id: `${p}-W-${s}`, kind: 'tile', type: 'note', name: `Wide ${s}`, url: '', description: 'Some body text here.',
-      openMode: 'newtab', size: 'medium', order: 20 + i, ...shape, placement: { x: 0, y: 36 + i * 5, w: 20, h: 4 } });
+    const shape = (s === 'plain' ? {} : { shape: s }) as Note;
+    children.push(noteAt(`${p}-L-${s}`, `Large ${s}`, 'large', { x: (i % 5) * 9, y: 1 + Math.floor(i / 5) * 9, w: 8, h: 8 }, 'Some body text here.', shape));
+    children.push(noteAt(`${p}-I-${s}`, `Icon ${s}`, 'large', { x: (i % 5) * 9, y: 18 + Math.floor(i / 5) * 9, w: 8, h: 8 }, 'Body.', shape, { icon: 'mdi:lan' }));
+    children.push(noteAt(`${p}-W-${s}`, `Wide ${s}`, 'medium', { x: 0, y: 36 + i * 5, w: 20, h: 4 }, 'Some body text here.', shape));
     // Fix round 1: Small and Medium too, with and without an icon.
-    children.push({ id: `${p}-S-${s}`, kind: 'tile', type: 'note', name: `Small ${s}`, url: '', description: 'Body text.',
-      openMode: 'newtab', size: 'small', order: 30 + i, ...shape, placement: { x: i * 3, y: 72, w: 2, h: 2 } });
-    children.push({ id: `${p}-SI-${s}`, kind: 'tile', type: 'note', name: `Small icon ${s}`, url: '', icon: 'mdi:lan', description: 'Body.',
-      openMode: 'newtab', size: 'small', order: 40 + i, ...shape, placement: { x: 24 + i * 3, y: 72, w: 2, h: 2 } });
-    children.push({ id: `${p}-M-${s}`, kind: 'tile', type: 'note', name: `Medium ${s}`, url: '', description: 'Some body text here.',
-      openMode: 'newtab', size: 'medium', order: 50 + i, ...shape, placement: { x: i * 5, y: 75, w: 4, h: 4 } });
-    children.push({ id: `${p}-MI-${s}`, kind: 'tile', type: 'note', name: `Medium icon ${s}`, url: '', icon: 'mdi:lan', description: 'Body.',
-      openMode: 'newtab', size: 'medium', order: 60 + i, ...shape, placement: { x: i * 5, y: 80, w: 4, h: 4 } });
+    children.push(noteAt(`${p}-S-${s}`, `Small ${s}`, 'small', { x: i * 3, y: 72, w: 2, h: 2 }, 'Body text.', shape));
+    children.push(noteAt(`${p}-SI-${s}`, `Small icon ${s}`, 'small', { x: 24 + i * 3, y: 72, w: 2, h: 2 }, 'Body.', shape, { icon: 'mdi:lan' }));
+    children.push(noteAt(`${p}-M-${s}`, `Medium ${s}`, 'medium', { x: i * 5, y: 75, w: 4, h: 4 }, 'Some body text here.', shape));
+    children.push(noteAt(`${p}-MI-${s}`, `Medium icon ${s}`, 'medium', { x: i * 5, y: 80, w: 4, h: 4 }, 'Body.', shape, { icon: 'mdi:lan' }));
   });
-  const dash = {
-    id: `${p}-dash`, name: `shapes ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children } }]
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'shapes.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { path: `/${p}`, id: (s: string) => `${p}-${s}` };
+  const d = await seedDashboard(page, context, `shapes ${p}`, `/${p}`, [{ id: `${p}-tab`, name: 'Main', items: children }]);
+  made.push(d.id);
+  return { path: d.path, id: (s: string) => `${p}-${s}` };
 }
 
 for (const theme of ['dark', 'light'] as const) {
