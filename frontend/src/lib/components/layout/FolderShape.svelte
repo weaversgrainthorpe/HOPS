@@ -89,7 +89,7 @@
   // Heimdall import) fades them by it, so the folder looks as a tile or tab in that colour does. Rounded
   // draws the stored colour itself (alpha included), so it needs no extra fade.
   const paintOpacity = $derived(look.shape === 'folder-outline' ? 1 : opacity * colours.alpha);
-  const ownBackground = $derived(!!(look.background && !look.background.inherit && look.background.type));
+  const ownBackground = $derived(!!look.background?.kind);
   const pos = $derived(look.tabPosition === 'centre' || look.tabPosition === 'right' ? look.tabPosition : 'left');
   const strokeColour = $derived(parts.stroke === 'dark' ? '#0b1020' : parts.stroke === 'colour' ? (colours.themed ? 'var(--text-secondary)' : colours.base) : 'none');
   /** A themed look with no line of its own can match the box around it: a nested box always shows its edge. */

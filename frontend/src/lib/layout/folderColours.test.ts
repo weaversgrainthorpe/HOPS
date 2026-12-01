@@ -248,17 +248,17 @@ describe('colourBackgroundText (Task 143)', () => {
   it('a folder with no colour of its own and a colour background: THE one rule on that colour', async () => {
     const { colourBackgroundText } = await import('./folderColours');
     const { textColourOn } = await import('../utils/colorContrast');
-    const bg = { type: 'color', value: '#1e3a8a' };
+    const bg = { kind: 'colour', color: '#1e3a8a' };
     expect(colourBackgroundText(undefined, undefined, bg)).toBe(textColourOn('#1e3a8a').text);
     expect(colourBackgroundText(undefined, 'dark', bg)).toBe(textColourOn('#1e3a8a', 'dark').text);
-    expect(colourBackgroundText(null, 'auto', { type: 'color', value: '#fef3c7' })).toBe(textColourOn('#fef3c7').text);
+    expect(colourBackgroundText(null, 'auto', { kind: 'colour', color: '#fef3c7' })).toBe(textColourOn('#fef3c7').text);
   });
-  it('not when the folder has its own colour, the background is a picture, inherited, or unreadable', async () => {
+  it('not when the folder has its own colour, the background is a picture or none, or unreadable', async () => {
     const { colourBackgroundText } = await import('./folderColours');
-    expect(colourBackgroundText('#ff0000', undefined, { type: 'color', value: '#1e3a8a' })).toBeUndefined();
-    expect(colourBackgroundText(undefined, undefined, { type: 'image', value: '/x.jpg' })).toBeUndefined();
-    expect(colourBackgroundText(undefined, undefined, { type: 'color', value: '#1e3a8a', inherit: true })).toBeUndefined();
-    expect(colourBackgroundText(undefined, undefined, { type: 'color', value: 'nope' })).toBeUndefined();
+    expect(colourBackgroundText('#ff0000', undefined, { kind: 'colour', color: '#1e3a8a' })).toBeUndefined();
+    expect(colourBackgroundText(undefined, undefined, { kind: 'picture' })).toBeUndefined();
+    expect(colourBackgroundText(undefined, undefined, undefined)).toBeUndefined();
+    expect(colourBackgroundText(undefined, undefined, { kind: 'colour', color: 'nope' })).toBeUndefined();
     expect(colourBackgroundText(undefined, undefined, null)).toBeUndefined();
   });
 });

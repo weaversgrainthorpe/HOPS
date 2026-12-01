@@ -255,18 +255,19 @@ describe('EditToolbar', () => {
 
   it('shows a failed dashboard / tab background as a compact warning inside the toolbar (never silent)', async () => {
     clearBackgroundErrors();
-    const bg = (value: string) => ({ type: 'image', value }) as Background;
+    // Phase 3.2b step 13: a picture is a pointer, and a failure is reported by it.
+    const bg = (picture: string) => ({ kind: 'picture', picture }) as Background;
     const r = render(EditToolbar, {
       tabId: 't1', onAddTab: vi.fn(), onEditDashboard: vi.fn(),
-      dashboardBackground: bg('/backgrounds/dash.jpg'), tabBackground: bg('/backgrounds/tab.jpg')
+      dashboardBackground: bg('yours:1'), tabBackground: bg('yours:2')
     });
     const bar = screen.getByRole('toolbar', { name: 'Editing' });
     expect(bar.querySelector('[data-bg-failed]')).toBeNull();
-    reportBackgroundError('/backgrounds/dash.jpg');
+    reportBackgroundError('yours:1');
     await tick();
     expect(bar.querySelector('[data-bg-failed="dashboard"]')?.textContent).toContain("couldn't be loaded");
     expect(bar.querySelector('[data-bg-failed="tab"]')).toBeNull();
-    reportBackgroundError('/backgrounds/tab.jpg');
+    reportBackgroundError('yours:2');
     await tick();
     expect(bar.querySelector('[data-bg-failed="tab"]')?.textContent).toContain("couldn't be loaded");
     r.unmount();

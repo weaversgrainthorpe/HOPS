@@ -4,6 +4,16 @@ import { tick } from 'svelte';
 import { presetUrl } from '$lib/utils/presetUrl';
 import BackgroundLayer from './BackgroundLayer.svelte';
 import type { Background } from '$lib/types';
+import { config } from '$lib/stores/config';
+
+// Phase 3.2b step 13: a background's pictures are pointers, drawn from the dashboard's entries. Each address a test
+// uses is one of yours (`pic`), its entry held with a stored dashboard (the layer falls back to those entries).
+const pointers = new Map<string, string>();
+function pic(address: string): string {
+  if (!pointers.has(address)) pointers.set(address, `yours:${pointers.size + 1}`);
+  config.set({ dashboards: [{ id: 'bg', backgrounds: [...pointers].map(([a, ref]) => ({ ref, address: a })) }] } as never);
+  return pointers.get(address)!;
+}
 
 // jsdom never loads images, so a fake Image lets each test decide when a
 // preload succeeds or fails, and records the order things happened in.
@@ -58,8 +68,8 @@ function visibleImage(container: HTMLElement): string {
 }
 
 const slideshow = (images: string[], extra: Partial<Background> = {}): Background => ({
-  type: 'slideshow',
-  images,
+  kind: 'slideshow',
+  images: images.map(pic),
   interval: 10,
   transition: 'crossfade',
   transitionDuration: 1,
@@ -76,10 +86,12 @@ describe('BackgroundLayer', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    config.set(null);
+    pointers.clear();
   });
 
   it('viewport scope is fixed full-viewport; box scope fills its parent', async () => {
-    const bg: Background = { type: 'color', value: '#123456' };
+    const bg: Background = { kind: 'colour', color: '#123456' };
     const v = render(BackgroundLayer, { background: bg, scope: 'viewport' });
     expect(root(v.container).classList.contains('scope-viewport')).toBe(true);
     expect(root(v.container).classList.contains('scope-box')).toBe(false);
@@ -90,12 +102,12 @@ describe('BackgroundLayer', () => {
   });
 
   it('is decorative (aria-hidden)', () => {
-    const { container } = render(BackgroundLayer, { background: { type: 'color', value: '#000' }, scope: 'box' });
+    const { container } = render(BackgroundLayer, { background: { kind: 'colour', color: '#000' }, scope: 'box' });
     expect(root(container).getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('renders nothing for a bare inherit background or none', () => {
-    const a = render(BackgroundLayer, { background: { inherit: true }, scope: 'box' });
+  it('renders nothing for no background of its own, or one with no kind', () => {
+    const a = render(BackgroundLayer, { background: { kind: '' }, scope: 'box' });
     expect(a.container.querySelector('.background-root')).toBeNull();
     a.unmount();
     const b = render(BackgroundLayer, { background: undefined, scope: 'box' });
@@ -342,7 +354,7 @@ describe('BackgroundLayer', () => {
     await settle();
     img('/backgrounds/b.jpg').fail();
     await settle();
-    expect(onError).toHaveBeenCalledWith('/backgrounds/b.jpg');
+    expect(onError).toHaveBeenCalledWith(pic('/backgrounds/b.jpg'));
     expect(visibleImage(container)).toBe('url("/backgrounds/a.jpg")');
     img('/backgrounds/c.jpg').load();
     await settle();
@@ -352,13 +364,13 @@ describe('BackgroundLayer', () => {
   it('an invalid url calls onError and shows the fallback colour', async () => {
     const onError = vi.fn();
     const { container } = render(BackgroundLayer, {
-      background: { type: 'image', value: 'javascript:alert(1)' },
+      background: { kind: 'picture', picture: pic('javascript:alert(1)') },
       scope: 'box',
       onError,
       fallbackColor: 'rgb(1, 2, 3)'
     });
     await settle();
-    expect(onError).toHaveBeenCalledWith('javascript:alert(1)');
+    expect(onError).toHaveBeenCalledWith(pic('javascript:alert(1)'));
     expect(FakeImage.all.length).toBe(0);
     const fb = container.querySelector<HTMLElement>('.background-fallback');
     expect(fb?.style.backgroundColor).toBe('rgb(1, 2, 3)');
@@ -376,13 +388,13 @@ describe('BackgroundLayer', () => {
   ])('rejects %j (onError + fallback)', async (bad) => {
     const onError = vi.fn();
     const { container } = render(BackgroundLayer, {
-      background: { type: 'image', value: bad },
+      background: { kind: 'picture', picture: pic(bad) },
       scope: 'box',
       onError,
       fallbackColor: '#000'
     });
     await settle();
-    expect(onError).toHaveBeenCalledWith(bad);
+    expect(onError).toHaveBeenCalledWith(pic(bad));
     expect(FakeImage.all.length).toBe(0);
     expect(container.querySelector('.background-fallback')).not.toBeNull();
   });
@@ -395,7 +407,7 @@ describe('BackgroundLayer', () => {
   ])('accepts %j and renders it escaped', async (good, css) => {
     const onError = vi.fn();
     const { container } = render(BackgroundLayer, {
-      background: { type: 'image', value: good },
+      background: { kind: 'picture', picture: pic(good) },
       scope: 'box',
       onError
     });
@@ -409,7 +421,7 @@ describe('BackgroundLayer', () => {
   it('a quote-breakout string renders inertly inside one url()', async () => {
     const evil = '/backgrounds/a.jpg") ; background: red; ("';
     const { container } = render(BackgroundLayer, {
-      background: { type: 'image', value: evil },
+      background: { kind: 'picture', picture: pic(evil) },
       scope: 'box'
     });
     await settle();
@@ -455,8 +467,8 @@ describe('BackgroundLayer', () => {
       onError
     });
     await settle();
-    expect(onError).toHaveBeenCalledWith(web);
-    expect(onError).toHaveBeenCalledWith('http://192.0.2.4/b.png');
+    expect(onError).toHaveBeenCalledWith(pic(web));
+    expect(onError).toHaveBeenCalledWith(pic('http://192.0.2.4/b.png'));
     img('/presets/data-center.jpg?v=testpresets').load();
     await settle();
     vi.advanceTimersByTime(20_000);
@@ -469,13 +481,13 @@ describe('BackgroundLayer', () => {
   it('a single background still at a web address shows the fallback colour, never the address', async () => {
     const onError = vi.fn();
     const { container } = render(BackgroundLayer, {
-      background: { type: 'image', value: 'https://example.com/sky.jpg' },
+      background: { kind: 'picture', picture: pic('https://example.com/sky.jpg') },
       scope: 'box',
       onError,
       fallbackColor: '#000'
     });
     await settle();
-    expect(onError).toHaveBeenCalledWith('https://example.com/sky.jpg');
+    expect(onError).toHaveBeenCalledWith(pic('https://example.com/sky.jpg'));
     expect(FakeImage.all.length).toBe(0);
     expect(container.innerHTML).not.toContain('example.com');
     expect(container.querySelector('.background-fallback')).not.toBeNull();
@@ -484,7 +496,7 @@ describe('BackgroundLayer', () => {
   it('a single image that fails to load reports it and shows the fallback colour', async () => {
     const onError = vi.fn();
     const { container } = render(BackgroundLayer, {
-      background: { type: 'image', value: '/backgrounds/gone.jpg' },
+      background: { kind: 'picture', picture: pic('/backgrounds/gone.jpg') },
       scope: 'box',
       onError,
       fallbackColor: 'rgb(9, 9, 9)'
@@ -492,7 +504,7 @@ describe('BackgroundLayer', () => {
     await settle();
     img('/backgrounds/gone.jpg').fail();
     await settle();
-    expect(onError).toHaveBeenCalledWith('/backgrounds/gone.jpg');
+    expect(onError).toHaveBeenCalledWith(pic('/backgrounds/gone.jpg'));
     expect(container.querySelector<HTMLElement>('.background-fallback')?.style.backgroundColor).toBe('rgb(9, 9, 9)');
   });
 
@@ -532,7 +544,7 @@ describe('BackgroundLayer', () => {
 
   it('keeps the fit behaviour', async () => {
     const { container } = render(BackgroundLayer, {
-      background: { type: 'image', value: '/backgrounds/a.jpg', fit: 'fill' },
+      background: { kind: 'picture', picture: pic('/backgrounds/a.jpg'), fit: 'fill' },
       scope: 'viewport'
     });
     await settle();

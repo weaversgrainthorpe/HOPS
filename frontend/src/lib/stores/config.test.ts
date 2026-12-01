@@ -524,15 +524,15 @@ describe('movedDashboardHref (a dashboard whose address changed while open)', ()
 
 describe('saveDashboardDetails applies the dialog as the draft does (withLook)', () => {
   it('nothing changed: nothing is sent; header and background replace the stored ones', async () => {
-    const d = { id: 'w', name: 'W', path: '/w', revision: 3, header: { title: 'own', titleText: 'A' }, background: { type: 'color', value: '#111111' }, tabs: [] };
+    const d = { id: 'w', name: 'W', path: '/w', revision: 3, header: { title: 'own', titleText: 'A' }, background: { kind: 'colour', color: '#111111' }, tabs: [] };
     config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d] } as unknown as Config);
     vi.mocked(api.saveDashboardV3).mockClear();
-    expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: { title: 'own', titleText: 'A' }, background: { value: '#111111', type: 'color' } })).toBe(false);
+    expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: { title: 'own', titleText: 'A' }, background: { color: '#111111', kind: 'colour' } })).toBe(false);
     expect(api.saveDashboardV3).not.toHaveBeenCalled();
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4 } as never);
-    expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: undefined, background: { type: 'color', value: '#222222' }, newItemSize: 'large' })).toBe(true);
+    expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: undefined, background: { kind: 'colour', color: '#222222' }, newItemSize: 'large' })).toBe(true);
     expect(api.saveDashboardV3).toHaveBeenCalledWith(
-      'w', { ...d, header: undefined, background: { type: 'color', value: '#222222' }, newItemSize: 'large' }, 3
+      'w', { ...d, header: undefined, background: { kind: 'colour', color: '#222222' }, newItemSize: 'large' }, 3
     );
   });
 });

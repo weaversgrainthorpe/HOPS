@@ -185,21 +185,19 @@ describe('dashboard writes', () => {
 
   it('saveDashboardV3 sends the dashboard\'s own settings inside it, and says what the save left out', async () => {
     respond(200, { revision: 4, warning: 'Saved. HOPS left out settings that other choices hide, so they no longer apply: x.' });
-    // The header goes as it is held (the server leaves out a hidden text and says so); a background set to use
-    // what's behind still loses its own picture on this page until phase 3.2b step 13, and says so.
-    const withHeader = { ...dash, header: { left: 'none', leftText: 'Hi' }, background: { inherit: true, type: 'image', value: '/presets/a.jpg' },
+    // The header and the background go as they are held (phase 3.2b step 13: no inherit form); what the save left
+    // out is HOPS's own words, passed on as they are.
+    const withHeader = { ...dash, header: { left: 'none', leftText: 'Hi' }, background: { kind: 'picture', picture: 'preset:a.jpg' },
       settings: { statusCheckIntervalMinutes: 5 } } as typeof dash;
     const r = await saveDashboardV3('a', withHeader, 3);
     const [, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
     expect(JSON.parse(init.body as string).dashboard.settings).toEqual({ statusCheckIntervalMinutes: 5 });
     expect(JSON.parse(init.body as string).dashboard.header).toEqual({ left: 'none', leftText: 'Hi' });
-    const mine = 'the dashboard "' + (dash.name ?? '') + '"\'s background: its own picture or colour (it is set to use what\'s behind)';
-    // One sentence, one wording, starting "Saved." (3.2a review #4).
-    expect(r.warning).toBe('Saved. HOPS left out settings that other choices hide, so they no longer apply: ' + mine + '; x.');
-    // Only this page's drops, with another note from HOPS after them.
+    expect(JSON.parse(init.body as string).dashboard.background).toEqual({ kind: 'picture', picture: 'preset:a.jpg' });
+    expect(r.warning).toBe('Saved. HOPS left out settings that other choices hide, so they no longer apply: x.');
     respond(200, { revision: 5, warning: 'HOPS made no backup before this change.' });
     const r2 = await saveDashboardV3('a', withHeader, 4);
-    expect(r2.warning).toBe('Saved. HOPS left out settings that other choices hide, so they no longer apply: ' + mine + '. HOPS made no backup before this change.');
+    expect(r2.warning).toBe('HOPS made no backup before this change.');
   });
 
   it('a fresh document in the wire form is read as today\'s', async () => {

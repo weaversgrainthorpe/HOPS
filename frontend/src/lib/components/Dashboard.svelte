@@ -16,6 +16,7 @@
   import { partyActive, endParty } from '$lib/stores/easterEggs';
   import { config, layoutStale, loadConfig, configError, stickyBarsFor } from '$lib/stores/config';
   import { drawnIcon, entryLists, provideIconEntries } from '$lib/icons/iconPointer';
+  import { provideBackgroundEntries } from '$lib/backgrounds/backgroundPointer';
   import { stickyBars, stuckHeight } from '$lib/layout/stickyBars';
   import { revealRequest, takeReveal, type RevealRequest } from '$lib/stores/reveal';
   import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
@@ -97,6 +98,7 @@
   // the draft (tabsEditable), since every tab edit goes to it.
   // The icons its items and tabs point at, as the server sent them (the draft holds the same while editing).
   provideIconEntries(() => draft?.icons ?? dashboard.icons);
+  provideBackgroundEntries(() => draft?.backgrounds ?? dashboard.backgrounds);
   const iconLists = $derived(entryLists(draft?.icons ?? dashboard.icons, $config));
   const tabDrawnOf = (t: BarTab) => drawnIcon(t.icon, iconLists);
   const barTabs = $derived<BarTab[]>((draft?.tabs ?? dashboard.tabs) as unknown as BarTab[]);
@@ -487,10 +489,10 @@
 
   // ---- background layers ----
   // The dashboard's layer, then the active tab's own layer above it (at its
-  // opacity). The inherit form (or none) draws no layer at that level.
-  /** A level's own background, or undefined for none / the inherit form (a bare {inherit:true} included). */
+  // opacity). No background of its own (absent) draws no layer at that level.
+  /** A level's own background, or undefined for none. */
   const ownBackground = (bg: Background | undefined): Background | undefined =>
-    bg && typeof bg === 'object' && !bg.inherit && bg.type ? bg : undefined;
+    bg && typeof bg === 'object' && bg.kind ? bg : undefined;
   const dashboardBackground = $derived(ownBackground(look.background));
   const tabBackground = $derived(ownBackground(barTabs[activeTabIndex]?.background));
   const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);

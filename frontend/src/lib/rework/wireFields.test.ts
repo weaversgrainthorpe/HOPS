@@ -62,7 +62,7 @@ function unknownKeys(level: string, o: unknown, at = level): string[] {
 // Today's shape with every field the editor can write (as the retired known_fields test held them).
 const todaysPlacement: Required<TodaysPlacement> = { x: 0, y: 0, w: 4, h: 4 };
 const todaysBackground: Required<TodaysBackground> = {
-  type: 'slideshow', inherit: false, opacity: 1, value: '/presets/a.jpg', images: ['/presets/a.jpg'], interval: 30, fit: 'cover',
+  kind: 'slideshow', color: '#000', opacity: 1, picture: 'preset:a.jpg', images: ['preset:a.jpg'], interval: 30, fit: 'cover',
   transition: 'crossfade', transitionDuration: 1, overlayOpacity: 0.7, overlayBlur: 10
 };
 const todaysHeader: Required<Header> = { left: 'own', leftText: 'l', title: 'own', titleText: 'c' };
@@ -87,7 +87,7 @@ const todaysTab: Required<LayoutTab> = { id: 't', name: 'n', icon: 'mdi:home', b
 // partial and signedOutView: per-request marks, never sent in a save (saveDashboardV3 refuses either).
 const todaysDashboard: Omit<Required<LayoutDashboard>, 'partial' | 'signedOutView'> = {
   id: 'd', name: 'n', path: '/d', position: 0, revision: 1, adminOnly: true, background: todaysBackground, newItemSize: 'large', display: {},
-  icons: [{ ref: 'mdi:home' }],
+  icons: [{ ref: 'mdi:home' }], backgrounds: [{ ref: 'preset:a.jpg' }],
   tabs: [todaysTab]
 };
 

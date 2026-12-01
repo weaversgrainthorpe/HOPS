@@ -43,11 +43,11 @@ export type MotionNote = 'folderAnimationsOff' | 'reducedMotion';
 
 export type InheritWording =
   /** One on/off checkbox: on = this level's own picture. */
-  | { kind: 'checkbox'; ownLabel: string; inheritHint: string; ownHint: string }
+  | { kind: 'checkbox'; ownLabel: string; inheritHint: string; ownHint: string; removedHint: string }
   /** Two radios: the parent's background, or its own. */
-  | { kind: 'radios'; groupLabel: string; inheritLabel: string; ownLabel: string; keptHint: string }
+  | { kind: 'radios'; groupLabel: string; inheritLabel: string; ownLabel: string; removedHint: string }
   /** Two radios: no picture of its own (what's behind shows), or its own picture (controls only then). */
-  | { kind: 'picture-or-behind'; groupLabel: string; inheritLabel: string; ownLabel: string; keptHint: string };
+  | { kind: 'picture-or-behind'; groupLabel: string; inheritLabel: string; ownLabel: string; removedHint: string };
 
 export interface BackgroundCapabilities {
   pictureTypes: readonly PictureType[];
@@ -114,22 +114,24 @@ const INHERIT: Record<BackgroundLevel, InheritWording> = {
   dashboard: {
     kind: 'checkbox',
     ownLabel: 'Show background',
-    inheritHint: 'No background. Your chosen background is kept, so turning this back on restores it.',
-    ownHint: 'Shown behind the whole dashboard.'
+    inheritHint: 'No background.',
+    ownHint: 'Shown behind the whole dashboard.',
+    // Phase 3.2b step 13: no inherit form, so nothing is kept while it is off (said before Save).
+    removedHint: "The dashboard's background is removed when you save."
   },
   tab: {
     kind: 'radios',
     groupLabel: 'Tab background',
     inheritLabel: 'Same as the dashboard',
     ownLabel: 'Its own background',
-    keptHint: "This tab's own background is kept for when you switch back."
+    removedHint: "This tab's own background is removed when you save."
   },
   folder: {
     kind: 'picture-or-behind',
     groupLabel: 'Folder background',
     inheritLabel: "No background of its own — show what's behind",
     ownLabel: 'Its own background',
-    keptHint: "This folder's own background is kept for when you switch back."
+    removedHint: "This folder's own background is removed when you save."
   }
 };
 

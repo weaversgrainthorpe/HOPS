@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { get } from 'svelte/store';
-import { failedBackgroundUrls, reportBackgroundError, clearBackgroundErrors } from './backgroundErrors';
+import { failedBackgroundPictures, reportBackgroundError, clearBackgroundErrors } from './backgroundErrors';
 import { toast } from './toast';
 
 describe('background error reporting', () => {
@@ -14,7 +14,7 @@ describe('background error reporting', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const toastErr = vi.spyOn(toast, 'error');
     reportBackgroundError('/backgrounds/gone.jpg');
-    expect(get(failedBackgroundUrls)).toEqual(['/backgrounds/gone.jpg']);
+    expect(get(failedBackgroundPictures)).toEqual(['/backgrounds/gone.jpg']);
     expect(err).toHaveBeenCalledWith('Background image could not be shown', '/backgrounds/gone.jpg');
     expect(toastErr).not.toHaveBeenCalled();
   });
@@ -25,6 +25,6 @@ describe('background error reporting', () => {
     reportBackgroundError('/backgrounds/a.jpg');
     reportBackgroundError('/backgrounds/b.jpg');
     expect(err).toHaveBeenCalledTimes(2);
-    expect(get(failedBackgroundUrls)).toEqual(['/backgrounds/a.jpg', '/backgrounds/b.jpg']);
+    expect(get(failedBackgroundPictures)).toEqual(['/backgrounds/a.jpg', '/backgrounds/b.jpg']);
   });
 });

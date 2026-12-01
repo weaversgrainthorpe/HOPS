@@ -1377,7 +1377,7 @@ describe('folder text colour: one rule with tiles', () => {
     document.documentElement.setAttribute('data-theme', 'dark');
     try {
       for (const shape of ['rounded', 'folder-flat']) {
-        const { container, unmount } = await renderTab([folder('f', [kid('a')], { folder: { shape, open: false, background: { type: 'color', value: '#fde68a', opacity: 1 } } })]);
+        const { container, unmount } = await renderTab([folder('f', [kid('a')], { folder: { shape, open: false, background: { kind: 'colour', color: '#fde68a', opacity: 1 } } })]);
         const face = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
         // Pale yellow: black text (the theme's dark-mode text would be light, unreadable on it).
         expect(face.style.color, shape).toBe('rgb(0, 0, 0)');
@@ -1423,7 +1423,7 @@ describe('folder text colour: one rule with tiles', () => {
   });
   // Task 143: a folder with no colour of its own drawing a stored colour background (the Sample's Weather,
   // #1e3a8a) had the theme's text on it: dark on navy in a light theme (1.7:1). Its text is that colour's.
-  const NAVY = { type: 'color', value: '#1e3a8a', opacity: 1 };
+  const NAVY = { kind: 'colour', color: '#1e3a8a', opacity: 1 };
   it('a Rounded folder with a colour background: Auto on that colour (white on navy), Light and Dark as chosen', async () => {
     for (const [tc, want] of [['auto', 'rgb(255, 255, 255)'], [undefined, 'rgb(255, 255, 255)'], ['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(0, 0, 0)']] as const) {
       const { container, unmount } = await renderTab([folder('f', [kid('a')], { textColor: tc, folder: { shape: 'rounded', background: NAVY } })]);

@@ -2,6 +2,18 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import BackgroundConfigModal from './BackgroundConfigModal.svelte';
 import type { Background } from '$lib/types';
+import { config } from '$lib/stores/config';
+
+// Phase 3.2b step 13: a background's pictures are pointers. A built-in by its key ('preset:<file>'); one of yours
+// (`pic`) has its entry held with a stored dashboard, which the picker draws from.
+const pointers = new Map<string, string>();
+const syncPics = () =>
+  config.set({ dashboards: [{ id: 'bg', backgrounds: [...pointers].map(([a, ref]) => ({ ref, address: a, name: a.split('/').pop() })) }] } as never);
+function pic(address: string): string {
+  if (!pointers.has(address)) pointers.set(address, `yours:${pointers.size + 1}`);
+  syncPics();
+  return pointers.get(address)!;
+}
 
 // One picker at every level.
 const getBackgrounds = vi.fn();
@@ -27,6 +39,7 @@ vi.mock('$lib/utils/api', async (orig) => ({
 }));
 
 beforeEach(() => {
+  syncPics();
   getBackgrounds.mockReset();
   getBackgrounds.mockResolvedValue({ categories: [], images: [] });
 });
@@ -79,12 +92,12 @@ describe('BackgroundConfigModal at every level', () => {
   });
 
   it('has no per-tab toggle any more', () => {
-    open('dashboard', { type: 'image', value: '/presets/network-grid.jpg' });
+    open('dashboard', { kind: 'picture', picture: 'preset:network-grid.jpg' });
     expect(screen.queryByText(/Individual backgrounds per tab/i)).toBeNull();
   });
 
   it('folder level hides the overlay darkness and blur; tab level shows them', () => {
-    const bg: Background = { type: 'image', value: '/presets/network-grid.jpg' };
+    const bg: Background = { kind: 'picture', picture: 'preset:network-grid.jpg' };
     const { unmount } = render(BackgroundConfigModal, { runtime: MOVING, level: 'folder', background: bg, onSave: vi.fn(), onCancel: vi.fn() });
     expect(screen.queryByText(/Overlay darkness/i)).toBeNull();
     expect(screen.queryByText(/Overlay blur/i)).toBeNull();
@@ -101,13 +114,13 @@ describe('BackgroundConfigModal at every level', () => {
     await choose('Dark server racks');
     await save();
     const out = onSave.mock.calls[0][0] as Background;
-    expect(out).toMatchObject({ type: 'image', value: '/presets/network-grid.jpg' });
+    expect(out).toMatchObject({ kind: 'picture', picture: 'preset:network-grid.jpg' });
     expect(out).not.toHaveProperty('overlayOpacity');
     expect(out).not.toHaveProperty('overlayBlur');
   });
 
   it('choosing a background marks exactly one row Chosen, and the list is the shared one (PreviewThumb, no hover preview)', async () => {
-    open('dashboard', { type: 'image', value: '/presets/dark-gradient.jpg' });
+    open('dashboard', { kind: 'picture', picture: 'preset:dark-gradient.jpg' });
     await choose('Dark server racks');
     const chosen = document.querySelectorAll('[data-picture-list] [data-chosen]');
     expect(chosen).toHaveLength(1);
@@ -122,18 +135,17 @@ describe('BackgroundConfigModal at every level', () => {
   });
 
   it('a slideshow: Add to slideshow and Remove from slideshow on each row', async () => {
-    const { onSave } = open('tab', { type: 'slideshow', images: ['/presets/dark-gradient.jpg'] });
+    const { onSave } = open('tab', { kind: 'slideshow', images: ['preset:dark-gradient.jpg'] });
     await fireEvent.input(await screen.findByRole('searchbox', { name: 'Search' }), { target: { value: 'Dark server racks' } });
     await fireEvent.click(await screen.findByRole('button', { name: 'Add Dark server racks to the slideshow' }));
     await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'Teal to navy' } });
     await fireEvent.click(await screen.findByRole('button', { name: 'Remove Teal to navy from the slideshow' }));
     await save();
-    expect((onSave.mock.calls[0][0] as Background).images).toEqual(['/presets/network-grid.jpg']);
+    expect((onSave.mock.calls[0][0] as Background).images).toEqual(['preset:network-grid.jpg']);
   });
 
   describe('plain on/off wording per level', () => {
-    const pic: Background = { type: 'image', value: '/presets/network-grid.jpg' };
-    const kept = { inherit: true, ...pic } as Background;
+    const pic: Background = { kind: 'picture', picture: 'preset:network-grid.jpg' };
 
     it('dashboard: a labelled checkbox "Show background" with the On/Off word, on by default', () => {
       open('dashboard', pic);
@@ -143,11 +155,20 @@ describe('BackgroundConfigModal at every level', () => {
       expect(screen.getByText('Shown behind the whole dashboard.')).toBeInTheDocument();
       expect(screen.queryByText(/keep this background stored/i)).toBeNull();
     });
-    it('dashboard off: says the background is kept', () => {
-      open('dashboard', kept);
+    // Phase 3.2b step 13: no inherit form, so nothing is kept while it is off; a background it had is said to go.
+    it('dashboard off: no background, and a background it had is said to go when saved', async () => {
+      open('dashboard', pic);
+      await fireEvent.click(showSwitch());
       expect(showSwitch().checked).toBe(false);
       expect(showSwitch().closest('label')?.textContent?.trim()).toBe('Off');
-      expect(screen.getByText('No background. Your chosen background is kept, so turning this back on restores it.')).toBeInTheDocument();
+      expect(screen.getByText('No background.')).toBeInTheDocument();
+      expect(screen.getByText("The dashboard's background is removed when you save.")).toBeInTheDocument();
+      expect(screen.queryByText(/kept/i)).toBeNull();
+    });
+    it('dashboard with none opens Off and says nothing is removed', () => {
+      open('dashboard');
+      expect(showSwitch().checked).toBe(false);
+      expect(screen.queryByText(/removed when you save/)).toBeNull();
     });
     it('tab: a radio group, "Same as the dashboard" / "Its own background"', () => {
       open('tab', pic);
@@ -157,18 +178,22 @@ describe('BackgroundConfigModal at every level', () => {
       expect(ownOption().checked).toBe(true);
       expect(screen.queryByRole('checkbox', { name: 'Show background' })).toBeNull();
     });
-    it('tab same-as: the kept-picture help text', () => {
-      open('tab', kept);
+    it('tab same-as: its own background is said to go when saved', async () => {
+      open('tab', pic);
+      await fireEvent.click(sameOption());
       expect(sameOption().checked).toBe(true);
-      expect(screen.getByText("This tab's own background is kept for when you switch back.")).toBeInTheDocument();
+      expect(screen.getByText("This tab's own background is removed when you save.")).toBeInTheDocument();
+      // Nothing is kept, so its controls are gone while it shows the dashboard's.
+      expect(screen.queryByRole('button', { name: /^Image$/ })).toBeNull();
     });
-    it('folder: "No background of its own — show what\'s behind" / "Its own background"', () => {
-      open('folder', kept);
+    it('folder: "No background of its own — show what\'s behind" / "Its own background"', async () => {
+      open('folder', pic);
       expect(screen.getByRole('radiogroup', { name: /folder background/i })).toBeInTheDocument();
+      expect(pictureOption().checked).toBe(true);
+      await fireEvent.click(behindOption());
       expect(behindOption().checked).toBe(true);
-      expect(pictureOption().checked).toBe(false);
       expect(screen.queryByRole('radio', { name: /^Same as / })).toBeNull();
-      expect(screen.getByText("This folder's own background is kept for when you switch back.")).toBeInTheDocument();
+      expect(screen.getByText("This folder's own background is removed when you save.")).toBeInTheDocument();
     });
     it('folder with no background starts on "No background of its own"', () => {
       open('folder');
@@ -176,35 +201,29 @@ describe('BackgroundConfigModal at every level', () => {
     });
     it('no level, in either state, says "uses the background below"', () => {
       for (const level of ['dashboard', 'tab', 'folder'] as const) {
-        for (const bg of [pic, kept]) {
+        for (const bg of [pic, undefined]) {
           const { unmount } = render(BackgroundConfigModal, { runtime: MOVING, level, background: bg, onSave: vi.fn(), onCancel: vi.fn() });
           expect(document.body.textContent).not.toMatch(/uses the background below/i);
           unmount();
         }
       }
     });
-    it('choosing "Same as" sets inherit:true and keeps the background; switching back restores it', async () => {
+    it('choosing what\'s behind saves no background of its own (absent)', async () => {
       const { onSave } = open('folder', { ...pic, opacity: 0.4 });
       await fireEvent.click(behindOption());
       await save();
-      expect(onSave.mock.calls[0][0]).toEqual({ ...pic, opacity: 0.4, inherit: true });
-      document.body.innerHTML = '';
-      const r = open('folder', structuredClone(onSave.mock.calls[0][0]));
-      await fireEvent.click(pictureOption());
-      await save();
-      expect(r.onSave.mock.calls[0][0]).toEqual({ ...pic, opacity: 0.4 });
+      expect(onSave).toHaveBeenCalledWith(undefined);
     });
   });
 
   describe('exact round trip', () => {
     const cases: [Level, Background][] = [
-      ['dashboard', { type: 'slideshow', images: ['/presets/network-grid.jpg'], interval: 40, transition: 'kenburns', transitionDuration: 2, overlayOpacity: 0.4, overlayBlur: 3 }],
-      ['tab', { type: 'image', value: '/backgrounds/a.jpg' }],
-      ['folder', { type: 'color', value: '#123456', opacity: 0.3 }],
-      ['folder', { type: 'image', value: '/presets/network-grid.jpg', overlayOpacity: 0.3, fit: 'contain' }],
-      ['tab', { inherit: true, type: 'slideshow', images: ['/backgrounds/a.jpg'], value: '/backgrounds/old.jpg' }],
-      ['tab', { inherit: true }],
-      ['folder', { type: 'image', value: '/backgrounds/a.jpg', future: { x: 1 } } as unknown as Background]
+      ['dashboard', { kind: 'slideshow', images: ['preset:network-grid.jpg'], interval: 40, transition: 'kenburns', transitionDuration: 2, overlayOpacity: 0.4, overlayBlur: 3 }],
+      ['tab', { kind: 'picture', picture: pic('/backgrounds/a.jpg') }],
+      ['folder', { kind: 'colour', color: '#123456', opacity: 0.3 }],
+      ['folder', { kind: 'picture', picture: 'preset:network-grid.jpg', overlayOpacity: 0.3, fit: 'contain' }],
+      ['tab', { kind: 'slideshow', images: [pic('/backgrounds/a.jpg')], picture: pic('/backgrounds/old.jpg') }],
+      ['folder', { kind: 'picture', picture: pic('/backgrounds/a.jpg'), future: { x: 1 } } as unknown as Background]
     ];
     for (const [level, bg] of cases) {
       it(`a no-op open + Save gives back an equal background (${level}: ${JSON.stringify(bg)})`, async () => {
@@ -215,22 +234,15 @@ describe('BackgroundConfigModal at every level', () => {
       });
     }
 
-    it('an unknown key survives Inherit on and off', async () => {
-      const bg = { type: 'image', value: '/backgrounds/a.jpg', future: 'kept' } as unknown as Background;
-      let r = open('tab', structuredClone(bg));
-      await setInherit('tab', true);
-      await save();
-      const on = r.onSave.mock.calls[0][0];
-      expect(on).toEqual({ ...bg, inherit: true });
-      document.body.innerHTML = '';
-      r = open('tab', structuredClone(on));
-      await setInherit('tab', false);
+    it('an unknown key survives a no-op Save', async () => {
+      const bg = { kind: 'picture', picture: pic('/backgrounds/a.jpg'), future: 'kept' } as unknown as Background;
+      const r = open('tab', structuredClone(bg));
       await save();
       expect(r.onSave.mock.calls[0][0]).toEqual(bg);
     });
 
     it('a slideshow keeps a stored value, and changing one field writes only that field', async () => {
-      const bg: Background = { type: 'slideshow', images: ['/presets/network-grid.jpg'], value: '/backgrounds/old.jpg' };
+      const bg: Background = { kind: 'slideshow', images: ['preset:network-grid.jpg'], picture: 'preset:old.jpg' };
       const { onSave } = open('folder', structuredClone(bg));
       await fireEvent.input(screen.getByLabelText(/^Background opacity/), { target: { value: '50' } });
       await save();
@@ -238,51 +250,46 @@ describe('BackgroundConfigModal at every level', () => {
     });
 
     it('an unsafe saved slideshow image is reported inline and blocks Save (never re-saved silently)', async () => {
-      const { onSave } = open('tab', { type: 'slideshow', images: ['/presets/network-grid.jpg', 'javascript:alert(1)'] });
+      // A picture of yours whose file is gone: its entry has no address.
+      const { onSave } = open('tab', { kind: 'slideshow', images: ['preset:network-grid.jpg', 'yours:404'] });
       const alerts = () => screen.getAllByRole('alert').map((a) => a.textContent ?? '');
-      expect(alerts().some((t) => /can't be used/i.test(t) && t.includes('javascript:alert(1)'))).toBe(true);
+      expect(alerts().some((t) => /can't be used/i.test(t) && t.includes('its image is missing') && t.includes('yours:404'))).toBe(true);
       await save();
       expect(onSave).not.toHaveBeenCalled();
       expect(alerts().some((t) => /remove it to save/i.test(t))).toBe(true);
     });
   });
 
-  it('Inherit keeps the stored background and sets inherit: true', async () => {
-    const images = ['/presets/network-grid.jpg', '/presets/data-center.jpg'];
-    const { onSave } = open('tab', { type: 'slideshow', images, interval: 40 });
+  it('choosing the dashboard\'s at the tab level saves no background of its own, whatever it had', async () => {
+    const images = ['preset:network-grid.jpg', 'preset:data-center.jpg'];
+    const { onSave } = open('tab', { kind: 'slideshow', images, interval: 40 });
     expect(inheritIsOn('tab')).toBe(false);
     await setInherit('tab', true);
-    expect(screen.getByText(/own background is kept/i)).toBeInTheDocument();
+    expect(screen.getByText(/own background is removed when you save/i)).toBeInTheDocument();
     await save();
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ inherit: true, type: 'slideshow', images, interval: 40 }));
+    expect(onSave).toHaveBeenCalledWith(undefined);
   });
 
-  it('Inherit keeps a single image value', async () => {
-    const { onSave } = open('folder', { type: 'image', value: '/backgrounds/a.jpg' });
-    await setInherit('folder', true);
-    await save();
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ inherit: true, type: 'image', value: '/backgrounds/a.jpg' }));
+  it('no background of its own opens on the parent\'s, and Save keeps it absent', async () => {
+    for (const level of ['dashboard', 'tab', 'folder'] as const) {
+      const { onSave } = open(level);
+      expect(inheritIsOn(level)).toBe(true);
+      await save();
+      expect(onSave).toHaveBeenCalledWith(undefined);
+      document.body.innerHTML = '';
+    }
   });
 
-  it('turning Inherit off restores the kept background', async () => {
-    const { onSave } = open('dashboard', { inherit: true, type: 'image', value: '/backgrounds/a.jpg', opacity: 0.4 });
-    expect(inheritIsOn('dashboard')).toBe(true);
+  it('turning it on starts a background of its own', async () => {
+    const { onSave } = open('dashboard');
     await setInherit('dashboard', false);
+    await fireEvent.click(screen.getByRole('button', { name: /^Colour$/ }));
     await save();
-    const out = onSave.mock.calls[0][0] as Background;
-    expect(out).toMatchObject({ type: 'image', value: '/backgrounds/a.jpg', opacity: 0.4 });
-    expect(out.inherit).toBeFalsy();
-  });
-
-  it('a bare inherit form opens with Inherit on and saves as inherit', async () => {
-    const { onSave } = open('tab', { inherit: true });
-    expect(inheritIsOn('tab')).toBe(true);
-    await save();
-    expect(onSave).toHaveBeenCalledWith({ inherit: true });
+    expect(onSave.mock.calls[0][0]).toMatchObject({ kind: 'colour' });
   });
 
   it('one opacity slider (the shared OpacitySlider, in %) writes background.opacity (0–1)', async () => {
-    const { onSave } = open('folder', { type: 'image', value: '/presets/network-grid.jpg' });
+    const { onSave } = open('folder', { kind: 'picture', picture: 'preset:network-grid.jpg' });
     const slider = screen.getByLabelText(/^Background opacity/) as HTMLInputElement;
     expect(slider.type).toBe('range');
     expect(slider.min).toBe('0');
@@ -294,115 +301,105 @@ describe('BackgroundConfigModal at every level', () => {
   });
 
   it('a stored out-of-range opacity is clamped', async () => {
-    const { onSave } = open('tab', { type: 'color', value: '#112233', opacity: 7 });
+    const { onSave } = open('tab', { kind: 'colour', color: '#112233', opacity: 7 });
     await save();
     expect((onSave.mock.calls[0][0] as Background).opacity).toBe(1);
   });
 
   it('a Colour background uses the shared swatch picker (no "none" swatch: a colour is needed)', async () => {
-    const { onSave } = open('tab', { type: 'color', value: '#ef4444' });
+    const { onSave } = open('tab', { kind: 'colour', color: '#ef4444' });
     expect(document.querySelector('input[type="color"]:not(.custom-picker-input)')).toBeNull();
     expect(screen.getByRole('button', { name: 'Red' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByRole('button', { name: 'None (use theme default)' })).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: 'Blue' }));
     await save();
-    expect((onSave.mock.calls[0][0] as Background).value).toBe('#3b82f6');
+    expect((onSave.mock.calls[0][0] as Background).color).toBe('#3b82f6');
   });
 
   it('a stored colour that is not a swatch keeps a swatch of its own: shown, picked again after another, never changed silently', async () => {
-    const { onSave } = open('tab', { type: 'color', value: '#123457' });
+    const { onSave } = open('tab', { kind: 'colour', color: '#123457' });
     const kept = screen.getByRole('button', { name: 'Your colour' });
     expect(kept.getAttribute('aria-pressed')).toBe('true');
     await fireEvent.click(screen.getByRole('button', { name: 'Red' }));
     expect(screen.getByRole('button', { name: 'Your colour' }).getAttribute('aria-pressed')).toBe('false');
     await fireEvent.click(screen.getByRole('button', { name: 'Your colour' }));
     await save();
-    expect((onSave.mock.calls[0][0] as Background).value).toBe('#123457');
+    expect((onSave.mock.calls[0][0] as Background).color).toBe('#123457');
   });
 
   it('a stored free-text colour (not hex) is shown and kept as it is', async () => {
-    const { onSave } = open('tab', { type: 'color', value: 'rebeccapurple' });
+    const { onSave } = open('tab', { kind: 'colour', color: 'rebeccapurple' });
     expect(screen.getByRole('button', { name: 'Your colour' }).getAttribute('aria-pressed')).toBe('true');
     await save();
-    expect((onSave.mock.calls[0][0] as Background).value).toBe('rebeccapurple');
+    expect((onSave.mock.calls[0][0] as Background).color).toBe('rebeccapurple');
   });
 
   it('a stored colour the browser cannot draw gets a "?" swatch, still selected, and is saved back as it is', async () => {
     vi.stubGlobal('CSS', { supports: (_p: string, v: string) => v !== 'not-a-colour' });
     try {
-      const { onSave } = open('tab', { type: 'color', value: 'not-a-colour' });
+      const { onSave } = open('tab', { kind: 'colour', color: 'not-a-colour' });
       const kept = screen.getByRole('button', { name: "Your colour (it can't be shown)" });
       expect(kept.getAttribute('aria-pressed')).toBe('true');
       expect(kept.classList.contains('unknown')).toBe(true);
       expect(kept.textContent?.trim()).toBe('?');
       await save();
-      expect((onSave.mock.calls[0][0] as Background).value).toBe('not-a-colour');
+      expect((onSave.mock.calls[0][0] as Background).color).toBe('not-a-colour');
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
   it('a colour background gets the opacity slider too (dashboard and tab levels)', () => {
-    open('tab', { type: 'color', value: '#112233' });
+    open('tab', { kind: 'colour', color: '#112233' });
     expect(screen.getByLabelText(/^Background opacity/)).toBeInTheDocument();
   });
 
-  it('an upload made in the picker is chosen (as From address): the one background, or every one into the slideshow', async () => {
+  // Controller ruling, 2026-12-01 (as icons, step 12): a new picture of yours (an upload, From address, your list) is
+  // refused at once until phase 3.4 moves the picker over; built-ins are taken by their key; nothing else changes.
+  it('an upload made in the picker is refused at once, saying what to do; the slideshow keeps what it had', async () => {
     const api = await import('$lib/utils/api');
     const up = (id: string) => ({ id, name: id, url: `/backgrounds/${id}.jpg`, category: 'uploaded', source: 'uploaded' as const });
     vi.mocked(api.uploadBackground).mockResolvedValueOnce(up('u1')).mockResolvedValueOnce(up('u2'));
     getBackgrounds.mockResolvedValue({ categories: [], images: [up('u1'), up('u2')] });
-    const { onSave } = open('tab', { type: 'slideshow', images: ['/presets/network-grid.jpg'] });
+    const { onSave } = open('tab', { kind: 'slideshow', images: ['preset:network-grid.jpg'] });
     const input = await screen.findByLabelText('Choose backgrounds to upload');
     const files = ['u1.jpg', 'u2.jpg'].map((n) => new File([new Uint8Array([255, 216, 255])], n, { type: 'image/jpeg' }));
     Object.defineProperty(input, 'files', { value: files, configurable: true });
     await fireEvent.change(input);
-    await waitFor(() => expect(document.querySelectorAll('.selected-image')).toHaveLength(3));
+    await waitFor(() => expect(screen.getByTestId('background-pick-refusal').textContent).toBe(
+      "HOPS can't save that background for this tab yet. Choose another for it (a built-in one, or none)."
+    ));
+    expect(document.querySelectorAll('.selected-image')).toHaveLength(1);
     await save();
-    expect((onSave.mock.calls[0][0] as Background).images).toEqual(['/presets/network-grid.jpg', '/backgrounds/u1.jpg', '/backgrounds/u2.jpg']);
+    expect((onSave.mock.calls[0][0] as Background).images).toEqual(['preset:network-grid.jpg']);
   });
 
-  // Task 195: HOPS copies outside pictures in, or removes them, once when older data arrives; one left
-  // (put in by hand) is said plainly, never shown, with no Retry (HOPS never tries again by itself).
-  it('a slideshow picture at another site is said, never shown, and there is no Retry', async () => {
-    open('tab', { type: 'slideshow', images: ['https://img.example.invalid/photo.jpg', '/presets/network-grid.jpg'] });
-    await waitFor(() =>
-      expect(document.querySelector('[data-outside-note]')?.textContent).toContain(
-        "One background in this slideshow is at a web address on another site, so the slideshow skips it and can't be saved. Remove it with ×: https://img.example.invalid/photo.jpg."
-      )
-    );
+  // Task 195: a picture at another site is never loaded, even were its entry to name one (the server sends only
+  // HOPS's own addresses).
+  it('a picture whose entry is at another site is never loaded, and there is no Retry', async () => {
+    open('tab', { kind: 'slideshow', images: [pic('https://img.example.invalid/photo.jpg'), 'preset:network-grid.jpg'] });
+    await waitFor(() => expect(document.querySelectorAll('.selected-image')).toHaveLength(2));
     expect(document.body.innerHTML).not.toMatch(/src="https?:/);
     expect(document.body.innerHTML).not.toMatch(/url\(&quot;https?:|url\("https?:/);
-    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
-    expect(document.body.textContent).not.toContain('Not copied into HOPS yet');
-  });
-
-  it('a single background at another site says so, with what to do', async () => {
-    open('tab', { type: 'image', value: 'https://img.example.invalid/gone.jpg' });
-    await waitFor(() =>
-      expect(document.querySelector('[data-chosen-picture] [data-outside-note]')?.textContent).toBe(
-        "This background is at a web address on another site, so only the colour behind it shows and it can't be saved. Choose another below, or copy it in with From address."
-      )
-    );
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it("a stored single background that can't be used blocks Save with a visible error", async () => {
-    const { onSave } = open('tab', { type: 'image', value: 'javascript:alert(1)' });
+    const { onSave } = open('tab', { kind: 'picture', picture: pic('javascript:alert(1)') });
     await save();
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getAllByRole('alert').some((a) => /can't be used/i.test(a.textContent ?? ''))).toBe(true);
   });
 
   it('an empty slideshow is refused visibly', async () => {
-    const { onSave } = open('folder', { type: 'slideshow', images: [] });
+    const { onSave } = open('folder', { kind: 'slideshow', images: [] });
     await save();
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByRole('alert').textContent).toMatch(/at least one image/i);
   });
 
   it('None saves no background (tab level)', async () => {
-    const { onSave } = open('tab', { type: 'image', value: '/presets/network-grid.jpg' });
+    const { onSave } = open('tab', { kind: 'picture', picture: 'preset:network-grid.jpg' });
     await fireEvent.click(screen.getByRole('button', { name: /^None$/ }));
     await save();
     expect(onSave).toHaveBeenCalledWith(undefined);
@@ -410,7 +407,7 @@ describe('BackgroundConfigModal at every level', () => {
 
   it('a failed library load is visible (bundled presets only)', async () => {
     getBackgrounds.mockRejectedValue(new Error('HTTP 500'));
-    open('tab', { type: 'image', value: '/presets/network-grid.jpg' });
+    open('tab', { kind: 'picture', picture: 'preset:network-grid.jpg' });
     // The shared load-error look: what failed, why, what is shown instead, and Retry.
     const alert = await waitFor(() => {
       const el = document.querySelector('[data-load-error]');
@@ -422,12 +419,12 @@ describe('BackgroundConfigModal at every level', () => {
   });
 
   describe('slideshow timing is bounded', () => {
-    const imgs = ['/presets/network-grid.jpg', '/presets/dark-gradient.jpg'];
+    const imgs = ['preset:network-grid.jpg', 'preset:dark-gradient.jpg'];
     const interval = () => screen.getByLabelText(/^Rotation interval/) as HTMLInputElement;
     const duration = () => screen.getByLabelText(/^Transition duration/) as HTMLInputElement;
 
     it('the inputs carry the bounds', () => {
-      open('tab', { type: 'slideshow', images: imgs });
+      open('tab', { kind: 'slideshow', images: imgs });
       // The interval says its range in its hint (AmountField: text, refused out of range).
       expect(screen.getByText('How long each background shows, from 5 to 3600 seconds.')).toBeInTheDocument();
       expect(duration().min).toBe('0.5');
@@ -435,25 +432,25 @@ describe('BackgroundConfigModal at every level', () => {
     });
 
     it("a stored timing that isn't a number is said as unusable, never as too fast or too slow (fix round 1, M1)", () => {
-      open('tab', { type: 'slideshow', images: imgs, interval: 'abc' as unknown as number, transitionDuration: 0 });
+      open('tab', { kind: 'slideshow', images: imgs, interval: 'abc' as unknown as number, transitionDuration: 0 });
       expect(screen.getByText(/saved interval isn't a number HOPS can use, so it now changes every \d+ seconds\. Save to keep that\./)).toBeInTheDocument();
       expect(screen.getByText(/saved transition time isn't a number HOPS can use, so it now takes [\d.]+ seconds\. Save to keep that\./)).toBeInTheDocument();
       expect(screen.queryByText(/than HOPS allows/)).toBeNull();
     });
 
     it('a stored out-of-range value is shown clamped, says so, and is saved clamped (never refused)', async () => {
-      const { onSave } = open('tab', { type: 'slideshow', images: imgs, interval: 0.1, transitionDuration: 1e9 });
+      const { onSave } = open('tab', { kind: 'slideshow', images: imgs, interval: 0.1, transitionDuration: 1e9 });
       expect(interval().value).toBe('5');
       expect(duration().value).toBe('5');
       expect(screen.getByText(/set to change every 0\.1 seconds, faster than HOPS allows, so it now changes every 5 seconds\. Save to keep that\./i)).toBeInTheDocument();
       expect(screen.getByText(/set to take 1000000000 seconds, longer than HOPS allows, so it now takes 5 seconds\. Save to keep that\./i)).toBeInTheDocument();
       await save();
       expect(onSave).toHaveBeenCalledTimes(1);
-      expect(onSave.mock.calls[0][0]).toEqual({ type: 'slideshow', images: imgs, interval: 5, transitionDuration: 5 });
+      expect(onSave.mock.calls[0][0]).toEqual({ kind: 'slideshow', images: imgs, interval: 5, transitionDuration: 5 });
     });
 
     it('a typed interval outside the bounds is refused with the range, never clamped (rulebook 21)', async () => {
-      const { onSave } = open('tab', { type: 'slideshow', images: imgs, interval: 30 });
+      const { onSave } = open('tab', { kind: 'slideshow', images: imgs, interval: 30 });
       for (const typed of ['0.1', '99999', '-5', '4']) {
         await fireEvent.input(interval(), { target: { value: typed } });
         expect(interval().value).toBe(typed);
@@ -464,11 +461,11 @@ describe('BackgroundConfigModal at every level', () => {
       }
       await fireEvent.input(interval(), { target: { value: '3600' } });
       await save();
-      expect(onSave.mock.calls[0][0]).toEqual({ type: 'slideshow', images: imgs, interval: 3600 });
+      expect(onSave.mock.calls[0][0]).toEqual({ kind: 'slideshow', images: imgs, interval: 3600 });
     });
 
     it('in-range values show no note and round-trip unchanged', async () => {
-      const bg: Background = { type: 'slideshow', images: imgs, interval: 120, transitionDuration: 1.5 };
+      const bg: Background = { kind: 'slideshow', images: imgs, interval: 120, transitionDuration: 1.5 };
       const { onSave } = open('tab', structuredClone(bg));
       expect(screen.queryByText(/is outside/i)).toBeNull();
       await save();
@@ -492,9 +489,10 @@ describe('folder background: backgrounds only', () => {
     expect(screen.queryByRole('button', { name: /^None$/ })).toBeNull();
   });
 
-  it('the dashboard and tab levels keep None, Color, Image and Slideshow', () => {
+  it('the dashboard and tab levels keep None, Color, Image and Slideshow', async () => {
     for (const level of ['dashboard', 'tab'] as const) {
       const { unmount } = render(BackgroundConfigModal, { runtime: MOVING, level, onSave: vi.fn(), onCancel: vi.fn() });
+      await setInherit(level, false); // a background of its own: the type buttons show
       expect(typeButtons()).toEqual(['None', 'Colour', 'Image', 'Slideshow']);
       unmount();
     }
@@ -514,16 +512,17 @@ describe('folder background: backgrounds only', () => {
     expect(onSave).toHaveBeenCalledWith(undefined);
   });
 
-  it('a kept background can be removed for good ("Remove it")', async () => {
-    const { onSave } = open('folder', { inherit: true, type: 'image', value: '/presets/network-grid.jpg' });
-    await fireEvent.click(screen.getByRole('button', { name: /^Remove it/ }));
-    expect(screen.queryByText(/own background is kept/i)).toBeNull();
+  it('choosing what\'s behind removes its own background, said before Save; there is nothing kept to remove', async () => {
+    const { onSave } = open('folder', { kind: 'picture', picture: 'preset:network-grid.jpg' });
+    await fireEvent.click(behindOption());
+    expect(screen.getByText("This folder's own background is removed when you save.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Remove it/ })).toBeNull();
     await save();
     expect(onSave).toHaveBeenCalledWith(undefined);
   });
 
   describe('a stored colour background (from before folders took their colour from Edit folder)', () => {
-    const colourBg: Background = { type: 'color', value: '#123456', opacity: 0.6 };
+    const colourBg: Background = { kind: 'colour', color: '#123456', opacity: 0.6 };
     const legacyOption = () => screen.getByRole('radio', { name: /^Colour background \(set the folder colour instead\)/ }) as HTMLInputElement;
 
     it('is shown as "Colour background (set the folder colour instead)", ticked, with its colour', () => {
@@ -534,8 +533,8 @@ describe('folder background: backgrounds only', () => {
       expect(screen.queryByRole('button', { name: /^Colour$/ })).toBeNull();
     });
 
-    it('is kept exactly when saved untouched (never dropped silently), switched on or off', async () => {
-      for (const bg of [colourBg, { ...colourBg, inherit: true }, { ...colourBg, future: 1 } as unknown as Background]) {
+    it('is kept exactly when saved untouched (never dropped silently)', async () => {
+      for (const bg of [colourBg, { ...colourBg, future: 1 } as unknown as Background]) {
         const { onSave } = open('folder', structuredClone(bg));
         await save();
         expect(onSave.mock.calls[0][0]).toEqual(bg);
@@ -552,7 +551,7 @@ describe('folder background: backgrounds only', () => {
 
     it('a colour that is not #rrggbb says why it cannot be used (no button)', () => {
       render(BackgroundConfigModal, { runtime: MOVING,
-        level: 'folder', background: { type: 'color', value: 'rebeccapurple' }, onSave: vi.fn(), onCancel: vi.fn(), onUseAsFolderColour: vi.fn()
+        level: 'folder', background: { kind: 'colour', color: 'rebeccapurple' }, onSave: vi.fn(), onCancel: vi.fn(), onUseAsFolderColour: vi.fn()
       });
       expect(screen.queryByRole('button', { name: 'Use as folder colour' })).toBeNull();
       expect(screen.getByText("Its colour can't be read, so it can't become the folder colour. Pick a colour under Colour in Edit folder instead.")).toBeInTheDocument();
@@ -571,7 +570,7 @@ describe('folder background: backgrounds only', () => {
       await fireEvent.click(pictureOption());
       await choose('Dark server racks');
       await save();
-      expect(onSave.mock.calls[0][0]).toMatchObject({ type: 'image', value: '/presets/network-grid.jpg' });
+      expect(onSave.mock.calls[0][0]).toMatchObject({ kind: 'picture', picture: 'preset:network-grid.jpg' });
     });
   });
 });
@@ -589,7 +588,7 @@ describe('BackgroundConfigModal: deleting a background is the Backgrounds page d
       uses: { [url]: [{ kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' }] }
     });
     vi.mocked(api.deleteBackground).mockResolvedValue(undefined);
-    open('tab', { type: 'image', value: url });
+    open('tab', { kind: 'picture', picture: pic(url) });
     const del = await screen.findByRole('button', { name: 'Delete Rack room' });
     await fireEvent.click(del);
     const dlg = await screen.findByRole('dialog', { name: 'Delete "Rack room"?' });
@@ -620,7 +619,7 @@ describe('BackgroundConfigModal: deleting a background is the Backgrounds page d
     vi.mocked(api.deleteBackground).mockRejectedValueOnce(new api.BackgroundInUseError('This background is in use in 1 place.', [place] as never));
     confirmMock.mockResolvedValue(true);
     const asked = confirmMock;
-    open('tab', { type: 'image', value: url });
+    open('tab', { kind: 'picture', picture: pic(url) });
     await fireEvent.click(await screen.findByRole('button', { name: 'Delete Rack room' }));
     await waitFor(() => expect(asked).toHaveBeenCalled());
     expect(asked.mock.calls[0][0].message).toContain("Where it is used couldn't be checked (layout unreadable), so HOPS checks before deleting and stops if it is in use.");
@@ -637,7 +636,7 @@ describe('BackgroundConfigModal: deleting a background is the Backgrounds page d
 // Task 53 fix round 1 (M3): Ctrl+Enter saves wherever focus is in the picker, footer included.
 describe('BackgroundConfigModal: Ctrl+Enter', () => {
   it('saves with focus on a footer button, as in the body', async () => {
-    const { onSave } = open('tab', { type: 'color', value: '#123456' });
+    const { onSave } = open('tab', { kind: 'colour', color: '#123456' });
     const dlg = screen.getByRole('dialog', { name: /background$/i });
     const cancel = within(dlg).getByRole('button', { name: 'Cancel' });
     cancel.focus();

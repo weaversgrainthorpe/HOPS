@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sizeSpan } from '$lib/layout/geometry';
 import cases from '../../../../backend/internal/api/testdata/read_cases.generated.json';
-import { configFromWire, dashboardAnswerFromWire, dashboardFromWire, dashboardToWire, isWireAnswer, WireSaveError } from './fromWire';
+import { configFromWire, dashboardAnswerFromWire, dashboardFromWire, dashboardToWire, isWireAnswer } from './fromWire';
 import { READ_FORMAT } from '$lib/generated/wire';
 import { LAYOUT_VERSION } from '$lib/generated/layout';
 import { ICON_NAME_SETS } from '$lib/generated/lists';
@@ -153,7 +153,7 @@ describe('the read adapter (removed in 3.2b)', () => {
     expect(one.format).toBeUndefined();
   });
 
-  it('holds each icon pointer and the icon entries as sent; draws a slideshow from its addresses', () => {
+  it('holds each icon pointer, the background and both entry lists as sent', () => {
     const d = dashboardFromWire({
       id: 'd', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false,
       display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true },
@@ -168,8 +168,10 @@ describe('the read adapter (removed in 3.2b)', () => {
         { id: 'n', kind: 'script', name: 'S', icon: 'none', script: { computer: '', action: '', showOutput: true, whenClicked: 'run', signedInOnly: true } }
       ] }]
     } as any) as Obj;
-    // The one it can't draw is kept for the save (imageRefs), which the renderer doesn't read.
-    expect(d.background).toEqual({ type: 'slideshow', images: ['/pictures/bb.jpg', '/presets/a.jpg'], imageRefs: ['yours:2', 'preset:a.jpg', 'yours:9'] });
+    // Phase 3.2b step 13: the background is held as sent, pointers and all (backgroundPointer.ts draws them), and
+    // the background entries with the dashboard.
+    expect(d.background).toEqual({ kind: 'slideshow', images: ['yours:2', 'preset:a.jpg', 'yours:9'] });
+    expect(d.backgrounds).toEqual([{ ref: 'yours:2', address: '/pictures/bb.jpg' }, { ref: 'preset:a.jpg', address: '/presets/a.jpg' }]);
     const [a, b, c, s] = d.tabs[0].items;
     expect(d.tabs[0].stopsStatusChecks).toBe(true);
     // Phase 3.2b step 12: each icon is its pointer, as sent; the entries are held with the dashboard (iconPointer.ts
@@ -275,6 +277,33 @@ function named(today: Obj, wire: Obj, pics: Pics = {}): Obj {
     delete n.iconUrl;
     delete n.noIcon;
   };
+  // Phase 3.2b step 13: a background is held as sent: no inherit form (absent = use what's behind), its kind and
+  // its pictures' pointers (an address mapped through the case's own list to its entry's ref; a built-in by its key).
+  const bgEntries: Obj[] = wire.backgrounds ?? [];
+  const picturePointer = (a: string) => {
+    const at = pics[a] ?? a;
+    const e = bgEntries.find((x) => x.address === at);
+    if (e) return e.ref;
+    const preset = /^\/presets\/([^/?]+)$/.exec(at);
+    return preset ? `preset:${preset[1]}` : a;
+  };
+  const wireBackground = (b: Obj | undefined): Obj | undefined => {
+    if (!b || typeof b !== 'object' || b.inherit === true || !b.type) return undefined;
+    const out: Obj = { kind: b.type === 'color' ? 'colour' : b.type === 'image' ? 'picture' : 'slideshow' };
+    if (b.type === 'color' && b.value) out.color = b.value;
+    if (b.type === 'image' && b.value) out.picture = picturePointer(b.value);
+    if (b.type === 'slideshow' && Array.isArray(b.images)) out.images = b.images.map(picturePointer);
+    for (const k of ['opacity', 'fit', 'overlayOpacity', 'overlayBlur', 'interval', 'transition', 'transitionDuration']) {
+      if (b[k] !== undefined) out[k] = b[k];
+    }
+    return out;
+  };
+  const background = (n: Obj) => {
+    if (!('background' in n)) return;
+    const b = wireBackground(n.background);
+    if (b) n.background = b;
+    else delete n.background;
+  };
   const fix = (n: Obj) => {
     pointer(n);
     // Phase 3.2b step 4: a tab's or folder's gate is held as the server sends it (stopsStatusChecks).
@@ -284,6 +313,7 @@ function named(today: Obj, wire: Obj, pics: Pics = {}): Obj {
     }
     // HOPS 3.0.0's own name for a cross-fade (listed: an old name).
     if (n.background?.transition === 'fade') n.background.transition = 'crossfade';
+    background(n);
     // A built-in icon of a set this HOPS doesn't have is removed and listed; the generic icon shows.
     if (typeof n.icon === 'string' && n.icon.includes(':') && !ICON_NAME_SETS.includes(n.icon.split(':')[0] as any) &&
         !n.icon.startsWith('app:') && wireItem.get(n.id) && !wireItem.get(n.id)!.icon) delete n.icon;
@@ -317,6 +347,9 @@ function named(today: Obj, wire: Obj, pics: Pics = {}): Obj {
   // listed: what's behind shows.
   const unfound = (b: Obj | undefined) => !!b && (b.images ?? [b.value]).every((a: string) => typeof a === 'string' && a.startsWith('/api/'));
   if (!wire.background && unfound(today.background)) delete today.background;
+  background(today);
+  // Phase 3.2b step 13: the dashboard holds its background entries as sent.
+  today.backgrounds = structuredClone(wire.backgrounds ?? []);
   // Phase 3.2b step 5: a tab holds its tiles and folders as `items`, as sent (its 48 columns are fixed).
   (today.tabs ?? []).forEach((t: Obj) => {
     t.items = t.root?.children ?? [];
@@ -350,9 +383,8 @@ describe('the save adapter (removed in 3.2b)', () => {
   for (const c of cases as unknown as ReadCase[]) {
     it(`sends every dashboard of ${c.fixture} back as it was read`, () => {
       for (const wire of c.wire) {
-        const { dashboard, dropped } = dashboardToWire(dashboardFromWire(structuredClone(wire) as any));
+        const { dashboard } = dashboardToWire(dashboardFromWire(structuredClone(wire) as any));
         expect(differences(JSON.parse(JSON.stringify(dashboard)), treeOf(wire)), `${c.fixture} ${wire.id}`).toEqual([]);
-        expect(dropped).toEqual([]);
       }
     });
   }
@@ -375,22 +407,20 @@ describe('the save adapter (removed in 3.2b)', () => {
   };
 
   it('sends back a picture this HOPS can\'t draw as it was read, never dropping it', () => {
-    const { dashboard, dropped } = dashboardToWire(dashboardFromWire(structuredClone(missing) as any));
+    const { dashboard } = dashboardToWire(dashboardFromWire(structuredClone(missing) as any));
     expect(differences(JSON.parse(JSON.stringify(dashboard)), treeOf(missing))).toEqual([]);
-    expect(dropped).toEqual([]);
   });
 
-  it('a picture chosen in its place wins; a slideshow changed keeps the pictures it can\'t draw', () => {
+  it('a pointer chosen in its place is sent as it is, the ones it can\'t draw too (phase 3.2b steps 12 and 13)', () => {
     const d = dashboardFromWire(structuredClone(missing) as any) as Obj;
     const [a] = d.tabs[0].items;
-    a.icon = 'yours:1'; // a pointer the dashboard already holds, picked for another tile (phase 3.2b step 12)
-    d.background.images = ['/presets/a.jpg', '/pictures/bb.jpg'];
-    d.tabs[0].background.value = '/pictures/bb.jpg';
-    const { dashboard, dropped } = dashboardToWire(d);
+    a.icon = 'yours:1'; // a pointer the dashboard already holds, picked for another tile
+    d.background.images = ['preset:a.jpg', 'yours:2', 'yours:9'];
+    d.tabs[0].background.picture = 'yours:2';
+    const { dashboard } = dashboardToWire(d);
     expect(dashboard.tabs[0].items[0].icon).toBe('yours:1');
     expect(dashboard.tabs[0].background).toEqual({ kind: 'picture', picture: 'yours:2' });
-    expect(dashboard.background).toEqual({ kind: 'slideshow', images: ['preset:a.jpg', 'yours:2', 'yours:9', 'preset:gone.jpg'] });
-    expect(dropped).toEqual([]);
+    expect(dashboard.background).toEqual({ kind: 'slideshow', images: ['preset:a.jpg', 'yours:2', 'yours:9'] });
   });
 
   const base = (extra: Obj = {}): Obj => ({ id: 'd', name: 'D', path: '/d', position: 3, revision: 4, tabs: [], ...extra });
@@ -403,34 +433,29 @@ describe('the save adapter (removed in 3.2b)', () => {
     expect(dashboard).toMatchObject({ position: 3, revision: 4, adminOnly: false });
   });
 
-  it('sends what another choice hides, for the server to drop and say; leaves out only what the tree can\'t hold, saying so', () => {
+  it('sends what another choice hides, for the server to drop and say', () => {
     const d = base({
       header: { left: 'none', leftText: 'Hi', title: 'none', titleText: 'Mine' },
-      background: { inherit: true, type: 'image', value: '/presets/a.jpg' },
+      // A colour background with a fit (a picture's): sent, for the server to drop and say (decision 4).
+      background: { kind: 'colour', color: '#123456', fit: 'cover' },
       tabs: [{ id: 't', name: 'T', items: [
         { kind: 'note', id: 'n', name: 'N', note: { shape: 'speech', pin: 'round', noteDroop: false }, placement: { x: 0, y: 0 } },
         { kind: 'link', id: 'a', name: 'A', link: { url: 'https://a.example.com', statusCheck: false, mustContain: 'ok', upCodes: [{ from: 200, to: 299 }] },
           placement: { x: 4, y: 0 } }
       ] }]
     });
-    const { dashboard, dropped } = dashboardToWire(d);
+    const { dashboard } = dashboardToWire(d);
     expect(dashboard.header).toEqual({ left: 'none', leftText: 'Hi', title: 'none', titleText: 'Mine' }); // held and sent as is
-    expect(dashboard.background).toBeUndefined();
+    expect(dashboard.background).toEqual({ kind: 'colour', color: '#123456', fit: 'cover' });
     expect(dashboard.tabs[0].items[0]).toEqual({ id: 'n', kind: 'note', name: 'N', placement: { x: 0, y: 0 }, note: { shape: 'speech', pin: 'round', noteDroop: false } });
     expect(dashboard.tabs[0].items[1].link).toEqual({ url: 'https://a.example.com', statusCheck: false, mustContain: 'ok', upCodes: [{ from: 200, to: 299 }] });
-    expect(dropped).toEqual([
-      'the dashboard "D"\'s background: its own picture or colour (it is set to use what\'s behind)'
-    ]);
+    expect(dashboard).not.toHaveProperty('dropped');
   });
 
-  it('turns built-in addresses back into their pointers, and refuses a picture it can\'t name, saying which (unreadable codes are the dialog\'s: its Save waits)', () => {
-    // An icon is held as its pointer (phase 3.2b step 12) and sent as it is.
-    const d = base({ tabs: [{ id: 't', name: 'Home', icon: 'app:plex', background: { type: 'slideshow', images: ['/presets/a.jpg'] },
+  it('sends an icon and a background as their pointers, as held (phase 3.2b steps 12 and 13)', () => {
+    const d = base({ tabs: [{ id: 't', name: 'Home', icon: 'app:plex', background: { kind: 'slideshow', images: ['preset:a.jpg'] },
       items: [] }] });
     const { dashboard } = dashboardToWire(d);
     expect(dashboard.tabs[0]).toMatchObject({ icon: 'app:plex', background: { kind: 'slideshow', images: ['preset:a.jpg'] } });
-    const picked = base({ tabs: [{ id: 't', name: 'Home', background: { type: 'image', value: '/backgrounds/uploaded-nas.jpg' }, items: [] }] });
-    expect(() => dashboardToWire(picked)).toThrow(WireSaveError);
-    expect(() => dashboardToWire(picked)).toThrow('Not saved: HOPS can\'t save the picture chosen for the "Home" tab\'s background yet.');
   });
 });

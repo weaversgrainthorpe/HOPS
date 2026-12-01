@@ -61,9 +61,9 @@ describe('editorActions', () => {
   });
 
   it('Header and Background edit the draft — no request, undoable', () => {
-    setLook({ title: 'own', titleText: 'Draft' }, { type: 'color', value: '#123456' });
+    setLook({ title: 'own', titleText: 'Draft' }, { kind: 'colour', color: '#123456' });
     expect(draft().header).toEqual({ title: 'own', titleText: 'Draft' });
-    expect(draft().background).toEqual({ type: 'color', value: '#123456' });
+    expect(draft().background).toEqual({ kind: 'colour', color: '#123456' });
     expect(get(dirty)).toBe(true);
     expect(fetchSpy).not.toHaveBeenCalled();
     undo();
@@ -75,13 +75,13 @@ describe('editorActions', () => {
     expect(setLook({ title: 'own', titleText: 'Saved title' }, undefined)).toBe(true);
     expect(draft()).toBe(before); // nothing changed: no undo step
     expect(get(session)!.undo).toHaveLength(0);
-    expect(setLook({ title: 'own', titleText: 'Both' }, { type: 'color', value: '#123456' })).toBe(true);
+    expect(setLook({ title: 'own', titleText: 'Both' }, { kind: 'colour', color: '#123456' })).toBe(true);
     expect(draft().header).toEqual({ title: 'own', titleText: 'Both' });
-    expect(draft().background).toEqual({ type: 'color', value: '#123456' });
+    expect(draft().background).toEqual({ kind: 'colour', color: '#123456' });
     expect(get(session)!.undo).toHaveLength(1);
     expect(get(session)!.lastLabel).toBe('Edit dashboard');
     // Key order does not count as a change.
-    expect(setLook({ title: 'own', titleText: 'Both' }, { value: '#123456', type: 'color' })).toBe(true);
+    expect(setLook({ title: 'own', titleText: 'Both' }, { color: '#123456', kind: 'colour' })).toBe(true);
     expect(get(session)!.undo).toHaveLength(1);
     undo();
     expect(draft()).toEqual(before);
@@ -178,11 +178,11 @@ describe('editorActions', () => {
   });
 
   it('editTab with a background is ONE undo step; null removes it; undefined leaves it', () => {
-    expect(editTab('t1', { name: 'Main 2', background: { type: 'color', value: '#123456', opacity: 0.5 } })).toBe(true);
-    expect(draft().tabs[0]).toMatchObject({ name: 'Main 2', background: { type: 'color', value: '#123456', opacity: 0.5 } });
+    expect(editTab('t1', { name: 'Main 2', background: { kind: 'colour', color: '#123456', opacity: 0.5 } })).toBe(true);
+    expect(draft().tabs[0]).toMatchObject({ name: 'Main 2', background: { kind: 'colour', color: '#123456', opacity: 0.5 } });
     expect(get(session)!.undo).toHaveLength(1);
     expect(editTab('t1', { name: 'Main 3' })).toBe(true);
-    expect(draft().tabs[0].background).toEqual({ type: 'color', value: '#123456', opacity: 0.5 });
+    expect(draft().tabs[0].background).toEqual({ kind: 'colour', color: '#123456', opacity: 0.5 });
     expect(editTab('t1', { name: 'Main 3', background: null })).toBe(true);
     expect(draft().tabs[0]).not.toHaveProperty('background');
     undo();
@@ -194,8 +194,8 @@ describe('editorActions', () => {
   });
 
   it('editFolder with a background is ONE undo step that reverts fields and background', () => {
-    expect(editFolder('f1', { name: 'Renamed', background: { type: 'image', value: '/presets/network-grid.jpg' } })).toBe(true);
-    expect(nodeIn(draft(), 'f1')).toMatchObject({ name: 'Renamed', folder: { background: { type: 'image' } } });
+    expect(editFolder('f1', { name: 'Renamed', background: { kind: 'picture', picture: 'preset:network-grid.jpg' } })).toBe(true);
+    expect(nodeIn(draft(), 'f1')).toMatchObject({ name: 'Renamed', folder: { background: { kind: 'picture' } } });
     expect(get(session)!.undo).toHaveLength(1);
     undo();
     expect(nodeIn(draft(), 'f1')!.name).toBe('F1');

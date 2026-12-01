@@ -23,9 +23,9 @@ vi.mock('$lib/utils/api', async (orig) => ({
   createBackgroundCategory: vi.fn()
 }));
 
-const IMGS = ['/presets/network-grid.jpg', '/presets/dark-gradient.jpg'];
+const IMGS = ['preset:network-grid.jpg', 'preset:dark-gradient.jpg'];
 const slideshow = (opacity = 1): Background => ({
-  type: 'slideshow', images: [...IMGS], interval: 42, transition: 'kenburns', transitionDuration: 2.5,
+  kind: 'slideshow', images: [...IMGS], interval: 42, transition: 'kenburns', transitionDuration: 2.5,
   overlayOpacity: 0.3, overlayBlur: 4, opacity
 });
 /** The stored background that gives this case's form state (see-through = opacity below 1). */
@@ -178,7 +178,7 @@ describe('BackgroundSection renders exactly the capability table', () => {
   });
 
   it('switching Image -> Slideshow with motion hidden keeps the stored timing fields', async () => {
-    const bg: Background = { type: 'image', value: IMGS[0], interval: 77, transition: 'flip', transitionDuration: 3 };
+    const bg: Background = { kind: 'picture', picture: IMGS[0], interval: 77, transition: 'flip', transitionDuration: 3 };
     const { component } = render(BackgroundSection, {
       level: 'folder', runtime: { folderAnimationsOn: false, reducedMotion: false }, background: structuredClone(bg)
     });
@@ -189,13 +189,13 @@ describe('BackgroundSection renders exactly the capability table', () => {
     await fireEvent.click(await screen.findByRole('button', { name: 'Add Teal to navy to the slideshow' }));
     const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
     expect(r.ok).toBe(true);
-    expect(r.value).toMatchObject({ type: 'slideshow', interval: 77, transition: 'flip', transitionDuration: 3, images: [IMGS[1]] });
+    expect(r.value).toMatchObject({ kind: 'slideshow', interval: 77, transition: 'flip', transitionDuration: 3, images: [IMGS[1]] });
   });
 });
 
 describe('BackgroundSection links to Settings › Backgrounds (Task 45)', () => {
   it('the gallery says where categories are managed, as plain text: no link to leave the edit by (Task 123)', () => {
-    render(BackgroundSection, { level: 'dashboard', runtime: BACKGROUND_CASES[0].runtime, background: { type: 'image', value: IMGS[0] } });
+    render(BackgroundSection, { level: 'dashboard', runtime: BACKGROUND_CASES[0].runtime, background: { kind: 'picture', picture: IMGS[0] } });
     const line = document.querySelector('[data-manage-link="backgrounds"]')!;
     expect(line.textContent!.trim()).toBe('Categories are managed in Settings › Backgrounds › Manage categories.');
     expect(line.querySelector('a')).toBeNull();
@@ -281,5 +281,24 @@ describe("the picker's categories", () => {
       await fireEvent.click(within(screen.getByRole('group', { name: 'Image fit' })).getByText('Fill'));
       expect(hintOf('image-fit-hint')!.textContent).toBe(BACKGROUND_HINTS.fit.fill);
     });
+  });
+});
+
+// B1 (owner, 2026-11-30: "Allow it, with sliders"): a colour background has the overlay darkness and blur too, at
+// the levels that have them (not folders), and writes them when moved.
+describe('a colour background shows the overlay darkness and blur (B1)', () => {
+  for (const level of ['dashboard', 'tab'] as const) {
+    it(`${level}: both sliders show, and moving one writes it`, async () => {
+      const { component } = render(BackgroundSection, { level, runtime: { reducedMotion: false }, background: { kind: 'colour', color: '#123456' } });
+      expect(screen.getByText(/^Overlay darkness/)).toBeInTheDocument();
+      expect(screen.getByText(/^Overlay blur/)).toBeInTheDocument();
+      await fireEvent.input(screen.getByLabelText(/^Overlay darkness/), { target: { value: '40' } });
+      const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
+      expect(r).toEqual({ ok: true, value: { kind: 'colour', color: '#123456', overlayOpacity: 0.4 } });
+    });
+  }
+  it('folder: none (one overlay, at the canvas)', () => {
+    render(BackgroundSection, { level: 'folder', runtime: { reducedMotion: false, folderAnimationsOn: true }, background: { kind: 'colour', color: '#123456' } });
+    expect(screen.queryByText(/^Overlay darkness/)).toBeNull();
   });
 });

@@ -111,11 +111,11 @@ function shadeKeeping(base: Rgb, to: Rgb, t: number, text: Rgb): string {
 export function colourBackgroundText(
   color: string | null | undefined,
   textColor: string | null | undefined,
-  background: { type?: string; value?: unknown; inherit?: boolean } | null | undefined
+  background: { kind?: string; color?: unknown } | null | undefined
 ): string | undefined {
-  if ((typeof color === 'string' && color.trim() !== '') || !background || background.type !== 'color' || background.inherit) return undefined;
-  if (typeof background.value !== 'string') return undefined;
-  const t = textColourOn(background.value, textColor);
+  if ((typeof color === 'string' && color.trim() !== '') || !background || background.kind !== 'colour') return undefined;
+  if (typeof background.color !== 'string') return undefined;
+  const t = textColourOn(background.color, textColor);
   return t.themed ? undefined : t.text;
 }
 

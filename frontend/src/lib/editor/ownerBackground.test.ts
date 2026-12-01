@@ -4,7 +4,7 @@ import type { LayoutDashboard } from '$lib/types/layout';
 
 // Task 48: a dashboard's, tab's or folder's background set from Settings › Backgrounds (outside edit
 // mode): only that background changes; a tab or folder that isn't there is refused, never added.
-const img = (value: string) => ({ type: 'image' as const, value });
+const img = (picture: string) => ({ kind: 'picture' as const, picture });
 const dash = (): LayoutDashboard => ({
 	id: 'd1', name: 'Home', path: '/home', revision: 3, background: img('/a.jpg'),
 	tabs: [{

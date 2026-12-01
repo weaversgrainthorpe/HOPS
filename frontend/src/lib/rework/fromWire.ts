@@ -24,7 +24,6 @@ import {
   type Link,
   type Look,
   type Note,
-  type PictureEntry,
   type Placement,
   type Script,
   type Tab,
@@ -74,49 +73,27 @@ function indexEntryFromWire(e: WireIndexEntry): Obj {
 
 /** One dashboard, whole, as today's in-memory LayoutDashboard. */
 export function dashboardFromWire(d: WireDashboard): Obj {
-  const pics = pictureAddresses(d.backgrounds);
   const out: Obj = { id: d.id, name: d.name, path: d.path, position: d.position, revision: d.revision, display: d.display };
   // The icon entries are held as sent (phase 3.2b step 12): the items' and tabs' icons are drawn from them.
   out.icons = (d.icons ?? []).map((e) => ({ ...e }));
+  // The background entries too (phase 3.2b step 13): the backgrounds' pictures are drawn from them.
+  out.backgrounds = (d.backgrounds ?? []).map((e) => ({ ...e }));
   if (d.adminOnly) out.adminOnly = true;
   if (d.newItemSize) out.newItemSize = d.newItemSize;
   if (d.header) out.header = { ...d.header };
   if (d.settings) out.settings = { ...d.settings };
-  const bg = backgroundFromWire(d.background, pics);
-  if (bg) out.background = bg;
+  // Held as sent (phase 3.2b step 13): absent = use what's behind.
+  if (d.background) out.background = structuredClone(d.background);
   if (d.signedOutView) out.signedOutView = true;
-  out.tabs = (d.tabs ?? []).map((t) => tabFromWire(t, pics));
+  out.tabs = (d.tabs ?? []).map((t) => tabFromWire(t));
   return out;
 }
 
-/**
- * Where each background picture the dashboard points at is drawn from, by its pointer. Each address is also kept
- * the other way (address → pointer) for the save (dashboardToWire): today's background names a picture by its
- * address (until step 13).
- */
-function pictureAddresses(backgrounds: PictureEntry[] | undefined) {
-  const bg = new Map<string, string>();
-  for (const e of backgrounds ?? []) {
-    if (!e.address) continue;
-    bg.set(e.ref, e.address);
-    backgroundPointers.set(e.address, e.ref);
-    drawnBackgrounds.add(e.ref);
-  }
-  return { bg };
-}
-
-/** Every background picture address this page was sent, and the pointer it stands for (filled by every read). */
-const backgroundPointers = new Map<string, string>();
-/** Every background pointer this page was sent an address for (the rest: pictures this HOPS can't draw). */
-const drawnBackgrounds = new Set<string>();
-type Pics = ReturnType<typeof pictureAddresses>;
-
-function tabFromWire(t: Tab, pics: Pics): Obj {
+function tabFromWire(t: Tab): Obj {
   const out: Obj = { id: t.id, name: t.name, ...lookFromWire(t) };
   if (t.stopsStatusChecks) out.stopsStatusChecks = true;
-  const bg = backgroundFromWire(t.background, pics);
-  if (bg) out.background = bg;
-  out.items = (t.items ?? []).map((it) => itemFromWire(it, pics));
+  if (t.background) out.background = structuredClone(t.background);
+  out.items = (t.items ?? []).map((it) => itemFromWire(it));
   return out;
 }
 
@@ -129,8 +106,8 @@ function lookFromWire(l: Look): Obj {
   return out;
 }
 
-function itemFromWire(it: Item, pics: Pics): Obj {
-  if (it.kind === 'folder' && it.folder) return folderFromWire(it, pics);
+function itemFromWire(it: Item): Obj {
+  if (it.kind === 'folder' && it.folder) return folderFromWire(it);
   const out: Obj = { kind: it.kind, id: it.id, name: it.name };
   if (it.description) out.description = it.description;
   if (it.size) out.size = it.size;
@@ -150,65 +127,28 @@ function itemFromWire(it: Item, pics: Pics): Obj {
   return out;
 }
 
-function folderFromWire(it: Item, pics: Pics): Obj {
+function folderFromWire(it: Item): Obj {
   const f = it.folder!;
   const out: Obj = { kind: 'folder', id: it.id, name: it.name };
   if (it.description) out.description = it.description;
   Object.assign(out, lookFromWire(it));
   if (it.size) out.size = it.size;
   if (it.placement) out.placement = { x: it.placement.x, y: it.placement.y, w: it.placement.w ?? 0, h: it.placement.h ?? 0 };
-  // The folder part is held as sent (phase 3.2b step 10), its background in today's form until step 13.
+  // The folder part is held as sent (phase 3.2b steps 10 and 13).
   const { background, items, ...part } = f;
-  const bg = backgroundFromWire(background, pics);
-  out.folder = { ...part, ...(part.maxTiles ? { maxTiles: { ...part.maxTiles } } : {}), ...(bg ? { background: bg } : {}),
-    items: (items ?? []).map((c) => itemFromWire(c, pics)) };
-  return out;
-}
-
-/**
- * A background as today's {type, value | images, …}; a picture by its address. A picture this HOPS can't draw
- * is kept (pictureRef; a slideshow's whole list as imageRefs), which the renderer doesn't read, so a save sends
- * it back, never dropping it silently.
- */
-function backgroundFromWire(b: Background | undefined, pics: Pics): Obj | undefined {
-  if (!b) return undefined;
-  const out: Obj = {};
-  if (b.kind === 'colour') {
-    out.type = 'color';
-    out.value = b.color ?? '';
-  } else if (b.kind === 'picture') {
-    out.type = 'image';
-    out.value = (b.picture && pics.bg.get(b.picture)) || '';
-    if (b.picture && !out.value) out.pictureRef = b.picture;
-  } else if (b.kind === 'slideshow') {
-    out.type = 'slideshow';
-    const refs = b.images ?? [];
-    out.images = refs.map((ref) => pics.bg.get(ref)).filter((a): a is string => !!a);
-    if ((out.images as string[]).length !== refs.length) out.imageRefs = [...refs];
-  } else {
-    return undefined;
-  }
-  for (const k of ['opacity', 'fit', 'overlayOpacity', 'overlayBlur', 'interval', 'transition', 'transitionDuration'] as const) {
-    if (b[k] !== undefined && b[k] !== '') out[k] = b[k];
-  }
+  out.folder = { ...part, ...(part.maxTiles ? { maxTiles: { ...part.maxTiles } } : {}), ...(background ? { background: structuredClone(background) } : {}),
+    items: (items ?? []).map((c) => itemFromWire(c)) };
   return out;
 }
 
 // ---- the way out: today's in-memory shape → the wire form, for a save (phase 3.2a; removed in 3.2b) ----------
 
-/** A dashboard the adapter couldn't put into the wire form: said in plain words, nothing is sent. */
-export class WireSaveError extends Error {}
-
 /**
- * Today's in-memory dashboard as the design §4.1 tree, ready for PUT /api/dashboards/{id}. Every value is passed as it is: what another choice hides is dropped and said by the
- * server (decision 4). Only what the wire form can't hold at all is left out here and said in `dropped` (a hidden
- * header left text; a picture kept under "use what's behind"). A picture whose address this page can't turn
- * back into its pointer (one picked from a list not yet moved to the new storage) refuses the save, saying which.
+ * Today's in-memory dashboard as the design §4.1 tree, ready for PUT /api/dashboards/{id}. Every value is passed as
+ * it is: what another choice hides is dropped and said by the server (decision 4).
  */
-export function dashboardToWire(d: Obj): { dashboard: Dashboard; dropped: string[] } {
-  const dropped: string[] = [];
+export function dashboardToWire(d: Obj): { dashboard: Dashboard } {
   const name = typeof d.name === 'string' ? d.name : '';
-  const where = name.trim() ? `the dashboard "${name}"` : 'the dashboard';
   const out: Dashboard = {
     id: String(d.id ?? ''), name, path: typeof d.path === 'string' ? d.path : '',
     position: typeof d.position === 'number' ? d.position : 0, revision: typeof d.revision === 'number' ? d.revision : 0,
@@ -219,20 +159,10 @@ export function dashboardToWire(d: Obj): { dashboard: Dashboard; dropped: string
   if (d.header && Object.keys(d.header as Obj).length) out.header = { ...(d.header as Header) };
   // The dashboard's own settings are held in the wire form already (phase 3.2b step 3).
   if (d.settings && Object.keys(d.settings as Obj).length) out.settings = { ...(d.settings as DashSettings) };
-  const bg = backgroundToWire(d.background as Obj | undefined, where, dropped);
-  if (bg) out.background = bg;
-  out.tabs = (Array.isArray(d.tabs) ? (d.tabs as Obj[]) : []).map((t) => tabToWire(t, dropped));
-  return { dashboard: out, dropped };
-}
-
-/** The pointer a picture's address stands for, or a WireSaveError saying which picture. */
-function pointerOf(address: string, list: Map<string, string>, what: string): string {
-  const known = list.get(address);
-  if (known) return known;
-  const preset = /^\/presets\/([^/]+)$/.exec(address);
-  if (preset) return `preset:${preset[1]}`;
-  throw new WireSaveError(`Not saved: HOPS can't save the picture chosen for ${what} yet. Choose another for it (a built-in one, ` +
-    'one already on a dashboard, or none), then Save again.');
+  // The background is held in the wire form already (phase 3.2b step 13): sent as it is.
+  if (d.background) out.background = structuredClone(d.background) as Background;
+  out.tabs = (Array.isArray(d.tabs) ? (d.tabs as Obj[]) : []).map((t) => tabToWire(t));
+  return { dashboard: out };
 }
 
 function lookToWire(n: Obj): Look {
@@ -243,24 +173,16 @@ function lookToWire(n: Obj): Look {
   return out;
 }
 
-function tabToWire(t: Obj, dropped: string[]): Tab {
+function tabToWire(t: Obj): Tab {
   const name = typeof t.name === 'string' ? t.name : '';
-  const where = `the "${name}" tab`;
   const out: Tab = { id: String(t.id ?? ''), name, ...lookToWire(t), stopsStatusChecks: t.stopsStatusChecks === true, items: [] };
-  const bg = backgroundToWire(t.background as Obj | undefined, where, dropped);
-  if (bg) out.background = bg;
+  if (t.background) out.background = structuredClone(t.background) as Background;
   const kids = (Array.isArray(t.items) ? t.items : []) as Obj[];
-  out.items = kids.map((k) => itemToWire(k, name, true, dropped));
+  out.items = kids.map((k) => itemToWire(k, true));
   return out;
 }
 
-function itemWhere(n: Obj, tab: string): string {
-  const kind = n.kind === 'folder' ? 'folder' : n.kind === 'note' ? 'note' : 'tile';
-  return `the ${kind} "${typeof n.name === 'string' ? n.name : ''}" on the "${tab}" tab`;
-}
-
-function itemToWire(n: Obj, tab: string, onTab: boolean, dropped: string[]): Item {
-  const where = itemWhere(n, tab);
+function itemToWire(n: Obj, onTab: boolean): Item {
   const out: Item = { id: String(n.id ?? ''), kind: 'link', name: typeof n.name === 'string' ? n.name : '' };
   if (typeof n.description === 'string' && n.description) out.description = n.description;
   if (typeof n.size === 'string' && n.size) out.size = n.size;
@@ -269,13 +191,10 @@ function itemToWire(n: Obj, tab: string, onTab: boolean, dropped: string[]): Ite
     out.kind = 'folder';
     Object.assign(out, lookToWire(n));
     if (onTab && p) out.placement = { x: Number(p.x ?? 0), y: Number(p.y ?? 0), w: Number(p.w ?? 0), h: Number(p.h ?? 0) };
-    // The folder part is held in the wire form (phase 3.2b step 10): sent as it is, its background turned back
-    // until step 13.
-    const { background, items, ...part } = (n.folder ?? {}) as Obj;
+    // The folder part is held in the wire form (phase 3.2b steps 10 and 13): sent as it is.
+    const { items, ...part } = (n.folder ?? {}) as Obj;
     const f = structuredClone(part) as unknown as Folder;
-    const bg = backgroundToWire(background as Obj | undefined, where, dropped);
-    if (bg) f.background = bg;
-    f.items = ((Array.isArray(items) ? items : []) as Obj[]).map((k) => itemToWire(k, tab, false, dropped));
+    f.items = ((Array.isArray(items) ? items : []) as Obj[]).map((k) => itemToWire(k, false));
     out.folder = f;
     return out;
   }
@@ -296,52 +215,6 @@ function itemToWire(n: Obj, tab: string, onTab: boolean, dropped: string[]): Ite
   } else {
     // The link part is held in the wire form (phase 3.2b step 7): sent as it is.
     out.link = n.link ? (structuredClone(n.link) as Link) : { statusCheck: false };
-  }
-  return out;
-}
-
-function backgroundToWire(b: Obj | undefined, where: string, dropped: string[]): Background | undefined {
-  if (!b) return undefined;
-  const of = `${where}'s background`;
-  if (b.inherit === true) {
-    // "Use what's behind": this level has no background of its own; a picture kept with it goes.
-    if ((typeof b.value === 'string' && b.value) || (Array.isArray(b.images) && b.images.length)) {
-      dropped.push(`${of}: its own picture or colour (it is set to use what's behind)`);
-    }
-    return undefined;
-  }
-  const out: Background = { kind: '' };
-  const value = typeof b.value === 'string' ? b.value : '';
-  const images = Array.isArray(b.images) ? (b.images as unknown[]).filter((x): x is string => typeof x === 'string' && x !== '') : [];
-  if (b.type === 'color') {
-    out.kind = 'colour';
-    if (value) out.color = value;
-  } else if (b.type === 'image') {
-    out.kind = 'picture';
-    if (value) out.picture = pointerOf(value, backgroundPointers, of);
-    else if (typeof b.pictureRef === 'string' && b.pictureRef) out.picture = b.pictureRef; // one this HOPS can't draw, as read
-  } else if (b.type === 'slideshow') {
-    out.kind = 'slideshow';
-    out.images = images.map((a) => pointerOf(a, backgroundPointers, of));
-    // The pictures this HOPS can't draw go back too: in their places while the rest is as read, after the rest
-    // once the slideshow was changed.
-    const refs = Array.isArray(b.imageRefs) ? (b.imageRefs as unknown[]).filter((x): x is string => typeof x === 'string' && x !== '') : [];
-    const unchanged = refs.filter((r) => drawnBackgrounds.has(r));
-    if (refs.length) {
-      out.images = unchanged.join('\n') === out.images.join('\n') ? refs : [...out.images, ...refs.filter((r) => !drawnBackgrounds.has(r))];
-    }
-    if (out.images.length === 0) delete out.images;
-  } else {
-    return undefined;
-  }
-  // What the kind doesn't use is sent too (the server drops it and says so), except pictures it can't name.
-  if (out.kind !== 'slideshow' && images.length) {
-    const named = images.flatMap((a) => (backgroundPointers.has(a) || /^\/presets\//.test(a) ? [pointerOf(a, backgroundPointers, of)] : []));
-    if (named.length) out.images = named;
-  }
-  for (const k of ['fit', 'transition'] as const) if (typeof b[k] === 'string' && b[k]) out[k] = b[k] as string;
-  for (const k of ['opacity', 'overlayOpacity', 'overlayBlur', 'interval', 'transitionDuration'] as const) {
-    if (typeof b[k] === 'number') out[k] = b[k] as number;
   }
   return out;
 }

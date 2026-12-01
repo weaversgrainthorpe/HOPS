@@ -5,7 +5,7 @@
   // bar; `corner` is a small tab just OUTSIDE the box's top-left edge (the
   // parent must be positioned).
   import type { Background } from '$lib/types';
-  import { failedBackgroundUrls, failedFor } from '$lib/stores/backgroundErrors';
+  import { failedBackgroundPictures, failedFor } from '$lib/stores/backgroundErrors';
   import { backgroundNote } from '$lib/layout/barNoteTexts';
   import { revealNote } from '$lib/utils/revealNote';
 
@@ -22,7 +22,7 @@
     reveal?: boolean;
   }
   let { background, editing, level, placement, label, reveal = false }: Props = $props();
-  const failed = $derived(editing ? failedFor(background, $failedBackgroundUrls) : []);
+  const failed = $derived(editing ? failedFor(background, $failedBackgroundPictures) : []);
   // A web address HOPS couldn't copy is never loaded (Task 166): it says so, and where Retry is.
   const text = $derived(backgroundNote(failed, level, label ?? ''));
 </script>

@@ -160,6 +160,8 @@ export interface LayoutDashboard {
   adminOnly?: boolean;
   /** The icons its items and tabs point at, as the server sent them (drawn from; never sent back). */
   icons?: PictureEntry[];
+  /** The background pictures its levels point at, as the server sent them (drawn from; never sent back). */
+  backgrounds?: PictureEntry[];
   /** Dashboard background; missing or inherit form = the global one. */
   background?: Background;
   /** The dashboard's own settings: each absent = follow the global setting (statusChecksEnabled: absent or false, decision 7). */

@@ -71,27 +71,11 @@ export interface Entry {
 }
 
 /**
- * A dashboard, tab or folder background. Missing, or `inherit: true`,
- * means the level inherits its parent's background; the inherit form keeps
- * any stored picture fields (an "off but kept" picture). Otherwise `type`
- * names the picture kind. The backend verifies this shape on every save.
+ * A dashboard's, tab's or folder's own background, as the server sends it (phase 3.2b step 13): absent = use what's
+ * behind (no inherit form). `kind` is 'colour', 'picture' or 'slideshow'; a picture is a pointer (a built-in's key,
+ * "preset:<file>", or "yours:<id>"), drawn by backgroundPointer.ts.
  */
-export interface Background {
-  /** Present on a picture; optional only in the inherit form. */
-  type?: 'image' | 'slideshow' | 'color';
-  /** true: inherit the parent's background, keeping these picture fields stored. */
-  inherit?: boolean;
-  /** 0–1 show-through opacity of this level's surface (default 1); distinct from overlayOpacity. */
-  opacity?: number;
-  value?: string;
-  images?: string[]; // at most 200
-  interval?: number; // Duration in seconds between slides
-  fit?: BackgroundFit; // How to fit the image
-  transition?: TransitionName; // Transition effect
-  transitionDuration?: number; // Duration in seconds (0.5 to 5)
-  overlayOpacity?: number; // 0-1, darkness of overlay on content area (default 0.7)
-  overlayBlur?: number; // 0-20, blur in px on content area (default 10)
-}
+export type { Background } from '$lib/generated/wire';
 
 /** GET /api/config: the stored v3 document, plus this start's migration notices. */
 export interface Config extends LayoutDoc {

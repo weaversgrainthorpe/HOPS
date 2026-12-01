@@ -17,7 +17,7 @@ import { editMode } from '$lib/stores/editMode';
 import { isAuthenticated } from '$lib/stores/auth';
 import { resetFolderViewsForTests } from '$lib/stores/folderView';
 import { openInPlace, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
-import { failedBackgroundUrls, clearBackgroundErrors } from '$lib/stores/backgroundErrors';
+import { failedBackgroundPictures, clearBackgroundErrors } from '$lib/stores/backgroundErrors';
 import { begin, resetEditSessionForTests } from '$lib/stores/editSession';
 import type { Background } from '$lib/types';
 import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
@@ -71,15 +71,23 @@ const folder = (id: string, name: string, children: any[], extra: any = {}): any
   // folder contents have no placements
   folder: { open: true, contentSize: 'medium', items: children.map(({ placement: _p, ...c }) => c), showTitle: true, stopsStatusChecks: false, ...extra.folder }
 });
-const image = (value: string, extra: Partial<Background> = {}): Background => ({ type: 'image', value, ...extra });
+// Phase 3.2b step 13: a background's pictures are pointers, drawn from the dashboard's background entries. Each
+// address a test uses is one of yours, its entry held with the dashboard (dash()).
+const refs = new Map<string, string>();
+const ref = (address: string) => {
+  if (!refs.has(address)) refs.set(address, `yours:${address}`);
+  return refs.get(address)!;
+};
+const image = (value: string, extra: Partial<Background> = {}): Background => ({ kind: 'picture', picture: ref(value), ...extra });
 const slideshow = (images: string[], extra: Partial<Background> = {}): Background => ({
-  type: 'slideshow', images, interval: 10, transition: 'crossfade', transitionDuration: 1, ...extra
+  kind: 'slideshow', images: images.map(ref), interval: 10, transition: 'crossfade', transitionDuration: 1, ...extra
 });
 
 function dash(over: Partial<LayoutDashboard> = {}, tabs?: LayoutTab[]): LayoutDashboard {
   return {
     id: 'd1', name: 'Home', path: '/home', revision: 1,
     display: { animatedFolderBackgrounds: true },
+    get backgrounds() { return [...refs].map(([address, r]) => ({ ref: r, address })); },
     tabs: tabs ?? [
       { id: 't1', name: 'Main', items: [tile('m1', 'MainTile')] },
       { id: 't2', name: 'Second', items: [tile('s1', 'SecondTile')] }
@@ -135,8 +143,8 @@ describe('dashboard and tab layers', () => {
       { id: 't1', name: 'Plain', items: [] },
       { id: 't2', name: 'Opaque', background: image('/backgrounds/t.jpg', { overlayOpacity: 0.2, overlayBlur: 6 }), items: [] },
       { id: 't3', name: 'Half', background: image('/backgrounds/h.jpg', { opacity: 0.5, overlayOpacity: 0.9, overlayBlur: 15 }), items: [] },
-      { id: 't4', name: 'Inherit', background: { inherit: true, type: 'image', value: '/backgrounds/i.jpg', overlayOpacity: 0.95 }, items: [] },
-      { id: 't5', name: 'Bare', background: { inherit: true }, items: [] }
+      { id: 't4', name: 'Inherit', items: [] },
+      { id: 't5', name: 'Bare', background: { kind: '' }, items: [] }
     ]);
     config.set({ schemaVersion: 3, dashboards: [d] });
     const { container } = render(Dashboard, { dashboard: d });
@@ -157,7 +165,7 @@ describe('dashboard and tab layers', () => {
     await fireEvent.click(screen.getByRole('tab', { name: 'Switch to Inherit tab' }));
     await settle();
     expect(vars()).toEqual(['0.4', '3px']);
-    expect(layer(container, 'tab')).toBeNull(); // inherit: no layer of its own
+    expect(layer(container, 'tab')).toBeNull(); // none of its own: no layer
 
     await fireEvent.click(screen.getByRole('tab', { name: 'Switch to Bare tab' }));
     await settle();
@@ -266,7 +274,7 @@ describe('dashboard and tab layers', () => {
     expect(badge?.textContent).toContain("Background image couldn't be loaded");
     // The warning sits in the floating editing toolbar, never in a row that moves the page.
     expect(badge?.closest('[role="toolbar"]')).not.toBeNull();
-    expect(console.error).toHaveBeenCalledWith('Background image could not be shown', '/backgrounds/broken.jpg');
+    expect(console.error).toHaveBeenCalledWith('Background image could not be shown', ref('/backgrounds/broken.jpg'));
   });
 
   it('a failed dashboard image shows no indicator in view mode (fallback colour only)', async () => {
@@ -342,10 +350,10 @@ describe('folder layers', () => {
     expect(f.querySelector<HTMLElement>('.background-layer.visible')?.style.backgroundImage).toContain('/backgrounds/f.jpg');
   });
 
-  it('an inherit folder renders no layer (and a bare {inherit:true} does not crash)', async () => {
+  it('a folder with no background of its own renders no layer (and one with no kind does not crash)', async () => {
     const { d, tab } = mkTab([
-      folder('f1', 'Kept', [tile('a', 'A')], { folder: { background: { inherit: true, type: 'image', value: '/backgrounds/k.jpg' } } }),
-      { ...folder('f2', 'Bare', [tile('b', 'B')], { folder: { background: { inherit: true } } }), placement: { x: 8, y: 2, w: 8, h: 6 } }
+      folder('f1', 'Kept', [tile('a', 'A')]),
+      { ...folder('f2', 'Bare', [tile('b', 'B')], { folder: { background: { kind: '' } } }), placement: { x: 8, y: 2, w: 8, h: 6 } }
     ]);
     const { container } = render(TabCanvas, { dashboard: d, tab });
     await settle();
@@ -394,7 +402,7 @@ describe('folder layers', () => {
     const f = node(container, 'f1');
     expect(f.querySelector<HTMLElement>('.folder-surface-color')?.style.backgroundColor).toBe('rgb(18, 52, 86)');
     expect(f.querySelector('[data-bg-failed="folder"]')?.textContent).toContain("Background image couldn't be loaded");
-    expect(get(failedBackgroundUrls)).toEqual(['/backgrounds/missing.jpg']);
+    expect(get(failedBackgroundPictures)).toEqual([ref('/backgrounds/missing.jpg')]); // by its pointer
     unmount();
 
     // A later successful load removes the entry.
@@ -402,7 +410,7 @@ describe('folder layers', () => {
     await settle();
     img('/backgrounds/missing.jpg').onload?.();
     await settle();
-    expect(get(failedBackgroundUrls)).toEqual([]);
+    expect(get(failedBackgroundPictures)).toEqual([]);
     expect(again.container.querySelector('[data-bg-failed]')).toBeNull();
   });
 
@@ -443,7 +451,7 @@ describe('folder layers', () => {
   });
 
   it('the indicator only lists URLs the level still references', async () => {
-    failedBackgroundUrls.set(['/backgrounds/old.jpg']);
+    failedBackgroundPictures.set([ref('/backgrounds/old.jpg')]);
     const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { folder: { background: image('/backgrounds/new.jpg') } })]);
     const { container } = render(TabCanvas, { dashboard: d, tab, editing: true });
     await settle();

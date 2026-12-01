@@ -23,7 +23,7 @@
   import BackgroundLayer from './BackgroundLayer.svelte';
   import { registerFolderBackground } from '$lib/stores/backgroundAnimation';
   import { editedAnimatedFolderBackgrounds } from '$lib/stores/editSession';
-  import { reportBackgroundError, markBackgroundLoaded, backgroundUrlsOf } from '$lib/stores/backgroundErrors';
+  import { reportBackgroundError, markBackgroundLoaded, backgroundPicturesOf } from '$lib/stores/backgroundErrors';
 
   interface Props {
     background?: Background;
@@ -37,9 +37,9 @@
   }
   let { background, color, colorOpacity = 1, mode, dashboardId }: Props = $props();
 
-  const own = $derived(background && !background.inherit && background.type ? background : undefined);
-  const isPicture = $derived(own?.type === 'image' || own?.type === 'slideshow');
-  const ownUrls = $derived(backgroundUrlsOf(own));
+  const own = $derived(background?.kind ? background : undefined);
+  const isPicture = $derived(own?.kind === 'picture' || own?.kind === 'slideshow');
+  const ownUrls = $derived(backgroundPicturesOf(own));
 
   const clamp01 = (n: unknown, d: number) =>
     typeof n === 'number' && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : d;
@@ -64,7 +64,7 @@
   const NOT_LOADED: Readable<boolean> = readable(false);
   let animateStore = $state<Readable<boolean>>(NOT_ANIMATED);
   let loadedStore = $state<Readable<boolean>>(NOT_LOADED);
-  const animates = $derived(mode === 'animated' && own?.type === 'slideshow');
+  const animates = $derived(mode === 'animated' && own?.kind === 'slideshow');
 
   $effect(() => {
     const anim = animates;

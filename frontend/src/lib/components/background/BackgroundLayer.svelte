@@ -16,6 +16,8 @@
   import { slideshowTransition, randomTransition } from './backgroundTransitions';
   import { untrack } from 'svelte';
   import { isDrawableBackground, cssUrl } from './backgroundUrl';
+  import { config } from '$lib/stores/config';
+  import { backgroundEntriesGetter, pictureAddress, pictureEntryLists } from '$lib/backgrounds/backgroundPointer';
 
   interface Props {
     background?: Background;
@@ -26,9 +28,9 @@
     animate?: boolean;
     /** true: load nothing and stop every timer (a fully opaque layer covers this one); resumes where it was. */
     paused?: boolean;
-    onError?: (url: string) => void;
-    /** An image was shown (loaded); used to clear an earlier failure. */
-    onLoad?: (url: string) => void;
+    onError?: (picture: string) => void;
+    /** A picture was shown (loaded), by its pointer; used to clear an earlier failure. */
+    onLoad?: (picture: string) => void;
     fallbackColor?: string;
     /** Which level this layer draws (data-bg-level), for styling hooks and tests. */
     level?: string;
@@ -58,14 +60,17 @@
   /** Every configured image was refused or failed to load. */
   let allFailed = $state(false);
 
-  const kind = $derived(background && !background.inherit ? background.type : undefined);
-  const isPicture = $derived(kind === 'image' || kind === 'slideshow');
+  const kind = $derived(background?.kind || undefined);
+  const isPicture = $derived(kind === 'picture' || kind === 'slideshow');
 
-  /** The configured image URLs, in order (unvalidated). */
-  const configured = $derived.by<string[]>(() => {
-    if (kind === 'image') return background?.value ? [background.value] : [];
-    if (kind === 'slideshow') return background?.images ? [...background.images] : [];
-    return [];
+  // A picture is a pointer (backgroundPointer.ts): a built-in by its key, one of yours from the dashboard's entries.
+  const ownEntries = backgroundEntriesGetter();
+  const lists = $derived(pictureEntryLists(ownEntries(), $config));
+  /** The configured pictures, in order: each pointer and the address it is drawn from ('' = none it can draw). */
+  const configured = $derived.by<{ pointer: string; address: string }[]>(() => {
+    const pointers = kind === 'picture' ? (background?.picture ? [background.picture] : [])
+      : kind === 'slideshow' ? (background?.images ?? []) : [];
+    return pointers.map((p) => ({ pointer: p, address: pictureAddress(p, lists) }));
   });
 
   // An unknown name is drawn as crossfade (it would otherwise leave both layers invisible).
@@ -113,17 +118,18 @@
     curtainAnimating = false;
   }
 
-  function report(url: string) {
+  /** A picture that can't be shown, said by its pointer (backgroundErrors). */
+  function report(pointer: string) {
     try {
-      onError?.(url);
+      onError?.(pointer);
     } catch (e) {
       console.error('BackgroundLayer onError handler threw', e);
     }
   }
 
-  function loaded(url: string) {
+  function loaded(pointer: string) {
     try {
-      onLoad?.(url);
+      onLoad?.(pointer);
     } catch (e) {
       console.error('BackgroundLayer onLoad handler threw', e);
     }
@@ -172,9 +178,13 @@
         return;
       }
       const usable: string[] = [];
+      const pointerOf: string[] = [];
       for (const u of urls) {
-        if (isDrawableBackground(u)) usable.push(u); // never a web address (Task 166): it is reported, not loaded
-        else report(String(u));
+        // One this HOPS can't draw (no address), and never a web address (Task 166): reported, not loaded.
+        if (isDrawableBackground(u.address)) {
+          usable.push(u.address);
+          pointerOf.push(u.pointer);
+        } else report(u.pointer);
       }
       const failed = new Set<number>();
       let current = -1;
@@ -207,11 +217,11 @@
           layer1Image = cssUrl(usable[i]);
           layer2Image = '';
           layer1Visible = true;
-          loaded(usable[i]);
+          loaded(pointerOf[i]);
           if (running()) startInterval();
         }, () => {
           failed.add(i);
-          report(usable[i]);
+          report(pointerOf[i]);
           showFirst(i + 1);
         });
       };
@@ -232,10 +242,10 @@
         }
         preload(usable[next], () => {
           swapTo(next);
-          loaded(usable[next]);
+          loaded(pointerOf[next]);
         }, () => {
           failed.add(next);
-          report(usable[next]);
+          report(pointerOf[next]);
           tryNext(next);
         });
       };
@@ -315,8 +325,8 @@
     style:opacity={layerOpacity}
     aria-hidden="true"
   >
-    {#if kind === 'color'}
-      <div class="background-color" style:background-color={background?.value || '#1e293b'}></div>
+    {#if kind === 'colour'}
+      <div class="background-color" style:background-color={background?.color || '#1e293b'}></div>
     {:else if isPicture && allFailed}
       <div class="background-color background-fallback" style:background-color={fallbackColor}></div>
     {:else if isPicture}

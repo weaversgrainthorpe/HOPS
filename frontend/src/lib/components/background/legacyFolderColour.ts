@@ -1,12 +1,12 @@
 import type { Background } from '$lib/types';
 
 /**
- * A folder background of type `color`. Folders take their colour from the Edit folder
+ * A folder background of kind `colour`. Folders take their colour from the Edit folder
  * dialog now, so the folder background picker offers pictures only — but a stored colour background
  * still renders and is never dropped silently: the dialogs show it and offer "Use as folder colour".
  */
 export function isLegacyFolderColour(bg: Background | undefined | null): boolean {
-  return !!bg && bg.type === 'color';
+  return !!bg && bg.kind === 'colour';
 }
 
 /**
@@ -19,13 +19,13 @@ export function folderColourFromBackground(
   bg: Background | undefined | null,
   where: 'here' | 'other' = 'other'
 ): { ok: true; color: string; opacity?: number } | { ok: false; problem: string } {
-  if (!bg || bg.type !== 'color') return { ok: false, problem: 'This folder has no colour background.' };
-  const v = typeof bg.value === 'string' ? bg.value.trim() : '';
+  if (!bg || bg.kind !== 'colour') return { ok: false, problem: 'This folder has no colour background.' };
+  const v = typeof bg.color === 'string' ? bg.color.trim() : '';
   if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)) {
     const pick = where === 'here' ? 'under Colour above' : 'under Colour in Edit folder';
     return { ok: false, problem: `Its colour can't be read, so it can't become the folder colour. Pick a colour ${pick} instead.` };
   }
   const op = bg.opacity;
-  const opacity = !bg.inherit && typeof op === 'number' && Number.isFinite(op) && op < 1 ? Math.max(0, op) : undefined;
+  const opacity = typeof op === 'number' && Number.isFinite(op) && op < 1 ? Math.max(0, op) : undefined;
   return { ok: true, color: v.toLowerCase(), ...(opacity !== undefined ? { opacity } : {}) };
 }

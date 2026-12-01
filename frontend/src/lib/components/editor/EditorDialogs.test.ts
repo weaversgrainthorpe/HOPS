@@ -486,7 +486,7 @@ describe('FolderEditModal background', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     const f = nodeIn(draft(), 'f1') as FolderNode;
     expect(f.name).toBe('Renamed');
-    expect(f.folder.background).toMatchObject({ type: 'image', value: '/presets/network-grid.jpg', opacity: 0.5 });
+    expect(f.folder.background).toMatchObject({ kind: 'picture', picture: 'preset:network-grid.jpg', opacity: 0.5 });
     expect(get(session)!.undo).toHaveLength(1);
     noWrites();
     undo();
@@ -496,16 +496,16 @@ describe('FolderEditModal background', () => {
     expect(get(dirty)).toBe(false);
   });
 
-  it('"No background of its own" + "Remove it" removes an existing background on Save (key gone)', async () => {
+  it('"No background of its own" removes an existing background on Save (key gone), said before Save', async () => {
     const d = home();
-    (d.tabs[0].items.find((n) => n.id === 'f1') as FolderNode).folder.background = { type: 'image', value: '/presets/network-grid.jpg' };
+    (d.tabs[0].items.find((n) => n.id === 'f1') as FolderNode).folder.background = { kind: 'picture', picture: 'preset:network-grid.jpg' };
     resetEditor();
     setLayout([d]);
     startSession();
     await show({ kind: 'folder', id: 'f1'  });
     await fireEvent.click(screen.getByRole('button', { name: /Background/ }));
     await fireEvent.click(screen.getByRole('radio', { name: "No background of its own — show what's behind" }));
-    await fireEvent.click(screen.getByRole('button', { name: /^Remove it/ }));
+    expect(screen.getByText("This folder's own background is removed when you save.")).toBeInTheDocument();
     await fireEvent.click(within(screen.getByRole('dialog', { name: /background$/i })).getByRole('button', { name: 'Save' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     expect(nodeIn(draft(), 'f1')).not.toHaveProperty('background');
@@ -520,7 +520,7 @@ describe('FolderEditModal background', () => {
     const root = draft().tabs[0].items;
     const f = root[root.length - 1] as FolderNode;
     expect(f.name).toBe('Tools');
-    expect(f.folder.background).toMatchObject({ type: 'image', opacity: 0.5 });
+    expect(f.folder.background).toMatchObject({ kind: 'picture', opacity: 0.5 });
   });
 
   // A colour background stored before folders took their colour from this dialog is never dropped silently; one click moves it
@@ -536,14 +536,14 @@ describe('FolderEditModal background', () => {
     }
 
     it('is shown in the dialog, and an untouched Save keeps it exactly', async () => {
-      await withColourBackground({ type: 'color', value: '#123456', opacity: 0.6 });
+      await withColourBackground({ kind: 'colour', color: '#123456', opacity: 0.6 });
       expect(screen.getByText(/Colour background \(set the folder colour instead\)/)).toBeInTheDocument();
       await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
-      expect((nodeIn(draft(), 'f1') as FolderNode).folder.background).toEqual({ type: 'color', value: '#123456', opacity: 0.6 });
+      expect((nodeIn(draft(), 'f1') as FolderNode).folder.background).toEqual({ kind: 'colour', color: '#123456', opacity: 0.6 });
     });
 
     it('"Use as folder colour" sets the colour and opacity and removes the background, as one undo step', async () => {
-      await withColourBackground({ type: 'color', value: '#123456', opacity: 0.6 });
+      await withColourBackground({ kind: 'colour', color: '#123456', opacity: 0.6 });
       await fireEvent.click(screen.getByRole('button', { name: 'Use as folder colour' }));
       expect(screen.getByText(/Folder colour set from its colour background, at 60% opacity/)).toBeInTheDocument();
       await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
@@ -553,11 +553,11 @@ describe('FolderEditModal background', () => {
       expect(f).not.toHaveProperty('background');
       expect(get(session)!.undo).toHaveLength(1);
       undo();
-      expect((nodeIn(draft(), 'f1') as FolderNode).folder.background).toEqual({ type: 'color', value: '#123456', opacity: 0.6 });
+      expect((nodeIn(draft(), 'f1') as FolderNode).folder.background).toEqual({ kind: 'colour', color: '#123456', opacity: 0.6 });
     });
 
     it('"Use as folder colour" works from the background picker too', async () => {
-      await withColourBackground({ type: 'color', value: '#abcdef' });
+      await withColourBackground({ kind: 'colour', color: '#abcdef' });
       await fireEvent.click(screen.getByRole('button', { name: /Background…/ }));
       const picker = screen.getByRole('dialog', { name: /Folder background/i });
       await fireEvent.click(within(picker).getByRole('button', { name: 'Use as folder colour' }));

@@ -15,11 +15,11 @@
 </script>
 
 <script lang="ts">
-  import { maskUrlSecrets } from '$lib/utils/urlSecrets';
   import { countWords, formatCount } from '$lib/utils/formatCount';
   /**
-   * The background picker's form: inherit, type, fit, opacity, overlay, slideshow and
-   * the image gallery. Hosted by BackgroundConfigModal (tab and folder levels) and by the dashboard
+   * The background picker's form: own or not, type, fit, opacity, overlay, slideshow and
+   * the image gallery. It holds the background as the server sends it (phase 3.2b step 13): absent = use what's
+   * behind; a picture is a pointer (backgroundPointer.ts), drawn from its address. Hosted by BackgroundConfigModal (tab and folder levels) and by the dashboard
    * dialog's Background section; the host reads the result with `build()`.
    */
   import type { Background } from '$lib/types';
@@ -29,7 +29,6 @@
   import BackgroundList, { type Picture } from './BackgroundList.svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import { isOutsidePicture } from '$lib/utils/hopsPicture';
   import Icon from '@iconify/svelte';
   import { ACTIONS } from '../shared/actions';
   import { BACKGROUND_PRESETS } from '$lib/generated/backgrounds';
@@ -42,6 +41,8 @@
   import { isSafeBackgroundUrl, cssUrl } from '$lib/components/background/backgroundUrl';
   import { isKnownTransition, isTransitionAlias, randomTransition, slideshowTransition, type TransitionName } from '$lib/components/background/backgroundTransitions';
   import { folderColourFromBackground } from '$lib/components/background/legacyFolderColour';
+  import { config } from '$lib/stores/config';
+  import { backgroundEntriesGetter, pickedBackgroundRefusal, pickedPicture, pictureAddress, pictureEntryLists } from '$lib/backgrounds/backgroundPointer';
   import {
     slideshowInterval as clampInterval,
     slideshowTransitionDuration as clampDuration,
@@ -100,14 +101,14 @@
   // A stored type this level no longer offers (a folder's colour background) keeps
   // rendering and is shown as its own choice — never dropped silently.
   // svelte-ignore state_referenced_locally
-  const legacyColour = pictureOrBehind && background?.type === 'color' && !openCaps.pictureTypes.includes('color');
+  const legacyColour = pictureOrBehind && background?.kind === 'colour' && !openCaps.pictureTypes.includes('color');
   // svelte-ignore state_referenced_locally
   const legacyColourUse = legacyColour ? folderColourFromBackground(background) : null;
   /** Folder level: no picture of its own (what's behind shows), its own picture, or the stored colour. */
   // svelte-ignore state_referenced_locally
   let folderChoice = $state<'behind' | 'picture' | 'colour'>(
     legacyColour ? 'colour'
-    : background?.inherit === true || !(background?.type === 'image' || background?.type === 'slideshow') ? 'behind'
+    : !(background?.kind === 'picture' || background?.kind === 'slideshow') ? 'behind'
     : 'picture'
   );
 
@@ -115,13 +116,13 @@
     folderChoice = c;
     if (c === 'behind') {
       inheritOn = true;
-      // A colour is not a picture to keep: choosing "No picture" removes it (said before Save).
+      // A colour is not a picture: choosing "No picture" removes it (said before Save).
       if (backgroundType === 'color') backgroundType = 'none';
     } else if (c === 'picture') {
       inheritOn = false;
       if (!keptPicture) backgroundType = 'image';
     } else {
-      inheritOn = stored.inherit === true;
+      inheritOn = false;
       backgroundType = 'color';
     }
   }
@@ -129,9 +130,12 @@
   const clamp01 = (n: unknown, d: number) =>
     typeof n === 'number' && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : d;
 
-  // Inherit keeps the stored picture (call 5): the form below still holds it.
+  // No background of its own: what's behind shows (absent; phase 3.2b step 13: nothing is kept while it is so).
   // svelte-ignore state_referenced_locally
-  let inheritOn = $state(background?.inherit === true);
+  let inheritOn = $state(!background?.kind);
+  /** It had a background of its own when the dialog opened: choosing what's behind removes it (said before Save). */
+  // svelte-ignore state_referenced_locally
+  const hadOwn = !!background?.kind;
   // One show-through opacity per level (call 2), 0–1, default 1.
   // svelte-ignore state_referenced_locally
   let surfaceOpacity = $state(clamp01(background?.opacity, 1));
@@ -143,26 +147,33 @@
   // Form state initialized from props (intentionally captures initial values)
   // svelte-ignore state_referenced_locally
   let backgroundType = $state<'none' | 'color' | 'image' | 'slideshow'>(
-    background?.type || 'none'
+    background?.kind === 'colour' ? 'color' : background?.kind === 'picture' ? 'image' : background?.kind === 'slideshow' ? 'slideshow' : 'none'
   );
-  /** The picture controls: always, except where the level is showing what's behind (folders). */
-  const showPictureControls = $derived(!pictureOrBehind || folderChoice === 'picture');
+  /** The picture controls: only while the level has a background of its own (nothing is kept otherwise). */
+  const showPictureControls = $derived(pictureOrBehind ? folderChoice === 'picture' : !inheritOn);
   const keptPicture = $derived(backgroundType === 'image' || backgroundType === 'slideshow');
   // svelte-ignore state_referenced_locally
   let backgroundFit = $state<BackgroundFit>(
-    background?.fit || 'cover'
+    (background?.fit as BackgroundFit | undefined) || 'cover'
   );
   // svelte-ignore state_referenced_locally
-  let colorValue = $state(background?.type === 'color' ? background.value || '#1e293b' : '#1e293b');
+  let colorValue = $state(background?.kind === 'colour' ? background.color || '#1e293b' : '#1e293b');
   /** The colour stored before the dialog opened (null when the background wasn't a colour). */
   // svelte-ignore state_referenced_locally
-  const storedColour: string | null = background?.type === 'color' && background.value ? background.value : null;
+  const storedColour: string | null = background?.kind === 'colour' && background.color ? background.color : null;
+  // The pictures, as pointers (a built-in's key, "preset:<file>", or "yours:<id>").
   // svelte-ignore state_referenced_locally
-  let singleImageUrl = $state(background?.type === 'image' ? background.value || '' : '');
+  let singleImageUrl = $state(background?.kind === 'picture' ? background.picture || '' : '');
   // svelte-ignore state_referenced_locally
   let slideshowImages = $state<string[]>(
-    background?.type === 'slideshow' && background.images ? [...background.images] : []
+    background?.kind === 'slideshow' && background.images ? [...background.images] : []
   );
+  /** Where each picture is drawn from: a built-in by its key, one of yours from the dashboard's entries. */
+  const ownEntries = backgroundEntriesGetter();
+  const pictureLists = $derived(pictureEntryLists(ownEntries(), $config));
+  const addr = (p: string) => pictureAddress(p, pictureLists);
+  /** A new pick the dashboard can't hold yet (until 3.4), said at once under the list. */
+  let pickRefusal = $state('');
   // svelte-ignore state_referenced_locally
   let intervalText = $state(String(clampInterval(background?.interval)));
   // Typed as text (AmountField): an amount outside INTERVAL_MIN–INTERVAL_MAX is refused, never clamped.
@@ -173,11 +184,11 @@
   // A stored name HOPS can't draw is shown as Crossfade and saved that way — and the picker says so.
   // svelte-ignore state_referenced_locally
   const transitionNormalised =
-    background?.type === 'slideshow' && !isKnownTransition(background.transition) ? String(background.transition) : null;
+    background?.kind === 'slideshow' && !isKnownTransition(background.transition) ? String(background.transition) : null;
   // An old name HOPS itself stored (3.0.0's Sample stored "fade") is shown as the effect it stands for
   // and saved under its current name, with no note: it isn't unknown.
   // svelte-ignore state_referenced_locally
-  const transitionRenamed = background?.type === 'slideshow' && isTransitionAlias(background.transition);
+  const transitionRenamed = background?.kind === 'slideshow' && isTransitionAlias(background.transition);
 
   let currentRandomTransition = $state(randomTransition());
   // Resolves 'random' to a concrete transition for the preview render.
@@ -197,11 +208,11 @@
   const durationUsable = usableTiming(background?.transitionDuration);
   // svelte-ignore state_referenced_locally
   const intervalNormalised =
-    background?.type === 'slideshow' && background.interval !== undefined && background.interval !== clampInterval(background.interval)
+    background?.kind === 'slideshow' && background.interval !== undefined && background.interval !== clampInterval(background.interval)
       ? String(background.interval) : null;
   // svelte-ignore state_referenced_locally
   const durationNormalised =
-    background?.type === 'slideshow' && background.transitionDuration !== undefined && background.transitionDuration !== transitionDuration
+    background?.kind === 'slideshow' && background.transitionDuration !== undefined && background.transitionDuration !== transitionDuration
       ? String(background.transitionDuration) : null;
   // svelte-ignore state_referenced_locally
   let overlayOpacity = $state(background?.overlayOpacity ?? 0.7);
@@ -212,7 +223,7 @@
   // fields the current type doesn't use are kept) and writes only what the form
   // changed — so opening and saving without a change gives back an equal object.
   // svelte-ignore state_referenced_locally
-  const stored: Readonly<Background> = background ? JSON.parse(JSON.stringify(background)) : {};
+  const stored: Readonly<Background> = background ? JSON.parse(JSON.stringify(background)) : { kind: '' };
   // Read once, on open (untrack: a snapshot, not a dependency).
   const initial = untrack(() => ({
     type: backgroundType,
@@ -227,12 +238,12 @@
     overlayOpacity,
     overlayBlur
   }));
-  /** Saved slideshow entries the renderer would refuse (legacy data): shown, never re-saved silently. */
-  const unsafeImages = $derived(slideshowImages.filter((u) => !isSafeBackgroundUrl(u)));
+  /** Saved slides this HOPS can't draw (a picture whose file is gone): shown, never re-saved silently. */
+  const unsafeImages = $derived(slideshowImages.filter((p) => !isSafeBackgroundUrl(addr(p))));
   // Visible problems (no silent failures): a stored picture that can't be used. (A refused Save is the
   // host's to show: build() returns it.)
   const URL_RULE = "That can't be used as a background. Choose another below, or add one From address.";
-  const singleUrlBad = $derived(singleImageUrl.trim() !== '' && !isSafeBackgroundUrl(singleImageUrl.trim()));
+  const singleUrlBad = $derived(singleImageUrl.trim() !== '' && !isSafeBackgroundUrl(addr(singleImageUrl.trim())));
 
   // Animation preview state
   let previewIndex = $state(0);
@@ -248,36 +259,50 @@
 
   // The picture list (Settings › Backgrounds' own, in choose mode).
   let pictureList = $state<BackgroundList | null>(null);
-  /** A picture's name for the Chosen line: yours or a built-in one, else its address. */
+  /** A picture's name for the Chosen line: yours or a built-in one, else its entry's, else its pointer. */
   let listMine = $state<Picture[]>([]);
-  function pictureName(url: string): string {
-    return listMine.find((p) => p.url === url)?.name ?? BACKGROUND_PRESETS.find((p) => p.url === url)?.name ?? url;
+  function pictureName(pointer: string): string {
+    const url = addr(pointer);
+    return listMine.find((p) => p.url === url)?.name ?? BACKGROUND_PRESETS.find((p) => p.url === url)?.name
+      ?? pictureLists.flatMap((l) => l ?? []).find((e) => e.ref === pointer)?.name ?? pointer;
   }
 
   /** After the shared delete: drop it from this background's choices. */
   function imageDeleted(image: { id: string; url: string }) {
-    slideshowImages = slideshowImages.filter(url => url !== image.url);
-    if (singleImageUrl === image.url) {
+    slideshowImages = slideshowImages.filter((p) => addr(p) !== image.url);
+    if (addr(singleImageUrl) === image.url) {
       singleImageUrl = '';
     }
   }
 
-  // A background at an outside address (put in the database by hand: HOPS copies them in or removes
-  // them only when old data arrives, Task 195): never shown, and a save refuses it, so it is said here.
-  const outsideSlides = $derived(slideshowImages.filter((u) => isOutsidePicture(u)));
-  const OUTSIDE_TEXT =
-    "This background is at a web address on another site, so only the colour behind it shows and it can't be saved. Choose another below, or copy it in with From address.";
+  /**
+   * The list's choice as a pointer: one this background already holds (one of yours too) by its own pointer, a
+   * built-in by its key. Any other picture is refused at once until phase 3.4 moves the picker over.
+   */
+  function pointerFor(url: string): string | null {
+    const held = [...slideshowImages, singleImageUrl].find((p) => p && addr(p) === url);
+    if (held) return held;
+    const picked = pickedPicture(url);
+    if (picked.refused) {
+      pickRefusal = pickedBackgroundRefusal(`this ${caps.opacityNoun}`);
+      return null;
+    }
+    return picked.pointer!;
+  }
 
   function handleToggleImage(image: Picture) {
+    const pointer = pointerFor(image.url);
+    if (!pointer) return;
+    pickRefusal = '';
     if (backgroundType === 'slideshow') {
       // Toggle: add if not present, remove if present
-      if (slideshowImages.includes(image.url)) {
-        slideshowImages = slideshowImages.filter(url => url !== image.url);
+      if (slideshowImages.includes(pointer)) {
+        slideshowImages = slideshowImages.filter((p) => p !== pointer);
       } else {
-        slideshowImages = [...slideshowImages, image.url];
+        slideshowImages = [...slideshowImages, pointer];
       }
     } else if (backgroundType === 'image') {
-      singleImageUrl = image.url;
+      singleImageUrl = pointer;
     }
   }
 
@@ -287,31 +312,25 @@
 
   /** The picture the form describes (undefined for None), or a reason it can't be saved. */
   function buildPicture(): { bg?: Background; problem?: string } {
-    // None, untouched, on a stored form with no type (e.g. the bare inherit form): keep it as is.
-    const base: Background = { ...stored };
-    delete base.inherit;
-    if (backgroundType === 'none') {
-      return initial.type === 'none' && Object.keys(base).length > 0 ? { bg: base } : {};
-    }
-
-    const out: Background = base;
+    if (backgroundType === 'none') return {};
+    const out: Background = { ...stored };
     const typeChanged = backgroundType !== initial.type;
     // The form owns a field when the user changed it, or when the type changed (then every
     // field the new type uses comes from the form). Fields the type doesn't use are kept.
     const owns = (changed: boolean) => typeChanged || changed;
-    out.type = backgroundType as 'color' | 'image' | 'slideshow';
+    out.kind = backgroundType === 'color' ? 'colour' : backgroundType === 'image' ? 'picture' : 'slideshow';
     if (owns(backgroundFit !== initial.fit)) out.fit = backgroundFit;
     const op = clamp01(Number(surfaceOpacity), 1);
     // Write the opacity when the user moved it, or when the stored value needed clamping.
     if (op !== initial.opacity || (stored.opacity !== undefined && stored.opacity !== op)) out.opacity = op;
 
     if (backgroundType === 'color') {
-      if (owns(colorValue !== initial.color)) out.value = colorValue;
+      if (owns(colorValue !== initial.color)) out.color = colorValue;
     } else if (backgroundType === 'image') {
       const url = singleImageUrl.trim();
       if (!url) return { problem: 'Choose a background: Choose on a background below, or upload one, or add one From address.' };
-      if (!isSafeBackgroundUrl(url)) return { problem: URL_RULE };
-      if (owns(singleImageUrl !== initial.image)) out.value = url;
+      if (!isSafeBackgroundUrl(addr(url))) return { problem: URL_RULE };
+      if (owns(singleImageUrl !== initial.image)) out.picture = url;
     } else if (backgroundType === 'slideshow') {
       if (slideshowImages.length === 0) return { problem: 'A slideshow needs at least one image.' };
       if (slideshowImages.length > MAX_IMAGES) return { problem: `A slideshow can have at most ${MAX_IMAGES} images.` };
@@ -335,8 +354,9 @@
         out.transitionDuration = transitionDuration;
       }
     }
-    // No overlay or blur of its own here (folders, call 1): the picker never writes them.
-    if (caps.overlay && (backgroundType === 'image' || backgroundType === 'slideshow')) {
+    // No overlay or blur of its own here (folders, call 1): the picker never writes them. A colour has them too
+    // (B1, owner 2026-11-30: "Allow it, with sliders").
+    if (caps.overlay) {
       if (owns(overlayOpacity !== initial.overlayOpacity)) out.overlayOpacity = overlayOpacity;
       if (owns(overlayBlur !== initial.overlayBlur)) out.overlayBlur = overlayBlur;
     }
@@ -344,25 +364,20 @@
   }
 
   /**
-   * What Save stores: the background the form describes (undefined = none of this level's own), or
-   * the reason it can't be saved. The kept picture is checked even while Inherit is on, so turning
-   * Inherit off later never brings back something unusable (and nothing is dropped silently).
+   * What Save stores: the background the form describes (undefined = none of this level's own: what's behind
+   * shows), or the reason it can't be saved.
    */
   export function build(): { ok: true; value: Background | undefined } | { ok: false; problem: string } {
     if (pictureOrBehind) {
-      // The stored colour background, untouched: kept exactly (switched on or off).
+      // The stored colour background, untouched: kept exactly.
       if (folderChoice === 'colour') return { ok: true, value: background ? { ...stored } : undefined };
-      // No picture of its own and none kept: the bare inherit form round-trips; otherwise nothing.
-      if (folderChoice === 'behind' && !keptPicture) {
-        const bare = stored.inherit === true && !stored.type;
-        return { ok: true, value: bare ? { ...stored } : undefined };
-      }
+      if (folderChoice === 'behind') return { ok: true, value: undefined };
     }
+    // What's behind (absent): nothing of its own is kept (said before Save).
+    if (inheritOn) return { ok: true, value: undefined };
     const { bg, problem } = buildPicture();
-    if (problem) return { ok: false, problem: inheritOn ? `The kept background can't be saved: ${problem}` : problem };
-    // Off but kept (call 5): { inherit: true, …picture }; None + Inherit = the bare inherit form.
-    if (inheritOn) return { ok: true, value: bg ? { ...bg, inherit: true } : { inherit: true } };
-    // None without Inherit = no background of this level's own.
+    if (problem) return { ok: false, problem };
+    // None = no background of this level's own.
     return { ok: true, value: backgroundType === 'none' ? undefined : bg };
   }
 
@@ -375,9 +390,9 @@
 
     if (backgroundType === 'slideshow' && slideshowImages.length > 1 && caps.transitionPicker) {
       previewIndex = 0;
-      previewLayer1Image = slideshowImages[0];
+      previewLayer1Image = addr(slideshowImages[0]);
       previewLayer1Visible = true;
-      curtainPreviousImage = slideshowImages[0];
+      curtainPreviousImage = addr(slideshowImages[0]);
 
       const previewInterval = 5000;
       previewIntervalId = setInterval(() => {
@@ -392,7 +407,7 @@
         }
 
         previewIndex = (previewIndex + 1) % slideshowImages.length;
-        const nextImage = slideshowImages[previewIndex];
+        const nextImage = addr(slideshowImages[previewIndex]);
 
         if (previewLayer1Visible) {
           previewLayer2Image = nextImage;
@@ -415,7 +430,7 @@
         previewLayer1Visible = !previewLayer1Visible;
       }, previewInterval);
     } else if (backgroundType === 'slideshow' && slideshowImages.length === 1) {
-      previewLayer1Image = slideshowImages[0];
+      previewLayer1Image = addr(slideshowImages[0]);
       previewLayer1Visible = true;
     }
 
@@ -427,8 +442,8 @@
   });
 </script>
 
-<!-- On/off, in plain words per level. Off but kept (call 5): the picture below stays stored
-     while the parent's shows. Data: { inherit: true, …picture }. -->
+<!-- On/off, in plain words per level. Off: no background of its own (absent), what's behind shows; nothing is kept
+     (phase 3.2b step 13), so a background it had is said to go when saved. -->
 <div class="form-group toggle-group">
   {#if caps.inherit.kind === 'checkbox'}
     <!-- On/off as everywhere else (Global settings): a checkbox with the On/Off word beside it. -->
@@ -448,6 +463,9 @@
     <p class="toggle-hint" id="bg-inherit-hint">
       {inheritOn ? caps.inherit.inheritHint : caps.inherit.ownHint}
     </p>
+    {#if inheritOn && hadOwn}
+      <p class="toggle-hint" role="status" data-bg-removed>{caps.inherit.removedHint}</p>
+    {/if}
   {:else if caps.inherit.kind === 'picture-or-behind'}
     <!-- Pictures only. The folder's colour and opacity are set in Edit folder. -->
     <div class="inherit-radios" role="radiogroup" aria-label={caps.inherit.groupLabel}>
@@ -481,12 +499,11 @@
       </div>
     {:else if folderChoice === 'behind' && legacyColour}
       <p class="toggle-hint radio-hint" role="status">The colour background is removed when you save.</p>
-    {:else if folderChoice === 'behind' && keptPicture}
-      <p class="toggle-hint radio-hint" id="bg-inherit-hint">{caps.inherit.keptHint}</p>
-      <div class="kept-actions"><Button variant="secondary" size="small" onclick={() => (backgroundType = 'none')}>Remove it</Button></div>
+    {:else if folderChoice === 'behind' && hadOwn}
+      <p class="toggle-hint radio-hint" id="bg-inherit-hint" role="status" data-bg-removed>{caps.inherit.removedHint}</p>
     {/if}
   {:else}
-    <div class="inherit-radios" role="radiogroup" aria-label={caps.inherit.groupLabel} aria-describedby={inheritOn ? 'bg-inherit-hint' : undefined}>
+    <div class="inherit-radios" role="radiogroup" aria-label={caps.inherit.groupLabel} aria-describedby={inheritOn && hadOwn ? 'bg-inherit-hint' : undefined}>
       <label class="inherit-radio">
         <input type="radio" name="bg-source" checked={inheritOn} onchange={() => (inheritOn = true)} />
         <span>{caps.inherit.inheritLabel}</span>
@@ -496,8 +513,8 @@
         <span>{caps.inherit.ownLabel}</span>
       </label>
     </div>
-    {#if inheritOn}
-      <p class="toggle-hint radio-hint" id="bg-inherit-hint">{caps.inherit.keptHint}</p>
+    {#if inheritOn && hadOwn}
+      <p class="toggle-hint radio-hint" id="bg-inherit-hint" role="status" data-bg-removed>{caps.inherit.removedHint}</p>
     {/if}
   {/if}
 </div>
@@ -506,7 +523,7 @@
 <!-- Background type Selection -->
 <div class="form-group">
   <!-- svelte-ignore a11y_label_has_associated_control -->
-  <label id="bg-type-label">{caps.typeLabel} {#if inheritOn}<span class="label-hint">(kept, not shown while inheriting)</span>{/if}</label>
+  <label id="bg-type-label">{caps.typeLabel}</label>
   <div class="type-buttons" role="group" aria-labelledby="bg-type-label">
     {#each caps.pictureTypes as t (t)}
       <button class="type-btn" class:active={backgroundType === t} onclick={() => (backgroundType = t)}>
@@ -564,7 +581,7 @@
 
 <!-- Overlay darkness and blur, where the level has its own (not folders: one overlay, at canvas level — call 1;
      not a see-through tab: the canvas overlay then comes from the dashboard). -->
-{#if caps.overlayNote === 'seeThroughTab' && (backgroundType === 'image' || backgroundType === 'slideshow')}
+{#if caps.overlayNote === 'seeThroughTab' && backgroundType !== 'none'}
   <div class="info-box bg-note" role="note" data-overlay-note>
     <Icon icon="mdi:information-outline" width="18" />
     <div>
@@ -573,7 +590,8 @@
     </div>
   </div>
 {/if}
-{#if caps.overlay && (backgroundType === 'image' || backgroundType === 'slideshow')}
+{#if caps.overlay && backgroundType !== 'none'}
+  <!-- A colour has them too (B1, owner 2026-11-30: "Allow it, with sliders"). -->
   <OpacitySlider
     id="bg-overlay-darkness"
     label="Overlay darkness"
@@ -611,17 +629,9 @@
       <p class="field-error" role="alert">{URL_RULE}</p>
     {:else}
       <div class="chosen">
-        {#if isOutsidePicture(singleImageUrl)}
-          <!-- Never loaded from the other site (Task 166): the picture's place, with the mark beside it. -->
-          <span class="chosen-preview not-copied-preview" role="img" aria-label="A background on another site, so it isn't shown"><Icon icon="mdi:image-off-outline" width="32" /></span>
-        {:else}
-          <img class="chosen-preview" src={presetUrl(singleImageUrl)} alt={`Preview of ${pictureName(singleImageUrl)}`} />
-        {/if}
+        <img class="chosen-preview" src={presetUrl(addr(singleImageUrl))} alt={`Preview of ${pictureName(singleImageUrl)}`} />
         <div class="chosen-meta">
           <span class="chosen-name">{pictureName(singleImageUrl)}</span>
-          {#if isOutsidePicture(singleImageUrl)}
-            <p class="alert-warning field-note" role="status" data-outside-note>{OUTSIDE_TEXT}</p>
-          {/if}
         </div>
       </div>
     {/if}
@@ -847,14 +857,9 @@
     {#if slideshowImages.length > 0}
       <div class="selected-images" aria-labelledby="selected-images-label">
         {#each slideshowImages as imageUrl, index}
-          <div class="selected-image" class:unsafe={!isSafeBackgroundUrl(imageUrl)}>
-            {#if isSafeBackgroundUrl(imageUrl)}
-              {#if isOutsidePicture(imageUrl)}
-                <!-- Never loaded from the other site (Task 166). -->
-                <span class="not-copied-preview" role="img" aria-label="Slide {index + 1}: a background on another site, so it isn't shown"><Icon icon="mdi:image-off-outline" width="28" /></span>
-              {:else}
-                <img src={presetUrl(imageUrl)} alt="Slide {index + 1}" />
-              {/if}
+          <div class="selected-image" class:unsafe={!isSafeBackgroundUrl(addr(imageUrl))}>
+            {#if isSafeBackgroundUrl(addr(imageUrl))}
+              <img src={presetUrl(addr(imageUrl))} alt="Slide {index + 1}" />
             {:else}
               <span class="unsafe-note" title={imageUrl}>Can't be used</span>
             {/if}
@@ -871,12 +876,7 @@
     {#if unsafeImages.length > 0}
       <p class="field-error" role="alert">
         {unsafeImages.length === 1 ? 'This saved image' : `${formatCount(unsafeImages.length)} saved images`} can't be used as a background
-        (not one of HOPS's own backgrounds): {unsafeImages.map((u) => maskUrlSecrets(u)).slice(0, 3).join(', ')}{unsafeImages.length > 3 ? ', …' : ''}. Remove {unsafeImages.length === 1 ? 'it' : 'them'} to save.
-      </p>
-    {/if}
-    {#if outsideSlides.length > 0}
-      <p class="alert-warning field-note" role="status" data-outside-note>
-        {outsideSlides.length === 1 ? 'One background' : `${formatCount(outsideSlides.length)} backgrounds`} in this slideshow {outsideSlides.length === 1 ? 'is' : 'are'} at a web address on another site, so the slideshow skips {outsideSlides.length === 1 ? 'it' : 'them'} and can't be saved. Remove {outsideSlides.length === 1 ? 'it' : 'them'} with ×: {outsideSlides.map((u) => maskUrlSecrets(u)).join(', ')}.
+        (its image is missing): {unsafeImages.map((p) => pictureName(p)).slice(0, 3).join(', ')}{unsafeImages.length > 3 ? ', …' : ''}. Remove {unsafeImages.length === 1 ? 'it' : 'them'} to save.
       </p>
     {/if}
   </div>
@@ -885,10 +885,13 @@
 <!-- The pictures to choose from: Settings › Backgrounds' own list (BackgroundList) in choose mode. -->
 {#if backgroundType === 'image' || backgroundType === 'slideshow'}
   <div class="gallery-section" data-picture-list>
+    {#if pickRefusal}
+      <p class="field-error pick-refusal" role="alert" data-testid="background-pick-refusal">{pickRefusal}</p>
+    {/if}
     <BackgroundList
       bind:this={pictureList}
       mode="choose"
-      selected={backgroundType === 'slideshow' ? slideshowImages : singleImageUrl ? [singleImageUrl] : []}
+      selected={backgroundType === 'slideshow' ? slideshowImages.map(addr) : singleImageUrl ? [addr(singleImageUrl)] : []}
       multiple={backgroundType === 'slideshow'}
       onchoose={handleToggleImage}
       ondeleted={imageDeleted}
@@ -931,9 +934,6 @@
   /* Information in the dialog: app.css .info-box; this only spaces it (CA3-12). */
   .bg-note {
     margin: 0 0 1rem;
-  }
-  .kept-actions {
-    margin-top: 0.35rem;
   }
 
   .form-group label {

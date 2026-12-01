@@ -45,7 +45,7 @@ const effective = {
 };
 
 const HEADER = { title: 'own', titleText: 'Saved title' };
-const BACKGROUND = { type: 'color' as const, value: '#112233' };
+const BACKGROUND = { kind: 'colour' as const, color: '#112233' };
 
 function dash(revision: number, settings: Record<string, unknown> = {}) {
 	return {
@@ -129,7 +129,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		const before = undoDepth();
 		await save();
 		await waitFor(() => expect((draft().header as { titleText?: string }).titleText).toBe('New title'));
-		expect(draft().background).toEqual({ type: 'color', value: '#3b82f6' });
+		expect(draft().background).toEqual({ kind: 'colour', color: '#3b82f6' });
 		expect(undoDepth()).toBe(before + 1);
 		expect(api.saveDashboardV3).not.toHaveBeenCalled(); // nothing is sent until the toolbar's Save
 		undo();
@@ -138,7 +138,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		expect(get(dirty)).toBe(false);
 		redo();
 		expect((draft().header as { titleText?: string }).titleText).toBe('New title');
-		expect(draft().background).toEqual({ type: 'color', value: '#3b82f6' });
+		expect(draft().background).toEqual({ kind: 'colour', color: '#3b82f6' });
 	});
 
 	it('a Save with nothing changed adds no undo step and sends nothing', async () => {

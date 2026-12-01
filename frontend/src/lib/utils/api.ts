@@ -890,9 +890,6 @@ export async function reorderDashboards(order: string[]): Promise<{ warning?: st
   return { ...warningOf(resp), ...freshOf(resp) };
 }
 
-/** How HOPS's save answer starts its list of what the save left out (decision 4; backend droppedWords). */
-const LEFT_OUT_LEAD = 'Saved. HOPS left out settings that other choices hide, so they no longer apply: ';
-
 /**
  * Revision-checked save of one dashboard (an edit session's draft): PUT /api/dashboards/{id} with
  * `{format, dashboard, revision}`, the dashboard in the new wire form (design §4.1), turned from this page's
@@ -919,8 +916,6 @@ export async function saveDashboardV3(
       'Not saved: this page holds the signed-out view of your dashboards, which leaves out some tile settings. Reload the page while signed in, then make your change again.'
     );
   }
-  // What the wire form can't hold is left out here and said with the server's own words (a WireSaveError,
-  // thrown before anything is sent, says which picture this page can't name yet).
   const wire = dashboardToWire(dashboard as unknown as Record<string, unknown>);
   const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}`, {
     method: 'PUT',
@@ -933,14 +928,8 @@ export async function saveDashboardV3(
   if (!resp || typeof resp.revision !== 'number') {
     throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
   }
-  // What this page left out joins HOPS's own list of what the save left out: one sentence, one wording.
-  let warning = typeof resp.warning === 'string' ? resp.warning : '';
-  if (wire.dropped.length) {
-    const mine = wire.dropped.join('; ');
-    warning = warning.startsWith(LEFT_OUT_LEAD)
-      ? `${LEFT_OUT_LEAD}${mine}; ${warning.slice(LEFT_OUT_LEAD.length)}`
-      : `${LEFT_OUT_LEAD}${mine}.${warning ? ` ${warning}` : ''}`;
-  }
+  // What the save left out is HOPS's own words (decision 4).
+  const warning = typeof resp.warning === 'string' ? resp.warning : '';
   return { revision: resp.revision, ...(warning ? { warning } : {}), ...freshOf(resp) };
 }
 

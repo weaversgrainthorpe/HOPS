@@ -92,7 +92,7 @@
   import PageNav from './PageNav.svelte';
   import { MORE_PAGES_NOTE, innerBarLayout, NAME_MIN_PX, PAGE_BAR_NAV, TOO_DEEP_TEXT, innerFolderDrawable, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '$lib/layout/pageNav';
   import { toast } from '$lib/stores/toast';
-  import { failedBackgroundUrls, failedFor } from '$lib/stores/backgroundErrors';
+  import { failedBackgroundPictures, failedFor } from '$lib/stores/backgroundErrors';
   import { NOTE_TEXT, backgroundNote } from '$lib/layout/barNoteTexts';
   import {
     FOLDER_VIEW_CONTEXT, clearFolderView, differsFromSaved, folderNavFor, pageReveal,
@@ -394,9 +394,9 @@
   const problems = $derived(lookProblems(folder));
   /** What the live region says (bgFailedLive): set after it is mounted, so the change is announced. */
   let bgFailedSaid = $state('');
-  const bgFailedNow = $derived(editing && failedFor(folder.folder.background, $failedBackgroundUrls).length > 0);
+  const bgFailedNow = $derived(editing && failedFor(folder.folder.background, $failedBackgroundPictures).length > 0);
   $effect(() => {
-    bgFailedSaid = bgFailedNow ? `${backgroundNote(failedFor(folder.folder.background, $failedBackgroundUrls), 'folder')}: ${boxName}` : '';
+    bgFailedSaid = bgFailedNow ? `${backgroundNote(failedFor(folder.folder.background, $failedBackgroundPictures), 'folder')}: ${boxName}` : '';
   });
   /**
    * Never silent: a tab-level folder STORED below its smallest open box (imported, converted, or saved
@@ -538,7 +538,7 @@
   const barWarnings = $derived(
     (problems.unknownShape !== null ? 1 : 0) +
       (problems.unreadableColour ? 1 : 0) +
-      (failedFor(folder.folder.background, $failedBackgroundUrls).length > 0 ? 1 : 0) +
+      (failedFor(folder.folder.background, $failedBackgroundPictures).length > 0 ? 1 : 0) +
       (model?.barWarn ? 1 : 0)
   );
   const paging = $derived.by(() => {
@@ -618,7 +618,7 @@
       t.push({ kind: 'shape', danger: false, text: `${NOTE_TEXT.unknownShape(problems.unknownShape)}. ${NOTE_TEXT.unknownShapeFix}`, attrs: { 'data-shape-unknown': folder.id } });
     if (problems.unreadableColour)
       t.push({ kind: 'colour', danger: false, text: NOTE_TEXT.unreadableColour, attrs: { 'data-colour-unreadable': folder.id } });
-    const bgFailed = failedFor(folder.folder.background, $failedBackgroundUrls);
+    const bgFailed = failedFor(folder.folder.background, $failedBackgroundPictures);
     if (bgFailed.length)
       t.push({ kind: 'bg', danger: true, text: backgroundNote(bgFailed, 'folder'), attrs: { 'data-bg-failed': 'folder' } });
     return t;

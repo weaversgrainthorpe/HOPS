@@ -58,6 +58,10 @@ import { goto } from '$app/navigation';
 const A = '/backgrounds/aaaa.jpg';
 const B = '/backgrounds/bbbb.png';
 const GRID = '/presets/network-grid.jpg';
+// The pointers a dashboard holds for them (phase 3.2b step 13).
+const PA = 'yours:a';
+const PB = 'yours:b';
+const PGRID = 'preset:network-grid.jpg';
 const list = {
 	categories: [
 		{ id: 'network', name: 'Network', icon: 'mdi:network' },
@@ -544,12 +548,14 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		schemaVersion: 3, layoutVersion: LAYOUT_VERSION,
 		dashboards: [{
 			id: 'd1', name: 'Home', path: '/home', revision: rev,
+			// Phase 3.2b step 13: pictures are pointers, drawn from the dashboard's entries.
+			backgrounds: [{ ref: PA, address: A }, { ref: PB, address: B }],
 			...(over.dashBg ? { background: over.dashBg } : {}),
 			tabs: [{
-				id: 't1', name: 'Media', background: over.tabBg ?? { type: 'image', value: A },
+				id: 't1', name: 'Media', background: over.tabBg ?? { kind: 'picture', picture: PA },
 				items: over.noFolder ? [] : [{
 					id: 'f1', kind: 'folder', name: 'Services', placement: { x: 0, y: 0, w: 8, h: 6 },
-					folder: { background: over.folderBg ?? { type: 'image', value: A }, items: [], open: false, showTitle: true, stopsStatusChecks: false }
+					folder: { background: over.folderBg ?? { kind: 'picture', picture: PA }, items: [], open: false, showTitle: true, stopsStatusChecks: false }
 				}]
 			}]
 		}]
@@ -594,9 +600,9 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
 		const [id, sent, rev] = api.saveDashboardV3.mock.calls[0];
 		expect([id, rev]).toEqual(['d1', 4]);
-		expect(sent.tabs[0].background).toEqual({ type: 'image', value: GRID });
+		expect(sent.tabs[0].background).toEqual({ kind: 'picture', picture: PGRID });
 		// Only the tab's background changed; the folder's is untouched.
-		expect(sent.tabs[0].items[0].folder.background).toEqual({ type: 'image', value: A });
+		expect(sent.tabs[0].items[0].folder.background).toEqual({ kind: 'picture', picture: PA });
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tab background' })).toBeNull());
 		// Where backgrounds are used is read again.
 		await waitFor(() => expect(api.getBackgroundUsage.mock.calls.length).toBe(reads + 1));
@@ -612,8 +618,8 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
 		const [, sent, rev] = api.saveDashboardV3.mock.calls[0];
 		expect(rev).toBe(4);
-		expect(sent.tabs[0].items[0].folder.background).toMatchObject({ type: 'image', value: GRID });
-		expect(sent.tabs[0].background).toEqual({ type: 'image', value: A });
+		expect(sent.tabs[0].items[0].folder.background).toMatchObject({ kind: 'picture', picture: PGRID });
+		expect(sent.tabs[0].background).toEqual({ kind: 'picture', picture: PA });
 		// The saved dashboard is what this page holds now (no edit session was opened).
 		expect((get(config) as { dashboards: { revision: number }[] }).dashboards[0].revision).toBe(5);
 		await waitFor(() => expect(placeRows(rowOf(yours(), A)).map((li) => li.getAttribute('data-place-kind'))).toEqual(['dashboard', 'tab']));
@@ -622,14 +628,14 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 	});
 
 	it('a dashboard place: the same picker and the same save (no edit mode, no other dialog)', async () => {
-		config.set(doc(4, { dashBg: { type: 'image', value: A } }) as never);
+		config.set(doc(4, { dashBg: { kind: 'picture', picture: PA } }) as never);
 		await shown();
 		savedOk(5);
 		const dlg = await openPicker('Home', 'Dashboard background');
 		await pick(dlg);
 		await fireEvent.click(saveBtn(dlg));
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
-		expect(api.saveDashboardV3.mock.calls[0][1].background).toMatchObject({ type: 'image', value: GRID });
+		expect(api.saveDashboardV3.mock.calls[0][1].background).toMatchObject({ kind: 'picture', picture: PGRID });
 		expect(api.saveDashboardV3.mock.calls[0][2]).toBe(4);
 		expect(screen.queryByRole('dialog', { name: 'Edit dashboard: Home' })).toBeNull();
 	});
@@ -658,7 +664,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await fireEvent.click(saveBtn(again));
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(2));
 		expect(api.saveDashboardV3.mock.calls[1][2]).toBe(6);
-		expect(api.saveDashboardV3.mock.calls[1][1].tabs[0].background).toEqual({ type: 'image', value: GRID });
+		expect(api.saveDashboardV3.mock.calls[1][1].tabs[0].background).toEqual({ kind: 'picture', picture: PGRID });
 		// The notice stays until dismissed.
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tab background' })).toBeNull());
 		expect(notices()).toHaveLength(1);
@@ -669,7 +675,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 	it('conflict where the other change moved the place off this background: its row goes, but the picker stays open with the choice', async () => {
 		await shown();
 		api.saveDashboardV3.mockRejectedValueOnce(new ConflictError('d1', 6));
-		loadConfigMock.mockImplementation(async () => config.set(doc(6, { folderBg: { type: 'image', value: B } }) as never));
+		loadConfigMock.mockImplementation(async () => config.set(doc(6, { folderBg: { kind: 'picture', picture: PB } }) as never));
 		const dlg = await openPicker('Home › Media › Services', 'Folder background');
 		await pick(dlg);
 		const u = movedUsage();
@@ -704,7 +710,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 	it('conflict on the same background: says what it is now, and Save puts your choice in its place', async () => {
 		await shown();
 		api.saveDashboardV3.mockRejectedValueOnce(new ConflictError('d1', 6));
-		loadConfigMock.mockImplementation(async () => config.set(doc(6, { tabBg: { type: 'color', value: '#112233' } }) as never));
+		loadConfigMock.mockImplementation(async () => config.set(doc(6, { tabBg: { kind: 'colour', color: '#112233' } }) as never));
 		const dlg = await openPicker('Home › Media', 'Tab background');
 		await pick(dlg);
 		await fireEvent.click(saveBtn(dlg));
@@ -793,7 +799,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 	});
 
 	it('a folder slideshow whose moving backgrounds are off: the note links to its dashboard settings, opened here above the picker', async () => {
-		config.set(doc(4, { folderBg: { type: 'slideshow', images: [A, GRID] } }) as never);
+		config.set(doc(4, { folderBg: { kind: 'slideshow', images: [PA, PGRID] } }) as never);
 		await shown();
 		const dlg = await openPicker('Home › Media › Services', 'Folder background');
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Open dashboard settings/ }));

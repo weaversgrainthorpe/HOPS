@@ -34,33 +34,31 @@ describe('TabEditModal background', () => {
     expect(screen.getByRole('button', { name: 'Background…' })).toBeInTheDocument();
     expect(screen.queryByText(/Individual backgrounds per tab/)).toBeNull();
   });
-  it('says when a kept picture is switched off (inherit form)', () => {
-    render(TabEditModal, {
-      tabName: 'Media', tabBackground: { inherit: true, type: 'image', value: '/backgrounds/a.jpg' },
-      onSave: vi.fn(), onCancel: vi.fn()
-    });
-    expect(screen.getByText(/dashboard background/i, { selector: '.background-status' }).textContent).toMatch(/kept/i);
+  it('says it uses the dashboard background when it has none of its own (no inherit form: nothing kept)', () => {
+    render(TabEditModal, { tabName: 'Media', onSave: vi.fn(), onCancel: vi.fn() });
+    expect(screen.getByText(/dashboard background/i, { selector: '.background-status' }).textContent).not.toMatch(/kept/i);
   });
   it('a picked background is staged and passed with the dialog Save; Cancel passes nothing', async () => {
     const onSave = vi.fn();
     const onCancel = vi.fn();
     render(TabEditModal, { tabName: 'Media', onSave, onCancel });
     await fireEvent.click(screen.getByRole('button', { name: 'Background…' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Its own background' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Colour$/ }));
     await fireEvent.click(within(screen.getByRole('dialog', { name: /background$/i })).getByRole('button', { name: 'Save' }));
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByText(/applies when you save/i, { selector: '.background-status' })).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
-    expect(onSave.mock.calls[0][5]).toMatchObject({ type: 'color' });
+    expect(onSave.mock.calls[0][5]).toMatchObject({ kind: 'colour' });
   });
   it('without a pick, Save passes no background change; None passes null', async () => {
     const onSave = vi.fn();
-    const { unmount } = render(TabEditModal, { tabName: 'Media', tabBackground: { type: 'color', value: '#000000' }, onSave, onCancel: vi.fn() });
+    const { unmount } = render(TabEditModal, { tabName: 'Media', tabBackground: { kind: 'colour', color: '#000000' }, onSave, onCancel: vi.fn() });
     await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     expect(onSave.mock.calls[0][5]).toBeUndefined();
     unmount();
     const onSave2 = vi.fn();
-    render(TabEditModal, { tabName: 'Media', tabBackground: { type: 'color', value: '#000000' }, onSave: onSave2, onCancel: vi.fn() });
+    render(TabEditModal, { tabName: 'Media', tabBackground: { kind: 'colour', color: '#000000' }, onSave: onSave2, onCancel: vi.fn() });
     await fireEvent.click(screen.getByRole('button', { name: 'Background…' }));
     await fireEvent.click(screen.getByRole('button', { name: /^None$/ }));
     await fireEvent.click(within(screen.getByRole('dialog', { name: /background$/i })).getByRole('button', { name: 'Save' }));
