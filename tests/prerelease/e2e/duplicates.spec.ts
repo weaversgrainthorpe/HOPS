@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard } from '../helpers';
+import type { Item as WireItem, Link, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 /** The scope filter: the one chip look (app.css .filter-toggles, Task 54), buttons with aria-pressed. */
 const scopeChip = (page: Page, name: string) =>
@@ -12,50 +13,43 @@ const scopeChip = (page: Page, name: string) =>
 let seq = 0;
 const made: string[] = [];
 
+/** Seed two dashboards (the wire form, through seedDashboard) with copies of one site, one inside a folder. */
 async function setup(page: Page, context: BrowserContext, extra = false) {
   const p = `dup${Date.now().toString(36)}${(seq++).toString(36)}`;
   const host = `${p}.example.lan`;
-  const tile = (tid: string, name: string, url: string, extra: Record<string, unknown> = {}) => ({
-    id: tid, kind: 'tile', type: 'link', name, url, icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, ...extra
+  const tile = (tid: string, name: string, url: string, item: Partial<WireItem> = {}, link: Partial<Link> = {}): WireItem => ({
+    id: tid, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url, openMode: 'newtab', ...link }, ...item
   });
-  const settings = { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null };
-  const a = {
-    id: `${p}-a`, name: `Home ${p}`, order: 0, path: `/${p}a`, revision: 1, settings,
-    tabs: [{ id: `${p}-a1`, name: 'Main', order: 0, root: { columns: 24, children: [
-      tile(`${p}-plex1`, 'Plex', `https://${host}/`, { placement: { x: 0, y: 0, w: 2, h: 2 } }),
-      tile(`${p}-www`, 'WwwOne', `https://www.${host}/`, { placement: { x: 2, y: 0, w: 2, h: 2 } })
-    ] } }]
-  };
-  const b = {
-    id: `${p}-b`, name: `Media ${p}`, order: 1, path: `/${p}b`, revision: 1, settings,
-    tabs: [{ id: `${p}-b1`, name: 'Servers', order: 0, root: { columns: 24, children: [...(extra ? [tile(`${p}-plex4`, 'Plex loose', `https://${host}/`, { placement: { x: 12, y: 0, w: 2, h: 2 } })] : []), {
-      id: `${p}-f`, kind: 'folder', name: 'Boxes', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-      placement: { x: 0, y: 0, w: 12, h: 9 },
-      content: { children: [tile(`${p}-plex2`, 'Plex copy', `HTTPS://${host.toUpperCase()}:443`, { openMode: 'iframe', awayUrl: 'https://away.example.lan/' }), ...(extra ? [tile(`${p}-plex3`, 'Plex copy 3', `https://${host}/`)] : [])] }
-    }] } }]
-  };
-  const doc = (d: unknown, t: string) => ({ format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [d] }, t });
-  for (const d of [a, b]) {
-    const r = await page.request.post('/api/config/import', {
-      headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-      multipart: { file: { name: 'd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc(d, ''))) } }
-    });
-    expect(r.status(), await r.text()).toBe(200);
-    made.push(d.id);
-  }
-  return { p, host, a, b };
+  const aTabs: WireTab[] = [{ id: `${p}-a1`, name: 'Main', items: [
+    tile(`${p}-plex1`, 'Plex', `https://${host}/`, { placement: { x: 0, y: 0 } }),
+    tile(`${p}-www`, 'WwwOne', `https://www.${host}/`, { placement: { x: 4, y: 0 } })
+  ] }];
+  const bTabs: WireTab[] = [{ id: `${p}-b1`, name: 'Servers', items: [
+    ...(extra ? [tile(`${p}-plex4`, 'Plex loose', `https://${host}/`, { placement: { x: 24, y: 0 } })] : []),
+    { id: `${p}-f`, kind: 'folder', name: 'Boxes', size: 'medium', placement: { x: 0, y: 0, w: 24, h: 18 },
+      folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [
+        tile(`${p}-plex2`, 'Plex copy', `HTTPS://${host.toUpperCase()}:443`, {}, { openMode: 'iframe', awayUrl: 'https://away.example.lan/' }),
+        ...(extra ? [tile(`${p}-plex3`, 'Plex copy 3', `https://${host}/`)] : [])
+      ] } }
+  ] }];
+  const name = { a: `Home ${p}`, b: `Media ${p}` };
+  const da = await seedDashboard(page, context, name.a, `/${p}a`, aTabs);
+  made.push(da.id);
+  const db = await seedDashboard(page, context, name.b, `/${p}b`, bTabs);
+  made.push(db.id);
+  return { p, host, a: { id: da.id, name: name.a }, b: { id: db.id, name: name.b } };
 }
 
+/** Every tile's id on the dashboard, in reading order (folders walked). */
 async function tileIds(page: Page, dashId: string): Promise<string[]> {
-  const cfg = await (await page.request.get('/api/config')).json();
   const out: string[] = [];
-  const walk = (c: { children?: Array<{ kind: string; id: string; content?: unknown }> }) => {
-    for (const n of c.children ?? []) {
-      if (n.kind === 'tile') out.push(n.id);
-      else walk(n.content as never);
+  const walk = (items: WireItem[] = []) => {
+    for (const n of items) {
+      if (n.kind === 'folder') walk(n.folder?.items);
+      else out.push(n.id);
     }
   };
-  for (const t of cfg.dashboards.find((d: { id: string }) => d.id === dashId).tabs) walk(t.root);
+  for (const t of (await readDashboard(page, dashId)).tabs) walk(t.items);
   return out;
 }
 
@@ -128,8 +122,7 @@ test.describe('duplicate finder', () => {
     await dlg.getByRole('button', { name: 'Save' }).click();
     await expect(dlg).toHaveCount(0);
     await expect(group.locator(`[data-dup-tile="${f.p}-plex1"]`)).toContainText('Plex main');
-    const cfg = await (await page.request.get('/api/config')).json();
-    const main = cfg.dashboards.find((d: { id: string }) => d.id === f.a.id).tabs[0].root.children.find((n: { id: string }) => n.id === `${f.p}-plex1`);
+    const main = (await readDashboard(page, f.a.id)).tabs[0].items.find((n) => n.id === `${f.p}-plex1`)!;
     expect(main.name).toBe('Plex main');
   });
 
