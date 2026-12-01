@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, choosePicture } from '../helpers';
+import { getCsrfToken, choosePicture, readDashboard, seedDashboard } from '../helpers';
+import type { Background, Folder, Item as WireItem, Placement } from '../../../frontend/src/lib/generated/wire';
 
 // In a REAL browser: jsdom has no layout, so
 // "the failure badge never covers content" is checked here. (The maximised panel
@@ -8,81 +9,46 @@ import { getCsrfToken, choosePicture } from '../helpers';
 let seq = 0;
 let made: { id: string } | null = null;
 
-const placement = (x: number, y: number, w = 2, h = 2) => ({ x, y, w, h });
-// The stored form: 24-column grid tabs (a Medium tile is 2 x 2 cells); folder contents ordered, unplaced.
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid (a Medium tile is 4 x 4
+// cells, placed by its corner); folder contents ordered, unplaced. A background points at its picture by key.
 /** A tile inside a folder: no placement. */
-const kid = (id: string, name: string) => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0
+const kid = (id: string, name: string): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
 });
 /** A Medium tile at the tab's top-left. */
-const tile = (id: string, name: string) => ({ ...kid(id, name), placement: placement(0, 0) });
+const tile = (id: string, name: string): WireItem => ({ ...kid(id, name), placement: { x: 0, y: 0 } });
+/** A folder on the tab: `item` its own fields (placement...), `part` its folder settings. */
+const folderAt = (id: string, name: string, box: Required<Placement>, items: WireItem[], part: Partial<Folder> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', placement: box,
+  folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }
+});
+// A background whose picture can't be loaded: a built-in whose file the page is refused (a save refuses a picture
+// HOPS doesn't have, so a missing one can't be seeded).
+const BROKEN_PICTURE = 'preset:dark-gradient.jpg';
+const breakPicture = (page: Page) => page.route(/\/presets\/dark-gradient\.jpg/, (r) => r.abort());
 
-/** Import one dashboard whose Main tab holds `children(id)`; returns its path and id maker. */
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => unknown[]) {
+/** Seed one dashboard whose Main tab holds `children(id)`; returns its path and id maker. */
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `bg${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `backgrounds ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'backgrounds.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made = { id: id('dash') };
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `backgrounds ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  made = { id: d.id };
+  return { path: d.path, id, dash: d.id };
 }
 
 async function importFixture(page: Page, context: BrowserContext) {
-  const p = `bg${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const id = (s: string) => `${p}-${s}`;
-  // A same-origin asset path that does not exist: the image fails to load.
-  const broken = { type: 'image', value: `/backgrounds/${p}-missing.jpg` };
-  const folder = (key: string, name: string, x: number, extra: Record<string, unknown> = {}) => ({
-    id: id(key), kind: 'folder', name, display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'medium',
-    placement: placement(x, 2, 8, 6), background: broken,
-    content: { children: [kid(id(`${key}-t`), `${name}Tile`)] }, ...extra
+  await breakPicture(page);
+  const broken: Background = { kind: 'picture', picture: BROKEN_PICTURE };
+  return importDash(page, context, (id) => {
+    const folder = (key: string, name: string, x: number, part: Partial<Folder> = {}, box?: Required<Placement>) =>
+      folderAt(id(key), name, box ?? { x, y: 4, w: 16, h: 12 }, [kid(id(`${key}-t`), `${name}Tile`)], { background: broken, ...part });
+    return [
+      tile(id('anchor'), 'Anchor'),
+      folder('ft', 'Titled', 0),
+      folder('fu', 'Untitled', 16, { showTitle: false }),
+      folder('fc', 'Collapsed', 32, { open: false }, { x: 32, y: 4, w: 8, h: 12 })
+    ];
   });
-  const dash = {
-    id: id('dash'), name: `backgrounds ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{
-      id: id('tab'), name: 'Main', order: 0,
-      root: {
-        columns: 24,
-        children: [
-          tile(id('anchor'), 'Anchor'),
-          folder('ft', 'Titled', 0),
-          folder('fu', 'Untitled', 8, { showTitle: false }),
-          folder('fc', 'Collapsed', 16, { display: 'collapsed', placement: placement(16, 2, 4, 6) })
-        ]
-      }
-    }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'backgrounds.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made = { id: id('dash') };
-  return { path: `/${p}`, id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -148,12 +114,9 @@ test.describe('backgrounds in a real browser', () => {
 
   // ---- the picker at folder level and the corner controls
 
-  const PRESET = '/presets/network-grid.jpg';
-  const untitledAt = (id: (s: string) => string, key: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({
-    id: id(key), kind: 'folder', name: `Folder ${key}`, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-    showTitle: false, placement: placement(x, y, 8, 6),
-    content: { children: [kid(id(`${key}-t`), `${key}Tile`)] }, ...extra
-  });
+  const PRESET = 'preset:network-grid.jpg';
+  const untitledAt = (id: (s: string) => string, key: string, x: number, y: number, part: Partial<Folder> = {}) =>
+    folderAt(id(key), `Folder ${key}`, { x, y, w: 16, h: 12 }, [kid(id(`${key}-t`), `${key}Tile`)], { showTitle: false, ...part });
 
   async function enterEdit(page: Page) {
     await page.locator('[aria-label="Enter edit mode"]').click();
@@ -167,10 +130,9 @@ test.describe('backgrounds in a real browser', () => {
     const r = await saved;
     expect(r.status(), await r.text()).toBe(200);
   }
+  /** The folder's part as stored (the wire form). */
   async function storedFolder(page: Page, dashId: string, folderId: string) {
-    const cfg = await (await page.request.get('/api/config')).json();
-    const d = cfg.dashboards.find((x: { id: string }) => x.id === dashId);
-    return d.tabs[0].root.children.find((n: { id: string }) => n.id === folderId);
+    return (await readDashboard(page, dashId)).tabs[0].items.find((n) => n.id === folderId)!.folder!;
   }
   /** Edit mode → double-click the folder → Background… → the folder-level picker. */
   async function openFolderPicker(page: Page, folderSel: string) {
@@ -191,7 +153,7 @@ test.describe('backgrounds in a real browser', () => {
   test('folder picker: a preset background at 50% opacity is saved, survives a reload and is drawn', async ({ page, context }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    const f = await importDash(page, context, (id) => [tile(id('anchor'), 'Anchor'), untitledAt(id, 'fp', 0, 2, { showTitle: true })]);
+    const f = await importDash(page, context, (id) => [tile(id('anchor'), 'Anchor'), untitledAt(id, 'fp', 0, 4, { showTitle: true })]);
     const sel = `[data-node-id="${f.id('fp')}"]`;
     await page.goto(f.path);
     await expect(page.locator(sel)).toBeVisible();
@@ -225,10 +187,9 @@ test.describe('backgrounds in a real browser', () => {
     await expect(dlg).toBeHidden();
     await saveDraft(page);
 
-    const stored = await storedFolder(page, f.id('dash'), f.id('fp'));
-    expect(stored.background).toMatchObject({ type: 'image', value: PRESET, opacity: 0.5 });
+    const stored = await storedFolder(page, f.dash, f.id('fp'));
+    expect(stored.background).toMatchObject({ kind: 'picture', picture: PRESET, opacity: 0.5 });
     expect(stored.background).not.toHaveProperty('overlayOpacity');
-    expect(stored.background.inherit).toBeFalsy();
 
     await page.reload();
     await expect(page.locator(sel)).toBeVisible();
@@ -246,7 +207,7 @@ test.describe('backgrounds in a real browser', () => {
   test('Inherit keeps the folder background: switched off, stored, and restored on un-inherit', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('anchor'), 'Anchor'),
-      untitledAt(id, 'fi', 0, 2, { showTitle: true, background: { type: 'image', value: PRESET, opacity: 0.8 } })
+      untitledAt(id, 'fi', 0, 4, { showTitle: true, background: { kind: 'picture', picture: PRESET, opacity: 0.8 } })
     ]);
     const sel = `[data-node-id="${f.id('fi')}"]`;
     await page.goto(f.path);
@@ -264,7 +225,7 @@ test.describe('backgrounds in a real browser', () => {
     await expect(dlg.locator('.background-status')).toContainText(/kept/);
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await saveDraft(page);
-    let stored = await storedFolder(page, f.id('dash'), f.id('fi'));
+    let stored = await storedFolder(page, f.dash, f.id('fi'));
     expect(stored.background).toMatchObject({ inherit: true, type: 'image', value: PRESET, opacity: 0.8 });
     // Switched off: no background drawn in the folder.
     await expect(page.locator(`${sel} .folder-surface .background-root`)).toHaveCount(0);
@@ -275,16 +236,17 @@ test.describe('backgrounds in a real browser', () => {
     await picker.getByRole('button', { name: 'Save', exact: true }).click();
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await saveDraft(page);
-    stored = await storedFolder(page, f.id('dash'), f.id('fi'));
+    stored = await storedFolder(page, f.dash, f.id('fi'));
     expect(stored.background).toMatchObject({ type: 'image', value: PRESET, opacity: 0.8 });
     expect(stored.background.inherit).toBeFalsy();
     await expect(page.locator(`${sel} .folder-surface .background-root`)).toHaveCount(1);
   });
 
   test('a row-0 untitled folder: its bar (every open folder has one) holds the controls, unclipped, clear of content and the badge', async ({ page, context }) => {
+    await breakPicture(page);
     const f = await importDash(page, context, (id) => [
       // Row 0, right-hand side; a broken background so edit mode shows the failure badge too.
-      untitledAt(id, 'f0', 16, 0, { background: { type: 'image', value: `/backgrounds/${id('nope')}.jpg` } }),
+      untitledAt(id, 'f0', 32, 0, { background: { kind: 'picture', picture: BROKEN_PICTURE } }),
       tile(id('anchor'), 'Anchor')
     ]);
     const sel = `[data-node-id="${f.id('f0')}"]`;
