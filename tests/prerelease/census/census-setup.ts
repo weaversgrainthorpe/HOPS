@@ -18,9 +18,10 @@ import * as fs from 'node:fs';
 import { test as setup, expect, type Page } from '@playwright/test';
 import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 import { AUTH_FILE, SEED_FILE, type Seed } from './paths';
+import { seedDashboard } from '../helpers';
+import type { Item as WireItem, Link } from '../../../frontend/src/lib/generated/wire';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-const SETTINGS = { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null };
 
 async function csrf(page: Page) {
   const c = (await page.context().cookies()).find((x) => x.name === 'hops_csrf');
@@ -32,14 +33,6 @@ async function ok(r: { status(): number; text(): Promise<string> }, what: string
   if (r.status() < 200 || r.status() >= 300) throw new Error(`${what}: HTTP ${r.status()} ${(await r.text()).slice(0, 300)}`);
 }
 
-async function importDashboard(page: Page, dash: Record<string, unknown>, what: string) {
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: await csrf(page),
-    multipart: { file: { name: 'census.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  await ok(r, what);
-}
 
 setup('census: sign in and seed the fixtures', async ({ page }) => {
   setup.setTimeout(90_000);
@@ -71,7 +64,7 @@ setup('census: sign in and seed the fixtures', async ({ page }) => {
     }
   };
 
-  let iconUrl = '';
+  let iconId = '';
   await step('icon-category', async () => {
     const r = await page.request.post('/api/icon-categories', { headers: await csrf(page), data: { id: 'census-icons', name: 'Census icons', icon: 'mdi:folder-outline', order: 99 } });
     await ok(r, 'create the "Census icons" category');
@@ -81,7 +74,7 @@ setup('census: sign in and seed the fixtures', async ({ page }) => {
     const r = await page.request.post('/api/icons/upload', { headers: await csrf(page), multipart: { categoryId: 'census-icons', name: 'census-icon', file: { name: 'census-icon.png', mimeType: 'image/png', buffer: PNG } } });
     await ok(r, 'upload the icon "census-icon"');
     const body = await r.json();
-    iconUrl = body.url;
+    iconId = body.id;
     return { id: body.id, url: body.url, name: 'census-icon' };
   });
   await step('icon-spare', async () => {
@@ -104,44 +97,40 @@ setup('census: sign in and seed the fixtures', async ({ page }) => {
     return { id: h.id, name: h.name ?? '' };
   });
 
-  const tile = (id: string, name: string, x: number, extra: Record<string, unknown> = {}) => ({
-    id: `census-${id}`, kind: 'tile', type: 'link', name, url: `https://census-${id}.example.lan/`, icon: 'mdi:server', openMode: 'newtab',
-    size: 'medium', order: x, placement: { x: (x % 6) * 3, y: Math.floor(x / 6) * 3, w: 2, h: 2 }, ...extra
+  // The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+  // corner (its Size its span); a folder's items are an ordered list with no placements.
+  const tile = (id: string, name: string, x: number, extra: Partial<WireItem> = {}, link: Partial<Link> = {}): WireItem => ({
+    id: `census-${id}`, kind: 'link', name, icon: 'mdi:server', size: 'medium', placement: { x: (x % 6) * 6, y: Math.floor(x / 6) * 6 },
+    link: { url: `https://census-${id}.example.lan/`, openMode: 'newtab', ...link }, ...extra
   });
   await step('dashboard', async () => {
-    const children = [
-      tile('icon', 'Census icon tile', 0, iconUrl ? { iconUrl, icon: undefined } : {}),
-      tile('frame', 'Inside HOPS', 1, { openMode: 'iframe' }),
-      tile('ask', 'Ask each time', 2, { openMode: 'popup' }),
+    const items: WireItem[] = [
+      tile('icon', 'Census icon tile', 0, iconId ? { icon: `yours:${iconId}` } : {}),
+      tile('frame', 'Inside HOPS', 1, {}, { openMode: 'iframe' }),
+      tile('ask', 'Ask each time', 2, {}, { openMode: 'popup' }),
       tile('alpha', 'Alpha', 3),
       tile('bravo', 'Bravo', 4),
       tile('charlie', 'Charlie', 5)
     ];
     if (helperId) {
-      children.push({
-        id: 'census-script', kind: 'tile', type: 'sshScript', name: 'Census script', computer: helperId, action: 'census-hello',
-        icon: 'mdi:script-text-play-outline', size: 'medium', order: 6, signedInOnly: false, placement: { x: 0, y: 6, w: 2, h: 2 }
-      } as never);
+      items.push({
+        id: 'census-script', kind: 'script', name: 'Census script', icon: 'mdi:script-text-play-outline', size: 'medium', placement: { x: 0, y: 12 },
+        script: { computer: helperId, action: 'census-hello', showOutput: true, whenClicked: 'run', signedInOnly: false }
+      });
     }
-    await importDashboard(page, {
-      id: 'census-dash', name: 'Census', order: 1, path: '/census', revision: 1, settings: SETTINGS,
-      tabs: [{ id: 'census-tab', name: 'Main', order: 0, root: { columns: 24, children } }]
-    }, 'import the "Census" dashboard');
-    return { id: 'census-dash', path: '/census', tab: 'census-tab' };
+    const d = await seedDashboard(page, page.context(), 'Census', '/census', [{ id: 'census-tab', name: 'Main', items }]);
+    return { id: d.id, path: d.path, tab: 'census-tab' };
   });
   await step('small-folder', async () => {
-    const kid = (id: string, name: string, order: number) => {
-      const { placement: _p, ...rest } = tile(id, name, order);
+    const kid = (id: string, name: string): WireItem => {
+      const { placement: _p, ...rest } = tile(id, name, 0);
       return rest;
     };
-    await importDashboard(page, {
-      id: 'census-folder-dash', name: 'Census folders', order: 2, path: '/census-folders', revision: 1, settings: SETTINGS,
-      tabs: [{ id: 'census-folder-tab', name: 'Main', order: 0, root: { columns: 24, children: [{
-        id: 'census-small-folder', kind: 'folder', name: 'Media', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-        placement: { x: 0, y: 0, w: 8, h: 8 }, content: { children: [kid('in-a', 'Plex', 0), kid('in-b', 'Jelly', 1)] }
-      }] } }]
-    }, 'import the "Census folders" dashboard');
-    return { path: '/census-folders', dashboard: 'census-folder-dash', folder: 'census-small-folder' };
+    const d = await seedDashboard(page, page.context(), 'Census folders', '/census-folders', [{ id: 'census-folder-tab', name: 'Main', items: [{
+      id: 'census-small-folder', kind: 'folder', name: 'Media', size: 'medium', placement: { x: 0, y: 0, w: 16, h: 16 },
+      folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid('in-a', 'Plex'), kid('in-b', 'Jelly')] }
+    }] }]);
+    return { path: d.path, dashboard: d.id, folder: 'census-small-folder' };
   });
 
   fs.writeFileSync(SEED_FILE, JSON.stringify(seed, null, 2));
