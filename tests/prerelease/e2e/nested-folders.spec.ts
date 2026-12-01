@@ -321,7 +321,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
   });
 
   test('edit mode, the smallest box at 1024 and 1280, a note in the inner bar (a failed background): counted, the bar never overflows on any page', async ({ page, context }) => {
-    // A background that fails: a built-in picture whose file the page is refused (a save refuses one HOPS doesn't have).
+    // A background that fails: a built-in picture whose file this test blocks in the browser (a save refuses one HOPS doesn't have).
     await page.route(/\/presets\/dark-gradient\.jpg/, (r) => r.abort());
     for (const W of [1024, 1280]) {
       await page.setViewportSize({ width: W, height: 1000 });

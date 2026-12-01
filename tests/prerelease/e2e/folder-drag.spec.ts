@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, readDashboard, seedDashboard, storeFolderBox } from '../helpers';
+import type { Folder, Item as WireItem, Placement } from '../../../frontend/src/lib/generated/wire';
 import { tickInsetPx } from '../tickInset';
 // THE page model (the app's own pure geometry): a page's rows are asserted, not guessed.
 import { folderPaging, openFolderContentBox } from '../../../frontend/src/lib/layout/geometry';
@@ -9,44 +10,29 @@ import { folderPaging, openFolderContentBox } from '../../../frontend/src/lib/la
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
-type AnyNode = { id: string; kind: string; display?: string; placement?: { x: number; y: number; w: number; h: number }; content?: { children: AnyNode[] } };
+type AnyNode = { id: string; kind: string; size?: string; placement?: { x: number; y: number; w?: number; h?: number }; folder?: { open?: boolean; items?: AnyNode[] } & Record<string, unknown> } & Record<string, unknown>;
 
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// corner (its size sets its span); a folder's items are an ordered list with no placements.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });
-const tile = (id: string, name: string, x: number, y: number): Child => kid(id, name, { placement: { x, y, w: 2, h: 2 } });
-const folder = (id: string, name: string, box: { x: number; y: number; w: number; h: number } | null, children: Child[], extra: Child = {}): Child => ({
-  id, kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-  ...(box ? { placement: box } : {}), content: { children }, ...extra
+const tile = (id: string, name: string, x: number, y: number): WireItem => kid(id, name, { placement: { x, y } });
+/** A folder: `item` its own look (colour, size...), `part` its folder settings (open, shape...). */
+const folder = (id: string, name: string, box: Required<Placement> | null, items: WireItem[], part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
+  folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }, ...item
 });
 const kids = (id: (s: string) => string, n: number, prefix = 'K') =>
   Array.from({ length: n }, (_, i) => kid(id(`${prefix.toLowerCase()}${i + 1}`), `${prefix}${i + 1}`));
 
-/** Import one dashboard (stored form, layoutVersion 2, one Main tab). */
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
+/** Seed one dashboard with one Main tab. */
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `m5d${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `drag ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'm5d.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `drag ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -122,23 +108,19 @@ async function saveDraft(page: Page) {
   await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
 }
 
-/** The saved tab root (GET /api/config). */
+/** The saved tab's items (the wire form). */
 async function savedRoot(page: Page, dashId: string): Promise<AnyNode[]> {
-  const r = await page.request.get('/api/config');
-  expect(r.status()).toBe(200);
-  const d = (await r.json()).dashboards.find((x: { id: string }) => x.id === dashId);
-  expect(d, 'the dashboard is saved').toBeTruthy();
-  return d.tabs[0].root.children;
+  return (await readDashboard(page, dashId)).tabs[0].items as AnyNode[];
 }
 function find(ns: AnyNode[], id: string): AnyNode | undefined {
   for (const n of ns) {
     if (n.id === id) return n;
-    const r = n.content ? find(n.content.children, id) : undefined;
+    const r = n.folder?.items ? find(n.folder.items, id) : undefined;
     if (r) return r;
   }
   return undefined;
 }
-const orderOf = (ns: AnyNode[], folderId: string) => (find(ns, folderId)?.content?.children ?? []).map((n) => n.id);
+const orderOf = (ns: AnyNode[], folderId: string) => (find(ns, folderId)?.folder?.items ?? []).map((n) => n.id);
 
 /** A point just inside an item's left edge, half way down: "before it", outside its centre (merge) zone. */
 const leftEdge = (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + 8, y: b.y + b.height / 2 });
@@ -149,7 +131,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
   test('a tile from the tab goes into an open folder at the pointer (before the item under it)', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
-      folder(id('f'), 'Box', { x: 0, y: 3, w: 14, h: 6 }, kids(id, 4))
+      folder(id('f'), 'Box', { x: 0, y: 6, w: 28, h: 12 }, kids(id, 4))
     ]);
     const errors = await openEditing(page, f.path, f.id('t'));
     const to = leftEdge(await box(node(page, f.id('k3'))));
@@ -158,20 +140,20 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await allowedThenDrop(page);
     await expect(node(page, f.id('f')).locator('[data-container-id] > [data-node-id]')).toHaveCount(5);
     await saveDraft(page);
-    const root = await savedRoot(page, f.id('dash'));
+    const root = await savedRoot(page, f.dash);
     expect(orderOf(root, f.id('f'))).toEqual(['k1', 'k2', 't', 'k3', 'k4'].map(f.id));
     expect(find(root, f.id('t'))?.placement, 'no placement inside a folder').toBeUndefined();
     expect(errors).toEqual([]);
   });
 
   test('reordering within a folder: an item dragged before another takes its place in the order', async ({ page, context }) => {
-    const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 14, h: 6 }, kids(id, 4))]);
+    const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 28, h: 12 }, kids(id, 4))]);
     const errors = await openEditing(page, f.path, f.id('f'));
     const to = leftEdge(await box(node(page, f.id('k4'))));
     await dragCentre(page, node(page, f.id('k1')), to.x, to.y);
     await allowedThenDrop(page);
     await saveDraft(page);
-    expect(orderOf(await savedRoot(page, f.id('dash')), f.id('f'))).toEqual(['k2', 'k3', 'k1', 'k4'].map(f.id));
+    expect(orderOf(await savedRoot(page, f.dash), f.id('f'))).toEqual(['k2', 'k3', 'k1', 'k4'].map(f.id));
     expect(errors).toEqual([]);
   });
 
@@ -179,14 +161,14 @@ test.describe('drag and drop in ordered, paged folders', () => {
   // is ignored, and that forgetFolderMemory clears a moved-out folder's view and page, is folderView.test's.)
   test('out to the tab: a tile lands at the pointer; a sub-folder lands MINIMISED (an older build\'s stored open state ignored)', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Box', { x: 0, y: 0, w: 14, h: 6 }, [...kids(id, 2), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'))])
+      folder(id('f'), 'Box', { x: 0, y: 0, w: 28, h: 12 }, [...kids(id, 2), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'))])
     ]);
     // An older build stored the sub-folder as open, on its page 2 and drilled (ignored now: views are never stored).
     await page.goto(f.path);
     await page.evaluate((d) => {
       localStorage.setItem(`hops.folderView.${d.dash}`, JSON.stringify({ [d.s]: 'expanded' }));
       localStorage.setItem(`hops.folderNav.${d.dash}`, JSON.stringify({ page: { [d.s]: 1 }, drill: {} }));
-    }, { dash: f.id('dash'), s: f.id('s') });
+    }, { dash: f.dash, s: f.id('s') });
     const errors = await openEditing(page, f.path, f.id('f'));
     const fb = await box(node(page, f.id('f')));
     await dragCentre(page, node(page, f.id('k2')), fb.x + 60, fb.y + fb.height + 80);
@@ -194,11 +176,13 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await dragCentre(page, node(page, f.id('s')), fb.x + fb.width + 250, fb.y + 60);
     await allowedThenDrop(page);
     await saveDraft(page);
-    const root = await savedRoot(page, f.id('dash'));
+    const root = await savedRoot(page, f.dash);
     expect(root.map((n) => n.id).sort()).toEqual([f.id('f'), f.id('k2'), f.id('s')].sort());
-    expect(find(root, f.id('k2'))?.placement).toMatchObject({ w: 4, h: 4 });
+    // On the tab it is placed by its corner; its Medium Size is its 4 x 4 span.
+    expect(find(root, f.id('k2'))).toMatchObject({ size: 'medium', placement: { x: expect.any(Number), y: expect.any(Number) } });
+    expect(find(root, f.id('k2'))?.placement?.w).toBeUndefined();
     // Its default open box: Medium x 3 by x 2 (6 x 4), already the Medium minimum (4 high at the reference cell).
-    expect(find(root, f.id('s'))).toMatchObject({ display: 'collapsed', placement: { w: 12, h: 8 } });
+    expect(find(root, f.id('s'))).toMatchObject({ folder: { open: false }, placement: { w: 12, h: 8 } });
     expect(orderOf(root, f.id('f'))).toEqual([f.id('k1')]);
     // View mode: the moved-out sub-folder is minimised, as it starts (nothing stored overrides it).
     await page.locator('[aria-label="Exit edit mode"]').click();
@@ -210,8 +194,8 @@ test.describe('drag and drop in ordered, paged folders', () => {
 
   test('folder to folder: an open folder dropped on another folder\'s title bar goes in at its end', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('one'), 'One', { x: 0, y: 0, w: 8, h: 6 }, kids(id, 1, 'A')),
-      folder(id('two'), 'Two', { x: 12, y: 0, w: 12, h: 6 }, kids(id, 2, 'B'))
+      folder(id('one'), 'One', { x: 0, y: 0, w: 16, h: 12 }, kids(id, 1, 'A')),
+      folder(id('two'), 'Two', { x: 24, y: 0, w: 24, h: 12 }, kids(id, 2, 'B'))
     ]);
     const errors = await openEditing(page, f.path, f.id('one'));
     const onebar = await box(node(page, f.id('one')).locator('.folder-header'));
@@ -221,7 +205,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await expect(page.locator('.drag-layer .cue')).toContainText('Into "Two"');
     await allowedThenDrop(page);
     await saveDraft(page);
-    const root = await savedRoot(page, f.id('dash'));
+    const root = await savedRoot(page, f.dash);
     expect(orderOf(root, f.id('two'))).toEqual(['b1', 'b2', 'one'].map(f.id));
     expect(find(root, f.id('one'))?.placement).toBeUndefined();
     expect(orderOf(root, f.id('one'))).toEqual([f.id('a1')]);
@@ -231,8 +215,8 @@ test.describe('drag and drop in ordered, paged folders', () => {
   test('onto a sub-folder tile: its centre puts the item inside (at its end); its edge puts it before the sub-folder', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
-      tile(id('u'), 'You', 2, 0),
-      folder(id('f'), 'Box', { x: 0, y: 3, w: 14, h: 6 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, [kid(id('z'), 'Z')])])
+      tile(id('u'), 'You', 4, 0),
+      folder(id('f'), 'Box', { x: 0, y: 6, w: 28, h: 12 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, [kid(id('z'), 'Z')])])
     ]);
     const errors = await openEditing(page, f.path, f.id('t'));
     const sb = await box(node(page, f.id('s')));
@@ -243,7 +227,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await dragCentre(page, node(page, f.id('u')), to.x, to.y);
     await allowedThenDrop(page);
     await saveDraft(page);
-    const root = await savedRoot(page, f.id('dash'));
+    const root = await savedRoot(page, f.dash);
     expect(orderOf(root, f.id('s'))).toEqual(['z', 't'].map(f.id));
     expect(orderOf(root, f.id('f'))).toEqual(['k1', 'u', 's'].map(f.id));
     expect(errors).toEqual([]);
@@ -254,7 +238,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
   test('holding still over › of a tab folder with 5 pages turns page after page (› never moves)', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
-      folder(id('f'), 'Box', { x: 0, y: 3, w: 8, h: 6 }, kids(id, 40))
+      folder(id('f'), 'Box', { x: 0, y: 6, w: 16, h: 12 }, kids(id, 40))
     ]);
     await openEditing(page, f.path, f.id('t'));
     const body = node(page, f.id('f')).locator(':scope > [data-folder-page]');
@@ -273,7 +257,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
   test('holding still over › in an inner folder\'s title bar turns page after page (› never moves)', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
-      folder(id('f'), 'Box', { x: 0, y: 3, w: 14, h: 6 }, [folder(id('s'), 'Sub', null, kids(id, 60, 'S'), { display: 'collapsed' })])
+      folder(id('f'), 'Box', { x: 0, y: 6, w: 28, h: 12 }, [folder(id('s'), 'Sub', null, kids(id, 60, 'S'), { open: false })])
     ]);
     await openEditing(page, f.path, f.id('t'));
     await node(page, f.id('s')).locator('.folder-collapsed-tile').click();
@@ -297,7 +281,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
   test('holding over the page bar\'s › turns to page 2; the drop lands there, in place', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
-      folder(id('f'), 'Box', { x: 0, y: 3, w: 8, h: 6 }, kids(id, 9))
+      folder(id('f'), 'Box', { x: 0, y: 6, w: 16, h: 12 }, kids(id, 9))
     ]);
     const errors = await openEditing(page, f.path, f.id('t'));
     const body = node(page, f.id('f')).locator('[data-folder-page]');
@@ -318,7 +302,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await saveDraft(page);
     const want = kids(f.id, 9).map((k) => k.id as string);
     want.splice(per, 0, f.id('t'));
-    expect(orderOf(await savedRoot(page, f.id('dash')), f.id('f'))).toEqual(want);
+    expect(orderOf(await savedRoot(page, f.dash), f.id('f'))).toEqual(want);
     expect(errors).toEqual([]);
   });
 
@@ -330,8 +314,8 @@ test.describe('drag and drop in ordered, paged folders', () => {
     test(`${shape}: with a folder open in place inside, the outer folder's ${shape === 'rounded' ? 'title bar' : 'tab'} and its own items take the drop on that level`, async ({ page, context }) => {
       const f = await importDash(page, context, (id) => [
         tile(id('t'), 'Tee', 0, 0),
-        tile(id('u'), 'You', 2, 0),
-        folder(id('f'), 'Box', { x: 0, y: 3, w: 14, h: 8 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'), { shape, display: 'collapsed' })], { shape })
+        tile(id('u'), 'You', 4, 0),
+        folder(id('f'), 'Box', { x: 0, y: 6, w: 28, h: 16 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'), { shape, open: false })], { shape })
       ]);
       const errors = await openEditing(page, f.path, f.id('t'));
       await node(page, f.id('s')).locator('.folder-collapsed-tile').click();
@@ -352,7 +336,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
       await expect(page.locator('.drag-layer .marker')).toBeVisible();
       await allowedThenDrop(page);
       await saveDraft(page);
-      const root = await savedRoot(page, f.id('dash'));
+      const root = await savedRoot(page, f.dash);
       expect(orderOf(root, f.id('f'))).toEqual(['u', 'k1', 's', 't'].map(f.id));
       expect(orderOf(root, f.id('s'))).toEqual(['z1', 'z2'].map(f.id));
       expect(errors).toEqual([]);
@@ -360,7 +344,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
   }
 
   test('merge is unchanged inside a folder: first a "before" marker, then held on the centre a new folder in its place', async ({ page, context }) => {
-    const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 14, h: 6 }, kids(id, 3))]);
+    const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 28, h: 12 }, kids(id, 3))]);
     const errors = await openEditing(page, f.path, f.id('f'));
     const k3 = await box(node(page, f.id('k3')));
     await dragCentre(page, node(page, f.id('k1')), k3.x + k3.width / 2, k3.y + k3.height / 2);
@@ -374,13 +358,13 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await expect(dlg).toBeHidden();
     await saveDraft(page);
-    const root = await savedRoot(page, f.id('dash'));
+    const root = await savedRoot(page, f.dash);
     const order = orderOf(root, f.id('f'));
     expect(order).toHaveLength(2);
     expect(order[0]).toBe(f.id('k2'));
     const made = find(root, order[1])!;
     expect(made.kind).toBe('folder');
-    expect(made.content!.children.map((n) => n.id)).toEqual(['k3', 'k1'].map(f.id));
+    expect(made.folder!.items!.map((n) => n.id)).toEqual(['k3', 'k1'].map(f.id));
     expect(errors).toEqual([]);
   });
 
@@ -389,7 +373,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
       // At the reference width (1920) the minimum box draws its page as saved; narrower grids
       // draw it taller in view mode and say so in edit mode (reference-cell.spec.ts).
       await page.setViewportSize({ width: 1920, height: 1100 });
-      const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 12, h: 8 }, kids(id, 3), { shape })]);
+      const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 24, h: 16 }, kids(id, 3), { shape })]);
       const errors = await openEditing(page, f.path, f.id('f'));
       const fbox = node(page, f.id('f'));
       const corner = fbox.locator(':scope > [data-resize="corner"]');
@@ -401,7 +385,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
       await expect(page.locator('.drag-layer .target')).toBeVisible();
       await page.mouse.up();
       await saveDraft(page);
-      const saved = find(await savedRoot(page, f.id('dash')), f.id('f'))!;
+      const saved = find(await savedRoot(page, f.dash), f.id('f'))!;
       // geometry.minOpenFolderCells('medium'): one minimum for every shape.
       expect(saved.placement).toMatchObject({ x: 0, y: 0, w: 6, h: 8 });
       const fb = await box(fbox);
@@ -435,7 +419,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
   test('an empty open folder shows the "Into" cue while dragged over, and the drop lands inside', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
-      folder(id('e'), 'Empty', { x: 0, y: 3, w: 10, h: 6 }, [])
+      folder(id('e'), 'Empty', { x: 0, y: 6, w: 20, h: 12 }, [])
     ]);
     const errors = await openEditing(page, f.path, f.id('t'));
     const body = await box(node(page, f.id('e')).locator('.folder-body'));
@@ -447,14 +431,14 @@ test.describe('drag and drop in ordered, paged folders', () => {
     expect(Math.abs(cb.width - body.width)).toBeLessThanOrEqual(1);
     await allowedThenDrop(page);
     await saveDraft(page);
-    expect(orderOf(await savedRoot(page, f.id('dash')), f.id('e'))).toEqual([f.id('t')]);
+    expect(orderOf(await savedRoot(page, f.dash), f.id('e'))).toEqual([f.id('t')]);
     expect(errors).toEqual([]);
   });
 
   test('the right half of the last item on a full page puts the drop after it', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
-      folder(id('f'), 'Box', { x: 0, y: 3, w: 8, h: 6 }, kids(id, 9))
+      folder(id('f'), 'Box', { x: 0, y: 6, w: 16, h: 12 }, kids(id, 9))
     ]);
     const errors = await openEditing(page, f.path, f.id('t'));
     const per = Number(await node(page, f.id('f')).locator('[data-folder-page]').getAttribute('data-folder-per-page'));
@@ -467,14 +451,14 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await saveDraft(page);
     const want = kids(f.id, 9).map((k) => k.id as string);
     want.splice(per, 0, f.id('t'));
-    expect(orderOf(await savedRoot(page, f.id('dash')), f.id('f'))).toEqual(want);
+    expect(orderOf(await savedRoot(page, f.dash), f.id('f'))).toEqual(want);
     expect(errors).toEqual([]);
   });
 
   for (const W of [1920, 1280]) test(`resize stops at the room a Large-contents sub-folder needs open (ruling E and its bar: 13 x 13); opened there at ${W}, its tiles are whole at their size, or said smaller (never a silent clip)`, async ({ page, context }) => {
     await page.setViewportSize({ width: W, height: 1100 }); // the reference width, and a narrower one
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Box', { x: 0, y: 0, w: 12, h: 9 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'), { contentSize: 'large' })], { contentSize: 'small' })
+      folder(id('f'), 'Box', { x: 0, y: 0, w: 24, h: 18 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'), { contentSize: 'large' })], { contentSize: 'small' })
     ]);
     const errors = await openEditing(page, f.path, f.id('f'));
     const fbox = node(page, f.id('f'));
@@ -487,7 +471,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await saveDraft(page);
     // Large contents (10 x 12) plus one cell each way for Sub's own bar and padding, open — and across, Sub's
     // title bar (11 cells, batch D2) and the padding: 13.
-    expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ x: 0, y: 0, w: 13, h: 13 });
+    expect(find(await savedRoot(page, f.dash), f.id('f'))!.placement).toMatchObject({ x: 0, y: 0, w: 13, h: 13 });
     // Opened at that minimum: never a note, never clipped, its tiles at a Large tile's size.
     await node(page, f.id('s')).locator('.folder-collapsed-tile').focus();
     await page.keyboard.press('Enter');
@@ -525,33 +509,29 @@ test.describe('drag and drop in ordered, paged folders', () => {
       let vw = which === '1280' ? 1280 : 900;
       await page.setViewportSize({ width: vw, height: 1200 });
       const f = await importDash(page, context, (id) => [
-        folder(id('f'), 'Box', { x: 0, y: 0, w: 3, h: 4 }, kids(id, 2), { icon: 'mdi:home' }),
-        tile(id('n'), 'Next', 3, 0), // the right-hand neighbour: nothing of a bar may be drawn over it
+        folder(id('f'), 'Box', { x: 0, y: 0, w: 6, h: 8 }, kids(id, 2), {}, { icon: 'mdi:home' }),
+        tile(id('n'), 'Next', 6, 0), // the right-hand neighbour: nothing of a bar may be drawn over it
         // A box with a note in its bar: Large contents, stored (below) at the Medium minimum.
-        folder(id('g'), 'Noted', { x: 0, y: 5, w: 6, h: 8 }, kids(id, 6, 'L').map((k) => ({ ...k, size: 'large' })), { contentSize: 'large', icon: 'mdi:home' }),
-        tile(id('n2'), 'Next2', 6, 5),
+        folder(id('g'), 'Noted', { x: 0, y: 10, w: 12, h: 16 }, kids(id, 6, 'L').map((k) => ({ ...k, size: 'large' })), { contentSize: 'large' }, { icon: 'mdi:home' }),
+        tile(id('n2'), 'Next2', 12, 10),
         // A box whose background image fails: the failed-background warning in its bar.
-        folder(id('b'), 'Broken', { x: 0, y: 14, w: 3, h: 4 }, kids(id, 2, 'B'), { icon: 'mdi:home', background: { type: 'image', value: `/backgrounds/m6guard${Date.now().toString(36)}-missing.jpg` } }),
-        tile(id('n3'), 'Next3', 3, 14),
+        folder(id('b'), 'Broken', { x: 0, y: 28, w: 6, h: 8 }, kids(id, 2, 'B'), { background: { kind: 'picture', picture: 'preset:dark-gradient.jpg' } }, { icon: 'mdi:home' }),
+        tile(id('n3'), 'Next3', 6, 28),
         // A wider folder (6 cells), well clear of the icon's give-way width.
-        folder(id('w'), 'Wide', { x: 0, y: 19, w: 6, h: 4 }, kids(id, 2, 'W'), { icon: 'mdi:home' }),
+        folder(id('w'), 'Wide', { x: 0, y: 38, w: 12, h: 8 }, kids(id, 2, 'W'), {}, { icon: 'mdi:home' }),
         // A wide folder (16 cells) whose background image fails: room enough to say its warning in words.
-        folder(id('wb'), 'Broad', { x: 0, y: 24, w: 8, h: 4 }, kids(id, 2, 'V'), { icon: 'mdi:home', background: { type: 'image', value: `/backgrounds/m6guardwide${Date.now().toString(36)}-missing.jpg` } }),
+        folder(id('wb'), 'Broad', { x: 0, y: 48, w: 16, h: 8 }, kids(id, 2, 'V'), { background: { kind: 'picture', picture: 'preset:dark-gradient.jpg' } }, { icon: 'mdi:home' }),
         // Both warnings at once, as a minimum-size box with a broken image gets them: the box's notes (with their
         // fix) and the failed background — at 840 they end right at the folder's edge, so this pins it.
-        folder(id('g2'), 'Both', { x: 0, y: 29, w: 6, h: 8 }, kids(id, 6, 'M').map((k) => ({ ...k, size: 'large' })), { contentSize: 'large', icon: 'mdi:home', background: { type: 'image', value: `/backgrounds/m6guardboth${Date.now().toString(36)}-missing.jpg` } }),
-        tile(id('n4'), 'Next4', 6, 29)
+        folder(id('g2'), 'Both', { x: 0, y: 58, w: 12, h: 16 }, kids(id, 6, 'M').map((k) => ({ ...k, size: 'large' })), { contentSize: 'large', background: { kind: 'picture', picture: 'preset:dark-gradient.jpg' } }, { icon: 'mdi:home' }),
+        tile(id('n4'), 'Next4', 12, 58)
       ]);
       // The Noted box as stored below its minimum (an older document, or a smaller screen's save).
-      await page.route('**/api/config', async (route) => {
-        if (route.request().method() !== 'GET') return route.continue();
-        const resp = await route.fetch();
-        const cfg = await resp.json();
-        for (const d of cfg.dashboards ?? []) for (const t of d.tabs ?? []) for (const n of t.root?.children ?? []) {
-          if (n.id === f.id('g') || n.id === f.id('g2')) n.placement = { ...n.placement, w: 6, h: 8 }; // stored cells: the 3 x 4 Medium minimum
-        }
-        await route.fulfill({ response: resp, json: cfg });
-      });
+      // The broken backgrounds: a built-in picture whose file this test blocks in the browser (a save refuses one HOPS doesn't have).
+      await page.route(/\/presets\/dark-gradient\.jpg/, (r) => r.abort());
+      // Stored straight in the tables (storeFolderBox): the 3 x 4 Medium minimum's cells.
+      storeFolderBox(f.dash, f.id('g'), 6, 8);
+      storeFolderBox(f.dash, f.id('g2'), 6, 8);
       const errors = await openEditing(page, f.path, f.id('f'));
       if (vw < 1000) {
         // From the real canvas: shrink the viewport by what the canvas has over 769 px.
@@ -682,7 +662,8 @@ test.describe('drag and drop in ordered, paged folders', () => {
       await bw.click();
       const pop = page.locator('[data-reveal-note]');
       await expect(pop).toBeVisible();
-      await expect(pop).toHaveText("Background image couldn't be loaded");
+      // Its words say what to do (review 3: messages say where and what to do).
+      await expect(pop).toHaveText("Background image couldn't be loaded. To choose another, right-click the folder, choose its Edit…, then click Background…");
       await expect(bw).toHaveAttribute('aria-expanded', 'true');
       await expect(bw).toHaveAttribute('aria-describedby', (await pop.getAttribute('id'))!);
       await page.keyboard.press('Escape');
@@ -720,8 +701,8 @@ test.describe('drag and drop in ordered, paged folders', () => {
 
   test('raising Contents size in the dialog grows a box too small for one item, pushing neighbours; one Undo restores both', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Box', { x: 0, y: 0, w: 3, h: 4 }, kids(id, 2)), // the Medium minimum
-      tile(id('n'), 'Next', 0, 4)
+      folder(id('f'), 'Box', { x: 0, y: 0, w: 6, h: 8 }, kids(id, 2)), // the Medium minimum
+      tile(id('n'), 'Next', 0, 8)
     ]);
     const errors = await openEditing(page, f.path, f.id('f'));
     const f0 = await box(node(page, f.id('f')));
@@ -755,7 +736,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await expect(dlg).toBeHidden();
     await saveDraft(page);
-    const root = await savedRoot(page, f.id('dash'));
+    const root = await savedRoot(page, f.dash);
     const saved = find(root, f.id('f'))!;
     expect(saved).toMatchObject({ placement: { x: 0, y: 0, w: 10, h: 12 } }); // the Large minimum
     const n = find(root, f.id('n'))!.placement!;
@@ -781,7 +762,7 @@ test.describe('hold over a closed folder to open it', () => {
   test('a closed folder inside a folder opens in place; the drop lands between its items, and it stays open', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
-      folder(id('f'), 'Box', { x: 0, y: 3, w: 16, h: 8 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 3, 'Z'), { display: 'collapsed' }), kid(id('k2'), 'K2')])
+      folder(id('f'), 'Box', { x: 0, y: 6, w: 32, h: 16 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 3, 'Z'), { open: false }), kid(id('k2'), 'K2')])
     ]);
     const errors = await openEditing(page, f.path, f.id('t'));
     await flourishesDone(page);
@@ -803,9 +784,9 @@ test.describe('hold over a closed folder to open it', () => {
     await expect(opened(page, f.id('s')), 'a drop inside keeps it open').toBeVisible();
     await expect(page.locator('body')).not.toContainText(/no room|not enough room|too small/i);
     await saveDraft(page);
-    const root = await savedRoot(page, f.id('dash'));
+    const root = await savedRoot(page, f.dash);
     expect(orderOf(root, f.id('s'))).toEqual(['z1', 't', 'z2', 'z3'].map(f.id));
-    expect(find(root, f.id('s'))?.display, 'its saved state is untouched').toBe('collapsed');
+    expect(find(root, f.id('s'))?.folder?.open, 'its saved state is untouched').toBe(false);
     expect(await memory(page), "nothing in this browser's memory").toBe(before);
     expect(errors).toEqual([]);
   });
@@ -813,7 +794,7 @@ test.describe('hold over a closed folder to open it', () => {
   test('dragging away closes it again; Escape leaves nothing changed or stored', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
-      folder(id('f'), 'Box', { x: 0, y: 3, w: 16, h: 8 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 3, 'Z'), { display: 'collapsed' })])
+      folder(id('f'), 'Box', { x: 0, y: 6, w: 32, h: 16 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 3, 'Z'), { open: false })])
     ]);
     const errors = await openEditing(page, f.path, f.id('t'));
     await flourishesDone(page);
@@ -834,7 +815,7 @@ test.describe('hold over a closed folder to open it', () => {
   test('a drop before the hold ripens goes in at the end, and nothing opens', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
-      folder(id('f'), 'Box', { x: 0, y: 3, w: 16, h: 8 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'), { display: 'collapsed' })])
+      folder(id('f'), 'Box', { x: 0, y: 6, w: 32, h: 16 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'), { open: false })])
     ]);
     const errors = await openEditing(page, f.path, f.id('t'));
     const at = mid(await box(node(page, f.id('s'))));
@@ -843,16 +824,16 @@ test.describe('hold over a closed folder to open it', () => {
     await allowedThenDrop(page);
     await expect(opened(page, f.id('s'))).toHaveCount(0);
     await saveDraft(page);
-    expect(orderOf(await savedRoot(page, f.id('dash')), f.id('s'))).toEqual(['z1', 'z2', 't'].map(f.id));
+    expect(orderOf(await savedRoot(page, f.dash), f.id('s'))).toEqual(['z1', 'z2', 't'].map(f.id));
     expect(errors).toEqual([]);
   });
 
   test('at every depth: a folder inside a folder the drag opened opens too, and takes the drop', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
-      folder(id('f'), 'Box', { x: 0, y: 3, w: 20, h: 12 }, [
+      folder(id('f'), 'Box', { x: 0, y: 6, w: 40, h: 24 }, [
         kid(id('k1'), 'K1'),
-        folder(id('m'), 'Mid', null, [folder(id('d'), 'Deep', null, kids(id, 2, 'D'), { display: 'collapsed' }), kid(id('m1'), 'M1')], { display: 'collapsed' })
+        folder(id('m'), 'Mid', null, [folder(id('d'), 'Deep', null, kids(id, 2, 'D'), { open: false }), kid(id('m1'), 'M1')], { open: false })
       ])
     ]);
     const errors = await openEditing(page, f.path, f.id('t'));
@@ -876,7 +857,7 @@ test.describe('hold over a closed folder to open it', () => {
     await expect(opened(page, f.id('d'))).toBeVisible();
     await expect(opened(page, f.id('m'))).toBeVisible();
     await saveDraft(page);
-    expect(orderOf(await savedRoot(page, f.id('dash')), f.id('d'))).toEqual(['d1', 't', 'd2'].map(f.id));
+    expect(orderOf(await savedRoot(page, f.dash), f.id('d'))).toEqual(['d1', 't', 'd2'].map(f.id));
     expect(errors).toEqual([]);
   });
 
@@ -885,7 +866,7 @@ test.describe('hold over a closed folder to open it', () => {
   test('a closed folder on the tab opens for the drag; the drop inside stores it open, one undo for both; saved and reloaded it is open', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
-      folder(id('c'), 'Shelf', { x: 12, y: 0, w: 10, h: 6 }, kids(id, 3, 'C'), { display: 'collapsed' })
+      folder(id('c'), 'Shelf', { x: 24, y: 0, w: 20, h: 12 }, kids(id, 3, 'C'), { open: false })
     ]);
     const errors = await openEditing(page, f.path, f.id('t'));
     const shelf = node(page, f.id('c'));
@@ -914,9 +895,9 @@ test.describe('hold over a closed folder to open it', () => {
     await expect(body).toBeVisible();
     await expect(shelf.locator(`[data-node-id="${f.id('t')}"]`)).toBeVisible();
     await saveDraft(page);
-    const root = await savedRoot(page, f.id('dash'));
+    const root = await savedRoot(page, f.dash);
     expect(orderOf(root, f.id('c'))).toEqual(['c1', 't', 'c2', 'c3'].map(f.id));
-    expect(find(root, f.id('c'))?.display, 'saved open').toBe('expanded');
+    expect(find(root, f.id('c'))?.folder?.open, 'saved open').toBe(true);
     await page.reload();
     await expect(node(page, f.id('c')).locator(':scope > .folder-body'), 'still open after a reload').toBeVisible();
     await expect(node(page, f.id('c')).locator(`[data-node-id="${f.id('t')}"]`)).toBeVisible();
@@ -926,7 +907,7 @@ test.describe('hold over a closed folder to open it', () => {
   test('a closed folder on the tab the hold opened closes again when the drop lands elsewhere; nothing stored about it', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
-      folder(id('c'), 'Shelf', { x: 12, y: 0, w: 10, h: 6 }, kids(id, 3, 'C'), { display: 'collapsed' })
+      folder(id('c'), 'Shelf', { x: 24, y: 0, w: 20, h: 12 }, kids(id, 3, 'C'), { open: false })
     ]);
     const errors = await openEditing(page, f.path, f.id('t'));
     const shelf = node(page, f.id('c'));
@@ -940,8 +921,8 @@ test.describe('hold over a closed folder to open it', () => {
     await flourishesDone(page);
     await expect(shelf.locator('.folder-collapsed-tile')).toBeVisible();
     await saveDraft(page);
-    const root = await savedRoot(page, f.id('dash'));
-    expect(find(root, f.id('c'))?.display).toBe('collapsed');
+    const root = await savedRoot(page, f.dash);
+    expect(find(root, f.id('c'))?.folder?.open).toBe(false);
     expect(orderOf(root, f.id('c'))).toEqual(['c1', 'c2', 'c3'].map(f.id));
     expect(errors).toEqual([]);
   });
@@ -951,14 +932,14 @@ test.describe('hold over a closed folder to open it', () => {
   // page (the box stays open), so the item is in view.
   test('a folder that opens on its parent\'s next page: the box follows it during the drag, and the drop lands inside', async ({ page, context }) => {
     // How many a page Box holds (the same box, measured on a probe).
-    const probe = await importDash(page, context, (id) => [tile(id('t'), 'Tee', 0, 0), folder(id('f'), 'Box', { x: 0, y: 3, w: 10, h: 6 }, kids(id, 30))]);
+    const probe = await importDash(page, context, (id) => [tile(id('t'), 'Tee', 0, 0), folder(id('f'), 'Box', { x: 0, y: 6, w: 20, h: 12 }, kids(id, 30))]);
     await page.goto(probe.path);
     const per = Number(await node(page, probe.id('f')).locator(':scope > .folder-body').getAttribute('data-folder-per-page'));
     expect(per).toBeGreaterThan(2);
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
       // Sub is the last item of page 1: drawn open it no longer fits after the ones before it (R1).
-      folder(id('f'), 'Box', { x: 0, y: 3, w: 10, h: 6 }, [...kids(id, per - 1), folder(id('s'), 'Sub', null, kids(id, 3, 'Z'), { display: 'collapsed' }), kid(id('w'), 'W')])
+      folder(id('f'), 'Box', { x: 0, y: 6, w: 20, h: 12 }, [...kids(id, per - 1), folder(id('s'), 'Sub', null, kids(id, 3, 'Z'), { open: false }), kid(id('w'), 'W')])
     ]);
     const errors = await openEditing(page, f.path, f.id('t'));
     const body = node(page, f.id('f')).locator(':scope > .folder-body');
@@ -976,16 +957,16 @@ test.describe('hold over a closed folder to open it', () => {
     await expect(body, 'the page holding the drop stays shown').toHaveAttribute('data-folder-page', '1');
     await expect(page.locator('body')).not.toContainText(/no room|not enough room|too small/i);
     await saveDraft(page);
-    expect(orderOf(await savedRoot(page, f.id('dash')), f.id('s'))).toEqual(['t', 'z1', 'z2', 'z3'].map(f.id));
+    expect(orderOf(await savedRoot(page, f.dash), f.id('s'))).toEqual(['t', 'z1', 'z2', 'z3'].map(f.id));
     expect(errors).toEqual([]);
   });
 
   test('an inner folder paged by its maximum: hold over › in its bar, and the drop lands on its second page', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
-      folder(id('f'), 'Box', { x: 0, y: 3, w: 16, h: 8 }, [
+      folder(id('f'), 'Box', { x: 0, y: 6, w: 32, h: 16 }, [
         kid(id('k1'), 'K1'),
-        folder(id('s'), 'Sub', null, kids(id, 6, 'Z'), { display: 'collapsed', maxTiles: { cols: 2, rows: 1 } })
+        folder(id('s'), 'Sub', null, kids(id, 6, 'Z'), { open: false, maxTiles: { cols: 2, rows: 1 } })
       ])
     ]);
     const errors = await openEditing(page, f.path, f.id('t'));
@@ -1006,14 +987,14 @@ test.describe('hold over a closed folder to open it', () => {
     await allowedThenDrop(page);
     await expect(sub).toBeVisible();
     await saveDraft(page);
-    expect(orderOf(await savedRoot(page, f.id('dash')), f.id('s'))).toEqual(['z1', 'z2', 't', 'z3', 'z4', 'z5', 'z6'].map(f.id));
+    expect(orderOf(await savedRoot(page, f.dash), f.id('s'))).toEqual(['z1', 'z2', 't', 'z3', 'z4', 'z5', 'z6'].map(f.id));
     expect(errors).toEqual([]);
   });
 
   test('the dragged item leaves the flow while a folder before it is held open, so the opening never displaces it', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Box', { x: 0, y: 0, w: 16, h: 8 }, [
-        kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 3, 'Z'), { display: 'collapsed' }), kid(id('k2'), 'K2'), kid(id('k3'), 'K3')
+      folder(id('f'), 'Box', { x: 0, y: 0, w: 32, h: 16 }, [
+        kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 3, 'Z'), { open: false }), kid(id('k2'), 'K2'), kid(id('k3'), 'K3')
       ])
     ]);
     const errors = await openEditing(page, f.path, f.id('f'));
@@ -1035,23 +1016,23 @@ test.describe('an open folder box is never below its minimum', () => {
 
   test('a sub-folder with Large contents dragged out to the tab lands with its default box raised to 6 x 6', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Box', { x: 0, y: 0, w: 14, h: 8 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'), { contentSize: 'large' })])
+      folder(id('f'), 'Box', { x: 0, y: 0, w: 28, h: 16 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'), { contentSize: 'large' })])
     ]);
     const errors = await openEditing(page, f.path, f.id('f'));
     const fb = await box(node(page, f.id('f')));
     await dragCentre(page, node(page, f.id('s')), fb.x + fb.width + 200, fb.y + 60);
     await allowedThenDrop(page);
     await saveDraft(page);
-    const root = await savedRoot(page, f.id('dash'));
-    expect(find(root, f.id('s'))).toMatchObject({ display: 'collapsed', placement: { w: 12, h: 12 } }); // 12 x 8 raised to the Large minimum 10 x 12
+    const root = await savedRoot(page, f.dash);
+    expect(find(root, f.id('s'))).toMatchObject({ folder: { open: false }, placement: { w: 12, h: 12 } }); // 12 x 8 raised to the Large minimum 10 x 12
     expect(errors).toEqual([]);
   });
 
   test('a Large-contents folder dropped into a Medium folder at its minimum grows it to 13 x 13 (room for it open: ruling E, and its bar: batch D2), pushing the neighbour; one Undo restores both', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Box', { x: 0, y: 0, w: 3, h: 4 }, kids(id, 1)), // the Medium minimum
-      tile(id('n'), 'Next', 0, 4),
-      folder(id('g'), 'Large', { x: 12, y: 0, w: 8, h: 8 }, kids(id, 1, 'G'), { contentSize: 'large' })
+      folder(id('f'), 'Box', { x: 0, y: 0, w: 6, h: 8 }, kids(id, 1)), // the Medium minimum
+      tile(id('n'), 'Next', 0, 8),
+      folder(id('g'), 'Large', { x: 24, y: 0, w: 16, h: 16 }, kids(id, 1, 'G'), { contentSize: 'large' })
     ]);
     const errors = await openEditing(page, f.path, f.id('f'));
     const f0 = await box(node(page, f.id('f')));
@@ -1078,7 +1059,7 @@ test.describe('an open folder box is never below its minimum', () => {
     }
     await toolbar.getByRole('button', { name: /Redo/ }).click();
     await saveDraft(page);
-    const root = await savedRoot(page, f.id('dash'));
+    const root = await savedRoot(page, f.dash);
     expect(orderOf(root, f.id('f'))).toEqual([f.id('k1'), f.id('g')]);
     // Large contents (10 x 12) plus one cell each way for the Large folder's own bar and padding, open; across,
     // its title bar (11 cells, batch D2) and the padding: 13.

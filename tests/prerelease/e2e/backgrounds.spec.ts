@@ -22,7 +22,7 @@ const folderAt = (id: string, name: string, box: Required<Placement>, items: Wir
   id, kind: 'folder', name, size: 'medium', placement: box,
   folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }
 });
-// A background whose picture can't be loaded: a built-in whose file the page is refused (a save refuses a picture
+// A background whose picture can't be loaded: a built-in whose file this test blocks in the browser (a save refuses a picture
 // HOPS doesn't have, so a missing one can't be seeded).
 const BROKEN_PICTURE = 'preset:dark-gradient.jpg';
 const breakPicture = (page: Page) => page.route(/\/presets\/dark-gradient\.jpg/, (r) => r.abort());
