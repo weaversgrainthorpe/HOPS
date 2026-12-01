@@ -106,3 +106,25 @@ describe('the folder dialog: Reset shows Default and saves the key absent', () =
     expect(saved(onSave).textColor).toBeUndefined();
   });
 });
+
+// Decision 5 (review 3 #5): every look value at its default is written absent: Rounded, Medium contents, Left tab.
+describe('the folder dialog writes defaults absent', () => {
+  it('a Rounded folder of Medium contents saves no shape and no contents size', async () => {
+    const onSave = vi.fn();
+    render(FolderEditModal, { folder: f({ folder: { shape: 'rounded', contentSize: 'medium' } }), onSave, onCancel: vi.fn() });
+    await save();
+    const part = saved(onSave).folder;
+    expect(part.shape).toBeUndefined();
+    expect(part.contentSize).toBeUndefined();
+    expect(part.tabPosition).toBeUndefined();
+  });
+  it('a tab shape at Left saves no tab position; Large contents and the shape are written', async () => {
+    const onSave = vi.fn();
+    render(FolderEditModal, { folder: f({ folder: { shape: 'folder-paper', tabPosition: 'left', contentSize: 'large' } }), onSave, onCancel: vi.fn() });
+    await save();
+    const part = saved(onSave).folder;
+    expect(part.shape).toBe('folder-paper');
+    expect(part.tabPosition).toBeUndefined();
+    expect(part.contentSize).toBe('large');
+  });
+});

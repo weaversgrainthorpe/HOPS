@@ -253,7 +253,9 @@ describe('BackgroundConfigModal at every level', () => {
       // A picture of yours whose file is gone: its entry has no address.
       const { onSave } = open('tab', { kind: 'slideshow', images: ['preset:network-grid.jpg', 'yours:404'] });
       const alerts = () => screen.getAllByRole('alert').map((a) => a.textContent ?? '');
-      expect(alerts().some((t) => /can't be used/i.test(t) && t.includes('its image is missing') && t.includes('yours:404'))).toBe(true);
+      // Said as missing, in plain words, never by its pointer (review 3 #4).
+      expect(alerts().some((t) => t.includes('One image in this slideshow is no longer in HOPS. Remove it with × to save.'))).toBe(true);
+      expect(alerts().join(' ')).not.toContain('yours:404');
       await save();
       expect(onSave).not.toHaveBeenCalled();
       expect(alerts().some((t) => /remove it to save/i.test(t))).toBe(true);
@@ -285,7 +287,22 @@ describe('BackgroundConfigModal at every level', () => {
     await setInherit('dashboard', false);
     await fireEvent.click(screen.getByRole('button', { name: /^Colour$/ }));
     await save();
-    expect(onSave.mock.calls[0][0]).toMatchObject({ kind: 'colour' });
+    // A colour has no fit (review 3 #2): none is written, so the server has nothing to leave out.
+    expect(onSave.mock.calls[0][0]).toEqual({ kind: 'colour', color: '#1e293b' });
+  });
+
+  it('a picture at Cover (the default) is saved with no fit; Contain is written (decision 5)', async () => {
+    let r = open('dashboard');
+    await setInherit('dashboard', false);
+    await fireEvent.click(screen.getByRole('button', { name: /^Image$/ }));
+    await choose('Dark server racks');
+    await save();
+    expect(r.onSave.mock.calls[0][0]).toEqual({ kind: 'picture', picture: 'preset:network-grid.jpg' });
+    document.body.innerHTML = '';
+    r = open('tab', { kind: 'picture', picture: 'preset:network-grid.jpg', fit: 'contain' });
+    await fireEvent.click(screen.getByRole('button', { name: /^Cover/ }));
+    await save();
+    expect(r.onSave.mock.calls[0][0]).toEqual({ kind: 'picture', picture: 'preset:network-grid.jpg' });
   });
 
   it('one opacity slider (the shared OpacitySlider, in %) writes background.opacity (0–1)', async () => {
@@ -367,7 +384,7 @@ describe('BackgroundConfigModal at every level', () => {
     Object.defineProperty(input, 'files', { value: files, configurable: true });
     await fireEvent.change(input);
     await waitFor(() => expect(screen.getByTestId('background-pick-refusal').textContent).toBe(
-      "HOPS can't save that background for this tab yet. Choose another for it (a built-in one, or none)."
+      "HOPS can't save that background for this tab yet. Pick one from Built-in backgrounds, or choose None."
     ));
     expect(document.querySelectorAll('.selected-image')).toHaveLength(1);
     await save();
@@ -384,11 +401,13 @@ describe('BackgroundConfigModal at every level', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
-  it("a stored single background that can't be used blocks Save with a visible error", async () => {
-    const { onSave } = open('tab', { kind: 'picture', picture: pic('javascript:alert(1)') });
+  it("a stored single background HOPS can't draw blocks Save, said as missing, with only the built-in route", async () => {
+    const { onSave } = open('tab', { kind: 'picture', picture: 'yours:404' });
     await save();
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getAllByRole('alert').some((a) => /can't be used/i.test(a.textContent ?? ''))).toBe(true);
+    const said = screen.getAllByRole('alert').map((a) => a.textContent ?? '');
+    expect(said).toContain('This background is no longer in HOPS. Choose a built-in one below.');
+    expect(said.join(' ')).not.toMatch(/From address|upload|yours:/i);
   });
 
   it('an empty slideshow is refused visibly', async () => {
@@ -462,6 +481,14 @@ describe('BackgroundConfigModal at every level', () => {
       await fireEvent.input(interval(), { target: { value: '3600' } });
       await save();
       expect(onSave.mock.calls[0][0]).toEqual({ kind: 'slideshow', images: imgs, interval: 3600 });
+    });
+
+    it('the transition duration\'s Reset says Default and saves it absent (decision 5)', async () => {
+      const { onSave } = open('tab', { kind: 'slideshow', images: imgs, transitionDuration: 3 });
+      await fireEvent.click(screen.getByRole('button', { name: 'Reset to default: transition duration' }));
+      expect(duration().closest('[data-range-field]')!.textContent).toContain('Default');
+      await save();
+      expect(onSave.mock.calls[0][0]).toEqual({ kind: 'slideshow', images: imgs });
     });
 
     it('in-range values show no note and round-trip unchanged', async () => {

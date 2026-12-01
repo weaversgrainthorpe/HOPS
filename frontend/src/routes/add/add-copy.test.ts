@@ -71,6 +71,20 @@ async function reachCopyDetails() {
 }
 
 describe('Add to HOPS copy the details', () => {
+  // Review of R3.2b piece 3, #7: the icon is said by its plain name, never its internal key.
+  it('names the looked-up icon plainly ("Dashboard icon: proxmox"), never "app:proxmox"', async () => {
+    vi.mocked(api.lookupAddress).mockResolvedValue({
+      host: 'example.lan', reached: true, name: 'Proxmox', nameSource: 'app', app: 'Proxmox',
+      iconUrl: '/api/icons/dashboard/proxmox.svg', iconRef: 'app:proxmox'
+    });
+    const btn = await reachCopyDetails();
+    await fireEvent.click(btn);
+    await waitFor(() => expect(copyText).toHaveBeenCalled());
+    const text = copyText.mock.calls[0][0];
+    expect(text).toContain('Icon: Dashboard icon: proxmox');
+    expect(text).not.toContain('app:');
+  });
+
   it('copies with copyText and says "Copied the details"', async () => {
     const btn = await reachCopyDetails();
     await fireEvent.click(btn);

@@ -76,6 +76,8 @@
   const curIcon = $derived(holdsPointer ? (drawnPointer.missing ? undefined : drawnPointer.name) : icon);
   const curUrl = $derived(holdsPointer ? drawnPointer.address : iconUrl);
   const curNoIcon = $derived(holdsPointer ? pointer === NO_ICON && !emptyIsNoIcon : noIcon);
+  /** A pointer HOPS can't draw any more (an app icon gone, a picture of yours whose file is lost): said, and kept. */
+  const missing = $derived(holdsPointer && drawnPointer.missing === true);
   /** A Save the pointer can't hold (a backstop: the picker refuses such a pick at once), said in the picker. */
   let pickRefusal = $state('');
 
@@ -121,6 +123,8 @@
     iconBgColor = draft.iconBgColor;
     if (holdsPointer) {
       if (draft.noIcon) pointer = emptyIsNoIcon ? undefined : NO_ICON;
+      // A pointer HOPS can't draw, and nothing picked: kept as it is (never dropped without a word).
+      else if (missing && !draft.icon && !draft.iconUrl) { /* unchanged */ }
       // The picture it already has (one of yours too) is kept as it is.
       else if (!(draft.iconUrl && draft.iconUrl === curUrl)) {
         const picked = pickedPointer(draft.icon, draft.iconUrl);
@@ -186,6 +190,8 @@
     <span class="icon-summary-text" data-testid="icon-summary-text">
       {#if deletedPicture}
         Icon deleted
+      {:else if missing}
+        Icon missing
       {:else if textOnlyChosen}
         No icon (name and description only)
       {:else if curUrl}
@@ -210,6 +216,11 @@
 
 {#if deletedPicture}
   <p class="alert-warning field-note" role="status" data-testid="icon-deleted-note">That icon ("{deletedPicture}") was deleted. Choose another, or No icon.</p>
+{/if}
+
+{#if missing && !deletedPicture}
+  <!-- The generic icon shows on the dashboard, as it does here (the same note as a deleted picture's). -->
+  <p class="alert-warning field-note" role="status" data-testid="icon-missing-note">HOPS doesn't have this icon any more, so its generic icon shows. Click Edit icon and pick another, or click No icon.</p>
 {/if}
 
 {#if webIcon && !deletedPicture && !textOnlyChosen}

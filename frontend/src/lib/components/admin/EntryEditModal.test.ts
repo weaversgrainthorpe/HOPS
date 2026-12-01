@@ -418,6 +418,17 @@ describe('EntryEditModal icon summary for one of your icons', () => {
 
   // Controller ruling, 2026-12-01: a tile already showing one of your icons keeps its `yours:<id>` pointer untouched
   // through edit and save (no address memory); only a NEW pick from the old picker is refused (TileIconField.test).
+  it('a tile whose icon HOPS can\'t draw keeps its pointer through a no-pick Edit icon and Save (review 3 #1)', async () => {
+    const { onSave } = open({ ...entry, icon: 'yours:404', name: 'NAS' });
+    await tick();
+    expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe('Icon missing');
+    await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
+    const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+    await save();
+    expect((onSave.mock.calls[0][0] as Entry).icon).toBe('yours:404');
+  });
+
   it('a tile showing one of your icons keeps its pointer through the icon dialog and Save', async () => {
     const { onSave } = open({ ...entry, icon: 'yours:7', name: 'NAS' });
     await tick();

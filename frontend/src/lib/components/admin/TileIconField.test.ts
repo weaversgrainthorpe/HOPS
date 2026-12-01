@@ -130,7 +130,7 @@ describe('TileIconField holding a dashboard pointer', () => {
 			await fireEvent.click(within(dlg).getByRole('button', { name: /Browse/ }));
 			await fireEvent.click(await screen.findByRole('button', { name: 'Choose Alpha' }));
 			const refusal = await screen.findByTestId('icon-pick-refusal');
-			expect(refusal.textContent).toBe(`HOPS can't save that picture for ${what} yet. Choose another for it (a built-in one, or none).`);
+			expect(refusal.textContent).toBe(`HOPS can't save that picture for ${what} yet. Pick one from Built-in icons, or click No icon.`);
 			expect(refusal.getAttribute('role')).toBe('alert');
 			// Nothing changed: the picker shows the old icon still, and Save keeps it.
 			expect(screen.queryByRole('dialog', { name: 'Choose an icon' })).toBeNull();
@@ -149,4 +149,25 @@ describe('TileIconField holding a dashboard pointer', () => {
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');
 	});
+});
+
+// Review of R3.2b piece 3, #1: a pointer HOPS can't draw any more (an app icon gone at an upgrade, a picture of yours
+// whose file is lost) is said, in every dialog, never shown as "Default icon" or "No icon"; and Save in Edit icon
+// with nothing picked keeps it as it is.
+describe('TileIconField holding a pointer HOPS can\'t draw', () => {
+	for (const [what, emptyIsNoIcon] of [['this tile', false], ['this folder', true], ['this tab', true]] as const) {
+		it(`${what}: the generic icon, "Icon missing" and where to fix it; a no-pick Save keeps the pointer`, async () => {
+			render(TileIconField, { props: { holdsPointer: true, pointer: 'yours:404', pointerFor: what, emptyIsNoIcon } });
+			expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe('Icon missing');
+			expect(screen.getByTestId('icon-missing-note').textContent).toBe(
+				"HOPS doesn't have this icon any more, so its generic icon shows. Click Edit icon and pick another, or click No icon."
+			);
+			expect(screen.getByRole('button', { name: 'No icon' })).toBeTruthy();
+			await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
+			const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
+			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe('Icon missing');
+		});
+	}
 });

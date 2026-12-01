@@ -50,7 +50,7 @@ func lookCols() []Col {
 		opacity("opacity"),
 		opacity("text_opacity"),
 		opacity("icon_opacity"),
-		choice("text_colour", "TEXT", TextColours))
+		choice("text_colour", "TEXT", StoredTextColours))
 }
 
 // §2.1

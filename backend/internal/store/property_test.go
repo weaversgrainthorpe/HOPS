@@ -36,7 +36,7 @@ func (g *gen) maybeF(p float64) *float64 {
 func (g *gen) look() Look {
 	return Look{Icon: pick(g, iconPool), IconBgColor: pick(g, colourPool), Color: pick(g, colourPool),
 		Opacity: g.maybeF(1), TextOpacity: g.maybeF(1), IconOpacity: g.maybeF(1),
-		TextColor: pick(g, append([]string{"", ""}, TextColours...))}
+		TextColor: pick(g, append([]string{"", ""}, StoredTextColours...))}
 }
 
 func (g *gen) background() *Background {

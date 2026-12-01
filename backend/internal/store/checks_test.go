@@ -25,7 +25,7 @@ var fixture = []string{
 	`INSERT INTO dashboards VALUES ('d1', 'Home', '/home', 0, 1, 0, 'medium', 'own', 'Left', 'own', 'My title', 0, 5, 10, 15, 1)`,
 	`INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d2', 'Media', '/media', 1, 1)`,
 	`INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops', 0, 0, 0, 0, 0)`,
-	`INSERT INTO tabs VALUES ('t1', 'd1', 0, 'Main', 'icon', 1, '#123', '#456', 0.5, 0.5, 0.5, 'auto', 0)`,
+	`INSERT INTO tabs VALUES ('t1', 'd1', 0, 'Main', 'icon', 1, '#123', '#456', 0.5, 0.5, 0.5, 'light', 0)`,
 	`INSERT INTO items VALUES ('f1', 'folder', 't1', NULL, 0, 0, 0, 'medium', 'Media', NULL, NULL, NULL, '#111', '#222', 0.5, 0.5, 0.5, 'light')`,
 	`INSERT INTO folders VALUES ('f1', 'folder', 1, 8, 8, 'medium', 'one', NULL, NULL, 'folder-flat', 'left', 'contents', 1, 0)`,
 	`INSERT INTO items VALUES ('l1', 'link', 't1', NULL, 1, 8, 0, 'medium', 'Plex', 'Films', 'icon', 2, NULL, NULL, NULL, NULL, NULL, NULL)`,

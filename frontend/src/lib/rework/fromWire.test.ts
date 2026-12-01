@@ -39,6 +39,7 @@ const DEFAULTS: Obj = {
   name: '',
   value: '',
   openMode: 'newtab',
+  textColor: 'auto', // Auto, the default text colour, is stored absent (decision 5)
   adminOnly: false,
   statusChecksEnabled: true // on is the default (decision 7)
 };

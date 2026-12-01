@@ -285,7 +285,8 @@
 
   /** Why a typed name can't be used: which sets can, and, for a web address, how to use a picture from one. */
   function notIncludedWords(name: string): string {
-    const web = /^https?:\/\//i.test(name)
+    // While the caller refuses a new picture (a dashboard's pointer, until 3.4), Upload isn't offered.
+    const web = !refusePicture && /^https?:\/\//i.test(name)
       ? ' To use a picture from a web address, click Upload, or use From address on Settings › Icons.'
       : '';
     return `"${name}" can't be used. ${ICON_SETS_WORDS} Click Browse to pick one.${web}`;

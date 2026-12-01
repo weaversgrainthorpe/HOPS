@@ -45,6 +45,6 @@ describe('pickedPointer: the old picker\'s choice as a pointer (until phase 3.4)
     }
   });
   it('the refusal says what and what to do, naming what is being edited', () => {
-    expect(pickedPictureRefusal('this folder')).toBe("HOPS can't save that picture for this folder yet. Choose another for it (a built-in one, or none).");
+    expect(pickedPictureRefusal('this folder')).toBe("HOPS can't save that picture for this folder yet. Pick one from Built-in icons, or click No icon.");
   });
 });

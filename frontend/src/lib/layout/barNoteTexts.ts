@@ -26,11 +26,19 @@ export const NOTE_TEXT = {
 
 /**
  * The note for a level's failed background pictures (by their pointers, phase 3.2b step 13: a picture of HOPS's
- * own, never one at another site, so "couldn't be loaded" is the one note).
+ * own, never one at another site, so "couldn't be loaded" is the one note), with where to choose another (R5).
  */
-export function backgroundNote(_failed: readonly string[], _level?: BackgroundLevel, label = ''): string {
-  return `${NOTE_TEXT.backgroundFailed}${label ? ` ${label}` : ''}`;
+export function backgroundNote(_failed: readonly string[], level?: BackgroundLevel, label = ''): string {
+  const which = label ? ` ${label}` : '';
+  return level ? `${NOTE_TEXT.backgroundFailed}${which}. ${CHOOSE_ANOTHER[level]}` : `${NOTE_TEXT.backgroundFailed}${which}`;
 }
 
 /** The level whose background it is. */
 export type BackgroundLevel = 'dashboard' | 'tab' | 'folder';
+
+/** Where to choose another background, by level: the exact clicks (R5; Task 195 review F7). */
+const CHOOSE_ANOTHER: Record<BackgroundLevel, string> = {
+  dashboard: 'To choose another, click Dashboard (the pencil) in the editing bar, then Background',
+  tab: 'To choose another, right-click the tab, choose its Edit…, then click Background…',
+  folder: 'To choose another, right-click the folder, choose its Edit…, then click Background…'
+};

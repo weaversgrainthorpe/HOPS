@@ -197,7 +197,10 @@
   // has no CSS rule, so nothing animated.
   let effectiveTransition = $derived(transitionEffect === 'random' ? currentRandomTransition : transitionEffect);
   // svelte-ignore state_referenced_locally
-  let transitionDuration = $state(clampDuration(background?.transitionDuration));
+  // Absent = the default (DURATION_DEFAULT): its Reset sets it absent (decision 5).
+  let transitionDuration = $state<number | undefined>(
+    background?.transitionDuration === undefined ? undefined : clampDuration(background.transitionDuration)
+  );
   // A stored timing outside the bounds is shown clamped and saved clamped — and the
   // picker says so (never a silent change).
   // A stored timing HOPS can't read as a number (text, 0, missing) is not "too fast" or "too slow":
@@ -244,7 +247,8 @@
   const unsafeImages = $derived(slideshowImages.filter((p) => !isSafeBackgroundUrl(addr(p))));
   // Visible problems (no silent failures): a stored picture that can't be used. (A refused Save is the
   // host's to show: build() returns it.)
-  const URL_RULE = "That can't be used as a background. Choose another below, or add one From address.";
+  // While a new background of yours is refused (until 3.4), the words send the admin only to the built-in ones.
+  const URL_RULE = 'This background is no longer in HOPS. Choose a built-in one below.';
   const singleUrlBad = $derived(singleImageUrl.trim() !== '' && !isSafeBackgroundUrl(addr(singleImageUrl.trim())));
 
   // Animation preview state
@@ -261,12 +265,18 @@
 
   // The picture list (Settings › Backgrounds' own, in choose mode).
   let pictureList = $state<BackgroundList | null>(null);
-  /** A picture's name for the Chosen line: yours or a built-in one, else its entry's, else its pointer. */
+  /** A picture's name, when HOPS knows one (the list, a built-in, its entry): '' otherwise, never its pointer. */
+  function knownName(pointer: string): string {
+    const n = pictureName(pointer);
+    return n === MISSING_NAME ? '' : n;
+  }
+  const MISSING_NAME = 'an image that is no longer in HOPS';
+  /** A picture's name for the Chosen line: yours or a built-in one, else its entry's; never its pointer. */
   let listMine = $state<Picture[]>([]);
   function pictureName(pointer: string): string {
     const url = addr(pointer);
     return listMine.find((p) => p.url === url)?.name ?? BACKGROUND_PRESETS.find((p) => p.url === url)?.name
-      ?? pictureLists.flatMap((l) => l ?? []).find((e) => e.ref === pointer)?.name ?? pointer;
+      ?? pictureLists.flatMap((l) => l ?? []).find((e) => e.ref === pointer)?.name ?? MISSING_NAME;
   }
 
   /** After the shared delete: drop it from this background's choices. */
@@ -286,7 +296,7 @@
     if (held) return held;
     const picked = pickedPicture(url);
     if (picked.refused) {
-      pickRefusal = pickedBackgroundRefusal(`this ${caps.opacityNoun}`);
+      pickRefusal = pickedBackgroundRefusal(`this ${caps.opacityNoun}`, caps.inherit.kind === 'picture-or-behind' ? `"${caps.inherit.inheritLabel}"` : 'None');
       return null;
     }
     return picked.pointer!;
@@ -321,7 +331,11 @@
     // field the new type uses comes from the form). Fields the type doesn't use are kept.
     const owns = (changed: boolean) => typeChanged || changed;
     out.kind = backgroundType === 'color' ? 'colour' : backgroundType === 'image' ? 'picture' : 'slideshow';
-    if (owns(backgroundFit !== initial.fit)) out.fit = backgroundFit;
+    // A colour has no fit (review 3 #2); Cover is the default, so it is written absent (decision 5).
+    if (backgroundType !== 'color' && owns(backgroundFit !== initial.fit)) {
+      if (backgroundFit === 'cover') delete out.fit;
+      else out.fit = backgroundFit;
+    }
     // Reset (absent) removes it; otherwise it is written when the user moved it, or when the stored value needed
     // clamping.
     if (surfaceOpacity === undefined) delete out.opacity;
@@ -331,14 +345,14 @@
       if (owns(colorValue !== initial.color)) out.color = colorValue;
     } else if (backgroundType === 'image') {
       const url = singleImageUrl.trim();
-      if (!url) return { problem: 'Choose a background: Choose on a background below, or upload one, or add one From address.' };
+      if (!url) return { problem: 'Choose a background: click Choose on a built-in one below.' };
       if (!isSafeBackgroundUrl(addr(url))) return { problem: URL_RULE };
       if (owns(singleImageUrl !== initial.image)) out.picture = url;
     } else if (backgroundType === 'slideshow') {
       if (slideshowImages.length === 0) return { problem: 'A slideshow needs at least one image.' };
       if (slideshowImages.length > MAX_IMAGES) return { problem: `A slideshow can have at most ${MAX_IMAGES} images.` };
       if (unsafeImages.length > 0) {
-        return { problem: `${countWords(unsafeImages.length, 'saved slideshow image')} can't be used (marked below); remove ${unsafeImages.length === 1 ? 'it' : 'them'} to save.` };
+        return { problem: `${unsafeImages.length === 1 ? 'One image in this slideshow is' : `${formatCount(unsafeImages.length)} images in this slideshow are`} no longer in HOPS (marked below): remove ${unsafeImages.length === 1 ? 'it' : 'them'} to save.` };
       }
       const imagesChanged =
         slideshowImages.length !== initial.images.length || slideshowImages.some((u, i) => u !== initial.images[i]);
@@ -346,7 +360,7 @@
       // A typed interval outside its range is refused (never clamped). A stored one that needed clamping is
       // shown clamped with a note and written clamped. A control that isn't shown never writes.
       if (caps.interval && intervalProblem) return { problem: `Rotation interval: ${intervalProblem}` };
-      transitionDuration = clampDuration(Number(transitionDuration));
+      if (transitionDuration !== undefined) transitionDuration = clampDuration(Number(transitionDuration));
       if (caps.interval && (owns(slideshowInterval !== initial.interval) || intervalNormalised !== null)) {
         out.interval = slideshowInterval;
       }
@@ -354,7 +368,8 @@
         out.transition = transitionEffect;
       }
       if (caps.duration && (owns(transitionDuration !== initial.transitionDuration) || durationNormalised !== null)) {
-        out.transitionDuration = transitionDuration;
+        if (transitionDuration === undefined) delete out.transitionDuration;
+        else out.transitionDuration = transitionDuration;
       }
     }
     // No overlay or blur of its own here (folders, call 1): the picker never writes them. A colour has them too
@@ -630,7 +645,7 @@
   <div class="form-group" data-chosen-picture>
     <span class="label-text">Chosen background</span>
     {#if !singleImageUrl.trim()}
-      <p class="muted chosen-none">No background chosen yet. Click Choose on a background below, upload one, or add one From address.</p>
+      <p class="muted chosen-none">No background chosen yet. Click Choose on a built-in one below.</p>
     {:else if singleUrlBad}
       <p class="field-error" role="alert">{URL_RULE}</p>
     {:else}
@@ -792,7 +807,6 @@
       label="Transition duration"
       opacity={transitionDuration}
       defaultValue={DURATION_DEFAULT}
-      resetValue={DURATION_DEFAULT}
       amount
       unit="s"
       min={DURATION_MIN}
@@ -802,7 +816,7 @@
       maxLabel="Slow"
       hint={BACKGROUND_HINTS.duration}
       disabled={transitionEffect === 'none'}
-      onSelect={(v) => (transitionDuration = v ?? DURATION_DEFAULT)}
+      onSelect={(v) => (transitionDuration = v)}
     />
     {#if durationNormalised !== null}
       <p class="alert-warning field-note" role="status">
@@ -825,7 +839,7 @@
           class:kenburns-2={effectiveTransition === 'kenburns' && previewLayer1KenBurns === 2}
           class:kenburns-3={effectiveTransition === 'kenburns' && previewLayer1KenBurns === 3}
           style:background-image={previewLayer1Image ? cssUrl(previewLayer1Image) : 'none'}
-          style:--transition-duration="{transitionDuration}s"
+          style:--transition-duration="{transitionDuration ?? DURATION_DEFAULT}s"
         ></div>
         <div
           class="preview-layer layer-2 transition-{effectiveTransition}"
@@ -835,13 +849,13 @@
           class:kenburns-2={effectiveTransition === 'kenburns' && previewLayer2KenBurns === 2}
           class:kenburns-3={effectiveTransition === 'kenburns' && previewLayer2KenBurns === 3}
           style:background-image={previewLayer2Image ? cssUrl(previewLayer2Image) : 'none'}
-          style:--transition-duration="{transitionDuration}s"
+          style:--transition-duration="{transitionDuration ?? DURATION_DEFAULT}s"
         ></div>
         <!-- Curtain overlay: shows the previous image splitting apart -->
         {#if effectiveTransition === 'curtain' && curtainAnimating}
           <div
             class="curtain-overlay"
-            style:--transition-duration="{transitionDuration}s"
+            style:--transition-duration="{transitionDuration ?? DURATION_DEFAULT}s"
           >
             <div
               class="curtain-half curtain-left"
@@ -877,12 +891,12 @@
         {/each}
       </div>
     {:else}
-      <EmptyState text="No backgrounds chosen yet. Click Add to slideshow on backgrounds below, upload your own, or add one From address." />
+      <EmptyState text="No backgrounds chosen yet. Click Add to slideshow on built-in ones below." />
     {/if}
     {#if unsafeImages.length > 0}
+      {@const named = unsafeImages.map(knownName).filter((n) => n !== '')}
       <p class="field-error" role="alert">
-        {unsafeImages.length === 1 ? 'This saved image' : `${formatCount(unsafeImages.length)} saved images`} can't be used as a background
-        (its image is missing): {unsafeImages.map((p) => pictureName(p)).slice(0, 3).join(', ')}{unsafeImages.length > 3 ? ', …' : ''}. Remove {unsafeImages.length === 1 ? 'it' : 'them'} to save.
+        {unsafeImages.length === 1 ? 'One image in this slideshow is' : `${formatCount(unsafeImages.length)} images in this slideshow are`} no longer in HOPS{named.length ? ` (${named.slice(0, 3).join(', ')}${named.length > 3 ? ', …' : ''})` : ''}. Remove {unsafeImages.length === 1 ? 'it' : 'them'} with × to save.
       </p>
     {/if}
   </div>

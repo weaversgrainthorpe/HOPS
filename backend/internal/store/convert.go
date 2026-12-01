@@ -997,7 +997,12 @@ func (c *converter) look(x *rd, table string, tile, iconHidden bool) Look {
 	l.Opacity = x.float("opacity", table, "opacity")
 	l.TextOpacity = x.float("textOpacity", table, "text_opacity")
 	l.IconOpacity = x.float("iconOpacity", table, "icon_opacity")
-	l.TextColor = x.choice("textColor", table, "text_colour")
+	// An old "auto" is the default, stored absent (decision 5): read as absent, with nothing to list.
+	if x.o["textColor"] == "auto" {
+		x.take("textColor")
+	} else {
+		l.TextColor = x.choice("textColor", table, "text_colour")
+	}
 	return l
 }
 

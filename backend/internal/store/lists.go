@@ -29,6 +29,11 @@ var (
 	TextColours          = configdoc.TextColors
 )
 
+// StoredTextColours are the text colours a look stores: Auto is the default, so it is stored absent (decision 5:
+// one spelling for each look). A save that sends "auto" is refused; the one-off upgrade reads an old "auto" as
+// absent. TextColours (with Auto) stays the choice the dialogs offer.
+var StoredTextColours = []string{"light", "dark"}
+
 // FolderShapesWithTab are the folder shapes that draw a tab above the body, so only these have a tab
 // position (decision 4). Every shape but Rounded today. Empty (no shape chosen) is Rounded. The
 // browser's copy (FOLDER_SHAPES_WITH_TAB) is generated from this (R28), and its hasTab reads it.

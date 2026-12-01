@@ -243,17 +243,16 @@
       // Auto is the default: stored absent (decision 5).
       textColor: textColor === 'auto' ? undefined : textColor,
       size,
-      // Its folder part: 2 × 2 and "All the same size" remove their fields (absent = the default); an unset key
-      // is cleared by editFolder.
+      // Its folder part: every value at its default is written absent (decision 5): 2 × 2, "All the same size",
+      // Rounded, Left and Medium contents. An unset key is cleared by editFolder.
       folder: {
         open,
         showTitle,
         minimisedIcon: minimisedIcon === 'contents' ? undefined : minimisedIcon,
         itemSizing: itemSizing === 'own' ? 'own' : undefined,
-        shape: shape as FolderShape,
-        // The tab position is written for a tab shape (or kept when one was stored).
-        ...(hasTab(shape) || folder.folder.tabPosition !== undefined ? { tabPosition } : {}),
-        contentSize
+        shape: shape === 'rounded' ? undefined : (shape as FolderShape),
+        tabPosition: tabPosition === 'left' ? undefined : tabPosition,
+        contentSize: contentSize === 'medium' ? undefined : contentSize
       },
       ...(stagedBackground ? { background: stagedBackground.value ?? null } : {}),
       // Only a changed choice is written.

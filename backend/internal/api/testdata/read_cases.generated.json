@@ -16226,8 +16226,7 @@
          "x": 0,
          "y": 24
         },
-        "size": "medium",
-        "textColor": "auto"
+        "size": "medium"
        },
        {
         "folder": {
@@ -16333,8 +16332,7 @@
          "x": 0,
          "y": 40
         },
-        "size": "medium",
-        "textColor": "auto"
+        "size": "medium"
        }
       ],
       "name": "Main",
@@ -17993,8 +17991,7 @@
          "x": 0,
          "y": 24
         },
-        "size": "medium",
-        "textColor": "auto"
+        "size": "medium"
        },
        {
         "folder": {
@@ -18100,8 +18097,7 @@
          "x": 0,
          "y": 40
         },
-        "size": "medium",
-        "textColor": "auto"
+        "size": "medium"
        }
       ],
       "name": "Main",
@@ -18638,7 +18634,6 @@
          "y": 0
         },
         "size": "medium",
-        "textColor": "auto",
         "textOpacity": 0.8
        }
       ],
@@ -18652,8 +18647,7 @@
       "id": "full-t2",
       "items": [],
       "name": "Empty",
-      "stopsStatusChecks": false,
-      "textColor": "auto"
+      "stopsStatusChecks": false
      }
     ]
    }
@@ -18998,7 +18992,6 @@
          "y": 0
         },
         "size": "medium",
-        "textColor": "auto",
         "textOpacity": 0.8
        }
       ],
@@ -19012,8 +19005,7 @@
       "id": "full-t2",
       "items": [],
       "name": "Empty",
-      "stopsStatusChecks": false,
-      "textColor": "auto"
+      "stopsStatusChecks": false
      }
     ]
    }

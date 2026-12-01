@@ -392,7 +392,12 @@ func (m *meaning) look(id string, o configdoc.Obj, l Look, tile bool) {
 	m.same(id, "opacity", o["opacity"], l.Opacity, "opacity", "background:"+reasonOpacityCarried)
 	m.same(id, "text opacity", o["textOpacity"], l.TextOpacity, "textOpacity")
 	m.same(id, "icon opacity", o["iconOpacity"], l.IconOpacity, "iconOpacity")
-	m.same(id, "text colour", o["textColor"], l.TextColor, "textColor")
+	// Auto is the default, stored absent (decision 5): an old "auto" means the same as none.
+	oldText := o["textColor"]
+	if oldText == "auto" {
+		oldText = nil
+	}
+	m.same(id, "text colour", oldText, l.TextColor, "textColor")
 }
 
 // background checks owner id's background. folder: an old colour background may have become the

@@ -34,9 +34,12 @@ export function pickedPicture(address: string): { pointer?: string; refused?: tr
   return m ? { pointer: `${PRESET}${m[1]}` } : { refused: true };
 }
 
-/** The refusal, in the icon picker's words (with the background screens' one word), naming what it is for. */
-export const pickedBackgroundRefusal = (what: string): string =>
-  `HOPS can't save that background for ${what} yet. Choose another for it (a built-in one, or none).`;
+/**
+ * The refusal, in the icon picker's words (with the background screens' one word): what, naming what it is for, and
+ * where the usable choices are (R5): the Built-in backgrounds list, and the level's own "none" choice.
+ */
+export const pickedBackgroundRefusal = (what: string, none: string): string =>
+  `HOPS can't save that background for ${what} yet. Pick one from Built-in backgrounds, or choose ${none}.`;
 
 /** The entry lists a component draws from: the drawn dashboard's (the draft while editing), then the stored ones'. */
 export function pictureEntryLists(own: readonly PictureEntry[] | undefined, cfg: { dashboards?: unknown[] } | null | undefined): PictureEntryLists {

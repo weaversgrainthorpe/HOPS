@@ -31,6 +31,6 @@ describe('pickedPicture: the picture list\'s choice as a pointer (until phase 3.
     }
   });
   it('the refusal says what and what to do, naming what is being edited', () => {
-    expect(pickedBackgroundRefusal('this folder')).toBe("HOPS can't save that background for this folder yet. Choose another for it (a built-in one, or none).");
+    expect(pickedBackgroundRefusal('this folder', '"No background of its own — show what\'s behind"')).toBe("HOPS can't save that background for this folder yet. Pick one from Built-in backgrounds, or choose \"No background of its own — show what's behind\".");
   });
 });

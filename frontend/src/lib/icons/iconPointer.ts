@@ -71,9 +71,9 @@ export function pickedPointer(icon: string | undefined, iconUrl: string | undefi
   return { pointer: name || undefined };
 }
 
-/** The refusal, in 3.2a's words, naming what the icon is for. */
+/** The refusal: what, naming what the icon is for, and where the usable choices are (R5). */
 export const pickedPictureRefusal = (what: string): string =>
-  `HOPS can't save that picture for ${what} yet. Choose another for it (a built-in one, or none).`;
+  `HOPS can't save that picture for ${what} yet. Pick one from Built-in icons, or click No icon.`;
 
 /**
  * The entry lists a component draws from: the drawn dashboard's (the context: the draft while editing), then the
