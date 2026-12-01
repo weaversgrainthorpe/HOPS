@@ -164,10 +164,11 @@ describe('phone stacking', () => {
   it('a tab at 767px stacks: open folder full width, its contents in their order; minimised tile-sized; y then x', async () => {
     width = 767;
     const { dash, tab } = mk([
-      tile('t2', 'T2', { x: 6, y: 4, w: 2, h: 2 }),
+      // Small tiles (a 2-cell span): a tile is placed by its corner, its Size its span (the wire form).
+      { ...tile('t2', 'T2', { x: 6, y: 4 }), size: 'small' },
       folder('exp', 'Big', { x: 0, y: 2, w: 24, h: 8 }, [kid('in2', 'In2'), kid('in1', 'In1')]),
       folder('col', 'Small', { x: 10, y: 0, w: 4, h: 4 }, [kid('hid', 'Hid')], { folder: { open: false } }),
-      tile('t1', 'T1', { x: 0, y: 4, w: 2, h: 2 })
+      { ...tile('t1', 'T1', { x: 0, y: 4 }), size: 'small' }
     ]);
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();

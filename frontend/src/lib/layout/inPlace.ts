@@ -1,5 +1,5 @@
 import { DEFAULT_MAX_TILES, MAX_TILES_LIMIT, type FolderItem, type TreeItem, type MaxTiles, type TileItem } from '../types/layout';
-import { FOLDER_CHROME, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, folderPage, itemsMinCells, sizeSpan } from './geometry';
+import { FOLDER_CHROME, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, folderPage, itemsMinCells, sizeSpan, tabSpan } from './geometry';
 import { PAGE_BAR_COMPACT, innerBarMinPx } from './pageNav';
 
 /**
@@ -591,9 +591,15 @@ export function phoneTabFlow(
       s = { node, x: 0, y, w: cols, h };
       from = (y + 1) * cols;
     } else {
+      // Its span: a tile its Size's square (a tile is placed by its corner only; a wide note keeps its own box: tabSpan),
+      // a closed folder its square at its Size (its placement is its open box). An item with no readable
+      // placement keeps a Medium square.
       const ok = !!n?.placement && typeof n.placement === 'object';
-      const w = Math.min(cols, ok ? side(n!.placement!.w, MEDIUM_SQUARE) : MEDIUM_SQUARE);
-      const h = ok ? side(n!.placement!.h, MEDIUM_SQUARE) : Math.min(cols, MEDIUM_SQUARE);
+      const span = !ok ? { w: MEDIUM_SQUARE, h: MEDIUM_SQUARE }
+        : n!.kind === 'folder' ? { w: sizeSpan((n as { size?: unknown }).size), h: sizeSpan((n as { size?: unknown }).size) }
+        : tabSpan(n as TileItem);
+      const w = Math.min(cols, side(span.w, MEDIUM_SQUARE));
+      const h = ok ? side(span.h, MEDIUM_SQUARE) : Math.min(cols, MEDIUM_SQUARE);
       const at = g.find(w, h, from);
       s = { node, x: at.x, y: at.y, w, h };
       from = at.idx + 1;

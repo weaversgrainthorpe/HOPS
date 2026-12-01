@@ -1210,8 +1210,14 @@ describe('edit mode outlines a folder inside a folder at its maximum, drawn as v
 });
 
 describe('phones keep sizes (Task 7; ruling 7; revision: folders full width, maximum height applies)', () => {
+  // The wire form: a tile on a tab is placed by its corner, its Size its span (2, 4 or 8 cells); only a wide note
+  // keeps its own box. (These were written with a w and h on every tile, which the server never sends: the phone
+  // then read the span from them, and drew every real tile Medium.)
+  const SIZE_OF: Record<number, string> = { 2: 'small', 4: 'medium', 8: 'large' };
   const placed = (id: string, x: number, y: number, w: number, h = w): TreeItem =>
-    ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', placement: { x, y, w, h } }) as unknown as TreeItem;
+    (w === h && SIZE_OF[w]
+      ? { kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: SIZE_OF[w], placement: { x, y } }
+      : { kind: 'note', id, name: id, note: {}, size: 'medium', placement: { x, y, w, h } }) as unknown as TreeItem;
   const box = (id: string, p: { x: number; y: number; w: number; h: number }, children: TreeItem[], o: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem =>
     ({ ...folder(id, children, { ...o, folder: { itemSizing: 'own', ...o.folder } }), placement: p }) as FolderItem;
   const tabSlot = (r: { slots: { node: unknown; x: number; y: number; w: number; h: number }[] }, id: string) => {
@@ -1250,7 +1256,8 @@ describe('phones keep sizes (Task 7; ruling 7; revision: folders full width, max
 
   it('phone: an open box takes the full width on its own row at its stored height; a closed one is its square', () => {
     const open = box('b', { x: 10, y: 0, w: 20, h: 10 }, mediums(3));
-    const shut = box('c', { x: 30, y: 0, w: 4, h: 4 }, mediums(2), { folder: { open: false } });
+    // Closed: its placement is its open box (as stored); it is drawn as its Medium square.
+    const shut = box('c', { x: 30, y: 0, w: 12, h: 8 }, mediums(2), { folder: { open: false } });
     const r = phoneTabFlow([placed('a', 0, 0, 4), open, shut, placed('z', 0, 20, 2)], 12, stored);
     expect(tabSlot(r, 'a')).toEqual([0, 0, 4, 4]);
     expect(tabSlot(r, 'b')).toEqual([0, 4, 12, 10]);
