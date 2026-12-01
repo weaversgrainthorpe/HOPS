@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard } from '../helpers';
+import type { Background, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // One background dialog,
 // driven by a capability table — no control where it has no effect. In a REAL browser:
@@ -13,45 +14,27 @@ import { getCsrfToken } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
-const IMGS = ['/presets/network-grid.jpg', '/presets/dark-gradient.jpg'];
-const SLIDESHOW = { type: 'slideshow', images: IMGS, interval: 42, transition: 'flip', transitionDuration: 2.5 };
+const IMGS = ['preset:network-grid.jpg', 'preset:dark-gradient.jpg']; // built-in pictures, by their keys
+const SLIDESHOW: Background = { kind: 'slideshow', images: IMGS, interval: 42, transition: 'flip', transitionDuration: 2.5 };
 
-async function importDash(page: Page, context: BrowserContext, animated: boolean | null, folderBg: Record<string, unknown> = SLIDESHOW) {
+/** Seed a dashboard (the wire form, through seedDashboard): a slideshow on the dashboard, its tab and a folder. */
+async function importDash(page: Page, context: BrowserContext, animated: boolean | null, folderBg: Background = SLIDESHOW) {
   const p = `m6bg${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `bg caps ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: animated
-    },
-    background: { ...SLIDESHOW },
-    tabs: [{
-      id: id('tab'), name: 'Main', order: 0, background: { ...SLIDESHOW },
-      root: {
-        columns: 24,
-        children: [
-          {
-            id: id('f'), kind: 'folder', name: 'Pics', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-            placement: { x: 0, y: 0, w: 10, h: 8 }, background: folderBg,
-            content: { children: [{ id: id('k'), kind: 'tile', type: 'link', name: 'Inside', url: 'https://inside.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 }] }
-          },
-          { id: id('t'), kind: 'tile', type: 'link', name: 'Anchor', url: 'https://anchor.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 12, y: 0, w: 2, h: 2 } }
-        ]
-      }
-    }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'm6bg.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  const tabs: WireTab[] = [{
+    id: id('tab'), name: 'Main', background: { ...SLIDESHOW }, items: [
+      { id: id('f'), kind: 'folder', name: 'Pics', size: 'medium', placement: { x: 0, y: 0, w: 20, h: 16 },
+        folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', background: folderBg, items: [
+          { id: id('k'), kind: 'link', name: 'Inside', icon: 'mdi:lan', size: 'medium', link: { url: 'https://inside.example.lan/', openMode: 'newtab' } }
+        ] } },
+      { id: id('t'), kind: 'link', name: 'Anchor', icon: 'mdi:lan', size: 'medium', placement: { x: 24, y: 0 }, link: { url: 'https://anchor.example.lan/', openMode: 'newtab' } }
+    ]
+  }];
+  const d = await seedDashboard(page, context, `bg caps ${p}`, `/${p}`, tabs, {
+    background: { ...SLIDESHOW }, ...(animated === null ? {} : { settings: { animatedFolderBackgrounds: animated } })
   });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -165,7 +148,7 @@ test.describe('background dialog driven by the capability table', () => {
     await bar.getByRole('button', { name: /^Save/ }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
     const cfg = await (await page.request.get('/api/config')).json();
-    expect(cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).display.animatedFolderBackgrounds).toBe(true);
+    expect(cfg.dashboards.find((d: { id: string }) => d.id === f.dash).display.animatedFolderBackgrounds).toBe(true);
   });
 
   test('the toolbar still opens the Dashboard dialog on Header', async ({ page, context }) => {
@@ -251,8 +234,8 @@ test.describe('background dialog driven by the capability table', () => {
   });
 
   test('Save with the motion controls hidden keeps the stored timing exactly', async ({ page, context }) => {
-    // An out-of-range interval a visible control would clamp: hidden, it is kept.
-    const bg = { ...SLIDESHOW, interval: 1, transitionDuration: 99 };
+    // Timings the hidden controls can't make (within what HOPS stores: a transition 0.5 to 5 s), kept exactly.
+    const bg = { ...SLIDESHOW, interval: 1, transitionDuration: 4.75 };
     const f = await importDash(page, context, false, bg);
     await page.goto(f.path);
     await enterEdit(page);
@@ -265,9 +248,7 @@ test.describe('background dialog driven by the capability table', () => {
     const put = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
     await save.click();
     expect((await put).status()).toBe(200);
-    const cfg = await (await page.request.get('/api/config')).json();
-    const d = cfg.dashboards.find((x: { id: string }) => x.id === f.id('dash'));
-    const folder = d.tabs[0].root.children.find((n: { id: string }) => n.id === f.id('f'));
-    expect(folder.background).toEqual({ ...bg, fit: 'contain' });
+    const folder = (await readDashboard(page, f.dash)).tabs[0].items.find((n) => n.id === f.id('f'))!;
+    expect(folder.folder?.background).toEqual({ ...bg, fit: 'contain' });
   });
 });
