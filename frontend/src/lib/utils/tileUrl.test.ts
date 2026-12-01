@@ -25,15 +25,15 @@ describe('dashboardHasAway', () => {
 	const dash = (children: unknown[]): LayoutDashboard =>
 		({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', items: children }] }) as unknown as LayoutDashboard;
 	it('false with no away addresses', () => {
-		expect(dashboardHasAway(dash([{ kind: 'tile', url: 'a' }]))).toBe(false);
+		expect(dashboardHasAway(dash([{ kind: 'link', url: 'a' }]))).toBe(false);
 		expect(dashboardHasAway(undefined)).toBe(false);
 	});
 	it('finds an away address inside nested folders', () => {
-		const deep = { kind: 'folder', content: { children: [{ kind: 'folder', content: { children: [{ kind: 'tile', url: 'a', awayUrl: 'https://b' }] } }] } };
+		const deep = { kind: 'folder', content: { children: [{ kind: 'folder', content: { children: [{ kind: 'link', url: 'a', awayUrl: 'https://b' }] } }] } };
 		expect(dashboardHasAway(dash([deep]))).toBe(true);
 	});
 	it('ignores note tiles', () => {
-		expect(dashboardHasAway(dash([{ kind: 'tile', type: 'note', url: '', awayUrl: 'https://b' }]))).toBe(false);
+		expect(dashboardHasAway(dash([{ kind: 'note', url: '', awayUrl: 'https://b' }]))).toBe(false);
 	});
 });
 

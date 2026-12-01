@@ -77,9 +77,9 @@
   // status, no click-to-open behaviour. Treated as "link" when type is
   // undefined so configs from older HOPS releases keep their existing
   // tile semantics.
-  let isNote = $derived(entry.type === 'note');
+  let isNote = $derived(entry.kind === 'note');
   // An SSH script tile runs a script on its computer through HOPS: no address, never status-checked.
-  const isScript = $derived(entry.type === 'sshScript');
+  const isScript = $derived(entry.kind === 'script');
   const scriptKey = $derived(isScript && dashboardId ? `${dashboardId}/${entry.id}` : '');
   const runsStore = scriptRuns().runs;
   const reattachProblem = scriptRuns().reattachProblem;

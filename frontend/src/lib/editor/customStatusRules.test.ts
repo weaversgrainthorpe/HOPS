@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { findCustomRules } from './customStatusRules';
 import type { LayoutDashboard } from '$lib/types/layout';
 
-const tile = (id: string, sc?: unknown, extra: object = {}) => ({ kind: 'tile', id, name: id.toUpperCase(), type: 'link', url: `https://${id}.lan/`, ...(sc === undefined ? {} : { statusCheck: sc }), ...extra });
+const tile = (id: string, sc?: unknown, extra: object = {}) => ({ kind: 'link', id, name: id.toUpperCase(), url: `https://${id}.lan/`, ...(sc === undefined ? {} : { statusCheck: sc }), ...extra });
 const folder = (id: string, children: unknown[]) => ({ kind: 'folder', id, name: id.toUpperCase(), content: { children } });
 const dash = (id: string, order: number, children: unknown[]) =>
   ({ id, name: id, path: `/${id}`, position: order, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', items: children }] }) as unknown as LayoutDashboard;
@@ -22,7 +22,7 @@ describe('findCustomRules', () => {
   });
   it('excludes notes and tiles without a URL', () => {
     const sc = { enabled: true, upCodes: '200' };
-    expect(findCustomRules([dash('d', 0, [tile('a', sc, { type: 'note' }), tile('b', sc, { url: '' })])])).toEqual([]);
+    expect(findCustomRules([dash('d', 0, [tile('a', sc, { kind: 'note' }), tile('b', sc, { url: '' })])])).toEqual([]);
   });
   it('keeps dashboards in order', () => {
     const sc = { enabled: true, upCodes: '200' };

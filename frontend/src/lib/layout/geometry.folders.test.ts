@@ -13,7 +13,7 @@ import { pagedFolder } from './inPlace';
 
 const tab: LayoutTab = { id: 't', name: 't', items: [] };
 const tile = (id: string, extra: Record<string, unknown> = {}): LayoutNode =>
-  ({ kind: 'tile', id, name: id, url: 'http://x', ...extra }) as unknown as LayoutNode;
+  ({ kind: 'link', id, name: id, url: 'http://x', ...extra }) as unknown as LayoutNode;
 
 describe('the layout version marker', () => {
   it('is 3 (the form the server stores: 48 columns, five sizes)', () => {
@@ -163,7 +163,7 @@ describe('folderPaging: one page at a time, a page bar only when there is more t
 });
 
 describe('phone (stacked): the tab\'s cells, fewer of them; a box full width at its stored height, paged (Task 7)', () => {
-  const phoneKids = (n: number) => Array.from({ length: n }, (_, i) => ({ kind: 'tile', id: `k${i}`, name: `k${i}`, url: 'http://x', size: 'medium' }) as unknown as LayoutNode);
+  const phoneKids = (n: number) => Array.from({ length: n }, (_, i) => ({ kind: 'link', id: `k${i}`, name: `k${i}`, url: 'http://x', size: 'medium' }) as unknown as LayoutNode);
   const phoneBox = (n: number, size: 'small' | 'medium' | 'large' = 'medium'): FolderNode =>
     ({ kind: 'folder', id: 'f', name: 'f', display: 'expanded', size: 'medium', contentSize: size, content: { children: phoneKids(n) } }) as FolderNode;
   it('the phone tab grid per canvas width: 12 cells to 480 px, then about 32 px cells (ruling 7)', () => {
@@ -244,7 +244,7 @@ describe('minOpenFolderCells: the smallest open folder', () => {
   it.each([16, 20, 25])('at %i px cells (narrower than the reference) a minimum box is drawn at its stored size: the page bar stays, and every item is drawn or named, in every shape', (cell) => {
     for (const [size, shape] of (['small', 'smallplus', 'medium', 'mediumplus', 'large'] as const).flatMap((z) => FOLDER_SHAPES.map((sh) => [z, sh] as const))) {
       const m = minOpenFolderCells(size);
-      const kids = Array.from({ length: 50 }, (_, i) => ({ kind: 'tile', id: `t${i}`, name: 't' }));
+      const kids = Array.from({ length: 50 }, (_, i) => ({ kind: 'link', id: `t${i}`, name: 't' }));
       const node = { kind: 'folder', id: 'f', name: 'f', display: 'expanded', size: 'medium', contentSize: size, shape,
         placement: { x: 0, y: 0, w: m.w, h: m.h }, content: { children: kids } } as unknown as FolderNode;
       const content = openFolderContentBox({ widthPx: m.w * cell, heightPx: m.h * cell }, shape);

@@ -152,12 +152,9 @@
   let ruleMust = $state(initialRules.mustContain);
   let rulesValid = $state(true);
 
-  // Update editedEntry when entry prop changes. Normalise `type` to
-  // 'link' when the incoming entry has no value, so the Tile type
-  // dropdown's bind:value matches a real <option> (configs from
-  // pre-v1.7.0 don't carry a `type` field).
+  // Update editedEntry when entry prop changes.
   $effect(() => {
-    editedEntry = { ...entry, type: entry.type ?? 'link' };
+    editedEntry = { ...entry };
     textColor = modeOf(entry);
     kind = kindOf(entry);
     const f = parseSshUrl(entry.url ?? '');
@@ -186,16 +183,16 @@
   const dirty = $derived(baseline !== null && formSnapshot() !== baseline);
 
   // The Tile type dropdown: Link, SSH (a link tile whose ssh:// URL is built from
-  // Host/Port/User), SSH script (type sshScript: runs a script on a computer through the HOPS helper there) or Note.
+  // Host/Port/User), SSH script (kind script: runs a script on a computer through the HOPS helper there) or Note.
   // A link tile whose URL starts with ssh:// opens as SSH.
   type Kind = 'link' | 'ssh' | 'script' | 'note';
   function kindOf(e: Entry): Kind {
-    if (e.type === 'note') return 'note';
-    if (e.type === 'sshScript') return 'script';
+    if (e.kind === 'note') return 'note';
+    if (e.kind === 'script') return 'script';
     return isSshUrl(e.url) ? 'ssh' : 'link';
   }
 
-  // --- SSH script fields (type sshScript). Defaults are stored as absent: show the output, run at
+  // --- SSH script fields (kind script). Defaults are stored as absent: show the output, run at
   // once, no time limit. The server's rules are checked before Save (sshScriptProblems). ---
   type StopUnit = 'minutes' | 'hours';
   const SCRIPT_ICON = 'mdi:script-text-play-outline';
@@ -380,7 +377,7 @@
   const awayError = $derived(awayUrlProblem(awayUrlText, entry.awayUrl));
   // A link tile's URL: checked here as a save would, so a typo is caught in the dialog.
   // svelte-ignore state_referenced_locally
-  let urlShowError = $state(entry.type !== 'note' && !!entry.url && linkUrlProblem(entry.url, entry.url) !== null);
+  let urlShowError = $state(entry.kind !== 'note' && !!entry.url && linkUrlProblem(entry.url, entry.url) !== null);
   const urlError = $derived(linkUrlProblem(editedEntry.url, entry.url));
   const isSsh = $derived(kind === 'ssh');
   // ssh:// can't be framed: the iframe and popup modes are unavailable for it.
@@ -476,7 +473,7 @@
   }
 
   function pickKind() {
-    editedEntry.type = kind === 'note' ? 'note' : kind === 'script' ? 'sshScript' : 'link';
+    editedEntry.kind = kind === 'note' ? 'note' : kind === 'script' ? 'script' : 'link';
     if (kind === 'script' && !editedEntry.icon && !editedEntry.iconUrl && !editedEntry.noIcon) editedEntry.icon = SCRIPT_ICON;
     if (kind === 'ssh') {
       const f = parseSshUrl(editedEntry.url ?? '');
@@ -517,7 +514,7 @@
   // type or pick another Tile type. A Discovery row's tile to add keeps its own words.
   const heading = $derived(
     forRow ? { title: 'Edit the tile to add', titleName: entry.name?.trim() || undefined }
-    : editTitle(entry.type === 'note' ? 'note' : 'tile', entry.name, !entry.id)
+    : editTitle(entry.kind === 'note' ? 'note' : 'tile', entry.name, !entry.id)
   );
   const isScript = $derived(kind === 'script');
 
@@ -582,13 +579,13 @@
         noteDroop: undefined,
         noteFold: undefined
       };
-      onSave(withCleared(fields, fieldsForType(fields, 'sshScript')), sizePicked ? { size: sizeValue as TileSize } : {});
+      onSave(withCleared(fields, fieldsForType(fields, 'script')), sizePicked ? { size: sizeValue as TileSize } : {});
       return;
     }
     if (isSsh) {
       sshShowErrors = true;
       if (Object.keys(sshErrors).length > 0 || Object.keys(sshAwayErrors).length > 0) return;
-      editedEntry.type = 'link';
+      editedEntry.kind = 'link';
       editedEntry.url = buildSshUrl({ host: sshHost, port: sshPort, user: sshUser });
       if (sshAwayHost.trim()) editedEntry.awayUrl = buildSshUrl({ host: sshAwayHost, port: sshAwayPort, user: sshUser });
       else editedEntry.awayUrl = undefined; // undefined = removed on save
@@ -641,7 +638,7 @@
     }
     if (!isNote && statusSetting === 'on') applyRules();
     // A tile that was an SSH script loses its four SSH script fields (cleared, so the save removes them).
-    onSave(withCleared(editedEntry, fieldsForType(editedEntry, editedEntry.type)), sizePicked ? { size: sizeValue as TileSize } : {});
+    onSave(withCleared(editedEntry, fieldsForType(editedEntry, editedEntry.kind)), sizePicked ? { size: sizeValue as TileSize } : {});
   }
 
   /** `typed` with every field of `from` that fieldsForType dropped set to undefined (= removed on save). */

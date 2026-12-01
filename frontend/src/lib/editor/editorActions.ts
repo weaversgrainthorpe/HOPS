@@ -121,7 +121,7 @@ export function sizeTarget(d: LayoutDashboard, id: string, size: unknown): SizeR
     const n = findIn(d, id);
     const to = containerOfNode(d, id);
     if (!n || !to) return { kind: 'invalid', reason: 'That tile or folder is no longer on this dashboard.' };
-    if (n.kind !== 'tile') return { kind: 'invalid', reason: 'Only tiles have a size.' };
+    if (n.kind === 'folder') return { kind: 'invalid', reason: 'Only tiles have a size.' };
     if (to.folderId !== undefined) {
       fitFolderMinimum(updateNode(d, id, { size: sizeOf(size) } as Partial<LayoutNode>), id); // the very op the commit runs
       return { kind: 'size', id, push: new Map() };
@@ -189,7 +189,7 @@ export function placementsFor(
       at.h = h;
     }
     out.push(at);
-    work.push({ kind: 'tile', id: `\u0000slot-${i}`, placement: at } as unknown as LayoutNode);
+    work.push({ kind: 'link', id: `\u0000slot-${i}`, placement: at } as unknown as LayoutNode);
   });
   return out;
 }
@@ -236,7 +236,7 @@ export function placementsNear(
     }
     const at = best ?? { ...firstFreeCell(work, w, h), h };
     out.push(at);
-    work.push({ kind: 'tile', id: `\u0000near-${i}`, placement: at } as unknown as LayoutNode);
+    work.push({ kind: 'link', id: `\u0000near-${i}`, placement: at } as unknown as LayoutNode);
   });
   return out;
 }
@@ -252,7 +252,7 @@ export function newItemSizeOf(d?: { newItemSize?: unknown } | null): ItemSize {
 }
 
 export function blankTile(d?: { newItemSize?: unknown } | null): TileNode {
-  return { kind: 'tile', id: '', type: 'link', name: '', url: '', icon: '', openMode: 'newtab', size: newItemSizeOf(d), order: 0 };
+  return { kind: 'link', id: '', name: '', url: '', icon: '', openMode: 'newtab', size: newItemSizeOf(d), order: 0 };
 }
 
 export function blankFolder(d?: { newItemSize?: unknown } | null): FolderNode {
@@ -276,7 +276,7 @@ function freshId(kind: 'tile' | 'folder'): string {
 /** A link tile needs a URL (a note and an SSH script tile need none; the SSH script editor checks its own fields) the allow-list accepts (security checklist). Returns the reason, or null. */
 export function tileProblem(t: Partial<TileNode>): string | null {
   if (!t.name || !String(t.name).trim()) return 'A tile needs a name.';
-  if (t.type !== 'note' && t.type !== 'sshScript' && !isValidUrl(String(t.url ?? ''))) {
+  if (t.kind !== 'note' && t.kind !== 'script' && !isValidUrl(String(t.url ?? ''))) {
     return "That URL can't be used: it must start with http://, https:// or another allowed scheme.";
   }
   return null;
@@ -316,7 +316,7 @@ export function addNode(node: LayoutNode, to: ContainerRef, cell?: Cell): string
     toast.error(NOT_EDITING);
     return null;
   }
-  if (node.kind === 'tile') {
+  if (node.kind !== 'folder') {
     const why = tileProblem(node);
     if (why) {
       toast.error(why);
@@ -325,7 +325,7 @@ export function addNode(node: LayoutNode, to: ContainerRef, cell?: Cell): string
   }
   let id: string;
   try {
-    id = freshId(node.kind);
+    id = freshId(node.kind === 'folder' ? 'folder' : 'tile');
   } catch (e) {
     toast.error(e instanceof Error ? e.message : "Couldn't add that tile or folder. Try again.");
     return null;
@@ -337,7 +337,7 @@ export function addNode(node: LayoutNode, to: ContainerRef, cell?: Cell): string
     // never below its minimum.
     if (to.folderId === undefined) placed.placement = { ...(placed.placement ?? { x: 0, y: 0 }), ...defaultFolderBox(placed) } as Placement;
   }
-  const ok = apply(node.kind === 'tile' ? 'Add tile' : 'Add folder', (dd) => {
+  const ok = apply(node.kind !== 'folder' ? 'Add tile' : 'Add folder', (dd) => {
     // A new tile takes the span of its Size on a tab; too narrow a tab refuses, saying why.
     // In a folder it goes at the end of the order (no placement).
     return insertNew(dd, placed, to, cell);
@@ -360,7 +360,8 @@ function showItsPage(id: string): void {
 
 // ---------------------------------------------------------------- edit
 
-const LOCKED = ['id', 'kind', 'placement', 'content'];
+/** What a dialog never changes. A tile's kind (its Tile type) is the dialog's to change; updateNode refuses a tile made a folder. */
+const LOCKED = ['id', 'placement', 'content'];
 
 /**
  * A dialog's fields as a patch: a field set to undefined is REMOVED from the node (e.g. "no
@@ -401,14 +402,12 @@ export function editNode(id: string, edited: Partial<LayoutNode>, opts: { size?:
     return false;
   }
   if (node.kind === 'folder') return editFolder(id, edited as Partial<FolderNode>);
-  if (node.kind === 'tile') {
-    const why = tileProblem({ ...node, ...(edited as Partial<TileNode>) });
-    if (why) {
-      toast.error(why);
-      return false;
-    }
+  const why = tileProblem({ ...node, ...(edited as Partial<TileNode>) });
+  if (why) {
+    toast.error(why);
+    return false;
   }
-  return apply(node.kind === 'tile' ? 'Edit tile' : 'Edit folder', (dd) => withNodeEdit(dd, id, edited, opts));
+  return apply('Edit tile', (dd) => withNodeEdit(dd, id, edited, opts));
 }
 
 /**
@@ -421,8 +420,8 @@ export function withNodeEdit(d: LayoutDashboard, id: string, edited: Partial<Lay
   if (!node) throw new TreeOpError('That tile or folder is no longer on this dashboard.');
   const { patch, cleared } = toPatch(edited as Record<string, unknown>);
   const next = withoutFields(updateNode(d, id, patch as Partial<LayoutNode>), id, cleared);
-  if (node.kind === 'tile' && opts.size === undefined && isWideNote(node)) return refitWideNote(next, id);
-  if (node.kind !== 'tile' || opts.size === undefined) return next;
+  if (opts.size === undefined && isWideNote(node)) return refitWideNote(next, id);
+  if (node.kind === 'folder' || opts.size === undefined) return next;
   const t = sizeTarget(next, id, opts.size);
   if (t.kind === 'invalid') throw new TreeOpError(t.reason);
   const sized = updateNode(next, id, { size: opts.size } as Partial<LayoutNode>);
@@ -437,8 +436,8 @@ export function withNodeEdit(d: LayoutDashboard, id: string, edited: Partial<Lay
  */
 function refitWideNote(d: LayoutDashboard, id: string): LayoutDashboard {
   const n = findIn(d, id);
-  if (!n || n.kind !== 'tile' || !n.placement) return d;
-  if (n.type !== 'note') {
+  if (!n || n.kind === 'folder' || !n.placement) return d;
+  if (n.kind !== 'note') {
     const t = sizeTarget(d, id, n.size);
     if (t.kind === 'invalid') throw new TreeOpError(t.reason);
     return t.at ? placeNode(d, id, t.at, t.push) : d;

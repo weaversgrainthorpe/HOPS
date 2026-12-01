@@ -109,7 +109,7 @@ export function resizeBlocked(d: LayoutDashboard, id: string, stacked: boolean):
   const ref = containerOfNode(d, id);
   if (!ref) return 'That tile or folder is no longer on this dashboard.';
   if (ref.folderId !== undefined) return n.kind === 'folder' ? INNER_FOLDER_HINT : IN_FOLDER_HINT;
-  if (n.kind === 'tile') return n.type === 'note' ? null : GRID_TILE_HINT;
+  if (n.kind !== 'folder') return n.kind === 'note' ? null : GRID_TILE_HINT;
   if (n.display === 'collapsed') return COLLAPSED_HINT;
   return null;
 }
@@ -125,7 +125,7 @@ export function resizeTarget(d: LayoutDashboard, id: string, w: number, h: numbe
     if (!to) return { kind: 'invalid', reason: 'That tile or folder is no longer on this dashboard.' };
     const r = resolveContainer(d, to);
     const n0 = findIn(d, id);
-    const note = n0?.kind === 'tile' && n0.type === 'note' ? n0 : null;
+    const note = n0?.kind === 'note' ? n0 : null;
     const at = note ? noteAt(d, id, w, cellPx) : resizedPlacement(d, id, w, h);
     const push = pushAside(r.items, new Set([id]), at);
     resizeNode(d, id, at.w, at.h, push); // the very op the commit runs: a shown target never throws
@@ -292,7 +292,7 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
   }
   const n = findIn(d, id)!;
   const cur = n.placement!; // resizeBlocked refused anything without a placement
-  if (n.kind === 'tile' && n.type === 'note') {
+  if (n.kind === 'note') {
     // A note (Task 108): Shift+Left / Shift+Right change its width; its height follows its text.
     if (dw === 0) {
       toast.info(NOTE_HEIGHT_HINT);

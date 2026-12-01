@@ -3,7 +3,7 @@ import { normalizeAddress, findDuplicates, removeTiles, scopeGroups } from './du
 import type { LayoutDoc } from '$lib/types/layout';
 
 const tile = (id: string, name: string, url: string, extra: Record<string, unknown> = {}) =>
-  ({ id, kind: 'tile', type: 'link', name, url, icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, ...extra });
+  ({ id, kind: 'link', name, url, icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, ...extra });
 
 const doc = (dashboards: unknown[]) => ({ schemaVersion: 3, dashboards }) as unknown as LayoutDoc;
 const dash = (id: string, name: string, children: unknown[], tab2: unknown[] = []) => ({
@@ -60,7 +60,7 @@ describe('findDuplicates', () => {
     expect(findDuplicates(e).groups).toHaveLength(1);
   });
   it('skips tiles with no address (notes)', () => {
-    const d = doc([dash('a', 'Home', [tile('1', 'N1', '', { type: 'note' }), tile('2', 'N2', '', { type: 'note' })])]);
+    const d = doc([dash('a', 'Home', [tile('1', 'N1', '', { kind: 'note' }), tile('2', 'N2', '', { kind: 'note' })])]);
     expect(findDuplicates(d).groups).toEqual([]);
     expect(findDuplicates(d).totalTiles).toBe(2);
   });

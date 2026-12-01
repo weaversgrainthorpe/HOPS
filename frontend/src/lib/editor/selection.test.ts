@@ -13,7 +13,7 @@ const tabsTickedWords = (n: number) => {
 };
 
 const tile = (id: string, x?: number, y?: number): LayoutNode =>
-  ({ kind: 'tile', id, name: id, url: 'http://x', ...(x !== undefined ? { placement: { x, y, w: 4, h: 4 } } : {}) }) as unknown as LayoutNode;
+  ({ kind: 'link', id, name: id, url: 'http://x', ...(x !== undefined ? { placement: { x, y, w: 4, h: 4 } } : {}) }) as unknown as LayoutNode;
 const folder = (id: string, children: LayoutNode[], x?: number, y?: number): LayoutNode =>
   ({
     kind: 'folder', id, name: id, display: 'expanded', content: { children },

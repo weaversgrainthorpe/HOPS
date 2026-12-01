@@ -6,7 +6,7 @@ import { editMode } from '$lib/stores/editMode';
 import type { Entry } from '$lib/types';
 
 const base: Entry = {
-  id: 'e1', name: 'Plain', url: 'http://x.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0,
+  id: 'e1', kind: 'link', name: 'Plain', url: 'http://x.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0,
   statusCheck: { type: 'http', enabled: true, interval: 60 }
 };
 async function open(e: Entry = base) {

@@ -187,7 +187,7 @@
     // A menu on any member of a selection of several acts only on the group: no single-item actions.
     const many = group || ids.length > 1;
     const out: Item[] = [];
-    if (!many) out.push({ label: 'Edit…', icon: 'mdi:pencil', run: () => openDialog({ kind, id }) });
+    if (!many) out.push({ label: 'Edit…', icon: 'mdi:pencil', run: () => openDialog({ kind: kind === 'folder' ? 'folder' : 'tile', id }) });
     // Folders open in place: a sub-folder opens inside its parent (not saved, forgotten on reload); a
     // folder on the tab opens into the space it kept — in edit mode, as its saved default (undoable).
     const chain = locate(d, id)?.folderChain ?? [];
@@ -296,7 +296,7 @@
     const name = node.name || 'Untitled';
     const chain = locate(d, id)?.folderChain ?? [];
     const covered = chain.some((f) => (tickedBefore ?? []).includes(f));
-    const own: Item[] = [{ label: `Edit ${name}…`, icon: 'mdi:pencil', heading: `"${name}"`, run: () => openDialog({ kind, id }) }];
+    const own: Item[] = [{ label: `Edit ${name}…`, icon: 'mdi:pencil', heading: `"${name}"`, run: () => openDialog({ kind: kind === 'folder' ? 'folder' : 'tile', id }) }];
     // Its folder controls (Open, Minimise), from its usual menu.
     for (const it of itemsFor(node, d, [id])) {
       if (it.label === 'Open' || it.label === 'Minimise') own.push({ ...it, label: `${it.label} ${name}` });

@@ -18,11 +18,11 @@ class FakeRO {
 }
 
 function tile(id: string, name: string, x: number, y: number, w = 1, h = 1): any {
-  return { kind: 'tile', id, name, url: 'http://x.test', icon: '', openMode: 'newtab', size: 'medium', order: 0, placement: { x, y, w, h } };
+  return { kind: 'link', id, name, url: 'http://x.test', icon: '', openMode: 'newtab', size: 'medium', order: 0, placement: { x, y, w, h } };
 }
 /** A folder's child (no placement). */
 function kid(id: string, name: string, extra: any = {}): any {
-  return { kind: 'tile', id, name, url: 'http://x.test', icon: '', openMode: 'newtab', size: 'medium', order: 0, ...extra };
+  return { kind: 'link', id, name, url: 'http://x.test', icon: '', openMode: 'newtab', size: 'medium', order: 0, ...extra };
 }
 function folder(id: string, name: string, x: number, y: number, w: number, h: number, children: any[], extra: any = {}): any {
   return {
@@ -97,7 +97,7 @@ describe('TabCanvas', () => {
 
   it('renders a placeholder for a node without placement', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const bad: any = { kind: 'tile', id: 'bad-1', name: 'Broken', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0 };
+    const bad: any = { kind: 'link', id: 'bad-1', name: 'Broken', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0 };
     const { dash, tab } = mk([bad, tile('ok', 'Fine', 0, 0)]);
     render(TabCanvas, { dashboard: dash, tab });
     await tick();
@@ -132,8 +132,8 @@ describe('TabCanvas', () => {
 
   it('a placeholder keeps its node position when it has one, else stacks after positioned items (grid)', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const posBad: any = { kind: 'tile', id: 'pos-bad', name: 'x', placement: { x: 4, y: 2, w: 'wide', h: 1 } };
-    const noPos: any = { kind: 'tile', id: 'no-pos', name: 'y' };
+    const posBad: any = { kind: 'link', id: 'pos-bad', name: 'x', placement: { x: 4, y: 2, w: 'wide', h: 1 } };
+    const noPos: any = { kind: 'link', id: 'no-pos', name: 'y' };
     const noPos2: any = { kind: 'widget', id: 'no-pos2' };
     const { dash, tab } = mk([noPos, tile('a', 'A', 0, 0), posBad, tile('b', 'B', 1, 3), noPos2]);
     const { container } = render(TabCanvas, { dashboard: dash, tab });

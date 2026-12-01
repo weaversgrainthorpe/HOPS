@@ -30,7 +30,7 @@ class FakeRO {
 }
 
 const noteNode = (id: string, p: { x: number; y: number; w: number; h: number }, extra: Record<string, unknown> = {}): any => ({
-  kind: 'tile', id, type: 'note', name: `Note ${id}`, description: 'Some text.', url: '', icon: '',
+  kind: 'note', id, name: `Note ${id}`, description: 'Some text.', url: '', icon: '',
   openMode: 'newtab', size: 'large', order: 0, placement: p, ...extra
 });
 async function view(children: any[]) {
@@ -42,7 +42,7 @@ async function view(children: any[]) {
 }
 const cell = (c: ParentNode, id: string) => c.querySelector(`[data-node-id="${id}"]`) as HTMLElement;
 
-const note: Entry = { id: 'n1', type: 'note', name: 'Note', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0 };
+const note: Entry = { id: 'n1', kind: 'note', name: 'Note', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0 };
 function open(e: Entry) {
   const onSave = vi.fn();
   render(EntryEditModal, { entry: e, onSave, onCancel: vi.fn() });

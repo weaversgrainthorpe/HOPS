@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { tilesUsingComputer } from './computerTiles';
 import type { LayoutDashboard } from '$lib/types/layout';
 
-const ssh = (id: string, computer: string, name = id.toUpperCase()) => ({ kind: 'tile', id, name, type: 'sshScript', computer, action: 'backup' });
-const link = (id: string) => ({ kind: 'tile', id, name: id, type: 'link', url: 'https://x.lan', computer: 'pc1' });
+const ssh = (id: string, computer: string, name = id.toUpperCase()) => ({ kind: 'script', id, name, computer, action: 'backup' });
+const link = (id: string) => ({ kind: 'link', id, name: id, url: 'https://x.lan', computer: 'pc1' });
 const folder = (id: string, name: string, children: unknown[]) => ({ kind: 'folder', id, name, content: { children } });
 const dash = (id: string, name: string, tabs: [string, string, unknown[]][]) => ({
   id, name, path: `/${id}`, revision: 1, tabs: tabs.map(([tid, tname, children]) => ({ id: tid, name: tname, items: children }))

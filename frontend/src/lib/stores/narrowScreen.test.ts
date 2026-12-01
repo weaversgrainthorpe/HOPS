@@ -80,7 +80,7 @@ function setWidth(px: number, coarse = false) {
 const dash: LayoutDashboard = {
 	id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
 	tabs: [{ id: 't1', name: 'Main', items: [
-		{ kind: 'tile', id: 'x', name: 'X', url: 'http://x.example.lan', placement: { x: 0, y: 0, w: 4, h: 4 } } as unknown as LayoutNode
+		{ kind: 'link', id: 'x', name: 'X', url: 'http://x.example.lan', placement: { x: 0, y: 0, w: 4, h: 4 } } as unknown as LayoutNode
 	] }]
 };
 

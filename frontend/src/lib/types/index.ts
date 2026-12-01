@@ -1,4 +1,4 @@
-import type { ItemSize, LayoutDoc, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from './layout';
+import type { ItemSize, LayoutDoc, TileKind, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from './layout';
 import type { BackgroundFit, OpenMode, TextColorMode, TransitionName } from '$lib/generated/lists';
 // Type definitions matching the backend models. Dashboards themselves are the
 // v3 tree (types/layout.ts); the types here are the shared leaf shapes.
@@ -17,12 +17,8 @@ export interface DashboardSettings {
 
 export interface Entry {
   id: string;
-  // "link" (default; URL-opening tile), "note" (text-only — name +
-  // description, no URL, no status check, no click action) or "sshScript"
-  // (runs a script on a computer through the HOPS helper there; never status-checked). Treated as
-  // "link" when undefined, so configs from older HOPS releases continue
-  // to load unchanged.
-  type?: 'link' | 'note' | 'sshScript';
+  /** A link (opens its address), a note (text only: no address, no status check, nothing on click) or a script tile (runs a script on a computer through the HOPS helper there; never status-checked), as the server sends it. */
+  kind: TileKind;
   /** SSH script tile: the computer it runs on (the HOPS helper's id, 1–64 characters; Settings › HOPS helpers). */
   computer?: string;
   /** SSH script tile: the name of the script in the HOPS actions folder (1–200 characters, no / or \). */

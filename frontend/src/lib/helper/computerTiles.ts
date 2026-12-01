@@ -24,8 +24,8 @@ export function tilesUsingComputer(dashboards: readonly LayoutDashboard[], compu
             visit(kids(n.content), [...folders, n]);
             continue;
           }
-          const t = n as { type?: unknown; computer?: unknown; name?: unknown; id: string };
-          if (t.type !== 'sshScript' || t.computer !== computerId) continue;
+          const t = n as { kind?: unknown; computer?: unknown; name?: unknown; id: string };
+          if (t.kind !== 'script' || t.computer !== computerId) continue;
           const path = [dashName, named(tab.name, '(unnamed tab)'), ...folders.map((f) => named(f.name, 'Untitled folder')), named(t.name, '(unnamed tile)')];
           out.push({
             key: `${d.id}:${t.id}`,

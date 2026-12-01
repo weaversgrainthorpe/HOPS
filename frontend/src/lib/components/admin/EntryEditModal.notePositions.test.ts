@@ -9,7 +9,7 @@ import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
 import type { Entry } from '$lib/types';
 
-const note: Entry = { id: 'n1', type: 'note', name: 'Note', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0 };
+const note: Entry = { id: 'n1', kind: 'note', name: 'Note', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0 };
 
 function open(e: Entry) {
   const onSave = vi.fn();

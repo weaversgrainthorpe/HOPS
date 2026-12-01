@@ -8,7 +8,7 @@ import type { Config } from '$lib/types';
 import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
 const tile = (id: string, x: number): LayoutNode =>
-  ({ kind: 'tile', id, name: id, url: 'http://x', placement: { x, y: 0, w: 2, h: 2 } }) as unknown as LayoutNode;
+  ({ kind: 'link', id, name: id, url: 'http://x', placement: { x, y: 0, w: 2, h: 2 } }) as unknown as LayoutNode;
 const d = (id: string): LayoutDashboard => ({
   id, name: id, path: '/' + id, position: 0, revision: 1,
   tabs: [{ id: id + '-t', name: 'T', items: [tile(id + 'a', 0), tile(id + 'b', 2)] }]
@@ -108,7 +108,7 @@ describe('nodeSelection', () => {
 
   it('liveSelection drops ids an undo removed', () => {
     begin('p');
-    const added = { kind: 'tile', id: 'new1', name: 'New', url: 'http://x', size: 'medium', placement: { x: 10, y: 0, w: 4, h: 4 } } as unknown as LayoutNode;
+    const added = { kind: 'link', id: 'new1', name: 'New', url: 'http://x', size: 'medium', placement: { x: 10, y: 0, w: 4, h: 4 } } as unknown as LayoutNode;
     expect(apply('Add tile', (dd) => insertNode(dd, added, { tabId: 'p-t' }, { x: 10, y: 0, w: 4, h: 4 }))).toBe(true);
     tickNode('new1');
     expect(get(liveSelection)).toEqual(['new1']);

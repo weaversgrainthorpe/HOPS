@@ -81,7 +81,7 @@ export function buildSearchIndex(doc: LayoutDoc | null, onlyDashboardId?: string
               ...fields(name)
             });
             walk(n.content?.children, here);
-          } else if (n.kind === 'tile' && typeof n.id === 'string') {
+          } else if (n.kind !== 'folder' && typeof n.id === 'string') {
             const name = typeof n.name === 'string' ? n.name : '';
             out.push({
               kind: 'tile', id: n.id, name, entry: n, ...base,

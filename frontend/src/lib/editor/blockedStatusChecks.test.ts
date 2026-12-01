@@ -3,7 +3,7 @@ import { findBlocked } from './blockedStatusChecks';
 import type { LayoutDashboard } from '$lib/types/layout';
 
 const tile = (id: string, enabled?: unknown, extra: Record<string, unknown> = {}) => ({
-  kind: 'tile', id, name: id.toUpperCase(), type: 'link', url: `https://${id}.lan/`,
+  kind: 'link', id, name: id.toUpperCase(), url: `https://${id}.lan/`,
   ...(enabled === undefined ? {} : { statusCheck: { type: 'http', enabled } }), ...extra
 });
 const folder = (id: string, children: unknown[], gate?: boolean) => ({
@@ -38,7 +38,7 @@ describe('findBlocked', () => {
   it('a dashboard stored true or null is Enabled; notes and URL-less tiles are never listed', () => {
     expect(findBlocked([dash('d', [tile('a', true)], { gate: true })])).toEqual([]);
     expect(findBlocked([dash('d', [tile('a', true)], { gate: null })])).toEqual([]);
-    expect(findBlocked([dash('d', [tile('a', true, { type: 'note' }), tile('b', true, { url: '' })], { gate: false })])).toEqual([]);
+    expect(findBlocked([dash('d', [tile('a', true, { kind: 'note' }), tile('b', true, { url: '' })], { gate: false })])).toEqual([]);
   });
 
   it('a tile whose own setting is wrong-typed is listed, even under open gates', () => {

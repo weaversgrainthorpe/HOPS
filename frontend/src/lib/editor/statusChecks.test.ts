@@ -60,7 +60,7 @@ describe('level names and the badge tooltip', () => {
     id: 'd', name: 'Home', path: '/h', revision: 1,
     tabs: [{ id: 't', name: 'Main', items: [
       { kind: 'folder', id: 'f0', name: 'Media', display: 'expanded', placement: { x: 0, y: 0, w: 2, h: 2 },
-        content: { children: [{ kind: 'tile', id: 'x', name: 'Plex' }] } }
+        content: { children: [{ kind: 'link', id: 'x', name: 'Plex' }] } }
     ] }]
   } as unknown as LayoutDashboard;
 
@@ -93,10 +93,10 @@ describe('level names and the badge tooltip', () => {
 describe('isCheckableTile', () => {
   it.each([
     [{ url: 'http://a' }, true],
-    [{ type: 'link', url: 'http://a' }, true],
-    [{ type: 'note', url: 'http://a' }, false],
-    [{ type: 'sshScript', url: 'http://a' }, false],
-    [{ type: 'note' }, false],
+    [{ kind: 'link', url: 'http://a' }, true],
+    [{ kind: 'note', url: 'http://a' }, false],
+    [{ kind: 'script', url: 'http://a' }, false],
+    [{ kind: 'note' }, false],
     [{ url: '' }, false],
     [{}, false],
     [{ url: 7 }, false],

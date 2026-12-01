@@ -32,7 +32,7 @@ describe('linkKey: normalised links (Task 142)', () => {
 	});
 });
 
-const tile = (id: string, name: string, url: string) => ({ id, kind: 'tile', type: 'link', name, url, icon: '', openMode: 'newtab', size: 'medium', order: 0 });
+const tile = (id: string, name: string, url: string) => ({ id, kind: 'link', name, url, icon: '', openMode: 'newtab', size: 'medium', order: 0 });
 const doc = {
 	dashboards: [
 		{ id: 'd1', name: 'Media', path: '/media', position: 0, tabs: [{ id: 't1', name: 'Main', order: 0, items: [

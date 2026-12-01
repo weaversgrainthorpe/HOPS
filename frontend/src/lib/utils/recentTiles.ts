@@ -68,7 +68,7 @@ export function liveTiles(d: LayoutDashboard | null | undefined): Map<string, La
 		for (const n of nodes) {
 			if (!n || typeof n !== 'object') continue;
 			if (n.kind === 'folder') walk(n.content?.children);
-			else if (n.kind === 'tile' && n.type !== 'note' && n.type !== 'sshScript' && typeof n.id === 'string') m.set(n.id, n);
+			else if (n.kind === 'link' && typeof n.id === 'string') m.set(n.id, n);
 		}
 	};
 	for (const t of d?.tabs ?? []) walk(t?.items);

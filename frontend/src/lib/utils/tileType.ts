@@ -8,16 +8,16 @@ export const SSH_ONLY_FIELDS = ['computer', 'action', 'showOutput', 'whenClicked
 export const LINK_ONLY_FIELDS = ['url', 'awayUrl', 'openMode', 'statusCheck'] as const;
 
 /**
- * The entry as it must be stored once it is of `type`: the other types' type-only fields removed (pure;
- * the input is untouched). To link or note it drops the six SSH script fields; to sshScript it drops
- * url, awayUrl, openMode and statusCheck. The editor calls this on save so that switching a tile's
- * type never produces a save the server refuses. Nothing else is touched, and `type` is set.
+ * The entry as it must be stored once it is of `kind`: the other kinds' own fields removed (pure; the
+ * input is untouched). To link or note it drops the six SSH script fields; to script it drops url,
+ * awayUrl, openMode and statusCheck. The editor calls this on save so that switching a tile's kind never
+ * produces a save the server refuses. Nothing else is touched, and `kind` is set.
  */
-export function fieldsForType<T extends Partial<Entry>>(entry: T, type: Entry['type']): T {
+export function fieldsForType<T extends Partial<Entry>>(entry: T, kind: Entry['kind']): T {
   const out: Record<string, unknown> = { ...entry };
-  const drop: readonly string[] = type === 'sshScript' ? LINK_ONLY_FIELDS : SSH_ONLY_FIELDS;
+  const drop: readonly string[] = kind === 'script' ? LINK_ONLY_FIELDS : SSH_ONLY_FIELDS;
   for (const k of drop) delete out[k];
-  out.type = type;
+  out.kind = kind;
   return out as T;
 }
 

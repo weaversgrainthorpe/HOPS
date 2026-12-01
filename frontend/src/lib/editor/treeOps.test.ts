@@ -21,7 +21,7 @@ const q = (x: number, y: number, w = 1, h = 1): Placement => ({ x, y, w, h });
 const M = (x: number, y: number): Placement => p(x, y, 2, 2);
 /** A tile (Medium unless `size`); `pl` only on a tab. */
 const tile = (id: string, pl?: Placement, size?: string): LayoutNode =>
-  ({ kind: 'tile', id, name: id, url: 'http://x', ...(size ? { size } : {}), ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
+  ({ kind: 'link', id, name: id, url: 'http://x', ...(size ? { size } : {}), ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
 const folder = (id: string, pl: Placement | undefined, children: LayoutNode[] = [], over: Partial<FolderNode> = {}): FolderNode => ({
   kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium',
   ...(pl ? { placement: pl } : {}), content: { children }, ...over
@@ -142,14 +142,14 @@ describe('copyNodes / duplicateNode', () => {
     const r = duplicateNode(d, 'a', new Set(allNodeIds(d)));
     const copy = byId(rootOf(r.dashboard), r.newId);
     expect(copy.placement).toEqual(M(2, 0));
-    expect(copy.kind).toBe('tile');
+    expect(copy.kind).toBe('link');
     const r2 = duplicateNode(d, 'y', new Set(allNodeIds(d)));
     expect(locate(r2.dashboard, r2.newId)).toEqual({ tabId: 't1', folderChain: ['f1', 'f2'], index: 1 });
   });
   it("Task 139: a note's copy keeps where its tail, pin and fold go, and its droop", () => {
     const d = dash();
     const look = { shape: 'pinned', noteTail: 'centre', notePinAt: 'right', noteDroop: true, noteFold: 'left' };
-    const withLook = updateNode(d, 'a', { type: 'note', url: '', ...look } as Partial<LayoutNode>);
+    const withLook = updateNode(d, 'a', { kind: 'note', url: '', ...look } as Partial<LayoutNode>);
     const r = duplicateNode(withLook, 'a', new Set(allNodeIds(withLook)));
     expect(byId(rootOf(r.dashboard), r.newId)).toMatchObject(look);
   });
@@ -608,7 +608,7 @@ describe('firstFreeCell: the shared cases (first_free_cell_cases.json)', () => {
   it("gives the server's place for every case", () => {
     expect(freeCellCases.cases.length).toBeGreaterThan(0);
     for (const c of freeCellCases.cases) {
-      const root = c.taken.map((p, i) => ({ kind: 'tile', id: `t${i}`, name: '', url: '', icon: '', openMode: 'newtab', placement: p })) as unknown as LayoutNode[];
+      const root = c.taken.map((p, i) => ({ kind: 'link', id: `t${i}`, name: '', url: '', icon: '', openMode: 'newtab', placement: p })) as unknown as LayoutNode[];
       expect(firstFreeCell(root, c.w, c.h), c.why).toEqual(c.want);
     }
   });

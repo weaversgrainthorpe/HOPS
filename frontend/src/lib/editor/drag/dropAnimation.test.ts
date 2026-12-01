@@ -901,7 +901,7 @@ describe('items leaving a folder animate out, and the draft changes at once', ()
         start(mode, { x: src, f1: { left: 0, top: 200, width: 800, height: 600 } });
         expect(moveOrCopyTo(['x'], { tabId: 't1' }, how)).toBe(true);
         expect((nodeIn(draft(), 'f1') as FolderNode).content.children).toHaveLength(how === 'move' ? 0 : 1);
-        expect(draft().tabs[0].items.some((n) => n.id === 'x' || (n.kind === 'tile' && n.name === 'X'))).toBe(true);
+        expect(draft().tabs[0].items.some((n) => n.id === 'x' || (n.kind !== 'folder' && n.name === 'X'))).toBe(true);
         flushFrames();
         expect(layerEls()).toHaveLength(0);
         expect(calls).toHaveLength(0);

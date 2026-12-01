@@ -5,7 +5,7 @@ import {
 } from './openInPlace';
 import type { LayoutTab } from '$lib/types/layout';
 
-const tile = (id: string): any => ({ kind: 'tile', id, name: id, url: 'http://x.invalid', size: 'medium' });
+const tile = (id: string): any => ({ kind: 'link', id, name: id, url: 'http://x.invalid', size: 'medium' });
 const folder = (id: string, children: any[]): any => ({ kind: 'folder', id, name: id, size: 'medium', content: { children } });
 const tabOf = (children: any[]): LayoutTab => ({ id: 't', name: 'T', items: children } as LayoutTab);
 

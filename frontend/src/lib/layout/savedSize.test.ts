@@ -8,10 +8,10 @@ import type { FolderNode, Placement } from '../types/layout';
 
 const m = (cell: number): ContainerMetrics => ({ columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 48 * cell });
 const p = (x: number, y: number, w: number, h: number): Placement => ({ x, y, w, h });
-const tile = (id: string, pl: Placement) => ({ kind: 'tile', id, name: id, size: 'medium', placement: pl });
+const tile = (id: string, pl: Placement) => ({ kind: 'link', id, name: id, size: 'medium', placement: pl });
 
 describe('a box with a folder open in place inside it is drawn at its saved size (batch D, Ruling D)', () => {
-  const t = (id: string, size = 'medium') => ({ kind: 'tile', id, name: id, size });
+  const t = (id: string, size = 'medium') => ({ kind: 'link', id, name: id, size });
   const inner = (id: string, n: number) => ({
     kind: 'folder', id, name: id, size: 'medium', itemSizing: 'own', content: { children: Array.from({ length: n }, (_, i) => t(`${id}-${i}`)) }
   });
@@ -53,7 +53,7 @@ describe('a folder always draws at least one item on each page (fix round 2)', (
   const small = (n: number, shape: string) => ({
     kind: 'folder', id: 'f', name: 'f', display: 'expanded', size: 'medium', contentSize: 'small', shape,
     placement: p(0, 0, 4, 6),
-    content: { children: Array.from({ length: n }, (_, i) => ({ kind: 'tile', id: `s${i}`, name: `S${i}`, size: 'small' })) }
+    content: { children: Array.from({ length: n }, (_, i) => ({ kind: 'link', id: `s${i}`, name: `S${i}`, size: 'small' })) }
   }) as unknown as FolderNode;
   for (const cell of [16, 17.3, 20]) for (const shape of ['rounded', 'simple-tab', 'folder-flat']) {
     it(`a Small box at its minimum (4 x 6) at a ${cell} px cell, ${shape}: one item per page, inside the box, named; nothing lost`, () => {

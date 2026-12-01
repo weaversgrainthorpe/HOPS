@@ -51,7 +51,7 @@ function fakeDeps() {
 const tile = (over: Partial<Entry> = {}): Entry =>
 	({
 		id: 't1',
-		type: 'sshScript',
+		kind: 'script',
 		name: 'Restart Plex',
 		computer: 'h1',
 		action: 'restart-plex',

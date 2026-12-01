@@ -6,7 +6,7 @@ import { boxPage } from './boxPage';
 import { boxNotes, notesHeightPx } from './folderNotes';
 import type { FolderNode } from '../types/layout';
 
-const tile = (id: string, name: string, size = 'large') => ({ kind: 'tile', id, name, size });
+const tile = (id: string, name: string, size = 'large') => ({ kind: 'link', id, name, size });
 const box = (n: number, placement = { x: 0, y: 0, w: 8, h: 6 }) => ({
   kind: 'folder', id: 'f', name: 'F', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'large',
   placement, content: { children: Array.from({ length: n }, (_, i) => tile(`t${i}`, i === 0 ? 'Plex' : `Tile ${i}`)) }

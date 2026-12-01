@@ -22,7 +22,7 @@ import { FakeRO } from './editorTestKit';
 import { toast } from '$lib/stores/toast';
 
 const entry = (id: string, name: string) => ({ id, name, url: 'http://x.test', icon: '', openMode: 'newtab' as const, size: 'medium' as const, order: 0 });
-const tile = (id: string, name: string): any => ({ kind: 'tile', ...entry(id, name), placement: { x: 0, y: 0, w: 2, h: 2 } });
+const tile = (id: string, name: string): any => ({ kind: 'link', ...entry(id, name), placement: { x: 0, y: 0, w: 2, h: 2 } });
 
 const layoutD1: LayoutDashboard = {
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,

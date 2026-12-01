@@ -72,10 +72,10 @@ describe('each edit dialog names what it edits', () => {
     let r = render(EntryEditModal, { entry: tile(), onSave: vi.fn(), onCancel: vi.fn() });
     expect(heading('Edit tile: Jellyfin').text).toBe('Edit tile: Jellyfin');
     r.unmount();
-    r = render(EntryEditModal, { entry: tile({ type: 'note', name: 'About these tiles', url: '' }), onSave: vi.fn(), onCancel: vi.fn() });
+    r = render(EntryEditModal, { entry: tile({ kind: 'note', name: 'About these tiles', url: '' }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(heading('Edit note: About these tiles').text).toBe('Edit note: About these tiles');
     r.unmount();
-    r = render(EntryEditModal, { entry: tile({ type: 'sshScript', name: 'Restart Plex', url: '' }), onSave: vi.fn(), onCancel: vi.fn() });
+    r = render(EntryEditModal, { entry: tile({ kind: 'script', name: 'Restart Plex', url: '' }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(heading('Edit tile: Restart Plex').text).toBe('Edit tile: Restart Plex');
     r.unmount();
     render(EntryEditModal, { entry: tile({ id: '', name: '' }), onSave: vi.fn(), onCancel: vi.fn() });

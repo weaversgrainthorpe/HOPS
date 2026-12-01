@@ -9,7 +9,7 @@ import type { FolderNode, LayoutNode, LayoutTab, Placement } from '../types/layo
 const p = (x: number, y: number, w = 1, h = 1): Placement => ({ x, y, w, h });
 /** A tile; `pl` only on a tab (folder contents have no placements). */
 const tile = (id: string, pl?: Placement): LayoutNode =>
-  ({ kind: 'tile', id, name: id, url: 'http://x', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
+  ({ kind: 'link', id, name: id, url: 'http://x', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
 const folder = (children: LayoutNode[] = []): FolderNode => ({
   kind: 'folder', id: 'f', name: 'f', display: 'collapsed', size: 'medium', contentSize: 'medium', placement: p(0, 0),
   content: { children }
@@ -72,8 +72,8 @@ describe('isRenderable / isPlaced', () => {
   });
   it('rejects unknown kind and bad folder content; a bad placement is not placed', () => {
     expect(isRenderable({ kind: 'widget', placement: p(0, 0) })).toBe(false);
-    expect(isPlaced({ kind: 'tile', id: 'a' })).toBe(false);
-    expect(isPlaced({ kind: 'tile', placement: { x: 'a', y: 0, w: 1, h: 1 } })).toBe(false);
+    expect(isPlaced({ kind: 'link', id: 'a' })).toBe(false);
+    expect(isPlaced({ kind: 'link', placement: { x: 'a', y: 0, w: 1, h: 1 } })).toBe(false);
     expect(isRenderable({ kind: 'folder', placement: p(0, 0), content: {} })).toBe(false);
     expect(isRenderable(null)).toBe(false);
   });
@@ -89,7 +89,7 @@ describe('robustness', () => {
     }
     expect(planCanvas(1440)).toEqual({ kind: 'grid', cellPx: 30 });
   });
-  const bad = [null, 'str', { kind: 'tile', id: 'np' }] as unknown as { placement?: Placement }[];
+  const bad = [null, 'str', { kind: 'link', id: 'np' }] as unknown as { placement?: Placement }[];
   it('readingOrder puts malformed children last, in array order, without throwing', () => {
     const v1 = { placement: p(1, 0) }, v0 = { placement: p(0, 0) };
     const r = readingOrder([bad[0], v1, bad[1], bad[2], v0]);

@@ -84,11 +84,11 @@ describe('frecency (pure)', () => {
 	});
 
 	it('liveTiles finds link tiles on every tab and in folders, not notes', () => {
-		const tile = (id: string, extra: Record<string, unknown> = {}) => ({ id, kind: 'tile', type: 'link', name: id, ...extra });
+		const tile = (id: string, extra: Record<string, unknown> = {}) => ({ id, kind: 'link', name: id, ...extra });
 		const d = {
 			id: 'd',
 			tabs: [
-				{ id: 't1', items: [tile('a'), tile('n', { type: 'note' }), { id: 'f', kind: 'folder', content: { children: [tile('b')] } }] },
+				{ id: 't1', items: [tile('a'), tile('n', { kind: 'note' }), { id: 'f', kind: 'folder', content: { children: [tile('b')] } }] },
 				{ id: 't2', items: [tile('c')] },
 				{ id: 't3' }
 			]

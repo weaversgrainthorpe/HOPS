@@ -109,7 +109,7 @@ describe('editorActions', () => {
 
   it('placements for several items never overlap, and a taken cell falls back to the first free one', () => {
     const at = placementsFor(draft(), { tabId: 't1' }, [
-      { kind: 'tile', placement: p(0, 0) }, { kind: 'tile', placement: p(0, 0) }
+      { kind: 'link', placement: p(0, 0) }, { kind: 'tile', placement: p(0, 0) }
     ] as never, { x: 0, y: 0 });
     expect(at).toEqual([p(4, 0), p(6, 0)]);
   });
@@ -117,14 +117,14 @@ describe('editorActions', () => {
   it('tiles need a name and an allowed URL (notes need no URL)', () => {
     expect(tileProblem({ name: 'x', url: 'javascript:alert(1)' })).toMatch(/URL/);
     expect(tileProblem({ name: 'x', url: 'https://ok.test' })).toBeNull();
-    expect(tileProblem({ name: 'x', type: 'note', url: '' })).toBeNull();
+    expect(tileProblem({ name: 'x', kind: 'note', url: '' })).toBeNull();
     expect(tileProblem({ name: ' ', url: 'https://ok.test' })).toMatch(/name/);
     const err = vi.spyOn(toast, 'error');
     expect(editNode('a', { url: 'data:text/html,hi' } as never)).toBe(false);
     expect(err).toHaveBeenCalled();
   });
 
-  it('editNode never patches id, kind, placement or content', () => {
+  it('editNode never patches id, placement or content', () => {
     editNode('f1', { name: 'N', id: 'zz', placement: p(9, 9), content: { children: [] } } as never);
     const f = nodeIn(draft(), 'f1') as FolderNode;
     expect(f.name).toBe('N');
@@ -218,6 +218,25 @@ describe('editorActions', () => {
     expect(nodeIn(draft(), 'f1')).toMatchObject({ name: 'Renamed', color: '#ec4899' });
   });
 
+  it("the tile dialog's Tile type changes the tile's kind, in one undo step (phase 3.2b step 6)", () => {
+    const before = get(session)!.undo.length;
+    expect(editNode('a', { kind: 'note', url: '' } as never)).toBe(true);
+    expect(nodeIn(draft(), 'a')!.kind).toBe('note');
+    expect(get(session)!.undo.length).toBe(before + 1);
+    expect(editNode('a', { kind: 'script', computer: 'h1', action: 'backup' } as never)).toBe(true);
+    expect(nodeIn(draft(), 'a')!.kind).toBe('script');
+  });
+
+  it('a tile is never made a folder, nor a folder a tile: refused, said, and the draft unchanged', () => {
+    const was = draft();
+    const err = vi.spyOn(toast, 'error');
+    err.mockClear();
+    expect(editNode('a', { kind: 'folder' } as never)).toBe(false);
+    expect(editNode('f1', { kind: 'link', name: 'N' } as never)).toBe(false);
+    expect(err.mock.calls.map((c) => c[0])).toEqual(["That can't be changed here.", "That can't be changed here."]);
+    expect(draft()).toBe(was);
+  });
+
   it('editNode with a tile field set to undefined removes it', () => {
     expect(editNode('a', { iconBgColor: '#123456', description: 'd' } as never)).toBe(true);
     expect(nodeIn(draft(), 'a')).toMatchObject({ iconBgColor: '#123456', description: 'd' });
@@ -232,7 +251,7 @@ describe('editorActions', () => {
 describe('forgetMovedOutFolders: a reorder keeps an inner folder open', async () => {
   const { forgetMovedOutFolders } = await import('./editorActions');
   const { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } = await import('$lib/stores/openInPlace');
-  const kid = (id: string) => ({ kind: 'tile', id, name: id, url: 'http://x.invalid' });
+  const kid = (id: string) => ({ kind: 'link', id, name: id, url: 'http://x.invalid' });
   const sub = (id: string) => ({ kind: 'folder', id, name: id, display: 'collapsed', contentSize: 'medium', content: { children: [kid(id + 'x')] } });
   const dash = () => ({
     id: 'dm', name: 'D', path: '/dm', revision: 1,

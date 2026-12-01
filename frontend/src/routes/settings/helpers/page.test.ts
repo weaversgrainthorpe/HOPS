@@ -1306,7 +1306,7 @@ describe('/settings/helpers: plain http and the uninstall note', () => {
 // Audit #11: Remove from HOPS lists the SSH script tiles that use the computer (as deleting an icon in
 // use lists its places), each with Locate; with none it says so; unread dashboards are never "none".
 describe('/settings/helpers: Remove from HOPS lists the tiles that use the computer', () => {
-	const ssh = (id: string, name: string, computer: string) => ({ kind: 'tile', id, name, type: 'sshScript', computer, action: 'backup', size: 'medium' });
+	const ssh = (id: string, name: string, computer: string) => ({ kind: 'script', id, name, computer, action: 'backup', size: 'medium' });
 	const dash = (id: string, name: string, children: unknown[]) => ({
 		id, name, path: `/${id}`, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', items: children }]
 	});

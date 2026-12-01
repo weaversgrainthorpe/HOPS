@@ -4,6 +4,10 @@
 //
 // The choice lists both sides know: the server refuses any other value, and the browser offers these.
 
+/** What an item is: a folder, or a link, note or script tile. (Go: store.ItemKinds) */
+export type ItemKind = "folder" | "link" | "note" | "script";
+export const ITEM_KINDS: readonly ItemKind[] = ["folder", "link", "note", "script"];
+
 /** The item sizes, smallest first (the size slider's order). (Go: store.Sizes (configdoc.ItemSizes)) */
 export type ItemSize = "small" | "smallplus" | "medium" | "mediumplus" | "large";
 export const ITEM_SIZES: readonly ItemSize[] = ["small", "smallplus", "medium", "mediumplus", "large"];

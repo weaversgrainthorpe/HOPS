@@ -16,7 +16,7 @@ import type { Config } from '$lib/types';
 import type { LayoutDashboard } from '$lib/types/layout';
 
 const tile = (id: string, enabled?: unknown) => ({
-  kind: 'tile', id, name: id.toUpperCase(), type: 'link', url: `https://${id}.lan/`,
+  kind: 'link', id, name: id.toUpperCase(), url: `https://${id}.lan/`,
   ...(enabled === undefined ? {} : { statusCheck: { type: 'http', enabled } })
 });
 const folder = (id: string, children: unknown[], gate?: boolean) => ({

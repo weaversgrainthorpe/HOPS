@@ -32,8 +32,8 @@ const check = (over: Partial<api.LinkCheck>): api.LinkCheck => ({
 const layout = () => ({
   schemaVersion: 3,
   dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't', name: 'Main', items: [
-    { kind: 'tile', id: 'a', name: 'Tile a', url: 'http://a.example.lan' },
-    { kind: 'tile', id: 'b', name: 'Tile b', url: 'http://b.example.lan' }
+    { kind: 'link', id: 'a', name: 'Tile a', url: 'http://a.example.lan' },
+    { kind: 'link', id: 'b', name: 'Tile b', url: 'http://b.example.lan' }
   ] }] }]
 });
 
@@ -220,7 +220,7 @@ describe('Check all links now', () => {
 
   it('a save failing part-way across dashboards names the ones already saved', async () => {
     const lab = { id: 'd2', name: 'Lab', path: '/lab', revision: 7, tabs: [{ id: 't2', name: 'Main', items: [
-      { kind: 'tile', id: 'c', name: 'Tile c', url: 'http://c.example.lan' }
+      { kind: 'link', id: 'c', name: 'Tile c', url: 'http://c.example.lan' }
     ] }] };
     config.set({ schemaVersion: 3, dashboards: [...layout().dashboards, lab] } as unknown as Config);
     const c = { ...failure('c'), dashboardId: 'd2', dashboardName: 'Lab', dashboardPath: '/lab', tabId: 't2' };

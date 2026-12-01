@@ -54,7 +54,7 @@ import CheckAllLinks from './CheckAllLinks.svelte';
 import BlockedStatusChecks from './BlockedStatusChecks.svelte';
 
 const tile = (id: string, name: string, url: string, on = true) => ({
-  kind: 'tile', id, name, type: 'link', url, icon: '', openMode: 'newtab', size: 'medium', order: 0,
+  kind: 'link', id, name, url, icon: '', openMode: 'newtab', size: 'medium', order: 0,
   statusCheck: { type: 'http', enabled: on }
 });
 

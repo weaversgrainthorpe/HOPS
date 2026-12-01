@@ -24,7 +24,7 @@ import { setAnimationEnv } from '$lib/editor/drag/dropAnimation';
 // says whether the tile is Off or which Disabled gate stops it.
 
 const base: EntryType = {
-  id: 'e1', name: 'Plex', url: 'http://x.test', icon: '', openMode: 'newtab', size: 'medium', order: 0
+  id: 'e1', kind: 'link', name: 'Plex', url: 'http://x.test', icon: '', openMode: 'newtab', size: 'medium', order: 0
 };
 const withCheck = (enabled: unknown): EntryType =>
   ({ ...base, statusCheck: { type: 'http', enabled } }) as unknown as EntryType;

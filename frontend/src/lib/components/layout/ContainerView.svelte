@@ -180,7 +180,7 @@
    */
   function shownEntry(n: LayoutNode): LayoutNode {
     const size = displaySize(n, isFolder ? parent : undefined);
-    return n.kind === 'tile' && n.size !== size ? ({ ...n, size } as LayoutNode) : n;
+    return n.kind !== 'folder' && n.size !== size ? ({ ...n, size } as LayoutNode) : n;
   }
   /**
    * A wide note (Task 108) on this tab: drawn across its box (on a phone across the phone's width). Inside a
@@ -230,7 +230,7 @@
 {#snippet nodes(list: unknown[], styleOf: (n: LayoutNode, i: number) => string, folderStyle: (n: LayoutNode, i: number) => string, inPlace: boolean)}
   {#each list as node, i (nodeId(node) + ':' + i)}
     {#if drawable(node)}
-      {#if node.kind === 'tile'}
+      {#if node.kind !== 'folder'}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
           class="cell"
@@ -262,7 +262,7 @@
             <!-- Inside a ticked folder: no tick box of its own (the folder's highlight covers it: Task 130). -->
             {#if !$coveredNodes.has(node.id)}<TickBox id={node.id} name={node.name} checked={$selectedNodes.has(node.id)} />{/if}
             <EditHandle name={node.name} onEdit={() => openDialog({ kind: 'tile', id: node.id })} />
-            {#if !isFolder && effective === 'grid' && node.type === 'note'}
+            {#if !isFolder && effective === 'grid' && node.kind === 'note'}
               <!-- A note on a tab is made wide by its right edge (Task 108): the folder's width handle. -->
               <ResizeHandles id={node.id} name={node.name} {metrics} widthOnly />
             {/if}

@@ -7,7 +7,7 @@ import type { Entry } from '$lib/types';
 import { iconLibrary, resetIconLibrary } from '$lib/icons/iconLibrary';
 
 const entry: Entry = {
-  id: 'e1', name: 'Plain', url: 'http://x.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0
+  id: 'e1', kind: 'link', name: 'Plain', url: 'http://x.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0
 };
 
 function open(e: Entry = entry) {
@@ -229,7 +229,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
   });
 
   it('a note keeps its fields (Body text, no open mode or status check); its icon is optional (batch T)', async () => {
-    open({ ...entry, type: 'note', url: '', icon: '' });
+    open({ ...entry, kind: 'note', url: '', icon: '' });
     await tick();
     expect(screen.getByLabelText('Body text')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Choose an icon/ })).toBeTruthy();
@@ -241,12 +241,12 @@ describe('EntryEditModal sections, words and Text colour', () => {
   });
 
   it("a note's icon is saved with it; a note without one saves none", async () => {
-    const { onSave } = open({ ...entry, type: 'note', url: '', icon: 'mdi:note' });
+    const { onSave } = open({ ...entry, kind: 'note', url: '', icon: 'mdi:note' });
     await tick();
     expect(screen.getByRole('slider', { name: /^Icon opacity/ })).toBeTruthy();
     await save();
     const out = onSave.mock.calls[0][0] as Entry;
-    expect(out.type).toBe('note');
+    expect(out.kind).toBe('note');
     expect(out.icon).toBe('mdi:note');
     expect(out.url).toBe('');
   });
@@ -276,7 +276,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
   });
 
   it('a note: No icon removes its icon (a note without one is text only anyway)', async () => {
-    const { onSave } = open({ ...entry, type: 'note', url: '', icon: 'mdi:note' });
+    const { onSave } = open({ ...entry, kind: 'note', url: '', icon: 'mdi:note' });
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: /^No icon$/ }));
     await save();
@@ -286,7 +286,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
   });
 
   it('a note without an icon saves no icon (as before)', async () => {
-    const { onSave } = open({ ...entry, type: 'note', url: '', icon: '' });
+    const { onSave } = open({ ...entry, kind: 'note', url: '', icon: '' });
     await tick();
     await save();
     const out = onSave.mock.calls[0][0] as Entry;

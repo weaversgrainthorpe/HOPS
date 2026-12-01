@@ -35,11 +35,11 @@ async function resizeTo(w: number) {
 }
 
 function tile(id: string, name: string, p: any): any {
-  return { kind: 'tile', id, name, url: 'http://x.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0, placement: p };
+  return { kind: 'link', id, name, url: 'http://x.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0, placement: p };
 }
 /** A folder's child (no placement). */
 function kid(id: string, name: string): any {
-  return { kind: 'tile', id, name, url: 'http://x.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0 };
+  return { kind: 'link', id, name, url: 'http://x.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0 };
 }
 function folder(id: string, name: string, p: any, children: any[], extra: any = {}): any {
   return {
@@ -78,7 +78,7 @@ describe('free layout is gone', () => {
 
   it('still shows a placeholder for an unrenderable child', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const bad: any = { kind: 'tile', id: 'bad-grid', name: 'x' };
+    const bad: any = { kind: 'link', id: 'bad-grid', name: 'x' };
     const { dash, tab } = mk([bad]);
     render(TabCanvas, { dashboard: dash, tab });
     await tick();

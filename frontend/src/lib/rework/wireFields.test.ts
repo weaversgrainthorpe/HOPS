@@ -69,8 +69,8 @@ const statusCheck: Required<StatusCheck> = { type: 'http', enabled: true, interv
 const todaysHeader: Required<Header> = { left: 'own', leftText: 'l', title: 'own', titleText: 'c' };
 const todaysSettings: Required<DashboardSettings> = { statusChecksEnabled: false, statusCheckIntervalMinutes: 5, statusCheckTimeoutSeconds: 5,
   editIdleTimeoutMinutes: 5, animatedFolderBackgrounds: true };
-const tile = (type: NonNullable<TileNode['type']>): Required<TileNode> => ({
-  kind: 'tile', id: `t-${type}`, type, name: 'n', url: 'https://example.com', awayUrl: 'https://example.net', icon: 'mdi:home', iconUrl: '',
+const tile = (kind: TileNode['kind']): Required<TileNode> => ({
+  kind, id: `t-${kind}`, name: 'n', url: 'https://example.com', awayUrl: 'https://example.net', icon: 'mdi:home', iconUrl: '',
   description: '', openMode: 'newtab', statusCheck, size: 'medium', color: '#000', opacity: 1, textOpacity: 1, iconOpacity: 1, noIcon: false,
   shape: 'pinned', pin: 'round', pinColor: '#3b82f6', pinMetal: 'silver', tape: 'corners', noteTail: 'centre', notePinAt: 'right',
   noteDroop: true, noteFold: 'left', computer: 'h1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 60,
@@ -85,7 +85,7 @@ const todaysFolder: Required<FolderNode> = {
   content: { columns: 48, children: [{ ...tile('link'), placement: undefined }, blankTile() as unknown as Obj] as never }
 };
 const todaysTab: Required<LayoutTab> = { id: 't', name: 'n', background: todaysBackground, stopsStatusChecks: true,
-  items: [tile('link'), tile('note'), tile('sshScript'), todaysFolder, blankFolder()] as never };
+  items: [tile('link'), tile('note'), tile('script'), todaysFolder, blankFolder()] as never };
 // partial and signedOutView: per-request marks, never sent in a save (saveDashboardV3 refuses either).
 const todaysDashboard: Omit<Required<LayoutDashboard>, 'partial' | 'signedOutView'> = {
   id: 'd', name: 'n', path: '/d', position: 0, revision: 1, adminOnly: true, background: todaysBackground, newItemSize: 'large', display: {},

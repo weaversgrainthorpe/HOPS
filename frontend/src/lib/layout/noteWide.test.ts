@@ -7,7 +7,7 @@ import type { LayoutNode } from '$lib/types/layout';
 // Task 108: wide notes (a note on a tab wider than its Size, its height following its text) and note shapes.
 
 const note = (w: number, h: number, extra: Record<string, unknown> = {}): LayoutNode =>
-  ({ kind: 'tile', id: 'n', type: 'note', name: 'About', description: 'Some text', size: 'medium', placement: { x: 0, y: 0, w, h }, ...extra }) as unknown as LayoutNode;
+  ({ kind: 'note', id: 'n', name: 'About', description: 'Some text', size: 'medium', placement: { x: 0, y: 0, w, h }, ...extra }) as unknown as LayoutNode;
 
 describe('a wide note (geometry)', () => {
   it('is a note on a tab wider than its Size; a square note, a note in a folder and other tiles are not', () => {
@@ -15,13 +15,12 @@ describe('a wide note (geometry)', () => {
     expect(isWideNote(note(4, 4))).toBe(false);
     expect(isWideNote(note(4, 9))).toBe(false); // taller, not wider
     expect(isWideNote({ ...note(20, 3), placement: undefined })).toBe(false); // in a folder
-    expect(isWideNote({ ...note(20, 3), type: 'link' })).toBe(false);
-    expect(isWideNote({ ...note(20, 3), type: 'sshScript' })).toBe(false);
-    expect(isWideNote({ ...note(20, 3), type: undefined })).toBe(false);
+    expect(isWideNote({ ...note(20, 3), kind: 'link' })).toBe(false);
+    expect(isWideNote({ ...note(20, 3), kind: 'script' })).toBe(false);
   });
   it('keeps its own box on a tab (tabSpan); every other tile is its Size\'s square', () => {
     expect(tabSpan(note(30, 5) as never)).toEqual({ w: 30, h: 5 });
-    expect(tabSpan({ ...note(30, 5), type: 'link' } as never)).toEqual({ w: 4, h: 4 });
+    expect(tabSpan({ ...note(30, 5), kind: 'link' } as never)).toEqual({ w: 4, h: 4 });
     expect(tabSpan({ ...note(30, 5), placement: undefined } as never)).toEqual({ w: 4, h: 4 });
   });
 });

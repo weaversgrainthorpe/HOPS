@@ -587,8 +587,8 @@ describe('Status checks for the selection', () => {
     const d = dash();
     d.tabs[0].items = d.tabs[0].items.map((n) => {
       if (n.id === 't1') return { ...n, statusCheck: rules } as unknown as LayoutNode;
-      if (n.id === 't3') return { ...n, type: 'note', url: '' } as unknown as LayoutNode;
-      if (n.id === 't4') return { ...n, type: 'sshScript', url: '' } as unknown as LayoutNode;
+      if (n.id === 't3') return { ...n, kind: 'note', url: '' } as unknown as LayoutNode;
+      if (n.id === 't4') return { ...n, kind: 'script', url: '' } as unknown as LayoutNode;
       if (n.id === 't5') return { ...n, url: '' } as unknown as LayoutNode;
       if (n.id === 'F' && extra.gateOff) return { ...n, stopsStatusChecks: true } as unknown as LayoutNode;
       return n;

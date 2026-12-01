@@ -16,7 +16,7 @@ import type { FolderNode, LayoutDashboard, LayoutNode, Placement } from '../type
 const p = (x: number, y: number, w = 2, h = 2): Placement => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
 /** A tile; `pl` only at the tab level (folder children have none). */
 const tile = (id: string, pl?: Placement, size: 'small' | 'medium' | 'large' = 'medium'): LayoutNode =>
-  ({ kind: 'tile', id, name: id, url: 'http://x', size, ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
+  ({ kind: 'link', id, name: id, url: 'http://x', size, ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
 const folder = (id: string, children: LayoutNode[], pl?: Placement, over: Partial<FolderNode> = {}): FolderNode =>
   ({
     kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium',

@@ -137,7 +137,7 @@ describe('foldersOf', () => {
 		const d = {
 			id: 'd', name: 'D', path: '/d', revision: 1,
 			tabs: [{ id: 't', name: 'T', items: [
-				{ kind: 'tile', id: 'x', name: 'x' },
+				{ kind: 'link', id: 'x', name: 'x' },
 				{ kind: 'folder', id: 'f1', name: 'Media', content: { children: [{ kind: 'folder', id: 'f2', name: 'Old', content: { children: [] } }] } }
 			] }]
 		} as unknown as LayoutDashboard;

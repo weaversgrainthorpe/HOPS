@@ -580,7 +580,7 @@ export function phoneTabFlow(
     const n = node as { kind?: unknown; placement?: { w?: unknown; h?: unknown } } | null;
     const open =
       n?.kind === 'folder' && n.placement ? openRows(node as FolderNode)
-      : n?.kind === 'tile' && n.placement ? wideRows(node as TileNode, cols)
+      : n && n.kind !== 'folder' && n.placement ? wideRows(node as TileNode, cols)
       : null;
     let s: PhoneSlot;
     if (open !== null && open !== undefined) {

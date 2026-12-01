@@ -16,11 +16,11 @@ import type { Computer } from '$lib/helper/computers';
 import type { Entry } from '$lib/types';
 
 const link: Entry = {
-  id: 'e1', type: 'link', name: 'Plain', url: 'http://x.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0,
+  id: 'e1', kind: 'link', name: 'Plain', url: 'http://x.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0,
   statusCheck: { type: 'http', enabled: true, interval: 60 }
 };
 const script: Entry = {
-  id: 'e2', type: 'sshScript', name: 'Restart Plex', computer: 'h-pg', action: 'restart-plex', url: '', icon: 'mdi:plex', openMode: 'newtab',
+  id: 'e2', kind: 'script', name: 'Restart Plex', computer: 'h-pg', action: 'restart-plex', url: '', icon: 'mdi:plex', openMode: 'newtab',
   size: 'medium', order: 0
 };
 const pc = (over: Partial<Computer>): Computer => ({
@@ -106,7 +106,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     await save();
     expect(onSave).toHaveBeenCalledTimes(1);
     const out = onSave.mock.calls[0][0] as Record<string, unknown>;
-    expect(out.type).toBe('sshScript');
+    expect(out.kind).toBe('script');
     expect(out.computer).toBe('h-pg');
     expect(out.action).toBe('backup');
     // The link fields are cleared (undefined = removed on save), the defaults stored as absent.
@@ -184,7 +184,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     await save();
     const out = onSave.mock.calls[0][0] as Entry;
     expect(out).toMatchObject({
-      type: 'sshScript', computer: 'h-pg', action: 'restart-plex', showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 180
+      kind: 'script', computer: 'h-pg', action: 'restart-plex', showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 180
     });
     expect(out.signedInOnly).toBeUndefined(); // Only people signed in: stored as absent
   });
@@ -354,7 +354,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     await fireEvent.input(document.getElementById('url')!, { target: { value: 'http://y.test' } });
     await save();
     const out = onSave.mock.calls[0][0] as Record<string, unknown>;
-    expect(out.type).toBe('link');
+    expect(out.kind).toBe('link');
     for (const k of ['computer', 'action', 'showOutput', 'whenClicked', 'stopAfterMinutes', 'signedInOnly']) {
       expect(k in out).toBe(true);
       expect(out[k]).toBeUndefined();

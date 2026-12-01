@@ -160,10 +160,10 @@
   // switched to; a folder, a note, or a tile that opens in a dialog is shown (and, for the dialog kinds, clicked there).
   function openResult(r: Result) {
     const e = r.entry;
-    if (r.kind !== 'tile' || !e || e.type === 'note') return showResult(r);
+    if (r.kind !== 'tile' || !e || e.kind === 'note') return showResult(r);
     // The dialog kinds are shown and clicked on the dashboard, which records them like any click.
     // An SSH script tile too: its click (on the dashboard) confirms if asked, runs and shows the output.
-    if (e.type === 'sshScript' || e.openMode === 'iframe' || e.openMode === 'popup') return showResult(r, true);
+    if (e.kind === 'script' || e.openMode === 'iframe' || e.openMode === 'popup') return showResult(r, true);
     // Home/Away: the same address a click would open (tileUrl.ts).
     const url = tileOpenUrl(e, get(awayMode));
     recordTileOpen(r.dashboardId, e.id);
@@ -319,7 +319,7 @@
                   <Icon icon="mdi:tab" width="20" />
                 {:else if r.kind === 'folder'}
                   <Icon icon="mdi:folder-outline" width="20" />
-                {:else if r.entry?.type === 'note'}
+                {:else if r.entry?.kind === 'note'}
                   <Icon icon="mdi:note-text-outline" width="20" />
                 {:else}
                   <Icon icon="mdi:application-outline" width="20" />
@@ -328,9 +328,9 @@
               <div class="result-text">
                 <div class="result-name">{r.name}</div>
                 <!-- Cut short on a narrow screen: the whole line is its hover name (rulebook 33). -->
-                <div class="result-meta" title={`${scoped ? '' : `${r.dashboardName} › `}${r.path}${r.entry && r.entry.type !== 'note' && r.entry.url ? ` — ${r.entry.url}` : ''}`}>
+                <div class="result-meta" title={`${scoped ? '' : `${r.dashboardName} › `}${r.path}${r.entry && r.entry.kind !== 'note' && r.entry.url ? ` — ${r.entry.url}` : ''}`}>
                   {#if !scoped}{`${r.dashboardName} › `}{/if}<span class="result-path">{r.path}</span>
-                  {#if r.entry && r.entry.type !== 'note' && r.entry.url}
+                  {#if r.entry && r.entry.kind !== 'note' && r.entry.url}
                     <span class="result-url">— {r.entry.url}</span>
                   {/if}
                 </div>

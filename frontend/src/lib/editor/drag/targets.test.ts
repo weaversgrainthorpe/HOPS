@@ -184,7 +184,7 @@ describe('merge', () => {
     expect(get(drag)?.target?.kind).toBe('place');
     drop(105, 50);
     expect(nodeIn(draft(), 'a')!.placement).toEqual(p(1, 0)); // snapped to the finer cell
-    expect(nodeIn(draft(), 'b')!.kind).toBe('tile');
+    expect(nodeIn(draft(), 'b')!.kind).toBe('link');
   });
 });
 

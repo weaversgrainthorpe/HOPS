@@ -152,19 +152,17 @@ function lookFromWire(l: Look, pics: Pics, tile: boolean): Obj {
 
 function itemFromWire(it: Item, pics: Pics): Obj {
   if (it.kind === 'folder' && it.folder) return folderFromWire(it, pics);
-  const out: Obj = { kind: 'tile', id: it.id, name: it.name };
+  const out: Obj = { kind: it.kind, id: it.id, name: it.name };
   if (it.description) out.description = it.description;
   if (it.size) out.size = it.size;
   Object.assign(out, lookFromWire(it, pics, it.kind !== 'note'));
   if (it.kind === 'note' && it.note) {
-    out.type = 'note';
     const n = it.note;
     for (const k of ['shape', 'pin', 'pinColor', 'pinMetal', 'notePinAt', 'tape', 'noteTail', 'noteFold'] as const) {
       if (n[k]) out[k] = n[k];
     }
     if (n.noteDroop) out.noteDroop = true;
   } else if (it.kind === 'script' && it.script) {
-    out.type = 'sshScript';
     const s = it.script;
     // A signed-out view's script tile comes without what it runs (R17): left out, as today.
     if (s.computer) out.computer = s.computer;
@@ -175,7 +173,6 @@ function itemFromWire(it: Item, pics: Pics): Obj {
     out.signedInOnly = s.signedInOnly;
   } else if (it.link) {
     const l = it.link;
-    out.type = 'link';
     if (l.url) out.url = l.url;
     if (l.awayUrl) out.awayUrl = l.awayUrl;
     if (l.openMode) out.openMode = l.openMode;
@@ -311,7 +308,7 @@ function tabToWire(t: Obj, dropped: string[]): Tab {
 }
 
 function itemWhere(n: Obj, tab: string): string {
-  const kind = n.kind === 'folder' ? 'folder' : n.type === 'note' ? 'note' : 'tile';
+  const kind = n.kind === 'folder' ? 'folder' : n.kind === 'note' ? 'note' : 'tile';
   return `the ${kind} "${typeof n.name === 'string' ? n.name : ''}" on the "${tab}" tab`;
 }
 
@@ -337,7 +334,7 @@ function itemToWire(n: Obj, tab: string, onTab: boolean, dropped: string[]): Ite
     out.folder = f;
     return out;
   }
-  const isNote = n.type === 'note';
+  const isNote = n.kind === 'note';
   Object.assign(out, lookToWire(n, where, !isNote));
   if (onTab && p) {
     out.placement = { x: Number(p.x ?? 0), y: Number(p.y ?? 0) };
@@ -355,7 +352,7 @@ function itemToWire(n: Obj, tab: string, onTab: boolean, dropped: string[]): Ite
       if (typeof n[k] === 'string' && n[k]) note[k] = n[k] as string;
     }
     out.note = note;
-  } else if (n.type === 'sshScript') {
+  } else if (n.kind === 'script') {
     out.kind = 'script';
     const s: Script = {
       computer: typeof n.computer === 'string' ? n.computer : '', action: typeof n.action === 'string' ? n.action : '',

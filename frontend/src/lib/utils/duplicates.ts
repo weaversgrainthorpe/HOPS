@@ -75,7 +75,7 @@ export function eachTile(doc: LayoutDoc | null | undefined, fn: (t: TileAt) => v
           if (!n || typeof n !== 'object') continue;
           if (n.kind === 'folder') {
             walk(n.content?.children, [...chain, { id: n.id, name: typeof n.name === 'string' ? n.name : '' }]);
-          } else if (n.kind === 'tile') {
+          } else {
             fn({ tile: n, dashboard: d, tabId: t.id, tabName: t.name, folders: chain });
           }
         }
@@ -119,7 +119,7 @@ export function findDuplicates(doc: LayoutDoc | null | undefined): DupReport {
 /** A copy of the dashboard without the tiles whose ids are given (any tab, any folder depth). */
 export function removeTiles(d: LayoutDashboard, ids: ReadonlySet<string>): LayoutDashboard {
   const prune = (items: LayoutNode[] | undefined): LayoutNode[] => (items ?? [])
-    .filter((n) => !(n.kind === 'tile' && ids.has(n.id)))
+    .filter((n) => !(n.kind !== 'folder' && ids.has(n.id)))
     .map((n): LayoutNode => (n.kind === 'folder' ? { ...n, content: { ...n.content, children: prune(n.content?.children) } } : n));
   return { ...d, tabs: d.tabs.map((t) => ({ ...t, items: prune(t.items) })) };
 }

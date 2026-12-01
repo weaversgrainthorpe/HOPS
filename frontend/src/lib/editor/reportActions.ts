@@ -152,14 +152,14 @@ export function tileIconIn(
 ): { icon?: string; iconUrl?: string } {
   const d = findLayoutDashboard(dashboardId, doc);
   const n = d ? findIn(d, id) : undefined;
-  return n?.kind === 'tile' ? { icon: n.icon || undefined, iconUrl: n.iconUrl || undefined } : {};
+  return n && n.kind !== 'folder' ? { icon: n.icon || undefined, iconUrl: n.iconUrl || undefined } : {};
 }
 
 /** The tile `id` in its stored dashboard now (undefined: gone from it). */
 export function storedTile(t: Pick<ReportTile, 'id' | 'dashboardId'>): { dashboard: LayoutDashboard; tile: TileNode } | undefined {
   const d = findLayoutDashboard(t.dashboardId, get(config));
   const n = d ? findIn(d, t.id) : undefined;
-  return d && n?.kind === 'tile' ? { dashboard: d, tile: n } : undefined;
+  return d && n && n.kind !== 'folder' ? { dashboard: d, tile: n } : undefined;
 }
 
 /** Where a tile is now, on any dashboard. */
@@ -177,7 +177,7 @@ export function whereIsTile(id: string): TilePlace | undefined {
   for (const d of get(config)?.dashboards ?? []) {
     if (!Array.isArray(d?.tabs)) continue;
     const n = findIn(d, id);
-    if (n?.kind !== 'tile') continue;
+    if (!n || n.kind === 'folder') continue;
     const loc = locate(d, id);
     const ctx = contextForNode(d, id);
     if (!loc || !ctx) continue;

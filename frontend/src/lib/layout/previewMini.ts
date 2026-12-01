@@ -79,8 +79,8 @@ function iconOf(n: LayoutNode): MiniIcon {
 /** A tile's miniature (pure). */
 export function miniTile(t: TileNode): MiniTile {
   const text = textColourOn(t.color, t.textColor);
-  const note = t.type === 'note';
-  const script = t.type === 'sshScript';
+  const note = t.kind === 'note';
+  const script = t.kind === 'script';
   const noIcon = !note && t.noIcon === true;
   const hasIcon = !!(str(t.iconUrl) || str(t.icon));
   // A note with no icon of its own and a No icon tile show no icon in full, so none in miniature.

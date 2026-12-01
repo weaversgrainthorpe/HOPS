@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { buildSearchIndex, rankSearch, hostOf } from './searchIndex';
 import type { LayoutDoc } from '$lib/types/layout';
 
-const tile = (id: string, name: string, extra: any = {}): any => ({ kind: 'tile', id, name, url: 'http://x.test/' + id, ...extra });
+const tile = (id: string, name: string, extra: any = {}): any => ({ kind: 'link', id, name, url: 'http://x.test/' + id, ...extra });
 const folder = (id: string, name: string, children: any[], extra: any = {}): any => ({
   kind: 'folder', id, name, display: 'expanded', content: { children }, ...extra
 });

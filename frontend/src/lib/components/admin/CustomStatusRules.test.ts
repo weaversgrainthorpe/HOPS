@@ -11,7 +11,7 @@ import type { LayoutDashboard } from '$lib/types/layout';
 
 const dash = (children: unknown[]) =>
   ({ id: 'd', name: 'Home', path: '/home', position: 0, revision: 1,  tabs: [{ id: 't', name: 'Main', items: children }] }) as unknown as LayoutDashboard;
-const tile = (id: string, sc: object) => ({ kind: 'tile', id, name: id.toUpperCase(), type: 'link', url: `https://${id}.lan/`, statusCheck: sc });
+const tile = (id: string, sc: object) => ({ kind: 'link', id, name: id.toUpperCase(), url: `https://${id}.lan/`, statusCheck: sc });
 const set = (...c: unknown[]) => config.set({ schemaVersion: 3, layoutVersion: 2, dashboards: [dash(c)] } as Config);
 
 beforeEach(() => { vi.clearAllMocks(); configError.set(null); });

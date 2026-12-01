@@ -87,7 +87,7 @@ export function watchTiles(d: LayoutDashboard, ids: ReadonlySet<string>): { dash
   const turnOn = (items: LayoutNode[] | undefined): LayoutNode[] =>
     (items ?? []).map((n): LayoutNode => {
       if (n.kind === 'folder') return { ...n, content: { ...n.content, children: turnOn(n.content?.children) } };
-      if (n.kind !== 'tile' || !ids.has(n.id)) return n;
+      if (!ids.has(n.id)) return n;
       found.add(n.id);
       const prev = n.statusCheck && typeof n.statusCheck === 'object' && !Array.isArray(n.statusCheck) ? n.statusCheck : undefined;
       return { ...n, statusCheck: { ...(prev ?? { interval: 60 }), type: 'http', enabled: true } } as LayoutNode;

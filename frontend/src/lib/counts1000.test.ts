@@ -30,7 +30,7 @@ describe('counts over 999', () => {
 
   it('Dead links and Check all links: the delete question, its "and N more", its button and the hidden note', async () => {
     const n = 1500;
-    const tiles = Array.from({ length: n }, (_, i) => ({ kind: 'tile', id: `x${i}`, name: `X${i}`, type: 'link', url: 'http://x.test', size: 'small', placement: { x: (i % 24) * 2, y: Math.floor(i / 24) * 2, w: 2, h: 2 } }));
+    const tiles = Array.from({ length: n }, (_, i) => ({ kind: 'link', id: `x${i}`, name: `X${i}`, url: 'http://x.test', size: 'small', placement: { x: (i % 24) * 2, y: Math.floor(i / 24) * 2, w: 2, h: 2 } }));
     config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't', name: 'Main', items: tiles }] }] } as unknown as Config);
     const targets: ReportTile[] = tiles.map((t) => ({ id: t.id, name: t.name, dashboardId: 'd', dashboardPath: '/home', dashboardName: 'Home', tabId: 't', folderIds: [] }));
     const out = await deleteReportTiles(targets, { hidden: 1200 });

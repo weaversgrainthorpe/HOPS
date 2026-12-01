@@ -39,8 +39,7 @@ const DEFAULTS: Obj = {
   value: '',
   openMode: 'newtab',
   adminOnly: false,
-  statusChecksEnabled: true, // on is the default (decision 7)
-  type: 'link' // a tile with no type is a link
+  statusChecksEnabled: true // on is the default (decision 7)
 };
 // 2.x leftovers and unknown fields the upgrade removes and lists (the converter's `leftover` and `unknown`), and
 // `columns`, always 48.
@@ -129,7 +128,7 @@ describe('the read adapter (removed in 3.2b)', () => {
       display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true },
       tabs: [{ id: 't', name: 'T', items: [{ id: 's', kind: 'script', name: 'S', script }] }] } as any) as Obj).tabs[0].items[0];
     expect(tile({ computer: 'h-1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 30, signedInOnly: true }))
-      .toMatchObject({ type: 'sshScript', computer: 'h-1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 30, signedInOnly: true });
+      .toMatchObject({ kind: 'script', computer: 'h-1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 30, signedInOnly: true });
     const viewer = tile({ computer: '', action: '', showOutput: false, whenClicked: 'ask', signedInOnly: true });
     expect(viewer.computer).toBeUndefined();
     expect(viewer.action).toBeUndefined();
@@ -179,7 +178,7 @@ describe('the read adapter (removed in 3.2b)', () => {
     expect(c.iconUrl).toBeUndefined();
     expect(c.icon).toBeUndefined();
     expect(c.iconRef).toBe('app:gone');
-    expect(s).toMatchObject({ type: 'sshScript', noIcon: true });
+    expect(s).toMatchObject({ kind: 'script', noIcon: true });
     expect(s.computer).toBeUndefined();
     expect(s.action).toBeUndefined();
   });
@@ -216,6 +215,14 @@ function named(today: Obj, wire: Obj): Obj {
   }
   // A dashboard with no address gets /<its id> (listed: "no address").
   if (!today.path && wire.path === `/${today.id}`) today.path = wire.path;
+  // Phase 3.2b step 6: a tile's kind is held as sent (link, note or script); today's `type` (absent = link) is it.
+  const kinds = (n: Obj) => {
+    if (n.kind === 'tile') {
+      n.kind = n.type === 'note' ? 'note' : n.type === 'sshScript' ? 'script' : 'link';
+      delete n.type;
+    }
+    (n.items ?? n.content?.children ?? []).forEach(kinds);
+  };
   const fix = (n: Obj) => {
     // Phase 3.2b step 4: a tab's or folder's gate is held as the server sends it (stopsStatusChecks).
     if ((n.items || n.kind === 'folder') && n.statusChecksEnabled === false) {
@@ -229,7 +236,7 @@ function named(today: Obj, wire: Obj): Obj {
         !n.icon.startsWith('app:') && wireItem.get(n.id) && !wireItem.get(n.id)!.icon) delete n.icon;
     // Decision 4: a note keeps only what its shape uses (the pin on a pinned note, the tape on a taped one, the
     // tail on a bubble, the fold on a sticky note; the droop only with a side pin), the rest dropped and listed.
-    if (n.type === 'note') {
+    if (n.kind === 'note') {
       const shape = n.shape;
       if (shape !== 'pinned') for (const k of ['pin', 'pinColor', 'pinMetal', 'notePinAt', 'noteDroop']) delete n[k];
       else if (n.noteDroop && n.notePinAt !== 'left' && n.notePinAt !== 'right') delete n.noteDroop;
@@ -244,7 +251,7 @@ function named(today: Obj, wire: Obj): Obj {
     if (kids) {
       // A 3.2 development build's script tiles are removed and listed (owner, 2026-11-29: helpers are new in 3.2,
       // so no released data has them).
-      const kept = kids.filter((k) => !(k.type === 'sshScript' && !ids.has(k.id)));
+      const kept = kids.filter((k) => !(k.kind === 'script' && !ids.has(k.id)));
       kids.splice(0, kids.length, ...kept);
       kids.forEach(fix);
     }
@@ -259,6 +266,7 @@ function named(today: Obj, wire: Obj): Obj {
     t.items = t.root?.children ?? [];
     delete t.root;
   });
+  (today.tabs ?? []).forEach(kinds);
   (today.tabs ?? []).forEach(fix);
   return today;
 }
@@ -331,8 +339,8 @@ describe('the save adapter (removed in 3.2b)', () => {
       header: { left: 'none', leftText: 'Hi', title: 'none', titleText: 'Mine' },
       background: { inherit: true, type: 'image', value: '/presets/a.jpg' },
       tabs: [{ id: 't', name: 'T', items: [
-        { kind: 'tile', id: 'n', type: 'note', name: 'N', shape: 'speech', pin: 'round', placement: { x: 0, y: 0, w: 4, h: 4 } },
-        { kind: 'tile', id: 'a', name: 'A', url: 'https://a.example.com', statusCheck: { enabled: false, mustContain: 'ok', upCodes: '200-299' },
+        { kind: 'note', id: 'n', name: 'N', shape: 'speech', pin: 'round', placement: { x: 0, y: 0, w: 4, h: 4 } },
+        { kind: 'link', id: 'a', name: 'A', url: 'https://a.example.com', statusCheck: { enabled: false, mustContain: 'ok', upCodes: '200-299' },
           placement: { x: 4, y: 0, w: 4, h: 4 } }
       ] }]
     });
@@ -352,11 +360,11 @@ describe('the save adapter (removed in 3.2b)', () => {
     const { dashboard } = dashboardToWire(d);
     expect(dashboard.tabs[0]).toMatchObject({ icon: 'app:plex', background: { kind: 'slideshow', images: ['preset:a.jpg'] } });
     const picked = base({ tabs: [{ id: 't', name: 'Home', items: [
-      { kind: 'tile', id: 'a', name: 'NAS', url: 'https://a.example.com', iconUrl: '/icons/uploaded-nas.png', placement: { x: 0, y: 0, w: 4, h: 4 } }] }] });
+      { kind: 'link', id: 'a', name: 'NAS', url: 'https://a.example.com', iconUrl: '/icons/uploaded-nas.png', placement: { x: 0, y: 0, w: 4, h: 4 } }] }] });
     expect(() => dashboardToWire(picked)).toThrow(WireSaveError);
     expect(() => dashboardToWire(picked)).toThrow('Not saved: HOPS can\'t save the picture chosen for the tile "NAS" on the "Home" tab yet.');
     const codes = base({ tabs: [{ id: 't', name: 'Home', items: [
-      { kind: 'tile', id: 'a', name: 'A', url: 'https://a.example.com', statusCheck: { enabled: true, upCodes: '200-, x' }, placement: { x: 0, y: 0, w: 4, h: 4 } }] }] });
+      { kind: 'link', id: 'a', name: 'A', url: 'https://a.example.com', statusCheck: { enabled: true, upCodes: '200-, x' }, placement: { x: 0, y: 0, w: 4, h: 4 } }] }] });
     expect(() => dashboardToWire(codes)).toThrow('Not saved: the status codes of the tile "A" on the "Home" tab can\'t be read');
   });
 });

@@ -38,7 +38,7 @@ class FakeRO {
 }
 
 const tileNode = (id: string, name: string) => ({
-  kind: 'tile', id, name, url: 'http://x.test/' + id, icon: '', openMode: 'newtab', size: 'medium', order: 0,
+  kind: 'link', id, name, url: 'http://x.test/' + id, icon: '', openMode: 'newtab', size: 'medium', order: 0,
   placement: { x: 0, y: 0, w: 2, h: 2 }
 });
 const full = (id: string, name: string, revision: number, tile: string): LayoutDashboard => ({

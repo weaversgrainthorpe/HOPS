@@ -49,7 +49,7 @@ import type { Config } from '$lib/types';
 import type { Entry as EntryType } from '$lib/types';
 
 const tile: EntryType = {
-  id: 't1', type: 'sshScript', name: 'Restart Plex', computer: 'h1', action: 'restart-plex', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0,
+  id: 't1', kind: 'script', name: 'Restart Plex', computer: 'h1', action: 'restart-plex', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0,
   signedInOnly: false
 };
 

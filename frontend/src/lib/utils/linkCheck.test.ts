@@ -96,10 +96,10 @@ describe('watchTiles', () => {
   const dash = {
     id: 'd', name: 'D', path: '/d', revision: 3,
     tabs: [{ id: 't', name: 'Main', items: [
-      { kind: 'tile', id: 'a', name: 'A', url: 'http://a.example.lan' },
-      { kind: 'tile', id: 'b', name: 'B', url: 'http://b.example.lan', statusCheck: { type: 'http', enabled: false, interval: 5, upCodes: '200-299' } },
+      { kind: 'link', id: 'a', name: 'A', url: 'http://a.example.lan' },
+      { kind: 'link', id: 'b', name: 'B', url: 'http://b.example.lan', statusCheck: { type: 'http', enabled: false, interval: 5, upCodes: '200-299' } },
       { kind: 'folder', id: 'f', name: 'F', display: 'expanded', content: { children: [
-        { kind: 'tile', id: 'c', name: 'C', url: 'http://c.example.lan' }
+        { kind: 'link', id: 'c', name: 'C', url: 'http://c.example.lan' }
       ] } }
     ] }]
   } as unknown as LayoutDashboard;

@@ -487,7 +487,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
   if (zone) {
     const n = findIn(draft, zone.id);
     if (n?.kind === 'folder' && zone.folderCentre) return resolveIntoFolder(state, n.id, draft);
-    if (n?.kind === 'tile' && zone.centre && ripe(state, `merge:${n.id}`)) return resolveMerge(state, n.id, draft);
+    if (n && n.kind !== 'folder' && zone.centre && ripe(state, `merge:${n.id}`)) return resolveMerge(state, n.id, draft);
   }
   if (c.layout === 'stacked') return resolveStacked(state, hit, draft, to);
   if (to.folderId !== undefined) return resolveFlow(state, hit, draft, to);
@@ -553,7 +553,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
     const dropSlots = new Set<string>(); // the group's items already placed: never pushed by the next one
     const slot = (i: number, p: Placement) => {
       dropSlots.add(`\u0000drop-${i}`);
-      work.push({ kind: 'tile', id: `\u0000drop-${i}`, placement: p } as unknown as LayoutNode);
+      work.push({ kind: 'link', id: `\u0000drop-${i}`, placement: p } as unknown as LayoutNode);
     };
     nodes.forEach((n, i) => {
       let t = wanted[i];
@@ -1527,7 +1527,7 @@ function dwellKey(s: DragState, hit: HitResult, d: LayoutDashboard): { key: stri
   if (!zone) return null;
   const n = findIn(d, zone.id);
   // A tile inside a dragged folder goes with it: never a merge target (no hold, so no merge).
-  if (n?.kind === 'tile' && zone.centre && !insideDragged(d, s.ids, n.id)) return { key: `merge:${n.id}`, ms: MERGE_DWELL_MS };
+  if (n && n.kind !== 'folder' && zone.centre && !insideDragged(d, s.ids, n.id)) return { key: `merge:${n.id}`, ms: MERGE_DWELL_MS };
   // A closed folder opens in place for the drag (Task 6) — at any depth, never on a phone.
   if (n?.kind === 'folder' && zone.folderCentre && !phoneHit(hit) && closedNow(d, n.id)) {
     return { key: `fopen:${n.id}`, ms: FOLDER_OPEN_DWELL_MS };

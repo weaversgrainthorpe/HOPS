@@ -46,7 +46,7 @@ import type { LayoutDashboard, LayoutDoc, LayoutNode, Placement } from '$lib/typ
 // 24 columns, p() defaults to a Medium tile's 2 x 2; folder contents have no placements.
 const p = (x: number, y: number, w = 2, h = 2): Placement => ({ x, y, w, h });
 const tile = (id: string, pl?: Placement): LayoutNode =>
-	({ kind: 'tile', id, name: id, url: 'http://x', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
+	({ kind: 'link', id, name: id, url: 'http://x', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
 
 function dash(): LayoutDashboard {
 	return {

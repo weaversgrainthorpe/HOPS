@@ -17,6 +17,7 @@ import {
 import { itemSizingOf } from '../layout/inPlace';
 import { landingProblem } from './bounds';
 import { copyName, copyNames } from './copyName';
+import { ITEM_KINDS } from '$lib/generated/lists';
 
 export type ContainerRef = { tabId: string; folderId?: string }; // folderId absent = tab root
 export interface NodeLocation { tabId: string; folderChain: string[]; index: number }
@@ -209,10 +210,10 @@ function unplaced(n: LayoutNode): LayoutNode {
  */
 function placedOnTab(n: LayoutNode, at: Placement, cols: number, fromFolder: boolean): LayoutNode {
   finitePlacement(at);
-  if (n.kind === 'tile') {
+  if (n.kind !== 'folder') {
     const span = sizeSpan(n.size);
     // A note may be wider than its Size (Task 108: a wide note, its height following its text).
-    const wideNote = n.type === 'note' && at.w > span && at.h >= 1;
+    const wideNote = n.kind === 'note' && at.w > span && at.h >= 1;
     if ((at.w !== span || at.h !== span) && !wideNote) {
       const name = sizeOf(n.size);
       throw new TreeOpError(
@@ -385,7 +386,7 @@ export function moveNodes(
 function cloneWithNewIds(node: LayoutNode, used: Set<string>): LayoutNode {
   const copy = structuredClone(node) as LayoutNode;
   const walk = (n: LayoutNode): void => {
-    n.id = uniqueId(n.kind, used);
+    n.id = uniqueId(n.kind === 'folder' ? 'folder' : 'tile', used);
     if (n.kind === 'folder') folderItems(n).forEach(walk);
   };
   walk(copy);
@@ -400,10 +401,12 @@ export type CopyNaming = 'always' | 'clash';
 
 /** Rename `copies` (fresh clones, mutated) for container `c` by the copy naming rule, per kind. */
 function nameCopies(items: LayoutNode[], copies: LayoutNode[], naming: CopyNaming): void {
+  // Every tile (link, note or script) is one kind here, as the server's copy namer has it.
+  const group = (n: LayoutNode) => (n.kind === 'folder' ? 'folder' : 'tile');
   for (const kind of ['tile', 'folder'] as const) {
-    const mine = copies.filter((n) => n.kind === kind);
+    const mine = copies.filter((n) => group(n) === kind);
     if (mine.length === 0) continue;
-    const taken = items.filter((n) => n.kind === kind).map((n) => n.name ?? '');
+    const taken = items.filter((n) => group(n) === kind).map((n) => n.name ?? '');
     const names = copyNames(mine.map((n) => n.name ?? ''), taken, naming === 'always');
     mine.forEach((n, i) => (n.name = names[i]));
   }
@@ -530,7 +533,7 @@ export function mergeIntoNewFolder(
   d: LayoutDashboard, draggedIds: string[], targetTileId: string, allIds: Set<string>
 ): { dashboard: LayoutDashboard; folderId: string } {
   const target = findNode(d, targetTileId);
-  if (target.kind !== 'tile') throw new TreeOpError('Tiles and folders can only be dropped onto a tile to make a folder.');
+  if (target.kind === 'folder') throw new TreeOpError('Tiles and folders can only be dropped onto a tile to make a folder.');
   if (draggedIds.length === 0) throw new TreeOpError('Nothing to merge.');
   if (draggedIds.includes(targetTileId)) throw new TreeOpError('A tile can\'t be dropped onto itself.');
   const dragged = mustFind(d, draggedIds);
@@ -675,7 +678,7 @@ export function extractFolder(d: LayoutDashboard, folderId: string): LayoutDashb
   const add: LayoutNode[] = items.map((n, i) => {
     const { w, h } = tabSpan(n);
     const at = nearestFreeCell(work, w, h, fp);
-    work.push({ kind: 'tile', id: `\u0000slot-${i}`, placement: at } as unknown as LayoutNode);
+    work.push({ kind: 'link', id: `\u0000slot-${i}`, placement: at } as unknown as LayoutNode);
     return placedOnTab(n, at, cols, true);
   });
   return commit(without, ref, add, undefined);
@@ -684,10 +687,14 @@ export function extractFolder(d: LayoutDashboard, folderId: string): LayoutDashb
 // ---------------------------------------------------------------- update / delete / resize / z
 
 export function updateNode(d: LayoutDashboard, id: string, patch: Partial<LayoutNode>): LayoutDashboard {
-  findNode(d, id);
+  const node = findNode(d, id);
   const p = patch as Record<string, unknown>;
-  for (const k of ['id', 'kind', 'placement', 'content']) {
+  for (const k of ['id', 'placement', 'content']) {
     if (k in p) throw new TreeOpError("That can't be changed here.");
+  }
+  // A tile may become another kind of tile (the tile dialog's Tile type); a tile never becomes a folder, nor a folder a tile.
+  if ('kind' in p && p.kind !== node.kind && (node.kind === 'folder' || p.kind === 'folder' || !(ITEM_KINDS as readonly unknown[]).includes(p.kind))) {
+    throw new TreeOpError("That can't be changed here.");
   }
   return mapTabs(d, (n) => (n.id === id ? ({ ...n, ...patch } as LayoutNode) : n));
 }
@@ -733,7 +740,7 @@ export function resizedPlacement(d: LayoutDashboard, id: string, w: number, h: n
   if (!Number.isFinite(w) || !Number.isFinite(h)) throw new TreeOpError('That size is not valid.');
   const { node, r } = onTab(d, id, 'resized');
   const cols = ROOT_COLUMNS;
-  if (node.kind === 'tile' && node.type === 'note') {
+  if (node.kind === 'note') {
     // A note (Task 108): never narrower than its Size; as wide as the tab allows. At its Size's width it is
     // its square again; wider, it is `h` rows high (resize.resizeTarget works out the rows its text needs).
     const span = sizeSpan(node.size);

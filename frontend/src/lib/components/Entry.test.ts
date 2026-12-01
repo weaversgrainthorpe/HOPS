@@ -12,7 +12,7 @@ import { resetHoverCard } from '$lib/utils/hoverCard';
 import { awayMode } from '$lib/stores/awayMode';
 
 const entry: EntryType = {
-  id: 'e1', name: 'Plain', url: 'http://x.test', icon: '', openMode: 'newtab', size: 'medium', order: 0
+  id: 'e1', kind: 'link', name: 'Plain', url: 'http://x.test', icon: '', openMode: 'newtab', size: 'medium', order: 0
 };
 
 // The tile only renders: editing (selection, menus, dialogs) belongs to the
@@ -107,7 +107,7 @@ describe('Entry', () => {
     });
 
     it('note tiles fade their text with textOpacity', async () => {
-      const { container } = render(Entry, { entry: { ...entry, type: 'note', description: 'Body', textOpacity: 0.3 } });
+      const { container } = render(Entry, { entry: { ...entry, kind: 'note', description: 'Body', textOpacity: 0.3 } });
       await tick();
       expect((container.querySelector('.note-title') as HTMLElement).style.opacity).toBe('0.3');
       expect((container.querySelector('.note-body') as HTMLElement).style.opacity).toBe('0.3');
@@ -413,7 +413,7 @@ describe('the hover popup (no native title): the name, then the description, the
 
 // Batch T part 3: a note may have an icon (Jonathan's ruling).
 describe('a note with an icon', () => {
-  const note = { ...entry, type: 'note' as const, url: '', description: 'A long body of text that will not all fit under the icon' };
+  const note = { ...entry, kind: 'note' as const, url: '', description: 'A long body of text that will not all fit under the icon' };
   beforeEach(() => {
     resetHoverCard();
     render(HoverCard);
@@ -497,7 +497,7 @@ describe('a link tile with No icon', () => {
 // Task 139: a drooping Pinned note turns about its pin. Task 194 (owner, 2026-11-27: "Droop in both modes"): it turns
 // the same way in the editor, so nothing moves when editing starts or stops (R9).
 describe('Entry: a drooping Pinned note', () => {
-  const pinned: EntryType = { ...entry, type: 'note', url: '', shape: 'pinned', notePinAt: 'left', noteDroop: true };
+  const pinned: EntryType = { ...entry, kind: 'note', url: '', shape: 'pinned', notePinAt: 'left', noteDroop: true };
   const box = (c: HTMLElement) => c.querySelector('.entry-container') as HTMLElement;
   it('turns about its pin in view mode, and exactly the same in the editor', async () => {
     const { container, rerender } = render(Entry, { entry: pinned, fit: 'fill', boxPx: { widthPx: 154, heightPx: 154 } });

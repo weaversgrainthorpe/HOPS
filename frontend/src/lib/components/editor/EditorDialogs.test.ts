@@ -231,7 +231,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     const root = draft().tabs[0].items;
     expect(root).toHaveLength(before + 1);
     const name = (nodeIn(draft(), 'a') as TileNode).name;
-    const copies = root.filter((n) => n.kind === 'tile' && (n.name === name || n.name === `${name} (Copy)`));
+    const copies = root.filter((n) => n.kind !== 'folder' && (n.name === name || n.name === `${name} (Copy)`));
     expect(copies).toHaveLength(2);
     expect(copies.filter((n) => n.id !== 'a').map((n) => n.name)).toEqual([`${name} (Copy)`]); // Task 31
     expect(new Set(copies.map((n) => n.id)).size).toBe(2);
@@ -243,7 +243,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Router' } });
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     const t = nodeIn(draft(), 'a') as TileNode;
-    expect(t).toMatchObject({ kind: 'tile', id: 'a', name: 'Router', placement: p(0, 0) });
+    expect(t).toMatchObject({ kind: 'link', id: 'a', name: 'Router', placement: p(0, 0) });
     noRequestsButSettingsRead(fetchSpy);
   });
 
@@ -336,7 +336,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     await fireEvent.input(screen.getByLabelText(/^Address/), { target: { value: 'https://new.test' } });
     await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
     const root = draft().tabs[0].items;
-    expect(root[root.length - 1]).toMatchObject({ kind: 'tile', name: 'New one', placement: p(18, 0) });
+    expect(root[root.length - 1]).toMatchObject({ kind: 'link', name: 'New one', placement: p(18, 0) });
   });
 
   it("the tile dialog's move/copy section opens the move/copy dialog", async () => {

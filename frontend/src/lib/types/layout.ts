@@ -1,7 +1,7 @@
 import type { Background, Entry } from './index';
 import type { DateStyle } from '$lib/utils/dateTime';
 import type { DashSettings } from '$lib/generated/wire';
-import type { FolderMinimisedIcon, ItemSize, FolderShape, TextColorMode, ItemSizing, TabPosition } from '$lib/generated/lists';
+import type { FolderMinimisedIcon, ItemKind, ItemSize, FolderShape, TextColorMode, ItemSizing, TabPosition } from '$lib/generated/lists';
 
 /*
  * The choice lists' types are generated from the server's Go lists ($lib/generated/lists.ts): the
@@ -40,8 +40,10 @@ export interface Container {
   children: LayoutNode[];
 }
 
+/** A tile's kind, as the server sends it (every item kind but a folder): a link, a note or a script tile. */
+export type TileKind = Exclude<ItemKind, 'folder'>;
+
 export interface TileNode extends Entry {
-  kind: 'tile';
   /**
    * On a tab only (its Size's span; a wide note, Task 108: wider than that, its height following its text);
    * a tile inside a folder has none.

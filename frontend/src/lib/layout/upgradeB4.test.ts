@@ -316,12 +316,12 @@ describe('upgrade proof B4: the served layout (applyServed, servedFolders)', () 
       id: 'd', path: '/d', tabs: [{
         id: 't', name: 'Main', items: [
           { id: 'b3', kind: 'folder', name: 'Holds a folder', placement: { x: 0, y: 0, w: 12, h: 14 }, content: { children: [
-            { id: 'a', kind: 'tile', name: 'Plex' },
-            { id: 'sub', kind: 'folder', name: ' ', content: { children: [{ id: 'in', kind: 'tile', name: 'Inner' }] } }
+            { id: 'a', kind: 'link', name: 'Plex' },
+            { id: 'sub', kind: 'folder', name: ' ', content: { children: [{ id: 'in', kind: 'link', name: 'Inner' }] } }
           ] } },
           { id: 'bo-a', kind: 'folder', name: 'Below one item', placement: { x: 12, y: 0, w: 6, h: 8 }, content: { children: [] } },
           { id: 'mini', kind: 'folder', display: 'collapsed', placement: { x: 0, y: 14, w: 2, h: 2 }, content: { children: [] } },
-          { id: 'tile', kind: 'tile', placement: { x: 0, y: 16, w: 2, h: 2 } }
+          { id: 'tile', kind: 'link', placement: { x: 0, y: 16, w: 2, h: 2 } }
         ]
       }]
     }]

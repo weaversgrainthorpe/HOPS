@@ -3,7 +3,7 @@ import type {
   FolderNode, FolderShape, ItemSize, LayoutNode, LayoutTab, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal, PlacedNode, Placement, TabPosition
 } from '../types/layout';
 import {
-  ITEM_SIZES, FOLDER_SHAPES, FOLDER_SHAPES_WITH_TAB, TAB_POSITIONS, SHAPE_CREATED, NOTE_SHAPES, NOTE_PINS, PIN_METALS,
+  ITEM_KINDS, ITEM_SIZES, FOLDER_SHAPES, FOLDER_SHAPES_WITH_TAB, TAB_POSITIONS, SHAPE_CREATED, NOTE_SHAPES, NOTE_PINS, PIN_METALS,
   NOTE_TAPES, NOTE_TAILS, NOTE_PIN_ATS, NOTE_FOLDS
 } from '$lib/generated/lists';
 import {
@@ -453,8 +453,8 @@ export function pinColourOf(v: unknown): string {
  */
 export function isWideNote(n: unknown): boolean {
   if (!n || typeof n !== 'object') return false;
-  const o = n as { kind?: unknown; type?: unknown; size?: unknown; placement?: unknown };
-  if (o.kind !== 'tile' || o.type !== 'note' || !validPlacement(o.placement)) return false;
+  const o = n as { kind?: unknown; size?: unknown; placement?: unknown };
+  if (o.kind !== 'note' || !validPlacement(o.placement)) return false;
   const p = o.placement as Placement;
   return Number.isInteger(p.w) && Number.isInteger(p.h) && p.h >= 1 && p.w > sizeSpan(o.size);
 }
@@ -652,7 +652,7 @@ function validPlacement(p: unknown): p is Placement {
 export function isRenderable(n: unknown): n is LayoutNode {
   if (!n || typeof n !== 'object') return false;
   const o = n as Record<string, unknown>;
-  if (o.kind !== 'tile' && o.kind !== 'folder') return false;
+  if (!(ITEM_KINDS as readonly unknown[]).includes(o.kind)) return false;
   if (o.kind === 'folder') {
     const c = o.content as Record<string, unknown> | undefined;
     if (!c || typeof c !== 'object' || !Array.isArray(c.children)) return false;
@@ -698,9 +698,9 @@ export function defaultFolderBox(folder: Pick<FolderNode, 'size' | 'contentSize'
  * box; a folder its stored open box, or the default box when it has none (it comes from inside a folder).
  */
 export function tabSpan(
-  n: Pick<LayoutNode, 'kind' | 'placement'> & { size?: unknown; contentSize?: unknown; content?: unknown; type?: unknown }
+  n: Pick<LayoutNode, 'kind' | 'placement'> & { size?: unknown; contentSize?: unknown; content?: unknown }
 ): { w: number; h: number } {
-  if (n.kind === 'tile') {
+  if (n.kind !== 'folder') {
     // A wide note keeps its own box (Task 108), as a folder does; every other tile is its Size's square.
     if (isWideNote(n)) return { w: n.placement!.w, h: n.placement!.h };
     const s = sizeSpan(n.size);

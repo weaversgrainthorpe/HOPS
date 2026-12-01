@@ -103,9 +103,9 @@ export function gatesAbove(
  * else is skipped whatever its setting says. Twin of configdoc.IsCheckableTile; shared cases:
  * backend/internal/configdoc/testdata/checkable_tile_cases.json.
  */
-export function isCheckableTile(tile: { type?: unknown; url?: unknown } | null | undefined): boolean {
+export function isCheckableTile(tile: { kind?: unknown; url?: unknown } | null | undefined): boolean {
   if (!tile || typeof tile !== 'object') return false;
-  if (tile.type === 'note' || tile.type === 'sshScript') return false;
+  if (tile.kind === 'note' || tile.kind === 'script') return false;
   return typeof tile.url === 'string' && tile.url !== '';
 }
 

@@ -39,7 +39,7 @@ class FakeRO {
 }
 
 const kid = (id: string, name: string): LayoutNode =>
-  ({ kind: 'tile', id, name, url: 'http://x.test', icon: '', openMode: 'newtab', size: 'medium', order: 0 }) as unknown as LayoutNode;
+  ({ kind: 'link', id, name, url: 'http://x.test', icon: '', openMode: 'newtab', size: 'medium', order: 0 }) as unknown as LayoutNode;
 const tile = (id: string, name: string, x: number, y: number): LayoutNode =>
   ({ ...kid(id, name), placement: { x, y, w: 4, h: 4 } }) as unknown as LayoutNode;
 

@@ -8,8 +8,8 @@ import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
 import type { Entry } from '$lib/types';
 
-const note: Entry = { id: 'n1', type: 'note', name: 'Note', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0 };
-const link: Entry = { id: 'l1', name: 'Link', url: 'http://x.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 };
+const note: Entry = { id: 'n1', kind: 'note', name: 'Note', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0 };
+const link: Entry = { id: 'l1', kind: 'link', name: 'Link', url: 'http://x.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 };
 
 function open(e: Entry) {
   const onSave = vi.fn();
@@ -61,12 +61,12 @@ describe('the note Look picker', () => {
     expect(onSave.mock.calls[0][0].shape).toBeUndefined();
   });
   it('a wide note says its height follows its text and what picking a Size does; a square one does not', async () => {
-    open({ ...note, kind: 'tile', placement: { x: 0, y: 0, w: 30, h: 3 } } as unknown as Entry);
+    open({ ...note, placement: { x: 0, y: 0, w: 30, h: 3 } } as unknown as Entry);
     await tick();
     expect(screen.getByTestId('wide-note-hint').textContent).toMatch(/height follows its text.*Size's square again.*drag its right edge/);
   });
   it('a square note has no wide hint', async () => {
-    open({ ...note, kind: 'tile', placement: { x: 0, y: 0, w: 4, h: 4 } } as unknown as Entry);
+    open({ ...note, kind: 'link', placement: { x: 0, y: 0, w: 4, h: 4 } } as unknown as Entry);
     await tick();
     expect(screen.queryByTestId('wide-note-hint')).toBeNull();
   });

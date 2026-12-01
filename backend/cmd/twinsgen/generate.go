@@ -97,6 +97,7 @@ func lists(f *file) error {
 		goName, doc, constName, typeName string
 		values                           []string
 	}{
+		{"store.ItemKinds", "What an item is: a folder, or a link, note or script tile.", "ITEM_KINDS", "ItemKind", store.ItemKinds},
 		{"store.Sizes (configdoc.ItemSizes)", "The item sizes, smallest first (the size slider's order).", "ITEM_SIZES", "ItemSize", store.Sizes},
 		{"store.FolderShapes (configdoc.FolderShapes)", "The folder looks, in spec order.", "FOLDER_SHAPES", "FolderShape", store.FolderShapes},
 		{"store.FolderTabPositions (configdoc.FolderTabPositions)", "Where a tab shape's tab can sit.", "TAB_POSITIONS", "TabPosition", store.FolderTabPositions},

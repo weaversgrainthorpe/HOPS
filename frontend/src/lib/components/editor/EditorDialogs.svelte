@@ -84,7 +84,7 @@
       if (editNode(dlg.id, edited as Partial<LayoutNode>, extra)) close();
       return;
     }
-    const node = { ...blankTile(), ...edited, kind: 'tile' } as TileNode;
+    const node = { ...blankTile(), ...edited } as TileNode;
     if (addNode(node, dlg.to ?? { tabId }, dlg.cell)) close();
   }
 
@@ -116,7 +116,7 @@
 {/if}
 
 {#if dlg?.kind === 'tile'}
-  {#if dlg.id && existing && existing.kind === 'tile'}
+  {#if dlg.id && existing && existing.kind !== 'folder'}
     {@const id = dlg.id}
     {#key id}
       <EntryEditModal

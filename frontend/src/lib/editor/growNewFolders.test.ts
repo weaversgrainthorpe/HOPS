@@ -9,7 +9,7 @@ import { folderMinCells } from '../layout/geometry';
 import type { FolderNode, LayoutDashboard, LayoutNode, Placement } from '../types/layout';
 
 const tile = (id: string, pl?: Placement): LayoutNode =>
-  ({ kind: 'tile', id, name: id, url: 'http://x', size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
+  ({ kind: 'link', id, name: id, url: 'http://x', size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
 const folder = (id: string, name: string, children: LayoutNode[], pl?: Placement): FolderNode =>
   ({ kind: 'folder', id, name, display: 'expanded', size: 'medium', contentSize: 'medium', ...(pl ? { placement: pl } : {}), content: { children } }) as FolderNode;
 

@@ -4,7 +4,7 @@ import type { FolderNode, LayoutDashboard, LayoutNode, Placement } from '../type
 
 // Resize limits are never silent: a size clamped to the folder's minimum (or the tab's width) says so.
 const p = (x: number, y: number, w: number, h: number): Placement => ({ x, y, w, h });
-const tile = (id: string): LayoutNode => ({ kind: 'tile', id, name: id, url: 'http://x', size: 'medium' }) as unknown as LayoutNode;
+const tile = (id: string): LayoutNode => ({ kind: 'link', id, name: id, url: 'http://x', size: 'medium' }) as unknown as LayoutNode;
 const folder = (id: string, pl: Placement): FolderNode =>
   ({ kind: 'folder', id, name: 'Box', display: 'expanded', size: 'medium', contentSize: 'medium', placement: pl, content: { children: [tile('k')] } }) as FolderNode;
 const dash = (pl: Placement): LayoutDashboard =>

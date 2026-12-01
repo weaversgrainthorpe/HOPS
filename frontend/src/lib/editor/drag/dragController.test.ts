@@ -255,7 +255,7 @@ describe('drag engine — dropping', () => {
     const d = draft();
     expect(nodeIn(d, 'a')!.placement).toEqual(p(0, 0)); // original stays
     // A copying drag names the copy as a paste does: "A" is taken on this tab, so "A (Copy)" (Task 31).
-    const copies = d.tabs[0].items.filter((n) => n.kind === 'tile' && n.name === 'A (Copy)' && n.id !== 'a');
+    const copies = d.tabs[0].items.filter((n) => n.kind !== 'folder' && n.name === 'A (Copy)' && n.id !== 'a');
     expect(copies).toHaveLength(1);
     expect(copies[0].placement).toEqual(p(6, 0));
     expect(get(selectedNodes).has(copies[0].id)).toBe(true);

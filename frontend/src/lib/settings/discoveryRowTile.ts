@@ -87,7 +87,7 @@ export function draftIcon(d: RowDraft | undefined): RowIcon | null {
 export function rowEntry(r: DiscoveryResult, name: string, url: string, draft: RowDraft): Entry {
 	const shown = rowIcon(r, draftIcon(draft));
 	const e: Record<string, unknown> = {
-		id: '', type: 'link', name, url,
+		id: '', kind: 'link', name, url,
 		description: r.suggestedDesc ?? '',
 		openMode: 'newtab',
 		...draft,

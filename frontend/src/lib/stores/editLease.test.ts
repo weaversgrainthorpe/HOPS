@@ -41,7 +41,7 @@ function dash(id = 'd', name = 'D'): LayoutDashboard {
 	return {
 		id, name, path: '/' + id, position: 0, revision: 7,
 		tabs: [{ id: id + 't', name: 'One', items: [
-			{ kind: 'tile', id: id + 'a', name: 'a', url: 'http://x', placement: { x: 0, y: 0, w: 2, h: 2 } } as unknown as LayoutNode
+			{ kind: 'link', id: id + 'a', name: 'a', url: 'http://x', placement: { x: 0, y: 0, w: 2, h: 2 } } as unknown as LayoutNode
 		] }]
 	};
 }

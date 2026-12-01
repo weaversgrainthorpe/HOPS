@@ -24,7 +24,7 @@ import type { FolderNode, LayoutDashboard, LayoutDoc, LayoutNode, Placement } fr
 // written in 3.1's 24-column cells and doubled by `p` (as 3.2 converts every 3.1 layout).
 const p = (x: number, y: number, w = 2, h = 2): Placement => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
 const tile = (id: string, pl?: Placement): LayoutNode =>
-  ({ kind: 'tile', id, name: id, url: 'http://x', size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
+  ({ kind: 'link', id, name: id, url: 'http://x', size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
 const folder = (id: string, pl: Placement | undefined, children: LayoutNode[]): FolderNode => ({
   kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium',
   ...(pl ? { placement: pl } : {}), content: { children }
