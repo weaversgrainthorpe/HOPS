@@ -9,7 +9,7 @@ const folder = (id: string, children: unknown[], gate?: boolean) => ({
   kind: 'folder', id, name: id.toUpperCase(), folder: { items: children, open: false, showTitle: true, stopsStatusChecks: gate === false }
 });
 const dash = (id: string, children: unknown[], opts: { gate?: unknown; tabGate?: unknown } = {}) => ({
-  id, name: `Dash ${id}`, path: `/${id}`, revision: 1,
+  id, name: `Dash ${id}`, path: `/${id}`, position: 0, adminOnly: false, revision: 1,
   ...(opts.gate === undefined ? {} : { settings: { statusChecksEnabled: opts.gate } }),
   tabs: [{ id: `${id}-t`, name: 'Main', ...(opts.tabGate === false ? { stopsStatusChecks: true } : {}), items: children }]
 }) as unknown as TreeDashboard;

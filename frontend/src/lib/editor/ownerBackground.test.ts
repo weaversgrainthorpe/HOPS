@@ -1,19 +1,20 @@
 import { describe, it, expect } from 'vitest';
+import { wireFixture } from '../../test/wireShape';
 import { backgroundOf, withOwnerBackground } from './editorActions';
 import type { TreeDashboard } from '$lib/types/layout';
 
 // Task 48: a dashboard's, tab's or folder's background set from Settings › Backgrounds (outside edit
 // mode): only that background changes; a tab or folder that isn't there is refused, never added.
 const img = (picture: string) => ({ kind: 'picture' as const, picture });
-const dash = (): TreeDashboard => ({
-	id: 'd1', name: 'Home', path: '/home', revision: 3, background: img('/a.jpg'),
+const dash = (): TreeDashboard => (wireFixture({
+	id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 3, background: img('/a.jpg'),
 	tabs: [{
-		id: 't1', name: 'Media', background: img('/a.jpg'),
+		id: 't1', name: 'Media', stopsStatusChecks: false, background: img('/a.jpg'),
 		items: [{
 			id: 'f1', kind: 'folder', name: 'Outer', placement: { x: 0, y: 0, w: 8, h: 6 }, folder: { background: img('/a.jpg'), items: [{ id: 'f2', kind: 'folder', name: 'Inner', folder: { background: img('/a.jpg'), items: [], open: false, showTitle: true, stopsStatusChecks: false } }], open: false, showTitle: true, stopsStatusChecks: false }
 		}]
 	}]
-}) as unknown as TreeDashboard;
+} as unknown as TreeDashboard)) as unknown as TreeDashboard;
 
 describe('withOwnerBackground / backgroundOf', () => {
 	it('sets the one background asked for (dashboard, tab, nested folder) and leaves the rest', () => {

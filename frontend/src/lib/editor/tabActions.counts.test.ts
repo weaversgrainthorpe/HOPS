@@ -6,7 +6,7 @@ import type { TreeDashboard, TreeTab } from '$lib/types/layout';
 // so a message never mixes "1,500" and "1500".
 const MANY = 1500;
 const tabs: TreeTab[] = Array.from({ length: MANY }, (_, i) => ({ id: `t${i}`, name: `T${i}`, stopsStatusChecks: false, items: [] }));
-const d = { id: 'd', name: 'D', path: '/d', revision: 1, tabs } as unknown as TreeDashboard;
+const d = { id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1, tabs } as unknown as TreeDashboard;
 
 describe('tab messages over 999 tabs', () => {
   it('the delete question: its title, its "and N more" and its button', () => {

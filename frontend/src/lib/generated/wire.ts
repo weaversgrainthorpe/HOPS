@@ -226,3 +226,18 @@ export interface WireDashboardAnswer {
   configRevision: string;
   signedOutView?: boolean;
 }
+
+/** Each saved type's fields a save must carry (Go: the `wire:"required"` tags; store.MissingField refuses one left out). */
+export const WIRE_REQUIRED = {
+  Dashboard: ["id", "name", "path", "position", "revision", "adminOnly", "tabs"],
+  Tab: ["id", "name", "stopsStatusChecks", "items"],
+  Item: ["id", "kind", "name"],
+  Placement: ["x", "y"],
+  Folder: ["open", "showTitle", "stopsStatusChecks", "items"],
+  MaxTiles: ["cols", "rows"],
+  Link: ["statusCheck"],
+  CodeRange: ["from", "to"],
+  Note: ["noteDroop"],
+  Script: ["computer", "action", "showOutput", "whenClicked", "signedInOnly"],
+  Background: ["kind"],
+} as const;

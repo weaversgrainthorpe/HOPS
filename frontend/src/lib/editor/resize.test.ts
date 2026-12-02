@@ -1,14 +1,15 @@
+import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { resizeTarget } from './resize';
 import type { FolderItem, TreeDashboard, TreeItem, GridBox } from '../types/layout';
 
 // Resize limits are never silent: a size clamped to the folder's minimum (or the tab's width) says so.
 const p = (x: number, y: number, w: number, h: number): GridBox => ({ x, y, w, h });
-const tile = (id: string): TreeItem => ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium' }) as unknown as TreeItem;
+const tile = (id: string): TreeItem => { const it = ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium' }) as unknown as TreeItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 const folder = (id: string, pl: GridBox): FolderItem =>
-  ({ kind: 'folder', id, name: 'Box', folder: { open: true, contentSize: 'medium', items: [tile('k')], showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: pl }) as FolderItem;
+  { const it = ({ kind: 'folder', id, name: 'Box', folder: { open: true, contentSize: 'medium', items: [tile('k')], showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: pl }) as FolderItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 const dash = (pl: GridBox): TreeDashboard =>
-  ({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [folder('f', pl)] }] }) as unknown as TreeDashboard;
+  (wireFixture({ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1, tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [folder('f', pl)] }] } as unknown as TreeDashboard)) as unknown as TreeDashboard;
 
 describe('resizeTarget limits', () => {
   it('grows in height freely: no limit note', () => {

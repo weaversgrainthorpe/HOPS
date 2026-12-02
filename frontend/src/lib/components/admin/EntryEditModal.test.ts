@@ -402,7 +402,7 @@ describe('EntryEditModal icon summary for one of your icons', () => {
   // The dashboard's icon entries, as the server sends them: one of yours is drawn from its entry (phase 3.2b step 12).
   beforeEach(() => {
     editMode.set(true);
-    config.set({ dashboards: [{ id: 'd', icons: [{ ref: 'yours:7', name: 'My NAS', address: '/icons/abc.png' }] }] } as never);
+    config.set({ dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false, tabs: [], icons: [{ ref: 'yours:7', name: 'My NAS', address: '/icons/abc.png' }] }] } as never);
   });
   afterEach(() => { editMode.set(false); resetIconLibrary(); config.set(null); });
 

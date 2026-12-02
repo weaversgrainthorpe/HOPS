@@ -253,7 +253,8 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     const d = home();
     const kids = d.tabs[0].items;
     Object.assign(kids.find((n) => n.id === 'a')!, { size: 'smallplus', placement: { x: 0, y: 0 } });
-    Object.assign(kids.find((n) => n.id === 'f1')!, { size: 'mediumplus', folder: { contentSize: 'smallplus' } });
+    const f1 = kids.find((n) => n.id === 'f1') as FolderItem;
+    Object.assign(f1, { size: 'mediumplus', folder: { ...f1.folder, contentSize: 'smallplus' } });
     resetEditor();
     setLayout([d]);
     startSession();

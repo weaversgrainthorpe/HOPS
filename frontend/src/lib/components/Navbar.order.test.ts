@@ -34,7 +34,7 @@ const latest = vi.hoisted(() => ({ state: 'current' as 'current' | 'newer' }));
 const signedOutDoc = vi.hoisted(() => () => ({
 	format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 	signedOutView: true,
-	dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
+	dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
 }));
 
 import { config } from '$lib/stores/config';
@@ -50,7 +50,7 @@ import type { Config } from '$lib/types';
 function doc(): Config {
 	return {
 		format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
-		dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
+		dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
 	} as unknown as Config;
 }
 

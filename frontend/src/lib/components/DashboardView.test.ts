@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { allowOddConfigThisTest } from '../../test/configShapeCheck';
 import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
@@ -185,6 +186,7 @@ describe('Dashboard view/edit rendering', () => {
 
   it('a tab whose layout data is missing shows the error banner, not a blank canvas', async () => {
     const broken = { ...layoutD1, tabs: [{ id: 't1', name: 'Main' } as unknown as TreeDashboard['tabs'][number]] };
+    allowOddConfigThisTest('a tab with no items list: the page shows the load error instead of a blank canvas');
     config.set(cfg([broken]));
     const { container } = render(Dashboard, { dashboard: broken });
     await tick();

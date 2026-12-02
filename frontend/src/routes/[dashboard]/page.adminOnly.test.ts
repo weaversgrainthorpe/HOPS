@@ -42,7 +42,7 @@ class FakeRO {
 }
 
 const dash = (id: string, order: number, extra: Partial<TreeDashboard> = {}): TreeDashboard => ({
-  id, name: id.toUpperCase(), path: `/${id}`, position: order, revision: 1,
+  id, name: id.toUpperCase(), path: `/${id}`, position: order, adminOnly: false, revision: 1,
   tabs: [{ id: `t-${id}`, name: 'Main', stopsStatusChecks: false, items: [] }], ...extra
 }) as unknown as TreeDashboard;
 const doc = (dashboards: TreeDashboard[], signedOut: boolean): Config =>

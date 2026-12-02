@@ -147,7 +147,7 @@ describe('ImportModal', () => {
   it('replacing a dashboard that is being edited (open session or parked draft) is refused with the reason; nothing is imported (audit #4)', async () => {
     const { config } = await import('$lib/stores/config');
     const { begin, apply, park, resetEditSessionForTests } = await import('$lib/stores/editSession');
-    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd1', name: 'Home', path: '/home', revision: 2, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }] }] } as never);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 2, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }] }] } as never);
     try {
       begin('d1');
       render(ImportModal, { props: { onClose: vi.fn() } });

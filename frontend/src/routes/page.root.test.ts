@@ -21,7 +21,7 @@ const gotoMock = goto as unknown as ReturnType<typeof vi.fn>;
 function doc(dashboards: Array<{ id: string; name: string; path: string; position?: number; adminOnly?: boolean }>): Config {
 	return {
 		format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
-		dashboards: dashboards.map((d) => ({ ...d, revision: 1, tabs: [] }))
+		dashboards: dashboards.map((d) => ({ position: 0, adminOnly: false, ...d, revision: 1, tabs: [] }))
 	} as unknown as Config;
 }
 

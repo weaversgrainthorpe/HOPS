@@ -136,7 +136,7 @@ describe('parseAddParams', () => {
 describe('foldersOf', () => {
 	it('lists every folder on a tab, nested ones with their path', () => {
 		const d = {
-			id: 'd', name: 'D', path: '/d', revision: 1,
+			id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1,
 			tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [
 				{ kind: 'link', id: 'x', name: 'x' },
 				{ kind: 'folder', id: 'f1', name: 'Media', folder: { items: [{ kind: 'folder', id: 'f2', name: 'Old', folder: { items: [], open: false, showTitle: true, stopsStatusChecks: false } }], open: false, showTitle: true, stopsStatusChecks: false } }

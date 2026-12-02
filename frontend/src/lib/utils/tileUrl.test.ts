@@ -23,7 +23,7 @@ describe('tileOpenUrl (which URL a tile opens)', () => {
 
 describe('dashboardHasAway', () => {
 	const dash = (children: unknown[]): TreeDashboard =>
-		({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: children }] }) as unknown as TreeDashboard;
+		({ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1, tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: children }] }) as unknown as TreeDashboard;
 	it('false with no away addresses', () => {
 		expect(dashboardHasAway(dash([{ kind: 'link', link: { url: 'a', statusCheck: false } }]))).toBe(false);
 		expect(dashboardHasAway(undefined)).toBe(false);

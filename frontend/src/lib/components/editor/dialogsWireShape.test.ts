@@ -118,7 +118,7 @@ describe("each dialog's Save output over the fixtures (review 4, finding 4)", ()
     const [, base] = fixtures.find(([n]) => n.startsWith('v32_dev'))!;
     const d0 = structuredClone(base);
     const { x, y } = firstFreeCell(d0.tabs[0].items, 4, 4); // a Medium tile's square; its placement is its corner
-    const script = { id: 's1', kind: 'script', name: 'Back up', size: 'medium', placement: { x, y }, script: { computer: 'nas', action: 'backup' } } as unknown as TileItem;
+    const script = { id: 's1', kind: 'script', name: 'Back up', size: 'medium', placement: { x, y }, script: { computer: 'nas', action: 'backup', showOutput: true, whenClicked: 'run', signedInOnly: true } } as unknown as TileItem;
     d0.tabs[0].items.push(script);
     start(d0);
     const onSave = vi.fn();

@@ -31,10 +31,10 @@ class FakeRO {
 }
 
 const whole = (id: string, name: string, revision: number) => ({
-  id, name, path: `/${id}`, position: id.charCodeAt(0), revision,
+  id, name, path: `/${id}`, position: id.charCodeAt(0), revision, adminOnly: false,
   tabs: [{ id: `t-${id}`, name: 'Main', stopsStatusChecks: false, items: [] }]
 });
-const entry = (id: string, name: string, revision: number) => ({ id, name, path: `/${id}`, position: id.charCodeAt(0), revision, partial: true });
+const entry = (id: string, name: string, revision: number) => ({ id, name, path: `/${id}`, position: id.charCodeAt(0), revision, adminOnly: false, partial: true });
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 /** Never answers; goes away only when the client gives up. */
 const stall = (init?: RequestInit) =>

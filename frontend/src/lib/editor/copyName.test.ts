@@ -1,3 +1,4 @@
+import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { copyBase, copyName, copyNames } from './copyName';
 import { copyNodes, duplicateNode, duplicateTab, moveNodes, pasteSnapshot } from './treeOps';
@@ -41,15 +42,15 @@ describe('copyName', () => {
 });
 
 const tile = (id: string, name: string, x = 0, y = 0): TreeItem =>
-  ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false }, placement: { x, y } }) as unknown as TreeItem;
-const inner = (id: string, name: string): TreeItem => ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false } }) as unknown as TreeItem;
+  { const it = ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false }, placement: { x, y } }) as unknown as TreeItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
+const inner = (id: string, name: string): TreeItem => { const it = ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false } }) as unknown as TreeItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 
 function dash(): TreeDashboard {
-  return {
-    id: 'd', name: 'D', path: '/d', revision: 1,
+  return wireFixture({
+    id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1,
     tabs: [
       {
-        id: 't1', name: 'One',
+        id: 't1', name: 'One', stopsStatusChecks: false,
         items: [
             tile('a', 'Router'), tile('b', 'NAS', 4),
             {
@@ -60,7 +61,7 @@ function dash(): TreeDashboard {
       },
       { id: 't2', name: 'Two', stopsStatusChecks: false, items: [tile('z', 'Printer', 0, 0)] }
     ]
-  } as TreeDashboard;
+  } as unknown as TreeDashboard) as TreeDashboard;
 }
 const ids = (d: TreeDashboard) => new Set(JSON.stringify(d).match(/"id":"[^"]+"/g)!.map((s) => s.slice(6, -1)));
 const nameOf = (d: TreeDashboard, id: string): string => {

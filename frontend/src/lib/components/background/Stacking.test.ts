@@ -85,7 +85,7 @@ const slideshow = (images: string[], extra: Partial<Background> = {}): Backgroun
 
 function dash(over: Partial<TreeDashboard> = {}, tabs?: TreeTab[]): TreeDashboard {
   return {
-    id: 'd1', name: 'Home', path: '/home', revision: 1,
+    id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 1,
     display: { animatedFolderBackgrounds: true },
     get backgrounds() { return [...refs].map(([address, r]) => ({ ref: r, address })); },
     tabs: tabs ?? [

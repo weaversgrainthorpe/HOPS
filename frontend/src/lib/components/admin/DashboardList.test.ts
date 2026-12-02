@@ -138,7 +138,7 @@ describe('DashboardList Edit dashboard (the one dialog; saves at the stored revi
   });
 
   it('Save renames and moves the Showcase straight away (v3 PUT at its revision) and closes', async () => {
-    const renamed = { ...showcase(), name: 'Fancier', path: '/fancier', revision: 7 };
+    const renamed = { ...showcase(), name: 'Fancier', path: '/fancier', position: 0, adminOnly: false, revision: 7 };
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 7, layout: doc(home(), renamed) });
     render(DashboardList);
     await tick();
@@ -598,7 +598,7 @@ describe('DashboardList: Duplicate a whole dashboard', () => {
     begin('v3d');
     dup().mockResolvedValue({
       id: 'v3e', name: 'Fancy (Copy)', path: '/fancy-copy', revision: 1,
-      layout: doc(home(), showcase(), { ...showcase(), id: 'v3e', name: 'Fancy (Copy)', path: '/fancy-copy', revision: 1, position: 2 })
+      layout: doc(home(), showcase(), { ...showcase(), id: 'v3e', name: 'Fancy (Copy)', path: '/fancy-copy', adminOnly: false, revision: 1, position: 2 })
     });
     render(DashboardList);
     await tick();

@@ -6,7 +6,7 @@ const ssh = (id: string, computer: string, name = id.toUpperCase()) => ({ kind: 
 const link = (id: string) => ({ kind: 'link', id, name: id, link: { url: 'https://x.lan', statusCheck: false }, computer: 'pc1' });
 const folder = (id: string, name: string, children: unknown[]) => ({ kind: 'folder', id, name, folder: { items: children, open: false, showTitle: true, stopsStatusChecks: false } });
 const dash = (id: string, name: string, tabs: [string, string, unknown[]][]) => ({
-  id, name, path: `/${id}`, revision: 1, tabs: tabs.map(([tid, tname, children]) => ({ id: tid, name: tname, stopsStatusChecks: false, items: children }))
+  id, name, path: `/${id}`, position: 0, adminOnly: false, revision: 1, tabs: tabs.map(([tid, tname, children]) => ({ id: tid, name: tname, stopsStatusChecks: false, items: children }))
 }) as unknown as TreeDashboard;
 
 describe('tilesUsingComputer', () => {

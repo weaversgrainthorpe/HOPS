@@ -1,13 +1,14 @@
 // On a tab an item shows its own size; inside a folder it shows the folder's contents size.
 // Its own size is never changed by being in a folder.
+import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { displaySize, tileSizeOf } from './editorActions';
 import type { FolderItem, TreeItem } from '$lib/types/layout';
 
 const tile = (size?: unknown): TreeItem =>
-  ({ kind: 'link', id: 't', name: 't', link: { url: 'http://x', statusCheck: false }, ...(size === undefined ? {} : { size }) }) as unknown as TreeItem;
+  { const it = ({ kind: 'link', id: 't', name: 't', link: { url: 'http://x', statusCheck: false }, ...(size === undefined ? {} : { size }) }) as unknown as TreeItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 const folder = (over: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem =>
-  ({ kind: 'folder', id: 'f', name: 'f', size: 'medium', ...over, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...over.folder } }) as FolderItem;
+  { const it = ({ kind: 'folder', id: 'f', name: 'f', size: 'medium', ...over, folder: { open: true, contentSize: 'medium', items: [], showTitle: true, stopsStatusChecks: false, ...over.folder } }) as FolderItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 
 describe('displaySize', () => {
   it('on the tab: the item\'s own size', () => {

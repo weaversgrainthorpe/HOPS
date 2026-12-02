@@ -44,8 +44,8 @@ describe('ExportModal with only the index of the other dashboards', () => {
     const err = vi.spyOn(toast, 'error');
     resetPartialLoadingForTests();
     config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [
-      { id: 'a', name: 'A', path: '/a', revision: 1, tabs: [] },
-      { id: 'b', name: 'B', path: '/b', revision: 1, partial: true }
+      { id: 'a', name: 'A', path: '/a', position: 0, adminOnly: false, revision: 1, tabs: [] },
+      { id: 'b', name: 'B', path: '/b', position: 0, adminOnly: false, revision: 1, partial: true }
     ] } as never);
     vi.mocked(api.getConfig).mockRejectedValue(new Error('HOPS hit an error'));
     render(ExportModal, { onClose: () => {} });

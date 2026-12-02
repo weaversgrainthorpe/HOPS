@@ -1,3 +1,4 @@
+import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { inReadingOrder, topLevel, selectionTargets, tickedParts, tabsTickedParts, counted } from './selection';
 import type { TreeDashboard, TreeItem } from '$lib/types/layout';
@@ -13,12 +14,12 @@ const tabsTickedWords = (n: number) => {
 };
 
 const tile = (id: string, x?: number, y?: number): TreeItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(x !== undefined ? { placement: { x, y } } : {}) }) as unknown as TreeItem;
+  { const it = ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(x !== undefined ? { placement: { x, y } } : {}) }) as unknown as TreeItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 const folder = (id: string, children: TreeItem[], x?: number, y?: number): TreeItem =>
-  ({
+  { const it = ({
     kind: 'folder', id, name: id, folder: { open: true, items: children, showTitle: true, stopsStatusChecks: false },
     ...(x !== undefined ? { placement: { x, y, w: 8, h: 8 } } : {})
-  }) as unknown as TreeItem;
+  }) as unknown as TreeItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 
 // Tab 1, in the array out of reading order: row 0 has b (x 8) and a (x 0); row 8 has folder F (x 0)
 // holding f1, sub-folder G (holding g1) and f2, in that order. Tab 2 holds z.

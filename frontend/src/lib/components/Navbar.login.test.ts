@@ -34,7 +34,7 @@ const signedOutDoc = vi.hoisted(() => () => ({
 	format: 0, configRevision: '', dateStyle: 'named', timeZone: 'UTC',
 	signedOutView: true,
 	signedOutButtons: false,
-	dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
+	dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
 }));
 
 import * as api from '$lib/utils/api';
@@ -56,7 +56,7 @@ function doc(): Config {
 	return {
 		format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 		dashboards: [
-			{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }
+			{ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }
 		]
 	} as unknown as Config;
 }

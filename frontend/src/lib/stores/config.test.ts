@@ -505,7 +505,7 @@ describe('dashboardHref', () => {
 });
 
 describe('movedDashboardHref (a dashboard whose address changed while open)', () => {
-  const one = (path: string) => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'm1', name: 'M', path, revision: 1, tabs: [] }] }) as unknown as Config;
+  const one = (path: string) => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'm1', name: 'M', path, position: 0, revision: 1, adminOnly: false, tabs: [] }] }) as unknown as Config;
   it('the old address still reaches the dashboard and says where it went; its own address and id say nothing', () => {
     config.set(null);
     config.set(one('/old'));
@@ -525,7 +525,7 @@ describe('movedDashboardHref (a dashboard whose address changed while open)', ()
 
 describe('saveDashboardDetails applies the dialog as the draft does (withLook)', () => {
   it('nothing changed: nothing is sent; header and background replace the stored ones', async () => {
-    const d = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], id: 'w', name: 'W', path: '/w', revision: 3, header: { title: 'own', titleText: 'A' }, background: { kind: 'colour', color: '#111111' }, tabs: [] };
+    const d = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], id: 'w', name: 'W', path: '/w', position: 0, revision: 3, header: { title: 'own', titleText: 'A' }, background: { kind: 'colour', color: '#111111' }, tabs: [] };
     config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d] } as unknown as Config);
     vi.mocked(api.saveDashboardV3).mockClear();
     expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: { title: 'own', titleText: 'A' }, background: { color: '#111111', kind: 'colour' } })).toBe(false);

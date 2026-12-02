@@ -11,7 +11,7 @@ const folder = (id: string, name: string, children: any[], extra: any = {}): any
 const doc = (): TreeConfig => ({
   dashboards: [
     {
-      id: 'd1', name: 'Home', path: '/home', revision: 1,
+      id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 1,
       tabs: [
         { id: 't0', name: 'Main', stopsStatusChecks: false, items: [tile('a', 'Alpha', { description: 'the first one' })] },
         {
@@ -25,7 +25,7 @@ const doc = (): TreeConfig => ({
         }
       ]
     },
-    { id: 'd2', name: 'Lab', path: '/lab', revision: 1, tabs: [{ id: 'u', name: 'Bench', stopsStatusChecks: false, items: [tile('o', 'Other')] }] }
+    { id: 'd2', name: 'Lab', path: '/lab', position: 0, adminOnly: false, revision: 1, tabs: [{ id: 'u', name: 'Bench', stopsStatusChecks: false, items: [tile('o', 'Other')] }] }
   ]
 } as unknown as TreeConfig);
 
@@ -83,7 +83,7 @@ describe('rankSearch', () => {
   });
   it('ranks exact name, then prefix, then contains, then host/description', () => {
     const items = buildSearchIndex({
-      dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [
+      dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1, tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [
         tile('1', 'my plex box'), tile('2', 'Other', { description: 'plex notes' }), tile('3', 'Plexus'), tile('4', 'Plex'),
         tile('5', 'Z', { link: { url: 'http://plex.lan/', statusCheck: false } })
       ] }] }]
@@ -91,7 +91,7 @@ describe('rankSearch', () => {
     expect(rankSearch(items, 'plex', 50).items.map((r) => r.id)).toEqual(['4', '3', '1', '5', '2']);
   });
   it('with a grouping: best match first; on a tie, the current dashboard, then dashboard order', () => {
-    const dash = (id: string, kids: any[]) => ({ id, name: id, path: '/' + id, revision: 1, tabs: [{ id: id + 't', name: 'T', items: kids }] });
+    const dash = (id: string, kids: any[]) => ({ id, name: id, path: '/' + id, position: 0, adminOnly: false, revision: 1, tabs: [{ id: id + 't', name: 'T', items: kids }] });
     const items = buildSearchIndex({
       dashboards: [
         dash('lab', [tile('labExact', 'Plex'), tile('labHost', 'Q', { link: { url: 'http://plex.lan/', statusCheck: false } })]),
@@ -112,7 +112,7 @@ describe('rankSearch', () => {
   });
   it('tabs rank by the same rules: an exact tab name beats a partial tile match', () => {
     const items = buildSearchIndex({
-      dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [
+      dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1, tabs: [
         { id: 'tA', name: 'Main', stopsStatusChecks: false, items: [tile('sh', 'Shapes demo'), folder('fo', 'More shapes', [])] },
         { id: 'tS', name: 'Shapes', stopsStatusChecks: false, items: [] }
       ] }]
@@ -122,7 +122,7 @@ describe('rankSearch', () => {
     expect(r.counts).toEqual({ tab: 1, folder: 1, tile: 1 });
   });
   it('tabs: on a tie, this dashboard first, then dashboard order', () => {
-    const dash = (id: string) => ({ id, name: id, path: '/' + id, revision: 1, tabs: [{ id: id + 'T', name: 'Shapes', items: [] }] });
+    const dash = (id: string) => ({ id, name: id, path: '/' + id, position: 0, adminOnly: false, revision: 1, tabs: [{ id: id + 'T', name: 'Shapes', items: [] }] });
     const items = buildSearchIndex({ dashboards: [dash('lab'), dash('home'), dash('garage')] } as unknown as TreeConfig);
     const group = { first: 'home', order: ['garage', 'home', 'lab'] };
     expect(rankSearch(items, 'shapes', 50, group).items.map((r) => r.id)).toEqual(['homeT', 'garageT', 'labT']);

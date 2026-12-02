@@ -30,7 +30,7 @@ import type { Config } from '$lib/types';
 import { ICON_NONE_USABLE } from '$lib/utils/addressLookup';
 import AddPage from './+page.svelte';
 
-const dash = () => ({ id: 'a', name: 'Home', path: '/home', revision: 3, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [] }] });
+const dash = () => ({ id: 'a', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 3, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [] }] });
 const whole = (): Config => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash()] }) as unknown as Config;
 const signedOut = (): Config => ({ ...whole(), signedOutView: true });
 

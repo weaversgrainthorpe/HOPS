@@ -40,7 +40,7 @@ import type { Config } from '$lib/types';
 import AddPage from './+page.svelte';
 
 const whole = (): Config =>
-  ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'a', name: 'Home', path: '/home', revision: 3, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [] }] }] }) as unknown as Config;
+  ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'a', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 3, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [] }] }] }) as unknown as Config;
 function toasts() {
   let list: Array<{ type: string; message: string }> = [];
   toast.subscribe((t) => (list = t as never))();

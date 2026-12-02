@@ -321,7 +321,7 @@ describe('SearchModal open vs show', () => {
 
 describe('SearchModal while the other dashboards are still arriving', () => {
   // The page holds the open dashboard (Home) in full and Lab only as an index entry.
-  const labIndex = { id: 'd2', name: 'Lab', path: '/lab', revision: 1, partial: true } as unknown as TreeDashboard;
+  const labIndex = { id: 'd2', name: 'Lab', path: '/lab', position: 0, adminOnly: false, revision: 1, partial: true } as unknown as TreeDashboard;
   const labFull: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd2', name: 'Lab', path: '/lab', position: 0, revision: 1,
     tabs: [{ id: 'u1', name: 'Bench', stopsStatusChecks: false, items: [tile('other', 'Other Dash Tile')] }]
@@ -422,11 +422,11 @@ describe('SearchModal while the other dashboards are still arriving', () => {
 
 describe('SearchModal title and scope switch', () => {
   const layoutD0: TreeDashboard = {
-    id: 'd0', name: 'Garage', path: '/garage', position: 0, revision: 1, 
+    id: 'd0', name: 'Garage', path: '/garage', position: 0, adminOnly: false, revision: 1, 
     tabs: [{ id: 'g1', name: 'Tools', stopsStatusChecks: false, items: [tile('gt', 'Tile Garage')] }]
   } as TreeDashboard;
   const layoutD2: TreeDashboard = {
-    id: 'd2', name: 'Lab', path: '/lab', position: 2, revision: 1, 
+    id: 'd2', name: 'Lab', path: '/lab', position: 2, adminOnly: false, revision: 1, 
     tabs: [{ id: 'u1', name: 'Bench', stopsStatusChecks: false, items: [tile('other', 'Other Dash Tile'), tile('lt', 'Tile Lab')] }]
   } as TreeDashboard;
   // Display order: Garage (0), Home (1), Lab (2). Home is the open dashboard.
@@ -538,8 +538,8 @@ describe('SearchModal title and scope switch', () => {
 
   it('All dashboards: among equal matches, this dashboard first, then dashboard order', async () => {
     const same = (id: string, name: string, order: number, tileId: string): TreeDashboard => ({
-      id, name, path: '/' + id, position: order, revision: 1,
-      tabs: [{ id: id + 't', name: 'T', items: [tile(tileId, 'Printer')] }]
+      id, name, path: '/' + id, position: order, revision: 1, adminOnly: false,
+      tabs: [{ id: id + 't', name: 'T', stopsStatusChecks: false, items: [tile(tileId, 'Printer')] }]
     }) as TreeDashboard;
     config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [same('zlab', 'Lab', 2, 'p3'), same('home', 'Home', 1, 'p2'), same('agarage', 'Garage', 0, 'p1')] } as Config);
     setPage({ dashboard: 'home' });
@@ -745,7 +745,7 @@ describe('SearchModal title and scope switch', () => {
   });
 
   describe('partial load, All dashboards chosen on a dashboard', () => {
-    const labIndex = { id: 'd2', name: 'Lab', path: '/lab', revision: 1, partial: true } as unknown as TreeDashboard;
+    const labIndex = { id: 'd2', name: 'Lab', path: '/lab', position: 0, adminOnly: false, revision: 1, partial: true } as unknown as TreeDashboard;
     beforeEach(() => {
       resetPartialLoadingForTests();
       config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [layoutD1, labIndex] } as Config);

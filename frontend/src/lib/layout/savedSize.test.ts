@@ -1,6 +1,7 @@
 // A folder is drawn at its STORED size, in view and edit mode alike, on every screen (Task 38: 3.1's
 // render-only growth is gone), and nothing open inside it draws it bigger (batch D, Ruling D): what does
 // not fit pages, and the stored layout is never changed by drawing it.
+import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { nodeBox, openFolderContentBox, PAGE_BAR_PX, type ContainerMetrics } from './geometry';
 import { pagedFolder, type OpenOf } from './inPlace';
@@ -8,7 +9,7 @@ import type { FolderItem, GridBox } from '../types/layout';
 
 const m = (cell: number): ContainerMetrics => ({ columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 48 * cell });
 const p = (x: number, y: number, w: number, h: number): GridBox => ({ x, y, w, h });
-const tile = (id: string, pl: GridBox) => ({ kind: 'link', id, name: id, size: 'medium', placement: { x: pl.x, y: pl.y } });
+const tile = (id: string, pl: GridBox) => { const it = ({ kind: 'link', id, name: id, size: 'medium', placement: { x: pl.x, y: pl.y } }); return wireFixture(it, 'item', 'placement' in (it as object)); };
 
 describe('a box with a folder open in place inside it is drawn at its saved size (batch D, Ruling D)', () => {
   const t = (id: string, size = 'medium') => ({ kind: 'link', id, name: id, size });

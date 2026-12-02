@@ -444,7 +444,7 @@ describe('a note with an icon', () => {
     expect(!!(name.compareDocumentPosition(icon) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(!!(icon.compareDocumentPosition(desc) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     // One of your icons too (drawn from the dashboard's icon entries).
-    config.set({ dashboards: [{ id: 'd', icons: [{ ref: 'yours:3', address: '/pictures/n.png' }] }] } as never);
+    config.set({ dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false, tabs: [], icons: [{ ref: 'yours:3', address: '/pictures/n.png' }] }] } as never);
     try {
       const up = render(Entry, { entry: { ...note, icon: 'yours:3' } });
       await tick();

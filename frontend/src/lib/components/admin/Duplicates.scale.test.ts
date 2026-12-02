@@ -21,7 +21,7 @@ function withGroups(n: number) {
   for (let i = 0; i < n; i++) children.push(tile(`a${i}`, `https://h${i}.lan/`), tile(`b${i}`, `https://h${i}.lan`));
   config.set({
     format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
-    dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: onTab(children) }] }]
+    dashboards: [{ id: 'd', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 1, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: onTab(children) }] }]
   } as unknown as Config);
 }
 

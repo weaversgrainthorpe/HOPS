@@ -49,7 +49,7 @@ function folder(id: string, name: string, p: any, children: any[], extra: any = 
 }
 /** Every tab is a 24-column grid. `legacy` adds the retired free-layout keys, which are ignored. */
 function mk(children: any[], legacy = false) {
-  const tab: TreeTab = { id: 't1', name: 'Main', ...(legacy ? { layout: 'free', designWidth: 1280 } : {}), items: children } as any;
+  const tab: TreeTab = { id: 't1', name: 'Main', stopsStatusChecks: false, ...(legacy ? { layout: 'free', designWidth: 1280 } : {}), items: children } as any;
   const dash: TreeDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [tab] };
   return { dash, tab };
 }

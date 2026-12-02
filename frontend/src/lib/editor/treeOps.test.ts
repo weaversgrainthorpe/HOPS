@@ -1,3 +1,4 @@
+import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { boxOf } from '$lib/layout/geometry';
 // tabs are 48-column grids of placed items; folder contents are ordered lists
@@ -21,14 +22,14 @@ const q = (x: number, y: number, w = 1, h = 1): GridBox => ({ x, y, w, h });
 const M = (x: number, y: number): GridBox => p(x, y, 2, 2);
 /** A tile (Medium unless `size`); `pl` only on a tab. */
 const tile = (id: string, pl?: GridBox, size?: string): TreeItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(size ? { size } : {}), ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) }) as unknown as TreeItem;
+  { const it = ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(size ? { size } : {}), ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) }) as unknown as TreeItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 /** A box of any shape on the tab (the grid mechanics): a folder holds its whole box; a tile only its corner. */
 const held = (id: string, pl?: GridBox): TreeItem =>
-  ({ kind: 'folder', id, name: id, ...(pl ? { placement: pl } : {}), folder: { open: true, showTitle: true, stopsStatusChecks: false, items: [] } }) as unknown as TreeItem;
-const folder = (id: string, pl: GridBox | undefined, children: TreeItem[] = [], over: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem => ({
+  { const it = ({ kind: 'folder', id, name: id, ...(pl ? { placement: pl } : {}), folder: { open: true, showTitle: true, stopsStatusChecks: false, items: [] } }) as unknown as TreeItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
+const folder = (id: string, pl: GridBox | undefined, children: TreeItem[] = [], over: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem => { const it = ({
   kind: 'folder', id, name: id, size: 'medium',
   ...(pl ? { placement: pl } : {}), ...over, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...over.folder }
-});
+}) as FolderItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 function deepFreeze<T>(o: T): T {
   if (o && typeof o === 'object' && !Object.isFrozen(o)) {
     Object.freeze(o);
@@ -38,11 +39,11 @@ function deepFreeze<T>(o: T): T {
 }
 /** 48 columns, Medium tiles 4 x 4; f1 holds [x, f2 [y]] in order. */
 function dash(): TreeDashboard {
-  return deepFreeze({
-    id: 'd', name: 'D', path: '/d', revision: 1,
+  return deepFreeze(wireFixture({
+    id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1,
     tabs: [
       {
-        id: 't1', name: 'One',
+        id: 't1', name: 'One', stopsStatusChecks: false,
         items: [
             tile('a', M(0, 0)), tile('b', M(6, 0)), tile('c', M(12, 4)),
             folder('f1', p(0, 6, 8, 6), [tile('x'), folder('f2', undefined, [tile('y')])])
@@ -50,7 +51,7 @@ function dash(): TreeDashboard {
       },
       { id: 't2', name: 'Two', stopsStatusChecks: false, items: [tile('z', M(10, 10))] }
     ]
-  } as TreeDashboard);
+  } as unknown as TreeDashboard) as TreeDashboard);
 }
 const rootOf = (d: TreeDashboard, t = 't1'): TreeItem[] => d.tabs.find((x) => x.id === t)!.items;
 const byId = (kids: TreeItem[], id: string) => kids.find((k) => k.id === id)!;
@@ -189,7 +190,7 @@ describe('mergeIntoNewFolder', () => {
   });
   it('each member keeps its own size inside (shown at it: the box holds its Large one)', () => {
     const d = deepFreeze({
-      id: 'd', name: 'D', path: '/d', revision: 1,
+      id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1,
       tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [tile('a', p(10, 10, 4, 4), 'large'), tile('b', p(0, 0, 1, 1), 'small')] }]
     } as TreeDashboard);
     const r = mergeIntoNewFolder(d, ['b'], 'a', new Set(['a', 'b']));
@@ -209,7 +210,7 @@ describe('merge safety', () => {
   });
   it('keeps the folder inside the grid at the right edge', () => {
     const d = deepFreeze({
-      id: 'd', name: 'D', path: '/d', revision: 1,
+      id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1,
       tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [tile('a', M(22, 0)), tile('b', M(0, 0)), tile('c', M(0, 10)), tile('n', p(18, 0, 4, 4))] }]
     } as TreeDashboard);
     const r = mergeIntoNewFolder(d, ['b', 'c'], 'a', ids(d));
@@ -497,7 +498,7 @@ describe('pushAside: displaced items go directly below the displacer', () => {
   });
   it('the result goes through resizeNode as one change with no overlap', () => {
     const d = deepFreeze({
-      id: 'd', name: 'D', path: '/d', revision: 1,
+      id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1,
       tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
         folder('svc', q(0, 0, 24, 12)), folder('nf', q(24, 0, 12, 8)), folder('dev', q(0, 12, 48, 10))
       ] }]

@@ -2,6 +2,7 @@
 // seven looks. Tab shapes put the name on the tab and the minimise
 // control and edit handle at the top-right of the body; Rounded keeps the plain title bar. An unknown
 // shape draws as Rounded with a visible note in edit mode. The shape is decoration (aria-hidden).
+import { allowOddConfigThisTest } from '../../../test/configShapeCheck';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { READ_FORMAT } from '$lib/generated/wire';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
@@ -224,6 +225,7 @@ describe('minimised', () => {
     const r = await renderTab([folder('m', [], { folder: { open: false }, size: 'small' })]);
     expect(el(r.container, 'm').querySelector('.empty-note')!.textContent).toBe('Empty');
     r.unmount();
+    allowOddConfigThisTest('a folder child of a kind HOPS has never had: the page says so instead of drawing nothing');
     const broken = await renderTab([folder('m', [{ kind: 'mystery', id: 'x' }], { folder: { open: false }, size: 'small' })]);
     const t = el(broken.container, 'm');
     expect(t.querySelector('.empty-note.unreadable')!.textContent).toBe("Can't display");

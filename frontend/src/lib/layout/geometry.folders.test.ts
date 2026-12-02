@@ -1,5 +1,6 @@
 // One folder model, consistent tile sizes: the span table, the folder page maths, the
 // minimised-folder footprint and the removal of free mode.
+import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import {
   LAYOUT_VERSION, sizeSpan, folderPage, minimisedPlacement, planCanvas, isRenderable, isPlaced,
@@ -13,7 +14,7 @@ import { pagedFolder } from './inPlace';
 
 const tab: TreeTab = { id: 't', name: 't', stopsStatusChecks: false, items: [] };
 const tile = (id: string, extra: Record<string, unknown> = {}): TreeItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...extra }) as unknown as TreeItem;
+  { const it = ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...extra }) as unknown as TreeItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 
 describe('the layout version marker', () => {
   it('is 3 (the form the server stores: 48 columns, five sizes)', () => {
@@ -89,7 +90,7 @@ describe('folder contents have no placements', () => {
   it('a child without a placement is renderable; only a placed node can sit on a tab', () => {
     expect(isRenderable(tile('a'))).toBe(true);
     expect(isPlaced(tile('a'))).toBe(false);
-    expect(isPlaced(tile('a', { placement: { x: 0, y: 0, w: 2, h: 2 } }))).toBe(true);
+    expect(isPlaced(tile('a', { placement: { x: 0, y: 0 } }))).toBe(true);
     expect(isRenderable({ kind: 'folder', id: 'f' })).toBe(false);
   });
   it('previews are the first four renderable children in their order', () => {

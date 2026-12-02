@@ -290,7 +290,7 @@ describe('Entry: SSH script tile shows its run', () => {
   let reduced = false;
 
   function setup(mode: AnimationsMode = 'on') {
-    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd1', name: 'Home', path: '/home', tabs: [], display: { animatedFolderBackgrounds: false, animations: mode } }] } as unknown as Config);
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, tabs: [], display: { animatedFolderBackgrounds: false, animations: mode } }] } as unknown as Config);
     setAnimationEnv({
       reducedMotion: () => reduced,
       raf: (cb) => { cb(0); return 0; },

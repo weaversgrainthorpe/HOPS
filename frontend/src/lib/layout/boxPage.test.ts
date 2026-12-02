@@ -1,16 +1,17 @@
 // Task 38 review 2 (I2): a folder's notes strip takes the SAME room from its page in view and edit mode, so
 // the same folder shows the same pages and the same items whether editing or not — at the body widths where
 // the two modes' note texts wrap differently (150, 200, 400 and 700 px).
+import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { boxPage } from './boxPage';
 import { boxNotes, notesHeightPx } from './folderNotes';
 import type { FolderItem } from '../types/layout';
 
-const tile = (id: string, name: string, size = 'large') => ({ kind: 'link', id, name, size });
-const box = (n: number, placement = { x: 0, y: 0, w: 8, h: 6 }) => ({
+const tile = (id: string, name: string, size = 'large') => { const it = ({ kind: 'link', id, name, size }); return wireFixture(it, 'item', 'placement' in (it as object)); };
+const box = (n: number, placement = { x: 0, y: 0, w: 8, h: 6 }) => { const it = ({
   kind: 'folder', id: 'f', name: 'F', folder: { open: true, shape: 'rounded', contentSize: 'large', items: Array.from({ length: n }, (_, i) => tile(`t${i}`, i === 0 ? 'Plex' : `Tile ${i}`)), showTitle: true, stopsStatusChecks: false }, size: 'medium',
   placement
-}) as unknown as FolderItem;
+}) as unknown as FolderItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 const none = () => null;
 function ids(f: FolderItem, page: number, editing: boolean, width = 0, height = 0, belowMin: { w: number; h: number } | null = null, cell = 20) {
   const m = boxPage({ folder: f, content: { widthPx: width, heightPx: height }, cellPx: cell, openOf: none, page, storedBelowMin: !!belowMin, belowMin, editing, phone: false });

@@ -62,7 +62,7 @@ describe('a tile\'s built-in icon suits what is behind it', () => {
     expect(drawn(await draw({ color: '#111827', iconBgColor: '#ffffff', iconOpacity: 0.3 }, 'light'))).toBe(`${D}github-light.svg`);
   });
   it('one of your icons is unchanged (drawn from the dashboard\'s icon entries)', async () => {
-    config.set({ dashboards: [{ id: 'd', icons: [{ ref: 'yours:1', address: '/pictures/github.svg' }, { ref: 'yours:2', address: '/pictures/github-light.png' }] }] } as never);
+    config.set({ dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false, tabs: [], icons: [{ ref: 'yours:1', address: '/pictures/github.svg' }, { ref: 'yours:2', address: '/pictures/github-light.png' }] }] } as never);
     try {
       expect(drawn(await draw({ color: '#111827', icon: 'yours:1' }))).toBe('/pictures/github.svg');
       expect(drawn(await draw({ color: '#ffffff', icon: 'yours:2' }))).toBe('/pictures/github-light.png');

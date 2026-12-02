@@ -5,6 +5,7 @@
 // - holding over the page bar's ‹ › flips the page;
 // - a folder never goes into itself or a descendant (a visible reason);
 // - a sub-folder dragged out to the tab forgets this browser's memory of it (drawn minimised).
+import { wireFixture } from '../../../test/wireShape';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
@@ -43,7 +44,7 @@ const ks = (n: number) => Array.from({ length: n }, (_, i) => tile(`k${i + 1}`))
 
 /** Tab t1: tile a, open folder F (k1..k10 and sub-folder S [z]) and open folder E (empty); tab t2. */
 function dash(): TreeDashboard {
-  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
+  return wireFixture({ adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
       { id: 't1', name: 'Main', stopsStatusChecks: false, items: [
@@ -54,7 +55,7 @@ function dash(): TreeDashboard {
       ] },
       { id: 't2', name: 'Two', stopsStatusChecks: false, items: [] }
     ]
-  };
+  } as unknown as TreeDashboard);
 }
 
 let hit: (x: number, y: number) => HitResult;

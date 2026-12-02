@@ -11,7 +11,7 @@ import { config } from '$lib/stores/config';
 const pointers = new Map<string, string>();
 function pic(address: string): string {
   if (!pointers.has(address)) pointers.set(address, `yours:${pointers.size + 1}`);
-  config.set({ dashboards: [{ id: 'bg', backgrounds: [...pointers].map(([a, ref]) => ({ ref, address: a })) }] } as never);
+  config.set({ dashboards: [{ id: 'bg', name: 'D', path: '/bg', position: 0, revision: 1, adminOnly: false, tabs: [], backgrounds: [...pointers].map(([a, ref]) => ({ ref, address: a })) }] } as never);
   return pointers.get(address)!;
 }
 

@@ -43,11 +43,11 @@ const tileNode = (id: string, name: string) => ({
   placement: { x: 0, y: 0 }
 });
 const full = (id: string, name: string, revision: number, tile: string): TreeDashboard => ({
-  id, name, path: `/${id}`, position: id.charCodeAt(0), revision,
+  id, name, path: `/${id}`, position: id.charCodeAt(0), revision, adminOnly: false,
   tabs: [{ id: `t-${id}`, name: 'Main', stopsStatusChecks: false, items: [tileNode(`n-${id}`, tile)] }]
 }) as unknown as TreeDashboard;
 const index = (id: string, name: string, revision: number) =>
-  ({ id, name, path: `/${id}`, position: id.charCodeAt(0), revision, partial: true }) as unknown as TreeDashboard;
+  ({ id, name, path: `/${id}`, position: id.charCodeAt(0), revision, adminOnly: false, partial: true }) as unknown as TreeDashboard;
 const goTo = (seg: string) =>
   pageStore.set!({ url: new URL(`http://localhost/${seg}`), params: { dashboard: seg }, route: { id: '/[dashboard]' } });
 

@@ -38,7 +38,7 @@ const latest = vi.hoisted(() => ({ state: 'current' as 'current' | 'newer' }));
 const signedOutDoc = vi.hoisted(() => () => ({
 	format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 	signedOutView: true,
-	dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
+	dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
 }));
 
 import { config } from '$lib/stores/config';
@@ -53,7 +53,7 @@ import type { Config } from '$lib/types';
 function doc(): Config {
 	return {
 		format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
-		dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
+		dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 3, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }] }]
 	} as unknown as Config;
 }
 
@@ -147,7 +147,7 @@ describe('600 px, signed in', () => {
 	it('Admin only dashboards are listed in the switcher', async () => {
 		isAuthenticated.set(true);
 		const d = doc();
-		config.set({ ...d, dashboards: [d.dashboards[0], { id: 'e', name: 'E', path: '/e', revision: 1, adminOnly: true, tabs: [] }] } as unknown as Config);
+		config.set({ ...d, dashboards: [d.dashboards[0], { id: 'e', name: 'E', path: '/e', position: 0, revision: 1, adminOnly: true, tabs: [] }] } as unknown as Config);
 		render(Navbar, {});
 		await fireEvent.click(screen.getByRole('button', { name: /switch dashboard/ }));
 		await tick();

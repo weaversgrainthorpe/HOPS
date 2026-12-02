@@ -237,8 +237,8 @@ describe('dashboard writes', () => {
 
 describe('index-plus-one and one-dashboard reads', () => {
   const ok = (body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
-  const whole = { id: 'a', name: 'A', path: '/a', revision: 1, tabs: [] };
-  const entry = { id: 'b', name: 'B', path: '/b', revision: 2, partial: true };
+  const whole = { id: 'a', name: 'A', path: '/a', position: 0, adminOnly: false, revision: 1, tabs: [] };
+  const entry = { id: 'b', name: 'B', path: '/b', position: 0, adminOnly: false, revision: 2, partial: true };
 
   it('getConfigFor asks for the dashboard (encoded) and returns the document and its revision', async () => {
     ok({ format: 0, signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [whole, entry], configRevision: 'abc' });
@@ -252,7 +252,7 @@ describe('index-plus-one and one-dashboard reads', () => {
   it('getConfigFor: index entries without a revision, or a dashboard with neither tabs nor the mark, are a visible error', async () => {
     ok({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [whole, entry] });
     await expect(getConfigFor('a')).rejects.toThrow(/can't read/);
-    ok({ format: 0, signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'c', name: 'C', path: '/c', revision: 1 }], configRevision: 'abc' });
+    ok({ format: 0, signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ id: 'c', name: 'C', path: '/c', position: 0, adminOnly: false, revision: 1 }], configRevision: 'abc' });
     await expect(getConfigFor('c')).rejects.toThrow(/can't read/);
   });
   it('getConfigFor accepts the whole config (the offline copy): nothing partial, no revision', async () => {
@@ -273,7 +273,7 @@ describe('index-plus-one and one-dashboard reads', () => {
   it('saveDashboardV3 refuses an index entry or a dashboard without tabs, before any request', async () => {
     ok({ revision: 2 });
     await expect(saveDashboardV3('b', entry as never, 2)).rejects.toThrow(/not the whole dashboard/);
-    await expect(saveDashboardV3('c', { id: 'c', name: 'C', path: '/c', revision: 1 } as never, 1)).rejects.toThrow(/not the whole dashboard/);
+    await expect(saveDashboardV3('c', { id: 'c', name: 'C', path: '/c', position: 0, adminOnly: false, revision: 1 } as never, 1)).rejects.toThrow(/not the whole dashboard/);
     await expect(saveDashboardV3('p', { ...whole, partial: true } as never, 1)).rejects.toThrow(/not the whole dashboard/);
     expect(fetch).not.toHaveBeenCalled();
     expect((await saveDashboardV3('a', whole as never, 1)).revision).toBe(2);

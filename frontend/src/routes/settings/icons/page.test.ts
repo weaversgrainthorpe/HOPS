@@ -254,7 +254,7 @@ describe('/settings/icons', () => {
 		config.set({
 			format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 			dashboards: [{
-				id: 'd1', name: 'Home', path: '/home', revision: 4, icons: [{ ref: 'yours:ia', address: '/icons/a.png' }],
+				id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 4, icons: [{ ref: 'yours:ia', address: '/icons/a.png' }],
 				tabs: [{ id: 'tab1', name: 'Main', stopsStatusChecks: false, items: [
 					{ id: 't1', kind: 'link', name: 'Plex', link: { url: 'http://plex.example.lan', statusCheck: false }, icon: 'yours:ia', placement: { x: 0, y: 0 } }
 				] }]
@@ -279,7 +279,7 @@ describe('/settings/icons', () => {
 		config.set({
 			format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 			dashboards: [{
-				id: 'd1', name: 'Home', path: '/home', revision: 4, icons: [{ ref: 'yours:ia', address: '/icons/a.png' }],
+				id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 4, icons: [{ ref: 'yours:ia', address: '/icons/a.png' }],
 				tabs: [{ id: 'tab1', name: 'Main', stopsStatusChecks: false, items: [
 					{ id: 't1', kind: 'link', name: 'Plex', link: { url: 'http://plex.example.lan', statusCheck: false }, icon: 'yours:ia', size: 'small', placement: { x: 0, y: 0 } }
 				] }]

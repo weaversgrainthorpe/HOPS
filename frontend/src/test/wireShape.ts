@@ -1,5 +1,5 @@
 import type { Background, Dashboard, DashSettings, Folder, Header, Item, Link, MaxTiles, Note, Placement, Script, Tab } from '$lib/generated/wire';
-import { WIRE_DASHBOARD_ANSWER_ONLY } from '$lib/generated/wire';
+import { WIRE_DASHBOARD_ANSWER_ONLY, WIRE_REQUIRED } from '$lib/generated/wire';
 import { SIZE_SPANS } from '$lib/generated/layout';
 import { droppedPaths } from './dropHidden';
 
@@ -53,6 +53,27 @@ export function unknownKeys(level: string, o: unknown, at = level): string[] {
   return out;
 }
 
+const REQUIRED_OF: Record<string, readonly string[]> = {
+  dashboard: WIRE_REQUIRED.Dashboard, tab: WIRE_REQUIRED.Tab, item: WIRE_REQUIRED.Item, placement: WIRE_REQUIRED.Placement,
+  folder: WIRE_REQUIRED.Folder, maxTiles: WIRE_REQUIRED.MaxTiles, link: WIRE_REQUIRED.Link, upCode: WIRE_REQUIRED.CodeRange,
+  note: WIRE_REQUIRED.Note, script: WIRE_REQUIRED.Script, background: WIRE_REQUIRED.Background
+};
+
+/** Every key a save must carry (the generated WIRE_REQUIRED, from Go's `wire:"required"` tags) that tree leaves out,
+ *  by where it is: the server refuses such a save by name (store.MissingField). */
+export function missingKeys(level: string, o: unknown, at = level): string[] {
+  if (!o || typeof o !== 'object') return [];
+  if (Array.isArray(o)) return o.flatMap((x, i) => missingKeys(level, x, `${at}[${i}]`));
+  const obj = o as Obj;
+  const out = (REQUIRED_OF[level] ?? []).filter((k) => obj[k] === undefined).map((k) => `${at}.${k} (left out)`);
+  for (const [k, v] of Object.entries(obj)) {
+    const sub = { background: 'background', tabs: 'tab', items: 'item', placement: 'placement', folder: 'folder',
+      maxTiles: 'maxTiles', link: 'link', upCodes: 'upCode', note: 'note', script: 'script' }[k];
+    if (sub) out.push(...missingKeys(sub, v, `${at}.${k}`));
+  }
+  return out;
+}
+
 const PARTS = ['folder', 'link', 'note', 'script'] as const;
 
 /** Every known key in the wrong place among `items` (on a tab when `onTab`, else inside a folder), by where it is:
@@ -92,23 +113,25 @@ export function misplacedKeys(d: unknown): string[] {
   return (dash.tabs ?? []).flatMap((t, i) => misplacedInItems(t.items, true, `dashboard.tabs[${i}].items`));
 }
 
-/** Everything wrong with a draft's shape: unknown keys (the read's own fields allowed at the top) and misplaced ones. */
+/** Everything wrong with a draft's shape: unknown keys (the read's own fields allowed at the top), misplaced ones and
+ *  required ones left out. */
 export function draftShapeProblems(d: unknown): string[] {
   const answerOnly: readonly string[] = WIRE_DASHBOARD_ANSWER_ONLY;
   const plain = JSON.parse(JSON.stringify(d)) as Obj;
   const top = Object.fromEntries(Object.entries(plain).filter(([k]) => !answerOnly.includes(k)));
-  return [...unknownKeys('dashboard', top), ...misplacedKeys(plain)];
+  return [...unknownKeys('dashboard', top), ...misplacedKeys(plain), ...missingKeys('dashboard', plain)];
 }
 
-/** Everything wrong with what a save sends: no key outside the generated types at all, none misplaced, and nothing
+/** Everything wrong with what a save sends: no key outside the generated types at all, none misplaced, none required left out, and nothing
  *  the server would drop because another choice hides it (decision 4; dropHidden.ts mirrors its DropHidden). */
 export function saveShapeProblems(body: unknown): string[] {
   const plain = JSON.parse(JSON.stringify(body)) as Obj;
-  return [...unknownKeys('dashboard', plain), ...misplacedKeys(plain), ...droppedPaths(plain).map((p) => `${p} (a save drops it)`)];
+  return [...unknownKeys('dashboard', plain), ...misplacedKeys(plain), ...missingKeys('dashboard', plain),
+    ...droppedPaths(plain).map((p) => `${p} (a save drops it)`)];
 }
 
 /**
- * A test fixture, checked to be the wire form before any test uses it: no key outside the generated types (a
+ * A test fixture, checked to be the wire form before any test uses it: every required key there, no key outside the generated types (a
  * dashboard may carry the read's own fields), none misplaced for where it sits (`onTab` for an item: on a tab, or
  * inside a folder). Throws at once, naming each problem, so a fixture in an old or impossible shape can't make a test
  * pass against data the server would never send. Returns the fixture unchanged.
@@ -117,9 +140,13 @@ export function wireFixture<T>(v: T, level: 'dashboard' | 'tab' | 'item' = 'dash
   const plain = JSON.parse(JSON.stringify(v)) as Obj;
   const problems =
     level === 'dashboard' ? draftShapeProblems(plain)
-      : level === 'tab' ? [...unknownKeys('tab', plain), ...misplacedInItems(plain.items, true, 'tab.items')]
-        : [...unknownKeys('item', plain), ...misplacedInItems([plain], onTab, 'item')];
-  if (problems.length) throw new Error(`not a wire-form ${level} fixture:\n  ${problems.join('\n  ')}`);
+      : level === 'tab' ? [...unknownKeys('tab', plain), ...misplacedInItems(plain.items, true, 'tab.items'), ...missingKeys('tab', plain)]
+        : [...unknownKeys('item', plain), ...misplacedInItems([plain], onTab, 'item'), ...missingKeys('item', plain)];
+  if (problems.length) {
+    const shown = problems.slice(0, 20); // a 5,000-tile fixture's every problem would bury the first
+    const more = problems.length > shown.length ? `\n  and ${problems.length - shown.length} more` : '';
+    throw new Error(`not a wire-form ${level} fixture:\n  ${shown.join('\n  ')}${more}`);
+  }
   return v;
 }
 

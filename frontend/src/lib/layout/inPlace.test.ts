@@ -1,3 +1,4 @@
+import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { barMinCols, clampMaxTiles, flowFolder, phoneTabFlow, maxOutline, maxTilesLimits, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
 import { phoneColumns, folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
@@ -7,10 +8,10 @@ import type { FolderItem, FolderShape, ItemSize, TreeItem } from '../types/layou
 
 const CELL = 20;
 const tile = (id: string, size: ItemSize = 'medium'): TreeItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size }) as unknown as TreeItem;
-const folder = (id: string, children: TreeItem[], o: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem => ({
+  { const it = ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size }) as unknown as TreeItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
+const folder = (id: string, children: TreeItem[], o: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem => { const it = ({
   kind: 'folder', id, name: id, size: 'medium', ...o, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...o.folder }
-});
+}) as FolderItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 const own = (id: string, children: TreeItem[], size: ItemSize = 'medium'): FolderItem =>
   folder(id, children, { folder: { itemSizing: 'own' }, size });
 const mediums = (n: number, p = 't'): TreeItem[] => Array.from({ length: n }, (_, i) => tile(`${p}${i}`));

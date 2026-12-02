@@ -553,12 +553,12 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 	const doc = (rev: number, over: { tabBg?: unknown; folderBg?: unknown; noFolder?: boolean; dashBg?: unknown } = {}) => ({
 		format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 		dashboards: [{
-			id: 'd1', name: 'Home', path: '/home', revision: rev,
+			id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: rev,
 			// Phase 3.2b step 13: pictures are pointers, drawn from the dashboard's entries.
 			backgrounds: [{ ref: PA, address: A }, { ref: PB, address: B }],
 			...(over.dashBg ? { background: over.dashBg } : {}),
 			tabs: [{
-				id: 't1', name: 'Media', background: over.tabBg ?? { kind: 'picture', picture: PA },
+				id: 't1', name: 'Media', stopsStatusChecks: false, background: over.tabBg ?? { kind: 'picture', picture: PA },
 				items: over.noFolder ? [] : [{
 					id: 'f1', kind: 'folder', name: 'Services', placement: { x: 0, y: 0, w: 8, h: 6 },
 					folder: { background: over.folderBg ?? { kind: 'picture', picture: PA }, items: [], open: false, showTitle: true, stopsStatusChecks: false }

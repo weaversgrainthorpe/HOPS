@@ -28,7 +28,7 @@ const cur = () => ({
 });
 // The Showcase: a free-layout dashboard (once "view-only (v3)").
 const showcase = {
-	id: 'sc-dash', name: 'Showcase', path: '/showcase', revision: 3,
+	id: 'sc-dash', name: 'Showcase', path: '/showcase', position: 0, adminOnly: false, revision: 3,
 	tabs: [{ id: 'sc-tab-free', name: 'Free', stopsStatusChecks: false, items: [] }]
 };
 

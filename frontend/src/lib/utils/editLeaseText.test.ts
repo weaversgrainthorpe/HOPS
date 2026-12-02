@@ -55,7 +55,7 @@ describe('a 409 edit-lease refusal from each write path', () => {
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
-	const d = { id: 'lab', name: 'Lab', path: '/lab', revision: 3, tabs: [] } as unknown as TreeDashboard;
+	const d = { id: 'lab', name: 'Lab', path: '/lab', position: 0, adminOnly: false, revision: 3, tabs: [] } as unknown as TreeDashboard;
 	const writes: [string, () => Promise<unknown>][] = [
 		['the dashboard PUT (Edit dashboard dialog, Tab order, Duplicates, Check all links, Add to HOPS)', () => saveDashboardV3('lab', d, 3)],
 		['Delete', () => deleteDashboard('lab', 3)],

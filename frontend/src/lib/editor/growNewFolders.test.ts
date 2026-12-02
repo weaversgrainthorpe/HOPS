@@ -2,6 +2,7 @@
 // enough for what's in it when the editor makes it — Duplicate, Paste, Copy, a copied tab — neighbours pushed
 // aside by the push-aside rules, and said. The original is untouched. A save refuses a NEW folder below its
 // minimum, so without this the copy could never be saved.
+import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { boxOf } from '$lib/layout/geometry';
 import { assertGridNoOverlap, copyNodes, duplicateNode, duplicateTab, pasteSnapshot } from './treeOps';
@@ -10,20 +11,20 @@ import { folderMinCells } from '../layout/geometry';
 import type { FolderItem, TreeDashboard, TreeItem, GridBox } from '../types/layout';
 
 const tile = (id: string, pl?: GridBox): TreeItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) }) as unknown as TreeItem;
+  { const it = ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) }) as unknown as TreeItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 const folder = (id: string, name: string, children: TreeItem[], pl?: GridBox): FolderItem =>
-  ({ kind: 'folder', id, name, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as FolderItem;
+  { const it = ({ kind: 'folder', id, name, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as FolderItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 
 /** t1: "Media" stored at 4 x 4 (below its minimum), a tile beside it, a roomy folder "Big" below. */
 function dash(): TreeDashboard {
-  return {
-    id: 'd', name: 'D', path: '/d', revision: 1,
+  return wireFixture({
+    id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1,
     tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
       folder('small', 'Media', [tile('k1'), tile('k2')], { x: 0, y: 0, w: 4, h: 4 }),
       tile('next', { x: 4, y: 0, w: 4, h: 4 }),
       folder('big', 'Big', [tile('k3')], { x: 0, y: 20, w: 24, h: 16 })
     ] }]
-  } as unknown as TreeDashboard;
+  } as unknown as TreeDashboard) as unknown as TreeDashboard;
 }
 function findNode(d: TreeDashboard, id: string): TreeItem {
   const walk = (ns: TreeItem[]): TreeItem | undefined => {

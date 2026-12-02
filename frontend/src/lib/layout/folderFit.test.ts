@@ -34,7 +34,7 @@ function services(): FolderItem {
   });
 }
 function dashWith(...kids: TreeItem[]): TreeDashboard {
-  return { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: kids }] } as TreeDashboard;
+  return { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: kids }] } as TreeDashboard;
 }
 
 beforeEach(() => resetEditor());

@@ -61,7 +61,7 @@ const tile = (id: string, name: string, url: string, on = true) => ({
 /** Home › Main › Media holds Plex (dead, duplicated and blocked by the Media folder) and Plex 2 (its duplicate). */
 function home(): TreeDashboard {
   return {
-    id: 'd', name: 'Home', path: '/home', revision: 4,
+    id: 'd', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 4,
     tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
       { kind: 'folder', id: 'f', name: 'Media', placement: { x: 0, y: 0, w: 16, h: 12 }, folder: { stopsStatusChecks: true, items: [
         tile('plex', 'Plex', 'http://plex.example.lan'),
@@ -433,7 +433,7 @@ describe('Delete after a conflict: the list really is brought up to date', () =>
 
 describe('Check all links: Delete for the ticked tiles, harder cases', () => {
   const other = (): TreeDashboard => ({
-    id: 'e', name: 'Lab', path: '/lab', revision: 2,
+    id: 'e', name: 'Lab', path: '/lab', position: 0, adminOnly: false, revision: 2,
     tabs: [{ id: 'u', name: 'Bench', stopsStatusChecks: false, items: [{ ...tile('nas', 'NAS', 'http://nas.example.lan'), placement: { x: 0, y: 0 } }] }]
   }) as unknown as TreeDashboard;
   const nas = (): api.LinkCheckFailure => ({ ...failure('nas', 'NAS'), dashboardId: 'e', dashboardName: 'Lab', dashboardPath: '/lab', tabId: 'u', folderIds: [], path: ['Lab', 'Bench'] });
@@ -515,7 +515,7 @@ describe('the safety net and one message', () => {
   it('a row gone from its dashboard when Edit… is clicked says it moved, and where', async () => {
     const d = home();
     mediaOf(d).splice(0, 1);
-    const lab = { id: 'e', name: 'Lab', path: '/lab', revision: 2, tabs: [{ id: 'u', name: 'Bench', stopsStatusChecks: false, items: [{ ...tile('plex', 'Plex', 'http://plex.example.lan'), placement: { x: 0, y: 0 } }] }] };
+    const lab = { id: 'e', name: 'Lab', path: '/lab', position: 0, adminOnly: false, revision: 2, tabs: [{ id: 'u', name: 'Bench', stopsStatusChecks: false, items: [{ ...tile('plex', 'Plex', 'http://plex.example.lan'), placement: { x: 0, y: 0 } }] }] };
     config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d, lab] } as unknown as Config);
     vi.mocked(api.getDeadLinks).mockResolvedValue(deadReport(['plex']));
     render(DeadLinks);

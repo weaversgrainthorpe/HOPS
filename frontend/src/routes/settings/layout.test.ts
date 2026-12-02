@@ -62,7 +62,7 @@ function doc(extra: Partial<Config> = {}): Config {
 	return {
 		format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 		dashboards: [{
-			id: 'd', name: 'D', path: '/d', revision: 1,
+			id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1,
 			tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [
 				{ kind: 'link', id: 'a', name: 'a', link: { url: 'http://x', statusCheck: false }, placement: { x: 0, y: 0 } } as unknown as TreeItem
 			] }]
@@ -574,11 +574,11 @@ describe('settings shell, Dashboards pages', () => {
 describe('settings shell, arriving with only the index of the other dashboards', () => {
 	const partialDoc = () => {
 		const d = doc();
-		return { ...d, dashboards: [...d.dashboards, { id: 'e', name: 'E', path: '/e', revision: 2, partial: true }] } as Config;
+		return { ...d, dashboards: [...d.dashboards, { id: 'e', name: 'E', path: '/e', position: 0, adminOnly: false, revision: 2, partial: true }] } as Config;
 	};
 	const fullDoc = () => {
 		const d = doc();
-		return { ...d, dashboards: [...d.dashboards, { id: 'e', name: 'E', path: '/e', revision: 2, tabs: [] }] } as Config;
+		return { ...d, dashboards: [...d.dashboards, { id: 'e', name: 'E', path: '/e', position: 0, adminOnly: false, revision: 2, tabs: [] }] } as Config;
 	};
 
 	beforeEach(() => {

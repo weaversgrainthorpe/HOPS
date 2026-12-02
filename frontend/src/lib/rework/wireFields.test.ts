@@ -110,7 +110,7 @@ function editorActions(d0: TreeDashboard): [string, () => TreeDashboard][] {
   ];
   if (tab) {
     out.push(
-      ['a new tile', () => insertNew(d(), { ...blankTile(d0), id: 'new-tile', name: 'New', link: { url: 'https://new.example.com' } } as TileItem, { tabId: tab.id })],
+      ['a new tile', () => insertNew(d(), { ...blankTile(d0), id: 'new-tile', name: 'New', link: { url: 'https://new.example.com', statusCheck: false } } as TileItem, { tabId: tab.id })],
       ['a new folder', () => insertNew(d(), { ...blankFolder(d0), id: 'new-folder', name: 'New' }, { tabId: tab.id })],
       ['a tab renamed', () => updateTab(d(), tab.id, { name: 'Renamed' })],
       ['a tab duplicated', () => duplicateTab(d(), tab.id, ids(d0)).dashboard],
@@ -218,7 +218,7 @@ describe('the editor\'s own output over every fixture (review #9)', () => {
     const f = d.tabs[0].items.find(isFolderItem)!;
     const placedInside = { ...structuredClone(f.folder.items[0] ?? d.tabs[0].items[0]), placement: { x: 0, y: 0 } } as TreeItem;
     f.folder.items = [placedInside];
-    (f as unknown as { link: unknown }).link = { url: 'https://x.example.com' };
+    (f as unknown as { link: unknown }).link = { url: 'https://x.example.com', statusCheck: false };
     delete (f.placement as Partial<GridBox>).w;
     expect(draftShapeProblems(d)).toEqual([
       'dashboard.tabs[0].items[' + d.tabs[0].items.indexOf(f) + '].placement (a folder without its size)',

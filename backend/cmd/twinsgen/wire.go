@@ -34,7 +34,30 @@ func wire(f *file) error {
 			return err
 		}
 	}
+	wireRequired(f)
 	return nil
+}
+
+// wireRequired writes, for each saved struct, the fields a save must carry (Go's `wire:"required"` tags: every
+// field the read always writes, controller's ruling 2026-12-01), so the browser's tests can check a fixture or the
+// editor's output for a left-out one at run time, from the same source as the server's refusal (MissingField).
+func wireRequired(f *file) {
+	f.line("")
+	f.line("/** Each saved type's fields a save must carry (Go: the `wire:\"required\"` tags; store.MissingField refuses one left out). */")
+	f.line("export const WIRE_REQUIRED = {")
+	for _, r := range []any{store.Dashboard{}, store.Tab{}, store.Item{}, store.Placement{}, store.Folder{}, store.MaxTiles{},
+		store.Link{}, store.CodeRange{}, store.Note{}, store.Script{}, store.Background{}} {
+		t := reflect.TypeOf(r)
+		var keys []string
+		for i := 0; i < t.NumField(); i++ {
+			if sf := t.Field(i); sf.Tag.Get("wire") == "required" {
+				name, _, _ := strings.Cut(sf.Tag.Get("json"), ",")
+				keys = append(keys, js(name))
+			}
+		}
+		f.line("  %s: [%s],", t.Name(), strings.Join(keys, ", "))
+	}
+	f.line("} as const;")
 }
 
 // wireRoots are the structs wire.ts writes, in its order.

@@ -36,7 +36,7 @@ class FakeRO {
 const docWith = (name: string, path: string, extra: Record<string, unknown>[] = []): Config => ({
   format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
   dashboards: [
-    { id: 'd1', name, path, revision: 2, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }] },
+    { id: 'd1', name, path, position: 0, revision: 2, adminOnly: false, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }] },
     ...extra
   ]
 }) as unknown as Config;

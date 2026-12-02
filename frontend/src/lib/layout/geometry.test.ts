@@ -1,3 +1,4 @@
+import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { readingOrder, clampPlacement, previewChildren, previewCount, planCanvas, isRenderable, isPlaced } from './geometry';
 import {
@@ -8,10 +9,10 @@ import type { FolderItem, TreeItem, TreeTab, GridBox } from '../types/layout';
 const p = (x: number, y: number, w = 1, h = 1): GridBox => ({ x, y, w, h });
 /** A tile; `pl` only on a tab (folder contents have no placements). */
 const tile = (id: string, pl?: GridBox): TreeItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) }) as unknown as TreeItem;
-const folder = (children: TreeItem[] = []): FolderItem => ({
+  { const it = ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) }) as unknown as TreeItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
+const folder = (children: TreeItem[] = []): FolderItem => { const it = ({
   kind: 'folder', id: 'f', name: 'f', folder: { open: false, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: p(0, 0)
-});
+}) as FolderItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 const tab = (over: Partial<TreeTab> = {}): TreeTab =>
   ({ id: 't', name: 't', stopsStatusChecks: false, items: [], ...over });
 
@@ -92,7 +93,9 @@ describe('robustness', () => {
     expect(r).toEqual([v0, v1, bad[0], bad[1], bad[2]]);
   });
   it('previewChildren skips non-renderable children and keeps the order', () => {
-    const f = folder([null, tile('a'), 'x', tile('b')] as unknown as TreeItem[]);
+    // Deliberately odd contents (a null and a string), so built by hand: the builder checks for the wire form.
+    const f = { ...folder([tile('a'), tile('b')]) } as FolderItem;
+    f.folder = { ...f.folder, items: [null, tile('a'), 'x', tile('b')] as unknown as TreeItem[] };
     expect(previewChildren(f).map((n) => n.id)).toEqual(['a', 'b']);
   });
   it('clampPlacement guards non-finite and fractional values', () => {

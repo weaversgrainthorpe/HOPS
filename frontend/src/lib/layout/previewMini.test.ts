@@ -1,12 +1,13 @@
 // Task 34: a closed folder's preview draws each item as a miniature of how it looks open in the folder.
+import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import { MINI_FOLDER_ITEMS, miniFolder, miniItem, miniTile } from './previewMini';
 import type { FolderItem, TileItem } from '$lib/types/layout';
 
 const tile = (id: string, extra: Partial<TileItem> = {}): TileItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', ...extra }) as TileItem;
+  { const it = ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, icon: 'mdi:home', size: 'medium', ...extra }) as TileItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 const folder = (id: string, children: unknown[], extra: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> } = {}): FolderItem =>
-  ({ kind: 'folder', id, name: id, size: 'medium', ...extra, folder: { open: false, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...extra.folder } }) as FolderItem;
+  { const it = ({ kind: 'folder', id, name: id, size: 'medium', ...extra, folder: { open: false, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...extra.folder } }) as FolderItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 
 /** The dashboard's icon entries the tests' pictures of yours come from. */
 const PICS = [[{ ref: 'yours:x', address: '/icons/x.png' }, { ref: 'yours:gh', address: '/icons/gh.png' }, { ref: 'yours:a', address: '/icons/a.png' }]];
@@ -77,13 +78,13 @@ describe('preview items are mini tiles', () => {
     expect(miniTile(tile('a', { icon: 'app:plex' })).glyph).toEqual({ address: '/api/icons/dashboard/plex.svg' });
     expect(miniTile(tile('a', { icon: 'mdi:lan' })).glyph).toEqual({ name: 'mdi:lan' });
     expect(miniTile(tile('a', { icon: 'none' })).glyph).toBeNull();
-    expect(miniTile(tile('a', { kind: 'note', icon: '' })).glyph).toBeNull();
+    expect(miniTile(tile('a', { kind: 'note', link: undefined, note: { noteDroop: false }, icon: '' } as Partial<TileItem>)).glyph).toBeNull();
   });
   it('its dot: a checked link tile\'s status, a script tile\'s computer, none for a note or a tile switched off', () => {
     expect(miniTile(tile('a', { link: { url: 'http://a.test', statusCheck: true } })).dot).toBe('status');
     expect(miniTile(tile('a')).dot).toBeNull();
-    expect(miniTile(tile('a', { kind: 'script' } as Partial<TileItem>)).dot).toBe('script');
-    expect(miniTile(tile('a', { kind: 'note' })).dot).toBeNull();
+    expect(miniTile(tile('a', { kind: 'script', link: undefined, script: { computer: 'nas', action: 'backup', showOutput: true, whenClicked: 'run', signedInOnly: true } } as Partial<TileItem>)).dot).toBe('script');
+    expect(miniTile(tile('a', { kind: 'note', link: undefined, note: { noteDroop: false } } as Partial<TileItem>)).dot).toBeNull();
     expect(miniTile(tile('a', { link: { url: 'http://a.test', statusCheck: false } })).dot).toBeNull();
   });
 });

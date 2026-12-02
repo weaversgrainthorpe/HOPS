@@ -93,7 +93,7 @@ describe('openInPlace: which folder inside a folder is open (never saved)', () =
     openInPlace('d', 'x', 'y');
     openInPlace('d', 'other', 'q');
     const tab = tabOf([folder('box', [tile('t')])]);
-    const dash = { id: 'd', name: 'D', path: '/d', revision: 1, tabs: [tab, { id: 't2', name: 'T2', stopsStatusChecks: false, items: [folder('other', [folder('q', [])])] }] } as any;
+    const dash = { id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 1, tabs: [tab, { id: 't2', name: 'T2', stopsStatusChecks: false, items: [folder('other', [folder('q', [])])] }] } as any;
     expect(() => pruneOpen('d', tab, dash)).not.toThrow();
     expect(get(openInPlaceFor('d'))).toEqual({ other: 'q' });
   });

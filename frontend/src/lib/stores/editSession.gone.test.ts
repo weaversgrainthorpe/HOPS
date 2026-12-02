@@ -41,7 +41,7 @@ import ConflictBanner from '$lib/components/ConflictBanner.svelte';
 import type { TreeDashboard, TreeConfig } from '$lib/types/layout';
 
 const dash = (over: Partial<TreeDashboard> = {}): TreeDashboard =>
-	({ id: 'd', name: 'Lab', path: '/lab', revision: 7, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }], ...over }) as TreeDashboard;
+	({ id: 'd', name: 'Lab', path: '/lab', position: 0, adminOnly: false, revision: 7, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }], ...over }) as TreeDashboard;
 const other = (): TreeDashboard => ({ id: 'o', name: 'Other', path: '/o', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] }) as TreeDashboard;
 const docOf = (...ds: TreeDashboard[]): TreeConfig => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: ds });
 const rename = (n: string) => (d: TreeDashboard) => ({ ...d, name: n });
@@ -89,7 +89,7 @@ describe('a Save whose dashboard was deleted somewhere else', () => {
 		render(ConflictBanner);
 		vi.mocked(api.previewImport).mockResolvedValue({ preview: true, format: 'HOPS v3 export', dashboards: [{ index: 0, name: 'Mine', path: '/lab', tabs: 1, clash: null }] });
 		vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'ok', assetsFailed: [], summary: { added: ['Mine'], replaced: [], renamed: [], skipped: [] } });
-		vi.mocked(api.getConfig).mockResolvedValue(docOf(other(), dash({ id: 'n1', name: 'Mine', path: '/lab', revision: 1 })) as never);
+		vi.mocked(api.getConfig).mockResolvedValue(docOf(other(), dash({ id: 'n1', name: 'Mine', path: '/lab', position: 0, adminOnly: false, revision: 1 })) as never);
 		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/lab'));
 		const file = vi.mocked(api.importConfig).mock.calls[0][0] as File;
@@ -155,7 +155,7 @@ describe('the 409 banner can keep the draft', () => {
 		render(ConflictBanner);
 		vi.mocked(api.previewImport).mockResolvedValue({ preview: true, format: 'HOPS v3 export', dashboards: [{ index: 0, name: 'Lab', path: '/lab', tabs: 2, clash: { id: 'd', name: 'Lab', path: '/lab' } }] });
 		vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'ok', assetsFailed: [], summary: { added: [], replaced: [], renamed: [{ from: 'Lab', to: 'Lab (2)' }], skipped: [] } });
-		vi.mocked(api.getConfig).mockResolvedValue(docOf(dash({ revision: 9 }), other(), dash({ id: 'n2', name: 'Lab (2)', path: '/lab-2', revision: 1 })) as never);
+		vi.mocked(api.getConfig).mockResolvedValue(docOf(dash({ position: 0, adminOnly: false, revision: 9 }), other(), dash({ id: 'n2', name: 'Lab (2)', path: '/lab-2', revision: 1 })) as never);
 		await fireEvent.click(screen.getByRole('button', { name: 'Save my version as a new dashboard' }));
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/lab-2'));
 		expect(vi.mocked(api.importConfig).mock.calls[0][1]).toEqual({ choices: ['keep'], targets: ['d'] });
@@ -228,7 +228,7 @@ describe('Save as a new dashboard: every outcome is said', () => {
 		expect(note.textContent).not.toMatch(/Not saved as a new dashboard/);
 		expect(get(session)!.draft.name).toBe('Mine');
 		// It had been saved: the retry finds it and makes nothing.
-		vi.mocked(api.getConfig).mockResolvedValue(docOf(other(), dash({ id: 'n1', name: 'Mine', path: '/lab', revision: 1 })) as never);
+		vi.mocked(api.getConfig).mockResolvedValue(docOf(other(), dash({ id: 'n1', name: 'Mine', path: '/lab', position: 0, adminOnly: false, revision: 1 })) as never);
 		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/lab'));
 		expect(api.importConfig).toHaveBeenCalledTimes(1);
@@ -253,7 +253,7 @@ describe('Save as a new dashboard: every outcome is said', () => {
 		const before = get(session)!.draft;
 		expect(apply('Late', rename('Later'))).toBe(false);
 		expect(get(session)!.draft).toBe(before);
-		vi.mocked(api.getConfig).mockResolvedValue(docOf(other(), dash({ id: 'n1', name: 'Mine', path: '/lab', revision: 1 })) as never);
+		vi.mocked(api.getConfig).mockResolvedValue(docOf(other(), dash({ id: 'n1', name: 'Mine', path: '/lab', position: 0, adminOnly: false, revision: 1 })) as never);
 		answer({ success: true, message: 'ok', assetsFailed: [], summary: { added: ['Mine'], replaced: [], renamed: [], skipped: [] } });
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/lab'));
 		expect(get(sessionBusy)).toBeNull();

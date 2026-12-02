@@ -8,7 +8,7 @@ import { config } from '$lib/stores/config';
 // (`pic`) has its entry held with a stored dashboard, which the picker draws from.
 const pointers = new Map<string, string>();
 const syncPics = () =>
-  config.set({ dashboards: [{ id: 'bg', backgrounds: [...pointers].map(([a, ref]) => ({ ref, address: a, name: a.split('/').pop() })) }] } as never);
+  config.set({ dashboards: [{ id: 'bg', name: 'D', path: '/bg', position: 0, revision: 1, adminOnly: false, tabs: [], backgrounds: [...pointers].map(([a, ref]) => ({ ref, address: a, name: a.split('/').pop() })) }] } as never);
 function pic(address: string): string {
   if (!pointers.has(address)) pointers.set(address, `yours:${pointers.size + 1}`);
   syncPics();

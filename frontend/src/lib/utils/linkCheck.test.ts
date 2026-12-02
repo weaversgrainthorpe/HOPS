@@ -94,7 +94,7 @@ describe('notCheckedText', () => {
 
 describe('watchTiles', () => {
   const dash = {
-    id: 'd', name: 'D', path: '/d', revision: 3,
+    id: 'd', name: 'D', path: '/d', position: 0, adminOnly: false, revision: 3,
     tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
       { kind: 'link', id: 'a', name: 'A', link: { url: 'http://a.example.lan', statusCheck: false } },
       { kind: 'link', id: 'b', name: 'B', link: { url: 'http://b.example.lan', upCodes: [{ from: 200, to: 299 }], statusCheck: false } },
