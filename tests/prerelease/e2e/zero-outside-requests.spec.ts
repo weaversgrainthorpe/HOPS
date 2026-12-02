@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures';
-import { getCsrfToken, startScan } from '../helpers';
+import { getCsrfToken, startScan, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 import { refuseOutsideHops, watchPolicyRefusals } from './outsideHops';
 
 // Task 171, Ruling R1 (owner, 2026-11-25): "NO links to internet icons, pictures. they are ALL to be
@@ -10,8 +11,9 @@ import { refuseOutsideHops, watchPolicyRefusals } from './outsideHops';
 //
 // What it walks: a dashboard with icons from every built-in set, a background, and a note holding a
 // picture link (shown as text, never loaded); the icon picker with each Source; Settings › Icons;
-// Settings › Backgrounds; the Time zone map (Settings › Global settings); a Discovery scan's results and Diagnostics; Help and About. Also an old
-// tile whose icon is a web address and a dashboard background that is one (removed at import, never loaded).
+// Settings › Backgrounds; the Time zone map (Settings › Global settings); a Discovery scan's results and Diagnostics; Help and About. And,
+// in its own test, an old tile whose icon is a web address and a dashboard background that is one (removed at
+// import, never loaded).
 //
 // Not walked here: the service worker (the suite blocks it, playwright.config.ts). It passes every
 // request to another origin straight through untouched (service-worker.ts: `url.origin !==
@@ -22,7 +24,30 @@ const NOTE_TEXT = 'A picture link: ![logo](https://pics.example.com/logo.png) an
 
 let made = '';
 
+/** The walk's dashboard, seeded through seedDashboard: the wire form (3.1's 24-column cells doubled; a tile placed by
+ *  its corner), a tile per icon set, a wide note holding a picture link, and HOPS's own preset as the tab's background. */
 async function seed(page: Page): Promise<{ path: string; id: (s: string) => string }> {
+  const p = `t171z${Date.now().toString(36)}`;
+  const id = (s: string) => `${p}-${s}`;
+  const items: WireItem[] = SETS.map((icon, i): WireItem => ({
+    id: id(`t${i}`), kind: 'link', name: `Tile ${i}`, icon, size: 'medium', placement: { x: (i % 6) * 4, y: 0 },
+    link: { url: `https://t${i}.example.lan/`, openMode: 'newtab', statusCheck: false },
+  }));
+  items.push({
+    id: id('note'), kind: 'note', name: 'Picture link', description: NOTE_TEXT, size: 'large', placement: { x: 0, y: 4, w: 24, h: 6 },
+    note: { noteDroop: false },
+  });
+  const d = await seedDashboard(page, page.context(), `Zero outside ${p}`, `/${p}`, [{
+    id: id('tab'), name: 'Main', stopsStatusChecks: false, items,
+    background: { kind: 'picture', picture: 'preset:dark-gradient.jpg', fit: 'cover', opacity: 1, overlayBlur: 0, overlayOpacity: 0.3 },
+  }]);
+  made = d.id;
+  return { path: d.path, id };
+}
+
+/** 3.1's stored form, for the old-export test only: a tile whose icon is a web address and a dashboard background that
+ *  is one, as an old export carries them (the import is its subject). */
+async function seedOldExport(page: Page): Promise<{ path: string; id: (s: string) => string }> {
   const p = `t171z${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const tiles: Record<string, unknown>[] = SETS.map((icon, i) => ({
@@ -108,12 +133,6 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
   await expect(note).toContainText('![logo](https://pics.example.com/logo.png)');
   await expect(note.locator('img')).toHaveCount(0);
   await expect(page.locator('img[src*="pics.example.com"]')).toHaveCount(0);
-  // The web-address icon couldn't be copied in when the file was imported (Task 195), so it was removed:
-  // the tile shows HOPS's generic icon (drawn by HOPS, no picture), and no picture of the other site is anywhere.
-  await expect(page.locator(`[data-node-id="${id('webicon')}"] img`)).toHaveCount(0);
-  await expect(page.locator(`[data-node-id="${id('webicon')}"] svg`).first()).toBeVisible();
-  await expect(page.locator('img[src*="pics.example.invalid"]')).toHaveCount(0);
-  expect(await page.evaluate(() => [...document.querySelectorAll('*')].some((e) => getComputedStyle(e).backgroundImage.includes('pics.example.invalid')))).toBe(false);
 
   // 3. The icon picker, with each Source.
   await page.locator('[aria-label="Enter edit mode"]').click();
@@ -183,4 +202,20 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
 
   expect(outside, `requests left HOPS: ${outside.join(', ')}`).toEqual([]);
   expect(refused, `loads from outside HOPS the page security policy refused: ${refused.join(', ')}`).toEqual([]);
+});
+
+// Split from the walk above (controller's ruling (c), 2026-12-02): an old export's outside picture addresses can't be
+// in the wire form at all (a save refuses a picture HOPS doesn't have), so they arrive only through import.
+test('an old export\'s outside pictures: the import removes them, and the page never loads one', async ({ page, context }, testInfo) => {
+  const outside = await refuseOutsideHops(context, String(testInfo.project.use.baseURL));
+  const { path, id } = await seedOldExport(page);
+  await page.goto(path);
+  // The web-address icon couldn't be copied in when the file was imported (Task 195), so it was removed:
+  // the tile shows HOPS's generic icon (drawn by HOPS, no picture), and no picture of the other site is anywhere.
+  await expect(page.locator(`[data-node-id="${id('webicon')}"] img`)).toHaveCount(0);
+  await expect(page.locator(`[data-node-id="${id('webicon')}"] svg`).first()).toBeVisible();
+  await expect(page.locator('img[src*="pics.example.invalid"]')).toHaveCount(0);
+  expect(await page.evaluate(() => [...document.querySelectorAll('*')].some((e) => getComputedStyle(e).backgroundImage.includes('pics.example.invalid')))).toBe(false);
+  await page.waitForLoadState('networkidle');
+  expect(outside, `requests left HOPS: ${outside.join(', ')}`).toEqual([]);
 });
