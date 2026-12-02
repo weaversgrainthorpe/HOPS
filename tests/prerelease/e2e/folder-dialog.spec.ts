@@ -575,9 +575,10 @@ test.describe('coloured tabs use the one text colour rule', () => {
   });
 });
 
-// Fix round 2: hover shows on the light theme. (An unreadable tab colour can no longer be stored: a save refuses
-// it and the upgrade leaves it out and lists it, as Go's TestConvertTabColourAndFolderTransitionAreListed proves.)
-test.describe('coloured tabs: hover on light', () => {
+// Fix round 2: hover shows on the light theme, and a coloured tab keeps its focus ring. (An unreadable tab colour
+// can no longer be stored: a save refuses it and the upgrade leaves it out and lists it, as Go's
+// TestConvertTabColourAndFolderTransitionAreListed proves.)
+test.describe('coloured tabs: hover on light, focus ring', () => {
   test('light theme: hovering a coloured tab changes its border to one that stands out from the page', async ({ page, context }) => {
     await page.addInitScript(() => localStorage.setItem('hops_theme', 'light'));
     const f = await importDash(page, context, blue, {}, [
@@ -593,5 +594,19 @@ test.describe('coloured tabs: hover on light', () => {
     await expect.poll(() => tab.evaluate((e) => getComputedStyle(e).borderTopColor)).not.toBe(before);
     const after = await tab.evaluate((e) => getComputedStyle(e).borderTopColor);
     expect(after).not.toMatch(/rgba?\(255, 255, 255/);
+  });
+
+  // A coloured tab keeps its keyboard focus ring in edit mode (review step 17, finding 7: the deleted
+  // unreadable-colour test checked this too; an unreadable colour can no longer be stored).
+  test('edit mode: a coloured tab keeps its focus ring', async ({ page, context }) => {
+    const f = await importDash(page, context, blue, { color: '#2563eb' });
+    await page.goto(f.path);
+    await enterEdit(page);
+    const tab = page.locator(`[data-tab-button="${f.id('tab')}"]`);
+    await tab.focus();
+    await page.keyboard.press('ArrowRight'); // keyboard use: focus-visible applies
+    await tab.focus();
+    const ring = await tab.evaluate((e) => getComputedStyle(e).outlineStyle);
+    expect(ring).not.toBe('none');
   });
 });
