@@ -6,10 +6,8 @@
 // too, listing only the dashboards a viewer can open (owner 2026-11-23). The title is back in the centre of the bar: centred, whole, never overlapping, never
 // scrolling sideways — at 375, 1280, 1416 and 1920, view and edit mode, with 4 and with 8 dashboards.
 import { test, expect, type Page, type BrowserContext, type Browser } from './fixtures';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getCsrfToken, closeContext, releaseEditLeases, setUsableWidth, visibleWidth } from '../helpers';
+import { getCsrfToken, closeContext, releaseEditLeases, setUsableWidth, visibleWidth, seedDashboard, seedShowcase } from '../helpers';
+import type { Header } from '../../../frontend/src/lib/generated/wire';
 
 let seq = 0;
 const made: string[] = [];
@@ -31,48 +29,24 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
-async function importDoc(page: Page, context: BrowserContext, dash: Record<string, unknown>) {
-  const doc = { format: 'hops-export', schemaVersion: 3, exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'sw.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id as string);
-}
-
-/** The bundled Showcase, every id prefixed so this copy never collides with another. */
+/** The bundled Showcase, seeded through seedShowcase (the wire form), every id prefixed so this copy never
+ *  collides with another. */
 async function showcase(page: Page, context: BrowserContext, name: string) {
-  const fixture = JSON.parse(fs.readFileSync(
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend/internal/configdoc/testdata/v3_showcase_export.json'), 'utf8'));
   const p = `sw${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const dash = fixture.config.dashboards[0];
-  const prefix = (n: { id: string; content?: { children: unknown[] }; root?: { children: unknown[] } }) => {
-    n.id = `${p}-${n.id}`;
-    for (const c of (n.content ?? n.root)?.children ?? []) prefix(c as typeof n);
-  };
-  prefix(dash);
-  for (const t of dash.tabs) prefix(t);
-  dash.path = `/${p}`;
-  dash.name = name;
-  await importDoc(page, context, dash);
-  return { path: dash.path as string, id: (s: string) => `${p}-${s}`, dashId: dash.id as string };
+  const sc = await seedShowcase(page, context, name, p);
+  made.push(sc.dash);
+  return { path: sc.path, id: sc.id, dashId: sc.dash };
 }
 
-/** A small one-tab dashboard called `name`. */
-async function plainDash(page: Page, context: BrowserContext, name: string, header?: Record<string, unknown>) {
+/** A small one-tab dashboard called `name`, seeded through seedDashboard (the wire form). */
+async function plainDash(page: Page, context: BrowserContext, name: string, header?: Header) {
   const p = `sw${Date.now().toString(36)}${(seq++).toString(36)}`;
-  await importDoc(page, context, {
-    id: `${p}-dash`, name, order: 0, path: `/${p}`, revision: 1, ...(header ? { header } : {}),
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
-      { kind: 'tile', id: `${p}-a`, name: 'A tile', url: 'http://a.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } }
-    ] } }]
-  });
-  return { path: `/${p}`, id: (s: string) => `${p}-${s}`, dashId: `${p}-dash` };
+  const d = await seedDashboard(page, context, name, `/${p}`, [{ id: `${p}-tab`, name: 'Main', stopsStatusChecks: false, items: [
+    { kind: 'link', id: `${p}-a`, name: 'A tile', icon: 'mdi:home', size: 'medium', placement: { x: 0, y: 0 },
+      link: { url: 'http://a.test', openMode: 'newtab', statusCheck: false } }
+  ] }], header ? { header } : {});
+  made.push(d.id);
+  return { path: d.path, id: (s: string) => `${p}-${s}`, dashId: d.id };
 }
 
 /** A typical dev set (Sample, Admin tools, Weavers, v3 Showcase), plus more to make `total`. */
@@ -95,8 +69,8 @@ async function dashboards(page: Page, context: BrowserContext, total: number) {
 /** Every dashboard, in Settings (display) order, as the server stores it. */
 async function ordered(page: Page) {
   const cfg = await (await page.request.get('/api/config')).json();
-  return (cfg.dashboards as { id: string; name: string; path: string; order?: number; adminOnly?: boolean }[])
-    .map((d, i) => ({ d, i, k: typeof d.order === 'number' ? d.order : Infinity }))
+  return (cfg.dashboards as { id: string; name: string; path: string; position?: number; adminOnly?: boolean }[])
+    .map((d, i) => ({ d, i, k: typeof d.position === 'number' ? d.position : Infinity }))
     .sort((a, b) => (a.k === b.k ? a.i - b.i : a.k - b.k))
     .map((x) => x.d);
 }
@@ -382,7 +356,9 @@ test.describe('the dashboard switcher', () => {
       await page.goto(after[0].path);
       await switcher(page).click();
       await expect(items(page)).toHaveText(rowsOf(after.map((d) => d.name)));
-      await expect(menu(page).locator('[aria-current="page"]')).toHaveText(after[0].name);
+      // The current row, read as every row is (rowsOf): its name, and its Admin only badge if it has one (the
+      // first may now be the fresh server's Admin tools: a seeded dashboard goes at the end of the order).
+      await expect(menu(page).locator('[aria-current="page"]')).toHaveText(rowsOf([after[0].name])[0]);
     } finally {
       await put(ids);
     }
@@ -502,10 +478,10 @@ test.describe('the title hidden — a compact "Dashboards ▾" switcher for an a
   const compact = (page: Page) => page.locator('.navbar').getByRole('button', { name: 'Dashboards — switch dashboard', exact: true });
 
   async function headless(page: Page, context: BrowserContext) {
-    const d = await plainDash(page, context, 'No title here', { showLeft: true, showCenter: false });
+    const d = await plainDash(page, context, 'No title here', { title: 'none' });
     const cfg = await (await page.request.get('/api/config')).json();
     const stored = cfg.dashboards.find((x: { id: string }) => x.id === d.dashId);
-    expect(stored?.header?.showCenter, 'the dashboard stores its title as hidden').toBe(false);
+    expect(stored?.header?.title, 'the dashboard stores its title as hidden').toBe('none');
     return d;
   }
 

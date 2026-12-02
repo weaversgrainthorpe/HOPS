@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 // Dragging an item to the bottom edge of the window scrolls the page by itself (the vertical
 // edge scroll), and the held item is still the one being dragged. Needs Chromium (real layout).
@@ -7,25 +8,17 @@ import { getCsrfToken } from '../helpers';
 let seq = 0;
 const made: string[] = [];
 
+/** Seed one dashboard through seedDashboard, the wire form (3.1's 24-column cells doubled; a tile placed by its corner). */
 async function seed(page: Page, context: BrowserContext) {
   const p = `iesc${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const tile = (id: string, name: string, x: number, y: number) => ({
-    id: `${p}-${id}`, kind: 'tile', type: 'link', name, url: `https://${id}.example.lan/`, icon: 'mdi:lan',
-    openMode: 'newtab', size: 'medium', order: 0, placement: { x, y, w: 2, h: 2 }
+  const tile = (id: string, name: string, x: number, y: number): WireItem => ({
+    id: `${p}-${id}`, kind: 'link', name, icon: 'mdi:lan', size: 'medium', placement: { x: 2 * x, y: 2 * y },
+    link: { url: `https://${id}.example.lan/`, openMode: 'newtab', statusCheck: false }
   });
-  const dash = {
-    id: `${p}-dash`, name: `Edge ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: `${p}-t1`, name: 'Main', order: 0, root: { columns: 24, children: [tile('a', 'Alpha', 0, 0), ...Array.from({ length: 6 }, (_, i) => tile(`z${i}`, `Far${i}`, 2 * i, 40))] } }]
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { path: `/${p}`, alpha: `${p}-a` };
+  const d = await seedDashboard(page, context, `Edge ${p}`, `/${p}`, [{ id: `${p}-t1`, name: 'Main', stopsStatusChecks: false,
+    items: [tile('a', 'Alpha', 0, 0), ...Array.from({ length: 6 }, (_, i) => tile(`z${i}`, `Far${i}`, 2 * i, 40))] }]);
+  made.push(d.id);
+  return { path: d.path, alpha: `${p}-a` };
 }
 
 test.afterEach(async ({ page, context }) => {

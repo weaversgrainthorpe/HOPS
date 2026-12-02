@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, deleteDashboardsNamed, setSetting, leaveEditMode } from '../helpers';
+import { getCsrfToken, deleteDashboardsNamed, setSetting, leaveEditMode, seedDashboard } from '../helpers';
+import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // In a real browser: Locate arriving at a dashboard with edit mode on finds the tile once that
 // dashboard's draft is ready — never a false "its tab is no longer on this dashboard" (Task 35).
@@ -7,50 +8,34 @@ import { getCsrfToken, deleteDashboardsNamed, setSetting, leaveEditMode } from '
 // and icons' where-used) goes through the same reveal; Blocked status checks and Search are driven
 // here. Synthetic dashboards only, deleted afterwards; the global setting is put back.
 
-const placement = (x: number, y: number, w = 2, h = 2) => ({ x, y, w, h });
-const nulls = { statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null };
+/** A place in 3.1's 24-column cells, doubled onto the 48-column grid (a tile's corner; a folder's box). */
+const corner = (x: number, y: number) => ({ x: 2 * x, y: 2 * y });
+const box = (x: number, y: number, w: number, h: number) => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
 
+/** Two dashboards seeded through seedDashboard (the wire form). */
 async function setup(page: Page, context: BrowserContext, names: string[]) {
   const p = `le${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const on = { type: 'http', enabled: true, interval: 60 };
-  const tile = (key: string, name: string, extra: Record<string, unknown> = {}) => ({
-    id: id(key), kind: 'tile', type: 'link', name, url: `https://${key}.${p}.example.lan/`, icon: 'mdi:lan',
-    openMode: 'newtab', size: 'medium', order: 0, ...extra
+  const tile = (key: string, name: string, extra: Partial<WireItem> = {}, statusCheck = false): WireItem => ({
+    id: id(key), kind: 'link', name, icon: 'mdi:lan', size: 'medium',
+    link: { url: `https://${key}.${p}.example.lan/`, openMode: 'newtab', statusCheck }, ...extra
   });
-  const target = {
-    id: id('dash'), name: `Showcase ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, ...nulls },
-    tabs: [
-      { id: id('main'), name: 'Main', order: 0, root: { columns: 24, children: [tile('first', 'First tile', { placement: placement(0, 0) })] } },
-      { id: id('grid'), name: 'Grid', order: 1, root: { columns: 24, children: [
-        tile('pad', 'Pad tile', { placement: placement(0, 0) }),
-        {
-          id: id('off'), kind: 'folder', name: 'Checks off folder', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-          statusChecksEnabled: false, placement: placement(0, 2, 12, 9),
-          content: { children: [tile('checked', `Checked tile ${p}`, { statusCheck: on })] }
-        }
-      ] } }
-    ]
-  };
-  const other = {
-    id: id('other'), name: `Elsewhere ${p}`, order: 1, path: `/${p}-other`, revision: 1,
-    settings: { statusChecksEnabled: null, ...nulls },
-    tabs: [{ id: id('otab'), name: 'Only', order: 0, root: { columns: 24, children: [tile('o', 'Other tile', { placement: placement(0, 0) })] } }]
-  };
-  for (const dash of [target, other]) {
-    const doc = {
-      format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-      config: { layoutVersion: 2, dashboards: [dash] }
-    };
-    const r = await page.request.post('/api/config/import', {
-      headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-      multipart: { file: { name: 'le.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-    });
-    expect(r.status(), await r.text()).toBe(200);
-    names.push(dash.name);
-  }
-  return { id, p, path: `/${p}`, otherPath: `/${p}-other`, dashId: id('dash') };
+  const tab = (key: string, name: string, items: WireItem[]): WireTab => ({ id: id(key), name, stopsStatusChecks: false, items });
+  const target = await seedDashboard(page, context, `Showcase ${p}`, `/${p}`, [
+    tab('main', 'Main', [tile('first', 'First tile', { placement: corner(0, 0) })]),
+    tab('grid', 'Grid', [
+      tile('pad', 'Pad tile', { placement: corner(0, 0) }),
+      {
+        id: id('off'), kind: 'folder', name: 'Checks off folder', size: 'medium', placement: box(0, 2, 12, 9),
+        folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: true, contentSize: 'medium',
+          items: [tile('checked', `Checked tile ${p}`, {}, true)] }
+      }
+    ])
+  ]);
+  names.push(`Showcase ${p}`);
+  await seedDashboard(page, context, `Elsewhere ${p}`, `/${p}-other`, [tab('otab', 'Only', [tile('o', 'Other tile', { placement: corner(0, 0) })])]);
+  names.push(`Elsewhere ${p}`);
+  return { id, p, path: `/${p}`, otherPath: `/${p}-other`, dashId: target.id };
 }
 
 /** Open `path` and turn edit mode on there. */
