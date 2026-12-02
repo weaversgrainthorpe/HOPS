@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 import { HOPS_ICON_ROUTE, parseHopsIconRequest, refuseOutsideHops } from './outsideHops';
 
 // TENETS 3 and 10, Ruling R1 (Task 171): every icon HOPS draws comes from HOPS itself, so the UI
@@ -54,23 +55,14 @@ let made = '';
 async function seedEverySet(page: Page, context: BrowserContext): Promise<{ path: string; tileId: (k: string) => string }> {
   const p = `t171o${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const tiles = [...EVERY_SET, { key: 'generic', icon: 'mdi:application' }].map((t, i) => ({
-    id: id(t.key), kind: 'tile', type: 'link', name: `Tile ${t.key}`, url: `https://${t.key}.example.lan/`, icon: t.icon,
-    openMode: 'newtab', size: 'medium', order: i, placement: { x: (i % 6) * 2, y: Math.floor(i / 6) * 2, w: 2, h: 2 },
+  // The wire form, seeded through seedDashboard: 3.1's 24-column cells doubled, a tile placed by its corner.
+  const tiles = [...EVERY_SET, { key: 'generic', icon: 'mdi:application' }].map((t, i): WireItem => ({
+    id: id(t.key), kind: 'link', name: `Tile ${t.key}`, icon: t.icon, size: 'medium', placement: { x: (i % 6) * 4, y: Math.floor(i / 6) * 4 },
+    link: { url: `https://${t.key}.example.lan/`, openMode: 'newtab', statusCheck: false },
   }));
-  const dash = {
-    id: id('dash'), name: `Every set ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: tiles } }],
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'every-set.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } },
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made = id('dash');
-  return { path: `/${p}`, tileId: id };
+  const d = await seedDashboard(page, context, `Every set ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items: tiles }]);
+  made = d.id;
+  return { path: d.path, tileId: id };
 }
 
 test.afterEach(async ({ page, context }) => {

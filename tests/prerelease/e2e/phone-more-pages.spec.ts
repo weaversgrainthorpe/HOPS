@@ -1,5 +1,6 @@
-import { test, expect } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
+import { getCsrfToken, seedDashboard } from '../helpers';
+import type { Item as WireItem, Folder } from '../../../frontend/src/lib/generated/wire';
 
 // Batch I (Task 8 concern 1), in a REAL browser: on the narrowest phone (320 px) a folder open 8 levels
 // deep has no room for its ‹ › arrows. Its bar shows the more-pages note in their place — visible, inside
@@ -20,31 +21,31 @@ test.afterEach(async ({ page, context }) => {
 	}
 });
 
+// The wire form (data rework §4.1), seeded through seedDashboard: a 48 x 60 open Box on the tab holding a chain of
+// minimised folders, each inside the one before.
+const link = (id: string, name: string): WireItem => ({ id, kind: 'link', name, icon: 'mdi:server', size: 'medium',
+	link: { url: 'https://synthetic.example.lan/', openMode: 'newtab', statusCheck: false } });
+const shut = (id: string, name: string, items: WireItem[], more: Partial<Folder> = {}, look: Partial<WireItem> = {}): WireItem =>
+	({ id, kind: 'folder', name, size: 'medium', ...look, folder: { open: false, showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items, ...more } });
+async function seedBox(page: Page, context: BrowserContext, p: string, name: string, chain: WireItem) {
+	const box: WireItem = { id: `${p}-L0`, kind: 'folder', name: 'Box', size: 'medium', placement: { x: 0, y: 0, w: 48, h: 60 },
+		folder: { open: true, showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items: [chain] } };
+	const d = await seedDashboard(page, context, name, `/${p}`, [{ id: `${p}-tab`, name: 'Main', stopsStatusChecks: false, items: [box] }]);
+	made.push(d.id);
+	return d.path;
+}
+
 // A tab shape (folder-flat) keeps its tab open in place where there is room; at 8 deep, with no room for its
 // ‹ ›, it draws the bar with the note instead (the existing fallback), never a tab with no way to page.
 for (const shape of ['rounded', 'folder-flat'] as const)
 test(`320 px, a folder open 8 levels deep: the note in its bar, and a tap pages it (${shape})`, async ({ page, context }) => {
 	const p = `mp${Date.now().toString(36)}${shape === 'rounded' ? 'r' : 't'}`;
-	const kid = (i: number) => ({ id: `${p}-x${i}`, kind: 'tile', type: 'link', name: `X${i}`, url: 'https://synthetic.example.lan/', icon: 'mdi:server', openMode: 'newtab', size: 'medium', order: 0 });
-	const look = { display: 'collapsed', icon: 'mdi:folder', iconBgColor: '#334455', size: 'medium', contentSize: 'medium', shape };
-	let chain: Record<string, unknown> = { id: `${p}-L8`, kind: 'folder', name: 'Level 8', ...look, content: { children: Array.from({ length: 30 }, (_, i) => kid(i)) } };
-	for (let d = 7; d >= 1; d--) chain = { id: `${p}-L${d}`, kind: 'folder', name: `Level ${d}`, ...look, content: { children: [chain] } };
-	const box = { id: `${p}-L0`, kind: 'folder', name: 'Box', display: 'expanded', size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 48, h: 60 }, content: { children: [chain] } };
-	const cfg = await (await page.request.get('/api/config')).json();
-	const dash = {
-		id: `${p}-dash`, name: `More pages ${p}`, order: 0, path: `/${p}`, revision: 1,
-		settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-		tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: [box] } }]
-	};
-	const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
-	const r = await page.request.post('/api/config/import', {
-		headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-		multipart: { file: { name: 'deep.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-	});
-	expect(r.status(), await r.text()).toBe(200);
-	made.push(dash.id);
+	const look = { icon: 'mdi:folder', iconBgColor: '#334455' };
+	let chain = shut(`${p}-L8`, 'Level 8', Array.from({ length: 30 }, (_, i) => link(`${p}-x${i}`, `X${i}`)), { shape }, look);
+	for (let d = 7; d >= 1; d--) chain = shut(`${p}-L${d}`, `Level ${d}`, [chain], { shape }, look);
+	const path = await seedBox(page, context, p, `More pages ${p}`, chain);
 
-	await page.goto(dash.path);
+	await page.goto(path);
 	// Open L1..L8 in place, each inside the one before.
 	for (let d = 1; d <= 8; d++) {
 		const f = page.locator(`[data-node-id="${p}-L${d}"]`).first();
@@ -79,27 +80,14 @@ test(`320 px, a folder open 8 levels deep: the note in its bar, and a tap pages 
 // drawn at 320 px (with its note); a tap on a folder 10 deep does not open it and says why.
 test('320 px, opening down to the limit: 9 deep shows its note; a tap 10 deep says to minimise a folder above', async ({ page, context }) => {
 	const p = `md${Date.now().toString(36)}`;
-	const kid = (id: string) => ({ id: `${p}-${id}`, kind: 'tile', type: 'link', name: id, url: 'https://synthetic.example.lan/', icon: 'mdi:server', openMode: 'newtab', size: 'medium', order: 0 });
-	const look = { display: 'collapsed', icon: 'mdi:folder', iconBgColor: '#334455', size: 'medium', contentSize: 'medium' };
-	const l10 = { id: `${p}-L10`, kind: 'folder', name: 'Level 10', ...look, content: { children: [kid('y0'), kid('y1')] } };
-	let chain: Record<string, unknown> = { id: `${p}-L9`, kind: 'folder', name: 'Level 9', ...look, content: { children: [l10, ...Array.from({ length: 30 }, (_, i) => kid(`x${i}`))] } };
-	for (let d = 8; d >= 1; d--) chain = { id: `${p}-L${d}`, kind: 'folder', name: `Level ${d}`, ...look, content: { children: [chain] } };
-	const box = { id: `${p}-L0`, kind: 'folder', name: 'Box', display: 'expanded', size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 48, h: 60 }, content: { children: [chain] } };
-	const cfg = await (await page.request.get('/api/config')).json();
-	const dash = {
-		id: `${p}-dash`, name: `Too deep ${p}`, order: 0, path: `/${p}`, revision: 1,
-		settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-		tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: [box] } }]
-	};
-	const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
-	const r = await page.request.post('/api/config/import', {
-		headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-		multipart: { file: { name: 'deeper.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-	});
-	expect(r.status(), await r.text()).toBe(200);
-	made.push(dash.id);
+	const kid = (id: string) => link(`${p}-${id}`, id);
+	const look = { icon: 'mdi:folder', iconBgColor: '#334455' };
+	const l10 = shut(`${p}-L10`, 'Level 10', [kid('y0'), kid('y1')], {}, look);
+	let chain = shut(`${p}-L9`, 'Level 9', [l10, ...Array.from({ length: 30 }, (_, i) => kid(`x${i}`))], {}, look);
+	for (let d = 8; d >= 1; d--) chain = shut(`${p}-L${d}`, `Level ${d}`, [chain], {}, look);
+	const path = await seedBox(page, context, p, `Too deep ${p}`, chain);
 
-	await page.goto(dash.path);
+	await page.goto(path);
 	for (let d = 1; d <= 9; d++) {
 		await page.locator(`[data-node-id="${p}-L${d}"]`).first().click();
 		await expect(page.locator(`[data-folder-bar="${p}-L${d}"]`)).toBeVisible();
@@ -126,21 +114,11 @@ test('320 px, opening down to the limit: 9 deep shows its note; a tap 10 deep sa
 test('1024 px, edit mode, folders open 8 levels deep: whole badges that never meet; the menu ticks and unticks', async ({ page, context }) => {
 	test.setTimeout(120_000);
 	const p = `mpt${Date.now().toString(36)}`;
-	const kid = (i: number) => ({ id: `${p}-x${i}`, kind: 'tile', type: 'link', name: `X${i}`, url: 'https://synthetic.example.lan/', icon: 'mdi:server', openMode: 'newtab', size: 'medium', order: 0 });
-	const look = { display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium' };
-	let chain: Record<string, unknown> = { id: `${p}-L8`, kind: 'folder', name: 'Level 8', ...look, content: { children: Array.from({ length: 30 }, (_, i) => kid(i)) } };
-	for (let d = 7; d >= 1; d--) chain = { id: `${p}-L${d}`, kind: 'folder', name: `Level ${d}`, ...look, content: { children: [chain] } };
-	const box = { id: `${p}-L0`, kind: 'folder', name: 'Box', display: 'expanded', size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 48, h: 60 }, content: { children: [chain] } };
-	const cfg = await (await page.request.get('/api/config')).json();
-	const dash = { id: `${p}-dash`, name: `Deep ticks ${p}`, order: 0, path: `/${p}`, revision: 1,
-		settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-		tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: [box] } }] };
-	const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
-	const r = await page.request.post('/api/config/import', { headers: { 'X-CSRF-Token': await getCsrfToken(context) }, multipart: { file: { name: 'd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } } });
-	expect(r.status(), await r.text()).toBe(200);
-	made.push(dash.id);
+	let chain = shut(`${p}-L8`, 'Level 8', Array.from({ length: 30 }, (_, i) => link(`${p}-x${i}`, `X${i}`)), { shape: 'rounded' });
+	for (let d = 7; d >= 1; d--) chain = shut(`${p}-L${d}`, `Level ${d}`, [chain], { shape: 'rounded' });
+	const path = await seedBox(page, context, p, `Deep ticks ${p}`, chain);
 	await page.setViewportSize({ width: 1024, height: 800 });
-	await page.goto(dash.path);
+	await page.goto(path);
 	await page.locator('[aria-label="Enter edit mode"]').click();
 	await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
 	const settled = async (l: ReturnType<typeof page.locator>) => {
