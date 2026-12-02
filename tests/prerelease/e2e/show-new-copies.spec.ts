@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 // Task 31: after Duplicate or Paste, HOPS takes you to the new copy: scrolled into view when it
 // wasn't, focused and marked briefly; a copy in a minimised folder marks that folder; a copy on
@@ -7,40 +8,26 @@ import { getCsrfToken, flourishesDone } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
 
-const tile = (id: string, name: string, x: number, y: number, size = 'medium'): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase().replace(/\W/g, '')}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size, order: 0, placement: { x, y, w: size === 'large' ? 4 : 2, h: size === 'large' ? 4 : 2 }
+// The wire form (data rework §4.1), seeded through seedDashboard. A tile's place is given in 3.1's 24-column
+// cells and doubled onto the 48-column grid; a tile is placed by its corner (its size sets its span).
+const tile = (id: string, name: string, x: number, y: number, size: WireItem['size'] = 'medium'): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size, placement: { x: 2 * x, y: 2 * y },
+  link: { url: `https://${name.toLowerCase().replace(/\W/g, '')}.example.lan/`, openMode: 'newtab', statusCheck: false }
 });
-const kid = (id: string, name: string): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0
+const kid = (id: string, name: string): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium',
+  link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab', statusCheck: false }
 });
 
-/** Import one dashboard (stored form) with these tabs; returns its path and id maker. */
-async function importDash(page: Page, context: BrowserContext, tabs: (id: (s: string) => string) => { name: string; children: Child[] }[]) {
+/** Seed one dashboard (the wire form) with these tabs; returns its path, id maker and id. */
+async function importDash(page: Page, context: BrowserContext, tabs: (id: (s: string) => string) => { name: string; children: WireItem[] }[]) {
   const p = `copy${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `Copies ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: tabs(id).map((t, i) => ({ id: id(`tab${i}`), name: t.name, order: i, root: { columns: 24, children: t.children } }))
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'copies.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id, dashId: id('dash') };
+  const d = await seedDashboard(page, context, `Copies ${p}`, `/${p}`,
+    tabs(id).map((t, i) => ({ id: id(`tab${i}`), name: t.name, stopsStatusChecks: false, items: t.children })));
+  made.push(d.id);
+  return { path: d.path, id, dashId: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -107,8 +94,8 @@ test.describe('the new copy is shown', () => {
       children: [
         tile(id('a'), 'Alpha', 0, 0),
         {
-          id: id('f'), kind: 'folder', name: 'Shelf', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium',
-          placement: { x: 4, y: 0, w: 8, h: 6 }, content: { children: [kid(id('k'), 'Kilo')] }
+          id: id('f'), kind: 'folder', name: 'Shelf', size: 'medium', placement: { x: 8, y: 0, w: 16, h: 12 },
+          folder: { open: false, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items: [kid(id('k'), 'Kilo')] }
         }
       ]
     }]);

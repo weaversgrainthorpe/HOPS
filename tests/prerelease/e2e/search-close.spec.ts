@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
+import type { Item as WireItem, Placement, Folder } from '../../../frontend/src/lib/generated/wire';
 
 // Search closes: Esc closes it from the text field, after a click on a blank part of the panel,
 // with focus on a result, and with focus on the page behind; the Esc hint is a button that closes
@@ -7,44 +8,31 @@ import { getCsrfToken } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
 
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase().replace(/\W+/g, '')}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// corner; a folder's items are an ordered list with no placements.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium',
+  link: { url: `https://${name.toLowerCase().replace(/\W+/g, '')}.example.lan/`, openMode: 'newtab', statusCheck: false }, ...extra
 });
-const folder = (id: string, name: string, box: Child | null, children: Child[], extra: Child = {}): Child => ({
-  id, kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-  ...(box ? { placement: box } : {}), content: { children }, ...extra
+const folder = (id: string, name: string, box: Required<Placement> | null, items: WireItem[], part: Partial<Folder> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
+  folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items, ...part }
 });
 
-// Tab "Main": a plain tile. Tab "Media": Downloads (minimised) > Archive > Sonarr.
 async function setup(page: Page, context: BrowserContext) {
   const p = `srchc${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `Search ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [
-      { id: id('t1'), name: 'Main', order: 0, root: { columns: 24, children: [kid(id('plain'), 'Plainone', { placement: { x: 0, y: 0, w: 2, h: 2 } })] } },
-      {
-        id: id('t2'), name: 'Media', order: 1,
-        root: { columns: 24, children: [
-          folder(id('dl'), 'Downloads', { x: 0, y: 0, w: 12, h: 9 }, [
-            folder(id('arch'), 'Archive', null, [kid(id('sonarr'), 'Sonarr')])
-          ], { display: 'collapsed' })
-        ] }
-      }
-    ]
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `Search ${p}`, `/${p}`, [
+    { id: id('t1'), name: 'Main', stopsStatusChecks: false, items: [kid(id('plain'), 'Plainone', { placement: { x: 0, y: 0 } })] },
+    { id: id('t2'), name: 'Media', stopsStatusChecks: false, items: [
+      folder(id('dl'), 'Downloads', { x: 0, y: 0, w: 24, h: 18 }, [
+        folder(id('arch'), 'Archive', null, [kid(id('sonarr'), 'Sonarr')])
+      ], { open: false })
+    ] }
+  ]);
+  made.push(d.id);
+  return { path: d.path, id };
 }
 
 test.afterEach(async ({ page, context }) => {

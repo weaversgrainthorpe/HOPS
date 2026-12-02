@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, visibleWidth } from '../helpers';
+import { getCsrfToken, visibleWidth, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 // One hover popup for tiles and folders (HOPS's own, not the browser's native title, so it can be
 // sized): line 1 the name (larger), line 2 the description when there is one. It shows after a short
@@ -7,46 +8,30 @@ import { getCsrfToken, visibleWidth } from '../helpers';
 
 const made: string[] = [];
 
-async function importDash(page: Page, context: BrowserContext, more: (id: (s: string) => string) => Record<string, unknown>[] = () => []) {
+/** A link tile (the wire form); on a tab it gets a placement (its corner on the 48-column grid). */
+const link = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium',
+  link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab', statusCheck: false }, ...extra
+});
+
+/** Seed one dashboard through seedDashboard, the wire form: a tab's 48-column grid, a tile placed by its corner. */
+async function importDash(page: Page, context: BrowserContext, more: (id: (s: string) => string) => WireItem[] = () => []) {
   const p = `hc${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const kid = (k: string, name: string): Record<string, unknown> => ({
-    id: id(k), kind: 'tile', type: 'link', name, url: `https://${k}.example.lan/`, icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0
-  });
-  const dash = {
-    id: id('dash'), name: `hover ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{
-      id: id('tab'), name: 'Main', order: 0,
-      root: {
-        columns: 24,
-        children: [
-          { ...kid('nas', 'NAS'), description: 'Files and backups', placement: { x: 0, y: 0, w: 2, h: 2 } },
-          { ...kid('plain', 'Plain'), placement: { x: 2, y: 0, w: 2, h: 2 } },
-          {
-            id: id('media'), kind: 'folder', name: 'Media', description: 'Films and music', display: 'collapsed', shape: 'rounded',
-            size: 'medium', contentSize: 'medium', placement: { x: 4, y: 0, w: 8, h: 4 },
-            content: { children: [kid('jelly', 'Jelly'), kid('sonar', 'Sonar')] }
-          },
-          ...more(id)
-        ]
-      }
-    }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'hc.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { path: `/${p}`, id };
+  const kid = (k: string, name: string): WireItem => ({ ...link(id(k), name), link: { url: `https://${k}.example.lan/`, openMode: 'newtab', statusCheck: false } });
+  const d = await seedDashboard(page, context, `hover ${p}`, `/${p}`, [{
+    id: id('tab'), name: 'Main', stopsStatusChecks: false, items: [
+      { ...kid('nas', 'NAS'), description: 'Files and backups', placement: { x: 0, y: 0 } },
+      { ...kid('plain', 'Plain'), placement: { x: 4, y: 0 } },
+      {
+        id: id('media'), kind: 'folder', name: 'Media', description: 'Films and music', size: 'medium', placement: { x: 8, y: 0, w: 16, h: 8 },
+        folder: { open: false, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items: [kid('jelly', 'Jelly'), kid('sonar', 'Sonar')] }
+      },
+      ...more(id)
+    ]
+  }]);
+  made.push(d.id);
+  return { path: d.path, id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -199,8 +184,7 @@ test('both themes: the popup on a tile and on a minimised folder uses the theme 
 
 test('Tab onto a tile below the fold: its popup stays through that scroll, on screen; a later scroll hides it', async ({ page, context }) => {
   const f = await importDash(page, context, (id) => [
-    { id: id('far'), kind: 'tile', type: 'link', name: 'Far', description: 'Down below', url: 'https://far.example.lan/', icon: 'mdi:lan',
-      openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 40, w: 2, h: 2 } }
+    link(id('far'), 'Far', { description: 'Down below', placement: { x: 0, y: 80 } })
   ]);
   await page.goto(f.path);
   const far = node(page, f.id('far')).locator('button.entry');
@@ -254,9 +238,8 @@ test('no popup at any time during an editor drag, even held over another tile', 
 // drawn in, with the usual 8 px to spare, so its right side is never cut off under the scrollbar's room.
 test('a tile at the right edge: its popup is whole, inside the page, never under the scrollbar\'s room', async ({ page, context }) => {
   const f = await importDash(page, context, (id) => [
-    { id: id('edge'), kind: 'tile', type: 'link', name: 'Edge', url: 'https://edge.example.lan/', icon: 'mdi:lan', openMode: 'newtab',
-      size: 'medium', order: 0, placement: { x: 22, y: 0, w: 2, h: 2 },
-      description: 'A long description that is wider than the room left beside this tile, so the popup is held in at the right' }
+    link(id('edge'), 'Edge', { placement: { x: 44, y: 0 },
+      description: 'A long description that is wider than the room left beside this tile, so the popup is held in at the right' })
   ]);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(f.path);
@@ -278,8 +261,7 @@ test('a tile at the right edge: its popup is whole, inside the page, never under
 // page too, never under the scrollbar's room.
 test("edit mode: the right-click menu on a tile at the right edge is whole, inside the page", async ({ page, context }) => {
   const f = await importDash(page, context, (id) => [
-    { id: id('edge'), kind: 'tile', type: 'link', name: 'Edge', url: 'https://edge.example.lan/', icon: 'mdi:lan', openMode: 'newtab',
-      size: 'medium', order: 0, placement: { x: 22, y: 0, w: 2, h: 2 } }
+    link(id('edge'), 'Edge', { placement: { x: 44, y: 0 } })
   ]);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(f.path);
