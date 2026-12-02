@@ -34,7 +34,8 @@ done <<< "$refs"
 echo "[pre-push] every guard..."
 scripts/run-guards.sh </dev/null
 
-# The commits being pushed: private names, attribution lines, and a waiver added or widened without the
+# The commits being pushed: private names, attribution lines, a binary file outside the picture folders or a
+# built program anywhere (even one deleted again later in the range), and a waiver added or widened without the
 # owner's approval trailer; then every approval in them, shown to the owner to confirm; then, to main or a
 # tag (a release), no waiver may still be open in that commit (RULES-FOR-AGENTS §4).
 while read -r _lref lsha rref rsha; do

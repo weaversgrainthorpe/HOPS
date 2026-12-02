@@ -838,13 +838,26 @@ def scan_history(rng: str, opts) -> Outcome:
             not any("README.md" in x.file for x in got):
         return Outcome(couldnt="GUARD BROKEN: the history scan missed a planted breach")
     f = history_findings(r.stdout, rules)
+    # Binary files in the pushed commits (owner, 2026-12-02): the same rule over planted entries first.
+    planted = [("c" * 40, "backend/twinsgen", b"\x7fELF\x02\x01\x01\x00"),           # added, deleted later in the range
+               ("d" * 40, "frontend/static/hops", b"\x7fELF\x02\x01\x01\x00"),        # a program in an allowed folder
+               ("e" * 40, "backend/internal/assets/a.png", b"\x89PNG\r\n\x1a\n")]      # a picture where pictures go
+    got = history_binary_findings(planted)
+    if [(x.file, x.cat) for x in got] != [("commit cccccccccc", "program-in-history"), ("commit dddddddddd", "program-in-history")]:
+        return Outcome(couldnt="GUARD BROKEN: the history scan's binary check missed a planted breach or refused a picture")
+    try:
+        bins = history_binaries(rng)
+    except RuntimeError as ex:
+        return Outcome(couldnt=str(ex))
+    f += history_binary_findings(bins)
     rv = subprocess.run(["git", "-C", str(REPO), "rev-list", *rng.split()], capture_output=True, text=True)
     if rv.returncode != 0:
         return Outcome(couldnt=f"git rev-list {rng} failed: {rv.stderr.strip()}")
     commits = [c for c in rv.stdout.split() if c]
     for c in commits:
         f += [Finding(f"commit {c[:10]}", 0, x.cat, x.text) for x in commit_waiver_findings(c)]
-    return Outcome(f, f"{len(commits)} commits in {rng} (messages and changes, merges included; canary caught)")
+    return Outcome(f, f"{len(commits)} commits in {rng} (messages and changes, merges included; {len(bins)} binary "
+                      f"files added or changed; canaries caught)")
 
 
 def history_findings(text: str, rules) -> list[Finding]:
@@ -1127,6 +1140,62 @@ def is_binary_file(path: Path) -> bool:
         return b"\0" in fh.read(8000)
 
 
+# A built program, by its first bytes: refused anywhere, the allowed folders included (owner, 2026-12-02: "Yes,
+# close both gaps"). ELF (Linux), PE/MZ (Windows), Mach-O 32/64-bit either byte order, and a universal (fat) Mach-O.
+PROGRAM_MAGIC = ((b"\x7fELF", "a Linux program (ELF)"), (b"MZ", "a Windows program (PE)"),
+                 (b"\xfe\xed\xfa\xce", "a macOS program (Mach-O)"), (b"\xfe\xed\xfa\xcf", "a macOS program (Mach-O)"),
+                 (b"\xce\xfa\xed\xfe", "a macOS program (Mach-O)"), (b"\xcf\xfa\xed\xfe", "a macOS program (Mach-O)"),
+                 (b"\xca\xfe\xba\xbe", "a macOS program (universal Mach-O)"))
+
+
+def program_kind(head: bytes) -> str:
+    """What built program `head` (a file's first bytes, a binary file's) starts like; "" when none."""
+    return next((what for magic, what in PROGRAM_MAGIC if head.startswith(magic)), "")
+
+
+BINARY_OUTSIDE = ("a non-text file (a built program?) outside the folders for pictures, fonts and other shipped files: "
+                  "add it to .gitignore, or it doesn't belong in the repo")
+
+
+def program_text(what: str) -> str:
+    return f"{what}: a built program never goes in the repo, in any folder; add it to .gitignore and take it out"
+
+
+def history_binary_findings(entries) -> list:
+    """The pushed range's binary files, as (commit, path, first bytes) for each commit that adds or changes one: one
+    outside BINARY_FOLDERS, or a built program anywhere, is refused, naming the commit and the file. A file added and
+    deleted again inside the range is still refused: its blob is pushed with the commit that added it."""
+    f = []
+    for commit, path, head in entries:
+        what = program_kind(head)
+        if what:
+            f.append(Finding(f"commit {commit[:10]}", 0, "program-in-history", f"{path}: {program_text(what)}"))
+        elif not path.startswith(BINARY_FOLDERS):
+            f.append(Finding(f"commit {commit[:10]}", 0, "binary-in-history", f"{path}: {BINARY_OUTSIDE}"))
+    return f
+
+
+def history_binaries(rng: str):
+    """(commit, path, first bytes) for each binary file a commit in rng adds or changes (git's numstat "-\t-")."""
+    r = subprocess.run(["git", "-C", str(REPO), "log", "--no-renames", "--numstat", "--format=commit %H", *rng.split()],
+                       capture_output=True, text=True, errors="replace")
+    if r.returncode != 0:
+        raise RuntimeError(f"git log --numstat {rng} failed: {r.stderr.strip()}")
+    out, commit = [], ""
+    for line in r.stdout.split("\n"):
+        if line.startswith("commit "):
+            commit = line.split()[1]
+            continue
+        parts = line.split("\t")
+        if len(parts) != 3 or parts[0] != "-" or parts[1] != "-":
+            continue
+        blob = subprocess.run(["git", "-C", str(REPO), "cat-file", "-p", f"{commit}:{parts[2]}"], capture_output=True)
+        if blob.returncode != 0:
+            continue  # the commit deletes it: nothing of it is in that commit
+        out.append((commit, parts[2], blob.stdout[:8]))
+    return out
+
+
 def scan_no_binaries(root: Path, opts) -> Outcome:
     try:
         files = repo_files(root)
@@ -1142,10 +1211,12 @@ def scan_no_binaries(root: Path, opts) -> Outcome:
         if not binary:
             continue
         binaries += 1
-        if not rel.replace(os.sep, "/").startswith(BINARY_FOLDERS):
-            f.append(Finding(rel, 0, "binary-outside-asset-folders",
-                             "a non-text file (a built program?) outside the folders for pictures, fonts and other "
-                             "shipped files: add it to .gitignore, or it doesn't belong in the repo"))
+        with open(p, "rb") as fh:
+            what = program_kind(fh.read(8))
+        if what:
+            f.append(Finding(rel, 0, "built-program", program_text(what)))
+        elif not rel.replace(os.sep, "/").startswith(BINARY_FOLDERS):
+            f.append(Finding(rel, 0, "binary-outside-asset-folders", BINARY_OUTSIDE))
     return Outcome(f, f"{len(files)} tracked and new files, {binaries} not text, {len(BINARY_FOLDERS)} allowed folders")
 
 WEAKENED = [
@@ -1889,10 +1960,13 @@ GUARDS: list[Guard] = [
           [("both ignored", {".gitignore": "/design/\n/.superpowers/\n"}, None)],
           "design/ and .superpowers/ stay local: `git rm --cached` them."),
     Guard("no-binaries", "RULES-FOR-AGENTS §8 (owner, 2026-12-01)", "tracked and new (not ignored) files",
-          "a binary inside an allowed folder that isn't a shipped file; a text file that is a build output",
+          "a non-program binary inside an allowed folder that isn't a shipped file; a text file that is a build output; "
+          "the pushed commits are checked by --history (pre-push)",
           scan_no_binaries,
           [("a built program at the top of backend/", {"backend/twinsgen": "\x7fELF\x02\x01\x01\x00\x00\x00/home/x/build\n"}, None),
-           ("a picture outside the picture folders", {"frontend/src/lib/a.png": "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"}, None)],
+           ("a picture outside the picture folders", {"frontend/src/lib/a.png": "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"}, None),
+           ("a built program inside an allowed folder", {"frontend/static/hops": "\x7fELF\x02\x01\x01\x00\x00\x00/home/x/build\n"}, None),
+           ("a Windows program inside an allowed folder", {"helper/cmd/hops-helper/winres/x.exe": "MZ\x90\x00\x03\x00\x00\x00"}, None)],
           [("an icon in an allowed folder", {"backend/internal/assets/dashboard-icons/png/a.png": "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"}, None),
            ("a text file anywhere", {"backend/cmd/twinsgen/main.go": "package main\n"}, None)],
           "Add the file to .gitignore (a build output), or take it out: it doesn't belong in the repo."),
@@ -2614,7 +2688,7 @@ def main(argv=None) -> int:
             print("✗ GUARD BROKEN: " + "; ".join(broken))
             return 2
         o = scan_history(a.history, opts)
-        print(f"▸ the commits being pushed (private names, attribution, unapproved waivers): {o.coverage or ''}")
+        print(f"▸ the commits being pushed (private names, attribution, unapproved waivers, binary files): {o.coverage or ''}")
         if o.couldnt:
             print(f"    ✗ COULDN'T CHECK: {o.couldnt}")
             return 2
