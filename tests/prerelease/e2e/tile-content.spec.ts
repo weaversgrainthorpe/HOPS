@@ -1,7 +1,8 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
+import { getCsrfToken, flourishesDone, folderButtonName, seedDashboard } from '../helpers';
+import type { Item as WireItem, Folder, Link } from '../../../frontend/src/lib/generated/wire';
 
 // Tiles and minimised folders use their space by ONE rule (name at the top, one description line
 // reserved under the icon, the icon taking the rest). Synthetic data; needs real layout.
@@ -12,52 +13,28 @@ const SHOT_TAG = process.env.HOPS_SHOTS_TAG || 'after';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
-
-const tile = (id: string, name: string, size: string, box: { x: number; y: number } | null, extra: Child = {}): Child => {
+// The wire form (data rework §4.1), seeded through seedDashboard. A place is given in 3.1's 24-column cells and
+// doubled onto the 48-column grid; a tile is placed by its corner (its Size is its span).
+const tile = (id: string, name: string, size: WireItem['size'], box: { x: number; y: number } | null, extra: Partial<WireItem> = {}, link: Partial<Link> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:home-assistant', size, ...(box ? { placement: { x: 2 * box.x, y: 2 * box.y } } : {}),
+  link: { url: `https://${name.toLowerCase().replace(/\W/g, '')}.example.lan/`, openMode: 'newtab', statusCheck: false, ...link }, ...extra
+});
+/** A minimised folder holding four tiles; `part` its folder settings, `item` its own look. */
+const mini = (id: string, name: string, size: WireItem['size'], x: number, y: number, part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem => {
   const span = size === 'small' ? 1 : size === 'large' ? 4 : 2;
   return {
-    id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase().replace(/\W/g, '')}.example.lan/`, icon: 'mdi:home-assistant',
-    openMode: 'newtab', size, order: 0, ...(box ? { placement: { ...box, w: span, h: span } } : {}), ...extra
-  };
-};
-const mini = (id: string, name: string, size: string, x: number, y: number, extra: Child = {}): Child => {
-  const span = size === 'small' ? 1 : size === 'large' ? 4 : 2;
-  return {
-    id, kind: 'folder', name, display: 'collapsed', shape: 'rounded', size, contentSize: 'small',
-    placement: { x, y, w: Math.max(2, span), h: Math.max(3, span) },
-    content: { children: ['Alpha', 'Beta', 'Gamma', 'Delta'].map((n, i) => tile(`${id}-k${i}`, n, 'medium', null, { icon: ['mdi:lan', 'mdi:server', 'mdi:router', 'mdi:database'][i] })) },
-    ...extra
+    id, kind: 'folder', name, size, placement: { x: 2 * x, y: 2 * y, w: 2 * Math.max(2, span), h: 2 * Math.max(3, span) }, ...item,
+    folder: { open: false, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'small',
+      items: ['Alpha', 'Beta', 'Gamma', 'Delta'].map((n, i) => tile(`${id}-k${i}`, n, 'medium', null, { icon: ['mdi:lan', 'mdi:server', 'mdi:router', 'mdi:database'][i] })), ...part }
   };
 };
 
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[], native = false) {
+async function importOk(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `tc${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `content ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: native ? 48 : 24, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: native ? 3 : 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'tc.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  return { r, path: `/${p}`, id, dashId: id('dash') };
-}
-
-async function importOk(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[], native = false) {
-  const res = await importDash(page, context, children, native);
-  expect(res.r.status(), await res.r.text()).toBe(200);
-  made.push(res.dashId);
-  return res;
+  const d = await seedDashboard(page, context, `content ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id, dashId: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -74,35 +51,32 @@ test.afterEach(async ({ page, context }) => {
 });
 
 /** Every size beside each other: tiles with and without a description, minimised folders (Icons inside, Its own icon, a tab shape). */
-const showcase = (id: (s: string) => string): Child[] => [
+const showcase = (id: (s: string) => string): WireItem[] => [
   tile(id('l1'), 'WARP', 'large', { x: 0, y: 0 }),
   tile(id('l2'), 'VISTA', 'large', { x: 4, y: 0 }, { description: 'Vision and stats' }),
   mini(id('lf'), 'Ulanzi Matrix', 'large', 8, 0),
-  mini(id('lo'), 'Servers', 'large', 12, 0, { minimisedIcon: 'own', icon: 'mdi:folder-home' }),
+  mini(id('lo'), 'Servers', 'large', 12, 0, { minimisedIcon: 'own' }, { icon: 'mdi:folder-home' }),
   tile(id('l3'), 'HomeAssistant', 'large', { x: 16, y: 0 }),
   mini(id('lt'), 'Paper folder', 'large', 20, 0, { shape: 'folder-paper' }),
   tile(id('m1'), 'WARP', 'medium', { x: 0, y: 4 }),
   tile(id('m2'), 'VISTA', 'medium', { x: 2, y: 4 }, { description: 'Vision and stats' }),
   mini(id('mf'), 'Ulanzi Matrix', 'medium', 4, 4),
-  mini(id('mo'), 'Servers', 'medium', 6, 4, { minimisedIcon: 'own', icon: 'mdi:folder-home' }),
+  mini(id('mo'), 'Servers', 'medium', 6, 4, { minimisedIcon: 'own' }, { icon: 'mdi:folder-home' }),
   tile(id('m3'), 'HomeAssistant', 'medium', { x: 8, y: 4 }),
   mini(id('mt'), 'Paper folder', 'medium', 10, 4, { shape: 'folder-paper' }),
   tile(id('s1'), 'WARP', 'small', { x: 0, y: 7 }),
   tile(id('s2'), 'VISTA', 'small', { x: 1, y: 7 }, { description: 'Vision and stats' }),
   mini(id('sf'), 'Ulanzi Matrix', 'small', 2, 7),
-  mini(id('so'), 'Servers', 'small', 4, 7, { minimisedIcon: 'own', icon: 'mdi:folder-home' }),
+  mini(id('so'), 'Servers', 'small', 4, 7, { minimisedIcon: 'own' }, { icon: 'mdi:folder-home' }),
   tile(id('s3'), 'HomeAssistant', 'small', { x: 6, y: 7 }),
   tile(id('s4'), 'Home Assistant Server', 'small', { x: 7, y: 7 }),
   mini(id('st'), 'Paper folder', 'small', 8, 7, { shape: 'folder-paper' }),
   {
-    id: id('box'), kind: 'folder', name: 'Home Automation', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'large',
-    placement: { x: 0, y: 10, w: 22, h: 6 },
-    content: {
-      children: [
-        tile(id('b1'), 'HomeAssistant', 'large', null), tile(id('b2'), 'WARP', 'large', null), tile(id('b3'), 'HALo', 'large', null),
-        tile(id('b4'), 'HAV5', 'large', null), tile(id('b5'), 'VISTA', 'large', null, { description: 'VISTA' })
-      ]
-    }
+    id: id('box'), kind: 'folder', name: 'Home Automation', size: 'medium', placement: { x: 0, y: 20, w: 44, h: 12 },
+    folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'large', items: [
+      tile(id('b1'), 'HomeAssistant', 'large', null), tile(id('b2'), 'WARP', 'large', null), tile(id('b3'), 'HALo', 'large', null),
+      tile(id('b4'), 'HAV5', 'large', null), tile(id('b5'), 'VISTA', 'large', null, { description: 'VISTA' })
+    ] }
   }
 ];
 
@@ -267,7 +241,7 @@ test.describe('tile content uses the tile', () => {
         mini(id(`m${i}`), shape, 'medium', 10, y, { shape }),
         tile(id(`ts${i}`), 'WARP', 'small', { x: 12, y }),
         mini(id(`s${i}`), shape, 'small', 13, y, { shape }),
-        { ...mini(id(`o${i}`), shape, 'small', 15, y, { shape, display: 'expanded' }), placement: { x: 15, y, w: 9, h: 4 } }
+        { ...mini(id(`o${i}`), shape, 'small', 15, y, { shape, open: true }), placement: { x: 30, y: 2 * y, w: 18, h: 8 } }
       ];
     }));
     await page.setViewportSize({ width: 1640, height: 2400 });
@@ -297,25 +271,18 @@ test.describe('tile content uses the tile', () => {
     await flourishesDone(page);
     await shot(page, 'sizes-1920');
   });
-  test('a tile\'s dot never covers its name, at Small, 1½× and Medium', async ({ page, context }) => {
-    const NAME = 'Wireless Access Point Controller';
-    const sizes = ['small', 'smallplus', 'medium'] as const;
-    const SPAN = { small: 2, smallplus: 3, medium: 4 };
-    const f = await importOk(page, context, (id) => sizes.flatMap((sz, i) => [
-      // A script tile's computer dot (red, no helper needed) and a link tile with status checks on.
-      {
-        id: id(`sc-${sz}`), kind: 'tile', type: 'sshScript', name: NAME, computer: 'f'.repeat(32), action: 'say-hello',
-        icon: 'mdi:script-text-play-outline', size: sz, order: i, placement: { x: i * 5, y: 0, w: SPAN[sz], h: SPAN[sz] }
-      },
-      tile(id(`lk-${sz}`), NAME, sz, null, { placement: { x: i * 5, y: 5, w: SPAN[sz], h: SPAN[sz] }, statusCheck: { type: 'http', enabled: true, interval: 60, timeoutSeconds: 10, upCodes: '200-299' } })
-    ]), true);
+  // A tile's dot (a script tile's computer dot, a link tile's status dot) never covers its name, at Small, 1½× and
+  // Medium. The two kinds are separate tests: a script tile can only be seeded on a computer HOPS has paired.
+  const NAME = 'Wireless Access Point Controller';
+  const sizes = ['small', 'smallplus', 'medium'] as const;
+  async function dotsClearTheName(page: Page, f: { path: string; id: (s: string) => string }, kind: 'sc' | 'lk') {
     await open(page, f.path);
     // Two window widths: a cell scales with the window, the dot's size follows the tile's size, not its pixels.
     for (const vw of [1280, 2560]) {
     await page.setViewportSize({ width: vw, height: 1100 });
     await flourishesDone(page);
     for (const sz of sizes) {
-      for (const kind of ['sc', 'lk']) {
+      {
         const t = node(page, f.id(`${kind}-${sz}`));
         const label = `${kind} ${sz} @${vw}`;
         const dot = t.locator('[data-testid="script-dot"], .status-badge').first();
@@ -352,7 +319,22 @@ test.describe('tile content uses the tile', () => {
         }
       }
     }
-    await shot(page, `dot-${vw}`);
+    await shot(page, `dot-${kind}-${vw}`);
     }
+  }
+
+  test('a link tile\'s status dot never covers its name, at Small, 1½× and Medium', async ({ page, context }) => {
+    const f = await importOk(page, context, (id) => sizes.map((sz, i) =>
+      tile(id(`lk-${sz}`), NAME, sz, null, { placement: { x: i * 5, y: 5 } }, { statusCheck: true, timeoutSeconds: 10, upCodes: [{ from: 200, to: 299 }] })));
+    await dotsClearTheName(page, f, 'lk');
+  });
+
+  test('a script tile\'s computer dot never covers its name, at Small, 1½× and Medium', async ({ page, context }) => {
+    // A computer HOPS doesn't reach: its dot is red, no helper needed.
+    const f = await importOk(page, context, (id) => sizes.map((sz, i): WireItem => ({
+      id: id(`sc-${sz}`), kind: 'script', name: NAME, icon: 'mdi:script-text-play-outline', size: sz, placement: { x: i * 5, y: 0 },
+      script: { computer: 'f'.repeat(32), action: 'say-hello', showOutput: true, whenClicked: 'run', signedInOnly: true }
+    })));
+    await dotsClearTheName(page, f, 'sc');
   });
 });
