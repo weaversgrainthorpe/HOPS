@@ -269,7 +269,7 @@ async function importShapes(page: Page, context: BrowserContext) {
   const children: WireItem[] = [];
   // (Row 0 left empty: a badge on the tab's top row is moved down to stay inside the tab, Task 120.)
   SHAPES.forEach((s, i) => {
-    const shape = (s === 'plain' ? {} : { shape: s }) as Note;
+    const shape = { noteDroop: false, ...(s === 'plain' ? {} : { shape: s }) } as Note;
     children.push(noteAt(`${p}-L-${s}`, `Large ${s}`, 'large', { x: (i % 5) * 9, y: 1 + Math.floor(i / 5) * 9, w: 8, h: 8 }, 'Some body text here.', shape));
     children.push(noteAt(`${p}-I-${s}`, `Icon ${s}`, 'large', { x: (i % 5) * 9, y: 18 + Math.floor(i / 5) * 9, w: 8, h: 8 }, 'Body.', shape, { icon: 'mdi:lan' }));
     children.push(noteAt(`${p}-W-${s}`, `Wide ${s}`, 'medium', { x: 0, y: 36 + i * 5, w: 20, h: 4 }, 'Some body text here.', shape));
