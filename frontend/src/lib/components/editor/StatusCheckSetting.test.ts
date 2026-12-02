@@ -264,7 +264,7 @@ describe('tab dialog: Enabled / Disabled', () => {
     expect(onSave.mock.calls[0][6]).toBe(false);
   });
 
-  it('editTab: true stops the checks, false removes the key, undefined leaves it (draft, undoable)', () => {
+  it('editTab: true stops the checks, false stores false (the key a save requires), undefined leaves it (draft, undoable)', () => {
     setLayout([home()]);
     startSession();
     expect(editTab('t1', { name: 'Main', stopsStatusChecks: true })).toBe(true);
@@ -272,7 +272,7 @@ describe('tab dialog: Enabled / Disabled', () => {
     expect(editTab('t1', { name: 'Main' })).toBe(true);
     expect(draft().tabs[0].stopsStatusChecks).toBe(true);
     expect(editTab('t1', { name: 'Main', stopsStatusChecks: false })).toBe(true);
-    expect(draft().tabs[0]).not.toHaveProperty('stopsStatusChecks');
+    expect(draft().tabs[0].stopsStatusChecks).toBe(false);
     undo();
     expect(draft().tabs[0].stopsStatusChecks).toBe(true);
   });

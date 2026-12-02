@@ -766,16 +766,14 @@ function tabPatch(f: TabFields): Partial<TreeTab> {
   return patch;
 }
 
-/** A tab or folder with its status-check gate: stopping is stored as true; not stopping as no key. */
+/** A tab or folder with its status-check gate, always written (true or false): a save requires stopsStatusChecks
+ *  (wire:"required"), so a left-out key would be refused, never read as false. */
 function withStatusChecks<T extends object>(o: T, stops: boolean): T {
-  const next = { ...o } as Record<string, unknown>;
-  if (stops) next.stopsStatusChecks = true;
-  else delete next.stopsStatusChecks;
-  return next as T;
+  return { ...o, stopsStatusChecks: stops } as T;
 }
 
-/** Name/look via updateTab, plus its background and status-check setting. */
-function applyTabFields(d: TreeDashboard, tabId: string, f: TabFields): TreeDashboard {
+/** Name/look via updateTab, plus its background and status-check setting (editTab's change, as a pure function). */
+export function applyTabFields(d: TreeDashboard, tabId: string, f: TabFields): TreeDashboard {
   let named = updateTab(d, tabId, tabPatch(f));
   if (f.background !== undefined) {
     const bg = f.background === null ? undefined : plain(f.background);

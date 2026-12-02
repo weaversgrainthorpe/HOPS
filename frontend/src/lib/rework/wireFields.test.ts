@@ -6,7 +6,7 @@ import type { FolderItem, FolderPart, TreeDashboard, TreeItem, TreeTab, GridBox 
 import { isFolderItem } from '$lib/types/views';
 import { blankFolder, blankTile } from '$lib/editor/editorActions';
 import { addTab, copyNodes, deleteNodes, duplicateNode, duplicateTab, extractFolder, firstFreeCell, groupIntoNewFolder, mergeIntoNewFolder, moveBetween, moveNodes, pasteSnapshot, pushAside, reorderTabs, resizeNode, setFolderOpen, updateTab } from '$lib/editor/treeOps';
-import { insertNew, sizeFor, sizeTarget, withNodeEdit, withOwnerBackground } from '$lib/editor/editorActions';
+import { applyTabFields, insertNew, sizeFor, sizeTarget, withNodeEdit, withOwnerBackground } from '$lib/editor/editorActions';
 import type { GridBox } from '$lib/types/layout';
 import { WIRE_DASHBOARD_ANSWER_ONLY } from '$lib/generated/wire';
 import { savedDashboard } from '$lib/utils/api';
@@ -113,6 +113,9 @@ function editorActions(d0: TreeDashboard): [string, () => TreeDashboard][] {
       ['a new tile', () => insertNew(d(), { ...blankTile(d0), id: 'new-tile', name: 'New', link: { url: 'https://new.example.com', statusCheck: false } } as TileItem, { tabId: tab.id })],
       ['a new folder', () => insertNew(d(), { ...blankFolder(d0), id: 'new-folder', name: 'New' }, { tabId: tab.id })],
       ['a tab renamed', () => updateTab(d(), tab.id, { name: 'Renamed' })],
+      // The tab dialog's status-check setting (editTab), both ways: stopsStatusChecks is required on a save.
+      ["a tab's status checks stopped", () => applyTabFields(d(), tab.id, { name: tab.name, stopsStatusChecks: true })],
+      ["a tab's status checks back on", () => applyTabFields(applyTabFields(d(), tab.id, { name: tab.name, stopsStatusChecks: true }), tab.id, { name: tab.name, stopsStatusChecks: false })],
       ['a tab duplicated', () => duplicateTab(d(), tab.id, ids(d0)).dashboard],
       ['the tabs reordered', () => reorderTabs(d(), [...d0.tabs].reverse().map((t) => t.id))],
       ['a tab background', () => withOwnerBackground(d(), { kind: 'tab', id: tab.id }, { kind: 'colour', color: '#654321' })]
@@ -205,7 +208,7 @@ describe('the editor\'s own output over every fixture (review #9)', () => {
     expect([...ran].sort()).toEqual([
       'Move or copy: copied into a folder', 'Move or copy: copied to a tab', 'Move or copy: moved to another tab', 'a folder background',
       'a folder opened or closed', 'a folder resized (to the size it has)', 'a folder taken apart (extract)', 'a new folder', 'a new tab',
-      'a new tile', 'a tab background', 'a tab duplicated', 'a tab renamed', 'a tile or folder deleted', 'a tile or folder duplicated',
+      'a new tile', 'a tab background', 'a tab duplicated', 'a tab renamed', "a tab's status checks back on", "a tab's status checks stopped", 'a tile or folder deleted', 'a tile or folder duplicated',
       'a tile or folder renamed', "a tile's Size changed", "a tile's Size changed inside a folder", 'dropped onto another tile, the rest pushed aside',
       'moved into a folder', 'moved out of a folder onto the tab', 'pasted onto the tab', 'pasted onto the tab (from inside a folder)',
       'put in a new folder', 'the dashboard background', 'the tabs reordered', 'two tiles merged into a new folder'
