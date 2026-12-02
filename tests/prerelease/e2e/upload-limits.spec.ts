@@ -5,7 +5,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getCsrfToken, setSetting, closeContext } from '../helpers';
+import { getCsrfToken, setSetting, closeContext, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
 // The upload limits read plainly,
@@ -156,29 +157,20 @@ test.describe('oversize uploads are refused with a message naming the limit and 
 		await expect(page.getByText(/This file is 1\.5 MB, but the largest file you can import is 1 MB/)).toBeVisible();
 	});
 
+	/** Seed one dashboard through seedDashboard, the wire form (3.1's 24-column cells doubled). */
 	async function seedDash(page: Page, context: BrowserContext) {
 		const p = `m5ul${Date.now().toString(36)}`;
 		const id = (s: string) => `${p}-${s}`;
-		const kid = (key: string, name: string) => ({
-			id: id(key), kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-			openMode: 'newtab', size: 'medium', order: 0
+		const kid = (key: string, name: string): WireItem => ({
+			id: id(key), kind: 'link', name, icon: 'mdi:lan', size: 'medium',
+			link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab', statusCheck: false }
 		});
-		const dash = {
-			id: id('dash'), name: `Upload limits ${p}`, order: 0, path: `/${p}`, revision: 1,
-			settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-			tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: [
-				{ ...kid('anchor', 'Anchor'), placement: { x: 0, y: 0, w: 2, h: 2 } },
-				{ id: id('f'), kind: 'folder', name: 'Folder f', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-					showTitle: true, placement: { x: 0, y: 2, w: 8, h: 6 }, content: { children: [kid('ft', 'Inner')] } }
-			] } }]
-		};
-		const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-		const r = await page.request.post('/api/config/import', {
-			headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-			multipart: { file: { name: 'ul.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-		});
-		expect(r.status(), await r.text()).toBe(200);
-		made = id('dash');
+		const d = await seedDashboard(page, context, `Upload limits ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items: [
+			{ ...kid('anchor', 'Anchor'), placement: { x: 0, y: 0 } },
+			{ id: id('f'), kind: 'folder', name: 'Folder f', size: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 },
+				folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items: [kid('ft', 'Inner')] } }
+		] }]);
+		made = d.id;
 		await page.goto(`/${p}`);
 		await expect(page.locator(`[data-node-id="${id('anchor')}"]`)).toBeVisible();
 		await page.locator('[aria-label="Enter edit mode"]').click();

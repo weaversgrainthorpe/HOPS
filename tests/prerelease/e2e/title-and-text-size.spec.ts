@@ -8,10 +8,8 @@
 //  (4) a touch long-press on a minimised folder in edit mode opens its menu only — never the folder
 //      too (a tablet may send a click after the long-press release).
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getCsrfToken, longPress } from '../helpers';
+import { getCsrfToken, longPress, seedDashboard, seedShowcase } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 let seq = 0;
 const made: string[] = [];
@@ -29,49 +27,25 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
-async function importDoc(page: Page, context: BrowserContext, dash: Record<string, unknown>) {
-  const doc = { format: 'hops-export', schemaVersion: 3, exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'w1d.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id as string);
-}
-
-/** The bundled Showcase, every id prefixed so this copy never collides with another. */
+/** The bundled Showcase, seeded through seedShowcase (the wire form), every id prefixed so this copy never
+ *  collides with another. */
 async function showcase(page: Page, context: BrowserContext, name: string) {
-  const fixture = JSON.parse(fs.readFileSync(
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend/internal/configdoc/testdata/v3_showcase_export.json'), 'utf8'));
   const p = `w1d${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const dash = fixture.config.dashboards[0];
-  const prefix = (n: { id: string; content?: { children: unknown[] }; root?: { children: unknown[] } }) => {
-    n.id = `${p}-${n.id}`;
-    for (const c of (n.content ?? n.root)?.children ?? []) prefix(c as typeof n);
-  };
-  prefix(dash);
-  for (const t of dash.tabs) prefix(t);
-  dash.path = `/${p}`;
-  dash.name = name;
-  await importDoc(page, context, dash);
-  return { path: dash.path as string, id: (s: string) => `${p}-${s}` };
+  const sc = await seedShowcase(page, context, name, p);
+  made.push(sc.dash);
+  return { path: sc.path, id: sc.id };
 }
 
-const SETTINGS = {
-  statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-  editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-};
-
-/** A one-tab dashboard called `name` holding `children` (default: one Medium tile). */
-async function plainDash(page: Page, context: BrowserContext, name: string, children?: (p: string) => unknown[]) {
+/** A one-tab dashboard called `name` holding `children` (default: one Medium tile), seeded through seedDashboard
+ *  (the wire form; a tile placed by its corner). */
+async function plainDash(page: Page, context: BrowserContext, name: string, children?: (p: string) => WireItem[]) {
   const p = `w1d${Date.now().toString(36)}${(seq++).toString(36)}`;
-  await importDoc(page, context, {
-    id: `${p}-dash`, name, order: 0, path: `/${p}`, revision: 1, settings: SETTINGS,
-    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: children ? children(p) : [
-      { kind: 'tile', id: `${p}-a`, name: 'A tile', url: 'http://a.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } }
-    ] } }]
-  });
-  return { path: `/${p}`, id: (s: string) => `${p}-${s}` };
+  const d = await seedDashboard(page, context, name, `/${p}`, [{ id: `${p}-tab`, name: 'Main', stopsStatusChecks: false, items: children ? children(p) : [
+    { kind: 'link', id: `${p}-a`, name: 'A tile', icon: 'mdi:home', size: 'medium', placement: { x: 0, y: 0 },
+      link: { url: 'http://a.test', openMode: 'newtab', statusCheck: false } }
+  ] }]);
+  made.push(d.id);
+  return { path: d.path, id: (s: string) => `${p}-${s}` };
 }
 
 /** A typical dev set (Sample, Admin tools, Weavers, v3 Showcase), plus more to make `total`. */
@@ -240,20 +214,21 @@ test.describe('the text-size buttons are never hidden', () => {
 // ---------------------------------------------------------------- (3) touch: handles inside the corner
 
 /**
- * A tab built so neighbours touch a Small tile's top-right corner: S (Small, z unset) with U (Small, z 9)
- * right above it and R (Medium, z 7) to its right, plus a second Small T beside R; then a Medium M.
+ * A tab built so neighbours touch a Small tile's top-right corner: S (Small) with U (Small) right above it and R
+ * (Medium) to its right, plus a second Small T beside R; then a Medium M. Places in 3.1's 24-column cells, doubled;
+ * a tile is placed by its corner (its Size is its span).
  */
 async function cornerDash(page: Page, context: BrowserContext) {
-  const t = (p: string, id: string, name: string, size: string, x: number, y: number, s: number, z?: number) => ({
-    kind: 'tile', id: `${p}-${id}`, name, url: `http://${id}.test`, icon: 'mdi:home', openMode: 'newtab', size, order: 0,
-    placement: { x, y, w: s, h: s, ...(z !== undefined ? { z } : {}) }
+  const t = (p: string, id: string, name: string, size: WireItem['size'], x: number, y: number): WireItem => ({
+    kind: 'link', id: `${p}-${id}`, name, icon: 'mdi:home', size, placement: { x: 2 * x, y: 2 * y },
+    link: { url: `http://${id}.test`, openMode: 'newtab', statusCheck: false }
   });
   return plainDash(page, context, 'Corners', (p) => [
-    t(p, 'u', 'Up', 'small', 1, 0, 1, 9),
-    t(p, 's', 'Smally', 'small', 1, 1, 1),
-    t(p, 'r', 'Righty', 'medium', 2, 0, 2, 7),
-    t(p, 't', 'Tiny', 'small', 4, 1, 1, 3),
-    t(p, 'm', 'Middle', 'medium', 0, 2, 2)
+    t(p, 'u', 'Up', 'small', 1, 0),
+    t(p, 's', 'Smally', 'small', 1, 1),
+    t(p, 'r', 'Righty', 'medium', 2, 0),
+    t(p, 't', 'Tiny', 'small', 4, 1),
+    t(p, 'm', 'Middle', 'medium', 0, 2)
   ]);
 }
 
