@@ -213,6 +213,23 @@ describe('the safety net: a note whose text overflows says so (fix round 1)', ()
     expect((await findByTestId('note-full-text')).textContent).toBe('Line one.\nLine two.\nLine three, the end.');
     expect(getByRole('dialog', { name: 'Note w' })).toBeTruthy();
   });
+  // Owner, 2026-12-02 ("Compact '…' button (Recommended)"): on a Small note More… is just "…" (it must fit inside the
+  // note's own box), with the same label, also as its title; Medium and Large keep "More…".
+  it('a Small note\'s More… is a compact "…" with the same label and title; a Medium note keeps "More…"', async () => {
+    const { container } = await view([
+      note('s', { x: 0, y: 0 }, { size: 'small' }),
+      note('m', { x: 4, y: 0 })
+    ]);
+    await settle();
+    const small = cell(container, 's').querySelector('[data-testid="note-more"]') as HTMLElement;
+    expect(small).not.toBeNull();
+    expect(small.textContent!.trim()).toBe('…');
+    expect(small.getAttribute('aria-label')).toBe('More of "Note s": show all of its text');
+    expect(small.getAttribute('title')).toBe('More of "Note s": show all of its text');
+    const medium = cell(container, 'm').querySelector('[data-testid="note-more"]') as HTMLElement;
+    expect(medium.textContent!.trim()).toBe('More…');
+    expect(medium.getAttribute('aria-label')).toBe('More of "Note m": show all of its text');
+  });
   it('text that fits: no fade, no More…', async () => {
     overflow = false;
     const { container } = await view([note('w', { x: 0, y: 0, w: 30, h: 3 })]);

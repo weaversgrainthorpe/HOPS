@@ -574,8 +574,11 @@
          bottom, and More… shows all of it (outside the tile's own button: a button can't hold another). In both
          modes, in the same place (Task 194, R9); in edit mode its click only shows the text (moreOwnEvents). -->
     <span class="note-more" data-note-more use:moreOwnEvents style:right={moreInset.right} style:bottom={moreInset.bottom}>
+      <!-- On a Small note just "…" (owner, 2026-12-02: "Compact '…' button"), so it stays inside the note's own box;
+           its label, also its title, says what it does. -->
       <Button variant="secondary" size="small"
-        aria-label={`More of "${entry.name}": show all of its text`} data-testid="note-more">More…</Button>
+        aria-label={`More of "${entry.name}": show all of its text`} title={`More of "${entry.name}": show all of its text`}
+        data-testid="note-more">{sizeClass === 'small' ? '…' : 'More…'}</Button>
     </span>
   {/if}
 </div>
