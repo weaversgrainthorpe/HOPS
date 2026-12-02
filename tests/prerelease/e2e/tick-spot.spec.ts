@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, seedDashboard } from '../helpers';
+import type { Item as WireItem, Placement, Folder, Note } from '../../../frontend/src/lib/generated/wire';
 import { tickInsetPx } from '../tickInset';
 
 // Task 120 (owner, 2026-11-22, "tick boxes are still in different places"), revised by Task 134 (owner, 2026-11-22:
@@ -23,73 +24,63 @@ const SHAPES = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'inde
 /** handleFit.tickInset (no corner here is rounder than the badge), passed into the page as source. */
 const INSET_SRC = tickInsetPx.toString();
 
+/** Seeded through seedDashboard, the wire form (48 columns): a tile placed by its corner (its Size is its span), a
+ *  note likewise unless wider than its size, a folder by its open box. */
 async function importAll(page: Page, context: BrowserContext) {
   const p = `tks${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const cfg = await (await page.request.get('/api/config')).json();
-  const children: Record<string, unknown>[] = [];
-  let order = 0;
-  const link = (key: string, size: string, x: number, y: number, n: number, extra: Record<string, unknown> = {}) =>
-    children.push({
-      id: id(key), kind: 'tile', type: 'link', name: 'Home Assistant server', url: `https://${key}.example.lan/`, icon: 'mdi:server-network',
-      openMode: 'newtab', size, order: order++, placement: { x, y, w: n, h: n }, ...extra
+  const items: WireItem[] = [];
+  const link = (key: string, size: WireItem['size'], x: number, y: number, extra: Partial<WireItem> = {}, check = false) =>
+    items.push({
+      id: id(key), kind: 'link', name: 'Home Assistant server', icon: 'mdi:server-network', size, placement: { x, y },
+      link: { url: `https://${key}.example.lan/`, openMode: 'newtab', statusCheck: check }, ...extra
     });
   // Link tiles of every size, side by side (touching), the first in the tab's top-left cell; a second row right
   // under them without a description, and one with a status dot.
-  const sizes: [string, number][] = [['small', 2], ['smallplus', 3], ['medium', 4], ['mediumplus', 6], ['large', 8]];
+  const sizes: [WireItem['size'], number][] = [['small', 2], ['smallplus', 3], ['medium', 4], ['mediumplus', 6], ['large', 8]];
   let x = 0;
   for (const [s, n] of sizes) {
-    link(`d-${s}`, s, x, 0, n, { description: 'Lights and heating' });
+    link(`d-${s}`, s, x, 0, { description: 'Lights and heating' });
     x += n;
   }
   x = 0;
   for (const [s, n] of sizes) {
-    link(`n-${s}`, s, x, 8, n, s === 'medium' ? { statusCheck: { enabled: true } } : {});
+    link(`n-${s}`, s, x, 8, {}, s === 'medium');
     x += n;
   }
   // Notes of every shape at Large (touching), Medium (with an icon on every other) and Small; a pinned note with a
   // thumbtack, notes taped at the corners, and a wide note.
-  const note = (key: string, shape: string, size: string, pl: { x: number; y: number; w: number; h: number }, extra: Record<string, unknown> = {}) =>
-    children.push({ id: id(key), kind: 'tile', type: 'note', name: `${shape} note heading here`, url: '', description: 'Some body text here.',
-      openMode: 'newtab', size, order: order++, ...(shape === 'plain' ? {} : { shape }), placement: pl, ...extra });
+  const note = (key: string, shape: string, size: WireItem['size'], pl: Placement, extra: Partial<Note> = {}, item: Partial<WireItem> = {}) =>
+    items.push({ id: id(key), kind: 'note', name: `${shape} note heading here`, description: 'Some body text here.', size, placement: pl,
+      note: { noteDroop: false, ...(shape === 'plain' ? {} : { shape: shape as Note['shape'] }), ...extra }, ...item });
   SHAPES.forEach((s, i) => {
-    note(`L-${s}`, s, 'large', { x: (i % 5) * 8, y: 16 + Math.floor(i / 5) * 8, w: 8, h: 8 });
-    note(`M-${s}`, s, 'medium', { x: i * 4, y: 32, w: 4, h: 4 }, i % 2 ? { icon: 'mdi:lan' } : {});
-    note(`S-${s}`, s, 'small', { x: 28 + i * 2, y: 32, w: 2, h: 2 });
+    note(`L-${s}`, s, 'large', { x: (i % 5) * 8, y: 16 + Math.floor(i / 5) * 8 });
+    note(`M-${s}`, s, 'medium', { x: i * 4, y: 32 }, {}, i % 2 ? { icon: 'mdi:lan' } : {});
+    note(`S-${s}`, s, 'small', { x: 28 + i * 2, y: 32 });
   });
-  note('pin', 'pinned', 'medium', { x: 0, y: 36, w: 4, h: 4 }, { pin: 'tack' });
-  note('tape', 'taped', 'medium', { x: 4, y: 36, w: 4, h: 4 }, { tape: 'corners' });
+  note('pin', 'pinned', 'medium', { x: 0, y: 36 }, { pin: 'tack' });
+  note('tape', 'taped', 'medium', { x: 4, y: 36 }, { tape: 'corners' });
   note('wide', 'plain', 'medium', { x: 8, y: 36, w: 12, h: 4 });
   // A folder open on the tab, right under the notes, whose first item is a folder (opened in place below) with a
   // tile in its top-left; and two minimised folders beside it.
-  const kid = (k: string, name: string, extra: Record<string, unknown> = {}) =>
-    ({ id: id(k), kind: 'tile', type: 'link', name, url: `https://${k}.example.lan/`, icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, ...extra });
-  children.push({ id: id('fo'), kind: 'folder', name: 'Open folder', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-    placement: { x: 0, y: 40, w: 20, h: 12 }, order: order++, content: { children: [
-      { id: id('fi'), kind: 'folder', name: 'Inner folder', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'small',
-        order: 0, content: { children: [kid('fi-a', 'Deep one', { size: 'small' }), kid('fi-b', 'Deep two', { size: 'small' })] } },
-      kid('fo-a', 'Inside one'), kid('fo-b', 'Inside two')] } });
-  children.push({ id: id('fm'), kind: 'folder', name: 'Minimised folder', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium',
-    placement: { x: 20, y: 40, w: 4, h: 4 }, order: order++, content: { children: [kid('fm-a', 'Inner')] } });
+  const kid = (k: string, name: string, size: WireItem['size'] = 'medium'): WireItem =>
+    ({ id: id(k), kind: 'link', name, icon: 'mdi:lan', size, link: { url: `https://${k}.example.lan/`, openMode: 'newtab', statusCheck: false } });
+  const part = (open: boolean, contentSize: Folder['contentSize'], kids: WireItem[]): Folder =>
+    ({ open, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize, items: kids });
+  items.push({ id: id('fo'), kind: 'folder', name: 'Open folder', size: 'medium', placement: { x: 0, y: 40, w: 20, h: 12 }, folder: part(true, 'medium', [
+    { id: id('fi'), kind: 'folder', name: 'Inner folder', size: 'medium', folder: part(false, 'small', [kid('fi-a', 'Deep one', 'small'), kid('fi-b', 'Deep two', 'small')]) },
+    kid('fo-a', 'Inside one'), kid('fo-b', 'Inside two')]) });
+  items.push({ id: id('fm'), kind: 'folder', name: 'Minimised folder', size: 'medium', placement: { x: 20, y: 40, w: 12, h: 8 }, folder: part(false, 'medium', [kid('fm-a', 'Inner')]) });
   // Tiles touching the open folder's bottom edge and, diagonally, its bottom-right corner: their badges must leave
   // its resize grips whole (fix round 1, review I2).
-  link('gb', 'medium', 4, 52, 4);
-  link('gd', 'medium', 20, 52, 4);
-  children.push({ id: id('fs'), kind: 'folder', name: 'Small folder', display: 'collapsed', shape: 'rounded', size: 'small', contentSize: 'medium',
-    placement: { x: 24, y: 40, w: 2, h: 2 }, order: order++, content: { children: [kid('fs-a', 'Inner two')] } });
-  const dash = {
-    id: id('dash'), name: `ticks ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 48, children } }]
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'ticks.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { path: `/${p}`, id };
+  link('gb', 'medium', 4, 52);
+  link('gd', 'medium', 20, 52);
+  // (Clear of Minimised folder's box: a folder's placement is its open box, closed or not, so two minimised folders
+  // touching side by side is a layout no save can make, only old data could hold.)
+  items.push({ id: id('fs'), kind: 'folder', name: 'Small folder', size: 'small', placement: { x: 32, y: 40, w: 12, h: 8 }, folder: part(false, 'medium', [kid('fs-a', 'Inner two')]) });
+  const d = await seedDashboard(page, context, `ticks ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items }]);
+  made.push(d.id);
+  return { path: d.path, id };
 }
 
 test.afterEach(async ({ page, context }) => {
