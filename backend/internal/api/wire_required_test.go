@@ -44,6 +44,12 @@ func TestWireRequiredAgrees(t *testing.T) {
 
 	ts := tsRequired(t)
 	always := readAlwaysSends(t)
+	// The read cases must really hold the tree, or the read leg below checks nothing: never only logged.
+	for _, must := range []string{"Dashboard", "Tab", "Item"} {
+		if _, ok := always[must]; !ok {
+			t.Fatalf("no read case holds a %s (read_cases.generated.json): the read leg would check nothing", must)
+		}
+	}
 	for name, rt := range types {
 		goReq, written := map[string]bool{}, map[string]bool{}
 		for i := 0; i < rt.NumField(); i++ {
