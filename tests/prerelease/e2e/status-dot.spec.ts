@@ -5,7 +5,8 @@
 // and colour is never the only cue: a glyph inside it (tick online, ! degraded, cross offline) and
 // the accessible name say the state.
 import { test, expect, type Locator, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
+import type { Header } from '../../../frontend/src/lib/generated/wire';
 
 const PRESETS = ['default', 'metallic', 'modern', 'subtle', 'cyberpunk', 'sunset', 'ocean', 'forest'];
 
@@ -179,22 +180,14 @@ test.describe('backend status dot', () => {
 
   // Without the HOPS logo (left section hidden, or custom text) the dot is quiet while the server is
   // fine and appears the moment it is not - never silent.
-  async function headerDash(page: Page, context: BrowserContext, header: Record<string, unknown>) {
+  async function headerDash(page: Page, context: BrowserContext, header: Header) {
     const p = `sd${Date.now().toString(36)}`;
-    const dash = {
-      id: `${p}-dash`, name: 'Quiet dot', order: 0, path: `/${p}`, revision: 1, header,
-      settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-      tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
-        { kind: 'tile', id: `${p}-a`, name: 'Router', url: 'http://router.example.lan', icon: 'mdi:home', description: '', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } }
-      ] } }]
-    };
-    const doc = { format: 'hops-export', schemaVersion: 3, exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-    const r = await page.request.post('/api/config/import', {
-      headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-      multipart: { file: { name: 'sd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-    });
-    expect(r.status(), await r.text()).toBe(200);
-    return { id: dash.id, path: dash.path };
+    // Seeded through seedDashboard, the wire form (48 columns; a tile placed by its corner).
+    const d = await seedDashboard(page, context, 'Quiet dot', `/${p}`, [{ id: `${p}-tab`, name: 'Main', stopsStatusChecks: false, items: [
+      { kind: 'link', id: `${p}-a`, name: 'Router', icon: 'mdi:home', size: 'medium', placement: { x: 0, y: 0 },
+        link: { url: 'http://router.example.lan', openMode: 'newtab', statusCheck: false } }
+    ] }], { header });
+    return { id: d.id, path: d.path };
   }
   async function dropDash(page: Page, context: BrowserContext, id: string) {
     const cfg = await (await page.request.get('/api/config')).json();
@@ -204,9 +197,9 @@ test.describe('backend status dot', () => {
     });
     expect(r.status(), await r.text()).toBe(200);
   }
-  const variants: [string, Record<string, unknown>][] = [
-    ['left section unticked', { showLeft: false, showCenter: true }],
-    ['custom left text', { showLeft: true, leftText: 'Home lab', showCenter: true }]
+  const variants: [string, Header][] = [
+    ['left section unticked', { left: 'none' }],
+    ['custom left text', { left: 'own', leftText: 'Home lab' }]
   ];
   for (const [what, header] of variants) {
     test(`1280: ${what} - the dot is gone while online and appears when the backend is unreachable or errors`, async ({ page, context }) => {

@@ -7,7 +7,7 @@
 //  - Factory reset is an emergency-stop button (CSS/SVG only) and still asks for confirmation.
 // Real browser: widths, fonts and :active need Chromium.
 import { test, expect, type Page } from './fixtures';
-import { getCsrfToken, startScan } from '../helpers';
+import { getCsrfToken, startScan, seedDashboard } from '../helpers';
 
 let scanId = '';
 
@@ -179,19 +179,10 @@ test.describe('settings widths', () => {
 	// Narrower than 720 px has no Settings (Task 109), so the narrow checks are at 720 and 768.
 	for (const width of [720, 768, 1340, 1920]) {
 		test(`Dashboards at ${width}: nothing runs past the right edge`, async ({ page, context }) => {
-			const id = `wide${Date.now().toString(36)}`;
+			const p = `wide${Date.now().toString(36)}`;
 			const long = 'A very long dashboard name that keeps going '.repeat(3).trim();
-			const dash = {
-				id, name: long, order: 0, path: `/${id}-${'long-path-'.repeat(12)}`, revision: 1,
-				settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-				tabs: [{ id: `${id}-t`, name: 'Main', order: 0, root: { columns: 24, children: [] } }]
-			};
-			const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-			const imp = await page.request.post('/api/config/import', {
-				headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-				multipart: { file: { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-			});
-			expect(imp.status(), await imp.text()).toBe(200);
+			// Seeded through seedDashboard, the wire form: an empty Main tab.
+			const { id } = await seedDashboard(page, context, long, `/${p}-${'long-path-'.repeat(12)}`, [{ id: `${p}-t`, name: 'Main', stopsStatusChecks: false, items: [] }]);
 			try {
 				await page.setViewportSize({ width, height: 900 });
 				await open(page, '/settings/dashboards', 'Dashboards');

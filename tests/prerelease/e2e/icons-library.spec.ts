@@ -3,7 +3,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getCsrfToken, closeContext } from '../helpers';
+import { getCsrfToken, closeContext, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 import { refuseOutsideHops } from './outsideHops';
 import { hopsCommand } from '../hops-bin';
 import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
@@ -23,6 +24,15 @@ const grid = (page: Page) => page.getByRole('list', { name: 'Your icons' });
 // An icon's group (Task 46: the tiles that use it are listed inside it, so only the top-level items).
 const card = (page: Page, name: string) => grid(page).locator(':scope > li').filter({ has: page.getByRole('button', { name, exact: true }) });
 
+/** A one-tile dashboard seeded through seedDashboard (the wire form; the tile placed by its corner). */
+async function seedTileDash(page: Page, context: BrowserContext, p: string, tile: Partial<WireItem> & { name: string }) {
+	const d = await seedDashboard(page, context, `Icons lib ${p}`, `/${p}`, [{ id: `${p}-tab`, name: 'Main', stopsStatusChecks: false, items: [
+		{ id: `${p}-t1`, kind: 'link', size: 'small', placement: { x: 0, y: 0 }, link: { url: 'https://synthetic.example.lan/', openMode: 'newtab', statusCheck: false }, ...tile }
+	] }]);
+	return { id: d.id, path: d.path };
+}
+
+/** 3.1's stored form, for the adoption test only: old data (a tile pointing at /icons/<hash>.png) is its subject. */
 function dashDoc(p: string, layoutVersion: number, tile: Record<string, unknown>) {
 	const dash = {
 		id: `${p}-dash`, name: `Icons lib ${p}`, order: 0, path: `/${p}`, revision: 1,
@@ -66,9 +76,7 @@ test.describe('uploaded icons are in the library', () => {
 		const p = `il${tag()}`;
 		const tileName = `Tile ${p}`;
 		const fileStem = `logo-${p}`;
-		const cfg = await (await page.request.get('/api/config')).json();
-		const { dash, doc } = dashDoc(p, cfg.layoutVersion, { name: tileName, icon: 'mdi:server' });
-		await importDoc(page, context, doc);
+		const dash = await seedTileDash(page, context, p, { name: tileName, icon: 'mdi:server' });
 		madeDashes.push(dash.id);
 
 		await page.goto(dash.path);
@@ -122,9 +130,7 @@ test.describe('uploaded icons are in the library', () => {
 	test('the picker finds mdi:test-tube by "test-tube", drawn with no internet, and choosing it sets the tile\'s icon', async ({ page, context }, testInfo) => {
 		const outside = await refuseOutsideHops(context, String(testInfo.project.use.baseURL));
 		const p = `it${tag()}`;
-		const cfg = await (await page.request.get('/api/config')).json();
-		const { dash, doc } = dashDoc(p, cfg.layoutVersion, { name: `Tube ${p}`, icon: 'mdi:server' });
-		await importDoc(page, context, doc);
+		const dash = await seedTileDash(page, context, p, { name: `Tube ${p}`, icon: 'mdi:server' });
 		madeDashes.push(dash.id);
 
 		await page.goto(dash.path);
