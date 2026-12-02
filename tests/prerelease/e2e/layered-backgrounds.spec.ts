@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
+import type { Item as WireItem, Folder, Background } from '../../../frontend/src/lib/generated/wire';
 
 // Layered backgrounds in a REAL browser (Chromium has layout, compositing and
 // IntersectionObserver; jsdom has none of them).
@@ -19,40 +20,28 @@ import { getCsrfToken } from '../helpers';
 let seq = 0;
 const made: string[] = [];
 
-const placement = (x: number, y: number, w = 2, h = 2) => ({ x, y, w, h });
+/** A folder's box written in 3.1's 24-column cells, doubled onto the 48-column grid. */
+const placement = (x: number, y: number, w: number, h: number) => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
+/** A tile's corner in 3.1's cells, doubled (a tile's box is its Size's square). */
+const corner = (x: number, y: number) => ({ x: 2 * x, y: 2 * y });
 
-type Child = Record<string, unknown>;
 
-/** Import one dashboard whose Main tab holds `children(id)`; returns its path and id maker. */
+
+/** Seed one dashboard (the wire form) whose Main tab holds `children(id)`; returns its path and id maker. */
 async function importDash(
   page: Page,
   context: BrowserContext,
-  children: (id: (s: string) => string) => Child[],
-  opts: { background?: Record<string, unknown>; animated?: boolean | null } = {}
+  children: (id: (s: string) => string) => WireItem[],
+  opts: { background?: Background; animated?: boolean | null } = {}
 ) {
   const p = `m4bs${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash: Record<string, unknown> = {
-    id: id('dash'), name: `bg status ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: opts.animated ?? null
-    },
-    // The stored form: a 24-column grid tab (tiles at their Size's span); folder contents ordered, unplaced.
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) } }]
-  };
-  if (opts.background) dash.background = opts.background;
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'm4bs.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  const d = await seedDashboard(page, context, `bg status ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items: children(id) }], {
+    ...(opts.background ? { background: opts.background } : {}),
+    ...(typeof opts.animated === 'boolean' ? { settings: { animatedFolderBackgrounds: opts.animated } } : {})
   });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  made.push(d.id);
+  return { path: d.path, id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -69,12 +58,17 @@ test.afterEach(async ({ page, context }) => {
 });
 
 /** A tile inside a folder: no placement. */
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium',
+  link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab', statusCheck: false }, ...extra
 });
-/** A Medium tile on the tab at cell (x, y) of the 24-column grid. */
-const tile = (id: string, name: string, x = 0, y = 0, extra: Child = {}): Child => ({ ...kid(id, name, extra), placement: placement(x, y) });
+/** A Medium tile on the tab at cell (x, y) of 3.1's 24-column grid (doubled). */
+const tile = (id: string, name: string, x = 0, y = 0, extra: Partial<WireItem> = {}): WireItem => ({ ...kid(id, name, extra), placement: corner(x, y) });
+/** An open folder: `part` its folder settings, `item` its own look. */
+const box = (id: string, name: string, pl: ReturnType<typeof placement>, items: WireItem[], part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', placement: pl, ...item,
+  folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items, ...part }
+});
 
 type RGB = [number, number, number];
 
@@ -113,19 +107,12 @@ test.describe('layered backgrounds in a real browser', () => {
       (id) => [
         tile(id('anchor'), 'Anchor', 22, 0),
         // The see-through folder: a vivid green colour look at opacity 0 — green must NOT show.
-        {
-          id: id('clear'), kind: 'folder', name: 'Clear', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-          showTitle: false, color: '#00ff00', opacity: 0, placement: placement(0, 0, 12, 8),
-          content: { children: [kid(id('inner'), 'Inner', { color: '#0000ff', opacity: 1 })] }
-        },
+        box(id('clear'), 'Clear', placement(0, 0, 12, 8), [kid(id('inner'), 'Inner', { color: '#0000ff', opacity: 1 })],
+          { showTitle: false }, { color: '#00ff00', opacity: 0 }),
         // A control: the same green, fully opaque — proves the sampling would see a folder colour.
-        {
-          id: id('solid'), kind: 'folder', name: 'Solid', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-          showTitle: false, color: '#00ff00', opacity: 1, placement: placement(12, 0, 8, 8),
-          content: { children: [kid(id('s-t'), 'SolidTile')] }
-        }
+        box(id('solid'), 'Solid', placement(12, 0, 8, 8), [kid(id('s-t'), 'SolidTile')], { showTitle: false }, { color: '#00ff00', opacity: 1 })
       ],
-      { background: { type: 'color', value: '#c82828', overlayOpacity: 0, overlayBlur: 0 } }
+      { background: { kind: 'colour', color: '#c82828', overlayOpacity: 0, overlayBlur: 0 } }
     );
     await page.goto(f.path);
     const clear = page.locator(`[data-node-id="${f.id('clear')}"]`);
@@ -179,17 +166,15 @@ test.describe('layered backgrounds in a real browser', () => {
 
   // ---- the cap of four (Review Focus 3)
 
-  const SLIDES = ['/presets/network-grid.jpg', '/presets/dark-gradient.jpg'];
-  const slideFolder = (id: (s: string) => string, key: string, x: number, y: number) => ({
-    // Small contents: a 4 x 5 (and the 2 x 5 small ones) box is at least its minimum (2 x 5).
-    id: id(key), kind: 'folder', name: `Slides ${key}`, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'small',
-    showTitle: false, placement: placement(x, y, 4, 5),
-    background: { type: 'slideshow', images: SLIDES, interval: 30, transition: 'crossfade' },
-    content: { children: [kid(id(`${key}-t`), `T${key}`)] }
-  });
+  const SLIDES = ['preset:network-grid.jpg', 'preset:dark-gradient.jpg'];
+  // Small contents: a 4 x 5 (and the 2 x 5 small ones) box of 3.1's cells is at least its minimum.
+  const slideFolder = (id: (s: string) => string, key: string, x: number, y: number, w = 4, h = 5, t = `T${key}`) =>
+    box(id(key), `Slides ${key}`, placement(x, y, w, h), [kid(id(`${key}-t`), t)], {
+      contentSize: 'small', showTitle: false, background: { kind: 'slideshow', images: SLIDES, interval: 30, transition: 'crossfade' }
+    });
   /** 10 slideshow folders on the first screen (two rows of five) and 5 more far below. */
   const slideshowDash = (id: (s: string) => string) => {
-    const out: Child[] = [];
+    const out: WireItem[] = [];
     for (let i = 0; i < 10; i++) out.push(slideFolder(id, `top${i}`, (i % 5) * 4, Math.floor(i / 5) * 5));
     for (let i = 0; i < 5; i++) out.push(slideFolder(id, `low${i}`, i * 4, 60));
     out.push(tile(id('anchor'), 'Anchor', 22, 0));
@@ -260,13 +245,9 @@ test.describe('layered backgrounds in a real browser', () => {
     // observer's default [0] threshold its area was measured only at that first sliver.
     const Y = 48;
     const f = await importDash(page, context, (id) => {
-      const out: Child[] = [tile(id('anchor'), 'Anchor', 0, 0)];
-      for (let i = 0; i < 4; i++) {
-        out.push({ ...slideFolder(id, `small${i}`, 16 + 2 * i, Y - 5), placement: placement(16 + 2 * i, Y - 5, 2, 5),
-          content: { children: [kid(id(`small${i}-t`), `S${i}`)] } });
-      }
-      out.push({ ...slideFolder(id, 'big', 0, Y), placement: placement(0, Y, 16, 20),
-        content: { children: [kid(id('big-t'), 'BigT')] } });
+      const out: WireItem[] = [tile(id('anchor'), 'Anchor', 0, 0)];
+      for (let i = 0; i < 4; i++) out.push(slideFolder(id, `small${i}`, 16 + 2 * i, Y - 5, 2, 5, `S${i}`));
+      out.push(slideFolder(id, 'big', 0, Y, 16, 20, 'BigT'));
       return out;
     }, { animated: true });
     const smalls = Array.from({ length: 4 }, (_, i) => f.id(`small${i}`));

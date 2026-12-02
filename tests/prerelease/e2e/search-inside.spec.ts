@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
+import type { Item as WireItem, Tab as WireTab, Placement, Folder } from '../../../frontend/src/lib/generated/wire';
 
 // Search reaches every tile on the dashboard (other tabs, any folder depth, minimised and paged
 // folders), shows the path as text, Enter opens, a click or Shift+Enter shows where it lives, and a folder is a
@@ -7,48 +8,37 @@ import { getCsrfToken } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
 
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase().replace(/\W+/g, '')}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// corner (its size sets its span); a folder's items are an ordered list with no placements.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium',
+  link: { url: `https://${name.toLowerCase().replace(/\W+/g, '')}.example.lan/`, openMode: 'newtab', statusCheck: false }, ...extra
 });
-const folder = (id: string, name: string, box: Child | null, children: Child[], extra: Child = {}): Child => ({
-  id, kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-  ...(box ? { placement: box } : {}), content: { children }, ...extra
+const folder = (id: string, name: string, box: Required<Placement> | null, items: WireItem[], part: Partial<Folder> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
+  folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items, ...part }
 });
+const tabOf = (id: string, name: string, items: WireItem[]): WireTab => ({ id, name, stopsStatusChecks: false, items });
 
 // Tab "Main": a plain tile. Tab "Media": Downloads (minimised) > Archive > Sonarr, with enough
 // fillers that Sonarr sits on a later page of Archive even after the folder grows to show its items.
 async function setup(page: Page, context: BrowserContext) {
   const p = `srch${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `Search ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [
-      { id: id('t1'), name: 'Main', order: 0, root: { columns: 24, children: [kid(id('plain'), 'Plainone', { placement: { x: 0, y: 0, w: 2, h: 2 } })] } },
-      {
-        id: id('t2'), name: 'Media', order: 1,
-        root: { columns: 24, children: [
-          folder(id('dl'), 'Downloads', { x: 0, y: 0, w: 12, h: 9 }, [
-            folder(id('arch'), 'Archive', null, [
-              ...Array.from({ length: 100 }, (_, i) => kid(id(`f${i}`), `Filler${i}`)),
-              kid(id('sonarr'), 'Sonarr')
-            ])
-          ], { display: 'collapsed' })
-        ] }
-      }
-    ]
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `Search ${p}`, `/${p}`, [
+    tabOf(id('t1'), 'Main', [kid(id('plain'), 'Plainone', { placement: { x: 0, y: 0 } })]),
+    tabOf(id('t2'), 'Media', [
+      folder(id('dl'), 'Downloads', { x: 0, y: 0, w: 24, h: 18 }, [
+        folder(id('arch'), 'Archive', null, [
+          ...Array.from({ length: 100 }, (_, i) => kid(id(`f${i}`), `Filler${i}`)),
+          kid(id('sonarr'), 'Sonarr')
+        ])
+      ], { open: false })
+    ])
+  ]);
+  made.push(d.id);
+  return { path: d.path, id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -144,30 +134,20 @@ test.describe('search inside folders', () => {
 
 // Task 39: the title says what is searched, and on a dashboard a switch picks This dashboard or All
 // dashboards, remembered in this browser.
-async function importDashboard(page: Page, context: BrowserContext, dash: Record<string, unknown>) {
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id as string);
+/** Seed one dashboard (the wire form); returns its id and address. */
+async function seedOne(page: Page, context: BrowserContext, name: string, path: string, tabs: WireTab[]) {
+  const d = await seedDashboard(page, context, name, path, tabs);
+  made.push(d.id);
+  return d;
 }
 
 test.describe('search scope switch', () => {
   test('a tile on another dashboard: none in This dashboard, found with its dashboard in All dashboards, Enter opens it, the choice is kept', async ({ page, context }) => {
     const p = `srsw${Date.now().toString(36)}${(seq++).toString(36)}`;
-    const settings = { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null };
-    const here = {
-      id: `${p}-here`, name: `Here ${p}`, order: 0, path: `/${p}-here`, revision: 1, settings,
-      tabs: [{ id: `${p}-here-t`, name: 'Main', order: 0, root: { columns: 24, children: [kid(`${p}-near`, 'Neartile', { placement: { x: 0, y: 0, w: 2, h: 2 } })] } }]
-    };
-    const there = {
-      id: `${p}-there`, name: `There ${p}`, order: 1, path: `/${p}-there`, revision: 1, settings,
-      tabs: [{ id: `${p}-there-t`, name: 'Elsewhere', order: 0, root: { columns: 24, children: [kid(`${p}-far`, `Fartile${p}`, { placement: { x: 0, y: 0, w: 2, h: 2 } })] } }]
-    };
-    await importDashboard(page, context, here);
-    await importDashboard(page, context, there);
+    const here = await seedOne(page, context, `Here ${p}`, `/${p}-here`,
+      [tabOf(`${p}-here-t`, 'Main', [kid(`${p}-near`, 'Neartile', { placement: { x: 0, y: 0 } })])]);
+    await seedOne(page, context, `There ${p}`, `/${p}-there`,
+      [tabOf(`${p}-there-t`, 'Elsewhere', [kid(`${p}-far`, `Fartile${p}`, { placement: { x: 0, y: 0 } })])]);
 
     await page.goto(here.path);
     const input = await search(page, `fartile${p}`);
@@ -213,22 +193,14 @@ test.describe('search scope switch', () => {
 });
 
 test.describe('search finds tabs, and type filter chips', () => {
-  const settings = { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null };
   async function twoDashboards(page: Page, context: BrowserContext) {
     const p = `srtb${Date.now().toString(36)}${(seq++).toString(36)}`;
-    const here = {
-      id: `${p}-here`, name: `Here ${p}`, order: 0, path: `/${p}-here`, revision: 1, settings,
-      tabs: [{ id: `${p}-here-t`, name: 'Main', order: 0, root: { columns: 24, children: [kid(`${p}-near`, `Shapes${p} notes`, { placement: { x: 0, y: 0, w: 2, h: 2 } })] } }]
-    };
-    const there = {
-      id: `${p}-there`, name: `There ${p}`, order: 1, path: `/${p}-there`, revision: 1, settings,
-      tabs: [
-        { id: `${p}-there-a`, name: `First${p}`, order: 0, root: { columns: 24, children: [] } },
-        { id: `${p}-there-s`, name: `Shapes${p}`, order: 1, root: { columns: 24, children: [kid(`${p}-far`, 'Square', { placement: { x: 0, y: 0, w: 2, h: 2 } })] } }
-      ]
-    };
-    await importDashboard(page, context, here);
-    await importDashboard(page, context, there);
+    const here = await seedOne(page, context, `Here ${p}`, `/${p}-here`,
+      [tabOf(`${p}-here-t`, 'Main', [kid(`${p}-near`, `Shapes${p} notes`, { placement: { x: 0, y: 0 } })])]);
+    const there = await seedOne(page, context, `There ${p}`, `/${p}-there`, [
+      tabOf(`${p}-there-a`, `First${p}`, []),
+      tabOf(`${p}-there-s`, `Shapes${p}`, [kid(`${p}-far`, 'Square', { placement: { x: 0, y: 0 } })])
+    ]);
     return { p, here, there };
   }
 
