@@ -1,13 +1,15 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { boxOf } from '$lib/layout/geometry';
 import { get } from 'svelte/store';
-import { GRID_TILE_HINT, IN_FOLDER_HINT, NARROW_HINT, commitResize, resizeBlocked, resizeTarget } from './resize';
+import { GRID_TILE_HINT, IN_FOLDER_HINT, NARROW_HINT, commitResize, resizeBlocked, resizeBy, resizeTarget } from './resize';
+import { toast } from '$lib/stores/toast';
 import { duplicate, placementsFor, withNodeEdit } from './editorActions';
 import { session, undo, redo } from '$lib/stores/editSession';
 import { setLayout, resetEditor, startSession, draft, nodeIn, other } from '$lib/components/editor/editorTestKit';
 import { placeNode } from './treeOps';
 import { noteFitRows } from '$lib/layout/noteFit';
 import { resetCanvasWidthForTests } from '$lib/layout/canvasWidth';
+import { wireFixture } from '../../test/wireShape';
 import type { TreeDashboard, TreeItem, GridBox } from '$lib/types/layout';
 
 // Task 108: a note on a tab is made wide by its width handle; its height follows its text. Other tiles keep
@@ -16,19 +18,19 @@ import type { TreeDashboard, TreeItem, GridBox } from '$lib/types/layout';
 const p = (x: number, y: number, w: number, h: number): GridBox => ({ x, y, w, h });
 /** A note: placed by its corner, or by its box when it is wider than its size (a wide note). */
 const note = (id: string, pl: GridBox | { x: number; y: number }, extra: Record<string, unknown> = {}): TreeItem =>
-  ({ kind: 'note', id, name: 'About', description: 'Some words. '.repeat(20), size: 'medium', placement: pl, ...extra }) as unknown as TreeItem;
+  wireFixture({ kind: 'note', id, name: 'About', description: 'Some words. '.repeat(20), size: 'medium', placement: pl, note: { noteDroop: false }, ...extra } as unknown as TreeItem, 'item');
 const link = (id: string, pl?: GridBox): TreeItem =>
-  ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, size: 'medium', ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) }) as unknown as TreeItem;
+  wireFixture({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, size: 'medium', ...(pl ? { placement: { x: pl.x, y: pl.y } } : {}) } as unknown as TreeItem, 'item', !!pl);
 const dash = (...children: TreeItem[]): TreeDashboard =>
-  ({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: children }] }) as unknown as TreeDashboard;
+  wireFixture({ id: 'd', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false, tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: children }] } as unknown as TreeDashboard);
 const placementOf = (d: TreeDashboard, id: string) => boxOf(d.tabs[0].items.find((n) => n.id === id) as never);
 
 beforeEach(() => resetCanvasWidthForTests());
 
 describe('which tiles have the width handle', () => {
   it('a note on a tab can be resized; a link tile, a note in a folder and the phone layout cannot', () => {
-    const d = dash(note('n', p(0, 0, 4, 4)), link('l', p(8, 0, 4, 4)), {
-      kind: 'folder', id: 'f', name: 'F', folder: { open: true, contentSize: 'medium', items: [{ ...note('inner', p(0, 0, 4, 4)), placement: undefined }], showTitle: true, stopsStatusChecks: false }, size: 'medium',
+    const d = dash(note('n', { x: 0, y: 0 }), link('l', p(8, 0, 4, 4)), {
+      kind: 'folder', id: 'f', name: 'F', folder: { open: true, contentSize: 'medium', items: [{ ...note('inner', { x: 0, y: 0 }), placement: undefined }], showTitle: true, stopsStatusChecks: false }, size: 'medium',
       placement: p(0, 10, 14, 14)
     } as unknown as TreeItem);
     expect(resizeBlocked(d, 'n', false)).toBeNull();
@@ -44,7 +46,7 @@ describe('which tiles have the width handle', () => {
 
 describe('resizing a note', () => {
   it('wider: its height is the rows its text needs at that width, counted at the screen\'s cell', () => {
-    const d = dash(note('n', p(0, 0, 4, 4)));
+    const d = dash(note('n', { x: 0, y: 0 }));
     const t = resizeTarget(d, 'n', 30, 4, 25);
     if (t.kind !== 'resize') throw new Error(t.reason);
     const n = d.tabs[0].items[0];
@@ -52,7 +54,7 @@ describe('resizing a note', () => {
     expect(t.limit).toBeUndefined();
   });
   it('as wide as the tab at most, and says so', () => {
-    const t = resizeTarget(dash(note('n', p(10, 0, 4, 4))), 'n', 60, 4, 25);
+    const t = resizeTarget(dash(note('n', { x: 10, y: 0 })), 'n', 60, 4, 25);
     if (t.kind !== 'resize') throw new Error(t.reason);
     expect(t.at.w).toBe(38);
     expect(t.limit).toMatch(/can't be any wider here/);
@@ -65,7 +67,7 @@ describe('resizing a note', () => {
     expect(t.limit).toMatch(/at least as wide as its Size/);
   });
   it('pushes what it grows over aside (as a folder\'s resize does)', () => {
-    const d = dash(note('n', p(0, 0, 4, 4)), link('l', p(8, 0, 4, 4)));
+    const d = dash(note('n', { x: 0, y: 0 }), link('l', p(8, 0, 4, 4)));
     const t = resizeTarget(d, 'n', 20, 4, 25);
     if (t.kind !== 'resize') throw new Error(t.reason);
     expect(t.push.has('l')).toBe(true);
@@ -76,7 +78,7 @@ describe('resizing a note', () => {
 
 describe('the note\'s dialog keeps a wide note fitted to its text', () => {
   it('more text: taller, at the same width', () => {
-    const d0 = dash(note('n', p(0, 0, 4, 4)));
+    const d0 = dash(note('n', { x: 0, y: 0 }));
     const t = resizeTarget(d0, 'n', 24, 4);
     if (t.kind !== 'resize') throw new Error(t.reason);
     const d = placeNode(d0, 'n', t.at, t.push);
@@ -94,7 +96,7 @@ describe('the note\'s dialog keeps a wide note fitted to its text', () => {
     expect(placementOf(withNodeEdit(d, 'n', { kind: 'link', link: { url: 'http://x.test', statusCheck: false } } as never), 'n')).toMatchObject({ w: 4, h: 4 });
   });
   it('a square note stays square when its text changes', () => {
-    const d = dash(note('n', p(0, 0, 4, 4)));
+    const d = dash(note('n', { x: 0, y: 0 }));
     expect(placementOf(withNodeEdit(d, 'n', { description: 'x '.repeat(500) } as never), 'n')).toMatchObject({ w: 4, h: 4 });
   });
 });
@@ -103,10 +105,10 @@ describe('the note\'s dialog keeps a wide note fitted to its text', () => {
 
 describe('a wide shaped note through the editor\'s actions', () => {
   const wideDash = (): TreeDashboard => ({
-    id: 'd1', name: 'Home', path: '/home', revision: 5,
+    id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5, adminOnly: false,
     tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [
-      note('n', { x: 0, y: 0 }, { note: { shape: 'speech' } }),
-      note('w', p(0, 6, 30, 3), { note: { shape: 'sticky' } })
+      note('n', { x: 0, y: 0 }, { note: { shape: 'speech', noteDroop: false } }),
+      note('w', p(0, 6, 30, 3), { note: { shape: 'sticky', noteDroop: false } })
     ] }]
   }) as unknown as TreeDashboard;
   beforeEach(() => {
@@ -138,5 +140,35 @@ describe('a wide shaped note through the editor\'s actions', () => {
     const w = nodeIn(draft(), 'w')!;
     const [at] = placementsFor(draft(), { tabId: 't1' }, [w], { x: 0, y: 12 });
     expect(at).toMatchObject({ x: 0, y: 12, w: 30, h: 3 });
+  });
+});
+
+// Review step 17, finding 3: a square note comes from the server placed by its corner (no w or h). The same size
+// is no change: Shift+Left at its narrowest says why in a toast and adds no undo step, and a handle let go at the
+// size it had adds none either. (resizeUnchanged compared the stored w and h, absent on a square note, with the
+// target's whole box, so neither was ever "unchanged".)
+describe('a square note placed by its corner, resized to the size it has', () => {
+  const squareDash = (): TreeDashboard => ({
+    id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5, adminOnly: false,
+    display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
+    tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [note('n', { x: 0, y: 0 })] }]
+  }) as unknown as TreeDashboard;
+  beforeEach(() => {
+    resetEditor();
+    setLayout([squareDash(), other()]);
+    startSession();
+  });
+
+  it('Shift+Left at its narrowest: the toast says why, and there is no undo step', () => {
+    expect(resizeBy('n', -1, 0)).toBe(false);
+    expect(get(session)!.undo).toHaveLength(0);
+    expect(get(toast).at(-1)?.message).toMatch(/^"About" can't be any narrower/);
+  });
+
+  it('a handle let go at the size it had: nothing to change, no undo step', () => {
+    const t = resizeTarget(draft(), 'n', 4, 4);
+    if (t.kind !== 'resize') throw new Error(t.reason);
+    expect(commitResize(t)).toBe('');
+    expect(get(session)!.undo).toHaveLength(0);
   });
 });

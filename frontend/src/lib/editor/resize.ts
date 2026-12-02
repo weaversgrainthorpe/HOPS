@@ -219,7 +219,11 @@ export function resizeUnchanged(d: TreeDashboard, t: ResizeTarget): boolean {
     const m = maxTilesOf(n);
     return m.cols === t.tiles.cols && m.rows === t.tiles.rows;
   }
-  return !!n && t.push.size === 0 && n.placement?.w === t.at.w && n.placement?.h === t.at.h;
+  if (!n?.placement || t.push.size > 0) return false;
+  // Its box as drawn (a tile's placement is its corner, its span from its Size; a folder's and a wide note's
+  // their own box), against the target's box.
+  const b = boxOf(n as PlacedItem);
+  return b.w === t.at.w && b.h === t.at.h;
 }
 
 /**
