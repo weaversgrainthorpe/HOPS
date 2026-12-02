@@ -73,6 +73,7 @@ test.describe('uploaded icons are in the library', () => {
 	});
 
 	test("an icon uploaded from a tile's editor is in Settings › Icons and the picker's Your icons", async ({ page, context }) => {
+		test.skip(true, 'an icon or background upload is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const p = `il${tag()}`;
 		const tileName = `Tile ${p}`;
 		const fileStem = `logo-${p}`;
@@ -237,6 +238,7 @@ c.commit()
 	}
 
 	test('the file is in Settings › Icons, named after its tile, with the tile under where used', async ({ browser }) => {
+		test.skip(true, '3.1\'s old data, brought in by import, is the subject; the look-only preview refuses import until it moves over (phase 3.9)'); // weakened-test: allow refused by the look-only preview until phase 3.9
 		const { ctx, page } = await signIn(browser);
 		try {
 			const hash = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';

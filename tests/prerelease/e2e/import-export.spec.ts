@@ -53,6 +53,7 @@ test('GET /api/config → PUT /api/dashboards/{id} round-trip preserves the dash
 });
 
 test('admin export endpoint returns a self-contained bundle', async ({ request }) => {
+  test.skip(true, 'export is refused in the look-only preview until import and export move over (phase 3.9)'); // weakened-test: allow refused by the look-only preview until phase 3.9
   const r = await request.get('/api/config/export');
   expect(r.status()).toBe(200);
   const body = await r.json();

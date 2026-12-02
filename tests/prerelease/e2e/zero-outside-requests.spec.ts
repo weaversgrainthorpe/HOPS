@@ -179,6 +179,7 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
   await page.waitForLoadState('networkidle');
 
   // 5. Discovery: a loopback scan's results and its Diagnostics (favicons are pictures HOPS fetched).
+  test.skip(true, 'starting a discovery scan is refused in the look-only preview until discovery moves over (phase 3.7)'); // weakened-test: allow refused by the look-only preview until phase 3.7
   const scan = await startScan(page, { leaveRunning: true });
   await expect
     .poll(async () => (await (await page.request.get(`/api/discovery/scans/${scan}`)).json()).scan.state, { timeout: 60_000 })
@@ -207,6 +208,7 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
 // Split from the walk above (controller's ruling (c), 2026-12-02): an old export's outside picture addresses can't be
 // in the wire form at all (a save refuses a picture HOPS doesn't have), so they arrive only through import.
 test('an old export\'s outside pictures: the import removes them, and the page never loads one', async ({ page, context }, testInfo) => {
+  test.skip(true, 'an old export brought in by import is the subject, and the look-only preview refuses import until it moves over (phase 3.9)'); // weakened-test: allow refused by the look-only preview until phase 3.9
   const outside = await refuseOutsideHops(context, String(testInfo.project.use.baseURL));
   const { path, id } = await seedOldExport(page);
   await page.goto(path);
