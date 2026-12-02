@@ -7,7 +7,8 @@
 //   HOPS); the old Image URL and "Add custom image URL" fields are gone.
 // - The section's own fields (the slideshow interval) keep their look when a host re-scopes the theme.
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
+import type { Folder, Background } from '../../../frontend/src/lib/generated/wire';
 
 const PRESETS = ['default', 'metallic', 'modern', 'subtle', 'cyberpunk', 'sunset', 'ocean', 'forest'];
 const LEVELS = ['dashboard', 'tab', 'folder'] as const;
@@ -15,41 +16,23 @@ type Level = (typeof LEVELS)[number];
 
 let seq = 0;
 const made: string[] = [];
-const IMG = { type: 'image', value: '/presets/network-grid.jpg' };
+const IMG: Background = { kind: 'picture', picture: 'preset:network-grid.jpg' };
 
+/** Seed one dashboard through seedDashboard, the wire form: a picture background at each level. */
 async function importDash(page: Page, context: BrowserContext) {
   const p = `m6url${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `url ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    background: { ...IMG },
-    tabs: [{
-      id: id('tab'), name: 'Main', order: 0, background: { ...IMG },
-      root: {
-        columns: 24,
-        children: [{
-          id: id('f'), kind: 'folder', name: 'Pics', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-          placement: { x: 0, y: 0, w: 10, h: 8 }, background: { ...IMG },
-          content: { children: [{ id: id('k'), kind: 'tile', type: 'link', name: 'Inside', url: 'https://inside.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 }] }
-        }]
-      }
+  const d = await seedDashboard(page, context, `url ${p}`, `/${p}`, [{
+    id: id('tab'), name: 'Main', stopsStatusChecks: false, background: { ...IMG },
+    items: [{
+      id: id('f'), kind: 'folder', name: 'Pics', size: 'medium', placement: { x: 0, y: 0, w: 20, h: 16 },
+      folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', background: { ...IMG },
+        items: [{ id: id('k'), kind: 'link', name: 'Inside', icon: 'mdi:lan', size: 'medium',
+          link: { url: 'https://inside.example.lan/', openMode: 'newtab', statusCheck: false } }] }
     }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'm6url.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  }], { background: { ...IMG } });
+  made.push(d.id);
+  return { path: d.path, id };
 }
 
 test.afterEach(async ({ page, context }) => {
