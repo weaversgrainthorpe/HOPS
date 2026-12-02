@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, releaseEditLeases, flourishesDone } from '../helpers';
+import { getCsrfToken, releaseEditLeases, flourishesDone, seedDashboard } from '../helpers';
+import type { Item as WireItem, Tab as WireTab, Note } from '../../../frontend/src/lib/generated/wire';
 
 // Task 137 (owner checklist, 2026-11-23), end to end in Chromium:
 // A. "consistent everywhere except on tabs": a tab's tick box sits INSIDE the tab's top-left corner, by the same
@@ -17,45 +18,36 @@ import { getCsrfToken, releaseEditLeases, flourishesDone } from '../helpers';
 const OUT = '../../design/feedback/task-137';
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
 
-const PAPER: [string, Child][] = [
+const PAPER: [Note['shape'], Partial<Note>][] = [
   ['sticky', {}], ['pinned', {}], ['pinned', { pin: 'tack' }], ['taped', {}], ['taped', { tape: 'top-corners' }], ['taped', { tape: 'corners' }], ['index-card', {}]
 ];
-const BUBBLES = ['speech', 'thought'];
+const BUBBLES: Note['shape'][] = ['speech', 'thought'];
 
+/** Seed one dashboard through seedDashboard, the wire form (48 columns): a Large note placed by its corner. */
 async function importDash(page: Page, context: BrowserContext) {
   const p = `ttn${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const cfg = await (await page.request.get('/api/config')).json();
-  const notes: Child[] = [];
-  [...PAPER, ...BUBBLES.map((s) => [s, {}] as [string, Child])].forEach(([shape, extra], i) =>
+  const notes: WireItem[] = [];
+  [...PAPER, ...BUBBLES.map((s) => [s, {}] as [Note['shape'], Partial<Note>])].forEach(([shape, extra], i) =>
     notes.push({
-      id: id(`n${i}`), kind: 'tile', type: 'note', name: `${shape} note`, url: '', description: 'Some body text here.', openMode: 'newtab',
-      size: 'large', order: i, shape, placement: { x: (i % 5) * 9, y: Math.floor(i / 5) * 9, w: 8, h: 8 }, ...extra
+      id: id(`n${i}`), kind: 'note', name: `${shape} note`, description: 'Some body text here.', size: 'large',
+      placement: { x: (i % 5) * 9, y: Math.floor(i / 5) * 9 }, note: { shape, noteDroop: false, ...extra }
     })
   );
-  const tile = (k: string): Child => ({ id: id(k), kind: 'tile', type: 'link', name: 'Alpha', url: `https://${k}.example.lan/`, icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 4, h: 4 } });
-  const tabs: Child[] = [
-    { key: 'main', name: 'Notes', children: notes },
-    { key: 'col', name: 'Coloured', color: '#c2410c', children: [tile('c1')] },
-    { key: 'ico', name: 'Icon', icon: 'mdi:home', children: [tile('i1')] },
-    { key: 'both', name: 'Both', icon: 'mdi:lan', color: '#2563eb', children: [tile('b1')] },
-    { key: 'long', name: 'A much longer tab name', children: [tile('l1')] }
+  const tile = (k: string): WireItem => ({ id: id(k), kind: 'link', name: 'Alpha', icon: 'mdi:lan', size: 'medium', placement: { x: 0, y: 0 },
+    link: { url: `https://${k}.example.lan/`, openMode: 'newtab', statusCheck: false } });
+  const tabs: { key: string; items: WireItem[]; look: Partial<WireTab> & { name: string } }[] = [
+    { key: 'main', look: { name: 'Notes' }, items: notes },
+    { key: 'col', look: { name: 'Coloured', color: '#c2410c' }, items: [tile('c1')] },
+    { key: 'ico', look: { name: 'Icon', icon: 'mdi:home' }, items: [tile('i1')] },
+    { key: 'both', look: { name: 'Both', icon: 'mdi:lan', color: '#2563eb' }, items: [tile('b1')] },
+    { key: 'long', look: { name: 'A much longer tab name' }, items: [tile('l1')] }
   ];
-  const dash = {
-    id: id('dash'), name: `Corners ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: tabs.map(({ key, children, ...t }, i) => ({ id: id(key as string), order: i, ...t, root: { columns: 48, children } }))
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'ttn.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { path: `/${p}`, id, tabIds: tabs.map((t) => id(t.key as string)) };
+  const d = await seedDashboard(page, context, `Corners ${p}`, `/${p}`,
+    tabs.map(({ key, items, look }) => ({ id: id(key), stopsStatusChecks: false, ...look, items })));
+  made.push(d.id);
+  return { path: d.path, id, tabIds: tabs.map((t) => id(t.key)) };
 }
 
 test.afterEach(async ({ page, context }) => {

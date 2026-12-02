@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, closeContext } from '../helpers';
+import { getCsrfToken, closeContext, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 // "Recently used": an optional per-browser row of the tiles this viewer opens most, above the tabs.
 // Kept in localStorage only (no accounts, nothing sent to the server). Off until turned on in
@@ -31,37 +32,20 @@ async function fakeHosts(context: BrowserContext) {
   await context.route(/hops-recent\.test/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>x</title>ok' }));
 }
 
+/** Seed one dashboard through seedDashboard, the wire form: tiles placed by their corner on the 48-column grid
+ *  (3.1's 24-column cells doubled). */
 async function importDash(page: Page, context: BrowserContext) {
   const p = `recent${Date.now().toString(36)}`;
-  const dash = {
-    id: `${p}-dash`, name: `Recent ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{
-      id: `${p}-tab`, name: 'Main', order: 0,
-      root: {
-        columns: 24,
-        children: NAMES.map((name, i) => ({
-          id: `${p}-${name.toLowerCase()}`, kind: 'tile', type: 'link', name, icon: 'mdi:server', size: 'medium',
-          order: i, placement: { x: (i % 4) * 3, y: Math.floor(i / 4) * 3, w: 2, h: 2 },
-          url: urlOf(name), openMode: 'newtab'
-        }))
-      }
-    }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'recent.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  madeIds.push(dash.id);
-  return { path: `/${p}`, id: dash.id };
+  const d = await seedDashboard(page, context, `Recent ${p}`, `/${p}`, [{
+    id: `${p}-tab`, name: 'Main', stopsStatusChecks: false,
+    items: NAMES.map((name, i): WireItem => ({
+      id: `${p}-${name.toLowerCase()}`, kind: 'link', name, icon: 'mdi:server', size: 'medium',
+      placement: { x: (i % 4) * 6, y: Math.floor(i / 4) * 6 },
+      link: { url: urlOf(name), openMode: 'newtab', statusCheck: false }
+    }))
+  }]);
+  madeIds.push(d.id);
+  return { path: d.path, id: d.id };
 }
 
 /** Click a tile (grid or row) and return the address its new tab opened. */

@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, releaseEditLeases } from '../helpers';
+import { getCsrfToken, releaseEditLeases, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 // Ticking several TABS (Task 18), end to end in Chromium: tick two tabs (tick box and Ctrl-click),
 // the bar says "2 ticked: 2 tabs" with only the tabs' actions, Move or copy to… another dashboard
@@ -8,37 +9,23 @@ import { getCsrfToken, releaseEditLeases } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
 
-const tile = (id: string, name: string, x: number, y: number): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, placement: { x, y, w: 2, h: 2 }
+// The wire form (data rework §4.1), seeded through seedDashboard: a tile placed by its corner on the 48-column
+// grid, given in 3.1's 24-column cells (doubled).
+const tile = (id: string, name: string, x: number, y: number): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', placement: { x: 2 * x, y: 2 * y },
+  link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab', statusCheck: false }
 });
 
-/** Import one dashboard with these tabs (stored form) and return its path, id maker and name. */
-async function importDash(page: Page, context: BrowserContext, label: string, tabs: (id: (s: string) => string) => { key: string; name: string; children: Child[] }[]) {
+/** Seed one dashboard with these tabs (the wire form) and return its path, id maker, name and id. */
+async function importDash(page: Page, context: BrowserContext, label: string, tabs: (id: (s: string) => string) => { key: string; name: string; children: WireItem[] }[]) {
   const p = `tsel${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const name = `${label} ${p}`;
-  const dash = {
-    id: id('dash'), name, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: tabs(id).map((t, i) => ({ id: id(t.key), name: t.name, order: i, root: { columns: 24, children: t.children } }))
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'tsel.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id, name, dashId: id('dash') };
+  const d = await seedDashboard(page, context, name, `/${p}`,
+    tabs(id).map((t) => ({ id: id(t.key), name: t.name, stopsStatusChecks: false, items: t.children })));
+  made.push(d.id);
+  return { path: d.path, id, name, dashId: d.id };
 }
 
 // Cleanup is checked, never silent: a leftover dashboard changes later specs' navbar.
