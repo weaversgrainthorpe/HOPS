@@ -3,7 +3,8 @@
 // fill, >= 4.5:1), and the editing bar's ticked-row buttons (T4: text >= 4.5:1 on the button, the
 // button >= 3:1 against the bar; an off button's text >= 3:1).
 import { test, expect, type Locator, type Page } from './fixtures';
-import { getCsrfToken, closeContext, releaseEditLeases } from '../helpers';
+import { getCsrfToken, closeContext, releaseEditLeases, seedDashboard } from '../helpers';
+import type { Item as WireItem, Folder } from '../../../frontend/src/lib/generated/wire';
 
 const PRESETS = ['default', 'metallic', 'modern', 'subtle', 'cyberpunk', 'sunset', 'ocean', 'forest'];
 
@@ -45,50 +46,38 @@ async function usePreset(page: Page, mode: string, preset: string) {
 
 let dashId = '';
 let dashPath = '';
+let prefix = ''; // the seeded items' id prefix
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({ storageState: 'auth.json' });
   const page = await context.newPage();
   const p = `pc${Date.now().toString(36)}`;
-  dashId = `${p}-dash`;
-  dashPath = `/${p}`;
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [{
-      id: dashId, name: `Preset contrast ${p}`, order: 0, path: dashPath, revision: 1,
-      settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-      tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
-        { id: `${p}-t`, kind: 'tile', type: 'link', name: 'Router', url: 'https://router.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } },
-        // Task 34: closed folders, one in the theme's colour and one coloured, whose previews are mini tiles.
-        // Fix round 1 (I-2): mini folders too — a nested folder in the parent's own colour (empty: the plain
-        // glyph) and one with no colour on a coloured parent (its shape).
-        {
-          id: `${p}-fn`, kind: 'folder', name: 'Folder nested', display: 'collapsed', size: 'medium', contentSize: 'medium', shape: 'rounded',
-          color: '#8b5cf6', placement: { x: 4, y: 6, w: 7, h: 5 },
-          content: { children: [
-            { id: `${p}-fn-same`, kind: 'folder', name: 'Same', display: 'collapsed', size: 'medium', contentSize: 'medium', shape: 'folder-flat', color: '#8b5cf6', content: { children: [] } },
-            { id: `${p}-fn-none`, kind: 'folder', name: 'None', display: 'collapsed', size: 'medium', contentSize: 'medium', shape: 'folder-flat',
-              content: { children: [{ id: `${p}-fn-none-a`, kind: 'tile', type: 'link', name: 'A', url: 'https://a.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 }] } },
-            // Fix round 2 (I-A): Rounded, the default look, in the parent's own colour (its shape, not the glyph).
-            { id: `${p}-fn-round`, kind: 'folder', name: 'Round', display: 'collapsed', size: 'medium', contentSize: 'medium', shape: 'rounded', color: '#8b5cf6',
-              content: { children: [{ id: `${p}-fn-round-a`, kind: 'tile', type: 'link', name: 'B', url: 'https://b.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 }] } }
-          ] }
-        },
-        ...[['themed', undefined], ['purple', '#8b5cf6']].map(([n, color], i) => ({
-          id: `${p}-f${n}`, kind: 'folder', name: `Folder ${n}`, display: 'collapsed', size: 'medium', contentSize: 'medium', shape: 'rounded',
-          ...(color ? { color } : {}), placement: { x: 4 + 8 * i, y: 0, w: 7, h: 5 },
-          content: { children: [
-            { id: `${p}-f${n}-a`, kind: 'tile', type: 'link', name: 'Plain', url: 'https://a.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 },
-            { id: `${p}-f${n}-b`, kind: 'tile', type: 'link', name: 'Red', url: 'https://b.example.lan/', icon: 'mdi:lan', color: '#dc2626', openMode: 'newtab', size: 'medium', order: 1 }
-          ] }
-        }))
-      ] } }]
-    }] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'pc.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  prefix = p;
+  // The wire form, seeded through seedDashboard: 3.1's 24-column cells doubled; a tile placed by its corner.
+  const link = (id: string, name: string, url: string, look: Partial<WireItem> = {}): WireItem => ({
+    id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url, openMode: 'newtab', statusCheck: false }, ...look
   });
-  expect(r.status(), await r.text()).toBe(200);
+  const shut = (id: string, name: string, shape: Folder['shape'], items: WireItem[], look: Partial<WireItem> = {}): WireItem => ({
+    id, kind: 'folder', name, size: 'medium', ...look, folder: { open: false, shape, showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items }
+  });
+  const d = await seedDashboard(page, context, `Preset contrast ${p}`, `/${p}`, [{ id: `${p}-tab`, name: 'Main', stopsStatusChecks: false, items: [
+    { ...link(`${p}-t`, 'Router', 'https://router.example.lan/'), placement: { x: 0, y: 0 } },
+    // Task 34: closed folders, one in the theme's colour and one coloured, whose previews are mini tiles.
+    // Fix round 1 (I-2): mini folders too — a nested folder in the parent's own colour (empty: the plain
+    // glyph) and one with no colour on a coloured parent (its shape).
+    shut(`${p}-fn`, 'Folder nested', 'rounded', [
+      shut(`${p}-fn-same`, 'Same', 'folder-flat', [], { color: '#8b5cf6' }),
+      shut(`${p}-fn-none`, 'None', 'folder-flat', [link(`${p}-fn-none-a`, 'A', 'https://a.example.lan/')]),
+      // Fix round 2 (I-A): Rounded, the default look, in the parent's own colour (its shape, not the glyph).
+      shut(`${p}-fn-round`, 'Round', 'rounded', [link(`${p}-fn-round-a`, 'B', 'https://b.example.lan/')], { color: '#8b5cf6' })
+    ], { color: '#8b5cf6', placement: { x: 8, y: 12, w: 14, h: 10 } }),
+    ...([['themed', undefined], ['purple', '#8b5cf6']] as const).map(([n, color], i) =>
+      shut(`${p}-f${n}`, `Folder ${n}`, 'rounded', [
+        link(`${p}-f${n}-a`, 'Plain', 'https://a.example.lan/'),
+        link(`${p}-f${n}-b`, 'Red', 'https://b.example.lan/', { color: '#dc2626' })
+      ], { ...(color ? { color } : {}), placement: { x: 8 + 16 * i, y: 0, w: 14, h: 10 } }))
+  ] }]);
+  dashId = d.id;
+  dashPath = d.path;
   await closeContext(context);
 });
 
@@ -138,7 +127,7 @@ for (const mode of ['dark', 'light'] as const) {
       await page.goto(dashPath);
       await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
       await page.locator('[aria-label="Enter edit mode"]').click();
-      const tile = page.locator(`.tab-canvas [data-node-id="${dashId.replace(/-dash$/, '-t')}"]`).first();
+      const tile = page.locator(`.tab-canvas [data-node-id="${prefix}-t"]`).first();
       await tile.hover();
       await tile.locator(':scope > [data-tick-box]').click();
       const bar = page.getByRole('toolbar', { name: 'Ticked items' });
@@ -200,7 +189,7 @@ for (const mode of ['dark', 'light'] as const) {
       await page.goto(dashPath);
       await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
       for (const n of ['themed', 'purple']) {
-        const face = page.locator(`.tab-canvas [data-node-id="${dashId.replace(/-dash$/, `-f${n}`)}"] .folder-collapsed-tile`);
+        const face = page.locator(`.tab-canvas [data-node-id="${prefix}-f${n}"] .folder-collapsed-tile`);
         await expect(face.locator('[data-mini="tile"]')).toHaveCount(2);
         const found = await face.evaluate((faceEl) => {
           const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
@@ -262,7 +251,7 @@ for (const mode of ['dark', 'light'] as const) {
       await usePreset(page, mode, preset);
       await page.goto(dashPath);
       await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
-      const face = page.locator(`.tab-canvas [data-node-id="${dashId.replace(/-dash$/, '-fn')}"] .folder-collapsed-tile`);
+      const face = page.locator(`.tab-canvas [data-node-id="${prefix}-fn"] .folder-collapsed-tile`);
       await expect(face.locator('[data-mini="folder"]')).toHaveCount(3);
       const found = await face.evaluate((faceEl) => {
         const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;

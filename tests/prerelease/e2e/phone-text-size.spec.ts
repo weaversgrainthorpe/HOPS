@@ -7,7 +7,8 @@
 // text-size buttons are 40 px too and work there: A+ grows the stacked (phone) layout's tile text, A- shrinks it.
 // (These windows have a fine pointer, so a session stays: phone-signed-out.spec.ts is the touch phone.)
 import { test, expect, type Page, type BrowserContext, type Browser } from './fixtures';
-import { getCsrfToken, closeContext, setUsableWidth } from '../helpers';
+import { getCsrfToken, closeContext, setUsableWidth, seedDashboard } from '../helpers';
+import type { Item as WireItem, Header } from '../../../frontend/src/lib/generated/wire';
 
 const WIDTHS = [320, 360, 375, 390, 414];
 const MIN_TAP = 40;
@@ -30,36 +31,25 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
-/** A one-tab dashboard called `name` with a few tiles of each size (the phone stacks them). */
-async function phoneDash(page: Page, context: BrowserContext, name: string, header?: Record<string, unknown>, withFolder = false) {
+/** A one-tab dashboard called `name` with a few tiles of each size (the phone stacks them), seeded through
+ *  seedDashboard: the wire form, 3.1's 24-column cells doubled, a tile placed by its corner. */
+async function phoneDash(page: Page, context: BrowserContext, name: string, header?: Header, withFolder = false) {
   const p = `pts${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const tile = (id: string, label: string, size: string, x: number, s: number) => ({
-    kind: 'tile', id: `${p}-${id}`, name: label, url: `http://${id}.test`, icon: 'mdi:home', description: 'A description',
-    openMode: 'newtab', size, order: 0, placement: { x, y: 0, w: s, h: s }
+  const tile = (id: string, label: string, size: WireItem['size'], x: number): WireItem => ({
+    kind: 'link', id: `${p}-${id}`, name: label, icon: 'mdi:home', description: 'A description', size, placement: { x: 2 * x, y: 0 },
+    link: { url: `http://${id}.test`, openMode: 'newtab', statusCheck: false }
   });
-  const dash = {
-    id: `${p}-dash`, name, order: 0, path: `/${p}`, revision: 1, ...(header ? { header } : {}),
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
-      tile('a', 'Router', 'medium', 0, 2), tile('b', 'NAS', 'small', 2, 1), tile('c', 'Printer', 'large', 3, 4),
-      ...(withFolder ? [{
-        kind: 'folder', id: `${p}-f`, name: 'Media', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-        placement: { x: 0, y: 4, w: 8, h: 6 },
-        content: { children: [{ kind: 'tile', id: `${p}-in`, name: 'Inside', url: 'http://in.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0 }] }
-      }] : [])
-    ] } }]
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'pts.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { path: dash.path };
+  const d = await seedDashboard(page, context, name, `/${p}`, [{ id: `${p}-tab`, name: 'Main', stopsStatusChecks: false, items: [
+    tile('a', 'Router', 'medium', 0), tile('b', 'NAS', 'small', 2), tile('c', 'Printer', 'large', 3),
+    ...(withFolder ? [{
+      kind: 'folder' as const, id: `${p}-f`, name: 'Media', size: 'medium' as const, placement: { x: 0, y: 8, w: 16, h: 12 },
+      folder: { open: true, shape: 'rounded' as const, showTitle: true, stopsStatusChecks: false, contentSize: 'medium' as const, items: [
+        { kind: 'link' as const, id: `${p}-in`, name: 'Inside', icon: 'mdi:home', size: 'medium' as const, link: { url: 'http://in.test', openMode: 'newtab' as const, statusCheck: false } }
+      ] }
+    }] : [])
+  ] }], header ? { header } : {});
+  made.push(d.id);
+  return { path: d.path };
 }
 
 async function anonPage(browser: Browser): Promise<{ page: Page; ctx: BrowserContext }> {
@@ -366,7 +356,7 @@ test.describe('the text-size buttons on phones', () => {
 
   test('the title hidden: no switcher on a phone (signed in too), and both text-size buttons fit at 320–414', async ({ page, context }) => {
     test.setTimeout(120_000);
-    const d = await phoneDash(page, context, 'No title here', { showLeft: true, showCenter: false });
+    const d = await phoneDash(page, context, 'No title here', { title: 'none' });
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(d.path);
     await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();

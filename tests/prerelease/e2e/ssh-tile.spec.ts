@@ -1,6 +1,7 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import * as net from 'node:net';
-import { uniqueName, createDashboardViaUI, deleteDashboardsNamed, getCsrfToken, setSetting } from '../helpers';
+import { uniqueName, createDashboardViaUI, deleteDashboardsNamed, getCsrfToken, setSetting, seedDashboard } from '../helpers';
+import type { Link } from '../../../frontend/src/lib/generated/wire';
 
 // SSH tile preset: Host / Port / User build an ssh:// link; clicking it opens the
 // computer's SSH app in place (no new tab, the dashboard stays); the iframe and popup
@@ -85,39 +86,17 @@ test('SSH preset: dialog builds the URL, errors are visible, modes are unavailab
   expect(again).toContain('"url":"ssh://pi@10.0.0.5"');
 });
 
-async function importSshDash(page: Page, context: BrowserContext, port: number, openMode = 'iframe') {
+/** Seed one dashboard through seedDashboard, the wire form (48 columns; a tile placed by its corner). */
+async function importSshDash(page: Page, context: BrowserContext, port: number, openMode: Link['openMode'] = 'iframe') {
   const p = `ssh${Date.now().toString(36)}`;
   const tileId = `${p}-t`;
-  const dash = {
-    id: `${p}-dash`, name: `SSH ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{
-      id: `${p}-tab`, name: 'Main', order: 0,
-      root: {
-        columns: 24,
-        children: [{
-          // A plain link tile whose URL is ssh:// (stored as iframe mode) is treated as SSH.
-          id: tileId, kind: 'tile', type: 'link', name: 'Box', url: `ssh://admin@127.0.0.1:${port}`, icon: 'mdi:console',
-          openMode, size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 },
-          statusCheck: { type: 'http', enabled: true, interval: 60 }
-        }]
-      }
-    }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'ssh.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  madeId = dash.id;
-  return { path: `/${p}`, tileId };
+  const d = await seedDashboard(page, context, `SSH ${p}`, `/${p}`, [{ id: `${p}-tab`, name: 'Main', stopsStatusChecks: false, items: [{
+    // A plain link tile whose URL is ssh:// (stored as iframe mode) is treated as SSH.
+    id: tileId, kind: 'link', name: 'Box', icon: 'mdi:console', size: 'medium', placement: { x: 0, y: 0 },
+    link: { url: `ssh://admin@127.0.0.1:${port}`, openMode, statusCheck: true }
+  }] }]);
+  madeId = d.id;
+  return { path: d.path, tileId };
 }
 
 test('clicking an ssh:// tile opens no new page and the dashboard stays loaded', async ({ page, context }) => {
