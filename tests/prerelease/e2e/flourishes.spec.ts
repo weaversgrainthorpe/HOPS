@@ -42,17 +42,17 @@ const tile = (id: string, name: string, x: number, y: number, statusCheck = fals
 async function importDash(page: Page, context: BrowserContext) {
   const p = `m6f${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const tabs: WireTab[] = [{ id: id('tab'), name: 'Main', items: [
+  const tabs: WireTab[] = [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: [
     tile(id('t'), 'Tee', 0, 0), tile(id('u'), 'You', 6, 0), tile(id('v'), 'Vee', 12, 0),
     tile(id('s'), 'Stat', 18, 0, true),
     { id: id('c'), kind: 'folder', name: 'Mini', size: 'medium', placement: { x: 0, y: 8, w: 16, h: 16 },
-      folder: { open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [
+      folder: { stopsStatusChecks: false, open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [
         { id: id('sub'), kind: 'folder', name: 'Sub', size: 'medium',
-          folder: { open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('k1'), 'K1')] } },
+          folder: { stopsStatusChecks: false, open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('k1'), 'K1')] } },
         kid(id('k2'), 'K2')
       ] } },
     { id: id('pg'), kind: 'folder', name: 'Pages', size: 'medium', placement: { x: 20, y: 8, w: 16, h: 16 },
-      folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: Array.from({ length: 24 }, (_, i) => kid(id(`p${i}`), `P${i}`)) } }
+      folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: Array.from({ length: 24 }, (_, i) => kid(id(`p${i}`), `P${i}`)) } }
   ] }];
   const d = await seedDashboard(page, context, `flourish ${p}`, `/${p}`, tabs);
   made.push(d.id);

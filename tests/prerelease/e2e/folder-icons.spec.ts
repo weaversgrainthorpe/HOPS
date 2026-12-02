@@ -11,19 +11,19 @@ const made: string[] = [];
 // The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tab-level folder's
 // placement its open box (closed too); a folder's items are an ordered list with no placements.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
-  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });
 /** A folder: `item` sets its own look (icon, size, colour), `part` its folder settings (open, shape, ...). */
 const folder = (id: string, name: string, box: Required<Placement> | null, items: WireItem[], item: Partial<WireItem> = {}, part: Partial<Folder> = {}): WireItem => ({
   id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
-  folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }, ...item
+  folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items, ...part }, ...item
 });
 
 /** Seed one dashboard with one Main tab. */
 async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `m5n${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const d = await seedDashboard(page, context, `nested ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  const d = await seedDashboard(page, context, `nested ${p}`, `/${p}`, [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: children(id) }]);
   made.push(d.id);
   return { path: d.path, id };
 }
@@ -150,7 +150,7 @@ test.describe('at the Small size', () => {
     const mini = (id: string, name: string, x: number, item: Partial<WireItem> = {}, part: Partial<Folder> = {}) =>
       folder(id, name, box(x), [kid(`${id}a`, 'A'), kid(`${id}b`, 'B'), kid(`${id}c`, 'C')], { size: 'small', ...item }, { open: false, ...part });
     const d = await importDash(page, context, (id) => [
-      kid(id('t'), 'Home Assistant', { size: 'small', placement: { x: 0, y: 0 }, link: { url: 'https://ha.example.lan/', openMode: 'newtab' } }),
+      kid(id('t'), 'Home Assistant', { size: 'small', placement: { x: 0, y: 0 }, link: { statusCheck: false, url: 'https://ha.example.lan/', openMode: 'newtab' } }),
       mini(id('none'), 'Own none', 0, {}, { minimisedIcon: 'own' }),
       mini(id('has'), 'Own has', 12, { icon: 'mdi:home' }, { minimisedIcon: 'own' }),
       folder(id('empty'), 'Empty one', box(24), [], { size: 'small' }, { open: false })

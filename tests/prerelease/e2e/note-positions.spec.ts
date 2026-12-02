@@ -40,8 +40,8 @@ const NOTES: [string, Record<string, unknown>, { x: number; y: number; w: number
 
 /** The note's own part (the wire form) and its item fields, from one look: description and colour are the item's. */
 function noteOf(look: Record<string, unknown>): { note: Note; item: Partial<WireItem> } {
-  const { description, color, ...note } = look as Note & { description?: string; color?: string };
-  return { note, item: { ...(description !== undefined ? { description: description as string } : {}), ...(color ? { color: color as string } : {}) } };
+  const { description, color, ...note } = look as unknown as Note & { description?: string; color?: string };
+  return { note: { ...note, noteDroop: note.noteDroop ?? false }, item: { ...(description !== undefined ? { description: description as string } : {}), ...(color ? { color: color as string } : {}) } };
 }
 
 async function importAll(page: Page, context: BrowserContext) {
@@ -59,13 +59,13 @@ async function importAll(page: Page, context: BrowserContext) {
   const kid = (k: string, look: Record<string, unknown>): WireItem =>
     ({ id: id(k), kind: 'note', name: k, description: 'Inside a folder.', size: 'medium', note: noteOf(look).note });
   items.push({ id: id('fo'), kind: 'folder', name: 'Open folder', size: 'medium', placement: { x: 0, y: 27, w: 24, h: 10 },
-    folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [
+    folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [
       kid('fo-droop-left', { shape: 'pinned', notePinAt: 'left', noteDroop: true }),
       kid('fo-droop-right', { shape: 'pinned', notePinAt: 'right', noteDroop: true })] } });
   // A plain note for the dialog test.
   items.push({ id: id('dialog'), kind: 'note', name: 'Dialog note', description: 'Set in the dialog.', size: 'large',
-    placement: { x: 24, y: 27 }, note: {} });
-  const d = await seedDashboard(page, context, `positions ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items }]);
+    placement: { x: 24, y: 27 }, note: { noteDroop: false } });
+  const d = await seedDashboard(page, context, `positions ${p}`, `/${p}`, [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items }]);
   made.push(d.id);
   return { path: d.path, id, dashId: d.id };
 }

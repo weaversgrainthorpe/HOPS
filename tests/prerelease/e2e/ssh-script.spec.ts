@@ -42,7 +42,7 @@ function scriptTile(id: string, name: string, computer: string, action: string, 
 
 async function importDash(page: Page, context: BrowserContext, children: Tile[]) {
 	const p = `script${Date.now().toString(36)}`;
-	const d = await seedDashboard(page, context, `Scripts ${p}`, `/${p}`, [{ id: `${p}-tab`, name: 'Main', items: children }]);
+	const d = await seedDashboard(page, context, `Scripts ${p}`, `/${p}`, [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main', items: children }]);
 	return { id: d.id, path: d.path };
 }
 

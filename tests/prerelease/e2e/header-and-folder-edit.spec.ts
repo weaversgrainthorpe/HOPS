@@ -38,8 +38,8 @@ async function showcase(page: Page, context: BrowserContext, name: string) {
 /** A small one-tab dashboard called `name` (the wire form, through seedDashboard). */
 async function plainDash(page: Page, context: BrowserContext, name: string) {
   const p = `w1a${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
-    { kind: 'link', id: `${p}-a`, name: 'A tile', icon: 'mdi:home', size: 'medium', placement: { x: 0, y: 0 }, link: { url: 'http://a.test', openMode: 'newtab' } }
+  const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main', items: [
+    { kind: 'link', id: `${p}-a`, name: 'A tile', icon: 'mdi:home', size: 'medium', placement: { x: 0, y: 0 }, link: { statusCheck: false, url: 'http://a.test', openMode: 'newtab' } }
   ] }];
   made.push((await seedDashboard(page, context, name, `/${p}`, tabs)).id);
 }

@@ -23,20 +23,20 @@ type AnyNode = { id: string; size?: string; placement?: Partial<Placement>; fold
 // corner (its size sets its span); a folder's items are an ordered list with no placements.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size: 'medium',
-  link: { url: `https://${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}.example.lan/`, openMode: 'newtab' }, ...extra
+  link: { statusCheck: false, url: `https://${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}.example.lan/`, openMode: 'newtab' }, ...extra
 });
 const tile = (id: string, name: string, x: number, y: number, size: 'small' | 'medium' | 'large' = 'medium'): WireItem =>
   kid(id, name, { size, placement: { x, y } });
 const folder = (id: string, name: string, box: Required<Placement>, items: WireItem[], part: Partial<Folder> = {}): WireItem => ({
   id, kind: 'folder', name, size: 'medium', placement: box,
-  folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }
+  folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items, ...part }
 });
 
 /** Seed one dashboard with one Main tab. */
 async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `m5c${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const d = await seedDashboard(page, context, `consistency ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  const d = await seedDashboard(page, context, `consistency ${p}`, `/${p}`, [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: children(id) }]);
   made.push(d.id);
   return { path: d.path, id, dash: d.id };
 }

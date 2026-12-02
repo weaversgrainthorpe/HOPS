@@ -18,7 +18,7 @@ type AnyNode = { id: string; kind: string; name?: string; placement?: unknown; f
 
 // The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its corner.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
-  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });
 const tile = (id: string, name: string, x: number, y: number): WireItem => kid(id, name, { placement: { x, y } });
 
@@ -26,10 +26,10 @@ const tile = (id: string, name: string, x: number, y: number): WireItem => kid(i
 async function importDash(page: Page, context: BrowserContext) {
   const p = `m6a${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const tabs: WireTab[] = [{ id: id('tab'), name: 'Main', items: [
+  const tabs: WireTab[] = [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: [
     tile(id('t'), 'Tee', 0, 0), tile(id('u'), 'You', 6, 0), tile(id('v'), 'Vee', 12, 0),
     { id: id('c'), kind: 'folder', name: 'Mini', size: 'medium', placement: { x: 0, y: 8, w: 12, h: 12 },
-      folder: { open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('k1'), 'K1')] } }
+      folder: { stopsStatusChecks: false, open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('k1'), 'K1')] } }
   ] }];
   const d = await seedDashboard(page, context, `anim ${p}`, `/${p}`, tabs);
   made.push(d.id);

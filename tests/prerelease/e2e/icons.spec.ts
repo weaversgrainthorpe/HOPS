@@ -179,9 +179,9 @@ test.describe('Settings › Icons', () => {
 		const p = `icn${tag()}`;
 		const dashName = `Icons e2e ${p}`;
 		// The tile points at the uploaded icon (the wire form: "yours:<id>").
-		const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
+		const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main', items: [
 			{ id: `${p}-t1`, kind: 'link', name: 'Synthetic tile', icon: `yours:${icon.id}`, size: 'small', placement: { x: 0, y: 0 },
-				link: { url: 'https://synthetic.example.lan/', openMode: 'newtab' } }
+				link: { statusCheck: false, url: 'https://synthetic.example.lan/', openMode: 'newtab' } }
 		] }];
 		await seedDashboard(page, page.context(), dashName, `/${p}`, tabs);
 		madeDashes.push(dashName);
@@ -240,9 +240,9 @@ test.describe('Settings › Icons', () => {
 		const dashName = `Icons e2e ${p}`;
 		const tileId = `${p}-t1`;
 		// The tile points at the uploaded icon (the wire form: "yours:<id>").
-		const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
+		const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main', items: [
 			{ id: tileId, kind: 'link', name: 'Placed tile', icon: `yours:${icon.id}`, size: 'small', placement: { x: 0, y: 0 },
-				link: { url: 'https://placed.example.lan/', openMode: 'newtab' } }
+				link: { statusCheck: false, url: 'https://placed.example.lan/', openMode: 'newtab' } }
 		] }];
 		await seedDashboard(page, page.context(), dashName, `/${p}`, tabs);
 		madeDashes.push(dashName);

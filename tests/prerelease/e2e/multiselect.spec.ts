@@ -13,10 +13,10 @@ type AnyNode = { id: string; kind: string; name?: string; size?: string; placeme
 
 // The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its corner.
 const tile = (id: string, name: string, x: number, y: number): WireItem => ({
-  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', placement: { x, y }, link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', placement: { x, y }, link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
 });
 const kid = (id: string, name: string): WireItem => ({
-  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
 });
 
 /** Seed one dashboard with one Main tab and return its path, id maker and name. */
@@ -24,7 +24,7 @@ async function importDash(page: Page, context: BrowserContext, label: string, ch
   const p = `msel${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const name = `${label} ${p}`;
-  const d = await seedDashboard(page, context, name, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  const d = await seedDashboard(page, context, name, `/${p}`, [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: children(id) }]);
   made.push(d.id);
   return { path: d.path, id, name, dashId: d.id };
 }
@@ -398,8 +398,8 @@ test.describe('multi-select on a computer', () => {
     const f = await importDash(page, context, 'Paged', (id) => [{
       id: id('f'), kind: 'folder', name: 'Pages', size: 'medium', placement: { x: 0, y: 0, w: 16, h: 12 },
       // A mix: K3 and K4 are (empty, minimised) folders, the rest tiles, so the toast counts both kinds.
-      folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: Array.from({ length: n }, (_, i): WireItem => i === 2 || i === 3
-        ? { id: id(`k${i + 1}`), kind: 'folder', name: `K${i + 1}`, size: 'medium', folder: { open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [] } }
+      folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: Array.from({ length: n }, (_, i): WireItem => i === 2 || i === 3
+        ? { id: id(`k${i + 1}`), kind: 'folder', name: `K${i + 1}`, size: 'medium', folder: { stopsStatusChecks: false, open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [] } }
         : kid(id(`k${i + 1}`), `K${i + 1}`)) }
     }]);
     const errors = await openEditing(page, f.path, f.id('f'));
@@ -443,7 +443,7 @@ test.describe('multi-select on a computer', () => {
     const f = await importDash(page, context, 'Folder ticks', (id) => [
       tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 4, 0),
       { id: id('svc'), kind: 'folder', name: 'Services', size: 'medium', placement: { x: 0, y: 4, w: 16, h: 8 },
-        folder: { open: true, showTitle: true, contentSize: 'medium', items: [kid(id('k1'), 'Kilo'), kid(id('k2'), 'Lima')] } }
+        folder: { stopsStatusChecks: false, open: true, showTitle: true, contentSize: 'medium', items: [kid(id('k1'), 'Kilo'), kid(id('k2'), 'Lima')] } }
     ]);
     const errors = await openEditing(page, f.path, f.id('a'));
     const shownTicks = () => page.locator('.tab-canvas [data-tick-box][aria-checked="true"], .tab-container [data-tick-box][aria-checked="true"]').count();
@@ -631,11 +631,11 @@ test.describe('every tick box: the same badge inside its item\'s corner', () => 
       sized(id('m'), 'Home automation', 'medium', 4),
       sized(id('l'), 'Home automation and more', 'large', 8),
       { id: id('f'), kind: 'folder', name: 'Infrastructure', size: 'medium', placement: { x: 16, y: 2, w: 8, h: 8 },
-        folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('fk'), 'Inner')] } },
+        folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('fk'), 'Inner')] } },
       { id: id('mf'), kind: 'folder', name: 'Home automation', size: 'medium', placement: { x: 0, y: 12, w: 8, h: 8 },
-        folder: { open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('mk'), 'InnerTwo')] } },
+        folder: { stopsStatusChecks: false, open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('mk'), 'InnerTwo')] } },
       { id: id('ms'), kind: 'folder', name: 'Home automation', size: 'small', placement: { x: 8, y: 12, w: 8, h: 8 },
-        folder: { open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('mk2'), 'InnerThree')] } }
+        folder: { stopsStatusChecks: false, open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('mk2'), 'InnerThree')] } }
     ]);
     const errors = await openEditing(page, f.path, f.id('s'));
     for (const k of ['s', 'm', 'l', 'f', 'mf', 'ms']) {

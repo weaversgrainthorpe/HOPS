@@ -15,14 +15,14 @@ async function setup(page: Page, context: BrowserContext) {
   const p = `dead${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const tile = (tid: string, name: string, item: Partial<WireItem> = {}): WireItem => ({
-    id: tid, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...item
+    id: tid, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...item
   });
   const name = `Dead ${p}`;
   const tabs: WireTab[] = [
-    { id: id('t1'), name: 'Main', items: [tile(id('plain'), 'Plainone', { placement: { x: 0, y: 0 } })] },
-    { id: id('t2'), name: 'Media', items: [{
+    { stopsStatusChecks: false, id: id('t1'), name: 'Main', items: [tile(id('plain'), 'Plainone', { placement: { x: 0, y: 0 } })] },
+    { stopsStatusChecks: false, id: id('t2'), name: 'Media', items: [{
       id: id('srv'), kind: 'folder', name: 'Servers', size: 'medium', placement: { x: 0, y: 0, w: 24, h: 18 },
-      folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [tile(id('nas'), 'Deadnas')] }
+      folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [tile(id('nas'), 'Deadnas')] }
     }] }
   ];
   const d = await seedDashboard(page, context, name, `/${p}`, tabs);

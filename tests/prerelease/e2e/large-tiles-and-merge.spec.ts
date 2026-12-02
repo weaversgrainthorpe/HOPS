@@ -46,14 +46,14 @@ type AnyNode = { id: string; kind: string; size?: string; placement?: unknown; f
 
 // The wire form (data rework §4.1), seeded through seedDashboard: a tile on a tab is placed by its corner.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
-  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase().replace(/\W/g, '')}.example.lan/`, openMode: 'newtab' }, ...extra
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase().replace(/\W/g, '')}.example.lan/`, openMode: 'newtab' }, ...extra
 });
 
 /** Seed one dashboard with one Main tab. */
 async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `w1d${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const d = await seedDashboard(page, context, `W1B ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  const d = await seedDashboard(page, context, `W1B ${p}`, `/${p}`, [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: children(id) }]);
   made.push(d.id);
   return { path: d.path, id, dashId: d.id };
 }

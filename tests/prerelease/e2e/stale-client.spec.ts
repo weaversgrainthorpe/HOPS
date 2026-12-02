@@ -13,14 +13,14 @@ const made: string[] = [];
 
 /** A Medium link tile on the tab's 48-column grid (the wire form). */
 function tile(id: string, name: string, x: number): WireItem {
-  return { id, kind: 'link', name, icon: 'mdi:lan', placement: { x, y: 0 }, link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' } };
+  return { id, kind: 'link', name, icon: 'mdi:lan', placement: { x, y: 0 }, link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' } };
 }
 
 /** Seed one small dashboard through seedDashboard; returns its ids. */
 async function importDash(page: Page, context: BrowserContext) {
   const p = `stale${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const tabs: WireTab[] = [{ id: id('tab'), name: 'Main', items: [tile(id('a'), 'Alpha', 0), tile(id('b'), 'Bravo', 4)] }];
+  const tabs: WireTab[] = [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: [tile(id('a'), 'Alpha', 0), tile(id('b'), 'Bravo', 4)] }];
   const d = await seedDashboard(page, context, `Stale ${p}`, `/${p}`, tabs);
   made.push(d.id);
   return { path: d.path, id, dash: d.id };

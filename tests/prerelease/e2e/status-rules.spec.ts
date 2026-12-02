@@ -38,7 +38,7 @@ test('page must contain: absent text is down with the reason; fixing it turns th
   const name = `Rules ${p}`;
   const before = await setSetting(page, 'status.checks_enabled', 'true');
   try {
-    const tabs: WireTab[] = [{
+    const tabs: WireTab[] = [{ stopsStatusChecks: false,
       id: `${p}-tab`, name: 'Main', items: [{
         id: tileId, kind: 'link', name: 'Fixture', icon: 'mdi:lan', placement: { x: 0, y: 0 },
         link: { url: target, openMode: 'newtab', statusCheck: true, mustContain: 'no such words here' }

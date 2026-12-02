@@ -25,8 +25,8 @@ test.afterEach(async ({ page, context }) => {
 
 test('a save with a newly typed unknown field is refused, naming it', async ({ page, context }) => {
   const p = `unk${Date.now().toString(36)}n`;
-  const tabs: WireTab[] = [{ id: `${p}-t1`, name: 'Main', items: [
-    { id: `${p}-a`, kind: 'link', name: 'Alpha', icon: 'mdi:lan', placement: { x: 0, y: 0 }, link: { url: 'https://alpha.example.lan/', openMode: 'newtab' } }
+  const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-t1`, name: 'Main', items: [
+    { id: `${p}-a`, kind: 'link', name: 'Alpha', icon: 'mdi:lan', placement: { x: 0, y: 0 }, link: { statusCheck: false, url: 'https://alpha.example.lan/', openMode: 'newtab' } }
   ] }];
   const d = await seedDashboard(page, context, `Unknown ${p}`, `/${p}`, tabs);
   made.push(d.id);

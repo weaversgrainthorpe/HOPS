@@ -19,18 +19,18 @@ const made: string[] = [];
 // The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
 // corner; a folder's items are an ordered list with no placements.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
-  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });
 /** A folder: `item` its own look (colour, opacity...), `part` its folder settings (shape, background...). */
 const folder = (id: string, name: string, box: Required<Placement> | undefined, items: WireItem[], item: Partial<WireItem> = {}, part: Partial<Folder> = {}): WireItem => ({
   id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
-  folder: { open: true, shape: 'folder-flat', showTitle: true, contentSize: 'medium', items, ...part }, ...item
+  folder: { open: true, shape: 'folder-flat', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items, ...part }, ...item
 });
 
 async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[], tabExtra: Partial<WireTab> = {}, moreTabs: WireTab[] = []) {
   const p = `m6a${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const d = await seedDashboard(page, context, `fixes A ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id), ...tabExtra }, ...moreTabs]);
+  const d = await seedDashboard(page, context, `fixes A ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items: children(id), ...tabExtra }, ...moreTabs]);
   made.push(d.id);
   return { path: d.path, id, dash: d.id };
 }
@@ -432,7 +432,7 @@ test.describe('the folder background is backgrounds only', () => {
 const blue = (id: (s: string) => string) => [
   folder(id('f'), 'Blue folder', { x: 0, y: 0, w: 24, h: 16 }, [kid(id('in1'), 'Inner')], { color: '#3b82f6' }, { shape: 'rounded' }),
   folder(id('o'), 'Outlined', { x: 26, y: 0, w: 16, h: 16 }, [kid(id('in2'), 'Two')], { color: '#3b82f6', opacity: 0.3 }, { shape: 'folder-outline' }),
-  kid(id('t'), 'Blue tile', { color: '#3b82f6', link: { url: 'https://blue.example.lan/', openMode: 'newtab' }, placement: { x: 0, y: 18 } })
+  kid(id('t'), 'Blue tile', { color: '#3b82f6', link: { statusCheck: false, url: 'https://blue.example.lan/', openMode: 'newtab' }, placement: { x: 0, y: 18 } })
 ];
 
 test.describe('one text colour rule, outlined folders and matching dialogs', () => {
@@ -581,7 +581,7 @@ test.describe('coloured tabs: hover on light', () => {
   test('light theme: hovering a coloured tab changes its border to one that stands out from the page', async ({ page, context }) => {
     await page.addInitScript(() => localStorage.setItem('hops_theme', 'light'));
     const f = await importDash(page, context, blue, {}, [
-      { id: `amber-${Date.now().toString(36)}`, name: 'Amber', color: '#f59e0b', items: [] }
+      { stopsStatusChecks: false, id: `amber-${Date.now().toString(36)}`, name: 'Amber', color: '#f59e0b', items: [] }
     ]);
     await page.goto(f.path);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');

@@ -13,8 +13,8 @@ const made: string[] = [];
 /** Seed one Medium link tile (the wire form, through seedDashboard), with `tile`'s fields over the defaults. */
 async function importDash(page: Page, context: BrowserContext, tile: Partial<WireItem>) {
 	const p = `iv${Date.now().toString(36)}${(seq++).toString(36)}`;
-	const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
-		{ id: `${p}-t1`, kind: 'link', name: 'Git', placement: { x: 0, y: 0 }, link: { url: 'https://git.example.lan/', openMode: 'newtab' }, ...tile }
+	const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main', items: [
+		{ id: `${p}-t1`, kind: 'link', name: 'Git', placement: { x: 0, y: 0 }, link: { statusCheck: false, url: 'https://git.example.lan/', openMode: 'newtab' }, ...tile }
 	] }];
 	const d = await seedDashboard(page, context, `Icon versions ${p}`, `/${p}`, tabs);
 	made.push(d.id);

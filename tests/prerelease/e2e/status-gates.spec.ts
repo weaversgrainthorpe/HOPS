@@ -19,7 +19,7 @@ async function setup(page: Page, context: BrowserContext, names: string[], dashb
     id: id(key), kind: 'link', name, icon: 'mdi:lan', link: { url: `https://${key}.${p}.example.lan/`, openMode: 'newtab', statusCheck }, ...extra
   });
   const name = `Gates ${p}`;
-  const tabs: WireTab[] = [{
+  const tabs: WireTab[] = [{ stopsStatusChecks: false,
     id: id('tab'), name: 'Main', items: [
       tile('on', 'Checked', { placement: { x: 0, y: 0 } }, true),
       tile('unset', 'Plain', { placement: { x: 4, y: 0 } }),

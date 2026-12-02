@@ -17,7 +17,7 @@ async function setup(page: Page, context: BrowserContext, names: string[]) {
     id: id(key), kind: 'link', name, icon: 'mdi:lan', link: { url: `https://${key}.${p}.example.lan/`, openMode: 'newtab', statusCheck }, ...extra
   });
   const name = `Blocked ${p}`;
-  const tabs: WireTab[] = [{
+  const tabs: WireTab[] = [{ stopsStatusChecks: false,
     id: id('tab'), name: 'Main', items: [
       tile('free', 'Free', { placement: { x: 0, y: 0 } }, true),
       tile('offed', 'Off one', { placement: { x: 4, y: 0 } }),

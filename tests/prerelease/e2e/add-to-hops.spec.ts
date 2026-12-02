@@ -25,13 +25,13 @@ async function importDash(page: Page, context: BrowserContext) {
   const p = `addh${Date.now().toString(36)}`;
   const name = `AddTo ${p}`;
   const tabs: WireTab[] = [
-    { id: `${p}-t1`, name: 'Main', items: [{
+    { stopsStatusChecks: false, id: `${p}-t1`, name: 'Main', items: [{
       id: `${p}-x`, kind: 'link', name: 'Existing', icon: 'mdi:server', size: 'medium', placement: { x: 0, y: 0 },
-      link: { url: 'http://x.addh.test/' }
+      link: { statusCheck: false, url: 'http://x.addh.test/' }
     }] },
-    { id: `${p}-t2`, name: 'Second', items: [{
+    { stopsStatusChecks: false, id: `${p}-t2`, name: 'Second', items: [{
       id: `${p}-f`, kind: 'folder', name: 'Media', size: 'medium', placement: { x: 0, y: 0, w: 12, h: 12 },
-      folder: { open: true, showTitle: true, contentSize: 'medium', items: [] }
+      folder: { stopsStatusChecks: false, open: true, showTitle: true, contentSize: 'medium', items: [] }
     }] }
   ];
   const d = await seedDashboard(page, context, name, `/${p}`, tabs);

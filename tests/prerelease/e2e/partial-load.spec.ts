@@ -18,9 +18,9 @@ async function setup(page: Page, context: BrowserContext) {
   const mk = async (k: string) => {
     const tile = `${p}-${k}-tile`;
     const name = `Partial ${k.toUpperCase()} ${p}`;
-    const tabs: WireTab[] = [{ id: `${p}-${k}-tab`, name: 'Main', items: [
+    const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-${k}-tab`, name: 'Main', items: [
       { id: tile, kind: 'link', name: `Tile${k}${p}`, icon: 'mdi:lan', size: 'medium', placement: { x: 0, y: 0 },
-        link: { url: `https://tile${k}${p}.example.lan/`, openMode: 'newtab' } }
+        link: { statusCheck: false, url: `https://tile${k}${p}.example.lan/`, openMode: 'newtab' } }
     ] }];
     const d = await seedDashboard(page, context, name, `/${p}-${k}`, tabs);
     made.push(d.id);

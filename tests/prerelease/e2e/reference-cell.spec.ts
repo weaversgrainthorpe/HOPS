@@ -11,19 +11,19 @@ const made: string[] = [];
 // The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
 // ordered list with no placements.
 const kid = (id: string, name: string): WireItem => ({
-  id, kind: 'link', name, icon: 'mdi:lan', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
+  id, kind: 'link', name, icon: 'mdi:lan', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
 });
 
 async function importDash(page: Page, context: BrowserContext) {
   const p = `rc${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const kids = (n: number, tag: string) => Array.from({ length: n }, (_, i) => kid(id(`${tag}${i}`), `${tag}${i}`));
-  const tabs: WireTab[] = [{
+  const tabs: WireTab[] = [{ stopsStatusChecks: false,
     id: id('tab'), name: 'Main', items: [
       // A tab shape at 3.1's Medium minimum (48 x 8) with a full row: too short for one row at 1024. A save refuses
       // a folder below its minimum, so this seeding succeeding says 48 x 8 is at or above it.
       { id: id('infra'), kind: 'folder', name: 'Infra', placement: { x: 0, y: 0, w: 48, h: 8 },
-        folder: { open: true, shape: 'folder-flat', showTitle: true, contentSize: 'medium', items: kids(11, 'I') } },
+        folder: { stopsStatusChecks: false, open: true, shape: 'folder-flat', showTitle: true, contentSize: 'medium', items: kids(11, 'I') } },
       { ...kid(id('next'), 'Next'), placement: { x: 0, y: 8 } }
     ]
   }];

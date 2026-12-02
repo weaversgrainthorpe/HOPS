@@ -18,16 +18,16 @@ async function setup(page: Page, context: BrowserContext, extra = false) {
   const p = `dup${Date.now().toString(36)}${(seq++).toString(36)}`;
   const host = `${p}.example.lan`;
   const tile = (tid: string, name: string, url: string, item: Partial<WireItem> = {}, link: Partial<Link> = {}): WireItem => ({
-    id: tid, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url, openMode: 'newtab', ...link }, ...item
+    id: tid, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url, openMode: 'newtab', statusCheck: false, ...link }, ...item
   });
-  const aTabs: WireTab[] = [{ id: `${p}-a1`, name: 'Main', items: [
+  const aTabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-a1`, name: 'Main', items: [
     tile(`${p}-plex1`, 'Plex', `https://${host}/`, { placement: { x: 0, y: 0 } }),
     tile(`${p}-www`, 'WwwOne', `https://www.${host}/`, { placement: { x: 4, y: 0 } })
   ] }];
-  const bTabs: WireTab[] = [{ id: `${p}-b1`, name: 'Servers', items: [
+  const bTabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-b1`, name: 'Servers', items: [
     ...(extra ? [tile(`${p}-plex4`, 'Plex loose', `https://${host}/`, { placement: { x: 24, y: 0 } })] : []),
     { id: `${p}-f`, kind: 'folder', name: 'Boxes', size: 'medium', placement: { x: 0, y: 0, w: 24, h: 18 },
-      folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [
+      folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [
         tile(`${p}-plex2`, 'Plex copy', `HTTPS://${host.toUpperCase()}:443`, {}, { openMode: 'iframe', awayUrl: 'https://away.example.lan/' }),
         ...(extra ? [tile(`${p}-plex3`, 'Plex copy 3', `https://${host}/`)] : [])
       ] } }

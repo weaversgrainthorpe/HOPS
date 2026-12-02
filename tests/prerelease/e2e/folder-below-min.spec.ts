@@ -13,16 +13,16 @@ const made: string[] = [];
 // The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
 // ordered list with no placements.
 const kid = (id: string, name: string): WireItem => ({
-  id, kind: 'link', name, icon: 'mdi:lan', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
+  id, kind: 'link', name, icon: 'mdi:lan', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
 });
 
 async function importDash(page: Page, context: BrowserContext) {
   const p = `bm${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const tabs: WireTab[] = [{
+  const tabs: WireTab[] = [{ stopsStatusChecks: false,
     id: id('tab'), name: 'Main', items: [
       { id: id('media'), kind: 'folder', name: 'Media', placement: { x: 0, y: 0, w: 6, h: 12 },
-        folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('k1'), 'Plex'), kid(id('k2'), 'Jelly')] } },
+        folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('k1'), 'Plex'), kid(id('k2'), 'Jelly')] } },
       { ...kid(id('next'), 'Next'), placement: { x: 0, y: 12 } }
     ]
   }];

@@ -21,13 +21,13 @@ const SLIDESHOW: Background = { kind: 'slideshow', images: IMGS, interval: 42, t
 async function importDash(page: Page, context: BrowserContext, animated: boolean | null, folderBg: Background = SLIDESHOW) {
   const p = `m6bg${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const tabs: WireTab[] = [{
+  const tabs: WireTab[] = [{ stopsStatusChecks: false,
     id: id('tab'), name: 'Main', background: { ...SLIDESHOW }, items: [
       { id: id('f'), kind: 'folder', name: 'Pics', size: 'medium', placement: { x: 0, y: 0, w: 20, h: 16 },
-        folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', background: folderBg, items: [
-          { id: id('k'), kind: 'link', name: 'Inside', icon: 'mdi:lan', size: 'medium', link: { url: 'https://inside.example.lan/', openMode: 'newtab' } }
+        folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', background: folderBg, items: [
+          { id: id('k'), kind: 'link', name: 'Inside', icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: 'https://inside.example.lan/', openMode: 'newtab' } }
         ] } },
-      { id: id('t'), kind: 'link', name: 'Anchor', icon: 'mdi:lan', size: 'medium', placement: { x: 24, y: 0 }, link: { url: 'https://anchor.example.lan/', openMode: 'newtab' } }
+      { id: id('t'), kind: 'link', name: 'Anchor', icon: 'mdi:lan', size: 'medium', placement: { x: 24, y: 0 }, link: { statusCheck: false, url: 'https://anchor.example.lan/', openMode: 'newtab' } }
     ]
   }];
   const d = await seedDashboard(page, context, `bg caps ${p}`, `/${p}`, tabs, {

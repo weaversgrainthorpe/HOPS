@@ -18,13 +18,13 @@ let made: { dashId?: string; pictureId?: string } = {};
 async function importWithFolder(page: Page, context: BrowserContext, p: string, picture: string, everywhere = false) {
   const id = (s: string) => `${p}-${s}`;
   const name = `Home ${p}`;
-  const tabs: WireTab[] = [{
+  const tabs: WireTab[] = [{ stopsStatusChecks: false,
     id: id('tab'), name: 'Media',
     ...(everywhere ? { background: { kind: 'slideshow', images: [picture, 'preset:data-center.jpg'] } as Background } : {}),
     items: [{
       id: id('folder'), kind: 'folder', name: 'Services', size: 'medium', placement: { x: 0, y: 0, w: 16, h: 12 },
-      folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', background: { kind: 'picture', picture },
-        items: [{ id: id('tile'), kind: 'link', name: 'Inside', icon: 'mdi:lan', size: 'medium', link: { url: 'https://inside.example.lan/', openMode: 'newtab' } }] }
+      folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', background: { kind: 'picture', picture },
+        items: [{ id: id('tile'), kind: 'link', name: 'Inside', icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: 'https://inside.example.lan/', openMode: 'newtab' } }] }
     }]
   }];
   const d = await seedDashboard(page, context, name, `/${p}`, tabs, everywhere ? { background: { kind: 'picture', picture } } : {});

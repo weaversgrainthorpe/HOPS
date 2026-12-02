@@ -65,9 +65,9 @@ function expectBatched(reqs: IconifyRequest[], expected: string[], visible: stri
 async function seedAndOpenIconEditor(page: Page, context: BrowserContext): Promise<Locator> {
 	const p = `m6ta${Date.now().toString(36)}`;
 	const id = (s: string) => `${p}-${s}`;
-	const tabs: WireTab[] = [{ id: id('tab'), name: 'Main', items: [
+	const tabs: WireTab[] = [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: [
 		{ id: id('t'), kind: 'link', name: 'Anchor', icon: 'mdi:lan', size: 'medium', placement: { x: 0, y: 0 },
-			link: { url: 'https://anchor.example.lan/', openMode: 'newtab' } }
+			link: { statusCheck: false, url: 'https://anchor.example.lan/', openMode: 'newtab' } }
 	] }];
 	const d = await seedDashboard(page, context, `Typeahead ${p}`, `/${p}`, tabs);
 	made = d.id;

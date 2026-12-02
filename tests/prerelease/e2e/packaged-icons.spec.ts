@@ -302,11 +302,11 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		test.skip(true, 'where an icon is used is read from the old storage until pictures move over (phase 3.4)'); // weakened-test: allow icon usage reads the old storage until phase 3.4
 		const p = `pkg${Date.now().toString(36)}`;
 		const dashName = `Packaged e2e ${p}`;
-		const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
+		const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main', items: [
 			{ id: `${p}-t1`, kind: 'link', name: 'Logo tile', icon: 'app:1337x', size: 'small', placement: { x: 0, y: 0 },
-				link: { url: 'https://synthetic.example.lan/', openMode: 'newtab' } },
+				link: { statusCheck: false, url: 'https://synthetic.example.lan/', openMode: 'newtab' } },
 			{ id: `${p}-t2`, kind: 'link', name: 'Name tile', icon: 'mdi:abacus', size: 'small', placement: { x: 2, y: 0 },
-				link: { url: 'https://synthetic2.example.lan/', openMode: 'newtab' } }
+				link: { statusCheck: false, url: 'https://synthetic2.example.lan/', openMode: 'newtab' } }
 		] }];
 		await seedDashboard(page, page.context(), dashName, `/${p}`, tabs);
 		madeDashes.push(dashName);

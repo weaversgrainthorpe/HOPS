@@ -29,7 +29,7 @@ interface Fixture {
 // corner (its Size its span); a folder's items are an ordered list with no placements.
 
 function kid(id: string, name: string, _order = 0): WireItem {
-  return { id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase().replace(/\s+/g, '-')}.example.lan/`, openMode: 'newtab' } };
+  return { id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase().replace(/\s+/g, '-')}.example.lan/`, openMode: 'newtab' } };
 }
 
 function tile(id: string, name: string, x: number, y: number, order: number): WireItem {
@@ -38,7 +38,7 @@ function tile(id: string, name: string, x: number, y: number, order: number): Wi
 
 /** A folder on the tab (open unless `part` says otherwise): `items` in order. */
 function folderAt(id: string, name: string, placement: Required<Placement>, items: WireItem[], part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem {
-  return { id, kind: 'folder', name, size: 'medium', placement, folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }, ...item };
+  return { id, kind: 'folder', name, size: 'medium', placement, folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items, ...part }, ...item };
 }
 
 /** A tall dashboard: 40 rows of tiles, the target tile and an open folder with two pages far down. */
@@ -57,7 +57,7 @@ async function importTall(page: Page, context: BrowserContext): Promise<Fixture>
   // An open folder beside the target, with more items than one page holds.
   const kids = Array.from({ length: 40 }, (_, i) => kid(id(`k${i}`), `Kid ${i}`, i));
   children.push(folderAt(id('fold'), 'Paged', { x: 16, y: 112, w: 12, h: 12 }, kids));
-  const d = await seedDashboard(page, context, `keep place ${p}`, `/${p}`, [{ id: id('tab'), name: 'Long', items: children }]);
+  const d = await seedDashboard(page, context, `keep place ${p}`, `/${p}`, [{ stopsStatusChecks: false, id: id('tab'), name: 'Long', items: children }]);
   made = { id: d.id };
   return { path: d.path, id, dash: d.id };
 }
@@ -361,7 +361,7 @@ async function importSideways(page: Page, context: BrowserContext, tall: boolean
     folder('right', 'Right', { x: 24, y: 0, w: 20, h: 10 }, 4),
     folder('below', 'Below', { x: 0, y: 12, w: 24, h: tall ? 60 : 24 }, 30)
   ];
-  const d = await seedDashboard(page, context, `sideways ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children }]);
+  const d = await seedDashboard(page, context, `sideways ${p}`, `/${p}`, [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: children }]);
   made = { id: d.id };
   return { path: d.path, id, dash: d.id };
 }
@@ -443,13 +443,13 @@ async function importNested(page: Page, context: BrowserContext): Promise<Fixtur
   const p = `ekn${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const l3: WireItem = { id: id('l3'), kind: 'folder', name: 'Level 3', size: 'medium',
-    folder: { open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('l3t1'), 'L3 tile', 0)] } };
+    folder: { stopsStatusChecks: false, open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('l3t1'), 'L3 tile', 0)] } };
   const l2: WireItem = { id: id('l2'), kind: 'folder', name: 'Level 2 folder', size: 'medium',
-    folder: { open: false, shape: 'folder-open', showTitle: true, contentSize: 'medium', items: [kid(id('l2t1'), 'L2 tile 1', 0), kid(id('l2t2'), 'L2 tile 2', 1), l3] } };
+    folder: { stopsStatusChecks: false, open: false, shape: 'folder-open', showTitle: true, contentSize: 'medium', items: [kid(id('l2t1'), 'L2 tile 1', 0), kid(id('l2t2'), 'L2 tile 2', 1), l3] } };
   // At least its minimum (a save refuses less; the old import raised it there).
   const l1 = folderAt(id('l1'), 'Level 1 folder', { x: 0, y: 4, w: 14, h: 10 },
     [kid(id('t1'), 'L1 tile 1', 0), kid(id('t2'), 'L1 tile 2', 1), kid(id('t3'), 'L1 tile 3', 2), l2], { shape: 'simple-tab' });
-  const d = await seedDashboard(page, context, `nested ${p}`, `/${p}`, [{ id: id('tab'), name: 'Grid', items: [l1] }]);
+  const d = await seedDashboard(page, context, `nested ${p}`, `/${p}`, [{ stopsStatusChecks: false, id: id('tab'), name: 'Grid', items: [l1] }]);
   made = { id: d.id };
   return { path: d.path, id, dash: d.id };
 }
@@ -742,7 +742,7 @@ const blockFailing = (page: Page) => page.route(/\/presets\/dark-gradient\.jpg/,
 function withNoteTiles(dash: DashDoc): DashDoc {
   let n = 0;
   const note = (): WireItem => ({
-    id: `note-${n++}`, kind: 'note', name: 'A note', description: 'Text a note tile shows, measured in both modes.', size: 'medium', note: {}
+    id: `note-${n++}`, kind: 'note', name: 'A note', description: 'Text a note tile shows, measured in both modes.', size: 'medium', note: { noteDroop: false }
   });
   for (const t of dash.tabs) {
     const bottom = Math.max(0, ...t.items.map((k) => (k.placement ? k.placement.y + (k.placement.h ?? 8) : 0)));
@@ -826,7 +826,7 @@ async function importSmall(page: Page, context: BrowserContext): Promise<Fixture
     folder('tiny', 'Tiny folder', { x: 8, y: 0, w: 8, h: 8 }, 8),
     folder('plain', 'Plain folder', { x: 16, y: 0, w: 6, h: 8 }, 3)
   ];
-  const d = await seedDashboard(page, context, `small ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children }]);
+  const d = await seedDashboard(page, context, `small ${p}`, `/${p}`, [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: children }]);
   made = { id: d.id };
   // A save refuses a folder below its minimum, so the Tiny folder is then stored below it straight in the tables,
   // as an older HOPS leaves one (Task 41: such a folder is kept as stored by every save).

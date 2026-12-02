@@ -15,14 +15,14 @@ const placement = (x: number, y: number, w: number, h: number): Required<Placeme
 /** A tile as it sits inside a folder: no placement. */
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
   id, kind: 'link', name, icon: 'mdi:lan', size: 'medium',
-  link: { url: `https://${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}.example.lan/`, openMode: 'newtab' }, ...extra
+  link: { statusCheck: false, url: `https://${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}.example.lan/`, openMode: 'newtab' }, ...extra
 });
 /** A tile on a tab at cell (x, y) of the 48-column grid. */
 const tile = (id: string, name: string, x = 0, y = 0, extra: Partial<WireItem> = {}): WireItem => ({ ...kid(id, name, extra), placement: { x, y } });
 /** A folder on a tab (`box` in cells) or inside a folder (`box` null): `part` its folder settings, `item` its own look. */
 const folder = (id: string, name: string, box: Required<Placement> | null, items: WireItem[], part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem => ({
   id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
-  folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }, ...item
+  folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items, ...part }, ...item
 });
 
 type TabSpec = { name: string; children: (id: (s: string) => string) => WireItem[] };
@@ -37,7 +37,7 @@ async function importDash(
   const p = `m4bw${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const d = await seedDashboard(page, context, `walkthrough ${p}`, `/${p}`,
-    tabs.map((t, i) => ({ id: id(`tab${i}`), name: t.name, items: t.children(id) })), opts.background ? { background: opts.background } : {});
+    tabs.map((t, i) => ({ id: id(`tab${i}`), name: t.name, stopsStatusChecks: false, items: t.children(id) })), opts.background ? { background: opts.background } : {});
   made.push(d.id);
   return { path: d.path, id, dash: d.id };
 }

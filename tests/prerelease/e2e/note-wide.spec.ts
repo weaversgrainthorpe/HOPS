@@ -12,7 +12,7 @@ const made: string[] = [];
 // placed by its corner, keeping its own box (w, h) only when wider than its size (a save refuses one that isn't).
 const SPAN: Record<string, number> = { small: 2, medium: 4, large: 8 };
 function noteAt(id: string, name: string, size: 'small' | 'medium' | 'large', at: { x: number; y: number; w: number; h: number },
-  description: string, look: Note = {}, item: Partial<WireItem> = {}): WireItem {
+  description: string, look: Note = { noteDroop: false }, item: Partial<WireItem> = {}): WireItem {
   const placement = at.w > SPAN[size] ? at : { x: at.x, y: at.y };
   return { id, kind: 'note', name, description, size, placement, note: look, ...item };
 }
@@ -32,10 +32,10 @@ const body = 'A note that is made wide by dragging its right edge. Its height fo
 
 async function importNotes(page: Page, context: BrowserContext) {
   const p = `nw${Date.now().toString(36)}`;
-  const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
+  const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main', items: [
     noteAt(`${p}-note`, 'Wide note', 'medium', { x: 0, y: 0, w: 4, h: 4 }, body),
     { id: `${p}-link`, kind: 'link', name: 'Neighbour', icon: 'mdi:lan', size: 'medium', placement: { x: 12, y: 0 },
-      link: { url: 'https://neighbour.example.lan/', openMode: 'newtab' } }
+      link: { statusCheck: false, url: 'https://neighbour.example.lan/', openMode: 'newtab' } }
   ] }];
   const d = await seedDashboard(page, context, `wide ${p}`, `/${p}`, tabs);
   made.push(d.id);
@@ -212,8 +212,8 @@ test('Task 111: pick a round pin in a colour, and tape on all corners: each is d
 test('Task 111 fix round 2: a Medium note with tape on all corners holds the same text as a plain one, with no More…', async ({ page, context }) => {
   const p = `nt${Date.now().toString(36)}`;
   const text = 'Some text on the note, a line or two of it.';
-  const looks: [string, Note][] = [['plain', {}], ['top', { shape: 'taped', tape: 'top' }], ['topc', { shape: 'taped', tape: 'top-corners' }], ['all', { shape: 'taped', tape: 'corners' }]];
-  const d = await seedDashboard(page, context, `tape ${p}`, `/${p}`, [{ id: `${p}-tab`, name: 'Main',
+  const looks: [string, Note][] = [['plain', { noteDroop: false }], ['top', { noteDroop: false, shape: 'taped', tape: 'top' }], ['topc', { noteDroop: false, shape: 'taped', tape: 'top-corners' }], ['all', { noteDroop: false, shape: 'taped', tape: 'corners' }]];
+  const d = await seedDashboard(page, context, `tape ${p}`, `/${p}`, [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main',
     items: looks.map(([id, look], i) => noteAt(`${p}-${id}`, 'Medium', 'medium', { x: i * 5, y: 0, w: 4, h: 4 }, text, look)) }]);
   const dash = { id: d.id };
   made.push(dash.id);
@@ -279,7 +279,7 @@ async function importShapes(page: Page, context: BrowserContext) {
     children.push(noteAt(`${p}-M-${s}`, `Medium ${s}`, 'medium', { x: i * 5, y: 75, w: 4, h: 4 }, 'Some body text here.', shape));
     children.push(noteAt(`${p}-MI-${s}`, `Medium icon ${s}`, 'medium', { x: i * 5, y: 80, w: 4, h: 4 }, 'Body.', shape, { icon: 'mdi:lan' }));
   });
-  const d = await seedDashboard(page, context, `shapes ${p}`, `/${p}`, [{ id: `${p}-tab`, name: 'Main', items: children }]);
+  const d = await seedDashboard(page, context, `shapes ${p}`, `/${p}`, [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main', items: children }]);
   made.push(d.id);
   return { path: d.path, id: (s: string) => `${p}-${s}` };
 }

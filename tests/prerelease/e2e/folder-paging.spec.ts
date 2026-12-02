@@ -15,7 +15,7 @@ let seq = 0;
 // The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
 // ordered list with no placements.
 const tile = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
-  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });
 
 async function importDash(page: Page, context: BrowserContext, kids: (id: (s: string) => string) => { svc: WireItem[]; nf: WireItem[] }) {
@@ -23,12 +23,12 @@ async function importDash(page: Page, context: BrowserContext, kids: (id: (s: st
   const id = (s: string) => `${p}-${s}`;
   const k = kids(id);
   const nf: WireItem = { id: id('new'), kind: 'folder', name: 'New folder', size: 'medium',
-    folder: { open: false, shape: 'folder-flat', showTitle: true, contentSize: 'medium', items: k.nf } };
+    folder: { stopsStatusChecks: false, open: false, shape: 'folder-flat', showTitle: true, contentSize: 'medium', items: k.nf } };
   const svc: WireItem = { id: id('svc'), kind: 'folder', name: 'Services', color: '#8b5cf6', opacity: 0.95, size: 'medium',
-    placement: { x: 0, y: 0, w: 28, h: 12 }, folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [...k.svc, nf] } };
+    placement: { x: 0, y: 0, w: 28, h: 12 }, folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [...k.svc, nf] } };
   const dev: WireItem = { id: id('dev'), kind: 'folder', name: 'Development Tools', color: '#10b981', size: 'medium',
-    placement: { x: 0, y: 12, w: 28, h: 8 }, folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [tile(id('a'), 'A'), tile(id('b'), 'B')] } };
-  const d = await seedDashboard(page, context, p, `/${p}`, [{ id: id('tab'), name: 'Main', items: [svc, dev] }]);
+    placement: { x: 0, y: 12, w: 28, h: 8 }, folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [tile(id('a'), 'A'), tile(id('b'), 'B')] } };
+  const d = await seedDashboard(page, context, p, `/${p}`, [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: [svc, dev] }]);
   made.push(d.id);
   return { path: d.path, id, dash: d.id };
 }

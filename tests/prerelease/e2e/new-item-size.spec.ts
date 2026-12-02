@@ -22,9 +22,9 @@ test.afterEach(async ({ page, context }) => {
 async function importDash(page: Page, context: BrowserContext) {
   const p = `nis${Date.now().toString(36)}`;
   const tile = (key: string, name: string, x: number): WireItem => ({
-    id: `${p}-${key}`, kind: 'link', name, size: 'medium', placement: { x, y: 0 }, link: { url: `https://${key}.example.lan/`, openMode: 'newtab' }
+    id: `${p}-${key}`, kind: 'link', name, size: 'medium', placement: { x, y: 0 }, link: { statusCheck: false, url: `https://${key}.example.lan/`, openMode: 'newtab' }
   });
-  const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [tile('old', 'Old tile', 0), tile('two', 'Second tile', 8)] }];
+  const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main', items: [tile('old', 'Old tile', 0), tile('two', 'Second tile', 8)] }];
   const d = await seedDashboard(page, context, `size ${p}`, `/${p}`, tabs);
   made.push(d.id);
   return { path: d.path, dashId: d.id };

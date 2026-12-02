@@ -184,9 +184,9 @@ c.commit()
 		iconSha = createHash('sha256').update(fs.readFileSync(path.join(dataDir, 'icons', iconFile))).digest('hex');
 		// The dashboard, seeded in the wire form: the tile points at the uploaded icon ("yours:<id>").
 		const p = 'imgs';
-		const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
+		const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main', items: [
 			{ id: `${p}-t1`, kind: 'link', name: 'Router', icon: `yours:${uploaded.id}`, size: 'small', placement: { x: 0, y: 0 },
-				link: { url: 'https://router.example.lan/', openMode: 'newtab' } }
+				link: { statusCheck: false, url: 'https://router.example.lan/', openMode: 'newtab' } }
 		] }];
 		await seedDashboard(page, ctx!, dashName, dashPath, tabs);
 		await expectTileImageShows();

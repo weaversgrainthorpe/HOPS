@@ -15,13 +15,13 @@ type AnyNode = { id: string; kind: string; size?: string; placement?: { x: numbe
 // The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
 // corner (its size sets its span); a folder's items are an ordered list with no placements.
 const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
-  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });
 const tile = (id: string, name: string, x: number, y: number): WireItem => kid(id, name, { placement: { x, y } });
 /** A folder: `item` its own look (colour, size...), `part` its folder settings (open, shape...). */
 const folder = (id: string, name: string, box: Required<Placement> | null, items: WireItem[], part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem => ({
   id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
-  folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }, ...item
+  folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items, ...part }, ...item
 });
 const kids = (id: (s: string) => string, n: number, prefix: string) =>
   Array.from({ length: n }, (_, i) => kid(id(`${prefix.toLowerCase()}${i + 1}`), `${prefix}${i + 1}`));
@@ -30,7 +30,7 @@ const kids = (id: (s: string) => string, n: number, prefix: string) =>
 async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `d3e${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const d = await seedDashboard(page, context, `edit ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  const d = await seedDashboard(page, context, `edit ${p}`, `/${p}`, [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: children(id) }]);
   made.push(d.id);
   return { path: d.path, id, dash: d.id };
 }

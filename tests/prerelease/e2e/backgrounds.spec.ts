@@ -13,14 +13,14 @@ let made: { id: string } | null = null;
 // cells, placed by its corner); folder contents ordered, unplaced. A background points at its picture by key.
 /** A tile inside a folder: no placement. */
 const kid = (id: string, name: string): WireItem => ({
-  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
 });
 /** A Medium tile at the tab's top-left. */
 const tile = (id: string, name: string): WireItem => ({ ...kid(id, name), placement: { x: 0, y: 0 } });
 /** A folder on the tab: `item` its own fields (placement...), `part` its folder settings. */
 const folderAt = (id: string, name: string, box: Required<Placement>, items: WireItem[], part: Partial<Folder> = {}): WireItem => ({
   id, kind: 'folder', name, size: 'medium', placement: box,
-  folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }
+  folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items, ...part }
 });
 // A background whose picture can't be loaded: a built-in whose file this test blocks in the browser (a save refuses a picture
 // HOPS doesn't have, so a missing one can't be seeded).
@@ -31,7 +31,7 @@ const breakPicture = (page: Page) => page.route(/\/presets\/dark-gradient\.jpg/,
 async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `bg${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const d = await seedDashboard(page, context, `backgrounds ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  const d = await seedDashboard(page, context, `backgrounds ${p}`, `/${p}`, [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: children(id) }]);
   made = { id: d.id };
   return { path: d.path, id, dash: d.id };
 }

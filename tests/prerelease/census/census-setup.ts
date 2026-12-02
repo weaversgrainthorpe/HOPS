@@ -101,7 +101,7 @@ setup('census: sign in and seed the fixtures', async ({ page }) => {
   // corner (its Size its span); a folder's items are an ordered list with no placements.
   const tile = (id: string, name: string, x: number, extra: Partial<WireItem> = {}, link: Partial<Link> = {}): WireItem => ({
     id: `census-${id}`, kind: 'link', name, icon: 'mdi:server', size: 'medium', placement: { x: (x % 6) * 6, y: Math.floor(x / 6) * 6 },
-    link: { url: `https://census-${id}.example.lan/`, openMode: 'newtab', ...link }, ...extra
+    link: { url: `https://census-${id}.example.lan/`, openMode: 'newtab', statusCheck: false, ...link }, ...extra
   });
   await step('dashboard', async () => {
     const items: WireItem[] = [
@@ -118,7 +118,7 @@ setup('census: sign in and seed the fixtures', async ({ page }) => {
         script: { computer: helperId, action: 'census-hello', showOutput: true, whenClicked: 'run', signedInOnly: false }
       });
     }
-    const d = await seedDashboard(page, page.context(), 'Census', '/census', [{ id: 'census-tab', name: 'Main', items }]);
+    const d = await seedDashboard(page, page.context(), 'Census', '/census', [{ stopsStatusChecks: false, id: 'census-tab', name: 'Main', items }]);
     return { id: d.id, path: d.path, tab: 'census-tab' };
   });
   await step('small-folder', async () => {
@@ -126,9 +126,9 @@ setup('census: sign in and seed the fixtures', async ({ page }) => {
       const { placement: _p, ...rest } = tile(id, name, 0);
       return rest;
     };
-    const d = await seedDashboard(page, page.context(), 'Census folders', '/census-folders', [{ id: 'census-folder-tab', name: 'Main', items: [{
+    const d = await seedDashboard(page, page.context(), 'Census folders', '/census-folders', [{ stopsStatusChecks: false, id: 'census-folder-tab', name: 'Main', items: [{
       id: 'census-small-folder', kind: 'folder', name: 'Media', size: 'medium', placement: { x: 0, y: 0, w: 16, h: 16 },
-      folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid('in-a', 'Plex'), kid('in-b', 'Jelly')] }
+      folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid('in-a', 'Plex'), kid('in-b', 'Jelly')] }
     }] }]);
     return { path: d.path, dashboard: d.id, folder: 'census-small-folder' };
   });

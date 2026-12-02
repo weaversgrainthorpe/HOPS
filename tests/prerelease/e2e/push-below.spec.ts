@@ -14,7 +14,7 @@ const made: string[] = [];
 // The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
 // ordered list with no placements.
 const kid = (id: string, name: string): WireItem => ({
-  id, kind: 'link', name, icon: 'mdi:lan', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
+  id, kind: 'link', name, icon: 'mdi:lan', link: { statusCheck: false, url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
 });
 
 /** Seed the repro: Services and New folder side by side at the top, Development Tools below them. */
@@ -23,17 +23,17 @@ async function importRepro(page: Page, context: BrowserContext) {
   const ids = (s: string) => `${p}-${s}`;
   const svc: WireItem = {
     id: ids('svc'), kind: 'folder', name: 'Services', color: '#8b5cf6', placement: { x: 0, y: 0, w: 24, h: 12 },
-    folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(ids('s1'), 'Alpha'), kid(ids('s2'), 'Beta')] }
+    folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(ids('s1'), 'Alpha'), kid(ids('s2'), 'Beta')] }
   };
   const nf: WireItem = {
     id: ids('new'), kind: 'folder', name: 'New folder', placement: { x: 28, y: 0, w: 12, h: 12 }, // at least its open box's minimum: a save refuses less
-    folder: { open: false, shape: 'folder-flat', showTitle: true, contentSize: 'medium', items: [kid(ids('n1'), 'Gamma')] }
+    folder: { stopsStatusChecks: false, open: false, shape: 'folder-flat', showTitle: true, contentSize: 'medium', items: [kid(ids('n1'), 'Gamma')] }
   };
   const dev: WireItem = {
     id: ids('dev'), kind: 'folder', name: 'Development Tools', color: '#10b981', placement: { x: 0, y: 12, w: 48, h: 8 },
-    folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(ids('d1'), 'Delta'), kid(ids('d2'), 'Epsilon')] }
+    folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(ids('d1'), 'Delta'), kid(ids('d2'), 'Epsilon')] }
   };
-  const tabs: WireTab[] = [{ id: ids('tab'), name: 'Main', items: [svc, nf, dev] }];
+  const tabs: WireTab[] = [{ stopsStatusChecks: false, id: ids('tab'), name: 'Main', items: [svc, nf, dev] }];
   const d = await seedDashboard(page, context, `push ${p}`, `/${p}`, tabs);
   made.push(d.id);
   return { path: d.path, id: ids, dash: d.id };
