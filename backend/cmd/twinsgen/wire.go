@@ -41,13 +41,13 @@ func wire(f *file) error {
 // wireRequired writes, for each saved struct, the fields a save must carry (Go's `wire:"required"` tags: every
 // field the read always writes, controller's ruling 2026-12-01), so the browser's tests can check a fixture or the
 // editor's output for a left-out one at run time, from the same source as the server's refusal (MissingField).
+// The structs are every one the dashboard's tree reaches, walked from store.Dashboard as api's
+// TestWireRequiredAgrees walks it, so a new nested struct can't be left out (an embedded one, Look, is its own).
 func wireRequired(f *file) {
 	f.line("")
 	f.line("/** Each saved type's fields a save must carry (Go: the `wire:\"required\"` tags; store.MissingField refuses one left out). */")
 	f.line("export const WIRE_REQUIRED = {")
-	for _, r := range []any{store.Dashboard{}, store.Tab{}, store.Item{}, store.Placement{}, store.Folder{}, store.MaxTiles{},
-		store.Link{}, store.CodeRange{}, store.Note{}, store.Script{}, store.Background{}} {
-		t := reflect.TypeOf(r)
+	for _, t := range savedTypes() {
 		var keys []string
 		for i := 0; i < t.NumField(); i++ {
 			if sf := t.Field(i); sf.Tag.Get("wire") == "required" {
@@ -58,6 +58,28 @@ func wireRequired(f *file) {
 		f.line("  %s: [%s],", t.Name(), strings.Join(keys, ", "))
 	}
 	f.line("} as const;")
+}
+
+// savedTypes is every struct the dashboard's tree reaches from store.Dashboard, depth first in field order.
+func savedTypes() []reflect.Type {
+	var out []reflect.Type
+	seen := map[reflect.Type]bool{}
+	var walk func(t reflect.Type)
+	walk = func(t reflect.Type) {
+		for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
+			t = t.Elem()
+		}
+		if t.Kind() != reflect.Struct || seen[t] {
+			return
+		}
+		seen[t] = true
+		out = append(out, t)
+		for i := 0; i < t.NumField(); i++ {
+			walk(t.Field(i).Type)
+		}
+	}
+	walk(reflect.TypeOf(store.Dashboard{}))
+	return out
 }
 
 // wireRoots are the structs wire.ts writes, in its order.

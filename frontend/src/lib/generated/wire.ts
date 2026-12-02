@@ -230,7 +230,11 @@ export interface WireDashboardAnswer {
 /** Each saved type's fields a save must carry (Go: the `wire:"required"` tags; store.MissingField refuses one left out). */
 export const WIRE_REQUIRED = {
   Dashboard: ["id", "name", "path", "position", "revision", "adminOnly", "tabs"],
+  Header: [],
+  DashSettings: [],
+  Background: ["kind"],
   Tab: ["id", "name", "stopsStatusChecks", "items"],
+  Look: [],
   Item: ["id", "kind", "name"],
   Placement: ["x", "y"],
   Folder: ["open", "showTitle", "stopsStatusChecks", "items"],
@@ -239,5 +243,4 @@ export const WIRE_REQUIRED = {
   CodeRange: ["from", "to"],
   Note: ["noteDroop"],
   Script: ["computer", "action", "showOutput", "whenClicked", "signedInOnly"],
-  Background: ["kind"],
 } as const;
