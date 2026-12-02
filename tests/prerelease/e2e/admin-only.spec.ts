@@ -3,7 +3,7 @@
 // address shows "There's no dashboard at this address, or it's for the admin only." (Sign in on a wider screen
 // only). The admin still sees it, with the "Admin only" mark in the switcher and in Settings › Dashboards.
 import { test, expect, type Page, type BrowserContext, type Browser } from './fixtures';
-import { getCsrfToken, closeContext } from '../helpers';
+import { getCsrfToken, closeContext, seedDashboard } from '../helpers';
 
 const NOT_HERE = "There's no dashboard at this address, or it's for the admin only.";
 
@@ -22,27 +22,15 @@ test.afterEach(async ({ page, context }) => {
   expect(r.status(), await r.text()).toBe(200);
 });
 
-/** A small one-tab dashboard called `name`, brought in by import (as dashboard-switcher.spec does). */
+/** A small one-tab dashboard called `name`, seeded through seedDashboard (the wire form). */
 async function plainDash(page: Page, context: BrowserContext, name: string) {
   const p = `ao${Date.now().toString(36)}`;
-  const dash = {
-    id: `${p}-dash`, name, order: 99, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
-      { kind: 'tile', id: `${p}-a`, name: 'Secret tile', url: 'http://secret.example.lan', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } }
-    ] } }]
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'ao.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made = dash.id;
-  return { path: dash.path, id: dash.id };
+  const d = await seedDashboard(page, context, name, `/${p}`, [{ id: `${p}-tab`, name: 'Main', stopsStatusChecks: false, items: [
+    { kind: 'link', id: `${p}-a`, name: 'Secret tile', icon: 'mdi:home', size: 'medium', placement: { x: 0, y: 0 },
+      link: { url: 'http://secret.example.lan', openMode: 'newtab', statusCheck: false } }
+  ] }]);
+  made = d.id;
+  return { path: d.path, id: d.id };
 }
 
 /** A signed-out browser (no session at all) of the given width. */

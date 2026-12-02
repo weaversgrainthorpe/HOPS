@@ -2,7 +2,8 @@
 // stale "undo only by re-creating it" wording, then the editor's), while right-click › Delete asked
 // once. Every delete now asks exactly once, with the same words, and is undoable until saved.
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 let made: string | null = null;
 
@@ -21,25 +22,17 @@ test.afterEach(async ({ page, context }) => {
 	expect(r.ok(), `cleanup: delete dashboard ${id}: ${r.status()} ${await r.text()}`).toBeTruthy();
 });
 
+/** Seed one dashboard through seedDashboard, the wire form (48 columns; a tile placed by its corner). */
 async function seedDash(page: Page, context: BrowserContext) {
 	const p = `delc${Date.now().toString(36)}`;
 	const id = (s: string) => `${p}-${s}`;
-	const tile = (key: string, name: string, x: number) => ({
-		id: id(key), kind: 'tile', type: 'link', name, url: `https://${key}.example.lan/`, icon: 'mdi:lan',
-		openMode: 'newtab', size: 'medium', order: 0, placement: { x, y: 0, w: 2, h: 2 }
+	const tile = (key: string, name: string, x: number): WireItem => ({
+		id: id(key), kind: 'link', name, icon: 'mdi:lan', size: 'medium', placement: { x: 2 * x, y: 0 },
+		link: { url: `https://${key}.example.lan/`, openMode: 'newtab', statusCheck: false }
 	});
-	const dash = {
-		id: id('dash'), name: `Delete confirm ${p}`, order: 0, path: `/${p}`, revision: 1,
-		settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-		tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: [tile('a', 'Alpha', 0), tile('b', 'Bravo', 2)] } }]
-	};
-	const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-	const r = await page.request.post('/api/config/import', {
-		headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-		multipart: { file: { name: 'd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-	});
-	expect(r.status(), await r.text()).toBe(200);
-	made = id('dash');
+	const d = await seedDashboard(page, context, `Delete confirm ${p}`, `/${p}`,
+		[{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items: [tile('a', 'Alpha', 0), tile('b', 'Bravo', 2)] }]);
+	made = d.id;
 	await page.goto(`/${p}`);
 	await expect(page.locator(`[data-node-id="${id('a')}"]`)).toBeVisible();
 	await page.locator('[aria-label="Enter edit mode"]').click();

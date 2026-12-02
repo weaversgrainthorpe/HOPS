@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
 
 // Task 90 (owner ruling AS7, 2026-11-19) and Task 95 (2026-11-20): every upload goes into Uploads.
 // The icon picker and the background picker have no category choice for an upload and no Add a
@@ -35,23 +35,10 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
+/** Seed one empty dashboard at /<p> through seedDashboard (the wire form). */
 async function importDash(page: Page, context: BrowserContext, p: string) {
-  const dashId = `${p}-dash`;
-  const dash = {
-    id: dashId, name: `picker uploads ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [] } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'picker-uploads.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.dashes.push(dashId);
+  const d = await seedDashboard(page, context, `picker uploads ${p}`, `/${p}`, [{ id: `${p}-tab`, name: 'Main', stopsStatusChecks: false, items: [] }]);
+  made.dashes.push(d.id);
 }
 
 test.use({ viewport: { width: 1280, height: 900 } });

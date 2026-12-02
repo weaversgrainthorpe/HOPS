@@ -4,48 +4,30 @@
 // picked with the shared swatch picker, and a stored colour that isn't a swatch keeps a swatch of its
 // own. Synthetic data only. HOPS_SHOTS_DIR (test tooling only) saves screenshots for review.
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
 import * as path from 'node:path';
 
 const made: string[] = [];
 const SHOTS = process.env.HOPS_SHOTS_DIR;
 
+/** Seed one dashboard through seedDashboard, the wire form (48 columns; a tile placed by its corner). */
 async function importDash(page: Page, context: BrowserContext) {
   const p = `fc${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `fields ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    background: { type: 'color', value: '#123457' },
-    tabs: [{
-      id: id('tab'), name: 'Main', order: 0,
-      root: {
-        columns: 24,
-        children: [
-          { id: id('a'), kind: 'tile', type: 'link', name: 'Router', url: 'https://router.example.lan/', icon: 'mdi:router', color: '#123457', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } },
-          {
-            id: id('f'), kind: 'folder', name: 'Lab', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-            placement: { x: 4, y: 0, w: 6, h: 4 },
-            content: { children: [{ id: id('k'), kind: 'tile', type: 'link', name: 'Inside', url: 'https://inside.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 }] }
-          }
-        ]
+  const d = await seedDashboard(page, context, `fields ${p}`, `/${p}`, [{
+    id: id('tab'), name: 'Main', stopsStatusChecks: false, items: [
+      { id: id('a'), kind: 'link', name: 'Router', icon: 'mdi:router', color: '#123457', size: 'medium', placement: { x: 0, y: 0 },
+        link: { url: 'https://router.example.lan/', openMode: 'newtab', statusCheck: false } },
+      {
+        id: id('f'), kind: 'folder', name: 'Lab', size: 'medium', placement: { x: 8, y: 0, w: 12, h: 8 },
+        folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items: [
+          { id: id('k'), kind: 'link', name: 'Inside', icon: 'mdi:lan', size: 'medium', link: { url: 'https://inside.example.lan/', openMode: 'newtab', statusCheck: false } }
+        ] }
       }
-    }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'fc.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+    ]
+  }], { background: { kind: 'colour', color: '#123457' } });
+  made.push(d.id);
+  return { path: d.path, id };
 }
 
 test.afterEach(async ({ page, context }) => {

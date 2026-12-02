@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { uniqueName, createDashboardViaUI, deleteDashboardsNamed, getCsrfToken, closeContext } from '../helpers';
+import { uniqueName, createDashboardViaUI, deleteDashboardsNamed, getCsrfToken, closeContext, seedDashboard } from '../helpers';
+import type { Item as WireItem, Link } from '../../../frontend/src/lib/generated/wire';
 
 // Home/Away: a tile may have an away address; a per-browser Home/Away toggle in the header
 // (shown only when the dashboard has one) picks which address tiles open.
@@ -33,41 +34,22 @@ async function fakeHosts(context: BrowserContext) {
   await context.route(/hops-away\.invalid/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>x</title>ok' }));
 }
 
+/** Seed one dashboard through seedDashboard, the wire form (48 columns; a tile placed by its corner). */
 async function importAwayDash(page: Page, context: BrowserContext) {
   const p = `away${Date.now().toString(36)}`;
-  const tile = (id: string, name: string, x: number, extra: Record<string, unknown>) => ({
-    id: `${p}-${id}`, kind: 'tile', type: 'link', name, icon: 'mdi:server', size: 'medium', order: x,
-    placement: { x: x * 2, y: 0, w: 2, h: 2 }, ...extra
+  const tile = (id: string, name: string, x: number, link: Partial<Link> & { url: string }): WireItem => ({
+    id: `${p}-${id}`, kind: 'link', name, icon: 'mdi:server', size: 'medium', placement: { x: x * 4, y: 0 },
+    link: { statusCheck: false, ...link }
   });
-  const dash = {
-    id: `${p}-dash`, name: `Away ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{
-      id: `${p}-tab`, name: 'Main', order: 0,
-      root: {
-        columns: 24,
-        children: [
-          tile('nas', 'NAS', 0, { url: HOME, awayUrl: AWAY, openMode: 'newtab' }),
-          tile('plain', 'Plain', 1, { url: PLAIN, openMode: 'newtab' }),
-          tile('framed', 'Framed', 2, { url: HOME, awayUrl: AWAY, openMode: 'iframe' })
-        ]
-      }
-    }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'away.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  madeIds.push(dash.id);
-  return { path: `/${p}`, id: dash.id };
+  const d = await seedDashboard(page, context, `Away ${p}`, `/${p}`, [{
+    id: `${p}-tab`, name: 'Main', stopsStatusChecks: false, items: [
+      tile('nas', 'NAS', 0, { url: HOME, awayUrl: AWAY, openMode: 'newtab' }),
+      tile('plain', 'Plain', 1, { url: PLAIN, openMode: 'newtab' }),
+      tile('framed', 'Framed', 2, { url: HOME, awayUrl: AWAY, openMode: 'iframe' })
+    ]
+  }]);
+  madeIds.push(d.id);
+  return { path: d.path, id: d.id };
 }
 
 async function popupUrlOnClick(page: Page, name: string): Promise<string> {

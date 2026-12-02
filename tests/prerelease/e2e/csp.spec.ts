@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
+import type { Item as WireItem, Link } from '../../../frontend/src/lib/generated/wire';
 
 // Browser security headers: the app runs under its restrictive
 // Content-Security-Policy with NO violations — the SPA boot script (allowed by hash),
@@ -27,30 +28,21 @@ async function watchCSP(page: Page): Promise<() => string[]> {
 	return () => [...seen];
 }
 
+/** Seed one dashboard through seedDashboard, the wire form (48 columns; a tile placed by its corner). */
 async function seed(page: Page, context: BrowserContext) {
 	const p = `m6csp${Date.now().toString(36)}`;
 	const id = (s: string) => `${p}-${s}`;
-	const tile = (n: string, extra: Record<string, unknown>, x: number) => ({
-		id: id(n), kind: 'tile', type: 'link', name: n, url: 'https://anchor.example.lan/', icon: 'mdi:lan',
-		openMode: 'newtab', size: 'medium', order: x, placement: { x: x * 2, y: 0, w: 2, h: 2 }, ...extra
+	const tile = (n: string, x: number, item: Partial<WireItem> = {}, link: Partial<Link> = {}): WireItem => ({
+		id: id(n), kind: 'link', name: n, icon: 'mdi:lan', size: 'medium', placement: { x: x * 4, y: 0 },
+		link: { url: 'https://anchor.example.lan/', openMode: 'newtab', statusCheck: false, ...link }, ...item
 	});
-	const dash = {
-		id: id('dash'), name: `CSP ${p}`, order: 0, path: `/${p}`, revision: 1,
-		settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-		tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: [
-			tile('Framed', { url: FRAME_URL, openMode: 'iframe' }, 0),
-			// A built-in icon not in the page's own bundle: HOPS sends it (Task 171).
-			tile('Sent', { icon: 'mdi:test-tube' }, 1)
-		] } }]
-	};
-	const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-	const r = await page.request.post('/api/config/import', {
-		headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-		multipart: { file: { name: 'csp.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-	});
-	expect(r.status(), await r.text()).toBe(200);
-	made = id('dash');
-	return { path: `/${p}`, id };
+	const d = await seedDashboard(page, context, `CSP ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items: [
+		tile('Framed', 0, {}, { url: FRAME_URL, openMode: 'iframe' }),
+		// A built-in icon not in the page's own bundle: HOPS sends it (Task 171).
+		tile('Sent', 1, { icon: 'mdi:test-tube' })
+	] }]);
+	made = d.id;
+	return { path: d.path, id };
 }
 
 test.afterEach(async ({ page, context }) => {

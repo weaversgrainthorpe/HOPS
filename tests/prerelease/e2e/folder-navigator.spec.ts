@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone, longPress } from '../helpers';
+import { getCsrfToken, flourishesDone, longPress, storeFolderBox, seedDashboard } from '../helpers';
+import type { Item as WireItem, Folder } from '../../../frontend/src/lib/generated/wire';
 
 // Batch E (Jonathan, checkpoint B re-check, 2026-11-07).
 // 1. An open folder's name closes it (view mode; edit mode too since batch F): its target is the name's whole width — all the bar's
@@ -9,27 +10,38 @@ import { getCsrfToken, flourishesDone, longPress } from '../helpers';
 //    drops parts and never overflows.
 
 const made: string[] = [];
-type Child = Record<string, unknown>;
 let seq = 0;
 
-const tile = (id: string, name: string): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0
+// The wire form (data rework §4.1), seeded through seedDashboard: boxes given in 3.1's 24-column cells are doubled
+// onto the 48-column grid; a folder's items are an ordered list with no placements.
+const tile = (id: string, name: string, size: WireItem['size'] = 'medium'): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size, link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab', statusCheck: false }
 });
 const many = (id: (s: string) => string, n: number, p: string) => Array.from({ length: n }, (_, i) => tile(id(`${p}${i}`), `${p.toUpperCase()}${i}`));
+const part = (open: boolean, shape: Folder['shape'], contentSize: Folder['contentSize'], items: WireItem[], more: Partial<Folder> = {}): Folder =>
+  ({ open, shape, showTitle: true, stopsStatusChecks: false, contentSize, items, ...more });
 
 /** Services (14 x 6 in 3.1 cells) holding New folder; Lots (a folder on the tab that pages) below it. */
-async function importDash(page: Page, context: BrowserContext, inner: number, lots: number, innerExtra: Child = {}, before = 0) {
+async function importDash(page: Page, context: BrowserContext, inner: number, lots: number, innerMore: Partial<Folder> = {}, before = 0) {
   const p = `fnv${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const nf = { id: id('new'), kind: 'folder', name: 'New folder', display: 'collapsed', shape: 'folder-flat', showTitle: true, size: 'medium', contentSize: 'medium', content: { children: many(id, inner, 'n') }, ...innerExtra };
-  const svc = { id: id('svc'), kind: 'folder', name: 'Services', color: '#8b5cf6', opacity: 0.95, display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 14, h: 6 }, content: { children: [...many(id, before, 's'), nf] } };
-  const lot = { id: id('lots'), kind: 'folder', name: 'Lots', display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 6, w: 14, h: 4 }, content: { children: many(id, lots, 'l') } };
-  const dash = { id: id('dash'), name: p, order: 0, path: `/${p}`, revision: 1, settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null }, tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: [svc, lot] } }] };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', { headers: { 'X-CSRF-Token': await getCsrfToken(context) }, multipart: { file: { name: 'p.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } } });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const nf: WireItem = { id: id('new'), kind: 'folder', name: 'New folder', size: 'medium', folder: part(false, 'folder-flat', 'medium', many(id, inner, 'n'), innerMore) };
+  const svc: WireItem = { id: id('svc'), kind: 'folder', name: 'Services', color: '#8b5cf6', opacity: 0.95, size: 'medium', placement: { x: 0, y: 0, w: 28, h: 12 },
+    folder: part(true, 'rounded', 'medium', [...many(id, before, 's'), nf]) };
+  const lot: WireItem = { id: id('lots'), kind: 'folder', name: 'Lots', size: 'medium', placement: { x: 0, y: 12, w: 28, h: 8 }, folder: part(true, 'rounded', 'medium', many(id, lots, 'l')) };
+  const d = await seedDashboard(page, context, p, `/${p}`, [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items: [svc, lot] }]);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
+}
+
+/** A Narrow folder of 30 Small tiles, stored at w x h of the 48-column grid (below a save's minimum, as an older
+ *  HOPS left it: written straight into the tables). */
+async function narrowDash(page: Page, context: BrowserContext, p: string, id: (s: string) => string, w: number, h: number) {
+  const box: WireItem = { id: id('n'), kind: 'folder', name: 'Narrow', size: 'medium', placement: { x: 0, y: 0, w: 24, h: 24 },
+    folder: part(true, 'rounded', 'small', Array.from({ length: 30 }, (_, i) => tile(id(`k${i}`), `K${i}`, 'small'))) };
+  const d = await seedDashboard(page, context, p, `/${p}`, [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items: [box] }]);
+  made.push(d.id);
+  storeFolderBox(d.id, id('n'), w, h);
 }
 test.afterEach(async ({ page, context }) => {
   while (made.length) {
@@ -205,7 +217,10 @@ for (const W of [1920, 1280, 1024]) {
     });
 
     test('edit mode: a note in the inner bar (a background that fails to load) is counted; the bar never overflows on any page', async ({ page, context }) => {
-      const d = await importDash(page, context, 60, 2, { background: { type: 'image', value: `/backgrounds/fnv-missing-${Date.now()}.jpg` } });
+      // A background that fails to load: a built-in picture whose file this test blocks in the browser, since a save
+      // refuses a picture HOPS doesn't have.
+      await page.route(/\/presets\/dark-gradient\.jpg/, (r) => r.abort());
+      const d = await importDash(page, context, 60, 2, { background: { kind: 'picture', picture: 'preset:dark-gradient.jpg' } });
       await page.goto(d.path);
       await page.locator('[aria-label="Enter edit mode"]').click();
       await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
@@ -232,7 +247,7 @@ for (const W of [1920, 1280, 1024]) {
       const note = hdr.locator('[data-bg-failed]');
       await note.focus();
       await expect(note.locator('.note-tip')).toBeVisible();
-      await expect(note.locator('.note-tip')).toHaveText("Background image couldn't be loaded");
+      await expect(note.locator('.note-tip')).toHaveText("Background image couldn't be loaded. To choose another, right-click the folder, choose its Edit…, then click Background…");
     });
 
     test('the navigator: « ‹ … x y z … › », the current page marked, numbers / « / » go there, nothing overflows, 24 px targets', async ({ page, context }) => {
@@ -340,13 +355,7 @@ test.describe('the narrowest tab folder, a middle page', () => {
       await page.setViewportSize({ width: W, height: 1000 });
       const p = `fnn${Date.now().toString(36)}${(seq++).toString(36)}`;
       const id = (s: string) => `${p}-${s}`;
-      const kidsS = Array.from({ length: 30 }, (_, i) => ({ ...tile(id(`k${i}`), `K${i}`), size: 'small' }));
-      const box = { id: id('n'), kind: 'folder', name: 'Narrow', display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'small', placement: { x: 0, y: 0, w: 3, h: 6 }, content: { children: kidsS } };
-      const dash = { id: id('dash'), name: p, order: 0, path: `/${p}`, revision: 1, settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null }, tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 48, children: [box] } }] };
-      const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 3, dashboards: [dash] } };
-      const r = await page.request.post('/api/config/import', { headers: { 'X-CSRF-Token': await getCsrfToken(context) }, multipart: { file: { name: 'p.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } } });
-      expect(r.status(), await r.text()).toBe(200);
-      made.push(id('dash'));
+      await narrowDash(page, context, p, id, 3, 6);
       await page.goto(`/${p}`);
       const f = node(page, id('n'));
       const nav = f.locator(':scope > .folder-body > nav.page-bar');
@@ -383,13 +392,7 @@ for (const W of [847, 879]) test(`at ${W} px: a Small folder at its minimum keep
   await page.setViewportSize({ width: W, height: 1000 });
   const p = `fnm${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const kidsS = Array.from({ length: 30 }, (_, i) => ({ ...tile(id(`k${i}`), `K${i}`), size: 'small' }));
-  const box = { id: id('n'), kind: 'folder', name: 'Narrow', display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'small', placement: { x: 0, y: 0, w: 4, h: 6 }, content: { children: kidsS } };
-  const dash = { id: id('dash'), name: p, order: 0, path: `/${p}`, revision: 1, settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null }, tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 48, children: [box] } }] };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 3, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', { headers: { 'X-CSRF-Token': await getCsrfToken(context) }, multipart: { file: { name: 'p.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } } });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
+  await narrowDash(page, context, p, id, 4, 6);
   await page.goto(`/${p}`);
   const f = node(page, id('n'));
   const nav = f.locator(':scope > .folder-body > nav.page-bar');

@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
 
 // One set of action buttons throughout: Tab order, a Global settings row, the tile and folder
 // dialogs and the dashboard edit toolbar draw Undo / Discard / Save / Cancel / Delete / Duplicate
@@ -7,21 +7,20 @@ import { getCsrfToken } from '../helpers';
 // dimmed, never a dashed edge). Synthetic data only.
 
 const made: string[] = [];
+/** Seed one dashboard through seedDashboard, the wire form (48 columns; a tile placed by its corner). */
 async function seed(page: Page, context: BrowserContext) {
   const p = `actb${Date.now().toString(36)}`;
-  const dash = {
-    id: `${p}-dash`, name: `Actions ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [0, 1, 2].map((i) => ({ id: `${p}-t${i}`, name: `Tab ${i + 1}`, order: i, root: { columns: 24, children: i ? [] : [
-      { id: `${p}-a`, kind: 'tile', type: 'link', name: 'Alpha', url: 'https://alpha.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } },
-      { id: `${p}-f`, kind: 'folder', name: 'Box', display: 'expanded', shape: 'folder-flat', size: 'medium', contentSize: 'medium', placement: { x: 4, y: 0, w: 6, h: 4 }, content: { children: [] } }
-    ] } }))
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', { headers: { 'X-CSRF-Token': await getCsrfToken(context) }, multipart: { file: { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } } });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { p, name: dash.name };
+  const name = `Actions ${p}`;
+  const d = await seedDashboard(page, context, name, `/${p}`, [0, 1, 2].map((i) => ({
+    id: `${p}-t${i}`, name: `Tab ${i + 1}`, stopsStatusChecks: false, items: i ? [] : [
+      { id: `${p}-a`, kind: 'link', name: 'Alpha', icon: 'mdi:lan', size: 'medium', placement: { x: 0, y: 0 },
+        link: { url: 'https://alpha.example.lan/', openMode: 'newtab', statusCheck: false } },
+      { id: `${p}-f`, kind: 'folder', name: 'Box', size: 'medium', placement: { x: 8, y: 0, w: 12, h: 8 },
+        folder: { open: true, shape: 'folder-flat', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items: [] } }
+    ]
+  })));
+  made.push(d.id);
+  return { p, name };
 }
 
 test.afterEach(async ({ page, context }) => {
