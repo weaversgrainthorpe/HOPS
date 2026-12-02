@@ -327,7 +327,7 @@ func TestTablesSaveRefusals(t *testing.T) {
 		{"a folder below its minimum", func(d map[string]any) any {
 			itemByID(d, "g2")["placement"] = map[string]any{"x": 0, "y": 8, "w": 24, "h": 3}
 			return nil
-		}, http.StatusBadRequest, `Couldn't save the dashboard, nothing was changed: the folder "Half1" on the "Main" tab: it is smaller than its contents need; make it bigger, then save again.`},
+		}, http.StatusBadRequest, `Couldn't save the dashboard, nothing was changed: the folder "Half1" on the "Main" tab: it is smaller than its contents need; make it bigger (in edit mode, drag its handles, or right-click it and choose Make this folder big enough), then save again.`},
 		{"a field HOPS doesn't know", func(d map[string]any) any { itemByID(d, "e1")["order"] = 3; return nil }, http.StatusBadRequest,
 			`Not saved: this page sent a setting HOPS doesn't know ("order") on the tile "A" on the "Main" tab; reload the page, then make your change again.`},
 		{"a field HOPS doesn't know, inside a tile's link", func(d map[string]any) any {

@@ -83,7 +83,7 @@ func TestFolderBelowMinimumKeptWhenUnchanged(t *testing.T) {
 	d.Tabs[0].Items[2].Name = "F renamed"
 	mustSave(t, db, d, 1)
 	d.Tabs[0].Items[2].Placement.H = 7
-	if _, err := SaveDashboard(bg, db, d, 2); err == nil || !strings.Contains(err.Error(), "smaller than its contents need; make it bigger, then save again") {
+	if _, err := SaveDashboard(bg, db, d, 2); err == nil || !strings.Contains(err.Error(), "smaller than its contents need; make it bigger (in edit mode, drag its handles, or right-click it and choose Make this folder big enough), then save again") {
 		t.Fatalf("got %v, want the folder refused as too small", err)
 	}
 }

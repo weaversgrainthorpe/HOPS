@@ -157,10 +157,10 @@ test('a box below its minimum is refused on save, naming the folder and its tab 
   // The refusal is the save's, whatever made the folder: seeded straight in the wire form.
   const p = `m5r${Date.now().toString(36)}${(seq++).toString(36)}`;
   const items: WireItem[] = Array.from({ length: N }, (_, i) => ({
-    id: `${p}-e${i}`, kind: 'link', name: `Item ${i}`, icon: 'mdi:lan', link: { url: `https://item${i}.example.lan/` }
+    id: `${p}-e${i}`, kind: 'link', name: `Item ${i}`, icon: 'mdi:lan', link: { url: `https://item${i}.example.lan/`, statusCheck: false }
   }));
-  const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
-    { id: `${p}-row`, kind: 'folder', name: 'Row', placement: { x: 0, y: 0, w: 48, h: 12 }, folder: { open: true, shape: 'rounded', showTitle: true, items } }
+  const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main', items: [
+    { id: `${p}-row`, kind: 'folder', name: 'Row', placement: { x: 0, y: 0, w: 48, h: 12 }, folder: { stopsStatusChecks: false, open: true, shape: 'rounded', showTitle: true, items } }
   ] }];
   const d = await seedDashboard(page, context, `migration ${p}`, `/${p}`, tabs);
   made.push(d.id);
@@ -175,5 +175,5 @@ test('a box below its minimum is refused on save, naming the folder and its tab 
   expect(r.status()).toBe(400);
   const msg = (await r.json()).error as string;
   // Plain words, no grid sizes (owner K2): the folder and its tab are named, the sizes are in Details and the log.
-  expect(msg).toBe('Couldn\'t save the dashboard, nothing was changed: the folder "Row" on the "Main" tab: it is smaller than its contents need; make it bigger, then save again.');
+  expect(msg).toBe('Couldn\'t save the dashboard, nothing was changed: the folder "Row" on the "Main" tab: it is smaller than its contents need; make it bigger (in edit mode, drag its handles, or right-click it and choose Make this folder big enough), then save again.');
 });
