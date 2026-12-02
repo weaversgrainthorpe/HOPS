@@ -237,3 +237,24 @@ func TestLookOnlyBannerFollowsTheList(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// The preview's refusal comes after the sign-in and CSRF checks (controller's ruling, 2026-12-02, review step 17 #1:
+// api/boundaries): a request those checks refuse gets their answer, never the look-only one, so the security
+// tests still see them in the preview. With no session, an export (a refused read) is 401; signed in, a change
+// without its CSRF token is 403. A visitor's change is still told only that HOPS isn't available (review 2, N9).
+func TestLookOnlyAfterSignInAndCSRF(t *testing.T) {
+	_, h, _ := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/config/export", nil))
+	if w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), "look") {
+		t.Fatalf("an export with no session: %d %s", w.Code, w.Body.String())
+	}
+	session, _ := loginTestUserWithCSRF(t, h)
+	req := httptest.NewRequest(http.MethodPut, "/api/settings/auth.login_rate_limit_per_min", strings.NewReader(`{"value":"999"}`))
+	req.Header.Set("Authorization", "Bearer "+session)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "look") {
+		t.Fatalf("a change with no CSRF token: %d %s", w.Code, w.Body.String())
+	}
+}

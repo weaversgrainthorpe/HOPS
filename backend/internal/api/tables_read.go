@@ -143,11 +143,19 @@ func (r *Router) gate(next http.Handler) http.Handler {
 			}
 			if refusal := r.lookOnlyRefusal(req); refusal != nil {
 				// Only the signed-in admin is told about the preview; anyone else is told only that HOPS isn't
-				// available (R2 "Who is told why"; review 2, N9).
+				// available (R2 "Who is told why"; review 2, N9). The refusal comes after the sign-in and CSRF
+				// checks (controller's ruling, 2026-12-02): a refused read (the export, an admin's) with no session
+				// is the sign-in's 401, and the admin's change without its CSRF token is the CSRF check's 403, as
+				// outside the preview, so the security tests still see those checks.
 				admin, err := r.adminState(req)
+				read := req.Method == http.MethodGet || req.Method == http.MethodHead || req.Method == http.MethodOptions
 				switch {
 				case err != nil:
 					writeSessionStoreError(w, err)
+				case !admin && read:
+					writeJSONError(w, "Unauthorized", http.StatusUnauthorized)
+				case admin && !read && !r.checkCSRF(w, req):
+					// checkCSRF has written its 403.
 				case admin:
 					writeAPIError(w, refusal)
 				default:
