@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, seedDashboard } from '../helpers';
+import type { Item as WireItem, Placement, Note } from '../../../frontend/src/lib/generated/wire';
 
 // Task 132 (owner, 2026-11-22): a note's drawn box starts at the top of its tile, so its tick box and edit pencil
 // sit on the box's corners; a pin or tape lies across the box's top edge, part on it and part above it (no further
@@ -18,7 +19,7 @@ const made: string[] = [];
 const OUT_DIR = '../../design/feedback/task-132';
 
 /** The looks checked: every shape, each pin and each tape position. */
-const LOOKS: [string, Record<string, unknown>][] = [
+const LOOKS: [string, Partial<Note>][] = [
   ['plain', {}], ['speech', { shape: 'speech' }], ['thought', { shape: 'thought' }], ['sticky', { shape: 'sticky' }],
   ['pin-push', { shape: 'pinned' }], ['pin-round', { shape: 'pinned', pin: 'round', pinColor: '#3b82f6' }],
   ['pin-flat', { shape: 'pinned', pin: 'flat', pinColor: '#22c55e' }], ['pin-tack', { shape: 'pinned', pin: 'tack' }],
@@ -26,46 +27,36 @@ const LOOKS: [string, Record<string, unknown>][] = [
   ['card', { shape: 'index-card' }]
 ];
 
+/** Seed one dashboard through seedDashboard, the wire form (48 columns): a note placed by its corner, or with its
+ *  own box when wider than its size; its shape and pin or tape in the note part. */
 async function importAll(page: Page, context: BrowserContext) {
   const p = `nte${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const cfg = await (await page.request.get('/api/config')).json();
-  const children: Record<string, unknown>[] = [];
-  let order = 0;
-  const note = (key: string, size: string, pl: { x: number; y: number; w: number; h: number }, look: Record<string, unknown>, name = 'Note heading') =>
-    children.push({ id: id(key), kind: 'tile', type: 'note', name, url: '', description: 'Some body text on the note.',
-      openMode: 'newtab', size, order: order++, placement: pl, ...look });
+  const items: WireItem[] = [];
+  const note = (key: string, size: WireItem['size'], pl: Placement, look: Partial<Note>, name = 'Note heading') =>
+    items.push({ id: id(key), kind: 'note', name, description: 'Some body text on the note.', size, placement: pl, note: { noteDroop: false, ...look } });
   // Small on the tab's top row (its top edge), Medium below link tiles (the item above), then Large.
-  LOOKS.forEach(([k, look], i) => note(`S-${k}`, 'small', { x: i * 2, y: 0, w: 2, h: 2 }, look));
-  LOOKS.forEach(([k], i) => children.push({ id: id(`a-${k}`), kind: 'tile', type: 'link', name: 'Above', url: `https://${k}.example.lan/`,
-    icon: 'mdi:lan', openMode: 'newtab', size: 'small', order: order++, placement: { x: i * 4, y: 3, w: 2, h: 2 } }));
-  LOOKS.forEach(([k, look], i) => note(`M-${k}`, 'medium', { x: i * 4, y: 5, w: 4, h: 4 }, look));
-  LOOKS.forEach(([k, look], i) => note(`L-${k}`, 'large', { x: (i % 6) * 8, y: 10 + Math.floor(i / 6) * 9, w: 8, h: 8 }, look));
+  LOOKS.forEach(([k, look], i) => note(`S-${k}`, 'small', { x: i * 2, y: 0 }, look));
+  LOOKS.forEach(([k], i) => items.push({ id: id(`a-${k}`), kind: 'link', name: 'Above', icon: 'mdi:lan', size: 'small', placement: { x: i * 4, y: 3 },
+    link: { url: `https://${k}.example.lan/`, openMode: 'newtab', statusCheck: false } }));
+  LOOKS.forEach(([k, look], i) => note(`M-${k}`, 'medium', { x: i * 4, y: 5 }, look));
+  LOOKS.forEach(([k, look], i) => note(`L-${k}`, 'large', { x: (i % 6) * 8, y: 10 + Math.floor(i / 6) * 9 }, look));
   // Wide pinned and taped notes.
   note('W-pin', 'medium', { x: 0, y: 28, w: 24, h: 4 }, { shape: 'pinned' }, 'A wide pinned note');
   note('W-tape', 'medium', { x: 24, y: 28, w: 24, h: 4 }, { shape: 'taped' }, 'A wide taped note');
   // A folder open on the tab and, inside it, a folder opened in place (its body clips), each with a pinned note and a
   // taped note in their top row.
-  const kidNote = (k: string, look: Record<string, unknown>) =>
-    ({ id: id(k), kind: 'tile', type: 'note', name: 'Inside', url: '', description: 'Text.', openMode: 'newtab', size: 'medium', order: 0, ...look });
-  children.push({ id: id('fo'), kind: 'folder', name: 'Open folder', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-    placement: { x: 0, y: 33, w: 24, h: 14 }, order: order++, content: { children: [
+  const kidNote = (k: string, look: Partial<Note>): WireItem =>
+    ({ id: id(k), kind: 'note', name: 'Inside', description: 'Text.', size: 'medium', note: { noteDroop: false, ...look } });
+  items.push({ id: id('fo'), kind: 'folder', name: 'Open folder', size: 'medium', placement: { x: 0, y: 33, w: 24, h: 14 },
+    folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items: [
       kidNote('fo-pin', { shape: 'pinned' }), kidNote('fo-tape', { shape: 'taped' }),
-      { id: id('fi'), kind: 'folder', name: 'Inner folder', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium',
-        order: 0, content: { children: [kidNote('fi-pin', { shape: 'pinned' }), kidNote('fi-tape', { shape: 'taped', tape: 'top-corners' })] } }] } });
-  const dash = {
-    id: id('dash'), name: `notes ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 48, children } }]
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { path: `/${p}`, id };
+      { id: id('fi'), kind: 'folder', name: 'Inner folder', size: 'medium',
+        folder: { open: false, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium',
+          items: [kidNote('fi-pin', { shape: 'pinned' }), kidNote('fi-tape', { shape: 'taped', tape: 'top-corners' })] } }] } });
+  const d = await seedDashboard(page, context, `notes ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items }]);
+  made.push(d.id);
+  return { path: d.path, id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -197,7 +188,14 @@ for (const { width, theme } of RUNS) {
     let pencils = 0;
     for (const k of [...LOOKS.flatMap(([l]) => (/^(pin|tape)/.test(l) ? [`S-${l}`, `M-${l}`, `L-${l}`] : [])), 'W-pin', 'W-tape', 'fo-pin', 'fo-tape', 'fi-pin', 'fi-tape']) {
       const n = node(page, f.id(k));
-      await n.locator('.entry').hover({ position: { x: 4, y: 30 } });
+      // Hovered on its face, clear of its More… button (Task 194, which a Small note's face is mostly): centred
+      // across, halfway down the room above More… (or the face's middle when it has none). From the note's own boxes.
+      // (Hovered on the note's own slot, so its pencil or tick box at that point counts as the note.)
+      const slot = (await n.boundingBox())!;
+      const face = (await n.locator('.entry').boundingBox())!;
+      const more = (await n.locator('[data-note-more]').count()) ? await n.locator('[data-note-more]').first().boundingBox() : null;
+      const above = more ? Math.max(1, more.y - face.y) : face.height;
+      await n.hover({ position: { x: face.x - slot.x + face.width / 2, y: face.y - slot.y + above / 2 } });
       await expect(n.locator(':scope > [data-edit-handle], :scope > .entry-container > [data-edit-handle]').first()).toHaveCSS('opacity', '1');
       const h = await measure(page, true);
       expect.soft(h.problems, `${width} ${theme} edit mode, ${k} hovered`).toEqual([]);
