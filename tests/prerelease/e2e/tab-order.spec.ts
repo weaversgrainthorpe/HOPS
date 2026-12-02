@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, signInDialog, closeContext } from '../helpers';
+import { getCsrfToken, signInDialog, closeContext, seedDashboard } from '../helpers';
+import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // THE Tab order dialog (Task 147): big reorders of one dashboard's tabs (move one tab a long way, a
 // batch together, drag a row). From a Settings › Dashboards row it is one revision-checked save,
@@ -10,26 +11,18 @@ import { getCsrfToken, signInDialog, closeContext } from '../helpers';
 let seq = 0;
 const made: string[] = [];
 
+/** One dashboard with `tabCount` tabs, seeded through seedDashboard (the wire form; the tile placed by its corner). */
 async function seed(page: Page, context: BrowserContext, tabCount = 60) {
   const p = `tord${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const tabs = Array.from({ length: tabCount }, (_, i) => ({
-    id: `${p}-t${i + 1}`, name: `Tab ${i + 1}`, order: i, root: { columns: 24, children: i === 0
-      ? [{ id: `${p}-a`, kind: 'tile', type: 'link', name: 'Alpha', url: 'https://alpha.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } }]
-      : [] }
-  }));
-  const dash = {
-    id: `${p}-dash`, name: `Order ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { id: dash.id, name: dash.name, path: `/${p}`, tile: `${p}-a` };
+  const name = `Order ${p}`;
+  const d = await seedDashboard(page, context, name, `/${p}`, Array.from({ length: tabCount }, (_, i): WireTab => ({
+    id: `${p}-t${i + 1}`, name: `Tab ${i + 1}`, stopsStatusChecks: false, items: i === 0
+      ? [{ id: `${p}-a`, kind: 'link', name: 'Alpha', icon: 'mdi:lan', size: 'medium', placement: { x: 0, y: 0 },
+        link: { url: 'https://alpha.example.lan/', openMode: 'newtab', statusCheck: false } }]
+      : []
+  })));
+  made.push(d.id);
+  return { id: d.id, name, path: d.path, tile: `${p}-a` };
 }
 
 async function serverOrder(page: Page, id: string): Promise<string[]> {

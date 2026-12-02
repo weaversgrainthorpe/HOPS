@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
+import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // The tab bar is one row at any tab count; the arrows appear only when the tabs don't fit, only
 // scroll, and the open tab is always in view. Needs Chromium (real layout).
@@ -7,31 +8,19 @@ import { getCsrfToken } from '../helpers';
 let seq = 0;
 const made: string[] = [];
 
+/** One dashboard with `tabCount` tabs, seeded through seedDashboard (the wire form; the tile placed by its corner). */
 async function seed(page: Page, context: BrowserContext, tabCount: number, firstColor?: string, tileTab = 44) {
   const p = `rail${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const tabs = Array.from({ length: tabCount }, (_, i) => ({
-    id: `${p}-t${i + 1}`, name: `Tab ${i + 1}`, order: i,
+  const d = await seedDashboard(page, context, `Rail ${p}`, `/${p}`, Array.from({ length: tabCount }, (_, i): WireTab => ({
+    id: `${p}-t${i + 1}`, name: `Tab ${i + 1}`, stopsStatusChecks: false,
     ...(i === 0 && firstColor ? { color: firstColor } : {}),
-    root: {
-      columns: 24,
-      children: i === tileTab
-        ? [{ id: `${p}-far`, kind: 'tile', type: 'link', name: 'Faraway', url: 'https://faraway.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } }]
-        : []
-    }
-  }));
-  const dash = {
-    id: `${p}-dash`, name: `Rail ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return `/${p}`;
+    items: i === tileTab
+      ? [{ id: `${p}-far`, kind: 'link', name: 'Faraway', icon: 'mdi:lan', size: 'medium', placement: { x: 0, y: 0 },
+        link: { url: 'https://faraway.example.lan/', openMode: 'newtab', statusCheck: false } }]
+      : []
+  })));
+  made.push(d.id);
+  return d.path;
 }
 
 test.afterEach(async ({ page, context }) => {

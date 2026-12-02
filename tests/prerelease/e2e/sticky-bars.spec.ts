@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, setSetting, flourishesDone } from '../helpers';
+import { getCsrfToken, setSetting, flourishesDone, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 import * as path from 'node:path';
 
 // "Keep the tabs and Recently used at the top while scrolling" (Settings › Global settings › Look &
@@ -21,39 +22,26 @@ interface Fixture {
   id: (s: string) => string;
 }
 
-/** A tall dashboard: 40 rows of three tiles on the first of two tabs. */
+/** A tall dashboard: 40 rows of three tiles on the first of two tabs, seeded through seedDashboard (the wire form;
+ *  3.1's 24-column cells doubled, a tile placed by its corner). */
 async function importTall(page: Page, context: BrowserContext): Promise<Fixture> {
   const p = `stk${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const children: unknown[] = [];
-  let order = 0;
+  const items: WireItem[] = [];
   for (let row = 0; row < 40; row++) {
     for (let col = 0; col < 3; col++) {
-      children.push({
-        id: id(`r${row}c${col}`), kind: 'tile', type: 'link', name: `Tile ${row}x${col} ${p}`, url: `https://r${row}c${col}.example.lan/`,
-        icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: order++, placement: { x: col * 2, y: row * 2, w: 2, h: 2 }
+      items.push({
+        id: id(`r${row}c${col}`), kind: 'link', name: `Tile ${row}x${col} ${p}`, icon: 'mdi:lan', size: 'medium', placement: { x: col * 4, y: row * 4 },
+        link: { url: `https://r${row}c${col}.example.lan/`, openMode: 'newtab', statusCheck: false }
       });
     }
   }
-  const dash = {
-    id: id('dash'), name: `Sticky ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [
-      { id: id('long'), name: 'Long', order: 0, root: { columns: 24, children } },
-      { id: id('other'), name: 'Other', order: 1, root: { columns: 24, children: [] } }
-    ]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'sticky.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made = dash.id;
-  return { path: `/${p}`, dashId: dash.id, id };
+  const d = await seedDashboard(page, context, `Sticky ${p}`, `/${p}`, [
+    { id: id('long'), name: 'Long', stopsStatusChecks: false, items },
+    { id: id('other'), name: 'Other', stopsStatusChecks: false, items: [] }
+  ]);
+  made = d.id;
+  return { path: d.path, dashId: d.id, id };
 }
 
 /** Recently used on in this browser, with two of the dashboard's tiles in it (as if opened). */
