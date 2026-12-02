@@ -9,10 +9,7 @@
 //  (3) dragging an item out of a folder onto the tab, the ghost stayed at the folder's item size. Over
 //      the tab it is the item's OWN size; over a folder's page that folder's item size.
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard, seedShowcase } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
@@ -30,47 +27,23 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
-async function importDoc(page: Page, context: BrowserContext, dash: Record<string, unknown>) {
-  const doc = { format: 'hops-export', schemaVersion: 3, exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'w1c.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id as string);
-}
-
-/** The bundled Showcase, every id prefixed so this copy never collides with another. */
+/** The bundled Showcase, seeded through seedShowcase (the wire form), every id prefixed so this copy never
+ *  collides with another. */
 async function showcase(page: Page, context: BrowserContext, name: string) {
-  const fixture = JSON.parse(fs.readFileSync(
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend/internal/configdoc/testdata/v3_showcase_export.json'), 'utf8'));
   const p = `w1c${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const dash = fixture.config.dashboards[0];
-  const prefix = (n: { id: string; content?: { children: unknown[] }; root?: { children: unknown[] } }) => {
-    n.id = `${p}-${n.id}`;
-    for (const c of (n.content ?? n.root)?.children ?? []) prefix(c as typeof n);
-  };
-  prefix(dash);
-  for (const t of dash.tabs) prefix(t);
-  dash.path = `/${p}`;
-  dash.name = name;
-  await importDoc(page, context, dash);
-  return { path: dash.path as string, id: (s: string) => `${p}-${s}` };
+  const sc = await seedShowcase(page, context, name, p);
+  made.push(sc.dash);
+  return { path: sc.path, id: sc.id };
 }
 
-/** A small one-tab dashboard called `name`. */
+/** A small one-tab dashboard called `name`, seeded through seedDashboard (the wire form). */
 async function plainDash(page: Page, context: BrowserContext, name: string) {
   const p = `w1c${Date.now().toString(36)}${(seq++).toString(36)}`;
-  await importDoc(page, context, {
-    id: `${p}-dash`, name, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
-      { kind: 'tile', id: `${p}-a`, name: 'A tile', url: 'http://a.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } }
-    ] } }]
-  });
+  const d = await seedDashboard(page, context, name, `/${p}`, [{ id: `${p}-tab`, name: 'Main', stopsStatusChecks: false, items: [
+    { kind: 'link', id: `${p}-a`, name: 'A tile', icon: 'mdi:home', size: 'medium', placement: { x: 0, y: 0 },
+      link: { url: 'http://a.test', openMode: 'newtab', statusCheck: false } }
+  ] }]);
+  made.push(d.id);
 }
 
 const node = (page: Page, id: string) => page.locator(`.tab-canvas [data-node-id="${id}"]`).first();

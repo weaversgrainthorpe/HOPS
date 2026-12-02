@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, seedDashboard } from '../helpers';
+import type { Item as WireItem, Note } from '../../../frontend/src/lib/generated/wire';
 
 // Task 133: the tape on a taped note keeps its edge visible on pale paper. Taped notes (top, top corners, all
 // corners) on white, yellow, grey, dark and the theme's own paper, in both themes: each tape's edge line, laid over
@@ -7,32 +8,21 @@ import { getCsrfToken, flourishesDone } from '../helpers';
 
 const OUT_DIR = '../../design/feedback/task-133';
 const PAPERS: [string, string | undefined][] = [['white', '#ffffff'], ['yellow', '#fff3a3'], ['grey', '#808080'], ['dark', '#1a1a1a'], ['theme', undefined]];
-const TAPES = ['top', 'top-corners', 'corners'];
+const TAPES: Note['tape'][] = ['top', 'top-corners', 'corners'];
 const made: string[] = [];
 
+/** Seed one dashboard through seedDashboard, the wire form (48 columns; a note placed by its corner). */
 async function importAll(page: Page, context: BrowserContext) {
   const p = `ntc${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const cfg = await (await page.request.get('/api/config')).json();
-  const children: Record<string, unknown>[] = [];
-  let order = 0;
-  TAPES.forEach((tape, r) => PAPERS.forEach(([name, color], c) => children.push({
-    id: id(`${tape}-${name}`), kind: 'tile', type: 'note', name: `${tape} ${name}`, url: '', description: 'Some body text.', openMode: 'newtab',
-    size: 'medium', order: order++, placement: { x: c * 5, y: 2 + r * 6, w: 4, h: 4 }, shape: 'taped', tape, ...(color ? { color } : {})
+  const items: WireItem[] = [];
+  TAPES.forEach((tape, r) => PAPERS.forEach(([name, color], c) => items.push({
+    id: id(`${tape}-${name}`), kind: 'note', name: `${tape} ${name}`, description: 'Some body text.', size: 'medium',
+    placement: { x: c * 5, y: 2 + r * 6 }, note: { shape: 'taped', tape, noteDroop: false }, ...(color ? { color } : {})
   })));
-  const dash = {
-    id: id('dash'), name: `tape ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 48, children } }]
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `tape ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items }]);
+  made.push(d.id);
+  return { path: d.path, id };
 }
 
 test.afterEach(async ({ page, context }) => {

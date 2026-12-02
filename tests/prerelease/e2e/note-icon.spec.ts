@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 // Batch T part 3 in a REAL browser: a note tile may have an icon. Without one it is text only, as
 // before; with one it is drawn like a link tile (name above, icon in the middle, as much body text as
@@ -20,32 +21,18 @@ test.afterEach(async ({ page, context }) => {
 
 const body = 'A long note body that goes on and on, far more text than fits under the icon of a medium tile. '.repeat(3).trim();
 
+/** Seed one dashboard through seedDashboard, the wire form (48 columns; a note placed by its corner). */
 async function importNotes(page: Page, context: BrowserContext) {
   const p = `ni${Date.now().toString(36)}`;
-  const note = (id: string, name: string, x: number, extra: Record<string, unknown> = {}) => ({
-    id: `${p}-${id}`, kind: 'tile', type: 'note', name, url: '', description: body, openMode: 'newtab',
-    size: 'medium', order: 0, placement: { x, y: 0, w: 4, h: 4 }, ...extra
+  const note = (id: string, name: string, x: number, extra: Partial<WireItem> = {}): WireItem => ({
+    id: `${p}-${id}`, kind: 'note', name, description: body, size: 'medium', placement: { x, y: 0 }, note: { noteDroop: false }, ...extra
   });
-  const cfg = await (await page.request.get('/api/config')).json();
-  const dash = {
-    id: `${p}-dash`, name: `notes ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: [
-      note('plain', 'Plain note', 0),
-      note('iconed', 'Iconed note', 6, { icon: 'mdi:note-text' })
-    ] } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { path: `/${p}`, id: (s: string) => `${p}-${s}` };
+  const d = await seedDashboard(page, context, `notes ${p}`, `/${p}`, [{ id: `${p}-tab`, name: 'Main', stopsStatusChecks: false, items: [
+    note('plain', 'Plain note', 0),
+    note('iconed', 'Iconed note', 6, { icon: 'mdi:note-text' })
+  ] }]);
+  made.push(d.id);
+  return { path: d.path, id: (s: string) => `${p}-${s}` };
 }
 
 test('a note with an icon: name, icon, the text that fits; the full text on hover; a click does nothing', async ({ page, context }) => {
