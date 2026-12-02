@@ -1,10 +1,11 @@
 import { test, expect } from './fixtures';
 import { getCsrfToken, uniqueName, openSettings, deleteDashboardsNamed } from '../helpers';
+import { READ_FORMAT } from '../../../frontend/src/lib/generated/wire';
 
 // Config round-trip. The bug class here is "export silently drops a
 // field that the save pipeline requires, or the save silently rejects a
 // shape that GET produces." v3 saves one dashboard at a time
-// (PUT /api/dashboards/{id} with {schema: 3, dashboard, revision, layoutVersion: 3}); we
+// (PUT /api/dashboards/{id} with {format, dashboard, revision}, the wire form); we
 // exercise GET → PUT → GET through that pipeline (the one the editor uses
 // on every save), plus the admin-export endpoint to confirm it returns a
 // usable bundle.
@@ -34,10 +35,11 @@ test('GET /api/config → PUT /api/dashboards/{id} round-trip preserves the dash
   const dash = config.dashboards.find((d: { name: string }) => d.name === dashName);
   expect(dash).toBeTruthy();
 
-  // PUT the same dashboard back at its revision — the save pipeline the frontend uses
+  // PUT the same dashboard back at its revision — the save pipeline the frontend uses: the wire form, as read
+  // (what the read alone sends, display and the picture lists, comes back too and is dropped by the save).
   const putResp = await request.put(`/api/dashboards/${encodeURIComponent(dash.id)}`, {
     headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
-    data: JSON.stringify({ schema: 3, dashboard: dash, revision: dash.revision, layoutVersion: 3 }),
+    data: JSON.stringify({ format: READ_FORMAT, dashboard: dash, revision: dash.revision }),
   });
   expect(putResp.ok(), `${putResp.status()} ${await putResp.text()}`).toBeTruthy();
   const put = await putResp.json();
