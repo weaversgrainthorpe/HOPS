@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard, storeFolderBox } from '../helpers';
+import type { Folder, Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 // Owner ruling 2026-11-20 (Task 107), "Full name when viewing": in view mode a folder's name has the whole bar,
 // as in 3.1 — no room kept at its end for the edit handle, no empty handle slot — and the − always shows, even
@@ -7,69 +8,47 @@ import { getCsrfToken } from '../helpers';
 // room for the edit handle, which shows on hover. Synthetic data; 1280 px wide, as the upgrade proof.
 
 const made: string[] = [];
-type Child = Record<string, unknown>;
 
-const kid = (id: string, name: string): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'small', order: 0
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
+// ordered list with no placements.
+const kid = (id: string, name: string, size: WireItem['size'] = 'small'): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size,
+  link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab', statusCheck: false }
 });
 
 async function importDash(page: Page, context: BrowserContext) {
   const p = `fnv${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `Folder names ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{
-      id: id('tab'), name: 'Main', order: 0, root: {
-        columns: 24, children: [
-          {
-            // 3 of 24 columns: 150 px at 1280, the upgrade proof's f-sm.
-            id: id('small'), kind: 'folder', name: 'Small, small items', display: 'expanded', shape: 'rounded', size: 'small',
-            contentSize: 'small', placement: { x: 0, y: 0, w: 3, h: 5 },
-            content: { children: [kid(id('a'), 'Alpha'), kid(id('b'), 'Beta')] }
-          },
-          {
-            id: id('tight'), kind: 'folder', name: 'Tight', display: 'expanded', shape: 'rounded', size: 'medium',
-            contentSize: 'medium', placement: { x: 6, y: 0, w: 3, h: 6 },
-            // A folder inside it, as the upgrade proof's b3-f: its minimum counts room for that folder open.
-            content: { children: [
-              { id: id('inner'), kind: 'folder', name: 'Inner', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium',
-                content: { children: [{ ...kid(id('c'), 'Gamma'), size: 'medium' }, { ...kid(id('d'), 'Delta'), size: 'medium' }] } },
-              { ...kid(id('e'), 'Epsilon'), size: 'medium' }
-            ] }
-          }
-        ]
+  const d = await seedDashboard(page, context, `Folder names ${p}`, `/${p}`, [{
+    id: id('tab'), name: 'Main', stopsStatusChecks: false, items: [
+      {
+        id: id('small'), kind: 'folder', name: 'Small, small items', size: 'small', placement: { x: 0, y: 0, w: 16, h: 12 },
+        folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'small',
+          items: [kid(id('a'), 'Alpha'), kid(id('b'), 'Beta')] }
+      },
+      {
+        id: id('tight'), kind: 'folder', name: 'Tight', size: 'medium', placement: { x: 20, y: 0, w: 20, h: 16 },
+        // A folder inside it, as the upgrade proof's b3-f: its minimum counts room for that folder open.
+        folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items: [
+          { id: id('inner'), kind: 'folder', name: 'Inner', size: 'medium',
+            folder: { open: false, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium',
+              items: [kid(id('c'), 'Gamma', 'medium'), kid(id('d'), 'Delta', 'medium')] } },
+          kid(id('e'), 'Epsilon', 'medium')
+        ] }
       }
-    }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'fnv.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+    ]
+  }]);
+  made.push(d.id);
+  // 6 of 48 columns: 150 px at 1280, the upgrade proof's f-sm (3 of 3.1's 24); below a save's minimum, as an older
+  // HOPS left it, so stored straight into the tables. Tight likewise at 6 x 12 (3 x 6 of 24).
+  storeFolderBox(d.id, id('small'), 6, 10);
+  storeFolderBox(d.id, id('tight'), 6, 12);
+  return { path: d.path, id, dash: d.id };
 }
 
-/** Serve `folderId` as if saved at w×8 cells of 48 (w 6: 150 px at 1280): below Medium's minimum (an old save). */
-async function storedTooSmall(page: Page, folderId: string, w = 6) {
-  await page.route('**/api/config', async (route) => {
-    if (route.request().method() !== 'GET') return route.continue();
-    const resp = await route.fetch();
-    const cfg = await resp.json();
-    for (const d of cfg.dashboards ?? []) for (const t of d.tabs ?? []) for (const n of t.root?.children ?? []) {
-      if (n.id === folderId) n.placement = { ...n.placement, w, h: 8 };
-    }
-    await route.fulfill({ response: resp, json: cfg });
-  });
+/** Store `folderId` at w×8 cells of 48 (w 6: 150 px at 1280): below Medium's minimum (an old save). */
+function storedTooSmall(dash: string, folderId: string, w = 6) {
+  storeFolderBox(dash, folderId, w, 8);
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -115,7 +94,7 @@ async function measure(page: Page, folderId: string) {
 test.use({ viewport: { width: 1280, height: 800 } });
 
 test('view mode: a small folder\'s name has the whole bar, as in 3.1, and its − shows; edit mode makes room for the handle', async ({ page, context }) => {
-  const { path, id } = await importDash(page, context);
+  const { path, id, dash } = await importDash(page, context);
   await page.goto(path);
   const folder = page.locator(`.tab-canvas [data-node-id="${id('small')}"]`).first();
   await expect(folder).toBeVisible();
@@ -145,8 +124,8 @@ test('view mode: a small folder\'s name has the whole bar, as in 3.1, and its �
 });
 
 test('view mode: a folder stored below its minimum keeps its − (its warning hides it only in edit mode)', async ({ page, context }) => {
-  const { path, id } = await importDash(page, context);
-  await storedTooSmall(page, id('tight'));
+  const { path, id, dash } = await importDash(page, context);
+  storedTooSmall(dash, id('tight'));
   await page.goto(path);
   const folder = page.locator(`.tab-canvas [data-node-id="${id('tight')}"]`).first();
   await expect(folder).toBeVisible();
@@ -190,10 +169,10 @@ async function nameTarget(page: Page, folderId: string) {
 }
 
 test('view mode: the name, a close button, keeps a 24 x 24 px target and a ring you can see, or leaves the Tab order to the −', async ({ page, context }) => {
-  const { path, id } = await importDash(page, context);
+  const { path, id, dash } = await importDash(page, context);
   // 5 of 48 cells (125 px at 1280; the name's least room beside the −); then 4 (100 px), too narrow for the
   // name's 24 px beside the red mark and the − (Task 117: it shrank to 0 px and stayed a Tab stop).
-  await storedTooSmall(page, id('tight'), 5);
+  storedTooSmall(dash, id('tight'), 5);
   await page.goto(path);
   const folder = page.locator(`.tab-canvas [data-node-id="${id('tight')}"]`).first();
   await expect(folder).toBeVisible();
@@ -215,7 +194,7 @@ test('view mode: the name, a close button, keeps a 24 x 24 px target and a ring 
   expect(t.outlineW, 'a 2 px ring').toBeGreaterThanOrEqual(2);
 
   await page.unrouteAll({ behavior: 'ignoreErrors' });
-  await storedTooSmall(page, id('tight'), 4);
+  storedTooSmall(dash, id('tight'), 4);
   await page.goto(path);
   await expect(folder).toBeVisible();
   await expect(folder.locator(':scope > .folder-header.view-note')).toHaveCount(1);

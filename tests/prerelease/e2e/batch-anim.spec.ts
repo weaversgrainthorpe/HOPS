@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 // Batch A animations, proved in a REAL browser (Jonathan, round 2: "is it working or just too quick?"):
 // every element.animate() call is recorded as it is made (its element, declared timing and keyframes),
@@ -51,30 +52,22 @@ const runningOn = (page: Page, sel: string) =>
 
 let seq = 0;
 const made: string[] = [];
-const kid = (id: string, name: string, x: number) => ({
-	id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-	openMode: 'newtab', size: 'medium', order: 0, statusCheck: { enabled: false }, placement: { x, y: 0, w: 2, h: 2 }
+// The wire form (data rework §4.1), seeded through seedDashboard: a tile on a tab placed by its corner on the
+// 48-column grid (its size sets its span).
+const kid = (id: string, name: string, x: number): WireItem => ({
+	id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', placement: { x, y: 0 },
+	link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab', statusCheck: false }
 });
 
 async function importDash(page: Page, context: BrowserContext) {
 	const p = `banim${Date.now().toString(36)}${(seq++).toString(36)}`;
 	const id = (s: string) => `${p}-${s}`;
-	const dash = {
-		id: id('dash'), name: `anim ${p}`, order: 0, path: `/${p}`, revision: 1,
-		settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-		tabs: [
-			{ id: id('t1'), name: 'One', order: 0, root: { columns: 24, children: [kid(id('a'), 'Alpha', 0), kid(id('b'), 'Bravo', 3)] } },
-			{ id: id('t2'), name: 'Two', order: 1, root: { columns: 24, children: [kid(id('c'), 'Charlie', 0)] } }
-		]
-	};
-	const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-	const r = await page.request.post('/api/config/import', {
-		headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-		multipart: { file: { name: 'banim.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-	});
-	expect(r.status(), await r.text()).toBe(200);
-	made.push(id('dash'));
-	return { path: `/${p}`, id };
+	const d = await seedDashboard(page, context, `anim ${p}`, `/${p}`, [
+		{ id: id('t1'), name: 'One', stopsStatusChecks: false, items: [kid(id('a'), 'Alpha', 0), kid(id('b'), 'Bravo', 6)] },
+		{ id: id('t2'), name: 'Two', stopsStatusChecks: false, items: [kid(id('c'), 'Charlie', 0)] }
+	]);
+	made.push(d.id);
+	return { path: d.path, id };
 }
 
 test.afterEach(async ({ page, context }) => {

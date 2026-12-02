@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
+import { getCsrfToken, flourishesDone, folderButtonName, seedDashboard } from '../helpers';
+import type { Item as WireItem, Placement, Folder } from '../../../frontend/src/lib/generated/wire';
 
 // ONE Folder component
 // draws every folder — minimised (a tile with its name and up to four icons), open in place (one page
@@ -9,44 +10,28 @@ import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
 
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// corner (its size sets its span); a folder's items are an ordered list with no placements.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab', statusCheck: false }, ...extra
 });
-const tile = (id: string, name: string, x: number, y: number, extra: Child = {}): Child =>
-  kid(id, name, { placement: { x, y, w: 2, h: 2 }, ...extra });
-const folder = (id: string, name: string, box: { x: number; y: number; w: number; h: number } | null, children: Child[], extra: Child = {}): Child => ({
-  id, kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-  ...(box ? { placement: box } : {}), content: { children }, ...extra
+const tile = (id: string, name: string, x: number, y: number): WireItem => kid(id, name, { placement: { x, y } });
+/** A folder: `item` its own look (colour, size...), `part` its folder settings (open, shape...). */
+const folder = (id: string, name: string, box: Required<Placement> | null, items: WireItem[], part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
+  folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items, ...part }, ...item
 });
 const kids = (id: (s: string) => string, n: number, prefix = 'K') =>
   Array.from({ length: n }, (_, i) => kid(id(`${prefix.toLowerCase()}${i + 1}`), `${prefix}${i + 1}`));
 
-/** Import one dashboard (stored form, layoutVersion 2, one Main tab). */
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
+/** Seed one dashboard (the wire form, one Main tab). */
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `m5f${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `folders ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'm5f.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `folders ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -79,7 +64,7 @@ test.describe('one Folder component', () => {
   test('a minimised folder is a tile with its name and four icons, the size of a Medium tile', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('m'), 'Med', 0, 0),
-      folder(id('f'), 'Media', { x: 4, y: 0, w: 12, h: 6 }, kids(id, 6), { display: 'collapsed' })
+      folder(id('f'), 'Media', { x: 8, y: 0, w: 24, h: 12 }, kids(id, 6), { open: false })
     ]);
     await page.goto(f.path);
     const tileFace = node(page, f.id('f')).locator('.folder-collapsed-tile');
@@ -100,9 +85,9 @@ test.describe('one Folder component', () => {
 
   test('a click opens it in place into the space it kept; the neighbours never move; no pop-over', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Media', { x: 0, y: 0, w: 12, h: 6 }, kids(id, 3), { display: 'collapsed' }),
-      tile(id('right'), 'Right', 14, 0),
-      tile(id('below'), 'Below', 0, 6)
+      folder(id('f'), 'Media', { x: 0, y: 0, w: 24, h: 12 }, kids(id, 3), { open: false }),
+      tile(id('right'), 'Right', 28, 0),
+      tile(id('below'), 'Below', 0, 12)
     ]);
     await page.goto(f.path);
     const before = { right: await box(node(page, f.id('right'))), below: await box(node(page, f.id('below'))), f: await box(node(page, f.id('f'))) };
@@ -130,8 +115,8 @@ test.describe('one Folder component', () => {
   // mode changes Starts, kept by Save, for every browser.
   test('one state for everyone: view-mode open is for this visit; edit mode shows Starts; Starts saved is what a fresh browser sees', async ({ page, context, browser }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('m'), 'Minimised', { x: 0, y: 0, w: 12, h: 6 }, kids(id, 3), { display: 'collapsed' }),
-      folder(id('o'), 'Open', { x: 0, y: 7, w: 12, h: 6 }, [...kids(id, 2, 'O'), folder(id('s'), 'Inner', null, kids(id, 2, 'I'))])
+      folder(id('m'), 'Minimised', { x: 0, y: 0, w: 24, h: 12 }, kids(id, 3), { open: false }),
+      folder(id('o'), 'Open', { x: 0, y: 14, w: 24, h: 12 }, [...kids(id, 2, 'O'), folder(id('s'), 'Inner', null, kids(id, 2, 'I'))])
     ]);
     await page.goto(f.path);
     const m = node(page, f.id('m'));
@@ -168,7 +153,7 @@ test.describe('one Folder component', () => {
     await expect(o).toHaveClass(/collapsed/);
     // The save has landed (its PUT answered) and edit mode has ended before the reload: a reload sooner
     // reads the dashboard as it was before the save (the full run caught that race).
-    const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === `/api/dashboards/${f.id('dash')}`);
+    const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === `/api/dashboards/${f.dash}`);
     await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
     expect((await saved).status()).toBe(200);
     await page.locator('[aria-label="Exit edit mode"]').click();
@@ -189,8 +174,8 @@ test.describe('one Folder component', () => {
 
   test('overfull: a page bar appears, only the current page is drawn, and page 2 shows the rest', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Lots', { x: 0, y: 0, w: 8, h: 6 }, kids(id, 20)),
-      folder(id('few'), 'Few', { x: 10, y: 0, w: 8, h: 6 }, kids(id, 2, 'F'))
+      folder(id('f'), 'Lots', { x: 0, y: 0, w: 16, h: 12 }, kids(id, 20)),
+      folder(id('few'), 'Few', { x: 20, y: 0, w: 16, h: 12 }, kids(id, 2, 'F'))
     ]);
     await page.goto(f.path);
     const lots = node(page, f.id('f'));
@@ -235,11 +220,11 @@ test.describe('one Folder component', () => {
 
   test('a sub-folder opens in place inside the parent; minimise closes it; the box keeps its title', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Services', { x: 0, y: 0, w: 12, h: 6 }, [
+      folder(id('f'), 'Services', { x: 0, y: 0, w: 24, h: 12 }, [
         kid(id('a'), 'Alpha'),
         folder(id('s'), 'Storage', null, [kid(id('nas'), 'NAS'), folder(id('s2'), 'Backups', null, [kid(id('deep'), 'Deep')])])
       ]),
-      tile(id('n'), 'Neighbour', 14, 0)
+      tile(id('n'), 'Neighbour', 28, 0)
     ]);
     await page.goto(f.path);
     const svc = node(page, f.id('f'));
@@ -276,8 +261,8 @@ test.describe('one Folder component', () => {
       await page.setViewportSize({ width, height: 900 });
       const f = await importDash(page, context, (id) => [
         tile(id('m'), 'TabMed', 0, 0),
-        folder(id('f'), 'Box', { x: 4, y: 0, w: 12, h: 6 }, [kid(id('in'), 'InMed', { size: 'large' })]),
-        folder(id('mf'), 'Mini', { x: 18, y: 0, w: 6, h: 6 }, kids(id, 3, 'M'), { display: 'collapsed' })
+        folder(id('f'), 'Box', { x: 8, y: 0, w: 24, h: 12 }, [kid(id('in'), 'InMed', { size: 'large' })]),
+        folder(id('mf'), 'Mini', { x: 36, y: 0, w: 12, h: 12 }, kids(id, 3, 'M'), { open: false })
       ]);
       await page.goto(f.path);
       const measure = async () => ({
@@ -305,8 +290,8 @@ test.describe('one Folder component', () => {
 
   test('view mode: a bigger box shows more per page', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('narrow'), 'Narrow', { x: 0, y: 0, w: 6, h: 6 }, kids(id, 12, 'N')),
-      folder(id('wide'), 'Wide', { x: 8, y: 0, w: 14, h: 6 }, kids(id, 12, 'W'))
+      folder(id('narrow'), 'Narrow', { x: 0, y: 0, w: 12, h: 12 }, kids(id, 12, 'N')),
+      folder(id('wide'), 'Wide', { x: 16, y: 0, w: 28, h: 12 }, kids(id, 12, 'W'))
     ]);
     await page.goto(f.path);
     const per = async (k: string) => Number(await node(page, f.id(k)).locator('[data-folder-page]').getAttribute('data-folder-per-page'));
@@ -316,7 +301,7 @@ test.describe('one Folder component', () => {
   });
 
   test('the page is clamped: deleting the last page\'s items, or growing the box, while on the last page shows a real page', async ({ page, context }) => {
-    const f = await importDash(page, context, (id) => [folder(id('f'), 'Clamp', { x: 0, y: 0, w: 6, h: 6 }, kids(id, 20))]);
+    const f = await importDash(page, context, (id) => [folder(id('f'), 'Clamp', { x: 0, y: 0, w: 12, h: 12 }, kids(id, 20))]);
     await page.goto(f.path);
     const g = node(page, f.id('f'));
     const pageAttr = async () => Number(await g.locator('[data-folder-page]').getAttribute('data-folder-page'));
@@ -356,7 +341,7 @@ test.describe('one Folder component', () => {
 
   test('edit mode search reveal: a saved-minimised folder opens like its menu\'s Open — undoable, never an error', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Shut', { x: 0, y: 0, w: 8, h: 6 }, [kid(id('a'), 'First'), kid(id('needle'), 'Editneedle')], { display: 'collapsed' })
+      folder(id('f'), 'Shut', { x: 0, y: 0, w: 16, h: 12 }, [kid(id('a'), 'First'), kid(id('needle'), 'Editneedle')], { open: false })
     ]);
     await page.goto(f.path);
     await page.locator('[aria-label="Enter edit mode"]').click();
@@ -376,7 +361,7 @@ test.describe('one Folder component', () => {
   });
 
   test('resizing the open folder shows more per page', async ({ page, context }) => {
-    const f = await importDash(page, context, (id) => [folder(id('f'), 'Grow', { x: 0, y: 0, w: 6, h: 6 }, kids(id, 12))]);
+    const f = await importDash(page, context, (id) => [folder(id('f'), 'Grow', { x: 0, y: 0, w: 12, h: 12 }, kids(id, 12))]);
     await page.goto(f.path);
     const g = node(page, f.id('f'));
     const perBefore = Number(await g.locator('[data-folder-page]').getAttribute('data-folder-per-page'));
@@ -393,10 +378,10 @@ test.describe('one Folder component', () => {
 
   test('search reveals a tile deep in a sub-folder: the box and the sub-folder open in place, focused', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Outer', { x: 0, y: 0, w: 8, h: 6 }, [
+      folder(id('f'), 'Outer', { x: 0, y: 0, w: 16, h: 12 }, [
         kid(id('a'), 'First'),
         folder(id('s'), 'Inner', null, [...kids(id, 15), kid(id('needle'), 'Needlefind')])
-      ], { display: 'collapsed' })
+      ], { open: false })
     ]);
     await page.goto(f.path);
     await expect(node(page, f.id('f'))).toHaveClass(/collapsed/);
@@ -415,7 +400,7 @@ test.describe('one Folder component', () => {
 
   test('untitled: the open folder still has its bar (controls only), with a sub-folder open in place or not', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Hidden', { x: 0, y: 0, w: 12, h: 6 }, [folder(id('s'), 'Sub', null, [kid(id('z'), 'Zed')])], { showTitle: false })
+      folder(id('f'), 'Hidden', { x: 0, y: 0, w: 24, h: 12 }, [folder(id('s'), 'Sub', null, [kid(id('z'), 'Zed')])], { showTitle: false })
     ]);
     await page.goto(f.path);
     const bar = node(page, f.id('f')).locator('.folder-header');
@@ -435,8 +420,8 @@ test.describe('folders on a 390 x 844 phone: items keep their sizes; a box is th
   test.use({ viewport: { width: 390, height: 844 } });
   test('a Medium item in a phone folder is the same box as a Medium phone tab tile: a third of the 12-cell phone', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      tile(id('t1'), 'One', 0, 0), tile(id('t2'), 'Two', 2, 0), tile(id('t3'), 'Three', 4, 0),
-      folder(id('f'), 'Phone', { x: 0, y: 2, w: 8, h: 6 }, kids(id, 30))
+      tile(id('t1'), 'One', 0, 0), tile(id('t2'), 'Two', 4, 0), tile(id('t3'), 'Three', 8, 0),
+      folder(id('f'), 'Phone', { x: 0, y: 4, w: 16, h: 12 }, kids(id, 30))
     ]);
     await page.goto(f.path);
     const canvas = await box(page.locator('.tab-canvas'));
@@ -454,7 +439,7 @@ test.describe('folders on a 390 x 844 phone: items keep their sizes; a box is th
   for (const size of ['small', 'medium', 'large'] as const) {
     test(`${size} items: the box keeps its stored height, items at their size page, every page reachable`, async ({ page, context }) => {
       const f = await importDash(page, context, (id) => [
-        folder(id('f'), 'Fit', { x: 0, y: 0, w: 8, h: 8 }, kids(id, 40), { contentSize: size })
+        folder(id('f'), 'Fit', { x: 0, y: 0, w: 16, h: 16 }, kids(id, 40), { contentSize: size })
       ]);
       await page.goto(f.path);
       const g = node(page, f.id('f'));
@@ -484,8 +469,8 @@ test.describe('folders on a phone (stacked)', () => {
   test.use({ viewport: { width: 420, height: 900 } });
   test('the same component at full width, at its stored height, paging; a minimised one is its square', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Phone', { x: 0, y: 0, w: 8, h: 6 }, kids(id, 20)),
-      folder(id('m'), 'Mini', { x: 10, y: 0, w: 6, h: 6 }, kids(id, 2, 'M'), { display: 'collapsed' })
+      folder(id('f'), 'Phone', { x: 0, y: 0, w: 16, h: 12 }, kids(id, 20)),
+      folder(id('m'), 'Mini', { x: 20, y: 0, w: 12, h: 12 }, kids(id, 2, 'M'), { open: false })
     ]);
     await page.goto(f.path);
     const ph = node(page, f.id('f'));

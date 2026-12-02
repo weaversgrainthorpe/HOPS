@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, seedDashboard } from '../helpers';
+import type { Item as WireItem, Folder, Link } from '../../../frontend/src/lib/generated/wire';
 
 // Task 34: a closed folder's preview looks like what's inside. Each item is a miniature of how it looks
 // open in the folder: a tile in its own colour (no bare icon), a folder inside it in its colour and shape
@@ -7,27 +8,15 @@ import { getCsrfToken, flourishesDone } from '../helpers';
 // colours are the computed ones the page draws.
 
 const made: string[] = [];
-type Child = Record<string, unknown>;
 
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
+// ordered list with no placements.
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `fpm${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `previews ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 48, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 3, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'fpm.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `previews ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -42,22 +31,23 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan', openMode: 'newtab', size: 'small', order: 0, ...extra
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}, link: Partial<Link> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'small',
+  link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab', statusCheck: false, ...link }, ...extra
 });
+const part = (open: boolean, shape: Folder['shape'], contentSize: Folder['contentSize'], items: WireItem[], more: Partial<Folder> = {}): Folder =>
+  ({ open, shape, showTitle: true, stopsStatusChecks: false, contentSize, items, ...more });
 
 test('closing a folder shows a coloured tile and a nested folder as miniatures in their own colours', async ({ page, context }) => {
   const f = await importDash(page, context, (id) => [{
-    id: id('svc'), kind: 'folder', name: 'Services', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'small',
-    color: '#8b5cf6', itemSizing: 'one', placement: { x: 0, y: 0, w: 32, h: 13 },
-    content: { children: [
+    id: id('svc'), kind: 'folder', name: 'Services', size: 'medium', color: '#8b5cf6', placement: { x: 0, y: 0, w: 32, h: 13 },
+    folder: part(true, 'rounded', 'small', [
       {
-        id: id('long'), kind: 'folder', name: 'this folder has a much longer name', display: 'collapsed', shape: 'folder-flat',
-        color: '#16a34a', size: 'medium', contentSize: 'medium',
-        content: { children: [kid(id('yt'), 'YouTube', { icon: 'mdi:youtube' }), kid(id('gh'), 'GitHub', { icon: 'mdi:github' })] }
+        id: id('long'), kind: 'folder', name: 'this folder has a much longer name', color: '#16a34a', size: 'medium',
+        folder: part(false, 'folder-flat', 'medium', [kid(id('yt'), 'YouTube', { icon: 'mdi:youtube' }), kid(id('gh'), 'GitHub', { icon: 'mdi:github' })])
       },
       kid(id('red'), 'Red', { color: '#dc2626', iconOpacity: 0.5 })
-    ] }
+    ], { itemSizing: 'one' })
   }]);
   await page.goto(f.path);
   const svc = page.locator(`.tab-canvas [data-node-id="${f.id('svc')}"]`);
@@ -100,9 +90,8 @@ test('closing a folder shows a coloured tile and a nested folder as miniatures i
 
 test('Fit to contents (edit mode, the folder\'s menu) makes "Services" its smallest size, then says it already fits; Undo puts it back', async ({ page, context }) => {
   const f = await importDash(page, context, (id) => [{
-    id: id('svc'), kind: 'folder', name: 'Services', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'small',
-    color: '#8b5cf6', placement: { x: 0, y: 0, w: 32, h: 13 },
-    content: { children: [kid(id('a'), 'Alpha'), kid(id('b'), 'Bravo'), kid(id('c'), 'Charlie')] }
+    id: id('svc'), kind: 'folder', name: 'Services', size: 'medium', color: '#8b5cf6', placement: { x: 0, y: 0, w: 32, h: 13 },
+    folder: part(true, 'rounded', 'small', [kid(id('a'), 'Alpha'), kid(id('b'), 'Bravo'), kid(id('c'), 'Charlie')])
   }]);
   await page.goto(f.path);
   await page.locator('[aria-label="Enter edit mode"]').click();
@@ -133,17 +122,16 @@ test('Fit to contents (edit mode, the folder\'s menu) makes "Services" its small
 });
 
 test('a preview dot is drawn scaled on its mini tile, and only where it is drawn is its status asked for', async ({ page, context }) => {
-  const checked = (id: string, name: string): Child => kid(id, name, { statusCheck: { enabled: true, type: 'http' } });
+  const checked = (id: string, name: string): WireItem => kid(id, name, {}, { statusCheck: true });
   const f = await importDash(page, context, (id) => [
     {
-      id: id('big'), kind: 'folder', name: 'Big', display: 'collapsed', shape: 'rounded', size: 'large', contentSize: 'medium',
-      placement: { x: 0, y: 0, w: 16, h: 12 }, content: { children: [checked(id('b1'), 'Bone')] }
+      id: id('big'), kind: 'folder', name: 'Big', size: 'large', placement: { x: 0, y: 0, w: 16, h: 12 },
+      folder: part(false, 'rounded', 'medium', [checked(id('b1'), 'Bone')])
     },
     {
       // A Small 3 x 3 preview: its cells are under 16 px, so no dot is drawn, mounted or polled.
-      id: id('small'), kind: 'folder', name: 'Small', display: 'collapsed', shape: 'rounded', size: 'small', contentSize: 'medium',
-      minimisedIcon: 'contents9', placement: { x: 20, y: 0, w: 16, h: 12 },
-      content: { children: [checked(id('s1'), 'Sone'), checked(id('s2'), 'Stwo'), checked(id('s3'), 'Sthree')] }
+      id: id('small'), kind: 'folder', name: 'Small', size: 'small', placement: { x: 20, y: 0, w: 16, h: 12 },
+      folder: part(false, 'rounded', 'medium', [checked(id('s1'), 'Sone'), checked(id('s2'), 'Stwo'), checked(id('s3'), 'Sthree')], { minimisedIcon: 'contents9' })
     }
   ]);
   const asked = new Set<string>();

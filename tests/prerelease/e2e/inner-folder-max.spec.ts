@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
+import { getCsrfToken, flourishesDone, folderButtonName, seedDashboard } from '../helpers';
+import type { Item as WireItem, Placement, Folder } from '../../../frontend/src/lib/generated/wire';
 
 // 3.2 batch D2 (R2, R4, R5): a folder inside a folder has a maximum in its own tiles — 4 x 3 by default.
 // Open, it draws its contents at no more than that, shrunk to what they take (2 tiles: a small folder);
@@ -8,42 +9,28 @@ import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
 
-const kid = (id: string, name: string): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// corner (its size sets its span); a folder's items are an ordered list with no placements.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab', statusCheck: false }, ...extra
 });
-const folder = (id: string, name: string, box: { x: number; y: number; w: number; h: number } | null, children: Child[]): Child => ({
-  id, kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-  ...(box ? { placement: box } : {}), content: { children }
+const tile = (id: string, name: string, x: number, y: number): WireItem => kid(id, name, { placement: { x, y } });
+/** A folder: `item` its own look (colour, size...), `part` its folder settings (open, shape...). */
+const folder = (id: string, name: string, box: Required<Placement> | null, items: WireItem[], part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
+  folder: { open: true, shape: 'rounded', showTitle: true, stopsStatusChecks: false, contentSize: 'medium', items, ...part }, ...item
 });
 const kids = (id: (s: string) => string, n: number, prefix: string) =>
   Array.from({ length: n }, (_, i) => kid(id(`${prefix.toLowerCase()}${i + 1}`), `${prefix}${i + 1}`));
 
-/** Import one dashboard on the 3.2 grid (48 columns, layoutVersion 3), one Main tab. */
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
+/** Seed one dashboard (the wire form, 48 columns), one Main tab. */
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `d2m${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `max ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 48, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 3, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'd2m.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `max ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -85,8 +72,8 @@ for (const W of [1280, 1024]) {
     const f = await importDash(page, context, (id) => [
       folder(id('svc'), 'Services', { x: 0, y: 0, w: 40, h: 30 }, [
         kid(id('plex'), 'Plex'),
-        { ...folder(id('two'), 'Two', null, kids(id, 2, 'T')), display: 'collapsed' },
-        { ...folder(id('twenty'), 'Twenty', null, kids(id, 20, 'N')), display: 'collapsed' }
+        folder(id('two'), 'Two', null, kids(id, 2, 'T'), { open: false }),
+        folder(id('twenty'), 'Twenty', null, kids(id, 20, 'N'), { open: false })
       ])
     ]);
     await page.goto(f.path);
@@ -141,7 +128,7 @@ for (const W of [1280, 1024]) {
     await noOverflow(`${W} Twenty page 2`);
     // The saved layout is not touched by opening and paging (its stored maximum stays absent).
     const cfg = await (await page.request.get('/api/config')).json();
-    const d = cfg.dashboards.find((x: { id: string }) => x.id === f.id('dash'));
+    const d = cfg.dashboards.find((x: { id: string }) => x.id === f.dash);
     expect(JSON.stringify(d)).not.toContain('maxTiles');
   });
 }
