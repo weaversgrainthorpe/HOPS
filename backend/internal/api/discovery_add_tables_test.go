@@ -132,7 +132,10 @@ func TestTablesDiscoveryAddRefusals(t *testing.T) {
 	seedTransfer(t, r)
 	path := addScan(t, r, &discovery.Result{SuggestedName: "Thing", SuggestedURL: "http://10.0.0.5"},
 		&discovery.Result{SuggestedName: "Deep again", SuggestedURL: "https://deep.example.com"}, // Home's folder holds it
-		&discovery.Result{SuggestedName: "Bad", SuggestedURL: "http://10.0.0.7", CurateOverrides: map[string]interface{}{"url": "javascript:alert(1)"}})
+		&discovery.Result{SuggestedName: "Bad", SuggestedURL: "http://10.0.0.7", CurateOverrides: map[string]interface{}{"url": "javascript:alert(1)"}},
+		// Renamed and readdressed in Edit… to an address already a tile: the refusal names what was checked.
+		&discovery.Result{SuggestedName: "Found name", SuggestedURL: "http://10.0.0.8", CurateOverrides: map[string]interface{}{
+			"name": "Edited name", "url": "https://deep.example.com"}})
 	session, csrf := loginTestUserWithCSRF(t, h)
 	lab := map[string]any{"dashboardId": "lab", "tabId": "lab-main"}
 	before := tablesDump(t, db)
@@ -144,6 +147,8 @@ func TestTablesDiscoveryAddRefusals(t *testing.T) {
 	}{
 		{"a site already a tile", addBody(lab, "result-1", "result-2"), http.StatusConflict,
 			`"Deep again" at https://deep.example.com has already been added (it is a tile on a dashboard). Untick it and try again.`},
+		{"an edited row already a tile", addBody(lab, "result-4"), http.StatusConflict,
+			`"Edited name" at https://deep.example.com has already been added (it is a tile on a dashboard). Untick it and try again.`},
 		{"a refused address", addBody(lab, "result-1", "result-3"), http.StatusBadRequest, `"Bad"`},
 		{"the dashboard gone", addBody(map[string]any{"dashboardId": "gone", "tabId": "lab-main"}, "result-1"), http.StatusBadRequest,
 			"The dashboard you chose is no longer on HOPS. Reload the page and choose again."},
@@ -183,13 +188,24 @@ func TestTablesDiscoveryAddIcons(t *testing.T) {
 			RawFingerprint: map[string]interface{}{"favicon_data_url": discovery.FaviconDataURL("image/png", solidPNG(t, color.Black))}},
 		&discovery.Result{SuggestedName: "Packaged", SuggestedURL: "http://10.0.0.6", CurateOverrides: map[string]interface{}{"iconUrl": "/api/icons/dashboard/plex.svg"}},
 		&discovery.Result{SuggestedName: "Unknown", SuggestedURL: "http://10.0.0.7", CurateOverrides: map[string]interface{}{"iconUrl": "/api/icons/dashboard/no-such-icon-here.svg"}},
-		&discovery.Result{SuggestedName: "Old picture", SuggestedURL: "http://10.0.0.8", CurateOverrides: map[string]interface{}{"iconUrl": "/icons/upload-1.png"}})
+		&discovery.Result{SuggestedName: "Old picture", SuggestedURL: "http://10.0.0.8", CurateOverrides: map[string]interface{}{"iconUrl": "/icons/upload-1.png"}},
+		// Renamed and readdressed in Edit…: the refusal names what was checked.
+		&discovery.Result{SuggestedName: "Found name", SuggestedURL: "http://10.0.0.10", CurateOverrides: map[string]interface{}{
+			"name": "Edited name", "url": "http://10.0.0.11", "iconUrl": "data:image/png;base64,aGVsbG8="}}) // not a picture: the store refuses it
 	session, csrf := loginTestUserWithCSRF(t, h)
 	lab := map[string]any{"dashboardId": "lab", "tabId": "lab-main", "folderId": "lf"}
 	before := tablesDump(t, db)
 	code, body := send(t, h, http.MethodPost, path, addBody(lab, "result-2", "result-3"), session, csrf)
 	if code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(body["error"]), `"Unknown"`) {
 		t.Fatalf("an unknown packaged icon: %d %v", code, body)
+	}
+	if tablesDump(t, db) != before {
+		t.Fatal("a refused Add changed something")
+	}
+	code, body = send(t, h, http.MethodPost, path, addBody(lab, "result-5"), session, csrf)
+	if e := fmt.Sprint(body["error"]); code != http.StatusBadRequest || !strings.Contains(e, `"Edited name"`) || !strings.Contains(e, "http://10.0.0.11") ||
+		strings.Contains(e, "Found name") || strings.Contains(e, "http://10.0.0.10") {
+		t.Fatalf("an icon refused for an edited row: %d %v", code, body)
 	}
 	if tablesDump(t, db) != before {
 		t.Fatal("a refused Add changed something")

@@ -90,7 +90,9 @@ func (r *Router) promoteInTables(w http.ResponseWriter, req *http.Request, t *pr
 	// leaves no picture behind.
 	var icons []store.FoundIcon
 	added := map[string]bool{}
-	byItem := map[string]*discovery.Result{}
+	// The new tiles by id, to name a refused one by the name and address that were checked (the row's Edit…
+	// changes in).
+	byItem := map[string]*store.Item{}
 	tiles := make([]*store.Item, len(ordered))
 	var notes []string
 	for i, res := range ordered {
@@ -105,7 +107,7 @@ func (r *Router) promoteInTables(w http.ResponseWriter, req *http.Request, t *pr
 		if icon != nil {
 			icons = append(icons, *icon)
 		}
-		tiles[i], added[it.ID], byItem[it.ID] = it, true, res
+		tiles[i], added[it.ID], byItem[it.ID] = it, true, it
 	}
 	if t.FolderID != "" {
 		var folder *store.Item
@@ -162,14 +164,14 @@ func (r *Router) promoteInTables(w http.ResponseWriter, req *http.Request, t *pr
 		var already *store.AlreadyATile
 		var iconRefused *store.FoundIconRefused
 		if errors.As(err, &iconRefused) {
-			res := byItem[iconRefused.ItemID]
-			writeAPIError(w, rowTileRefusal(res.SuggestedName, res.SuggestedURL, "Icon: "+strings.TrimSuffix(plainWordsOf(iconRefused.Err), ".")))
+			it := byItem[iconRefused.ItemID]
+			writeAPIError(w, rowTileRefusal(it.Name, it.Link.URL, "Icon: "+strings.TrimSuffix(plainWordsOf(iconRefused.Err), ".")))
 			return
 		}
 		if errors.As(err, &already) {
-			res := byItem[already.ItemID]
+			it := byItem[already.ItemID]
 			writeJSONError(w, fmt.Sprintf("%q at %s has already been added (it is a tile on a dashboard). Untick it and try again.",
-				res.SuggestedName, res.SuggestedURL), http.StatusConflict)
+				it.Name, it.Link.URL), http.StatusConflict)
 			return
 		}
 		writeAPIError(w, tablesRefusal(err, d.ID, promoteDashboardGone))
