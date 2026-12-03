@@ -13,7 +13,8 @@ import { resolve } from 'node:path';
 // categories (Manage categories). Every failure is visible.
 //
 // The fake server below holds `rows` (yours and built-ins, in name order), `cats` and `usage`; it narrows by the
-// search (name, category name, a built-in's key), Source, Category and set category, orders by Sort by, and pages.
+// search (name, category name, a built-in's key), Source, Category and set category, orders by Sort by, and pages;
+// asked `at` a row, it answers the page holding it, or says the filters hide it and which category it is in.
 // The real ordering, counting, search and paging are store.ListIcons's (backend/internal/store/picture_list_test.go).
 const server = vi.hoisted(() => ({
 	rows: [] as import('$lib/generated/wire').PictureRow[],
@@ -113,13 +114,20 @@ const SET_SOURCES = ['mdi', 'font-awesome'];
 const SOURCE_LABELS: Record<string, string> = { app: 'Dashboard Icons', mdi: 'Material Design', 'simple-icons': 'Simple Icons', 'font-awesome': 'Font Awesome' };
 
 /** The fake server's answer to one read of the list (see the top of the file). */
-function answer(ask: { q?: string; source?: string; category?: string; setCategory?: string; sort?: string; page?: number; size?: number }): PictureList {
+function answer(ask: { q?: string; source?: string; category?: string; setCategory?: string; sort?: string; page?: number; size?: number; at?: string }): PictureList {
 	const inSource = narrowRows(server.rows, { source: ask.source });
 	let rows = narrowRows(inSource, { q: ask.q, category: ask.category }).filter((r) => !ask.setCategory || (r.setCategories ?? []).includes(ask.setCategory));
 	if (ask.sort === 'most-used') rows = [...rows].sort((a, b) => b.uses - a.uses);
 	if (ask.sort === 'unused-first') rows = [...rows].sort((a, b) => a.uses - b.uses);
 	const size = ask.size ?? 50;
-	const pageNo = ask.page ?? 1;
+	let pageNo = ask.page ?? 1;
+	let at: PictureList['at'];
+	if (ask.at) {
+		const i = rows.findIndex((r) => r.entry.ref === ask.at);
+		const held = server.rows.find((r) => r.entry.ref === ask.at);
+		if (i >= 0) pageNo = Math.floor(i / size) + 1;
+		at = { ref: ask.at, found: !!held, ...(i < 0 && held ? { hidden: true, category: held.category, categoryName: held.categoryName } : {}) };
+	}
 	const count = (f: (r: PictureRow) => boolean) => server.rows.filter(f).length;
 	const sources: ListSource[] = server.sources ?? [
 		{ key: '', label: 'Both', count: server.rows.length },
@@ -137,7 +145,8 @@ function answer(ask: { q?: string; source?: string; category?: string; setCatego
 		sources,
 		categories: server.cats.map((c) => ({ ...c, count: inSource.filter((r) => r.category === c.ref).length })),
 		...(setNames.length ? { setCategories: [...setNames, 'Other'].map((name) => ({ name, count: inSource.filter((r) => (r.setCategories ?? []).includes(name)).length })) } : {}),
-		...(server.problem && SET_SOURCES.includes(ask.source ?? '') ? { problem: server.problem } : {})
+		...(server.problem && SET_SOURCES.includes(ask.source ?? '') ? { problem: server.problem } : {}),
+		...(at ? { at } : {})
 	});
 }
 /** The category list (Manage categories), counted over every row as the server does. */
@@ -679,6 +688,46 @@ describe('/settings/icons', () => {
 		await waitFor(() => expect(row.getAttribute('data-copy-hit')).toMatch(/^(pulse|still)$/));
 	});
 
+	it('an upload the Source or Category hides is never lost: the note says where it is, and Show clears them and marks it', async () => {
+		const zulu = pictureRow('yours:200', 'Zulu');
+		api.uploadPicture.mockImplementation(async () => {
+			server.rows = [...server.rows, structuredClone(zulu)];
+			return { entry: zulu.entry, reused: false };
+		});
+		render(Page);
+		await screen.findByRole('list', { name: 'Icons' });
+		await fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'containers' } });
+		await waitFor(() => expect(lastAsk()).toMatchObject({ category: 'containers' }));
+		const input = screen.getByLabelText('Choose icon images to upload') as HTMLInputElement;
+		Object.defineProperty(input, 'files', { value: [new File(['z'], 'zulu.png', { type: 'image/png' })], configurable: true });
+		await fireEvent.change(input);
+		const note = await screen.findByTestId('picture-elsewhere');
+		expect(note.textContent).toContain('The filters chosen here hide "Zulu". It is in Uploads.');
+		expect(lastAsk()).toMatchObject({ category: 'containers', at: 'yours:200' });
+		expect(pcard('yours:200')).toBeNull();
+		await fireEvent.click(within(note).getByRole('button', { name: 'Show Zulu' }));
+		const row = await waitFor(() => {
+			const el = pcard('yours:200');
+			expect(el).toBeTruthy();
+			return el;
+		});
+		expect((screen.getByLabelText('Category') as HTMLSelectElement).value).toBe('');
+		await waitFor(() => expect(row.getAttribute('data-copy-hit')).toMatch(/^(pulse|still)$/));
+		expect(screen.queryByTestId('picture-elsewhere')).toBeNull();
+	});
+
+	it('an upload the list can no longer find is said, never dropped silently', async () => {
+		api.uploadPicture.mockResolvedValue({ entry: { ref: 'yours:300', name: 'Gone', address: '/pictures/300.png' }, reused: false });
+		render(Page);
+		await screen.findByRole('list', { name: 'Icons' });
+		const input = screen.getByLabelText('Choose icon images to upload') as HTMLInputElement;
+		Object.defineProperty(input, 'files', { value: [new File(['g'], 'gone.png', { type: 'image/png' })], configurable: true });
+		await fireEvent.change(input);
+		const note = await screen.findByTestId('picture-elsewhere');
+		expect(note.textContent?.trim()).toBe('Couldn\'t show "Gone" in the list: HOPS didn\'t find it there. Reload the page to read the list again.');
+		expect(within(note).queryByRole('button')).toBeNull();
+	});
+
 	it('Clear search puts focus back in the Search box', async () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Icons' });
@@ -898,6 +947,14 @@ describe('/settings/icons', () => {
 			expect((screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement).value).toBe('');
 		});
 
+		it("the Source drop-down keeps the ruling's order: Both, Yours, All built-in, then each set as the server sends them", async () => {
+			render(Page);
+			await list();
+			expect(opts(screen.getByLabelText('Source') as HTMLSelectElement)).toEqual([
+				'Both (7)', 'Yours (2)', 'All built-in (5)', 'Dashboard Icons (2)', 'Material Design (2)', 'Simple Icons (1)', 'Font Awesome (0)'
+			]);
+		});
+
 		it('shows one page at a time with the shared pager: 50 rows by default, Rows per page beside it', async () => {
 			server.rows = Array.from({ length: 120 }, (_, i) => builtIn(`mdi:n${i}`, `N ${String(i).padStart(3, '0')}`, 'mdi'));
 			render(Page);
@@ -1015,18 +1072,21 @@ describe('/settings/icons', () => {
 				expect(((await screen.findByLabelText('Material Design category')) as HTMLSelectElement).value).toBe('');
 			});
 
-			it("a set's categories that could not be read are said (the server's words), with Retry; never an empty list or 0 counts", async () => {
-				server.problem = "Material Design's own categories couldn't be read (chunk missing)";
+			// Controller ruling 2026-12-03: the sets' categories are inside HOPS since R3.4 step 1, so there is no Retry; a
+			// read failure is the list's `problem` (said here in the server's words) and the admin notice (Go:
+			// TestIconSetCategoriesUnreadableIsAStickyNotice).
+			it("a set's categories that could not be read are said (the server's words, pointing to Settings › Logs), with no Retry; never an empty list or 0 counts", async () => {
+				server.problem =
+					"HOPS couldn't read the categories of the Material Design and Font Awesome icons that come with it, so they can't be listed by those categories. Every icon still works. The details are in Settings › Logs";
 				render(Page);
 				await list();
 				await chooseSource('mdi');
 				const said = await screen.findByTestId('picture-list-problem');
-				expect(said.textContent).toBe("Material Design's own categories couldn't be read (chunk missing).");
+				expect(said.textContent).toBe(`${server.problem}.`);
 				expect(screen.queryByLabelText('Material Design category')).toBeNull();
-				server.problem = '';
-				await fireEvent.click(screen.getByRole('button', { name: 'Retry the Material Design categories' }));
-				expect(await screen.findByLabelText('Material Design category')).toBeTruthy();
-				expect(screen.queryByTestId('picture-list-problem')).toBeNull();
+				expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull();
+				// The rest of the list is whole: the set's icons are listed.
+				await waitFor(() => expect(keys()).toEqual(['mdi:one', 'mdi:plex']));
 			});
 
 			it('"Nothing matches" names each choice in words, never a stored value', async () => {

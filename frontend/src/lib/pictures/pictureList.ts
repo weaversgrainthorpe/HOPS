@@ -24,6 +24,9 @@ export function originTag(row: Pick<PictureRow, 'builtIn' | 'addedBy'>): string 
 export const MISSING_TAG = 'File missing';
 export const UNKNOWN_TAG = 'Not in this HOPS';
 
+/** Said under a set's own category drop-down (an icon can be in several of its set's categories). */
+export const SET_CATEGORY_NOTE = 'An icon can be in more than one category, so these counts can add up to more than All.';
+
 /** The words of each kind, where they differ. */
 export const PICTURE_WORDS: Record<PictureKind, { one: string; many: string; list: string; places: string }> = {
 	icon: { one: 'icon', many: 'icons', list: 'Icons', places: 'dashboard, tab, folder or tile' },

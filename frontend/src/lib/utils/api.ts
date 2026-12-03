@@ -1242,7 +1242,10 @@ const PICTURES: Record<PictureKind, { list: string; upload: string; categories: 
   background: { list: '/backgrounds', upload: '/backgrounds', categories: '/backgrounds/categories' }
 };
 
-/** What the list's toolbar asks for (every part optional: the server's defaults are Both, Name, page 1). */
+/**
+ * What the list's toolbar asks for (every part optional: the server's defaults are Both, Name, page 1). Sort 'best'
+ * is the icon editor's type-ahead only (the exact name first).
+ */
 export interface PictureListAsk {
   q?: string;
   source?: string;
@@ -1251,6 +1254,8 @@ export interface PictureListAsk {
   sort?: string;
   page?: number;
   size?: number;
+  /** An entry's ref: answer the page that holds it under the filters (the answer's `at` says where it is). */
+  at?: string;
 }
 
 /** GET /api/icons or /api/backgrounds: one page of the one list, and the toolbar's counts. A failure throws. */

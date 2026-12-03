@@ -20,6 +20,8 @@
   let list = $state<PictureList | null>(null);
   let uploading = $state(false);
   let sources = $state<List['sources']>([]);
+  // Why the list couldn't be read ('' when it was): the counts below then say they couldn't be worked out.
+  let loadError = $state('');
 
   // THE Manage categories dialog: the button, or ?manage=categories (&category= marks one) on load or on a later
   // visit to this page (Locate in an in-use question, while already here).
@@ -54,7 +56,7 @@
   each with Locate (and Edit… for a tile), so you can change them or delete one of your icons safely.
 </p>
 
-<PictureList kind="icon" bind:this={list} bind:busyUploading={uploading} bind:sources actionsInTitleRow />
+<PictureList kind="icon" bind:this={list} bind:busyUploading={uploading} bind:sources bind:loadError actionsInTitleRow />
 
 {#if managing}
   <PictureCategoryManager kind="icon" reveal={managing.reveal} onclose={closeManager} />
@@ -66,7 +68,7 @@
     {#if shipped && shipped.app !== undefined && shipped.mdi !== undefined && shipped.simple !== undefined && shipped.fa !== undefined}
       The built-in icons ({formatCount(shipped.app)} app icons, {formatCount(shipped.mdi)} Material Design icons, {formatCount(shipped.simple)} Simple Icons and {formatCount(shipped.fa)} Font Awesome icons) all work with no internet.
     {:else}
-      Every built-in icon works with no internet{#if !shipped} (counting them…){/if}.
+      Every built-in icon works with no internet{#if !shipped && loadError}, but they couldn't be counted ({loadError}){:else if !shipped} (counting them…){/if}.
     {/if}
     Your own icons are kept in HOPS too. Names from other icon sets can't be used.
   </p>

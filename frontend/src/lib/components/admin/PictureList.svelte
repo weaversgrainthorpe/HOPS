@@ -57,9 +57,10 @@
   import { BACKGROUND_PREVIEW_SIZE, BACKGROUND_UPLOAD_TYPES, backgroundTypeProblem } from '$lib/backgrounds/backgroundManage';
   import { iconPlace, pictureBackgroundPlace, backgroundPlaceLabel } from '$lib/usage/places';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
-  import { PICTURE_WORDS, placesOf, rowFacts, rowParts } from '$lib/pictures/pictureList';
+  import { PICTURE_WORDS, SET_CATEGORY_NOTE, placesOf, rowFacts, rowParts } from '$lib/pictures/pictureList';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
+  import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import SortBy from '$lib/components/shared/SortBy.svelte';
   import Pager from '$lib/components/shared/Pager.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
@@ -95,6 +96,8 @@
     categories?: ListCategory[];
     /** Out: the built-in Sources with their counts (Settings › Icons' "Working with no internet"). */
     sources?: PictureList['sources'];
+    /** Out: why the list couldn't be read ('' when it was): Settings › Icons says its counts couldn't be worked out. */
+    loadError?: string;
     /** Under the toolbar (the picker's manage link). */
     belowToolbar?: Snippet;
     /** Stacking for the dialogs it opens (above a picker). */
@@ -105,7 +108,8 @@
 
   let {
     kind, mode = 'manage', onchoose, chosen = [], multiple = false, ondeleted, oneditplace, actionsInTitleRow = false,
-    busyUploading = $bindable(false), categories = $bindable([]), sources = $bindable([]), belowToolbar, dialogZ, ownerName = ''
+    busyUploading = $bindable(false), categories = $bindable([]), sources = $bindable([]), loadError = $bindable(''), belowToolbar, dialogZ,
+    ownerName = ''
   }: Props = $props();
 
   const words = $derived(PICTURE_WORDS[kind]);
@@ -137,33 +141,67 @@
   let loading = $state(false);
   let usage = $state<PictureUsage | null>(null);
   let usageError = $state('');
-  // Each read is numbered: an answer to an older one (the search typed on) is never shown over a newer one.
+  // Each read of the list is numbered: an answer to an older one (the search typed on) is never shown over a newer one.
   let asked = 0;
+  // Every read, of the list or of where each is used, numbered in the order it starts. A row's number is the read
+  // of the list it first came in; the usage answer shown has its own. A row that came in after the usage answer
+  // shown was asked for, while that answer is out of date (the last read failed), was never checked: its "where
+  // used" is unknown, never "not used".
+  let reads = 0;
+  const firstRead = new Map<string, number>();
+  let usageRead = $state(0);
+  $effect(() => {
+    loadError = listError;
+  });
 
-  async function loadList(): Promise<void> {
+  /**
+   * Reads the list as the toolbar asks, and, given `at` (a row just added or changed), the page that holds it
+   * instead of the page asked for. The answer, or null when it failed (said by the LoadError) or a newer read
+   * replaced it.
+   */
+  async function loadList(at?: string): Promise<PictureList | null> {
     const n = ++asked;
+    const started = ++reads;
     loading = true;
     try {
-      const l = await getPictureList(kind, { q: query.trim(), source, category, setCategory, sort, page, size });
-      if (n !== asked) return;
+      const l = await getPictureList(kind, { q: query.trim(), source, category, setCategory, sort, page, size, ...(at ? { at } : {}) });
+      if (n !== asked) return null;
+      for (const r of l.rows) if (!firstRead.has(r.entry.ref)) firstRead.set(r.entry.ref, started);
+      if (l.page !== page) {
+        // The page the server answered (the one holding `at`): shown without reading it again.
+        lastPage = `${l.page}/${size}`;
+        page = l.page;
+      }
       list = l;
       listError = '';
       categories = l.categories;
       sources = l.sources;
+      return l;
     } catch (e) {
       if (n === asked) listError = errorReason(e);
+      return null;
     } finally {
       if (n === asked) loading = false;
     }
   }
 
   async function loadUsage(): Promise<void> {
+    const started = ++reads;
     try {
       usage = await getPictureUsage(kind);
+      usageRead = started;
       usageError = '';
     } catch (e) {
       usageError = errorReason(e);
     }
+  }
+
+  /** Where a row is used, from the usage answer: null (unknown) when it was never checked (see `reads`). */
+  function placesFor(ref: string): UsePlace[] | null {
+    if (!usage) return null;
+    const places = placesOf(usage, ref);
+    if (usageError && places?.length === 0 && (firstRead.get(ref) ?? Infinity) > usageRead) return null;
+    return places;
   }
 
   /** Reads the list and where each is used again (after a change made elsewhere: Manage categories closed). */
@@ -180,17 +218,16 @@
   onMount(() => void reload());
 
   // A new search, Source, category or order: page 1, read again (typing waits a moment, so each key isn't a read).
-  let first = true;
+  // A change made by reveal (which reads the list itself) sets lastFilters first, so it starts no read here.
+  const filtersKey = () => JSON.stringify([query, source, category, setCategory, sort]);
+  let lastFilters = '';
   $effect(() => {
-    void query;
-    void source;
-    void category;
-    void setCategory;
-    void sort;
-    if (first) {
-      first = false;
+    const key = filtersKey();
+    if (!lastFilters || key === lastFilters) {
+      lastFilters = key;
       return;
     }
+    lastFilters = key;
     untrack(() => (page = 1));
     const t = setTimeout(() => void loadList(), 200);
     return () => clearTimeout(t);
@@ -210,6 +247,9 @@
 
   const rows = $derived(list?.rows ?? []);
   const sourceChoices = $derived((list?.sources ?? []).filter((s) => s.key !== '').map((s) => ({ id: s.key, name: s.label })));
+  // The Source list keeps the server's order (Yours, All built-in, then each set: controller ruling 2026-12-03),
+  // as every category list keeps its first ones (CategorySelect's firstIds), never A–Z.
+  const sourceOrder = $derived(sourceChoices.map((s) => s.id));
   const sourceCounts = $derived(new Map((list?.sources ?? []).map((s) => [s.key, s.count])));
   const categoryChoices = $derived((list?.categories ?? []).map((c) => ({ id: c.ref, name: c.name })));
   const categoryCounts = $derived(new Map((list?.categories ?? []).map((c) => [c.ref, c.count])));
@@ -230,15 +270,58 @@
     setCategory = '';
   }
 
-  /** Marks a row once it shows: one just added or changed (a search that hides it is cleared first). */
-  async function reveal(ref: string) {
+  /**
+   * Where a row just added or changed is, when it can't be shown: the filters hide it (said, with the category it is
+   * in, and Show), or HOPS didn't find it in the list. Never dropped silently.
+   */
+  let elsewhere = $state<{ ref: string; name: string; text: string; show: boolean } | null>(null);
+
+  /** Changes the toolbar without the read a change starts (the caller reads the list itself). */
+  function quietly(change: () => void) {
+    change();
+    lastFilters = filtersKey();
+  }
+
+  /**
+   * Shows a row just added or changed (the one reveal and mark pattern, $lib/utils/revealRow): the list goes to the
+   * page that holds it (the server says which: `at`) and marks it. A search that hides it is cleared (the search was
+   * for something else); a Source, Category or set category that hides it stays, and the note says where it is, with
+   * Show, which clears them and goes there.
+   */
+  async function reveal(ref: string, name: string) {
+    elsewhere = null;
     if (!rows.some((r) => r.entry.ref === ref)) {
-      clearFind();
-      sort = 'name';
-      await loadList();
+      let l = await loadList(ref);
+      if (!l) return; // the failed read is said by the list's LoadError
+      if (l.at?.hidden && query.trim()) {
+        quietly(() => (query = ''));
+        l = await loadList(ref);
+        if (!l) return;
+      }
+      if (l.at?.hidden) {
+        const where = l.at.categoryName ? ` It is in ${l.at.categoryName}.` : '';
+        elsewhere = { ref, name, text: `The filters chosen here hide "${name}".${where}`, show: true };
+        return;
+      }
     }
     await tick();
-    await markRow(`[data-picture-list="${listId}"] [data-picture-ref="${CSS.escape(ref)}"]`);
+    const marked = await markRow(`[data-picture-list="${listId}"] [data-picture-ref="${CSS.escape(ref)}"]`);
+    if (!marked) {
+      elsewhere = { ref, name, text: `Couldn't show "${name}" in the list: HOPS didn't find it there. Reload the page to read the list again.`, show: false };
+    }
+  }
+
+  /** Show: clears the filters that hide the row, and goes to it. */
+  async function showElsewhere() {
+    if (!elsewhere) return;
+    const { ref, name } = elsewhere;
+    quietly(() => {
+      query = '';
+      source = '';
+      category = '';
+      setCategory = '';
+    });
+    await reveal(ref, name);
   }
 
   // ── Upload and From address ──
@@ -307,7 +390,7 @@
         return;
       }
     }
-    await reveal(firstAdded.entry.ref);
+    await reveal(firstAdded.entry.ref, firstAdded.entry.name ?? '');
   }
 
   /** The row of ref, read from the server (it may be on another page): null when it can't be read. */
@@ -333,7 +416,7 @@
       if (row && !(multiple && chosen.includes(row.entry.ref))) onchoose?.(row);
       return;
     }
-    await reveal(a.entry.ref);
+    await reveal(a.entry.ref, a.entry.name ?? '');
   }
 
   // ── Edit… ──
@@ -392,7 +475,12 @@
     }
   }
 
-  const placeRow = (u: UsePlace, i: number) => (isIcon ? iconPlace(u, i) : pictureBackgroundPlace(u, i));
+  /** A place's row; a tile that uses an icon shows that icon (as a Duplicates row shows its tile's). */
+  const placeRow = (u: UsePlace, i: number, row?: PictureRow) => {
+    if (!isIcon) return pictureBackgroundPlace(u, i);
+    const d = row && u.kind === 'tile' ? drawnIcon(row.entry.ref, [[row.entry]]) : {};
+    return iconPlace(u, i, d.address ? { iconUrl: d.address } : d.name ? { icon: d.name } : {});
+  };
   const placeWords = (u: UsePlace) => (isIcon || !['dashboard', 'tab', 'folder'].includes(u.kind) ? usePlace(u) : backgroundPlaceLabel(u));
   const afterText = $derived(
     isIcon
@@ -403,18 +491,18 @@
   let failed = $state<Record<string, true>>({});
 </script>
 
-{#snippet picture(row: PictureRow, px: number)}
+{#snippet picture(row: PictureRow, px: number, alt = '')}
   {@const d = isIcon ? drawnIcon(row.entry.ref, [[row.entry]]) : { address: row.entry.address }}
   {#if row.missing || row.unknown || failed[row.entry.ref] || (!d.address && !('name' in d && d.name))}
     <span class="unavailable" role="img" aria-label={isIcon ? 'Icon unavailable' : 'Background unavailable'} title={isIcon ? 'Icon unavailable' : 'Background unavailable'}>
       <Icon icon="mdi:image-off-outline" width={px > 100 ? 48 : 22} />
     </span>
   {:else if d.address && isIcon}
-    <img use:chosenIconOnError={d.address} src={iconSrc(d.address, $themeBackdrop)} alt="" loading="lazy" decoding="async" style:width="{px}px" style:height="{px}px" />
+    <img use:chosenIconOnError={d.address} src={iconSrc(d.address, $themeBackdrop)} {alt} loading="lazy" decoding="async" style:width="{px}px" style:height="{px}px" />
   {:else if d.address}
-    <img src={presetUrl(d.address)} alt="" loading="lazy" decoding="async" onerror={() => (failed = { ...failed, [row.entry.ref]: true })} />
+    <img src={presetUrl(d.address)} {alt} loading="lazy" decoding="async" onerror={() => (failed = { ...failed, [row.entry.ref]: true })} />
   {:else if 'name' in d && d.name}
-    <Icon icon={drawnIconName(d.name)} width={px} height={px} />
+    <Icon icon={drawnIconName(d.name)} width={px} height={px} aria-label={alt || undefined} role={alt ? 'img' : undefined} />
   {/if}
 {/snippet}
 
@@ -443,7 +531,7 @@
       found={list?.total} total={list?.all} narrowed={!!(category || setCategory)} />
     <div class="field">
       <label for={`${listId}-source`}>Source</label>
-      <CategorySelect id={`${listId}-source`} categories={sourceChoices} counts={sourceCounts} allLabel="Both" allCount={sourceCounts.get('')} bind:value={source} />
+      <CategorySelect id={`${listId}-source`} categories={sourceChoices} firstIds={sourceOrder} counts={sourceCounts} allLabel="Both" allCount={sourceCounts.get('')} bind:value={source} />
     </div>
     <div class="field">
       <label for={`${listId}-category`}>Category</label>
@@ -453,6 +541,8 @@
       <div class="field">
         <label for={`${listId}-set-category`}>{sourceName} category</label>
         <CategorySelect id={`${listId}-set-category`} categories={setChoices} counts={setCounts} allLabel={`All ${sourceName}`} allCount={list?.all} bind:value={setCategory} />
+        <!-- About the counts, so only while they are shown (Task 149 review). -->
+        <p class="muted small set-note">{SET_CATEGORY_NOTE}</p>
       </div>
     {/if}
     <SortBy bind:value={sort} options={SORTS} />
@@ -482,6 +572,15 @@
   {#if uploadResults.length > 0}
     <UploadResults results={uploadResults} noun={{ one: words.one, many: words.many }} ondismiss={() => (uploadResults = [])} />
   {/if}
+  {#if elsewhere}
+    <!-- A row just added or changed that can't be shown here: where it is, and Show (never dropped silently). -->
+    <div class="alert-warning elsewhere" role="status" data-testid="picture-elsewhere">
+      <span>{elsewhere.text}</span>
+      {#if elsewhere.show}
+        <Button variant="secondary" size="small" onclick={() => void showElsewhere()} ariaLabel={`Show ${elsewhere.name}`}>Show</Button>
+      {/if}
+    </div>
+  {/if}
 
   {#if !list && !listError}
     <p class="muted">Loading…</p>
@@ -496,7 +595,7 @@
     {:else}
       <ul class="picture-rows" class:stale-data={!!listError || loading} aria-label={words.list}>
         {#each rows as row (row.entry.ref)}
-          {@const places = usageError && !usage ? null : placesOf(usage, row.entry.ref)}
+          {@const places = placesFor(row.entry.ref)}
           {@const isChosen = choosing && chosen.includes(row.entry.ref)}
           <UsageGroup
             data-picture-ref={row.entry.ref}
@@ -507,7 +606,7 @@
             thumbShape={isIcon ? 'icon' : 'picture'}
             parts={rowParts(row, isChosen && !multiple).concat(isChosen && multiple ? [{ text: 'In the slideshow', kind: 'tag' }] : [])}
             usedText={places ? usedByLine(places) : ''}
-            places={places ? places.map(placeRow) : null}
+            places={places ? places.map((u, i) => placeRow(u, i, row)) : null}
             stale={usageStale}
             placesLabel={`Where ${row.name} is used`}
             onplacechanged={refreshUsage}
@@ -528,6 +627,10 @@
                 {/if}
               {/if}
               <ActionButton action="edit" small={choosing} onclick={() => (editing = row)} ariaLabel={`Edit ${row.name}`} title="Rename, or move to another category" />
+              {#if row.builtIn && isIcon && !choosing}
+                <!-- Its name, to type in an icon's name box (as the old built-in list's rows had). -->
+                <CopyButton text={row.entry.ref} what="name" label="Copy name" iconOnly ariaLabel={`Copy name ${row.entry.ref}`} copiedText={() => `Copied the name "${row.entry.ref}"`} />
+              {/if}
               {#if !row.builtIn}
                 <ActionButton action="delete" small={choosing} busy={deleting === row.entry.ref} disabled={deleting !== ''} ariaLabel={`Delete ${row.name}`} onclick={() => void remove(row)} />
               {/if}
@@ -553,13 +656,13 @@
     save={(changes) => saveEdit(row, changes)}
     onsaved={async () => {
       await reload();
-      await reveal(row.entry.ref);
+      await reveal(row.entry.ref, rows.find((r) => r.entry.ref === row.entry.ref)?.name ?? row.name);
     }}
     onclose={() => (editing = null)}
     zIndex={dialogZ}
   >
     {#snippet preview()}
-      <div class="dialog-thumb" class:wide={!isIcon}>{@render picture(row, isIcon ? 128 : 320)}</div>
+      <div class="dialog-thumb" class:wide={!isIcon}>{@render picture(row, isIcon ? 128 : 320, `Preview of ${row.name}`)}</div>
     {/snippet}
   </EditPictureDialog>
 {/if}
@@ -612,6 +715,17 @@
     margin: 0 0 0.25rem;
   }
   .last-note {
+    margin-bottom: 1rem;
+  }
+  .set-note {
+    margin: 0;
+    max-width: 18rem;
+  }
+  .elsewhere {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
     margin-bottom: 1rem;
   }
   .from-address-panel {
