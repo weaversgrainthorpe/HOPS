@@ -919,6 +919,23 @@ describe('/settings/icons', () => {
 		expect(document.body.textContent).not.toMatch(/Online only|needs the internet|need the internet/);
 	});
 
+	// R3.4 review B15: a set the list's answer doesn't count (one that couldn't be read is left out) is said by name,
+	// never dropped into a note that sounds complete.
+	it('a set missing from the Source counts is said by name', async () => {
+		server.sources = [
+			{ key: '', label: 'Both', count: 2068 },
+			{ key: 'yours', label: 'Yours', count: 2 },
+			{ key: 'builtin', label: 'All built-in', count: 2066 },
+			{ key: 'app', label: 'Dashboard Icons', count: 3 },
+			{ key: 'mdi', label: 'Material Design', count: 3 },
+			{ key: 'font-awesome', label: 'Font Awesome', count: 2060 }
+		];
+		render(Page);
+		await screen.findByRole('list', { name: 'Icons' });
+		const note = () => document.querySelector('.offline-note')?.textContent?.replace(/\s+/g, ' ').trim();
+		await waitFor(() => expect(note()).toContain("Every built-in icon works with no internet, but the number of Simple Icons couldn't be counted."));
+	});
+
 	it('counts that could not be loaded say so, never 0', async () => {
 		api.getPictureList.mockRejectedValue(new Error('server down'));
 		render(Page);

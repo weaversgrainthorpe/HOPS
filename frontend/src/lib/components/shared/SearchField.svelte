@@ -23,16 +23,11 @@
     total?: number;
     /** The list is narrowed although every row matches (a filter is on): still say so. */
     narrowed?: boolean;
-    /**
-     * What the counts are of, when one search narrows more than one list on the page (n and m are then
-     * across all of them): said after the count, e.g. "in Your icons and Built-in icons".
-     */
-    across?: string;
     oninput?: (text: string) => void;
   }
 
   let {
-    value = $bindable(''), placeholder, input = $bindable(), id, class: className = '', found, total, narrowed = false, across, oninput
+    value = $bindable(''), placeholder, input = $bindable(), id, class: className = '', found, total, narrowed = false, oninput
   }: Props = $props();
 
   const ownId = $props.id();
@@ -55,7 +50,7 @@
       oninput={() => oninput?.(value)}
     />
     {#if counting}
-      <span class="found" role="status" aria-live="polite" data-found>{showFound ? `Found ${formatCount(found!)} of ${formatCount(total!)}${across ? ` ${across}` : ''}` : ''}</span>
+      <span class="found" role="status" aria-live="polite" data-found>{showFound ? `Found ${formatCount(found!)} of ${formatCount(total!)}` : ''}</span>
     {/if}
   </span>
 </div>
@@ -80,7 +75,7 @@
     width: 100%;
     min-width: 0;
   }
-  /* On its own line when the row is narrow; a long count ("… in Your icons and Built-in icons") wraps. */
+  /* On its own line when the row is narrow; a long count wraps. */
   .found {
     flex: 0 1 auto;
     min-width: 0;

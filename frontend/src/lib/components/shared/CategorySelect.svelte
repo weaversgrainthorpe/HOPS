@@ -3,13 +3,13 @@
   /**
    * THE category drop-down (Settings › Icons and Settings › Backgrounds, the Edit… dialogs, Delete
    * category, Discovery): the first group (Uploads, Discovered), then every other category A–Z ignoring
-   * case ($lib/utils/categoryOrder), then, where the list filters icons, "No category". Each option can
+   * case ($lib/utils/categoryOrder), then, when asked for, a last "No category" option. Each option can
    * show a count, "Media (14)".
    *
-   * The groups are named like the page's sections (Task 148): the first is <optgroup label={headLabel}>
-   * ("Your icons", "Your backgrounds"), the rest <optgroup label={restLabel}> ("Categories"). A list
-   * whose first entries aren't "yours" (Discovery's Other) gives no headLabel: they stay plain options
-   * above the "Categories" group. "No category" is the last option of the "Categories" group.
+   * With a headLabel the first entries are <optgroup label={headLabel}>, the rest <optgroup
+   * label={restLabel}> ("Categories"). The picture lists give none (one list since rework 3.4: there is no
+   * "Your icons" section to name), so Uploads and Discovered stay plain options above the "Categories"
+   * group. "No category" is the last option of the "Categories" group.
    *
    * Why optgroups and not an <hr> (Task 58):
    * - An <hr> was the divider. A native list ignores every style on an <hr>: Chromium 148 always draws it
@@ -37,7 +37,7 @@
     firstIds?: readonly string[];
     /** Listed after the rest A–Z (a set's "Other": R3.4 fifth-builder ruling b). */
     lastIds?: readonly string[];
-    /** The heading of the first group (Uploads, Discovered): "Your icons", "Your backgrounds". None = those stay plain options. */
+    /** The heading of the first group. None = those stay plain options (as in every picture list). */
     headLabel?: string;
     /** The heading of the group after it. */
     restLabel?: string;

@@ -192,15 +192,6 @@ export function usePlace(u: IconUse): string {
 }
 
 /**
- * A file's name as an icon name: no extension, at most 100 characters; `fallback` (e.g. the tile's
- * name) when the file name gives none. The same rule the server applies to an upload with no name.
- */
-export function nameFromFile(filename: string, fallback = 'Uploaded icon'): string {
-	const base = filename.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').trim();
-	return (base || fallback.trim() || 'Uploaded icon').slice(0, 100);
-}
-
-/**
  * The name rules the server applies (trimmed, 1–100 characters); null when fine. `what` is the noun
  * ('icon', 'background', 'category'): "The background name can't be empty."
  */

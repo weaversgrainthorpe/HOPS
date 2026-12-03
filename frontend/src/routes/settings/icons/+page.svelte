@@ -40,6 +40,11 @@
   const shipped = $derived(
     sources.length ? { app: countOf('app'), mdi: countOf('mdi'), simple: countOf('simple-icons'), fa: countOf('font-awesome') } : null
   );
+  // A set the answer doesn't count (one HOPS couldn't read is left out of the list) is said by name (R3.4 review B15).
+  const SET_NAMES = { app: 'app icons', mdi: 'Material Design icons', simple: 'Simple Icons', fa: 'Font Awesome icons' } as const;
+  const uncounted = $derived(
+    shipped ? (Object.keys(SET_NAMES) as (keyof typeof SET_NAMES)[]).filter((k) => shipped[k] === undefined).map((k) => SET_NAMES[k]) : []
+  );
 </script>
 
 <!-- The page's actions sit in the title row, as on every Settings page (owner ruling, CA3-08). -->
@@ -68,7 +73,7 @@
     {#if shipped && shipped.app !== undefined && shipped.mdi !== undefined && shipped.simple !== undefined && shipped.fa !== undefined}
       The built-in icons ({formatCount(shipped.app)} app icons, {formatCount(shipped.mdi)} Material Design icons, {formatCount(shipped.simple)} Simple Icons and {formatCount(shipped.fa)} Font Awesome icons) all work with no internet.
     {:else}
-      Every built-in icon works with no internet{#if !shipped && loadError}, but they couldn't be counted ({loadError}){:else if !shipped} (counting them…){/if}.
+      Every built-in icon works with no internet{#if !shipped && loadError}, but they couldn't be counted ({loadError}){:else if !shipped} (counting them…){:else if uncounted.length}, but the number of {uncounted.join(' and ')} couldn't be counted{/if}.
     {/if}
     Your own icons are kept in HOPS too. Names from other icon sets can't be used.
   </p>

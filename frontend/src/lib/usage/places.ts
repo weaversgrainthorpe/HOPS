@@ -122,6 +122,10 @@ const BG_KIND: Record<BackgroundUse['kind'], string> = { dashboard: 'Dashboard',
  * "Home › Media › Services"); the small line says what it is, and when the picture is one of a
  * slideshow's. Each has Locate and Edit… (its background picker, saved straight to its dashboard), the
  * same for all three kinds (Task 48).
+ *
+ * OLD PAIR (R3.4 review B10): over BackgroundUse, still used by InUseDeleteDialog, removed pictures and Check
+ * database; the one list uses pictureBackgroundPlace / backgroundPlaceLabel over UsePlace (usage/places.ts). Carried
+ * to the phase that moves removed pictures and Check database to UsePlace: delete this pair then.
  */
 export function backgroundPlace(u: BackgroundUse, at: number): UsagePlace {
 	const t = locateTarget(u);

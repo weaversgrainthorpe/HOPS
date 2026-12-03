@@ -50,6 +50,10 @@ const named = (s: string | undefined) => (s && s.trim() ? s : '(no name)');
 /**
  * A place by name, as the page lists it: "Home", "Home › Media", "Home › Media › Services"
  * (a nested folder names each folder on the way). A switched-off background says so.
+ *
+ * OLD PAIR (R3.4 review B10): over BackgroundUse, still used by InUseDeleteDialog, removed pictures and Check
+ * database; the one list uses pictureBackgroundPlace / backgroundPlaceLabel over UsePlace (usage/places.ts). Carried
+ * to the phase that moves removed pictures and Check database to UsePlace: delete this pair then.
  */
 export function placeLabel(u: BackgroundUse): string {
 	const parts = [named(u.dashboard)];
@@ -88,6 +92,10 @@ export function usedByLine<U extends { kind: string }>(uses: readonly U[]): stri
 /**
  * Where Locate goes: a tab switches to it; a folder opens its chain and is marked (the reports' Locate,
  * showOnDashboard). A dashboard has no tab or folder to show: null, and the caller opens the dashboard.
+ *
+ * OLD PAIR (R3.4 review B10): over BackgroundUse, still used by InUseDeleteDialog, removed pictures and Check
+ * database; the one list uses pictureBackgroundPlace / backgroundPlaceLabel over UsePlace (usage/places.ts). Carried
+ * to the phase that moves removed pictures and Check database to UsePlace: delete this pair then.
  */
 export function locateTarget(u: BackgroundUse): ShowTarget | null {
 	if (u.kind === 'dashboard' || !u.tabId) return null;

@@ -5,7 +5,6 @@ import {
 	usageTitle,
 	shownIconName,
 	usePlace,
-	nameFromFile,
 	nameProblem,
 	uploadTypeProblem,
 	iconUrlSummary,
@@ -93,17 +92,6 @@ describe('usePlace', () => {
 });
 
 describe('names', () => {
-	it('derives a name from the file', () => {
-		expect(nameFromFile('my-server.png')).toBe('my-server');
-		expect(nameFromFile('C:\\x\\plex.svg')).toBe('plex');
-		expect(nameFromFile('.png')).toBe('Uploaded icon');
-		expect(nameFromFile('x'.repeat(150) + '.png')).toHaveLength(100);
-	});
-	it('falls back to the tile\'s name when the file gives none (the server\'s rule), never prettified', () => {
-		expect(nameFromFile('grafana-logo.png', 'My tile')).toBe('grafana-logo');
-		expect(nameFromFile('.png', 'My tile')).toBe('My tile');
-		expect(nameFromFile('.png', '  ')).toBe('Uploaded icon');
-	});
 	it('checks names like the server', () => {
 		expect(nameProblem('  ', 'icon')).toMatch(/can't be empty/);
 		expect(nameProblem('x'.repeat(101), 'category')).toMatch(/too long/);

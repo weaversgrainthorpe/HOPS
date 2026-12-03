@@ -429,8 +429,8 @@
       // One step: the server stores the image and adds it to the built-in Uploads category (shown in
       // Settings › Icons and the picker's uploads), or refuses both, so an upload is never kept
       // half-saved.
-      // Named after the file (without its extension), else after the tile, folder or tab: the same
-      // rule as Settings › Icons, the picker and the server (nameFromFile).
+      // Named by the server (its one name rule): after the file (without its extension), else after the tile,
+      // folder or tab.
       // The same picture already there is used, not stored again: the message names the one HOPS used.
       const a = await uploadPicture('icon', file, { tileName: ownerName });
       onIconUrlChange(a.entry.address);
