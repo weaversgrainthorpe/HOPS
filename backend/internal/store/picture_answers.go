@@ -10,6 +10,9 @@ type PictureAdded struct {
 	// Reused: the same picture was already one of yours, so HOPS used it and added nothing; Notice names it.
 	Reused bool   `json:"reused"`
 	Notice string `json:"notice,omitempty"`
+	// Warning: what the admin must also be told (in the preview, that HOPS made no backup before this change: tenet
+	// 9, said on every write as dashboards' writes say it).
+	Warning string `json:"warning,omitempty"`
 }
 
 // Entry is a, as the draft carries it.
@@ -24,6 +27,9 @@ type PictureDeleted struct {
 	// FileKept: the entry went, but its picture file couldn't be removed or tidied away (Message says so): shown as
 	// a warning, not a plain success (R3.4 review S2).
 	FileKept bool `json:"fileKept,omitempty"`
+	// Warning: what the admin must also be told (in the preview, that HOPS made no backup before this change: tenet
+	// 9, said on every write as dashboards' writes say it).
+	Warning string `json:"warning,omitempty"`
 }
 
 // PictureInUse is a delete refused because the entry is used: the question's words and every place.
@@ -49,9 +55,23 @@ type CategoryChange struct {
 // CategoryAddedAnswer is Add category's answer: the new category's ref.
 type CategoryAddedAnswer struct {
 	Ref string `json:"ref"`
+	// Warning: what the admin must also be told (in the preview, that HOPS made no backup before this change: tenet
+	// 9, said on every write as dashboards' writes say it).
+	Warning string `json:"warning,omitempty"`
 }
 
 // CategoryDeleted is a category's delete's answer: how many moved to the category chosen.
 type CategoryDeleted struct {
 	Moved int `json:"moved"`
+	// Warning: what the admin must also be told (in the preview, that HOPS made no backup before this change: tenet
+	// 9, said on every write as dashboards' writes say it).
+	Warning string `json:"warning,omitempty"`
+}
+
+// PictureChanged is Edit…'s answer, and a category's: done, and what the admin must also be told.
+type PictureChanged struct {
+	OK bool `json:"ok"`
+	// Warning: what the admin must also be told (in the preview, that HOPS made no backup before this change: tenet
+	// 9, said on every write as dashboards' writes say it).
+	Warning string `json:"warning,omitempty"`
 }

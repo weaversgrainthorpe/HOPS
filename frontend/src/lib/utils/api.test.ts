@@ -323,3 +323,27 @@ describe('deletePicture', () => {
 		expect(PLACES_UNREADABLE).toBe("HOPS couldn't read where it is used, so it was not deleted.");
 	});
 });
+
+// R3.4 review S6: every picture write's answer may carry the server's warning (in the preview, that HOPS made no
+// backup first, tenet 9); it is shown as dashboards' writes show theirs: a warning toast that stays.
+describe('picture writes say their warning', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	it('upload, found icon, From address, Edit…, Delete and the category writes each show it', async () => {
+		const api = await import('./api');
+		const { toast } = await import('$lib/stores/toast');
+		const warn = vi.spyOn(toast, 'warning');
+		const warning = 'HOPS made no backup before this change: this preview doesn\'t back up the new storage yet.';
+		const answer = { entry: { ref: 'yours:1', name: 'A' }, reused: false, ok: true, ref: 'yours:9', moved: 0, message: 'Deleted', changed: 0, warning };
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(answer), { status: 200 })));
+		await api.uploadPicture('icon', new File([new Uint8Array([1])], 'a.png', { type: 'image/png' }));
+		await api.addFoundIcon('data:image/png;base64,AA==', 'A');
+		await api.addPictureFromAddress('background', 'data:image/png;base64,AA==', 'A');
+		await api.editPicture('icon', 'yours:1', { name: 'B', category: 'uploads' });
+		await api.deletePicture('icon', 'yours:1');
+		await api.addPictureCategory('icon', { name: 'Shelf' });
+		await api.editPictureCategory('icon', 'yours:9', { name: 'Shelf 2' });
+		await api.deletePictureCategory('icon', 'yours:9');
+		expect(warn).toHaveBeenCalledTimes(8);
+		for (const call of warn.mock.calls) expect(call).toEqual([warning, 0]);
+	});
+});

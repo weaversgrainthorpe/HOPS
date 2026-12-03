@@ -131,7 +131,7 @@ func (r *Router) addPicture(w http.ResponseWriter, req *http.Request, k pictureR
 		pictureError(w, err, "add the "+k.what)
 		return
 	}
-	writeJSON(w, store.PictureAdded{Entry: added.Entry(), Reused: added.Reused, Notice: added.Notice})
+	writeJSON(w, store.PictureAdded{Entry: added.Entry(), Reused: added.Reused, Notice: added.Notice, Warning: noBackupBeforeTablesWrite()})
 }
 
 // uploadName is an upload's name: the one typed, as it is (the door holds it to the one name rule and refuses it
@@ -320,7 +320,7 @@ func (r *Router) picturesEntry(k pictureRoutes, prefix string) http.HandlerFunc 
 				pictureError(w, err, "change the "+k.what)
 				return
 			}
-			writeJSON(w, map[string]any{"ok": true})
+			writeJSON(w, store.PictureChanged{OK: true, Warning: noBackupBeforeTablesWrite()})
 		case http.MethodDelete:
 			r.deletePicture(w, req, k, ref)
 		default:
@@ -370,7 +370,7 @@ func (r *Router) deletePicture(w http.ResponseWriter, req *http.Request, k pictu
 		msg = fmt.Sprintf("The %s was deleted; %s that used it now %s.", k.what, countWordsGo(n, "place", "places"), what)
 	}
 	kept := sweptWords(done.Swept, k.what)
-	writeJSON(w, store.PictureDeleted{Message: msg + kept, Changed: n, FileKept: kept != ""})
+	writeJSON(w, store.PictureDeleted{Message: msg + kept, Changed: n, FileKept: kept != "", Warning: noBackupBeforeTablesWrite()})
 }
 
 // sweptWords says what Delete couldn't do with the picture's file after the entry went (R2, R3.4 review S2): a file
@@ -425,7 +425,7 @@ func (r *Router) categoriesList(k pictureRoutes) http.HandlerFunc {
 				pictureError(w, err, "add the category")
 				return
 			}
-			writeJSON(w, store.CategoryAddedAnswer{Ref: added.Ref})
+			writeJSON(w, store.CategoryAddedAnswer{Ref: added.Ref, Warning: noBackupBeforeTablesWrite()})
 		default:
 			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
@@ -452,14 +452,14 @@ func (r *Router) categoryEntry(k pictureRoutes, prefix string) http.HandlerFunc 
 				pictureError(w, err, "change the category")
 				return
 			}
-			writeJSON(w, map[string]any{"ok": true})
+			writeJSON(w, store.PictureChanged{OK: true, Warning: noBackupBeforeTablesWrite()})
 		case http.MethodDelete:
 			moved, err := store.DeleteCategory(ctx, r.storeDB, k.categories, ref, req.URL.Query().Get("moveTo"))
 			if err != nil {
 				pictureError(w, err, "delete the category")
 				return
 			}
-			writeJSON(w, store.CategoryDeleted{Moved: moved})
+			writeJSON(w, store.CategoryDeleted{Moved: moved, Warning: noBackupBeforeTablesWrite()})
 		default:
 			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}

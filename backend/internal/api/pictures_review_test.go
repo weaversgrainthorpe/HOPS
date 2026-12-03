@@ -153,3 +153,35 @@ func TestTablesIconUploadChecksWhatTheBytesAre(t *testing.T) {
 		t.Fatalf("a picture over the limit was stored: %d, was %d", n, before)
 	}
 }
+
+// S6: every picture write says HOPS took no backup first, as every dashboards write does (tenet 9: same words).
+func TestTablesPictureWritesSayNoBackup(t *testing.T) {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	says := func(what string, code int, body map[string]any) {
+		t.Helper()
+		if w, _ := body["warning"].(string); code != http.StatusOK || w != noBackupBeforeTablesWrite() {
+			t.Errorf("%s: %d warning %q; want %q", what, code, w, noBackupBeforeTablesWrite())
+		}
+	}
+	code, up := uploadTo(t, h, "/api/icons/upload", "w.png", "image/png", shadePNG(t, 80, 4, 4), map[string]string{"name": "W"}, session, csrf)
+	says("upload", code, up)
+	ref := entryOf(t, up)["ref"].(string)
+	code, b := send(t, h, http.MethodPost, "/api/icons/found", map[string]any{"dataUrl": "data:image/png;base64," + base64.StdEncoding.EncodeToString(shadePNG(t, 81, 4, 4)), "name": "F"}, session, csrf)
+	says("found icon", code, b)
+	code, b = send(t, h, http.MethodPost, "/api/backgrounds/from-address", map[string]any{"dataUrl": "data:image/png;base64," + base64.StdEncoding.EncodeToString(shadePNG(t, 82, 4, 4)), "name": "A"}, session, csrf)
+	says("From address", code, b)
+	code, b = send(t, h, http.MethodPut, "/api/icons/"+ref, map[string]any{"name": "W2", "category": "uploads"}, session, csrf)
+	says("Edit…", code, b)
+	code, cat := send(t, h, http.MethodPost, "/api/icon-categories", map[string]any{"name": "Shelf"}, session, csrf)
+	says("Add category", code, cat)
+	code, b = send(t, h, http.MethodPut, "/api/icon-categories/"+cat["ref"].(string), map[string]any{"name": "Shelf 2"}, session, csrf)
+	says("Edit category", code, b)
+	code, b = send(t, h, http.MethodDelete, "/api/icon-categories/"+cat["ref"].(string), nil, session, csrf)
+	says("Delete category", code, b)
+	if _, err := db.Exec(`UPDATE items SET icon_choice = 'icon', icon_id = ? WHERE id = (SELECT min(id) FROM items WHERE kind = 'link')`, strings.TrimPrefix(ref, "yours:")); err != nil {
+		t.Fatal(err)
+	}
+	code, b = send(t, h, http.MethodDelete, "/api/icons/"+ref+"?clear=1", nil, session, csrf)
+	says("Delete anyway", code, b)
+}

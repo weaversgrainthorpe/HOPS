@@ -1,7 +1,8 @@
 // The data rework's read adapter (phase 3.1; removed in 3.2): the wire answer as today's document.
 import {
   READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard, type DashSettings, type PictureList, type PictureUsage, type PictureAdded,
-  type EntryEdit, type UsePlace, type PictureDeleted, type CategoryList, type CategoryChange, type CategoryAddedAnswer, type CategoryDeleted
+  type EntryEdit, type UsePlace, type PictureDeleted, type CategoryList, type CategoryChange, type CategoryAddedAnswer, type CategoryDeleted,
+  type PictureChanged
 } from '$lib/generated/wire';
 import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
@@ -10,6 +11,7 @@ import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
 import { BACKUP_PROBLEMS, BACKUP_REASONS } from '$lib/generated/lists';
 import { FILE_SITES_MAX_BYTES, STATUS_BATCH_MAX } from '$lib/generated/limits';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
+import { toast } from '$lib/stores/toast';
 import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } from '$lib/logs/logView';
 import { isIconUse, type IconUse } from '$lib/icons/iconManage';
 import type { BackgroundUse } from '$lib/backgrounds/backgroundManage';
@@ -1293,22 +1295,31 @@ export async function uploadPicture(kind: PictureKind, file: File, opts: { name?
     body: formData
   });
   if (!response.ok) throw new Error(await uploadErrorMessage(response, "Couldn't upload the file"));
-  return response.json();
+  return sayPictureWarning((await response.json()) as PictureAdded);
+}
+
+/**
+ * A picture write's warning (in the preview, that HOPS made no backup before the change: tenet 9), shown as a
+ * dashboards write shows its (showSaveWarning's look: a warning toast that stays). R3.4 review S6.
+ */
+function sayPictureWarning<T extends { warning?: string } | null | undefined>(r: T): T {
+  if (r && typeof r.warning === 'string' && r.warning) toast.warning(r.warning, 0);
+  return r;
 }
 
 /** POST /api/icons/found: a page's own icon, kept in Discovered (the tile dialog's lookup, Add to HOPS). */
 export async function addFoundIcon(dataUrl: string, name: string): Promise<PictureAdded> {
-  return fetchAPI('/icons/found', { method: 'POST', body: JSON.stringify({ dataUrl, name }) });
+  return sayPictureWarning((await fetchAPI('/icons/found', { method: 'POST', body: JSON.stringify({ dataUrl, name }) })) as PictureAdded);
 }
 
 /** POST …/from-address with a picture already fetched by Preview: kept as one of yours (From an address). */
 export async function addPictureFromAddress(kind: PictureKind, dataUrl: string, name: string): Promise<PictureAdded> {
-  return fetchAPI(`${PICTURES[kind].list}/from-address`, { method: 'POST', body: JSON.stringify({ dataUrl, name }) });
+  return sayPictureWarning((await fetchAPI(`${PICTURES[kind].list}/from-address`, { method: 'POST', body: JSON.stringify({ dataUrl, name }) })) as PictureAdded);
 }
 
 /** PUT /api/icons/{ref} or /api/backgrounds/{ref}: Edit… (the name and category; a built-in's "" is HOPS's own). */
 export async function editPicture(kind: PictureKind, ref: string, edit: EntryEdit): Promise<void> {
-  await fetchAPI(`${PICTURES[kind].list}/${encodeURIComponent(ref)}`, { method: 'PUT', body: JSON.stringify(edit) });
+  sayPictureWarning((await fetchAPI(`${PICTURES[kind].list}/${encodeURIComponent(ref)}`, { method: 'PUT', body: JSON.stringify(edit) })) as PictureChanged);
 }
 
 /** A refused delete whose places couldn't be read: nothing was deleted. */
@@ -1330,7 +1341,7 @@ export class PictureInUseError extends Error {
  * it changed.
  */
 export async function deletePicture(kind: PictureKind, ref: string, opts: { clear?: boolean } = {}): Promise<PictureDeleted> {
-  return fetchAPI(`${PICTURES[kind].list}/${encodeURIComponent(ref)}${opts.clear ? '?clear=1' : ''}`, { method: 'DELETE' });
+  return sayPictureWarning((await fetchAPI(`${PICTURES[kind].list}/${encodeURIComponent(ref)}${opts.clear ? '?clear=1' : ''}`, { method: 'DELETE' })) as PictureDeleted);
 }
 
 /** GET /api/icon-categories or /api/backgrounds/categories: HOPS's built-in categories, then yours. */
@@ -1342,19 +1353,19 @@ export async function getPictureCategories(kind: PictureKind): Promise<CategoryL
 
 /** POST: Add category (a name; an icon pointer, or none). Answers the new category's ref. */
 export async function addPictureCategory(kind: PictureKind, change: CategoryChange): Promise<string> {
-  const r = (await fetchAPI(PICTURES[kind].categories, { method: 'POST', body: JSON.stringify(change) })) as CategoryAddedAnswer;
+  const r = sayPictureWarning((await fetchAPI(PICTURES[kind].categories, { method: 'POST', body: JSON.stringify(change) })) as CategoryAddedAnswer);
   return r.ref;
 }
 
 /** PUT: a category's name, its icon pointer ("none" for No icon), or both. */
 export async function editPictureCategory(kind: PictureKind, ref: string, change: CategoryChange): Promise<void> {
-  await fetchAPI(`${PICTURES[kind].categories}/${encodeURIComponent(ref)}`, { method: 'PUT', body: JSON.stringify(change) });
+  sayPictureWarning((await fetchAPI(`${PICTURES[kind].categories}/${encodeURIComponent(ref)}`, { method: 'PUT', body: JSON.stringify(change) })) as PictureChanged);
 }
 
 /** DELETE: one of your categories; what is in it moves to `moveTo` (refused, in words, when it holds any and none is given). */
 export async function deletePictureCategory(kind: PictureKind, ref: string, moveTo = ''): Promise<CategoryDeleted> {
   const q = moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : '';
-  return fetchAPI(`${PICTURES[kind].categories}/${encodeURIComponent(ref)}${q}`, { method: 'DELETE' });
+  return sayPictureWarning((await fetchAPI(`${PICTURES[kind].categories}/${encodeURIComponent(ref)}${q}`, { method: 'DELETE' })) as CategoryDeleted);
 }
 
 // Config reset

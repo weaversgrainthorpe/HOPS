@@ -335,6 +335,7 @@ export interface PictureAdded {
   entry: PictureEntry;
   reused: boolean;
   notice?: string;
+  warning?: string;
 }
 
 /** Go: store.PictureDeleted */
@@ -342,6 +343,7 @@ export interface PictureDeleted {
   message: string;
   changed: number;
   fileKept?: boolean;
+  warning?: string;
 }
 
 /** Go: store.PictureInUse */
@@ -365,11 +367,19 @@ export interface CategoryChange {
 /** Go: store.CategoryAddedAnswer */
 export interface CategoryAddedAnswer {
   ref: string;
+  warning?: string;
 }
 
 /** Go: store.CategoryDeleted */
 export interface CategoryDeleted {
   moved: number;
+  warning?: string;
+}
+
+/** Go: store.PictureChanged */
+export interface PictureChanged {
+  ok: boolean;
+  warning?: string;
 }
 
 /** Each saved type's fields a save must carry (Go: the `wire:"required"` tags; store.MissingField refuses one left out). */

@@ -91,7 +91,7 @@ func wireRoots() []any {
 		// Pictures on screen (phase 3.4): Settings › Icons, Settings › Backgrounds, the pickers, Manage categories.
 		store.PictureList{}, store.PictureRow{}, store.ListSource{}, store.ListCategory{}, store.ListSetCategory{}, store.ListAt{},
 		store.PictureUsage{}, store.EntryUses{}, store.UsePlace{}, store.EntryEdit{}, store.PictureAdded{}, store.PictureDeleted{},
-		store.PictureInUse{}, store.CategoryList{}, store.CategoryChange{}, store.CategoryAddedAnswer{}, store.CategoryDeleted{}}
+		store.PictureInUse{}, store.CategoryList{}, store.CategoryChange{}, store.CategoryAddedAnswer{}, store.CategoryDeleted{}, store.PictureChanged{}}
 }
 
 func wireNamed() map[reflect.Type]bool {
