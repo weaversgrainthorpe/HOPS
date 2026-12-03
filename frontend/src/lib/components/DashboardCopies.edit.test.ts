@@ -21,6 +21,7 @@ import { begin, resetEditSessionForTests, session } from '$lib/stores/editSessio
 import { addNode, blankFolder, blankTile, duplicate, moveOrCopyTo } from '$lib/editor/editorActions';
 import { copySelection, pasteInto } from '$lib/stores/nodeClipboard';
 import { copyPlace, newItemWords } from '$lib/editor/showCopies';
+import { addHandedTile } from '$lib/utils/editPresence';
 import { duplicateTabs } from '$lib/editor/tabActions';
 import type { TreeDashboard } from '$lib/types/layout';
 
@@ -226,3 +227,37 @@ describe('a new tile or folder is shown where it lands, as a copy is (owner, 202
     await waitFor(() => expect(cell(container, id)?.getAttribute('data-copy-hit')).toBeTruthy());
   });
 });
+
+// Tenet 12: a tile handed over by Add to HOPS in another browser tab is shown the same way as one added here.
+describe('a tile added from Add to HOPS in another browser tab is shown the same way', () => {
+  const handed = (name: string) => ({ kind: 'link' as const, id: '', name, icon: '', size: 'medium' as const, link: { url: `https://${name.toLowerCase()}.example.lan`, statusCheck: false } });
+
+  it('on the tab in view: focused (its tick box) and marked; its own message says it came from Add to HOPS', async () => {
+    const { container } = render(Dashboard, { dashboard: d1 });
+    await waitFor(() => expect(cell(container, 'm1')).not.toBeNull());
+    const before = idsNow();
+    expect(addHandedTile('d1', handed('Handed') as never, { tabId: 't1' })).toBe(true);
+    const [id] = newIn(before);
+    await waitFor(() => expect(cell(container, id)?.getAttribute('data-copy-hit')).toBeTruthy());
+    expect(cell(container, id)!.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.hasAttribute('data-tick-box')).toBe(true);
+    expect(get(toast).map((t) => t.message)).toEqual(['Added "Handed" from Add to HOPS — save to keep it.']);
+  });
+
+  it('on another tab: the tab stays, and a message names the new tile, with Show', async () => {
+    const { container } = render(Dashboard, { dashboard: d1 });
+    await waitFor(() => expect(cell(container, 'm1')).not.toBeNull());
+    const before = idsNow();
+    expect(addHandedTile('d1', handed('Away') as never, { tabId: 't2' })).toBe(true);
+    const [id] = newIn(before);
+    const msg = await waitFor(() => {
+      const t = get(toast).find((x) => x.action?.label === 'Show');
+      expect(t).toBeTruthy();
+      return t!;
+    });
+    expect(msg.message).toBe('The new tile is on the tab "Grid". Choose Show to go there.');
+    msg.action!.onClick();
+    await waitFor(() => expect(cell(container, id)?.getAttribute('data-copy-hit')).toBeTruthy());
+  });
+});
+

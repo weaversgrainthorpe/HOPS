@@ -249,6 +249,11 @@ test('while editing: /add proposes that dashboard and tab, adds INTO the draft (
   // The bar's selection announcer (Task 130) is a status too, so the one that says Unsaved changes.
   await expect(bar.getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
   await expect(page.getByText('Showcase Tool', { exact: true })).toBeVisible();
+  // Shown where it landed, as a tile added in the editor is (tenet 12): in view, its tick box focused, marked briefly.
+  const added = page.locator('.tab-canvas [data-node-id]', { hasText: 'Showcase Tool' }).first();
+  await expect(added).toHaveAttribute('data-copy-hit', /pulse|still/);
+  await expect(added).toBeInViewport({ ratio: 1 });
+  await expect(added.locator(':scope > [data-tick-box]')).toBeFocused();
   expect(puts).toEqual([]);
   expect((await storedDash(page, d.id)).revision).toBe(rev);
 
@@ -327,6 +332,11 @@ test('an edit with unsaved changes in another tab: told up front; Add hands the 
     // In A: part of the draft, toasted, unsaved; Undo removes it (and only it); nothing was saved.
     await expect(page.getByText('Added "Grafana" from Add to HOPS — save to keep it.')).toBeVisible();
     await expect(page.getByText('Grafana', { exact: true })).toBeVisible();
+    // Shown where it landed, as a tile added in this tab is (tenet 12): in view, its tick box focused, marked briefly.
+    const handed = page.locator('.tab-canvas [data-node-id]', { hasText: 'Grafana' }).first();
+    await expect(handed).toHaveAttribute('data-copy-hit', /pulse|still/);
+    await expect(handed).toBeInViewport({ ratio: 1 });
+    await expect(handed.locator(':scope > [data-tick-box]')).toBeFocused();
     await expect(bar(page).getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
     await bar(page).getByRole('button', { name: /Undo/ }).click();
     await expect(page.getByText('Grafana', { exact: true })).toHaveCount(0);

@@ -11,6 +11,7 @@ import { get } from 'svelte/store';
 import { session, parkedDraft, dirty, apply, expectExternalSave, setOtherTabsEditing, editLeaseToken } from '$lib/stores/editSession';
 import { loadConfig } from '$lib/stores/config';
 import { withNewTile } from '$lib/editor/editorActions';
+import { newItemWords, showNewCopies, showSafely } from '$lib/editor/showCopies';
 import { toast } from '$lib/stores/toast';
 import type { TreeDashboard, TileItem } from '$lib/types/layout';
 
@@ -127,27 +128,43 @@ function liveEdits(): EditInfo[] {
 	return out;
 }
 
+/**
+ * This editing tab takes a tile handed over by Add to HOPS in another browser tab: added to its draft (one
+ * undoable step), said in its own words (where it came from, and that it needs saving), and shown where it
+ * lands as a tile added here is (tenet 12: showNewCopies; on another tab, a message with Show). Returns
+ * true, or why not (sent back to the Add to HOPS tab, which shows it).
+ */
+export function addHandedTile(dashboardId: string, tile: TileItem, to: AddTo): true | string {
+	const s = get(session);
+	if (!s || s.dashboardId !== dashboardId) {
+		return get(parkedDraft)?.dashboardId === dashboardId
+			? 'that tab was signed out (its unsaved changes are kept, but it is not editing right now)'
+			: 'that tab is no longer editing this dashboard';
+	}
+	let failure = '';
+	let next: TreeDashboard | null = null;
+	let id = '';
+	try {
+		const r = withNewTile(s.draft, tile, to);
+		next = r.dashboard;
+		id = r.id;
+	} catch (e) {
+		failure = e instanceof Error && e.message ? e.message : "the tile couldn't be placed";
+	}
+	if (!next) return failure;
+	if (!apply('Add tile', () => next!)) return "the tile couldn't be added to its unsaved changes";
+	toast.success(`Added "${tile.name}" from Add to HOPS — save to keep it.`, 8000);
+	const words = newItemWords(tile.kind);
+	showSafely(() => {
+		const now = get(session)?.draft;
+		if (now) showNewCopies(now, [id], words.what, words.called);
+	}, words.made);
+	return true;
+}
+
 const liveDeps: EditorDeps = {
 	edits: liveEdits,
-	addToDraft(dashboardId, tile, to) {
-		const s = get(session);
-		if (!s || s.dashboardId !== dashboardId) {
-			return get(parkedDraft)?.dashboardId === dashboardId
-				? 'that tab was signed out (its unsaved changes are kept, but it is not editing right now)'
-				: 'that tab is no longer editing this dashboard';
-		}
-		let failure = '';
-		let next: TreeDashboard | null = null;
-		try {
-			next = withNewTile(s.draft, tile, to).dashboard;
-		} catch (e) {
-			failure = e instanceof Error && e.message ? e.message : "the tile couldn't be placed";
-		}
-		if (!next) return failure;
-		if (!apply('Add tile', () => next!)) return "the tile couldn't be added to its unsaved changes";
-		toast.success(`Added "${tile.name}" from Add to HOPS — save to keep it.`, 8000);
-		return true;
-	},
+	addToDraft: addHandedTile,
 	externalSave(dashboardId, revision) {
 		const s = get(session);
 		if (!s || s.dashboardId !== dashboardId || revision <= s.baseRevision) return;

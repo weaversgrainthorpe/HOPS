@@ -44,6 +44,7 @@
   import { get } from 'svelte/store';
   import { settleAddLookup, addLookupFailedMessage, lookupTarget, shouldLookUp, type LookupFields } from '$lib/utils/addressLookup';
   import { blankTile, withNewTile } from '$lib/editor/editorActions';
+  import { newItemWords, showNewOnArrival, showSafely } from '$lib/editor/showCopies';
   import { showTabRequest } from '$lib/editor/editorUi';
   import { session, parkedDraft, begin, apply } from '$lib/stores/editSession';
   import { editMode } from '$lib/stores/editMode';
@@ -424,8 +425,9 @@
       return;
     }
     let next: TreeDashboard;
+    let newTileId: string;
     try {
-      next = withNewTile(draft, tile, folderId ? { tabId, folderId } : { tabId }).dashboard;
+      ({ dashboard: next, id: newTileId } = withNewTile(draft, tile, folderId ? { tabId, folderId } : { tabId }));
     } catch (err) {
       error = err instanceof Error && err.message ? err.message : "That tile can't be added.";
       return;
@@ -440,6 +442,13 @@
     writeLastTarget({ dashboardId: target.id, tabId, ...(folderId ? { folderId } : {}) });
     toast.success(`Added "${tile.name}" to your unsaved changes on ${target.name}. Save to keep it.`);
     showTabRequest.set(tabId);
+    // Shown where it lands once the editor is back (tenet 12: as a tile added in the editor is).
+    const words = newItemWords(tile.kind);
+    showSafely(() => {
+      const now = $session?.dashboardId === target.id ? $session.draft : null;
+      if (!now) throw new Error('Add to HOPS: the unsaved changes went away before the new tile could be shown');
+      showNewOnArrival(now, [newTileId], words.called);
+    }, words.made);
     void goto(dashboardHref(target.path));
   }
 

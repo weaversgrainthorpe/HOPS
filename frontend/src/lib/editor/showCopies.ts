@@ -124,6 +124,18 @@ export function showNewCopies(
 }
 
 /**
+ * Show new items `ids` on dashboard `d` (its draft) that the page is about to go to (Add to HOPS going back
+ * to the editor), the same way as above: the reveal waits for that dashboard to open (stores/reveal.ts) and
+ * switches to the items' tab itself; if it doesn't open in time, the reveal's own message says so. Throws
+ * when none of `ids` is in `d` (showSafely then says the tile was added but couldn't be shown).
+ */
+export function showNewOnArrival(d: TreeDashboard, ids: string[], called?: string): void {
+  const places = ids.map((id) => copyPlace(d, id)).filter((p): p is CopyPlace => !!p);
+  if (places.length === 0) throw new Error(`showNewOnArrival: ${ids.join(', ')} not in dashboard ${d.id}`);
+  requestReveal(revealFor(d.id, places.filter((p) => p.tabId === places[0].tabId), called));
+}
+
+/**
  * The Show button for copies just saved on ANOTHER dashboard `target` (as stored now, after the copy):
  * opens it, switches to the tab and marks the copies. `tabs`: the copies are whole tabs.
  */

@@ -28,6 +28,9 @@ import { isAuthenticated, authChecked, mustChangePassword } from '$lib/stores/au
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
 import { ICON_NONE_USABLE } from '$lib/utils/addressLookup';
+import { begin, resetEditSessionForTests, session } from '$lib/stores/editSession';
+import { revealRequest } from '$lib/stores/reveal';
+import { get } from 'svelte/store';
 import AddPage from './+page.svelte';
 
 const dash = () => ({ id: 'a', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 3, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [] }] });
@@ -193,3 +196,26 @@ describe('Add to HOPS on a narrow screen', () => {
     });
   }
 });
+
+// Tenet 12: a tile Add to HOPS puts into this tab's unsaved changes is shown where it lands, the way a
+// tile added in the editor is: the reveal for it waits for the dashboard the page goes back to.
+describe('Add to HOPS into this tab\'s unsaved changes', () => {
+  afterEach(() => {
+    revealRequest.set(null);
+    resetEditSessionForTests();
+  });
+
+  it('asks the dashboard it goes back to to show the new tile, named as a new tile', async () => {
+    config.set(whole());
+    begin('a');
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Example'));
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(get(session)!.draft.tabs[0].items).toHaveLength(1), { timeout: 4000 });
+    const id = get(session)!.draft.tabs[0].items[0].id;
+    expect(get(revealRequest)).toMatchObject({ dashboardId: 'a', tabId: 't', folderIds: [], tileId: id, mark: 'copies', called: 'the new tile' });
+    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+  });
+});
+
