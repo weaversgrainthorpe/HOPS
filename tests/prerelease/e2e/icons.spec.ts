@@ -1,3 +1,4 @@
+import zlib from 'node:zlib';
 import { test, expect, type Page } from './fixtures';
 import { getCsrfToken, deleteDashboardsNamed, setUsableWidth, seedDashboard } from '../helpers';
 import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
@@ -6,24 +7,59 @@ import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 // delete (an icon in use lists its places first), the user's categories (Manage categories), search, the sidebar
 // position, the offline note, and a failed upload is a visible error. Synthetic images only.
 
-// A 1×1 PNG.
-const PNG = Buffer.from(
-	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-	'base64'
-);
-const png = (name: string) => ({ name, mimeType: 'image/png', buffer: PNG });
+// A 1×1 PNG of its own for each upload: HOPS keeps one copy of a picture uploaded twice (the second upload is the
+// entry already there, rework 3.4), so tests that upload several icons each give a different picture.
+let pngs = 0;
+function uniquePng(): Buffer {
+	const n = ++pngs;
+	const pixel = Buffer.from([0, (n * 37) & 255, (n * 101 + Date.now()) & 255, (Math.random() * 256) | 0, 255]);
+	const chunk = (type: string, data: Buffer) => {
+		const len = Buffer.alloc(4);
+		len.writeUInt32BE(data.length);
+		const crc = Buffer.alloc(4);
+		crc.writeUInt32BE(zlib.crc32(Buffer.concat([Buffer.from(type), data])) >>> 0);
+		return Buffer.concat([len, Buffer.from(type), data, crc]);
+	};
+	const ihdr = Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]); // 1×1, 8-bit RGBA
+	return Buffer.concat([
+		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+		chunk('IHDR', ihdr),
+		chunk('IDAT', zlib.deflateSync(pixel)),
+		chunk('IEND', Buffer.alloc(0))
+	]);
+}
+const png = (name: string) => ({ name, mimeType: 'image/png', buffer: uniquePng() });
 
 const side = (page: Page) => page.getByRole('navigation', { name: 'Settings sections' });
-const grid = (page: Page) => page.getByRole('list', { name: 'Your icons' });
+// The one list (rework 3.4: built-ins and yours in one list, owner 2026-11-29); "Your icons" is its Source Yours.
+const grid = (page: Page) => page.getByRole('list', { name: 'Icons', exact: true });
 // An icon's group (Task 46: the tiles that use it are listed inside it, so only the top-level items).
 const card = (page: Page, name: string) => grid(page).locator(':scope > li').filter({ has: page.getByRole('button', { name, exact: true }) });
 const tag = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
-async function openIcons(page: Page) {
+/** Waits for the list's read that `change` starts (reads wait a moment after each change) and for it to be shown. */
+async function listRead(page: Page, change: () => Promise<unknown>, want: (u: URL) => boolean) {
+	const read = page.waitForResponse((r) => {
+		const u = new URL(r.url());
+		return u.pathname === '/api/icons' && r.request().method() === 'GET' && want(u);
+	});
+	await change();
+	await read;
+	await expect(page.locator('ul.picture-rows.stale-data')).toHaveCount(0);
+}
+
+async function openIcons(page: Page, yours = true) {
 	await page.goto('/settings/icons');
 	await expect(page.getByRole('heading', { name: 'Icons', level: 2, exact: true })).toBeVisible();
 	// Manage categories sits in the top row, after Upload icons and From address (Task 96).
 	await expect(page.getByRole('group', { name: 'Icon actions' }).getByRole('button').last()).toHaveText('Manage categories');
+	await expect(grid(page)).toBeVisible();
+	if (yours) await showYours(page);
+}
+
+/** Your icons, as the page's own section showed them: the one list's Source Yours (a page load starts on Both). */
+async function showYours(page: Page) {
+	await listRead(page, () => page.getByLabel('Source', { exact: true }).selectOption('yours'), (u) => u.searchParams.get('source') === 'yours');
 }
 
 test.describe('Settings › Icons', () => {
@@ -35,39 +71,54 @@ test.describe('Settings › Icons', () => {
 		return { 'X-CSRF-Token': await getCsrfToken(page.context()) };
 	}
 
-	async function apiUpload(page: Page, name: string, categoryId = 'uploads') {
+	/**
+	 * Uploads an icon (it goes into Uploads: Task 95), then moves it to `category` when given (the one list's Edit…).
+	 * id is its row's number: a tile points at it as "yours:<id>".
+	 */
+	async function apiUpload(page: Page, name: string, category = 'uploads') {
 		const r = await page.request.post('/api/icons/upload', {
 			headers: await csrf(page),
-			multipart: { categoryId, name, file: png(`${name}.png`) }
+			multipart: { name, file: png(`${name}.png`) }
 		});
 		expect(r.status(), await r.text()).toBe(200);
-		const body = await r.json();
-		madeIcons.push(body.id);
-		return body as { id: string; url: string };
+		const body = (await r.json()) as { entry: { ref: string; address: string } };
+		madeIcons.push(body.entry.ref);
+		if (category !== 'uploads') {
+			const m = await page.request.put(`/api/icons/${encodeURIComponent(body.entry.ref)}`, { headers: await csrf(page), data: { name, category } });
+			expect(m.status(), await m.text()).toBe(200);
+		}
+		return { id: body.entry.ref.replace(/^yours:/, ''), url: body.entry.address };
 	}
 
 	async function apiCategory(page: Page, name: string) {
-		const id = `e2e-${tag()}`;
-		const r = await page.request.post('/api/icon-categories', { headers: await csrf(page), data: { id, name, icon: 'mdi:folder-outline', order: 99 } });
+		const r = await page.request.post('/api/icon-categories', { headers: await csrf(page), data: { name, icon: 'mdi:folder-outline' } });
 		expect(r.status(), await r.text()).toBe(200);
-		madeCats.push(id);
-		return id;
+		const ref = ((await r.json()) as { ref: string }).ref;
+		madeCats.push(ref);
+		return ref;
 	}
 
-	/** Every icon the user has whose name starts with prefix (the UI-made ones), for cleanup. */
+	/** Every icon of yours whose name starts with prefix (the UI-made ones), for cleanup. */
 	async function trackByPrefix(page: Page, prefix: string) {
-		const all = await (await page.request.get('/api/icons')).json();
-		for (const i of all) if (i.name.startsWith(prefix) && !madeIcons.includes(i.id)) madeIcons.push(i.id);
+		const r = await page.request.get(`/api/icons?source=yours&size=200&q=${encodeURIComponent(prefix)}`);
+		expect(r.status(), await r.text()).toBe(200);
+		const l = (await r.json()) as { rows: { name: string; entry: { ref: string } }[] };
+		for (const i of l.rows) if (i.name.startsWith(prefix) && !madeIcons.includes(i.entry.ref)) madeIcons.push(i.entry.ref);
 	}
 
 	test.afterEach(async ({ page }) => {
-		for (const id of madeIcons.splice(0)) {
-			const r = await page.request.delete(`/api/icons/${id}?force=1`, { headers: await csrf(page) });
-			expect([200, 404], `cleanup icon ${id}: ${await r.text()}`).toContain(r.status());
+		for (const ref of madeIcons.splice(0)) {
+			const r = await page.request.delete(`/api/icons/${encodeURIComponent(ref)}?clear=1`, { headers: await csrf(page) });
+			// Gone already (the test deleted it): the server says so, in words.
+			const text = await r.text();
+			if (r.status() === 400 && text.includes("that icon isn't there any more")) continue;
+			expect([200, 404], `cleanup icon ${ref}: ${text}`).toContain(r.status());
 		}
-		for (const id of madeCats.splice(0)) {
-			const r = await page.request.delete(`/api/icon-categories/${id}?moveTo=uploads`, { headers: await csrf(page) });
-			expect([200, 404], `cleanup category ${id}: ${await r.text()}`).toContain(r.status());
+		for (const ref of madeCats.splice(0)) {
+			const r = await page.request.delete(`/api/icon-categories/${encodeURIComponent(ref)}?moveTo=uploads`, { headers: await csrf(page) });
+			const text = await r.text();
+			if (r.status() === 400 && text.includes("that category isn't there any more")) continue;
+			expect([200, 404], `cleanup category ${ref}: ${text}`).toContain(r.status());
 		}
 		if (madeDashes.length) await deleteDashboardsNamed(page, madeDashes.splice(0));
 	});
@@ -84,12 +135,11 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('upload one icon: it appears, unused, in the Uploads category', async ({ page }) => {
-		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const name = `up1-${tag()}`;
 		await openIcons(page);
 		// No upload chooses its category (Task 95): the line says where it goes and how to move one.
 		await expect(page.getByRole('group', { name: 'Icon actions' }).getByRole('combobox')).toHaveCount(0);
-		await expect(page.getByTestId('upload-hint')).toHaveText('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
+		await expect(page.getByTestId('upload-hint')).toHaveText('Uploads go into Icons › Uploads. To move one to another category, use its Edit…');
 		await page.getByLabel('Choose icon images to upload').setInputFiles(png(`${name}.png`));
 		await expect(page.getByRole('status').filter({ hasText: 'Uploaded 1 icon.' })).toBeVisible();
 		await trackByPrefix(page, name);
@@ -99,7 +149,6 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('upload several icons at once', async ({ page }) => {
-		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const p = `multi-${tag()}`;
 		await openIcons(page);
 		await page.getByLabel('Choose icon images to upload').setInputFiles([png(`${p}-a.png`), png(`${p}-b.png`), png(`${p}-c.png`)]);
@@ -109,14 +158,13 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('a failed upload shows an error naming the file and the reason', async ({ page }) => {
-		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const p = `bad-${tag()}`;
 		await openIcons(page);
 		// Not really an image: the server can't decode it.
 		await page.getByLabel('Choose icon images to upload').setInputFiles({ name: `${p}.png`, mimeType: 'image/png', buffer: Buffer.from('not an image') });
 		const alert = page.getByRole('alert').filter({ hasText: 'The upload failed.' });
 		await expect(alert).toBeVisible();
-		await expect(alert).toContainText(`${p}.png: not uploaded: This icon can't be used: the file is damaged or isn't a picture HOPS can read`);
+		await expect(alert).toContainText(`${p}.png: not uploaded: This icon can't be used: the icon isn't a picture HOPS can read (PNG, JPEG, GIF, WebP, SVG or ICO)`);
 		// And a server failure is shown too, never swallowed.
 		await page.route((u) => u.pathname === '/api/icons/upload', (route) => route.fulfill({ status: 500, json: { error: 'disk full' } }));
 		await page.getByLabel('Choose icon images to upload').setInputFiles(png(`${p}-2.png`));
@@ -126,7 +174,6 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('rename an icon; the new name is kept after a reload', async ({ page }) => {
-		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const name = `ren-${tag()}`;
 		await apiUpload(page, name);
 		await openIcons(page);
@@ -137,11 +184,11 @@ test.describe('Settings › Icons', () => {
 		await expect(dlg).toHaveCount(0);
 		await expect(card(page, `${name}-renamed`)).toBeVisible();
 		await page.reload();
+		await showYours(page);
 		await expect(card(page, `${name}-renamed`)).toBeVisible();
 	});
 
 	test('recategorise an icon; the category filter shows it there', async ({ page }) => {
-		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const name = `cat-${tag()}`;
 		const catName = `Recat ${tag()}`;
 		await apiCategory(page, catName);
@@ -158,7 +205,6 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('delete an unused icon after a normal confirmation', async ({ page }) => {
-		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const name = `del-${tag()}`;
 		await apiUpload(page, name);
 		await openIcons(page);
@@ -173,7 +219,6 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('deleting an icon in use lists where it is used first', async ({ page }) => {
-		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const name = `inuse-${tag()}`;
 		const icon = await apiUpload(page, name);
 		const p = `icn${tag()}`;
@@ -233,7 +278,6 @@ test.describe('Settings › Icons', () => {
 	// Task 46: like the Duplicates report, the tiles that use an icon are listed under it, always, each with
 	// the reports' Locate and Edit… (no Open address or Delete), and Locate lands on the tile.
 	test('an icon used by a tile lists that tile with Locate and Edit…, and Locate lands on the tile', async ({ page }) => {
-		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const name = `placed-${tag()}`;
 		const icon = await apiUpload(page, name);
 		const p = `icp${tag()}`;
@@ -263,7 +307,6 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('categories: add, rename, see the count, delete moving its icons', async ({ page }) => {
-		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const t = tag();
 		await openIcons(page);
 		// No categories section on the page (Task 96): the Manage categories dialog holds it.
@@ -282,8 +325,8 @@ test.describe('Settings › Icons', () => {
 		await opened.getByRole('button', { name: 'Cancel' }).click();
 		await expect(opened).toHaveCount(0);
 		await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', '');
-		const all = await (await page.request.get('/api/icon-categories')).json();
-		const id = all.find((c: { name: string }) => c.name === `Mine ${t}`).id;
+		const all = (await (await page.request.get('/api/icon-categories')).json()) as { categories: { ref: string; name: string }[] };
+		const id = all.categories.find((c) => c.name === `Mine ${t}`)!.ref;
 		madeCats.push(id);
 
 		// Edit… opens the one Edit category dialog: Name and Icon (optional, Task 87), Cancel and Save.
@@ -318,28 +361,28 @@ test.describe('Settings › Icons', () => {
 		await expect(manager).toHaveCount(0);
 		// Closing takes the request off the address, so a reload doesn't open it again.
 		await expect(page).toHaveURL(/\/settings\/icons$/);
+		await showYours(page);
 		await expect(card(page, iconName)).toContainText('Uploads');
 	});
 
 	test('search narrows the grid by name', async ({ page }) => {
-		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const t = tag();
 		await apiUpload(page, `findme-${t}`);
 		await apiUpload(page, `other-${t}`);
-		await openIcons(page);
+		// The whole one list (Source Both): a search finds the one, built-ins and all.
+		await openIcons(page, false);
 		await page.getByRole('searchbox', { name: 'Search', exact: true }).fill(`findme-${t}`);
 		await expect(grid(page).locator(':scope > li')).toHaveCount(1);
 		await expect(card(page, `findme-${t}`)).toBeVisible();
 		await page.getByRole('searchbox', { name: 'Search', exact: true }).fill(`nothing-${t}`);
-		// No match (Task 67): "Nothing matches …" in Your icons, with Clear search.
-		const none = page.locator('section[aria-labelledby="uploads-heading"] [data-empty="no-match"]');
+		// No match (Task 67): "Nothing matches …" in the one list, with Clear search.
+		const none = page.locator('[data-picture-list] [data-empty="no-match"]');
 		await expect(none).toContainText(`Nothing matches "nothing-${t}".`);
 		await none.getByRole('button', { name: 'Clear search' }).click();
 		await expect(page.getByRole('searchbox', { name: 'Search', exact: true })).toHaveValue('');
 	});
 
 	test('your icons are rows: every name is one line high at 1024 and 1600 px, long and hash names cut with "…"', async ({ page }) => {
-		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const t = tag();
 		const long = `long-${t} Pitacs Twin & Earth Cable (6242Y) Grey 2.5mm2 Drum | Extra Long Synthetic Name`;
 		const hash = `${t}`.replace(/[^0-9a-f]/g, '0').padEnd(32, 'a').slice(0, 32);
@@ -382,9 +425,10 @@ test.describe('Settings › Icons', () => {
 		await expect(hashBtn).toHaveText(hash);
 		await expect(hashBtn).toHaveAttribute('aria-expanded', 'true');
 
-		// Extra large text at 1024 px: still one line per name, and no sideways scroll.
+		// Extra large text at 1024 px: still one line per name, and no sideways scroll. The whole one list (as the old
+		// page held the built-in icons' rows under yours), so rows with longer details are there to wrap.
 		await setUsableWidth(page, 1024, 900);
-		await openIcons(page);
+		await openIcons(page, false);
 		const up = page.locator('.navbar').getByRole('button', { name: 'Increase text size' });
 		for (let i = 0; i < 4 && (await up.isEnabled()); i++) await up.click();
 		await expect(up).toBeDisabled();
