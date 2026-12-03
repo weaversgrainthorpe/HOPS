@@ -144,6 +144,19 @@ describe('IconEditModal: the type-ahead says what it found, for the text typed n
 		await waitFor(() => expect(document.getElementById('icon-suggest-status')?.textContent).toContain("Couldn't look up the icons: HOPS is restarting"));
 		expect(screen.queryByRole('listbox', { name: 'Icon suggestions' })).toBeNull();
 	});
+	it('a full names list that could not be loaded is said under the box, with its reason; the suggestions still come', async () => {
+		names.load.mockRejectedValue(new Error('the file could not be fetched'));
+		api.getPictureList.mockImplementation(async () => pictureList([pictureRow('mdi:server', 'Server', { source: 'mdi', entry: { ref: 'mdi:server' } })], { sources }));
+		open();
+		const input = screen.getByRole('combobox');
+		await fireEvent.input(input, { target: { value: 'mdi:serv' } });
+		await screen.findByRole('listbox', { name: 'Icon suggestions' });
+		await waitFor(() =>
+			expect(document.getElementById('icon-suggest-status')?.textContent).toContain(
+				"Couldn't load the full icon names list: the file could not be fetched"
+			)
+		);
+	});
 });
 
 describe('IconEditModal: Save keeps, Cancel throws away (tenet 5)', () => {

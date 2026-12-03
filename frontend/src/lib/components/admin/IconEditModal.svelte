@@ -182,9 +182,11 @@
     else if (listShown && suggestions.length === 0 && !suggestError) parts.push('No matching icons.');
     if (bundled.length === 0) parts.push("The built-in icons couldn't be loaded. Reload the page.");
     if (suggestError) parts.push(`Couldn't look up the icons: ${suggestError}`);
+    // The names list tells the live preview whether a typed name exists: its failure is said, not only logged.
+    if (namesState === 'failed') parts.push(`Couldn't load the full icon names list: ${namesError}`);
     return parts.join(' ');
   });
-  const statusVisible = $derived(listShown || !!suggestError);
+  const statusVisible = $derived(listShown || !!suggestError || namesState === 'failed');
 
   // ── Suggestion pictures ───────────────────────────
   // Most suggestions come from the names-only list, so their pictures are not in memory. Once the
