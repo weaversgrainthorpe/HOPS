@@ -3,7 +3,7 @@
  * as Settings › Icons, Settings › Backgrounds and both pickers draw it (PictureList.svelte): the words of a row,
  * read from the server's answer as it is sent (generated PictureRow, UsePlace). Nothing here is stored or sent.
  */
-import type { ListSource, PictureRow, PictureUsage, UsePlace } from '$lib/generated/wire';
+import type { ListSource, PictureAdded, PictureRow, PictureUsage, UsePlace } from '$lib/generated/wire';
 import type { PictureKind } from '$lib/utils/api';
 import type { UsagePart } from '$lib/usage/places';
 import { SIZE_UNREAD, rowSizeText, sizeText } from '$lib/backgrounds/backgroundManage';
@@ -29,6 +29,14 @@ export function originTag(row: Pick<PictureRow, 'builtIn' | 'addedBy'>, setName 
  */
 export function setNameOf(row: Pick<PictureRow, 'builtIn' | 'source'>, sources: readonly ListSource[] | undefined): string | undefined {
 	return row.builtIn ? sources?.find((s) => s.key === row.source)?.label : undefined;
+}
+
+/**
+ * What an add says (an upload, From address): the one HOPS used when the picture was already there (the server's
+ * notice names it), else `added`. The one wording of "already there" (R3.4 review B8).
+ */
+export function addedText(a: Pick<PictureAdded, 'reused' | 'notice' | 'entry'>, added = `Added as "${a.entry.name ?? ''}"`): string {
+	return a.reused ? (a.notice ?? `Already one of yours, as "${a.entry.name ?? ''}"`) : added;
 }
 
 /** Said on a row whose picture can't be shown: one of yours whose file has gone, a built-in this HOPS doesn't have. */

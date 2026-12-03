@@ -78,9 +78,13 @@ beforeEach(() => {
 	confirmMock.mockReset();
 	confirmMock.mockResolvedValue(true);
 	server.rows = structuredClone(icons);
-	api.getPictureList.mockImplementation(async (_kind: string, ask = {}) =>
-		pictureList(narrowRows(server.rows, ask), { all: server.rows.length, categories: structuredClone(cats) })
-	);
+	api.getPictureList.mockImplementation(async (_kind: string, ask: { at?: string } = {}) => {
+		const rows = narrowRows(server.rows, ask);
+		// `at` (the page that holds an entry, as store.ListIcons answers it): here, its row alone.
+		const at = ask.at ? rows.find((r) => r.entry.ref === ask.at) : undefined;
+		if (ask.at) return pictureList(at ? [at] : [], { all: server.rows.length, categories: structuredClone(cats), at: { ref: ask.at, found: !!at } });
+		return pictureList(rows, { all: server.rows.length, categories: structuredClone(cats) });
+	});
 	api.getPictureUsage.mockResolvedValue(structuredClone(uses));
 	try {
 		localStorage.clear();

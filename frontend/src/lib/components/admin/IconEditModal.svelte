@@ -18,7 +18,7 @@
   import type { ListSource, PictureEntry, PictureRow } from '$lib/generated/wire';
   import { iconUrlSummary, uploadTypeProblem, uploadsHint, ICON_UPLOAD_TYPES, UPLOADS_PLACE, PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
   import { drawnIcon } from '$lib/icons/iconPointer';
-  import { originTag, setNameOf, PICTURE_WORDS } from '$lib/pictures/pictureList';
+  import { addedText, originTag, setNameOf, PICTURE_WORDS } from '$lib/pictures/pictureList';
   import { errorReason } from '$lib/utils/errors';
   import { HOPS_ICON_PREFIXES } from '$lib/icons/hopsIcons';
   import SourceTag from '../shared/SourceTag.svelte';
@@ -439,7 +439,7 @@
       pickedName = a.entry.name ?? '';
       pickedRef = a.entry.ref;
       iconSearch = '';
-      toast.success(a.reused ? (a.notice ?? `Already one of your icons, as "${pickedName}"`) : `Uploaded "${pickedName}" to ${UPLOADS_PLACE}`);
+      toast.success(addedText(a, `Uploaded "${pickedName}" to ${UPLOADS_PLACE}`));
     } catch (err) {
       uploadError = err instanceof Error ? err.message : "Couldn't upload the file";
     } finally {

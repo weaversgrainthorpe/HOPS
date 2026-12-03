@@ -58,7 +58,7 @@
   import { BACKGROUND_PREVIEW_SIZE, BACKGROUND_UPLOAD_TYPES, afterDeleteText, backgroundTypeProblem, usedByLine as backgroundUsedByLine } from '$lib/backgrounds/backgroundManage';
   import { iconPlace, pictureBackgroundPlace, backgroundPlaceLabel } from '$lib/usage/places';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
-  import { FIRST_CATEGORIES, OTHER_SET_CATEGORY, PICTURE_WORDS, SET_CATEGORY_NOTE, placesOf, rowFacts, rowParts, setNameOf } from '$lib/pictures/pictureList';
+  import { FIRST_CATEGORIES, OTHER_SET_CATEGORY, PICTURE_WORDS, SET_CATEGORY_NOTE, addedText, placesOf, rowFacts, rowParts, setNameOf } from '$lib/pictures/pictureList';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
@@ -169,16 +169,16 @@
 
   /**
    * Reads the list as the toolbar asks, and, given `at` (a row just added or changed), the page that holds it
-   * instead of the page asked for. The answer, or null when it failed (said by the LoadError) or a newer read
-   * replaced it.
+   * instead of the page asked for. The answer; 'failed' when it failed (said by the LoadError); 'superseded' when a
+   * newer read replaced it (its answer was not shown).
    */
-  async function loadList(at?: string): Promise<PictureList | null> {
+  async function loadList(at?: string): Promise<PictureList | 'failed' | 'superseded'> {
     const n = ++asked;
     const started = ++reads;
     loading = true;
     try {
       const l = await getPictureList(kind, { q: query.trim(), source, category, setCategory, sort, page, size, ...(at ? { at } : {}) });
-      if (n !== asked) return null;
+      if (n !== asked) return 'superseded';
       for (const r of l.rows) if (!firstRead.has(r.entry.ref)) firstRead.set(r.entry.ref, started);
       if (l.page !== page) {
         // The page the server answered (the one holding `at`): shown without reading it again.
@@ -191,8 +191,9 @@
       sources = l.sources;
       return l;
     } catch (e) {
-      if (n === asked) listError = errorReason(e);
-      return null;
+      if (n !== asked) return 'superseded';
+      listError = errorReason(e);
+      return 'failed';
     } finally {
       if (n === asked) loading = false;
     }
@@ -307,12 +308,17 @@
   async function reveal(ref: string, name: string) {
     elsewhere = null;
     if (!rows.some((r) => r.entry.ref === ref)) {
-      let l = await loadList(ref);
-      if (!l) return; // the failed read is said by the list's LoadError
-      if (l.at?.hidden && query.trim()) {
+      let l = await readFor(ref);
+      if (l === 'failed') return; // the failed read is said by the list's LoadError
+      if (l !== 'superseded' && l.at?.hidden && query.trim()) {
         quietly(() => setQuery(''));
-        l = await loadList(ref);
-        if (!l) return;
+        l = await readFor(ref);
+        if (l === 'failed') return;
+      }
+      if (l === 'superseded') {
+        // Newer reads kept replacing this one (the toolbar changed meanwhile): said, never left quiet (B16).
+        elsewhere = { ref, name, text: `"${name}" isn't marked: the list was read again meanwhile. Search for it to find it.`, show: false };
+        return;
       }
       if (l.at?.hidden) {
         const where = l.at.categoryName ? ` It is in ${l.at.categoryName}.` : '';
@@ -325,6 +331,13 @@
     if (!marked) {
       elsewhere = { ref, name, text: `Couldn't show "${name}" in the list: HOPS didn't find it there. Reload the page to read the list again.`, show: false };
     }
+  }
+
+  /** loadList(ref), asked again (twice at most) when a newer read replaced it: the newer read's filters apply. */
+  async function readFor(ref: string): Promise<PictureList | 'failed' | 'superseded'> {
+    let l = await loadList(ref);
+    for (let again = 0; l === 'superseded' && again < 2; again++) l = await loadList(ref);
+    return l;
   }
 
   /** Show: clears the filters that hide the row, and goes to it. */
@@ -358,15 +371,12 @@
     showFromAddress = !showFromAddress;
   }
 
-  /** What an add says: the one HOPS used when the picture was already there, else what it was added as. */
-  const addedText = (a: PictureAdded) => (a.reused ? (a.notice ?? `Already one of yours, as "${a.entry.name}"`) : `Added as "${a.entry.name}"`);
-
   async function handleFiles(files: File[]) {
     uploading = true;
     uploadResults = [];
     const results: UploadOutcome[] = [];
     let firstAdded: PictureAdded | null = null;
-    const added: string[] = [];
+    const added: PictureAdded[] = [];
     try {
       for (const [i, file] of files.entries()) {
         uploadProgress = uploadingText(i, files.length);
@@ -379,7 +389,7 @@
           const a = await uploadPicture(kind, file, { tileName: ownerName });
           results.push({ file: file.name, ok: true, message: addedText(a) });
           firstAdded ??= a;
-          added.push(a.entry.ref);
+          added.push(a);
         } catch (err) {
           results.push({ file: file.name, ok: false, message: errorReason(err) });
         }
@@ -392,16 +402,23 @@
     if (!firstAdded) return;
     await reload();
     if (choosing && multiple) {
-      // A slideshow: every uploaded background joins it (one already in it stays in it).
-      for (const ref of added) {
-        const row = await rowOf(ref);
-        if (row && !chosen.includes(ref)) onchoose?.(row);
+      // A slideshow: every uploaded background joins it (one already in it stays in it). One HOPS can't find is
+      // said beside the upload's results, never dropped quietly (R3.4 review B2).
+      const notJoined: UploadOutcome[] = [];
+      for (const a of added) {
+        if (chosen.includes(a.entry.ref)) continue;
+        const row = await rowOf(a.entry.ref);
+        if (row) onchoose?.(row);
+        else notJoined.push({ file: a.entry.name ?? '', ok: false, message: notJoinedText(a.entry.name ?? '') });
       }
+      if (notJoined.length) uploadResults = [...uploadResults, ...notJoined];
     } else if (choosing && !results.some((r) => !r.ok)) {
       // A picker: an upload made there is made to be used (as From address's "Add and use"), unless a file failed
-      // (the picker stays open so its result can be read).
+      // (the picker stays open so its result can be read). Which one HOPS used, when the picture was already there,
+      // is said in a toast, as the picker closes (R3.4 review B4).
       const row = await rowOf(firstAdded.entry.ref);
       if (row) {
+        if (firstAdded.reused) toast.success(addedText(firstAdded));
         onchoose?.(row);
         return;
       }
@@ -409,22 +426,29 @@
     await reveal(firstAdded.entry.ref, firstAdded.entry.name ?? '');
   }
 
-  /** The row of ref, read from the server (it may be on another page): null when it can't be read. */
+  /**
+   * The row of ref, asked of the server wherever it is (`at`: the page that holds it among yours, one row a page):
+   * null when HOPS didn't find it or the read failed (said in a toast).
+   */
   async function rowOf(ref: string): Promise<PictureRow | null> {
     const here = rows.find((r) => r.entry.ref === ref);
     if (here) return here;
     try {
-      const l = await getPictureList(kind, { source: 'yours', size: 200 });
-      return l.rows.find((r) => r.entry.ref === ref) ?? null;
+      const l = await getPictureList(kind, { source: 'yours', size: 1, at: ref });
+      return l.at?.found ? (l.rows.find((r) => r.entry.ref === ref) ?? null) : null;
     } catch (e) {
       toast.error(`Couldn't read the new ${words.one}: ${errorReason(e)}`);
       return null;
     }
   }
 
+  /** An upload a slideshow picker couldn't add to the slideshow: where it is, and what to do. */
+  const notJoinedText = (name: string) =>
+    `Couldn't add "${name}" to the slideshow: HOPS didn't find it after the upload. It is in Uploads: choose it in the list to add it.`;
+
   async function fromAddressAdded(a: PictureAdded) {
     showFromAddress = false;
-    toast.success(a.reused ? (a.notice ?? `Already one of yours, as "${a.entry.name}"`) : `Added "${a.entry.name}" (From an address)`);
+    toast.success(addedText(a, `Added "${a.entry.name}" (From an address)`));
     await reload();
     if (choosing) {
       // The picker uses it (HOPS's copy, never the address); one already in a slideshow stays in it.
