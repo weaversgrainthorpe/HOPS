@@ -296,8 +296,8 @@ background picker and message in HOPS look and read the same.
   away. An icon or background that arrives as a web address on another
   site (an import, a restored backup, or older data when HOPS is updated)
   is copied into HOPS **once**, as that data arrives (an imported Homer
-  logo, a Dashy or Heimdall icon, an older tile's icon go into **Your
-  icons**, backgrounds into **Your backgrounds**). If the address is one of
+  logo, a Dashy or Heimdall icon, an older tile's icon go into **Uploads
+  in Settings › Icons**, backgrounds into **Uploads in Settings › Backgrounds**). If the address is one of
   the Dashboard Icons that come with HOPS, HOPS uses its own copy. One HOPS
   couldn't copy is removed (an icon shows HOPS's generic icon, a background
   what's behind it), and HOPS never tries again by itself. When the admin
@@ -321,9 +321,13 @@ background picker and message in HOPS look and read the same.
   **Locate** and **Edit…** (saved straight to that dashboard, without edit
   mode), each on its own small used-by row. The background picker is this
   same list.
-- **Settings › Icons** works the same way: one **Search**, **Category**
-  (with how many each holds) and **Sort by** for **Your icons** and
-  **Built-in icons**; every place that uses an icon, on its own small
+- **One list of icons, one of backgrounds.** Settings › Icons, Settings ›
+  Backgrounds and both pickers show your own pictures and the built-in ones
+  in one list, with **Search**, **Source** (Both, Yours, All built-in or one
+  set), **Category** (its counts add up, with a line for the icons only in
+  a set's own categories), **Sort by** (with **Best match** while you
+  search), each row marked as yours or *Built-in · its set*, and
+  **Manage categories** on the page; every place that uses an icon, on its own small
   used-by row with **Locate** and, for a tile, **Edit…**; and a bigger icon when you point at, Tab to or
   tap one.
 - **The Edit icon window has Cancel and Save,** so you can try icons and

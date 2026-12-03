@@ -835,8 +835,8 @@ yet) opens the icon editor:
   Icons), or `fa6-solid:`, `fa6-regular:` or `fa6-brands:` (Font Awesome).
   A name from any other icon set is refused, with that list.
 - **Browse** opens **Choose an icon**: the same list as **Settings › Icons**,
-  with the same **Search**, **Category** and **Sort by**. A search looks
-  through **Your icons** and every built-in icon at once (Dashboard Icons,
+  with the same **Search**, **Source**, **Category** and **Sort by**. A search looks
+  through your own icons and every built-in icon at once (Dashboard Icons,
   the Icon library, Material Design, Simple Icons and Font Awesome), so the
   picker finds exactly what **Settings › Icons** finds. Click **Choose** on an
   icon to use it; the **×** at the top right closes the picker without
@@ -901,7 +901,7 @@ used. Add one **From address** and HOPS fetches it once and keeps its own
 copy. When an icon arrives as a web address on another site (an imported
 Homer, Dashy, Heimdall or HOPS file, a restored backup, or a tile, folder,
 tab, detector or category icon saved by an older HOPS), HOPS tries **once**
-to copy it into **Your icons** (category **Uploads**) and uses that copy: an
+to copy it into your icons (category **Uploads**) and uses that copy: an
 import does it as the file comes in, and older data is done once, on the
 first start after HOPS is updated or a backup is restored, before it starts
 showing pages. The same picture twice is one icon. If the address is one of
@@ -914,46 +914,50 @@ copy it in with **From address**, then choose it.
 **Settings › Icons › Offline** shows the counts. The largest icon file you
 can upload is said under the **Upload** button.
 
-**Settings › Icons** has one row of controls at the top, then two
-sections: **Your icons** first, then **Built-in icons** (the icons that
-come with HOPS). The controls filter both sections at once; each section's
-heading says how many icons it holds, for example *Your icons (3)*:
+**Settings › Icons** is one list: your own icons and every built-in icon,
+mixed together, with one row of controls at the top. The icon picker
+(**Browse** in the icon editor) is this same list.
 
-- **Search** finds one of your icons by its name, or by the name of a
-  tile, dashboard, tab or folder that uses it (type *Media* to find the
-  icons used on your Media tab). Built-in icons are matched by their name.
-- **Category** lists every category with how many icons it holds across
-  both sections, for example *Media & Streaming (14)*: **Uploads** and
-  **Discovered** first, then a thin line, then all the others A to Z.
-  **Brands** holds the brand logos that come with HOPS: every Simple Icons
-  icon and every Font Awesome brands icon, for example *Brands (3,973)*. It
-  is only in this list, not in **Manage categories**: it shows them, you
-  can't put icons in it. If one of your own categories is called Brands
-  too, this one shows as *Brands (built-in)*. **Symbols** works the same
-  way for the everyday symbols: every Material Design icon and every Font
-  Awesome solid and regular icon, for example *Symbols (9,012)*. Every app
-  icon (Dashboard Icons) is in one of HOPS's categories: the Dashboard Icons
-  project's own category where it clearly fits one (such as *Media &
-  Streaming*), else HOPS's own list of app names, else **Other apps**. An
-  app's light and dark versions are listed with it. If the built-in icon lists
-  couldn't be loaded, a line under the list says the counts aren't shown;
-  **Retry** is under **Built-in icons**.
-- **Sort by**: **Name**, **Most used** or **Not used first**.
+- **Search** finds an icon by its name or its category's name, and one of
+  your icons by the name of a tile, dashboard, tab or folder that uses it
+  (type *Media* to find the icons used on your Media tab). A built-in icon
+  is also found by its full name, such as *mdi:server*. The count beside
+  the box says how many match (*Found n of m*).
+- **Source** chooses whose icons are listed: **Both** (to start with),
+  **Yours**, **All built-in**, or one built-in set (**Dashboard Icons**,
+  **Material Design**, **Simple Icons**, **Font Awesome** and the others),
+  each with how many icons it holds.
+- **Category** lists HOPS's categories with how many icons each holds in
+  the chosen Source, for example *Media & Streaming (14)*: **Uploads** and
+  **Discovered** first, then the rest A to Z, your own categories
+  included. Every app icon (Dashboard Icons) is in one of them: the
+  Dashboard Icons project's own category where it clearly fits one, else
+  HOPS's own list of app names, else **Other apps**; an app's light and
+  dark versions go with it. HOPS also puts some Material Design and Font
+  Awesome icons in its categories (an icon can be in two, such as a
+  database in both *Databases* and *Storage*). The rest of a set's icons
+  are only in that set's own categories: the line under **Category** says
+  how many (*In a set's own categories — n (choose the set as Source to
+  see them)*), so the counts always add up to **All categories**. When an
+  icon is counted in two categories, a second line says so.
+- **Sort by**: **Name**, **Most used** or **Not used first**. While you type
+  a search it also offers **Best match** and starts on it: the exact name
+  first, then names that start with what you typed, then the rest.
 
-When a section has nothing that matches, it says so (*Nothing matches
-"plex" in Media & Streaming.*), with **Clear search** (or **Clear
-filters**, when you chose a category or source too) to show everything
-again. Each heading counts everything in its section, for example *Your
-icons (12)*; while a search or filter is on, the count beside **Search**
-says how many match in both sections (*Found 3 of 13,392 in Your icons and
-Built-in icons*).
+When nothing matches, the list says so (*Nothing matches "plex" in Media &
+Streaming.*), with **Clear search** (or **Clear filters**, when you chose a
+category or source too) to show everything again.
 
-**Your icons** is laid out like the **Duplicates** report: each icon has its own group. Its top line shows the icon,
-the name, and a small line with its category and how much it is used
-(*used by 3 tiles*, or *not used*). **Edit…** (rename it, or move it to
-another category) and **Delete** are on the right. Under that line, every
-place that uses the icon is always listed, each on its own small used-by
-line: a tile shows its name in bold and where it is
+Each icon has its own group, laid out like the **Duplicates** report. Its
+top line shows the icon, the name, and a small line with what it is and
+how much it is used (*used by 3 tiles*, or *not used*). A built-in icon
+says **Built-in** and its set, for example *Built-in · Material Design*;
+one of yours says its category, and how it came in when that isn't
+already clear (see below). On the right: **Edit…** (rename it, or move
+it to another category; a built-in icon too), **Copy name** on a built-in
+icon (to type it in an icon's name box), and **Delete** on one of yours.
+Under that line, every place that uses the icon is always listed, each on
+its own small used-by line: a tile shows its name in bold and where it is
 (*Home › Main › Media*), with **Locate** (go to it on its dashboard) and
 **Edit…** (the tile's own dialog, the same as in the reports; change its
 icon there and the tile moves under its new icon). A folder, tab or
@@ -963,7 +967,8 @@ icon: its **Locate** opens the Settings page where it is listed (for a
 category, that page's **Manage categories** dialog, with it marked). An icon used in more than five
 places lists the first five, then **Show all 12** (and **Show fewer**). If
 HOPS couldn't work out where icons are used, a red message says so at the
-top, each icon says *where used: unknown*, and nothing is listed.
+top, each icon says *where used: unknown*, and nothing is listed. An icon
+whose file HOPS couldn't check says *Couldn't check the file*.
 
 A name too long for the line ends in "…" (point at it, or click it, to see
 it all), and an upload saved without a name shows only the start of its
@@ -974,21 +979,19 @@ it (tap again, or press Escape, to close it). **Edit…** shows the icon
 large at the top of its dialog too.
 
 **Upload icons** (one or several at a time), or add one **From address**.
-Both always go into **Uploads**, as the line under **Upload** says; to move
-an icon to another category, click its **Edit…**. A line there reminds you to add only pictures you have the right to use; HOPS keeps its own copy (the same line is wherever you add a picture, in the pickers too). **Built-in icons** uses the same layout, with **Copy
-name** instead of Edit… and Delete; its **Source** buttons (under its
-heading, each with how many icons that set holds) show only one set, such
-as **Material Design**.
+Both always go into **Uploads**, as the line under **Upload** says: *Uploads
+go into Uploads in Settings › Icons. To move one, open Settings › Icons and
+use its Edit…*. A line there reminds you to add only pictures you have the right to use; HOPS keeps its own copy (the same line is wherever you add a picture, in the pickers too).
 
 Material Design, Font Awesome and Dashboard Icons sort their own icons into
 categories, such as *Weather* or *Media servers*. When **Source** is
-**Material Design**, **Font Awesome** or **Dashboard Icons**, a second list
-appears under the Source buttons: **Material Design category**, **Font
+**Material Design**, **Font Awesome** or **Dashboard Icons**, a third list
+appears beside **Category**: **Material Design category**, **Font
 Awesome category** or **Dashboard Icons category**. It lists that set's
 categories A to Z, each with how many icons it holds, for example
-*Weather (159)* in Material Design, starting with *All Material Design
-icons* (or *All Font Awesome icons*, *All Dashboard Icons icons*) and ending
-with *Not in a category* (that set's icons in none of its categories). Pick
+*Weather (159)* in Material Design, starting with *All Material Design*
+(or *All Font Awesome*, *All Dashboard Icons*) and ending
+with *Other* (that set's icons in none of its categories). Pick
 one to show only those icons; it works together with **Search** and
 **Category**. An icon can be in more than one category, so these counts can
 add up to more than All. Font Awesome's solid, regular and brands icons
@@ -996,9 +999,6 @@ share one list: *Animals* holds the animals of every style. A Dashboard
 Icons icon's light and dark versions are in its categories too. Pick another
 Source and the list goes away, and its choice is cleared; so does **Clear
 filters**. The categories come with HOPS, so they work with no internet.
-These are the set's own categories: in the **Category** list at the top,
-these icons are under *Symbols* or *Brands*, and the Dashboard Icons ones
-under their HOPS category (or *Other apps*).
 
 To add, change or delete your own icon categories, click **Manage
 categories** at the top of the page (beside **Upload icons** and **From
@@ -1038,13 +1038,13 @@ says how many are left beside the box while the search, a category or a
 filter narrows it: *Found 12 of 2,309*. With nothing left it says *Found 0
 of …* beside the "Nothing matches …" line and its **Clear** button.
 
-**Where icons from your devices go.** When you make a tile with a device's
+**Where icons from your devices go.** When you save a tile with a device's
 own icon (the one its web page shows in your browser's tab), HOPS saves a
-copy in **Your icons**, in the category **Discovered** (called *Found on
+copy in your icons, in **Discovered in Settings › Icons** (called *Found on
 your network* before 3.2; HOPS renames it when it starts, unless you gave
-it another name). You find them in **Settings › Icons** under **Your
-icons** (choose **Discovered** in **Category** to show only those), and in
-the icon picker under **Your icons**. An icon filed somewhere other than
+it another name). Nothing is saved if you cancel the tile's dialog. You
+find them in **Settings › Icons** and in the icon picker: choose
+**Discovered** in **Category** to show only those. An icon filed somewhere other than
 where it would normally go has a small tag saying where it came from:
 **Uploaded**, **Discovered** or **From an address** (an upload in
 **Uploads** needs no tag: the category already says it). Icons added
@@ -2187,22 +2187,22 @@ later.
 For backgrounds:
 
 - The backgrounds to choose from are the same list as **Settings ›
-  Backgrounds**: **Your backgrounds**, then **Built-in backgrounds** (in
+  Backgrounds**: your own backgrounds and the built-in ones (in
   categories such as Network, Servers, Homelab and Space; they work with no
-  internet connection), with the same **Search**, **Category** and **Sort
-  by**. Click **Choose** on a background (for a slideshow, **Add to slideshow**
+  internet connection) in one list, with the same **Search**, **Source**,
+  **Category** and **Sort by**. Click **Choose** on a background (for a slideshow, **Add to slideshow**
   or **Remove from slideshow**). Point at a background, or tap it, for a
   bigger view.
 - **Upload backgrounds**: your own JPEG, PNG, GIF or WebP, up to 25 MB by
   default (**Settings › Global settings › Uploads › Largest background**). An upload, and **From address**, always go into
-  **Backgrounds › Uploads**, as the line under **Upload** says. Another line asks you to add only pictures you have the right to use; HOPS keeps its own copy. Each file's
+  **Uploads in Settings › Backgrounds**, as the line under **Upload** says. Another line asks you to add only pictures you have the right to use; HOPS keeps its own copy. Each file's
   result is listed. To move a background to another category, click its
   **Edit…**. You add, change and delete categories on **Settings ›
   Backgrounds**.
 - **From address**: copy a background's address in your browser
   (right-click the background › **Copy image address**), paste it, click
   **Preview**, then **Add and use**. HOPS fetches it once and keeps its own
-  copy in **Your backgrounds**, so it shows with no internet. (The same
+  copy in **Uploads**, so it shows with no internet. (The same
   **From address** is on **Settings › Backgrounds**.)
 - At the top of the dashboard's Background tab, and under the gallery's
   **Category** in the tab and folder pickers, a line says where background
@@ -2221,7 +2221,7 @@ For backgrounds:
   used. Add one **From address** and HOPS fetches it once and keeps its own
   copy. When a background arrives as a web address on another site (in an
   imported file, a restored backup, or saved by an older HOPS), HOPS tries
-  **once** to copy it into **Your backgrounds** (category **Uploads**) and
+  **once** to copy it into your backgrounds (category **Uploads**) and
   uses that copy: an import does it as the file comes in, and older data is
   done once, on the first start after HOPS is updated or a backup is
   restored, before it starts showing pages. The same address twice is one
@@ -2259,20 +2259,24 @@ shows every background and where it is used, so you can tidy up
 without opening each dashboard. It is laid out and works like **Settings ›
 Icons**.
 
-- **One toolbar at the top** filters both sections below it: **Search**
-  (a background's name, its category, or the name of a place that uses it;
-  *Found n of m* beside it while it narrows the list), **Category** and **Sort by** (*Name*, *Most used*, *Not
-  used first*, *Largest file first*). **Category** shows how many backgrounds
-  each category holds, across both sections, with **Uploads** first and
-  the rest A to Z. Each section's heading counts everything in it, for
-  example *Your backgrounds (3)*. A section with no matches says *Nothing matches …*, with **Clear search** (or
-  **Clear filters**).
-- **Your backgrounds**: the backgrounds you uploaded, laid out like the
-  **Duplicates** report: each background has its own group. Its top line shows a small
-  background, the name, and a small line with its category, its file size and
-  background size (for example *1.2 MB, 1920×1080*) and how much it is used
-  (*used by 1 dashboard and 1 folder*, or *not used*), with **Edit…** and
-  **Delete** on the right. Under that line, every dashboard, tab and folder
+- **One list**: your own backgrounds and the built-in ones, mixed
+  together, with one toolbar at the top: **Search** (a background's name,
+  its category, or the name of a place that uses it; *Found n of m* beside
+  it while it narrows the list; **Sort by** offers **Best match** while you
+  type), **Source** (**Both**, **Yours** or **All built-in**, each with how
+  many it holds), **Category** and **Sort by** (*Name*, *Most used*, *Not
+  used first*). **Category** shows how many backgrounds each category holds
+  in the chosen Source, with **Uploads** first and the rest A to Z. With
+  nothing that matches, the list says *Nothing matches …*, with **Clear
+  search** (or **Clear filters**).
+- Each background has its own group, laid out like the **Duplicates**
+  report. Its top line shows a small background, the name, and a small
+  line with what it is (**Built-in** for one that comes with HOPS), its
+  category, its file size and background size (for example *1.2 MB,
+  1920×1080*) and how much it is used (*used by 1 dashboard and 1 folder*,
+  or *not used*), with **Edit…** on the right, and **Delete** on one of
+  yours. If HOPS couldn't read a background's size in pixels, or couldn't
+  check its file, the line says so. Under that line, every dashboard, tab and folder
   that uses the background is always listed, each on its own small used-by
   line (*Home*, *Home › Media*, *Home › Media › Services*) with **Locate**
   and **Edit…**. More than five places:
@@ -2301,7 +2305,7 @@ Icons**.
   the picker says so and HOPS offers **Take over editing**, as the Settings
   › Dashboards reports do. For a folder whose moving backgrounds are off,
   the picker's link opens that dashboard's settings.
-- **Edit…** on a background of your own renames it or moves it to another
+- **Edit…** on one of your backgrounds renames it or moves it to another
   category, and shows the background large at the top.
 - **Delete** asks first. If the background is in use, the question names every
   place and says what they show afterwards: a dashboard a plain dark
@@ -2310,9 +2314,8 @@ Icons**.
   marked *Background image couldn't be loaded* in edit mode until you choose
   another background. The deleted file is kept with the deleted backgrounds your
   backups may still need.
-- **Built-in backgrounds** lists the backgrounds that come with HOPS, in the
-  same layout. They can't be changed or deleted, but each lists the places
-  that use it, with **Locate** and **Edit…**.
+- **Edit…** on a built-in background renames it or moves it to another
+  category too; a built-in background can't be deleted.
 - **Rows per page.** Each list pages once it shows more than 25, with the
   same page buttons and **Rows per page** as Settings › Icons, remembered
   per list in this browser.

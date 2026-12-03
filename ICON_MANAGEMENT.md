@@ -59,20 +59,20 @@ separate from the tile's background and text.
 
 ### The icon library
 
-**Browse** opens **Choose an icon**, the same list as **Settings › Icons**
-(below), with the same **Search**, **Category** and **Sort by**:
+**Browse** opens **Choose an icon**, the same one list as **Settings ›
+Icons** (below), with the same **Search**, **Source**, **Category** and
+**Sort by**:
 
-- **Search** looks through **Your icons** and every built-in icon at once:
+- **Search** looks through your own icons and every built-in icon at once:
   Dashboard Icons, the Icon library, Material Design, Simple Icons and Font
   Awesome. The same search finds the same icons as on **Settings › Icons**.
 - Every built-in icon works with no internet, so any of them can be chosen.
 - **Upload icons** and **From address** add your own. They always go into
-  the **Uploads** category, here and on **Settings › Icons**, as the line
-  under **Upload** says. To move an icon to another category, click its
-  **Edit…** and choose the **Category**. To add, change or delete
-  categories, click **Manage categories in Settings › Icons** (under
-  **Category**): it opens that page in a new browser tab with its **Manage
-  categories** dialog open.
+  **Uploads in Settings › Icons**, as the line under **Upload** says. To
+  move an icon to another category, open **Settings › Icons** and use its
+  **Edit…**. Categories are added, changed and deleted with **Manage
+  categories** on **Settings › Icons**, as the line under **Category**
+  says (a line, not a link, so your edit stays as it is).
 
 Click **Choose** on an icon to use it. The **×** at the top right closes the
 picker.
@@ -92,24 +92,42 @@ import finishes.
 
 **Settings › Icons** is where you manage icons outside a dashboard.
 
-One **Search**, **Category** and **Sort by** at the top of the page filter
-both **Your icons** and **Built-in icons**; while they narrow the list,
-*Found n of m in Your icons and Built-in icons* beside the box says how many
-match. Search also finds an icon by a tile or place that uses
-it. **Sort by** puts it in **Name**, **Most used** or **Not used first**
-order. A long list pages, with **Rows per page** (25, 50, 100 or 200,
-remembered in this browser).
+It is **one list**: your own icons and every built-in icon, mixed
+together. One toolbar at the top narrows it:
+
+- **Search** finds an icon by its name or its category, and one of yours
+  also by a tile or place that uses it; *Found n of m* beside the box says
+  how many match.
+- **Source**: **Both**, **Yours**, **All built-in**, or one built-in set
+  (**Dashboard Icons**, **Material Design**, **Simple Icons**, **Font
+  Awesome** and the others), each with how many icons it holds. With a set
+  that sorts its icons into categories of its own (Material Design, Font
+  Awesome, Dashboard Icons), a third list beside **Category** shows those.
+- **Category**: HOPS's categories (**Uploads** and **Discovered** first,
+  then the rest A to Z), each with how many icons it holds in the chosen
+  Source. A line under it says how many built-in icons are only in their
+  set's own categories (*In a set's own categories — n (choose the set as
+  Source to see them)*), so the counts add up to **All categories**.
+- **Sort by**: **Name**, **Most used** or **Not used first**, and **Best
+  match** while you type a search (it starts on it: the exact name first,
+  then names that start with what you typed).
+
+A long list pages, with **Rows per page** (25, 50, 100 or 200, remembered
+in this browser). Each row says what it is: a built-in icon says
+**Built-in** and its set (*Built-in · Material Design*), one of yours its
+category and, where it isn't clear already, how it came in (**Uploaded**,
+**Discovered**, **From an address**).
 
 - **From address**: paste an icon's web address, check the preview, and
   click **Add**. HOPS keeps its own copy, so it works offline.
 
-### Your icons
+### Each icon
 
 - **Upload icons**: choose one or several images. They go into **Uploads**,
   and each is named after its file. To rename one or move it to another
   category, click its **Edit…**.
-- Each icon is a row: its thumbnail and name, then its category, where it
-  came from and how much it is used (*used by 3 tiles*). Click a cut name
+- Each icon is a row: its thumbnail and name, then what it is, its
+  category and how much it is used (*used by 3 tiles*). Click a cut name
   to see it whole.
 - **Used-by rows.** Under each icon, every place that uses it has its own
   small line, for example *Home › Main › Media*: a tile, folder, tab or
@@ -118,7 +136,9 @@ remembered in this browser).
   its icon there. An icon used in more than five places lists the first
   five, then **Show all**.
 - Each row's **Edit…** button lets you change the icon's **Name** and
-  **Category**.
+  **Category**, a built-in icon's too. A built-in icon also has **Copy
+  name**, to paste its name into **Edit icon**; only your own icons have
+  **Delete**.
 - Deleting an icon that's in use asks *Delete "Name"?* and lists every
   place that uses it: every dashboard, tab, folder and tile, every icon,
   background and Discovery category, and every detector, each with
@@ -162,9 +182,9 @@ changed or deleted, but your own icons can go in them.
 ### Built-in icons
 
 Everything built into HOPS: Dashboard Icons, the Icon library, Material
-Design, Simple Icons and Font Awesome. The **Source** buttons narrow it to one; **Copy
-name** copies an icon's name to paste into **Edit icon**. Every one of them
-works with no internet.
+Design, Simple Icons and Font Awesome, listed with your own icons. **Source**
+narrows the list to one set; **Copy name** copies an icon's name to paste
+into **Edit icon**. Every one of them works with no internet.
 
 ### Working with no internet
 
