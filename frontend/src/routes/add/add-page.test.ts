@@ -8,7 +8,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 vi.mock('$app/stores', async () => {
   const { writable } = await import('svelte/store');
   return {
-    page: writable({ url: new URL('http://localhost/add?url=https%3A%2F%2Fexample.lan%2F&title=Example'), params: {}, route: { id: '/add' } }),
+    page: writable({ url: new URL('http://localhost/add?url=https%3A%2F%2Fexample.lan%2F&title=Example&icon=https%3A%2F%2Fexample.lan%2Ffav.png'), params: {}, route: { id: '/add' } }),
     navigating: writable(null),
     updated: writable(false)
   };
@@ -19,6 +19,7 @@ vi.mock('$lib/utils/api', async () => ({
   getConfig: vi.fn(),
   saveDashboardV3: vi.fn(),
   lookupAddress: vi.fn(),
+  addFoundIcon: vi.fn(),
   getIcons: vi.fn(async () => ({ icons: [], categories: [] }))
 }));
 
@@ -27,7 +28,8 @@ import { config, resetPartialLoadingForTests, configError, layoutStale, STILL_SI
 import { isAuthenticated, authChecked, mustChangePassword } from '$lib/stores/auth';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
-import { ICON_NONE_USABLE } from '$lib/utils/addressLookup';
+import { FOUND_ICON_NOTE } from '$lib/utils/addressLookup';
+import type { PictureEntry } from '$lib/generated/wire';
 import { begin, resetEditSessionForTests, session } from '$lib/stores/editSession';
 import { revealRequest } from '$lib/stores/reveal';
 import { get } from 'svelte/store';
@@ -85,8 +87,8 @@ describe('Add to HOPS and the address lookup', () => {
     config.set(whole());
     render(AddPage);
     const form = await screen.findByRole('form', { name: 'Add to HOPS' });
-    // The bookmark's page icon is not used until phase 3.4: only the address is looked up.
-    expect(api.lookupAddress).toHaveBeenCalledWith('https://example.lan/');
+    // The bookmark's page icon goes to the lookup with its page (fetched like the page, never linked to).
+    expect(api.lookupAddress).toHaveBeenCalledWith('https://example.lan/', 'https://example.lan/fav.png');
     await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain('Dashboard icon: proxmox'));
     // Drawn in its version for the (default dark) theme (Task 115); the tile keeps proxmox.svg.
     expect((screen.getByTestId('icon-summary-image') as HTMLImageElement).getAttribute('src')).toContain('/api/icons/dashboard/proxmox-light.svg');
@@ -141,31 +143,75 @@ describe('Add to HOPS never adds with an older lookup', () => {
     await fireEvent.input(screen.getByLabelText('Address'), { target: { value: 'https://grafana.example.lan/' } });
     await fireEvent.submit(screen.getByRole('form', { name: 'Add to HOPS' })); // Enter: no blur
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
-    expect(api.lookupAddress).toHaveBeenLastCalledWith('https://grafana.example.lan/');
+    // Another page: the bookmark's icon is not its own, so it isn't sent.
+    expect(api.lookupAddress).toHaveBeenLastCalledWith('https://grafana.example.lan/', undefined);
     const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
     expect(saved.tabs[0].items.at(-1)).toMatchObject({ name: 'Grafana', link: { url: 'https://grafana.example.lan/' }, icon: 'app:grafana' });
   });
 });
 
-// Owner ruling, 2026-12-01: a page's own icon is not used until phase 3.4 (a tile can hold it only as one of your
-// icons, `yours:<id>`): the lookup never offers it, nothing is saved to the icon library, and the line says so.
+// Phase 3.4 (the R3.2b step 12 carry-over): a page's own icon is offered by the lookup, shown as it will be used, and
+// saved as one of your icons only at Add, once the checks have passed; the tile holds the answer's pointer.
 describe("Add to HOPS and the page's own icon", () => {
   const fav = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
-  it('is not offered: the default icon stays, the line says the site has no icon HOPS can use, and the tile is added without it', async () => {
+  const entry: PictureEntry = { ref: 'yours:7', name: 'Plain box', address: '/pictures/7.png' } as PictureEntry;
+  beforeEach(() => {
+    vi.mocked(api.addFoundIcon).mockReset();
     vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Plain box', nameSource: 'title', iconUrl: fav, iconSource: 'page' });
+  });
+  afterEach(() => resetEditSessionForTests());
+
+  it('is offered by the lookup, saved as one of your icons at Add, and the tile holds its pointer', async () => {
+    vi.mocked(api.addFoundIcon).mockResolvedValue({ entry, reused: false, notice: '' } as never);
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: whole() } as never);
     config.set(whole());
     render(AddPage);
     await screen.findByRole('form', { name: 'Add to HOPS' });
-    await waitFor(() => expect(screen.getByTestId('add-lookup').textContent).toBe(`Name filled in from the page title. ${ICON_NONE_USABLE}`));
-    expect(screen.getByTestId('icon-summary-text').textContent).toContain('Default icon');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    expect(screen.getByTestId('add-lookup').textContent).toBe(`Name filled in from the page title; icon: ${FOUND_ICON_NOTE}`);
+    expect(api.addFoundIcon).not.toHaveBeenCalled();
     screen.getByRole('button', { name: 'Add' }).click();
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
+    expect(api.addFoundIcon).toHaveBeenCalledWith(fav, 'Plain box');
     const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
-    const tile = saved.tabs[0].items.at(-1)!;
-    expect(tile).toMatchObject({ name: 'Plain box' });
-    expect(tile.icon ?? '').toBe(''); // none chosen: the default icon
+    expect(saved.tabs[0].items.at(-1)).toMatchObject({ name: 'Plain box', icon: 'yours:7' });
     expect(JSON.stringify(saved)).not.toContain(fav);
+  });
+
+  it('into the unsaved changes: the tile holds the pointer and the entry is added to the draft\'s icons as sent', async () => {
+    vi.mocked(api.addFoundIcon).mockResolvedValue({ entry, reused: true, notice: '' } as never);
+    config.set(whole());
+    begin('a');
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(get(session)!.draft.tabs[0].items).toHaveLength(1), { timeout: 4000 });
+    expect(get(session)!.draft.tabs[0].items[0]).toMatchObject({ icon: 'yours:7' });
+    expect(get(session)!.draft.icons).toContainEqual(entry);
+  });
+
+  it('is not saved when the Add is refused before it is made', async () => {
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    layoutStale.set(true);
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('The layout is refreshing'));
+    expect(api.addFoundIcon).not.toHaveBeenCalled();
+  });
+
+  it('if it cannot be saved, nothing is added and that is said', async () => {
+    vi.mocked(api.addFoundIcon).mockRejectedValue(new Error("The picture can't be used: it can't be decoded as an image"));
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(
+      "The tile was not added: The picture can't be used: it can't be decoded as an image. Choose another icon, or No icon, and click Add again."));
+    expect(api.saveDashboardV3).not.toHaveBeenCalled();
   });
 });
 

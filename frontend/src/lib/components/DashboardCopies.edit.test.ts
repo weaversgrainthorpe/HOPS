@@ -244,6 +244,14 @@ describe('a tile added from Add to HOPS in another browser tab is shown the same
     expect(get(toast).map((t) => t.message)).toEqual(['Added "Handed" from Add to HOPS — save to keep it.']);
   });
 
+  it("its icon entry (one of yours, saved by Add to HOPS) is added to the draft's icons as sent", async () => {
+    render(Dashboard, { dashboard: d1 });
+    await waitFor(() => expect(get(session)).toBeTruthy());
+    const entry = { ref: 'yours:7', name: 'Plain box', address: '/pictures/7.png' };
+    expect(addHandedTile('d1', { ...handed('Boxed'), icon: 'yours:7' } as never, { tabId: 't1' }, [entry] as never)).toBe(true);
+    expect(get(session)!.draft.icons).toContainEqual(entry);
+  });
+
   it('on another tab: the tab stays, and a message names the new tile, with Show', async () => {
     const { container } = render(Dashboard, { dashboard: d1 });
     await waitFor(() => expect(cell(container, 'm1')).not.toBeNull());

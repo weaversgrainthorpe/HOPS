@@ -56,6 +56,11 @@
     entry?: PictureEntry;
     /** What the icon is for, in the refusal ("this tile"). */
     pointerFor?: string;
+    /**
+     * Pointer fields: the page's own icon an address lookup offers (a data:image address), shown while the pointer
+     * is empty. It is not a pointer: the dialog saves it as one of your icons when the tile is made.
+     */
+    found?: string;
   }
 
   let {
@@ -72,7 +77,8 @@
     holdsPointer = false,
     pointer = $bindable(),
     entry = $bindable(),
-    pointerFor = 'this'
+    pointerFor = 'this',
+    found
   }: Props = $props();
 
   // A dashboard's pointer, drawn (a built-in by its key, one of yours from the dashboard's entries), and as the
@@ -80,7 +86,9 @@
   const ownIconEntries = iconEntriesGetter();
   const drawnPointer = $derived(holdsPointer ? drawnIcon(pointer, [entry ? [entry] : undefined, ...entryLists(ownIconEntries(), $config)]) : {});
   const curIcon = $derived(holdsPointer ? (drawnPointer.missing ? undefined : drawnPointer.name) : icon);
-  const curUrl = $derived(holdsPointer ? drawnPointer.address : iconUrl);
+  /** The page's own icon is offered (pointer fields, nothing chosen): drawn as it will be used. */
+  const foundShown = $derived(holdsPointer && !!found && !(pointer ?? '').trim());
+  const curUrl = $derived(holdsPointer ? (foundShown ? found : drawnPointer.address) : iconUrl);
   const curNoIcon = $derived(holdsPointer ? pointer === NO_ICON && !emptyIsNoIcon : noIcon);
   /** A pointer HOPS can't draw any more (an app icon gone, a picture of yours whose file is lost): said, and kept. */
   const missing = $derived(holdsPointer && drawnPointer.missing === true);
@@ -211,6 +219,8 @@
         Icon missing
       {:else if textOnlyChosen}
         No icon (name and description only)
+      {:else if foundShown}
+        The page's own icon
       {:else if curUrl}
         {iconUrlSummary(curUrl, pointerName)}
       {:else if curIcon}
@@ -246,6 +256,10 @@
   </p>
 {/if}
 
+{#if foundShown && !deletedPicture}
+  <small class="found-note" data-testid="found-icon-note">Added to Settings › Icons › Discovered when the tile is made, and the tile uses it from there.</small>
+{/if}
+
 {#if curIcon && !curUrl && !deletedPicture && !textOnlyChosen && !iconSetIncluded(curIcon)}
   <!-- Never fetched (Task 166): it shows HOPS's generic icon until another is chosen. -->
   <p class="alert-warning field-note" role="status" data-testid="icon-set-not-included">"{curIcon}" is from an icon set HOPS doesn't include, so it shows HOPS's generic icon. Click Edit icon and pick another.</p>
@@ -279,6 +293,11 @@
   /* app.css .alert-warning draws it; this only spaces it (CA3-12: one look for one kind of note). */
   .field-note {
     margin: 0.35rem 0 0;
+  }
+  /* The global small hint look; this only places it under the field. */
+  .found-note {
+    display: block;
+    margin-top: 0.35rem;
   }
 
   /* Compact "Edit icon" summary row — clickable button that opens the

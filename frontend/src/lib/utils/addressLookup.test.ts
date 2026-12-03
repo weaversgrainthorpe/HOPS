@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ICON_NONE_USABLE, applyLookup, lookupIcon, settleAddLookup, addLookupFailedMessage, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, lookupStillApplies, withHttps, type LookupResult } from './addressLookup';
+import { FOUND_ICON_NOTE, ICON_NONE_USABLE, applyLookup, foundIcon, lookupIcon, settleAddLookup, addLookupFailedMessage, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, lookupStillApplies, withHttps, type LookupResult } from './addressLookup';
 
 const app: LookupResult = { host: 'pi.lan', reached: true, name: 'Pi-hole', nameSource: 'app', app: 'Pi-hole', iconUrl: '/api/icons/dashboard/pi-hole.svg', iconRef: 'app:pi-hole' };
 const title: LookupResult = { host: 'nas.lan', reached: true, name: 'My NAS', nameSource: 'title' };
@@ -74,18 +74,35 @@ describe('the overwrite rule: never what the admin typed or picked', () => {
     expect(r.fields).toEqual({ name: 'Router', icon: 'yours:4' });
   });
 
-  // Owner ruling, 2026-12-01: a tile can't hold a page's own icon until phase 3.4 (it would be one of your icons,
-  // `yours:<id>`): the lookup never fills it, and the line says the site has no icon HOPS can use.
-  it("a page's own icon is never filled in: no icon HOPS can use, said under Icon", () => {
+  // Phase 3.4 (R3.2b step 12 carry-over): a page's own icon is offered again, as the page's own icon (`found`, a
+  // data: address), never as a pointer; it becomes one of your icons (`yours:<id>`) only when the tile is made.
+  it("a page's own icon is offered as the page's own (found), not as a pointer, and said where it goes", () => {
     const page: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title',
       iconUrl: 'data:image/png;base64,AAAA', iconSource: 'page' };
     expect(lookupIcon(page)).toBe('');
+    expect(foundIcon(page)).toBe('data:image/png;base64,AAAA');
     const r = applyLookup(empty, null, page);
+    expect(r.fields).toEqual({ name: 'Box', icon: '', found: 'data:image/png;base64,AAAA' });
+    expect(r.filled).toEqual({ name: true, icon: true });
+    expect(lookupMessage(page, r.filled)).toBe(`Name filled in from the page title; icon: ${FOUND_ICON_NOTE}`);
+    expect(FOUND_ICON_NOTE).toBe("the page's own icon, added to Settings › Icons › Discovered when the tile is made");
+    // A later lookup with a set icon or an app's replaces it; one the admin chose is never replaced.
+    const next = applyLookup(r.fields, r.suggested, app);
+    expect(next.fields.icon).toBe('app:pi-hole');
+    expect(next.fields.found ?? '').toBe('');
+    const kept = applyLookup({ name: '', icon: 'mdi:server' }, null, page);
+    expect(kept.fields).toEqual({ name: 'Box', icon: 'mdi:server' });
+    expect(kept.filled.icon).toBe(false);
+  });
+
+  it("a page's own icon that isn't a picture in the answer (not reached, not data:image) is never offered", () => {
+    const odd: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title',
+      iconUrl: 'https://box.example.lan/favicon.ico', iconSource: 'page' };
+    expect(foundIcon(odd)).toBe('');
+    const r = applyLookup(empty, null, odd);
     expect(r.fields).toEqual({ name: 'Box', icon: '' });
-    expect(r.filled).toEqual({ name: true, icon: false });
-    expect(lookupMessage(page, r.filled)).toBe(`Name filled in from the page title. ${ICON_NONE_USABLE}`);
-    // Already set (an icon or No icon): nothing to choose, nothing said.
-    expect(lookupMessage(page, { ...r.filled, iconSet: true })).toBe('Name filled in from the page title');
+    expect(lookupMessage(odd, r.filled)).toBe(`Name filled in from the page title. ${ICON_NONE_USABLE}`);
+    expect(foundIcon({ ...odd, reached: false, iconUrl: 'data:image/png;base64,AAAA' })).toBe('');
   });
 
   it('lookupIcon: the server\'s own pointer (iconRef), as sent; none when not reached', () => {
@@ -232,11 +249,14 @@ describe('Add to HOPS: the lookup decides, as in the tile dialog', () => {
     expect(r.message).toContain("HOPS knows no icon for it and couldn't fetch one from the page, so the tile gets the default icon: choose one with Edit icon");
   });
 
-  it("a page whose only icon is its own: no icon HOPS can use (until 3.4), said with where to pick one", () => {
-    const r = settleAddLookup(page, page, { host: 'pve.example.lan', reached: true, name: 'PVE', nameSource: 'title',
-      iconUrl: 'data:image/png;base64,AAAA', iconSource: 'page' });
-    expect(r.fields).toEqual({ name: 'PVE', icon: '' });
-    expect(r.message).toBe(`Name filled in from the page title. ${ICON_NONE_USABLE}`);
+  it("a page whose only icon is its own: offered as the page's own icon, said where it goes", () => {
+    const own: LookupResult = { host: 'pve.example.lan', reached: true, name: 'PVE', nameSource: 'title',
+      iconUrl: 'data:image/png;base64,AAAA', iconSource: 'page' };
+    const r = settleAddLookup(page, page, own);
+    expect(r.fields).toEqual({ name: 'PVE', icon: '', found: 'data:image/png;base64,AAAA' });
+    expect(r.message).toBe(`Name filled in from the page title; icon: ${FOUND_ICON_NOTE}`);
+    // No icon chosen: not offered.
+    expect(settleAddLookup(page, page, own, true).fields.found ?? '').toBe('');
   });
 
   it('never overwrites what the admin changed, nor their No icon', () => {

@@ -20,7 +20,8 @@
   import ColourBlock from '../editor/ColourBlock.svelte';
   import TileIconField from './TileIconField.svelte';
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
-  import { lookupAddress } from '$lib/utils/api';
+  import { lookupAddress, addFoundIcon } from '$lib/utils/api';
+  import { addPictureEntry } from '$lib/stores/editSession';
   import { NO_ICON, hasIcon } from '$lib/icons/iconPointer';
   import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, withHttps, type Suggested } from '$lib/utils/addressLookup';
   import { fieldsForType, sshScriptProblems, startsSignedInOnly } from '$lib/utils/tileType';
@@ -435,14 +436,17 @@
       if (seq !== lookupSeq) return; // the address changed again: a newer lookup answers
       if (dropIfStale(target.url)) return;
       const r = applyLookup(
-        { name: editedEntry.name ?? '', icon: editedEntry.icon === NO_ICON ? '' : (editedEntry.icon ?? '') },
+        { name: editedEntry.name ?? '', icon: editedEntry.icon === NO_ICON ? '' : (editedEntry.icon ?? ''), found: foundIcon },
         suggested,
         res
       );
       // No icon is the admin's choice: a lookup never puts an icon over it.
       if (editedEntry.icon === NO_ICON) r.filled.icon = false;
       if (r.filled.name) editedEntry.name = r.fields.name;
-      if (r.filled.icon) editedEntry.icon = r.fields.icon;
+      if (r.filled.icon) {
+        editedEntry.icon = r.fields.icon;
+        foundIcon = r.fields.found ?? '';
+      }
       suggested = r.suggested;
       lookupFailed = !res.reached;
       lookupStatus = lookupMessage(res, { ...r.filled, iconSet: !!editedEntry.icon });
@@ -532,8 +536,33 @@
   // No icon (noIcon): a link (or SSH) tile drawn as text only (TileIconField). A note is text only
   // without an icon anyway, so for a note No icon just removes the icon.
 
-  // (A page's own icon is not offered until phase 3.4: the lookup fills only set icons and app keys.)
-  const handleSave = () => finishSave();
+  // The page's own icon (the lookup's offer, a data: address, held beside the empty pointer) is saved as one of your
+  // icons (Settings › Icons, Discovered) when the tile is saved: the tile holds the answer's pointer (yours:<id>) and
+  // the answer's entry is added to the draft's icons as sent. A failure is said here and the dialog stays open
+  // (choose another icon, or No icon). A cancelled dialog saves nothing. A Discovery row's icon is 3.7's.
+  let foundIcon = $state('');
+  const foundOffered = $derived(!forRow && kind === 'link' && foundIcon !== '' && !(editedEntry.icon ?? '').trim());
+  let iconSaveError = $state('');
+  let iconSaving = $state(false);
+  async function handleSave() {
+    if (iconSaving) return;
+    iconSaveError = '';
+    if (foundOffered) {
+      iconSaving = true;
+      try {
+        const saved = await addFoundIcon(foundIcon, (editedEntry.name ?? '').trim());
+        editedEntry.icon = saved.entry.ref;
+        addPictureEntry('icons', saved.entry);
+        foundIcon = '';
+      } catch (e) {
+        iconSaveError = `Not saved: ${e instanceof Error && e.message ? e.message.trim().replace(/\.+$/, '') : "the page's icon couldn't be added to your icons"}. Choose another icon, or No icon, and save again.`;
+        return;
+      } finally {
+        iconSaving = false;
+      }
+    }
+    finishSave();
+  }
 
   function finishSave() {
     if (isScript) {
@@ -1038,7 +1067,8 @@
           <span class="label">Icon</span>
           <TileIconField holdsPointer bind:pointer={editedEntry.icon} pointerFor={isNote ? 'this note' : 'this tile'}
             bind:iconBgColor={editedEntry.iconBgColor}
-            bind:open={showIconEditor} emptyIsNoIcon={isNote} ownerName={editedEntry.name} />
+            bind:open={showIconEditor} emptyIsNoIcon={isNote} ownerName={editedEntry.name}
+            found={foundOffered ? foundIcon : undefined} />
         </div>
       {/if}
 
@@ -1248,8 +1278,8 @@
             aria-describedby={dirty ? 'entry-dup-hint' : undefined} />
         {/if}
       </div>
-      {#if saveError || rulesSaveError}
-        <p class="field-error save-error" role="alert" data-testid="entry-save-error">{rulesSaveError || saveError}</p>
+      {#if saveError || iconSaveError || rulesSaveError}
+        <p class="field-error save-error" role="alert" data-testid="entry-save-error">{rulesSaveError || iconSaveError || saveError}</p>
       {/if}
       {#if entry.id && onDuplicate && dirty}
         <p class="dup-hint" id="entry-dup-hint" role="status">Save your changes before duplicating.</p>

@@ -63,6 +63,11 @@ function httpUrl(raw: string): string | null {
 export interface AddParams {
 	url: string;
 	name: string;
+	/**
+	 * The bookmark's page icon (an http(s) address): handed to the lookup with its page, which fetches it like the
+	 * page and offers it as the page's own icon. Never linked to.
+	 */
+	iconUrl: string;
 	/** Why a parameter was not used, for the page to show. */
 	problems: string[];
 }
@@ -79,9 +84,13 @@ export function parseAddParams(p: URLSearchParams): AddParams {
 	}
 	let name = cleanName(p.get('name') ?? '');
 	if (!name && url) name = cleanName(new URL(url).hostname);
-	// The bookmark's page icon (`icon`) is not used until phase 3.4: a tile can hold a page's own icon only as one
-	// of your icons (`yours:<id>`). The lookup's icon (a set icon or an app's) is offered instead.
-	return { url, name, problems };
+	const rawIcon = (p.get('icon') ?? '').trim();
+	let iconUrl = '';
+	if (rawIcon) {
+		if (rawIcon.length <= URL_MAX && httpUrl(rawIcon)) iconUrl = rawIcon;
+		else problems.push("The page's icon can't be used (not an http:// or https:// image address), so the tile has no icon yet.");
+	}
+	return { url, name, iconUrl, problems };
 }
 
 /** Every folder on tab `tabId` (nested ones too), labelled with its path. */

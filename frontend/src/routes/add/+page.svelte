@@ -36,7 +36,8 @@
     needsWholeConfig, noteWholeConfigNeeded, ensureFullConfig
   } from '$lib/stores/config';
   import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
-  import { saveDashboardV3, lookupAddress, ConflictError } from '$lib/utils/api';
+  import { saveDashboardV3, lookupAddress, addFoundIcon, ConflictError } from '$lib/utils/api';
+  import type { PictureEntry } from '$lib/generated/wire';
   import TileIconField from '$lib/components/admin/TileIconField.svelte';
   import { NO_ICON, drawnIcon } from '$lib/icons/iconPointer';
   import { iconUrlSummary } from '$lib/icons/iconManage';
@@ -45,7 +46,7 @@
   import { blankTile, withNewTile } from '$lib/editor/editorActions';
   import { newItemWords, showNewOnArrival, showSafely } from '$lib/editor/showCopies';
   import { showTabRequest } from '$lib/editor/editorUi';
-  import { session, parkedDraft, begin, apply } from '$lib/stores/editSession';
+  import { session, parkedDraft, begin, apply, addPictureEntry } from '$lib/stores/editSession';
   import { editMode } from '$lib/stores/editMode';
   import { toast } from '$lib/stores/toast';
   import { watchPresence, chooseRoute, newId, type Presence, type PresenceWatch, type AddRoute } from '$lib/utils/editPresence';
@@ -61,6 +62,12 @@
   // The icon pointer (iconPointer.ts), chosen with the tile dialog's icon field (TileIconField): '' = none chosen
   // (the default icon; undefined too), "none" = No icon, a set icon's name or a built-in app icon's key.
   let icon = $state<string | undefined>(undefined);
+  // The page's own icon the lookup offers (a data: address, beside the empty pointer): saved as one of your icons
+  // (Settings › Icons, Discovered) at Add, once the checks have passed; the tile then holds the answer's pointer and
+  // the answer's entry goes with it (the draft's icons, as sent). The bookmark's icon is never linked to.
+  let found = $state('');
+  const foundOffered = $derived(found !== '' && !(icon ?? '').trim());
+  let iconEntry = $state<PictureEntry | undefined>(undefined);
   let iconBgColor = $state<string | undefined>(undefined);
   const last = readLastTarget();
   const lastViewed = readLastViewed();
@@ -196,11 +203,15 @@
     lookupFailed = false;
     lookupStatus = `Looking up ${target.host}…`;
     try {
-      const res = await lookupAddress(target.url);
+      // The bookmark's page icon (same page only) goes to the lookup, fetched like the page.
+      const res = await lookupAddress(target.url, params.iconUrl && target.url === params.url.trim() ? params.iconUrl : undefined);
       if (seq !== lookupSeq) return;
-      const r = settleAddLookup({ name, icon: icon === NO_ICON ? '' : (icon ?? '') }, suggested, res, icon === NO_ICON);
+      const r = settleAddLookup({ name, icon: icon === NO_ICON ? '' : (icon ?? ''), found }, suggested, res, icon === NO_ICON);
       name = r.fields.name;
-      if (icon !== NO_ICON) icon = r.fields.icon || undefined;
+      if (icon !== NO_ICON) {
+        icon = r.fields.icon || undefined;
+        found = r.fields.found ?? '';
+      }
       suggested = r.suggested;
       lookupFailed = r.failed;
       lookupStatus = r.message;
@@ -307,6 +318,24 @@
       error = `That address is too long (over ${URL_MAX} characters).`;
       return;
     }
+    // Only now, with the checks passed, does the page's own icon become one of your icons; the tile holds its
+    // pointer. If it can't be saved, nothing is added and that is said.
+    if (foundOffered) {
+      waitingForLookup = true;
+      try {
+        const saved = await addFoundIcon(found, cleaned);
+        icon = saved.entry.ref;
+        iconEntry = saved.entry;
+        found = '';
+        suggested = { ...suggested, icon: saved.entry.ref };
+      } catch (err) {
+        const why = err instanceof Error && err.message ? err.message.trim().replace(/\.+$/, '') : "the page's icon couldn't be added to your icons";
+        error = `The tile was not added: ${why}. Choose another icon, or No icon, and click Add again.`;
+        return;
+      } finally {
+        waitingForLookup = false;
+      }
+    }
     if (intoDraft) {
       addIntoDraft(target);
       return;
@@ -370,7 +399,7 @@
 
   /** Hand the checked tile to the tab editing `target` with unsaved changes, and wait for its answer. */
   async function handOff(target: TreeDashboard, tile: TileItem, to: { tabId: string; folderId?: string }, tabKey: string, note: string) {
-    const r = watch ? await watch.handOff({ addId, tabKey, dashboardId: target.id, tile, to }, 3000) : 'timeout';
+    const r = watch ? await watch.handOff({ addId, tabKey, dashboardId: target.id, tile, to, icons: tileIcons() }, 3000) : 'timeout';
     if (r === 'timeout') {
       handoffFailed = true;
       error = `Your other tab editing ${target.name} didn't confirm it took the tile (no answer within 3 seconds; it may have been closed), so it may not have been added. Nothing was saved from here.`;
@@ -387,6 +416,11 @@
     added = { href: dashboardHref(target.path), dashboardName: target.name, how: 'handoff', ...(note ? { note } : {}) };
   }
 
+  /** The entry of the icon of yours the tile holds, when Add to HOPS saved it (for the draft's icons, as sent). */
+  function tileIcons(): PictureEntry[] {
+    return iconEntry && icon === iconEntry.ref ? [iconEntry] : [];
+  }
+
   /** The icon field's choice, as tile fields (only those that are set). */
   function iconFields(): Partial<TileItem> {
     return {
@@ -398,7 +432,7 @@
   /** The tile's details as text, to paste somewhere when the hand-off failed. */
   function detailsText(): string {
     // Said by its plain name (a set icon's own, a built-in app icon's), never by its internal key.
-    const drawn = drawnIcon(icon, []);
+    const drawn = drawnIcon(icon, [tileIcons()]);
     const shown = drawn.address ? iconUrlSummary(drawn.address) : drawn.missing ? '' : (drawn.name ?? '');
     return [`Name: ${cleanName(name)}`, `Address: ${url.trim()}`, ...(shown ? [`Icon: ${shown}`] : [])].join('\n');
   }
@@ -435,6 +469,7 @@
       error = "The tile couldn't be added to your unsaved changes.";
       return;
     }
+    for (const e of tileIcons()) addPictureEntry('icons', e);
     // As every way into edit mode: the visit's folder opens and minimises go first (one state for everyone).
     if (!$editMode) forgetTemporaryFolderViews();
     editMode.set(true);
@@ -571,7 +606,8 @@
         <p id="add-lookup" class="small lookup" class:muted={!lookupFailed} class:error={lookupFailed} role="status" data-testid="add-lookup">{lookupStatus}</p>
 
         <span class="field-label">Icon</span>
-        <TileIconField holdsPointer bind:pointer={icon} pointerFor="this tile" bind:iconBgColor ownerName={name} />
+        <TileIconField holdsPointer bind:pointer={icon} pointerFor="this tile" bind:iconBgColor ownerName={name}
+          bind:entry={iconEntry} found={foundOffered ? found : undefined} />
 
         {#if error}<p class="error" role="alert" id="add-error">{error}</p>{/if}
         {#if handoffFailed}

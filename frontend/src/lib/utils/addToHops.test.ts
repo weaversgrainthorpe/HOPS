@@ -104,8 +104,8 @@ describe('cleanName', () => {
 describe('parseAddParams', () => {
 	it('prefills from a good http(s) page', () => {
 		const r = parseAddParams(q({ url: ' https://grafana.lan/d ', name: 'Grafana', icon: 'https://grafana.lan/fav.png' }));
-		// The bookmark's page icon is not used until phase 3.4 (owner ruling, 2026-12-01): the lookup's icon is offered.
-		expect(r).toEqual({ url: 'https://grafana.lan/d', name: 'Grafana', problems: [] });
+		// The bookmark's page icon goes to the lookup (fetched like the page, never linked to): phase 3.4.
+		expect(r).toEqual({ url: 'https://grafana.lan/d', name: 'Grafana', iconUrl: 'https://grafana.lan/fav.png', problems: [] });
 	});
 	it('refuses javascript:, data: and other schemes, saying so', () => {
 		for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html,hi', 'vbscript:x', 'file:///etc/passwd', 'ftp://x']) {
@@ -119,14 +119,14 @@ describe('parseAddParams', () => {
 		expect(r.url).toBe('');
 		expect(r.problems.join(' ')).toMatch(/too long/);
 	});
-	it('takes nothing from the icon parameter, whatever it holds (not used until phase 3.4)', () => {
-		for (const icon of ['javascript:alert(1)', 'https://x.lan/fav.png']) {
-			const r = parseAddParams(q({ url: 'https://x.lan/', icon }));
-			expect(r).toEqual({ url: 'https://x.lan/', name: 'x.lan', problems: [] });
-		}
+	it('drops a non-http(s) or over-long icon, saying so', () => {
+		const r = parseAddParams(q({ url: 'https://x.lan/', icon: 'javascript:alert(1)' }));
+		expect(r.iconUrl).toBe('');
+		expect(r.problems.join(' ')).toMatch(/icon/i);
+		expect(parseAddParams(q({ url: 'https://x.lan/', icon: 'https://x.lan/' + 'a'.repeat(URL_MAX) })).iconUrl).toBe('');
 	});
 	it('no parameters: empty, no problems', () => {
-		expect(parseAddParams(q({}))).toEqual({ url: '', name: '', problems: [] });
+		expect(parseAddParams(q({}))).toEqual({ url: '', name: '', iconUrl: '', problems: [] });
 	});
 	it('a name falls back to the host when the title is empty', () => {
 		expect(parseAddParams(q({ url: 'https://nas.lan:5000/x', name: '  ' })).name).toBe('nas.lan');

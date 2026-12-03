@@ -8,12 +8,13 @@
 //     the editing tab, still clean, moves its session onto that revision, so its next Save is fine.
 // Editing tabs also announce changes (start, dirty/clean, end) so /add's note stays current.
 import { get } from 'svelte/store';
-import { session, parkedDraft, dirty, apply, expectExternalSave, setOtherTabsEditing, editLeaseToken } from '$lib/stores/editSession';
+import { session, parkedDraft, dirty, apply, addPictureEntry, expectExternalSave, setOtherTabsEditing, editLeaseToken } from '$lib/stores/editSession';
 import { loadConfig } from '$lib/stores/config';
 import { withNewTile } from '$lib/editor/editorActions';
 import { newItemWords, showNewCopies, showSafely } from '$lib/editor/showCopies';
 import { toast } from '$lib/stores/toast';
 import type { TreeDashboard, TileItem } from '$lib/types/layout';
+import type { PictureEntry } from '$lib/generated/wire';
 
 const CHANNEL = 'hops.editPresence';
 
@@ -39,7 +40,7 @@ export type Msg =
 	| { type: 'who'; reqId: string }
 	| { type: 'here'; reqId: string; tabKey: string; edits: EditInfo[] }
 	| { type: 'state'; tabKey: string; edits: EditInfo[] }
-	| { type: 'add'; addId: string; toTab: string; dashboardId: string; tile: TileItem; to: AddTo }
+	| { type: 'add'; addId: string; toTab: string; dashboardId: string; tile: TileItem; to: AddTo; icons?: PictureEntry[] }
 	| { type: 'added'; addId: string; ok: true }
 	| { type: 'added'; addId: string; ok: false; reason: string }
 	| { type: 'saved'; dashboardId: string; revision: number };
@@ -87,8 +88,11 @@ export function newId(): string {
 export interface EditorDeps {
 	/** This tab's edits (session and parked draft). */
 	edits(): EditInfo[];
-	/** Add `tile` to this tab's live draft of `dashboardId` (the normal edit path); a reason when it can't. */
-	addToDraft(dashboardId: string, tile: TileItem, to: AddTo): true | string;
+	/**
+	 * Add `tile` to this tab's live draft of `dashboardId` (the normal edit path), and `icons` (the entry of an icon
+	 * of yours Add to HOPS just saved for it) to the draft's icons as sent; a reason when it can't.
+	 */
+	addToDraft(dashboardId: string, tile: TileItem, to: AddTo, icons: PictureEntry[]): true | string;
 	/** A direct save of `dashboardId` at `revision` was made from /add. */
 	externalSave(dashboardId: string, revision: number): void;
 }
@@ -107,7 +111,7 @@ export function editorReply(msg: Msg, tabKey: string, deps: EditorDeps, handled:
 		if (msg.toTab !== tabKey) return null;
 		const done = handled.get(msg.addId);
 		if (done) return done;
-		const r = deps.addToDraft(msg.dashboardId, msg.tile, msg.to);
+		const r = deps.addToDraft(msg.dashboardId, msg.tile, msg.to, msg.icons ?? []);
 		const reply: Msg = r === true ? { type: 'added', addId: msg.addId, ok: true } : { type: 'added', addId: msg.addId, ok: false, reason: r };
 		handled.set(msg.addId, reply);
 		return reply;
@@ -134,7 +138,7 @@ function liveEdits(): EditInfo[] {
  * lands as a tile added here is (tenet 12: showNewCopies; on another tab, a message with Show). Returns
  * true, or why not (sent back to the Add to HOPS tab, which shows it).
  */
-export function addHandedTile(dashboardId: string, tile: TileItem, to: AddTo): true | string {
+export function addHandedTile(dashboardId: string, tile: TileItem, to: AddTo, icons: PictureEntry[] = []): true | string {
 	const s = get(session);
 	if (!s || s.dashboardId !== dashboardId) {
 		return get(parkedDraft)?.dashboardId === dashboardId
@@ -153,6 +157,7 @@ export function addHandedTile(dashboardId: string, tile: TileItem, to: AddTo): t
 	}
 	if (!next) return failure;
 	if (!apply('Add tile', () => next!)) return "the tile couldn't be added to its unsaved changes";
+	for (const e of icons) addPictureEntry('icons', e);
 	toast.success(`Added "${tile.name}" from Add to HOPS — save to keep it.`, 8000);
 	const words = newItemWords(tile.kind);
 	showSafely(() => {
@@ -325,7 +330,7 @@ export interface PresenceWatch {
 	query(waitMs?: number): Promise<Presence | null>;
 	/** Hand `tile` to tab `tabKey`; resolves with its answer, or 'timeout' with none within `waitMs`. */
 	handOff(
-		o: { addId: string; tabKey: string; dashboardId: string; tile: TileItem; to: AddTo },
+		o: { addId: string; tabKey: string; dashboardId: string; tile: TileItem; to: AddTo; icons?: PictureEntry[] },
 		waitMs?: number
 	): Promise<{ ok: true } | { ok: false; reason: string } | 'timeout'>;
 	/** Tell editing tabs that `dashboardId` was saved at `revision`. */
@@ -375,7 +380,7 @@ export function watchPresence(onChange: (p: Presence) => void): PresenceWatch | 
 					waiting.delete(o.addId);
 					resolve(r);
 				});
-				ch.postMessage({ type: 'add', addId: o.addId, toTab: o.tabKey, dashboardId: o.dashboardId, tile: o.tile, to: o.to } satisfies Msg);
+				ch.postMessage({ type: 'add', addId: o.addId, toTab: o.tabKey, dashboardId: o.dashboardId, tile: o.tile, to: o.to, ...(o.icons?.length ? { icons: o.icons } : {}) } satisfies Msg);
 			});
 		},
 		announceSaved(dashboardId, revision) {

@@ -53,7 +53,15 @@ describe('editorReply: the editing tab\'s side of the protocol', () => {
 		const msg: Msg = { type: 'add', addId: 'x1', toTab: 'A', dashboardId: 'd1', tile, to: { tabId: 't1' } };
 		expect(editorReply({ ...msg, toTab: 'B' }, 'A', d, handled)).toBeNull();
 		expect(editorReply(msg, 'A', d, handled)).toEqual({ type: 'added', addId: 'x1', ok: true });
-		expect(d.addToDraft).toHaveBeenCalledWith('d1', tile, { tabId: 't1' });
+		expect(d.addToDraft).toHaveBeenCalledWith('d1', tile, { tabId: 't1' }, []);
+	});
+
+	it("a hand-off carries the new tile's icon entry (one of yours, just saved), for the draft's icons as sent", () => {
+		const d = deps();
+		const icons = [{ ref: 'yours:7', name: 'Plain box', address: '/pictures/7.png' }] as never;
+		const msg: Msg = { type: 'add', addId: 'x2', toTab: 'A', dashboardId: 'd1', tile, to: { tabId: 't1' }, icons };
+		expect(editorReply(msg, 'A', d, new Map())).toEqual({ type: 'added', addId: 'x2', ok: true });
+		expect(d.addToDraft).toHaveBeenCalledWith('d1', tile, { tabId: 't1' }, icons);
 	});
 
 	it('idempotent: the same id again (a retry after a lost ACK) is ACKed without adding twice', () => {

@@ -4,13 +4,20 @@ import { tick } from 'svelte';
 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
-  lookupAddress: vi.fn()
+  lookupAddress: vi.fn(),
+  addFoundIcon: vi.fn()
+}));
+vi.mock('$lib/stores/editSession', async () => ({
+  ...(await vi.importActual<object>('$lib/stores/editSession')),
+  addPictureEntry: vi.fn()
 }));
 
 import * as api from '$lib/utils/api';
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
-import { ICON_NONE_USABLE } from '$lib/utils/addressLookup';
+import { FOUND_ICON_NOTE } from '$lib/utils/addressLookup';
+import * as editSession from '$lib/stores/editSession';
+import type { PictureEntry } from '$lib/generated/wire';
 import type { TileItem } from '$lib/types';
 
 // Batch T part 2: leaving the Address fills in Name and Icon (never over the admin's), and says so.
@@ -251,30 +258,74 @@ describe('EntryEditModal address lookup', () => {
   });
 });
 
-// Owner ruling, 2026-12-01: a page's own icon is not used until phase 3.4 (a tile can hold it only as one of your
-// icons, `yours:<id>`): the lookup never fills it in, the line says the site has no icon HOPS can use, and the tile
-// is saved without it.
+// Phase 3.4 (the R3.2b step 12 carry-over, controller ruling 2026-12-01): a page's own icon is offered again, shown
+// as it will be used, and saved as one of your icons only when the tile is saved (a cancelled dialog saves nothing).
+// The tile holds the answer's pointer (`yours:<id>`), and the answer's entry is added to the draft's icons as sent.
 describe("EntryEditModal and the page's own icon", () => {
   const fav = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+  const saveFound = vi.mocked(api.addFoundIcon);
+  const addEntry = vi.mocked(editSession.addPictureEntry);
+  const entry: PictureEntry = { ref: 'yours:7', name: 'Plain box', address: '/pictures/7.png' } as PictureEntry;
   beforeEach(() => {
     editMode.set(true);
     lookup.mockReset();
+    saveFound.mockReset();
+    addEntry.mockReset();
     lookup.mockResolvedValue({ host: 'box.lan', reached: true, name: 'Plain box', nameSource: 'title', iconUrl: fav, iconSource: 'page' });
   });
   afterEach(() => editMode.set(false));
 
-  it('is not offered: the default icon stays, the line says why and where to pick one, and the tile is saved without it', async () => {
+  it("is shown as the page's own icon, then saved as one of your icons on save; the tile holds its pointer", async () => {
+    saveFound.mockResolvedValue({ entry, reused: false, notice: '' } as never);
     const { onSave } = open();
     await tick();
     await typeAddress('http://box.lan/');
-    await waitFor(() => expect(status()).toBe(`Name filled in from the page title. ${ICON_NONE_USABLE}`));
-    expect(screen.getByTestId('icon-summary-text').textContent).toContain('Default icon');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    expect(screen.getByTestId('found-icon-note').textContent).toContain('Discovered');
+    expect(status()).toBe(`Name filled in from the page title; icon: ${FOUND_ICON_NOTE}`);
+    expect(saveFound).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(saveFound).toHaveBeenCalledWith(fav, 'Plain box');
+    const out = onSave.mock.calls[0][0] as TileItem;
+    expect(out.icon).toBe('yours:7');
+    expect(JSON.stringify(out)).not.toContain(fav);
+    expect(addEntry).toHaveBeenCalledWith('icons', entry);
+  });
+
+  it('a save that fails is said in the dialog, which stays open; nothing is saved', async () => {
+    saveFound.mockRejectedValue(new Error("The picture can't be used: it can't be decoded as an image"));
+    const { onSave } = open();
+    await tick();
+    await typeAddress('http://box.lan/');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
+    await waitFor(() => expect(screen.getByTestId('entry-save-error').textContent).toContain("can't be decoded as an image"));
+    expect(screen.getByTestId('entry-save-error').textContent).toContain('Choose another icon, or No icon, and save again.');
+    expect(onSave).not.toHaveBeenCalled();
+    expect(addEntry).not.toHaveBeenCalled();
+  });
+
+  it('a cancelled dialog saves nothing', async () => {
+    const onCancel = vi.fn();
+    render(EntryEditModal, { entry: blank, onSave: vi.fn(), onCancel });
+    await tick();
+    await typeAddress('http://box.lan/');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(saveFound).not.toHaveBeenCalled();
+  });
+
+  it('No icon instead: nothing is saved, and the tile has no icon', async () => {
+    const { onSave } = open();
+    await tick();
+    await typeAddress('http://box.lan/');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    await fireEvent.click(screen.getByRole('button', { name: 'No icon' }));
     expect(screen.queryByTestId('found-icon-note')).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
-    const out = onSave.mock.calls[0][0] as TileItem;
-    expect(out.name).toBe('Plain box');
-    expect(out.icon ?? '').toBe('');
-    expect(JSON.stringify(out)).not.toContain(fav);
+    expect(saveFound).not.toHaveBeenCalled();
+    expect((onSave.mock.calls[0][0] as TileItem).icon).toBe('none');
   });
 });

@@ -30,8 +30,8 @@ export interface LookupResult {
   iconUrl?: string;
   /**
    * Where the icon came from: a recognised app's, a shipped icon named after a public site, or the
-   * page's own (a data: address). A tile can't hold a page's own icon until phase 3.4 (it would be one of
-   * your icons, `yours:<id>`), so that one is never filled in: lookupIcon.
+   * page's own (a data: address). A page's own icon is offered as it is (foundIcon), never as a pointer: it
+   * becomes one of your icons (`yours:<id>`, POST /api/icons/found) only when the tile is made.
    */
   iconSource?: 'app' | 'site' | 'page';
   /**
@@ -59,23 +59,39 @@ export const ICON_NONE_USABLE = 'This site has no icon HOPS can use. Pick one un
 /** The start of the server's warning for a reverse-DNS lookup it couldn't do (discovery.ReverseDNSWarning). */
 export const REVERSE_DNS_WARNING = "The address's host name couldn't be looked up";
 
+/** Where a page's own icon goes when the tile is made (said wherever it is offered). */
+export const FOUND_ICON_NOTE = "the page's own icon, added to Settings › Icons › Discovered when the tile is made";
+
 /**
  * The icon a lookup offers, as the pointer a tile holds, as the server sent it (its iconRef); '' when it offers
- * none a tile can hold (none at all, or only the page's own icon).
+ * none a tile can hold (none at all, or only the page's own icon: foundIcon).
  */
 export function lookupIcon(res: LookupResult): string {
   return res.reached ? (res.iconRef ?? '') : '';
 }
 
-/** Reached, the site has an icon, but only its page's own, which a tile can't hold yet (phase 3.4). */
-function pageIconOnly(res: LookupResult): boolean {
-  return res.reached && !!(res.icon || res.iconUrl) && lookupIcon(res) === '';
+/**
+ * The page's own icon the lookup offers (a data:image address the server read from the page), or ''. It is not a
+ * pointer: the dialog holds it beside the empty pointer and saves it as one of your icons when the tile is made.
+ */
+export function foundIcon(res: LookupResult): string {
+  if (!res.reached || lookupIcon(res) !== '' || res.iconSource !== 'page') return '';
+  return /^data:image\//i.test(res.iconUrl ?? '') ? res.iconUrl! : '';
 }
 
-/** The fields a lookup may fill: the name, and the icon pointer ('' = none chosen). */
+/** Reached, the site has an icon, but none a tile can use (not a pointer, and not a page's own picture). */
+function pageIconOnly(res: LookupResult): boolean {
+  return res.reached && !!(res.icon || res.iconUrl) && lookupIcon(res) === '' && foundIcon(res) === '';
+}
+
+/**
+ * The fields a lookup may fill: the name, the icon pointer ('' = none chosen) and, with an empty pointer, the page's
+ * own icon it offers (`found`, foundIcon; absent when none).
+ */
 export interface LookupFields {
   name: string;
   icon: string;
+  found?: string;
 }
 
 /** What HOPS filled in last (so a later lookup may replace its own suggestion, never the admin's). */
@@ -145,14 +161,19 @@ export function applyLookup(
   const iconIsOurs = blank(fields.icon) || (hadSuggestedIcon && fields.icon === prev!.icon);
   const newName = res.reached ? (res.name ?? '').trim() : '';
   const newIcon = lookupIcon(res);
+  const newFound = foundIcon(res);
   const fillName = nameIsOurs && newName !== '';
-  const fillIcon = iconIsOurs && newIcon !== '';
+  const fillIcon = iconIsOurs && (newIcon !== '' || newFound !== '');
   if (fillName) out.name = newName;
-  if (fillIcon) out.icon = newIcon;
+  if (fillIcon) {
+    out.icon = newIcon;
+    if (newIcon) delete out.found;
+    else out.found = newFound;
+  }
   const suggested: Suggested = {};
   if (fillName) suggested.name = newName;
   else if (prev?.name !== undefined && fields.name === prev.name) suggested.name = prev.name;
-  if (fillIcon) suggested.icon = out.icon;
+  if (fillIcon && newIcon) suggested.icon = out.icon;
   else if (hadSuggestedIcon && iconIsOurs) suggested.icon = prev!.icon;
   return { fields: out, filled: { name: fillName, icon: fillIcon }, suggested };
 }
@@ -171,13 +192,15 @@ export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: 
     else if (filled.icon) msg = `Icon filled in from ${host} (${app}); your name was kept`;
     else msg = `${app} recognised at ${host}; your name and icon were kept`;
   } else {
-    // The icon here is a shipped icon named after a public site (photos.google.com → Google Photos). A page's
-    // own icon is not one a tile can hold yet (phase 3.4): said as no icon HOPS can use.
-    const hasIcon = lookupIcon(res) !== '';
-    // An icon that couldn't be got or read (or only the page's own) is said as that, never as "no icon" (a
+    // The icon here is a shipped icon named after a public site (photos.google.com → Google Photos), or the page's
+    // own icon (saved as one of your icons when the tile is made).
+    const found = foundIcon(res) !== '';
+    const hasIcon = lookupIcon(res) !== '' || found;
+    const filledWhat = found ? `; icon: ${FOUND_ICON_NOTE}` : '; icon filled in';
+    // An icon that couldn't be got or read (or one HOPS can't use) is said as that, never as "no icon" (a
     // sentence of its own). Only when the Icon field is still empty (filled.iconSet: an icon, or No icon, is set).
     const problem = (res.iconProblem || pageIconOnly(res)) && !filled.icon && !filled.iconSet ? ICON_NONE_USABLE : '';
-    const iconPart = (filled.icon ? '; icon filled in' : hasIcon ? '; your icon was kept' : '') + (problem ? `. ${problem}` : '');
+    const iconPart = (filled.icon ? filledWhat : hasIcon ? '; your icon was kept' : '') + (problem ? `. ${problem}` : '');
     if (res.nameSource === 'title') {
       msg = filled.name
         ? `Name filled in from the page title${iconPart}`
@@ -213,7 +236,7 @@ export function lookupFailedMessage(host: string, err: unknown): string {
  * route. `prev` is what HOPS put in the fields last (at first the bookmark's page title): only that is
  * replaced, never what the admin typed or picked (nor their No icon). Reached, the icon is the lookup's
  * (a recognised app's, a shipped one named after a public site, or the page's own, which the bookmark's
- * page icon becomes: saved to the icon library when the tile is added), or none (the default icon).
+ * page icon becomes: saved as one of your icons, in Discovered, when the tile is added), or none (the default icon).
  * Not reached: nothing changes and the line says why. The bookmark's icon is never linked to.
  */
 export function settleAddLookup(
@@ -237,8 +260,13 @@ export function settleAddLookup(
   const fillName = nameIsOurs && newName !== '';
   if (fillName) out.name = newName;
   const lookedIcon = lookupIcon(res);
-  const hasIcon = lookedIcon !== '';
-  if (iconIsOurs) out.icon = lookedIcon;
+  const found = foundIcon(res);
+  const hasIcon = lookedIcon !== '' || found !== '';
+  if (iconIsOurs) {
+    out.icon = lookedIcon;
+    if (found) out.found = found;
+    else delete out.found;
+  }
   const suggested: LookupFields = {
     name: fillName ? newName : prev.name,
     icon: iconIsOurs ? out.icon : prev.icon
