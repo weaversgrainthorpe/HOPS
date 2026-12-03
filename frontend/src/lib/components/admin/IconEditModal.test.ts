@@ -104,6 +104,48 @@ describe('IconEditModal: the type-ahead', () => {
 	});
 });
 
+// R3.4 review B1: a built-in suggestion names its set, as every list row does ("Built-in · Material Design"),
+// through the same helper; B6: rows of an older text never stand for the newer one.
+describe('IconEditModal: the type-ahead says what it found, for the text typed now', () => {
+	const sources = [
+		{ key: '', label: 'Both', count: 2 },
+		{ key: 'mdi', label: 'Material Design', count: 1 }
+	];
+	it('a built-in names its set (B1)', async () => {
+		api.getPictureList.mockImplementation(async () =>
+			pictureList([pictureRow('mdi:server', 'Server', { source: 'mdi', entry: { ref: 'mdi:server' } })], { sources })
+		);
+		open();
+		await fireEvent.input(screen.getByRole('combobox'), { target: { value: 'server' } });
+		const list = await screen.findByRole('listbox', { name: 'Icon suggestions' });
+		expect(within(list).getByRole('option').querySelector('.suggestion-tags')?.textContent?.trim()).toBe('Built-in · Material Design');
+	});
+	it("while a newer read waits, the older text's rows are gone and Enter picks nothing (B6)", async () => {
+		const p = open();
+		api.getPictureList.mockImplementation(async () => pictureList([pictureRow('mdi:home', 'Home', { source: 'mdi', entry: { ref: 'mdi:home' } })], { sources }));
+		const input = screen.getByRole('combobox');
+		await fireEvent.input(input, { target: { value: 'mdi:hom' } });
+		await screen.findByRole('listbox', { name: 'Icon suggestions' });
+		api.getPictureList.mockImplementation(() => new Promise(() => {})); // never answers
+		await fireEvent.input(input, { target: { value: 'mdi:homex' } });
+		expect(screen.queryByRole('listbox', { name: 'Icon suggestions' })).toBeNull();
+		await fireEvent.keyDown(input, { key: 'Enter' });
+		expect(p.onIconChange).not.toHaveBeenCalledWith('mdi:home');
+		expect((input as HTMLInputElement).value).toBe('mdi:homex');
+	});
+	it('a failed read is said, with no rows of an older text under it (B6)', async () => {
+		api.getPictureList.mockImplementation(async () => pictureList([pictureRow('mdi:home', 'Home', { source: 'mdi', entry: { ref: 'mdi:home' } })], { sources }));
+		open();
+		const input = screen.getByRole('combobox');
+		await fireEvent.input(input, { target: { value: 'mdi:hom' } });
+		await screen.findByRole('listbox', { name: 'Icon suggestions' });
+		api.getPictureList.mockRejectedValue(new Error('HOPS is restarting'));
+		await fireEvent.input(input, { target: { value: 'mdi:home' } });
+		await waitFor(() => expect(document.getElementById('icon-suggest-status')?.textContent).toContain("Couldn't look up the icons: HOPS is restarting"));
+		expect(screen.queryByRole('listbox', { name: 'Icon suggestions' })).toBeNull();
+	});
+});
+
 describe('IconEditModal: Save keeps, Cancel throws away (tenet 5)', () => {
 	it('has Cancel and Save; Save hands over the typed name then saves; Cancel and × only close', async () => {
 		const p = open();

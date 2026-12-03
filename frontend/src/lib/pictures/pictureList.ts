@@ -3,7 +3,7 @@
  * as Settings › Icons, Settings › Backgrounds and both pickers draw it (PictureList.svelte): the words of a row,
  * read from the server's answer as it is sent (generated PictureRow, UsePlace). Nothing here is stored or sent.
  */
-import type { PictureRow, PictureUsage, UsePlace } from '$lib/generated/wire';
+import type { ListSource, PictureRow, PictureUsage, UsePlace } from '$lib/generated/wire';
 import type { PictureKind } from '$lib/utils/api';
 import type { UsagePart } from '$lib/usage/places';
 import { SIZE_UNREAD, rowSizeText, sizeText } from '$lib/backgrounds/backgroundManage';
@@ -21,6 +21,14 @@ const ORIGIN: Record<string, string> = { upload: 'Uploaded', discovery: 'Discove
 export function originTag(row: Pick<PictureRow, 'builtIn' | 'addedBy'>, setName = ''): string {
 	if (row.builtIn) return setName && setName !== BUILT_IN_TAG ? `${BUILT_IN_TAG} · ${setName}` : BUILT_IN_TAG;
 	return ORIGIN[row.addedBy ?? ''] ?? 'Yours';
+}
+
+/**
+ * A built-in row's set name, as the answer's Source list names its source ("Material Design"); undefined for one of
+ * yours. The one way every list row, the preview and the icon editor's type-ahead name a built-in's set (ruling c).
+ */
+export function setNameOf(row: Pick<PictureRow, 'builtIn' | 'source'>, sources: readonly ListSource[] | undefined): string | undefined {
+	return row.builtIn ? sources?.find((s) => s.key === row.source)?.label : undefined;
 }
 
 /** Said on a row whose picture can't be shown: one of yours whose file has gone, a built-in this HOPS doesn't have. */

@@ -58,7 +58,7 @@
   import { BACKGROUND_PREVIEW_SIZE, BACKGROUND_UPLOAD_TYPES, afterDeleteText, backgroundTypeProblem, usedByLine as backgroundUsedByLine } from '$lib/backgrounds/backgroundManage';
   import { iconPlace, pictureBackgroundPlace, backgroundPlaceLabel } from '$lib/usage/places';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
-  import { FIRST_CATEGORIES, OTHER_SET_CATEGORY, PICTURE_WORDS, SET_CATEGORY_NOTE, placesOf, rowFacts, rowParts } from '$lib/pictures/pictureList';
+  import { FIRST_CATEGORIES, OTHER_SET_CATEGORY, PICTURE_WORDS, SET_CATEGORY_NOTE, placesOf, rowFacts, rowParts, setNameOf } from '$lib/pictures/pictureList';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
@@ -271,8 +271,7 @@
   const sourceName = $derived(list?.sources.find((s) => s.key === source)?.label ?? '');
   // A row's words: a built-in names its set as the Source list does ("Built-in · Dashboard Icons": ruling c); a
   // background row's details line says its sizes, as before the one list.
-  const sourceLabels = $derived(new Map((list?.sources ?? []).map((s) => [s.key, s.label])));
-  const wordsOf = (row: PictureRow) => ({ setName: row.builtIn ? sourceLabels.get(row.source) : undefined, sizes: !isIcon });
+  const wordsOf = (row: PictureRow) => ({ setName: setNameOf(row, list?.sources), sizes: !isIcon });
   const chosenFilters = $derived([
     source ? sourceName : '',
     category ? (list?.categories.find((c) => c.ref === category)?.name ?? '') : '',

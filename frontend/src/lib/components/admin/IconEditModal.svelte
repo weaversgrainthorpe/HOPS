@@ -15,10 +15,10 @@
   import ColorPicker from './ColorPicker.svelte';
   import IconPickerModal from './IconPickerModal.svelte';
   import { getPictureList, uploadPicture } from '$lib/utils/api';
-  import type { PictureEntry, PictureRow } from '$lib/generated/wire';
+  import type { ListSource, PictureEntry, PictureRow } from '$lib/generated/wire';
   import { iconUrlSummary, uploadTypeProblem, uploadsHint, ICON_UPLOAD_TYPES, UPLOADS_PLACE, PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
   import { drawnIcon } from '$lib/icons/iconPointer';
-  import { originTag, PICTURE_WORDS } from '$lib/pictures/pictureList';
+  import { originTag, setNameOf, PICTURE_WORDS } from '$lib/pictures/pictureList';
   import { errorReason } from '$lib/utils/errors';
   import { HOPS_ICON_PREFIXES } from '$lib/icons/hopsIcons';
   import SourceTag from '../shared/SourceTag.svelte';
@@ -147,8 +147,9 @@
   let activeIndex = $state(0);
   // THE icon list's search (the server's one list: yours and every built-in, Settings › Icons' and the picker's),
   // its first rows; a read that fails is said under the box, never shown as "no icons".
-  let suggestRows = $state<PictureRow[]>([]);
-  let suggestError = $state('');
+  // Each answer is kept with the text it answers: rows or a failure of an older text never stand for the text typed
+  // now (R3.4 review B6): while a newer read waits there are no rows, and Enter picks nothing.
+  let suggestAnswer = $state<{ q: string; rows: PictureRow[]; sources: ListSource[]; error: string } | null>(null);
   $effect(() => {
     const q = iconSearch.trim();
     if (!suggestOpen || !q) return;
@@ -156,19 +157,19 @@
       try {
         // The type-ahead's own order (sort best): the exact name or set name first, then names that start with it.
         const l = await getPictureList('icon', { q, size: 8, sort: 'best' });
-        if (iconSearch.trim() !== q) return;
-        suggestRows = l.rows;
-        suggestError = '';
+        if (iconSearch.trim() === q) suggestAnswer = { q, rows: l.rows, sources: l.sources, error: '' };
       } catch (e) {
-        suggestError = errorReason(e);
+        if (iconSearch.trim() === q) suggestAnswer = { q, rows: [], sources: [], error: errorReason(e) };
       }
     }, 150);
     return () => clearTimeout(t);
   });
+  const currentAnswer = $derived(suggestAnswer && suggestAnswer.q === iconSearch.trim() ? suggestAnswer : null);
+  const suggestError = $derived(currentAnswer?.error ?? '');
   const suggestions = $derived(
-    suggestRows.map((r) => {
+    (currentAnswer?.rows ?? []).map((r) => {
       const d = drawnIcon(r.entry.ref, [[r.entry]]);
-      return { key: r.entry.ref, icon: d.name, imageUrl: d.address, label: r.name, source: originTag(r), row: r };
+      return { key: r.entry.ref, icon: d.name, imageUrl: d.address, label: r.name, source: originTag(r, setNameOf(r, currentAnswer?.sources)), row: r };
     })
   );
   type Suggestion = (typeof suggestions)[number];
@@ -177,7 +178,8 @@
 
   const suggestStatus = $derived.by(() => {
     const parts: string[] = [];
-    if (listShown && suggestions.length === 0) parts.push('No matching icons.');
+    if (listShown && !currentAnswer) parts.push('Loading…');
+    else if (listShown && suggestions.length === 0 && !suggestError) parts.push('No matching icons.');
     if (bundled.length === 0) parts.push("The built-in icons couldn't be loaded. Reload the page.");
     if (suggestError) parts.push(`Couldn't look up the icons: ${suggestError}`);
     return parts.join(' ');
