@@ -121,5 +121,10 @@ test('the background picker: no category choice or Add a category; an upload goe
   expect(pic, 'the uploaded background is listed').toBeTruthy();
   made.backgrounds.push(pic!.entry.ref);
   expect(pic!.categoryName).toBe('Uploads');
+  // The upload says no backup was made first (in a dev build, until phase 3.12: R3.4 review S6); the toasts are read,
+  // then dismissed, as a person would: they sit over the dialog's buttons (as backgrounds-page.spec does).
+  const toasts = page.locator('.toast-container').getByRole('button', { name: 'Dismiss' });
+  await expect(page.locator('.toast-container')).toContainText('HOPS made no backup before this change');
+  while ((await toasts.count()) > 0) await toasts.first().click();
   await dlg.getByRole('button', { name: 'Cancel' }).click();
 });

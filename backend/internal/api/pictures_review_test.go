@@ -152,6 +152,12 @@ func TestTablesIconUploadChecksWhatTheBytesAre(t *testing.T) {
 	if n := tableCount(t, db, `SELECT count(*) FROM picture_files`); n != before {
 		t.Fatalf("a picture over the limit was stored: %d, was %d", n, before)
 	}
+	// Bytes that are no picture at all are refused in the icon upload's own words, which name every kind it takes
+	// (ICO included), whatever type they claim.
+	for _, ct := range []string{"image/png", "application/octet-stream"} {
+		code, body := uploadTo(t, h, "/api/icons/upload", "bad.png", ct, []byte("not an image"), map[string]string{"name": "Bad"}, session, csrf)
+		errorSays(t, ct+", not a picture", code, body, http.StatusBadRequest, "This icon can't be used: the icon isn't a picture HOPS can read (PNG, JPEG, GIF, WebP, SVG or ICO)")
+	}
 }
 
 // S6: every picture write says HOPS took no backup first, as every dashboards write does (tenet 9: same words).

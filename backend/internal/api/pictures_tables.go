@@ -186,14 +186,15 @@ func (r *Router) picturesUpload(k pictureRoutes) http.HandlerFunc {
 // preparedIcon is an icon's picture as HOPS keeps it, decided by what the bytes ARE, never by the type the sender
 // claims (R3.4 review S4): a raster picture (PNG, JPEG, GIF, WebP, or an ICO) is made a 128×128 PNG after an
 // upload's checks, its pixel limit included (prepareFoundPicture's); an SVG is kept as it is (the door checks it can
-// be read); anything else is left to the door, which says it isn't a picture HOPS can use.
+// be read); bytes that are no picture at all are refused, naming every kind an icon may be.
 func (r *Router) preparedIcon(data []byte, subject string) ([]byte, error) {
 	kind := store.PictureKind(data)
 	switch kind {
 	case "image/png", "image/jpeg", "image/gif", "image/webp":
 	case "":
 		if t := http.DetectContentType(data); t != "image/x-icon" && t != "image/vnd.microsoft.icon" {
-			return data, nil
+			// No picture at all: said in the icon upload's own words, which name every kind it takes (ICO too).
+			return nil, errors.New(unreadable(subject))
 		}
 		kind = "image/x-icon"
 	default: // an SVG, or a video (refused by the door for an icon)
