@@ -25,15 +25,24 @@ test.afterEach(async ({ page, context }) => {
       expect(r.ok(), `cleanup: delete dashboard ${id}: ${r.status()}`).toBeTruthy();
     }
   }
-  for (const id of made.icons.splice(0)) {
-    const r = await page.request.delete(`/api/icons/${id}?force=1`, { headers });
-    expect([200, 404], `cleanup icon ${id}`).toContain(r.status());
+  // By pointer (yours:<id>); ?clear=1 deletes one still used (the one list's Delete anyway).
+  for (const ref of made.icons.splice(0)) {
+    const r = await page.request.delete(`/api/icons/${encodeURIComponent(ref)}?clear=1`, { headers });
+    expect([200, 404], `cleanup icon ${ref}`).toContain(r.status());
   }
-  for (const id of made.backgrounds.splice(0)) {
-    const r = await page.request.delete(`/api/backgrounds/${id}`, { headers });
-    expect([200, 404], `cleanup background ${id}`).toContain(r.status());
+  for (const ref of made.backgrounds.splice(0)) {
+    const r = await page.request.delete(`/api/backgrounds/${encodeURIComponent(ref)}?clear=1`, { headers });
+    expect([200, 404], `cleanup background ${ref}`).toContain(r.status());
   }
 });
+
+/** One of yours by name, from the one list (GET /api/icons|/api/backgrounds, Source Yours, searched by name). */
+async function yoursNamed(page: Page, kind: 'icons' | 'backgrounds', name: string) {
+  const r = await page.request.get(`/api/${kind}?source=yours&q=${encodeURIComponent(name)}&size=100`);
+  expect(r.ok(), `GET /api/${kind}: ${r.status()}`).toBeTruthy();
+  const list: { rows: { name: string; category: string; categoryName: string; entry: { ref: string } }[] } = await r.json();
+  return list.rows.find((x) => x.name === name);
+}
 
 /** Seed one empty dashboard at /<p> through seedDashboard (the wire form). */
 async function importDash(page: Page, context: BrowserContext, p: string) {
@@ -44,7 +53,6 @@ async function importDash(page: Page, context: BrowserContext, p: string) {
 test.use({ viewport: { width: 1280, height: 900 } });
 
 test('the icon picker: no category choice or Add a category; an upload goes into Uploads and is chosen', async ({ page }) => {
-  test.skip(true, 'an icon or background upload is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
   const stem = `pick${tag()}`;
   await page.goto('/settings/discovery/detectors');
   await page.getByRole('button', { name: 'Add detector' }).click();
@@ -53,12 +61,13 @@ test('the icon picker: no category choice or Add a category; an upload goes into
   const editor = page.getByRole('dialog', { name: 'Edit icon' });
   await editor.getByRole('button', { name: /Browse/ }).click();
   const dlg = page.getByRole('dialog', { name: 'Choose an icon' });
-  await expect(dlg.getByRole('list', { name: 'Your icons' }).or(dlg.getByText('No icons of your own yet.', { exact: false })).first()).toBeVisible();
+  // The one list (owner 2026-11-29: no Yours/Built-in sections).
+  await expect(dlg.getByRole('list', { name: 'Icons' })).toBeVisible();
 
   await expect(dlg.getByRole('group', { name: 'Icon actions' }).getByRole('combobox')).toHaveCount(0);
   await expect(dlg.locator('[data-category-add-form]')).toHaveCount(0);
   await expect(dlg.getByRole('button', { name: 'Add category' })).toHaveCount(0);
-  await expect(dlg.getByTestId('upload-hint')).toHaveText('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
+  await expect(dlg.getByTestId('upload-hint')).toHaveText('Uploads go into Icons › Uploads. To move one to another category, use its Edit…');
   // Where categories are managed is said, as plain text (Task 123: no link to leave the edit by), and the
   // picker has no Manage categories button of its own.
   const manage = dlg.locator('[data-manage-link="icons"]');
@@ -75,17 +84,15 @@ test('the icon picker: no category choice or Add a category; an upload goes into
   await dlg.getByLabel('Choose icon images to upload').setInputFiles({ name: `${stem}.png`, mimeType: 'image/png', buffer: PNG });
   // Uploaded in the picker: it is chosen, and the picker closes.
   await expect(dlg).toHaveCount(0);
-  const icons: { id: string; name: string; categoryId: string }[] = await (await page.request.get('/api/icons')).json();
-  const mine = icons.find((i) => i.name === stem);
+  const mine = await yoursNamed(page, 'icons', stem);
   expect(mine, 'the uploaded icon is in the library').toBeTruthy();
-  made.icons.push(mine!.id);
-  expect(mine!.categoryId).toBe('uploads');
+  made.icons.push(mine!.entry.ref);
+  expect(mine!.categoryName).toBe('Uploads');
   await editor.locator('.modal-header .close-btn').click();
   await add.getByRole('button', { name: 'Cancel' }).click();
 });
 
 test('the background picker: no category choice or Add a category; an upload goes into Uploads', async ({ page, context }) => {
-  test.skip(true, 'an icon or background upload is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
   const p = `pu${tag()}`;
   const stem = `sky${tag()}`;
   await importDash(page, context, p);
@@ -95,9 +102,11 @@ test('the background picker: no category choice or Add a category; an upload goe
   await page.getByRole('button', { name: 'Edit dashboard' }).click();
   const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
   await dlg.getByRole('tab', { name: 'Background' }).click();
+  // A dashboard starts with no background: switch it on, then choose Image.
+  await dlg.getByRole('checkbox', { name: 'Show background' }).check();
   await dlg.getByRole('button', { name: /^Image$/ }).click();
   const list = dlg.locator('[data-picture-list]');
-  await expect(list.getByRole('heading', { name: /^Your backgrounds/ })).toBeVisible();
+  await expect(list.getByRole('list', { name: 'Backgrounds' })).toBeVisible();
 
   await expect(list.getByRole('group', { name: 'Background actions' }).getByRole('combobox')).toHaveCount(0);
   await expect(list.locator('[data-category-add-form]')).toHaveCount(0);
@@ -108,10 +117,9 @@ test('the background picker: no category choice or Add a category; an upload goe
   await filter.selectOption('servers');
   await list.getByLabel('Choose backgrounds to upload').setInputFiles({ name: `${stem}.png`, mimeType: 'image/png', buffer: PNG });
   await expect(list.getByText('Uploaded 1 background.')).toBeVisible();
-  const all: { images: { id: string; name: string; category: string }[] } = await (await page.request.get('/api/backgrounds')).json();
-  const pic = all.images.find((i) => i.name === stem);
+  const pic = await yoursNamed(page, 'backgrounds', stem);
   expect(pic, 'the uploaded background is listed').toBeTruthy();
-  made.backgrounds.push(pic!.id);
-  expect(pic!.category).toBe('uploaded');
+  made.backgrounds.push(pic!.entry.ref);
+  expect(pic!.categoryName).toBe('Uploads');
   await dlg.getByRole('button', { name: 'Cancel' }).click();
 });
