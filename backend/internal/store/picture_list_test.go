@@ -13,7 +13,7 @@ import (
 func refsOf(rows []PictureRow) []string {
 	out := make([]string, len(rows))
 	for i, r := range rows {
-		out[i] = r.Ref
+		out[i] = r.Entry.Ref
 	}
 	return out
 }
@@ -21,7 +21,7 @@ func refsOf(rows []PictureRow) []string {
 func rowNamed(t *testing.T, l *PictureList, ref string) PictureRow {
 	t.Helper()
 	for _, r := range l.Rows {
-		if r.Ref == ref {
+		if r.Entry.Ref == ref {
 			return r
 		}
 	}
@@ -57,7 +57,7 @@ func TestListIconsIsOneMixedList(t *testing.T) {
 	}
 	r := rowNamed(t, yours, icon.Ref)
 	if r.BuiltIn || r.AddedBy != AddedByUpload || r.Source != SourceYours || r.Category != "uploads" || r.CategoryName != "Uploads" ||
-		r.Uses != 4 || !strings.HasPrefix(r.Address, "/pictures/") || r.Missing || r.Bytes == 0 {
+		r.Uses != 4 || !strings.HasPrefix(r.Entry.Address, "/pictures/") || r.Entry.Name != "Plex" || r.Missing || r.Bytes == 0 {
 		t.Fatalf("yours row %+v", r)
 	}
 	mdi, err := p.ListIcons(ctx, db, PictureListQuery{Source: "mdi", Search: "account-alert"})
@@ -89,11 +89,11 @@ func TestListIconsFiltersSortsAndPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if used.Rows[0].Ref != icon.Ref {
+	if used.Rows[0].Entry.Ref != icon.Ref {
 		t.Fatalf("most used first: %v", refsOf(used.Rows))
 	}
 	unused, err := p.ListIcons(ctx, db, PictureListQuery{Sort: SortUnusedFirst, Source: SourceYours})
-	if err != nil || unused.Rows[0].Ref != icon.Ref {
+	if err != nil || unused.Rows[0].Entry.Ref != icon.Ref {
 		t.Fatalf("one of yours, used: %v %v", unused, err)
 	}
 	found, err := p.ListIcons(ctx, db, PictureListQuery{Search: "PLEX"})
@@ -105,13 +105,13 @@ func TestListIconsFiltersSortsAndPages(t *testing.T) {
 		if !strings.Contains(strings.ToLower(r.Name), "plex") && !strings.Contains(strings.ToLower(r.CategoryName), "plex") {
 			t.Fatalf("%+v doesn't match plex", r)
 		}
-		mine = mine || r.Ref == icon.Ref
+		mine = mine || r.Entry.Ref == icon.Ref
 	}
 	if !mine || found.Total < 2 {
 		t.Fatalf("search plex: %d rows, yours in it %v", found.Total, mine)
 	}
 	inCat, err := p.ListIcons(ctx, db, PictureListQuery{Category: "uploads"})
-	if err != nil || inCat.Total != 1 || inCat.Rows[0].Ref != icon.Ref {
+	if err != nil || inCat.Total != 1 || inCat.Rows[0].Entry.Ref != icon.Ref {
 		t.Fatalf("category uploads: %+v %v", inCat, err)
 	}
 	media, err := p.ListIcons(ctx, db, PictureListQuery{Category: "media", Size: MaxListPage})
@@ -144,7 +144,7 @@ func TestListIconsFiltersSortsAndPages(t *testing.T) {
 	}
 	page1, _ := p.ListIcons(ctx, db, PictureListQuery{Size: 10})
 	page2, _ := p.ListIcons(ctx, db, PictureListQuery{Size: 10, Page: 2})
-	if len(page2.Rows) != 10 || page2.Rows[0].Ref == page1.Rows[0].Ref || page1.Rows[9].Name > page2.Rows[0].Name && !strings.EqualFold(page1.Rows[9].Name, page2.Rows[0].Name) {
+	if len(page2.Rows) != 10 || page2.Rows[0].Entry.Ref == page1.Rows[0].Entry.Ref || page1.Rows[9].Name > page2.Rows[0].Name && !strings.EqualFold(page1.Rows[9].Name, page2.Rows[0].Name) {
 		t.Fatalf("pages: %v then %v", refsOf(page1.Rows), refsOf(page2.Rows))
 	}
 	for _, bad := range []PictureListQuery{{Source: "nope"}, {Sort: "random"}} {
@@ -186,11 +186,11 @@ func TestListIconsShowsMissingUnknownAndChanged(t *testing.T) {
 		t.Fatalf("missing file not said: %+v", r)
 	}
 	gone, _ := p.ListIcons(ctx, db, PictureListQuery{Search: "old one"})
-	if len(gone.Rows) != 1 || !gone.Rows[0].Unknown || !gone.Rows[0].BuiltIn || gone.Rows[0].Ref != "mdi:zz-gone-from-hops" {
+	if len(gone.Rows) != 1 || !gone.Rows[0].Unknown || !gone.Rows[0].BuiltIn || gone.Rows[0].Entry.Ref != "mdi:zz-gone-from-hops" {
 		t.Fatalf("unknown built-in: %+v", gone.Rows)
 	}
 	moved, _ := p.ListIcons(ctx, db, PictureListQuery{Category: cat.Ref})
-	if len(moved.Rows) != 1 || moved.Rows[0].Ref != "mdi:account" || !moved.Rows[0].Changed || moved.Rows[0].CategoryName != "Moved here" {
+	if len(moved.Rows) != 1 || moved.Rows[0].Entry.Ref != "mdi:account" || !moved.Rows[0].Changed || moved.Rows[0].CategoryName != "Moved here" {
 		t.Fatalf("a moved built-in: %+v", moved.Rows)
 	}
 
@@ -212,7 +212,7 @@ func TestListBackgroundsIsOneMixedList(t *testing.T) {
 		t.Fatalf("yours: %+v", r)
 	}
 	grid := rowNamed(t, l, "preset:network-grid.jpg")
-	if !grid.BuiltIn || grid.Uses != 1 || grid.Address != "/presets/network-grid.jpg" || grid.Source != PresetSource {
+	if !grid.BuiltIn || grid.Uses != 1 || grid.Entry.Address != "/presets/network-grid.jpg" || grid.Entry.Name != "" || grid.Source != PresetSource {
 		t.Fatalf("preset: %+v", grid)
 	}
 	if _, err := p.ListBackgrounds(ctx, db, PictureListQuery{Source: "mdi"}); err == nil {

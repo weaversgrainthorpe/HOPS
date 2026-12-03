@@ -106,7 +106,11 @@ type ListSetCategory struct {
 
 // PictureRow is one icon or background in the list.
 type PictureRow struct {
-	Ref     string `json:"ref"` // as a dashboard points at it: "yours:<id>" or the built-in's key
+	// Entry is the row as a dashboard's draft carries it (its icons or backgrounds list), sent as it is when the
+	// row is picked: the pointer (Entry.Ref: "yours:<id>" or the built-in's key), the address HOPS serves its
+	// picture at ("" for a set icon, drawn from its set by key), and the name and colour only as the admin set them.
+	Entry PictureEntry `json:"entry"`
+	// Name is the name shown (HOPS's own for a built-in not renamed).
 	Name    string `json:"name"`
 	BuiltIn bool   `json:"builtIn"`
 	// Source: a built-in's Source (AppSource, a set's, PresetSource); SourceYours for yours.
@@ -118,8 +122,6 @@ type PictureRow struct {
 	CategoryName string `json:"categoryName"`
 	// SetCategories: a set icon's own categories (Other when its set gives it none).
 	SetCategories []string `json:"setCategories,omitempty"`
-	// Address is where HOPS serves its picture ("" for a set icon, drawn from its set by key).
-	Address string `json:"address,omitempty"`
 	// Changed: a built-in you renamed or moved (its thin row holds the change).
 	Changed bool `json:"changed,omitempty"`
 	// Missing: one of yours whose file has gone from HOPS's data folder (shown, never hidden). Unknown: a built-in
@@ -144,6 +146,7 @@ type listRow struct {
 	setCats          []string
 	address          string
 	changed, unknown bool
+	ownName, colour  string // the name and colour the admin set (yours' name; a built-in's thin row's)
 	uses             int
 	sha, media       string // yours
 	bytes            int64
@@ -337,6 +340,10 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 			if t.name != "" {
 				r.name, r.lower, r.changed = t.name, strings.ToLower(t.name), true
 			}
+			if t.colour != "" {
+				r.changed = true
+			}
+			r.ownName, r.colour = t.ownName, t.colour
 			if t.category != "" {
 				r.category, r.changed = t.category, true
 			}
@@ -443,8 +450,9 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 	to := min(from+q.Size, len(match))
 	out.Rows = make([]PictureRow, 0, to-from)
 	for _, r := range match[from:to] {
-		row := PictureRow{Ref: r.ref, Name: r.name, BuiltIn: r.builtIn, Source: r.source, AddedBy: r.addedBy,
-			Category: r.category, CategoryName: cats.name(r.category), SetCategories: r.setCats, Address: r.address,
+		row := PictureRow{Entry: PictureEntry{Ref: r.ref, Name: r.ownName, Colour: r.colour, Address: r.address},
+			Name: r.name, BuiltIn: r.builtIn, Source: r.source, AddedBy: r.addedBy,
+			Category: r.category, CategoryName: cats.name(r.category), SetCategories: r.setCats,
 			Changed: r.changed, Unknown: r.unknown, Uses: r.uses, Bytes: r.bytes}
 		if !r.builtIn {
 			row.Source = SourceYours
@@ -569,7 +577,11 @@ func useCounts(ctx context.Context, q querier, table string) (map[int64]int, err
 
 // tableRows reads every row of the list's table: yours whole, a built-in's thin row with only what it changes.
 func tableRows(ctx context.Context, q querier, l pictureList, cats *listCats, uses map[int64]int) ([]listRow, error) {
-	query := `SELECT t.id, t.builtin_key, t.name, t.category_id, t.added_by, f.sha256, f.media_type, f.bytes FROM ` + l.table + ` t
+	colour := "NULL"
+	if l.table == "icons" {
+		colour = "t.colour"
+	}
+	query := `SELECT t.id, t.builtin_key, t.name, ` + colour + `, t.category_id, t.added_by, f.sha256, f.media_type, f.bytes FROM ` + l.table + ` t
 LEFT JOIN picture_files f ON f.sha256 = t.picture_sha256`
 	rows, err := q.QueryContext(ctx, query)
 	if err != nil {
@@ -579,12 +591,12 @@ LEFT JOIN picture_files f ON f.sha256 = t.picture_sha256`
 	var out []listRow
 	for rows.Next() {
 		var id int64
-		var key, name, addedBy, sha, media sql.NullString
+		var key, name, colour, addedBy, sha, media sql.NullString
 		var cat, bytes sql.NullInt64
-		if err := rows.Scan(&id, &key, &name, &cat, &addedBy, &sha, &media, &bytes); err != nil {
+		if err := rows.Scan(&id, &key, &name, &colour, &cat, &addedBy, &sha, &media, &bytes); err != nil {
 			return nil, err
 		}
-		r := listRow{name: name.String, lower: strings.ToLower(name.String), uses: uses[id], addedBy: addedBy.String, sha: sha.String, media: media.String, bytes: bytes.Int64}
+		r := listRow{name: name.String, ownName: name.String, colour: colour.String, lower: strings.ToLower(name.String), uses: uses[id], addedBy: addedBy.String, sha: sha.String, media: media.String, bytes: bytes.Int64}
 		if cat.Valid {
 			r.category = cats.byID[cat.Int64].ref
 		}
