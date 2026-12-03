@@ -189,6 +189,10 @@ func TestTablesDiscoveryAddIcons(t *testing.T) {
 		&discovery.Result{SuggestedName: "Packaged", SuggestedURL: "http://10.0.0.6", CurateOverrides: map[string]interface{}{"iconUrl": "/api/icons/dashboard/plex.svg"}},
 		&discovery.Result{SuggestedName: "Unknown", SuggestedURL: "http://10.0.0.7", CurateOverrides: map[string]interface{}{"iconUrl": "/api/icons/dashboard/no-such-icon-here.svg"}},
 		&discovery.Result{SuggestedName: "Old picture", SuggestedURL: "http://10.0.0.8", CurateOverrides: map[string]interface{}{"iconUrl": "/icons/upload-1.png"}},
+		// Edit… gave a built-in name and an old-library picture (the one shown): left off and said, never swapped
+		// for the built-in.
+		&discovery.Result{SuggestedName: "Both", SuggestedURL: "http://10.0.0.9", CurateOverrides: map[string]interface{}{
+			"icon": "mdi:flask", "iconUrl": "/icons/upload-2.png"}},
 		// Renamed and readdressed in Edit…: the refusal names what was checked.
 		&discovery.Result{SuggestedName: "Found name", SuggestedURL: "http://10.0.0.10", CurateOverrides: map[string]interface{}{
 			"name": "Edited name", "url": "http://10.0.0.11", "iconUrl": "data:image/png;base64,aGVsbG8="}}) // not a picture: the store refuses it
@@ -202,7 +206,7 @@ func TestTablesDiscoveryAddIcons(t *testing.T) {
 	if tablesDump(t, db) != before {
 		t.Fatal("a refused Add changed something")
 	}
-	code, body = send(t, h, http.MethodPost, path, addBody(lab, "result-5"), session, csrf)
+	code, body = send(t, h, http.MethodPost, path, addBody(lab, "result-6"), session, csrf)
 	if e := fmt.Sprint(body["error"]); code != http.StatusBadRequest || !strings.Contains(e, `"Edited name"`) || !strings.Contains(e, "http://10.0.0.11") ||
 		strings.Contains(e, "Found name") || strings.Contains(e, "http://10.0.0.10") {
 		t.Fatalf("an icon refused for an edited row: %d %v", code, body)
@@ -210,7 +214,7 @@ func TestTablesDiscoveryAddIcons(t *testing.T) {
 	if tablesDump(t, db) != before {
 		t.Fatal("a refused Add changed something")
 	}
-	code, body = send(t, h, http.MethodPost, path, addBody(lab, "result-1", "result-2", "result-4"), session, csrf)
+	code, body = send(t, h, http.MethodPost, path, addBody(lab, "result-1", "result-2", "result-4", "result-5"), session, csrf)
 	if code != http.StatusOK {
 		t.Fatalf("add: %d %v", code, body)
 	}
@@ -222,7 +226,10 @@ func TestTablesDiscoveryAddIcons(t *testing.T) {
 	for _, it := range items {
 		icons[it.Name] = it.Icon
 	}
-	if !strings.HasPrefix(icons["Own"], "yours:") || icons["Packaged"] != "app:plex" || icons["Old picture"] != "" {
+	if w := fmt.Sprint(body["warning"]); !strings.Contains(w, `Added without its icon: the tile "Both"`) {
+		t.Fatalf("the warning for a built-in name with an old picture: %q", w)
+	}
+	if !strings.HasPrefix(icons["Own"], "yours:") || icons["Packaged"] != "app:plex" || icons["Old picture"] != "" || icons["Both"] != "" {
 		t.Fatalf("the icons: %v", icons)
 	}
 	var addedBy string

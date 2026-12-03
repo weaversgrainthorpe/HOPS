@@ -224,9 +224,8 @@ func builtInIconOf(name, url string) (string, bool) {
 		return name, true
 	case strings.HasPrefix(url, discovery.DashboardIconPrefix):
 		return "app:" + strings.TrimSuffix(strings.TrimPrefix(url, discovery.DashboardIconPrefix), ".svg"), true
-	case strings.Contains(name, ":"):
-		return name, true // both given: the built-in, the one the tree can hold
 	}
+	// A built-in's name given as well is not used: the picture is the icon the admin saw, never swapped silently.
 	return "", false
 }
 
