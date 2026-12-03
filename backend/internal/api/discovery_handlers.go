@@ -823,7 +823,8 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load that result", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 			return
 		}
-		if res.CurateState == discovery.CuratePromoted {
+		// The old copy's mark (until phase 3.7); on the tables "added" is worked out live (promoteInTables).
+		if r.storeDB == nil && res.CurateState == discovery.CuratePromoted {
 			writeJSONError(w, fmt.Sprintf("%q at %s has already been added (it is a tile on a dashboard). Untick it and try again.", res.SuggestedName, res.SuggestedURL), http.StatusConflict)
 			return
 		}
@@ -850,6 +851,10 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 	cats, err := r.discoveryCategoryList()
 	if err != nil {
 		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't read the discovery categories, so nothing was added", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+		return
+	}
+	if r.storeDB != nil { // the tables hold the dashboards (phase 3.3): one save there, no mark
+		r.promoteInTables(w, req, &body.Target, ordered, cats)
 		return
 	}
 	leaseToken := leaseTokenOf(req)

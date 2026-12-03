@@ -83,3 +83,19 @@ func folderHolds(f *Item, folderID string) bool {
 	}
 	return false
 }
+
+// FolderBoxFor is the open box, in cells, of a new folder f holding its n items all on page 1 at the reference
+// cell, perRow of its contents size a row: raised to its minimum and capped at the tab's width, the items filling
+// it row by row, as high as they need plus the bar, the tab allowance and the padding (no page bar: they are all
+// on one page). A copy of configdoc.FolderBoxFor (with FolderWidthFor) for the model, as layout_rules.go's are,
+// until configdoc goes in phase 3.12.
+func FolderBoxFor(f *Item, n, perRow int) (w, h int) {
+	span := spanOf(f.Folder.ContentSize)
+	mw, mh := FolderMinCells(f)
+	w = min(RootColumns, max(max(1, perRow)*span+minWidthPadCells, mw))
+	fit := max(1, (w*configdoc.ReferenceCellPx-configdoc.FolderPadPx)/(span*configdoc.ReferenceCellPx))
+	rows := max(1, (n+fit-1)/fit)
+	chrome := configdoc.FolderTitlePx + configdoc.FolderTabPx + configdoc.FolderPadPx
+	h = rows*span + (chrome+configdoc.ReferenceCellPx-1)/configdoc.ReferenceCellPx
+	return w, max(h, mh)
+}
