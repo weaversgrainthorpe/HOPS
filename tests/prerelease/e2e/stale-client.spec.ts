@@ -70,7 +70,6 @@ test.describe('a stale (pre-update) client cannot write an old layout form', () 
       }))
     ];
     for (const w of writes) {
- if (w.url === '/api/dashboards/transfer') test.skip(true, 'move and copy between dashboards are refused in the look-only preview (look_only, not layout_version_mismatch) until they move over (phase 3.3)'); // weakened-test: allow refused by the look-only preview until phase 3.3
       const r = await page.request[w.method](w.url, { headers, data: JSON.stringify(w.body) });
       expect(r.status(), `${w.what}: ${await r.text()}`).toBe(409);
       const body = await r.json();

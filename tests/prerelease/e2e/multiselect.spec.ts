@@ -1,6 +1,7 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken, flourishesDone, readDashboard, releaseEditLeases, seedDashboard } from '../helpers';
 import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Item as WireItem } from '../../../frontend/src/lib/generated/wire';
+import { SIZE_SPANS } from '../../../frontend/src/lib/generated/layout';
 import { tickInsetPx } from '../tickInset';
 
 // Multi-select in edit mode (3.2), end to end in Chromium: tick boxes, the editing bar's ticked row (Delete,
@@ -194,7 +195,6 @@ test.describe('multi-select on a computer', () => {
   });
 
   test('Move or copy to… from the bar, to another dashboard, lands at the end of that tab; Undo brings them back; Undo after the other dashboard changed is refused with its name', async ({ page, context }) => {
-    test.skip(true, 'move and copy to another dashboard are refused in the look-only preview until they move over (phase 3.3)'); // weakened-test: allow refused by the look-only preview until phase 3.3
     const lab = await importDash(page, context, 'Lab', (id) => [tile(id('l1'), 'Lima', 0, 0), tile(id('l2'), 'Lynx', 0, 8)]);
     const home = await importDash(page, context, 'Home', (id) => [
       tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 4, 0), tile(id('c'), 'Charlie', 8, 0)
@@ -228,7 +228,9 @@ test.describe('multi-select on a computer', () => {
     await moveTo();
     const labRoot = (await saved(page, lab.dashId)).tabs[0].items;
     expect(labRoot.slice(-2).map((n) => n.id)).toEqual(pair);
-    const bottom = Math.max(...labRoot.filter((n) => !pair.includes(n.id)).map((n) => n.placement!.y + n.placement!.h));
+    // The wire form stores a tile's corner only: its box is its size's square (a folder's and a wide note's h is stored).
+    const rows = (n: AnyNode) => n.placement!.h ?? SIZE_SPANS[(n.size ?? 'medium') as keyof typeof SIZE_SPANS];
+    const bottom = Math.max(...labRoot.filter((n) => !pair.includes(n.id)).map((n) => n.placement!.y + rows(n)));
     for (const n of labRoot.slice(-2)) expect(n.placement!.y, `${n.id} below everything on Lab`).toBeGreaterThanOrEqual(bottom);
     expect(await savedIds(page, home.dashId)).toEqual([home.id('c')]);
 

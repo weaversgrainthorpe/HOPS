@@ -58,7 +58,6 @@ async function savedTabIds(page: Page, dashId: string): Promise<string[]> {
 }
 
 test('tick two tabs, Move or copy to… another dashboard: they go to the end of its tabs, the source loses them; Undo brings them back ticked', async ({ page, context }) => {
-  test.skip(true, 'moving tabs to another dashboard is refused in the look-only preview until move and copy move over (phase 3.3)'); // weakened-test: allow refused by the look-only preview until phase 3.3
   const lab = await importDash(page, context, 'Lab', (id) => [{ key: 'lm', name: 'LabMain', children: [tile(id('l1'), 'Lima', 0, 0)] }]);
   const home = await importDash(page, context, 'Home', (id) => [
     { key: 'ta', name: 'Apples', children: [tile(id('a'), 'Alpha', 0, 0)] },
