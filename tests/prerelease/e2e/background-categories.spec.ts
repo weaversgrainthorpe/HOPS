@@ -1,25 +1,36 @@
 import { test, expect } from './fixtures';
 import { getCsrfToken } from '../helpers';
+import type { CategoryList } from '../../../frontend/src/lib/generated/wire';
 
 // Settings › Backgrounds › Manage categories (Tasks 60 and 96), in a real browser: open the dialog with the
 // button beside the upload buttons, add a category, close it; upload a background and move it into the
 // category, and see it in the Category list with its count; then delete the category in the dialog (its
-// background moves to Uploads).
+// background moves to Uploads). Since rework 3.4 yours and the built-ins are one list ("Backgrounds"; "Your
+// backgrounds" is its Source Yours), and the categories are the category tables (GET /api/backgrounds/categories
+// answers {categories, max}, each category by its ref).
 
 // A 1×1 PNG.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
-let made: { pictureId?: string; categoryName?: string } = {};
+let made: { pictureRef?: string; categoryName?: string } = {};
 
 test.afterEach(async ({ page, context }) => {
-  const { pictureId, categoryName } = made;
+  const { pictureRef, categoryName } = made;
   made = {};
   const csrf = { 'X-CSRF-Token': await getCsrfToken(context) };
-  if (pictureId) await page.request.delete(`/api/backgrounds/${pictureId}`, { headers: csrf });
+  if (pictureRef) {
+    const r = await page.request.delete(`/api/backgrounds/${encodeURIComponent(pictureRef)}?clear=1`, { headers: csrf });
+    expect(r.ok(), `cleanup: delete background ${pictureRef}: ${r.status()} ${await r.text()}`).toBeTruthy();
+  }
   if (categoryName) {
-    const cats: Array<{ id: string; name: string }> = await (await page.request.get('/api/backgrounds/categories')).json();
-    const c = cats.find((x) => x.name === categoryName);
-    if (c) await page.request.delete(`/api/backgrounds/categories/${encodeURIComponent(c.id)}?moveTo=uploaded`, { headers: csrf });
+    const res = await page.request.get('/api/backgrounds/categories');
+    expect(res.ok(), `cleanup: read the background categories: ${res.status()}`).toBeTruthy();
+    const { categories }: CategoryList = await res.json();
+    const c = categories.find((x) => x.name === categoryName);
+    if (c) {
+      const r = await page.request.delete(`/api/backgrounds/categories/${encodeURIComponent(c.ref)}?moveTo=uploaded`, { headers: csrf });
+      expect(r.ok(), `cleanup: delete category ${categoryName}: ${r.status()} ${await r.text()}`).toBeTruthy();
+    }
   }
 });
 
@@ -68,9 +79,12 @@ test('Settings › Backgrounds: add a category, upload a background (into Upload
   await expect(page.getByTestId('upload-hint')).toHaveText('Uploads go into Uploads in Settings › Backgrounds. To move one, open Settings › Backgrounds and use its Edit…');
   await page.getByLabel('Choose backgrounds to upload').setInputFiles({ name: `${pictureName}.png`, mimeType: 'image/png', buffer: PNG });
   await expect(page.getByText('Uploaded 1 background.')).toBeVisible();
-  const pic = page.getByRole('list', { name: 'Your backgrounds' }).locator(':scope > li').filter({ hasText: pictureName });
+  // The one list shows the new upload (one of yours: its pointer is "yours:<id>").
+  const pic = page.getByRole('list', { name: 'Backgrounds', exact: true }).locator(':scope > li[data-picture-ref]')
+    .filter({ has: page.getByRole('button', { name: pictureName, exact: true }) });
   await expect(pic).toBeVisible();
-  made.pictureId = (await pic.getAttribute('data-bg-id')) ?? undefined;
+  made.pictureRef = (await pic.getAttribute('data-picture-ref')) ?? undefined;
+  expect(made.pictureRef).toMatch(/^yours:\d+$/);
   await expect(pic).toContainText('Uploads');
   await pic.getByRole('button', { name: `Edit ${pictureName}` }).click();
   const editPic = page.getByRole('dialog', { name: 'Edit background' });
@@ -100,6 +114,8 @@ test('Settings › Backgrounds: add a category, upload a background (into Upload
   await expect(section).toBeVisible();
   await section.getByRole('button', { name: 'Close' }).click();
   await expect(section).toHaveCount(0);
+  // Back in Uploads: seen in Your backgrounds (the one list's Source Yours; under Both it is paged among the built-ins).
+  await page.getByLabel('Source', { exact: true }).selectOption('yours');
   await expect(pic).toContainText('Uploads');
 });
 

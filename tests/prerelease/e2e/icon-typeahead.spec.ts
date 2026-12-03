@@ -148,8 +148,9 @@ test.describe('icon field is readable', () => {
 			// Task 166: the hint no longer sends anyone to iconify.design (only the sets HOPS includes work).
 			await expect(hint.locator('a')).toHaveCount(0);
 			// The upload hint (where uploads go, and where they are sorted: plain text, no link, Task 123) reads as well.
+			// The one upload line everywhere (R3.4 review ruling B5).
 			const up = dialog.getByTestId('icon-upload-hint');
-			await expect(up).toContainText('Uploads go into Your icons › Uploads. Sort them in Settings › Icons.');
+			await expect(up).toContainText('Uploads go into Uploads in Settings › Icons. To move one, open Settings › Icons and use its Edit…');
 			await expect(up.locator('a')).toHaveCount(0);
 			expect(await contrast(page, await up.evaluate((el) => getComputedStyle(el).color), dialogBg)).toBeGreaterThanOrEqual(4.5);
 		});
@@ -157,15 +158,15 @@ test.describe('icon field is readable', () => {
 });
 
 test.describe('icon type-ahead', () => {
-	test('suggests the top 5 from every icon name and narrows as you type; pictures are asked of HOPS after a pause (HOPS\'s icon address refusing)', async ({ page, context }) => {
+	test('suggests the top 8 from every icon name and narrows as you type; pictures are asked of HOPS after a pause (HOPS\'s icon address refusing)', async ({ page, context }) => {
 		const external: IconifyRequest[] = [];
 		await page.route(HOPS_ICON_ROUTE, (route) => { external.push(parseIconifyRequest(route.request().url())); return route.abort(); });
 		const field = await seedAndOpenIconEditor(page, context);
 		await field.focus();
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.press('Backspace');
-		// The top 5 of the one icon search (Task 68b fix round 1), for names that are neither in the
-		// page's own icons nor Icon library rows, so every picture is asked of HOPS after the pause.
+		// The top 8 of the one icon list (Task 68b fix round 1; the server's list, R3.4), for names that are neither in
+		// the page's own icons nor Icon library rows, so every picture is asked of HOPS after the pause.
 		await page.keyboard.type('mdi:account-c');
 		// Nothing is asked for while typing.
 		expect(external).toEqual([]);
@@ -175,10 +176,14 @@ test.describe('icon type-ahead', () => {
 		const options = list.getByRole('option');
 		const labels = () => options.locator('.suggestion-label').allTextContents();
 		const icons = () => options.evaluateAll((els) => els.map((e) => e.getAttribute('data-icon') || ''));
-		await expect(options).toHaveCount(5);
+		await expect(options).toHaveCount(8);
 		await expect(options.first()).toHaveAttribute('aria-selected', 'true');
-		// The order Settings › Icons and the picker give: prefix matches, shorter names first, then A–Z.
-		expect(await labels()).toEqual(['mdi:account-cog', 'mdi:account-card', 'mdi:account-cash', 'mdi:account-check', 'mdi:account-child']);
+		// The type-ahead's order (Best match, R3.4 fifth-builder ruling a): prefix matches, shorter names first, then
+		// A–Z. Each suggestion is labelled by its name and carries its key (the one list's rows, R3.4).
+		expect(await icons()).toEqual(['mdi:account-cog', 'mdi:account-card', 'mdi:account-cash', 'mdi:account-check',
+			'mdi:account-child', 'mdi:account-clock', 'mdi:account-cancel', 'mdi:account-circle']);
+		expect(await labels()).toEqual(['Account Cog', 'Account Card', 'Account Cash', 'Account Check', 'Account Child',
+			'Account Clock', 'Account Cancel', 'Account Circle']);
 		const first = await icons();
 		// After the pause the others were asked of HOPS in one batch; its icon address is refused here,
 		// so each shows the "unavailable" glyph — never an empty box.
@@ -191,7 +196,8 @@ test.describe('icon type-ahead', () => {
 		await page.keyboard.type('og');
 		expect(external.length).toBe(stage1Count);
 		await expect(options).toHaveCount(2);
-		expect(await labels()).toEqual(['mdi:account-cog', 'mdi:account-cog-outline']);
+		expect(await icons()).toEqual(['mdi:account-cog', 'mdi:account-cog-outline']);
+		expect(await labels()).toEqual(['Account Cog', 'Account Cog Outline']);
 		const second = await icons();
 		const stage2 = await expectEveryPictureSettled(options, 'Preview unavailable');
 		await page.waitForTimeout(800);
@@ -218,7 +224,8 @@ test.describe('icon type-ahead', () => {
 		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
 		await expect(options.first()).toBeVisible();
 		await page.waitForTimeout(1200); // well past the pause
-		const visible = await options.locator('.suggestion-label').allTextContents();
+		// Each suggestion's key (its label is the icon's name, R3.4).
+		const visible = await options.evaluateAll((els) => els.map((e) => e.getAttribute('data-icon') || ''));
 		const names = requested.flatMap((r) => r.names);
 		expect(names).not.toContain('account-cowb');
 		for (const n of names) expect(visible).toContain(`mdi:${n}`);
@@ -240,7 +247,8 @@ test.describe('icon type-ahead', () => {
 		await expect(page.locator('#icon-preview-status')).toHaveText("Preview unavailable: HOPS couldn't send this icon. Reload the page; if it stays, see Settings › Logs.", { timeout: 15_000 });
 		await expect(page.locator('.icon-preview svg')).toHaveCount(0);
 		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
-		const visible = await options.locator('.suggestion-label').allTextContents();
+		// Each suggestion's key (its label is the icon's name, R3.4).
+		const visible = await options.evaluateAll((els) => els.map((e) => e.getAttribute('data-icon') || ''));
 		const names = new Set(requested.flatMap((r) => r.names));
 		expect(names.has('account-cowboy-hat')).toBe(true);
 		for (const n of names) expect(visible).toContain(`mdi:${n}`);
@@ -287,8 +295,8 @@ test.describe('icon type-ahead', () => {
 		await page.keyboard.type('mdi:account-c');
 		expect(requested).toEqual([]);
 		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
-		await expect(options).toHaveCount(5);
-		for (let i = 0; i < 5; i++) await expect(options.nth(i).locator('[data-preview="ready"] svg')).toBeVisible();
+		await expect(options).toHaveCount(8);
+		for (let i = 0; i < 8; i++) await expect(options.nth(i).locator('[data-preview="ready"] svg')).toBeVisible();
 		const visible = await options.evaluateAll((els) => els.map((e) => e.getAttribute('data-icon') || ''));
 		// One batched request for the prefix, holding only names from the list.
 		expect(requested).toHaveLength(1);
@@ -299,7 +307,7 @@ test.describe('icon type-ahead', () => {
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.press('Backspace');
 		await page.keyboard.type('mdi:account-c');
-		for (let i = 0; i < 5; i++) await expect(options.nth(i).locator('[data-preview="ready"] svg')).toBeVisible();
+		for (let i = 0; i < 8; i++) await expect(options.nth(i).locator('[data-preview="ready"] svg')).toBeVisible();
 		await page.waitForTimeout(800);
 		expect(requested).toHaveLength(1);
 	});
