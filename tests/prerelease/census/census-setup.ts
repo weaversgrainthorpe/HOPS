@@ -18,8 +18,8 @@ import * as fs from 'node:fs';
 import { test as setup, expect, type Page } from '@playwright/test';
 import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 import { AUTH_FILE, SEED_FILE, type Seed } from './paths';
-import { seedDashboard } from '../helpers';
-import type { Item as WireItem, Link } from '../../../frontend/src/lib/generated/wire';
+import { seedDashboard, uniquePng } from '../helpers';
+import type { CategoryAddedAnswer, Item as WireItem, Link, PictureAdded } from '../../../frontend/src/lib/generated/wire';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
@@ -64,22 +64,33 @@ setup('census: sign in and seed the fixtures', async ({ page }) => {
     }
   };
 
-  let iconId = '';
+  // The pictures tables (rework 3.4): a category is added by name (and its icon's pointer) and answers its ref; an
+  // upload goes into that category and answers its entry (its pointer, "yours:<id>"). The same bytes twice would be
+  // one picture (no second copy), so the spare is a different picture.
+  let iconRef = '';
+  let categoryRef = '';
   await step('icon-category', async () => {
-    const r = await page.request.post('/api/icon-categories', { headers: await csrf(page), data: { id: 'census-icons', name: 'Census icons', icon: 'mdi:folder-outline', order: 99 } });
+    const r = await page.request.post('/api/icon-categories', { headers: await csrf(page), data: { name: 'Census icons', icon: 'mdi:folder-outline' } });
     await ok(r, 'create the "Census icons" category');
-    return { id: 'census-icons', name: 'Census icons' };
+    categoryRef = ((await r.json()) as CategoryAddedAnswer).ref;
+    if (!categoryRef) throw new Error('create the "Census icons" category: the answer has no ref');
+    return { id: categoryRef, name: 'Census icons' };
   });
+  const upload = async (name: string, buffer: Buffer): Promise<PictureAdded> => {
+    if (!categoryRef) throw new Error(`upload the icon "${name}": the "Census icons" category wasn't made`);
+    const r = await page.request.post('/api/icons/upload', { headers: await csrf(page), multipart: { category: categoryRef, name, file: { name: `${name}.png`, mimeType: 'image/png', buffer } } });
+    await ok(r, `upload the icon "${name}"`);
+    const body = (await r.json()) as PictureAdded;
+    if (body.reused) throw new Error(`upload the icon "${name}": HOPS used an icon already there (${body.entry.ref}), not a new one`);
+    return body;
+  };
   await step('icon-in-use', async () => {
-    const r = await page.request.post('/api/icons/upload', { headers: await csrf(page), multipart: { categoryId: 'census-icons', name: 'census-icon', file: { name: 'census-icon.png', mimeType: 'image/png', buffer: PNG } } });
-    await ok(r, 'upload the icon "census-icon"');
-    const body = await r.json();
-    iconId = body.id;
-    return { id: body.id, url: body.url, name: 'census-icon' };
+    const body = await upload('census-icon', PNG);
+    iconRef = body.entry.ref;
+    return { id: body.entry.ref, url: body.entry.address ?? '', name: 'census-icon' };
   });
   await step('icon-spare', async () => {
-    const r = await page.request.post('/api/icons/upload', { headers: await csrf(page), multipart: { categoryId: 'census-icons', name: 'census-spare', file: { name: 'census-spare.png', mimeType: 'image/png', buffer: PNG } } });
-    await ok(r, 'upload the icon "census-spare"');
+    await upload('census-spare', uniquePng());
   });
 
   await step('discovery-category', async () => {
@@ -105,7 +116,7 @@ setup('census: sign in and seed the fixtures', async ({ page }) => {
   });
   await step('dashboard', async () => {
     const items: WireItem[] = [
-      tile('icon', 'Census icon tile', 0, iconId ? { icon: `yours:${iconId}` } : {}),
+      tile('icon', 'Census icon tile', 0, iconRef ? { icon: iconRef } : {}),
       tile('frame', 'Inside HOPS', 1, {}, { openMode: 'iframe' }),
       tile('ask', 'Ask each time', 2, {}, { openMode: 'popup' }),
       tile('alpha', 'Alpha', 3),

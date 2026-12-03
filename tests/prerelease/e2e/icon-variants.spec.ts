@@ -86,15 +86,17 @@ test.describe('built-in icons use their light or dark version', () => {
 		await iconDlg.getByRole('button', { name: /Browse/ }).click();
 		const picker = page.getByRole('dialog', { name: 'Choose an icon' });
 		await picker.getByRole('searchbox', { name: 'Search' }).fill('pigallery2');
-		const base = picker.locator('[data-key="dashboard:pigallery2"] img');
+		// The one list (rework 3.4): a row by its pointer, its picture in the row's head.
+		const row = (scope: ReturnType<Page['locator']>, ref: string) => scope.getByRole('list', { name: 'Icons', exact: true }).locator(`:scope > li[data-picture-ref="${ref}"]`);
+		const base = row(picker, 'app:pigallery2').locator('.head img');
 		await expect(base).toBeVisible({ timeout: 15_000 });
 		// Every file is still listed; each preview is drawn in the version that suits the picker's dark background.
-		await expect(picker.locator('[data-key="dashboard:pigallery2-dark"]')).toBeVisible();
+		await expect(row(picker, 'app:pigallery2-dark')).toBeVisible();
 		expect(await fileOf(base)).toBe(`${D}pigallery2-dark.svg`);
 
 		await page.goto('/settings/icons');
 		await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('pigallery2');
-		const card = page.getByRole('list', { name: 'Built-in icons' }).locator('[data-key="dashboard:pigallery2"] img');
+		const card = row(page.locator('body'), 'app:pigallery2').locator('.head img');
 		await expect(card).toBeVisible({ timeout: 15_000 });
 		expect(await fileOf(card)).toBe(`${D}pigallery2-dark.svg`);
 	});

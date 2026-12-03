@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures';
 import { getCsrfToken } from '../helpers';
+import type { CategoryList, PictureList } from '../../../frontend/src/lib/generated/wire';
 
 // Settings › Discovery › Detectors' Manage categories dialog (Tasks 63 and 96), in a real browser: add a
 // category with an icon (owner ruling AI3), edit its name and icon in the one Edit category dialog, put
@@ -138,32 +139,40 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
 
 // Task 82 and Task 87: icon and background categories can have icons too (optional), added and edited exactly as above. An icon
 // category and a background category may share a name (the lists are independent). An upload made in a
-// category's icon editor lands in Your icons › Uploads, with no question, and becomes its icon.
+// category's icon editor lands in Uploads in Settings › Icons, with no question, and becomes its icon. Since rework
+// 3.4 the icon and background categories are the category tables: GET answers {categories, max}, each category by
+// its ref with its icon as an entry (ref "" when it has none); yours are deleted by pointer.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
-let madeKinds: { iconCat?: string; bgCat?: string; iconIds: string[]; iconed?: { kind: 'icon' | 'background'; name: string } } = { iconIds: [] };
+let madeKinds: { iconCat?: string; bgCat?: string; iconRefs: string[]; iconed?: { kind: 'icon' | 'background'; name: string } } = { iconRefs: [] };
+
+/** A kind's categories (the category tables, rework 3.4). */
+async function categoriesOf(page: Page, base: string) {
+  const r = await page.request.get(base);
+  expect(r.ok(), `read ${base}: ${r.status()}`).toBeTruthy();
+  return ((await r.json()) as CategoryList).categories;
+}
+
+/** Deletes a category of yours by name, its pictures moving to Uploads. */
+async function deleteCategory(page: Page, kind: 'icon' | 'background', name: string, csrf: Record<string, string>) {
+  const base = kind === 'icon' ? '/api/icon-categories' : '/api/backgrounds/categories';
+  const c = (await categoriesOf(page, base)).find((x) => x.name === name);
+  if (!c) return;
+  const r = await page.request.delete(`${base}/${encodeURIComponent(c.ref)}?moveTo=${kind === 'icon' ? 'uploads' : 'uploaded'}`, { headers: csrf });
+  expect(r.ok(), `cleanup: delete ${kind} category ${name}: ${r.status()} ${await r.text()}`).toBeTruthy();
+}
 
 test.afterEach(async ({ page, context }) => {
-  const { iconCat, bgCat, iconIds, iconed } = madeKinds;
-  madeKinds = { iconIds: [] };
+  const { iconCat, bgCat, iconRefs, iconed } = madeKinds;
+  madeKinds = { iconRefs: [] };
   const csrf = { 'X-CSRF-Token': await getCsrfToken(context) };
-  if (iconed) {
-    const base = iconed.kind === 'icon' ? '/api/icon-categories' : '/api/backgrounds/categories';
-    const cats: Array<{ id: string; name: string }> = await (await page.request.get(base)).json();
-    const c = cats.find((x) => x.name === iconed.name);
-    if (c) await page.request.delete(`${base}/${encodeURIComponent(c.id)}?moveTo=${iconed.kind === 'icon' ? 'uploads' : 'uploaded'}`, { headers: csrf });
+  if (iconed) await deleteCategory(page, iconed.kind, iconed.name, csrf);
+  if (iconCat) await deleteCategory(page, 'icon', iconCat, csrf);
+  if (bgCat) await deleteCategory(page, 'background', bgCat, csrf);
+  for (const ref of iconRefs) {
+    const r = await page.request.delete(`/api/icons/${encodeURIComponent(ref)}?clear=1`, { headers: csrf });
+    expect(r.ok(), `cleanup: delete icon ${ref}: ${r.status()} ${await r.text()}`).toBeTruthy();
   }
-  if (iconCat) {
-    const cats: Array<{ id: string; name: string }> = await (await page.request.get('/api/icon-categories')).json();
-    const c = cats.find((x) => x.name === iconCat);
-    if (c) await page.request.delete(`/api/icon-categories/${encodeURIComponent(c.id)}?moveTo=uploads`, { headers: csrf });
-  }
-  if (bgCat) {
-    const cats: Array<{ id: string; name: string }> = await (await page.request.get('/api/backgrounds/categories')).json();
-    const c = cats.find((x) => x.name === bgCat);
-    if (c) await page.request.delete(`/api/backgrounds/categories/${encodeURIComponent(c.id)}?moveTo=uploaded`, { headers: csrf });
-  }
-  for (const id of iconIds) await page.request.delete(`/api/icons/${encodeURIComponent(id)}?force=1`, { headers: csrf });
 });
 
 const kindSection = (page: Page, kind: 'icon' | 'background') =>
@@ -179,14 +188,14 @@ for (const kind of ['icon', 'background'] as const) {
     // The other kind already has a category with this name: it does not stop this one.
     const other = kind === 'icon' ? '/api/backgrounds/categories' : '/api/icon-categories';
     const csrf = { 'X-CSRF-Token': await getCsrfToken(page.context()) };
-    const r = await page.request.post(other, { headers: csrf, data: kind === 'icon' ? { name } : { id: `e2e-${p}`, name, icon: 'mdi:folder', order: 99 } });
+    const r = await page.request.post(other, { headers: csrf, data: kind === 'icon' ? { name } : { name, icon: 'mdi:folder' } });
     expect(r.status(), await r.text()).toBe(200);
     if (kind === 'icon') madeKinds.bgCat = name;
     else madeKinds.iconCat = name;
     // A category with an icon in the same list, so a row with no icon can be lined up against it.
     const iconedName = `Iconed ${p}`;
     const r2 = await page.request.post(kind === 'icon' ? '/api/icon-categories' : '/api/backgrounds/categories', {
-      headers: csrf, data: kind === 'icon' ? { id: `e2e-iconed-${p}`, name: iconedName, icon: 'mdi:beach', order: 98 } : { name: iconedName, icon: 'mdi:beach' }
+      headers: csrf, data: { name: iconedName, icon: 'mdi:beach' }
     });
     expect(r2.status(), await r2.text()).toBe(200);
     madeKinds.iconed = { kind, name: iconedName };
@@ -225,31 +234,36 @@ for (const kind of ['icon', 'background'] as const) {
     edit = page.getByRole('dialog', { name: 'Edit category' });
     await edit.getByRole('button', { name: /Choose an icon/ }).click();
     const iconDlg = page.getByRole('dialog', { name: `Icon for ${kind} category "${name}"` });
-    await expect(iconDlg.getByTestId('icon-upload-hint')).toContainText('Uploads go into Your icons › Uploads. Sort them in Settings › Icons.');
+    // The one upload line everywhere (R3.4 review ruling B5).
+    await expect(iconDlg.getByTestId('icon-upload-hint')).toContainText('Uploads go into Uploads in Settings › Icons. To move one, open Settings › Icons and use its Edit…');
     await iconDlg.getByLabel('Upload custom icon image').setInputFiles({ name: `${picName}.png`, mimeType: 'image/png', buffer: PNG });
     await expect(page.getByText(`Uploaded "${picName}" to`)).toBeVisible();
     // No question about which icon category it goes in: only the three dialogs are open (Manage
     // categories, Edit category and the icon editor, each over the one before).
     await expect(page.getByRole('dialog')).toHaveCount(3);
-    const all: Array<{ id: string; name: string; categoryId: string; imageUrl?: string }> = await (await page.request.get('/api/icons')).json();
-    const pic = all.find((i) => i.name === picName);
+    // One of your icons now, in Uploads (the one list's Source Yours, searched by its name).
+    const res = await page.request.get(`/api/icons?source=yours&q=${encodeURIComponent(picName)}`);
+    expect(res.ok(), `read the icon list: ${res.status()}`).toBeTruthy();
+    const pic = ((await res.json()) as PictureList).rows.find((i) => i.name === picName);
     expect(pic, 'the uploaded icon').toBeTruthy();
-    madeKinds.iconIds.push(pic!.id);
-    expect(pic!.categoryId).toBe('uploads');
+    madeKinds.iconRefs.push(pic!.entry.ref);
+    expect(pic!.entry.ref).toMatch(/^yours:\d+$/);
+    expect(pic!.category).toBe('uploads');
     await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(iconDlg).toHaveCount(0);
     await edit.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(edit).toHaveCount(0);
-    // The row shows the uploaded picture, after a reload too (the server kept it).
-    await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', pic!.imageUrl!);
+    // The row shows the uploaded picture (the category holds its pointer), after a reload too (the server kept it).
+    await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', pic!.entry.ref);
     await expect(row.locator('[data-category-icon] img')).toBeVisible();
     await page.reload();
     await page.getByRole('button', { name: 'Manage categories' }).click();
-    await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', pic!.imageUrl!);
+    await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', pic!.entry.ref);
+    await expect(row.locator('[data-category-icon] img')).toBeVisible();
 
     // The other kind's category of the same name is untouched.
-    const others: Array<{ name: string; icon: string }> = await (await page.request.get(other)).json();
-    expect(others.find((c) => c.name === name)?.icon).toBe(kind === 'icon' ? '' : 'mdi:folder');
+    const others = await categoriesOf(page, other);
+    expect(others.find((c) => c.name === name)?.icon.ref).toBe(kind === 'icon' ? '' : 'mdi:folder');
 
     // Deleting the picture (Settings › Icons) now lists the category in the in-use question; Locate opens
     // its Settings page's Manage categories dialog, with the category marked (Task 96).
@@ -278,7 +292,7 @@ for (const kind of ['icon', 'background'] as const) {
     await expect(edit2).toHaveCount(0);
     const row2 = s2.getByRole('list', { name: 'Your categories' }).getByRole('listitem').filter({ hasText: name });
     await expect(row2.locator('[data-category-icon]')).toHaveAttribute('data-no-icon', '');
-    const mine: Array<{ name: string; icon: string }> = await (await page.request.get(kind === 'icon' ? '/api/icon-categories' : '/api/backgrounds/categories')).json();
-    expect(mine.find((c) => c.name === name)?.icon).toBe('');
+    const mine = await categoriesOf(page, kind === 'icon' ? '/api/icon-categories' : '/api/backgrounds/categories');
+    expect(mine.find((c) => c.name === name)?.icon.ref).toBe('');
   });
 }

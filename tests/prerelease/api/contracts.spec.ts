@@ -101,18 +101,20 @@ test('GET /api/discovery/detectors returns the bundled detector list with catego
   expect(first).toHaveProperty('source');
 });
 
-test('GET /api/icons returns an icon list with id+imageUrl+isPreset shape', async ({ request }) => {
+test('GET /api/icons returns the one icon list with each row\'s pointer, name and built-in mark', async ({ request }) => {
   const r = await request.get('/api/icons');
   expect(r.status()).toBe(200);
   const body = await r.json();
-  // The endpoint returns a bare array. The frontend depends on the per-item shape;
-  // a regression dropping any of these keys would break the icon picker.
-  expect(Array.isArray(body)).toBeTruthy();
-  expect(body.length).toBeGreaterThan(0);
-  const first = body[0];
-  expect(first).toHaveProperty('id');
-  expect(first).toHaveProperty('imageUrl');
-  expect(first).toHaveProperty('isPreset');
+  // The one list (rework 3.4): a page of rows with the total. The frontend depends on the per-row shape;
+  // a regression dropping any of these keys would break the icon picker (the pointer it saves, the
+  // name it shows, the Built-in mark).
+  expect(Array.isArray(body.rows)).toBeTruthy();
+  expect(body.rows.length).toBeGreaterThan(0);
+  expect(body.total).toBeGreaterThanOrEqual(body.rows.length);
+  const first = body.rows[0];
+  expect(first).toHaveProperty('entry.ref');
+  expect(first).toHaveProperty('name');
+  expect(first).toHaveProperty('builtIn');
 });
 
 test('GET /api/backgrounds returns presets', async ({ request }) => {

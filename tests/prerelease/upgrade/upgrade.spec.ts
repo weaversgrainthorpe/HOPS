@@ -13,6 +13,7 @@ import { parseHex as parseHex31, textOn31, folderColours31 } from './rule-3.1';
 import { hasTab, isWideNote, noteShapeOf, tabPositionOf } from '../../../frontend/src/lib/layout/geometry';
 // B4's judgment and the served layout it is judged against: pure code, unit-tested (frontend upgradeB4.test.ts).
 import { applyServed, servedFolders, judgeB4, type B4Box, type Pixels, type ServedFolder, type ServedSizes } from './b4';
+import type { PictureList, PictureUsage } from '../../../frontend/src/lib/generated/wire';
 
 // The upgrade proof (3.2 Task 5). Data made by HOPS 2.2.1, 3.0.1 and 3.1.0 is upgraded by the
 // candidate (this tree, layoutVersion 3) in place and by import, and every tab of every dashboard
@@ -2150,15 +2151,19 @@ test('3.1.0 icon files without a library entry are added to Uploads on the upgra
 
 	await start('new', dir, 'icons-candidate');
 	api = await Api.signIn();
-	const rows = (await api.ok('GET', '/api/icons')) as { id: string; name: string; categoryId: string; imageUrl?: string; isPreset: boolean }[];
-	const usedRow = rows.filter((i) => i.imageUrl === used.url);
-	const unusedRow = rows.filter((i) => i.imageUrl === unused.url);
+	// The candidate's one list (rework 3.4): your icons are its Source Yours, each by its pointer ("yours:<id>"), held
+	// in HOPS's picture store (no longer at the old /icons/ address). The used one is found through where it is used.
+	const yours = async () => ((await api.ok('GET', `/api/icons?source=yours&size=${200}`)) as PictureList).rows;
+	const rows = await yours();
+	const usage = (await api.ok('GET', '/api/icons/usage')) as PictureUsage;
+	const placesOf = (ref: string) => usage.uses.find((u) => u.ref === ref)?.places ?? [];
 	const stem = (u: string) => path.basename(u).replace(/\.[^.]+$/, '');
-	expect(usedRow.map((i) => [i.name, i.categoryId, i.isPreset])).toEqual([['Upgrade tile', 'uploads', false]]);
-	expect(unusedRow.map((i) => [i.name, i.categoryId, i.isPreset])).toEqual([[stem(unused.url), 'uploads', false]]);
-	const usage = await api.ok('GET', '/api/icons/usage');
-	expect(usage.icons[usedRow[0].id].map((u: { name: string }) => u.name)).toEqual(['Upgrade tile']);
-	expect(usage.icons[unusedRow[0].id]).toEqual([]);
+	const usedRow = rows.filter((i) => placesOf(i.entry.ref).some((pl) => pl.name === 'Upgrade tile'));
+	const unusedRow = rows.filter((i) => i.name === stem(unused.url));
+	expect(usedRow.map((i) => [i.name, i.category, i.builtIn])).toEqual([['Upgrade tile', 'uploads', false]]);
+	expect(unusedRow.map((i) => [i.name, i.category, i.builtIn])).toEqual([[stem(unused.url), 'uploads', false]]);
+	expect(placesOf(usedRow[0].entry.ref).map((u) => u.name)).toEqual(['Upgrade tile']);
+	expect(placesOf(unusedRow[0].entry.ref), 'the unused one is not used (absent from where-used)').toEqual([]);
 	const cfg = await api.ok('GET', '/api/config');
 	expect((cfg.notices ?? []).filter((n: { id: string }) => n.id === 'icon-adopt-failed'), 'no adoption notice').toEqual([]);
 	// The files are untouched, and a second start adds nothing more.
@@ -2166,8 +2171,9 @@ test('3.1.0 icon files without a library entry are added to Uploads on the upgra
 	await stop();
 	await start('new', dir, 'icons-candidate-2nd');
 	api = await Api.signIn();
-	const again = (await api.ok('GET', '/api/icons')) as { imageUrl?: string }[];
-	expect(again.filter((i) => i.imageUrl === used.url || i.imageUrl === unused.url).length, 'a second start adds no more').toBe(2);
+	const again = await yours();
+	const refs = new Set([usedRow[0].entry.ref, unusedRow[0].entry.ref]);
+	expect(again.filter((i) => refs.has(i.entry.ref) || i.name === 'Upgrade tile' || i.name === stem(unused.url)).length, 'a second start adds no more').toBe(2);
 	await stop();
 	result(`icons: 3.1.0 uploads without a library entry added to Uploads on the upgrade (accepted, said in the CHANGELOG): "${usedRow[0].name}" (used by 1 tile), "${unusedRow[0].name}" (unused); none on a second start`);
 });

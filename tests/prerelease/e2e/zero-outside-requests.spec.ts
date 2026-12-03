@@ -142,15 +142,29 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
   const iconDlg = page.getByRole('dialog', { name: 'Edit icon' });
   await iconDlg.getByRole('button', { name: /Browse/ }).click();
   const picker = page.getByRole('dialog', { name: 'Choose an icon' });
-  const sources = picker.getByRole('group', { name: 'Source' }).getByRole('button');
-  await expect(sources.first()).toBeVisible({ timeout: 15_000 });
-  const n = await sources.count();
-  expect(n, 'the Source buttons: All and five sources').toBe(6);
-  for (let i = 0; i < n; i++) {
-    await sources.nth(i).click();
-    await expect(sources.nth(i)).toHaveAttribute('aria-pressed', 'true');
+  // The one Source drop-down (rework 3.4, owner 2026-11-29: Both, Yours, All built-in, then each set). The old
+  // Source buttons were the built-in icons' (All and five sources, one of them HOPS's own picks, which are now icons
+  // of their sets): here All built-in and each of the four sets, and Both. Yours is left out: on a fresh HOPS it may
+  // hold nothing to draw.
+  const sourceList = picker.getByLabel('Source', { exact: true });
+  await expect(sourceList).toBeVisible({ timeout: 15_000 });
+  // Its options come with the list's first answer.
+  await expect(sourceList.locator('option', { hasText: 'All built-in' })).toHaveCount(1, { timeout: 15_000 });
+  const options = await sourceList.locator('option').evaluateAll((els) => els.map((e) => [(e as HTMLOptionElement).value, (e.textContent ?? '').replace(/ \([\d,]+\)$/, '')]));
+  expect(options.slice(0, 3).map(([, l]) => l)).toEqual(['Both', 'Yours', 'All built-in']);
+  expect(options.slice(3).map(([, l]) => l).sort(), 'the built-in sets').toEqual(['Dashboard Icons', 'Font Awesome', 'Material Design', 'Simple Icons']);
+  for (const [value, label] of options.filter(([, l]) => l !== 'Yours')) {
+    const read = page.waitForResponse((r) => {
+      const u = new URL(r.url());
+      return u.pathname === '/api/icons' && r.request().method() === 'GET' && (u.searchParams.get('source') ?? '') === value;
+    });
+    if ((await sourceList.inputValue()) !== value) {
+      await sourceList.selectOption(value);
+      expect((await read).ok(), `the list for Source ${label}`).toBe(true);
+    }
+    await expect(sourceList).toHaveValue(value);
     await picturesSettled(picker);
-    await expect(picker.locator('[data-preview="ready"]').first()).toBeVisible({ timeout: 15_000 });
+    await expect(picker.locator('[data-preview="ready"]').first(), `Source ${label} drew`).toBeVisible({ timeout: 15_000 });
   }
   await expect(picker).not.toContainText('Online only');
   await page.keyboard.press('Escape');
@@ -162,8 +176,9 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
 
   // 4. Settings › Icons and Settings › Backgrounds.
   await page.goto('/settings/icons');
-  const builtIn = page.getByRole('list', { name: 'Built-in icons' });
-  await expect(builtIn).toBeVisible({ timeout: 15_000 });
+  // The one list (rework 3.4): the built-in icons are in it, with yours.
+  const builtIn = page.getByRole('list', { name: 'Icons', exact: true });
+  await expect(builtIn.locator(':scope > li[data-picture-ref]').filter({ hasText: 'Built-in' }).first()).toBeVisible({ timeout: 15_000 });
   await picturesSettled(builtIn);
   await expect(page.getByTestId('shipped-counts')).toContainText('all work with no internet', { timeout: 15_000 });
   await expect(page.locator('body')).not.toContainText('Online only');
