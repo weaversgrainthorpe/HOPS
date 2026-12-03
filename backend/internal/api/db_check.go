@@ -108,6 +108,16 @@ func (r *Router) checkStoredData(ctx context.Context, q database.CheckQuerier, e
 		return &database.PlainCheckError{Words: "HOPS couldn't bring its saved dashboards to this version's form when it started, so they weren't checked (" +
 			r.migrationHintFor(r.migration.Kind) + ")"}
 	}
+	if r.storeDB != nil {
+		ck := &docCheck{r: r, emit: emit, dataDir: r.config.DataDir, pictures: map[string]string{}, counts: counts, tablesPictures: true}
+		if err := ck.run(ctx, doc, nil); err != nil {
+			return err
+		}
+		if err := ck.detectorCategories(ctx, q); err != nil {
+			return err
+		}
+		return r.picturesFromTables(ctx, emit)
+	}
 	bg, bgErr := r.loadBackgroundData()
 	if bgErr != nil {
 		slog.Warn("database check: can't read the backgrounds list", "component", "backup", "error", bgErr)
@@ -200,6 +210,9 @@ type docCheck struct {
 	counts *database.DataCounts
 	// inUse is each icon and picture shown so far (counts.Pictures is its size).
 	inUse map[string]bool
+	// tablesPictures: the tables hold the pictures (phase 3.4), so their missing files and unknown built-ins
+	// are the store's check (picturesFromTables), not the old copy's addresses and backgrounds list.
+	tablesPictures bool
 }
 
 func (ck *docCheck) run(ctx context.Context, doc configdoc.Obj, bg *BackgroundData) error {
@@ -366,6 +379,9 @@ func saveRefusalWords(err error) string {
 // pictureFields checks the pictures o shows: its icon and its background
 // (every picture of a slideshow, and one kept while switched off).
 func (ck *docCheck) pictureFields(o configdoc.Obj, place *iconUse) {
+	if ck.tablesPictures {
+		return
+	}
 	if u, _ := o["iconUrl"].(string); u != "" {
 		if p := ck.picture(u); p != "" {
 			ck.emit(dataFinding("Its icon "+p+". Pick another icon: "+howToChange(place.Kind)+".", place))
@@ -553,6 +569,25 @@ func (ck *docCheck) backgroundCategories(bg *BackgroundData) {
 		ck.emit(dataFinding(fmt.Sprintf("The background picture %q is in a category that no longer exists. In Settings › Backgrounds, click Edit… on it and pick another category.",
 			trunc(name, 80)), nil))
 	}
+}
+
+// picturesFromTables is Check database's pictures once the tables hold them (phase 3.4): each picture of yours
+// whose file has gone and each built-in this HOPS doesn't have, from the store's check, each naming where it is
+// used. "Couldn't check" is an error, never "all clear" (R2).
+func (r *Router) picturesFromTables(ctx context.Context, emit func(database.CheckFinding)) error {
+	c, err := r.pictureStore().Check(ctx, r.storeDB, false)
+	if err != nil {
+		slog.Warn("database check: couldn't check the pictures", "component", "backup", "error", err)
+		return &database.PlainCheckError{Words: "HOPS couldn't check its pictures (Settings › Icons and Settings › Backgrounds), so a " +
+			"missing picture file or a built-in this HOPS doesn't have wasn't looked for (details in Settings › Logs)"}
+	}
+	for _, p := range c.Missing {
+		emit(dataFinding(sentence(p.Plain(true)), nil))
+	}
+	for _, u := range c.UnknownKeys {
+		emit(dataFinding(sentence(capitalize(u.Plain())), nil))
+	}
+	return nil
 }
 
 // handleDamagedCopy serves /api/backups/damaged-copy?name=…: the damaged copy

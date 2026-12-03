@@ -49,6 +49,7 @@ var lookOnlyAreas = []struct {
 }{
 	{"saving dashboards", lookOnlyOpenDashboards},                    // phase 3.2
 	{"moving or copying to another dashboard", lookOnlyOpenTransfer}, // phase 3.3
+	{"pictures", lookOnlyOpenPictures},                                // phase 3.4
 }
 
 // lookOnlyAreaOpen: method and path belong to an area on lookOnlyAreas.
@@ -117,6 +118,32 @@ func lookOnlyOpenDashboards(method, path string) bool {
 // with the rest of Discovery until phase 3.7.
 func lookOnlyOpenTransfer(method, path string) bool {
 	return method == http.MethodPost && (path == "/api/dashboards/transfer" || path == "/api/dashboards/transfer/undo")
+}
+
+// lookOnlyOpenPictures: method and path are one of the pictures' changes phase 3.4 moved to the new tables
+// (pictures_tables.go), and only those: an upload, a found icon and From address's Add; Edit… and Delete of an
+// icon or background; and Add, Edit… and Delete of an icon or background category.
+func lookOnlyOpenPictures(method, path string) bool {
+	switch path {
+	case "/api/icons/upload", "/api/icons/found", "/api/icons/from-address", "/api/icon-categories",
+		"/api/backgrounds", "/api/backgrounds/from-address", "/api/backgrounds/categories":
+		return method == http.MethodPost
+	}
+	if method != http.MethodPut && method != http.MethodDelete {
+		return false
+	}
+	for _, prefix := range []string{"/api/icons/", "/api/backgrounds/", "/api/icon-categories/", "/api/backgrounds/categories/"} {
+		ref, ok := strings.CutPrefix(path, prefix)
+		if !ok || ref == "" || strings.Contains(ref, "/") {
+			continue
+		}
+		switch ref {
+		case "upload", "found", "from-address", "usage", "packaged", "categories":
+			return false // a route of its own, not an entry
+		}
+		return true
+	}
+	return false
 }
 
 // lookOnlyOpenPath: the route at path is on lookOnlyOpen.

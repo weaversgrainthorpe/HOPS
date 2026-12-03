@@ -1,0 +1,447 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
+)
+
+// Pictures on screen (the data rework, phase 3.4): once start-up has converted the data (SetStore), Settings ›
+// Icons, Settings › Backgrounds, the icon and background pickers and Manage categories read and write the tables,
+// and only the tables: the one mixed list (built-ins and yours), where each is used, upload / found / From
+// address through the picture door, Edit… (rename, move to a category) and Delete, and the two category lists.
+// The old code's handlers stay for a HOPS whose start-up didn't convert (storeDB nil) and go at 3.12.
+
+// pictureRoutes is what differs between the icons' routes and the backgrounds'.
+type pictureRoutes struct {
+	table      string // icons, backgrounds
+	categories string // its category list
+	upload     uploadKind
+	what       string // "icon", "background"
+}
+
+var (
+	iconRoutes       = pictureRoutes{table: "icons", categories: store.IconCategories, upload: uploadIcon, what: "icon"}
+	backgroundRoutes = pictureRoutes{table: "backgrounds", categories: store.BackgroundCategories, upload: uploadBackground, what: "background"}
+)
+
+// tablesOr serves a route from the tables once they hold the data, else the old code's handler.
+func (r *Router) tablesOr(tables, old http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		if r.storeDB != nil {
+			tables(w, req)
+			return
+		}
+		old(w, req)
+	}
+}
+
+func (r *Router) pictureStore() *store.Pictures {
+	return store.NewPictures(filepath.Join(r.config.DataDir, "pictures"))
+}
+
+// pictureError is a store error as the answer: a refusal in its plain words (400), anything else a plain failure
+// (500). The technical words go to the log only (R4).
+func pictureError(w http.ResponseWriter, err error, what string) {
+	var refused *store.Refused
+	if errors.As(err, &refused) {
+		slog.Info("a picture change was refused", "component", "pictures", "detail", refused.Detail())
+		writeJSONError(w, sentence(refused.Plain()), http.StatusBadRequest)
+		return
+	}
+	var failure *store.Failure
+	if errors.As(err, &failure) {
+		slog.Error("a picture change failed", "component", "pictures", "what", what, "detail", failure.Detail())
+		writeJSONError(w, sentence(failure.Plain()), http.StatusInternalServerError)
+		return
+	}
+	writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't "+what, "Reload the page; if it keeps happening, see Settings › Logs.", err)
+}
+
+// ---- the list and where used --------------------------------------------------------------------------------
+
+func (r *Router) picturesList(k pictureRoutes) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		if req.Method != http.MethodGet {
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		v := req.URL.Query()
+		page, _ := strconv.Atoi(v.Get("page"))
+		size, _ := strconv.Atoi(v.Get("size"))
+		q := store.PictureListQuery{Source: v.Get("source"), Category: v.Get("category"), SetCategory: v.Get("setCategory"),
+			Search: v.Get("q"), Sort: v.Get("sort"), Page: page, Size: size}
+		p := r.pictureStore()
+		var list *store.PictureList
+		var err error
+		if k.table == "icons" {
+			list, err = p.ListIcons(req.Context(), r.storeDB, q)
+		} else {
+			list, err = p.ListBackgrounds(req.Context(), r.storeDB, q)
+		}
+		if err != nil {
+			pictureError(w, err, "read the "+k.what+"s")
+			return
+		}
+		writeJSON(w, list)
+	}
+}
+
+func (r *Router) picturesUsage(k pictureRoutes) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		if req.Method != http.MethodGet {
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		u, err := store.Usage(req.Context(), r.storeDB, k.table, hopstime.Stamp(time.Now()))
+		if err != nil {
+			pictureError(w, err, "read where each "+k.what+" is used")
+			return
+		}
+		writeJSON(w, u)
+	}
+}
+
+// ---- adding: upload, a found icon, From address --------------------------------------------------------------
+
+// addPicture brings data in through the door as k's, and answers the entry (and, for a picture already there,
+// which entry HOPS used).
+func (r *Router) addPicture(w http.ResponseWriter, req *http.Request, k pictureRoutes, in store.NewPicture) {
+	p := r.pictureStore()
+	var added *store.Added
+	var err error
+	if k.table == "icons" {
+		added, err = p.AddIcon(req.Context(), r.storeDB, in)
+	} else {
+		added, err = p.AddBackground(req.Context(), r.storeDB, in)
+	}
+	if err != nil {
+		pictureError(w, err, "add the "+k.what)
+		return
+	}
+	writeJSON(w, store.PictureAdded{Entry: added.Entry(), Reused: added.Reused, Notice: added.Notice})
+}
+
+// uploadName is an upload's name: the one sent, else the file's (without its ending), else what was given.
+func uploadName(sent, filename, fallback string) string {
+	name := strings.TrimSpace(sent)
+	if name == "" {
+		name = strings.TrimSpace(strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename)))
+	}
+	if name == "" || name == "." || name == "/" {
+		name = fallback
+	}
+	if r := []rune(name); len(r) > maxIconNameLen {
+		name = string(r[:maxIconNameLen])
+	}
+	return name
+}
+
+// picturesUpload is Upload on Settings › Icons / Backgrounds and in the pickers (multipart: file, name,
+// category). An icon that isn't an SVG is made a 128×128 PNG, as before; a background is checked as before.
+func (r *Router) picturesUpload(k pictureRoutes) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		if req.Method != http.MethodPost {
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		file, header, ok := r.readLimitedUpload(w, req, k.upload)
+		if !ok {
+			return
+		}
+		data, err := io.ReadAll(file)
+		_ = file.Close() // read whole; a close error changes nothing
+		if err != nil {
+			writeJSONError(w, "HOPS couldn't read the uploaded file. Try again.", http.StatusBadRequest)
+			return
+		}
+		ct := header.Header.Get("Content-Type")
+		if k.table == "icons" {
+			data, err = r.preparedIcon(ct, data)
+		} else {
+			_, err = checkBackgroundPicture(ct, data)
+		}
+		if err != nil {
+			writeJSONError(w, fmt.Sprintf("This %s can't be used: %s.", k.what, strings.TrimSuffix(err.Error(), ".")), http.StatusBadRequest)
+			return
+		}
+		fallback := "Uploaded " + k.what
+		if t := strings.TrimSpace(req.FormValue("tileName")); t != "" {
+			fallback = t
+		}
+		r.addPicture(w, req, k, store.NewPicture{Bytes: data, Name: uploadName(req.FormValue("name"), header.Filename, fallback),
+			Category: req.FormValue("category"), AddedBy: store.AddedByUpload})
+	}
+}
+
+// preparedIcon is an icon's picture as HOPS keeps it: an SVG as it is (the door checks it can be read), anything
+// else made a 128×128 PNG after an upload's checks (prepareFoundPicture's). A type that isn't a picture is left to
+// the door, which says so.
+func (r *Router) preparedIcon(ct string, data []byte) ([]byte, error) {
+	if ct == "image/svg+xml" || !strings.HasPrefix(ct, "image/") {
+		return data, nil
+	}
+	out, _, err := r.prepareFoundPicture(ct, data, pictureSubject)
+	return out, err
+}
+
+// picturesAddDataURL is the Add of a found icon (POST /api/icons/found: {dataUrl, name}, Discovered) and of From
+// address (POST …/from-address with a dataUrl: Uploads, or the category sent).
+func (r *Router) picturesAddDataURL(w http.ResponseWriter, req *http.Request, k pictureRoutes, by string, body pictureDataBody) {
+	ct, data, err := decodeImageDataURL(body.DataURL)
+	if err != nil {
+		writeJSONError(w, fmt.Sprintf("The %s couldn't be added: %s. Click Preview again.", k.what, strings.Replace(err.Error(), pageIconSubject, "the "+k.what, 1)), http.StatusBadRequest)
+		return
+	}
+	if limit := int64(r.settings.GetInt(k.upload.key)); int64(len(data)) > limit {
+		writeJSONError(w, uploadTooLargeMessage(k.upload, int64(len(data)), limit), http.StatusRequestEntityTooLarge)
+		return
+	}
+	if k.table == "icons" {
+		subject := pictureSubject
+		if by == store.AddedByDiscovery {
+			subject = pageIconSubject
+		}
+		if ct == "image/svg+xml" {
+			// an SVG as it is: the door checks it can be read
+		} else if data, _, err = r.prepareFoundPicture(ct, data, subject); err != nil {
+			writeJSONError(w, sentence(fmt.Sprintf("The %s couldn't be added: %s", k.what, err.Error())), http.StatusBadRequest)
+			return
+		}
+	} else if _, err := checkBackgroundPicture(ct, data); err != nil {
+		writeJSONError(w, sentence("The background couldn't be added: "+err.Error()), http.StatusBadRequest)
+		return
+	}
+	r.addPicture(w, req, k, store.NewPicture{Bytes: data, Name: uploadName(body.Name, "", "Found "+k.what), Category: body.Category, AddedBy: by})
+}
+
+type pictureDataBody struct {
+	URL      string `json:"url"`
+	DataURL  string `json:"dataUrl"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
+}
+
+// readDataBody reads a found icon's or From address's JSON body, its size bounded by k's upload limit.
+func (r *Router) readDataBody(w http.ResponseWriter, req *http.Request, k pictureRoutes) (pictureDataBody, bool) {
+	var body pictureDataBody
+	limit := int64(r.settings.GetInt(k.upload.key))
+	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, limit*4/3+multipartOverhead)).Decode(&body); err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			writeJSONError(w, uploadTooLargeMessage(k.upload, 0, limit), http.StatusRequestEntityTooLarge)
+			return body, false
+		}
+		writeDevRefusal(w, `The request needs a JSON body: {"dataUrl": "data:image/…", "name": "…"}`, http.StatusBadRequest)
+		return body, false
+	}
+	return body, true
+}
+
+func (r *Router) foundIconFromTables(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	body, ok := r.readDataBody(w, req, iconRoutes)
+	if !ok {
+		return
+	}
+	body.Category = "" // a found icon goes into Discovered
+	r.picturesAddDataURL(w, req, iconRoutes, store.AddedByDiscovery, body)
+}
+
+// picturesFromAddress: From address's Add (a dataUrl) through the door; its Preview (a url) is the old code's
+// fetch, which stores nothing.
+func (r *Router) picturesFromAddress(k pictureRoutes, preview http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		if req.Method != http.MethodPost {
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		body, ok := r.readDataBody(w, req, k)
+		if !ok {
+			return
+		}
+		if body.DataURL == "" {
+			b, err := json.Marshal(body)
+			if err != nil {
+				writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't read the address", "Try again.", err)
+				return
+			}
+			req.Body = io.NopCloser(bytes.NewReader(b))
+			preview(w, req)
+			return
+		}
+		r.picturesAddDataURL(w, req, k, store.AddedByAddress, body)
+	}
+}
+
+// ---- Edit… and Delete ----------------------------------------------------------------------------------------
+
+// picturesEntry is PUT (Edit…: {name, category, categoryName}) and DELETE (?clear=1: Delete anyway) of
+// /api/icons/{ref} and /api/backgrounds/{ref}.
+func (r *Router) picturesEntry(k pictureRoutes, prefix string) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		ref, err := url.PathUnescape(strings.TrimPrefix(req.URL.Path, prefix))
+		if err != nil || ref == "" || strings.Contains(ref, "/") {
+			writeDevRefusal(w, "Not found", http.StatusNotFound)
+			return
+		}
+		switch req.Method {
+		case http.MethodPut:
+			var e store.EntryEdit
+			if err := decodeJSONBody(req, &e); err != nil {
+				writeDevRefusal(w, `Edit needs a JSON body: {"name": "…", "category": "…"}`, http.StatusBadRequest)
+				return
+			}
+			if err := store.EditEntry(req.Context(), r.storeDB, k.table, ref, e, time.Now().UnixMilli()); err != nil {
+				pictureError(w, err, "change the "+k.what)
+				return
+			}
+			writeJSON(w, map[string]any{"ok": true})
+		case http.MethodDelete:
+			r.deletePicture(w, req, k, ref)
+		default:
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}
+}
+
+func (r *Router) deletePicture(w http.ResponseWriter, req *http.Request, k pictureRoutes, ref string) {
+	id, mine := store.ParseYours(ref)
+	if !mine {
+		writeJSONError(w, fmt.Sprintf("It is one of HOPS's built-in %ss, which can't be deleted.", k.what), http.StatusBadRequest)
+		return
+	}
+	clear := req.URL.Query().Get("clear") == "1"
+	p := r.pictureStore()
+	var done *store.Deleted
+	var err error
+	if k.table == "icons" {
+		done, err = p.DeleteIcon(req.Context(), r.storeDB, id, clear)
+	} else {
+		done, err = p.DeleteBackground(req.Context(), r.storeDB, id, clear)
+	}
+	var refused *store.Refused
+	if errors.As(err, &refused) && len(refused.Uses) > 0 {
+		places, perr := store.PlacesOfEntry(req.Context(), r.storeDB, k.table, ref)
+		if perr != nil {
+			pictureError(w, perr, "read where the "+k.what+" is used")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(store.PictureInUse{Error: sentence(refused.Plain()), Places: places}) // the status is sent
+		return
+	}
+	if err != nil {
+		pictureError(w, err, "delete the "+k.what)
+		return
+	}
+	n := len(done.Cleared)
+	msg := fmt.Sprintf("The %s was deleted.", k.what)
+	if n > 0 {
+		what := "show no icon"
+		if k.table == "backgrounds" {
+			what = "show what's behind"
+		}
+		msg = fmt.Sprintf("The %s was deleted; %s that used it now %s.", k.what, countWordsGo(n, "place", "places"), what)
+	}
+	writeJSON(w, store.PictureDeleted{Message: msg, Changed: n})
+}
+
+func countWordsGo(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
+// ---- the category lists --------------------------------------------------------------------------------------
+
+// categoriesList: GET (the list) and POST (Add category: {name, icon}).
+func (r *Router) categoriesList(k pictureRoutes) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		switch req.Method {
+		case http.MethodGet:
+			p := r.pictureStore()
+			var list *store.PictureList
+			var err error
+			if k.table == "icons" {
+				list, err = p.ListIcons(req.Context(), r.storeDB, store.PictureListQuery{Size: 1})
+			} else {
+				list, err = p.ListBackgrounds(req.Context(), r.storeDB, store.PictureListQuery{Size: 1})
+			}
+			if err != nil {
+				pictureError(w, err, "read the "+k.what+" categories")
+				return
+			}
+			writeJSON(w, store.CategoryList{Categories: list.Categories, Max: store.MaxCategories})
+		case http.MethodPost:
+			var c store.CategoryChange
+			if err := decodeJSONBody(req, &c); err != nil || c.Name == nil {
+				writeDevRefusal(w, `Add category needs a JSON body: {"name": "…"}`, http.StatusBadRequest)
+				return
+			}
+			icon := ""
+			if c.Icon != nil {
+				icon = *c.Icon
+			}
+			added, err := store.AddCategory(req.Context(), r.storeDB, k.categories, *c.Name, icon)
+			if err != nil {
+				pictureError(w, err, "add the category")
+				return
+			}
+			writeJSON(w, store.CategoryAddedAnswer{Ref: added.Ref})
+		default:
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}
+}
+
+// categoryEntry: PUT (Edit…: {name?, icon?}) and DELETE (?moveTo=<ref>) of one category of yours.
+func (r *Router) categoryEntry(k pictureRoutes, prefix string) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		ref, err := url.PathUnescape(strings.TrimPrefix(req.URL.Path, prefix))
+		if err != nil || ref == "" || strings.Contains(ref, "/") {
+			writeDevRefusal(w, "Not found", http.StatusNotFound)
+			return
+		}
+		ctx := req.Context()
+		switch req.Method {
+		case http.MethodPut:
+			var c store.CategoryChange
+			if err := decodeJSONBody(req, &c); err != nil || (c.Name == nil && c.Icon == nil) {
+				writeDevRefusal(w, `Edit category needs a JSON body: {"name": "…", "icon": "…"}`, http.StatusBadRequest)
+				return
+			}
+			if err := store.EditCategory(ctx, r.storeDB, k.categories, ref, c.Name, c.Icon); err != nil {
+				pictureError(w, err, "change the category")
+				return
+			}
+			writeJSON(w, map[string]any{"ok": true})
+		case http.MethodDelete:
+			moved, err := store.DeleteCategory(ctx, r.storeDB, k.categories, ref, req.URL.Query().Get("moveTo"))
+			if err != nil {
+				pictureError(w, err, "delete the category")
+				return
+			}
+			writeJSON(w, store.CategoryDeleted{Moved: moved})
+		default:
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}
+}

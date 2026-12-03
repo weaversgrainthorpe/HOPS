@@ -27,7 +27,7 @@ func TestUsageGivesPlacesWithIds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ps := u.Uses[icon.Ref]
+	ps := u.PlacesOf(icon.Ref)
 	cat, _ := yourCategoryRef(t, db, "Mine")
 	want := []string{"icon-category:" + cat, "tab:t1", "tile:a", "tile:c"}
 	if got := placeKinds(ps); !slices.Equal(got, want) {
@@ -48,8 +48,8 @@ func TestUsageGivesPlacesWithIds(t *testing.T) {
 			}
 		}
 	}
-	if len(u.Uses["mdi:plex"]) != 1 || u.Uses["mdi:plex"][0].ID != "b" {
-		t.Fatalf("a built-in in use: %+v", u.Uses["mdi:plex"])
+	if len(u.PlacesOf("mdi:plex")) != 1 || u.PlacesOf("mdi:plex")[0].ID != "b" {
+		t.Fatalf("a built-in in use: %+v", u.PlacesOf("mdi:plex"))
 	}
 	if u.FetchedAt != "2026-12-03T10:00:00Z" {
 		t.Fatalf("fetchedAt %q", u.FetchedAt)
@@ -58,7 +58,7 @@ func TestUsageGivesPlacesWithIds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bps := b.Uses[bg.Ref]
+	bps := b.PlacesOf(bg.Ref)
 	if got := placeKinds(bps); !slices.Equal(got, []string{"dashboard:d", "tab:t2"}) {
 		t.Fatalf("background places %v", got)
 	}

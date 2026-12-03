@@ -236,6 +236,9 @@ const yoursPrefix = "yours:"
 // YoursRef is the tree's pointer at the admin's own icon or background with row id id.
 func YoursRef(id int64) string { return yoursPrefix + strconv.FormatInt(id, 10) }
 
+// ParseYours is the row id in a "yours:<id>" pointer; false for any other pointer (a built-in's key).
+func ParseYours(ref string) (int64, bool) { return parseYours(ref) }
+
 // parseYours is the row id in a "yours:<id>" pointer.
 func parseYours(ref string) (int64, bool) {
 	s, ok := strings.CutPrefix(ref, yoursPrefix)

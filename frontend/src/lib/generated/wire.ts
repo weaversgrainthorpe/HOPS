@@ -227,6 +227,136 @@ export interface WireDashboardAnswer {
   signedOutView?: boolean;
 }
 
+/** Go: store.PictureList */
+export interface PictureList {
+  rows: PictureRow[];
+  total: number;
+  all: number;
+  page: number;
+  size: number;
+  sources: ListSource[];
+  categories: ListCategory[];
+  setCategories?: ListSetCategory[];
+  problem?: string;
+}
+
+/** Go: store.PictureRow */
+export interface PictureRow {
+  entry: PictureEntry;
+  name: string;
+  builtIn: boolean;
+  source: string;
+  addedBy?: string;
+  category: string;
+  categoryName: string;
+  setCategories?: string[];
+  changed?: boolean;
+  missing?: boolean;
+  unknown?: boolean;
+  uses: number;
+  width?: number;
+  height?: number;
+  bytes?: number;
+}
+
+/** Go: store.ListSource */
+export interface ListSource {
+  key: string;
+  label: string;
+  count: number;
+}
+
+/** Go: store.ListCategory */
+export interface ListCategory {
+  ref: string;
+  name: string;
+  builtIn: boolean;
+  icon: PictureEntry;
+  noIcon?: boolean;
+  count: number;
+}
+
+/** Go: store.ListSetCategory */
+export interface ListSetCategory {
+  name: string;
+  count: number;
+}
+
+/** Go: store.PictureUsage */
+export interface PictureUsage {
+  fetchedAt: string;
+  uses: EntryUses[];
+}
+
+/** Go: store.EntryUses */
+export interface EntryUses {
+  ref: string;
+  places: UsePlace[];
+}
+
+/** Go: store.UsePlace */
+export interface UsePlace {
+  kind: string;
+  id?: string;
+  name: string;
+  dashboardId: string;
+  dashboardPath?: string;
+  dashboard: string;
+  tabId?: string;
+  tab?: string;
+  folderIds?: string[];
+  folders?: string[];
+  slideshow?: boolean;
+}
+
+/** Go: store.EntryEdit */
+export interface EntryEdit {
+  name: string;
+  category: string;
+  categoryName?: string;
+}
+
+/** Go: store.PictureAdded */
+export interface PictureAdded {
+  entry: PictureEntry;
+  reused: boolean;
+  notice?: string;
+}
+
+/** Go: store.PictureDeleted */
+export interface PictureDeleted {
+  message: string;
+  changed: number;
+}
+
+/** Go: store.PictureInUse */
+export interface PictureInUse {
+  error: string;
+  places: UsePlace[];
+}
+
+/** Go: store.CategoryList */
+export interface CategoryList {
+  categories: ListCategory[];
+  max: number;
+}
+
+/** Go: store.CategoryChange */
+export interface CategoryChange {
+  name?: string;
+  icon?: string;
+}
+
+/** Go: store.CategoryAddedAnswer */
+export interface CategoryAddedAnswer {
+  ref: string;
+}
+
+/** Go: store.CategoryDeleted */
+export interface CategoryDeleted {
+  moved: number;
+}
+
 /** Each saved type's fields a save must carry (Go: the `wire:"required"` tags; store.MissingField refuses one left out). */
 export const WIRE_REQUIRED = {
   Dashboard: ["id", "name", "path", "position", "revision", "adminOnly", "tabs"],

@@ -78,31 +78,18 @@ VALUES (?, ?, ?, (SELECT coalesce(max(position), -1) + 1 FROM `+list+`))`, name,
 
 // RenameCategory renames a category of yours.
 func RenameCategory(ctx context.Context, db *sql.DB, list, ref, name string) error {
-	if !isCategoryList(list) {
-		return fmt.Errorf("store: %q is not a category list", list)
-	}
-	return inTx(ctx, db, func(q querier) error {
-		id, err := yourCategory(ctx, q, list, ref)
-		if err != nil {
-			return err
-		}
-		name = strings.TrimSpace(name)
-		if name == "" {
-			return refusedChange(categoryNoName, "blank name")
-		}
-		if err := nameFree(ctx, q, list, name, id); err != nil {
-			return err
-		}
-		if _, err := q.ExecContext(ctx, `UPDATE `+list+` SET name = ? WHERE id = ?`, name, id); err != nil {
-			return failure(changeFailed, "renaming the category", err)
-		}
-		return nil
-	})
+	return EditCategory(ctx, db, list, ref, &name, nil)
 }
 
 // SetCategoryIcon changes a category of yours' icon (as AddCategory's icon). A built-in icon it no
 // longer points at loses its thin row if nothing else uses it.
 func SetCategoryIcon(ctx context.Context, db *sql.DB, list, ref, icon string) error {
+	return EditCategory(ctx, db, list, ref, nil, &icon)
+}
+
+// EditCategory is Edit… on a category of yours: its name, its icon, or both (nil leaves that part as it is), in
+// one transaction: all of it, or nothing.
+func EditCategory(ctx context.Context, db *sql.DB, list, ref string, name, icon *string) error {
 	if !isCategoryList(list) {
 		return fmt.Errorf("store: %q is not a category list", list)
 	}
@@ -111,11 +98,26 @@ func SetCategoryIcon(ctx context.Context, db *sql.DB, list, ref, icon string) er
 		if err != nil {
 			return err
 		}
+		if name != nil {
+			n := strings.TrimSpace(*name)
+			if n == "" {
+				return refusedChange(categoryNoName, "blank name")
+			}
+			if err := nameFree(ctx, q, list, n, id); err != nil {
+				return err
+			}
+			if _, err := q.ExecContext(ctx, `UPDATE `+list+` SET name = ? WHERE id = ?`, n, id); err != nil {
+				return failure(changeFailed, "renaming the category", err)
+			}
+		}
+		if icon == nil {
+			return nil
+		}
 		var old sql.NullInt64
 		if err := q.QueryRowContext(ctx, `SELECT icon_id FROM `+list+` WHERE id = ?`, id).Scan(&old); err != nil {
 			return failure(changeFailed, "reading the category's icon", err)
 		}
-		choice, iconID, err := categoryIcon(ctx, q, icon)
+		choice, iconID, err := categoryIcon(ctx, q, *icon)
 		if err != nil {
 			return err
 		}

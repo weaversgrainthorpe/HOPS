@@ -2917,10 +2917,10 @@ var defaultCategories = builtInBackgroundCategories()
 
 func builtInBackgroundCategories() []BackgroundCategory {
 	out := make([]BackgroundCategory, 0, len(assets.BuiltInBackgroundCategories)+1)
-	for _, c := range assets.BuiltInBackgroundCategories {
+	for _, c := range append(append([]assets.BuiltInBackgroundCategory(nil), assets.BuiltInBackgroundCategories...), assets.UploadsBackgroundCategory) {
 		out = append(out, BackgroundCategory{ID: c.ID, Name: c.Name, Icon: c.Icon})
 	}
-	return append(out, BackgroundCategory{ID: uploadedBackgroundCategoryID, Name: UploadedBackgroundCategoryName, Icon: "mdi:upload"})
+	return out
 }
 
 // getBackgroundDataPath returns the path to the backgrounds metadata file

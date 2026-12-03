@@ -114,6 +114,8 @@ type Added struct {
 	ID   int64  // the entry's id
 	Ref  string // the entry as a dashboard points at it: "yours:<id>"
 	Name string // the entry's name (an existing entry keeps its own)
+	// Address is where HOPS serves its picture (/pictures/<sha256>.<ext>).
+	Address string
 	// Reused: the same picture was already an entry in the list, so HOPS used it and added nothing.
 	Reused bool
 	// Notice says which entry HOPS used, for the admin (R2: an identical add is never silent); empty
@@ -304,7 +306,7 @@ func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewP
 		if err != nil {
 			return nil, pend, err
 		}
-		return &Added{ID: id, Ref: YoursRef(id), Name: name, Reused: true, Notice: alreadyThere(list, name)}, pend, nil
+		return &Added{ID: id, Ref: YoursRef(id), Name: name, Address: picturesAddress(sha, media), Reused: true, Notice: alreadyThere(list, name)}, pend, nil
 	case !errors.Is(err, sql.ErrNoRows):
 		return nil, pend, failure(addFailed, "looking for the same picture in "+list.table, err)
 	}
@@ -345,7 +347,7 @@ ON CONFLICT (sha256) DO NOTHING`, sha, media, len(in.Bytes), now); err != nil {
 	if id, err = r.LastInsertId(); err != nil {
 		return nil, pend, failure(addFailed, "reading the new entry's number", err)
 	}
-	return &Added{ID: id, Ref: YoursRef(id), Name: name}, pend, nil
+	return &Added{ID: id, Ref: YoursRef(id), Name: name, Address: picturesAddress(sha, media)}, pend, nil
 }
 
 // The files the door is working on. inFlight: a file here may have a row that isn't committed yet, so

@@ -720,20 +720,21 @@ func (r *Router) setupRoutes() {
 	// The icon and picture libraries are admin-only (Task 93): an icon found for a tile is named after the
 	// tile, so a public list would name tiles on Admin only dashboards. Tiles show their pictures through
 	// the file routes below (/icons/, /backgrounds/, /presets/, /api/icons/dashboard/, /api/icons/iconify/), which stay public.
-	r.handle("/api/icon-categories", r.adminRead(r.handleGetIconCategories, map[string]http.HandlerFunc{
-		http.MethodPost: r.handleCreateIconCategory,
+	// Once the tables hold the data (phase 3.4, pictures_tables.go), every one of these is answered from them only.
+	r.handle("/api/icon-categories", r.adminRead(r.tablesOr(r.categoriesList(iconRoutes), r.handleGetIconCategories), map[string]http.HandlerFunc{
+		http.MethodPost: r.tablesOr(r.categoriesList(iconRoutes), r.handleCreateIconCategory),
 	}))
-	r.handle("/api/icon-categories/", r.protected(r.handleIconCategoryActions))
-	r.handle("/api/icons", r.adminRead(r.handleGetIcons, nil))
-	r.handle("/api/icons/upload", r.protected(r.handleUploadIcon))
+	r.handle("/api/icon-categories/", r.protected(r.tablesOr(r.categoryEntry(iconRoutes, "/api/icon-categories/"), r.handleIconCategoryActions)))
+	r.handle("/api/icons", r.adminRead(r.tablesOr(r.picturesList(iconRoutes), r.handleGetIcons), nil))
+	r.handle("/api/icons/upload", r.protected(r.tablesOr(r.picturesUpload(iconRoutes), r.handleUploadIcon)))
 	// A page's own icon (the lookup's candidate) saved to the icon library when a tile is made with it.
-	r.handle("/api/icons/found", r.protected(r.handleFoundIcon))
-	r.handle("/api/icons/from-address", r.protected(r.handleIconFromAddress))
+	r.handle("/api/icons/found", r.protected(r.tablesOr(r.foundIconFromTables, r.handleFoundIcon)))
+	r.handle("/api/icons/from-address", r.protected(r.tablesOr(r.picturesFromAddress(iconRoutes, r.handleIconFromAddress), r.handleIconFromAddress)))
 	// Where each uploaded icon is used (admin-only, GET only): Settings › Icons.
-	r.handle("/api/icons/usage", r.protected(r.handleIconUsage))
+	r.handle("/api/icons/usage", r.protected(r.tablesOr(r.picturesUsage(iconRoutes), r.handleIconUsage)))
 	// What ships with HOPS, counted from the real sources (admin-only, GET only).
 	r.handle("/api/icons/packaged", r.protected(r.handlePackagedIcons))
-	r.handle("/api/icons/", r.protected(r.handleIconActions))
+	r.handle("/api/icons/", r.protected(r.tablesOr(r.picturesEntry(iconRoutes, "/api/icons/"), r.handleIconActions)))
 
 	// Serve uploaded icons from data directory
 	r.handle("/icons/", r.serveIcons)
@@ -746,20 +747,20 @@ func (r *Router) setupRoutes() {
 
 	// Background image routes: the list (GET), upload, update and delete are
 	// all admin-only (protected); the picture files are public (/backgrounds/).
-	r.handle("/api/backgrounds", r.adminRead(r.handleListBackgrounds, map[string]http.HandlerFunc{
-		http.MethodPost: r.handleUploadBackground,
+	r.handle("/api/backgrounds", r.adminRead(r.tablesOr(r.picturesList(backgroundRoutes), r.handleListBackgrounds), map[string]http.HandlerFunc{
+		http.MethodPost: r.tablesOr(r.picturesUpload(backgroundRoutes), r.handleUploadBackground),
 	}))
 	// Where each background picture is used, and each upload's size (admin-only, GET only): Settings › Backgrounds.
-	r.handle("/api/backgrounds/usage", r.protected(r.handleBackgroundUsage))
-	r.handle("/api/backgrounds/from-address", r.protected(r.handleBackgroundFromAddress))
+	r.handle("/api/backgrounds/usage", r.protected(r.tablesOr(r.picturesUsage(backgroundRoutes), r.handleBackgroundUsage)))
+	r.handle("/api/backgrounds/from-address", r.protected(r.tablesOr(r.picturesFromAddress(backgroundRoutes, r.handleBackgroundFromAddress), r.handleBackgroundFromAddress)))
 	// Task 195: the pictures HOPS removed because it couldn't copy them in (Settings › Database ›
 	// Removed pictures), and Check database's Remove them (admin-only).
 	r.handle("/api/pictures/removed", r.protected(r.handleRemovedPictures))
 	r.handle("/api/pictures/removed/", r.protected(r.handleRemovedPicturesItem))
 	r.handle("/api/pictures/outside/remove", r.protected(r.handleRemoveOutside))
-	r.handle("/api/backgrounds/categories", r.protected(r.handleBackgroundCategories))
-	r.handle("/api/backgrounds/categories/", r.protected(r.handleBackgroundCategoryActions))
-	r.handle("/api/backgrounds/", r.protected(r.handleBackgroundActions))
+	r.handle("/api/backgrounds/categories", r.protected(r.tablesOr(r.categoriesList(backgroundRoutes), r.handleBackgroundCategories)))
+	r.handle("/api/backgrounds/categories/", r.protected(r.tablesOr(r.categoryEntry(backgroundRoutes, "/api/backgrounds/categories/"), r.handleBackgroundCategoryActions)))
+	r.handle("/api/backgrounds/", r.protected(r.tablesOr(r.picturesEntry(backgroundRoutes, "/api/backgrounds/"), r.handleBackgroundActions)))
 	// Serve uploaded backgrounds from data directory
 	r.handle("/backgrounds/", r.serveBackgrounds)
 

@@ -4,19 +4,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
-// The built-in background category uploads go into. 3.2 named it "Uploads", as on Settings › Icons
-// (it was "Uploaded"); its id stays "uploaded".
-const (
-	uploadedBackgroundCategoryID   = "uploaded"
-	UploadedBackgroundCategoryName = "Uploads"
-	uploadedBackgroundCategoryOld  = "Uploaded"
+// The built-in background category uploads go into, written once in assets.UploadsBackgroundCategory (the
+// store's catalogue reads it too). 3.2 named it "Uploads", as on Settings › Icons (it was "Uploaded"); its id
+// stays "uploaded".
+var (
+	uploadedBackgroundCategoryID   = assets.UploadsBackgroundCategory.ID
+	UploadedBackgroundCategoryName = assets.UploadsBackgroundCategory.Name
 )
+
+const uploadedBackgroundCategoryOld = "Uploaded"
 
 // renameUploadedBackgroundCategory renames the built-in "Uploaded" background category to "Uploads"
 // in backgrounds.json, once, at start-up (the "Discovered" rename's pattern, icon_seeds.go). Narrow

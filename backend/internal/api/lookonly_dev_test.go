@@ -56,6 +56,11 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 	}
 	// shape names a dashboard's own route by {id}, whichever id it was walked with.
 	shape := func(p string) string {
+		for _, prefix := range []string{"/api/icons/", "/api/backgrounds/categories/", "/api/backgrounds/", "/api/icon-categories/"} {
+			if ref, ok := strings.CutPrefix(p, prefix); ok && ref == "x" {
+				return prefix + "{ref}"
+			}
+		}
 		rest, ok := strings.CutPrefix(p, "/api/dashboards/")
 		if !ok {
 			return p
@@ -98,6 +103,14 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"POST /api/dashboards/{id}/duplicate": true, "POST /api/dashboards/delete": true, "PUT /api/dashboards/order": true,
 		"POST /api/dashboards/{id}/edit-lease": true, "DELETE /api/dashboards/{id}/edit-lease": true,
 		"POST /api/dashboards/transfer": true, "POST /api/dashboards/transfer/undo": true,
+		// Phase 3.4: pictures.
+		"POST /api/icons/upload": true, "POST /api/icons/found": true, "POST /api/icons/from-address": true,
+		"PUT /api/icons/{ref}": true, "DELETE /api/icons/{ref}": true,
+		"POST /api/icon-categories": true, "PUT /api/icon-categories/{ref}": true, "DELETE /api/icon-categories/{ref}": true,
+		"POST /api/backgrounds": true, "POST /api/backgrounds/from-address": true,
+		"PUT /api/backgrounds/{ref}": true, "DELETE /api/backgrounds/{ref}": true,
+		"POST /api/backgrounds/categories": true, "PUT /api/backgrounds/categories/{ref}": true,
+		"DELETE /api/backgrounds/categories/{ref}": true,
 	}
 	if fmt.Sprint(opened) != fmt.Sprint(want) {
 		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
@@ -186,8 +199,8 @@ func TestLookOnlyBannerForTheAdmin(t *testing.T) {
 	}
 	first, _ := notices[0].(map[string]any)
 	// The banner names what works, from the one list (lookOnlyAreas), and the routine backups it skips (tenet 9).
-	const want = "Look-only preview: while HOPS moves to its new storage, only saving dashboards and moving or copying to another " +
-		"dashboard work; everything else is switched off, and HOPS takes no routine backups."
+	const want = "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying to another " +
+		"dashboard and pictures work; everything else is switched off, and HOPS takes no routine backups."
 	if first["id"] != "look-only-preview" || first["text"] != want || first["sticky"] != true {
 		t.Fatalf("%v", first)
 	}
@@ -244,7 +257,7 @@ func TestLookOnlyBannerFollowsTheList(t *testing.T) {
 	lookOnlyAreas = append(append(lookOnlyAreas[:0:0], saved...), saved[0])
 	lookOnlyAreas[len(lookOnlyAreas)-1].words = "changing settings"
 	if got := lookOnlyBanner(); got != "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying "+
-		"to another dashboard and changing settings work; everything else is switched off, and HOPS takes no routine backups." {
+		"to another dashboard, pictures and changing settings work; everything else is switched off, and HOPS takes no routine backups." {
 		t.Fatal(got)
 	}
 }

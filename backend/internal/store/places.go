@@ -45,11 +45,27 @@ type UsePlace struct {
 	Slideshow bool `json:"slideshow,omitempty"`
 }
 
-// PictureUsage is GET /api/icons/usage's and GET /api/backgrounds/usage's answer: every used entry's places, by
-// ref. An entry that isn't a key is used nowhere (the whole of the data was read).
+// PictureUsage is GET /api/icons/usage's and GET /api/backgrounds/usage's answer: every used entry's places. An
+// entry not listed is used nowhere (the whole of the data was read).
 type PictureUsage struct {
-	FetchedAt string                `json:"fetchedAt"`
-	Uses      map[string][]UsePlace `json:"uses"`
+	FetchedAt string      `json:"fetchedAt"`
+	Uses      []EntryUses `json:"uses"`
+}
+
+// EntryUses is one used entry (its ref) and its places.
+type EntryUses struct {
+	Ref    string     `json:"ref"`
+	Places []UsePlace `json:"places"`
+}
+
+// PlacesOf is ref's places in u (nil: used nowhere).
+func (u *PictureUsage) PlacesOf(ref string) []UsePlace {
+	for _, e := range u.Uses {
+		if e.Ref == ref {
+			return e.Places
+		}
+	}
+	return nil
 }
 
 // layoutNames is what a place needs to know about the dashboards, tabs and folders, read once per answer.
@@ -342,7 +358,7 @@ func Usage(ctx context.Context, db *sql.DB, table string, now string) (*PictureU
 	if err != nil {
 		return nil, failure(picturesCheckFailed, "where used", err)
 	}
-	out := &PictureUsage{FetchedAt: now, Uses: map[string][]UsePlace{}}
+	out := &PictureUsage{FetchedAt: now, Uses: []EntryUses{}}
 	if len(byID) == 0 {
 		return out, nil
 	}
@@ -358,7 +374,7 @@ func Usage(ctx context.Context, db *sql.DB, table string, now string) (*PictureU
 			return nil, failure(picturesCheckFailed, "reading the "+table, err)
 		}
 		if ps, ok := byID[id]; ok {
-			out.Uses[pictureRef(key, id)] = ps
+			out.Uses = append(out.Uses, EntryUses{Ref: pictureRef(key, id), Places: ps})
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -373,5 +389,5 @@ func PlacesOfEntry(ctx context.Context, db *sql.DB, table, ref string) ([]UsePla
 	if err != nil {
 		return nil, err
 	}
-	return u.Uses[ref], nil
+	return u.PlacesOf(ref), nil
 }
