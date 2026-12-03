@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { locateTarget, placeLabel, sizeText, backgroundTypeProblem, type BackgroundUse } from './backgroundManage';
+import { afterDeleteText, locateTarget, placeLabel, sizeText, backgroundTypeProblem, type BackgroundUse } from './backgroundManage';
 
 // Rework 3.4: the list of backgrounds is the server's one list (PictureList). Its sorting, Category list, counts and
 // search are the server's (backend/internal/store picture_list_test.go); a row's facts and its missing file are
@@ -31,6 +31,19 @@ describe('backgroundManage', () => {
 		expect(locateTarget(folder)).toEqual({
 			kind: 'folder', id: 'f2', tabId: 't1', folderIds: ['f1', 'f2'], dashboardId: 'd1', dashboardPath: '/home', dashboardName: 'Home'
 		});
+	});
+
+	it("a delete anyway: what each kind of place shows once it is gone, in its own sentence (R3.4 fifth-builder ruling)", () => {
+		// The delete clears each place (store.DeleteBackground): the choice goes, a slideshow loses the picture.
+		expect(afterDeleteText([dash, tab, folder])).toBe(
+			"A dashboard shows its theme's plain background instead. A tab shows its dashboard's background instead. A folder shows what is behind it."
+		);
+		expect(afterDeleteText([{ ...tab, slideshow: true }])).toBe(
+			'A slideshow goes on with its other backgrounds; one with none left shows what is behind it.'
+		);
+		// Only the kinds there are, each said once.
+		expect(afterDeleteText([folder, folder])).toBe('A folder shows what is behind it.');
+		expect(afterDeleteText([])).toBe('');
 	});
 
 	it('file sizes in words', () => {

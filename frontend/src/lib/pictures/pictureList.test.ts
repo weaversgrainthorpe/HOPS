@@ -52,6 +52,27 @@ describe('rowParts: what a row shows after its name', () => {
 	});
 });
 
+describe("a built-in names its set, and a background row says its sizes (R3.4 fifth-builder rulings c and the losses)", () => {
+	it('"Built-in · <set>" in the row and its facts; a set named just "Built-in" (as every built-in background is) is not said twice', () => {
+		const plex = row({ builtIn: true, addedBy: undefined, source: 'app', category: 'media', categoryName: 'Media & Streaming' });
+		expect(originTag(plex, 'Dashboard Icons')).toBe('Built-in · Dashboard Icons');
+		expect(originTag(plex, 'Built-in')).toBe('Built-in');
+		expect(originTag(plex)).toBe('Built-in');
+		expect(rowParts(plex, false, { setName: 'Dashboard Icons' })).toEqual([{ text: 'Media & Streaming' }, { text: 'Built-in · Dashboard Icons', kind: 'tag' }]);
+		expect(rowFacts(plex, { setName: 'Dashboard Icons' })).toBe('Built-in · Dashboard Icons · Media & Streaming');
+		// One of yours has no set.
+		expect(originTag(row(), 'Dashboard Icons')).toBe('Uploaded');
+	});
+	it('a background row: "2.0 MB, 1920×1080" after its category, as before the one list; what is not known is left out', () => {
+		const bg = row({ category: 'yours:7', categoryName: 'Servers', width: 1920, height: 1080, bytes: 2_097_152 });
+		expect(rowParts(bg, false, { sizes: true })).toEqual([{ text: 'Servers' }, { text: '2.0 MB, 1920×1080' }, { text: 'Uploaded', kind: 'tag' }]);
+		expect(rowParts(row({ bytes: 2048 }), false, { sizes: true })).toEqual([{ text: 'Uploads' }, { text: '2 KB' }]);
+		expect(rowParts(row(), false, { sizes: true })).toEqual([{ text: 'Uploads' }]);
+		// An icon row has none (its sizes are in its preview and Edit…).
+		expect(rowParts(bg, false)).toEqual([{ text: 'Servers' }, { text: 'Uploaded', kind: 'tag' }]);
+	});
+});
+
 describe('shownTag: the mark only where it adds to the category (never the same words twice)', () => {
 	it('an upload in Uploads, a found icon in Discovered: no tag', () => {
 		expect(shownTag(row({ addedBy: 'upload', category: 'uploads', categoryName: 'Uploads' }))).toBeNull();

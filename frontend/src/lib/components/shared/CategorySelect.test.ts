@@ -31,6 +31,12 @@ describe('CategorySelect', () => {
 		expect((container.querySelector('select') as HTMLSelectElement).options).toHaveLength(6);
 	});
 
+	it('lastIds come after the rest A–Z (a set\'s "Other", listed last as "Not in a category" was)', () => {
+		const set = [{ id: 'Other', name: 'Other' }, { id: 'Animal', name: 'Animal' }, { id: 'Weather', name: 'Weather' }];
+		const { container } = render(CategorySelect, { props: { categories: set, value: '', firstIds: [], lastIds: ['Other'], allLabel: 'All' } });
+		expect([...container.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All', 'Animal', 'Weather', 'Other']);
+	});
+
 	it('without counts or an "all" option (the Edit… dialog\'s Category)', () => {
 		const { container } = render(CategorySelect, { props: { categories: cats, value: 'uploads' } });
 		const opts = [...container.querySelectorAll('option')];

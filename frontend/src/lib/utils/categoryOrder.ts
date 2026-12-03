@@ -11,7 +11,7 @@ export const FIRST_CATEGORY_IDS: readonly string[] = ['uploads', 'found'];
 export interface OrderedCategories<C> {
 	/** The ones listed first (those of `firstIds` that exist), in `firstIds` order. */
 	head: C[];
-	/** Everything else, A–Z ignoring case (ties by id, so the order never wobbles). */
+	/** Everything else, A–Z ignoring case (ties by id, so the order never wobbles), then those of `lastIds`. */
 	rest: C[];
 }
 
@@ -21,15 +21,14 @@ const byName = <C extends { id: string; name: string }>(a: C, b: C) =>
 /** Splits `categories` into the head (Uploads, Discovered) and the rest A–Z; a separator goes between. */
 export function orderCategories<C extends { id: string; name: string }>(
 	categories: readonly C[],
-	firstIds: readonly string[] = FIRST_CATEGORY_IDS
+	firstIds: readonly string[] = FIRST_CATEGORY_IDS,
+	lastIds: readonly string[] = []
 ): OrderedCategories<C> {
-	const head: C[] = [];
-	for (const id of firstIds) {
-		const c = categories.find((x) => x.id === id);
-		if (c) head.push(c);
-	}
-	const rest = categories.filter((c) => !firstIds.includes(c.id)).sort(byName);
-	return { head, rest };
+	const pick = (ids: readonly string[]) => ids.flatMap((id) => categories.filter((x) => x.id === id).slice(0, 1));
+	const head = pick(firstIds);
+	const tail = pick(lastIds);
+	const rest = categories.filter((c) => !firstIds.includes(c.id) && !lastIds.includes(c.id)).sort(byName);
+	return { head, rest: [...rest, ...tail] };
 }
 
 /** The same order as one flat list (where no separator can be drawn). */

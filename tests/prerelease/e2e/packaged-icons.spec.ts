@@ -3,15 +3,17 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getCsrfToken, deleteDashboardsNamed, seedDashboard } from '../helpers';
-import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
+import type { PictureAdded, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 import { HOPS_ICON_ROUTE, parseHopsIconRequest, refuseOutsideHops, type HopsIconRequest } from './outsideHops';
 
-// Settings › Icons › Built-in icons, in a REAL browser and server: one search across the icons
-// that ship with HOPS, the source filter, every built-in icon drawn with no internet (Task 171:
-// every address outside HOPS is refused; any icon not in the page is sent by HOPS after a pause, in
-// one batch, or shows "unavailable" when HOPS's icon address fails), the built-in categories
-// read-only, "where used" for a packaged icon, no edit or delete, and the "Working with no internet"
-// note stating the real shipped counts.
+// Settings › Icons' built-in icons, in a REAL browser and server. Since rework 3.4 they are rows of THE one list of
+// icons (owner 2026-11-29: one mixed list of built-ins and yours, each built-in marked Built-in; one Source
+// drop-down: Both, Yours, All built-in, each set; a set's own categories once that set is the Source; HOPS's
+// categories for app logos; built-ins get Edit…, never Delete). Checked here: one search across every icon, the
+// Source drop-down, every built-in icon drawn with no internet (Task 171: every address outside HOPS is refused; any
+// icon not in the page is sent by HOPS after a pause, in one batch, or shows "Preview unavailable" when HOPS's icon
+// address fails), the Category list, "where used" for a built-in icon, and the "Working with no internet" note
+// stating the real shipped counts.
 
 type IconifyRequest = HopsIconRequest;
 const parseIconifyRequest = parseHopsIconRequest;
@@ -27,16 +29,6 @@ function faAnimals(): Set<string> {
 	return keys;
 }
 
-/** The Dashboard Icons categories HOPS ships (Task 150), read from the generated file the app loads. */
-function dashboardCategories(): Record<string, string[]> {
-	const here = path.dirname(fileURLToPath(import.meta.url));
-	const src = fs.readFileSync(path.join(here, '../../../frontend/src/lib/icons/set-categories-dashboard.ts'), 'utf8');
-	const m = src.match(/SET_CATEGORIES = (\{.*\});\n/s);
-	if (!m) throw new Error('Dashboard Icons categories not readable');
-	const raw = JSON.parse(m[1]).dashboard as Record<string, string>;
-	return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v.split('\n').filter(Boolean)]));
-}
-
 /** How many icons a set shows (its visible ones), read from the package HOPS ships it from. */
 function visibleIcons(prefix: string): number {
 	const here = path.dirname(fileURLToPath(import.meta.url));
@@ -45,22 +37,64 @@ function visibleIcons(prefix: string): number {
 }
 
 const fmt = (n: number) => n.toLocaleString('en-GB');
-const results = (page: Page) => page.getByRole('list', { name: 'Built-in icons' });
-const cardOf = (page: Page, key: string) => results(page).locator(`[data-key="${key}"]`);
-// The page's one search, at the top: it filters Your icons and Built-in icons together.
+const num = (t: string | null) => Number((t ?? '').match(/\(([\d,]+)\)$/)![1].replace(/,/g, ''));
+const results = (page: Page) => page.getByRole('list', { name: 'Icons', exact: true });
+/** A row of the one list, by its pointer ("app:plex", "mdi:server"). */
+const rowOf = (page: Page, ref: string) => results(page).locator(`:scope > li[data-picture-ref="${ref}"]`);
+/** The pointers the list shows, in order. */
+const refs = (page: Page) => results(page).locator(':scope > li[data-picture-ref]').evaluateAll((els) => els.map((e) => e.getAttribute('data-picture-ref')!));
+// The page's one search, at the top: it filters the one list.
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Search', exact: true });
+const source = (page: Page) => page.getByLabel('Source', { exact: true });
+const pager = (page: Page) => page.locator('[data-pager="pictures-icon-manage"]');
+const found = (page: Page) => page.locator('[data-found]');
 
 async function openIcons(page: Page) {
 	await page.goto('/settings/icons');
-	await expect(page.getByRole('heading', { name: 'Built-in icons', level: 3 })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Icons', level: 2 })).toBeVisible();
 	await expect(results(page)).toBeVisible();
 }
 
-/** One of Built-in icons' Source chips (Task 67: the one chip look, each with its count "n in all"). */
-const sourceChip = (page: Page, name: string) =>
-	page.getByRole('group', { name: 'Source' }).getByRole('button', { name: new RegExp(`^${name} [\\d,]+ in all$`) });
+/**
+ * Does `change` and waits for the list read it starts (GET /api/icons whose address `want`s) to be drawn: the list is
+ * read from the server after each change (a short pause first, so typing isn't a read per key).
+ */
+async function listRead(page: Page, change: () => Promise<unknown>, want: (u: URL) => boolean) {
+	const read = page.waitForResponse((r) => {
+		const u = new URL(r.url());
+		return u.pathname === '/api/icons' && want(u);
+	});
+	await change();
+	await read;
+	await expect(page.locator('ul.picture-rows.stale-data')).toHaveCount(0);
+}
+const param = (u: URL, k: string) => u.searchParams.get(k) ?? '';
 
-test.describe('Settings › Icons › Built-in icons', () => {
+/** Chooses a Source by its name ("Font Awesome"), whatever its count, and waits for the list it gives. */
+async function chooseSource(page: Page, name: string) {
+	const opts = await source(page).locator('option').evaluateAll((els) => els.map((e) => [(e as HTMLOptionElement).value, e.textContent ?? '']));
+	const hit = opts.find(([, l]) => l.replace(/ \([\d,]+\)$/, '') === name);
+	expect(hit, `Source ${name}`).toBeTruthy();
+	await listRead(page, () => source(page).selectOption(hit![0]), (u) => param(u, 'source') === hit![0]);
+}
+/** Types a search and waits for the list it gives. */
+const searchFor = (page: Page, q: string) => listRead(page, () => search(page).fill(q), (u) => param(u, 'q') === q.trim());
+/** Rows per page, and waits for the list it gives. */
+const rowsPerPage = (page: Page, n: number) =>
+	listRead(page, () => pager(page).getByLabel('Rows per page').selectOption(String(n)), (u) => param(u, 'size') === String(n));
+/** Chooses a Category (by its value) and waits for the list it gives. */
+const chooseCategory = (page: Page, value: string) =>
+	listRead(page, () => page.getByLabel('Category', { exact: true }).selectOption(value), (u) => param(u, 'category') === value);
+
+/** Every row the filters give, on one page (Rows per page 200; the list must fit). */
+async function allRefs(page: Page, expected: number) {
+	expect(expected).toBeLessThanOrEqual(200);
+	if (await pager(page).count()) await rowsPerPage(page, 200);
+	await expect(results(page).locator(':scope > li')).toHaveCount(expected);
+	return refs(page);
+}
+
+test.describe('Settings › Icons: the built-in icons in the one list', () => {
 	const madeDashes: string[] = [];
 
 	let outside: string[] = [];
@@ -76,77 +110,88 @@ test.describe('Settings › Icons › Built-in icons', () => {
 
 	test('searching "plex" finds the Dashboard Icons logo first, drawn with no internet', async ({ page }) => {
 		await openIcons(page);
-		await search(page).fill('plex');
-		const first = results(page).locator(':scope > li').first();
-		await expect(first).toHaveAttribute('data-key', 'dashboard:plex');
-		await expect(first).toContainText('Dashboard Icons');
-		await expect(first).not.toContainText('Online only');
-		// The card's own picture (a place row where the icon is used may show a picture too). Cards
-		// are drawn against the theme (Task 115): on this dark theme plex's light version, plex-light.
+		await searchFor(page, 'plex');
+		const plex = rowOf(page, 'app:plex');
+		await expect(plex).toBeVisible();
+		// First: while a search is typed the list is in Best match order (R3.4 fifth-builder ruling a).
+		await expect(page.getByLabel('Sort by')).toHaveValue('best');
+		expect((await refs(page))[0]).toBe('app:plex');
+		// Its mark names its set (ruling c).
+		await expect(plex.locator('.details')).toContainText('Built-in · Dashboard Icons');
+		await expect(plex).not.toContainText('Online only');
+		// The row's own picture (a place row where the icon is used may show a picture too). Rows are drawn against
+		// the theme (Task 115): on this dark theme plex's light version, plex-light.
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-		const img = first.locator('img[data-preview="ready"]');
+		const img = plex.locator('.head img[data-preview="ready"]');
 		await expect(img).toHaveAttribute('src', /^\/api\/icons\/dashboard\/plex-light\.svg\?v=[0-9a-f]{10}$/);
 		await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
-		// A Material Design icon draws too, with no internet.
-		await search(page).fill('mdi:server');
-		const srv = cardOf(page, 'mdi:server');
-		await expect(srv).toContainText('Material Design');
-		await expect(srv.locator('[data-preview="ready"] svg')).toBeVisible();
+		// It is Dashboard Icons' (the Source drop-down agrees).
+		await chooseSource(page, 'Dashboard Icons');
+		await expect(rowOf(page, 'app:plex')).toBeVisible();
+		// A Material Design icon draws too, with no internet; it is Material Design's.
+		await chooseSource(page, 'Both');
+		await searchFor(page, 'mdi:server');
+		const srv = rowOf(page, 'mdi:server');
+		await expect(srv.locator('.details')).toContainText('Built-in · Material Design');
+		await expect(srv.locator('.head [data-preview="ready"] svg')).toBeVisible();
+		await chooseSource(page, 'Material Design');
+		await expect(rowOf(page, 'mdi:server')).toBeVisible();
 	});
 
-	test('the Source chips narrow the results to one set; no match has Clear filters', async ({ page }) => {
+	test("the Source drop-down (the ruling's order) narrows the results to one set; no match has Clear filters", async ({ page }) => {
 		await openIcons(page);
-		await search(page).fill('plex');
-		await expect(results(page).locator('[data-source="dashboard"]').first()).toBeVisible();
-		for (const [label, src] of [['Simple Icons', 'simple-icons'], ['Dashboard Icons', 'dashboard'], ['Material Design', 'mdi']] as const) {
-			await sourceChip(page, label).click();
-			await expect(sourceChip(page, label)).toHaveAttribute('aria-pressed', 'true');
-			const cards = results(page).locator(':scope > li');
-			await expect(cards.first()).toHaveAttribute('data-source', src);
-			const sources = await cards.evaluateAll((els) => els.map((e) => e.getAttribute('data-source')));
-			expect(new Set(sources)).toEqual(new Set([src]));
+		const labels = (await source(page).locator('option').allTextContents()).map((l) => l.replace(/ \([\d,]+\)$/, ''));
+		// Owner 2026-11-29 / controller 2026-12-03: Both, Yours, All built-in, then each set.
+		expect(labels.slice(0, 3)).toEqual(['Both', 'Yours', 'All built-in']);
+		expect(labels.slice(3)).toEqual(expect.arrayContaining(['Dashboard Icons', 'Material Design', 'Simple Icons', 'Font Awesome']));
+		await searchFor(page, 'plex');
+		await expect(rowOf(page, 'app:plex')).toBeVisible();
+		for (const [label, prefix] of [['Simple Icons', /^simple-icons:/], ['Dashboard Icons', /^app:/], ['Material Design', /^mdi:/]] as const) {
+			await chooseSource(page, label);
+			await expect.poll(async () => (await refs(page)).length > 0 && (await refs(page)).every((r) => prefix.test(r)), { message: label }).toBe(true);
 		}
-		await sourceChip(page, 'Icon library').click();
-		await search(page).fill('zz-nothing-zz');
-		const none = page.locator('#packaged-results [data-empty="no-match"]');
-		await expect(none).toContainText('Nothing matches "zz-nothing-zz" in Icon library.');
-		await none.getByRole('button', { name: 'Clear filters' }).click();
+		// (A fresh HOPS has none of yours: Yours alone says "No icons of your own yet", so a set is chosen here.)
+		await chooseSource(page, 'Simple Icons');
+		await searchFor(page, 'zz-nothing-zz');
+		const none = page.locator('[data-picture-list]').getByText('Nothing matches "zz-nothing-zz" in Simple Icons.');
+		await expect(none).toBeVisible();
+		await listRead(page, () => page.locator('[data-picture-list]').getByRole('button', { name: 'Clear filters' }).click(), (u) => !param(u, 'q') && !param(u, 'source'));
 		await expect(search(page)).toHaveValue('');
-		await expect(sourceChip(page, 'All')).toHaveAttribute('aria-pressed', 'true');
+		await expect(source(page)).toHaveValue('');
 	});
 
 	test('results come one page at a time: the folder page buttons, Rows per page remembered in this browser', async ({ page }) => {
 		await page.goto('/settings/icons');
-		await page.evaluate(() => localStorage.removeItem('hops-rows-per-page:settings-icons-packaged'));
+		await page.evaluate(() => localStorage.removeItem('hops-rows-per-page:pictures-icon-manage'));
 		await openIcons(page);
-		const pager = page.locator('[data-pager="settings-icons-packaged"]');
-		await expect(pager.getByText(/^Showing 1–50 of [\d,]+/)).toBeVisible();
+		await expect(pager(page).getByText(/^Showing 1–50 of [\d,]+/)).toBeVisible();
 		await expect(results(page).locator(':scope > li')).toHaveCount(50);
-		const nav = page.getByRole('navigation', { name: 'Built-in icons pages' });
+		const nav = page.getByRole('navigation', { name: 'Icons pages' });
 		await expect(nav.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page');
 		await nav.getByRole('button', { name: 'Next page' }).click();
-		await expect(pager.getByText(/^Showing 51–100 of [\d,]+/)).toBeVisible();
+		await expect(pager(page).getByText(/^Showing 51–100 of [\d,]+/)).toBeVisible();
 		await expect(nav.getByRole('button', { name: 'Page 2' })).toHaveAttribute('aria-current', 'page');
-		await pager.getByLabel('Rows per page').selectOption('25');
+		await pager(page).getByLabel('Rows per page').selectOption('25');
 		await expect(results(page).locator(':scope > li')).toHaveCount(25);
-		await expect(pager.getByText(/^Showing 51–75 of [\d,]+/)).toBeVisible();
+		await expect(pager(page).getByText(/^Showing 51–75 of [\d,]+/)).toBeVisible();
 		await page.reload();
 		await expect(results(page).locator(':scope > li')).toHaveCount(25);
-		await expect(page.locator('[data-pager="settings-icons-packaged"]').getByLabel('Rows per page')).toHaveValue('25');
-		await page.evaluate(() => localStorage.removeItem('hops-rows-per-page:settings-icons-packaged'));
+		await expect(pager(page).getByLabel('Rows per page')).toHaveValue('25');
+		await page.evaluate(() => localStorage.removeItem('hops-rows-per-page:pictures-icon-manage'));
 	});
 
 	test('a thumbnail opens a larger preview, an overlay that stays on screen at 720 px (the narrowest Settings); Escape closes it', async ({ page }) => {
 		await page.setViewportSize({ width: 720, height: 740 });
 		await openIcons(page);
-		await search(page).fill('plex');
-		const thumb = cardOf(page, 'dashboard:plex').getByRole('button', { name: /^Preview / });
+		await searchFor(page, 'plex');
+		const thumb = rowOf(page, 'app:plex').getByRole('button', { name: /^Preview / });
 		const before = await page.evaluate(() => document.documentElement.scrollHeight);
 		await thumb.click();
-		await expect(thumb).toHaveAttribute("aria-expanded", "true");
+		await expect(thumb).toHaveAttribute('aria-expanded', 'true');
 		const pop = page.locator('[data-preview-pop]');
 		await expect(pop).toBeVisible();
-		await expect(pop).toContainText('Dashboard Icons');
+		// The row's mark (Built-in, naming its set) and category, as Edit… says them.
+		await expect(pop).toContainText('Built-in · Dashboard Icons');
 		const box = (await pop.boundingBox())!;
 		expect(box.x).toBeGreaterThanOrEqual(0);
 		expect(box.x + box.width).toBeLessThanOrEqual(720);
@@ -161,53 +206,49 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await expect(pop).toBeVisible();
 	});
 
-	test('typing in the top search narrows both sections; the headings keep their totals, the pager place says Showing', async ({ page }) => {
-		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
-		// One icon of your own, so Your icons can be seen narrowing to a real match (removed after).
+	test('typing in the top search narrows the one list; "Found n of m" counts it, the pager place says Showing', async ({ page }) => {
+		// One icon of your own, so the list can be seen narrowing to a real match of yours (removed after).
 		const mine = `plexmine-${Date.now().toString(36)}`;
 		const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 		const headers = { 'X-CSRF-Token': await getCsrfToken(page.context()) };
 		const up = await page.request.post('/api/icons/upload', {
-			headers, multipart: { categoryId: 'uploads', name: mine, file: { name: `${mine}.png`, mimeType: 'image/png', buffer: PNG } }
+			headers, multipart: { name: mine, file: { name: `${mine}.png`, mimeType: 'image/png', buffer: PNG } }
 		});
 		expect(up.status(), await up.text()).toBe(200);
-		const { id } = (await up.json()) as { id: string };
+		const { entry } = (await up.json()) as PictureAdded;
 		try {
 			await openIcons(page);
-			await expect(page.getByText(/still loading/)).toHaveCount(0);
-			const count = (name: 'Your icons' | 'Built-in icons') => page.getByRole('heading', { name: new RegExp(`^${name} \\([\\d,]+\\)$`), level: 3 });
-			const n = async (name: 'Your icons' | 'Built-in icons') => Number(((await count(name).textContent()) ?? '').replace(/\D/g, ''));
-			await expect(count('Built-in icons')).toHaveText(/\([1-9][\d,]*\)/);
-			const before = await n('Built-in icons');
+			const total = num((await source(page).locator('option').first().textContent()) ?? '');
+			expect(total).toBeGreaterThan(1);
 
-			const yoursBefore = await n('Your icons');
-			await search(page).fill(mine);
-			await expect(page.getByRole('list', { name: 'Your icons' }).locator(':scope > li')).toHaveCount(1);
-			await expect.poll(() => n('Your icons')).toBe(yoursBefore);
-			await expect.poll(() => n('Built-in icons')).toBe(before);
-			await expect(page.getByText(`Nothing matches "${mine}".`)).toBeVisible();
+			await searchFor(page, mine);
+			await expect(results(page).locator(':scope > li')).toHaveCount(1);
+			await expect(rowOf(page, entry.ref)).toBeVisible();
+			await expect(found(page)).toHaveText(`Found 1 of ${fmt(total)}`);
 
-			await search(page).fill('zz-nothing-zz');
-			await expect(page.getByText('Nothing matches "zz-nothing-zz".')).toHaveCount(2);
+			await searchFor(page, 'zz-nothing-zz');
+			await expect(page.getByText('Nothing matches "zz-nothing-zz".')).toHaveCount(1);
 
-			await search(page).fill('plex');
-			// The count rule (rulebook 47 as amended 2026-11-19): the search says "Found n of m" across both
-			// lists; a short list shows no pager and no "Showing" line, a longer one pages ("Showing 1–x of n").
-			const found = page.locator('[data-found]');
-			await expect(found).toHaveText(/^Found [\d,]+ of [\d,]+ in Your icons and Built-in icons$/);
-			const [matched, of] = ((await found.textContent()) ?? '').replace(/,/g, '').match(/\d+/g)!.map(Number);
-			expect(of).toBe(before + yoursBefore);
+			await searchFor(page, 'plex');
+			// The count rule (rulebook 47 as amended 2026-11-19): the search says "Found n of m" across the one list;
+			// a short list shows no pager and no "Showing" line, a longer one pages ("Showing 1–x of n").
+			await expect(found(page)).toHaveText(/^Found [\d,]+ of [\d,]+$/);
+			const [matched, of] = ((await found(page).textContent()) ?? '').replace(/,/g, '').match(/\d+/g)!.map(Number);
+			expect(of).toBe(total);
 			expect(matched).toBeGreaterThan(1);
-			expect(matched).toBeLessThan(before);
-			const shownOf = page.locator('[data-pager="settings-icons-packaged"] [data-showing]');
-			if ((await page.getByRole('list', { name: 'Built-in icons' }).locator(':scope > li').count()) < matched - 1) {
+			expect(matched).toBeLessThan(total);
+			// Mine is one of them: the one list holds yours and the built-ins together.
+			await expect(rowOf(page, entry.ref)).toBeVisible();
+			const shownOf = pager(page).locator('[data-showing]');
+			if (matched > 50) {
 				await expect(shownOf).toHaveText(/^Showing 1–[\d,]+ of [\d,]+$/);
 			} else {
 				await expect(shownOf).toHaveCount(0);
+				await expect(results(page).locator(':scope > li')).toHaveCount(matched);
 			}
 			await expect(page.getByRole('searchbox')).toHaveCount(1);
 		} finally {
-			await page.request.delete(`/api/icons/${id}?force=1`, { headers });
+			await page.request.delete(`/api/icons/${encodeURIComponent(entry.ref)}?clear=1`, { headers });
 		}
 	});
 
@@ -218,16 +259,17 @@ test.describe('Settings › Icons › Built-in icons', () => {
 			return route.continue();
 		});
 		await openIcons(page);
-		// The first page (Dashboard Icons, HOPS's own files) asks for nothing; wait for the full name list.
-		await expect(page.getByText(/still loading/)).toHaveCount(0);
+		// The first page's named icons are asked for once it is stable: at most one request for each set.
 		await page.waitForTimeout(600);
-		expect(requests).toEqual([]);
+		const first = requests.map((r) => r.prefix);
+		expect(new Set(first).size).toBe(first.length);
+		requests.length = 0;
 		await search(page).pressSequentially('account-cowboy-hat', { delay: 40 });
-		const card = cardOf(page, 'mdi:account-cowboy-hat');
-		await expect(card).not.toContainText('Online only');
-		await expect(card.locator('[data-preview="ready"] svg')).toBeVisible({ timeout: 10_000 });
+		const row = rowOf(page, 'mdi:account-cowboy-hat');
+		await expect(row).not.toContainText('Online only');
+		await expect(row.locator('.head [data-preview="ready"] svg')).toBeVisible({ timeout: 10_000 });
 		// Nothing per keystroke: only whole names from the final results, one request per prefix.
-		const visible = await results(page).locator(':scope > li').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
+		const visible = await refs(page);
 		expect(requests.length).toBeGreaterThan(0);
 		expect(requests.length).toBe(1);
 		for (const r of requests) for (const n of r.names) expect(visible).toContain(`${r.prefix}:${n}`);
@@ -236,30 +278,27 @@ test.describe('Settings › Icons › Built-in icons', () => {
 	test('a name not in the page shows "Preview unavailable" when HOPS\'s icon address fails, never a blank', async ({ page }) => {
 		await page.route(HOPS_ICON_ROUTE, (route: Route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }));
 		await openIcons(page);
-		await expect(page.getByText(/still loading/)).toHaveCount(0);
-		await search(page).fill('account-cowboy-hat');
-		const slot = cardOf(page, 'mdi:account-cowboy-hat').locator('[data-preview]');
+		await searchFor(page, 'account-cowboy-hat');
+		const slot = rowOf(page, 'mdi:account-cowboy-hat').locator('.head [data-preview]');
 		await expect(slot).toHaveAttribute('data-preview', 'unavailable', { timeout: 15_000 });
 		await expect(slot).toHaveAttribute('aria-label', 'Preview unavailable');
 		await expect(slot.locator('svg')).toBeVisible();
 	});
 
-	test('the Category list counts every category (Uploads, Discovered, then A–Z) and filters packaged icons', async ({ page }) => {
+	test('the Category list counts every category (Uploads, Discovered, then A–Z), adding up to All, and filters the one list', async ({ page }) => {
 		await openIcons(page);
 		await expect(page.getByRole('list', { name: 'Built-in categories' })).toHaveCount(0);
 		const cat = page.getByLabel('Category', { exact: true });
-		// The counts show once the full name lists are read (Task 150: Brands and No category count them).
 		await expect(cat.locator('option').first()).toHaveText(/^All categories \([\d,]+\)$/);
 		const labels = await cat.locator('option').allTextContents();
-		expect(labels[0]).toMatch(/^All categories \([\d,]+\)$/); // every icon, both sections (Task 67)
+		expect(labels[0]).toMatch(/^All categories \([\d,]+\)$/); // every icon, built-in and yours (Task 67)
 		expect(labels[1]).toMatch(/^Uploads \([\d,]+\)$/);
 		expect(labels[2]).toMatch(/^Discovered \([\d,]+\)$/);
-		// The last option is No category (Task 148); the rest between are A-Z.
-		expect(labels[labels.length - 1]).toMatch(/^No category \([\d,]+\)$/);
-		const rest = labels.slice(3, -1).map((l) => l.replace(/ \([\d,]+\)$/, ''));
-		const num = (l: string) => Number(l.match(/\(([\d,]+)\)$/)![1].replace(/,/g, ''));
-		expect(labels.slice(1).reduce((t, l) => t + num(l), 0)).toBe(num(labels[0])); // the counts add up to All
-		// The divider is the "Categories" group heading after "Your icons" (Uploads, Discovered) (Task 58: a native list ignores
+		// There is no "No category" (owner 2026-11-29: an icon of a set with categories of its own is found by those,
+		// once that set is the Source; the rest of a set is in its "Other").
+		expect(labels.some((l) => /^No category/.test(l))).toBe(false);
+		const rest = labels.slice(3).map((l) => l.replace(/ \([\d,]+\)$/, ''));
+		// The divider is the "Categories" group heading after Uploads and Discovered (Task 58: a native list ignores
 		// <hr> styles; the heading is drawn by every browser). It is not an option.
 		await expect(cat.locator('hr')).toHaveCount(0);
 		await expect(cat.locator('optgroup[label="Categories"]')).toHaveCount(1);
@@ -291,15 +330,19 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		expect(axOptions).toEqual(labels);
 		expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
 		expect(labels.find((l) => l.startsWith('Media & Streaming'))).toMatch(/\([1-9][\d,]*\)$/);
-		await cat.selectOption('media');
-		const cards = results(page).locator(':scope > li');
-		await expect(cards.first()).toContainText('Media & Streaming');
-		const texts = await cards.allTextContents();
-		for (const t of texts) expect(t).toContain('Media & Streaming');
+		// Every app logo is in exactly one of HOPS's categories (Task 154), so with Source Dashboard Icons the
+		// counts add up to All.
+		await chooseSource(page, 'Dashboard Icons');
+		const appLabels = await cat.locator('option').allTextContents();
+		expect(appLabels.slice(1).reduce((t, l) => t + num(l), 0)).toBe(num(appLabels[0]));
+		await chooseSource(page, 'Both');
+		await chooseCategory(page, 'media');
+		const rows = results(page).locator(':scope > li');
+		await expect(rows.first().locator('.details')).toContainText('Media & Streaming');
+		for (const t of await rows.locator('.details').allTextContents()) expect(t).toContain('Media & Streaming');
 	});
 
-	test('"where used" works for a packaged icon used by a seeded tile', async ({ page }) => {
-		test.skip(true, 'where an icon is used is read from the old storage until pictures move over (phase 3.4)'); // weakened-test: allow icon usage reads the old storage until phase 3.4
+	test('"where used" works for a built-in icon used by a seeded tile', async ({ page }) => {
 		const p = `pkg${Date.now().toString(36)}`;
 		const dashName = `Packaged e2e ${p}`;
 		const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main', items: [
@@ -312,36 +355,39 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		madeDashes.push(dashName);
 
 		await openIcons(page);
-		await search(page).fill('1337x');
-		await expect(cardOf(page, 'dashboard:1337x').locator('[data-used]')).toHaveText('used by 1 tile');
+		await searchFor(page, '1337x');
+		await expect(rowOf(page, 'app:1337x').locator('[data-used]')).toHaveText('used by 1 tile');
 		// The tile is listed under it (Task 46), by name and path.
-		await expect(cardOf(page, 'dashboard:1337x').locator('.places > li .row-name')).toHaveText(['Logo tile']);
-		await expect(cardOf(page, 'dashboard:1337x').locator('.places > li .path')).toHaveText([`${dashName} › Main`]);
-		await search(page).fill('mdi:abacus');
-		await expect(cardOf(page, 'mdi:abacus').locator('[data-used]')).toHaveText('used by 1 tile');
-		await expect(cardOf(page, 'mdi:abacus').locator('.places > li .row-name')).toHaveText(['Name tile']);
-		await search(page).fill('13ft');
-		await expect(cardOf(page, 'dashboard:13ft').locator('[data-used]')).toHaveText('not used');
+		await expect(rowOf(page, 'app:1337x').locator('.places > li .row-name')).toHaveText(['Logo tile']);
+		await expect(rowOf(page, 'app:1337x').locator('.places > li .path')).toHaveText([`${dashName} › Main`]);
+		await searchFor(page, 'mdi:abacus');
+		await expect(rowOf(page, 'mdi:abacus').locator('[data-used]')).toHaveText('used by 1 tile');
+		await expect(rowOf(page, 'mdi:abacus').locator('.places > li .row-name')).toHaveText(['Name tile']);
+		await searchFor(page, '13ft');
+		await expect(rowOf(page, 'app:13ft').locator('[data-used]')).toHaveText('not used');
 	});
 
-	test('packaged icons have no edit or delete controls; "Copy name" copies', async ({ page, context }) => {
+	test('built-in icons have Edit… (rename, move: controller ruling 3) but never Delete, and no fields in the row; "Copy name" copies', async ({ page, context }) => {
 		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 		await openIcons(page);
-		await search(page).fill('plex');
-		await expect(cardOf(page, 'dashboard:plex')).toBeVisible();
-		// The card itself has none; a place row where it is used (the Sample's Plex tile) keeps its Edit….
-		await expect(results(page).locator('button:not(.places *)').filter({ hasText: /Edit|Delete|Rename/ })).toHaveCount(0);
+		await searchFor(page, 'plex');
+		const plex = rowOf(page, 'app:plex');
+		await expect(plex).toBeVisible();
+		// A built-in row's own buttons: Edit… and Copy name, never Delete or Rename (a place row where it is used,
+		// the Sample's Plex tile, keeps its own Edit…).
+		const builtIns = results(page).locator(':scope > li[data-built-in]');
+		await expect(builtIns.locator('button:not(.places *)').filter({ hasText: /Delete|Rename/ })).toHaveCount(0);
+		await expect(plex.getByRole('button', { name: 'Edit Plex' }).first()).toBeVisible();
 		await expect(results(page).locator('input, select, textarea')).toHaveCount(0);
-		await cardOf(page, 'dashboard:plex').getByRole('button', { name: 'Copy name plex' }).click();
-		await expect(page.getByText('Copied the name "plex"')).toBeVisible();
-		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('plex');
+		await plex.getByRole('button', { name: 'Copy name app:plex' }).click();
+		await expect(page.getByText('Copied the name "app:plex"')).toBeVisible();
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('app:plex');
 	});
 
 	test('the "Working with no internet" note states the real shipped counts', async ({ page }) => {
 		const info = await (await page.request.get('/api/icons/packaged')).json();
 		// The real Dashboard Icons collection: over two thousand SVGs, not the library's subset.
 		expect(info.dashboardIcons.count).toBeGreaterThan(2000);
-		expect(info.presetRows).toBeGreaterThan(100);
 		// Font Awesome Free ships in HOPS too (Task 144): its count is the server's, every style added up.
 		const fa = Object.values(info.fontAwesome as Record<string, number>).reduce((a, c) => a + c, 0);
 		expect(fa).toBeGreaterThan(1000);
@@ -356,18 +402,20 @@ test.describe('Settings › Icons › Built-in icons', () => {
 	});
 
 	test('a failed count says "couldn\'t be counted", never 0', async ({ page }) => {
-		await page.route('**/api/icons/packaged', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"embedded files unreadable"}' }));
-		await openIcons(page);
-		await expect(page.getByTestId('shipped-counts')).toContainText("the app icons couldn't be counted");
-		await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the Dashboard Icons list" })).toBeVisible();
+		// The counts are the one list's Source counts: the list's read fails.
+		await page.route(/\/api\/icons(\?.*)?$/, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"embedded files unreadable"}' }));
+		await page.goto('/settings/icons');
+		await expect(page.getByTestId('shipped-counts')).toContainText("but they couldn't be counted");
+		await expect(page.getByTestId('shipped-counts')).not.toContainText(/\b0 /);
+		await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the icons" })).toBeVisible();
 	});
 
 	test('Font Awesome pictures draw in the list (sent by HOPS), not stuck on the loading square (owner NE14, 2026-11-24)', async ({ page }) => {
 		const asked: string[] = [];
 		page.on('request', (r) => { if (r.url().includes('/api/icons/iconify/fa6-')) asked.push(r.url()); });
 		await openIcons(page);
-		await sourceChip(page, 'Font Awesome').click();
-		const ready = results(page).locator('[data-preview="ready"] svg');
+		await chooseSource(page, 'Font Awesome');
+		const ready = results(page).locator('.head [data-preview="ready"] svg');
 		await expect(ready.first()).toBeVisible({ timeout: 10_000 });
 		await expect(results(page).locator('[data-preview="loading"]')).toHaveCount(0, { timeout: 10_000 });
 		expect(asked.length).toBeGreaterThan(0);
@@ -379,147 +427,131 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await page.setViewportSize({ width: 720, height: 844 });
 		await openIcons(page);
 		await expect(page.getByLabel('Font Awesome category')).toHaveCount(0);
-		await sourceChip(page, 'Font Awesome').click();
+		await chooseSource(page, 'Font Awesome');
 		const sel = page.getByLabel('Font Awesome category');
 		await expect(sel).toBeVisible();
-		await expect(sel.locator('option').first()).toHaveText(/^All Font Awesome icons \([\d,]+\)$/);
-		await expect(sel.locator('option').last()).toHaveText(/^Not in a category \([\d,]+\)$/);
+		await expect(sel.locator('option').first()).toHaveText(/^All Font Awesome \([\d,]+\)$/);
+		// The ones its set doesn't categorise are in "Other" within the set (owner 2026-11-29), listed last as "Not in a
+		// category" was (R3.4 fifth-builder ruling b).
+		await expect(sel.locator('option').last()).toHaveText(/^Other \([\d,]+\)$/);
 		await expect(sel.locator('option', { hasText: /^Animals / })).toHaveText(`Animals (${fmt(animals.size)})`);
 		await expect(page.getByText('An icon can be in more than one category, so these counts can add up to more than All.')).toBeVisible();
-		await sel.selectOption('Animals');
+		await listRead(page, () => sel.selectOption('Animals'), (u) => param(u, 'setCategory') === 'Animals');
 		// Every Animals icon on one page, and nothing else.
-		const rows = page.locator('[data-pager="settings-icons-packaged"]').getByLabel('Rows per page');
-		if (await rows.count()) await rows.selectOption('200');
-		await expect(results(page).locator(':scope > li')).toHaveCount(animals.size);
-		const keys = await results(page).locator(':scope > li[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
-		expect(new Set(keys)).toEqual(animals);
+		expect(new Set(await allRefs(page, animals.size))).toEqual(animals);
 		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		expect(overflow).toBeLessThanOrEqual(0);
 		// Another Source: the drop-down goes, and its choice with it.
-		await sourceChip(page, 'Simple Icons').click();
+		await chooseSource(page, 'Simple Icons');
 		await expect(page.getByLabel('Font Awesome category')).toHaveCount(0);
-		await sourceChip(page, 'Font Awesome').click();
+		await chooseSource(page, 'Font Awesome');
 		await expect(page.getByLabel('Font Awesome category')).toHaveValue('');
 	});
 
-	test('Dashboard Icons category (Task 150): Media servers lists only those icons, its count matches; 720 px fits', async ({ page }) => {
+	test("Dashboard Icons (owner 2026-11-29): app logos are in HOPS's categories, with no set-category list of their own; Media & Streaming lists only those, its count matches; 720 px fits", async ({ page }) => {
 		const info = await (await page.request.get('/api/icons/packaged')).json();
-		const shipped = new Set<string>(info.dashboardIcons.names);
-		const media = dashboardCategories()['Media servers'].filter((n) => shipped.has(n));
-		expect(media.length).toBeGreaterThan(5);
 		await page.setViewportSize({ width: 720, height: 844 });
 		await openIcons(page);
-		await sourceChip(page, 'Dashboard Icons').click();
-		const sel = page.getByLabel('Dashboard Icons category');
-		await expect(sel.locator('option').first()).toHaveText(`All Dashboard Icons icons (${fmt(info.dashboardIcons.count)})`);
-		await expect(sel.locator('option').last()).toHaveText(/^Not in a category \([\d,]+\)$/);
-		await expect(sel.locator('option', { hasText: /^Media servers / })).toHaveText(`Media servers (${fmt(media.length)})`);
-		await sel.selectOption('Media servers');
-		const rows = page.locator('[data-pager="settings-icons-packaged"]').getByLabel('Rows per page');
-		if (await rows.count()) await rows.selectOption('200');
-		await expect(results(page).locator(':scope > li')).toHaveCount(media.length);
-		const keys = await results(page).locator(':scope > li[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
-		expect(new Set(keys)).toEqual(new Set(media.map((n) => `dashboard:${n}`)));
+		await chooseSource(page, 'Dashboard Icons');
+		await expect(source(page).locator('option:checked')).toHaveText(`Dashboard Icons (${fmt(info.dashboardIcons.count)})`);
+		// HOPS's own categories for app logos: no "Dashboard Icons category" drop-down (the old option is gone).
+		await expect(page.getByLabel('Dashboard Icons category')).toHaveCount(0);
+		const cat = page.getByLabel('Category', { exact: true });
+		const media = num(await cat.locator('option[value="media"]').textContent());
+		expect(media).toBeGreaterThan(5);
+		await chooseCategory(page, 'media');
+		await expect(found(page)).toHaveText(`Found ${fmt(media)} of ${fmt(info.dashboardIcons.count)}`);
+		const keys = await allRefs(page, media);
+		expect(keys.every((k) => k.startsWith('app:'))).toBe(true);
+		for (const t of await results(page).locator(':scope > li .details').allTextContents()) expect(t).toContain('Media & Streaming');
 		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-		await sourceChip(page, 'Icon library').click();
+		await chooseSource(page, 'Yours');
 		await expect(page.getByLabel('Dashboard Icons category')).toHaveCount(0);
 	});
 
-	test('Category Brands (Task 150): Simple Icons and Font Awesome brands only, and its count is theirs; 720 px fits', async ({ page }) => {
+	test('Brands (Task 150) is now each set: no "Brands" category; Source Simple Icons lists every Simple Icons icon and only them, and Font Awesome holds its brands; 720 px fits', async ({ page }) => {
 		await page.setViewportSize({ width: 720, height: 844 });
 		await openIcons(page);
 		const cat = page.getByLabel('Category', { exact: true });
 		await expect(cat.locator('option').first()).toHaveText(/^All categories \([\d,]+\)$/);
-		// Every Simple Icons icon (its Source button's count: the full list and the offline bundle's few
-		// older names) and every Font Awesome brands icon.
-		const si = Number((await sourceChip(page, 'Simple Icons').locator('.count').textContent())!.replace(/,/g, ''));
+		// The old Brands group is gone (controller ruling 1, 2026-12-03).
+		await expect(cat.locator('option', { hasText: /^Brands / })).toHaveCount(0);
+		// Every Simple Icons icon (its Source count: the full list).
+		await chooseSource(page, 'Simple Icons');
+		const si = num(await source(page).locator('option:checked').textContent());
 		expect(si).toBeGreaterThanOrEqual(visibleIcons('simple-icons'));
-		const brands = si + visibleIcons('fa6-brands');
-		await expect(cat.locator('option', { hasText: /^Brands / })).toHaveText(`Brands (${fmt(brands)})`);
-		await cat.selectOption({ label: `Brands (${fmt(brands)})` });
-		await expect(page.locator('[data-pager="settings-icons-packaged"] [data-showing]')).toHaveText(new RegExp(`of ${fmt(brands)}$`));
-		const pager = page.locator('[data-pager="settings-icons-packaged"]');
-		await pager.getByLabel('Rows per page').selectOption('200');
-		const sources = async () => results(page).locator(':scope > li[data-source]').evaluateAll((els) => els.map((e) => e.getAttribute('data-source')));
-		expect(new Set(await sources())).toEqual(new Set(['simple-icons']));
-		// Font Awesome's brands are there too, and only its brands.
-		await sourceChip(page, 'Font Awesome').click();
-		await expect(pager.locator('[data-showing]')).toHaveText(new RegExp(`of ${fmt(visibleIcons('fa6-brands'))}$`));
-		const keys = await results(page).locator(':scope > li[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
-		expect(keys.length).toBeGreaterThan(0);
-		expect(keys.every((k) => k!.startsWith('fa6-brands:'))).toBe(true);
+		await expect(pager(page).locator('[data-showing]')).toHaveText(new RegExp(`of ${fmt(si)}$`));
+		await rowsPerPage(page, 200);
+		expect((await refs(page)).every((k) => k.startsWith('simple-icons:'))).toBe(true);
+		// Simple Icons has no categories of its own: all of it is in "Other" within the set, so no drop-down.
+		await expect(page.getByLabel('Simple Icons category')).toHaveCount(0);
+		// Font Awesome's brands are there under Font Awesome.
+		await chooseSource(page, 'Font Awesome');
+		await searchFor(page, 'fa6-brands:github');
+		await expect(rowOf(page, 'fa6-brands:github')).toBeVisible();
 		// None of your own icons are brands.
-		await expect(page.getByRole('list', { name: 'Your icons' })).toHaveCount(0);
+		await expect(results(page).locator(':scope > li:not([data-built-in])')).toHaveCount(0);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 	});
 
-	test('Category Symbols (Task 153): Material Design and Font Awesome non-brand icons only; a mapped Dashboard Icons app is under its HOPS category', async ({ page }) => {
+	test('Symbols (Task 153) is now each set: no "Symbols" category; Material Design and Font Awesome count every icon of theirs; a copy of a Dashboard Icons logo is under its logo\'s HOPS category', async ({ page }) => {
 		await page.setViewportSize({ width: 720, height: 844 });
 		await openIcons(page);
 		const cat = page.getByLabel('Category', { exact: true });
 		await expect(cat.locator('option').first()).toHaveText(/^All categories \([\d,]+\)$/);
-		// Every Material Design icon (its Source button's count) and every Font Awesome solid and regular icon.
-		const mdi = Number((await sourceChip(page, 'Material Design').locator('.count').textContent())!.replace(/,/g, ''));
-		const faOther = visibleIcons('fa6-solid') + visibleIcons('fa6-regular');
-		const symbols = mdi + faOther;
-		await expect(cat.locator('option', { hasText: /^Symbols / })).toHaveText(`Symbols (${fmt(symbols)})`);
-		await cat.selectOption({ label: `Symbols (${fmt(symbols)})` });
-		const pager = page.locator('[data-pager="settings-icons-packaged"]');
-		await expect(pager.locator('[data-showing]')).toHaveText(new RegExp(`of ${fmt(symbols)}$`));
-		await pager.getByLabel('Rows per page').selectOption('200');
-		const keys = async () => results(page).locator(':scope > li[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
-		const first = await keys();
-		expect(first.length).toBeGreaterThan(0);
-		expect(first.every((k) => /^(mdi|fa6-solid|fa6-regular):/.test(k!))).toBe(true);
-		// With Source Font Awesome: only solid and regular, never brands.
-		await sourceChip(page, 'Font Awesome').click();
-		await expect(pager.locator('[data-showing]')).toHaveText(new RegExp(`of ${fmt(faOther)}$`));
-		const fa = await keys();
-		expect(fa.length).toBeGreaterThan(0);
-		expect(fa.every((k) => /^fa6-(solid|regular):/.test(k!))).toBe(true);
-		await expect(page.getByRole('list', { name: 'Your icons' })).toHaveCount(0);
+		await expect(cat.locator('option', { hasText: /^Symbols / })).toHaveCount(0);
+		// Every Material Design icon, and only those.
+		await chooseSource(page, 'Material Design');
+		await expect(source(page).locator('option:checked')).toHaveText(`Material Design (${fmt(visibleIcons('mdi'))})`);
+		await rowsPerPage(page, 200);
+		expect((await refs(page)).every((k) => /^mdi:/.test(k))).toBe(true);
+		// With Source Font Awesome: every style, solid, regular and brands.
+		await chooseSource(page, 'Font Awesome');
+		const fa = visibleIcons('fa6-solid') + visibleIcons('fa6-regular') + visibleIcons('fa6-brands');
+		await expect(source(page).locator('option:checked')).toHaveText(`Font Awesome (${fmt(fa)})`);
+		expect((await refs(page)).every((k) => /^fa6-(solid|regular|brands):/.test(k))).toBe(true);
+		await expect(results(page).locator(':scope > li:not([data-built-in])')).toHaveCount(0);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
-		// photoprism-light has no library row (a copy of a shipped logo gets none); it is listed with its
-		// logo photoprism, which HOPS puts in Media & Streaming (Task 154).
-		await sourceChip(page, 'All').click();
-		await page.getByRole('searchbox', { name: 'Search' }).fill('photoprism-light');
-		await cat.selectOption('media');
-		await expect(results(page).locator(':scope > li[data-key="dashboard:photoprism-light"]')).toHaveCount(1);
-		await expect(results(page).locator(':scope > li[data-key="dashboard:photoprism-light"]')).toContainText('Media & Streaming');
-		await cat.selectOption('__none__');
-		await expect(results(page).locator(':scope > li[data-key="dashboard:photoprism-light"]')).toHaveCount(0);
+		// photoprism-light has no library row (a copy of a shipped logo gets none); it is listed with its logo
+		// photoprism, which HOPS puts in Media & Streaming (Task 154).
+		await chooseSource(page, 'Both');
+		await searchFor(page, 'photoprism-light');
+		await chooseCategory(page, 'media');
+		await expect(rowOf(page, 'app:photoprism-light')).toHaveCount(1);
+		await expect(rowOf(page, 'app:photoprism-light')).toContainText('Media & Streaming');
+		await chooseCategory(page, 'other-apps');
+		await expect(rowOf(page, 'app:photoprism-light')).toHaveCount(0);
 	});
 
-	test('Task 154: every app icon is in a category (No category is empty), Other apps holds the rest, and a copy goes with its logo', async ({ page }) => {
+	test('Task 154: every app icon is in a category (no "No category"), Other apps holds the rest, and a copy goes with its logo', async ({ page }) => {
 		await openIcons(page);
 		const cat = page.getByLabel('Category', { exact: true });
 		await expect(cat.locator('option').first()).toHaveText(/^All categories \([\d,]+\)$/);
-		// A fresh server has none of your icons, so No category is empty: every built-in icon has a place.
-		await expect(cat.locator('option[value="__none__"]')).toHaveText('No category (0)');
+		// Every built-in icon has a place: there is no "No category" at all.
+		await expect(cat.locator('option', { hasText: /^No category/ })).toHaveCount(0);
 		const other = cat.locator('option[value="other-apps"]');
 		await expect(other).toHaveText(/^Other apps \([1-9][\d,]*\)$/);
 		// Development keeps only what a rule put there: far fewer than the 1,300 or so it held.
-		const n = (t: string | null) => Number(t!.match(/\(([\d,]+)\)$/)![1].replace(/,/g, ''));
-		expect(n(await cat.locator('option[value="development"]').textContent())).toBeLessThan(400);
+		expect(num(await cat.locator('option[value="development"]').textContent())).toBeLessThan(400);
 		// synology-light (no row of its own) is listed with synology, in synology's category.
-		await search(page).fill('synology');
-		const logoCat = (await cardOf(page, 'dashboard:synology').textContent()) ?? '';
-		await expect(cardOf(page, 'dashboard:synology-light')).toBeVisible();
+		await searchFor(page, 'synology');
+		const logoCat = (await rowOf(page, 'app:synology').locator('.details').textContent()) ?? '';
+		await expect(rowOf(page, 'app:synology-light')).toBeVisible();
 		const options = await cat.locator('option').evaluateAll((els) => els.map((e) => [(e as HTMLOptionElement).value, (e.textContent ?? '').replace(/ \([\d,]+\)$/, '')]));
-		const hit = options.find(([v, name]) => v && !v.startsWith('__') && logoCat.includes(name));
+		const hit = options.find(([v, name]) => v && logoCat.includes(name));
 		expect(hit, `synology's category in: ${logoCat}`).toBeTruthy();
-		await cat.selectOption(hit![0]);
-		await expect(cardOf(page, 'dashboard:synology')).toBeVisible();
-		await expect(cardOf(page, 'dashboard:synology-light')).toBeVisible();
-		await expect(cardOf(page, 'dashboard:synology-light')).toContainText(hit![1]);
+		await chooseCategory(page, hit![0]);
+		await expect(rowOf(page, 'app:synology')).toBeVisible();
+		await expect(rowOf(page, 'app:synology-light')).toBeVisible();
+		await expect(rowOf(page, 'app:synology-light')).toContainText(hit![1]);
 	});
 
 	test('the narrowest Settings width (720 px): no sideways scrolling', async ({ page }) => {
 		await page.setViewportSize({ width: 720, height: 844 });
 		await openIcons(page);
-		await search(page).fill('plex');
-		await expect(cardOf(page, 'dashboard:plex')).toBeVisible();
+		await searchFor(page, 'plex');
+		await expect(rowOf(page, 'app:plex')).toBeVisible();
 		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		expect(overflow).toBeLessThanOrEqual(0);
 	});

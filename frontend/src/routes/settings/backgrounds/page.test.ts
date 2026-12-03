@@ -84,7 +84,9 @@ const builtInCats: ListCategory[] = [...BACKGROUND_CATEGORIES.map((c) => listCat
 /** The built-in backgrounds, as the server's catalogue has them (the generated presets). */
 const presets: PictureRow[] = BACKGROUND_PRESETS.map((p) => {
 	const ref = `preset:${p.url.split('/').pop()}`;
-	return pictureRow(ref, p.name, { source: 'preset', category: p.category, categoryName: catName(p.category), entry: { ref, address: p.url } });
+	// The server reads a built-in's sizes from its embedded file (store.presetSize); one is enough here.
+	const sizes = ref === 'preset:network-grid.jpg' ? { width: 1920, height: 1080, bytes: 1_048_576 } : {};
+	return pictureRow(ref, p.name, { source: 'preset', category: p.category, categoryName: catName(p.category), entry: { ref, address: p.url }, ...sizes });
 });
 const rackRoom = pictureRow(PA, 'Attic rack room', {
 	entry: { ref: PA, name: 'Attic rack room', address: A }, category: 'servers', categoryName: 'Servers', uses: 3, width: 1920, height: 1080, bytes: 2_097_152
@@ -208,7 +210,9 @@ describe('Settings › Backgrounds', () => {
 		const details = a.querySelector('.details')!.textContent!.replace(/\s+/g, ' ');
 		expect(details).toContain('Servers');
 		expect(details).toContain('used by 1 dashboard, 1 tab and 1 folder');
-		// Its pixel and file sizes are in its preview (and Edit…): the bigger background test.
+		// Its file and pixel sizes in its details line, as before the one list (R3.4 fifth-builder ruling), and in
+		// its preview and Edit…: the bigger background test.
+		expect(details).toContain('2.0 MB, 1920×1080');
 		expect(within(a).getByRole('button', { name: 'Preview Attic rack room' })).toBeTruthy();
 		for (const name of ['Edit Attic rack room', 'Delete Attic rack room']) expect(within(a).getByRole('button', { name })).toBeTruthy();
 		// The places are always listed under the heading: no disclosure to open.
@@ -361,7 +365,7 @@ describe('Settings › Backgrounds', () => {
 		expect(document.querySelector('[data-preview-pop]')).toBeNull();
 	});
 
-	it("a built-in background's preview says it is built in and its category, from the list's answer: nothing more is fetched for it", async () => {
+	it("a built-in background's preview says it is built in, its category and its sizes, from the list's answer: nothing more is fetched for it", async () => {
 		const fetchMock = vi.fn(async () => new Response(null, { status: 200, headers: { 'content-length': '1048576' } }));
 		vi.stubGlobal('fetch', fetchMock);
 		try {
@@ -372,7 +376,9 @@ describe('Settings › Backgrounds', () => {
 			await fireEvent.mouseEnter(btn);
 			await waitFor(() => expect(document.querySelector('[data-preview-pop]')).toBeTruthy());
 			expect(document.querySelector('[data-preview-pop]')!.textContent).toContain('Dark server racks');
-			expect(document.querySelector('[data-preview-pop]')!.textContent).toContain('Built-in · Network');
+			// Its pixel and file sizes, from the list's answer (the server reads them from the embedded file).
+			expect(document.querySelector('[data-preview-pop]')!.textContent).toContain('Built-in · Network · 1920×1080 · 1.0 MB');
+			expect(rowOf(PGRID).querySelector('.details')!.textContent).toContain('1.0 MB, 1920×1080');
 			await fireEvent.mouseLeave(btn);
 			await fireEvent.mouseEnter(btn);
 			expect(fetchMock).not.toHaveBeenCalled();
@@ -392,6 +398,8 @@ describe('Settings › Backgrounds', () => {
 		expect(img.parentElement!.classList.contains('wide')).toBe(true);
 		// The first thing in the dialog (the shared Edit background dialog's preview holds it).
 		expect(dlg.querySelector('form')!.firstElementChild).toBe(box);
+		// Its box keeps the background's own proportions, whatever the picture is doing (R3.4 fifth-builder ruling).
+		expect(img.parentElement!.style.aspectRatio.replace(/\s/g, '')).toBe('1920/1080');
 		expect(within(dlg).getByTestId('edit-facts').textContent).toContain('1920×1080 · 2.0 MB');
 	});
 
@@ -440,9 +448,10 @@ describe('Settings › Backgrounds', () => {
 		expect(within(places).getAllByRole('listitem').map((li) => li.querySelector('.where')?.textContent)).toEqual([
 			'Home', 'Home › Media', 'Home › Media › Services'
 		]);
-		// What each place shows once it is gone (one sentence for every kind of place; a slideshow skips it).
+		// What each kind of place shows once it is gone, each in its own sentence (R3.4 fifth-builder ruling).
 		expect(dlg.textContent).toContain(
-			'If you delete it: each of these shows what is behind it until you choose another background; a slideshow goes on with its other backgrounds.'
+			"If you delete it: A dashboard shows its theme's plain background instead. A folder shows what is behind it. " +
+				'A slideshow goes on with its other backgrounds; one with none left shows what is behind it.'
 		);
 		expect(confirmMock).not.toHaveBeenCalled();
 		expect(api.deletePicture).not.toHaveBeenCalled();

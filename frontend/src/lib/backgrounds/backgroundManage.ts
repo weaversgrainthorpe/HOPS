@@ -96,6 +96,29 @@ export function locateTarget(u: BackgroundUse): ShowTarget | null {
 	return { kind: 'folder', id: u.id, folderIds: u.folderIds && u.folderIds.length ? [...u.folderIds] : [u.id], ...base };
 }
 
+/**
+ * What happens to the places using a background once it is deleted anyway, a sentence for each kind of place there
+ * is: the delete clears each (store.DeleteBackground: the choice goes, a slideshow loses the picture), so a dashboard
+ * is drawn with no background (its theme's), a tab with its dashboard's, a folder with what's behind it.
+ */
+export function afterDeleteText(uses: readonly { kind: string; slideshow?: boolean }[]): string {
+	const single = uses.filter((u) => !u.slideshow);
+	const out: string[] = [];
+	if (single.some((u) => u.kind === 'dashboard')) out.push("A dashboard shows its theme's plain background instead.");
+	if (single.some((u) => u.kind === 'tab')) out.push("A tab shows its dashboard's background instead.");
+	if (single.some((u) => u.kind === 'folder')) out.push('A folder shows what is behind it.');
+	if (uses.some((u) => u.slideshow)) out.push('A slideshow goes on with its other backgrounds; one with none left shows what is behind it.');
+	return out.join(' ');
+}
+
+/** "2.0 MB, 1920×1080", a background row's sizes as its details line says them; what isn't known is left out. */
+export function rowSizeText(row: { bytes?: number; width?: number; height?: number }): string {
+	const parts: string[] = [];
+	if (row.bytes) parts.push(sizeText(row.bytes));
+	if (row.width && row.height) parts.push(`${row.width}×${row.height}`);
+	return parts.join(', ');
+}
+
 export function sizeText(bytes: number): string {
 	if (bytes < 1024) return `${bytes} bytes`;
 	if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;

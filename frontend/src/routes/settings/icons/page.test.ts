@@ -96,7 +96,7 @@ const builtIn = (ref: string, name: string, source: string, category = '', categ
 const icons: PictureRow[] = [
 	alpha,
 	bravo,
-	builtIn('mdi:one', 'Container', 'mdi', 'containers', 'Containers', { setCategories: ['Animal'] }),
+	builtIn('mdi:one', 'Container', 'mdi', 'containers', 'Containers', { setCategories: ['Animal', 'Weather'] }),
 	builtIn('app:docker', 'Docker', 'app', 'containers', 'Containers'),
 	builtIn('app:plex', 'Plex', 'app'),
 	builtIn('mdi:plex', 'Plex', 'mdi', '', '', { setCategories: ['Animal', 'Nature'] }),
@@ -279,6 +279,31 @@ describe('/settings/icons', () => {
 		await fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'most-used' } });
 		await waitFor(() => expect(order()).toEqual(['Alpha <b>bold</b>', 'Bravo']));
 		expect(lastAsk()).toMatchObject({ sort: 'most-used' });
+	});
+
+	it('Sort by gains Best match while a search is typed and starts on it; without a search it goes (R3.4 fifth-builder ruling a)', async () => {
+		server.rows = [structuredClone(alpha), structuredClone(bravo)];
+		render(Page);
+		await screen.findByRole('list', { name: 'Icons' });
+		const sortBy = () => screen.getByLabelText('Sort by') as HTMLSelectElement;
+		const choices = () => [...sortBy().options].map((o) => o.textContent);
+		expect(choices()).toEqual(['Name', 'Most used', 'Not used first']);
+		expect(sortBy().value).toBe('name');
+		await fireEvent.change(sortBy(), { target: { value: 'most-used' } });
+		await search('brav');
+		await waitFor(() => expect(lastAsk()).toMatchObject({ q: 'brav', sort: 'best' }));
+		expect(choices()).toEqual(['Best match', 'Name', 'Most used', 'Not used first']);
+		expect(sortBy().value).toBe('best');
+		// Another order may be chosen while searching, and typing on keeps it.
+		await fireEvent.change(sortBy(), { target: { value: 'name' } });
+		await search('bra');
+		await waitFor(() => expect(lastAsk()).toMatchObject({ q: 'bra', sort: 'name' }));
+		await fireEvent.change(sortBy(), { target: { value: 'best' } });
+		// The search emptied: Best match goes, and the list is in Name order again.
+		await search('');
+		await waitFor(() => expect(lastAsk()).toMatchObject({ q: '', sort: 'name' }));
+		expect(choices()).toEqual(['Name', 'Most used', 'Not used first']);
+		expect(sortBy().value).toBe('name');
 	});
 
 	it('every tile that uses an icon is listed under it, always: its icon, name in bold, path, then Locate and Edit…', async () => {
@@ -909,14 +934,15 @@ describe('/settings/icons', () => {
 			render(Page);
 			const l = await list();
 			expect(pcard('simple-icons:plex')).toBeTruthy();
-			expect(pcard('app:plex').textContent).toContain('Built-in');
+			// The mark names the set (R3.4 fifth-builder ruling c).
+			expect(pcard('app:plex').textContent).toContain('Built-in · Dashboard Icons');
 			expect(pcard('app:docker').textContent).toContain('Docker');
 			expect(pcard('app:docker').textContent).toContain('Containers');
-			expect(pcard('mdi:one').textContent).toContain('Built-in');
-			expect(pcard('mdi:plex').textContent).toContain('Built-in');
+			expect(pcard('mdi:one').textContent).toContain('Built-in · Material Design');
+			expect(pcard('mdi:plex').textContent).toContain('Built-in · Material Design');
 			expect(l.textContent).not.toMatch(/Online only|Offline/);
 			expect(document.querySelector('[data-online-tip]')).toBeNull();
-			expect(pcard('simple-icons:plex').textContent).toContain('Built-in');
+			expect(pcard('simple-icons:plex').textContent).toContain('Built-in · Simple Icons');
 			// A built-in is never deleted; it has Edit… (rename, move: owner ruling).
 			for (const ref of ['app:plex', 'app:docker', 'mdi:one', 'mdi:plex', 'simple-icons:plex']) {
 				expect(within(pcard(ref)).queryAllByRole('button', { name: /Delete/ })).toHaveLength(0);
@@ -1027,8 +1053,9 @@ describe('/settings/icons', () => {
 				}
 				await chooseSource('mdi');
 				const mdi = (await screen.findByLabelText('Material Design category')) as HTMLSelectElement;
-				// mdi:plex is in both Animal and Nature.
-				expect(opts(mdi)).toEqual(['All Material Design (2)', 'Animal (2)', 'Nature (1)', 'Other (0)']);
+				// mdi:plex is in both Animal and Nature. The set's "Other" is listed last, after Weather (as "Not in a
+				// category" was: R3.4 fifth-builder ruling b).
+				expect(opts(mdi)).toEqual(['All Material Design (2)', 'Animal (2)', 'Nature (1)', 'Weather (1)', 'Other (0)']);
 				expect(screen.getByText('An icon can be in more than one category, so these counts can add up to more than All.')).toBeTruthy();
 			});
 

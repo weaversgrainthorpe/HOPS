@@ -11,6 +11,7 @@ import (
 	_ "image/png"  // a PNG's size
 	"io/fs"
 	"os"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -45,9 +46,9 @@ const (
 	SortName        = "name"
 	SortMostUsed    = "most-used"
 	SortUnusedFirst = "unused-first"
-	// SortBest is the icon editor's type-ahead only (controller ruling 2026-12-03): the exact name or set name
-	// first, then names and set names that start with what was typed (the closest first), then the rest. Settings
-	// › Icons never asks for it, so its Sort by is unchanged.
+	// SortBest is Best match (owner, R3.4 fifth-builder ruling a): the exact name or set name first, then names and
+	// set names that start with what was typed (the closest first), then the rest. The icon editor's type-ahead asks
+	// for it, and the one list's Sort by offers it, and starts on it, while a search is typed.
 	SortBest = "best"
 )
 
@@ -64,7 +65,7 @@ type PictureListQuery struct {
 	Category    string // a category's ref (a built-in key, or "yours:<id>"); "" = every category
 	SetCategory string // a set category's name (Source is a set with categories); "" = all of the set
 	Search      string // matches the name and the category's name, any case
-	Sort        string // SortName (the default), SortMostUsed, SortUnusedFirst
+	Sort        string // SortName (the default), SortMostUsed, SortUnusedFirst, SortBest
 	Page, Size  int    // the page (from 1) and rows per page (at most MaxListPage)
 	// At is an entry's ref (one just added or changed): the answer is the page that holds it under the filters
 	// above (Page is then ignored), and its At says where it is; when the filters hide it, Page is answered as usual.
@@ -154,7 +155,8 @@ type PictureRow struct {
 	Unknown bool `json:"unknown,omitempty"`
 	// Uses is how many places use it (the details are GET …/usage).
 	Uses int `json:"uses"`
-	// Yours: the picture's size in pixels (0 when it can't be told, such as an SVG) and its file's size.
+	// Yours and a built-in background: the picture's size in pixels (0 when it can't be told, such as an SVG) and
+	// its file's size.
 	Width  int   `json:"width,omitempty"`
 	Height int   `json:"height,omitempty"`
 	Bytes  int64 `json:"bytes,omitempty"`
@@ -175,6 +177,7 @@ type listRow struct {
 	uses             int
 	sha, media       string // yours
 	bytes            int64
+	width, height    int // a built-in background's (yours' are read from the file as the page is answered)
 	rank             int // SortBest's: 0 exact, then closer starts, then the rest
 }
 
@@ -207,6 +210,8 @@ func bestRank(r *listRow, needle string) int {
 type catalogueEntry struct {
 	key, name, lower, source, category, address string
 	setCats                                     []string
+	width, height                               int   // a built-in background's, from its embedded file
+	bytes                                       int64 // the same
 }
 
 type catalogue struct {
@@ -286,12 +291,48 @@ func loadIconCatalogue() {
 
 func loadBackgroundCatalogue() {
 	c := &backgroundCatalogue
+	unread := 0
 	for _, k := range BuiltInBackgroundKeys() {
 		b, _ := BuiltInBackground(k)
-		c.entries = append(c.entries, catalogueEntry{key: k, name: b.Name, lower: strings.ToLower(b.Name), source: PresetSource,
-			category: b.Category, address: b.Address})
+		e := catalogueEntry{key: k, name: b.Name, lower: strings.ToLower(b.Name), source: PresetSource,
+			category: b.Category, address: b.Address}
+		// Its sizes, from the embedded file (R3.4 fifth-builder ruling): read once for the life of HOPS, only the
+		// picture's header, so the Pi Zero isn't asked to decode 96 pictures.
+		var ok bool
+		e.width, e.height, e.bytes, ok = presetSize(path.Base(b.Address))
+		if !ok {
+			unread++
+		}
+		c.entries = append(c.entries, e)
 	}
 	c.sources = []string{PresetSource}
+	if unread > 0 {
+		c.problem = fmt.Sprintf("HOPS couldn't read the size of %d of its built-in backgrounds, so their previews don't say it. "+
+			"Every background still works", unread)
+	}
+}
+
+// presetSize is a built-in background's pixel size and file size, read from its embedded file; ok is false when the
+// file can't be found or read (a broken build), and then nothing is said rather than a size of 0.
+func presetSize(file string) (width, height int, bytes int64, ok bool) {
+	stored, found := assets.PresetFile(file)
+	if !found {
+		return 0, 0, 0, false
+	}
+	fi, err := fs.Stat(assets.Presets, stored)
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	f, err := assets.Presets.Open(stored)
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	defer f.Close()
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	return cfg.Width, cfg.Height, fi.Size(), true
 }
 
 // sourceLabel names a Source in the list.
@@ -385,7 +426,7 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 	}
 	for _, e := range cat.entries {
 		r := listRow{ref: e.key, name: e.name, lower: e.lower, builtIn: true, source: e.source, category: e.category,
-			setCats: e.setCats, address: e.address}
+			setCats: e.setCats, address: e.address, width: e.width, height: e.height, bytes: e.bytes}
 		if t, ok := thin[e.key]; ok {
 			r.id, r.uses = t.id, t.uses
 			if t.name != "" {
@@ -539,7 +580,7 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 		row := PictureRow{Entry: PictureEntry{Ref: r.ref, Name: r.ownName, Colour: r.colour, Address: r.address},
 			Name: r.name, BuiltIn: r.builtIn, Source: r.source, AddedBy: r.addedBy,
 			Category: r.category, CategoryName: cats.name(r.category), SetCategories: r.setCats,
-			Changed: r.changed, Unknown: r.unknown, Uses: r.uses, Bytes: r.bytes}
+			Changed: r.changed, Unknown: r.unknown, Uses: r.uses, Bytes: r.bytes, Width: r.width, Height: r.height}
 		if !r.builtIn {
 			row.Source = SourceYours
 			path := p.path(r.sha, r.media)

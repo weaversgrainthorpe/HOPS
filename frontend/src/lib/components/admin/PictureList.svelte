@@ -17,8 +17,9 @@
    * whose `entry` the picker adds to the draft as it is), the places are not listed (Locate would leave the
    * dialog), and the dialogs open above the picker. Every failure is shown; names are text only.
    */
-  import { onMount, tick, untrack, type Snippet } from 'svelte';
-  import Icon from '@iconify/svelte';
+  import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte';
+  import Icon, { iconLoaded, loadIcons } from '@iconify/svelte';
+  import { SuggestionPreviewLoader } from '$lib/utils/suggestionPreview';
   import {
     getPictureList,
     getPictureUsage,
@@ -54,10 +55,10 @@
     usedByLine,
     usePlace
   } from '$lib/icons/iconManage';
-  import { BACKGROUND_PREVIEW_SIZE, BACKGROUND_UPLOAD_TYPES, backgroundTypeProblem, usedByLine as backgroundUsedByLine } from '$lib/backgrounds/backgroundManage';
+  import { BACKGROUND_PREVIEW_SIZE, BACKGROUND_UPLOAD_TYPES, afterDeleteText, backgroundTypeProblem, usedByLine as backgroundUsedByLine } from '$lib/backgrounds/backgroundManage';
   import { iconPlace, pictureBackgroundPlace, backgroundPlaceLabel } from '$lib/usage/places';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
-  import { FIRST_CATEGORIES, PICTURE_WORDS, SET_CATEGORY_NOTE, placesOf, rowFacts, rowParts } from '$lib/pictures/pictureList';
+  import { FIRST_CATEGORIES, OTHER_SET_CATEGORY, PICTURE_WORDS, SET_CATEGORY_NOTE, placesOf, rowFacts, rowParts } from '$lib/pictures/pictureList';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
@@ -129,11 +130,23 @@
   let page = $state(1);
   let size = $state(readPageSize(PAGE_KEY));
   let searchBox = $state<HTMLInputElement>();
-  const SORTS = [
+  const ORDERS = [
     { value: 'name', label: 'Name' },
     { value: 'most-used', label: 'Most used' },
     { value: 'unused-first', label: 'Not used first' }
   ];
+  // While a search is typed, Sort by gains Best match (the exact name, then names that start with it, then the rest:
+  // the server's sort=best) and starts on it; without a search it goes, back to Name (R3.4 fifth-builder ruling a).
+  const SORTS = $derived(query.trim() ? [{ value: 'best', label: 'Best match' }, ...ORDERS] : ORDERS);
+
+  /** Every change of the search goes through here, so the order follows it in the same step (one read, never two). */
+  function setQuery(v: string) {
+    const was = query.trim() !== '';
+    const is = v.trim() !== '';
+    query = v;
+    if (is && !was) sort = 'best';
+    else if (!is && sort === 'best') sort = 'name';
+  }
 
   // ── The list (one page) and where each is used ──
   let list = $state<PictureList | null>(null);
@@ -256,6 +269,10 @@
   const setChoices = $derived((list?.setCategories ?? []).map((c) => ({ id: c.name, name: c.name })));
   const setCounts = $derived(new Map((list?.setCategories ?? []).map((c) => [c.name, c.count])));
   const sourceName = $derived(list?.sources.find((s) => s.key === source)?.label ?? '');
+  // A row's words: a built-in names its set as the Source list does ("Built-in · Dashboard Icons": ruling c); a
+  // background row's details line says its sizes, as before the one list.
+  const sourceLabels = $derived(new Map((list?.sources ?? []).map((s) => [s.key, s.label])));
+  const wordsOf = (row: PictureRow) => ({ setName: row.builtIn ? sourceLabels.get(row.source) : undefined, sizes: !isIcon });
   const chosenFilters = $derived([
     source ? sourceName : '',
     category ? (list?.categories.find((c) => c.ref === category)?.name ?? '') : '',
@@ -264,7 +281,7 @@
   const usageStale = $derived(!!usageError && !!usage);
 
   function clearFind() {
-    query = '';
+    setQuery('');
     source = '';
     category = '';
     setCategory = '';
@@ -294,7 +311,7 @@
       let l = await loadList(ref);
       if (!l) return; // the failed read is said by the list's LoadError
       if (l.at?.hidden && query.trim()) {
-        quietly(() => (query = ''));
+        quietly(() => setQuery(''));
         l = await loadList(ref);
         if (!l) return;
       }
@@ -316,7 +333,7 @@
     if (!elsewhere) return;
     const { ref, name } = elsewhere;
     quietly(() => {
-      query = '';
+      setQuery('');
       source = '';
       category = '';
       setCategory = '';
@@ -482,13 +499,43 @@
     return iconPlace(u, i, d.address ? { iconUrl: d.address } : d.name ? { icon: d.name } : {});
   };
   const placeWords = (u: UsePlace) => (isIcon || !['dashboard', 'tab', 'folder'].includes(u.kind) ? usePlace(u) : backgroundPlaceLabel(u));
-  const afterText = $derived(
-    isIcon
-      ? 'each of these shows no icon until you choose another one.'
-      : 'each of these shows what is behind it until you choose another background; a slideshow goes on with its other backgrounds.'
-  );
+  // What each place shows once it is deleted anyway: an icon's one sentence; a background's, one for each kind of place.
+  const afterTextFor = (places: UsePlace[]) => (isIcon ? 'each of these shows no icon until you choose another one.' : afterDeleteText(places));
   // A row's picture that failed to load: shown as the unavailable mark, never as a broken image.
   let failed = $state<Record<string, true>>({});
+
+  // ── Pictures HOPS sends (a built-in icon drawn by its name) ──
+  // Every built-in icon the page doesn't carry comes from HOPS itself (hopsIcons.ts), whether or not this browser
+  // has the internet (Task 171). The page's names are asked for once the page has been stable for a pause, in one
+  // batch (nothing per keystroke); until then a loading mark shows, and one HOPS couldn't send shows "Preview
+  // unavailable", never a blank (as the built-in list did before the one list, PackagedIcons).
+  let previewTick = $state(0);
+  const iconPreviews = new SuggestionPreviewLoader({
+    load: (names, done) =>
+      loadIcons(names, (loaded, missing, pending) => {
+        const full = (l: { prefix: string; name: string }[]) => l.map((i) => `${i.prefix}:${i.name}`);
+        done(full(loaded), full(missing), full(pending));
+      }),
+    isLoaded: (name) => iconLoaded(name),
+    onChange: () => {
+      previewTick++;
+    }
+  });
+  onDestroy(() => iconPreviews.dispose());
+  /** The name a row's built-in icon is drawn by, or '' (an address, or not an icon). */
+  const iconName = (row: PictureRow) => {
+    if (!isIcon) return '';
+    const d = drawnIcon(row.entry.ref, [[row.entry]]);
+    return !d.address && 'name' in d && d.name ? drawnIconName(d.name) : '';
+  };
+  $effect(() => {
+    const names = rows.map(iconName).filter((n) => n !== '');
+    untrack(() => iconPreviews.schedule(names));
+  });
+  function pictureState(name: string) {
+    void previewTick;
+    return iconPreviews.state(name);
+  }
 </script>
 
 {#snippet picture(row: PictureRow, px: number, alt = '')}
@@ -498,11 +545,22 @@
       <Icon icon="mdi:image-off-outline" width={px > 100 ? 48 : 22} />
     </span>
   {:else if d.address && isIcon}
-    <img use:chosenIconOnError={d.address} src={iconSrc(d.address, $themeBackdrop)} {alt} loading="lazy" decoding="async" style:width="{px}px" style:height="{px}px" />
+    <img use:chosenIconOnError={d.address} src={iconSrc(d.address, $themeBackdrop)} {alt} loading="lazy" decoding="async" data-preview="ready" style:width="{px}px" style:height="{px}px" />
   {:else if d.address}
     <img src={presetUrl(d.address)} {alt} loading="lazy" decoding="async" onerror={() => (failed = { ...failed, [row.entry.ref]: true })} />
   {:else if 'name' in d && d.name}
-    <Icon icon={drawnIconName(d.name)} width={px} height={px} aria-label={alt || undefined} role={alt ? 'img' : undefined} />
+    {@const name = drawnIconName(d.name)}
+    {@const pv = pictureState(name)}
+    {@const glyph = Math.round(px * 0.875)}
+    {#if pv === 'ready'}
+      <span data-preview="ready" aria-hidden={alt ? undefined : 'true'}><Icon icon={name} width={px} height={px} aria-label={alt || undefined} role={alt ? 'img' : undefined} /></span>
+    {:else if pv === 'loading'}
+      <span data-preview="loading" role="img" aria-label="Loading preview" title="Loading preview"><span class="loading-mark" style:width="{glyph}px" style:height="{glyph}px"></span></span>
+    {:else}
+      <span class="unavailable" data-preview={pv} role="img" aria-label="Preview unavailable" title="Preview unavailable">
+        <Icon icon="mdi:image-off-outline" width={glyph} />
+      </span>
+    {/if}
   {/if}
 {/snippet}
 
@@ -527,7 +585,7 @@
   {/if}
 
   <div class="toolbar top-toolbar" role="group" aria-label={`Find ${words.many}`}>
-    <SearchField class="field grow" bind:value={query} bind:input={searchBox} placeholder="Name, category or where used…"
+    <SearchField class="field grow" bind:value={() => query, setQuery} bind:input={searchBox} placeholder="Name, category or where used…"
       found={list?.total} total={list?.all} narrowed={!!(category || setCategory)} />
     <div class="field">
       <label for={`${listId}-source`}>Source</label>
@@ -540,7 +598,7 @@
     {#if setChoices.length > 0}
       <div class="field">
         <label for={`${listId}-set-category`}>{sourceName} category</label>
-        <CategorySelect id={`${listId}-set-category`} categories={setChoices} counts={setCounts} allLabel={`All ${sourceName}`} allCount={list?.all} bind:value={setCategory} />
+        <CategorySelect id={`${listId}-set-category`} categories={setChoices} firstIds={[]} lastIds={[OTHER_SET_CATEGORY]} counts={setCounts} allLabel={`All ${sourceName}`} allCount={list?.all} bind:value={setCategory} />
         <!-- About the counts, so only while they are shown (Task 149 review). -->
         <p class="muted small set-note">{SET_CATEGORY_NOTE}</p>
       </div>
@@ -604,7 +662,7 @@
             name={row.name}
             shownName={shownIconName(row.name)}
             thumbShape={isIcon ? 'icon' : 'picture'}
-            parts={rowParts(row, isChosen && !multiple).concat(isChosen && multiple ? [{ text: 'In the slideshow', kind: 'tag' }] : [])}
+            parts={rowParts(row, isChosen && !multiple, wordsOf(row)).concat(isChosen && multiple ? [{ text: 'In the slideshow', kind: 'tag' }] : [])}
             usedText={places ? (isIcon ? usedByLine(places) : backgroundUsedByLine(places)) : ''}
             places={places ? places.map((u, i) => placeRow(u, i, row)) : null}
             stale={usageStale}
@@ -615,7 +673,7 @@
           >
             {#snippet thumb()}
               {#snippet pic(px: number)}{@render picture(row, px)}{/snippet}
-              <PreviewThumb name={row.name} source={rowFacts(row)} picture={pic} shape={isIcon ? 'icon' : 'picture'}
+              <PreviewThumb name={row.name} source={rowFacts(row, wordsOf(row))} picture={pic} shape={isIcon ? 'icon' : 'picture'}
                 largeSize={isIcon ? undefined : BACKGROUND_PREVIEW_SIZE} aspect={!isIcon && row.width && row.height ? row.width / row.height : null} />
             {/snippet}
             {#snippet actions()}
@@ -652,7 +710,7 @@
     category={row.category}
     categories={categoryChoices}
     firstIds={FIRST_CATEGORIES[kind]}
-    facts={rowFacts(row)}
+    facts={rowFacts(row, wordsOf(row))}
     manage={choosing ? (isIcon ? 'icons' : 'backgrounds') : undefined}
     save={(changes) => saveEdit(row, changes)}
     onsaved={async () => {
@@ -663,7 +721,10 @@
     zIndex={dialogZ}
   >
     {#snippet preview()}
-      <div class="dialog-thumb" class:wide={!isIcon}>{@render picture(row, isIcon ? 128 : 320, `Preview of ${row.name}`)}</div>
+      <!-- A background's box keeps its own proportions (16:9 until its size is known), as before the one list. -->
+      <div class="dialog-thumb" class:wide={!isIcon} style:aspect-ratio={isIcon ? undefined : row.width && row.height ? `${row.width} / ${row.height}` : '16 / 9'}>
+        {@render picture(row, isIcon ? 128 : 320, `Preview of ${row.name}`)}
+      </div>
     {/snippet}
   </EditPictureDialog>
 {/if}
@@ -674,7 +735,7 @@
     id={`${listId}-in-use`}
     title={`Delete "${target.row.name}"?`}
     places={target.places.map((u, i) => ({ label: placeWords(u), usage: placeRow(u, i) }))}
-    {afterText}
+    afterText={afterTextFor(target.places)}
     note={target.note}
     error={inUseError}
     busy={deleting === target.row.entry.ref}
@@ -758,6 +819,18 @@
     height: 100%;
     color: var(--color-warning-text);
   }
+  .loading-mark {
+    display: inline-block;
+    border-radius: 4px;
+    background: var(--text-secondary);
+    opacity: 0.25;
+    animation: picture-pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes picture-pulse {
+    50% {
+      opacity: 0.1;
+    }
+  }
   .dialog-thumb {
     width: 144px;
     height: 144px;
@@ -769,11 +842,17 @@
   }
   .dialog-thumb.wide {
     width: 320px;
+    max-width: 100%;
     height: auto;
-    min-height: 144px;
+    max-height: 50vh;
+    overflow: hidden;
   }
   .dialog-thumb :global(img) {
     max-width: 100%;
     object-fit: contain;
+  }
+  .dialog-thumb.wide :global(img) {
+    width: 100%;
+    height: 100%;
   }
 </style>

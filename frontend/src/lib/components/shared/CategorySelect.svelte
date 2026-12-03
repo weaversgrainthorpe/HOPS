@@ -35,6 +35,8 @@
     /** The count shown on the '' option, when given. */
     allCount?: number;
     firstIds?: readonly string[];
+    /** Listed after the rest A–Z (a set's "Other": R3.4 fifth-builder ruling b). */
+    lastIds?: readonly string[];
     /** The heading of the first group (Uploads, Discovered): "Your icons", "Your backgrounds". None = those stay plain options. */
     headLabel?: string;
     /** The heading of the group after it. */
@@ -46,11 +48,11 @@
   }
 
   let {
-    categories, value = $bindable(), counts = null, allLabel, allCount, firstIds = FIRST_CATEGORY_IDS,
+    categories, value = $bindable(), counts = null, allLabel, allCount, firstIds = FIRST_CATEGORY_IDS, lastIds = [],
     headLabel, restLabel = 'Categories', noCategoryLabel, noCategoryCount, ...rest
   }: Props = $props();
 
-  let ordered = $derived(orderCategories(categories, firstIds));
+  let ordered = $derived(orderCategories(categories, firstIds, lastIds));
   const label = (c: { id: string; name: string }) => (counts ? `${c.name} (${formatCount(counts.get(c.id) ?? 0)})` : c.name);
 </script>
 

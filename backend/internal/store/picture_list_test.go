@@ -4,11 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
+	"path"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 )
 
 func refsOf(rows []PictureRow) []string {
@@ -218,6 +222,33 @@ func TestListBackgroundsIsOneMixedList(t *testing.T) {
 	}
 	if _, err := p.ListBackgrounds(ctx, db, PictureListQuery{Source: "mdi"}); err == nil {
 		t.Fatal("a background list narrowed to an icon set")
+	}
+}
+
+// A built-in background says its file size and pixel size, from the embedded file (R3.4 fifth-builder ruling: as
+// before the one list, when the browser asked for each): every preset, the same as the file HOPS serves.
+func TestListBackgroundsSayABuiltInsSizes(t *testing.T) {
+	ctx := context.Background()
+	db, p, _, _ := usedSetup(t)
+	l, err := p.ListBackgrounds(ctx, db, PictureListQuery{Source: PresetSource, Size: MaxListPage})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Problem != "" || len(l.Rows) != len(BuiltInBackgroundKeys()) {
+		t.Fatalf("problem %q, %d rows", l.Problem, len(l.Rows))
+	}
+	for _, r := range l.Rows {
+		stored, ok := assets.PresetFile(path.Base(r.Entry.Address))
+		if !ok {
+			t.Fatalf("%s: no stored file for %s", r.Entry.Ref, r.Entry.Address)
+		}
+		fi, err := fs.Stat(assets.Presets, stored)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Bytes != fi.Size() || r.Width < 640 || r.Height < 360 {
+			t.Errorf("%s: %d bytes (file %d), %d×%d", r.Entry.Ref, r.Bytes, fi.Size(), r.Width, r.Height)
+		}
 	}
 }
 

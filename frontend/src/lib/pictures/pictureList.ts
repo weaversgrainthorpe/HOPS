@@ -6,7 +6,7 @@
 import type { PictureRow, PictureUsage, UsePlace } from '$lib/generated/wire';
 import type { PictureKind } from '$lib/utils/api';
 import type { UsagePart } from '$lib/usage/places';
-import { sizeText } from '$lib/backgrounds/backgroundManage';
+import { rowSizeText, sizeText } from '$lib/backgrounds/backgroundManage';
 
 /** The built-in mark (owner 2026-11-29: each result shows whether it is built in). */
 export const BUILT_IN_TAG = 'Built-in';
@@ -14,15 +14,21 @@ export const BUILT_IN_TAG = 'Built-in';
 /** How one of yours came in (owner 2026-11-29: Uploaded / Discovered / From an address), from the row's addedBy. */
 const ORIGIN: Record<string, string> = { upload: 'Uploaded', discovery: 'Discovered', address: 'From an address' };
 
-/** A row's mark: Built-in, or for one of yours how it came in. */
-export function originTag(row: Pick<PictureRow, 'builtIn' | 'addedBy'>): string {
-	if (row.builtIn) return BUILT_IN_TAG;
+/**
+ * A row's mark: Built-in with its set's name ("Built-in · Dashboard Icons": R3.4 fifth-builder ruling c; the Source
+ * list's name for the row's source, never said twice when that is "Built-in" itself), or for one of yours how it came in.
+ */
+export function originTag(row: Pick<PictureRow, 'builtIn' | 'addedBy'>, setName = ''): string {
+	if (row.builtIn) return setName && setName !== BUILT_IN_TAG ? `${BUILT_IN_TAG} · ${setName}` : BUILT_IN_TAG;
 	return ORIGIN[row.addedBy ?? ''] ?? 'Yours';
 }
 
 /** Said on a row whose picture can't be shown: one of yours whose file has gone, a built-in this HOPS doesn't have. */
 export const MISSING_TAG = 'File missing';
 export const UNKNOWN_TAG = 'Not in this HOPS';
+
+/** A set's category of the icons it doesn't categorise (Go: store.OtherSetCategory): listed last (ruling b). */
+export const OTHER_SET_CATEGORY = 'Other';
 
 /** Said under a set's own category drop-down (an icon can be in several of its set's categories). */
 export const SET_CATEGORY_NOTE = 'An icon can be in more than one category, so these counts can add up to more than All.';
@@ -50,19 +56,28 @@ const ORIGIN_HOME: Record<string, readonly string[]> = { upload: [UPLOADS_CATEGO
  * The mark a row shows next to its category, or null when it would only repeat it (never the same words twice): an
  * upload in Uploads, a found icon in Discovered, or any category named like the tag. Built-in is always shown.
  */
-export function shownTag(row: Pick<PictureRow, 'builtIn' | 'addedBy' | 'category' | 'categoryName'>): string | null {
-	const tag = originTag(row);
+export function shownTag(row: Pick<PictureRow, 'builtIn' | 'addedBy' | 'category' | 'categoryName'>, setName = ''): string | null {
+	const tag = originTag(row, setName);
 	if (row.builtIn) return tag;
 	if (ORIGIN_HOME[row.addedBy ?? '']?.includes(row.category)) return null;
 	const norm = (s: string) => s.trim().toLowerCase().replace(/s$/, '');
 	return norm(row.categoryName) === norm(tag) || norm(row.categoryName) === norm(tag.replace(/ed$/, '')) ? null : tag;
 }
 
+/** What else a row's words need: its set's name (a built-in's Source, as the Source list names it), and whether its
+ * details line says its sizes (a background's, "2.0 MB, 1920×1080", as before the one list). */
+export interface RowWords {
+	setName?: string;
+	sizes?: boolean;
+}
+
 /** What a row shows after its name: its category, its mark (where it adds to the category), and Missing / Not in this HOPS / Chosen. */
-export function rowParts(row: PictureRow, chosen: boolean): UsagePart[] {
+export function rowParts(row: PictureRow, chosen: boolean, more: RowWords = {}): UsagePart[] {
 	const parts: UsagePart[] = [];
 	if (row.categoryName) parts.push({ text: row.categoryName });
-	const tag = shownTag(row);
+	const sizes = more.sizes ? rowSizeText(row) : '';
+	if (sizes) parts.push({ text: sizes });
+	const tag = shownTag(row, more.setName);
 	if (tag) parts.push({ text: tag, kind: 'tag' });
 	if (row.missing) parts.push({ text: MISSING_TAG, kind: 'problem' });
 	if (row.unknown) parts.push({ text: UNKNOWN_TAG, kind: 'problem' });
@@ -71,8 +86,8 @@ export function rowParts(row: PictureRow, chosen: boolean): UsagePart[] {
 }
 
 /** A row's facts (the preview's and Edit…'s line): its mark, its category, its size in pixels and its file's size. */
-export function rowFacts(row: PictureRow): string {
-	const parts = [originTag(row), row.categoryName];
+export function rowFacts(row: PictureRow, more: Pick<RowWords, 'setName'> = {}): string {
+	const parts = [originTag(row, more.setName), row.categoryName];
 	if (row.width && row.height) parts.push(`${row.width}×${row.height}`);
 	if (row.bytes) parts.push(sizeText(row.bytes));
 	return parts.filter((p) => !!p).join(' · ');
