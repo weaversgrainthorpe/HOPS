@@ -6,6 +6,7 @@
    * the dashboard dialog's Background section.)
    */
   import type { Background } from '$lib/types';
+  import type { PictureEntry } from '$lib/generated/wire';
   import Icon from '@iconify/svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
   import BackgroundSection, { LEVEL_TEXT } from './BackgroundSection.svelte';
@@ -13,7 +14,8 @@
 
   interface Props {
     background?: Background;
-    onSave: (background: Background | undefined) => void;
+    /** Saved: the background, and the entries of the pictures picked here (the host adds them to the draft when it applies it). */
+    onSave: (background: Background | undefined, entries: PictureEntry[]) => void;
     onCancel: () => void;
     /** Which level this picker edits; what it offers comes from backgroundCapabilities. */
     level: 'dashboard' | 'tab' | 'folder';
@@ -50,7 +52,7 @@
       return;
     }
     saveError = '';
-    onSave(r.value);
+    onSave(r.value, r.entries);
   }
 
   // Ctrl+Enter anywhere in the picker (header, body or footer) saves. Escape, the backdrop and the

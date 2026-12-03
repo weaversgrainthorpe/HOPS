@@ -35,7 +35,7 @@
   import { setLook } from '$lib/editor/editorActions';
   import { reducedMotion } from '$lib/stores/backgroundAnimation';
   import { layoutDoc, findLayoutDashboard, saveDashboardDetails } from '$lib/stores/config';
-  import { session, beingEditedRefusal } from '$lib/stores/editSession';
+  import { session, beingEditedRefusal, addPictureEntry } from '$lib/stores/editSession';
   import { toast } from '$lib/stores/toast';
   import { ConflictError } from '$lib/utils/api';
   import { dashboardNameProblem, dashboardPathProblem } from '$lib/utils/dashboardPath';
@@ -204,6 +204,8 @@
         await show('settings'); // the row says why
         return;
       }
+      // The pictures picked for its background go into the draft with it (never at the pick: Cancel changes nothing).
+      if ('entries' in bg) for (const e of bg.entries) addPictureEntry('backgrounds', e);
       if (!setLook(nextHeader, bg.value, itemSize, { ...details, settings })) {
         // apply() has already said why (a toast); say it here too, where the user is looking.
         problem = "The changes couldn't be made (see the message above).";

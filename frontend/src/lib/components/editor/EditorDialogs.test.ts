@@ -13,6 +13,7 @@ import { setLayout, resetEditor, startSession, draft, nodeIn, home, answerConfir
 import type { FolderItem, TileItem } from '$lib/types/layout';
 import { folderMinCells } from '$lib/layout/geometry';
 import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
+import { pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
 let fetchSpy: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -430,9 +431,15 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
 
 describe('FolderEditModal background', () => {
   beforeEach(() => {
-    fetchSpy.mockImplementation(() =>
-      Promise.resolve(new Response(JSON.stringify({ categories: [], images: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
-    );
+    // The server's one list of backgrounds (rework 3.4: GET /api/backgrounds answers a PictureList, the page asked;
+    // GET /api/backgrounds/usage where each is used): Dark server racks is a built-in, and nothing is used.
+    const racks = pictureRow('preset:network-grid.jpg', 'Dark server racks', {
+      source: 'preset', category: 'network', categoryName: 'Network', entry: { ref: 'preset:network-grid.jpg', address: '/presets/network-grid.jpg' }
+    });
+    fetchSpy.mockImplementation((url: unknown) => {
+      const body = /\/api\/backgrounds\/usage$/.test(String(url)) ? pictureUsage() : pictureList([racks]);
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    });
   });
   /** Open the folder picker from the dialog, pick its own background (an image) at 50%, Save the picker. */
   async function pickPicture() {
@@ -453,7 +460,7 @@ describe('FolderEditModal background', () => {
     for (const [url, init] of fetchSpy.mock.calls) {
       // Reads only: the backgrounds list and where backgrounds are used (the background list's), and the
       // status-check row's reads of the gates above.
-      expect(String(url)).toMatch(/\/api\/(backgrounds|backgrounds\/usage|settings|dashboards\/[^/]+\/settings)$/);
+      expect(String(url)).toMatch(/\/api\/(backgrounds(\?[^/]*)?|backgrounds\/usage|settings|dashboards\/[^/]+\/settings)$/);
       expect((init as RequestInit | undefined)?.method ?? 'GET').toBe('GET');
     }
   };
@@ -488,6 +495,8 @@ describe('FolderEditModal background', () => {
     const f = nodeIn(draft(), 'f1') as FolderItem;
     expect(f.name).toBe('Renamed');
     expect(f.folder.background).toMatchObject({ kind: 'picture', picture: 'preset:network-grid.jpg', opacity: 0.5 });
+    // The picked picture's entry went into the draft with it (so the dashboard draws it), and only now.
+    expect(draft().backgrounds).toContainEqual({ ref: 'preset:network-grid.jpg', address: '/presets/network-grid.jpg' });
     expect(get(session)!.undo).toHaveLength(1);
     noWrites();
     undo();

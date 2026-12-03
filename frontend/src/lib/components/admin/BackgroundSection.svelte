@@ -28,7 +28,6 @@
   import { presetUrl } from '$lib/utils/presetUrl';
   import PictureList from './PictureList.svelte';
   import type { PictureEntry, PictureRow } from '$lib/generated/wire';
-  import { addPictureEntry } from '$lib/stores/editSession';
   import Button from '$lib/components/shared/Button.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import Icon from '@iconify/svelte';
@@ -290,14 +289,14 @@
   }
 
   /**
-   * The list's choice: its row's pointer, and its entry (as the server sent it) so this section and the draft
-   * draw it at once.
+   * The list's choice: its row's pointer, and its entry (as the server sent it) so this section draws it at once.
+   * The draft gets the entry only when the dialog that holds this section applies it (build's `entries`): a
+   * Cancel leaves the draft as it was (tenet 5).
    */
   function handleToggleImage(row: PictureRow) {
     const pointer = row.entry.ref;
     pickedEntries = [...pickedEntries.filter((e) => e.ref !== pointer), row.entry];
     pickedNames = { ...pickedNames, [pointer]: row.name };
-    addPictureEntry('backgrounds', row.entry);
     if (backgroundType === 'slideshow') {
       // Toggle: add if not present, remove if present
       if (slideshowImages.includes(pointer)) {
@@ -383,7 +382,12 @@
    * What Save stores: the background the form describes (undefined = none of this level's own: what's behind
    * shows), or the reason it can't be saved.
    */
-  export function build(): { ok: true; value: Background | undefined } | { ok: false; problem: string } {
+  export function build(): { ok: true; value: Background | undefined; entries: PictureEntry[] } | { ok: false; problem: string } {
+    const r = buildValue();
+    return r.ok ? { ...r, entries: pickedEntries } : r;
+  }
+
+  function buildValue(): { ok: true; value: Background | undefined } | { ok: false; problem: string } {
     if (pictureOrBehind) {
       // The stored colour background, untouched: kept exactly.
       if (folderChoice === 'colour') return { ok: true, value: background ? { ...stored } : undefined };

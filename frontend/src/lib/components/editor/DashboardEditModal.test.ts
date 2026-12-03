@@ -13,9 +13,10 @@ vi.mock('$lib/utils/api', async () => {
 		getDashboardSettings: vi.fn(),
 		saveDashboardV3: vi.fn(),
 		listSettings: vi.fn(),
-		getBackgrounds: vi.fn(() => Promise.resolve({ categories: [], images: [] })),
-		getBackgroundUsage: vi.fn(() => Promise.resolve({ uses: {}, files: {} })),
-		deleteBackground: vi.fn()
+		// The background list (the one PictureList, rework 3.4): none of yours, no built-ins needed here.
+		getPictureList: vi.fn(async () => (await import('../../../test/pictureListFixture')).pictureList([])),
+		getPictureUsage: vi.fn(async () => (await import('../../../test/pictureListFixture')).pictureUsage()),
+		deletePicture: vi.fn()
 	};
 });
 

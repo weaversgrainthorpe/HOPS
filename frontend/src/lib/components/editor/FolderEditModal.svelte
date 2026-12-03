@@ -3,6 +3,7 @@
   import type { FolderMinimisedIcon, TextColorMode } from '$lib/generated/lists';
   import type { FolderItem } from '$lib/types/layout';
   import type { Background } from '$lib/types';
+  import type { PictureEntry } from '$lib/generated/wire';
   /**
    * What the dialog saves (editorActions.FolderEdit): the folder's own fields and its part's settings (never id,
    * kind, placement or its items). `background` is present only when one was picked: a Background, or null =
@@ -17,7 +18,7 @@
   import TileIconField from '../admin/TileIconField.svelte';
   import { hasIcon } from '$lib/icons/iconPointer';
   import BackgroundConfigModal from '../admin/BackgroundConfigModal.svelte';
-  import { editedAnimatedFolderBackgrounds } from '$lib/stores/editSession';
+  import { editedAnimatedFolderBackgrounds, addPictureEntry } from '$lib/stores/editSession';
   import { reducedMotion } from '$lib/stores/backgroundAnimation';
   import { backgroundSummary } from '../background/backgroundSummary';
   import { folderColourFromBackground, isLegacyFolderColour } from '../background/legacyFolderColour';
@@ -76,7 +77,7 @@
   const folderAnimations = editedAnimatedFolderBackgrounds(dashboardId ?? '');
   // A picked background is staged here and saved with the dialog (one undo step);
   // Cancel discards it.
-  let stagedBackground = $state<{ value: Background | undefined } | null>(null);
+  let stagedBackground = $state<{ value: Background | undefined; entries?: PictureEntry[] } | null>(null);
   const shownBackground = $derived(stagedBackground ? stagedBackground.value : folder.folder.background);
   // A colour background stored before folders took their colour from this dialog. It keeps
   // rendering and is shown here with a one-click "Use as folder colour" — never dropped silently.
@@ -231,6 +232,8 @@
     problem = '';
     if (contentSizeError) return; // shown under Contents size
     if (shapeError) return; // shown under the look picker
+    // The pictures picked for its background go into the draft now, with the background (never at the pick).
+    for (const e of stagedBackground?.entries ?? []) addPictureEntry('backgrounds', e);
     onSave({
       name: name.trim(),
       description: description.trim() || undefined,
@@ -474,8 +477,8 @@
     runtime={{ folderAnimationsOn: $folderAnimations, reducedMotion: $reducedMotion }}
     {onOpenDashboardSettings}
     onUseAsFolderColour={useAsFolderColour}
-    onSave={(bg) => {
-      stagedBackground = { value: bg };
+    onSave={(bg, entries) => {
+      stagedBackground = { value: bg, entries };
       showBackgroundConfig = false;
     }}
     onCancel={() => (showBackgroundConfig = false)}

@@ -115,7 +115,7 @@ describe('BackgroundSection renders exactly the capability table', () => {
     expect(screen.getByText(SEE_THROUGH_NOTE)).toBeInTheDocument();
     // Saved see-through: the stored darkness and blur are kept exactly.
     const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
-    expect(r).toEqual({ ok: true, value: { ...slideshow(), opacity: 0.5 } });
+    expect(r).toEqual({ ok: true, value: { ...slideshow(), opacity: 0.5 }, entries: [] });
     await fireEvent.input(slider, { target: { value: '100' } });
     expect(screen.getByText(/^Overlay darkness/)).toBeInTheDocument();
     expect(screen.queryByText(SEE_THROUGH_NOTE)).toBeNull();
@@ -143,7 +143,7 @@ describe('BackgroundSection renders exactly the capability table', () => {
         // Visible timing is clamped; only the hidden overlay is checked here.
         expect(r.value, name(c)).toMatchObject({ overlayOpacity: 0.3, overlayBlur: 4 });
       } else {
-        expect(r, name(c)).toEqual({ ok: true, value: bg });
+        expect(r, name(c)).toEqual({ ok: true, value: bg, entries: [] });
       }
       unmount();
     }
@@ -298,7 +298,7 @@ describe('a colour background shows the overlay darkness and blur (B1)', () => {
       expect(screen.getByText(/^Overlay blur/)).toBeInTheDocument();
       await fireEvent.input(screen.getByLabelText(/^Overlay darkness/), { target: { value: '40' } });
       const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
-      expect(r).toEqual({ ok: true, value: { kind: 'colour', color: '#123456', overlayOpacity: 0.4 } });
+      expect(r).toEqual({ ok: true, value: { kind: 'colour', color: '#123456', overlayOpacity: 0.4 }, entries: [] });
     });
   }
   it('folder: none (one overlay, at the canvas)', () => {

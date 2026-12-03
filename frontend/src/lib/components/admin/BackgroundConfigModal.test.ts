@@ -222,7 +222,7 @@ describe('BackgroundConfigModal at every level', () => {
       const { onSave } = open('folder', { ...pic, opacity: 0.4 });
       await fireEvent.click(behindOption());
       await save();
-      expect(onSave).toHaveBeenCalledWith(undefined);
+      expect(onSave).toHaveBeenCalledWith(undefined, []);
     });
   });
 
@@ -279,7 +279,7 @@ describe('BackgroundConfigModal at every level', () => {
     await setInherit('tab', true);
     expect(screen.getByText(/own background is removed when you save/i)).toBeInTheDocument();
     await save();
-    expect(onSave).toHaveBeenCalledWith(undefined);
+    expect(onSave).toHaveBeenCalledWith(undefined, []);
   });
 
   it('no background of its own opens on the parent\'s, and Save keeps it absent', async () => {
@@ -287,7 +287,7 @@ describe('BackgroundConfigModal at every level', () => {
       const { onSave } = open(level);
       expect(inheritIsOn(level)).toBe(true);
       await save();
-      expect(onSave).toHaveBeenCalledWith(undefined);
+      expect(onSave).toHaveBeenCalledWith(undefined, []);
       document.body.innerHTML = '';
     }
   });
@@ -308,6 +308,9 @@ describe('BackgroundConfigModal at every level', () => {
     await choose('Dark server racks');
     await save();
     expect(r.onSave.mock.calls[0][0]).toEqual({ kind: 'picture', picture: 'preset:network-grid.jpg' });
+    // The picked picture's entry is handed to the host with the background (the host adds it to the draft when it
+    // applies the background; never at the pick, so a Cancel changes nothing).
+    expect(r.onSave.mock.calls[0][1]).toEqual([{ ref: 'preset:network-grid.jpg', address: '/presets/network-grid.jpg' }]);
     document.body.innerHTML = '';
     r = open('tab', { kind: 'picture', picture: 'preset:network-grid.jpg', fit: 'contain' });
     await fireEvent.click(screen.getByRole('button', { name: /^Cover/ }));
@@ -434,7 +437,7 @@ describe('BackgroundConfigModal at every level', () => {
     const { onSave } = open('tab', { kind: 'picture', picture: 'preset:network-grid.jpg' });
     await fireEvent.click(screen.getByRole('button', { name: /^None$/ }));
     await save();
-    expect(onSave).toHaveBeenCalledWith(undefined);
+    expect(onSave).toHaveBeenCalledWith(undefined, []);
   });
 
   it('a failed list load is visible, with its reason and Retry', async () => {
@@ -551,7 +554,7 @@ describe('folder background: backgrounds only', () => {
   it('no background, untouched: Save gives back no background', async () => {
     const { onSave } = open('folder');
     await save();
-    expect(onSave).toHaveBeenCalledWith(undefined);
+    expect(onSave).toHaveBeenCalledWith(undefined, []);
   });
 
   it('choosing what\'s behind removes its own background, said before Save; there is nothing kept to remove', async () => {
@@ -560,7 +563,7 @@ describe('folder background: backgrounds only', () => {
     expect(screen.getByText("This folder's own background is removed when you save.")).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Remove it/ })).toBeNull();
     await save();
-    expect(onSave).toHaveBeenCalledWith(undefined);
+    expect(onSave).toHaveBeenCalledWith(undefined, []);
   });
 
   describe('a stored colour background (from before folders took their colour from Edit folder)', () => {
@@ -604,7 +607,7 @@ describe('folder background: backgrounds only', () => {
       await fireEvent.click(behindOption());
       expect(screen.getByText(/colour background is removed when you save/i)).toBeInTheDocument();
       await save();
-      expect(onSave).toHaveBeenCalledWith(undefined);
+      expect(onSave).toHaveBeenCalledWith(undefined, []);
     });
 
     it('choosing "Its own background" replaces it with a background', async () => {

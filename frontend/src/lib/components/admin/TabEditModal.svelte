@@ -7,6 +7,8 @@
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
   import type { Background } from '$lib/types';
+  import type { PictureEntry } from '$lib/generated/wire';
+  import { addPictureEntry } from '$lib/stores/editSession';
   import { editMode } from '$lib/stores/editMode';
   import { backgroundSummary } from '../background/backgroundSummary';
   import { reducedMotion } from '$lib/stores/backgroundAnimation';
@@ -87,7 +89,7 @@
 
   // A picked background is staged here and saved with the dialog (one undo step);
   // Cancel discards it.
-  let stagedBackground = $state<{ value: Background | undefined } | null>(null);
+  let stagedBackground = $state<{ value: Background | undefined; entries?: PictureEntry[] } | null>(null);
   const shownBackground = $derived(stagedBackground ? stagedBackground.value : tabBackground);
   let showIconEditor = $state(false);
 
@@ -118,11 +120,13 @@
     const bg = stagedBackground ? (stagedBackground.value ?? null) : undefined;
     // Only a changed choice is written.
     const sc = statusSetting !== initialStatus ? statusSetting === 'disabled' : undefined;
+    // The pictures picked for its background go into the draft now, with the background (never at the pick).
+    for (const e of stagedBackground?.entries ?? []) addPictureEntry('backgrounds', e);
     onSave(name.trim(), icon || undefined, iconBgColor, color, opacity, bg, sc, textColor === 'auto' ? undefined : textColor, textOpacity, iconOpacity);
   }
 
-  function handleBackgroundSave(background: Background | undefined) {
-    stagedBackground = { value: background };
+  function handleBackgroundSave(background: Background | undefined, entries: PictureEntry[]) {
+    stagedBackground = { value: background, entries };
     showBackgroundConfig = false;
   }
 
