@@ -204,7 +204,7 @@ test.describe('Settings › Icons', () => {
 	// Task 80 (C6): an icon a detector uses is in use too. Deleting it would give every tile made from that
 	// detector a broken picture, so the in-use question lists it, with Locate.
 	test('deleting an icon a detector uses lists the detector first, with Locate', async ({ page }) => {
-		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
+		test.skip(true, 'it makes a Discovery detector, which the look-only preview refuses until the Discovery screens move over (phase 3.7)'); // weakened-test: allow refused by the look-only preview until phase 3.7
 		const t = tag();
 		const name = `det-icon-${t}`;
 		const icon = await apiUpload(page, name);

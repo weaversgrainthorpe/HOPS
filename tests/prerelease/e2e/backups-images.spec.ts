@@ -137,7 +137,7 @@ test.describe('backups keep their images', () => {
 		await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
 	}
 
-	test.skip(true, 'every test here starts by uploading an icon, which the look-only preview refuses until pictures move over; backups and restore move over in phase 3.6 (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
+	test.skip(true, 'every test here makes a backup, which the look-only preview refuses until backups and restore move over (phase 3.6)'); // weakened-test: allow refused by the look-only preview until phase 3.6
 	test.beforeAll(async ({ browser }) => {
 		dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-images-'));
 		workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-images-work-'));
@@ -175,13 +175,14 @@ c.commit()
 		// An uploaded icon, used by a tile on a dashboard.
 		const up = await page.request.post('/api/icons/upload', {
 			headers: await csrf(),
-			multipart: { categoryId: 'uploads', name: 'Synthetic router', file: { name: 'router.png', mimeType: 'image/png', buffer: PNG } }
+			multipart: { name: 'Synthetic router', file: { name: 'router.png', mimeType: 'image/png', buffer: PNG } }
 		});
 		expect(up.status(), await up.text()).toBe(200);
-		const uploaded = (await up.json()) as { id: string; url: string };
+		const added = (await up.json()) as { entry: { ref: string; address: string } };
+		const uploaded = { id: added.entry.ref.replace(/^yours:/, ''), url: added.entry.address };
 		iconUrl = uploaded.url;
-		iconFile = iconUrl.replace('/icons/', '');
-		iconSha = createHash('sha256').update(fs.readFileSync(path.join(dataDir, 'icons', iconFile))).digest('hex');
+		iconFile = iconUrl.replace(/^\/(icons|pictures)\//, '');
+		iconSha = createHash('sha256').update(fs.readFileSync(path.join(dataDir, iconUrl.split('/')[1], iconFile))).digest('hex');
 		// The dashboard, seeded in the wire form: the tile points at the uploaded icon ("yours:<id>").
 		const p = 'imgs';
 		const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main', items: [
