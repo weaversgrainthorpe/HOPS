@@ -23,8 +23,10 @@
   import { editTitle } from '$lib/utils/editTitle';
   import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
   import { categoryIconTitle, type CategoryKind } from '$lib/icons/categoryIcon';
+  import type { PictureEntry } from '$lib/generated/wire';
 
-  export type EditableCategory = { id: string; name: string; icon?: string };
+  /** `entry`: a pictures table's category (its icon is a pointer, sent as it is); else Discovery's icon string (`icon`). */
+  export type EditableCategory = { id: string; name: string; icon?: string; entry?: PictureEntry };
 
   interface Props {
     category: EditableCategory;
@@ -50,6 +52,13 @@
   const start = splitOneIcon(category.icon);
   let icon = $state<string | undefined>(start.icon);
   let iconUrl = $state<string | undefined>(start.iconUrl);
+  // A pictures table's category holds a pointer ("" none chosen), drawn from its entry and from what is picked.
+  // svelte-ignore state_referenced_locally
+  const holdsPointer = category.entry !== undefined;
+  // svelte-ignore state_referenced_locally
+  let pointer = $state<string | undefined>(category.entry?.ref || undefined);
+  // svelte-ignore state_referenced_locally
+  let pickedEntry = $state<PictureEntry | undefined>(category.entry?.ref ? category.entry : undefined);
   let iconOpen = $state(false);
   let error = $state('');
   let saving = $state(false);
@@ -78,8 +87,13 @@
     const change: { name?: string; icon?: string } = {};
     if (name !== category.name) change.name = name;
     // No icon is a choice: an emptied field saves an empty icon (Task 87).
-    const chosen = joinOneIcon(icon, iconUrl, category.icon);
-    if (chosen !== (category.icon ?? '')) change.icon = chosen;
+    if (holdsPointer) {
+      // The pointer as it is: "" (no icon chosen) when the field is emptied.
+      if ((pointer ?? '') !== (category.entry?.ref ?? '')) change.icon = pointer ?? '';
+    } else {
+      const chosen = joinOneIcon(icon, iconUrl, category.icon);
+      if (chosen !== (category.icon ?? '')) change.icon = chosen;
+    }
     if (Object.keys(change).length === 0) {
       onclose();
       return;
@@ -119,6 +133,10 @@
       <TileIconField
         bind:icon
         bind:iconUrl
+        {holdsPointer}
+        bind:pointer
+        bind:entry={pickedEntry}
+        pointerFor={`this ${kind} category`}
         bind:open={iconOpen}
         emptyIsNoIcon
         background={false}

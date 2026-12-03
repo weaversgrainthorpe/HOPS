@@ -1,0 +1,664 @@
+<script lang="ts">
+  /**
+   * THE one list of icons, and THE one list of backgrounds (owner 2026-11-29: "there is only one set of results"):
+   * Settings › Icons, Settings › Backgrounds, the icon picker and the background picker all draw this, over the
+   * server's list (GET /api/icons or /api/backgrounds, the pictures tables). Built-ins and yours are one list, fully
+   * mixed; each row says whether it is built in or, for one of yours, how it came in (Uploaded, Discovered, From an
+   * address). One toolbar: Search (names, categories and where each is used), Source (Both, Yours, All built-in,
+   * each built-in set), Category, the set's own categories once a set is the Source, and Sort by over the whole
+   * list. The server pages it (thousands of built-ins are never sent at once: Pi Zero).
+   *
+   * Each row lists where it is used (the server's places, with Locate and Edit…), and has Edit… (rename, move to
+   * another category: any entry, a built-in too) and, for one of yours, Delete (with where it is used first).
+   * Upload and From address bring a picture in through the server's one door, into Uploads; a picture already
+   * there is not stored twice, and the message names the one HOPS used.
+   *
+   * `mode` 'manage' is the Settings page; 'choose' is a picker: each row has Choose (`onchoose`, given the row,
+   * whose `entry` the picker adds to the draft as it is), the places are not listed (Locate would leave the
+   * dialog), and the dialogs open above the picker. Every failure is shown; names are text only.
+   */
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
+  import Icon from '@iconify/svelte';
+  import {
+    getPictureList,
+    getPictureUsage,
+    uploadPicture,
+    editPicture,
+    deletePicture,
+    PictureInUseError,
+    type PictureKind
+  } from '$lib/utils/api';
+  import type { ListCategory, PictureAdded, PictureList, PictureRow, PictureUsage, UsePlace } from '$lib/generated/wire';
+  import { errorReason } from '$lib/utils/errors';
+  import { formatCount } from '$lib/utils/formatCount';
+  import { toast } from '$lib/stores/toast';
+  import { confirm } from '$lib/stores/confirmModal';
+  import { themeBackdrop } from '$lib/stores/themeBackdrop';
+  import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
+  import { presetUrl } from '$lib/utils/presetUrl';
+  import { drawnIcon } from '$lib/icons/iconPointer';
+  import { drawnIconName } from '$lib/icons/iconSets';
+  import { uploadingText, type UploadOutcome } from '$lib/utils/uploadResults';
+  import { clearLabel, nothingMatches } from '$lib/utils/noMatch';
+  import { markRow } from '$lib/utils/revealRow';
+  import { readPageSize } from '$lib/utils/pager';
+  import { PUT_TO_USE_SINCE, uncheckedDeleteText, unusedDeleteText } from '$lib/utils/deleteQuestions';
+  import { GLOBAL_SETTING_GROUPS } from '$lib/settings/globalGroups';
+  import {
+    ICON_UPLOAD_KINDS,
+    ICON_UPLOAD_TYPES,
+    PICTURE_RIGHTS_HINT,
+    shownIconName,
+    uploadTypeProblem,
+    uploadsHint,
+    usedByLine,
+    usePlace
+  } from '$lib/icons/iconManage';
+  import { BACKGROUND_PREVIEW_SIZE, BACKGROUND_UPLOAD_TYPES, backgroundTypeProblem } from '$lib/backgrounds/backgroundManage';
+  import { iconPlace, pictureBackgroundPlace, backgroundPlaceLabel } from '$lib/usage/places';
+  import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
+  import { PICTURE_WORDS, placesOf, rowFacts, rowParts } from '$lib/pictures/pictureList';
+  import SearchField from '$lib/components/shared/SearchField.svelte';
+  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
+  import SortBy from '$lib/components/shared/SortBy.svelte';
+  import Pager from '$lib/components/shared/Pager.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
+  import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
+  import UploadButton from '$lib/components/shared/UploadButton.svelte';
+  import UploadResults from '$lib/components/shared/UploadResults.svelte';
+  import Button from '$lib/components/shared/Button.svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import EditPictureDialog from '$lib/components/admin/EditPictureDialog.svelte';
+  import InUseDeleteDialog from '$lib/components/admin/InUseDeleteDialog.svelte';
+  import IconFromAddress from '$lib/components/admin/IconFromAddress.svelte';
+
+  interface Props {
+    kind: PictureKind;
+    mode?: 'manage' | 'choose';
+    /** Choose mode: Choose (or Add to / Remove from slideshow) on a row. */
+    onchoose?: (row: PictureRow) => void;
+    /** Choose mode: the refs chosen now (one, or a slideshow's), marked Chosen. */
+    chosen?: readonly string[];
+    /** Choose mode (backgrounds): a slideshow, so rows are added and removed rather than chosen. */
+    multiple?: boolean;
+    /** One of yours was deleted here (a picker drops it from what it chose). */
+    ondeleted?: (ref: string) => void;
+    /** Edit… on a place's background (Settings › Backgrounds opens its picker). */
+    oneditplace?: (place: BackgroundPlaceRef) => void;
+    /** The Settings page draws Upload and From address in its title row (CA3-08); the list then draws none. */
+    actionsInTitleRow?: boolean;
+    /** Out: an upload is running. */
+    busyUploading?: boolean;
+    /** Out: the list's categories as the server sent them (Manage categories reads them). */
+    categories?: ListCategory[];
+    /** Out: the built-in Sources with their counts (Settings › Icons' "Working with no internet"). */
+    sources?: PictureList['sources'];
+    /** Under the toolbar (the picker's manage link). */
+    belowToolbar?: Snippet;
+    /** Stacking for the dialogs it opens (above a picker). */
+    dialogZ?: string;
+    /** A tile's name: an upload's name when its file gives none. */
+    ownerName?: string;
+  }
+
+  let {
+    kind, mode = 'manage', onchoose, chosen = [], multiple = false, ondeleted, oneditplace, actionsInTitleRow = false,
+    busyUploading = $bindable(false), categories = $bindable([]), sources = $bindable([]), belowToolbar, dialogZ, ownerName = ''
+  }: Props = $props();
+
+  const words = $derived(PICTURE_WORDS[kind]);
+  const choosing = $derived(mode === 'choose');
+  const isIcon = $derived(kind === 'icon');
+  const UPLOADS_GROUP = GLOBAL_SETTING_GROUPS.find((g) => g.id === 'uploads')!;
+  // svelte-ignore state_referenced_locally
+  const PAGE_KEY = `pictures-${kind}-${mode}`;
+  const listId = $props.id();
+
+  // ── The toolbar and the page asked for ──
+  let query = $state('');
+  let source = $state('');
+  let category = $state('');
+  let setCategory = $state('');
+  let sort = $state('name');
+  let page = $state(1);
+  let size = $state(readPageSize(PAGE_KEY));
+  let searchBox = $state<HTMLInputElement>();
+  const SORTS = [
+    { value: 'name', label: 'Name' },
+    { value: 'most-used', label: 'Most used' },
+    { value: 'unused-first', label: 'Not used first' }
+  ];
+
+  // ── The list (one page) and where each is used ──
+  let list = $state<PictureList | null>(null);
+  let listError = $state('');
+  let loading = $state(false);
+  let usage = $state<PictureUsage | null>(null);
+  let usageError = $state('');
+  // Each read is numbered: an answer to an older one (the search typed on) is never shown over a newer one.
+  let asked = 0;
+
+  async function loadList(): Promise<void> {
+    const n = ++asked;
+    loading = true;
+    try {
+      const l = await getPictureList(kind, { q: query.trim(), source, category, setCategory, sort, page, size });
+      if (n !== asked) return;
+      list = l;
+      listError = '';
+      categories = l.categories;
+      sources = l.sources;
+    } catch (e) {
+      if (n === asked) listError = errorReason(e);
+    } finally {
+      if (n === asked) loading = false;
+    }
+  }
+
+  async function loadUsage(): Promise<void> {
+    try {
+      usage = await getPictureUsage(kind);
+      usageError = '';
+    } catch (e) {
+      usageError = errorReason(e);
+    }
+  }
+
+  /** Reads the list and where each is used again (after a change made elsewhere: Manage categories closed). */
+  export async function reload(): Promise<void> {
+    await Promise.all([loadList(), loadUsage()]);
+  }
+
+  /** After a place's Edit… (or a place found gone): reads where each is used again; a failure throws (the row says so). */
+  export async function refreshUsage(): Promise<void> {
+    await loadUsage();
+    if (usageError) throw new Error(usageError);
+  }
+
+  onMount(() => void reload());
+
+  // A new search, Source, category or order: page 1, read again (typing waits a moment, so each key isn't a read).
+  let first = true;
+  $effect(() => {
+    void query;
+    void source;
+    void category;
+    void setCategory;
+    void sort;
+    if (first) {
+      first = false;
+      return;
+    }
+    untrack(() => (page = 1));
+    const t = setTimeout(() => void loadList(), 200);
+    return () => clearTimeout(t);
+  });
+  // Another page or rows per page: read it.
+  let lastPage = '';
+  $effect(() => {
+    const key = `${page}/${size}`;
+    if (lastPage && key !== lastPage) untrack(() => void loadList());
+    lastPage = key;
+  });
+  // Another Source: a set category of the old one means nothing there.
+  $effect(() => {
+    void source;
+    untrack(() => (setCategory = ''));
+  });
+
+  const rows = $derived(list?.rows ?? []);
+  const sourceChoices = $derived((list?.sources ?? []).filter((s) => s.key !== '').map((s) => ({ id: s.key, name: s.label })));
+  const sourceCounts = $derived(new Map((list?.sources ?? []).map((s) => [s.key, s.count])));
+  const categoryChoices = $derived((list?.categories ?? []).map((c) => ({ id: c.ref, name: c.name })));
+  const categoryCounts = $derived(new Map((list?.categories ?? []).map((c) => [c.ref, c.count])));
+  const setChoices = $derived((list?.setCategories ?? []).map((c) => ({ id: c.name, name: c.name })));
+  const setCounts = $derived(new Map((list?.setCategories ?? []).map((c) => [c.name, c.count])));
+  const sourceName = $derived(list?.sources.find((s) => s.key === source)?.label ?? '');
+  const chosenFilters = $derived([
+    source ? sourceName : '',
+    category ? (list?.categories.find((c) => c.ref === category)?.name ?? '') : '',
+    setCategory
+  ]);
+  const usageStale = $derived(!!usageError && !!usage);
+
+  function clearFind() {
+    query = '';
+    source = '';
+    category = '';
+    setCategory = '';
+  }
+
+  /** Marks a row once it shows: one just added or changed (a search that hides it is cleared first). */
+  async function reveal(ref: string) {
+    if (!rows.some((r) => r.entry.ref === ref)) {
+      clearFind();
+      sort = 'name';
+      await loadList();
+    }
+    await tick();
+    await markRow(`[data-picture-list="${listId}"] [data-picture-ref="${CSS.escape(ref)}"]`);
+  }
+
+  // ── Upload and From address ──
+  let uploading = $state(false);
+  $effect(() => {
+    busyUploading = uploading;
+  });
+  let uploadProgress = $state('');
+  let uploadResults = $state<UploadOutcome[]>([]);
+  let showFromAddress = $state(false);
+
+  /** The title row's Upload (actionsInTitleRow). */
+  export function upload(files: File[]) {
+    void handleFiles(files);
+  }
+  /** The title row's From address (actionsInTitleRow): shows or hides the form. */
+  export function toggleFromAddress() {
+    showFromAddress = !showFromAddress;
+  }
+
+  /** What an add says: the one HOPS used when the picture was already there, else what it was added as. */
+  const addedText = (a: PictureAdded) => (a.reused ? (a.notice ?? `Already one of yours, as "${a.entry.name}"`) : `Added as "${a.entry.name}"`);
+
+  async function handleFiles(files: File[]) {
+    uploading = true;
+    uploadResults = [];
+    const results: UploadOutcome[] = [];
+    let firstAdded: PictureAdded | null = null;
+    const added: string[] = [];
+    try {
+      for (const [i, file] of files.entries()) {
+        uploadProgress = uploadingText(i, files.length);
+        const bad = isIcon ? uploadTypeProblem(file) : backgroundTypeProblem(file);
+        if (bad) {
+          results.push({ file: file.name, ok: false, message: bad });
+          continue;
+        }
+        try {
+          const a = await uploadPicture(kind, file, { tileName: ownerName });
+          results.push({ file: file.name, ok: true, message: addedText(a) });
+          firstAdded ??= a;
+          added.push(a.entry.ref);
+        } catch (err) {
+          results.push({ file: file.name, ok: false, message: errorReason(err) });
+        }
+      }
+    } finally {
+      uploadResults = results;
+      uploading = false;
+      uploadProgress = '';
+    }
+    if (!firstAdded) return;
+    await reload();
+    if (choosing && multiple) {
+      // A slideshow: every uploaded background joins it (one already in it stays in it).
+      for (const ref of added) {
+        const row = await rowOf(ref);
+        if (row && !chosen.includes(ref)) onchoose?.(row);
+      }
+    } else if (choosing && !results.some((r) => !r.ok)) {
+      // A picker: an upload made there is made to be used (as From address's "Add and use"), unless a file failed
+      // (the picker stays open so its result can be read).
+      const row = await rowOf(firstAdded.entry.ref);
+      if (row) {
+        onchoose?.(row);
+        return;
+      }
+    }
+    await reveal(firstAdded.entry.ref);
+  }
+
+  /** The row of ref, read from the server (it may be on another page): null when it can't be read. */
+  async function rowOf(ref: string): Promise<PictureRow | null> {
+    const here = rows.find((r) => r.entry.ref === ref);
+    if (here) return here;
+    try {
+      const l = await getPictureList(kind, { source: 'yours', size: 200 });
+      return l.rows.find((r) => r.entry.ref === ref) ?? null;
+    } catch (e) {
+      toast.error(`Couldn't read the new ${words.one}: ${errorReason(e)}`);
+      return null;
+    }
+  }
+
+  async function fromAddressAdded(a: PictureAdded) {
+    showFromAddress = false;
+    toast.success(a.reused ? (a.notice ?? `Already one of yours, as "${a.entry.name}"`) : `Added "${a.entry.name}" (From an address)`);
+    await reload();
+    if (choosing) {
+      // The picker uses it (HOPS's copy, never the address); one already in a slideshow stays in it.
+      const row = await rowOf(a.entry.ref);
+      if (row && !(multiple && chosen.includes(row.entry.ref))) onchoose?.(row);
+      return;
+    }
+    await reveal(a.entry.ref);
+  }
+
+  // ── Edit… ──
+  let editing = $state<PictureRow | null>(null);
+  async function saveEdit(row: PictureRow, changes: { name?: string; category?: string }) {
+    const to = changes.category ?? row.category;
+    await editPicture(kind, row.entry.ref, {
+      name: changes.name ?? row.name,
+      category: to,
+      categoryName: list?.categories.find((c) => c.ref === to)?.name ?? ''
+    });
+  }
+
+  // ── Delete (yours): where it is used first ──
+  let deleting = $state('');
+  let inUse = $state<{ row: PictureRow; places: UsePlace[]; note?: string } | null>(null);
+  let inUseError = $state('');
+
+  async function remove(row: PictureRow) {
+    await loadUsage();
+    const places = usageError ? null : placesOf(usage, row.entry.ref);
+    if (places && places.length > 0) {
+      inUse = { row, places };
+      inUseError = '';
+      return;
+    }
+    const ok = await confirm({
+      title: `Delete "${row.name}"?`,
+      message: places ? unusedDeleteText(words.places) : uncheckedDeleteText(usageError),
+      confirmText: 'Delete',
+      confirmStyle: 'danger'
+    });
+    if (ok) await doDelete(row, false, places !== null);
+  }
+
+  async function doDelete(row: PictureRow, clear: boolean, listed = true) {
+    deleting = row.entry.ref;
+    try {
+      const done = await deletePicture(kind, row.entry.ref, { clear });
+      inUse = null;
+      toast.success(done.message);
+      ondeleted?.(row.entry.ref);
+      await reload();
+    } catch (e) {
+      if (e instanceof PictureInUseError) {
+        // In use after all: show the places before anything goes.
+        inUse = { row, places: e.places, note: listed ? PUT_TO_USE_SINCE : undefined };
+        inUseError = '';
+      } else if (inUse) {
+        inUseError = `Couldn't delete "${row.name}": ${errorReason(e)}`;
+      } else {
+        toast.error(`Couldn't delete "${row.name}": ${errorReason(e)}`);
+      }
+    } finally {
+      deleting = '';
+    }
+  }
+
+  const placeRow = (u: UsePlace, i: number) => (isIcon ? iconPlace(u, i) : pictureBackgroundPlace(u, i));
+  const placeWords = (u: UsePlace) => (isIcon || !['dashboard', 'tab', 'folder'].includes(u.kind) ? usePlace(u) : backgroundPlaceLabel(u));
+  const afterText = $derived(
+    isIcon
+      ? 'each of these shows no icon until you choose another one.'
+      : 'each of these shows what is behind it until you choose another background; a slideshow goes on with its other backgrounds.'
+  );
+  // A row's picture that failed to load: shown as the unavailable mark, never as a broken image.
+  let failed = $state<Record<string, true>>({});
+</script>
+
+{#snippet picture(row: PictureRow, px: number)}
+  {@const d = isIcon ? drawnIcon(row.entry.ref, [[row.entry]]) : { address: row.entry.address }}
+  {#if row.missing || row.unknown || failed[row.entry.ref] || (!d.address && !('name' in d && d.name))}
+    <span class="unavailable" role="img" aria-label={isIcon ? 'Icon unavailable' : 'Background unavailable'} title={isIcon ? 'Icon unavailable' : 'Background unavailable'}>
+      <Icon icon="mdi:image-off-outline" width={px > 100 ? 48 : 22} />
+    </span>
+  {:else if d.address && isIcon}
+    <img use:chosenIconOnError={d.address} src={iconSrc(d.address, $themeBackdrop)} alt="" loading="lazy" decoding="async" style:width="{px}px" style:height="{px}px" />
+  {:else if d.address}
+    <img src={presetUrl(d.address)} alt="" loading="lazy" decoding="async" onerror={() => (failed = { ...failed, [row.entry.ref]: true })} />
+  {:else if 'name' in d && d.name}
+    <Icon icon={drawnIconName(d.name)} width={px} height={px} />
+  {/if}
+{/snippet}
+
+<div class="picture-list" data-picture-list={listId} data-picture-kind={kind}>
+  {#if listError}
+    <LoadError what={`the ${words.many}`} error={listError} stale={!!list} retryLabel={`Retry the ${words.many}`} onretry={loadList} />
+  {/if}
+  {#if usageError}
+    <LoadError
+      what={`where the ${words.many} are used`}
+      error={`Couldn't work out where the ${words.many} are used: ${usageError}`}
+      whole
+      note="Deleting still checks first."
+      stale={!!usage}
+      staleNote={`What each ${words.one} shows is from an earlier check and may be out of date.`}
+      retryLabel={`Retry where the ${words.many} are used`}
+      onretry={loadUsage}
+    />
+  {/if}
+  {#if list?.problem}
+    <p class="alert-warning" role="status" data-testid="picture-list-problem">{list.problem}.</p>
+  {/if}
+
+  <div class="toolbar top-toolbar" role="group" aria-label={`Find ${words.many}`}>
+    <SearchField class="field grow" bind:value={query} bind:input={searchBox} placeholder="Name, category or where used…"
+      found={list?.total} total={list?.all} narrowed={!!(category || setCategory)} />
+    <div class="field">
+      <label for={`${listId}-source`}>Source</label>
+      <CategorySelect id={`${listId}-source`} categories={sourceChoices} counts={sourceCounts} allLabel="Both" allCount={sourceCounts.get('')} bind:value={source} />
+    </div>
+    <div class="field">
+      <label for={`${listId}-category`}>Category</label>
+      <CategorySelect id={`${listId}-category`} categories={categoryChoices} counts={categoryCounts} allLabel="All categories" allCount={list?.all} bind:value={category} />
+    </div>
+    {#if setChoices.length > 0}
+      <div class="field">
+        <label for={`${listId}-set-category`}>{sourceName} category</label>
+        <CategorySelect id={`${listId}-set-category`} categories={setChoices} counts={setCounts} allLabel={`All ${sourceName}`} allCount={list?.all} bind:value={setCategory} />
+      </div>
+    {/if}
+    <SortBy bind:value={sort} options={SORTS} />
+  </div>
+  {#if belowToolbar}{@render belowToolbar()}{/if}
+
+  {#if !actionsInTitleRow}
+    <div class="toolbar" role="group" aria-label={`${isIcon ? 'Icon' : 'Background'} actions`}>
+      <UploadButton what={words.many} inputLabel={`Choose ${isIcon ? 'icon images' : 'backgrounds'} to upload`} accept={isIcon ? ICON_UPLOAD_TYPES : BACKGROUND_UPLOAD_TYPES}
+        {uploading} disabled={!list} onfiles={(f) => void handleFiles(f)} />
+      <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!list}>From address</Button>
+    </div>
+  {/if}
+  <!-- Where an upload goes (always Uploads, Tasks 90 and 95), how to move one, the rights line (Task 152), the largest file. -->
+  <p class="muted small note" data-testid="upload-hint">{uploadsHint(words.list)}</p>
+  <p class="muted small note" data-testid="picture-rights-hint">{PICTURE_RIGHTS_HINT}</p>
+  <p class="muted small note last-note" data-testid="upload-limit">
+    The largest {words.one} file you can upload is set in {#if choosing}Settings › Global settings › {UPLOADS_GROUP.label}{:else}<a class="settings-link" href={`/settings/global#${UPLOADS_GROUP.id}`}>Settings › Global settings › {UPLOADS_GROUP.label}</a>{/if}.
+  </p>
+
+  {#if showFromAddress}
+    <div class="from-address-panel">
+      <IconFromAddress {kind} addLabel={choosing ? 'Add and use' : 'Add'} onAdded={(a) => void fromAddressAdded(a)} onCancel={() => (showFromAddress = false)} />
+    </div>
+  {/if}
+  {#if uploadProgress}<p class="muted" role="status">{uploadProgress}</p>{/if}
+  {#if uploadResults.length > 0}
+    <UploadResults results={uploadResults} noun={{ one: words.one, many: words.many }} ondismiss={() => (uploadResults = [])} />
+  {/if}
+
+  {#if !list && !listError}
+    <p class="muted">Loading…</p>
+  {:else if list}
+    {#if list.all === 0 && source === 'yours'}
+      <EmptyState icon="mdi:image-multiple-outline"
+        text={isIcon
+          ? `No icons of your own yet. Upload ${ICON_UPLOAD_KINDS} images, one or several at a time, or add one From address.`
+          : 'No backgrounds of your own yet. Upload JPEG, PNG, GIF or WebP backgrounds, one or several at a time, or add one From address.'} />
+    {:else if rows.length === 0}
+      <EmptyState text={nothingMatches(query, chosenFilters)} clear={{ label: clearLabel(chosenFilters), onclick: clearFind, focus: () => searchBox }} />
+    {:else}
+      <ul class="picture-rows" class:stale-data={!!listError || loading} aria-label={words.list}>
+        {#each rows as row (row.entry.ref)}
+          {@const places = usageError && !usage ? null : placesOf(usage, row.entry.ref)}
+          {@const isChosen = choosing && chosen.includes(row.entry.ref)}
+          <UsageGroup
+            data-picture-ref={row.entry.ref}
+            data-built-in={row.builtIn ? '' : undefined}
+            data-chosen={isChosen ? '' : undefined}
+            name={row.name}
+            shownName={shownIconName(row.name)}
+            thumbShape={isIcon ? 'icon' : 'picture'}
+            parts={rowParts(row, isChosen && !multiple).concat(isChosen && multiple ? [{ text: 'In the slideshow', kind: 'tag' }] : [])}
+            usedText={places ? usedByLine(places) : ''}
+            places={places ? places.map(placeRow) : null}
+            stale={usageStale}
+            placesLabel={`Where ${row.name} is used`}
+            onplacechanged={refreshUsage}
+            {oneditplace}
+            compact={choosing}
+          >
+            {#snippet thumb()}
+              {#snippet pic(px: number)}{@render picture(row, px)}{/snippet}
+              <PreviewThumb name={row.name} source={rowFacts(row)} picture={pic} shape={isIcon ? 'icon' : 'picture'}
+                largeSize={isIcon ? undefined : BACKGROUND_PREVIEW_SIZE} aspect={!isIcon && row.width && row.height ? row.width / row.height : null} />
+            {/snippet}
+            {#snippet actions()}
+              {#if choosing}
+                {#if multiple}
+                  <Button variant="secondary" size="small" icon={isChosen ? 'mdi:minus' : 'mdi:plus'} ariaLabel={`${isChosen ? 'Remove' : 'Add'} ${row.name} ${isChosen ? 'from' : 'to'} the slideshow`} onclick={() => onchoose?.(row)}>{isChosen ? 'Remove from slideshow' : 'Add to slideshow'}</Button>
+                {:else}
+                  <Button variant="secondary" size="small" icon="mdi:check" ariaLabel={`Choose ${row.name}`} onclick={() => onchoose?.(row)}>Choose</Button>
+                {/if}
+              {/if}
+              <ActionButton action="edit" small={choosing} onclick={() => (editing = row)} ariaLabel={`Edit ${row.name}`} title="Rename, or move to another category" />
+              {#if !row.builtIn}
+                <ActionButton action="delete" small={choosing} busy={deleting === row.entry.ref} disabled={deleting !== ''} ariaLabel={`Delete ${row.name}`} onclick={() => void remove(row)} />
+              {/if}
+            {/snippet}
+          </UsageGroup>
+        {/each}
+      </ul>
+      <Pager listKey={PAGE_KEY} total={list.total} bind:page bind:size name={words.list} />
+    {/if}
+  {/if}
+</div>
+
+{#if editing}
+  {@const row = editing}
+  <EditPictureDialog
+    id={`${listId}-edit`}
+    noun={kind}
+    name={row.name}
+    category={row.category}
+    categories={categoryChoices}
+    facts={rowFacts(row)}
+    manage={choosing ? (isIcon ? 'icons' : 'backgrounds') : undefined}
+    save={(changes) => saveEdit(row, changes)}
+    onsaved={async () => {
+      await reload();
+      await reveal(row.entry.ref);
+    }}
+    onclose={() => (editing = null)}
+    zIndex={dialogZ}
+  >
+    {#snippet preview()}
+      <div class="dialog-thumb" class:wide={!isIcon}>{@render picture(row, isIcon ? 128 : 320)}</div>
+    {/snippet}
+  </EditPictureDialog>
+{/if}
+
+{#if inUse}
+  {@const target = inUse}
+  <InUseDeleteDialog
+    id={`${listId}-in-use`}
+    title={`Delete "${target.row.name}"?`}
+    places={target.places.map((u, i) => ({ label: placeWords(u), usage: placeRow(u, i) }))}
+    {afterText}
+    note={target.note}
+    error={inUseError}
+    busy={deleting === target.row.entry.ref}
+    oncancel={() => (inUse = null)}
+    ondelete={() => void doDelete(target.row, true)}
+    zIndex={dialogZ}
+    locate={!choosing}
+  />
+{/if}
+
+<style>
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem 1rem;
+    margin-bottom: 1rem;
+  }
+  .top-toolbar {
+    margin-bottom: 1.25rem;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: var(--font-small);
+    color: var(--text-secondary);
+  }
+  .toolbar :global(.field.grow) {
+    flex: 1 1 14rem;
+  }
+  .toolbar :global(.field input),
+  .field :global(select) {
+    min-width: 0;
+    box-sizing: border-box;
+    min-height: 2.4rem;
+  }
+  .note {
+    margin: 0 0 0.25rem;
+  }
+  .last-note {
+    margin-bottom: 1rem;
+  }
+  .from-address-panel {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 0.75rem 0.9rem;
+    margin-bottom: 1rem;
+    background: var(--bg-secondary);
+  }
+  .muted {
+    color: var(--text-secondary);
+  }
+  .small {
+    font-size: var(--font-small);
+  }
+  .picture-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .unavailable {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    color: var(--color-warning-text);
+  }
+  .dialog-thumb {
+    width: 144px;
+    height: 144px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.4rem;
+    background: var(--bg-tertiary);
+  }
+  .dialog-thumb.wide {
+    width: 320px;
+    height: auto;
+    min-height: 144px;
+  }
+  .dialog-thumb :global(img) {
+    max-width: 100%;
+    object-fit: contain;
+  }
+</style>

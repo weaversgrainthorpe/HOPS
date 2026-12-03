@@ -24,9 +24,15 @@
   import { splitOneIcon } from '$lib/icons/oneIcon';
   import { markRow } from '$lib/utils/revealRow';
   import type { CategoryKind } from '$lib/icons/categoryIcon';
+  import type { PictureEntry } from '$lib/generated/wire';
+  import { drawnIcon } from '$lib/icons/iconPointer';
   import { countWords } from '$lib/utils/formatCount';
 
-  type Category = { id: string; name: string; icon?: string };
+  /**
+   * A category: its icon is `entry` for the pictures tables' categories (Settings › Icons and › Backgrounds: the
+   * draft entry, `ref` "" when none is chosen), else Discovery's one stored icon string (`icon`, until phase 3.7).
+   */
+  type Category = { id: string; name: string; icon?: string; entry?: PictureEntry };
 
   interface Props {
     /** Which page's categories (Edit category's icon editor names it). */
@@ -93,8 +99,10 @@
   let brokenPictures = $state<Record<string, true>>({});
 </script>
 
-{#snippet catIcon(stored: string)}
-  {@const f = splitOneIcon(stored)}
+{#snippet catIcon(c: Category)}
+  {@const d = c.entry ? drawnIcon(c.entry.ref, [[c.entry]]) : null}
+  {@const stored = c.entry ? c.entry.ref : (c.icon ?? '')}
+  {@const f = d ? { icon: d.missing ? undefined : d.name, iconUrl: d.address } : splitOneIcon(c.icon ?? '')}
   {#if !f.icon && !f.iconUrl}
     <!-- No icon (Task 87: a category's icon is optional): no picture, nothing for screen readers, but a
          space as wide as an icon, so the names still line up. -->
@@ -125,7 +133,7 @@
       <ul class="cat-list" class:stale-data={loadFailed} aria-label="Your categories">
         {#each categories as c (c.id)}
           <li class="cat-row" data-category-row={c.id}>
-            {@render catIcon(c.icon ?? '')}
+            {@render catIcon(c)}
             <span class="cat-name">{c.name}</span>
             <span class="cat-count">{countOf(c)}</span>
             <span class="cat-actions">
@@ -145,7 +153,7 @@
       <ul class="cat-list builtin-list" class:stale-data={loadFailed} aria-labelledby="builtin-categories-heading" data-builtin-categories>
         {#each builtIns as c (c.id)}
           <li class="cat-row" data-category-row={c.id}>
-            {@render catIcon(c.icon ?? '')}
+            {@render catIcon(c)}
             <span class="cat-name">{c.name}</span>
           </li>
         {/each}

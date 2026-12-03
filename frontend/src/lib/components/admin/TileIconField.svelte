@@ -13,12 +13,13 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import IconEditModal from './IconEditModal.svelte';
   import NoIconButton from '../editor/NoIconButton.svelte';
-  import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
   import { iconUrlSummary } from '$lib/icons/iconManage';
   import { isOutsidePicture } from '$lib/utils/hopsPicture';
   import { iconSetIncluded } from '$lib/icons/iconSets';
   import { config } from '$lib/stores/config';
-  import { NO_ICON, drawnIcon, entryLists, iconEntriesGetter, pickedPointer, pickedPictureRefusal } from '$lib/icons/iconPointer';
+  import { NO_ICON, drawnIcon, entryLists, iconEntriesGetter } from '$lib/icons/iconPointer';
+  import type { PictureEntry } from '$lib/generated/wire';
+  import { addPictureEntry } from '$lib/stores/editSession';
 
   interface Props {
     icon?: string;
@@ -42,13 +43,17 @@
     /** The icon editor's title, saying what the icon is for (`Icon for icon category "Pets"`); "Edit icon" when not given. */
     editorTitle?: string;
     /**
-     * A dashboard's tile, folder or tab: the field holds its ONE icon pointer (`pointer`, iconPointer.ts), not
-     * `icon`/`iconUrl`/`noIcon`. A set icon is kept by its name and a built-in app icon by its key; the icon one
-     * already has is kept as it is. A new pick of any other picture (your icons, an upload, From address) is
-     * refused at once until phase 3.4 moves the picker over.
+     * A dashboard's tile, folder or tab (or a pictures table's category): the field holds its ONE icon pointer
+     * (`pointer`, iconPointer.ts), not `icon`/`iconUrl`/`noIcon`. A pick from the icon list is kept by its row's
+     * pointer, a set icon typed by its name; the icon one already has is kept as it is.
      */
     holdsPointer?: boolean;
     pointer?: string;
+    /**
+     * Out (pointer fields): the picked row's entry, as the server sent it, so the field draws it and its dialog adds
+     * it to the draft's icons list as it is (a dashboard's) on Save. Undefined when the pick has none (a set icon).
+     */
+    entry?: PictureEntry;
     /** What the icon is for, in the refusal ("this tile"). */
     pointerFor?: string;
   }
@@ -66,13 +71,14 @@
     editorTitle,
     holdsPointer = false,
     pointer = $bindable(),
+    entry = $bindable(),
     pointerFor = 'this'
   }: Props = $props();
 
   // A dashboard's pointer, drawn (a built-in by its key, one of yours from the dashboard's entries), and as the
   // fields the picker shows. One this HOPS can't draw shows as nothing chosen, and is kept until another is picked.
   const ownIconEntries = iconEntriesGetter();
-  const drawnPointer = $derived(holdsPointer ? drawnIcon(pointer, entryLists(ownIconEntries(), $config)) : {});
+  const drawnPointer = $derived(holdsPointer ? drawnIcon(pointer, [entry ? [entry] : undefined, ...entryLists(ownIconEntries(), $config)]) : {});
   const curIcon = $derived(holdsPointer ? (drawnPointer.missing ? undefined : drawnPointer.name) : icon);
   const curUrl = $derived(holdsPointer ? drawnPointer.address : iconUrl);
   const curNoIcon = $derived(holdsPointer ? pointer === NO_ICON && !emptyIsNoIcon : noIcon);
@@ -81,21 +87,26 @@
   /** A Save the pointer can't hold (a backstop: the picker refuses such a pick at once), said in the picker. */
   let pickRefusal = $state('');
 
-  // An image's summary names it from the icon library ("Uploaded icon: <name>").
-  $effect(() => {
-    if (curUrl) void ensureIconLibrary();
+  // A pointer's picture is named from its entry ("Your icon: <name>"), as the server sent it.
+  const pointerName = $derived.by(() => {
+    if (!holdsPointer || !pointer) return '';
+    for (const l of [entry ? [entry] : undefined, ...entryLists(ownIconEntries(), $config)]) {
+      const e = l?.find((x) => x.ref === pointer);
+      if (e) return e.name ?? '';
+    }
+    return '';
   });
 
   const textOnlyChosen = $derived(!emptyIsNoIcon && curNoIcon === true);
   const nothingChosen = $derived(textOnlyChosen || (emptyIsNoIcon && !curIcon && !curUrl && !drawnPointer.missing));
   // The icon dialog's draft (tenet 5: its Cancel throws away just its changes): copied when it opens, handed
   // to the field only on its Save.
-  let draft = $state<{ icon?: string; iconUrl?: string; iconBgColor?: string; noIcon?: boolean }>({});
+  let draft = $state<{ icon?: string; iconUrl?: string; iconBgColor?: string; noIcon?: boolean; entry?: PictureEntry }>({});
   let wasOpen = false;
   // Before the dialog draws (effect.pre), so it opens with the field's values, whoever opened it.
   $effect.pre(() => {
     if (open && !wasOpen) {
-      draft = { icon: curIcon, iconUrl: curUrl, iconBgColor, noIcon: curNoIcon };
+      draft = { icon: curIcon, iconUrl: curUrl, iconBgColor, noIcon: curNoIcon, entry: undefined };
       pickRefusal = '';
     }
     wasOpen = open;
@@ -106,14 +117,12 @@
    * icon) is chosen — never quietly swapped for the default.
    */
   let deletedPicture = $state('');
-  function pictureDeleted(p: { name: string; imageUrl?: string }) {
-    if (!p.imageUrl || p.imageUrl !== curUrl) return;
-    if (holdsPointer) pointer = undefined;
-    else {
-      iconUrl = undefined;
-      icon = '';
-    }
-    deletedPicture = p.name;
+  function pictureDeleted(ref: string) {
+    if (draft.entry?.ref === ref) draft.entry = undefined;
+    if (!holdsPointer || ref !== pointer) return;
+    deletedPicture = pointerName || 'your icon';
+    pointer = undefined;
+    entry = undefined;
   }
   $effect(() => {
     if (curIcon || curUrl || curNoIcon) deletedPicture = '';
@@ -125,14 +134,20 @@
       if (draft.noIcon) pointer = emptyIsNoIcon ? undefined : NO_ICON;
       // A pointer HOPS can't draw, and nothing picked: kept as it is (never dropped without a word).
       else if (missing && !draft.icon && !draft.iconUrl) { /* unchanged */ }
+      // A row picked from the icon list: its pointer, and its entry for the draft, as the server sent them.
+      else if (draft.entry) {
+        pointer = draft.entry.ref;
+        entry = draft.entry;
+        addPictureEntry('icons', draft.entry);
+      }
       // The picture it already has (one of yours too) is kept as it is.
-      else if (!(draft.iconUrl && draft.iconUrl === curUrl)) {
-        const picked = pickedPointer(draft.icon, draft.iconUrl);
-        if (picked.refused) {
-          pickRefusal = pickedPictureRefusal(pointerFor);
-          return;
-        }
-        pointer = picked.pointer;
+      else if (draft.iconUrl && draft.iconUrl === curUrl) { /* unchanged */ }
+      // A set icon typed by its name.
+      else if (!draft.iconUrl) pointer = draft.icon?.trim() || undefined;
+      // A picture with no row (never sent by the icon list): said, and nothing changes.
+      else {
+        pickRefusal = PICK_AGAIN;
+        return;
       }
       open = false;
       return;
@@ -143,14 +158,8 @@
     open = false;
   }
 
-  /**
-   * Pointer fields only: a picture the pointer can't hold yet (anything but a built-in app icon, or the picture it
-   * already has), refused at once in the picker; an upload (no address yet) is always one of yours.
-   */
-  function refusePicture(v: string | undefined): string {
-    if (v && (v === curUrl || !pickedPointer(undefined, v).refused)) return '';
-    return pickedPictureRefusal(pointerFor);
-  }
+  /** Said if a picture arrives without its row (the icon list always sends one): pick it again. */
+  const PICK_AGAIN = "HOPS couldn't tell which icon that is. Click Browse and choose it again from the list.";
 
   // An icon at an outside address (put in the database by hand: HOPS copies them in or removes them
   // only when old data arrives, Task 195): it shows HOPS's generic icon, and a save refuses it, so the
@@ -195,7 +204,7 @@
       {:else if textOnlyChosen}
         No icon (name and description only)
       {:else if curUrl}
-        {iconUrlSummary(curUrl, $iconLibrary)}
+        {iconUrlSummary(curUrl, pointerName)}
       {:else if curIcon}
         <code>{curIcon}</code>
       {:else if emptyIsNoIcon}
@@ -244,8 +253,8 @@
     {background}
     onIconChange={(v) => { draft.icon = v ?? ''; if (v) { draft.noIcon = undefined; pickRefusal = ''; } }}
     onIconUrlChange={(v) => { draft.iconUrl = v; if (v) draft.noIcon = undefined; }}
+    onEntryChange={(e) => (draft.entry = e)}
     refusal={pickRefusal}
-    refusePicture={holdsPointer ? refusePicture : undefined}
     onIconBgColorChange={(v) => (draft.iconBgColor = v)}
     onSave={saveDraft}
     onPictureDeleted={pictureDeleted}

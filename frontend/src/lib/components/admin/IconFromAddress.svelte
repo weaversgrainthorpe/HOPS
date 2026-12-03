@@ -18,15 +18,15 @@
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import { previewIconFromAddress, addIconFromAddress, previewBackgroundFromAddress, addBackgroundFromAddress } from '$lib/utils/api';
-  import { loadIconLibrary } from '$lib/icons/iconLibrary';
-  import { nameFromAddress, nameProblem, UPLOADS_ICON_CATEGORY } from '$lib/icons/iconManage';
-  import { BACKGROUND_PREVIEW_SIZE, UPLOADED_BACKGROUND_CATEGORY } from '$lib/backgrounds/backgroundManage';
+  import { previewIconFromAddress, previewBackgroundFromAddress, addPictureFromAddress } from '$lib/utils/api';
+  import type { PictureAdded } from '$lib/generated/wire';
+  import { nameFromAddress, nameProblem } from '$lib/icons/iconManage';
+  import { BACKGROUND_PREVIEW_SIZE } from '$lib/backgrounds/backgroundManage';
   import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
 
   interface Props {
-    /** The picture is in the icon library (the library is already reloaded) or Your backgrounds. */
-    onAdded: (saved: { id: string; url: string; name: string; created: boolean }) => void;
+    /** The picture is one of yours now (or was already: `reused`, and `notice` names the one HOPS used). */
+    onAdded: (added: PictureAdded) => void;
     onCancel?: () => void;
     /** The Add button's words (the pickers: "Add and use"). */
     addLabel?: string;
@@ -87,8 +87,7 @@
     error = '';
     busy = 'add';
     try {
-      const saved = isIcon ? await addIconFromAddress(preview.dataUrl, name.trim(), UPLOADS_ICON_CATEGORY) : await addBackgroundFromAddress(preview.dataUrl, name.trim(), UPLOADED_BACKGROUND_CATEGORY);
-      if (isIcon) await loadIconLibrary();
+      const saved = await addPictureFromAddress(kind, preview.dataUrl, name.trim());
       address = '';
       name = '';
       preview = null;

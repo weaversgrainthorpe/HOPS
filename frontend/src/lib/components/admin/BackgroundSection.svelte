@@ -26,7 +26,9 @@
   import ManageLink from '$lib/components/shared/ManageLink.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { presetUrl } from '$lib/utils/presetUrl';
-  import BackgroundList, { type Picture } from './BackgroundList.svelte';
+  import PictureList from './PictureList.svelte';
+  import type { PictureEntry, PictureRow } from '$lib/generated/wire';
+  import { addPictureEntry } from '$lib/stores/editSession';
   import Button from '$lib/components/shared/Button.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import Icon from '@iconify/svelte';
@@ -42,7 +44,7 @@
   import { isKnownTransition, isTransitionAlias, randomTransition, slideshowTransition, type TransitionName } from '$lib/components/background/backgroundTransitions';
   import { folderColourFromBackground } from '$lib/components/background/legacyFolderColour';
   import { config } from '$lib/stores/config';
-  import { backgroundEntriesGetter, pickedBackgroundRefusal, pickedPicture, pictureAddress, pictureEntryLists } from '$lib/backgrounds/backgroundPointer';
+  import { backgroundEntriesGetter, pictureAddress, pictureEntryLists } from '$lib/backgrounds/backgroundPointer';
   import {
     slideshowInterval as clampInterval,
     slideshowTransitionDuration as clampDuration,
@@ -171,10 +173,10 @@
   );
   /** Where each picture is drawn from: a built-in by its key, one of yours from the dashboard's entries. */
   const ownEntries = backgroundEntriesGetter();
-  const pictureLists = $derived(pictureEntryLists(ownEntries(), $config));
+  // The rows picked here (their entries, as the server sent them), drawn before the draft's and the stored ones.
+  let pickedEntries = $state<PictureEntry[]>([]);
+  const pictureLists = $derived([pickedEntries, ...pictureEntryLists(ownEntries(), $config)]);
   const addr = (p: string) => pictureAddress(p, pictureLists);
-  /** A new pick the dashboard can't hold yet (until 3.4), said at once under the list. */
-  let pickRefusal = $state('');
   // svelte-ignore state_referenced_locally
   let intervalText = $state(String(clampInterval(background?.interval)));
   // Typed as text (AmountField): an amount outside INTERVAL_MIN–INTERVAL_MAX is refused, never clamped.
@@ -264,7 +266,7 @@
   let curtainAnimating = $state(false);
 
   // The picture list (Settings › Backgrounds' own, in choose mode).
-  let pictureList = $state<BackgroundList | null>(null);
+  let pictureList = $state<PictureList | null>(null);
   /** A picture's name, when HOPS knows one (the list, a built-in, its entry): '' otherwise, never its pointer. */
   function knownName(pointer: string): string {
     const n = pictureName(pointer);
@@ -272,40 +274,30 @@
   }
   const MISSING_NAME = 'an image that is no longer in HOPS';
   /** A picture's name for the Chosen line: yours or a built-in one, else its entry's; never its pointer. */
-  let listMine = $state<Picture[]>([]);
+  let pickedNames = $state<Record<string, string>>({});
   function pictureName(pointer: string): string {
     const url = addr(pointer);
-    return listMine.find((p) => p.url === url)?.name ?? BACKGROUND_PRESETS.find((p) => p.url === url)?.name
+    return pickedNames[pointer] ?? BACKGROUND_PRESETS.find((p) => p.url === url)?.name
       ?? pictureLists.flatMap((l) => l ?? []).find((e) => e.ref === pointer)?.name ?? MISSING_NAME;
   }
 
   /** After the shared delete: drop it from this background's choices. */
-  function imageDeleted(image: { id: string; url: string }) {
-    slideshowImages = slideshowImages.filter((p) => addr(p) !== image.url);
-    if (addr(singleImageUrl) === image.url) {
+  function imageDeleted(ref: string) {
+    slideshowImages = slideshowImages.filter((p) => p !== ref);
+    if (singleImageUrl === ref) {
       singleImageUrl = '';
     }
   }
 
   /**
-   * The list's choice as a pointer: one this background already holds (one of yours too) by its own pointer, a
-   * built-in by its key. Any other picture is refused at once until phase 3.4 moves the picker over.
+   * The list's choice: its row's pointer, and its entry (as the server sent it) so this section and the draft
+   * draw it at once.
    */
-  function pointerFor(url: string): string | null {
-    const held = [...slideshowImages, singleImageUrl].find((p) => p && addr(p) === url);
-    if (held) return held;
-    const picked = pickedPicture(url);
-    if (picked.refused) {
-      pickRefusal = pickedBackgroundRefusal(`this ${caps.opacityNoun}`, caps.inherit.kind === 'picture-or-behind' ? `"${caps.inherit.inheritLabel}"` : 'None');
-      return null;
-    }
-    return picked.pointer!;
-  }
-
-  function handleToggleImage(image: Picture) {
-    const pointer = pointerFor(image.url);
-    if (!pointer) return;
-    pickRefusal = '';
+  function handleToggleImage(row: PictureRow) {
+    const pointer = row.entry.ref;
+    pickedEntries = [...pickedEntries.filter((e) => e.ref !== pointer), row.entry];
+    pickedNames = { ...pickedNames, [pointer]: row.name };
+    addPictureEntry('backgrounds', row.entry);
     if (backgroundType === 'slideshow') {
       // Toggle: add if not present, remove if present
       if (slideshowImages.includes(pointer)) {
@@ -902,20 +894,17 @@
   </div>
 {/if}
 
-<!-- The pictures to choose from: Settings › Backgrounds' own list (BackgroundList) in choose mode. -->
+<!-- The pictures to choose from: Settings › Backgrounds' own list (PictureList) in choose mode. -->
 {#if backgroundType === 'image' || backgroundType === 'slideshow'}
   <div class="gallery-section" data-picture-list>
-    {#if pickRefusal}
-      <p class="field-error pick-refusal" role="alert" data-testid="background-pick-refusal">{pickRefusal}</p>
-    {/if}
-    <BackgroundList
+    <PictureList
+      kind="background"
       bind:this={pictureList}
       mode="choose"
-      selected={backgroundType === 'slideshow' ? slideshowImages.map(addr) : singleImageUrl ? [addr(singleImageUrl)] : []}
+      chosen={backgroundType === 'slideshow' ? slideshowImages : singleImageUrl ? [singleImageUrl] : []}
       multiple={backgroundType === 'slideshow'}
       onchoose={handleToggleImage}
       ondeleted={imageDeleted}
-      bind:mine={listMine}
       dialogZ="var(--z-modal-critical)"
     >
       {#snippet belowToolbar()}
@@ -923,7 +912,7 @@
              browser tab, so this dialog and its unsaved changes stay as they are. -->
         {#if manageLink}<ManageLink to="backgrounds" />{/if}
       {/snippet}
-    </BackgroundList>
+    </PictureList>
   </div>
 {/if}
 {/if}

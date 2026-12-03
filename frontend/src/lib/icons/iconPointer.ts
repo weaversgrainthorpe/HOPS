@@ -57,25 +57,6 @@ export const hasIcon = (pointer: string | undefined): boolean => {
 };
 
 /**
- * What the icon picker's choice is as a pointer: a set icon by its name, a built-in app icon by its key. A picture
- * from the old picker's other lists (your icons, an upload, From address) is refused until phase 3.4 moves the
- * picker over: `refused` is then true and nothing changes.
- */
-export function pickedPointer(icon: string | undefined, iconUrl: string | undefined): { pointer: string | undefined; refused?: true } {
-  const url = (iconUrl ?? '').trim();
-  if (url) {
-    const app = new RegExp(`^${DASHBOARD_ICON_PREFIX.replace(/\//g, '\\/')}([^/?]+)\\.svg$`).exec(url);
-    return app ? { pointer: `${APP}${app[1]}` } : { pointer: undefined, refused: true };
-  }
-  const name = (icon ?? '').trim();
-  return { pointer: name || undefined };
-}
-
-/** The refusal: what, naming what the icon is for, and where the usable choices are (R5). */
-export const pickedPictureRefusal = (what: string): string =>
-  `HOPS can't save that picture for ${what} yet. Pick one from Built-in icons, or click No icon.`;
-
-/**
  * The entry lists a component draws from: the drawn dashboard's (the context: the draft while editing), then the
  * stored dashboards' (a tile pasted from another dashboard, a report row).
  */

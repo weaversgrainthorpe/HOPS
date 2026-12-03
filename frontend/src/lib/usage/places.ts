@@ -9,12 +9,13 @@ import type { ReportTile, BackgroundPlaceRef } from '$lib/editor/reportActions';
 import { DISCOVERY_PLACE, ICON_CATEGORIES_PLACE, BACKGROUND_CATEGORIES_PLACE, type IconUse } from '$lib/icons/iconManage';
 import { placeLabel, locateTarget, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
 import { manageCategoriesHref } from '$lib/icons/categoryIcon';
+import type { UsePlace } from '$lib/generated/wire';
 
 export interface UsagePlace {
 	/** Stable across a usage refresh (its kind and id), so a row's open dialog survives one. */
 	key: string;
 	/** Plus a picture kept in a list (Task 195: one of Your icons or Your backgrounds, removed). */
-	kind: IconUse['kind'] | 'icon-library' | 'background-list' | 'discovery-result';
+	kind: string;
 	/** In bold. */
 	name: string;
 	/** In small text under the name. */
@@ -60,7 +61,7 @@ const named = (s: string | undefined) => (s && s.trim() ? s : '(no name)');
  */
 export function iconPlace(u: IconUse, at: number, picture: { icon?: string; iconUrl?: string } = {}): UsagePlace {
 	const key = u.id ? `${u.kind}:${u.dashboardId}:${u.id}` : `${u.kind}#${at}`;
-	const folders = u.folders ?? (u.folder ? [u.folder] : []);
+	const folders = u.folders ?? [];
 	const where = [named(u.dashboard), ...(u.kind === 'dashboard' ? [] : [named(u.tab)]), ...folders.map(named)];
 	const ids = !!u.id && u.dashboardPath !== undefined;
 	const base = { key, kind: u.kind, name: named(u.name), ...picture };
@@ -69,6 +70,8 @@ export function iconPlace(u: IconUse, at: number, picture: { icon?: string; icon
 			return { ...base, path: `Detector category in ${DISCOVERY_PLACE}`, settingsHref: manageCategoriesHref('detector', u.id) };
 		case 'detector':
 			return { ...base, path: `Detector in ${DISCOVERY_PLACE}`, settingsHref: '/settings/discovery/detectors' };
+		case 'scan-result':
+			return { ...base, path: `Scan result in Settings › Discovery`, settingsHref: '/settings/discovery' };
 		case 'icon-category':
 			return { ...base, path: `Icon category in ${ICON_CATEGORIES_PLACE}`, settingsHref: manageCategoriesHref('icon', u.id) };
 		case 'background-category':
@@ -130,4 +133,40 @@ export function backgroundPlace(u: BackgroundUse, at: number): UsagePlace {
 		...(t ? { locate: t } : { dashboardPath: u.dashboardPath, dashboardName: u.dashboard }),
 		background: { kind: u.kind, id: u.id, name: placeLabel(u), dashboardId: u.dashboardId, dashboardName: u.dashboard }
 	};
+}
+
+const PLACE_KIND: Record<string, string> = { dashboard: 'Dashboard', tab: 'Tab', folder: 'Folder' };
+
+/**
+ * One place whose background shows a picture, as the server sends it (the pictures tables): a dashboard, tab or
+ * folder by name ("Home", "Home › Media", "Home › Media › Services"), with Locate and Edit… (its background
+ * picker), the same for all three kinds (Task 48); a background category is the icon list's place.
+ */
+export function pictureBackgroundPlace(u: UsePlace, at: number): UsagePlace {
+	if (!PLACE_KIND[u.kind]) return iconPlace(u, at);
+	const name = backgroundPlaceLabel(u);
+	const key = u.id ? `${u.kind}:${u.dashboardId}:${u.id}` : `${u.kind}#${at}`;
+	const base = { dashboardId: u.dashboardId, dashboardPath: u.dashboardPath ?? '', dashboardName: u.dashboard };
+	const locate: ShowTarget | null =
+		u.kind === 'dashboard' || !u.tabId
+			? null
+			: u.kind === 'tab'
+				? { kind: 'tab', id: u.tabId, folderIds: [], tabId: u.tabId, ...base }
+				: { kind: 'folder', id: u.id ?? '', folderIds: [...(u.folderIds ?? []), u.id ?? ''], tabId: u.tabId, ...base };
+	return {
+		key,
+		kind: u.kind,
+		name,
+		path: PLACE_KIND[u.kind] + (u.slideshow ? ', one of its slideshow backgrounds' : ''),
+		...(locate ? { locate } : { dashboardPath: u.dashboardPath, dashboardName: u.dashboard }),
+		background: { kind: u.kind as 'dashboard' | 'tab' | 'folder', id: u.id ?? '', name, dashboardId: u.dashboardId, dashboardName: u.dashboard }
+	};
+}
+
+/** A background place by name: its dashboard, then its tab, its folders and the folder itself. */
+export function backgroundPlaceLabel(u: UsePlace): string {
+	const parts = [named(u.dashboard)];
+	if (u.kind === 'tab' || u.kind === 'folder') parts.push(named(u.tab));
+	if (u.kind === 'folder') parts.push(...(u.folders ?? []).map(named), named(u.name));
+	return parts.join(' › ');
 }

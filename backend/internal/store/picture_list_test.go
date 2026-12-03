@@ -288,3 +288,36 @@ func TestListSearchMatchesWhereUsed(t *testing.T) {
 		t.Fatalf("a search matching nothing found %v", refsOf(l.Rows))
 	}
 }
+
+// A built-in is found by its set name too (the icon editor says "type an icon's name, for example mdi:server"), as
+// the old browser search matched the display name and the set name alike; one of yours is not found by its pointer.
+func TestListSearchMatchesABuiltInsSetName(t *testing.T) {
+	ctx := context.Background()
+	db, p, icon, _ := usedSetup(t)
+	got, err := p.ListIcons(ctx, db, PictureListQuery{Search: "mdi:server-m", Size: MaxListPage})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Total == 0 {
+		t.Fatal(`"mdi:server-m" found nothing`)
+	}
+	for _, r := range got.Rows {
+		if !strings.HasPrefix(r.Entry.Ref, "mdi:server-m") {
+			t.Fatalf(`"mdi:server-m" found %s`, r.Entry.Ref)
+		}
+	}
+	exact, err := p.ListIcons(ctx, db, PictureListQuery{Search: "MDI:SERVER", Size: MaxListPage})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rowNamed(t, exact, "mdi:server")
+	mine, err := p.ListIcons(ctx, db, PictureListQuery{Search: icon.Ref, Size: MaxListPage})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range mine.Rows {
+		if r.Entry.Ref == icon.Ref {
+			t.Fatalf("one of yours was found by its pointer %s", icon.Ref)
+		}
+	}
+}

@@ -14,14 +14,13 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import IconPickerModal from './IconPickerModal.svelte';
-  import { uploadIcon } from '$lib/utils/api';
-  import { loadIconLibrary } from '$lib/icons/iconLibrary';
-  import { iconUrlSummary, nameFromFile, uploadTypeProblem, ICON_UPLOAD_TYPES, UPLOADS_PLACE, PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
-  import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
-  import { topIcons, type IconHit } from '$lib/icons/iconSearch';
-  import { buildPackagedPool } from '$lib/icons/packagedIcons';
+  import { getPictureList, uploadPicture } from '$lib/utils/api';
+  import type { PictureEntry, PictureRow } from '$lib/generated/wire';
+  import { iconUrlSummary, uploadTypeProblem, ICON_UPLOAD_TYPES, UPLOADS_PLACE, PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
+  import { drawnIcon } from '$lib/icons/iconPointer';
+  import { originTag } from '$lib/pictures/pictureList';
+  import { errorReason } from '$lib/utils/errors';
   import { HOPS_ICON_PREFIXES } from '$lib/icons/hopsIcons';
-  import { builtInIcons, ensureBuiltInIcons } from '$lib/icons/builtInIcons';
   import SourceTag from '../shared/SourceTag.svelte';
   import { SuggestionPreviewLoader } from '$lib/utils/suggestionPreview';
   import { toast } from '$lib/stores/toast';
@@ -53,20 +52,19 @@
     /** Save: the caller keeps this dialog's changes (after the typed name is handed over). */
     onSave: () => void;
     /**
-     * A picture was deleted in the icon picker (whatever this dialog then does): the caller checks it
-     * against the value its field holds, which must never keep pointing at a deleted picture (Cancel too).
+     * A row was picked (from the suggestions, Browse or an upload): its entry, as the server sent it, which the
+     * caller keeps as the pointer it holds; undefined once something else is typed or the icon is cleared.
      */
-    onPictureDeleted?: (picture: { name: string; imageUrl?: string }) => void;
+    onEntryChange?: (entry: PictureEntry | undefined) => void;
+    /**
+     * One of your icons was deleted in the icon picker (whatever this dialog then does): the caller checks its ref
+     * against the pointer its field holds, which must never keep pointing at a deleted picture (Cancel too).
+     */
+    onPictureDeleted?: (ref: string) => void;
     /** Cancel, × or Escape: the caller throws this dialog's changes away. */
     onClose: () => void;
-    /** Why the caller refused to save (said at the top, as a pick's refusal is). */
+    /** Why the caller refused to save (said at the top). */
     refusal?: string;
-    /**
-     * A picture the caller can't hold yet (a dashboard's icon pointer, until phase 3.4): given a picked picture's
-     * address (undefined for an upload, before it is made), the reason it is refused, or '' when it is taken. A
-     * refused pick changes nothing and the reason is said at once.
-     */
-    refusePicture?: (imageUrl: string | undefined) => string;
   }
 
   let {
@@ -80,18 +78,30 @@
     onIconUrlChange,
     onIconBgColorChange,
     onSave,
+    onEntryChange,
     onPictureDeleted,
     onClose,
     refusal = '',
-    refusePicture,
   }: Props = $props();
 
-  /** Why the last pick was refused (refusePicture), said at once. */
-  let pickRefusal = $state('');
-  /** True (and the reason said) when the caller can't hold this picture; nothing is changed then. */
-  function pictureRefused(imageUrl: string | undefined): boolean {
-    pickRefusal = refusePicture ? refusePicture(imageUrl) : '';
-    return pickRefusal !== '';
+  /** The picked picture's name (its label: "Your icon: <name>"). */
+  let pickedName = $state('');
+  /** The ref picked last (a delete in the picker is checked against it). */
+  let pickedRef = $state('');
+  /** A row was picked: the picture (or set icon) it draws, and its entry for the caller. */
+  function pickRow(row: PictureRow) {
+    const d = drawnIcon(row.entry.ref, [[row.entry]]);
+    pickedName = row.name;
+    pickedRef = row.entry.ref;
+    if (d.address) {
+      onIconUrlChange(d.address);
+      onIconChange('');
+      iconSearch = '';
+    } else {
+      onIconUrlChange(undefined);
+      iconSearch = d.name ?? row.entry.ref;
+    }
+    onEntryChange?.(row.entry);
   }
 
   // Local copy of the iconify name so typing feels snappy.
@@ -105,11 +115,6 @@
   // (e.g. picking from the library closes that modal and updates icon).
   $effect(() => {
     iconSearch = icon || '';
-  });
-
-  // The image's label names it from the icon library ("Uploaded icon: <name>").
-  $effect(() => {
-    if (iconUrl) void ensureIconLibrary();
   });
 
   // ── Type-ahead ───────────────────────────────
@@ -136,21 +141,32 @@
   );
   let suggestOpen = $state(false);
   let activeIndex = $state(0);
-  let built = $derived($builtInIcons);
-  let lib = $derived($iconLibrary);
-
-  /** The lists the search needs: read once when the box is first used. */
-  function loadSearchLists() {
-    void ensureIconLibrary();
-    void ensureBuiltInIcons();
-  }
-
-  const pool = $derived(
-    buildPackagedPool({ dashboardNames: built.info?.dashboardNames ?? null, libraryIcons: lib.icons, bundled, allNames: built.names })
-  );
+  // THE icon list's search (the server's one list: yours and every built-in, Settings › Icons' and the picker's),
+  // its first rows; a read that fails is said under the box, never shown as "no icons".
+  let suggestRows = $state<PictureRow[]>([]);
+  let suggestError = $state('');
+  $effect(() => {
+    const q = iconSearch.trim();
+    if (!suggestOpen || !q) return;
+    const t = setTimeout(async () => {
+      try {
+        const l = await getPictureList('icon', { q, size: 8 });
+        if (iconSearch.trim() !== q) return;
+        suggestRows = l.rows;
+        suggestError = '';
+      } catch (e) {
+        suggestError = errorReason(e);
+      }
+    }, 150);
+    return () => clearTimeout(t);
+  });
   const suggestions = $derived(
-    topIcons({ library: lib.icons, pool, query: iconSearch, category: '', source: '', sort: 'name', usage: null })
+    suggestRows.map((r) => {
+      const d = drawnIcon(r.entry.ref, [[r.entry]]);
+      return { key: r.entry.ref, icon: d.name, imageUrl: d.address, label: r.name, source: originTag(r), row: r };
+    })
   );
+  type Suggestion = (typeof suggestions)[number];
   const listShown = $derived(suggestOpen && iconSearch.trim() !== '');
   const hasActive = $derived(listShown && suggestions.length > 0);
 
@@ -158,13 +174,10 @@
     const parts: string[] = [];
     if (listShown && suggestions.length === 0) parts.push('No matching icons.');
     if (bundled.length === 0) parts.push("The built-in icons couldn't be loaded. Reload the page.");
-    if (built.namesState === 'failed') parts.push(`Couldn't load the full icon names list: ${built.namesError}`);
-    if (built.infoError) parts.push(`Couldn't load the Dashboard Icons: ${built.infoError}`);
-    if (lib.state === 'failed') parts.push(`Couldn't load your icons: ${lib.error ?? ''}`);
+    if (suggestError) parts.push(`Couldn't look up the icons: ${suggestError}`);
     return parts.join(' ');
   });
-
-  const statusVisible = $derived(listShown || !!built.infoError || built.namesState === 'failed' || lib.state === 'failed');
+  const statusVisible = $derived(listShown || !!suggestError);
 
   // ── Suggestion pictures ───────────────────────────
   // Most suggestions come from the names-only list, so their pictures are not in memory. Once the
@@ -285,8 +298,7 @@
 
   /** Why a typed name can't be used: which sets can, and, for a web address, how to use a picture from one. */
   function notIncludedWords(name: string): string {
-    // While the caller refuses a new picture (a dashboard's pointer, until 3.4), Upload isn't offered.
-    const web = !refusePicture && /^https?:\/\//i.test(name)
+    const web = /^https?:\/\//i.test(name)
       ? ' To use a picture from a web address, click Upload, or use From address on Settings › Icons.'
       : '';
     return `"${name}" can't be used. ${ICON_SETS_WORDS} Click Browse to pick one.${web}`;
@@ -320,21 +332,11 @@
   function openSuggestions() {
     suggestOpen = true;
     activeIndex = 0;
-    loadSearchLists();
   }
-
-  function acceptSuggestion(s: IconHit) {
-    if (s.imageUrl) {
-      if (pictureRefused(s.imageUrl)) return;
-      onIconUrlChange(s.imageUrl);
-      onIconChange('');
-      iconSearch = '';
-    } else if (s.icon) {
-      // The live preview hands it to the parent: at once if it is in memory, otherwise after
-      // the pause (or when the dialog closes).
-      iconSearch = s.icon;
-      onIconUrlChange(undefined);
-    }
+  // A set icon's name goes to the parent through the live preview (at once if it is in memory, otherwise after
+  // the pause, or when the dialog closes); a picture at once.
+  function acceptSuggestion(s: Suggestion) {
+    pickRow(s.row);
     suggestOpen = false;
   }
 
@@ -370,17 +372,9 @@
     }
   }
 
-  function handleIconSelect(selection: { icon: string; imageUrl?: string }) {
+  function handleIconSelect(row: PictureRow) {
     deletedNotice = '';
-    // A picture the caller can't hold: the picker closes and the reason is said here, at once; nothing changes.
-    if (selection.imageUrl && pictureRefused(selection.imageUrl)) {
-      showIconPicker = false;
-      return;
-    }
-    pickRefusal = '';
-    onIconChange(selection.icon);
-    onIconUrlChange(selection.imageUrl);
-    iconSearch = selection.icon || '';
+    pickRow(row);
     showIconPicker = false;
   }
 
@@ -389,24 +383,27 @@
     deletedNotice = '';
     onIconUrlChange(undefined);
     onIconChange(undefined);
+    onEntryChange?.(undefined);
+    pickedRef = '';
     iconSearch = '';
   }
 
   // The picture this dialog uses was deleted in the icon picker: said here, and the default icon is used.
   let deletedNotice = $state('');
-  function currentIconDeleted(deleted: { name: string }) {
+  function pictureDeleted(ref: string) {
+    onPictureDeleted?.(ref);
+    if (ref !== pickedRef) return;
     onIconUrlChange(undefined);
     onIconChange(undefined);
+    onEntryChange?.(undefined);
+    pickedRef = '';
     iconSearch = '';
-    deletedNotice = `The icon "${deleted.name}" was deleted from your icons, so this uses its default icon now. Choose another icon if you want one.`;
+    deletedNotice = `The icon "${pickedName}" was deleted from your icons, so this uses its default icon now. Choose another icon if you want one.`;
   }
 
   async function handleIconUpload(files: File[]) {
     const file = files[0];
     if (!file) return;
-    // Refused before anything is uploaded when the caller can't hold a new picture of yours.
-    if (pictureRefused(undefined)) return;
-
     const typeProblem = uploadTypeProblem(file);
     if (typeProblem) {
       uploadError = typeProblem;
@@ -424,13 +421,15 @@
       // half-saved.
       // Named after the file (without its extension), else after the tile, folder or tab: the same
       // rule as Settings › Icons, the picker and the server (nameFromFile).
-      const iconName = nameFromFile(file.name, ownerName);
-      const result = await uploadIcon(file, { categoryId: 'uploads', name: iconName || undefined });
-      onIconUrlChange(result.url);
+      // The same picture already there is used, not stored again: the message names the one HOPS used.
+      const a = await uploadPicture('icon', file, { tileName: ownerName });
+      onIconUrlChange(a.entry.address);
       onIconChange('');
+      onEntryChange?.(a.entry);
+      pickedName = a.entry.name ?? '';
+      pickedRef = a.entry.ref;
       iconSearch = '';
-      toast.success(`Uploaded "${result.name}" to ${UPLOADS_PLACE}`);
-      void loadIconLibrary();
+      toast.success(a.reused ? (a.notice ?? `Already one of your icons, as "${pickedName}"`) : `Uploaded "${pickedName}" to ${UPLOADS_PLACE}`);
     } catch (err) {
       uploadError = err instanceof Error ? err.message : "Couldn't upload the file";
     } finally {
@@ -452,14 +451,14 @@
               style:background-color={iconBgColor}>
           <img use:chosenIconOnError={iconUrl} src={iconSrc(iconUrl, iconBackdrop({ iconBgColor }, $themeBackdrop))} alt="Custom icon" class="custom-icon-preview" />
         </span>
-        <span class="custom-icon-label" data-testid="icon-edit-image-label">{iconUrlSummary(iconUrl, $iconLibrary)}</span>
+        <span class="custom-icon-label" data-testid="icon-edit-image-label">{iconUrlSummary(iconUrl, pickedName)}</span>
         <!-- THE No icon button (as TileIconField): the × means close only (CA3-11). -->
         <NoIconButton onclick={clearCustomIcon} />
       </div>
       <small>Or type an icon's name, for example mdi:server</small>
     {/if}
-    {#if pickRefusal || refusal}
-      <p class="field-error pick-refusal" role="alert" data-testid="icon-pick-refusal">{pickRefusal || refusal}</p>
+    {#if refusal}
+      <p class="field-error pick-refusal" role="alert" data-testid="icon-pick-refusal">{refusal}</p>
     {/if}
     {#if deletedNotice}
       <p class="alert-warning deleted-notice" role="status" data-testid="icon-deleted-notice">{deletedNotice}</p>
@@ -480,7 +479,7 @@
           aria-activedescendant={hasActive ? `icon-suggest-${activeIndex}` : undefined}
           aria-describedby="icon-suggest-status icon-preview-status"
           bind:value={iconSearch}
-          oninput={() => { deletedNotice = ''; if (iconUrl) onIconUrlChange(undefined); openSuggestions(); }}
+          oninput={() => { deletedNotice = ''; if (iconUrl) onIconUrlChange(undefined); onEntryChange?.(undefined); openSuggestions(); }}
           onkeydown={handleIconKeydown}
           onblur={() => { suggestOpen = false; commitTyped(); }}
           placeholder="mdi:server"
@@ -587,12 +586,11 @@
 
 {#if showIconPicker}
   <IconPickerModal
-    currentIcon={icon}
-    currentImageUrl={iconUrl}
+    current={pickedRef || icon || ''}
+    {ownerName}
     onSelect={handleIconSelect}
     onCancel={() => showIconPicker = false}
-    onCurrentDeleted={currentIconDeleted}
-    onAnyDeleted={(i) => onPictureDeleted?.({ name: i.name, imageUrl: i.imageUrl })}
+    onDeleted={pictureDeleted}
   />
 {/if}
 

@@ -1,6 +1,7 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
 import { nowStamp } from '$lib/utils/dateTime';
 import type { TreeDashboard, TreeConfig } from '$lib/types/layout';
+import type { PictureEntry } from '$lib/generated/wire';
 import { saveDashboardV3, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, EditLeaseError, MigrationFailedError, previewImport, importConfig } from '$lib/utils/api';
 import { importProblems } from '$lib/utils/importResult';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
@@ -116,10 +117,27 @@ function deepEqual(a: unknown, b: unknown): boolean {
   return ak.every((k) => Object.prototype.hasOwnProperty.call(bo, k) && deepEqual(ao[k], bo[k]));
 }
 
-/** The draft differs from the saved dashboard (the stored `revision` number is bookkeeping, not content). */
+/**
+ * The draft differs from the saved dashboard (the stored `revision` number is bookkeeping, not content; so are the
+ * icons and backgrounds lists, which the server sends to draw by and never stores from a save).
+ */
 function isDirty(s: EditSession | null): boolean {
   if (!s) return false;
-  return !deepEqual({ ...s.draft, revision: 0 }, { ...s.saved, revision: 0 });
+  const content = (d: TreeDashboard) => ({ ...d, revision: 0, icons: undefined, backgrounds: undefined });
+  return !deepEqual(content(s.draft), content(s.saved));
+}
+
+/**
+ * A picture picked while editing (the icon list, the background list, an upload): its entry, as the server sent it,
+ * goes into the draft's icons or backgrounds list so the draft draws it at once (owner ruling 2026-12-01: "added to
+ * the draft's icons list as sent"). Those lists are only what to draw by: never saved, not a change, no undo step.
+ * Nothing happens when no dashboard is being edited (a Settings page's picker).
+ */
+export function addPictureEntry(list: 'icons' | 'backgrounds', entry: PictureEntry): void {
+  const s = get(state);
+  if (!s) return;
+  const cur = (s.draft[list] ?? []) as PictureEntry[];
+  setState({ ...s, draft: { ...s.draft, [list]: [...cur.filter((e) => e.ref !== entry.ref), entry] } }, { edit: false });
 }
 
 export const dirty: Readable<boolean> = derived(state, isDirty);

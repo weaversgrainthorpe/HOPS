@@ -1,5 +1,8 @@
 // The data rework's read adapter (phase 3.1; removed in 3.2): the wire answer as today's document.
-import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard, type DashSettings } from '$lib/generated/wire';
+import {
+  READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard, type DashSettings, type PictureList, type PictureUsage, type PictureAdded,
+  type EntryEdit, type UsePlace, type PictureDeleted, type CategoryList, type CategoryChange, type CategoryAddedAnswer, type CategoryDeleted
+} from '$lib/generated/wire';
 import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
 import type { TreeConfig, TreeDashboard } from '$lib/types/layout';
@@ -8,9 +11,8 @@ import { BACKUP_PROBLEMS, BACKUP_REASONS } from '$lib/generated/lists';
 import { FILE_SITES_MAX_BYTES, STATUS_BATCH_MAX } from '$lib/generated/limits';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
 import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } from '$lib/logs/logView';
-import { parseUsageResponse, type IconUsage, type IconUse } from '$lib/icons/iconManage';
-import { isUse, parseBackgroundUsage, type BackgroundUsage, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
-import { parsePackagedResponse, type PackagedInfo } from '$lib/icons/packagedIcons';
+import { isIconUse, type IconUse } from '$lib/icons/iconManage';
+import type { BackgroundUse } from '$lib/backgrounds/backgroundManage';
 import { parseCheckStatus, type CheckStatus } from './databaseCheck';
 import type { DomainCheck } from '$lib/settings/domainLinks';
 import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView } from '$lib/helper/computers';
@@ -193,26 +195,6 @@ export class MigrationFailedError extends Error {
   }
 }
 
-/** 409 from DELETE /api/icons/{id}: the icon is in use; `usage` lists the places. */
-export class IconInUseError extends Error {
-  usage: IconUse[];
-  constructor(message: string, usage: IconUse[]) {
-    super(message);
-    this.name = 'IconInUseError';
-    this.usage = usage;
-  }
-}
-
-/** 409 from DELETE /api/backgrounds/{id}: the picture is in use; `usage` lists the places. */
-export class BackgroundInUseError extends Error {
-  usage: BackgroundUse[];
-  constructor(message: string, usage: BackgroundUse[]) {
-    super(message);
-    this.name = 'BackgroundInUseError';
-    this.usage = usage;
-  }
-}
-
 /**
  * 409 from DELETE /api/icon-categories/{id}, /api/backgrounds/categories/{id} or
  * /api/discovery/categories/{slug}: it still holds icons (pictures, uses); choose where they go. `count` is how many; `iconCount` is the same number.
@@ -351,8 +333,10 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       if (parsedBody?.code === 'results_gone') {
         throw new ResultsGoneError(serverMsg || 'Some results are no longer there.');
       }
-      if (response.status === 409 && Array.isArray(parsedBody?.usage)) {
-        throw new IconInUseError(serverMsg || 'This icon is in use.', parsedBody.usage as IconUse[]);
+      if (response.status === 409 && Array.isArray(parsedBody?.places)) {
+        // Where it is used, as sent; places HOPS can't read are said as such, never a half-drawn list.
+        if (!(parsedBody.places as unknown[]).every(isIconUse)) throw new Error(PLACES_UNREADABLE);
+        throw new PictureInUseError(serverMsg || 'It is in use.', parsedBody.places as UsePlace[]);
       }
       if (response.status === 409 && typeof parsedBody?.iconCount === 'number') {
         throw new CategoryNotEmptyError(serverMsg || 'This category still has icons.', parsedBody.iconCount);
@@ -1247,224 +1231,125 @@ async function postImport(file: File, fields: Record<string, string>): Promise<u
   return response.json();
 }
 
-// Icon API calls
+// Pictures: Settings › Icons, Settings › Backgrounds, the icon and background pickers and Manage categories (the
+// pictures tables, rework phase 3.4). Every answer is a generated wire type, read as it is sent.
 
-export interface IconCategory {
-  id: string;
-  name: string;
-  icon: string;
-  order: number;
-  isPreset: boolean;
-  createdAt: string;
+/** Which list: the icons or the backgrounds. */
+export type PictureKind = 'icon' | 'background';
+
+const PICTURES: Record<PictureKind, { list: string; upload: string; categories: string }> = {
+  icon: { list: '/icons', upload: '/icons/upload', categories: '/icon-categories' },
+  background: { list: '/backgrounds', upload: '/backgrounds', categories: '/backgrounds/categories' }
+};
+
+/** What the list's toolbar asks for (every part optional: the server's defaults are Both, Name, page 1). */
+export interface PictureListAsk {
+  q?: string;
+  source?: string;
+  category?: string;
+  setCategory?: string;
+  sort?: string;
+  page?: number;
+  size?: number;
 }
 
-export interface Icon {
-  id: string;
-  name: string;
-  icon: string;
-  categoryId: string;
-  color?: string;
-  imageUrl?: string;
-  isPreset: boolean;
-  createdAt: string;
+/** GET /api/icons or /api/backgrounds: one page of the one list, and the toolbar's counts. A failure throws. */
+export async function getPictureList(kind: PictureKind, ask: PictureListAsk = {}): Promise<PictureList> {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(ask)) if (v !== undefined && v !== '' && v !== 0) q.set(k, String(v));
+  const r = (await fetchAPI(`${PICTURES[kind].list}${q.size ? `?${q}` : ''}`)) as PictureList | null;
+  if (!r || !Array.isArray(r.rows) || !Array.isArray(r.sources) || !Array.isArray(r.categories)) throw new Error('HOPS sent a list it could not read');
+  return r;
 }
 
-export async function getIconCategories(): Promise<IconCategory[]> {
-  return fetchAPI('/icon-categories');
-}
-
-export async function getIcons(categoryId?: string): Promise<Icon[]> {
-  const query = categoryId ? `?category=${categoryId}` : '';
-  return fetchAPI(`/icons${query}`);
-}
-
-export async function updateIcon(id: string, icon: Partial<Omit<Icon, 'id' | 'isPreset' | 'createdAt'>>): Promise<void> {
-  await fetchAPI(`/icons/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(icon),
-  });
-}
-
-/**
- * DELETE /api/icons/{id}. An icon in use is refused with IconInUseError (listing the places)
- * unless `force` is set — only after the user has seen that list and confirmed.
- */
-export async function deleteIcon(id: string, opts: { force?: boolean } = {}): Promise<void> {
-  await fetchAPI(`/icons/${encodeURIComponent(id)}${opts.force ? '?force=1' : ''}`, {
-    method: 'DELETE',
-  });
-}
-
-/** GET /api/icons/usage (admin): where each uploaded icon is used. A failure throws. */
-export async function getIconUsage(): Promise<IconUsage> {
-  return parseUsageResponse(await fetchAPI('/icons/usage'));
-}
-
-/** What ships with HOPS (admin): the Dashboard Icons files and the preset library's size. */
-export async function getPackagedIcons(): Promise<PackagedInfo> {
-  return parsePackagedResponse(await fetchAPI('/icons/packaged'));
+/** GET …/usage: every used entry's places (an entry not listed is used nowhere). A failure throws. */
+export async function getPictureUsage(kind: PictureKind): Promise<PictureUsage> {
+  const r = (await fetchAPI(`${PICTURES[kind].list}/usage`)) as PictureUsage | null;
+  if (!r || typeof r.fetchedAt !== 'string' || !Array.isArray(r.uses)) throw new Error('HOPS sent an answer it could not read');
+  return r;
 }
 
 /**
- * Uploads an image and registers it as the user's icon in one step (POST /api/icons/upload with
- * a categoryId): the server never keeps a file it could not register. Refuses an oversize file
- * before sending it.
+ * POST /api/icons/upload or /api/backgrounds: an upload into Uploads, through the server's one door. A picture
+ * already there is not stored again: the answer says so (`reused`) and `notice` names the one used. Refuses an
+ * oversize file before sending it.
  */
-export async function uploadIcon(file: File, opts: { categoryId: string; name?: string }): Promise<{ id: string; url: string; name: string; categoryId: string }> {
-  const refusal = await checkUploadSize('icon', file);
+export async function uploadPicture(kind: PictureKind, file: File, opts: { name?: string; tileName?: string } = {}): Promise<PictureAdded> {
+  const refusal = await checkUploadSize(kind, file);
   if (refusal) throw new Error(refusal);
   const formData = new FormData();
-  formData.append('categoryId', opts.categoryId);
   if (opts.name) formData.append('name', opts.name);
+  if (opts.tileName) formData.append('tileName', opts.tileName);
   formData.append('file', file);
-  const response = await sendUpload(`${API_BASE}/icons/upload`, {
+  const response = await sendUpload(`${API_BASE}${PICTURES[kind].upload}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: withCSRFHeader({}, 'POST'),
-    body: formData,
+    body: formData
   });
-  if (!response.ok) {
-    throw new Error(await uploadErrorMessage(response, "Couldn't upload the file"));
-  }
+  if (!response.ok) throw new Error(await uploadErrorMessage(response, "Couldn't upload the file"));
   return response.json();
 }
 
-export async function createIconCategory(category: Omit<IconCategory, 'isPreset' | 'createdAt'>): Promise<void> {
-  await fetchAPI('/icon-categories', {
-    method: 'POST',
-    body: JSON.stringify(category),
-  });
+/** POST /api/icons/found: a page's own icon, kept in Discovered (the tile dialog's lookup, Add to HOPS). */
+export async function addFoundIcon(dataUrl: string, name: string): Promise<PictureAdded> {
+  return fetchAPI('/icons/found', { method: 'POST', body: JSON.stringify({ dataUrl, name }) });
 }
 
-export async function updateIconCategory(id: string, category: Partial<Omit<IconCategory, 'id' | 'isPreset' | 'createdAt'>>): Promise<void> {
-  await fetchAPI(`/icon-categories/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(category),
-  });
+/** POST …/from-address with a picture already fetched by Preview: kept as one of yours (From an address). */
+export async function addPictureFromAddress(kind: PictureKind, dataUrl: string, name: string): Promise<PictureAdded> {
+  return fetchAPI(`${PICTURES[kind].list}/from-address`, { method: 'POST', body: JSON.stringify({ dataUrl, name }) });
 }
 
-/**
- * DELETE /api/icon-categories/{id}. A category with icons is refused (CategoryNotEmptyError)
- * unless `moveTo` names the category they go to. Icons are never deleted with it.
- */
-export async function deleteIconCategory(id: string, opts: { moveTo?: string } = {}): Promise<void> {
-  const q = opts.moveTo ? `?moveTo=${encodeURIComponent(opts.moveTo)}` : '';
-  await fetchAPI(`/icon-categories/${encodeURIComponent(id)}${q}`, {
-    method: 'DELETE',
-  });
+/** PUT /api/icons/{ref} or /api/backgrounds/{ref}: Edit… (the name and category; a built-in's "" is HOPS's own). */
+export async function editPicture(kind: PictureKind, ref: string, edit: EntryEdit): Promise<void> {
+  await fetchAPI(`${PICTURES[kind].list}/${encodeURIComponent(ref)}`, { method: 'PUT', body: JSON.stringify(edit) });
 }
 
-// Background API calls
+/** A refused delete whose places couldn't be read: nothing was deleted. */
+export const PLACES_UNREADABLE = "HOPS couldn't read where it is used, so it was not deleted.";
 
-export interface BackgroundImage {
-  id: string;
-  name: string;
-  url: string;
-  category: string;
-  source: 'preset' | 'uploaded';
-}
-
-export interface BackgroundCategory {
-  id: string;
-  name: string;
-  icon: string;
-}
-
-export interface BackgroundsResponse {
-  categories: BackgroundCategory[];
-  images: BackgroundImage[];
-}
-
-export async function getBackgrounds(): Promise<BackgroundsResponse> {
-  return fetchAPI('/backgrounds');
-}
-
-export async function uploadBackground(file: File, category: string): Promise<BackgroundImage> {
-  const refusal = await checkUploadSize('background', file);
-  if (refusal) throw new Error(refusal);
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('category', category);
-
-  const response = await sendUpload(`${API_BASE}/backgrounds`, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: withCSRFHeader({}, 'POST'),
-    body: formData,
-  });
-
-  if (!response.ok) {
-    throw new Error(await uploadErrorMessage(response, "Couldn't upload the file"));
-  }
-
-  return response.json();
-}
-
-/**
- * DELETE /api/backgrounds/{id}, as deleteIcon: a picture in use is refused with
- * BackgroundInUseError (listing the places) unless `force` is set — only after the user has seen
- * that list and confirmed. When where it is used can't be read, the server refuses (an error).
- */
-export async function deleteBackground(id: string, opts: { force?: boolean } = {}): Promise<void> {
-  try {
-    await fetchAPI(`/backgrounds/${encodeURIComponent(id)}${opts.force ? '?force=1' : ''}`, {
-      method: 'DELETE',
-    });
-  } catch (e) {
-    if (e instanceof IconInUseError) {
-      // Read as the usage read is: an answer that doesn't name its places is said, never drawn half.
-      const uses: unknown[] = e.usage;
-      if (!uses.every(isUse)) throw new Error("HOPS couldn't read where this background is used, so it was not deleted.");
-      throw new BackgroundInUseError(e.message, uses);
-    }
-    throw e;
+/** 409 from a picture's DELETE: it is used; `places` lists where. */
+export class PictureInUseError extends Error {
+  places: UsePlace[];
+  constructor(message: string, places: UsePlace[]) {
+    super(message);
+    this.name = 'PictureInUseError';
+    this.places = places;
   }
 }
 
-/** PUT /api/backgrounds/{id}: a picture's name and category (Settings › Backgrounds' Edit…). */
-export async function updateBackground(id: string, change: { name?: string; category?: string }): Promise<void> {
-  await fetchAPI(`/backgrounds/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(change),
-  });
-}
-
 /**
- * GET /api/backgrounds/usage (admin): where each picture is used, and each upload's file size. An
- * unreadable answer throws; it is never read as "not used".
+ * DELETE /api/icons/{ref} or /api/backgrounds/{ref} (yours only). One in use is refused with PictureInUseError
+ * unless `clear` is set, only after the admin has seen where it is used ("Delete anyway"); the answer says what
+ * it changed.
  */
-export async function getBackgroundUsage(): Promise<BackgroundUsage> {
-  return parseBackgroundUsage(await fetchAPI('/backgrounds/usage'));
+export async function deletePicture(kind: PictureKind, ref: string, opts: { clear?: boolean } = {}): Promise<PictureDeleted> {
+  return fetchAPI(`${PICTURES[kind].list}/${encodeURIComponent(ref)}${opts.clear ? '?clear=1' : ''}`, { method: 'DELETE' });
 }
 
-/**
- * POST /api/backgrounds/categories: the category as stored. Its id may differ from the one sent (the
- * server picks a new one when that is taken), so use the answer's.
- */
-export async function createBackgroundCategory(category: Partial<BackgroundCategory> & { name: string }): Promise<BackgroundCategory> {
-  return fetchAPI('/backgrounds/categories', {
-    method: 'POST',
-    body: JSON.stringify(category),
-  });
+/** GET /api/icon-categories or /api/backgrounds/categories: HOPS's built-in categories, then yours. */
+export async function getPictureCategories(kind: PictureKind): Promise<CategoryList> {
+  const r = (await fetchAPI(PICTURES[kind].categories)) as CategoryList | null;
+  if (!r || !Array.isArray(r.categories)) throw new Error('HOPS sent no category list');
+  return r;
 }
 
-/** PUT /api/backgrounds/categories/{id}: rename one of your own background categories. */
-export async function updateBackgroundCategory(id: string, change: { name?: string; icon?: string }): Promise<void> {
-  await fetchAPI(`/backgrounds/categories/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(change),
-  });
+/** POST: Add category (a name; an icon pointer, or none). Answers the new category's ref. */
+export async function addPictureCategory(kind: PictureKind, change: CategoryChange): Promise<string> {
+  const r = (await fetchAPI(PICTURES[kind].categories, { method: 'POST', body: JSON.stringify(change) })) as CategoryAddedAnswer;
+  return r.ref;
 }
 
-/**
- * DELETE /api/backgrounds/categories/{id}. A category with pictures is refused (CategoryNotEmptyError)
- * unless `moveTo` names the category they go to. Pictures are never deleted with it.
- */
-export async function deleteBackgroundCategory(id: string, opts: { moveTo?: string } = {}): Promise<void> {
-  const q = opts.moveTo ? `?moveTo=${encodeURIComponent(opts.moveTo)}` : '';
-  await fetchAPI(`/backgrounds/categories/${encodeURIComponent(id)}${q}`, {
-    method: 'DELETE',
-  });
+/** PUT: a category's name, its icon pointer ("none" for No icon), or both. */
+export async function editPictureCategory(kind: PictureKind, ref: string, change: CategoryChange): Promise<void> {
+  await fetchAPI(`${PICTURES[kind].categories}/${encodeURIComponent(ref)}`, { method: 'PUT', body: JSON.stringify(change) });
+}
+
+/** DELETE: one of your categories; what is in it moves to `moveTo` (refused, in words, when it holds any and none is given). */
+export async function deletePictureCategory(kind: PictureKind, ref: string, moveTo = ''): Promise<CategoryDeleted> {
+  const q = moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : '';
+  return fetchAPI(`${PICTURES[kind].categories}/${encodeURIComponent(ref)}${q}`, { method: 'DELETE' });
 }
 
 // Config reset
@@ -2457,28 +2342,11 @@ export async function previewIconFromAddress(url: string): Promise<{ dataUrl: st
 }
 
 /**
- * "From address", step 2 (Add): saves the previewed picture into the icon library, in `category`
- * (Uploads when none; HOPS always sends Uploads, Task 95; the same picture twice is one icon,
- * `created` false) and returns the library icon.
- */
-export async function addIconFromAddress(dataUrl: string, name: string, category?: string): Promise<{ id: string; url: string; name: string; created: boolean }> {
-  return fetchAPI('/icons/from-address', { method: 'POST', body: JSON.stringify({ dataUrl, name, ...(category ? { category } : {}) }) });
-}
-
-/**
  * Backgrounds' "From address", step 1 (Preview): the HOPS server fetches the picture once and runs
  * a background upload's checks; nothing is saved.
  */
 export async function previewBackgroundFromAddress(url: string): Promise<{ dataUrl: string; contentType: string; bytes: number }> {
   return fetchAPI('/backgrounds/from-address', { method: 'POST', body: JSON.stringify({ url }) });
-}
-
-/**
- * Backgrounds' "From address", step 2 (Add): copies the previewed picture into Your backgrounds in
- * `category` (the same picture twice is one background, `created` false).
- */
-export async function addBackgroundFromAddress(dataUrl: string, name: string, category: string): Promise<{ id: string; url: string; name: string; category: string; created: boolean }> {
-  return fetchAPI('/backgrounds/from-address', { method: 'POST', body: JSON.stringify({ dataUrl, name, category }) });
 }
 
 /**

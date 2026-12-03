@@ -439,7 +439,9 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 		if q.SetCategory != "" && !containsFold(r.setCats, q.SetCategory) {
 			continue
 		}
+		// A built-in is found by its set name too ("mdi:server"), as the icon editor tells the admin to type it.
 		if needle != "" && !strings.Contains(r.lower, needle) && !strings.Contains(strings.ToLower(cats.name(r.category)), needle) &&
+			(!r.builtIn || !strings.Contains(strings.ToLower(r.ref), needle)) &&
 			(r.id == 0 || !strings.Contains(usedText[r.id], needle)) {
 			continue
 		}

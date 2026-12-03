@@ -40,7 +40,6 @@
   import TileIconField from '$lib/components/admin/TileIconField.svelte';
   import { NO_ICON, drawnIcon } from '$lib/icons/iconPointer';
   import { iconUrlSummary } from '$lib/icons/iconManage';
-  import { iconLibrary } from '$lib/icons/iconLibrary';
   import { get } from 'svelte/store';
   import { settleAddLookup, addLookupFailedMessage, lookupTarget, shouldLookUp, type LookupFields } from '$lib/utils/addressLookup';
   import { blankTile, withNewTile } from '$lib/editor/editorActions';
@@ -400,7 +399,7 @@
   function detailsText(): string {
     // Said by its plain name (a set icon's own, a built-in app icon's), never by its internal key.
     const drawn = drawnIcon(icon, []);
-    const shown = drawn.address ? iconUrlSummary(drawn.address, get(iconLibrary)) : drawn.missing ? '' : (drawn.name ?? '');
+    const shown = drawn.address ? iconUrlSummary(drawn.address) : drawn.missing ? '' : (drawn.name ?? '');
     return [`Name: ${cleanName(name)}`, `Address: ${url.trim()}`, ...(shown ? [`Icon: ${shown}`] : [])].join('\n');
   }
   // The result shows in the note under the buttons (it has a place on screen: no toast as well); a failure
