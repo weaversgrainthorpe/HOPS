@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -85,21 +86,24 @@ func (r *Router) promoteInTables(w http.ResponseWriter, req *http.Request, t *pr
 			return
 		}
 	}
-	// The tiles first: a page's own icon becomes one of yours before the save (as today: kept if the Add then
-	// fails, harmless, and the same picture is reused next time).
-	pics := store.NewPictures(filepath.Join(r.config.DataDir, "pictures"))
+	// The tiles first; a page's own icon becomes one of yours in the save's own transaction, so a refused Add
+	// leaves no picture behind.
+	var icons []store.FoundIcon
 	added := map[string]bool{}
 	byItem := map[string]*discovery.Result{}
 	tiles := make([]*store.Item, len(ordered))
 	var notes []string
 	for i, res := range ordered {
-		it, note, ae := r.resultItem(req, pics, res, d.NewItemSize)
+		it, icon, note, ae := resultItem(res, d.NewItemSize)
 		if ae != nil {
 			writeAPIError(w, ae)
 			return
 		}
 		if note != "" {
 			notes = append(notes, note)
+		}
+		if icon != nil {
+			icons = append(icons, *icon)
 		}
 		tiles[i], added[it.ID], byItem[it.ID] = it, true, res
 	}
@@ -152,9 +156,16 @@ func (r *Router) promoteInTables(w http.ResponseWriter, req *http.Request, t *pr
 			tab.Items = append(tab.Items, f)
 		}
 	}
-	tree, err := store.SaveDashboardAdding(req.Context(), r.storeDB, d, base, added)
+	pics := store.NewPictures(filepath.Join(r.config.DataDir, "pictures"))
+	tree, err := pics.SaveDashboardAdding(req.Context(), r.storeDB, d, base, added, icons)
 	if err != nil {
 		var already *store.AlreadyATile
+		var iconRefused *store.FoundIconRefused
+		if errors.As(err, &iconRefused) {
+			res := byItem[iconRefused.ItemID]
+			writeAPIError(w, rowTileRefusal(res.SuggestedName, res.SuggestedURL, "Icon: "+strings.TrimSuffix(plainWordsOf(iconRefused.Err), ".")))
+			return
+		}
 		if errors.As(err, &already) {
 			res := byItem[already.ItemID]
 			writeJSONError(w, fmt.Sprintf("%q at %s has already been added (it is a tile on a dashboard). Untick it and try again.",
@@ -225,8 +236,9 @@ func oldPictureNote(what, name string) string {
 
 // resultItem is the link tile Add makes from res, with the Edit… changes the row holds, at size newSize unless
 // the row was given one; a page's own icon (a data: picture) is made one of yours first. note says the tile was
-// added without its icon (a picture from before the new storage), when so.
-func (r *Router) resultItem(req *http.Request, pics *store.Pictures, res *discovery.Result, newSize string) (*store.Item, string, *apiError) {
+// added without its icon (a picture from before the new storage), when so. icon is the page's own picture, to
+// be made one of yours in the save (nil for none).
+func resultItem(res *discovery.Result, newSize string) (it *store.Item, icon *store.FoundIcon, note string, ae *apiError) {
 	ov := res.CurateOverrides
 	name := res.SuggestedName
 	if v, ok := ov["name"].(string); ok && v != "" {
@@ -237,13 +249,13 @@ func (r *Router) resultItem(req *http.Request, pics *store.Pictures, res *discov
 		address = v
 	}
 	if ae := checkResultOverrides(name, address, ov); ae != nil {
-		return nil, "", ae
+		return nil, nil, "", ae
 	}
 	id, ae := newNodeID("tile")
 	if ae != nil {
-		return nil, "", ae
+		return nil, nil, "", ae
 	}
-	it := &store.Item{ID: id, Kind: store.KindLink, Name: name, Size: newSize, Description: res.SuggestedDesc,
+	it = &store.Item{ID: id, Kind: store.KindLink, Name: name, Size: newSize, Description: res.SuggestedDesc,
 		Link: &store.Link{URL: address}}
 	if v, ok := ov["description"].(string); ok {
 		it.Description = v
@@ -257,8 +269,10 @@ func (r *Router) resultItem(req *http.Request, pics *store.Pictures, res *discov
 	if v, ok := ov[configdoc.AwayURLKey].(string); ok {
 		it.Link.AwayURL = v
 	}
-	if v, ok := ov["statusCheck"].(bool); ok {
-		it.Link.StatusCheck = v
+	if sc, ok := ov["statusCheck"].(map[string]interface{}); ok {
+		if p := rowStatusCheck(it.Link, sc); p != "" {
+			return nil, nil, "", rowTileRefusal(name, address, "Status check: "+p)
+		}
 	}
 	for key, to := range map[string]*string{"color": &it.Color, "textColor": &it.TextColor, "iconBgColor": &it.IconBgColor} {
 		if v, ok := ov[key].(string); ok {
@@ -286,20 +300,15 @@ func (r *Router) resultItem(req *http.Request, pics *store.Pictures, res *discov
 			}
 		}
 	}
-	var note string
 	switch {
 	case ov["noIcon"] == true:
 		it.Icon = "none"
 	case strings.HasPrefix(strings.ToLower(iconURL), "data:"):
 		_, data, err := decodeImageDataURL(iconURL) // the door reads the kind from the bytes themselves
-		var added *store.Added
-		if err == nil {
-			added, err = pics.AddIcon(req.Context(), r.storeDB, store.NewPicture{Bytes: data, Name: name, AddedBy: store.AddedByDiscovery})
-		}
 		if err != nil {
-			return nil, "", rowTileRefusal(name, address, "Icon: "+strings.TrimSuffix(plainWordsOf(err), "."))
+			return nil, nil, "", rowTileRefusal(name, address, "Icon: "+strings.TrimSuffix(plainWordsOf(err), "."))
 		}
-		it.Icon = added.Ref
+		icon = &store.FoundIcon{ItemID: it.ID, Name: name, Bytes: data}
 	default:
 		icon, ok := builtInIconOf(iconName, iconURL)
 		it.Icon = icon
@@ -307,7 +316,7 @@ func (r *Router) resultItem(req *http.Request, pics *store.Pictures, res *discov
 			note = oldPictureNote("the tile", name)
 		}
 	}
-	return it, note, nil
+	return it, icon, note, nil
 }
 
 // plainWordsOf is an error's plain words: a store refusal or failure says its own; anything else its text.
@@ -317,4 +326,36 @@ func plainWordsOf(err error) string {
 		return p.Plain()
 	}
 	return err.Error()
+}
+
+// rowStatusCheck sets l's status check from a row's stored settings (enabled, and its rules while it is on: a
+// rule does nothing while the check is off, and the tile can't keep one then, decision 4); a rule HOPS can't use
+// is the problem, in words.
+func rowStatusCheck(l *store.Link, sc map[string]interface{}) string {
+	l.StatusCheck = sc["enabled"] == true
+	if !l.StatusCheck {
+		return ""
+	}
+	if v, has := sc["timeoutSeconds"]; has && v != nil {
+		f, ok := v.(float64)
+		if !ok || f != math.Trunc(f) || f < 1 || f > float64(configdoc.MaxTileTimeoutSeconds) {
+			return fmt.Sprintf("the timeout must be a whole number of seconds from 1 to %d", configdoc.MaxTileTimeoutSeconds)
+		}
+		n := int(f)
+		l.TimeoutSeconds = &n
+	}
+	if v, ok := sc["mustContain"].(string); ok {
+		l.MustContain = v
+	}
+	if v, has := sc["upCodes"]; has && v != nil {
+		s, ok := v.(string)
+		codes, err := configdoc.ParseUpCodes(s)
+		if !ok || err != nil {
+			return "the codes that count as up can't be read (write them like 200-399, 401)"
+		}
+		for _, c := range codes {
+			l.UpCodes = append(l.UpCodes, store.CodeRange{From: c.Lo, To: c.Hi})
+		}
+	}
+	return ""
 }

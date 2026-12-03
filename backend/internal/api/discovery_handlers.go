@@ -857,6 +857,8 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 		r.promoteInTables(w, req, &body.Target, ordered, cats)
 		return
 	}
+	// The old document's Add, from here to the end of this function:
+	// Removed in rework phase 3.7 (R3.3 ruling, 2026-12-03): the running app uses promoteInTables.
 	leaseToken := leaseTokenOf(req)
 	update := func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
 		// Into a dashboard being edited elsewhere: refused (a new one never is).
@@ -901,6 +903,8 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 
 // promoteInto adds one tile per result to the target in stored (in place) and
 // returns the response body. It is repeatable (no side effects beyond stored).
+//
+// Removed in rework phase 3.7 (R3.3 ruling, 2026-12-03): the running app uses promoteInTables.
 func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Result, cats []discovery.CategoryInfo) (configdoc.Obj, interface{}, error) {
 	bad := func(format string, a ...any) error {
 		return newAPIError(http.StatusBadRequest, fmt.Sprintf(format, a...))
@@ -1045,6 +1049,8 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 
 // rootFolderNamed finds a folder among the root's direct children whose name
 // matches (case-insensitive, trimmed), or nil.
+//
+// Removed in rework phase 3.7 (R3.3 ruling, 2026-12-03): the running app uses promoteInTables.
 func rootFolderNamed(root configdoc.Obj, name string) configdoc.Obj {
 	want := strings.ToLower(strings.TrimSpace(name))
 	kids, _ := root["children"].([]any)
@@ -1062,6 +1068,8 @@ func rootFolderNamed(root configdoc.Obj, name string) configdoc.Obj {
 
 // addTiles appends one tile per result to a folder's content, in result
 // order. Folder contents are an ordered list with no placements.
+//
+// Removed in rework phase 3.7 (R3.3 ruling, 2026-12-03): the running app uses promoteInTables.
 func addTiles(content configdoc.Obj, results []*discovery.Result, newSize string) *apiError {
 	for _, res := range results {
 		tile, ae := resultToTile(res, newSize)
@@ -1083,6 +1091,8 @@ const promoteTilesPerRow = 4
 // Medium folder with Medium contents whose open box holds promoteTilesPerRow
 // Medium tiles a row and all its tiles on page 1 (configdoc.FolderBoxFor). Its
 // placement carries only the size (the caller places it).
+//
+// Removed in rework phase 3.7 (R3.3 ruling, 2026-12-03): the running app uses promoteInTables.
 func newCategoryFolder(info discovery.CategoryInfo, results []*discovery.Result, newSize string) (configdoc.Obj, *apiError) {
 	id, ae := newNodeID("folder")
 	if ae != nil {
@@ -1580,6 +1590,8 @@ func checkResultOverrides(name, address string, ov map[string]interface{}) *apiE
 // goneInTx is the refusal for an Add whose rows changed while it ran, read
 // in its own transaction: the rows no longer in the scan (named from the
 // replacement records) and the rows another Add added.
+//
+// Removed in rework phase 3.7 (R3.3 ruling, 2026-12-03): the running app uses promoteInTables.
 func (r *Router) goneInTx(tx *sql.Tx, scanID string, ids []string) *apiError {
 	var gone, added []string
 	for _, id := range ids {
@@ -1635,6 +1647,8 @@ func writeResultsGone(w http.ResponseWriter, msg string, status int) {
 // saveFoundIcons saves each row's page icon (a data: address, settled or
 // chosen in Edit…) into the icon library and points the row's tile at it.
 // A refusal names the row.
+//
+// Removed in rework phase 3.7 (R3.3 ruling, 2026-12-03): the running app uses promoteInTables.
 func (r *Router) saveFoundIcons(results []*discovery.Result) *apiError {
 	for _, res := range results {
 		tile, ae := resultToTile(res, "medium")
