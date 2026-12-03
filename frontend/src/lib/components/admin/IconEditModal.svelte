@@ -34,7 +34,7 @@
   // Changes go to the per-field callbacks as they are made, but the caller (TileIconField) holds them
   // as this dialog's draft: Save hands the draft over (a typed name included), and Cancel, × and
   // Escape throw away just this dialog's changes (tenet 5). The parent's own Save/Cancel still
-  // controls when the whole tile / folder / tab is kept. An upload is kept in Your icons › Uploads
+  // controls when the whole tile / folder / tab is kept. An upload is kept in Uploads
   // either way (the server stores it at once), as the hint under Upload says.
 
   interface Props {
@@ -43,6 +43,9 @@
     ownerName?: string;
     icon?: string;
     iconUrl?: string;
+    /** The pointer the field held when this dialog opened ("yours:<id>" or a built-in's key): marked Chosen in the
+     *  picker, and a delete of that picture there is said here. */
+    pointer?: string;
     iconBgColor?: string;
     /** Offer the icon background colour (off where the thing stores one icon and no colour: detectors, Discovery categories). */
     background?: boolean;
@@ -57,10 +60,10 @@
      */
     onEntryChange?: (entry: PictureEntry | undefined) => void;
     /**
-     * One of your icons was deleted in the icon picker (whatever this dialog then does): the caller checks its ref
-     * against the pointer its field holds, which must never keep pointing at a deleted picture (Cancel too).
+     * One of your icons was deleted in the icon picker (whatever this dialog then does): the caller checks its row
+     * against the pointer or picture its field holds, which must never keep pointing at a deleted picture (Cancel too).
      */
-    onPictureDeleted?: (ref: string) => void;
+    onPictureDeleted?: (row: PictureRow) => void;
     /** Cancel, × or Escape: the caller throws this dialog's changes away. */
     onClose: () => void;
     /** Why the caller refused to save (said at the top). */
@@ -72,6 +75,7 @@
     ownerName = '',
     icon,
     iconUrl,
+    pointer,
     iconBgColor,
     background = true,
     onIconChange,
@@ -86,8 +90,9 @@
 
   /** The picked picture's name (its label: "Your icon: <name>"). */
   let pickedName = $state('');
-  /** The ref picked last (a delete in the picker is checked against it). */
-  let pickedRef = $state('');
+  /** The ref picked last, at first the one the dialog was opened with (a delete in the picker is checked against it). */
+  // svelte-ignore state_referenced_locally
+  let pickedRef = $state(pointer ?? '');
   /** A row was picked: the picture (or set icon) it draws, and its entry for the caller. */
   function pickRow(row: PictureRow) {
     const d = drawnIcon(row.entry.ref, [[row.entry]]);
@@ -388,11 +393,14 @@
     iconSearch = '';
   }
 
-  // The picture this dialog uses was deleted in the icon picker: said here, and the default icon is used.
+  // The picture this dialog uses (picked here, or the one it was opened with: by its pointer or its picture) was
+  // deleted in the icon picker: said here, nothing is marked Chosen, and the default icon is used.
   let deletedNotice = $state('');
-  function pictureDeleted(ref: string) {
-    onPictureDeleted?.(ref);
-    if (ref !== pickedRef) return;
+  function pictureDeleted(row: PictureRow) {
+    onPictureDeleted?.(row);
+    const ours = (!!pickedRef && row.entry.ref === pickedRef) || (!!row.entry.address && row.entry.address === iconUrl);
+    if (!ours) return;
+    pickedName = row.name;
     onIconUrlChange(undefined);
     onIconChange(undefined);
     onEntryChange?.(undefined);
@@ -557,7 +565,7 @@
 
     <!-- Where an upload goes, said where it is made (not on hover only): plain text, so touch users see it too.
          Where they are sorted is plain text too, never a link that would leave the edit (Task 123). -->
-    <p class="hint upload-hint" data-testid="icon-upload-hint">Uploads go into Your icons › Uploads. Sort them in Settings › Icons.</p>
+    <p class="hint upload-hint" data-testid="icon-upload-hint">Uploads go into Uploads. Sort them in Settings › Icons.</p>
     <p class="hint upload-hint" data-testid="picture-rights-hint">{PICTURE_RIGHTS_HINT}</p>
 
     {#if uploadError}

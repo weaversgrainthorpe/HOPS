@@ -282,7 +282,7 @@
   }
 
   /** After the shared delete: drop it from this background's choices. */
-  function imageDeleted(ref: string) {
+  function imageDeleted({ entry: { ref } }: PictureRow) {
     slideshowImages = slideshowImages.filter((p) => p !== ref);
     if (singleImageUrl === ref) {
       singleImageUrl = '';

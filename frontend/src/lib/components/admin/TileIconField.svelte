@@ -18,7 +18,7 @@
   import { iconSetIncluded } from '$lib/icons/iconSets';
   import { config } from '$lib/stores/config';
   import { NO_ICON, drawnIcon, entryLists, iconEntriesGetter } from '$lib/icons/iconPointer';
-  import type { PictureEntry } from '$lib/generated/wire';
+  import type { PictureEntry, PictureRow } from '$lib/generated/wire';
   import { addPictureEntry } from '$lib/stores/editSession';
 
   interface Props {
@@ -117,12 +117,20 @@
    * icon) is chosen — never quietly swapped for the default.
    */
   let deletedPicture = $state('');
-  function pictureDeleted(ref: string) {
+  function pictureDeleted(row: PictureRow) {
+    const ref = row.entry.ref;
     if (draft.entry?.ref === ref) draft.entry = undefined;
-    if (!holdsPointer || ref !== pointer) return;
-    deletedPicture = pointerName || 'your icon';
-    pointer = undefined;
-    entry = undefined;
+    if (holdsPointer) {
+      if (ref !== pointer) return;
+      deletedPicture = pointerName || row.name || 'your icon';
+      pointer = undefined;
+      entry = undefined;
+      return;
+    }
+    // A field that holds a picture by its address (a detector's): the same, by the deleted row's picture.
+    if (!row.entry.address || row.entry.address !== iconUrl) return;
+    deletedPicture = row.name || 'your icon';
+    iconUrl = undefined;
   }
   $effect(() => {
     if (curIcon || curUrl || curNoIcon) deletedPicture = '';
@@ -249,6 +257,7 @@
     {ownerName}
     icon={draft.icon}
     iconUrl={draft.iconUrl}
+    pointer={holdsPointer ? pointer : undefined}
     iconBgColor={draft.iconBgColor}
     {background}
     onIconChange={(v) => { draft.icon = v ?? ''; if (v) { draft.noIcon = undefined; pickRefusal = ''; } }}

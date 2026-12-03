@@ -26,8 +26,8 @@
     /** Choose on a row (or an upload or From address made here): the row, whose entry the dialog keeps. */
     onSelect: (row: PictureRow) => void;
     onCancel: () => void;
-    /** One of your icons was deleted here: the dialog checks it against the pointer it holds. */
-    onDeleted?: (ref: string) => void;
+    /** One of your icons was deleted here (its row): the dialog checks it against the pointer or picture it holds. */
+    onDeleted?: (row: PictureRow) => void;
   }
 
   let { current = '', ownerName = '', onSelect, onCancel, onDeleted }: Props = $props();

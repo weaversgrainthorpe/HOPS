@@ -213,8 +213,9 @@ describe('IconPickerModal: the same manage actions as Settings › Icons', () =>
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Delete anyway' }));
 		await waitFor(() => expect(api.deletePicture).toHaveBeenCalledWith('icon', 'yours:1', { clear: true }));
 		await waitFor(() => expect(screen.queryByRole('button', { name: 'Choose Alpha' })).toBeNull());
-		// The open dialog's icon was this one: it is told, so it can say so and use its default.
-		expect(onDeleted).toHaveBeenCalledWith('yours:1');
+		// The open dialog's icon was this one: it is told (the deleted row, so it can match its pointer or its picture),
+		// so it can say so and use its default.
+		expect(onDeleted).toHaveBeenCalledWith(icons[0]);
 		expect(confirmMock).not.toHaveBeenCalled();
 		for (const call of toastMock.error.mock.calls) expect(String(call[0])).not.toContain('Settings › Icons');
 	});

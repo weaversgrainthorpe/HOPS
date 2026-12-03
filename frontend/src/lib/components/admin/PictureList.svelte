@@ -83,8 +83,8 @@
     chosen?: readonly string[];
     /** Choose mode (backgrounds): a slideshow, so rows are added and removed rather than chosen. */
     multiple?: boolean;
-    /** One of yours was deleted here (a picker drops it from what it chose). */
-    ondeleted?: (ref: string) => void;
+    /** One of yours was deleted here, its row as it was (a picker drops it from what it chose). */
+    ondeleted?: (row: PictureRow) => void;
     /** Edit… on a place's background (Settings › Backgrounds opens its picker). */
     oneditplace?: (place: BackgroundPlaceRef) => void;
     /** The Settings page draws Upload and From address in its title row (CA3-08); the list then draws none. */
@@ -375,7 +375,7 @@
       const done = await deletePicture(kind, row.entry.ref, { clear });
       inUse = null;
       toast.success(done.message);
-      ondeleted?.(row.entry.ref);
+      ondeleted?.(row);
       await reload();
     } catch (e) {
       if (e instanceof PictureInUseError) {
