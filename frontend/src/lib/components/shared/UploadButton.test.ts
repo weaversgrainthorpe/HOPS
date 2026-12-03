@@ -25,10 +25,12 @@ describe('UploadButton', () => {
 		expect(one.className).toContain('btn-primary');
 	});
 
-	it('both pages use it (through the shared lists the pickers draw too), and neither draws an upload button of its own', () => {
-		for (const page of ['src/lib/components/admin/IconList.svelte', 'src/lib/components/admin/BackgroundList.svelte']) {
+	it('both pages use it (through the one list the pickers draw too), and neither draws an upload button of its own', () => {
+		const list = 'src/lib/components/admin/PictureList.svelte';
+		expect(src(list), list).toMatch(/<UploadButton\b/);
+		for (const page of [list, 'src/routes/settings/icons/+page.svelte', 'src/routes/settings/backgrounds/+page.svelte']) {
 			const s = src(page);
-			expect(s, page).toMatch(/<UploadButton\b/);
+			if (page !== list) expect(s, page).toMatch(/<PictureList\b/);
 			expect(s, page).not.toMatch(/mdi:upload/);
 			expect(s, page).not.toMatch(/type="file"/);
 		}
