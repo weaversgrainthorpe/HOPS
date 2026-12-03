@@ -20,7 +20,8 @@ const PNG = Buffer.from(
 	'base64'
 );
 const tag = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-const grid = (page: Page) => page.getByRole('list', { name: 'Your icons' });
+// The one list (owner 2026-11-29: no Yours/Built-in sections).
+const grid = (page: Page) => page.getByRole('list', { name: 'Icons' });
 // An icon's group (Task 46: the tiles that use it are listed inside it, so only the top-level items).
 const card = (page: Page, name: string) => grid(page).locator(':scope > li').filter({ has: page.getByRole('button', { name, exact: true }) });
 
@@ -66,14 +67,14 @@ test.describe('uploaded icons are in the library', () => {
 			const r = await page.request.delete(`/api/dashboards/${encodeURIComponent(id)}?revision=${rev}`, { headers });
 			expect(r.ok(), `cleanup ${id}: ${r.status()}`).toBeTruthy();
 		}
-		for (const id of madeIcons.splice(0)) {
-			const r = await page.request.delete(`/api/icons/${id}?force=1`, { headers });
-			expect([200, 404], `cleanup icon ${id}`).toContain(r.status());
+		// By pointer (yours:<id>); ?clear=1 deletes one still used (the one list's Delete anyway).
+		for (const ref of madeIcons.splice(0)) {
+			const r = await page.request.delete(`/api/icons/${encodeURIComponent(ref)}?clear=1`, { headers });
+			expect([200, 404], `cleanup icon ${ref}`).toContain(r.status());
 		}
 	});
 
-	test("an icon uploaded from a tile's editor is in Settings › Icons and the picker's Your icons", async ({ page, context }) => {
-		test.skip(true, 'an icon or background upload is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
+	test("an icon uploaded from a tile's editor is in Settings › Icons and the picker's list", async ({ page, context }) => {
 		const p = `il${tag()}`;
 		const tileName = `Tile ${p}`;
 		const fileStem = `logo-${p}`;
@@ -89,23 +90,26 @@ test.describe('uploaded icons are in the library', () => {
 		await iconDlg.getByLabel('Upload custom icon image').setInputFiles({ name: `${fileStem}.png`, mimeType: 'image/png', buffer: PNG });
 		// Named after the file, without its extension (the same rule everywhere: nameFromFile and the server).
 		const iconName = fileStem;
-		await expect(iconDlg.getByTestId('icon-edit-image-label')).toHaveText(`Uploaded icon: ${iconName}`);
-		const all = await (await page.request.get('/api/icons')).json();
-		const made = all.find((i: { name: string }) => i.name === iconName);
+		// One of yours is "Your icon: <name>" (the one list: no separate Uploaded section).
+		await expect(iconDlg.getByTestId('icon-edit-image-label')).toHaveText(`Your icon: ${iconName}`);
+		// The one list's answer (Source Yours, searched by its name).
+		const all = await (await page.request.get(`/api/icons?source=yours&q=${encodeURIComponent(iconName)}`)).json();
+		const made = all.rows.find((i: { name: string }) => i.name === iconName);
 		expect(made, 'the upload is a library icon').toBeTruthy();
-		madeIcons.push(made.id);
-		expect(made.categoryId).toBe('uploads');
+		madeIcons.push(made.entry.ref);
+		expect(made.categoryName).toBe('Uploads');
 
 		// The tile editor's summary names it (never "Custom uploaded icon"), once the icon dialog is saved.
 		await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
-		await expect(dlg.getByTestId('icon-summary-text')).toHaveText(`Uploaded icon: ${iconName}`);
+		await expect(dlg.getByTestId('icon-summary-text')).toHaveText(`Your icon: ${iconName}`);
 
-		// The picker's Your icons lists it.
+		// The picker lists it.
 		await dlg.getByRole('button', { name: /Edit icon/ }).click();
 		await iconDlg.getByRole('button', { name: /Browse/ }).click();
 		const picker = page.getByRole('dialog', { name: 'Choose an icon' });
-		// The picker is Settings › Icons' own list: Your icons lists it, with Choose.
-		await expect(picker.getByRole('list', { name: 'Your icons' }).getByRole('button', { name: `Choose ${iconName}` })).toHaveCount(1);
+		// The picker is Settings › Icons' own list: it lists it, with Choose.
+		await picker.getByRole('searchbox', { name: 'Search' }).fill(iconName);
+		await expect(picker.getByRole('list', { name: 'Icons' }).getByRole('button', { name: `Choose ${iconName}` })).toHaveCount(1);
 		await picker.locator('.modal-header .close-btn').click();
 		await iconDlg.locator('.modal-header .close-btn').click();
 		await dlg.getByRole('button', { name: 'Save', exact: true }).click();
@@ -115,10 +119,11 @@ test.describe('uploaded icons are in the library', () => {
 		await expect.poll(async () => {
 			const c = await (await page.request.get('/api/config')).json();
 			return JSON.stringify(c.dashboards.find((d: { id: string }) => d.id === dash.id));
-		}).toContain(made.imageUrl);
+		}).toContain(`"${made.entry.ref}"`);
 
 		// Settings › Icons lists it, used by the tile.
 		await page.goto('/settings/icons');
+		await page.getByRole('searchbox', { name: 'Search' }).fill(iconName);
 		await expect(card(page, iconName)).toBeVisible();
 		await expect(card(page, iconName)).toContainText('Uploads');
 		await expect(card(page, iconName).locator('[data-used]')).toHaveText('used by 1 tile');
@@ -143,14 +148,16 @@ test.describe('uploaded icons are in the library', () => {
 		await iconDlg.getByRole('button', { name: /Browse/ }).click();
 		const picker = page.getByRole('dialog', { name: 'Choose an icon' });
 		await picker.getByRole('searchbox', { name: 'Search' }).fill('test-tube');
-		const row = picker.locator('[data-key="mdi:test-tube"]');
+		// One list (owner 2026-11-29): each row is marked Built-in or with its origin; a built-in's ref is its name.
+		const row = picker.locator('[data-picture-ref="mdi:test-tube"]');
 		await expect(row).toBeVisible({ timeout: 15_000 });
-		await expect(row.locator('[data-source-tag]')).toHaveText(['Material Design']);
+		await expect(row.locator('[data-source-tag]')).toHaveText(['Built-in']);
 		await expect(picker.locator('[data-online-tip]')).toHaveCount(0);
-		await expect(row.locator('[data-preview="ready"] svg')).toBeVisible({ timeout: 15_000 });
+		await expect(row.locator('[data-preview-thumb] svg')).toBeVisible({ timeout: 15_000 });
 		// Settings › Icons finds the same icons for the same search, in the same order.
-		const pickerKeys = await picker.locator('[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
-		await row.getByRole('button', { name: 'Choose mdi:test-tube' }).click();
+		const pickerKeys = await picker.locator('[data-picture-ref]').evaluateAll((els) => els.map((e) => e.getAttribute('data-picture-ref')));
+		// A built-in row is named by its icon's name ("Test Tube"); its ref is the set name it saves.
+		await row.getByRole('button', { name: 'Choose Test Tube', exact: true }).click();
 		await expect(picker).toHaveCount(0);
 		await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(dlg.getByTestId('icon-summary-text')).toHaveText('mdi:test-tube');
@@ -164,9 +171,9 @@ test.describe('uploaded icons are in the library', () => {
 
 		await page.goto('/settings/icons');
 		await page.getByRole('searchbox', { name: 'Search' }).fill('test-tube');
-		const builtIn = page.getByRole('list', { name: 'Built-in icons' });
-		await expect(builtIn.locator('[data-key="mdi:test-tube"]')).toBeVisible({ timeout: 15_000 });
-		const pageKeys = await builtIn.locator('[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
+		const builtIn = page.getByRole('list', { name: 'Icons' });
+		await expect(builtIn.locator('[data-picture-ref="mdi:test-tube"]')).toBeVisible({ timeout: 15_000 });
+		const pageKeys = await builtIn.locator('[data-picture-ref]').evaluateAll((els) => els.map((e) => e.getAttribute('data-picture-ref')));
 		expect(pageKeys).toEqual(pickerKeys);
 		expect(outside, `requests left HOPS: ${outside.join(', ')}`).toEqual([]);
 	});
