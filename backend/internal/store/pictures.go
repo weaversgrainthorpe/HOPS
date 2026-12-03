@@ -31,7 +31,7 @@ import (
 // it takes bytes the caller already has. It:
 //  1. tells the picture's kind by its first bytes (never the name or what the caller says);
 //  2. fingerprints the bytes; if that fingerprint is already an entry in the list, it uses that entry
-//     and says which ("This picture is already in Your icons as "Plex"; HOPS used that one"), writing
+//     and says which ("This picture is already in Settings › Icons as "Plex"; HOPS used that one"), writing
 //     the file again only if it has gone from disk;
 //  3. otherwise writes the file (a temporary file, then renamed into place, so there is never a half
 //     file under a picture's name) and adds the picture_files row and the entry, in one transaction.
@@ -129,16 +129,16 @@ type pictureList struct {
 	categories string   // its category table
 	uploads    string   // its built-in Uploads category's key
 	found      string   // its built-in Discovered category's key ("" for a list Discovery never adds to)
-	yourWords  string   // "Your icons"
+	page       string   // the Settings page that lists them: "Icons"
 	media      []string // the kinds of picture it takes
 	origins    []string // the ways one of yours may come in (its added_by list)
 }
 
 var (
-	iconList = pictureList{table: "icons", categories: IconCategories, uploads: "uploads", found: "found", yourWords: "Your icons",
+	iconList = pictureList{table: "icons", categories: IconCategories, uploads: "uploads", found: "found", page: "Icons",
 		media: imagesOnly(PictureMediaTypes), origins: PictureOrigins}
 	backgroundList = pictureList{table: "backgrounds", categories: BackgroundCategories, uploads: "uploaded",
-		yourWords: "Your backgrounds", media: PictureMediaTypes, origins: BackgroundOrigins}
+		page: "Backgrounds", media: PictureMediaTypes, origins: BackgroundOrigins}
 )
 
 // imagesOnly is the picture kinds that are images (an icon is never a video).

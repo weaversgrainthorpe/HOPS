@@ -68,7 +68,7 @@ describe('PictureList: an upload in a slideshow picker joins the slideshow (B2)'
 
 describe('PictureList: an upload in the icon picker that used one already there says which (B4)', () => {
 	it('the picker chooses it and a toast names the one HOPS used', async () => {
-		const notice = 'This picture is already in Your icons as "Sky"; HOPS used that one';
+		const notice = 'This picture is already in Settings › Icons as "Sky"; HOPS used that one';
 		api.uploadPicture.mockResolvedValue({ entry: sky.entry, reused: true, notice });
 		const onchoose = vi.fn();
 		render(PictureList, { props: { kind: 'icon', mode: 'choose', onchoose } });
@@ -76,6 +76,30 @@ describe('PictureList: an upload in the icon picker that used one already there 
 		await upload(/upload/i);
 		await waitFor(() => expect(onchoose).toHaveBeenCalled());
 		expect(toastMock.success).toHaveBeenCalledWith(notice);
+	});
+});
+
+describe('PictureList: an upload on Settings › Icons that used one already there says which, where it is seen', () => {
+	it('a toast names the one HOPS used (the results card may scroll out of view as the row is shown)', async () => {
+		const notice = 'This picture is already in Settings › Icons as "Sky"; HOPS used that one';
+		api.uploadPicture.mockResolvedValue({ entry: sky.entry, reused: true, notice });
+		render(PictureList, { props: { kind: 'icon', mode: 'manage' } });
+		await screen.findByRole('list', { name: 'Icons' });
+		await upload(/upload/i);
+		await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith(notice));
+		expect(document.body.textContent).toContain(notice); // and in the upload's results card, as before
+	});
+	it('a new upload (nothing reused) adds no toast: the card and the marked row say it', async () => {
+		const up = pictureRow('yours:9', 'Zebra');
+		api.uploadPicture.mockImplementation(async () => {
+			server.rows = [...server.rows, structuredClone(up)];
+			return { entry: up.entry, reused: false };
+		});
+		render(PictureList, { props: { kind: 'icon', mode: 'manage' } });
+		await screen.findByRole('list', { name: 'Icons' });
+		await upload(/upload/i);
+		await waitFor(() => expect(document.body.textContent).toContain('Added as "Zebra"'));
+		expect(toastMock.success).not.toHaveBeenCalled();
 	});
 });
 

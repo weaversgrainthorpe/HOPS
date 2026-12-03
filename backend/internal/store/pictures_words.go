@@ -44,7 +44,7 @@ func pictureUnknownKind(l pictureList) string {
 // alreadyThere tells the admin which entry HOPS used for a picture that was already there (owner:
 // "if at point of loading new logos we can identify an existing logo we should - and inform admin").
 func alreadyThere(l pictureList, name string) string {
-	return fmt.Sprintf("This picture is already in %s as %q; HOPS used that one", l.yourWords, trunc(name))
+	return fmt.Sprintf("This picture is already in Settings › %s as %q; HOPS used that one", l.page, trunc(name))
 }
 
 // The door's failures (something went wrong that isn't what was asked).

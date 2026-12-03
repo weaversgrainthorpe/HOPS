@@ -423,6 +423,9 @@
         return;
       }
     }
+    // Which one HOPS used, when a picture was already there, is said in a toast too: showing the row below can
+    // scroll the results card out of view (owner, preview 84838a67: "no message").
+    for (const a of added) if (a.reused) toast.success(addedText(a));
     await reveal(firstAdded.entry.ref, firstAdded.entry.name ?? '');
   }
 
