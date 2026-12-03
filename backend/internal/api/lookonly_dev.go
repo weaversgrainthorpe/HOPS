@@ -47,7 +47,8 @@ var lookOnlyAreas = []struct {
 	words string
 	open  func(method, path string) bool
 }{
-	{"saving dashboards", lookOnlyOpenDashboards}, // phase 3.2
+	{"saving dashboards", lookOnlyOpenDashboards},                    // phase 3.2
+	{"moving or copying to another dashboard", lookOnlyOpenTransfer}, // phase 3.3
 }
 
 // lookOnlyAreaOpen: method and path belong to an area on lookOnlyAreas.
@@ -83,7 +84,7 @@ func lookOnlyBanner() string {
 
 // lookOnlyOpenDashboards: method and path are one of the dashboards' changes phase 3.2 moved to the new tables
 // (dashboards_tables.go), and only those: Save, create, duplicate, delete (one or several), reorder, and the
-// edit lease Edit takes and gives back. Move to, Copy to and their Undo stay refused until phase 3.3, and
+// edit lease Edit takes and gives back. Move to, Copy to and their Undo are phase 3.3's (lookOnlyOpenTransfer), and
 // removing unrecognised fields has nothing to remove in the new tables.
 func lookOnlyOpenDashboards(method, path string) bool {
 	if path == "/api/dashboards" {
@@ -100,7 +101,7 @@ func lookOnlyOpenDashboards(method, path string) bool {
 	case id == "delete" && sub == "":
 		return method == http.MethodPost
 	case id == "transfer":
-		return false // phase 3.3
+		return false // phase 3.3's own area: lookOnlyOpenTransfer
 	case sub == "":
 		return method == http.MethodPut || method == http.MethodDelete
 	case sub == "duplicate":
@@ -109,6 +110,13 @@ func lookOnlyOpenDashboards(method, path string) bool {
 		return method == http.MethodPost || method == http.MethodDelete
 	}
 	return false
+}
+
+// lookOnlyOpenTransfer: method and path are Move to / Copy to another dashboard or its Undo, which phase 3.3 moved
+// to the new tables (transfer_tables.go), and only those. Discovery's Add, which also writes tiles, stays refused
+// with the rest of Discovery until phase 3.7.
+func lookOnlyOpenTransfer(method, path string) bool {
+	return method == http.MethodPost && (path == "/api/dashboards/transfer" || path == "/api/dashboards/transfer/undo")
 }
 
 // lookOnlyOpenPath: the route at path is on lookOnlyOpen.

@@ -89,13 +89,15 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 	if after := storedDocJSON(t, r.db); after != before {
 		t.Fatal("a refused change changed the data")
 	}
-	// Phase 3.2 lifts the refusal for saving dashboards, and only that: Save, create, duplicate, delete (one or
-	// several), reorder and the edit lease reach their handlers; Move to, Copy to and their Undo (phase 3.3),
-	// removing unrecognised fields and every other change stay refused (above). Exactly these, no more.
+	// Phase 3.2 lifts the refusal for saving dashboards: Save, create, duplicate, delete (one or several), reorder
+	// and the edit lease reach their handlers; phase 3.3 for Move to, Copy to and their Undo (POST only). Removing
+	// unrecognised fields, Discovery's Add (phase 3.7) and every other change stay refused (above). Exactly these,
+	// no more.
 	want := map[string]bool{
 		"POST /api/dashboards": true, "PUT /api/dashboards/{id}": true, "DELETE /api/dashboards/{id}": true,
 		"POST /api/dashboards/{id}/duplicate": true, "POST /api/dashboards/delete": true, "PUT /api/dashboards/order": true,
 		"POST /api/dashboards/{id}/edit-lease": true, "DELETE /api/dashboards/{id}/edit-lease": true,
+		"POST /api/dashboards/transfer": true, "POST /api/dashboards/transfer/undo": true,
 	}
 	if fmt.Sprint(opened) != fmt.Sprint(want) {
 		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
@@ -126,7 +128,15 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 	if w1.Code != http.StatusUnauthorized || strings.Contains(w1.Body.String(), "look") {
 		t.Fatalf("visitor creating a dashboard: %d %s", w1.Code, w1.Body.String())
 	}
-	for _, p := range []string{"/api/runs", "/api/dashboards/transfer", "/api/settings/x"} {
+	// (Move to, Copy to and their Undo are open since phase 3.3: a visitor gets the sign-in refusal there too.)
+	for _, p := range []string{"/api/dashboards/transfer", "/api/dashboards/transfer/undo"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, p, strings.NewReader("{}")))
+		if w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), "look") {
+			t.Fatalf("visitor %s: %d %s", p, w.Code, w.Body.String())
+		}
+	}
+	for _, p := range []string{"/api/runs", "/api/discovery/scans/1/promote", "/api/settings/x"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, p, strings.NewReader("{}")))
 		var body map[string]any
@@ -176,7 +186,8 @@ func TestLookOnlyBannerForTheAdmin(t *testing.T) {
 	}
 	first, _ := notices[0].(map[string]any)
 	// The banner names what works, from the one list (lookOnlyAreas), and the routine backups it skips (tenet 9).
-	const want = "Look-only preview: while HOPS moves to its new storage, only saving dashboards works; everything else is switched off, and HOPS takes no routine backups."
+	const want = "Look-only preview: while HOPS moves to its new storage, only saving dashboards and moving or copying to another " +
+		"dashboard work; everything else is switched off, and HOPS takes no routine backups."
 	if first["id"] != "look-only-preview" || first["text"] != want || first["sticky"] != true {
 		t.Fatalf("%v", first)
 	}
@@ -230,10 +241,10 @@ func TestLookOnlyMissingPicturesNotice(t *testing.T) {
 func TestLookOnlyBannerFollowsTheList(t *testing.T) {
 	saved := lookOnlyAreas
 	t.Cleanup(func() { lookOnlyAreas = saved })
-	lookOnlyAreas = append(lookOnlyAreas, saved[0])
-	lookOnlyAreas[1].words = "changing settings"
-	if got := lookOnlyBanner(); got != "Look-only preview: while HOPS moves to its new storage, only saving dashboards and changing settings work; "+
-		"everything else is switched off, and HOPS takes no routine backups." {
+	lookOnlyAreas = append(append(lookOnlyAreas[:0:0], saved...), saved[0])
+	lookOnlyAreas[len(lookOnlyAreas)-1].words = "changing settings"
+	if got := lookOnlyBanner(); got != "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying "+
+		"to another dashboard and changing settings work; everything else is switched off, and HOPS takes no routine backups." {
 		t.Fatal(got)
 	}
 }

@@ -4,7 +4,6 @@ import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVAL
 import type { Config, DashboardSettings } from '$lib/types';
 import type { TreeConfig, TreeDashboard } from '$lib/types/layout';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
-import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { BACKUP_PROBLEMS, BACKUP_REASONS } from '$lib/generated/lists';
 import { FILE_SITES_MAX_BYTES, STATUS_BATCH_MAX } from '$lib/generated/limits';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
@@ -1002,11 +1001,11 @@ export async function transferNodes(
     if (req.target.atEnd) target.atEnd = true;
     body = { ...rest, target };
   }
-  // layoutVersion: see saveDashboardV3.
+  // format: the wire form this page sends, as saveDashboardV3's; the server refuses another.
   const resp = await fetchAPI('/dashboards/transfer', {
     method: 'POST',
     headers: leaseHeaders(leaseToken),
-    body: JSON.stringify({ ...body, layoutVersion: LAYOUT_VERSION }),
+    body: JSON.stringify({ ...body, format: READ_FORMAT }),
   });
   if (!resp || typeof resp.sourceRevision !== 'number' || typeof resp.targetRevision !== 'number') {
     throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
@@ -1041,8 +1040,8 @@ export async function undoTransfer(req: {
   const resp = await fetchAPI('/dashboards/transfer/undo', {
     method: 'POST',
     headers: leaseHeaders(leaseToken),
-    // layoutVersion: see saveDashboardV3.
-    body: JSON.stringify({ source: req.source, target: req.target, ...(req.kind ? { kind: req.kind } : {}), layoutVersion: LAYOUT_VERSION }),
+    // format: as transferNodes's.
+    body: JSON.stringify({ source: req.source, target: req.target, ...(req.kind ? { kind: req.kind } : {}), format: READ_FORMAT }),
   });
   if (!resp || typeof resp.sourceRevision !== 'number' || typeof resp.targetRevision !== 'number') {
     throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");

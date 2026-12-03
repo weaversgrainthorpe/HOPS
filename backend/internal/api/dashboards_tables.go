@@ -22,7 +22,7 @@ import (
 // /api/dashboards/{id}, the design §4.1 tree only, with the dashboard's own settings in it), create, duplicate,
 // delete (one or several) and reorder; the dashboard's own settings and the edit lease are read from the
 // tables. Decision 4's drops are made at Save and said back. The old code never writes dashboards while the
-// tables hold them (oldDocWriteRefused). Move to, Copy to and their Undo are phase 3.3's.
+// tables hold them (oldDocWriteRefused). Move to, Copy to and their Undo (phase 3.3) are in transfer_tables.go.
 
 // dashboardsFromTables serves the routes of /api/dashboards/{id}… the tables take; false for the others (the
 // old code's, which the look-only preview refuses).
@@ -32,6 +32,10 @@ func (r *Router) dashboardsFromTables(w http.ResponseWriter, req *http.Request, 
 		r.deleteDashboardsInTables(w, req)
 	case id == "order" && sub == "" && req.Method == http.MethodPut:
 		r.reorderDashboardsInTables(w, req)
+	case id == "transfer" && sub == "" && req.Method == http.MethodPost:
+		r.transferInTables(w, req)
+	case id == "transfer" && sub == "undo" && req.Method == http.MethodPost:
+		r.undoInTables(w, req)
 	case id == "order" || id == "transfer":
 		return false
 	case sub == "" && req.Method == http.MethodPut:
@@ -216,8 +220,9 @@ func decodeWireDashboard(raw json.RawMessage) (*store.Dashboard, *apiError) {
 
 // tablesDashboardChecks are the save's checks that are the API's, as today's (prepareDashboardWrite): the
 // address (said as path_taken when another dashboard has it), and the bounds on names and descriptions (a
-// description stored before the bound is kept while unchanged). The address is stored in its one form.
-func (r *Router) tablesDashboardChecks(ctx context.Context, d, prev *store.Dashboard) *apiError {
+// description stored before the bound, on prev or on also, is kept while unchanged: an Undo puts back tiles from
+// the other dashboard). The address is stored in its one form.
+func (r *Router) tablesDashboardChecks(ctx context.Context, d, prev *store.Dashboard, also ...*store.Dashboard) *apiError {
 	if strings.TrimLeft(d.Path, "/") == "" {
 		return newAPIError(http.StatusBadRequest, "Give the dashboard an address, e.g. /home")
 	}
@@ -239,8 +244,11 @@ func (r *Router) tablesDashboardChecks(ctx context.Context, d, prev *store.Dashb
 		}
 	}
 	kept := map[string]bool{}
-	if prev != nil {
-		prev.Walk(func(_ *store.Tab, _ []*store.Item, it *store.Item) {
+	for _, k := range append([]*store.Dashboard{prev}, also...) {
+		if k == nil {
+			continue
+		}
+		k.Walk(func(_ *store.Tab, _ []*store.Item, it *store.Item) {
 			if utf8.RuneCountInString(it.Description) > maxDescriptionRunes {
 				kept[it.Description] = true
 			}

@@ -109,23 +109,42 @@ func rectsOverlap(a, b [4]int) bool {
 // settled item never moves again and a pushed one only moves down, so the
 // result never overlaps and the reading order is kept.
 func pushAside(kids []any, mover int, target [4]int) {
+	boxes := make([][4]int, len(kids))
+	placed := make([]bool, len(kids))
+	for i, k := range kids {
+		n, _ := k.(Obj)
+		if n == nil {
+			continue
+		}
+		x, y, w, h, ok := intRect(n["placement"])
+		boxes[i], placed[i] = [4]int{x, y, w, h}, ok
+	}
+	after := PushBelow(boxes, placed, mover, target)
+	for i, k := range kids {
+		if placed[i] && i != mover && after[i] != boxes[i] {
+			p := after[i]
+			setRect(k.(Obj), p[0], p[1], p[2], p[3])
+		}
+	}
+}
+
+// PushBelow is THE tab push rule (pushAside) on plain boxes, for callers that hold the tab's items in another form
+// (the store's model): boxes are the tab-level items' x, y, w, h (placed[i] false: not on the grid, left alone),
+// mover the one being placed at target (-1: none). The answer is every box after the push, in the same order;
+// only pushed ones differ.
+func PushBelow(boxes [][4]int, placed []bool, mover int, target [4]int) [][4]int {
 	type other struct {
-		n     Obj
 		i     int
 		p     [4]int
 		order int
 	}
+	out := append([][4]int(nil), boxes...)
 	var others []*other
-	for i, k := range kids {
-		n, _ := k.(Obj)
-		if n == nil || i == mover {
+	for i := range boxes {
+		if !placed[i] || i == mover {
 			continue
 		}
-		x, y, w, h, ok := intRect(n["placement"])
-		if !ok {
-			continue
-		}
-		others = append(others, &other{n: n, i: i, p: [4]int{x, y, w, h}})
+		others = append(others, &other{i: i, p: boxes[i]})
 	}
 	sort.SliceStable(others, func(a, b int) bool {
 		pa, pb := others[a].p, others[b].p
@@ -186,9 +205,10 @@ func pushAside(kids []any, mover int, target [4]int) {
 		}
 		settled = append(settled, p)
 		done[next] = true
-		setRect(next.n, p[0], p[1], p[2], p[3])
+		out[next.i] = p
 		pushBelow(p)
 	}
+	return out
 }
 
 // GrowFolderHolding grows the tab-level folder of tab root `root` that holds folderID (or is it) to its

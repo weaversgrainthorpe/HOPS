@@ -28,8 +28,8 @@ export {
  * Medium 4 x 4, Medium+ 6 x 6, Large 8 x 8 (sizeSpan). 3.1's 24-column layouts convert by doubling
  * every position and span, and draw at the same px (gridTrackStyle).
  *
- * LAYOUT_VERSION is the stored layout format this build reads and writes. Every placement-carrying write
- * sends it; the server refuses a mismatch (409). Bumped whenever the stored layout format changes.
+ * LAYOUT_VERSION is the old storage's layout format (configdoc's, until phase 3.12). The page's writes no longer
+ * send it: since the data rework they send the wire form's READ_FORMAT, and the server refuses another (409).
  * 2: the open-folder minimum counts the tab allowance.
  * 3: 48 columns and five sizes; every 2 position and span doubled (configdoc.LayoutVersion).
  */

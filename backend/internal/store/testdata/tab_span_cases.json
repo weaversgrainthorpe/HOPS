@@ -1,0 +1,15 @@
+{
+  "about": "THE cells an item takes when it lands on a tab (wire form). Shared by the model's Go copy (store/layout_ops_test.go, store.TabSpan) and the browser's (frontend/src/lib/layout/tabSpan.test.ts, geometry.ts tabSpan): a tile its size's square, a wide note its own box, a folder its open box, or (coming out of a folder, no box) its size x 3 wide and x 2 high raised to its minimum. Both must pass every case (decision 16).",
+  "cases": [
+    {"name": "a Small link", "item": {"id": "a", "kind": "link", "name": "A", "size": "small", "placement": {"x": 0, "y": 0}, "link": {"statusCheck": false}}, "want": {"w": 2, "h": 2}},
+    {"name": "a link with no size is Medium", "item": {"id": "a", "kind": "link", "name": "A", "placement": {"x": 4, "y": 0}, "link": {"statusCheck": false}}, "want": {"w": 4, "h": 4}},
+    {"name": "a link inside a folder (no place)", "item": {"id": "a", "kind": "link", "name": "A", "size": "large", "link": {"statusCheck": false}}, "want": {"w": 8, "h": 8}},
+    {"name": "a wide note keeps its own box", "item": {"id": "n", "kind": "note", "name": "N", "size": "medium", "placement": {"x": 0, "y": 0, "w": 12, "h": 6}, "note": {"noteDroop": false}}, "want": {"w": 12, "h": 6}},
+    {"name": "a note no wider than its size is its size's square", "item": {"id": "n", "kind": "note", "name": "N", "size": "medium", "placement": {"x": 0, "y": 0, "w": 3, "h": 6}, "note": {"noteDroop": false}}, "want": {"w": 4, "h": 4}},
+    {"name": "a folder keeps its open box", "item": {"id": "f", "kind": "folder", "name": "F", "placement": {"x": 0, "y": 0, "w": 14, "h": 12}, "folder": {"open": true, "showTitle": true, "stopsStatusChecks": false, "items": []}}, "want": {"w": 14, "h": 12}},
+    {"name": "a Medium folder from inside a folder: 12 x 8", "item": {"id": "f", "kind": "folder", "name": "F", "size": "medium", "folder": {"open": false, "contentSize": "medium", "showTitle": true, "stopsStatusChecks": false, "items": []}}, "want": {"w": 12, "h": 8}},
+    {"name": "a Small folder of Small contents from inside a folder: raised to its minimum height", "item": {"id": "f", "kind": "folder", "name": "F", "size": "small", "folder": {"open": false, "contentSize": "small", "showTitle": true, "stopsStatusChecks": false, "items": []}}, "want": {"w": 6, "h": 6}},
+    {"name": "a Small folder of Large contents from inside a folder: raised to its minimum", "item": {"id": "f", "kind": "folder", "name": "F", "size": "small", "folder": {"open": false, "contentSize": "large", "showTitle": true, "stopsStatusChecks": false, "items": []}}, "want": {"w": 10, "h": 12}},
+    {"name": "a Large folder from inside a folder", "item": {"id": "f", "kind": "folder", "name": "F", "size": "large", "folder": {"open": false, "contentSize": "medium", "showTitle": true, "stopsStatusChecks": false, "items": []}}, "want": {"w": 24, "h": 16}}
+  ]
+}

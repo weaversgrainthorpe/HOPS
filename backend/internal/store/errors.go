@@ -27,7 +27,12 @@ type Problem struct {
 }
 
 // Refusal is a dashboard the model or the database refused, with every reason found.
-type Refusal struct{ Problems []Problem }
+type Refusal struct {
+	Problems []Problem
+	// start opens the plain words when the refusal is a change's of several dashboards (SaveDashboards); empty:
+	// one dashboard's save (refusedStart).
+	start string
+}
 
 // refusedStart opens every refusal's plain words.
 const refusedStart = "couldn't save the dashboard, nothing was changed: "
@@ -38,7 +43,11 @@ func (r *Refusal) Plain() string {
 	for i, p := range r.Problems {
 		parts[i] = p.Where + ": " + p.Rule
 	}
-	return refusedStart + strings.Join(parts, "; ")
+	start := r.start
+	if start == "" {
+		start = refusedStart
+	}
+	return start + strings.Join(parts, "; ")
 }
 
 // Detail is the technical side of each reason, for Details and the log.

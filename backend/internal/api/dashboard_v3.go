@@ -573,8 +573,10 @@ type transferRequest struct {
 	TabIDs         []string `json:"tabIds"`
 	TargetID       string   `json:"targetId"`
 	TargetRevision any      `json:"targetRevision"`
-	LayoutVersion  any      `json:"layoutVersion"` // must be configdoc.LayoutVersion
-	Target         struct {
+	LayoutVersion  any      `json:"layoutVersion"` // the old storage's form marker: configdoc.LayoutVersion
+	// Format is the wire form the page sends (store.ReadFormat) once the tables hold the dashboards.
+	Format any `json:"format"`
+	Target struct {
 		TabID    string `json:"tabId"`
 		FolderID string `json:"folderId"`
 		// AtEnd (onto a tab only): the items go below everything already on
@@ -582,6 +584,53 @@ type transferRequest struct {
 		// higher up. Ignored for a folder, whose items are always appended.
 		AtEnd bool `json:"atEnd"`
 	} `json:"target"`
+}
+
+// transferRequestProblem checks a move or copy's request before anything is read (both storages): the mode, the
+// two dashboards, and the items (or whole tabs) listed once each, with a target tab for items and none for tabs.
+// The answer is the set of ids listed.
+func transferRequestProblem(body *transferRequest) (map[string]bool, *apiError) {
+	bad := func(msg string) (map[string]bool, *apiError) { return nil, newAPIError(http.StatusBadRequest, msg) }
+	switch {
+	case body.Mode != "move" && body.Mode != "copy":
+		return bad(`mode must be "move" or "copy"`)
+	case body.SourceID == "" || body.TargetID == "":
+		return bad("sourceId and targetId are required")
+	case body.SourceID == body.TargetID:
+		return bad("That's the same dashboard: drag the tiles and folders where you want them instead.")
+	}
+	ids := body.NodeIDs
+	if len(body.TabIDs) > 0 {
+		switch {
+		case len(body.NodeIDs) > 0:
+			return bad("Send either tabIds or nodeIds, not both")
+		case body.Target.TabID != "" || body.Target.FolderID != "" || body.Target.AtEnd:
+			return bad("target must be empty for tabs: they go at the end of the target dashboard's tabs")
+		case len(body.TabIDs) > configdoc.MaxTabs:
+			return bad(fmt.Sprintf("tabIds lists more than %d tabs", configdoc.MaxTabs))
+		}
+		ids = body.TabIDs
+	} else {
+		switch {
+		case len(body.NodeIDs) == 0:
+			return bad("nodeIds must list at least one tile or folder")
+		case len(body.NodeIDs) > configdoc.MaxDashboardNodes:
+			return bad(fmt.Sprintf("nodeIds lists more than %d tiles and folders", configdoc.MaxDashboardNodes))
+		case body.Target.TabID == "":
+			return bad("target.tabId is required")
+		}
+	}
+	want := map[string]bool{}
+	for _, id := range ids {
+		if id == "" || want[id] {
+			if len(body.TabIDs) > 0 {
+				return bad("tabIds must be non-empty and listed once each")
+			}
+			return bad("nodeIds must be non-empty and listed once each")
+		}
+		want[id] = true
+	}
+	return want, nil
 }
 
 // handleTransferNodes moves or copies tiles/folders from one dashboard to
@@ -593,37 +642,14 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 		writeAPIError(w, ae)
 		return
 	}
-	bad := func(msg string) { writeJSONError(w, msg, http.StatusBadRequest) }
-	switch {
-	case body.Mode != "move" && body.Mode != "copy":
-		bad(`mode must be "move" or "copy"`)
-		return
-	case body.SourceID == "" || body.TargetID == "":
-		bad("sourceId and targetId are required")
-		return
-	case body.SourceID == body.TargetID:
-		bad("That's the same dashboard: drag the tiles and folders where you want them instead.")
-		return
-	case len(body.TabIDs) > 0:
-		r.transferTabs(w, req, body)
-		return
-	case len(body.NodeIDs) == 0:
-		bad("nodeIds must list at least one tile or folder")
-		return
-	case len(body.NodeIDs) > configdoc.MaxDashboardNodes:
-		bad(fmt.Sprintf("nodeIds lists more than %d tiles and folders", configdoc.MaxDashboardNodes))
-		return
-	case body.Target.TabID == "":
-		bad("target.tabId is required")
+	want, ae := transferRequestProblem(&body)
+	if ae != nil {
+		writeAPIError(w, ae)
 		return
 	}
-	want := map[string]bool{}
-	for _, id := range body.NodeIDs {
-		if id == "" || want[id] {
-			bad("nodeIds must be non-empty and listed once each")
-			return
-		}
-		want[id] = true
+	if len(body.TabIDs) > 0 {
+		r.transferTabs(w, req, body, want)
+		return
 	}
 	if le := layoutVersionError(body.LayoutVersion); le != nil {
 		writeAPIError(w, le)
@@ -752,27 +778,7 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 // addresses of moved tiles. Copies get fresh ids for the tab and everything
 // on it. A move that would leave the source with no tab is refused: a
 // dashboard keeps at least one tab (the editor's rule for Delete too).
-func (r *Router) transferTabs(w http.ResponseWriter, req *http.Request, body transferRequest) {
-	bad := func(msg string) { writeJSONError(w, msg, http.StatusBadRequest) }
-	switch {
-	case len(body.NodeIDs) > 0:
-		bad("Send either tabIds or nodeIds, not both")
-		return
-	case body.Target.TabID != "" || body.Target.FolderID != "" || body.Target.AtEnd:
-		bad("target must be empty for tabs: they go at the end of the target dashboard's tabs")
-		return
-	case len(body.TabIDs) > configdoc.MaxTabs:
-		bad(fmt.Sprintf("tabIds lists more than %d tabs", configdoc.MaxTabs))
-		return
-	}
-	want := map[string]bool{}
-	for _, id := range body.TabIDs {
-		if id == "" || want[id] {
-			bad("tabIds must be non-empty and listed once each")
-			return
-		}
-		want[id] = true
-	}
+func (r *Router) transferTabs(w http.ResponseWriter, req *http.Request, body transferRequest, want map[string]bool) {
 	if le := layoutVersionError(body.LayoutVersion); le != nil {
 		writeAPIError(w, le)
 		return
@@ -1012,7 +1018,8 @@ func undoOnlyTabsDiffer(prev, in configdoc.Obj) (added, removed []string, ae *ap
 		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Can't undo the move: it would change %s of the dashboard %q, which a move of tabs never changes. Nothing was changed.", what, name))
 	}
 	for _, k := range unionKeys(prev, in) {
-		if k == "tabs" || k == "revision" || k == "order" || transientDashboardKeys[k] {
+		// position: the wire tree's place in the list (the tables'), kept from the stored dashboard as order is.
+		if k == "tabs" || k == "revision" || k == "order" || k == "position" || transientDashboardKeys[k] {
 			continue
 		}
 		pv, inPrev := prev[k]
@@ -1532,6 +1539,16 @@ func (fs *freeSpace) place(w, h float64, from configdoc.Obj) configdoc.Obj {
 // fill a gap beside an earlier, taller one: reading order then follows the
 // caller's order only for items of equal height.
 func (fs *freeSpace) placeFrom(minY, w, h float64, from configdoc.Obj) configdoc.Obj {
+	b := fs.placeCells(minY, w, h)
+	out := configdoc.Obj{"x": b.x, "y": b.y, "w": b.w, "h": b.h}
+	if z, ok := from["z"]; ok {
+		out["z"] = z
+	}
+	return out
+}
+
+// placeCells is placeFrom's search: the first free w×h cells at row minY or below, recorded as taken.
+func (fs *freeSpace) placeCells(minY, w, h float64) box {
 	cw := math.Min(math.Max(1, math.Floor(w)), fs.cols)
 	chh := math.Max(1, math.Floor(h))
 	minY = math.Max(0, math.Ceil(minY))
@@ -1555,12 +1572,9 @@ search:
 			}
 		}
 	}
-	fs.add(box{x, y, cw, chh})
-	out := configdoc.Obj{"x": x, "y": y, "w": cw, "h": chh}
-	if z, ok := from["z"]; ok {
-		out["z"] = z
-	}
-	return out
+	b := box{x, y, cw, chh}
+	fs.add(b)
+	return b
 }
 
 // findTab returns the tab with id in dashboard d, or nil.

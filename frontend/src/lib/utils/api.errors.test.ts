@@ -151,12 +151,12 @@ describe('every placement-carrying write says which layout version it is in', ()
     mode: 'move' as const, sourceId: 'a', sourceRevision: 3, nodeIds: ['n'], targetId: 'b', targetRevision: 1,
     target: { tabId: 't' }
   };
-  it('transferNodes POSTs layoutVersion: 3 with the request', async () => {
+  it('transferNodes POSTs the wire form\'s format with the request', async () => {
     respond(200, { sourceRevision: 4, targetRevision: 2, layout: doc });
     await transferNodes(req);
     const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
     expect(url).toContain('/dashboards/transfer');
-    expect(JSON.parse(init.body as string)).toEqual({ ...req, layoutVersion: 3 });
+    expect(JSON.parse(init.body as string)).toEqual({ ...req, format: READ_FORMAT });
   });
   it('a 409 layout_version_mismatch surfaces the server\'s reload message (and is not a revision conflict)', async () => {
     const detail = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page.';

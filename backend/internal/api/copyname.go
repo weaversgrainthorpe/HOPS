@@ -60,6 +60,12 @@ func newTabCopyNamer(tabs []any) *copyNamer {
 	return newCopyNamer(tabs, false)
 }
 
+// newNamesCopyNamer is an empty namer (byKind: nodes clash only with their own kind; false for tabs): add the
+// names already in the place with addName.
+func newNamesCopyNamer(byKind bool) *copyNamer {
+	return &copyNamer{byKind: byKind, taken: map[string]map[string]bool{}}
+}
+
 func newCopyNamer(list []any, byKind bool) *copyNamer {
 	cn := &copyNamer{byKind: byKind, taken: map[string]map[string]bool{}}
 	for _, x := range list {
@@ -71,31 +77,46 @@ func newCopyNamer(list []any, byKind bool) *copyNamer {
 }
 
 func (cn *copyNamer) kindOf(n configdoc.Obj) string {
-	if !cn.byKind {
-		return ""
-	}
 	k, _ := n["kind"].(string)
 	return k
 }
 
 // add records that `n` (named as it is now) is in the place.
 func (cn *copyNamer) add(n configdoc.Obj) {
-	k := cn.kindOf(n)
-	set := cn.taken[k]
+	s, _ := n["name"].(string)
+	cn.addName(cn.kindOf(n), s)
+}
+
+// addName records that a node of kind (any kind for tabs) called name is in the place.
+func (cn *copyNamer) addName(kind, name string) {
+	if !cn.byKind {
+		kind = ""
+	}
+	set := cn.taken[kind]
 	if set == nil {
 		set = map[string]bool{}
-		cn.taken[k] = set
+		cn.taken[kind] = set
 	}
-	s, _ := n["name"].(string)
-	set[strings.TrimSpace(s)] = true
+	set[strings.TrimSpace(name)] = true
 }
 
 // name renames the fresh copy `n` (in place) by the paste rule and records it as taken, so the
 // next copy into the same place sees it.
 func (cn *copyNamer) name(n configdoc.Obj) {
 	name, _ := n["name"].(string)
-	if nn := copyName(name, cn.taken[cn.kindOf(n)], false); nn != name {
+	if nn := cn.nameFor(cn.kindOf(n), name); nn != name {
 		n["name"] = nn
 	}
-	cn.add(n)
+}
+
+// nameFor is the name a fresh copy of kind called name gets in the place, recorded as taken, so the next copy
+// into the same place sees it.
+func (cn *copyNamer) nameFor(kind, name string) string {
+	k := kind
+	if !cn.byKind {
+		k = ""
+	}
+	nn := copyName(name, cn.taken[k], false)
+	cn.addName(kind, nn)
+	return nn
 }
