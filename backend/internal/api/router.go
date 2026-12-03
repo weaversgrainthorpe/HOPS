@@ -451,6 +451,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	r.notices.load(db)              // a failure is logged and retried on GET /api/config
 	r.checkSample()                 // a bad built-in Sample is a sticky notice (sample_check.go)
 	r.checkIconSets(iconsets.Check) // a damaged built-in icon set is a sticky notice (icon_sets_check.go)
+	r.checkIconSetCategories(iconsets.CheckCategories)
 	// 3.2: the background category "Uploaded" becomes "Uploads"; a failure is a notice (backgrounds_rename.go).
 	if err := r.renameUploadedBackgroundCategory(); err != nil {
 		slog.Error("could not rename the Uploaded background category", "component", "backgrounds", "error", err)

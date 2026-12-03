@@ -16,8 +16,9 @@ const noticeIconSetsDamaged = "icon-sets-damaged"
 // iconSetProblems is which built-in sets couldn't be read, in iconsets.Prefixes order. The zero value
 // is ready to use; it is safe for the route's requests and GET /api/config at once.
 type iconSetProblems struct {
-	mu  sync.Mutex
-	bad map[string]bool
+	mu   sync.Mutex
+	bad  map[string]bool
+	cats bool // the sets' own categories couldn't be read at start (checkIconSetCategories)
 }
 
 // add records a set that couldn't be read (the caller logs the why: it never goes in the notice).
@@ -71,6 +72,41 @@ func (r *Router) iconSetsNotice() (notice, bool) {
 		Text: "HOPS couldn't read some of the icons that come with it: " + sets +
 			". Tiles, folders and tabs that use them show HOPS's generic icon instead. Reinstall HOPS the way you installed it; " +
 			"if that doesn't fix it, raise an issue on GitHub (About HOPS › Report issue). The details are in Settings › Logs.",
+		Level:  "warning",
+		Sticky: true,
+		Link:   logsPageLink,
+	}, true
+}
+
+// noticeIconSetCategories is the sticky warning for the built-in icon sets' own categories (Material Design's and
+// Font Awesome's, phase 3.4) that couldn't be read at start: the icon lists then can't filter by them, which is
+// said, never shown as "no categories".
+const noticeIconSetCategories = "icon-set-categories"
+
+// checkIconSetCategories reads the sets' categories once at start (iconsets.CheckCategories); a failure is logged
+// at ERROR and kept for the sticky notice.
+func (r *Router) checkIconSetCategories(check func() error) {
+	if err := check(); err != nil {
+		slog.Error("the built-in icon sets' categories can't be read", "component", "icons", "error", err)
+		r.iconSetsBad.mu.Lock()
+		r.iconSetsBad.cats = true
+		r.iconSetsBad.mu.Unlock()
+	}
+}
+
+func (r *Router) iconSetCategoriesNotice() (notice, bool) {
+	r.iconSetsBad.mu.Lock()
+	bad := r.iconSetsBad.cats
+	r.iconSetsBad.mu.Unlock()
+	if !bad {
+		return notice{}, false
+	}
+	return notice{
+		ID: noticeIconSetCategories,
+		Text: "HOPS couldn't read the categories of the Material Design and Font Awesome icons that come with it, so " +
+			"Settings › Icons and the icon picker can't show those icons by their categories. Every icon still works. " +
+			"Reinstall HOPS the way you installed it; if that doesn't fix it, raise an issue on GitHub (About HOPS › Report issue). " +
+			"The details are in Settings › Logs.",
 		Level:  "warning",
 		Sticky: true,
 		Link:   logsPageLink,

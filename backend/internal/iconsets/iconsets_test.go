@@ -240,3 +240,17 @@ func TestLabelAndPhrase(t *testing.T) {
 		}
 	}
 }
+
+// Phase 3.4: the one list of icons lists every visible icon of each set, as many as the set's header counts.
+func TestVisibleListsEveryPickableIcon(t *testing.T) {
+	for _, p := range Prefixes {
+		names, err := Visible(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, _ := Count(p)
+		if len(names) != n || n == 0 {
+			t.Fatalf("%s: %d names, header counts %d", p, len(names), n)
+		}
+	}
+}

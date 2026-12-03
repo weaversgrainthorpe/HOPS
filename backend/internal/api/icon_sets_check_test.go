@@ -89,3 +89,34 @@ func TestIconRouteFailure_RaisesTheNotice(t *testing.T) {
 	}
 	checkIconSetNotice(t, r, "the Material Design icons")
 }
+
+// Phase 3.4: the sets' own categories can't be read at start → a sticky notice for the admin, never an empty
+// category list passed off as "none".
+func TestIconSetCategoriesUnreadableIsAStickyNotice(t *testing.T) {
+	r, _, db := setupTestRouterCore(t, "", nil, nil, t.TempDir())
+	r.checkIconSetCategories(func() error { return errors.New("read the icon sets' categories: gzip: invalid header") })
+	stored, err := configdoc.Load(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *notice
+	for _, c := range r.currentNotices(stored) {
+		if c.ID == noticeIconSetCategories {
+			got = &c
+		}
+	}
+	if got == nil || !got.Sticky || got.Level != "warning" {
+		t.Fatalf("notice = %+v, want a sticky warning", got)
+	}
+	if !strings.Contains(got.Text, "Settings › Icons") || strings.Contains(got.Text, "gzip") {
+		t.Errorf("notice text %q", got.Text)
+	}
+	r2, _, db2 := setupTestRouterCore(t, "", nil, nil, t.TempDir())
+	r2.checkIconSetCategories(func() error { return nil })
+	stored2, _ := configdoc.Load(db2)
+	for _, c := range r2.currentNotices(stored2) {
+		if c.ID == noticeIconSetCategories {
+			t.Fatal("a notice when the categories read")
+		}
+	}
+}

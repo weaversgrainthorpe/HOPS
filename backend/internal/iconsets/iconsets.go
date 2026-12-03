@@ -208,3 +208,20 @@ func Subset(prefix string, names []string) ([]byte, error) {
 	}
 	return json.Marshal(out)
 }
+
+// Visible is every icon of the set a person can pick (aliases and hidden icons left out), A–Z as the pack keeps
+// them. Each name is read in place from the embedded pack (no copy of the set).
+func Visible(prefix string) ([]string, error) {
+	p, err := get(prefix)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, p.visible)
+	for i := 0; i < p.entries; i++ {
+		if e := p.entry(i); e.alias || e.hidden {
+			continue
+		}
+		out = append(out, p.name(i))
+	}
+	return out, nil
+}

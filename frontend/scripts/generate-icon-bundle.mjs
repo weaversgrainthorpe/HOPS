@@ -61,6 +61,11 @@ const SERVER_NAMES_OUT = join(BACKEND_INTERNAL, 'iconnames', 'names.txt.gz');
 // $lib/icons/hopsIcons.ts. Written only when the set's content changed (compared entry by entry, not
 // by packed bytes), and checked by --check.
 const SERVER_SETS_DIR = join(BACKEND_INTERNAL, 'iconsets', 'sets');
+// Each set's own categories for the server (data rework phase 3.4, owner 2026-11-29: Material Design and Font
+// Awesome icons are listed by their sets' own categories, from the packages' metadata; nothing guessed): one line
+// per categorised icon, "prefix:name<TAB>Category<TAB>Category…", sorted, gzipped (compared unzipped). Read in place
+// by backend/internal/iconsets (SetCategories); the one list of icons filters by them.
+const SERVER_CATEGORIES_OUT = join(SERVER_SETS_DIR, 'categories.txt.gz');
 
 // The sets whose used icons go into the page's bundle. A new Iconify prefix must be added here and to
 // SERVER_PREFIXES (with its @iconify-json/<prefix> data package as a pinned devDependency), and to the
@@ -290,6 +295,28 @@ export const SET_CATEGORIES = ${JSON.stringify(data)};
   return { file, text };
 });
 
+// 3e. The same categories for the server: one line per categorised icon (every set that has categories).
+const serverCategories = (() => {
+  const byIcon = new Map();
+  for (const { prefixes } of SET_CATEGORY_OUT) {
+    for (const prefix of prefixes) {
+      const cats = require(`@iconify-json/${prefix}/metadata.json`).categories ?? {};
+      for (const name of Object.keys(cats).sort()) {
+        for (const icon of new Set(cats[name])) {
+          const key = `${prefix}:${icon}`;
+          if (!byIcon.has(key)) byIcon.set(key, []);
+          byIcon.get(key).push(name);
+        }
+      }
+    }
+  }
+  if (byIcon.size === 0) {
+    console.error('✗ no set categories at all — refusing to write an empty category list for the server');
+    process.exit(1);
+  }
+  return [...byIcon.keys()].sort().map((k) => [k, ...byIcon.get(k)].join('\t')).join('\n') + '\n';
+})();
+
 const isCheck = process.argv.includes('--check');
 
 if (isCheck) {
@@ -306,6 +333,10 @@ if (isCheck) {
   const catsStale = setCategoryOuts.filter((o) => !existsSync(o.file) || readFileSync(o.file, 'utf8') !== o.text);
   if (catsStale.length) {
     console.error(`✗ ${catsStale.map((o) => o.file).join(', ')} out of date — run: npm run icons:bundle`);
+    process.exit(1);
+  }
+  if (!existsSync(SERVER_CATEGORIES_OUT) || gunzipSync(readFileSync(SERVER_CATEGORIES_OUT)).toString('utf8') !== serverCategories) {
+    console.error('✗ backend/internal/iconsets/sets/categories.txt.gz is out of date — run: npm run icons:bundle');
     process.exit(1);
   }
   const serverStale = !existsSync(SERVER_NAMES_OUT) || gunzipSync(readFileSync(SERVER_NAMES_OUT)).toString('utf8') !== serverNames;
@@ -347,6 +378,11 @@ if (isCheck) {
     console.log(`✓ wrote ${SERVER_NAMES_OUT}`);
   }
   writeFileSync(COUNTS_OUT, countsOut);
+  if (!existsSync(SERVER_CATEGORIES_OUT) || gunzipSync(readFileSync(SERVER_CATEGORIES_OUT)).toString('utf8') !== serverCategories) {
+    mkdirSync(dirname(SERVER_CATEGORIES_OUT), { recursive: true });
+    writeFileSync(SERVER_CATEGORIES_OUT, gzipSync(Buffer.from(serverCategories, 'utf8'), { level: 9 }));
+    console.log(`✓ wrote ${SERVER_CATEGORIES_OUT}`);
+  }
   for (const f of oldSetFiles) {
     unlinkSync(f);
     console.log(`✓ removed ${f} (the old whole-set format)`);

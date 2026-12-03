@@ -8,6 +8,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconnames"
+	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 )
 
 // The built-in catalogue (ruling "built-ins read from HOPS", owner 2026-11-27: "Built-ins read from
@@ -18,8 +19,10 @@ import (
 //
 // What it reads:
 //   - icon-set icons, "<set>:<name>" (mdi, simple-icons, fa6-solid, fa6-regular, fa6-brands): the
-//     names list embedded with the sets (iconnames, about 15,000 names), loaded once on first use. A
-//     set icon has no category;
+//     names list embedded with the sets (iconnames, about 15,000 names), loaded once on first use. One
+//     of HOPS's picks (database.BuiltInIconPicks) has HOPS's name and one of HOPS's categories; any other
+//     set icon is listed by its set's own categories (iconsets.CategoriesOf), or in "Other" within its
+//     set (owner 2026-11-29);
 //   - app icons, "app:<file>": the Dashboard Icons HOPS packages (assets.DashboardIcons, about 2,300
 //     files), with the name and category HOPS's own rules give them (database.BuiltInAppIcon);
 //   - background presets, "preset:<file>": assets.BuiltInBackgrounds (96);
@@ -44,8 +47,37 @@ const presetPrefix = "preset:"
 type BuiltIn struct {
 	Key      string
 	Name     string
-	Category string // the built-in category's key in its list; "" for a set icon, which has none
+	Category string // the built-in category's key in its list; "" for a set icon that isn't one of HOPS's picks
 	Address  string // where HOPS serves its picture; "" for a set icon, drawn from its set by key
+	// Source is the Source it is listed under: "app" (an app icon), a set's ("mdi", "simple-icons",
+	// "font-awesome": iconsets.SourceOf) or "preset" (a background).
+	Source string
+}
+
+// AppSource is the Source of the app icons (the Dashboard Icons HOPS packages); PresetSource the background
+// presets'.
+const (
+	AppSource    = "app"
+	PresetSource = "preset"
+)
+
+var (
+	picksOnce sync.Once
+	picks     map[string]database.BuiltInIconPick // a pick's key → the first pick with it
+)
+
+// pickOf is HOPS's pick for a set icon's key, if it is one.
+func pickOf(key string) (database.BuiltInIconPick, bool) {
+	picksOnce.Do(func() {
+		picks = make(map[string]database.BuiltInIconPick, len(database.BuiltInIconPicks))
+		for _, p := range database.BuiltInIconPicks {
+			if _, dup := picks[p.Icon]; !dup {
+				picks[p.Icon] = p
+			}
+		}
+	})
+	p, ok := picks[key]
+	return p, ok
 }
 
 // BuiltInIcon is the built-in icon with key, read from the running HOPS. ok is false for a key HOPS
@@ -61,7 +93,7 @@ func BuiltInIcon(key string) (BuiltIn, bool, error) {
 		if err != nil || !ok {
 			return BuiltIn{}, false, err
 		}
-		return BuiltIn{Key: key, Name: name, Category: category, Address: assets.DashboardIconURL(file)}, true, nil
+		return BuiltIn{Key: key, Name: name, Category: category, Address: assets.DashboardIconURL(file), Source: AppSource}, true, nil
 	}
 	if !iconnames.Checked(key) {
 		return BuiltIn{}, false, nil
@@ -70,8 +102,12 @@ func BuiltInIcon(key string) (BuiltIn, bool, error) {
 	if err != nil || !ok {
 		return BuiltIn{}, false, err
 	}
-	_, name, _ := strings.Cut(key, ":")
-	return BuiltIn{Key: key, Name: database.IconDisplayName(name)}, true, nil
+	prefix, name, _ := strings.Cut(key, ":")
+	b := BuiltIn{Key: key, Name: database.IconDisplayName(name), Source: iconsets.SourceOf(prefix)}
+	if p, ok := pickOf(key); ok {
+		b.Name, b.Category = p.Name, p.Category
+	}
+	return b, true, nil
 }
 
 var (
@@ -84,7 +120,7 @@ func loadPresets() {
 	presetsByKey = make(map[string]BuiltIn, len(assets.BuiltInBackgrounds))
 	for _, b := range assets.BuiltInBackgrounds {
 		k := presetPrefix + b.File
-		presetsByKey[k] = BuiltIn{Key: k, Name: b.Name, Category: b.Category, Address: "/presets/" + b.File}
+		presetsByKey[k] = BuiltIn{Key: k, Name: b.Name, Category: b.Category, Address: "/presets/" + b.File, Source: PresetSource}
 		presetKeys = append(presetKeys, k)
 	}
 }
