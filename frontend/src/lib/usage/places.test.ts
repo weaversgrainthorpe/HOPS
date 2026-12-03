@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { iconPlace, backgroundPlace } from './places';
-import { shownSourceTag, usedByLine, filterIcons, parseUsageResponse, type IconUse } from '$lib/icons/iconManage';
-import { usedByLine as bgUsedByLine, matchesBackground, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
+import { usedByLine, type IconUse } from '$lib/icons/iconManage';
+import { usedByLine as bgUsedByLine, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
 
 // Task 46: the places listed under an icon or a background background, and the group heading's words.
 const home = { dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' };
@@ -24,7 +24,7 @@ describe('iconPlace', () => {
 	});
 
 	it('a tile: its name, the path Dashboard › Tab › Folder…, and the reports’ tile (for Locate and Edit…)', () => {
-		const u: IconUse = { kind: 'tile', id: 't1', name: 'Plex', ...home, tabId: 'tab1', tab: 'Main', folder: 'Inner', folderIds: ['f1', 'f2'], folders: ['Media', 'Inner'] };
+		const u: IconUse = { kind: 'tile', id: 't1', name: 'Plex', ...home, tabId: 'tab1', tab: 'Main', folderIds: ['f1', 'f2'], folders: ['Media', 'Inner'] };
 		const p = iconPlace(u, 0, { iconUrl: '/icons/a.png' });
 		expect(p).toMatchObject({ key: 'tile:d1:t1', kind: 'tile', name: 'Plex', path: 'Home › Main › Media › Inner', iconUrl: '/icons/a.png' });
 		expect(p.tile).toEqual({ id: 't1', name: 'Plex', dashboardId: 'd1', dashboardPath: '/home', dashboardName: 'Home', tabId: 'tab1', folderIds: ['f1', 'f2'] });
@@ -83,47 +83,7 @@ describe('group heading words', () => {
 		expect(bgUsedByLine([])).toBe('not used');
 		expect(bgUsedByLine([{ kind: 'tab', id: 't', name: 'T', ...home }])).toBe('used by 1 tab');
 	});
-
-	it('the source tag only where it adds to the category (never the same words twice)', () => {
-		expect(shownSourceTag({ id: 'abc', categoryId: 'uploads' }, 'Uploads')).toBeNull();
-		expect(shownSourceTag({ id: 'found-1', categoryId: 'found' }, 'Discovered')).toBeNull();
-		expect(shownSourceTag({ id: 'abc', categoryId: 'mine' }, 'Mine')).toBe('Uploaded');
-		expect(shownSourceTag({ id: 'found-1', categoryId: 'mine' }, 'Mine')).toBe('Discovered');
-		expect(shownSourceTag({ id: 'addr-1', categoryId: 'found' }, 'Discovered')).toBe('From an address');
-		// A category of your own named like the tag: said once.
-		expect(shownSourceTag({ id: 'abc', categoryId: 'my-up' }, 'Uploaded')).toBeNull();
-	});
 });
-
-describe('search by place', () => {
-	const icon = (id: string, name: string) => ({ id, name, icon: '', categoryId: 'mine', imageUrl: `/icons/${id}.png`, isPreset: false, createdAt: '' });
-	it('an icon is found by the name or path of a place that uses it', () => {
-		const uses: Record<string, IconUse[]> = {
-			a: [{ kind: 'tile', name: 'Plex', ...home, tab: 'Main', folders: ['Media'] }],
-			b: []
-		};
-		const icons = [icon('a', 'Alpha'), icon('b', 'Bravo')];
-		const ids = (q: string) => filterIcons(icons, q, '', (id) => uses[id] ?? null).map((i) => i.id);
-		expect(ids('media')).toEqual(['a']);
-		expect(ids('plex')).toEqual(['a']);
-		expect(ids('bravo')).toEqual(['b']);
-		expect(filterIcons(icons, 'media', '').map((i) => i.id)).toEqual([]);
-	});
-
-	it('a background is found by a place that uses it', () => {
-		const p = { name: 'Rack', category: 'servers', source: 'uploaded' as const };
-		const uses: BackgroundUse[] = [{ kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', ...home }];
-		expect(matchesBackground(p, '', 'media', (id) => id, uses)).toBe(true);
-		expect(matchesBackground(p, '', 'media', (id) => id, [])).toBe(false);
-		expect(matchesBackground(p, '', 'media', (id) => id, null)).toBe(false);
-	});
-});
-
-describe('parseUsageResponse with the place ids', () => {
-	it('keeps the ids; a wrong type is an unreadable answer, never "unused"', () => {
-		const ok = parseUsageResponse({ fetchedAt: 'now', icons: { a: [{ kind: 'tile', id: 't1', name: 'P', ...home, tabId: 'x', folderIds: ['f'], folders: ['F'] }] } });
-		expect(ok.icons.a[0].folderIds).toEqual(['f']);
-		expect(() => parseUsageResponse({ fetchedAt: 'now', icons: { a: [{ kind: 'tile', id: 7, name: 'P', ...home }] } })).toThrow();
-		expect(() => parseUsageResponse({ fetchedAt: 'now', icons: { a: [{ kind: 'tile', name: 'P', ...home, folderIds: 'f' }] } })).toThrow();
-	});
-});
+// The source tag (only where it adds to the category) is the one list's row words now: pictures/pictureList.test.ts
+// (shownTag). Search by a place that uses an entry is the server's (ruling 2: store TestListSearchMatchesWhereUsed),
+// and the usage answer is the generated wire type, read as sent.

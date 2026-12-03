@@ -291,30 +291,35 @@ describe('exportConfig failure text', () => {
 	});
 });
 
-// Task 68 (C1, fix round 1 M1): a refused background delete names its places, read as the usage read is.
-describe('deleteBackground', () => {
+// Task 68 (C1, fix round 1 M1): a refused picture delete names its places, read as the usage read is (rework 3.4:
+// one delete for icons and backgrounds, deletePicture).
+describe('deletePicture', () => {
 	afterEach(() => vi.unstubAllGlobals());
-	const refuse = (usage: unknown) =>
-		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'This background is in use in 1 place.', status: 409, usage }), { status: 409 })));
+	const refuse = (places: unknown) =>
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'This background is used in 1 place.', places }), { status: 409 })));
 
-	it('sends force=1 only when confirmed, and a 409 with its places is BackgroundInUseError', async () => {
-		const { deleteBackground, BackgroundInUseError } = await import('./api');
+	it('sends clear=1 only when confirmed, and a 409 with its places is PictureInUseError', async () => {
+		const { deletePicture, PictureInUseError } = await import('./api');
 		const place = { kind: 'tab', id: 't1', name: 'Media', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home', tabId: 't1', tab: 'Media' };
 		refuse([place]);
-		const err = await deleteBackground('abc').catch((e) => e);
-		expect(err).toBeInstanceOf(BackgroundInUseError);
-		expect((err as InstanceType<typeof BackgroundInUseError>).usage).toEqual([place]);
-		const f = vi.fn(async () => new Response('{"success":true}', { status: 200 }));
+		const err = await deletePicture('background', 'yours:3').catch((e: unknown) => e);
+		expect(err).toBeInstanceOf(PictureInUseError);
+		expect((err as InstanceType<typeof PictureInUseError>).places).toEqual([place]);
+		expect((err as Error).message).toBe('This background is used in 1 place.');
+		const f = vi.fn(async () => new Response('{"message":"Deleted","changed":0}', { status: 200 }));
 		vi.stubGlobal('fetch', f);
-		await deleteBackground('abc', { force: true });
-		expect(String((f.mock.calls[0] as unknown[])[0])).toMatch(/\/backgrounds\/abc\?force=1$/);
+		await deletePicture('background', 'yours:3');
+		expect(String((f.mock.calls[0] as unknown[])[0])).toMatch(/\/backgrounds\/yours%3A3$/);
+		await deletePicture('icon', 'yours:3', { clear: true });
+		expect(String((f.mock.calls[1] as unknown[])[0])).toMatch(/\/icons\/yours%3A3\?clear=1$/);
 	});
 
 	it('a 409 whose places are malformed is a plain error in words, never a half-drawn list', async () => {
-		const { deleteBackground, BackgroundInUseError } = await import('./api');
+		const { deletePicture, PictureInUseError, PLACES_UNREADABLE } = await import('./api');
 		refuse([{ nonsense: true }]);
-		const err = await deleteBackground('abc').catch((e) => e);
-		expect(err).not.toBeInstanceOf(BackgroundInUseError);
-		expect((err as Error).message).toBe("HOPS couldn't read where this background is used, so it was not deleted.");
+		const err = await deletePicture('background', 'yours:3').catch((e: unknown) => e);
+		expect(err).not.toBeInstanceOf(PictureInUseError);
+		expect((err as Error).message).toBe(PLACES_UNREADABLE);
+		expect(PLACES_UNREADABLE).toBe("HOPS couldn't read where it is used, so it was not deleted.");
 	});
 });

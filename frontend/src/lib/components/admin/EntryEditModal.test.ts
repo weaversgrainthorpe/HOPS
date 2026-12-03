@@ -4,7 +4,6 @@ import { tick } from 'svelte';
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
 import type { TileItem } from '$lib/types';
-import { iconLibrary, resetIconLibrary } from '$lib/icons/iconLibrary';
 import { config } from '$lib/stores/config';
 
 const entry: TileItem = {
@@ -402,22 +401,19 @@ describe('EntryEditModal icon summary for one of your icons', () => {
   // The dashboard's icon entries, as the server sends them: one of yours is drawn from its entry (phase 3.2b step 12).
   beforeEach(() => {
     editMode.set(true);
-    config.set({ dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false, tabs: [], icons: [{ ref: 'yours:7', name: 'My NAS', address: '/icons/abc.png' }] }] } as never);
+    config.set({ dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false, tabs: [], icons: [{ ref: 'yours:7', name: 'My NAS', address: '/pictures/7.png' }] }] } as never);
   });
-  afterEach(() => { editMode.set(false); resetIconLibrary(); config.set(null); });
+  afterEach(() => { editMode.set(false); config.set(null); });
 
-  it('names the upload from the icon library: "Uploaded icon: <name>"', async () => {
-    iconLibrary.set({
-      state: 'ok', error: null, categories: [], loadedAt: '2026-11-08T00:00:00Z',
-      icons: [{ id: 'abc', name: 'My NAS', icon: '', categoryId: 'uploads', imageUrl: '/icons/abc.png', isPreset: false, createdAt: '' }],
-    });
+  // Rework 3.4: the browser holds no icon library; the name is the entry's, as the server sent it with the dashboard.
+  it('names one of your icons from its entry: "Your icon: <name>"', async () => {
     open({ ...entry, icon: 'yours:7' });
     await tick();
-    expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe('Uploaded icon: My NAS');
+    expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe('Your icon: My NAS');
   });
 
   // Controller ruling, 2026-12-01: a tile already showing one of your icons keeps its `yours:<id>` pointer untouched
-  // through edit and save (no address memory); only a NEW pick from the old picker is refused (TileIconField.test).
+  // through edit and save (no address memory); a NEW pick from the picker is used as its pointer (rework 3.4, TileIconField.test).
   it('a tile whose icon HOPS can\'t draw keeps its pointer through a no-pick Edit icon and Save (review 3 #1)', async () => {
     const { onSave } = open({ ...entry, icon: 'yours:404', name: 'NAS' });
     await tick();
@@ -432,7 +428,7 @@ describe('EntryEditModal icon summary for one of your icons', () => {
   it('a tile showing one of your icons keeps its pointer through the icon dialog and Save', async () => {
     const { onSave } = open({ ...entry, icon: 'yours:7', name: 'NAS' });
     await tick();
-    expect((screen.getByTestId('icon-summary-image') as HTMLImageElement).getAttribute('src')).toBe('/icons/abc.png');
+    expect((screen.getByTestId('icon-summary-image') as HTMLImageElement).getAttribute('src')).toBe('/pictures/7.png');
     await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
     const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));

@@ -1,27 +1,40 @@
-import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
+import { PICTURE_RIGHTS_HINT, uploadsHint } from '$lib/icons/iconManage';
 import { READ_FORMAT } from '$lib/generated/wire';
+import type { ListCategory, ListSource, PictureList, PictureRow } from '$lib/generated/wire';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-// /settings/icons: the uploaded icons as groups like the Duplicates report (Task 46: the heading, then
-// every place that uses the icon, always listed, a tile with Locate and Edit…), upload,
-// rename/recategorise, delete (warning first when in use) and the user's categories. Every failure is
-// visible.
+// /settings/icons: THE one list of icons (rework 3.4: the server's list, paged, filtered and sorted there; owner
+// rulings: one mixed list of built-ins and yours with a Source drop-down, built-ins get Edit… and never Delete), each
+// icon a group like the Duplicates report (Task 46: the heading, then every place that uses the icon, always
+// listed, a tile with Locate and Edit…), upload, rename/recategorise, delete (warning first when in use) and the
+// categories (Manage categories). Every failure is visible.
+//
+// The fake server below holds `rows` (yours and built-ins, in name order), `cats` and `usage`; it narrows by the
+// search (name, category name, a built-in's key), Source, Category and set category, orders by Sort by, and pages.
+// The real ordering, counting, search and paging are store.ListIcons's (backend/internal/store/picture_list_test.go).
+const server = vi.hoisted(() => ({
+	rows: [] as import('$lib/generated/wire').PictureRow[],
+	cats: [] as import('$lib/generated/wire').ListCategory[],
+	/** The Source list's counts, when a test gives the server's own (else counted from `rows`). */
+	sources: null as import('$lib/generated/wire').ListSource[] | null,
+	/** Said by the server with a set's list (its own categories couldn't be read). */
+	problem: ''
+}));
 const api = vi.hoisted(() => ({
-	getIcons: vi.fn(),
-	getIconCategories: vi.fn(),
-	getIconUsage: vi.fn(),
-	getPackagedIcons: vi.fn(),
-	uploadIcon: vi.fn(),
-	updateIcon: vi.fn(),
-	deleteIcon: vi.fn(),
-	createIconCategory: vi.fn(),
-	updateIconCategory: vi.fn(),
-	deleteIconCategory: vi.fn(),
+	getPictureList: vi.fn(),
+	getPictureUsage: vi.fn(),
+	uploadPicture: vi.fn(),
+	editPicture: vi.fn(),
+	deletePicture: vi.fn(),
+	getPictureCategories: vi.fn(),
+	addPictureCategory: vi.fn(),
+	editPictureCategory: vi.fn(),
+	deletePictureCategory: vi.fn(),
 	previewIconFromAddress: vi.fn(),
-	addIconFromAddress: vi.fn(),
+	addPictureFromAddress: vi.fn(),
 	saveDashboardV3: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
@@ -43,16 +56,6 @@ vi.mock('@iconify/svelte', async () => ({
 const names = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock('$lib/icons/iconNames', () => ({ loadIconNames: names.load }));
 vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
-// Material Design's and Font Awesome's own categories (Task 149): a small stand-in for the shipped data.
-const setData = vi.hoisted(() => ({ load: vi.fn() }));
-/** Makes one Source's categories fail to load ("chunk missing") until the returned function is called. */
-const failSetCategories = (src: string) => {
-	const real = setData.load.getMockImplementation()!;
-	let fail = true;
-	setData.load.mockImplementation((s: string) => (s === src && fail ? Promise.reject(new Error('chunk missing')) : real(s)));
-	return () => (fail = false);
-};
-vi.mock('$lib/icons/setCategoryData', () => ({ importSetCategories: setData.load }));
 // afterNavigate's callbacks are kept, so a test can play a later visit to this page (?manage=categories).
 const navigated = vi.hoisted(() => ({ cbs: [] as Array<(n: { to: { url: URL } }) => void> }));
 vi.mock('$app/navigation', () => ({
@@ -61,108 +64,154 @@ vi.mock('$app/navigation', () => ({
 	afterNavigate: (cb: (n: { to: { url: URL } }) => void) => navigated.cbs.push(cb)
 }));
 
-import { withHttpStatus } from '$lib/utils/api';
 import Page from './+page.svelte';
-import { resetIconLibrary } from '$lib/icons/iconLibrary';
-import { resetBuiltInIcons } from '$lib/icons/builtInIcons';
-import { resetSetCategories } from '$lib/icons/setCategories';
-import { IconInUseError, CategoryNotEmptyError } from '$lib/utils/api';
+import { PictureInUseError, CategoryNotEmptyError } from '$lib/utils/api';
 import { showOnDashboard } from '$lib/utils/showIt';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 // The page address (the stand-in $app/state; svelte-check types it as the real one's).
 const setUrl = (u: string) => ((page as unknown as { url: URL }).url = new URL(u));
 import { config } from '$lib/stores/config';
-import { LAYOUT_VERSION } from '$lib/layout/geometry';
+import { listCategory, narrowRows, pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
-const cats = [
-	{ id: 'uploads', name: 'Uploads', icon: 'mdi:cloud-upload-outline', order: -1, isPreset: true, createdAt: '' },
-	{ id: 'containers', name: 'Containers', icon: 'mdi:docker', order: 0, isPreset: true, createdAt: '' },
-	{ id: 'mine', name: 'Mine', icon: 'mdi:folder', order: 20, isPreset: false, createdAt: '' },
-	{ id: 'spare', name: 'Spare', icon: 'mdi:folder', order: 21, isPreset: false, createdAt: '' }
+const cats: ListCategory[] = [
+	listCategory('uploads', 'Uploads'),
+	listCategory('containers', 'Containers'),
+	listCategory('yours:10', 'Mine'),
+	listCategory('yours:11', 'Spare')
 ];
-const icons = [
-	{ id: 'ia', name: 'Alpha <b>bold</b>', icon: '', categoryId: 'mine', imageUrl: '/icons/a.png', isPreset: false, createdAt: '' },
-	{ id: 'ib', name: 'Bravo', icon: '', categoryId: 'containers', imageUrl: '/icons/b.png', isPreset: false, createdAt: '' },
-	{ id: 'dock', name: 'Docker', icon: '', categoryId: 'containers', imageUrl: '/api/icons/dashboard/docker.svg', isPreset: true, createdAt: '' },
-	{ id: 'containers-generic', name: 'Container', icon: 'mdi:one', categoryId: 'containers', isPreset: true, createdAt: '' }
+const alpha = pictureRow('yours:1', 'Alpha <b>bold</b>', { category: 'yours:10', categoryName: 'Mine', uses: 3 });
+const bravo = pictureRow('yours:2', 'Bravo', { category: 'containers', categoryName: 'Containers' });
+/** A built-in: its set (Source), its category, and its picture's address for an app icon. */
+const builtIn = (ref: string, name: string, source: string, category = '', categoryName = '', extra: Partial<PictureRow> = {}) =>
+	pictureRow(ref, name, {
+		source,
+		category,
+		categoryName,
+		entry: { ref, ...(source === 'app' ? { address: `/api/icons/dashboard/${ref.slice(4)}.svg` } : {}) },
+		...extra
+	});
+// Your icons, then HOPS's own, in the server's name order.
+const icons: PictureRow[] = [
+	alpha,
+	bravo,
+	builtIn('mdi:one', 'Container', 'mdi', 'containers', 'Containers', { setCategories: ['Animal'] }),
+	builtIn('app:docker', 'Docker', 'app', 'containers', 'Containers'),
+	builtIn('app:plex', 'Plex', 'app'),
+	builtIn('mdi:plex', 'Plex', 'mdi', '', '', { setCategories: ['Animal', 'Nature'] }),
+	builtIn('simple-icons:plex', 'Plex', 'simple-icons', '', '', { setCategories: ['Other'] })
 ];
-const packagedInfo = { fetchedAt: 'now', dashboardNames: ['docker', 'docker-dark', 'plex'], dashboardCount: 3, dashboardRows: 1, presetRows: 1, fontAwesome: { 'fa6-solid': 1402, 'fa6-regular': 163, 'fa6-brands': 495 }, fontAwesomeCount: 2060 };
-const usage = {
-	fetchedAt: 'now',
-	icons: {
-		ia: [
-			{ kind: 'tile', id: 't1', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' },
-			{ kind: 'tile', id: 't3', name: 'Emby', dashboard: 'Media', dashboardId: 'd2', dashboardPath: '/media', tabId: 'tab2', tab: 'Tab' },
-			{
-				kind: 'tile', id: 't2', name: 'Jelly', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main',
-				folder: 'Box', folderIds: ['f1'], folders: ['Box']
-			}
-		],
-		ib: []
-	}
-};
+const usage = pictureUsage({
+	'yours:1': [
+		{ kind: 'tile', id: 't1', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' },
+		{ kind: 'tile', id: 't3', name: 'Emby', dashboard: 'Media', dashboardId: 'd2', dashboardPath: '/media', tabId: 'tab2', tab: 'Tab' },
+		{ kind: 'tile', id: 't2', name: 'Jelly', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main', folderIds: ['f1'], folders: ['Box'] }
+	]
+});
+/** The sets with categories of their own (store.ListIcons sends a set's, and only a set's, when it is the Source). */
+const SET_SOURCES = ['mdi', 'font-awesome'];
+const SOURCE_LABELS: Record<string, string> = { app: 'Dashboard Icons', mdi: 'Material Design', 'simple-icons': 'Simple Icons', 'font-awesome': 'Font Awesome' };
 
-// The rows of Your icons (not the places listed inside a row's Where used).
+/** The fake server's answer to one read of the list (see the top of the file). */
+function answer(ask: { q?: string; source?: string; category?: string; setCategory?: string; sort?: string; page?: number; size?: number }): PictureList {
+	const inSource = narrowRows(server.rows, { source: ask.source });
+	let rows = narrowRows(inSource, { q: ask.q, category: ask.category }).filter((r) => !ask.setCategory || (r.setCategories ?? []).includes(ask.setCategory));
+	if (ask.sort === 'most-used') rows = [...rows].sort((a, b) => b.uses - a.uses);
+	if (ask.sort === 'unused-first') rows = [...rows].sort((a, b) => a.uses - b.uses);
+	const size = ask.size ?? 50;
+	const pageNo = ask.page ?? 1;
+	const count = (f: (r: PictureRow) => boolean) => server.rows.filter(f).length;
+	const sources: ListSource[] = server.sources ?? [
+		{ key: '', label: 'Both', count: server.rows.length },
+		{ key: 'yours', label: 'Yours', count: count((r) => !r.builtIn) },
+		{ key: 'builtin', label: 'All built-in', count: count((r) => r.builtIn) },
+		...Object.entries(SOURCE_LABELS).map(([key, label]) => ({ key, label, count: count((r) => r.source === key) }))
+	];
+	// A set whose own categories couldn't be read: the problem is said, and no set categories are sent.
+	const setNames = SET_SOURCES.includes(ask.source ?? '') && !server.problem ? [...new Set(inSource.flatMap((r) => r.setCategories ?? []).filter((n) => n !== 'Other'))].sort() : [];
+	return pictureList(rows.slice((pageNo - 1) * size, pageNo * size), {
+		total: rows.length,
+		all: inSource.length,
+		page: pageNo,
+		size,
+		sources,
+		categories: server.cats.map((c) => ({ ...c, count: inSource.filter((r) => r.category === c.ref).length })),
+		...(setNames.length ? { setCategories: [...setNames, 'Other'].map((name) => ({ name, count: inSource.filter((r) => (r.setCategories ?? []).includes(name)).length })) } : {}),
+		...(server.problem && SET_SOURCES.includes(ask.source ?? '') ? { problem: server.problem } : {})
+	});
+}
+/** The category list (Manage categories), counted over every row as the server does. */
+const categoryList = () => ({ categories: server.cats.map((c) => ({ ...c, count: server.rows.filter((r) => r.category === c.ref).length })), max: 100 });
+
+// The rows of the list (not the places listed inside a row's Where used).
 const rowsOf = (list: HTMLElement) => list.querySelectorAll(':scope > li');
+const theList = () => screen.getByRole('list', { name: 'Icons' });
 const card = (name: string) => screen.getByText(name, { selector: '.name' }).closest('li') as HTMLElement;
 const usedOf = (row: HTMLElement) => row.querySelector('[data-used]')!.textContent;
 const placeRows = (row: HTMLElement) => [...(row.querySelector('.places')?.querySelectorAll<HTMLElement>(':scope > li') ?? [])];
 const placeText = (li: HTMLElement) => [li.querySelector('.row-name')?.textContent, li.querySelector('.path')?.textContent];
+/** A row of the list, by its pointer. */
+const pcard = (ref: string) => document.querySelector(`[data-picture-list] [data-picture-ref="${ref}"]`) as HTMLElement;
+/** The pointers the list shows, in order. */
+const keys = () => [...document.querySelectorAll('[data-picture-list] [data-picture-ref]')].map((e) => e.getAttribute('data-picture-ref'));
+const opts = (sel: HTMLSelectElement) => [...sel.options].map((o) => o.textContent);
+const search = (v: string) => fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: v } });
+/** The last read of the list asked for these. */
+const lastAsk = () => api.getPictureList.mock.calls.at(-1)?.[1] as Record<string, unknown>;
 
 beforeEach(() => {
 	navigated.cbs.length = 0;
 	setUrl('http://localhost/settings/icons');
 	vi.mocked(goto).mockClear();
-	resetIconLibrary();
-	resetBuiltInIcons();
-	resetSetCategories();
-	setData.load.mockReset();
-	setData.load.mockImplementation(async (s: string) =>
-		s === 'mdi'
-			? { mdi: { Animal: 'one\nplex', Nature: 'plex' } }
-			: s === 'dashboard'
-				? { dashboard: { Media: 'plex', 'Smart home': 'docker\nplex' } }
-				: { 'fa6-solid': { Animals: 'cat\ndog' }, 'fa6-regular': { Animals: 'cat' }, 'fa6-brands': { Games: 'steam' } }
-	);
 	for (const f of Object.values(api)) f.mockReset();
 	confirmMock.mockReset();
-	api.getIcons.mockResolvedValue(structuredClone(icons));
-	api.getIconCategories.mockResolvedValue(structuredClone(cats));
-	api.getIconUsage.mockResolvedValue(structuredClone(usage));
-	api.getPackagedIcons.mockResolvedValue(structuredClone(packagedInfo));
+	server.rows = structuredClone(icons);
+	server.cats = structuredClone(cats);
+	server.sources = null;
+	server.problem = '';
+	api.getPictureList.mockImplementation(async (_kind: string, ask = {}) => answer(ask));
+	api.getPictureCategories.mockImplementation(async () => categoryList());
+	api.getPictureUsage.mockResolvedValue(structuredClone(usage));
 	names.load.mockReset();
 	names.load.mockResolvedValue({ suggest: ['mdi:one', 'mdi:two', 'mdi:plex', 'simple-icons:plex'], known: new Set() });
 	confirmMock.mockResolvedValue(true);
 	bundled.names = ['mdi:one', 'mdi:two'];
+	try {
+		localStorage.clear();
+	} catch {
+		/* none */
+	}
 });
 
 /** THE Manage categories dialog (Task 96): opened by the button beside Upload icons; its list of your categories. */
 async function openManager(): Promise<HTMLElement> {
-	await screen.findByRole('list', { name: 'Your icons' });
+	await screen.findByRole('list', { name: 'Icons' });
 	// Found, not got: under a full run's load the row can render a moment after the list.
 	await fireEvent.click(await within(await screen.findByRole('group', { name: 'Icon actions' })).findByRole('button', { name: 'Manage categories' }));
 	const dlg = await screen.findByRole('dialog', { name: 'Icon categories' });
 	return within(dlg).findByRole('list', { name: 'Your categories' });
 }
 
-/** The count in a list's pager place (shared/Pager): settings-icons-yours or settings-icons-packaged. */
-const pagerText = (list: 'yours' | 'packaged') => document.querySelector(`[data-pager="settings-icons-${list}"]`)?.textContent?.trim() ?? '';
+/** The count in the list's pager place (shared/Pager). */
+const pagerText = () => document.querySelector('[data-pager="pictures-icon-manage"]')?.textContent?.trim() ?? '';
 
 describe('/settings/icons', () => {
 	it('the largest-upload line links to Global settings in the same tab: no edit is open on this page (Task 123)', async () => {
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		const a = screen.getByTestId('upload-limit').querySelector('a')!;
 		expect(a.getAttribute('href')).toBe('/settings/global#uploads');
 		expect(a.hasAttribute('target')).toBe(false);
 	});
 
-	it('lists only uploads, names as text, with where each is used', async () => {
+	it('Source Yours lists only yours, names as text, with where each is used', async () => {
 		render(Page);
 		expect(screen.getByRole('heading', { name: 'Icons', level: 2 })).toBeTruthy();
-		const grid = await screen.findByRole('list', { name: 'Your icons' });
-		expect(rowsOf(grid)).toHaveLength(2);
+		await screen.findByRole('list', { name: 'Icons' });
+		await fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'yours' } });
+		await waitFor(() => expect(rowsOf(theList())).toHaveLength(2));
+		expect(lastAsk()).toMatchObject({ source: 'yours' });
+		const grid = theList();
 		expect(grid.querySelector('b')).toBeNull();
 		const a = card('Alpha <b>bold</b>');
 		expect(usedOf(a)).toBe('used by 3 tiles');
@@ -173,16 +222,10 @@ describe('/settings/icons', () => {
 
 	it('each icon is one row: name on one line with the full name in its tooltip, details, Edit… and Delete', async () => {
 		const hash = '1ffe1c4db4cd19f95e650765d9b361fd';
-		api.getIcons.mockResolvedValue([
-			...structuredClone(icons),
-			{ id: 'ih', name: hash, icon: '', categoryId: 'uploads', imageUrl: '/icons/h.png', isPreset: false, createdAt: '' }
-		]);
-		const u = structuredClone(usage);
-		(u.icons as Record<string, unknown[]>).ih = [];
-		api.getIconUsage.mockResolvedValue(u);
+		server.rows = [...structuredClone(icons), pictureRow('yours:9', hash)];
 		render(Page);
-		const list = await screen.findByRole('list', { name: 'Your icons' });
-		const row = list.querySelector('[data-icon-id="ih"]') as HTMLElement;
+		const list = await screen.findByRole('list', { name: 'Icons' });
+		const row = list.querySelector('[data-picture-ref="yours:9"]') as HTMLElement;
 		const name = row.querySelector('.name') as HTMLElement;
 		// A hash name is shortened on screen; the full one is in the tooltip and the buttons' names.
 		expect(name.textContent).toBe('1ffe1c4d…');
@@ -215,20 +258,23 @@ describe('/settings/icons', () => {
 		expect(card('Bravo').querySelector('.name')?.getAttribute('title')).toBe('Bravo');
 	});
 
-	it('Sort by: Most used and Not used first reorder the rows', async () => {
+	it('Sort by: Most used and Not used first reorder the rows (the server orders; the page asks and shows its order)', async () => {
+		server.rows = [structuredClone(alpha), structuredClone(bravo)];
 		render(Page);
-		const list = await screen.findByRole('list', { name: 'Your icons' });
-		const order = () => Array.from(list.querySelectorAll('.name')).map((n) => n.textContent);
+		await screen.findByRole('list', { name: 'Icons' });
+		const order = () => Array.from(theList().querySelectorAll('.name')).map((n) => n.textContent);
 		expect(order()).toEqual(['Alpha <b>bold</b>', 'Bravo']);
 		await fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'unused-first' } });
-		expect(order()).toEqual(['Bravo', 'Alpha <b>bold</b>']);
+		await waitFor(() => expect(order()).toEqual(['Bravo', 'Alpha <b>bold</b>']));
+		expect(lastAsk()).toMatchObject({ sort: 'unused-first' });
 		await fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'most-used' } });
-		expect(order()).toEqual(['Alpha <b>bold</b>', 'Bravo']);
+		await waitFor(() => expect(order()).toEqual(['Alpha <b>bold</b>', 'Bravo']));
+		expect(lastAsk()).toMatchObject({ sort: 'most-used' });
 	});
 
 	it('every tile that uses an icon is listed under it, always: its icon, name in bold, path, then Locate and Edit…', async () => {
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		const a = card('Alpha <b>bold</b>');
 		expect(a.querySelector('details')).toBeNull();
 		const places = within(a).getByRole('list', { name: 'Where Alpha <b>bold</b> is used' });
@@ -239,7 +285,7 @@ describe('/settings/icons', () => {
 			['Jelly', 'Home › Main › Box']
 		]);
 		// The tile's own picture (the icon itself), like a Duplicates row.
-		expect(rows[0].querySelector('.row-pic img')?.getAttribute('src')).toBe('/icons/a.png');
+		expect(rows[0].querySelector('.row-pic img')?.getAttribute('src')).toBe('/pictures/1.png');
 		// The reports' Locate and Edit…, but not Open address or Delete (those are the reports').
 		for (const r of rows) {
 			expect(within(r).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Locate', 'Edit…']);
@@ -254,23 +300,23 @@ describe('/settings/icons', () => {
 		config.set({
 			format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 			dashboards: [{
-				id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 4, icons: [{ ref: 'yours:ia', address: '/icons/a.png' }],
+				id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 4, icons: [{ ref: 'yours:1', address: '/pictures/1.png' }],
 				tabs: [{ id: 'tab1', name: 'Main', stopsStatusChecks: false, items: [
-					{ id: 't1', kind: 'link', name: 'Plex', link: { url: 'http://plex.example.lan', statusCheck: false }, icon: 'yours:ia', placement: { x: 0, y: 0 } }
+					{ id: 't1', kind: 'link', name: 'Plex', link: { url: 'http://plex.example.lan', statusCheck: false }, icon: 'yours:1', placement: { x: 0, y: 0 } }
 				] }]
 			}]
 		} as never);
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		const [plex, emby] = placeRows(card('Alpha <b>bold</b>'));
 		await fireEvent.click(within(plex).getByRole('button', { name: 'Edit Plex' }));
 		const dlg = await screen.findByRole('dialog');
 		expect(within(dlg).queryByRole('button', { name: /^Delete/ })).toBeNull();
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Cancel/ }));
 		// Emby's dashboard isn't in the stored dashboards: the row says so and the usage is read again.
-		const before = api.getIconUsage.mock.calls.length;
+		const before = api.getPictureUsage.mock.calls.length;
 		await fireEvent.click(within(emby).getByRole('button', { name: 'Edit Emby' }));
-		await waitFor(() => expect(api.getIconUsage.mock.calls.length).toBe(before + 1));
+		await waitFor(() => expect(api.getPictureUsage.mock.calls.length).toBe(before + 1));
 		config.set(null);
 	});
 
@@ -279,9 +325,9 @@ describe('/settings/icons', () => {
 		config.set({
 			format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',
 			dashboards: [{
-				id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 4, icons: [{ ref: 'yours:ia', address: '/icons/a.png' }],
+				id: 'd1', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 4, icons: [{ ref: 'yours:1', address: '/pictures/1.png' }],
 				tabs: [{ id: 'tab1', name: 'Main', stopsStatusChecks: false, items: [
-					{ id: 't1', kind: 'link', name: 'Plex', link: { url: 'http://plex.example.lan', statusCheck: false }, icon: 'yours:ia', size: 'small', placement: { x: 0, y: 0 } }
+					{ id: 't1', kind: 'link', name: 'Plex', link: { url: 'http://plex.example.lan', statusCheck: false }, icon: 'yours:1', size: 'small', placement: { x: 0, y: 0 } }
 				] }]
 			}]
 		} as never);
@@ -290,7 +336,7 @@ describe('/settings/icons', () => {
 			layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...d, revision: rev + 1 }] }
 		}));
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		const [plex] = placeRows(card('Alpha <b>bold</b>'));
 		await fireEvent.click(within(plex).getByRole('button', { name: 'Edit Plex' }));
 		const dlg = await screen.findByRole('dialog');
@@ -310,15 +356,13 @@ describe('/settings/icons', () => {
 	}
 
 	it("a tile's Edit… that changes its icon reads where icons are used again, and the tile moves to its new icon", async () => {
-		const plexUse = usage.icons.ia[0];
-		const after = structuredClone(usage) as typeof usage & { packaged: unknown };
-		after.icons.ia = after.icons.ia.slice(1);
-		after.packaged = { images: {}, names: { 'mdi:one': [plexUse] } };
-		api.getIconUsage.mockResolvedValueOnce(structuredClone(usage)).mockResolvedValue(after);
+		const placesOfAlpha = usage.uses[0].places;
+		const after = pictureUsage({ 'yours:1': placesOfAlpha.slice(1), 'mdi:one': [placesOfAlpha[0]] });
+		api.getPictureUsage.mockResolvedValueOnce(structuredClone(usage)).mockResolvedValue(after);
 		await changePlexIcon();
 		await waitFor(() => expect(placeRows(card('Alpha <b>bold</b>')).map(placeText)).toEqual([['Emby', 'Media › Tab'], ['Jelly', 'Home › Main › Box']]));
 		expect(usedOf(card('Alpha <b>bold</b>'))).toBe('used by 2 tiles');
-		const one = document.querySelector('[data-key="mdi:one"]') as HTMLElement;
+		const one = pcard('mdi:one');
 		await waitFor(() => expect(placeRows(one).map(placeText)).toEqual([['Plex', 'Home › Main']]));
 		config.set(null);
 	});
@@ -326,7 +370,7 @@ describe('/settings/icons', () => {
 	it('a failed re-read after a saved Edit… is said on the row and in a toast, and every heading is marked out of date', async () => {
 		const { toast } = await import('$lib/stores/toast');
 		const spy = vi.spyOn(toast, 'error');
-		api.getIconUsage.mockResolvedValueOnce(structuredClone(usage)).mockRejectedValue(new Error('timed out'));
+		api.getPictureUsage.mockResolvedValueOnce(structuredClone(usage)).mockRejectedValue(new Error('timed out'));
 		const plex = await changePlexIcon();
 		await waitFor(() => expect(plex.querySelector('[data-row-note]')?.textContent).toContain("The list couldn't be brought up to date: timed out"));
 		expect(spy).toHaveBeenCalledWith(expect.stringContaining("The list couldn't be brought up to date"));
@@ -337,15 +381,18 @@ describe('/settings/icons', () => {
 	});
 
 	it('a folder, tab or dashboard that uses an icon says what it is, with Locate only', async () => {
-		const u = structuredClone(usage);
-		(u.icons as Record<string, unknown[]>).ib = [
-			{ kind: 'folder', id: 'f9', name: 'Media', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' },
-			{ kind: 'tab', id: 'tab1', name: 'Main', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' },
-			{ kind: 'dashboard', id: 'd1', name: 'Home', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home' }
-		];
-		api.getIconUsage.mockResolvedValue(u);
+		api.getPictureUsage.mockResolvedValue(
+			pictureUsage({
+				...Object.fromEntries(usage.uses.map((u) => [u.ref, u.places])),
+				'yours:2': [
+					{ kind: 'folder', id: 'f9', name: 'Media', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' },
+					{ kind: 'tab', id: 'tab1', name: 'Main', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' },
+					{ kind: 'dashboard', id: 'd1', name: 'Home', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home' }
+				]
+			})
+		);
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		const b = card('Bravo');
 		expect(usedOf(b)).toBe('used by 1 folder, 1 tab and 1 dashboard');
 		const rows = placeRows(b);
@@ -364,13 +411,15 @@ describe('/settings/icons', () => {
 	});
 
 	it('more than 5 places: the first 5, then "Show all n"; "Show fewer" folds back', async () => {
-		const u = structuredClone(usage);
-		u.icons.ia = Array.from({ length: 12 }, (_, i) => ({
-			kind: 'tile', id: `t${i}`, name: `Tile ${i}`, dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main'
-		}));
-		api.getIconUsage.mockResolvedValue(u);
+		api.getPictureUsage.mockResolvedValue(
+			pictureUsage({
+				'yours:1': Array.from({ length: 12 }, (_, i) => ({
+					kind: 'tile', id: `t${i}`, name: `Tile ${i}`, dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main'
+				}))
+			})
+		);
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		const a = card('Alpha <b>bold</b>');
 		expect(placeRows(a)).toHaveLength(5);
 		const more = within(a).getByRole('button', { name: 'Show all 12' });
@@ -381,27 +430,24 @@ describe('/settings/icons', () => {
 		expect(placeRows(a)).toHaveLength(5);
 	});
 
-	it('search filters by name, or by a place that uses the icon, and says when nothing matches', async () => {
+	it('search is sent to the server, which narrows the list; it says when nothing matches', async () => {
+		server.rows = [structuredClone(alpha), structuredClone(bravo)];
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
-		// "Box" is the folder Jelly is in, and "Media" a dashboard: both find Alpha, which they use.
-		for (const q of ['box', 'media']) {
-			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: q } });
-			expect([...rowsOf(screen.getByRole('list', { name: 'Your icons' }))].map((r) => r.getAttribute('data-icon-id'))).toEqual(['ia']);
-		}
-		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'brav' } });
-		expect(rowsOf(screen.getByRole('list', { name: 'Your icons' }))).toHaveLength(1);
+		await screen.findByRole('list', { name: 'Icons' });
+		await search('brav');
+		await waitFor(() => expect(rowsOf(theList())).toHaveLength(1));
+		expect(lastAsk()).toMatchObject({ q: 'brav' });
 		expect(screen.queryByText(/^Showing/)).toBeNull(); // no count line under a short list; "Found n of m" says it
-		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'zzz' } });
-		// No match (Task 67): "Nothing matches …" in both sections, each with Clear search, which empties the search.
-		expect(screen.getAllByText('Nothing matches "zzz".')).toHaveLength(2);
+		await search('zzz');
+		// No match (Task 67): "Nothing matches …" in the one list, with Clear search, which empties the search.
+		await waitFor(() => expect(screen.getAllByText('Nothing matches "zzz".')).toHaveLength(1));
 		await fireEvent.click(screen.getAllByRole('button', { name: 'Clear search' })[0]);
 		expect((screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement).value).toBe('');
-		expect(rowsOf(screen.getByRole('list', { name: 'Your icons' }))).toHaveLength(2);
+		await waitFor(() => expect(rowsOf(theList())).toHaveLength(2));
 	});
 
 	it('a failed load is a visible error, never "no icons"', async () => {
-		api.getIcons.mockRejectedValue(new Error('HOPS hit an error'));
+		api.getPictureList.mockRejectedValue(new Error('HOPS hit an error'));
 		render(Page);
 		const alert = await screen.findByRole('alert');
 		expect(alert.textContent).toContain("Couldn't load the icons: HOPS hit an error");
@@ -409,30 +455,30 @@ describe('/settings/icons', () => {
 	});
 
 	it('a failed usage check is visible and icons say "where used: unknown", never "not used", with no list', async () => {
-		api.getIconUsage.mockRejectedValue(new Error('layout unreadable'));
+		api.getPictureUsage.mockRejectedValue(new Error('layout unreadable'));
 		render(Page);
 		const alert = await screen.findByRole('alert');
 		expect(alert.textContent).toContain("Couldn't work out where the icons are used: layout unreadable");
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		expect(usedOf(card('Bravo'))).toBe('where used: unknown');
 		expect(usedOf(card('Alpha <b>bold</b>'))).toBe('where used: unknown');
 		expect(card('Alpha <b>bold</b>').querySelector('.places')).toBeNull();
-		expect(screen.getByRole('list', { name: 'Your icons' }).textContent).not.toMatch(/not used/i);
+		expect(screen.getByRole('list', { name: 'Icons' }).textContent).not.toMatch(/not used/i);
 	});
 
-	it('deleting an unused icon asks once, then deletes without force', async () => {
-		api.deleteIcon.mockResolvedValue(undefined);
+	it('deleting an unused icon asks once, then deletes without clearing any place', async () => {
+		api.deletePicture.mockResolvedValue({ message: 'Deleted "Bravo".', changed: 0 });
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
-		await waitFor(() => expect(api.deleteIcon).toHaveBeenCalledWith('ib', { force: false }));
+		await waitFor(() => expect(api.deletePicture).toHaveBeenCalledWith('icon', 'yours:2', { clear: false }));
 		expect(confirmMock.mock.calls[0][0].message).toBe("No dashboard, tab, folder or tile uses it. This can't be undone.");
 	});
 
-	it('deleting an icon in use lists the places first; Delete anyway forces', async () => {
-		api.deleteIcon.mockResolvedValue(undefined);
+	it('deleting an icon in use lists the places first; Delete anyway clears it from them', async () => {
+		api.deletePicture.mockResolvedValue({ message: 'Deleted "Alpha <b>bold</b>".', changed: 3 });
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha <b>bold</b>' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
@@ -445,21 +491,21 @@ describe('/settings/icons', () => {
 		expect(within(places).getAllByRole('button', { name: 'Locate' })).toHaveLength(3);
 		expect(dlg.textContent).toContain('If you delete it: each of these shows no icon until you choose another one.');
 		expect(within(dlg).getByRole('button', { name: 'Cancel' }).closest('.modal-footer')).toBeTruthy();
-		expect(api.deleteIcon).not.toHaveBeenCalled();
+		expect(api.deletePicture).not.toHaveBeenCalled();
 		expect(confirmMock).not.toHaveBeenCalled();
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Delete anyway' }));
-		await waitFor(() => expect(api.deleteIcon).toHaveBeenCalledWith('ia', { force: true }));
+		await waitFor(() => expect(api.deletePicture).toHaveBeenCalledWith('icon', 'yours:1', { clear: true }));
 	});
 
 	it('an icon a detector category or detector shows is in use too; Locate opens Settings › Discovery › Detectors (Task 80 C6)', async () => {
-		api.deleteIcon.mockRejectedValue(
-			new IconInUseError('in use', [
+		api.deletePicture.mockRejectedValue(
+			new PictureInUseError('in use', [
 				{ kind: 'detector-category', id: 'lab', name: 'Lab', dashboard: '', dashboardId: '' },
 				{ kind: 'detector', id: 'user/lab-app', name: 'Lab app', dashboard: '', dashboardId: '' }
 			])
 		);
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
@@ -478,10 +524,10 @@ describe('/settings/icons', () => {
 	});
 
 	it('added, but the icon list couldn’t be reloaded: said as such, never "Couldn’t add" (Task 85 fix round 1)', async () => {
-		api.createIconCategory.mockResolvedValue(undefined);
+		api.addPictureCategory.mockResolvedValue('yours:12');
 		render(Page);
 		await openManager();
-		api.getIconCategories.mockRejectedValue(new Error('the server is busy'));
+		api.getPictureCategories.mockRejectedValue(new Error('the server is busy'));
 		const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 		await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'Pets' } });
 		await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
@@ -491,38 +537,39 @@ describe('/settings/icons', () => {
 		expect(screen.queryByRole('dialog', { name: /^Edit category: / })).toBeNull();
 	});
 
-	it('a changed icon is sent: Add a category (createIconCategory, no icon) and Edit… (updateIconCategory) (Task 82 fix round 1, Task 85)', async () => {
-		api.createIconCategory.mockResolvedValue(undefined);
-		api.updateIconCategory.mockResolvedValue(undefined);
+	it('a changed icon is sent: Add a category (addPictureCategory, no icon) and Edit… (editPictureCategory) (Task 82 fix round 1, Task 85)', async () => {
+		api.addPictureCategory.mockResolvedValue('yours:12');
+		api.editPictureCategory.mockResolvedValue(undefined);
 		render(Page);
 		await openManager();
 		const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 		await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'Pets' } });
 		await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
-		await waitFor(() => expect(api.createIconCategory).toHaveBeenCalledWith(expect.objectContaining({ name: 'Pets', icon: '' })));
+		// A new category starts with no icon: none is sent.
+		await waitFor(() => expect(api.addPictureCategory).toHaveBeenCalledWith('icon', { name: 'Pets' }));
 		// The added category isn't in this test's reloaded list: a visible error, never silence (Task 85).
 		expect((await screen.findByTestId('category-added-missing')).textContent).toContain('"Pets" was added');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
 		const editDlg = await screen.findByRole('dialog', { name: /^Edit category: / });
-		await fireEvent.click(within(editDlg).getByRole('button', { name: /Edit icon/ }));
+		await fireEvent.click(within(editDlg).getByRole('button', { name: /Choose an icon/ }));
 		const editor = await screen.findByRole('dialog', { name: 'Icon for icon category "Spare"' });
 		await fireEvent.input(within(editor).getByRole('combobox'), { target: { value: 'mdi:one' } });
 		await fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Icon for icon category "Spare"' })).toBeNull());
 		await fireEvent.click(within(editDlg).getByRole('button', { name: 'Save' }));
-		await waitFor(() => expect(api.updateIconCategory).toHaveBeenCalledWith('spare', { icon: 'mdi:one' }));
+		await waitFor(() => expect(api.editPictureCategory).toHaveBeenCalledWith('icon', 'yours:11', { icon: 'mdi:one' }));
 	});
 
 	it('an icon an icon category or background category shows is in use too, with Locate to its Settings page (Task 82)', async () => {
-		api.deleteIcon.mockRejectedValue(
-			new IconInUseError('in use', [
-				{ kind: 'icon-category', id: 'pets', name: 'Pets', dashboard: '', dashboardId: '' },
-				{ kind: 'background-category', id: 'b1', name: 'Holidays', dashboard: '', dashboardId: '' }
+		api.deletePicture.mockRejectedValue(
+			new PictureInUseError('in use', [
+				{ kind: 'icon-category', id: 'yours:5', name: 'Pets', dashboard: '', dashboardId: '' },
+				{ kind: 'background-category', id: 'yours:6', name: 'Holidays', dashboard: '', dashboardId: '' }
 			])
 		);
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
@@ -531,21 +578,21 @@ describe('/settings/icons', () => {
 			'Background category "Holidays" in Settings › Backgrounds'
 		]);
 		await fireEvent.click(within(places).getAllByRole('button', { name: 'Locate' })[0]);
-		expect(goto).toHaveBeenLastCalledWith('/settings/icons?manage=categories&category=pets');
+		expect(goto).toHaveBeenLastCalledWith('/settings/icons?manage=categories&category=yours%3A5');
 		// Locate closes the question, even for a place on this same page (Task 87 fix round 1, I1).
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Delete ".*"\?$/ })).toBeNull());
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		const dlg2 = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		await fireEvent.click(within(within(dlg2).getByRole('list', { name: 'Where it is used' })).getAllByRole('button', { name: 'Locate' })[1]);
-		expect(goto).toHaveBeenLastCalledWith('/settings/backgrounds?manage=categories&category=b1');
+		expect(goto).toHaveBeenLastCalledWith('/settings/backgrounds?manage=categories&category=yours%3A6');
 	});
 
 	it('an icon put in use since the page loaded shows the server’s list instead of deleting', async () => {
-		api.deleteIcon.mockRejectedValueOnce(
-			new IconInUseError('in use', [{ kind: 'folder', name: 'New', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }])
+		api.deletePicture.mockRejectedValueOnce(
+			new PictureInUseError('in use', [{ kind: 'folder', name: 'New', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }])
 		);
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect(dlg.textContent).toContain('Folder "New" on Home › Main');
@@ -553,35 +600,39 @@ describe('/settings/icons', () => {
 	});
 
 	it('a failed delete is a visible error', async () => {
-		api.deleteIcon.mockRejectedValue(new Error('disk full'));
+		api.deletePicture.mockRejectedValue(new Error('disk full'));
 		const { toast } = await import('$lib/stores/toast');
 		const spy = vi.spyOn(toast, 'error');
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		await waitFor(() => expect(spy).toHaveBeenCalledWith(`Couldn't delete "Bravo": disk full`));
 	});
 
 	it('has no category choice for uploads (Task 95: every upload goes into Uploads), and says where uploads go and how to move one', async () => {
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		// The Icon actions row is Upload icons, From address and Manage categories: no drop-down.
 		expect(within(screen.getByRole('group', { name: 'Icon actions' })).queryByRole('combobox')).toBeNull();
 		expect(document.getElementById('icons-upload-into')).toBeNull();
-		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
+		// The one list's name (no "Your icons" section any more: one mixed list).
+		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Icons › Uploads. To move one to another category, use its Edit…');
+		expect(screen.getByTestId('upload-hint').textContent).toBe(uploadsHint('Icons'));
 		expect(screen.getAllByText(PICTURE_RIGHTS_HINT)).toHaveLength(1);
 		expect(screen.getByTestId('picture-rights-hint').textContent).toBe(PICTURE_RIGHTS_HINT);
 	});
 
 	it('uploads several files into Uploads and reports each one', async () => {
-		api.uploadIcon.mockImplementation(async (f: File) => {
+		api.uploadPicture.mockImplementation(async (_kind: string, f: File) => {
 			if (f.name === 'broken.png') throw new Error("This picture can't be used: HOPS couldn't read it as a picture.");
-			return { id: 'x', url: '/icons/x.png', name: f.name.replace(/\.png$/, ''), categoryId: 'uploads' };
+			return { entry: { ref: 'yours:20', name: f.name.replace(/\.png$/, ''), address: '/pictures/20.png' }, reused: false };
 		});
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		// The Category filter on another category doesn't change where an upload goes.
-		await fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'mine' } });
+		await fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'yours:10' } });
+		await waitFor(() => expect(lastAsk()).toMatchObject({ category: 'yours:10' }));
+		const reads = api.getPictureList.mock.calls.length;
 		const files = [
 			new File(['a'], 'one.png', { type: 'image/png' }),
 			new File(['b'], 'broken.png', { type: 'image/png' }),
@@ -591,79 +642,79 @@ describe('/settings/icons', () => {
 		Object.defineProperty(input, 'files', { value: files, configurable: true });
 		await fireEvent.change(input);
 		await waitFor(() => expect(screen.getByText('Uploaded 1 icon; 2 failed.')).toBeTruthy());
-		expect(api.uploadIcon).toHaveBeenCalledTimes(2);
-		expect(api.uploadIcon.mock.calls[0][1]).toEqual({ categoryId: 'uploads', name: 'one' });
+		expect(api.uploadPicture).toHaveBeenCalledTimes(2);
+		// No category is sent: the server keeps every upload in Uploads, named after its file.
+		expect(api.uploadPicture.mock.calls[0]).toEqual(['icon', files[0], { tileName: '' }]);
 		const box = screen.getByText('Uploaded 1 icon; 2 failed.').closest('div') as HTMLElement;
 		expect(box.getAttribute('role')).toBe('alert');
 		expect(box.textContent).toContain("broken.png: not uploaded: This picture can't be used: HOPS couldn't read it as a picture.");
 		expect(box.textContent).toContain('notes.txt: not uploaded: Not an image');
-		// The library is reloaded after a successful upload.
-		await waitFor(() => expect(api.getIcons).toHaveBeenCalledTimes(2));
+		// The list is read again after a successful upload.
+		await waitFor(() => expect(api.getPictureList.mock.calls.length).toBeGreaterThan(reads));
 	});
 
 	it('an upload that lands on another page, or behind a search, is shown: the search clears, its page opens, it is marked', async () => {
-		localStorage.removeItem('hops-rows-per-page:settings-icons-yours');
-		const many = Array.from({ length: 60 }, (_, i) => ({
-			id: `u${i}`, name: `Icon ${String(i).padStart(2, '0')}`, icon: '', categoryId: 'mine', imageUrl: `/icons/u${i}.png`, isPreset: false, createdAt: ''
-		}));
-		api.getIcons.mockResolvedValue(many);
-		api.uploadIcon.mockImplementation(async () => {
-			api.getIcons.mockResolvedValue([...many, { id: 'new', name: 'Zulu', icon: '', categoryId: 'mine', imageUrl: '/icons/new.png', isPreset: false, createdAt: '' }]);
-			return { id: 'new', url: '/icons/new.png', name: 'Zulu', categoryId: 'mine' };
+		const many = Array.from({ length: 60 }, (_, i) => pictureRow(`yours:${100 + i}`, `Icon ${String(i).padStart(2, '0')}`, { category: 'yours:10', categoryName: 'Mine' }));
+		server.rows = structuredClone(many);
+		api.uploadPicture.mockImplementation(async () => {
+			const zulu = pictureRow('yours:200', 'Zulu', { category: 'yours:10', categoryName: 'Mine' });
+			server.rows = [...structuredClone(many), zulu];
+			return { entry: zulu.entry, reused: false };
 		});
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
-		const search = screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement;
-		await fireEvent.input(search, { target: { value: 'Icon 0' } });
+		await screen.findByRole('list', { name: 'Icons' });
+		const searchBox = screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement;
+		await search('Icon 0');
+		await waitFor(() => expect(rowsOf(theList())).toHaveLength(10));
 		const input = screen.getByLabelText('Choose icon images to upload') as HTMLInputElement;
 		Object.defineProperty(input, 'files', { value: [new File(['a'], 'zulu.png', { type: 'image/png' })], configurable: true });
 		await fireEvent.change(input);
 		const row = await waitFor(() => {
-			const el = document.querySelector('[data-icon-id="new"]');
+			const el = pcard('yours:200');
 			expect(el).toBeTruthy();
-			return el as HTMLElement;
+			return el;
 		});
-		expect(search.value).toBe('');
-		expect(screen.getByRole('navigation', { name: 'Your icons pages' }).textContent).toContain('Page 2 of 2');
+		expect(searchBox.value).toBe('');
+		expect(screen.getByRole('navigation', { name: 'Icons pages' }).textContent).toContain('Page 2 of 2');
 		await waitFor(() => expect(row.getAttribute('data-copy-hit')).toMatch(/^(pulse|still)$/));
 	});
 
 	it('Clear search puts focus back in the Search box', async () => {
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
-		const search = screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement;
-		await fireEvent.input(search, { target: { value: 'zzz' } });
-		await fireEvent.click(screen.getAllByRole('button', { name: 'Clear search' })[0]);
-		await waitFor(() => expect(document.activeElement).toBe(search));
+		await screen.findByRole('list', { name: 'Icons' });
+		const searchBox = screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement;
+		await search('zzz');
+		await fireEvent.click(await screen.findByRole('button', { name: 'Clear search' }));
+		await waitFor(() => expect(document.activeElement).toBe(searchBox));
 	});
 
-	it('rename and recategorise save only what changed', async () => {
-		api.updateIcon.mockResolvedValue(undefined);
+	it('rename and recategorise save the name and the category', async () => {
+		api.editPicture.mockResolvedValue(undefined);
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /Edit icon/ });
 		await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: '  Bravo 2 ' } });
-		await fireEvent.change(within(dlg).getByLabelText('Category'), { target: { value: 'spare' } });
+		await fireEvent.change(within(dlg).getByLabelText('Category'), { target: { value: 'yours:11' } });
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
-		await waitFor(() => expect(api.updateIcon).toHaveBeenCalledWith('ib', { name: 'Bravo 2', categoryId: 'spare' }));
+		await waitFor(() => expect(api.editPicture).toHaveBeenCalledWith('icon', 'yours:2', { name: 'Bravo 2', category: 'yours:11', categoryName: 'Spare' }));
 	});
 
 	it('an empty name is refused before saving', async () => {
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /Edit icon/ });
 		await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: '   ' } });
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 		expect(within(dlg).getByRole('alert').textContent).toMatch(/can't be empty/);
-		expect(api.updateIcon).not.toHaveBeenCalled();
+		expect(api.editPicture).not.toHaveBeenCalled();
 	});
 
 	it('categories: counts, add, rename, and delete with reassignment', async () => {
-		api.createIconCategory.mockResolvedValue(undefined);
-		api.updateIconCategory.mockResolvedValue(undefined);
-		api.deleteIconCategory.mockResolvedValue(undefined);
+		api.addPictureCategory.mockResolvedValue('yours:12');
+		api.editPictureCategory.mockResolvedValue(undefined);
+		api.deletePictureCategory.mockResolvedValue({ moved: 1 });
 		render(Page);
 		const list = await openManager();
 		const rows = within(list).getAllByRole('listitem');
@@ -673,9 +724,9 @@ describe('/settings/icons', () => {
 
 		await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: 'Fresh' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
-		await waitFor(() => expect(api.createIconCategory).toHaveBeenCalled());
-		// A category's icon is optional (Task 87): a new one starts with no icon.
-		expect(api.createIconCategory.mock.calls[0][0]).toMatchObject({ name: 'Fresh', icon: '', order: 22 });
+		await waitFor(() => expect(api.addPictureCategory).toHaveBeenCalled());
+		// A category's icon is optional (Task 87): a new one starts with no icon (none is sent).
+		expect(api.addPictureCategory.mock.calls[0]).toEqual(['icon', { name: 'Fresh' }]);
 
 		// Edit… opens the one Edit category dialog: Name and Icon, Cancel and Save.
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
@@ -683,30 +734,30 @@ describe('/settings/icons', () => {
 		expect(within(editDlg).getByText('Icon')).toBeTruthy();
 		await fireEvent.input(within(editDlg).getByLabelText('Name'), { target: { value: 'Extra' } });
 		await fireEvent.click(within(editDlg).getByRole('button', { name: 'Save' }));
-		await waitFor(() => expect(api.updateIconCategory).toHaveBeenCalledWith('spare', { name: 'Extra' }));
+		await waitFor(() => expect(api.editPictureCategory).toHaveBeenCalledWith('icon', 'yours:11', { name: 'Extra' }));
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Mine' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect(dlg.textContent).toContain('"Mine" has 1 icon');
-		await fireEvent.change(within(dlg).getByLabelText('Move its icons to'), { target: { value: 'spare' } });
+		await fireEvent.change(within(dlg).getByLabelText('Move its icons to'), { target: { value: 'yours:11' } });
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Move icons and delete' }));
-		await waitFor(() => expect(api.deleteIconCategory).toHaveBeenCalledWith('mine', { moveTo: 'spare' }));
+		await waitFor(() => expect(api.deletePictureCategory).toHaveBeenCalledWith('icon', 'yours:10', 'yours:11'));
 	});
 
 	it('an empty category is deleted after a plain confirmation; a duplicate name is refused', async () => {
-		api.deleteIconCategory.mockResolvedValue(undefined);
+		api.deletePictureCategory.mockResolvedValue({ moved: 0 });
 		render(Page);
 		await openManager();
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
-		await waitFor(() => expect(api.deleteIconCategory).toHaveBeenCalledWith('spare', {}));
+		await waitFor(() => expect(api.deletePictureCategory).toHaveBeenCalledWith('icon', 'yours:11', ''));
 		await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: 'containers' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
 		expect((await screen.findByText(/There is already a category called "containers"/)).getAttribute('role')).toBe('alert');
-		expect(api.createIconCategory).not.toHaveBeenCalled();
+		expect(api.addPictureCategory).not.toHaveBeenCalled();
 	});
 
 	it('a category that gained icons since loading asks where they go', async () => {
-		api.deleteIconCategory.mockRejectedValueOnce(new CategoryNotEmptyError('has icons', 4));
+		api.deletePictureCategory.mockRejectedValueOnce(new CategoryNotEmptyError('has icons', 4));
 		render(Page);
 		await openManager();
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
@@ -714,15 +765,16 @@ describe('/settings/icons', () => {
 		expect(dlg.textContent).toContain('"Spare" has 4 icons');
 	});
 
-	it('uploads go to the built-in Uploads category', async () => {
-		api.uploadIcon.mockResolvedValue({ id: 'x', url: '/icons/x.png', name: 'one', categoryId: 'uploads' });
+	it('uploads go to the built-in Uploads category (no category is sent: the server puts every upload there)', async () => {
+		api.uploadPicture.mockResolvedValue({ entry: { ref: 'yours:20', name: 'one', address: '/pictures/20.png' }, reused: false });
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		const input = screen.getByLabelText('Choose icon images to upload') as HTMLInputElement;
-		Object.defineProperty(input, 'files', { value: [new File(['a'], 'one.png', { type: 'image/png' })], configurable: true });
+		const f = new File(['a'], 'one.png', { type: 'image/png' });
+		Object.defineProperty(input, 'files', { value: [f], configurable: true });
 		await fireEvent.change(input);
-		await waitFor(() => expect(api.uploadIcon).toHaveBeenCalled());
-		expect(api.uploadIcon.mock.calls[0][1]).toEqual({ categoryId: 'uploads', name: 'one' });
+		await waitFor(() => expect(api.uploadPicture).toHaveBeenCalled());
+		expect(api.uploadPicture.mock.calls[0]).toEqual(['icon', f, { tileName: '' }]);
 	});
 
 	it('deleting a category offers Uploads for its icons first', async () => {
@@ -734,13 +786,14 @@ describe('/settings/icons', () => {
 	});
 
 	it('a failed usage refresh marks every "where used" as possibly out of date', async () => {
-		api.getIconUsage.mockResolvedValueOnce(structuredClone(usage)).mockRejectedValueOnce(new Error('timed out'));
-		api.getIcons
-			.mockResolvedValueOnce(structuredClone(icons))
-			.mockResolvedValue([...structuredClone(icons), { id: 'ic', name: 'Charlie', icon: '', categoryId: 'uploads', imageUrl: '/icons/c.png', isPreset: false, createdAt: '' }]);
-		api.uploadIcon.mockResolvedValue({ id: 'ic', url: '/icons/c.png', name: 'Charlie', categoryId: 'uploads' });
+		api.getPictureUsage.mockResolvedValueOnce(structuredClone(usage)).mockRejectedValueOnce(new Error('timed out'));
+		const charlie = pictureRow('yours:3', 'Charlie');
+		api.uploadPicture.mockImplementation(async () => {
+			server.rows = [...server.rows, structuredClone(charlie)];
+			return { entry: charlie.entry, reused: false };
+		});
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		expect(usedOf(card('Bravo'))).toBe('not used');
 		// An upload reloads the icons and the usage; the usage refresh fails.
 		const input = screen.getByLabelText('Choose icon images to upload') as HTMLInputElement;
@@ -755,8 +808,17 @@ describe('/settings/icons', () => {
 	});
 
 	it('the offline note links to Global settings › Uploads', async () => {
+		server.sources = [
+			{ key: '', label: 'Both', count: 2069 },
+			{ key: 'yours', label: 'Yours', count: 2 },
+			{ key: 'builtin', label: 'All built-in', count: 2067 },
+			{ key: 'app', label: 'Dashboard Icons', count: 3 },
+			{ key: 'mdi', label: 'Material Design', count: 3 },
+			{ key: 'simple-icons', label: 'Simple Icons', count: 1 },
+			{ key: 'font-awesome', label: 'Font Awesome', count: 2060 }
+		];
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		const link = screen.getByRole('link', { name: 'Settings › Global settings › Uploads' });
 		expect(link.getAttribute('href')).toBe('/settings/global#uploads');
 		const note = () => document.querySelector('.offline-note')?.textContent?.replace(/\s+/g, ' ');
@@ -771,15 +833,11 @@ describe('/settings/icons', () => {
 	});
 
 	it('counts that could not be loaded say so, never 0', async () => {
-		api.getPackagedIcons.mockRejectedValue(new Error('server down'));
+		api.getPictureList.mockRejectedValue(new Error('server down'));
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
-		await waitFor(() =>
-			expect(document.querySelector('.offline-note')?.textContent).toContain("the app icons couldn't be counted (server down)")
-		);
-		expect(screen.getByText(/Couldn't load the Dashboard Icons list: server down\./)).toBeTruthy();
-		// The library's Dashboard Icons are still listed.
-		expect(within(screen.getByRole('list', { name: 'Built-in icons' })).getByText('Docker')).toBeTruthy();
+		expect((await screen.findByRole('alert')).textContent).toContain("Couldn't load the icons: server down");
+		await waitFor(() => expect(document.querySelector('.offline-note')?.textContent).toContain("couldn't be counted (server down)"));
+		expect(document.querySelector('.offline-note')?.textContent).not.toMatch(/\(\d/);
 		// The Category list shows no counts (they would be too low), never wrong ones.
 		const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 		expect([...cat.options].some((o) => /\(\d/.test(o.textContent ?? ''))).toBe(false);
@@ -789,115 +847,99 @@ describe('/settings/icons', () => {
 	it('the page\'s own symbols that did not load are said, not shown as "0 icons bundled"', async () => {
 		bundled.names = [];
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		expect(screen.getByRole('alert').textContent).toContain("HOPS's own symbols didn't load with this page, so each is fetched from HOPS as it shows and may appear slowly. Reload the page.");
 	});
 
-	it('Material Design and Simple Icons that could not be counted say so, never 0 (Task 171)', async () => {
-		names.load.mockRejectedValue(new Error('chunk missing'));
-		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
-		await waitFor(() =>
-			expect(document.querySelector('.offline-note')?.textContent).toContain("the Material Design and Simple Icons couldn't be counted (chunk missing)")
-		);
-		expect(document.querySelector('.offline-note')?.textContent).toContain('Every built-in icon works with no internet');
-	});
+	describe('built-in icons, in the one list', () => {
+		const list = () => screen.findByRole('list', { name: 'Icons' });
+		/** The Source drop-down, chosen by its label. */
+		const chooseSource = (key: string) => fireEvent.change(screen.getByLabelText('Source'), { target: { value: key } });
 
-	describe('packaged icons', () => {
-		const list = () => screen.findByRole('list', { name: 'Built-in icons' });
-		const pcard = (key: string) => document.querySelector(`[data-key="${key}"]`) as HTMLElement;
-
-		it('lists every source with its set; read-only; no icon is marked as needing the internet (Task 171)', async () => {
+		it('lists every source, each built-in marked Built-in; no Delete; no icon is marked as needing the internet (Task 171)', async () => {
 			render(Page);
 			const l = await list();
-			await waitFor(() => expect(pcard('simple-icons:plex')).toBeTruthy());
-			expect(pcard('dashboard:plex').textContent).toContain('Dashboard Icons');
-			expect(pcard('dashboard:docker').textContent).toContain('Docker');
-			expect(pcard('dashboard:docker').textContent).toContain('Containers');
-			expect(pcard('preset:containers-generic').textContent).toContain('Icon library');
-			expect(pcard('mdi:one').textContent).toContain('Material Design');
-			expect(pcard('mdi:plex').textContent).toContain('Material Design');
+			expect(pcard('simple-icons:plex')).toBeTruthy();
+			expect(pcard('app:plex').textContent).toContain('Built-in');
+			expect(pcard('app:docker').textContent).toContain('Docker');
+			expect(pcard('app:docker').textContent).toContain('Containers');
+			expect(pcard('mdi:one').textContent).toContain('Built-in');
+			expect(pcard('mdi:plex').textContent).toContain('Built-in');
 			expect(l.textContent).not.toMatch(/Online only|Offline/);
 			expect(document.querySelector('[data-online-tip]')).toBeNull();
-			expect(pcard('simple-icons:plex').textContent).toContain('Simple Icons');
-			expect(within(l).queryAllByRole('button', { name: /Edit|Delete|Rename/ })).toHaveLength(0);
+			expect(pcard('simple-icons:plex').textContent).toContain('Built-in');
+			// A built-in is never deleted; it has Edit… (rename, move: owner ruling).
+			for (const ref of ['app:plex', 'app:docker', 'mdi:one', 'mdi:plex', 'simple-icons:plex']) {
+				expect(within(pcard(ref)).queryAllByRole('button', { name: /Delete/ })).toHaveLength(0);
+				expect(within(pcard(ref)).getAllByRole('button', { name: /^Edit / })).toHaveLength(1);
+			}
 			expect(within(l).getByRole('button', { name: 'Copy name mdi:plex' })).toBeTruthy();
 		});
 
-		it('one search across the sources, Dashboard Icons first; the Source chips narrow it', async () => {
+		it('one search across the sources; the Source drop-down narrows it', async () => {
 			render(Page);
 			await list();
-			await waitFor(() => expect(pcard('simple-icons:plex')).toBeTruthy());
-			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'plex' } });
-			const keys = () => [...document.querySelectorAll('[aria-label="Built-in icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
-			expect(keys()).toEqual(['dashboard:plex', 'mdi:plex', 'simple-icons:plex']);
-			// Source is the one chip look (Task 67), each chip with how many that set holds in all.
-			const chips = screen.getByRole('group', { name: 'Source' });
-			const chip = (name: string) => within(chips).getByRole('button', { name: new RegExp(`^${name} \\d+ in all$`) });
-			expect(chip('All').getAttribute('aria-pressed')).toBe('true');
-			await fireEvent.click(chip('Simple Icons'));
-			expect(chip('Simple Icons').getAttribute('aria-pressed')).toBe('true');
-			expect(keys()).toEqual(['simple-icons:plex']);
-			await fireEvent.click(chip('Icon library'));
-			expect(screen.getByText('Nothing matches "plex" in Icon library.')).toBeTruthy();
-			// Clear filters resets the search and the chips.
+			await search('plex');
+			await waitFor(() => expect(keys()).toEqual(['app:plex', 'mdi:plex', 'simple-icons:plex']));
+			// Source is one drop-down (owner ruling), each choice with how many that source holds in all.
+			const source = screen.getByLabelText('Source') as HTMLSelectElement;
+			expect(source.value).toBe('');
+			expect(opts(source)[0]).toBe('Both (7)');
+			expect(opts(source).slice(1).sort()).toEqual(['All built-in (5)', 'Dashboard Icons (2)', 'Font Awesome (0)', 'Material Design (2)', 'Simple Icons (1)', 'Yours (2)']);
+			await chooseSource('simple-icons');
+			expect(source.value).toBe('simple-icons');
+			await waitFor(() => expect(keys()).toEqual(['simple-icons:plex']));
+			expect(lastAsk()).toMatchObject({ q: 'plex', source: 'simple-icons' });
+			await chooseSource('font-awesome');
+			expect(await screen.findByText('Nothing matches "plex" in Font Awesome.')).toBeTruthy();
+			// Clear filters resets the search and the Source.
 			await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-			expect(chip('All').getAttribute('aria-pressed')).toBe('true');
+			expect(source.value).toBe('');
 			expect((screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement).value).toBe('');
 		});
 
 		it('shows one page at a time with the shared pager: 50 rows by default, Rows per page beside it', async () => {
-			localStorage.removeItem('hops-rows-per-page:settings-icons-packaged');
-			names.load.mockResolvedValue({ suggest: Array.from({ length: 120 }, (_, i) => `mdi:n${i}`), known: new Set() });
+			server.rows = Array.from({ length: 120 }, (_, i) => builtIn(`mdi:n${i}`, `N ${String(i).padStart(3, '0')}`, 'mdi'));
 			render(Page);
 			await list();
 			await waitFor(() => expect(screen.getAllByText(/^Showing 1–50 of 1/).length).toBeGreaterThan(0));
-			expect(document.querySelectorAll('[aria-label="Built-in icons"] > li')).toHaveLength(50);
-			const nav = screen.getByRole('navigation', { name: 'Built-in icons pages' });
+			expect(rowsOf(theList())).toHaveLength(50);
+			const nav = screen.getByRole('navigation', { name: 'Icons pages' });
 			await fireEvent.click(within(nav).getByRole('button', { name: 'Next page' }));
-			expect(screen.getAllByText(/^Showing 51–100 of/).length).toBeGreaterThan(0);
+			await waitFor(() => expect(screen.getAllByText(/^Showing 51–100 of/).length).toBeGreaterThan(0));
+			expect(lastAsk()).toMatchObject({ page: 2, size: 50 });
 			expect(within(nav).getByRole('button', { name: 'Page 2' }).getAttribute('aria-current')).toBe('page');
 			await fireEvent.change(screen.getByLabelText('Rows per page'), { target: { value: '25' } });
-			expect(document.querySelectorAll('[aria-label="Built-in icons"] > li')).toHaveLength(25);
+			await waitFor(() => expect(rowsOf(theList())).toHaveLength(25));
 			expect(screen.getAllByText(/^Showing 51–75 of/).length).toBeGreaterThan(0); // the first row stays on screen
-			expect(localStorage.getItem('hops-rows-per-page:settings-icons-packaged')).toBe('25');
-			// One "Showing" for the section: the pager's.
-			const sec = screen.getByRole('region', { name: /^Built-in icons/ });
-			expect(within(sec).getAllByText(/Showing/)).toHaveLength(1);
-			localStorage.removeItem('hops-rows-per-page:settings-icons-packaged');
+			expect(localStorage.getItem('hops-rows-per-page:pictures-icon-manage')).toBe('25');
+			// One "Showing" for the list: the pager's.
+			expect(within(document.querySelector('[data-picture-list]') as HTMLElement).getAllByText(/Showing/)).toHaveLength(1);
+			localStorage.removeItem('hops-rows-per-page:pictures-icon-manage');
 		});
 
-		it('says where a packaged icon is used, and "unknown" without the usage', async () => {
-			api.getIconUsage.mockResolvedValue({
-				...structuredClone(usage),
-				packaged: {
-					images: {
-						'/api/icons/dashboard/plex.svg': [
-							{ kind: 'tile', id: 't1', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' },
-							{ kind: 'tile', id: 't2', name: 'P2', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' }
-						]
-					},
-					names: {}
-				}
-			});
+		it('says where a built-in icon is used', async () => {
+			api.getPictureUsage.mockResolvedValue(
+				pictureUsage({
+					...Object.fromEntries(usage.uses.map((u) => [u.ref, u.places])),
+					'app:plex': [
+						{ kind: 'tile', id: 't1', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' },
+						{ kind: 'tile', id: 't2', name: 'P2', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' }
+					]
+				})
+			);
 			render(Page);
 			await list();
-			await waitFor(() => expect(usedOf(pcard('dashboard:plex'))).toBe('used by 2 tiles'));
-			// Listed under it like Your icons, each tile with Locate and Edit….
-			const rows = placeRows(pcard('dashboard:plex'));
+			await waitFor(() => expect(usedOf(pcard('app:plex'))).toBe('used by 2 tiles'));
+			// Listed under it like yours, each tile with Locate and Edit….
+			const rows = placeRows(pcard('app:plex'));
 			expect(rows.map(placeText)).toEqual([['Plex', 'Home › Main'], ['P2', 'Home › Main']]);
 			expect(within(rows[0]).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Locate', 'Edit…']);
-			expect(usedOf(pcard('dashboard:docker'))).toBe('not used');
-			expect(placeRows(pcard('dashboard:docker'))).toHaveLength(0);
+			expect(usedOf(pcard('app:docker'))).toBe('not used');
+			expect(placeRows(pcard('app:docker'))).toHaveLength(0);
 		});
 
-		it('without the packaged usage, packaged icons say "unknown"', async () => {
-			render(Page);
-			await list();
-			await waitFor(() => expect(usedOf(pcard('dashboard:plex'))).toBe('where used: unknown'));
-		});
-
-		it('no "Built-in categories" list: their counts are in the Category list, which filters packaged icons too', async () => {
+		it('no "Built-in categories" list: their counts are in the Category list, which filters the one list', async () => {
 			render(Page);
 			await list();
 			expect(screen.queryByRole('list', { name: 'Built-in categories' })).toBeNull();
@@ -905,431 +947,154 @@ describe('/settings/icons', () => {
 			expect(screen.queryByLabelText('Built-in category')).toBeNull();
 			expect(screen.queryByLabelText('Search built-in icons')).toBeNull();
 			const cat = screen.getByLabelText('Category') as HTMLSelectElement;
-			// Containers: Bravo (yours) + Docker, its copy docker-dark (Task 154: listed with its logo) and Container (packaged).
-			await waitFor(() => expect([...cat.options].map((o) => o.textContent)).toContain('Containers (4)'));
+			// Containers, as the server counts it.
+			await waitFor(() => expect(opts(cat)).toContain('Containers (3)'));
 			await fireEvent.change(cat, { target: { value: 'containers' } });
-			const keys = [...document.querySelectorAll('[aria-label="Built-in icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
-			expect(keys).toEqual(['dashboard:docker', 'dashboard:docker-dark', 'preset:containers-generic']);
-			// The heading keeps the total; no count line under a short list (rulebook 47 as amended).
+			await waitFor(() => expect(lastAsk()).toMatchObject({ category: 'containers' }));
+			await waitFor(() => expect(keys()).toEqual(['yours:2', 'mdi:one', 'app:docker']));
+			// No count line under a short list (rulebook 47 as amended).
 			expect(document.querySelectorAll('[data-showing]')).toHaveLength(0);
-			await fireEvent.change(cat, { target: { value: 'spare' } });
-			expect(screen.getAllByText('Nothing matches this filter.')).toHaveLength(2);
-			expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(2);
+			await fireEvent.change(cat, { target: { value: 'yours:11' } });
+			await waitFor(() => expect(screen.getAllByText('Nothing matches this filter.')).toHaveLength(1));
+			expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(1);
 		});
 
-		describe('Material Design and Font Awesome categories, under Source (Task 149)', () => {
-			const keys = () => [...document.querySelectorAll('[aria-label="Built-in icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
-			const chip = (name: string) => within(screen.getByRole('group', { name: 'Source' })).getByRole('button', { name: new RegExp(`^${name} \\d+ in all$`) });
-			const opts = (sel: HTMLSelectElement) => [...sel.options].map((o) => o.textContent);
-			const faNames = ['fa6-solid:cat', 'fa6-solid:dog', 'fa6-solid:star', 'fa6-regular:cat', 'fa6-brands:steam', 'fa6-brands:github'];
-			beforeEach(() => {
-				names.load.mockResolvedValue({ suggest: ['mdi:one', 'mdi:two', 'mdi:plex', 'simple-icons:plex', ...faNames], known: new Set() });
-			});
-
-			it('shown only for Material Design and Font Awesome: the set\'s categories A–Z with counts, All first, Not in a category last', async () => {
+		describe("a set's own categories, beside Source (Task 149; the server sends them)", () => {
+			it('shown only for a set that has its own: "<set> category", All first with the count, each with its count', async () => {
 				render(Page);
 				await list();
-				await waitFor(() => expect(pcard('fa6-brands:steam')).toBeTruthy());
-				// Dashboard Icons has its own list too since Task 150.
-				for (const s of ['All', 'Icon library', 'Simple Icons']) {
-					await fireEvent.click(chip(s));
-					expect(document.querySelector('[data-set-category]')).toBeNull();
+				for (const s of ['', 'app', 'simple-icons']) {
+					await chooseSource(s);
+					await waitFor(() => expect(lastAsk()).toMatchObject({ source: s }));
+					expect(document.querySelector('[id$="-set-category"]')).toBeNull();
 				}
-				await fireEvent.click(chip('Font Awesome'));
-				const sel = (await screen.findByLabelText('Font Awesome category')) as HTMLSelectElement;
-				// Animals merges the solid and regular styles: 3 icons, each style's its own; All is the Source button's count.
-				expect(opts(sel)).toEqual(['All Font Awesome icons (6)', 'Animals (3)', 'Games (1)', 'Not in a category (2)']);
-				expect(chip('Font Awesome').textContent).toContain('6');
-				expect(screen.getByText('An icon can be in more than one category, so these counts can add up to more than All.')).toBeTruthy();
-				await fireEvent.click(chip('Material Design'));
+				await chooseSource('mdi');
 				const mdi = (await screen.findByLabelText('Material Design category')) as HTMLSelectElement;
-				// plex is in both Animal and Nature.
-				expect(opts(mdi)).toEqual(['All Material Design icons (3)', 'Animal (2)', 'Nature (1)', 'Not in a category (1)']);
-				expect(screen.queryByLabelText('Font Awesome category')).toBeNull();
-				// Loaded only when its Source was chosen.
-				// Loaded only when its Source was chosen (Task 154: the server puts app icons in categories, so the
-				// page no longer reads the Dashboard Icons list for that).
-				expect(setData.load.mock.calls.map((c) => c[0])).toEqual(['font-awesome', 'mdi']);
+				// mdi:plex is in both Animal and Nature.
+				expect(opts(mdi)).toEqual(['All Material Design (2)', 'Animal (2)', 'Nature (1)', 'Other (0)']);
+				expect(screen.getByText('An icon can be in more than one category, so these counts can add up to more than All.')).toBeTruthy();
 			});
 
-			it('narrows the list, with Search and the main Category list (AND); the main Category list is unchanged', async () => {
+			it('narrows the list, with Search and the main Category list (AND)', async () => {
 				render(Page);
 				await list();
-				await waitFor(() => expect(pcard('fa6-brands:steam')).toBeTruthy());
 				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
-				const before = opts(cat);
-				await fireEvent.click(chip('Font Awesome'));
-				const sel = (await screen.findByLabelText('Font Awesome category')) as HTMLSelectElement;
-				await fireEvent.change(sel, { target: { value: 'Animals' } });
-				expect(keys()).toEqual(['fa6-regular:cat', 'fa6-solid:cat', 'fa6-solid:dog']);
-				await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'dog' } });
-				expect(keys()).toEqual(['fa6-solid:dog']);
-				// Font Awesome Solid is in Symbols (Task 153), so No category holds none of it.
-				await fireEvent.change(cat, { target: { value: '__symbols__' } });
-				expect(keys()).toEqual(['fa6-solid:dog']);
-				await fireEvent.change(cat, { target: { value: '__none__' } });
-				expect(keys()).toEqual([]);
+				await chooseSource('mdi');
+				const sel = (await screen.findByLabelText('Material Design category')) as HTMLSelectElement;
+				await fireEvent.change(sel, { target: { value: 'Animal' } });
+				await waitFor(() => expect(lastAsk()).toMatchObject({ source: 'mdi', setCategory: 'Animal' }));
+				await waitFor(() => expect(keys()).toEqual(['mdi:one', 'mdi:plex']));
+				await search('plex');
+				await waitFor(() => expect(keys()).toEqual(['mdi:plex']));
 				await fireEvent.change(cat, { target: { value: 'containers' } });
-				expect(keys()).toEqual([]);
-				expect(opts(cat)).toEqual(before);
-				await fireEvent.change(cat, { target: { value: '' } });
-				await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: '' } });
-				await fireEvent.change(sel, { target: { value: '__none__' } });
-				expect(keys()).toEqual(['fa6-brands:github', 'fa6-solid:star']);
+				await waitFor(() => expect(lastAsk()).toMatchObject({ q: 'plex', source: 'mdi', setCategory: 'Animal', category: 'containers' }));
+				await waitFor(() => expect(keys()).toEqual([]));
 			});
 
 			it('switching Source hides it and clears its choice; Clear filters resets it too', async () => {
 				render(Page);
 				await list();
-				await waitFor(() => expect(pcard('fa6-brands:steam')).toBeTruthy());
-				await fireEvent.click(chip('Font Awesome'));
-				let sel = (await screen.findByLabelText('Font Awesome category')) as HTMLSelectElement;
-				await fireEvent.change(sel, { target: { value: 'Games' } });
-				expect(keys()).toEqual(['fa6-brands:steam']);
-				await fireEvent.click(chip('All'));
-				expect(screen.queryByLabelText('Font Awesome category')).toBeNull();
-				expect(keys()).toContain('mdi:one');
-				await fireEvent.click(chip('Font Awesome'));
-				sel = (await screen.findByLabelText('Font Awesome category')) as HTMLSelectElement;
+				await chooseSource('mdi');
+				let sel = (await screen.findByLabelText('Material Design category')) as HTMLSelectElement;
+				await fireEvent.change(sel, { target: { value: 'Nature' } });
+				await waitFor(() => expect(keys()).toEqual(['mdi:plex']));
+				await chooseSource('');
+				await waitFor(() => expect(screen.queryByLabelText('Material Design category')).toBeNull());
+				await waitFor(() => expect(keys()).toContain('mdi:one'));
+				expect(lastAsk()).toMatchObject({ source: '', setCategory: '' });
+				await chooseSource('mdi');
+				sel = (await screen.findByLabelText('Material Design category')) as HTMLSelectElement;
 				expect(sel.value).toBe('');
-				await fireEvent.change(sel, { target: { value: 'Games' } });
-				await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'cat' } });
-				expect(screen.getByText('Nothing matches "cat" in Font Awesome › Games.')).toBeTruthy();
-				await fireEvent.click(within(screen.getByRole('region', { name: /^Built-in icons/ })).getByRole('button', { name: 'Clear filters' }));
-				expect(chip('All').getAttribute('aria-pressed')).toBe('true');
-				expect(screen.queryByLabelText('Font Awesome category')).toBeNull();
-				await fireEvent.click(chip('Font Awesome'));
-				expect(((await screen.findByLabelText('Font Awesome category')) as HTMLSelectElement).value).toBe('');
+				await fireEvent.change(sel, { target: { value: 'Nature' } });
+				await search('one');
+				expect(await screen.findByText('Nothing matches "one" in Material Design in Nature.')).toBeTruthy();
+				await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+				expect((screen.getByLabelText('Source') as HTMLSelectElement).value).toBe('');
+				await waitFor(() => expect(screen.queryByLabelText('Material Design category')).toBeNull());
+				await chooseSource('mdi');
+				expect(((await screen.findByLabelText('Material Design category')) as HTMLSelectElement).value).toBe('');
 			});
 
-			it('categories that could not be loaded are said, with Retry; never an empty list or 0 counts', async () => {
-				const ok = failSetCategories('mdi');
+			it("a set's categories that could not be read are said (the server's words), with Retry; never an empty list or 0 counts", async () => {
+				server.problem = "Material Design's own categories couldn't be read (chunk missing)";
 				render(Page);
 				await list();
-				await fireEvent.click(chip('Material Design'));
-				await waitFor(() => expect(screen.getByText(/Material Design categories couldn't be loaded \(chunk missing\)\./)).toBeTruthy());
+				await chooseSource('mdi');
+				const said = await screen.findByTestId('picture-list-problem');
+				expect(said.textContent).toBe("Material Design's own categories couldn't be read (chunk missing).");
 				expect(screen.queryByLabelText('Material Design category')).toBeNull();
-				ok();
+				server.problem = '';
 				await fireEvent.click(screen.getByRole('button', { name: 'Retry the Material Design categories' }));
 				expect(await screen.findByLabelText('Material Design category')).toBeTruthy();
-				expect(screen.queryByText(/categories couldn't be loaded/)).toBeNull();
-			});
-		});
-
-		describe('Task 150: Dashboard Icons category, Brands, and the no-match wording', () => {
-			const keys = () => [...document.querySelectorAll('[aria-label="Built-in icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
-			const chip = (name: string) => within(screen.getByRole('group', { name: 'Source' })).getByRole('button', { name: new RegExp(`^${name} \\d+ in all$`) });
-			const opts = (sel: HTMLSelectElement) => [...sel.options].map((o) => o.textContent);
-			const search = (v: string) => fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: v } });
-			beforeEach(() => {
-				names.load.mockResolvedValue({
-					suggest: ['mdi:one', 'mdi:two', 'mdi:plex', 'simple-icons:plex', 'simple-icons:steam', 'fa6-solid:cat', 'fa6-brands:github'],
-					known: new Set()
-				});
+				expect(screen.queryByTestId('picture-list-problem')).toBeNull();
 			});
 
-			it('Dashboard Icons has its own category list, counted like the others; choosing one narrows the list', async () => {
+			it('"Nothing matches" names each choice in words, never a stored value', async () => {
 				render(Page);
 				await list();
-				await waitFor(() => expect(pcard('simple-icons:steam')).toBeTruthy());
-				await fireEvent.click(chip('Dashboard Icons'));
-				const sel = (await screen.findByLabelText('Dashboard Icons category')) as HTMLSelectElement;
-				// docker, docker-dark and plex; plex is in two categories; docker-dark in none.
-				expect(opts(sel)).toEqual(['All Dashboard Icons icons (3)', 'Media (1)', 'Smart home (2)', 'Not in a category (1)']);
-				expect(chip('Dashboard Icons').textContent).toContain('3');
-				await fireEvent.change(sel, { target: { value: 'Smart home' } });
-				expect(keys()).toEqual(['dashboard:docker', 'dashboard:plex']);
-				await fireEvent.change(sel, { target: { value: '__none__' } });
-				expect(keys()).toEqual(['dashboard:docker-dark']);
-			});
-
-			it('Dashboard Icons categories that could not be loaded are said, with Retry', async () => {
-				const ok = failSetCategories('dashboard');
-				render(Page);
-				await list();
-				await fireEvent.click(chip('Dashboard Icons'));
-				await waitFor(() => expect(screen.getByText(/Dashboard Icons categories couldn't be loaded \(chunk missing\)\./)).toBeTruthy());
-				expect(screen.queryByLabelText('Dashboard Icons category')).toBeNull();
-				// Said once (Built-in icons' own message, with Source Dashboard Icons), with one Retry.
-				expect(screen.getAllByRole('button', { name: 'Retry the Dashboard Icons categories' })).toHaveLength(1);
-				ok();
-				await fireEvent.click(screen.getByRole('button', { name: 'Retry the Dashboard Icons categories' }));
-				expect(await screen.findByLabelText('Dashboard Icons category')).toBeTruthy();
-			});
-
-			it('no counts (and no note about them) until the full name lists are read', async () => {
-				let finish: (v: unknown) => void = () => {};
-				names.load.mockReturnValue(new Promise((r) => (finish = r)));
-				render(Page);
-				await list();
-				await fireEvent.click(chip('Material Design'));
-				const sel = (await screen.findByLabelText('Material Design category')) as HTMLSelectElement;
-				expect(opts(sel)).toEqual(['All Material Design icons', 'Animal', 'Nature', 'Not in a category']);
-				expect(screen.queryByText(/these counts can add up/)).toBeNull();
-				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
-				expect(opts(cat).some((o) => /\(\d/.test(o ?? ''))).toBe(false);
-				expect(screen.queryByText(/Counts aren't shown/)).toBeNull(); // still loading: nothing failed
-				finish({ suggest: ['mdi:one', 'mdi:two', 'mdi:plex'], known: new Set() });
-				await waitFor(() => expect(opts(sel)[0]).toBe('All Material Design icons (3)'));
-				expect(screen.getByText(/these counts can add up/)).toBeTruthy();
-				await waitFor(() => expect(opts(cat)[0]).toMatch(/^All categories \(\d+\)$/));
-			});
-
-			it('name lists that failed: no counts in the Category list, and a line under it says why (with Retry below)', async () => {
-				names.load.mockRejectedValue(new Error('chunk missing'));
-				render(Page);
-				await list();
-				await waitFor(() => expect(screen.getByText("Counts aren't shown: the built-in icon lists couldn't be loaded. See Built-in icons below for Retry.")).toBeTruthy());
-				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
-				expect(opts(cat).some((o) => /\(\d/.test(o ?? ''))).toBe(false);
-				expect(screen.getByRole('button', { name: 'Retry the icon name lists' })).toBeTruthy();
-				// Retry that works: the counts come back and the line goes.
-				names.load.mockResolvedValue({ suggest: ['mdi:one', 'simple-icons:plex'], known: new Set() });
-				await fireEvent.click(screen.getByRole('button', { name: 'Retry the icon name lists' }));
-				await waitFor(() => expect(opts(cat)[0]).toMatch(/^All categories \(\d+\)$/));
-				expect(screen.queryByText(/Counts aren't shown/)).toBeNull();
-			});
-
-			it('Brands in the main Category list: Simple Icons and Font Awesome brands only, none of yours; the list still adds up', async () => {
-				render(Page);
-				await list();
-				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
-				await waitFor(() => expect(opts(cat)).toContain('Brands (3)'));
-				// A–Z among the categories, in the Categories group, before No category.
-				const rest = [...(cat.querySelector('optgroup[data-separator]') as HTMLOptGroupElement).querySelectorAll('option')].map((o) => o.textContent);
-				expect(rest).toEqual(['Brands (3)', 'Containers (4)', 'Mine (1)', 'Spare (0)', expect.stringMatching(/^Symbols \(\d+\)$/), expect.stringMatching(/^No category \(\d+\)$/)]);
-				const n = (o: HTMLOptionElement) => Number(o.textContent!.match(/\(([\d,]+)\)$/)![1].replace(/,/g, ''));
-				expect([...cat.options].slice(1).reduce((t, o) => t + n(o), 0)).toBe(n(cat.options[0]));
-				await fireEvent.change(cat, { target: { value: '__brands__' } });
-				expect(keys()).toEqual(['simple-icons:plex', 'simple-icons:steam', 'fa6-brands:github']);
-				expect(screen.queryByRole('list', { name: 'Your icons' })).toBeNull();
-				// No category no longer holds them (nor, since Task 153, the symbols).
-				await fireEvent.change(cat, { target: { value: '__none__' } });
-				expect(keys()).not.toContain('simple-icons:plex');
-				expect(keys()).not.toContain('fa6-brands:github');
-				expect(keys()).not.toContain('fa6-solid:cat');
-				expect(keys()).toEqual(['dashboard:plex']); // docker-dark is with its logo (Task 154)
-			});
-
-			it('Brands is never offered where an icon\'s category is chosen (Edit…)', async () => {
-				render(Page);
-				await screen.findByRole('list', { name: 'Your icons' });
-				await fireEvent.click(screen.getByRole('button', { name: 'Edit Bravo' }));
-				const dlg = await screen.findByRole('dialog', { name: /Edit icon/ });
-				const sel = within(dlg).getByLabelText('Category') as HTMLSelectElement;
-				expect([...sel.options].map((o) => o.value)).not.toContain('__brands__');
-				expect(opts(sel).some((o) => /^Brands/.test(o ?? ''))).toBe(false);
-			});
-
-			it('one of yours called Brands too: both show, the built-in one as "Brands (built-in)"', async () => {
-				api.getIconCategories.mockResolvedValue([...structuredClone(cats), { id: 'mybrands', name: 'brands', icon: '', order: 30, isPreset: false, createdAt: '' }]);
-				render(Page);
-				await list();
-				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
-				await waitFor(() => expect(opts(cat)).toContain('Brands (built-in) (3)'));
-				expect(opts(cat)).toContain('brands (0)');
-				await search('zz');
-				await fireEvent.change(cat, { target: { value: '__brands__' } });
-				expect(screen.getAllByText('Nothing matches "zz" in Brands (built-in).').length).toBeGreaterThan(0);
-			});
-
-			it('"Nothing matches" names each choice in words, never a reserved value', async () => {
-				render(Page);
-				await list();
-				await waitFor(() => expect(pcard('simple-icons:steam')).toBeTruthy());
 				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 				await search('zz');
-				await fireEvent.change(cat, { target: { value: '__none__' } });
-				// Both sections.
-				expect(screen.getAllByText('Nothing matches "zz" in icons with no category.')).toHaveLength(2);
-				await fireEvent.click(chip('Material Design'));
-				expect(screen.getByText('Nothing matches "zz" in Material Design icons with no category.')).toBeTruthy();
-				await fireEvent.change(cat, { target: { value: '__brands__' } });
-				expect(screen.getAllByText('Nothing matches "zz" in Brands.').length).toBeGreaterThan(0);
+				await fireEvent.change(cat, { target: { value: 'yours:11' } });
+				expect(await screen.findByText('Nothing matches "zz" in Spare.')).toBeTruthy();
+				await chooseSource('builtin');
+				expect(await screen.findByText('Nothing matches "zz" in All built-in in Spare.')).toBeTruthy();
 				await fireEvent.change(cat, { target: { value: '' } });
-				await fireEvent.click(chip('Font Awesome'));
-				const sel = (await screen.findByLabelText('Font Awesome category')) as HTMLSelectElement;
-				await fireEvent.change(sel, { target: { value: '__none__' } });
-				expect(screen.getByText('Nothing matches "zz" in Font Awesome icons not in a category.')).toBeTruthy();
-				expect(document.body.textContent).not.toMatch(/__none__|__brands__|in Not in a category/);
+				await chooseSource('mdi');
+				const sel = (await screen.findByLabelText('Material Design category')) as HTMLSelectElement;
+				await fireEvent.change(sel, { target: { value: 'Other' } });
+				expect(await screen.findByText('Nothing matches "zz" in Material Design in Other.')).toBeTruthy();
+				expect(document.body.textContent).not.toMatch(/yours:\d|builtin|in mdi\b/);
 			});
-		});
-
-		describe('Task 153: Symbols, and Dashboard Icons in HOPS categories', () => {
-			const keys = () => [...document.querySelectorAll('[aria-label="Built-in icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
-			const opts = (sel: HTMLSelectElement) => [...sel.options].map((o) => o.textContent);
-			const n = (o: HTMLOptionElement) => Number(o.textContent!.match(/\(([\d,]+)\)$/)![1].replace(/,/g, ''));
-			const mediaCat = { id: 'media', name: 'Media & Streaming', icon: 'mdi:play-circle', order: 1, isPreset: true, createdAt: '' };
-			beforeEach(() => {
-				names.load.mockResolvedValue({
-					suggest: ['mdi:one', 'mdi:two', 'simple-icons:plex', 'fa6-solid:cat', 'fa6-regular:cat', 'fa6-brands:github'],
-					known: new Set()
-				});
-			});
-
-			it('Symbols: Material Design and Font Awesome Solid and Regular only, A–Z among the categories; the list adds up', async () => {
-				render(Page);
-				await list();
-				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
-				await waitFor(() => expect(opts(cat).some((o) => /^Symbols \(\d+\)$/.test(o ?? ''))).toBe(true));
-				const rest = [...(cat.querySelector('optgroup[data-separator]') as HTMLOptGroupElement).querySelectorAll('option')].map((o) => o.textContent);
-				expect(rest.at(-2)).toMatch(/^Symbols \(\d+\)$/);
-				expect(rest.at(-1)).toMatch(/^No category \(\d+\)$/);
-				expect([...cat.options].slice(1).reduce((t, o) => t + n(o), 0)).toBe(n(cat.options[0]));
-				await fireEvent.change(cat, { target: { value: '__symbols__' } });
-				const shown = keys();
-				expect(shown).toEqual(expect.arrayContaining(['mdi:one', 'mdi:two', 'fa6-regular:cat', 'fa6-solid:cat']));
-				expect(shown.every((k) => /^(mdi|fa6-solid|fa6-regular):/.test(k ?? ''))).toBe(true);
-				expect(n([...cat.options].find((o) => o.value === '__symbols__')!)).toBe(shown.length);
-				expect(screen.queryByRole('list', { name: 'Your icons' })).toBeNull();
-				await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'zz' } });
-				expect(screen.getAllByText('Nothing matches "zz" in Symbols.').length).toBeGreaterThan(0);
-				expect(document.body.textContent).not.toMatch(/__symbols__/);
-			});
-
-			it('Symbols is never offered where an icon\'s category is chosen (Edit…)', async () => {
-				render(Page);
-				await screen.findByRole('list', { name: 'Your icons' });
-				await fireEvent.click(screen.getByRole('button', { name: 'Edit Bravo' }));
-				const dlg = await screen.findByRole('dialog', { name: /Edit icon/ });
-				const sel = within(dlg).getByLabelText('Category') as HTMLSelectElement;
-				expect([...sel.options].map((o) => o.value)).not.toContain('__symbols__');
-				expect(opts(sel).some((o) => /^Symbols/.test(o ?? ''))).toBe(false);
-			});
-
-			it('one of yours called Symbols too: the built-in one reads "Symbols (built-in)"', async () => {
-				api.getIconCategories.mockResolvedValue([...structuredClone(cats), { id: 'mysyms', name: 'Symbols', icon: '', order: 30, isPreset: false, createdAt: '' }]);
-				render(Page);
-				await list();
-				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
-				await waitFor(() => expect(opts(cat).some((o) => /^Symbols \(built-in\) \(\d+\)$/.test(o ?? ''))).toBe(true));
-				expect(opts(cat)).toContain('Symbols (0)');
-			});
-
-			it('a light or dark copy (no row of its own) is listed with its logo, in both the filter and the counts (Task 154)', async () => {
-				// docker has a row (Containers); docker-dark is its copy; plex has no row and no copy.
-				render(Page);
-				await list();
-				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
-				await waitFor(() => expect(opts(cat)).toContain('Containers (4)'));
-				expect([...cat.options].slice(1).reduce((t, o) => t + n(o), 0)).toBe(n(cat.options[0]));
-				await fireEvent.change(cat, { target: { value: 'containers' } });
-				expect(keys()).toEqual(expect.arrayContaining(['dashboard:docker', 'dashboard:docker-dark']));
-				await fireEvent.change(cat, { target: { value: '__none__' } });
-				expect(keys()).toEqual(['dashboard:plex']);
-			});
-
-			it("the main list's counts don't wait for the Dashboard Icons categories (Task 154): a failure there is said once, beside Source", async () => {
-				const ok = failSetCategories('dashboard');
-				render(Page);
-				await list();
-				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
-				await waitFor(() => expect(opts(cat)[0]).toMatch(/^All categories \(\d+\)$/));
-				expect(setData.load).not.toHaveBeenCalled();
-				await fireEvent.click(within(screen.getByRole('group', { name: 'Source' })).getByRole('button', { name: /^Dashboard Icons \d+ in all$/ }));
-				await waitFor(() => expect(screen.getByText(/Dashboard Icons categories couldn't be loaded \(chunk missing\)\./)).toBeTruthy());
-				expect(screen.getAllByRole('button', { name: 'Retry the Dashboard Icons categories' })).toHaveLength(1);
-				expect(opts(cat)[0]).toMatch(/^All categories \(\d+\)$/);
-				ok();
-			});
-
-			it('Brands and Symbols are never offered where icons are moved: Delete category\'s "Move its icons to"', async () => {
-				render(Page);
-				await openManager();
-				await fireEvent.click(screen.getByRole('button', { name: 'Delete category Mine' }));
-				const del = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
-				const sel = within(del).getByLabelText('Move its icons to') as HTMLSelectElement;
-				expect(sel.options.length).toBeGreaterThan(1);
-				const values = [...sel.options].map((o) => o.value);
-				expect(values).not.toContain('__brands__');
-				expect(values).not.toContain('__symbols__');
-				expect(opts(sel).some((o) => /^(Brands|Symbols)/.test(o ?? ''))).toBe(false);
-			});
-		});
-
-		it('a names list that failed to load is said, with the page\'s own icons still listed', async () => {
-			names.load.mockRejectedValue(new Error('chunk missing'));
-			render(Page);
-			await list();
-			await waitFor(() => expect(screen.getByText(/Couldn't load the full Material Design, Simple Icons and Font Awesome name lists: chunk missing/)).toBeTruthy());
-			expect(pcard('mdi:one')).toBeTruthy();
 		});
 	});
 
-	describe('Your icons (the same name, counts and From address as the icon picker)', () => {
-		it('the Category list: Uploads, Discovered, the rest A–Z under "Categories", then No category, with counts across both sections; a source tag only where it adds', async () => {
-			api.getIcons.mockResolvedValue([
+	describe('one list (the same name, counts and From address as the icon picker)', () => {
+		it('the Category list: Uploads, Discovered, the rest A–Z under "Categories", with the server\'s counts; a source tag only where it adds', async () => {
+			server.rows = [
 				...structuredClone(icons),
-				{ id: 'found-1', name: 'Router', icon: '', categoryId: 'found', imageUrl: '/icons/found-1.png', isPreset: false, createdAt: '' },
-				// An older Iconify-name entry: not one of Your icons, so nothing counts it.
-				{ id: 'old-name', name: 'Old', icon: 'mdi:one', categoryId: 'mine', isPreset: false, createdAt: '' }
-			]);
-			api.getIconCategories.mockResolvedValue([
-				...structuredClone(cats),
-				{ id: 'found', name: 'Discovered', icon: 'mdi:lan', order: -1, isPreset: true, createdAt: '' },
-				{ id: 'apps', name: 'apps', icon: 'mdi:apps', order: 30, isPreset: false, createdAt: '' }
-			]);
+				pictureRow('yours:4', 'Router', { addedBy: 'discovery', category: 'found', categoryName: 'Discovered' })
+			];
+			server.cats = [...structuredClone(cats), listCategory('found', 'Discovered'), listCategory('yours:13', 'apps')];
 			render(Page);
-			const grid = await screen.findByRole('list', { name: 'Your icons' });
-			expect(screen.getByRole('heading', { name: 'Your icons (3)' })).toBeTruthy();
+			await screen.findByRole('list', { name: 'Icons' });
 			expect(screen.queryByRole('group', { name: 'Show your icons by category' })).toBeNull();
 			const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 			await waitFor(() =>
-				expect([...cat.options].map((o) => o.textContent)).toEqual([
-					expect.stringMatching(/^All categories \(\d+\)$/), 'Uploads (0)', 'Discovered (1)', 'apps (0)', expect.stringMatching(/^Brands \(\d+\)$/), 'Containers (4)', 'Mine (1)', 'Spare (0)', expect.stringMatching(/^Symbols \(\d+\)$/), expect.stringMatching(/^No category \(\d+\)$/)
-				])
+				expect(opts(cat)).toEqual(['All categories (8)', 'Uploads (0)', 'Discovered (1)', 'apps (0)', 'Containers (3)', 'Mine (1)', 'Spare (0)'])
 			);
-			// The groups are named like the page's sections: "Your icons" (Uploads, Discovered), then "Categories"; not options.
-			expect((cat.querySelector('optgroup[data-head]') as HTMLOptGroupElement).label).toBe('Your icons');
+			// The rest are grouped as "Categories", after Uploads and Discovered.
 			const rest = cat.querySelector('optgroup[data-separator]') as HTMLOptGroupElement;
 			expect(rest.label).toBe('Categories');
-			expect(rest.previousElementSibling).toBe(cat.querySelector('optgroup[data-head]'));
-			// No category is the last option, and the counts add up to All categories (Task 148).
-			expect(cat.options[cat.options.length - 1].value).toBe('__none__');
-			const n = (o: HTMLOptionElement) => Number(o.textContent!.match(/\(([\d,]+)\)$/)![1].replace(/,/g, ''));
-			const all = n(cat.options[0]);
-			expect([...cat.options].slice(1).reduce((t, o) => t + n(o), 0)).toBe(all);
-			// Choosing it lists exactly the icons with no category, in both sections.
-			await fireEvent.change(cat, { target: { value: '__none__' } });
-			await waitFor(() => expect(screen.queryByRole('list', { name: 'Your icons' })).toBeNull());
-			expect(document.querySelectorAll('[aria-label="Built-in icons"] [data-key]').length).toBeGreaterThan(0);
-			await fireEvent.change(cat, { target: { value: '' } });
+			expect([...rest.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['apps (0)', 'Containers (3)', 'Mine (1)', 'Spare (0)']);
 			// Discovered, in Discovered: said once (Task 46), never "· Discovered · Discovered".
 			expect(card('Router').querySelector('.source-tag')).toBeNull();
 			expect(card('Router').querySelector('.details')!.textContent!.match(/Discovered/g)).toHaveLength(1);
 			// An upload filed in Containers: the tag says what the category doesn't.
 			expect(card('Bravo').querySelector('.source-tag')?.textContent).toBe('Uploaded');
 			await fireEvent.change(cat, { target: { value: 'found' } });
-			expect(rowsOf(await screen.findByRole('list', { name: 'Your icons' }))).toHaveLength(1);
-			expect(screen.getByRole('heading', { name: 'Your icons (3)' })).toBeTruthy();
-			expect(pagerText('yours')).toBe(''); // no count line under a short list
+			await waitFor(() => expect(rowsOf(theList())).toHaveLength(1));
+			expect(pagerText()).toBe(''); // no count line under a short list
 		});
 
-		it('one search at the top narrows both sections; "Found n of m" counts across both and n is what both list (the heading keeps the total)', async () => {
+		it('one search at the top; "Found n of m" counts the one list and n is what it lists', async () => {
 			render(Page);
-			await screen.findByRole('list', { name: 'Your icons' });
-			await waitFor(() => expect(document.querySelector('[data-key="simple-icons:plex"]')).toBeTruthy());
+			await screen.findByRole('list', { name: 'Icons' });
 			expect(screen.getAllByRole('searchbox')).toHaveLength(1);
-			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'bravo' } });
-			expect(screen.getByRole('heading', { name: 'Your icons (2)' })).toBeTruthy();
-			expect(pagerText('yours')).toBe('');
-			expect(screen.getByText('Nothing matches "bravo".')).toBeTruthy();
-			const listed = () => rowsOf(screen.getByRole('list', { name: 'Your icons' })).length + document.querySelectorAll('[aria-label="Built-in icons"] [data-key]').length;
+			await search('bravo');
 			const said = () => document.querySelector('[data-found]')!.textContent!;
-			expect(said()).toMatch(/^Found 1 of [\d,]+ in Your icons and Built-in icons$/);
+			await waitFor(() => expect(said()).toMatch(/^Found 1 of [\d,]+$/));
+			expect(pagerText()).toBe('');
+			const listed = () => rowsOf(theList()).length;
 			expect(Number(said().match(/^Found ([\d,]+)/)![1].replace(/,/g, ''))).toBe(listed());
-			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'plex' } });
-			// Your icons also match by a place that uses them (Alpha is used by the tile Plex).
-			expect(pagerText('yours')).toBe('');
-			expect(pagerText('packaged')).toBe('');
-			// n is what the two lists show together (1 of yours + 3 built-in), m all icons in both.
-			expect(said()).toMatch(/^Found 4 of [\d,]+ in Your icons and Built-in icons$/);
-			expect(listed()).toBe(4);
+			await search('plex');
+			await waitFor(() => expect(said()).toMatch(/^Found 3 of [\d,]+$/));
+			expect(pagerText()).toBe('');
+			expect(listed()).toBe(3);
 		});
 
 		it('hovering, focusing or Enter on a thumbnail shows a larger preview with the name and source; Escape closes it', async () => {
 			render(Page);
-			await screen.findByRole('list', { name: 'Your icons' });
+			await screen.findByRole('list', { name: 'Icons' });
 			const thumb = screen.getByRole('button', { name: 'Preview Bravo' });
 			const pop = () => document.querySelector('[data-preview-pop]') as HTMLElement | null;
 			await fireEvent.mouseEnter(thumb);
@@ -1351,51 +1116,47 @@ describe('/settings/icons', () => {
 
 		it('the Edit… dialog shows the icon large at its top', async () => {
 			render(Page);
-			await screen.findByRole('list', { name: 'Your icons' });
+			await screen.findByRole('list', { name: 'Icons' });
 			await fireEvent.click(screen.getByRole('button', { name: 'Edit Bravo' }));
 			const img = (await screen.findByTestId('edit-preview')).querySelector('img') as HTMLImageElement;
-			expect(img.getAttribute('width')).toBe('128');
+			expect(img.style.width).toBe('128px');
 			expect(img.getAttribute('alt')).toBe('Preview of Bravo');
 		});
 
-		it('more than 50 of your icons: the shared pager, Rows per page beside it', async () => {
-			localStorage.removeItem('hops-rows-per-page:settings-icons-yours');
-			api.getIcons.mockResolvedValue(
-				Array.from({ length: 60 }, (_, i) => ({ id: `u${i}`, name: `Up ${String(i).padStart(2, '0')}`, icon: '', categoryId: 'uploads', imageUrl: `/icons/u${i}.png`, isPreset: false, createdAt: '' }))
-			);
-			api.getIconUsage.mockResolvedValue({ fetchedAt: 'now', icons: {} });
+		it('more than 50 icons: the shared pager, Rows per page beside it', async () => {
+			server.rows = Array.from({ length: 60 }, (_, i) => pictureRow(`yours:${100 + i}`, `Up ${String(i).padStart(2, '0')}`));
+			api.getPictureUsage.mockResolvedValue(pictureUsage());
 			render(Page);
-			const grid = await screen.findByRole('list', { name: 'Your icons' });
-			expect(rowsOf(grid)).toHaveLength(50);
-			const nav = screen.getByRole('navigation', { name: 'Your icons pages' });
+			await screen.findByRole('list', { name: 'Icons' });
+			expect(rowsOf(theList())).toHaveLength(50);
+			const nav = screen.getByRole('navigation', { name: 'Icons pages' });
 			await fireEvent.click(within(nav).getByRole('button', { name: 'Page 2' }));
-			expect(rowsOf(grid)).toHaveLength(10);
-			expect(screen.getByRole('heading', { name: 'Your icons (60)' })).toBeTruthy();
-			// One count for the section: the pager's.
-			const yours = screen.getByRole('region', { name: /^Your icons/ });
-			expect(within(yours).getAllByText(/Showing/)).toHaveLength(1);
-			expect(within(yours).getByText('Showing 51–60 of 60')).toBeTruthy();
+			await waitFor(() => expect(rowsOf(theList())).toHaveLength(10));
+			// One count for the list: the pager's.
+			const listBox = document.querySelector('[data-picture-list]') as HTMLElement;
+			expect(within(listBox).getAllByText(/Showing/)).toHaveLength(1);
+			expect(within(listBox).getByText('Showing 51–60 of 60')).toBeTruthy();
 		});
 
-		it('50 or fewer of your icons: no pager', async () => {
+		it('50 or fewer icons: no pager', async () => {
 			render(Page);
-			await screen.findByRole('list', { name: 'Your icons' });
-			expect(screen.queryByRole('navigation', { name: 'Your icons pages' })).toBeNull();
+			await screen.findByRole('list', { name: 'Icons' });
+			expect(screen.queryByRole('navigation', { name: 'Icons pages' })).toBeNull();
 		});
 
-		it('From address: preview, then Add puts it in Your icons; a refusal is shown in words', async () => {
+		it('From address: preview, then Add keeps it as one of yours; a refusal is shown in words', async () => {
 			api.previewIconFromAddress.mockRejectedValueOnce(new Error("That address didn't return a picture (it returned a web page)."));
 			api.previewIconFromAddress.mockResolvedValueOnce({ dataUrl: 'data:image/png;base64,AAAA', contentType: 'image/png', bytes: 3 });
-			api.addIconFromAddress.mockResolvedValue({ id: 'found-2', url: '/icons/found-2.png', name: 'logo', created: true });
+			api.addPictureFromAddress.mockResolvedValue({ entry: { ref: 'yours:21', name: 'logo', address: '/pictures/21.png' }, reused: false });
 			render(Page);
-			await screen.findByRole('list', { name: 'Your icons' });
+			await screen.findByRole('list', { name: 'Icons' });
 			await fireEvent.click(screen.getByRole('button', { name: 'From address' }));
 			await fireEvent.input(screen.getByLabelText("Icon's web address"), { target: { value: 'https://example.invalid/logo.png' } });
 			await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
 			expect((await screen.findByText("That address didn't return a picture (it returned a web page).")).getAttribute('role')).toBe('alert');
 			await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
 			await fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
-			await waitFor(() => expect(api.addIconFromAddress).toHaveBeenCalledWith('data:image/png;base64,AAAA', 'logo', 'uploads'));
+			await waitFor(() => expect(api.addPictureFromAddress).toHaveBeenCalledWith('icon', 'data:image/png;base64,AAAA', 'logo'));
 		});
 	});
 });
@@ -1406,7 +1167,7 @@ describe('Settings › Icons: Manage categories', () => {
 
 	it('the button sits in the top row, after Upload icons and From address; there is no categories section on the page', async () => {
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		const row = await screen.findByRole('group', { name: 'Icon actions' });
 		// Found, not got: under a full run's load the button and its icon can render a moment later.
 		const manage = await within(row).findByRole('button', { name: 'Manage categories' });
@@ -1433,11 +1194,11 @@ describe('Settings › Icons: Manage categories', () => {
 	it('closing it reads the icons again, so the Category filter shows a change at once', async () => {
 		render(Page);
 		await openManager();
-		const before = api.getIconCategories.mock.calls.length;
-		api.getIconCategories.mockResolvedValue([...structuredClone(cats), { id: 'new', name: 'Newer', icon: '', order: 22, isPreset: false, createdAt: '' }]);
+		const before = api.getPictureList.mock.calls.length;
+		server.cats = [...structuredClone(cats), listCategory('yours:12', 'Newer')];
 		await fireEvent.click(within(managerOpen()!).getByRole('button', { name: /close/i }));
 		await waitFor(() => expect(managerOpen()).toBeNull());
-		await waitFor(() => expect(api.getIconCategories.mock.calls.length).toBeGreaterThan(before));
+		await waitFor(() => expect(api.getPictureList.mock.calls.length).toBeGreaterThan(before));
 		const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 		await waitFor(() => expect([...cat.options].map((o) => o.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Newer')])));
 	});
@@ -1445,18 +1206,18 @@ describe('Settings › Icons: Manage categories', () => {
 	it('a failed read after closing is said on the page (LoadError, with Retry)', async () => {
 		render(Page);
 		await openManager();
-		api.getIconCategories.mockRejectedValue(new Error('the server is busy'));
+		api.getPictureList.mockRejectedValue(new Error('the server is busy'));
 		await fireEvent.click(within(managerOpen()!).getByRole('button', { name: /close/i }));
 		expect(await screen.findByText(/Couldn't load the icons/)).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'Retry the icons' })).toBeTruthy();
 	});
 
 	it('?manage=categories opens it on load (&category= marks that row); closing takes the request off the address', async () => {
-		setUrl('http://localhost/settings/icons?manage=categories&category=spare');
+		setUrl('http://localhost/settings/icons?manage=categories&category=yours%3A11');
 		render(Page);
 		const dlg = await screen.findByRole('dialog', { name: 'Icon categories' });
 		const row = await waitFor(() => {
-			const r = dlg.querySelector('[data-category-row="spare"]');
+			const r = dlg.querySelector('[data-category-row="yours:11"]');
 			expect(r?.hasAttribute('data-revealed')).toBe(true);
 			return r!;
 		});
@@ -1467,7 +1228,7 @@ describe('Settings › Icons: Manage categories', () => {
 
 	it('Escape closes it and focus goes back to the Manage categories button; Escape in Edit… closes only Edit category', async () => {
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		const btn = within(screen.getByRole('group', { name: 'Icon actions' })).getByRole('button', { name: 'Manage categories' });
 		btn.focus();
 		await fireEvent.click(btn);
@@ -1487,44 +1248,43 @@ describe('Settings › Icons: Manage categories', () => {
 
 	it('a failed list with no reason given says the shared "HOPS didn\'t say why", never a made-up reason', async () => {
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
-		const { iconLibrary } = await import('$lib/icons/iconLibrary');
-		iconLibrary.update((l) => ({ ...l, state: 'failed', error: null }));
+		await screen.findByRole('list', { name: 'Icons' });
+		api.getPictureCategories.mockRejectedValue(new Error(''));
 		await fireEvent.click(within(screen.getByRole('group', { name: 'Icon actions' })).getByRole('button', { name: 'Manage categories' }));
 		const dlg = await screen.findByRole('dialog', { name: 'Icon categories' });
-		expect(dlg.textContent).toContain("HOPS didn't say why");
+		await waitFor(() => expect(dlg.textContent).toContain("HOPS didn't say why"));
 		expect(dlg.textContent).not.toContain('unknown problem');
 	});
 
 	it('opens once on the first load, and a later address naming another category marks that row too, with the dialog open', async () => {
-		setUrl('http://localhost/settings/icons?manage=categories&category=spare');
+		setUrl('http://localhost/settings/icons?manage=categories&category=yours%3A11');
 		render(Page);
 		const dlg = await screen.findByRole('dialog', { name: 'Icon categories' });
-		await waitFor(() => expect(dlg.querySelector('[data-category-row="spare"]')?.hasAttribute('data-revealed')).toBe(true));
+		await waitFor(() => expect(dlg.querySelector('[data-category-row="yours:11"]')?.hasAttribute('data-revealed')).toBe(true));
 		// The router's own first-load call ('enter') is the same load: no second opening.
-		for (const cb of navigated.cbs) cb({ type: 'enter', to: { url: new URL('http://localhost/settings/icons?manage=categories&category=mine') } } as never);
+		for (const cb of navigated.cbs) cb({ type: 'enter', to: { url: new URL('http://localhost/settings/icons?manage=categories&category=yours%3A10') } } as never);
 		await new Promise((r) => setTimeout(r, 20));
-		expect(dlg.querySelector('[data-category-row="mine"]')?.hasAttribute('data-revealed')).toBe(false);
+		expect(dlg.querySelector('[data-category-row="yours:10"]')?.hasAttribute('data-revealed')).toBe(false);
 		expect(screen.getAllByRole('dialog', { name: 'Icon categories' })).toHaveLength(1);
 		// A later visit naming another category (Locate again) marks it, in the same open dialog.
-		for (const cb of navigated.cbs) cb({ type: 'goto', to: { url: new URL('http://localhost/settings/icons?manage=categories&category=mine') } } as never);
-		await waitFor(() => expect(dlg.querySelector('[data-category-row="mine"]')?.hasAttribute('data-revealed')).toBe(true));
+		for (const cb of navigated.cbs) cb({ type: 'goto', to: { url: new URL('http://localhost/settings/icons?manage=categories&category=yours%3A10') } } as never);
+		await waitFor(() => expect(dlg.querySelector('[data-category-row="yours:10"]')?.hasAttribute('data-revealed')).toBe(true));
 		expect(screen.getByRole('dialog', { name: 'Icon categories' })).toBe(dlg);
 	});
 
 	it('Locate in an in-use question closes it and opens the dialog on the category (also when already on this page)', async () => {
-		api.deleteIcon.mockRejectedValue(new IconInUseError('in use', [{ kind: 'icon-category', id: 'mine', name: 'Mine', dashboard: '', dashboardId: '' }]));
+		api.deletePicture.mockRejectedValue(new PictureInUseError('in use', [{ kind: 'icon-category', id: 'yours:10', name: 'Mine', dashboard: '', dashboardId: '' }]));
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icons' });
+		await screen.findByRole('list', { name: 'Icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		const question = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		await fireEvent.click(within(within(question).getByRole('list', { name: 'Where it is used' })).getByRole('button', { name: 'Locate' }));
-		expect(goto).toHaveBeenLastCalledWith('/settings/icons?manage=categories&category=mine');
+		expect(goto).toHaveBeenLastCalledWith('/settings/icons?manage=categories&category=yours%3A10');
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Delete ".*"\?$/ })).toBeNull());
 		// The router's visit to that address (same page): the dialog opens, marking the category.
-		for (const cb of navigated.cbs) cb({ to: { url: new URL('http://localhost/settings/icons?manage=categories&category=mine') } });
+		for (const cb of navigated.cbs) cb({ to: { url: new URL('http://localhost/settings/icons?manage=categories&category=yours%3A10') } });
 		const dlg = await screen.findByRole('dialog', { name: 'Icon categories' });
-		await waitFor(() => expect(dlg.querySelector('[data-category-row="mine"]')?.hasAttribute('data-revealed')).toBe(true));
+		await waitFor(() => expect(dlg.querySelector('[data-category-row="yours:10"]')?.hasAttribute('data-revealed')).toBe(true));
 		// Only the dialog is open: the question stays closed.
 		expect(screen.getAllByRole('dialog')).toHaveLength(1);
 	});

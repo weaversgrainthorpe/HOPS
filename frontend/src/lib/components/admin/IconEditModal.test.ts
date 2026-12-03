@@ -1,15 +1,18 @@
 import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
+import type { PictureRow } from '$lib/generated/wire';
+import { pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
 // The icon editor (tile, folder and tab dialogs): the × beside a picture is "No icon", and a
 // picture deleted in the icon picker while this dialog uses it is said here, with the default icon.
+// The picker draws the server's one list (rework 3.4): the fake server holds `rows`; its search is the name.
+const server = vi.hoisted(() => ({ rows: [] as import('$lib/generated/wire').PictureRow[] }));
 const api = vi.hoisted(() => ({
-	getIcons: vi.fn(),
-	getIconCategories: vi.fn(),
-	getIconUsage: vi.fn(),
-	deleteIcon: vi.fn(),
-	uploadIcon: vi.fn()
+	getPictureList: vi.fn(),
+	getPictureUsage: vi.fn(),
+	deletePicture: vi.fn(),
+	uploadPicture: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
@@ -23,24 +26,25 @@ vi.mock('$lib/stores/confirmModal', async () => ({
 }));
 
 import IconEditModal from './IconEditModal.svelte';
-import { resetIconLibrary } from '$lib/icons/iconLibrary';
 
-const cats = [{ id: 'uploads', name: 'Uploads', icon: 'mdi:cloud-upload-outline', order: -1, isPreset: true, createdAt: '' }];
-const alpha = { id: 'ia', name: 'Alpha', icon: '', categoryId: 'uploads', imageUrl: '/icons/a.png', isPreset: false, createdAt: '' };
+const alpha: PictureRow = pictureRow('yours:1', 'Alpha');
 
 beforeEach(() => {
-	resetIconLibrary();
 	for (const f of Object.values(api)) f.mockReset();
-	api.getIcons.mockResolvedValue([structuredClone(alpha)]);
-	api.getIconCategories.mockResolvedValue(structuredClone(cats));
-	api.getIconUsage.mockResolvedValue({ fetchedAt: 'now', icons: { ia: [{ kind: 'tile', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }] } });
+	server.rows = [structuredClone(alpha)];
+	api.getPictureList.mockImplementation(async (_kind: string, ask: { q?: string } = {}) =>
+		pictureList(server.rows.filter((r) => r.name.toLowerCase().includes((ask.q ?? '').toLowerCase())))
+	);
+	api.getPictureUsage.mockResolvedValue(
+		pictureUsage({ 'yours:1': [{ kind: 'tile', id: 't1', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }] })
+	);
 	names.load.mockReset();
 	names.load.mockResolvedValue({ suggest: [], known: new Set() });
 });
 
 function open() {
 	const props = {
-		iconUrl: '/icons/a.png',
+		iconUrl: '/pictures/1.png',
 		icon: '',
 		onIconChange: vi.fn(),
 		onIconUrlChange: vi.fn(),
@@ -64,13 +68,13 @@ describe('IconEditModal', () => {
 	});
 
 	it('the picture deleted in the picker: said here, and the default icon is used', async () => {
-		api.deleteIcon.mockResolvedValue(undefined);
+		api.deletePicture.mockResolvedValue({ message: 'Deleted "Alpha".', changed: 1 });
 		const p = open();
 		await fireEvent.click(screen.getByRole('button', { name: /Browse/ }));
 		await screen.findByRole('button', { name: 'Choose Alpha' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
-		api.getIcons.mockResolvedValue([]);
+		server.rows = [];
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Delete anyway' }));
 		await waitFor(() => expect(p.onIconUrlChange).toHaveBeenCalledWith(undefined));
 		expect(p.onIconChange).toHaveBeenCalledWith(undefined);
@@ -214,14 +218,14 @@ describe('IconEditModal: the live preview asks HOPS, never the internet (Task 17
 describe('IconEditModal: Save waits for an upload (R10)', () => {
 	it('while a picture uploads, Save is held (busy); it is pressable again when the upload ends', async () => {
 		let finish!: (v: unknown) => void;
-		api.uploadIcon.mockReturnValue(new Promise((r) => (finish = r)));
+		api.uploadPicture.mockReturnValue(new Promise((r) => (finish = r)));
 		open();
 		const input = screen.getByLabelText('Upload custom icon image') as HTMLInputElement;
 		const file = new File([new Uint8Array([137, 80, 78, 71])], 'pic.png', { type: 'image/png' });
 		await fireEvent.change(input, { target: { files: [file] } });
 		const save = screen.getByRole('button', { name: /Sav/ });
 		await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(true));
-		finish({ url: '/icons/p.png', name: 'pic' });
+		finish({ entry: { ref: 'yours:2', name: 'pic', address: '/pictures/2.png' }, reused: false });
 		await waitFor(() => expect((screen.getByRole('button', { name: /^Save$/ }) as HTMLButtonElement).disabled).toBe(false));
 	});
 });

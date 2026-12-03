@@ -5,8 +5,6 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { loadIconNames } from './iconNames';
-import { topIcons } from './iconSearch';
-import { buildPackagedPool } from './packagedIcons';
 
 describe('full icon names list', () => {
 	it('lists every mdi and simple-icons name as prefix:name', async () => {
@@ -21,16 +19,8 @@ describe('full icon names list', () => {
 		}
 	});
 
-	it('mdi:ser gives 5 suggestions including mdi:server; mdi:server-m narrows to minus (the one icon search)', async () => {
-		const pool = buildPackagedPool({ dashboardNames: [], libraryIcons: [], bundled: [], allNames: (await loadIconNames()).suggest });
-		const q = { library: [], pool, category: '', source: '' as const, sort: 'name' as const, usage: null };
-		const ser = topIcons({ ...q, query: 'mdi:ser' }).map((s) => s.label);
-		expect(ser).toHaveLength(5);
-		expect(ser[0]).toBe('mdi:server');
-		const m = topIcons({ ...q, query: 'mdi:server-m' }).map((s) => s.label);
-		expect(m[0]).toBe('mdi:server-minus');
-		expect(m.every((l) => l.startsWith('mdi:server-m'))).toBe(true);
-	});
+	// Typing a set name ("mdi:server-m") in the icon editor's name box asks the server's one list (rework 3.4): that
+	// it finds those icons is store TestListSearchMatchesABuiltInsSetName.
 
 	it('is a separate module the dashboard never imports (lazy chunk)', () => {
 		const layout = readFileSync(resolve(process.cwd(), 'src/routes/+layout.svelte'), 'utf8');

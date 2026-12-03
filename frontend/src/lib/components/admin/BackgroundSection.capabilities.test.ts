@@ -9,19 +9,22 @@ import {
   type BackgroundCase
 } from '$lib/components/background/backgroundCapabilities';
 import type { Background } from '$lib/types';
+import { pictureList, pictureRow, listCategory } from '../../../test/pictureListFixture';
 
 // The dialog renders ONLY from the capability table. For every level x context x form
 // state the controls on screen are exactly the ones the table lists — no control without an
 // effect. (The table's own values are pinned by hand in backgroundCapabilities.test.ts; a few are
 // also written out by hand below.)
-vi.mock('$lib/utils/api', async (orig) => ({
-  ...(await orig<object>()),
-  getBackgrounds: vi.fn().mockResolvedValue({ categories: [], images: [] }),
-  uploadBackground: vi.fn(),
-  deleteBackground: vi.fn(),
-  getBackgroundUsage: vi.fn().mockResolvedValue({ uses: {}, files: {} }),
-  createBackgroundCategory: vi.fn()
-}));
+vi.mock('$lib/utils/api', async (orig) => {
+  const f = await import('../../../test/pictureListFixture');
+  return {
+    ...(await orig<object>()),
+    getPictureList: vi.fn().mockResolvedValue(f.pictureList([])),
+    getPictureUsage: vi.fn().mockResolvedValue(f.pictureUsage()),
+    uploadPicture: vi.fn(),
+    deletePicture: vi.fn()
+  };
+});
 
 const IMGS = ['preset:network-grid.jpg', 'preset:dark-gradient.jpg'];
 const slideshow = (opacity = 1): Background => ({
@@ -179,6 +182,10 @@ describe('BackgroundSection renders exactly the capability table', () => {
 
   it('switching Image -> Slideshow with motion hidden keeps the stored timing fields', async () => {
     const bg: Background = { kind: 'picture', picture: IMGS[0], interval: 77, transition: 'flip', transitionDuration: 3 };
+    // The server's list, searched for "Teal to navy" (the built-in IMGS[1]).
+    const api = await import('$lib/utils/api');
+    vi.mocked(api.getPictureList).mockImplementation(async (_k, ask = {}) =>
+      pictureList(ask.q === 'Teal to navy' ? [pictureRow(IMGS[1], 'Teal to navy', { source: 'presets', entry: { ref: IMGS[1], address: '/presets/dark-gradient.jpg' } })] : []));
     const { component } = render(BackgroundSection, {
       level: 'folder', runtime: { folderAnimationsOn: false, reducedMotion: false }, background: structuredClone(bg)
     });
@@ -228,23 +235,20 @@ describe("the picker's categories", () => {
     expect(screen.getByTestId('picture-rights-hint').textContent).toBe(PICTURE_RIGHTS_HINT);
   });
 
-  it('an upload in the picker goes into Uploads (category "uploaded"), whatever the Category filter shows', async () => {
+  it('an upload in the picker goes into Uploads (no category is sent: the server\'s door), whatever the Category filter shows', async () => {
     const api = await import('$lib/utils/api');
-    vi.mocked(api.getBackgrounds).mockResolvedValue({
-      categories: [{ id: 'uploaded', name: 'Uploads', icon: 'mdi:upload' }, { id: 'mine', name: 'Garden', icon: '' }],
-      images: []
-    });
-    vi.mocked(api.uploadBackground).mockResolvedValue({ id: 'n1', url: '/backgrounds/n1.png', name: 'sky', category: 'uploaded' } as never);
+    vi.mocked(api.getPictureList).mockResolvedValue(pictureList([], { categories: [listCategory('uploaded', 'Uploads'), listCategory('yours:4', 'Garden')] }));
+    vi.mocked(api.uploadPicture).mockResolvedValue({ entry: { ref: 'yours:9', name: 'sky', address: '/pictures/n1.png' }, reused: false });
     render(BackgroundSection, { level: 'tab', runtime: { reducedMotion: false }, background: slideshow(1) });
     const select = (await screen.findByLabelText('Category')) as HTMLSelectElement;
-    await waitFor(() => expect(select.querySelector('option[value="mine"]')).toBeTruthy());
-    await fireEvent.change(select, { target: { value: 'mine' } });
+    await waitFor(() => expect(select.querySelector('option[value="yours:4"]')).toBeTruthy());
+    await fireEvent.change(select, { target: { value: 'yours:4' } });
     const input = screen.getByLabelText('Choose backgrounds to upload') as HTMLInputElement;
     await waitFor(() => expect(input.disabled).toBe(false));
     const f = new File([new Uint8Array([137, 80, 78, 71])], 'sky.png', { type: 'image/png' });
     Object.defineProperty(input, 'files', { value: [f], configurable: true });
     await fireEvent.change(input);
-    await waitFor(() => expect(api.uploadBackground).toHaveBeenCalledWith(f, 'uploaded'));
+    await waitFor(() => expect(api.uploadPicture).toHaveBeenCalledWith('background', f, { tileName: '' }));
   });
 
   describe('every option says what it does, in one hint style', () => {

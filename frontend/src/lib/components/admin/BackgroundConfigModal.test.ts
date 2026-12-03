@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 import BackgroundConfigModal from './BackgroundConfigModal.svelte';
 import type { Background } from '$lib/types';
 import { config } from '$lib/stores/config';
+import { pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
 // Phase 3.2b step 13: a background's pictures are pointers. A built-in by its key ('preset:<file>'); one of yours
 // (`pic`) has its entry held with a stored dashboard, which the picker draws from.
@@ -15,34 +16,43 @@ function pic(address: string): string {
   return pointers.get(address)!;
 }
 
-// One picker at every level.
-const getBackgrounds = vi.fn();
+// One picker at every level, over the server's one list (rework 3.4). The fake server holds HOPS's built-in
+// backgrounds (the generated presets, as the server's catalogue has them) and `yours`; its search is the name, as
+// the server's is; `fail` makes the read fail.
+const server = vi.hoisted(() => ({ yours: [] as import('$lib/generated/wire').PictureRow[], fail: null as Error | null }));
 const confirmMock = vi.hoisted(() => vi.fn());
 vi.mock('$lib/stores/confirmModal', async (orig) => ({ ...(await orig<object>()), confirm: (...a: unknown[]) => confirmMock(...a) }));
 
-vi.mock('$lib/utils/api', async (orig) => ({
-  ...(await orig<object>()),
-  getBackgrounds: (...a: unknown[]) => getBackgrounds(...a),
-  uploadBackground: vi.fn(),
-  deleteBackground: vi.fn(),
-  getBackgroundUsage: vi.fn().mockResolvedValue({ uses: {}, files: {} }),
-  createBackgroundCategory: vi.fn(),
-  previewBackgroundFromAddress: vi.fn(),
-  addBackgroundFromAddress: vi.fn(),
-  BackgroundInUseError: class BackgroundInUseError extends Error {
-    usage: unknown[];
-    constructor(message: string, usage: unknown[]) {
-      super(message);
-      this.usage = usage;
-    }
-  }
-}));
+vi.mock('$lib/utils/api', async (orig) => {
+  const f = await import('../../../test/pictureListFixture');
+  const { BACKGROUND_PRESETS } = await import('$lib/generated/backgrounds');
+  const builtIns = BACKGROUND_PRESETS.map((p) => {
+    const ref = `preset:${p.url.split('/').pop()}`;
+    return f.pictureRow(ref, p.name, { source: 'presets', category: p.category, categoryName: p.category, entry: { ref, address: p.url } });
+  });
+  return {
+    ...(await orig<object>()),
+    getPictureList: vi.fn(async (_kind: string, ask: { q?: string; source?: string } = {}) => {
+      if (server.fail) throw server.fail;
+      const q = (ask.q ?? '').toLowerCase();
+      const rows = [...(ask.source === 'yours' ? [] : builtIns), ...server.yours].filter((r) => r.name.toLowerCase().includes(q));
+      return f.pictureList(rows);
+    }),
+    getPictureUsage: vi.fn().mockResolvedValue(f.pictureUsage()),
+    uploadPicture: vi.fn(),
+    deletePicture: vi.fn()
+  };
+});
 
 beforeEach(() => {
   syncPics();
-  getBackgrounds.mockReset();
-  getBackgrounds.mockResolvedValue({ categories: [], images: [] });
+  server.yours = [];
+  server.fail = null;
 });
+
+/** One of yours on the fake server, as its list row. */
+const mine = (id: number, name: string) =>
+  pictureRow(`yours:${id}`, name, { entry: { ref: `yours:${id}`, name, address: `/pictures/${id}.jpg` }, category: 'uploaded', categoryName: 'Uploads' });
 
 type Level = 'dashboard' | 'tab' | 'folder';
 /** Slideshows animate here: every control the level has is shown. */
@@ -124,7 +134,7 @@ describe('BackgroundConfigModal at every level', () => {
     await choose('Dark server racks');
     const chosen = document.querySelectorAll('[data-picture-list] [data-chosen]');
     expect(chosen).toHaveLength(1);
-    expect(chosen[0].getAttribute('data-bg-url')).toBe('/presets/network-grid.jpg');
+    expect(chosen[0].getAttribute('data-picture-ref')).toBe('preset:network-grid.jpg');
     expect(chosen[0].textContent).toContain('Chosen');
     // The row draws the preset with this build's version (presetUrl); the stored value stays plain.
     expect(chosen[0].querySelector('img[src="/presets/network-grid.jpg?v=testpresets"]')).not.toBeNull();
@@ -371,24 +381,25 @@ describe('BackgroundConfigModal at every level', () => {
     expect(screen.getByLabelText(/^Background opacity/)).toBeInTheDocument();
   });
 
-  // Controller ruling, 2026-12-01 (as icons, step 12): a new picture of yours (an upload, From address, your list) is
-  // refused at once until phase 3.4 moves the picker over; built-ins are taken by their key; nothing else changes.
-  it('an upload made in the picker is refused at once, saying what to do; the slideshow keeps what it had', async () => {
+  // Rework 3.4 (the "until phase 3.4" refusal goes): an upload made in the picker is used, by its pointer
+  // (yours:<id>): every uploaded background joins the slideshow, and its entry is held for drawing.
+  it('every upload made in a slideshow picker joins it, by its pointer; the slideshow keeps what it had', async () => {
     const api = await import('$lib/utils/api');
-    const up = (id: string) => ({ id, name: id, url: `/backgrounds/${id}.jpg`, category: 'uploaded', source: 'uploaded' as const });
-    vi.mocked(api.uploadBackground).mockResolvedValueOnce(up('u1')).mockResolvedValueOnce(up('u2'));
-    getBackgrounds.mockResolvedValue({ categories: [], images: [up('u1'), up('u2')] });
+    const added = (id: number) => {
+      server.yours.push(mine(id, `u${id}`));
+      return { entry: { ref: `yours:${id}`, name: `u${id}`, address: `/pictures/${id}.jpg` }, reused: false };
+    };
+    vi.mocked(api.uploadPicture).mockImplementationOnce(async () => added(41)).mockImplementationOnce(async () => added(42));
     const { onSave } = open('tab', { kind: 'slideshow', images: ['preset:network-grid.jpg'] });
     const input = await screen.findByLabelText('Choose backgrounds to upload');
     const files = ['u1.jpg', 'u2.jpg'].map((n) => new File([new Uint8Array([255, 216, 255])], n, { type: 'image/jpeg' }));
     Object.defineProperty(input, 'files', { value: files, configurable: true });
     await fireEvent.change(input);
-    await waitFor(() => expect(screen.getByTestId('background-pick-refusal').textContent).toBe(
-      "HOPS can't save that background for this tab yet. Pick one from Built-in backgrounds, or choose None."
-    ));
-    expect(document.querySelectorAll('.selected-image')).toHaveLength(1);
+    await waitFor(() => expect(document.querySelectorAll('.selected-image')).toHaveLength(3));
+    expect(api.uploadPicture).toHaveBeenCalledWith('background', files[0], { tileName: '' });
+    expect(screen.queryByTestId('background-pick-refusal')).toBeNull();
     await save();
-    expect((onSave.mock.calls[0][0] as Background).images).toEqual(['preset:network-grid.jpg']);
+    expect((onSave.mock.calls[0][0] as Background).images).toEqual(['preset:network-grid.jpg', 'yours:41', 'yours:42']);
   });
 
   // Task 195: a picture at another site is never loaded, even were its entry to name one (the server sends only
@@ -424,8 +435,8 @@ describe('BackgroundConfigModal at every level', () => {
     expect(onSave).toHaveBeenCalledWith(undefined);
   });
 
-  it('a failed library load is visible (bundled presets only)', async () => {
-    getBackgrounds.mockRejectedValue(new Error('HTTP 500'));
+  it('a failed list load is visible, with its reason and Retry', async () => {
+    server.fail = new Error('HTTP 500');
     open('tab', { kind: 'picture', picture: 'preset:network-grid.jpg' });
     // The shared load-error look: what failed, why, what is shown instead, and Retry.
     const alert = await waitFor(() => {
@@ -433,7 +444,9 @@ describe('BackgroundConfigModal at every level', () => {
       expect(el).not.toBeNull();
       return el as HTMLElement;
     });
-    expect(alert).toHaveTextContent("Couldn't load your backgrounds: HTTP 500. Only the built-in backgrounds are shown.");
+    // The whole list is the server's (rework 3.4): nothing is shown in its place, and nothing claims otherwise.
+    expect(alert).toHaveTextContent("Couldn't load the backgrounds: HTTP 500.");
+    expect(alert.textContent).not.toMatch(/are shown/);
     expect(alert.querySelector('button[data-action="retry"]')).not.toBeNull();
   });
 
@@ -607,15 +620,16 @@ describe('folder background: backgrounds only', () => {
 describe('BackgroundConfigModal: deleting a background is the Backgrounds page delete', () => {
   it('a background in use lists its places first; Delete anyway deletes it and drops it from the gallery', async () => {
     const api = await import('$lib/utils/api');
-    const url = '/backgrounds/rack.jpg';
-    getBackgrounds.mockResolvedValue({ categories: [], images: [{ id: 'rk', name: 'Rack room', url, category: 'uploaded', source: 'uploaded' }] });
-    vi.mocked(api.getBackgroundUsage).mockResolvedValue({
-      fetchedAt: new Date().toISOString(),
-      files: {},
-      uses: { [url]: [{ kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' }] }
+    server.yours = [mine(7, 'Rack room')];
+    const place = { kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' };
+    vi.mocked(api.getPictureUsage).mockResolvedValue(pictureUsage({ 'yours:7': [place] }));
+    vi.mocked(api.deletePicture).mockImplementation(async () => {
+      server.yours = [];
+      return { message: 'Deleted "Rack room"; 1 place no longer shows it', changed: 1 };
     });
-    vi.mocked(api.deleteBackground).mockResolvedValue(undefined);
-    open('tab', { kind: 'picture', picture: pic(url) });
+    pointers.set('/pictures/7.jpg', 'yours:7');
+    syncPics();
+    open('tab', { kind: 'picture', picture: 'yours:7' });
     const del = await screen.findByRole('button', { name: 'Delete Rack room' });
     await fireEvent.click(del);
     const dlg = await screen.findByRole('dialog', { name: 'Delete "Rack room"?' });
@@ -624,10 +638,8 @@ describe('BackgroundConfigModal: deleting a background is the Backgrounds page d
     // Opened while editing: the place is named, with no Locate that would leave the edit (Task 123).
     expect(within(dlg).queryByRole('button', { name: /Locate/ })).toBeNull();
     expect(dlg.textContent).not.toContain('open Settings › Backgrounds');
-    // The server no longer lists it once deleted.
-    getBackgrounds.mockResolvedValue({ categories: [], images: [] });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Delete anyway' }));
-    await waitFor(() => expect(api.deleteBackground).toHaveBeenCalledWith('rk', { force: true }));
+    await waitFor(() => expect(api.deletePicture).toHaveBeenCalledWith('background', 'yours:7', { clear: true }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete "Rack room"?' })).toBeNull());
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete Rack room' })).toBeNull());
     // The background no longer uses it.
@@ -635,28 +647,30 @@ describe('BackgroundConfigModal: deleting a background is the Backgrounds page d
   });
 
   // Task 68 (C1): where it is used couldn't be read. The question says so, the delete goes without
-  // force, the server refuses a background in use, and the in-use question opens with its places (as icons).
+  // clear, the server refuses a background in use, and the in-use question opens with its places (as icons).
   it("a background whose use couldn't be checked is refused by the server when in use, and the places are shown", async () => {
     const api = await import('$lib/utils/api');
-    const url = '/backgrounds/rack.jpg';
-    getBackgrounds.mockResolvedValue({ categories: [], images: [{ id: 'rk', name: 'Rack room', url, category: 'uploaded', source: 'uploaded' }] });
-    vi.mocked(api.getBackgroundUsage).mockRejectedValue(new Error('layout unreadable'));
+    server.yours = [mine(7, 'Rack room')];
+    vi.mocked(api.getPictureUsage).mockRejectedValue(new Error('layout unreadable'));
     const place = { kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' };
-    vi.mocked(api.deleteBackground).mockReset();
-    vi.mocked(api.deleteBackground).mockRejectedValueOnce(new api.BackgroundInUseError('This background is in use in 1 place.', [place] as never));
+    vi.mocked(api.deletePicture).mockReset();
+    vi.mocked(api.deletePicture).mockRejectedValueOnce(new api.PictureInUseError('This background is used in 1 place.', [place]));
     confirmMock.mockResolvedValue(true);
     const asked = confirmMock;
-    open('tab', { kind: 'picture', picture: pic(url) });
+    pointers.set('/pictures/7.jpg', 'yours:7');
+    syncPics();
+    open('tab', { kind: 'picture', picture: 'yours:7' });
     await fireEvent.click(await screen.findByRole('button', { name: 'Delete Rack room' }));
     await waitFor(() => expect(asked).toHaveBeenCalled());
     expect(asked.mock.calls[0][0].message).toContain("Where it is used couldn't be checked (layout unreadable), so HOPS checks before deleting and stops if it is in use.");
-    await waitFor(() => expect(api.deleteBackground).toHaveBeenCalledWith('rk', { force: false }));
+    await waitFor(() => expect(api.deletePicture).toHaveBeenCalledWith('background', 'yours:7', { clear: false }));
     const dlg = await screen.findByRole('dialog', { name: 'Delete "Rack room"?' });
     expect(within(within(dlg).getByRole('list', { name: 'Where it is used' })).getAllByRole('listitem')).toHaveLength(1);
     // Not deleted: it is still in the gallery, and the only way on is "Delete anyway" (or Cancel).
     expect(screen.getByRole('button', { name: 'Delete Rack room' })).toBeTruthy();
     expect(within(dlg).getByRole('button', { name: 'Cancel' })).toBeTruthy();
     confirmMock.mockReset();
+    vi.mocked(api.getPictureUsage).mockResolvedValue(pictureUsage());
   });
 });
 

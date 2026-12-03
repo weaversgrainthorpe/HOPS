@@ -3,11 +3,12 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 
 // The icon editor (tile, folder and tab dialogs): the × beside a picture is "No icon", and a
 // picture deleted in the icon picker while this dialog uses it is said here, with the default icon.
+// The picker draws the server's one list (rework 3.4): the fake server holds `rows`; its search is the name.
+const server = vi.hoisted(() => ({ rows: [] as import('$lib/generated/wire').PictureRow[] }));
 const api = vi.hoisted(() => ({
-	getIcons: vi.fn(),
-	getIconCategories: vi.fn(),
-	getIconUsage: vi.fn(),
-	deleteIcon: vi.fn()
+	getPictureList: vi.fn(),
+	getPictureUsage: vi.fn(),
+	deletePicture: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
@@ -21,17 +22,19 @@ vi.mock('$lib/stores/confirmModal', async () => ({
 }));
 
 import TileIconField from './TileIconField.svelte';
-import { resetIconLibrary } from '$lib/icons/iconLibrary';
 import { GENERIC_ICON_PICTURE } from '$lib/utils/hopsPicture';
+import { narrowRows, pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
+
+/** One of yours on the fake server: an upload in Uploads, its file at /pictures/1.png. */
+const alpha = pictureRow('yours:1', 'Alpha');
 
 // THE icon field (every place that sets an icon: tiles, folders, tabs, detectors, categories): its
 // icon dialog keeps its changes only on Save; Cancel, × and Escape throw them away (tenet 5).
 beforeEach(() => {
-	resetIconLibrary();
 	for (const f of Object.values(api)) f.mockReset();
-	api.getIcons.mockResolvedValue([]);
-	api.getIconCategories.mockResolvedValue([]);
-	api.getIconUsage.mockResolvedValue({ fetchedAt: 'now', icons: {} });
+	server.rows = [];
+	api.getPictureList.mockImplementation(async (_kind: string, ask = {}) => pictureList(narrowRows(server.rows, ask)));
+	api.getPictureUsage.mockResolvedValue(pictureUsage());
 	names.load.mockReset();
 	names.load.mockResolvedValue({ suggest: [], known: new Set(['mdi:server']) });
 });
@@ -68,33 +71,37 @@ describe('TileIconField: the icon dialog changes the field only on Save', () => 
 });
 
 describe('TileIconField: a deleted picture is never kept (R2)', () => {
-	const alpha = { id: 'ia', name: 'Alpha', icon: '', categoryId: 'uploads', imageUrl: '/icons/a.png', isPreset: false, createdAt: '' };
-	const cats = [{ id: 'uploads', name: 'Uploads', icon: 'mdi:cloud-upload-outline', order: -1, isPreset: true, createdAt: '' }];
+	// The field holds the picture as a detector's does (its address), or as a tile's does (its pointer).
+	const holdings = [
+		['its address', { iconUrl: '/pictures/1.png' }],
+		['its pointer', { holdsPointer: true, pointer: 'yours:1', entry: alpha.entry, pointerFor: 'this tile' }]
+	] as const;
 	for (const close of ['Cancel', 'Close', 'Escape'] as const) {
-		it(`the picture the field holds, deleted in the picker, then ${close}: shown as missing with what to do, never the old picture`, async () => {
-			api.getIcons.mockResolvedValue([structuredClone(alpha)]);
-			api.getIconCategories.mockResolvedValue(structuredClone(cats));
-			api.getIconUsage.mockResolvedValue({ fetchedAt: 'now', icons: { ia: [{ kind: 'tile', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }] } });
-			api.deleteIcon.mockResolvedValue(undefined);
-			render(TileIconField, { props: { iconUrl: '/icons/a.png' } });
-			await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
-			const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
-			await fireEvent.click(within(dlg).getByRole('button', { name: /Browse/ }));
-			await screen.findByRole('button', { name: 'Choose Alpha' });
-			await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha' }));
-			const del = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
-			api.getIcons.mockResolvedValue([]);
-			await fireEvent.click(within(del).getByRole('button', { name: 'Delete anyway' }));
-			await screen.findByTestId('icon-deleted-notice');
-			await fireEvent.click(within(screen.getByRole('dialog', { name: 'Choose an icon' })).getAllByRole('button', { name: 'Close' })[0]);
-			const edit = screen.getByRole('dialog', { name: 'Edit icon' });
-			if (close === 'Escape') await fireEvent.keyDown(edit, { key: 'Escape' });
-			else await fireEvent.click(within(edit).getAllByRole('button', { name: close })[0]);
-			await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
-			expect(screen.queryByTestId('icon-summary-image')).toBeNull();
-			expect(screen.getByTestId('icon-summary-text').textContent).toContain('Icon deleted');
-			expect(screen.getByTestId('icon-deleted-note').textContent).toBe('That icon ("Alpha") was deleted. Choose another, or No icon.');
-		});
+		for (const [holding, props] of holdings) {
+			it(`the picture the field holds (by ${holding}), deleted in the picker, then ${close}: shown as missing with what to do, never the old picture`, async () => {
+				server.rows = [structuredClone(alpha)];
+				api.getPictureUsage.mockResolvedValue(pictureUsage({ 'yours:1': [{ kind: 'tile', id: 't1', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }] }));
+				api.deletePicture.mockResolvedValue({ message: 'Deleted "Alpha".', changed: 1 });
+				render(TileIconField, { props: { ...props } });
+				await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
+				const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
+				await fireEvent.click(within(dlg).getByRole('button', { name: /Browse/ }));
+				await screen.findByRole('button', { name: 'Choose Alpha' });
+				await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha' }));
+				const del = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
+				server.rows = [];
+				await fireEvent.click(within(del).getByRole('button', { name: 'Delete anyway' }));
+				await screen.findByTestId('icon-deleted-notice');
+				await fireEvent.click(within(screen.getByRole('dialog', { name: 'Choose an icon' })).getAllByRole('button', { name: 'Close' })[0]);
+				const edit = screen.getByRole('dialog', { name: 'Edit icon' });
+				if (close === 'Escape') await fireEvent.keyDown(edit, { key: 'Escape' });
+				else await fireEvent.click(within(edit).getAllByRole('button', { name: close })[0]);
+				await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
+				expect(screen.queryByTestId('icon-summary-image')).toBeNull();
+				expect(screen.getByTestId('icon-summary-text').textContent).toContain('Icon deleted');
+				expect(screen.getByTestId('icon-deleted-note').textContent).toBe('That icon ("Alpha") was deleted. Choose another, or No icon.');
+			});
+		}
 	}
 });
 
@@ -114,31 +121,28 @@ describe('TileIconField: an icon at another site', () => {
 	});
 });
 
-// Phase 3.2b step 12 (controller ruling, 2026-12-01): a dashboard's tile, folder or tab holds ONE icon pointer. A new
-// pick of a picture from the old picker (your icons, an upload, From address) is refused at once, in the picker, in
-// one wording naming what is being edited, until phase 3.4 moves the picker over; nothing changes.
+// Phase 3.2b step 12 (controller ruling, 2026-12-01): a dashboard's tile, folder or tab holds ONE icon pointer. Rework
+// 3.4 (owner ruling): the picker gives a pointer, so a pick of one of yours from the picker is used as its pointer
+// (`yours:<id>`, with its entry), at once, with no refusal; the old "until phase 3.4" refusal is gone on purpose.
 describe('TileIconField holding a dashboard pointer', () => {
-	const alpha = { id: 'ia', name: 'Alpha', icon: '', categoryId: 'uploads', imageUrl: '/icons/a.png', isPreset: false, createdAt: '' };
-	const cats = [{ id: 'uploads', name: 'Uploads', icon: 'mdi:cloud-upload-outline', order: -1, isPreset: true, createdAt: '' }];
 	for (const what of ['this tile', 'this folder', 'this tab']) {
-		it(`a new pick from your icons is refused at once for ${what}, saying what to do; the icon stays`, async () => {
-			api.getIcons.mockResolvedValue([structuredClone(alpha)]);
-			api.getIconCategories.mockResolvedValue(structuredClone(cats));
+		it(`a new pick from your icons is used as its pointer for ${what}, with no refusal; Save keeps it`, async () => {
+			server.rows = [structuredClone(alpha)];
 			render(TileIconField, { props: { holdsPointer: true, pointer: 'mdi:home', pointerFor: what } });
 			await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
 			const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
 			await fireEvent.click(within(dlg).getByRole('button', { name: /Browse/ }));
 			await fireEvent.click(await screen.findByRole('button', { name: 'Choose Alpha' }));
-			const refusal = await screen.findByTestId('icon-pick-refusal');
-			expect(refusal.textContent).toBe(`HOPS can't save that picture for ${what} yet. Pick one from Built-in icons, or click No icon.`);
-			expect(refusal.getAttribute('role')).toBe('alert');
-			// Nothing changed: the picker shows the old icon still, and Save keeps it.
-			expect(screen.queryByRole('dialog', { name: 'Choose an icon' })).toBeNull();
-			expect(within(dlg).queryByTestId('icon-edit-image-label')).toBeNull();
+			// The picker closes and the dialog shows the picked picture; nothing is refused.
+			await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Choose an icon' })).toBeNull());
+			expect(screen.queryByTestId('icon-pick-refusal')).toBeNull();
+			expect(within(dlg).getByTestId('icon-edit-image-label').textContent).toBe('Your icon: Alpha');
 			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 			await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
-			expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:home');
-			expect(screen.queryByTestId('icon-summary-image')).toBeNull();
+			expect(screen.queryByTestId('icon-pick-refusal')).toBeNull();
+			// The field draws the pointer yours:1 from the picked row's entry: its picture, named.
+			expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe('Your icon: Alpha');
+			expect(screen.getByTestId('icon-summary-image').getAttribute('src')).toBe('/pictures/1.png');
 		});
 	}
 	it('a set icon is taken by its name, and the refusal goes once one is picked', async () => {

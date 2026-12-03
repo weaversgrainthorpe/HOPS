@@ -1,6 +1,6 @@
 // Phase 3.2b step 12: a dashboard's icon is ONE pointer, held and saved as the server sends it, and drawn here.
 import { describe, it, expect } from 'vitest';
-import { drawnIcon, entryLists, hasIcon, pickedPointer, pickedPictureRefusal } from './iconPointer';
+import { drawnIcon, entryLists, hasIcon } from './iconPointer';
 
 const own = [{ ref: 'yours:1', name: 'NAS', address: '/pictures/aa.png' }, { ref: 'yours:9', name: 'Gone' }, { ref: 'app:gone' }];
 
@@ -29,22 +29,5 @@ describe('drawnIcon', () => {
   });
   it('hasIcon: anything but nothing and No icon', () => {
     expect([undefined, '', 'none', 'mdi:x', 'yours:1'].map(hasIcon)).toEqual([false, false, false, true, true]);
-  });
-});
-
-describe('pickedPointer: the old picker\'s choice as a pointer (until phase 3.4)', () => {
-  it('a set icon by its name, a built-in app icon by its key, nothing chosen as none', () => {
-    expect(pickedPointer('mdi:server', undefined)).toEqual({ pointer: 'mdi:server' });
-    expect(pickedPointer('', '/api/icons/dashboard/home-assistant.svg')).toEqual({ pointer: 'app:home-assistant' });
-    expect(pickedPointer('', '')).toEqual({ pointer: undefined });
-  });
-  it('any other picture (yours, an upload, a page\'s own, another site\'s) is refused', () => {
-    for (const url of ['/icons/a.png', '/api/icons/uploaded/x.png', 'data:image/png;base64,AA', 'https://x.example.invalid/a.png',
-      '/api/icons/dashboard/a/b.svg', '/api/icons/dashboard/x.svg?v=2']) {
-      expect(pickedPointer('', url), url).toEqual({ pointer: undefined, refused: true });
-    }
-  });
-  it('the refusal says what and what to do, naming what is being edited', () => {
-    expect(pickedPictureRefusal('this folder')).toBe("HOPS can't save that picture for this folder yet. Pick one from Built-in icons, or click No icon.");
   });
 });

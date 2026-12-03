@@ -9,11 +9,12 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 // on the new category, where the icon field opens the one icon editor, titled with what the icon is for;
 // an upload there goes into Uploads with no question. In a picker no Edit dialog opens (one line says
 // where to add an icon later).
+// Rework 3.4: an icon or background category (the pictures tables) holds its icon as a pointer, drawn from its entry
+// (`entry`, ref "" for none); a Discovery category still holds its one icon string (`icon`, until phase 3.7).
 const api = vi.hoisted(() => ({
-	getIcons: vi.fn(),
-	getIconCategories: vi.fn(),
-	getIconUsage: vi.fn(),
-	uploadIcon: vi.fn()
+	getPictureList: vi.fn(),
+	getPictureUsage: vi.fn(),
+	uploadPicture: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
@@ -26,19 +27,27 @@ vi.mock('$lib/stores/toast', () => ({ toast: toastMock }));
 
 import CategoryManagerDialog from './CategoryManagerDialog.svelte';
 import CategoryAddForm from './CategoryAddForm.svelte';
-import { resetIconLibrary } from '$lib/icons/iconLibrary';
 import type { CategoryKind } from '$lib/icons/categoryIcon';
+import { pictureList, pictureUsage } from '../../../test/pictureListFixture';
 
 beforeEach(() => {
-	resetIconLibrary();
 	for (const f of Object.values(api)) f.mockReset();
-	api.getIcons.mockResolvedValue([]);
-	api.getIconCategories.mockResolvedValue([{ id: 'uploads', name: 'Uploads', icon: 'mdi:cloud-upload-outline', order: -1, isPreset: true, createdAt: '' }]);
-	api.getIconUsage.mockResolvedValue({ fetchedAt: 'now', icons: {} });
+	api.getPictureList.mockResolvedValue(pictureList([]));
+	api.getPictureUsage.mockResolvedValue(pictureUsage());
 	names.load.mockReset();
 	names.load.mockResolvedValue({ suggest: [], known: new Set(['mdi:server', 'mdi:beach']) });
 	for (const f of Object.values(toastMock)) f.mockReset();
 });
+
+/** The picture of yours a category uses as its icon: its pointer, and its file. */
+const PIC = { ref: 'yours:7', name: 'cat', address: '/pictures/7.png' };
+/** A category as the dialog is given it: a pointer kind's entry, or Discovery's icon string. */
+function cat(kind: CategoryKind, id: string, name: string, icon: '' | 'mdi:dog' | 'pic' | 'mdi:cloud-upload-outline') {
+	if (kind === 'detector') return { id, name, icon: icon === 'pic' ? PIC.address : icon };
+	return { id, name, entry: icon === 'pic' ? { ...PIC } : { ref: icon } };
+}
+/** What a row's mark carries for the picture: its pointer, or Discovery's stored address. */
+const picMark = (kind: CategoryKind) => (kind === 'detector' ? PIC.address : PIC.ref);
 
 // THE Manage categories dialog (Task 96), for each kind: the list, the add form and the built-in categories.
 function section(kind: CategoryKind, newId = 'bare', reload = vi.fn().mockResolvedValue(undefined), extra: Record<string, unknown> = {}) {
@@ -50,20 +59,13 @@ function section(kind: CategoryKind, newId = 'bare', reload = vi.fn().mockResolv
 	render(CategoryManagerDialog, {
 		props: {
 			kind,
-			categories: [
-				{ id: 'pets', name: 'Pets', icon: 'mdi:dog' },
-				{ id: 'pics', name: 'Pics', icon: '/icons/cat.png' },
-				{ id: 'bare', name: 'Bare', icon: '' }
-			],
+			categories: [cat(kind, 'pets', 'Pets', 'mdi:dog'), cat(kind, 'pics', 'Pics', 'pic'), cat(kind, 'bare', 'Bare', '')],
 			takenNames: ['Pets', 'Pics', 'Bare'],
 			counts: new Map(),
 			noun: { one: 'thing', many: 'things' },
 			loaded: true,
 			loadFailed: false,
-			builtIns: [
-				{ id: 'uploads', name: 'Uploads', icon: 'mdi:cloud-upload-outline' },
-				{ id: 'other', name: 'Other', icon: '' }
-			],
+			builtIns: [cat(kind, 'uploads', 'Uploads', 'mdi:cloud-upload-outline'), cat(kind, 'other', 'Other', '')],
 			create,
 			reload,
 			save,
@@ -101,8 +103,8 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			section(kind);
 			const list = screen.getByRole('list', { name: 'Your categories' });
 			const marks = [...list.querySelectorAll('[data-category-icon]')];
-			expect(marks.map((m) => m.getAttribute('data-category-icon'))).toEqual(['mdi:dog', '/icons/cat.png', '']);
-			expect(marks[1].querySelector('img')?.getAttribute('src')).toContain('/icons/cat.png');
+			expect(marks.map((m) => m.getAttribute('data-category-icon'))).toEqual(['mdi:dog', picMark(kind), '']);
+			expect(marks[1].querySelector('img')?.getAttribute('src')).toContain('/pictures/7.png');
 		});
 
 		it('a row with no icon shows no picture, keeps an icon-wide space so the names line up, and says nothing to screen readers (Task 87)', () => {
@@ -131,11 +133,11 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 		it('a stored picture that can’t be loaded is still flagged: the plain unavailable mark, "Icon unavailable" (fix round 1, Task 87)', async () => {
 			section(kind);
 			const list = screen.getByRole('list', { name: 'Your categories' });
-			const img = list.querySelector('[data-category-icon="/icons/cat.png"] img')!;
+			const img = list.querySelector(`[data-category-icon="${picMark(kind)}"] img`)!;
 			await fireEvent.error(img);
 			const mark = await within(list).findByRole('img', { name: 'Icon unavailable' });
 			expect(mark.getAttribute('title')).toBe('Icon unavailable');
-			expect(mark.getAttribute('data-category-icon')).toBe('/icons/cat.png');
+			expect(mark.getAttribute('data-category-icon')).toBe(picMark(kind));
 			expect(mark.querySelector('img')).toBeNull();
 			// The other row keeps its own icon.
 			expect(list.querySelector('[data-category-icon="mdi:dog"]')!.hasAttribute('data-picture-unavailable')).toBe(false);
@@ -268,7 +270,8 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 		});
 
 		it('an upload in a category’s icon editor goes into Uploads, with no question, and becomes its icon', async () => {
-			api.uploadIcon.mockResolvedValue({ url: '/icons/beach.png', name: 'beach' });
+			const beach = { ref: 'yours:8', name: 'beach', address: '/pictures/8.png' };
+			api.uploadPicture.mockResolvedValue({ entry: beach, reused: false });
 			const { save } = section(kind);
 			await fireEvent.click(screen.getByRole('button', { name: 'Edit category Pets' }));
 			const dlg = await screen.findByRole('dialog', { name: /^Edit category: / });
@@ -277,8 +280,9 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			expect(within(editor).getByTestId('icon-upload-hint').textContent).toContain('Uploads go into Your icons › Uploads. Sort them in Settings › Icons.');
 			const file = new File([new Uint8Array([137, 80, 78, 71])], 'beach.png', { type: 'image/png' });
 			await fireEvent.change(within(editor).getByLabelText('Upload custom icon image'), { target: { files: [file] } });
-			await waitFor(() => expect(api.uploadIcon).toHaveBeenCalledTimes(1));
-			expect(api.uploadIcon.mock.calls[0][1]).toMatchObject({ categoryId: 'uploads' });
+			await waitFor(() => expect(api.uploadPicture).toHaveBeenCalledTimes(1));
+			// Into Uploads: the upload names no category (the server keeps every upload in Uploads), only the name to fall back on.
+			expect(api.uploadPicture).toHaveBeenCalledWith('icon', file, { tileName: 'Pets' });
 			// No question about which icon category it belongs in: no other dialog (Manage categories, Edit category and the icon editor), no category drop-down.
 			expect(screen.getAllByRole('dialog').map((d) => d.getAttribute('aria-label') ?? d.querySelector('h2')?.textContent?.trim())).toHaveLength(3);
 			expect(within(editor).queryByRole('combobox', { name: /categor/i })).toBeNull();
@@ -286,7 +290,8 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			await fireEvent.click(within(editor).getByRole('button', { name: /^Save$/ }));
 			await waitFor(() => expect(screen.queryByRole('dialog', { name: `Icon for ${kind} category "Pets"` })).toBeNull());
 			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
-			await waitFor(() => expect(save).toHaveBeenCalledWith('pets', { icon: '/icons/beach.png' }));
+			// Its pointer (Discovery's category: the picture's address, as it stores icons until phase 3.7).
+			await waitFor(() => expect(save).toHaveBeenCalledWith('pets', { icon: kind === 'detector' ? beach.address : beach.ref }));
 		});
 	});
 }
