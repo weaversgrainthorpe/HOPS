@@ -281,7 +281,7 @@ describe("EntryEditModal and the page's own icon", () => {
     await tick();
     await typeAddress('http://box.lan/');
     await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
-    expect(screen.getByTestId('found-icon-note').textContent).toContain('Discovered');
+    expect(screen.getByTestId('found-icon-note').textContent).toBe('Added to Discovered in Settings › Icons when the tile is saved, and the tile uses it from there.');
     expect(status()).toBe(`Name filled in from the page title; icon: ${FOUND_ICON_NOTE}`);
     expect(saveFound).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));

@@ -78,6 +78,8 @@
   // A picked background is staged here and saved with the dialog (one undo step);
   // Cancel discards it.
   let stagedBackground = $state<{ value: Background | undefined; entries?: PictureEntry[] } | null>(null);
+  /** The entry of the icon picked for it: added to the draft's icons on Save (never at the pick). */
+  let iconEntry = $state<PictureEntry | undefined>(undefined);
   const shownBackground = $derived(stagedBackground ? stagedBackground.value : folder.folder.background);
   // A colour background stored before folders took their colour from this dialog. It keeps
   // rendering and is shown here with a one-click "Use as folder colour" — never dropped silently.
@@ -234,6 +236,8 @@
     if (shapeError) return; // shown under the look picker
     // The pictures picked for its background go into the draft now, with the background (never at the pick).
     for (const e of stagedBackground?.entries ?? []) addPictureEntry('backgrounds', e);
+    // The icon picked for it likewise (never at the pick).
+    if (iconEntry && iconEntry.ref === icon) addPictureEntry('icons', iconEntry);
     onSave({
       name: name.trim(),
       description: description.trim() || undefined,
@@ -289,7 +293,7 @@
       <span class="label">Icon</span>
       <!-- THE icon field (the tile dialog's): Edit icon opens the one icon editor; No icon beside it. -->
       <div class="icon-field">
-        <TileIconField holdsPointer bind:pointer={icon} pointerFor="this folder" bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
+        <TileIconField holdsPointer bind:pointer={icon} bind:entry={iconEntry} pointerFor="this folder" bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
       </div>
       <div class="choice-row" role="radiogroup" aria-labelledby="folder-min-icon-legend">
         <span id="folder-min-icon-legend" class="label">When minimised, show</span>

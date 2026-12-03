@@ -30,7 +30,7 @@ import { confirmModalState, closeConfirmModal } from './confirmModal';
 import type { FolderItem } from '$lib/types/layout';
 import { toast } from './toast';
 import {
-	session, dirty, begin, apply, undo, redo, save, discard, end, sessionConflict,
+	session, dirty, begin, apply, undo, redo, save, discard, end, sessionConflict, addPictureEntry,
 	keepEditingAfterConflict, reloadAfterConflict, guardNavigation, guardUnload, parkedDraft,
 	resetEditSessionForTests, pageUnsaved, setPageSave, undoToast,
 	recordCrossMove, rebaseCleanSession, park, sessionBusy, UNDOING_MOVE, CROSS_UNDO_TIMEOUT_MS, crossMoveUndoable, undoCrossMove, type CrossMove
@@ -200,6 +200,30 @@ describe('apply / undo / redo', () => {
 		expect(nameA()).toBe('three');
 		redo(); // nothing left: no-op
 		expect(nameA()).toBe('three');
+	});
+
+	// R3.4 review B9: a picked picture's entry goes into the draft's icons or backgrounds list to draw by: never a
+	// change (not dirty), never an undo step, one entry per ref; Undo and Redo around a change keep it.
+	it('addPictureEntry: not a change, no undo step, one entry per ref, kept across Undo and Redo', () => {
+		begin('d');
+		const before = get(session)!;
+		addPictureEntry('icons', { ref: 'yours:7', name: 'Router', address: '/pictures/7.png' });
+		addPictureEntry('icons', { ref: 'yours:7', name: 'Router 2', address: '/pictures/7.png' });
+		addPictureEntry('backgrounds', { ref: 'yours:8', address: '/pictures/8.jpg' });
+		const s = get(session)!;
+		expect(get(dirty)).toBe(false);
+		expect(s.undo).toEqual(before.undo);
+		expect(s.undo.length).toBe(0);
+		expect((s.draft.icons ?? []).filter((e) => e.ref === 'yours:7')).toEqual([{ ref: 'yours:7', name: 'Router 2', address: '/pictures/7.png' }]);
+		expect((s.draft.backgrounds ?? []).map((e) => e.ref)).toContain('yours:8');
+		apply('1', setName('one'));
+		undo();
+		expect((draft().icons ?? []).some((e) => e.ref === 'yours:7')).toBe(true);
+		redo();
+		expect((draft().icons ?? []).some((e) => e.ref === 'yours:7')).toBe(true);
+		resetEditSessionForTests();
+		addPictureEntry('icons', { ref: 'yours:9' }); // no dashboard being edited: nothing happens
+		expect(get(session)).toBeNull();
 	});
 
 	it('a new operation clears redo', () => {

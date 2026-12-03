@@ -1309,7 +1309,10 @@ function sayPictureWarning<T extends { warning?: string } | null | undefined>(r:
 
 /** POST /api/icons/found: a page's own icon, kept in Discovered (the tile dialog's lookup, Add to HOPS). */
 export async function addFoundIcon(dataUrl: string, name: string): Promise<PictureAdded> {
-  return sayPictureWarning((await fetchAPI('/icons/found', { method: 'POST', body: JSON.stringify({ dataUrl, name }) })) as PictureAdded);
+  const r = sayPictureWarning((await fetchAPI('/icons/found', { method: 'POST', body: JSON.stringify({ dataUrl, name }) })) as PictureAdded);
+  // The tile holds the answer's pointer: an answer without one is an error, never a tile pointing at nothing.
+  if (!r?.entry?.ref) throw new Error("HOPS's answer didn't say which icon it added, so the tile can't use it");
+  return r;
 }
 
 /** POST …/from-address with a picture already fetched by Preview: kept as one of yours (From an address). */

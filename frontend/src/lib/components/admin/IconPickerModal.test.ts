@@ -78,7 +78,7 @@ beforeEach(() => {
 	confirmMock.mockReset();
 	confirmMock.mockResolvedValue(true);
 	server.rows = structuredClone(icons);
-	api.getPictureList.mockImplementation(async (_kind: string, ask: { at?: string } = {}) => {
+	api.getPictureList.mockImplementation(async (_kind: string, ask: { q?: string; source?: string; category?: string; at?: string } = {}) => {
 		const rows = narrowRows(server.rows, ask);
 		// `at` (the page that holds an entry, as store.ListIcons answers it): here, its row alone.
 		const at = ask.at ? rows.find((r) => r.entry.ref === ask.at) : undefined;

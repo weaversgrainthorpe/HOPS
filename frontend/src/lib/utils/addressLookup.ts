@@ -31,7 +31,7 @@ export interface LookupResult {
   /**
    * Where the icon came from: a recognised app's, a shipped icon named after a public site, or the
    * page's own (a data: address). A page's own icon is offered as it is (foundIcon), never as a pointer: it
-   * becomes one of your icons (`yours:<id>`, POST /api/icons/found) only when the tile is made.
+   * becomes one of your icons (`yours:<id>`, POST /api/icons/found) only when the tile is saved.
    */
   iconSource?: 'app' | 'site' | 'page';
   /**
@@ -59,8 +59,8 @@ export const ICON_NONE_USABLE = 'This site has no icon HOPS can use. Pick one un
 /** The start of the server's warning for a reverse-DNS lookup it couldn't do (discovery.ReverseDNSWarning). */
 export const REVERSE_DNS_WARNING = "The address's host name couldn't be looked up";
 
-/** Where a page's own icon goes when the tile is made (said wherever it is offered). */
-export const FOUND_ICON_NOTE = "the page's own icon, added to Settings › Icons › Discovered when the tile is made";
+/** Where a page's own icon goes when the tile is saved (said wherever it is offered). */
+export const FOUND_ICON_NOTE = "the page's own icon, added to Discovered in Settings › Icons when the tile is saved";
 
 /**
  * The icon a lookup offers, as the pointer a tile holds, as the server sent it (its iconRef); '' when it offers
@@ -72,7 +72,7 @@ export function lookupIcon(res: LookupResult): string {
 
 /**
  * The page's own icon the lookup offers (a data:image address the server read from the page), or ''. It is not a
- * pointer: the dialog holds it beside the empty pointer and saves it as one of your icons when the tile is made.
+ * pointer: the dialog holds it beside the empty pointer and saves it as one of your icons when the tile is saved.
  */
 export function foundIcon(res: LookupResult): string {
   if (!res.reached || lookupIcon(res) !== '' || res.iconSource !== 'page') return '';
@@ -193,7 +193,7 @@ export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: 
     else msg = `${app} recognised at ${host}; your name and icon were kept`;
   } else {
     // The icon here is a shipped icon named after a public site (photos.google.com → Google Photos), or the page's
-    // own icon (saved as one of your icons when the tile is made).
+    // own icon (saved as one of your icons when the tile is saved).
     const found = foundIcon(res) !== '';
     const hasIcon = lookupIcon(res) !== '' || found;
     const filledWhat = found ? `; icon: ${FOUND_ICON_NOTE}` : '; icon filled in';

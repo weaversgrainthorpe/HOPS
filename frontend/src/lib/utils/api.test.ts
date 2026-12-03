@@ -347,3 +347,18 @@ describe('picture writes say their warning', () => {
 		for (const call of warn.mock.calls) expect(call).toEqual([warning, 0]);
 	});
 });
+
+// R3.4 review B11: an answer to "add the page's own icon" with no picture in it is an error, said in plain words,
+// never a tile pointing at nothing.
+describe('addFoundIcon checks its answer', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	it('an answer with no entry, or an entry with no pointer, is refused in plain words', async () => {
+		const api = await import('./api');
+		for (const answer of [{ reused: false }, { entry: { name: 'A' }, reused: false }]) {
+			vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(answer), { status: 200 })));
+			await expect(api.addFoundIcon('data:image/png;base64,AA==', 'A')).rejects.toThrow(
+				"HOPS's answer didn't say which icon it added"
+			);
+		}
+	});
+});

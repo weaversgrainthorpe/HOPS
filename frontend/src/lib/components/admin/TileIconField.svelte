@@ -19,7 +19,6 @@
   import { config } from '$lib/stores/config';
   import { NO_ICON, drawnIcon, entryLists, iconEntriesGetter } from '$lib/icons/iconPointer';
   import type { PictureEntry, PictureRow } from '$lib/generated/wire';
-  import { addPictureEntry } from '$lib/stores/editSession';
 
   interface Props {
     icon?: string;
@@ -58,7 +57,7 @@
     pointerFor?: string;
     /**
      * Pointer fields: the page's own icon an address lookup offers (a data:image address), shown while the pointer
-     * is empty. It is not a pointer: the dialog saves it as one of your icons when the tile is made.
+     * is empty. It is not a pointer: the dialog saves it as one of your icons when the tile is saved.
      */
     found?: string;
   }
@@ -150,11 +149,11 @@
       if (draft.noIcon) pointer = emptyIsNoIcon ? undefined : NO_ICON;
       // A pointer HOPS can't draw, and nothing picked: kept as it is (never dropped without a word).
       else if (missing && !draft.icon && !draft.iconUrl) { /* unchanged */ }
-      // A row picked from the icon list: its pointer, and its entry for the draft, as the server sent them.
+      // A row picked from the icon list: its pointer, and its entry as the server sent it. The dialog that holds
+      // this field adds the entry to the draft's icons when IT is saved (never here: its Cancel leaves the draft).
       else if (draft.entry) {
         pointer = draft.entry.ref;
         entry = draft.entry;
-        addPictureEntry('icons', draft.entry);
       }
       // The picture it already has (one of yours too) is kept as it is.
       else if (draft.iconUrl && draft.iconUrl === curUrl) { /* unchanged */ }
@@ -257,7 +256,7 @@
 {/if}
 
 {#if foundShown && !deletedPicture}
-  <small class="found-note" data-testid="found-icon-note">Added to Settings › Icons › Discovered when the tile is made, and the tile uses it from there.</small>
+  <small class="found-note" data-testid="found-icon-note">Added to Discovered in Settings › Icons when the tile is saved, and the tile uses it from there.</small>
 {/if}
 
 {#if curIcon && !curUrl && !deletedPicture && !textOnlyChosen && !iconSetIncluded(curIcon)}

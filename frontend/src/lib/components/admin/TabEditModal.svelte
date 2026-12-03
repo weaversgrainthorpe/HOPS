@@ -90,6 +90,8 @@
   // A picked background is staged here and saved with the dialog (one undo step);
   // Cancel discards it.
   let stagedBackground = $state<{ value: Background | undefined; entries?: PictureEntry[] } | null>(null);
+  /** The entry of the icon picked for it: added to the draft's icons on Save (never at the pick). */
+  let iconEntry = $state<PictureEntry | undefined>(undefined);
   const shownBackground = $derived(stagedBackground ? stagedBackground.value : tabBackground);
   let showIconEditor = $state(false);
 
@@ -122,6 +124,8 @@
     const sc = statusSetting !== initialStatus ? statusSetting === 'disabled' : undefined;
     // The pictures picked for its background go into the draft now, with the background (never at the pick).
     for (const e of stagedBackground?.entries ?? []) addPictureEntry('backgrounds', e);
+    // The icon picked for it likewise (never at the pick).
+    if (iconEntry && iconEntry.ref === icon) addPictureEntry('icons', iconEntry);
     onSave(name.trim(), icon || undefined, iconBgColor, color, opacity, bg, sc, textColor === 'auto' ? undefined : textColor, textOpacity, iconOpacity);
   }
 
@@ -156,7 +160,7 @@
     <!-- Icon: THE icon field (the tile dialog's): Edit icon opens the one icon editor; No icon beside it. -->
     <div class="form-group">
       <span class="label">Icon</span>
-      <TileIconField holdsPointer bind:pointer={icon} pointerFor="this tab" bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
+      <TileIconField holdsPointer bind:pointer={icon} bind:entry={iconEntry} pointerFor="this tab" bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
     </div>
 
     <ColourBlock idPrefix="tab" {color} onColor={(c) => (color = c)}

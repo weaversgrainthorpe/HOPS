@@ -75,7 +75,7 @@ describe('the overwrite rule: never what the admin typed or picked', () => {
   });
 
   // Phase 3.4 (R3.2b step 12 carry-over): a page's own icon is offered again, as the page's own icon (`found`, a
-  // data: address), never as a pointer; it becomes one of your icons (`yours:<id>`) only when the tile is made.
+  // data: address), never as a pointer; it becomes one of your icons (`yours:<id>`) only when the tile is saved.
   it("a page's own icon is offered as the page's own (found), not as a pointer, and said where it goes", () => {
     const page: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title',
       iconUrl: 'data:image/png;base64,AAAA', iconSource: 'page' };
@@ -85,7 +85,7 @@ describe('the overwrite rule: never what the admin typed or picked', () => {
     expect(r.fields).toEqual({ name: 'Box', icon: '', found: 'data:image/png;base64,AAAA' });
     expect(r.filled).toEqual({ name: true, icon: true });
     expect(lookupMessage(page, r.filled)).toBe(`Name filled in from the page title; icon: ${FOUND_ICON_NOTE}`);
-    expect(FOUND_ICON_NOTE).toBe("the page's own icon, added to Settings › Icons › Discovered when the tile is made");
+    expect(FOUND_ICON_NOTE).toBe("the page's own icon, added to Discovered in Settings › Icons when the tile is saved");
     // A later lookup with a set icon or an app's replaces it; one the admin chose is never replaced.
     const next = applyLookup(r.fields, r.suggested, app);
     expect(next.fields.icon).toBe('app:pi-hole');

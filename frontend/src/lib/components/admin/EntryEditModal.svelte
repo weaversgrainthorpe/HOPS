@@ -12,7 +12,7 @@
   import StatusCheckRules from '../editor/StatusCheckRules.svelte';
   import { tileSetting, type TileSetting, type StatusContext } from '$lib/editor/statusChecks';
   import { upCodeRanges, upCodesText } from '$lib/editor/upCodes';
-  import type { Link, Note } from '$lib/generated/wire';
+  import type { Link, Note, PictureEntry } from '$lib/generated/wire';
   import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
   import { tileSizeOf, type TileSize } from '$lib/editor/editorActions';
   import { isSshUrl, parseSshUrl, buildSshUrl, validateSsh, SSH_DEFAULT_PORT } from '$lib/utils/ssh';
@@ -552,7 +552,7 @@
       try {
         const saved = await addFoundIcon(foundIcon, (editedEntry.name ?? '').trim());
         editedEntry.icon = saved.entry.ref;
-        addPictureEntry('icons', saved.entry);
+        iconEntry = saved.entry;
         foundIcon = '';
       } catch (e) {
         iconSaveError = `Not saved: ${e instanceof Error && e.message ? e.message.trim().replace(/\.+$/, '') : "the page's icon couldn't be added to your icons"}. Choose another icon, or No icon, and save again.`;
@@ -562,6 +562,13 @@
       }
     }
     finishSave();
+  }
+
+  // The entry of the icon picked for it (or of the page's own icon, once saved): added to the draft's icons only when
+  // the tile is saved, as its pointer's entry (never at the pick: Cancel leaves the draft as it was).
+  let iconEntry = $state<PictureEntry | undefined>(undefined);
+  function addPickedIcon() {
+    if (iconEntry && iconEntry.ref === editedEntry.icon) addPictureEntry('icons', iconEntry);
   }
 
   function finishSave() {
@@ -582,6 +589,7 @@
           signedInOnly: scriptSignedInOnly, ...(stopMinutes !== undefined ? { stopAfterMinutes: stopMinutes } : {})
         }
       };
+      addPickedIcon();
       onSave(withCleared(fields, fieldsForType(fields, 'script')), sizePicked ? { size: sizeValue as TileSize } : {});
       return;
     }
@@ -640,6 +648,7 @@
       editedEntry.link = $state.snapshot(link);
     }
     // A tile that was another kind loses that kind's own part (cleared, so the save removes it).
+    addPickedIcon();
     onSave(withCleared(editedEntry, fieldsForType(editedEntry, editedEntry.kind)), sizePicked ? { size: sizeValue as TileSize } : {});
   }
 
@@ -1065,7 +1074,7 @@
       {#if !forRow}
         <div class="form-group full-width">
           <span class="label">Icon</span>
-          <TileIconField holdsPointer bind:pointer={editedEntry.icon} pointerFor={isNote ? 'this note' : 'this tile'}
+          <TileIconField holdsPointer bind:pointer={editedEntry.icon} bind:entry={iconEntry} pointerFor={isNote ? 'this note' : 'this tile'}
             bind:iconBgColor={editedEntry.iconBgColor}
             bind:open={showIconEditor} emptyIsNoIcon={isNote} ownerName={editedEntry.name}
             found={foundOffered ? foundIcon : undefined} />
