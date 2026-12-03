@@ -20,7 +20,6 @@ test('protected endpoints reject unauthenticated GET with 401', async ({ request
     '/api/backups',
     '/api/logs',
     '/api/icons/usage',
-    '/api/icons/packaged',
     // The icon and picture libraries (Task 93: a found icon is named after its tile).
     '/api/icons',
     '/api/icon-categories',

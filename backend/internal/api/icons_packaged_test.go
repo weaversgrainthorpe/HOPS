@@ -2,110 +2,12 @@ package api
 
 import (
 	"encoding/json"
-	"io/fs"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// Settings › Icons › Packaged icons: the server's counts of what ships with
-// HOPS (read from the embedded files and the database, never guessed) and
-// "where used" for packaged icons (a Dashboard Icons image or an Iconify name).
-
-type packagedResp struct {
-	FetchedAt      string `json:"fetchedAt"`
-	DashboardIcons struct {
-		Count int      `json:"count"`
-		Names []string `json:"names"`
-	} `json:"dashboardIcons"`
-	DashboardRows int `json:"dashboardRows"`
-	PresetRows    int `json:"presetRows"`
-}
-
-func shippedDashboardSVGs(t *testing.T) []string {
-	t.Helper()
-	entries, err := fs.ReadDir(assets.DashboardIcons, "dashboard-icons")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out []string
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".svg") {
-			out = append(out, strings.TrimSuffix(e.Name(), ".svg"))
-		}
-	}
-	return out
-}
-
-func TestPackagedIconsCountsAreReal(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	// The test database skips the Dashboard Icons import: one row stands in for it.
-	if _, err := db.Exec(`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('plex','Plex','','media','/api/icons/dashboard/plex.svg',1)`); err != nil {
-		t.Fatal(err)
-	}
-	w := c.rawReq("GET", "/api/icons/packaged", nil, "")
-	if w.Code != 200 {
-		t.Fatalf("status %d: %s", w.Code, w.Body.String())
-	}
-	if cc := w.Header().Get("Cache-Control"); cc != "no-store" {
-		t.Errorf("Cache-Control %q", cc)
-	}
-	var p packagedResp
-	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
-		t.Fatal(err)
-	}
-	if p.FetchedAt == "" {
-		t.Error("fetchedAt missing")
-	}
-	shipped := shippedDashboardSVGs(t)
-	// The real number shipped (about 2,300 SVGs, light/dark variants included).
-	if len(shipped) < 2000 {
-		t.Fatalf("only %d Dashboard Icons SVGs embedded", len(shipped))
-	}
-	if p.DashboardIcons.Count != len(shipped) || len(p.DashboardIcons.Names) != len(shipped) {
-		t.Fatalf("dashboard icons: count %d, names %d, shipped %d", p.DashboardIcons.Count, len(p.DashboardIcons.Names), len(shipped))
-	}
-	var plex bool
-	for _, n := range p.DashboardIcons.Names {
-		if n == "plex" {
-			plex = true
-		}
-		if strings.Contains(n, "/") || strings.HasSuffix(n, ".svg") {
-			t.Fatalf("name %q is not a bare name", n)
-		}
-	}
-	if !plex {
-		t.Error("plex missing from the Dashboard Icons names")
-	}
-	var presets, dashRows int
-	db.QueryRow(`SELECT COUNT(*) FROM icons WHERE is_preset = 1 AND (image_url IS NULL OR image_url = '')`).Scan(&presets)
-	db.QueryRow(`SELECT COUNT(*) FROM icons WHERE is_preset = 1 AND image_url LIKE '/api/icons/dashboard/%'`).Scan(&dashRows)
-	if presets < 100 || p.PresetRows != presets {
-		t.Errorf("preset rows: got %d, database has %d", p.PresetRows, presets)
-	}
-	if dashRows != 1 || p.DashboardRows != dashRows {
-		t.Errorf("dashboard rows: got %d, database has %d", p.DashboardRows, dashRows)
-	}
-}
-
-func TestPackagedIconsRequireAdminAndGET(t *testing.T) {
-	router, _ := setupTestRouter(t)
-	req := httptest.NewRequest("GET", "/api/icons/packaged", nil)
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-	if w.Code != http.StatusUnauthorized {
-		t.Fatalf("anonymous: %d", w.Code)
-	}
-	c := newClient(t, router)
-	if w := c.rawReq("POST", "/api/icons/packaged", nil, ""); w.Code != http.StatusMethodNotAllowed && w.Code != http.StatusForbidden {
-		t.Fatalf("POST: %d", w.Code)
-	}
-}
+// "Where used" for packaged icons (a Dashboard Icons image or an Iconify name).
 
 type packagedUsageResp struct {
 	Icons    map[string][]map[string]any `json:"icons"`

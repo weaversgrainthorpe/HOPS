@@ -101,7 +101,6 @@ func TestSmokeRoutesNoFiveHundred(t *testing.T) {
 		{method: "GET", path: "/api/icon-categories"},
 		{method: "GET", path: "/api/icons"},
 		{method: "GET", path: "/api/icons/usage"},
-		{method: "GET", path: "/api/icons/packaged"},
 		{method: "PUT", path: "/api/icons/does-not-exist", body: `{"name":"x"}`},
 		{method: "DELETE", path: "/api/icons/does-not-exist"},
 		{method: "POST", path: "/api/icons/upload"},

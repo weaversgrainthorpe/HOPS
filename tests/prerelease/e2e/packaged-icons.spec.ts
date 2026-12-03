@@ -37,6 +37,14 @@ function visibleIcons(prefix: string): number {
 }
 
 const fmt = (n: number) => n.toLocaleString('en-GB');
+/** A Source's count in the one list's answer (GET /api/icons: every Source with how many it holds). */
+async function sourceCount(page: Page, key: string): Promise<number> {
+	const res = await page.request.get('/api/icons?size=1');
+	expect(res.ok(), 'the one list answers').toBe(true);
+	const got = ((await res.json()).sources as { key: string; count: number }[]).find((x) => x.key === key);
+	expect(got, `Source ${key}`).toBeTruthy();
+	return got!.count;
+}
 const num = (t: string | null) => Number((t ?? '').match(/\(([\d,]+)\)$/)![1].replace(/,/g, ''));
 const results = (page: Page) => page.getByRole('list', { name: 'Icons', exact: true });
 /** A row of the one list, by its pointer ("app:plex", "mdi:server"). */
@@ -394,16 +402,19 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 	});
 
 	test('the "Working with no internet" note states the real shipped counts', async ({ page }) => {
-		const info = await (await page.request.get('/api/icons/packaged')).json();
+		// The counts are the one list's Source counts (/api/icons/packaged is gone: R3.4 review N1).
+		const apps = await sourceCount(page, 'app');
 		// The real Dashboard Icons collection: over two thousand SVGs, not the library's subset.
-		expect(info.dashboardIcons.count).toBeGreaterThan(2000);
-		// Font Awesome Free ships in HOPS too (Task 144): its count is the server's, every style added up.
-		const fa = Object.values(info.fontAwesome as Record<string, number>).reduce((a, c) => a + c, 0);
+		expect(apps).toBeGreaterThan(2000);
+		// Font Awesome Free ships in HOPS too (Task 144): every style's visible icons, read from the packages HOPS
+		// ships them from, added up.
+		const fa = ['fa6-solid', 'fa6-regular', 'fa6-brands'].reduce((t, p) => t + visibleIcons(p), 0);
 		expect(fa).toBeGreaterThan(1000);
+		expect(await sourceCount(page, 'font-awesome')).toBe(fa);
 		await openIcons(page);
 		const note = page.getByTestId('shipped-counts');
 		await expect(note).toHaveText(
-			`The built-in icons (${fmt(info.dashboardIcons.count)} app icons, ${fmt(visibleIcons('mdi'))} Material Design icons, ` +
+			`The built-in icons (${fmt(apps)} app icons, ${fmt(visibleIcons('mdi'))} Material Design icons, ` +
 				`${fmt(visibleIcons('simple-icons'))} Simple Icons and ${fmt(fa)} Font Awesome icons) all work with no internet. ` +
 				"Your own icons are kept in HOPS too. Names from other icon sets can't be used.",
 			{ useInnerText: true, timeout: 15_000 }
@@ -458,18 +469,18 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 	});
 
 	test("Dashboard Icons (owner 2026-11-29): app logos are in HOPS's categories, with no set-category list of their own; Media & Streaming lists only those, its count matches; 720 px fits", async ({ page }) => {
-		const info = await (await page.request.get('/api/icons/packaged')).json();
+		const apps = await sourceCount(page, 'app');
 		await page.setViewportSize({ width: 720, height: 844 });
 		await openIcons(page);
 		await chooseSource(page, 'Dashboard Icons');
-		await expect(source(page).locator('option:checked')).toHaveText(`Dashboard Icons (${fmt(info.dashboardIcons.count)})`);
+		await expect(source(page).locator('option:checked')).toHaveText(`Dashboard Icons (${fmt(apps)})`);
 		// HOPS's own categories for app logos: no "Dashboard Icons category" drop-down (the old option is gone).
 		await expect(page.getByLabel('Dashboard Icons category')).toHaveCount(0);
 		const cat = page.getByLabel('Category', { exact: true });
 		const media = num(await cat.locator('option[value="media"]').textContent());
 		expect(media).toBeGreaterThan(5);
 		await chooseCategory(page, 'media');
-		await expect(found(page)).toHaveText(`Found ${fmt(media)} of ${fmt(info.dashboardIcons.count)}`);
+		await expect(found(page)).toHaveText(`Found ${fmt(media)} of ${fmt(apps)}`);
 		const keys = await allRefs(page, media);
 		expect(keys.every((k) => k.startsWith('app:'))).toBe(true);
 		for (const t of await results(page).locator(':scope > li .details').allTextContents()) expect(t).toContain('Media & Streaming');

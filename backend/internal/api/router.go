@@ -733,7 +733,6 @@ func (r *Router) setupRoutes() {
 	// Where each uploaded icon is used (admin-only, GET only): Settings › Icons.
 	r.handle("/api/icons/usage", r.protected(r.tablesOr(r.picturesUsage(iconRoutes), r.handleIconUsage)))
 	// What ships with HOPS, counted from the real sources (admin-only, GET only).
-	r.handle("/api/icons/packaged", r.protected(r.handlePackagedIcons))
 	r.handle("/api/icons/", r.protected(r.tablesOr(r.picturesEntry(iconRoutes, "/api/icons/"), r.handleIconActions)))
 
 	// Serve uploaded icons from data directory

@@ -185,3 +185,13 @@ func TestTablesPictureWritesSayNoBackup(t *testing.T) {
 	code, b = send(t, h, http.MethodDelete, "/api/icons/"+ref+"?clear=1", nil, session, csrf)
 	says("Delete anyway", code, b)
 }
+
+// N1: the old counts route is gone; the one list's Source counts say what ships with HOPS.
+func TestPackagedIconsRouteIsGone(t *testing.T) {
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	// /api/icons/{ref} takes only Edit… and Delete, so a GET there is refused as a method it doesn't take.
+	if code, body := send(t, h, http.MethodGet, "/api/icons/packaged", nil, session, csrf); (code != http.StatusNotFound && code != http.StatusMethodNotAllowed) || body["dashboardIcons"] != nil {
+		t.Fatalf("GET /api/icons/packaged: %d (%d fields); want it gone", code, len(body))
+	}
+}

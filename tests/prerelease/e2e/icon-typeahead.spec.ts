@@ -462,22 +462,16 @@ test.describe('icon type-ahead', () => {
 		});
 	}
 
-	test('a failure to load the dashboard-icons list is shown, bundled names still suggested', async ({ page, context }) => {
-		// The Dashboard Icons list (the one icon search's): /api/icons/packaged.
-		await page.route('**/api/icons/packaged', (route) => route.fulfill({ status: 500, body: 'boom' }));
+	test("a failure to read the icon list is said in the type-ahead, never shown as no matching icons", async ({ page, context }) => {
+		// The type-ahead reads the one icon list (GET /api/icons?q=…, R3.4); /api/icons/packaged is gone (R3.4 review N1).
+		await page.route(/\/api\/icons\?.*\bq=/, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"the list is unreadable"}' }));
 		const field = await seedAndOpenIconEditor(page, context);
 		await field.focus();
-		// The suggestions come from lists read on the first keystroke (Your icons and the Icon library): wait for
-		// them, so what is offered (and in what order) never depends on how fast they arrive.
-		const library = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/icons' && r.request().method() === 'GET');
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.type('mdi:serv');
-		await library;
-		const list = page.getByRole('listbox', { name: 'Icon suggestions' });
-		// The bundled Material Design name is still suggested, after the Icon library's row for the same icon
-		// (the one order: match, then source, then name, then key).
-		await expect(list.getByRole('option').first()).toHaveAttribute('data-icon', 'mdi:server');
-		await expect(list.getByRole('option').filter({ hasText: 'mdi:server' }).first()).toBeVisible();
-		await expect(page.locator('#icon-suggest-status')).toContainText("Couldn't load the Dashboard Icons");
+		const status = page.locator('#icon-suggest-status');
+		await expect(status).toContainText("Couldn't look up the icons: the list is unreadable");
+		await expect(status).not.toContainText('No matching icons.');
+		await expect(page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option')).toHaveCount(0);
 	});
 });
