@@ -38,7 +38,7 @@ import { abortExtract, playDuplicate, playExtract, startExtract } from './drag/f
 import { isValidUrl } from '$lib/utils/url';
 import { sayGrownCopies } from './grownCopies';
 import type { GrownCopy } from './treeOps';
-import { showElsewhereAction, showNewCopies, showSafely } from './showCopies';
+import { newItemWords, showElsewhereAction, showNewCopies, showSafely } from './showCopies';
 import { NOT_EDITING } from '$lib/editor/editWords';
 import { formatCount } from '$lib/utils/formatCount';
 
@@ -307,7 +307,8 @@ export function withNewTile(d: TreeDashboard, tile: TileItem, to: ContainerRef):
 /**
  * Add a new tile or folder to `to`: on a tab at `cell` if free there, else the first free cell; in
  * a folder at the end of its order. The new id avoids every id in the document. Selects the new
- * item. Returns its id, or null if refused.
+ * item and shows it as a Duplicate shows its copy (scrolled to only when not fully in view, focused,
+ * marked briefly; on another tab, a message with Show). Returns its id, or null if refused.
  */
 export function addNode(node: TreeItem, to: ContainerRef, cell?: Cell): string | null {
   const d = currentDraft();
@@ -344,6 +345,12 @@ export function addNode(node: TreeItem, to: ContainerRef, cell?: Cell): string |
   if (!ok) return null;
   toggleNode(id, false);
   showItsPage(id);
+  // Take you to it (owner, 2026-12-03: "the screen stayed where it was"): the one path a new copy takes.
+  const words = newItemWords(placed.kind);
+  showSafely(() => {
+    const now = currentDraft();
+    if (now) showNewCopies(now, [id], words.what, words.called);
+  }, words.made);
   return id;
 }
 

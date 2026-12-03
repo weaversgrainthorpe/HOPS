@@ -1,5 +1,6 @@
 /**
- * After Duplicate or Paste (and Copy in Move or copy to…), take you to the new copies (Task 31).
+ * After Duplicate or Paste (and Copy in Move or copy to…), take you to the new copies (Task 31);
+ * after an Add, to the new tile or folder the same way (owner, 2026-12-03).
  *
  * - On the tab in view: the Dashboard's one reveal path (stores/reveal.ts, Dashboard.svelte reveal())
  *   scrolls the first copy into view only if it isn't fully visible, moves keyboard focus to it,
@@ -72,12 +73,19 @@ function editingCanvas(): boolean {
 }
 
 /** The reveal for `places` (all on one tab): the first is focused and scrolled to, every one marked. */
-function revealFor(dashboardId: string, places: CopyPlace[]): RevealRequest {
+function revealFor(dashboardId: string, places: CopyPlace[], called?: string): RevealRequest {
   const first = places[0];
   const also = [...new Set(places.slice(1).map((p) => p.targetId))].filter((id) => id !== first.targetId);
   return {
-    dashboardId, tabId: first.tabId, folderIds: first.folderIds, tileId: first.targetId, kind: 'tile', mark: 'copies', also
+    dashboardId, tabId: first.tabId, folderIds: first.folderIds, tileId: first.targetId, kind: 'tile', mark: 'copies', also,
+    ...(called ? { called } : {})
   };
+}
+
+/** How a new item is named in the messages after an Add: "The new tile", "The new folder", "The new note". */
+export function newItemWords(kind: TreeItem['kind']): { what: string; called: string; made: string } {
+  const noun = kind === 'folder' ? 'folder' : kind === 'note' ? 'note' : 'tile';
+  return { what: `The new ${noun}`, called: `the new ${noun}`, made: `The ${noun} was added` };
 }
 
 function tabName(d: TreeDashboard, tabId: string): string {
@@ -86,16 +94,19 @@ function tabName(d: TreeDashboard, tabId: string): string {
 
 /**
  * Show the new copies `ids` on the dashboard being edited (`d`, the draft as it is now), as above.
- * `what` names them for the message when they are on another tab ("the copy", "2 copies").
+ * `what` names them for the message when they are on another tab ("The copy", "The 2 copies", "The new
+ * tile"); `called` names the first in "Couldn't show …" when it isn't drawn ("the new copy" if not given).
  */
-export function showNewCopies(d: TreeDashboard, ids: string[], what = ids.length === 1 ? 'The copy' : `The ${formatCount(ids.length)} copies`): void {
+export function showNewCopies(
+  d: TreeDashboard, ids: string[], what = ids.length === 1 ? 'The copy' : `The ${formatCount(ids.length)} copies`, called?: string
+): void {
   const places = ids.map((id) => copyPlace(d, id)).filter((p): p is CopyPlace => !!p);
   if (places.length === 0 || !editingCanvas()) return;
   const tabId = places[0].tabId;
   const sameTab = places.filter((p) => p.tabId === tabId);
   const viewed = viewedTabId();
   if (viewed === null || viewed === tabId) {
-    requestReveal(revealFor(d.id, sameTab));
+    requestReveal(revealFor(d.id, sameTab, called));
     return;
   }
   toast.add({
@@ -106,7 +117,7 @@ export function showNewCopies(d: TreeDashboard, ids: string[], what = ids.length
       label: 'Show',
       onClick: () => {
         keepSelectionOnSwitchTo(tabId); // the copies stay ticked through the switch
-        requestReveal(revealFor(d.id, sameTab));
+        requestReveal(revealFor(d.id, sameTab, called));
       }
     }
   });
@@ -157,19 +168,19 @@ export function showNewTabs(dashboardId: string, tabIds: string[]): void {
 
 /**
  * Showing a copy failed (the copy itself was made): said every time, in its own words, and logged —
- * never folded into the animations' one-off notice.
+ * never folded into the animations' one-off notice. `made` says what was done ("The tile was added").
  */
-export function sayShowFailure(e: unknown): void {
+export function sayShowFailure(e: unknown, made = 'The copy was made'): void {
   logError('Show the new copy', e);
-  toast.error("The copy was made, but HOPS couldn't take you to it. Look for it where you put it.");
+  toast.error(`${made}, but HOPS couldn't take you to it. Look for it where you put it.`);
 }
 
 /** Run `fn` (a show of new copies); a throw is said by sayShowFailure. Returns its result, or null. */
-export function showSafely<T>(fn: () => T): T | null {
+export function showSafely<T>(fn: () => T, made?: string): T | null {
   try {
     return fn();
   } catch (e) {
-    sayShowFailure(e);
+    sayShowFailure(e, made);
     return null;
   }
 }

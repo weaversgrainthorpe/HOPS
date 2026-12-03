@@ -18,9 +18,9 @@ import { resetFolderViewsForTests } from '$lib/stores/folderView';
 import { resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import { toast } from '$lib/stores/toast';
 import { begin, resetEditSessionForTests, session } from '$lib/stores/editSession';
-import { duplicate, moveOrCopyTo } from '$lib/editor/editorActions';
+import { addNode, blankFolder, blankTile, duplicate, moveOrCopyTo } from '$lib/editor/editorActions';
 import { copySelection, pasteInto } from '$lib/stores/nodeClipboard';
-import { copyPlace } from '$lib/editor/showCopies';
+import { copyPlace, newItemWords } from '$lib/editor/showCopies';
 import { duplicateTabs } from '$lib/editor/tabActions';
 import type { TreeDashboard } from '$lib/types/layout';
 
@@ -158,5 +158,71 @@ describe('after Duplicate or Paste the new copy is shown', () => {
     await waitFor(() => expect(btn()?.getAttribute('aria-selected')).toBe('true'));
     await waitFor(() => expect(btn()?.getAttribute('data-copy-hit')).toBeTruthy());
     expect(document.activeElement).toBe(btn());
+  });
+});
+
+describe('a new tile or folder is shown where it lands, as a copy is (owner, 2026-12-03)', () => {
+  /** Every reveal asked for from now on (the Dashboard takes each one at once). */
+  function revealsAsked() {
+    const asked: string[] = [];
+    const stop = revealRequest.subscribe((r) => { if (r) asked.push(r.tileId); });
+    return { asked, stop };
+  }
+
+  it('Add tile: the new tile is focused (its tick box) and marked briefly', async () => {
+    const { container } = render(Dashboard, { dashboard: d1 });
+    await waitFor(() => expect(cell(container, 'm1')).not.toBeNull());
+    const r = revealsAsked();
+    const id = addNode({ ...blankTile(), name: 'Fresh', link: { url: 'https://fresh.example.lan', statusCheck: false } }, { tabId: 't1' })!;
+    r.stop();
+    expect(id).toBeTruthy();
+    expect(r.asked).toEqual([id]);
+    await waitFor(() => expect(cell(container, id)?.getAttribute('data-copy-hit')).toBeTruthy());
+    expect(cell(container, id)!.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.hasAttribute('data-tick-box')).toBe(true);
+    expect(get(toast).filter((t) => t.type === 'error')).toEqual([]);
+  });
+
+  it('Add folder: the new folder is shown the same way', async () => {
+    const { container } = render(Dashboard, { dashboard: d1 });
+    await waitFor(() => expect(cell(container, 'm1')).not.toBeNull());
+    const r = revealsAsked();
+    const id = addNode({ ...blankFolder(), name: 'Shelf' }, { tabId: 't1' })!;
+    r.stop();
+    expect(r.asked).toEqual([id]);
+    await waitFor(() => expect(cell(container, id)?.getAttribute('data-copy-hit')).toBeTruthy());
+    expect(cell(container, id)!.contains(document.activeElement)).toBe(true);
+  });
+
+  it('the messages name what was added: a tile, a note or a folder, never "copy"', () => {
+    expect(newItemWords('link')).toEqual({ what: 'The new tile', called: 'the new tile', made: 'The tile was added' });
+    expect(newItemWords('script')).toEqual({ what: 'The new tile', called: 'the new tile', made: 'The tile was added' });
+    expect(newItemWords('note')).toEqual({ what: 'The new note', called: 'the new note', made: 'The note was added' });
+    expect(newItemWords('folder')).toEqual({ what: 'The new folder', called: 'the new folder', made: 'The folder was added' });
+  });
+
+  it('a refused Add shows nothing: no reveal is asked for, and the refusal says why', async () => {
+    const { container } = render(Dashboard, { dashboard: d1 });
+    await waitFor(() => expect(cell(container, 'm1')).not.toBeNull());
+    const r = revealsAsked();
+    expect(addNode({ ...blankTile(), name: 'No address', link: { url: 'not an address', statusCheck: false } }, { tabId: 't1' })).toBeNull();
+    r.stop();
+    expect(r.asked).toEqual([]);
+    expect(get(toast).some((t) => t.type === 'error' && /URL can't be used/.test(t.message))).toBe(true);
+    expect(container.querySelector('[data-copy-hit]')).toBeNull();
+  });
+
+  it('a new tile added to another tab: the tab stays, and a message names the new tile, with Show', async () => {
+    const { container } = render(Dashboard, { dashboard: d1 });
+    await waitFor(() => expect(cell(container, 'm1')).not.toBeNull());
+    const id = addNode({ ...blankTile(), name: 'Away', link: { url: 'https://away.example.lan', statusCheck: false } }, { tabId: 't2' })!;
+    const msg = await waitFor(() => {
+      const t = get(toast).find((x) => x.action?.label === 'Show');
+      expect(t).toBeTruthy();
+      return t!;
+    });
+    expect(msg.message).toBe('The new tile is on the tab "Grid". Choose Show to go there.');
+    msg.action!.onClick();
+    await waitFor(() => expect(cell(container, id)?.getAttribute('data-copy-hit')).toBeTruthy());
   });
 });

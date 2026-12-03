@@ -29,6 +29,11 @@ export interface RevealRequest {
   mark?: 'copies';
   /** More items (or tabs, for kind 'tab') to mark with the first: the other new copies. */
   also?: string[];
+  /**
+   * With mark 'copies': what the first item is called in "Couldn't show …" ("the new copy" when not
+   * given; "the new tile", "the new folder" or "the new note" after an Add).
+   */
+  called?: string;
 }
 export const REVEAL_TTL_MS = 5000;
 const reveal = writable<RevealRequest | null>(null);

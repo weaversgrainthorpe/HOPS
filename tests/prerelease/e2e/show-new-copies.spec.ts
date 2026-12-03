@@ -198,3 +198,39 @@ test.describe('the new copy is shown', () => {
     expect(errors).toEqual([]);
   });
 });
+
+// Owner, 2026-12-03: "when i created a new note the screen stayed where it was rather than re-focus to where
+// new note tile was placed". A new tile or folder is shown where it lands, the way a new copy is.
+test.describe('a new tile is shown where it lands', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('Add tile › a note, landing far down the page: it is scrolled into view, its tick box focused, and marked briefly', async ({ page, context }) => {
+    // Six Large tiles a row, eight rows: the first free cell is far below the first screen.
+    const f = await importDash(page, context, (id) => [{
+      name: 'Main',
+      children: Array.from({ length: 48 }, (_, i) => tile(id(`t${i}`), `Tile ${i}`, (i % 6) * 4, Math.floor(i / 6) * 4, 'large'))
+    }]);
+    const errors = await openEditing(page, f.path, f.id('t0'));
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    const had = new Set(await drawnIds(page));
+    await editBar(page).getByRole('button', { name: 'Add tile' }).click();
+    const dlg = page.getByRole('dialog', { name: 'New tile' });
+    await dlg.getByLabel('Tile type').selectOption('note');
+    await dlg.locator('input#name').fill('Fresh note');
+    await dlg.getByRole('button', { name: 'Create' }).click();
+    await expect(dlg).toHaveCount(0);
+    await expect.poll(async () => (await drawnIds(page)).filter((x) => !had.has(x)).length).toBe(1);
+    const added = node(page, (await drawnIds(page)).find((x) => !had.has(x))!);
+    await expect(added).toContainText('Fresh note');
+    await expect(added).toHaveAttribute('data-copy-hit', /pulse|still/);
+    await expect(added).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => window.scrollY), 'the page scrolled down to it').toBeGreaterThan(0);
+    // Its tick box has focus, not the Add tile button the closed dialog would give it back to.
+    await expect(added.locator(':scope > [data-tick-box]')).toBeFocused();
+    // The mark is brief.
+    await expect(added).not.toHaveAttribute('data-copy-hit', /.+/, { timeout: 4000 });
+    await expect(added.locator(':scope > [data-tick-box]')).toBeFocused();
+    expect(errors).toEqual([]);
+  });
+});
+
