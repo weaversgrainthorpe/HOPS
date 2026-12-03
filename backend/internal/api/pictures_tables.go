@@ -380,19 +380,12 @@ func (r *Router) categoriesList(k pictureRoutes) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		switch req.Method {
 		case http.MethodGet:
-			p := r.pictureStore()
-			var list *store.PictureList
-			var err error
-			if k.table == "icons" {
-				list, err = p.ListIcons(req.Context(), r.storeDB, store.PictureListQuery{Size: 1})
-			} else {
-				list, err = p.ListBackgrounds(req.Context(), r.storeDB, store.PictureListQuery{Size: 1})
-			}
+			list, err := r.pictureStore().ListCategories(req.Context(), r.storeDB, k.table)
 			if err != nil {
 				pictureError(w, err, "read the "+k.what+" categories")
 				return
 			}
-			writeJSON(w, store.CategoryList{Categories: list.Categories, Max: store.MaxCategories})
+			writeJSON(w, store.CategoryList{Categories: list, Max: store.MaxCategories})
 		case http.MethodPost:
 			var c store.CategoryChange
 			if err := decodeJSONBody(req, &c); err != nil || c.Name == nil {

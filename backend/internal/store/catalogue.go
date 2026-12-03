@@ -1,6 +1,7 @@
 package store
 
 import (
+	"slices"
 	"strings"
 	"sync"
 
@@ -48,7 +49,10 @@ type BuiltIn struct {
 	Key      string
 	Name     string
 	Category string // the built-in category's key in its list; "" for a set icon that isn't one of HOPS's picks
-	Address  string // where HOPS serves its picture; "" for a set icon, drawn from its set by key
+	// Categories is every one of HOPS's categories it is in: Category first, then any other a pick puts it in
+	// (R3.4 review S8: listed under each); empty when Category is.
+	Categories []string
+	Address    string // where HOPS serves its picture; "" for a set icon, drawn from its set by key
 	// Source is the Source it is listed under: "app" (an app icon), a set's ("mdi", "simple-icons",
 	// "font-awesome": iconsets.SourceOf) or "preset" (a background).
 	Source string
@@ -63,21 +67,19 @@ const (
 
 var (
 	picksOnce sync.Once
-	picks     map[string]database.BuiltInIconPick // a pick's key → the first pick with it
+	picks     map[string][]database.BuiltInIconPick // a pick's key → every pick with it, in HOPS's order
 )
 
-// pickOf is HOPS's pick for a set icon's key, if it is one.
-func pickOf(key string) (database.BuiltInIconPick, bool) {
+// picksOf is HOPS's picks for a set icon's key: none, one, or more than one when HOPS put the icon in more than
+// one of its categories (mdi:database is in Database Storage and in Databases).
+func picksOf(key string) []database.BuiltInIconPick {
 	picksOnce.Do(func() {
-		picks = make(map[string]database.BuiltInIconPick, len(database.BuiltInIconPicks))
+		picks = make(map[string][]database.BuiltInIconPick, len(database.BuiltInIconPicks))
 		for _, p := range database.BuiltInIconPicks {
-			if _, dup := picks[p.Icon]; !dup {
-				picks[p.Icon] = p
-			}
+			picks[p.Icon] = append(picks[p.Icon], p)
 		}
 	})
-	p, ok := picks[key]
-	return p, ok
+	return picks[key]
 }
 
 // BuiltInIcon is the built-in icon with key, read from the running HOPS. ok is false for a key HOPS
@@ -93,7 +95,11 @@ func BuiltInIcon(key string) (BuiltIn, bool, error) {
 		if err != nil || !ok {
 			return BuiltIn{}, false, err
 		}
-		return BuiltIn{Key: key, Name: name, Category: category, Address: assets.DashboardIconURL(file), Source: AppSource}, true, nil
+		b := BuiltIn{Key: key, Name: name, Category: category, Address: assets.DashboardIconURL(file), Source: AppSource}
+		if category != "" {
+			b.Categories = []string{category}
+		}
+		return b, true, nil
 	}
 	if !iconnames.Checked(key) {
 		return BuiltIn{}, false, nil
@@ -104,10 +110,26 @@ func BuiltInIcon(key string) (BuiltIn, bool, error) {
 	}
 	prefix, name, _ := strings.Cut(key, ":")
 	b := BuiltIn{Key: key, Name: database.IconDisplayName(name), Source: iconsets.SourceOf(prefix)}
-	if p, ok := pickOf(key); ok {
-		b.Name, b.Category = p.Name, p.Category
+	for i, p := range picksOf(key) {
+		if i == 0 {
+			b.Name, b.Category = p.Name, p.Category
+		}
+		if !slices.Contains(b.Categories, p.Category) {
+			b.Categories = append(b.Categories, p.Category)
+		}
 	}
 	return b, true, nil
+}
+
+// builtInPicture is the built-in icon or background with key, for table (icons or backgrounds): the one answer to
+// "does this HOPS have it" that the list and Check database both ask (R3.4 review S1), so they never disagree. An
+// alias or hidden icon HOPS draws is known, though the list doesn't offer it.
+func builtInPicture(table, key string) (BuiltIn, bool, error) {
+	if table == "backgrounds" {
+		b, ok := BuiltInBackground(key)
+		return b, ok, nil
+	}
+	return BuiltInIcon(key)
 }
 
 var (
@@ -120,7 +142,11 @@ func loadPresets() {
 	presetsByKey = make(map[string]BuiltIn, len(assets.BuiltInBackgrounds))
 	for _, b := range assets.BuiltInBackgrounds {
 		k := presetPrefix + b.File
-		presetsByKey[k] = BuiltIn{Key: k, Name: b.Name, Category: b.Category, Address: "/presets/" + b.File, Source: PresetSource}
+		bi := BuiltIn{Key: k, Name: b.Name, Category: b.Category, Address: "/presets/" + b.File, Source: PresetSource}
+		if b.Category != "" {
+			bi.Categories = []string{b.Category}
+		}
+		presetsByKey[k] = bi
 		presetKeys = append(presetKeys, k)
 	}
 }

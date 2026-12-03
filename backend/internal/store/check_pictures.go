@@ -297,13 +297,11 @@ func unknownKeys(ctx context.Context, q querier, out *PictureCheck) error {
 			out.CheckedKeys++
 			var ok bool
 			switch table {
-			case "icons":
-				_, ok, err = BuiltInIcon(r.key)
+			case "icons", "backgrounds":
+				_, ok, err = builtInPicture(table, r.key)
 				if err != nil {
-					return failure(picturesCheckFailed, "reading HOPS's built-in icons", err)
+					return failure(picturesCheckFailed, "reading HOPS's built-in "+table, err)
 				}
-			case "backgrounds":
-				_, ok = BuiltInBackground(r.key)
 			default:
 				_, ok = BuiltInCategory(table, r.key)
 			}

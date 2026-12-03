@@ -10,10 +10,10 @@ import (
 	_ "image/jpeg" // a JPEG's size
 	_ "image/png"  // a PNG's size
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 
@@ -103,6 +103,12 @@ type PictureList struct {
 	Problem string `json:"problem,omitempty"`
 	// At: where the entry the query's At named is (absent when none was named).
 	At *ListAt `json:"at,omitempty"`
+	// SetOnly: how many of the chosen Source's built-ins are in none of the Category list's categories, only in their
+	// set's own (choosing the set as Source lists them by those). Overlap: how many more the Category list's counts
+	// hold than there are rows, as an icon can be in more than one category. So the counts add up: the Category
+	// counts + SetOnly − Overlap = All (R3.4 review B13).
+	SetOnly int `json:"setOnly"`
+	Overlap int `json:"overlap"`
 }
 
 // ListSource is one choice of the Source list.
@@ -162,82 +168,174 @@ type PictureRow struct {
 	Bytes  int64 `json:"bytes,omitempty"`
 }
 
-// A listRow row before paging: the built-in's catalogue entry or the row of yours, and what the tables add.
+// A listRow is a row of the list's table (one of yours, or a built-in's thin row), or a built-in the catalogue
+// doesn't offer (an alias or hidden icon in use, or one this HOPS doesn't have).
 type listRow struct {
-	id               int64 // the table's row (0: a built-in with no thin row)
+	id               int64 // the table's row (0: none)
 	ref, name, lower string
+	lowerRef         string // a built-in's key, lower case (the search and Best match find it)
 	builtIn          bool
 	source           string
 	addedBy          string
-	category         string // ref
+	category         string   // ref; for a thin row, the category it was moved to ("" = HOPS's own)
+	cats             []string // every category it is in (for a built-in not in the catalogue: HOPS's)
 	setCats          []string
 	address          string
-	changed, unknown bool
+	unknown          bool
 	ownName, colour  string // the name and colour the admin set (yours' name; a built-in's thin row's)
 	uses             int
 	sha, media       string // yours
 	bytes            int64
-	width, height    int // a built-in background's (yours' are read from the file as the page is answered)
-	rank             int // SortBest's: 0 exact, then closer starts, then the rest
-}
-
-// bestRank is how well a row matches what was typed (SortBest): 0 for the exact name or set name, 1 + how much is
-// left over for a name or set name that starts with it (so "mdi:ser" puts mdi:server before mdi:serial-port), and
-// past every start for the rest.
-func bestRank(r *listRow, needle string) int {
-	const rest = 1 << 20
-	if needle == "" {
-		return rest
-	}
-	ref := ""
-	if r.builtIn {
-		ref = strings.ToLower(r.ref)
-	}
-	best := rest
-	for _, s := range []string{r.lower, ref} {
-		switch {
-		case s == "":
-		case s == needle:
-			return 0
-		case strings.HasPrefix(s, needle):
-			best = min(best, 1+len(s)-len(needle))
-		}
-	}
-	return best
 }
 
 // catalogueEntry is one built-in, as the list keeps it for the life of HOPS (read once from the binary).
 type catalogueEntry struct {
-	key, name, lower, source, category, address string
+	key, name, lower, lowerKey, source, address string
+	cats                                        []string // HOPS's categories it is in (a pick may be in two); the first is shown
 	setCats                                     []string
 	width, height                               int   // a built-in background's, from its embedded file
 	bytes                                       int64 // the same
 }
 
+// listCounts are the counts one Source's rows give the toolbar.
+type listCounts struct {
+	all     int
+	perCat  map[string]int // by category ref (each row in each of its categories)
+	perSet  map[string]int // by set category name
+	setOnly int            // built-ins in none of HOPS's categories (found by their set's own categories)
+	overlap int            // how many more the category counts hold than there are rows (a row in two categories)
+}
+
+func newListCounts() *listCounts {
+	return &listCounts{perCat: map[string]int{}, perSet: map[string]int{}}
+}
+
+func (c *listCounts) clone() *listCounts {
+	out := &listCounts{all: c.all, setOnly: c.setOnly, overlap: c.overlap, perCat: make(map[string]int, len(c.perCat)),
+		perSet: make(map[string]int, len(c.perSet))}
+	for k, v := range c.perCat {
+		out.perCat[k] = v
+	}
+	for k, v := range c.perSet {
+		out.perSet[k] = v
+	}
+	return out
+}
+
+// add counts one row (sign 1) or takes it away again (sign -1).
+func (c *listCounts) add(cats, setCats []string, builtIn bool, sign int) {
+	c.all += sign
+	for _, k := range cats {
+		c.perCat[k] += sign
+	}
+	if len(cats) > 1 {
+		c.overlap += sign * (len(cats) - 1)
+	}
+	if len(cats) == 0 && builtIn {
+		c.setOnly += sign
+	}
+	for _, s := range setCats {
+		c.perSet[s] += sign
+	}
+}
+
+// catalogue is a list's built-ins, built once for the life of HOPS (R3.4 review S5: never copied per request), with
+// the counts each Source's built-ins give, worked out once.
 type catalogue struct {
-	once    sync.Once
 	entries []catalogueEntry
-	sources []string // the built-in Sources, in the order the Source list shows them
-	err     error    // the catalogue itself couldn't be read (a broken build)
-	problem string   // a part couldn't be read (the sets' own categories), in words
+	byKey   map[string]int
+	sources []string               // the built-in Sources, in the order the Source list shows them
+	counts  map[string]*listCounts // by Source (SourceBuiltIn: every built-in)
+	problem string                 // a part couldn't be read (a set, the sets' own categories), in words
+}
+
+type catalogueOnce struct {
+	once sync.Once
+	c    *catalogue
 }
 
 var (
-	iconCatalogue       catalogue
-	backgroundCatalogue catalogue
+	iconCatalogue       catalogueOnce
+	backgroundCatalogue catalogueOnce
 )
 
 // setCategoriesProblem is said when the sets' own categories can't be read (R2: never "in no category").
 const setCategoriesProblem = "HOPS couldn't read the categories of the Material Design and Font Awesome icons that come " +
 	"with it, so they can't be listed by those categories. Every icon still works. The details are in Settings › Logs"
 
-func loadIconCatalogue() {
-	c := &iconCatalogue
-	entries, err := fs.ReadDir(assets.DashboardIcons, "dashboard-icons")
-	if err != nil {
-		c.err = fmt.Errorf("reading the app icons HOPS packages: %w", err)
-		return
+// setsUnreadProblem names the built-in sets HOPS couldn't read (R3.4 review S7): the rest of the list is whole.
+func setsUnreadProblem(labels []string) string {
+	return "HOPS couldn't read these icons that come with it, so they aren't listed: " + strings.Join(labels, ", ") +
+		". Everything else is listed. The details are in Settings › Logs"
+}
+
+// finish works out what the catalogue keeps besides its entries: the index by key and the counts.
+func (c *catalogue) finish() {
+	c.byKey = make(map[string]int, len(c.entries))
+	c.counts = map[string]*listCounts{SourceBuiltIn: newListCounts()}
+	for _, s := range c.sources {
+		c.counts[s] = newListCounts()
 	}
+	for i := range c.entries {
+		e := &c.entries[i]
+		e.lower, e.lowerKey = strings.ToLower(e.name), strings.ToLower(e.key)
+		c.byKey[e.key] = i
+		c.counts[SourceBuiltIn].add(e.cats, e.setCats, true, 1)
+		if c.counts[e.source] == nil {
+			c.counts[e.source] = newListCounts()
+		}
+		c.counts[e.source].add(e.cats, e.setCats, true, 1)
+	}
+}
+
+// buildIconCatalogue reads every built-in icon the lists offer: the app icons, then each set's names that
+// visible gives (iconsets.Visible). A set that can't be read is left out and named in the problem (S7).
+func buildIconCatalogue(visible func(prefix string) ([]string, error)) *catalogue {
+	c := &catalogue{}
+	var unread []string
+	if entries, err := fs.ReadDir(assets.DashboardIcons, "dashboard-icons"); err != nil {
+		slog.Error("couldn't read the app icons HOPS packages", "component", "pictures", "err", err)
+		unread = append(unread, sourceLabel(AppSource))
+	} else {
+		apps, err := readAppIcons(entries)
+		if err != nil {
+			slog.Error("couldn't read the app icons HOPS packages", "component", "pictures", "err", err)
+			unread = append(unread, sourceLabel(AppSource))
+		} else {
+			c.entries = append(c.entries, apps...)
+		}
+	}
+	c.sources = append(c.sources, AppSource)
+	catsBad := false
+	for _, prefix := range iconsets.Prefixes {
+		src := iconsets.SourceOf(prefix)
+		if c.sources[len(c.sources)-1] != src {
+			c.sources = append(c.sources, src)
+		}
+		set, setCatsBad, err := readIconSet(prefix, src, visible)
+		catsBad = catsBad || setCatsBad
+		if err != nil {
+			slog.Error("couldn't read a built-in icon set", "component", "pictures", "set", prefix, "err", err)
+			unread = append(unread, iconsets.Label(prefix))
+			continue
+		}
+		c.entries = append(c.entries, set...)
+	}
+	var problems []string
+	if len(unread) > 0 {
+		problems = append(problems, setsUnreadProblem(unread))
+	}
+	if catsBad {
+		problems = append(problems, setCategoriesProblem)
+	}
+	c.problem = strings.Join(problems, ". ")
+	c.finish()
+	return c
+}
+
+// readAppIcons is the app icons' entries, from the packaged files.
+func readAppIcons(entries []fs.DirEntry) ([]catalogueEntry, error) {
+	var apps []catalogueEntry
 	for _, e := range entries {
 		file, ok := strings.CutSuffix(e.Name(), ".svg")
 		if e.IsDir() || !ok {
@@ -245,57 +343,47 @@ func loadIconCatalogue() {
 		}
 		b, known, err := BuiltInIcon(appPrefix + file)
 		if err != nil {
-			c.err = err
-			return
+			return nil, err
 		}
 		if known {
-			c.entries = append(c.entries, catalogueEntry{key: b.Key, name: b.Name, source: AppSource, category: b.Category, address: b.Address})
+			apps = append(apps, catalogueEntry{key: b.Key, name: b.Name, source: AppSource, cats: b.Categories, address: b.Address})
 		}
 	}
-	c.sources = append(c.sources, AppSource)
-	catsBad := false
-	for _, prefix := range iconsets.Prefixes {
-		names, err := iconsets.Visible(prefix)
-		if err != nil {
-			c.err = fmt.Errorf("reading the %s icons: %w", prefix, err)
-			return
-		}
-		src := iconsets.SourceOf(prefix)
-		if len(c.sources) == 0 || c.sources[len(c.sources)-1] != src {
-			c.sources = append(c.sources, src)
-		}
-		for _, n := range names {
-			key := prefix + ":" + n
-			b, _, err := BuiltInIcon(key)
-			if err != nil {
-				c.err = err
-				return
-			}
-			cats, cerr := iconsets.CategoriesOf(key)
-			if cerr != nil {
-				catsBad = true
-			}
-			if len(cats) == 0 && cerr == nil {
-				cats = []string{OtherSetCategory}
-			}
-			c.entries = append(c.entries, catalogueEntry{key: key, name: b.Name, source: src, category: b.Category, setCats: cats})
-		}
-	}
-	if catsBad {
-		c.problem = setCategoriesProblem
-	}
-	for i := range c.entries {
-		c.entries[i].lower = strings.ToLower(c.entries[i].name)
-	}
+	return apps, nil
 }
 
-func loadBackgroundCatalogue() {
-	c := &backgroundCatalogue
+// readIconSet is one set's entries; catsBad: its own categories couldn't be read (each is listed in none).
+func readIconSet(prefix, src string, visible func(prefix string) ([]string, error)) ([]catalogueEntry, bool, error) {
+	names, err := visible(prefix)
+	if err != nil {
+		return nil, false, err
+	}
+	catsBad := false
+	set := make([]catalogueEntry, 0, len(names))
+	for _, n := range names {
+		key := prefix + ":" + n
+		b, _, err := BuiltInIcon(key)
+		if err != nil {
+			return nil, false, err
+		}
+		cats, cerr := iconsets.CategoriesOf(key)
+		if cerr != nil {
+			catsBad = true
+		}
+		if len(cats) == 0 && cerr == nil {
+			cats = []string{OtherSetCategory}
+		}
+		set = append(set, catalogueEntry{key: key, name: b.Name, source: src, cats: b.Categories, setCats: cats})
+	}
+	return set, catsBad, nil
+}
+
+func buildBackgroundCatalogue() *catalogue {
+	c := &catalogue{sources: []string{PresetSource}}
 	unread := 0
 	for _, k := range BuiltInBackgroundKeys() {
 		b, _ := BuiltInBackground(k)
-		e := catalogueEntry{key: k, name: b.Name, lower: strings.ToLower(b.Name), source: PresetSource,
-			category: b.Category, address: b.Address}
+		e := catalogueEntry{key: k, name: b.Name, source: PresetSource, cats: b.Categories, address: b.Address}
 		// Its sizes, from the embedded file (R3.4 fifth-builder ruling): read once for the life of HOPS, only the
 		// picture's header, so the Pi Zero isn't asked to decode 96 pictures.
 		var ok bool
@@ -305,11 +393,12 @@ func loadBackgroundCatalogue() {
 		}
 		c.entries = append(c.entries, e)
 	}
-	c.sources = []string{PresetSource}
 	if unread > 0 {
 		c.problem = fmt.Sprintf("HOPS couldn't read the size of %d of its built-in backgrounds, so their previews don't say it. "+
 			"Every background still works", unread)
 	}
+	c.finish()
+	return c
 }
 
 // presetSize is a built-in background's pixel size and file size, read from its embedded file; ok is false when the
@@ -354,16 +443,38 @@ func sourceLabel(src string) string {
 	return iconsets.Label(src)
 }
 
+func iconCatalogueRead() *catalogue {
+	iconCatalogue.once.Do(func() { iconCatalogue.c = buildIconCatalogue(iconsets.Visible) })
+	return iconCatalogue.c
+}
+
+func backgroundCatalogueRead() *catalogue {
+	backgroundCatalogue.once.Do(func() { backgroundCatalogue.c = buildBackgroundCatalogue() })
+	return backgroundCatalogue.c
+}
+
 // ListIcons is one page of the one list of icons.
 func (p *Pictures) ListIcons(ctx context.Context, db *sql.DB, q PictureListQuery) (*PictureList, error) {
-	iconCatalogue.once.Do(loadIconCatalogue)
-	return p.list(ctx, db, iconList, &iconCatalogue, q)
+	return p.list(ctx, db, iconList, iconCatalogueRead(), q)
 }
 
 // ListBackgrounds is one page of the one list of backgrounds.
 func (p *Pictures) ListBackgrounds(ctx context.Context, db *sql.DB, q PictureListQuery) (*PictureList, error) {
-	backgroundCatalogue.once.Do(loadBackgroundCatalogue)
-	return p.list(ctx, db, backgroundList, &backgroundCatalogue, q)
+	return p.list(ctx, db, backgroundList, backgroundCatalogueRead(), q)
+}
+
+// ListCategories is the Category list of table (icons or backgrounds) with its counts over Both, as Manage
+// categories shows it: no rows are matched, sorted or paged for it (S5).
+func (p *Pictures) ListCategories(ctx context.Context, db *sql.DB, table string) ([]ListCategory, error) {
+	l, cat := iconList, iconCatalogueRead
+	if table == "backgrounds" {
+		l, cat = backgroundList, backgroundCatalogueRead
+	}
+	out, err := p.listing(ctx, db, l, cat(), PictureListQuery{}, true)
+	if err != nil {
+		return nil, err
+	}
+	return out.Categories, nil
 }
 
 // listRefused is a query the list can't answer (a Source or order it doesn't have): HOPS's page never sends one.
@@ -371,10 +482,130 @@ func listRefused(detail string) *Refused {
 	return &Refused{What: "couldn't show the list: the page asked for something HOPS doesn't have. Reload the page", Technical: detail}
 }
 
-func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *catalogue, q PictureListQuery) (*PictureList, error) {
-	if cat.err != nil {
-		return nil, failure(picturesCheckFailed, "reading HOPS's built-in "+l.table, cat.err)
+// lv is one row while the list is worked out, without copying the catalogue: a built-in the catalogue offers (e, with
+// t its thin row if it has one), or a row of the table or a built-in the catalogue doesn't offer (t alone).
+type lv struct {
+	e *catalogueEntry
+	t *listRow
+}
+
+func (v lv) ref() string {
+	if v.e != nil {
+		return v.e.key
 	}
+	return v.t.ref
+}
+
+func (v lv) builtIn() bool { return v.e != nil || v.t.builtIn }
+
+func (v lv) source() string {
+	if v.e != nil {
+		return v.e.source
+	}
+	return v.t.source
+}
+
+// name and lower: a built-in renamed by its thin row shows that name.
+func (v lv) name() string {
+	if v.t != nil && v.t.name != "" {
+		return v.t.name
+	}
+	return v.e.name
+}
+
+func (v lv) lower() string {
+	if v.t != nil && v.t.name != "" {
+		return v.t.lower
+	}
+	return v.e.lower
+}
+
+func (v lv) lowerRef() string {
+	if v.e != nil {
+		return v.e.lowerKey
+	}
+	return v.t.lowerRef
+}
+
+// cats are the categories it is in: the one a thin row moved it to, else its own.
+func (v lv) cats() []string {
+	if v.t != nil && v.t.category != "" {
+		return []string{v.t.category}
+	}
+	if v.e != nil {
+		return v.e.cats
+	}
+	return v.t.cats
+}
+
+func (v lv) category() string {
+	if c := v.cats(); len(c) > 0 {
+		return c[0]
+	}
+	return ""
+}
+
+func (v lv) setCats() []string {
+	if v.e != nil {
+		return v.e.setCats
+	}
+	return v.t.setCats
+}
+
+func (v lv) uses() int {
+	if v.t != nil {
+		return v.t.uses
+	}
+	return 0
+}
+
+func (v lv) changed() bool {
+	return v.e != nil && v.t != nil && (v.t.name != "" || v.t.colour != "" || v.t.category != "")
+}
+
+func inSource(source string, v lv) bool {
+	switch source {
+	case SourceBoth:
+		return true
+	case SourceYours:
+		return !v.builtIn()
+	case SourceBuiltIn:
+		return v.builtIn()
+	}
+	return v.builtIn() && v.source() == source
+}
+
+// bestRank is how well a row matches what was typed (SortBest): 0 for the exact name or set name, 1 + how much is
+// left over for a name or set name that starts with it (so "mdi:ser" puts mdi:server before mdi:serial-port), and
+// past every start for the rest.
+func bestRank(v lv, needle string) int {
+	const rest = 1 << 20
+	if needle == "" {
+		return rest
+	}
+	ref := ""
+	if v.builtIn() {
+		ref = v.lowerRef()
+	}
+	best := rest
+	for _, s := range []string{v.lower(), ref} {
+		switch {
+		case s == "":
+		case s == needle:
+			return 0
+		case strings.HasPrefix(s, needle):
+			best = min(best, 1+len(s)-len(needle))
+		}
+	}
+	return best
+}
+
+func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *catalogue, q PictureListQuery) (*PictureList, error) {
+	return p.listing(ctx, db, l, cat, q, false)
+}
+
+// listing answers q; countsOnly answers only the toolbar's counts (no rows).
+func (p *Pictures) listing(ctx context.Context, db *sql.DB, l pictureList, cat *catalogue, q PictureListQuery, countsOnly bool) (*PictureList, error) {
 	switch q.Sort {
 	case "":
 		q.Sort = SortName
@@ -414,100 +645,118 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 		return nil, failure(picturesCheckFailed, "reading the "+l.table, err)
 	}
 
-	// Every built-in, with what its thin row changes; then the thin rows of built-ins this HOPS doesn't have.
-	all := make([]listRow, 0, len(cat.entries)+len(rows))
-	thin := map[string]*listRow{}
+	// The table's rows: a thin row lies over its catalogue entry; yours, and a built-in the catalogue doesn't offer
+	// (known to HOPS through the one function Check database asks, or unknown), are rows of their own.
+	thin := map[int]*listRow{}
+	var others []lv
 	for i := range rows {
-		if rows[i].builtIn {
-			thin[rows[i].ref] = &rows[i]
+		r := &rows[i]
+		if !r.builtIn {
+			others = append(others, lv{t: r})
+			continue
+		}
+		if at, ok := cat.byKey[r.ref]; ok {
+			thin[at] = r
+			continue
+		}
+		b, known, err := builtInPicture(l.table, r.ref)
+		if err != nil {
+			return nil, failure(picturesCheckFailed, "reading HOPS's built-in "+l.table, err)
+		}
+		r.lowerRef = strings.ToLower(r.ref)
+		if !known { // a built-in in use that this HOPS doesn't have: shown, never dropped
+			r.unknown = true
+			if r.category != "" {
+				r.cats = []string{r.category}
+			}
 		} else {
-			all = append(all, rows[i])
+			r.source, r.address, r.cats = b.Source, b.Address, b.Categories
+			if r.category != "" {
+				r.cats = []string{r.category}
+			}
+			if l.table == "icons" && b.Source != AppSource {
+				if sc, cerr := iconsets.CategoriesOf(r.ref); cerr == nil {
+					if len(sc) == 0 {
+						sc = []string{OtherSetCategory}
+					}
+					r.setCats = sc
+				}
+			}
+			if r.name == "" {
+				r.name = b.Name
+			}
 		}
-	}
-	for _, e := range cat.entries {
-		r := listRow{ref: e.key, name: e.name, lower: e.lower, builtIn: true, source: e.source, category: e.category,
-			setCats: e.setCats, address: e.address, width: e.width, height: e.height, bytes: e.bytes}
-		if t, ok := thin[e.key]; ok {
-			r.id, r.uses = t.id, t.uses
-			if t.name != "" {
-				r.name, r.lower, r.changed = t.name, strings.ToLower(t.name), true
-			}
-			if t.colour != "" {
-				r.changed = true
-			}
-			r.ownName, r.colour = t.ownName, t.colour
-			if t.category != "" {
-				r.category, r.changed = t.category, true
-			}
-			delete(thin, e.key)
-		}
-		all = append(all, r)
-	}
-	for _, t := range thin { // a built-in in use that this HOPS doesn't have: shown, never dropped
-		r := *t
-		r.unknown = true
 		if r.name == "" {
-			r.name, r.lower = r.ref, strings.ToLower(r.ref)
+			r.name = r.ref
 		}
-		all = append(all, r)
+		r.lower = strings.ToLower(r.name)
+		others = append(others, lv{t: r})
 	}
 
 	out := &PictureList{Page: q.Page, Size: q.Size, Problem: cat.problem}
-	// The Source list's counts, then the chosen Source's rows.
-	counts := map[string]int{}
-	for _, r := range all {
-		if r.builtIn {
-			counts[SourceBuiltIn]++
-			counts[r.source]++
+	// The Source list's counts: the catalogue's, then the table's rows of their own.
+	yours := 0
+	extra := map[string]int{}
+	for _, v := range others {
+		if v.builtIn() {
+			extra[SourceBuiltIn]++
+			extra[v.source()]++
 		} else {
-			counts[SourceYours]++
+			yours++
 		}
 	}
-	out.Sources = append(out.Sources, ListSource{Key: SourceBoth, Label: sourceLabel(SourceBoth), Count: len(all)},
-		ListSource{Key: SourceYours, Label: sourceLabel(SourceYours), Count: counts[SourceYours]},
-		ListSource{Key: SourceBuiltIn, Label: sourceLabel(SourceBuiltIn), Count: counts[SourceBuiltIn]})
+	builtIns := len(cat.entries) + extra[SourceBuiltIn]
+	out.Sources = append(out.Sources, ListSource{Key: SourceBoth, Label: sourceLabel(SourceBoth), Count: builtIns + yours},
+		ListSource{Key: SourceYours, Label: sourceLabel(SourceYours), Count: yours},
+		ListSource{Key: SourceBuiltIn, Label: sourceLabel(SourceBuiltIn), Count: builtIns})
 	if len(cat.sources) > 1 { // one built-in set (the backgrounds) is All built-in itself
 		for _, s := range cat.sources {
-			out.Sources = append(out.Sources, ListSource{Key: s, Label: sourceLabel(s), Count: counts[s]})
+			out.Sources = append(out.Sources, ListSource{Key: s, Label: sourceLabel(s), Count: cat.counts[s].all + extra[s]})
 		}
 	}
-	inSource := all[:0:0]
-	for _, r := range all {
-		switch {
-		case q.Source == SourceBoth,
-			q.Source == SourceYours && !r.builtIn,
-			q.Source == SourceBuiltIn && r.builtIn,
-			r.builtIn && r.source == q.Source:
-			inSource = append(inSource, r)
+
+	// The chosen Source's counts: the catalogue's, worked out once, with what the table's rows change.
+	var counts *listCounts
+	switch q.Source {
+	case SourceYours:
+		counts = newListCounts()
+	case SourceBoth:
+		counts = cat.counts[SourceBuiltIn].clone()
+	default:
+		counts = cat.counts[q.Source].clone()
+	}
+	for at, t := range thin {
+		e := &cat.entries[at]
+		if t.category != "" && inSource(q.Source, lv{e: e}) {
+			counts.add(e.cats, e.setCats, true, -1)
+			counts.add([]string{t.category}, e.setCats, true, 1)
 		}
 	}
-	out.All = len(inSource)
+	for _, v := range others {
+		if inSource(q.Source, v) {
+			counts.add(v.cats(), v.setCats(), v.builtIn(), 1)
+		}
+	}
+	out.All, out.SetOnly, out.Overlap = counts.all, counts.setOnly, counts.overlap
 
 	// The Category list: HOPS's built-in categories, then yours, each counted in the chosen Source.
-	perCat := map[string]int{}
-	for _, r := range inSource {
-		perCat[r.category]++
-	}
 	for _, c := range cats.ordered {
 		icon := []PictureEntry{c.icon}
 		if err := FillBuiltInAddresses(icon, nil); err != nil {
 			return nil, failure(picturesCheckFailed, "reading HOPS's built-in icons", err)
 		}
 		out.Categories = append(out.Categories, ListCategory{Ref: c.ref, Name: c.name, BuiltIn: c.builtIn, Icon: icon[0],
-			NoIcon: c.noIcon, Count: perCat[c.ref]})
+			NoIcon: c.noIcon, Count: counts.perCat[c.ref]})
 	}
 	// The chosen set's own categories.
 	setNames, err := iconsets.CategoryNames(q.Source)
 	if err == nil && len(setNames) > 0 {
-		perSet := map[string]int{}
-		for _, r := range inSource {
-			for _, c := range r.setCats {
-				perSet[c]++
-			}
-		}
 		for _, n := range append(setNames, OtherSetCategory) {
-			out.SetCategories = append(out.SetCategories, ListSetCategory{Name: n, Count: perSet[n]})
+			out.SetCategories = append(out.SetCategories, ListSetCategory{Name: n, Count: counts.perSet[n]})
 		}
+	}
+	if countsOnly {
+		return out, nil
 	}
 
 	// The search, the category and the set category, then the order. The search matches where an entry is used
@@ -519,80 +768,140 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 			return nil, failure(picturesCheckFailed, "reading where each is used, for the search", err)
 		}
 	}
-	match := inSource[:0:0]
-	for _, r := range inSource {
-		if q.Category != "" && r.category != q.Category {
-			continue
+	catLower := make(map[string]string, len(cats.byRef))
+	for ref, c := range cats.byRef {
+		catLower[ref] = strings.ToLower(c.name)
+	}
+	matches := func(v lv) bool {
+		if !inSource(q.Source, v) {
+			return false
 		}
-		if q.SetCategory != "" && !containsFold(r.setCats, q.SetCategory) {
-			continue
+		if q.Category != "" && !slices.Contains(v.cats(), q.Category) {
+			return false
+		}
+		if q.SetCategory != "" && !containsFold(v.setCats(), q.SetCategory) {
+			return false
+		}
+		if needle == "" || strings.Contains(v.lower(), needle) {
+			return true
+		}
+		for _, c := range v.cats() {
+			if strings.Contains(catLower[c], needle) {
+				return true
+			}
 		}
 		// A built-in is found by its set name too ("mdi:server"), as the icon editor tells the admin to type it.
-		if needle != "" && !strings.Contains(r.lower, needle) && !strings.Contains(strings.ToLower(cats.name(r.category)), needle) &&
-			(!r.builtIn || !strings.Contains(strings.ToLower(r.ref), needle)) &&
-			(r.id == 0 || !strings.Contains(usedText[r.id], needle)) {
-			continue
+		if v.builtIn() && strings.Contains(v.lowerRef(), needle) {
+			return true
 		}
-		match = append(match, r)
+		return v.t != nil && v.t.id != 0 && strings.Contains(usedText[v.t.id], needle)
 	}
+	var match []lv
+	for i := range cat.entries {
+		v := lv{e: &cat.entries[i], t: thin[i]}
+		if matches(v) {
+			match = append(match, v)
+		}
+	}
+	for _, v := range others {
+		if matches(v) {
+			match = append(match, v)
+		}
+	}
+	var rank map[*catalogueEntry]int
+	var rankOther map[*listRow]int
 	if q.Sort == SortBest {
-		for i := range match {
-			match[i].rank = bestRank(&match[i], needle)
+		rank, rankOther = map[*catalogueEntry]int{}, map[*listRow]int{}
+		for _, v := range match {
+			if r := bestRank(v, needle); v.e != nil {
+				rank[v.e] = r
+			} else {
+				rankOther[v.t] = r
+			}
 		}
 	}
-	sort.SliceStable(match, func(i, j int) bool {
-		a, b := &match[i], &match[j]
+	rankOf := func(v lv) int {
+		if v.e != nil {
+			return rank[v.e]
+		}
+		return rankOther[v.t]
+	}
+	slices.SortStableFunc(match, func(a, b lv) int {
 		switch q.Sort {
 		case SortBest:
-			if a.rank != b.rank {
-				return a.rank < b.rank
+			if c := rankOf(a) - rankOf(b); c != 0 {
+				return c
 			}
 		case SortMostUsed:
-			if a.uses != b.uses {
-				return a.uses > b.uses
+			if c := b.uses() - a.uses(); c != 0 {
+				return c
 			}
 		case SortUnusedFirst:
-			if (a.uses == 0) != (b.uses == 0) {
-				return a.uses == 0
+			if au, bu := a.uses() == 0, b.uses() == 0; au != bu {
+				if au {
+					return -1
+				}
+				return 1
 			}
 		}
-		if a.lower != b.lower {
-			return a.lower < b.lower
+		if c := strings.Compare(a.lower(), b.lower()); c != 0 {
+			return c
 		}
-		return a.ref < b.ref
+		return strings.Compare(a.ref(), b.ref())
 	})
 	out.Total = len(match)
 	if q.At != "" {
 		out.At = &ListAt{Ref: q.At}
-		if i := slices.IndexFunc(match, func(r listRow) bool { return r.ref == q.At }); i >= 0 {
+		if i := slices.IndexFunc(match, func(v lv) bool { return v.ref() == q.At }); i >= 0 {
 			out.At.Found = true
 			q.Page = i/q.Size + 1
 			out.Page = q.Page
-		} else if i := slices.IndexFunc(all, func(r listRow) bool { return r.ref == q.At }); i >= 0 {
+		} else if v, ok := findRow(cat, thin, others, q.At); ok {
 			out.At.Found, out.At.Hidden = true, true
-			out.At.Category, out.At.CategoryName = all[i].category, cats.name(all[i].category)
+			out.At.Category, out.At.CategoryName = v.category(), cats.name(v.category())
 		}
 	}
 	from := min((q.Page-1)*q.Size, len(match))
 	to := min(from+q.Size, len(match))
 	out.Rows = make([]PictureRow, 0, to-from)
-	for _, r := range match[from:to] {
-		row := PictureRow{Entry: PictureEntry{Ref: r.ref, Name: r.ownName, Colour: r.colour, Address: r.address},
-			Name: r.name, BuiltIn: r.builtIn, Source: r.source, AddedBy: r.addedBy,
-			Category: r.category, CategoryName: cats.name(r.category), SetCategories: r.setCats,
-			Changed: r.changed, Unknown: r.unknown, Uses: r.uses, Bytes: r.bytes, Width: r.width, Height: r.height}
-		if !r.builtIn {
-			row.Source = SourceYours
-			path := p.path(r.sha, r.media)
-			if _, err := p.ops.stat(path); errors.Is(err, os.ErrNotExist) {
-				row.Missing = true
-			} else if err == nil {
-				row.Width, row.Height = pictureSize(path)
-			}
-		}
-		out.Rows = append(out.Rows, row)
+	for _, v := range match[from:to] {
+		out.Rows = append(out.Rows, p.pictureRow(v, cats))
 	}
 	return out, nil
+}
+
+// findRow is the row with ref, wherever it is.
+func findRow(cat *catalogue, thin map[int]*listRow, others []lv, ref string) (lv, bool) {
+	if at, ok := cat.byKey[ref]; ok {
+		return lv{e: &cat.entries[at], t: thin[at]}, true
+	}
+	for _, v := range others {
+		if v.ref() == ref {
+			return v, true
+		}
+	}
+	return lv{}, false
+}
+
+// pictureRow is a row as the page gets it.
+func (p *Pictures) pictureRow(v lv, cats *listCats) PictureRow {
+	row := PictureRow{Name: v.name(), BuiltIn: v.builtIn(), Source: v.source(), Category: v.category(),
+		CategoryName: cats.name(v.category()), SetCategories: v.setCats(), Changed: v.changed(), Uses: v.uses()}
+	row.Entry.Ref = v.ref()
+	if v.e != nil {
+		row.Entry.Address, row.Bytes, row.Width, row.Height = v.e.address, v.e.bytes, v.e.width, v.e.height
+	}
+	if t := v.t; t != nil {
+		row.Entry.Name, row.Entry.Colour = t.ownName, t.colour
+		if v.e == nil {
+			row.Entry.Address, row.Unknown, row.AddedBy, row.Bytes = t.address, t.unknown, t.addedBy, t.bytes
+		}
+	}
+	if !row.BuiltIn {
+		row.Source = SourceYours
+		p.fileFacts(&row, v.t)
+	}
+	return row
 }
 
 // placesText is, for each used row of table, the words of every place it is used (the place's name, its dashboard's
@@ -623,6 +932,16 @@ func containsFold(list []string, v string) bool {
 		}
 	}
 	return false
+}
+
+// fileFacts says what HOPS can tell of one of yours' file: gone (Missing), and its size in pixels.
+func (p *Pictures) fileFacts(row *PictureRow, t *listRow) {
+	path := p.path(t.sha, t.media)
+	if _, err := p.ops.stat(path); errors.Is(err, os.ErrNotExist) {
+		row.Missing = true
+	} else if err == nil {
+		row.Width, row.Height = pictureSize(path)
+	}
 }
 
 // pictureSize is a picture file's size in pixels, or 0, 0 when it can't be told (an SVG, a video).

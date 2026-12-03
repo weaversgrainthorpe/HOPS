@@ -43,9 +43,9 @@ func TestListIconsIsOneMixedList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	iconCatalogue.once.Do(loadIconCatalogue)
-	if both.All != len(iconCatalogue.entries)+1 || both.Total != both.All || len(both.Rows) != MaxListPage {
-		t.Fatalf("all %d total %d rows %d; catalogue %d", both.All, both.Total, len(both.Rows), len(iconCatalogue.entries))
+	entries := len(iconCatalogueRead().entries)
+	if both.All != entries+1 || both.Total != both.All || len(both.Rows) != MaxListPage {
+		t.Fatalf("all %d total %d rows %d; catalogue %d", both.All, both.Total, len(both.Rows), entries)
 	}
 	want := map[string]int{SourceBoth: both.All, SourceYours: 1, SourceBuiltIn: both.All - 1}
 	for _, s := range both.Sources {
