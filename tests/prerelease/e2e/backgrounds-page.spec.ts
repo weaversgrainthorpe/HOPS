@@ -1,17 +1,35 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, choosePicture, readDashboard, seedDashboard } from '../helpers';
+import { getCsrfToken, choosePicture, readDashboard, seedDashboard, uniquePng } from '../helpers';
 import type { Background, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Settings › Backgrounds (Tasks 45, 46, 48), in a real browser: upload a background, see it listed, put it on a
-// folder, see it listed under the background, its Locate goes there, Delete asks first and names the folder, and afterwards edit
-// mode marks the folder's missing background (never quietly blank). Task 48: one toolbar for both sections
-// (as Settings › Icons), the built-in list paged, the bigger background, and Edit… on a folder place saving
-// straight to its dashboard.
+// folder, see it listed under the background, its Locate goes there, Delete asks first and names the folder, and afterwards the
+// folder shows what is behind it (a delete anyway clears each place: rework 3.4). Task 48: one toolbar (as Settings ›
+// Icons), the list paged, the bigger background, and Edit… on a folder place saving straight to its dashboard. Since
+// rework 3.4 built-ins and yours are one list ("Your backgrounds" is its Source Yours), and built-ins have Edit….
 
-// A 1×1 PNG.
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+let made: { dashId?: string; pictureRef?: string } = {};
 
-let made: { dashId?: string; pictureId?: string } = {};
+/** The one list of backgrounds; a row by its pointer. */
+const list = (page: Page) => page.getByRole('list', { name: 'Backgrounds', exact: true });
+const rowOf = (page: Page, ref: string) => list(page).locator(`:scope > li[data-picture-ref="${ref}"]`);
+const rowNamed = (page: Page, name: string) => list(page).locator(':scope > li').filter({ has: page.getByRole('button', { name, exact: true }) });
+
+/** Waits for the list's read that `change` starts (reads wait a moment after each change) and for it to be shown. */
+async function listRead(page: Page, change: () => Promise<unknown>, want: (u: URL) => boolean) {
+  const read = page.waitForResponse((r) => {
+    const u = new URL(r.url());
+    return u.pathname === '/api/backgrounds' && r.request().method() === 'GET' && want(u);
+  });
+  await change();
+  await read;
+  await expect(page.locator('ul.picture-rows.stale-data')).toHaveCount(0);
+}
+/** Your backgrounds, as the page's own section showed them: the one list's Source Yours. */
+const showYours = (page: Page) =>
+  listRead(page, () => page.getByLabel('Source', { exact: true }).selectOption('yours'), (u) => u.searchParams.get('source') === 'yours');
+const searchFor = (page: Page, q: string) =>
+  listRead(page, () => page.getByRole('searchbox', { name: 'Search', exact: true }).fill(q), (u) => u.searchParams.get('q') === q);
 
 /** Seed a dashboard (the wire form, through seedDashboard) whose folder's background is `picture` (a pointer:
  *  a built-in's "preset:<file>" or one of yours, "yours:<id>"); `everywhere`: the dashboard and the tab use it too. */
@@ -33,7 +51,7 @@ async function importWithFolder(page: Page, context: BrowserContext, p: string, 
 }
 
 test.afterEach(async ({ page, context }) => {
-  const { dashId, pictureId } = made;
+  const { dashId, pictureRef } = made;
   made = {};
   const csrf = { 'X-CSRF-Token': await getCsrfToken(context) };
   if (dashId) {
@@ -44,33 +62,37 @@ test.afterEach(async ({ page, context }) => {
       expect(r.ok(), `cleanup: delete dashboard ${dashId}: ${r.status()}`).toBeTruthy();
     }
   }
-  if (pictureId) await page.request.delete(`/api/backgrounds/${pictureId}`, { headers: csrf });
+  if (pictureRef) {
+    const r = await page.request.delete(`/api/backgrounds/${encodeURIComponent(pictureRef)}?clear=1`, { headers: csrf });
+    expect(r.ok(), `cleanup: delete background ${pictureRef}: ${r.status()} ${await r.text()}`).toBeTruthy();
+  }
 });
 
-test('Settings › Backgrounds: upload, where used, Locate, Delete names the folder, then edit mode marks the missing background', async ({ page, context }) => {
-  test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over; where a background is used is read from the old storage (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
+test('Settings › Backgrounds: upload, where used, Locate, Delete names the folder, then the folder shows what is behind it', async ({ page, context }) => {
   const p = `bgp${Date.now().toString(36)}`;
   const pictureName = `Background ${p}`;
 
   // Upload from the page (the same upload as the picker).
   await page.goto('/settings/backgrounds');
   await expect(page.getByRole('heading', { name: 'Backgrounds', level: 2, exact: true })).toBeVisible();
-  await page.getByLabel('Choose backgrounds to upload').setInputFiles({ name: `${pictureName}.png`, mimeType: 'image/png', buffer: PNG });
+  await page.getByLabel('Choose backgrounds to upload').setInputFiles({ name: `${pictureName}.png`, mimeType: 'image/png', buffer: uniquePng() });
   await expect(page.getByText('Uploaded 1 background.')).toBeVisible();
 
-  // Listed, not used yet.
-  const mine = page.getByRole('list', { name: 'Your backgrounds' });
-  const row = mine.locator(':scope > li').filter({ has: page.getByRole('button', { name: pictureName, exact: true }) });
+  // Listed, not used yet (in Your backgrounds: Source Yours).
+  await showYours(page);
+  const row = rowNamed(page, pictureName);
   await expect(row).toHaveCount(1);
   await expect(row.locator('[data-used]')).toHaveText('not used');
   await expect(row).toContainText('1×1');
-  const url = await row.getAttribute('data-bg-url');
-  made.pictureId = (await row.getAttribute('data-bg-id')) ?? undefined;
-  expect(url).toMatch(/^\/backgrounds\/[0-9a-f]+\.png$/);
+  made.pictureRef = (await row.getAttribute('data-picture-ref')) ?? undefined;
+  expect(made.pictureRef).toMatch(/^yours:\d+$/);
+  // Drawn from HOPS's own copy (the picture store's address).
+  await expect(row.locator('.head img').first()).toHaveAttribute('src', /^\/pictures\/[0-9a-f]+\.png$/);
 
   // Used on a folder: the place is listed under the background, by name, with Locate (Task 46).
-  const f = await importWithFolder(page, context, p, `yours:${made.pictureId}`);
+  const f = await importWithFolder(page, context, p, made.pictureRef!);
   await page.reload();
+  await showYours(page);
   await expect(row.locator('[data-used]')).toHaveText('used by 1 folder');
   const place = row.getByRole('list', { name: `Where ${pictureName} is used` }).getByRole('listitem');
   await expect(place).toHaveCount(1);
@@ -83,6 +105,7 @@ test('Settings › Backgrounds: upload, where used, Locate, Delete names the fol
 
   // Delete asks first and names the folder.
   await page.goto('/settings/backgrounds');
+  await showYours(page);
   await row.getByRole('button', { name: `Delete ${pictureName}` }).click();
   const dlg = page.getByRole('dialog', { name: `Delete "${pictureName}"?` });
   await expect(dlg).toBeVisible();
@@ -91,39 +114,40 @@ test('Settings › Backgrounds: upload, where used, Locate, Delete names the fol
   await dlg.getByRole('button', { name: 'Delete anyway' }).click();
   await expect(dlg).toBeHidden();
   await expect(row).toHaveCount(0);
-  made.pictureId = undefined;
+  made.pictureRef = undefined;
 
-  // Afterwards, edit mode marks the folder's missing background.
+  // Afterwards (never quietly blank, never pointing at a picture that's gone): the delete cleared the folder's
+  // background on the server, as the question said, and edit mode has no failed background to mark.
+  expect((await readDashboard(page, f.dash)).tabs[0].items[0].folder?.background).toBeUndefined();
   await page.goto(f.path);
   const folder = page.locator(`[data-node-id="${f.folderId}"]`);
   await expect(folder).toBeVisible();
   await page.locator('[aria-label="Enter edit mode"]').click();
   await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
-  await expect(folder.locator('[data-bg-failed="folder"]').first()).toContainText("Background image couldn't be loaded");
+  await expect(folder.locator('[data-bg-failed]')).toHaveCount(0);
 });
 
-test('Settings › Backgrounds: one toolbar, built-in backgrounds paged, listed with ?v= and no Edit or Delete of their own', async ({ page }) => {
+test('Settings › Backgrounds: one toolbar, the one list paged, a built-in listed with ?v=, Edit… but no Delete (ruling 3)', async ({ page }) => {
   await page.goto('/settings/backgrounds');
-  // No chips: one Search, Category and Sort by, as on Settings › Icons.
+  // No chips: one Search, Source, Category and Sort by, as on Settings › Icons.
   await expect(page.getByRole('group', { name: 'Show backgrounds by category' })).toHaveCount(0);
   const bar = page.getByRole('group', { name: 'Find backgrounds' });
   await expect(bar.getByRole('combobox', { name: 'Category' })).toBeVisible();
   await expect(bar.getByRole('combobox', { name: 'Category' }).locator('optgroup[label="Categories"]')).toHaveCount(1);
-  const builtIn = page.getByRole('list', { name: 'Built-in backgrounds' });
   // Paged at 50 by the shared pager.
-  await expect(builtIn.locator(':scope > li')).toHaveCount(50);
-  await expect(page.getByRole('navigation', { name: 'Built-in backgrounds pages' })).toBeVisible();
-  await bar.getByRole('searchbox', { name: 'Search', exact: true }).fill('Dark server racks');
-  await expect(page.locator('#builtin-heading')).toHaveText(/^Built-in backgrounds \(\d+\)$/);
-  // One count (rulebook 47 as amended): the heading keeps the total; "Found n of m" beside the search counts across
-  // both lists; a short list has no count line under it.
-  await expect(bar.locator('[data-found]')).toHaveText(/^Found \d+ of [\d,]+ in Your backgrounds and Built-in backgrounds$/);
+  await expect(list(page).locator(':scope > li')).toHaveCount(50);
+  await expect(page.getByRole('navigation', { name: 'Backgrounds pages' })).toBeVisible();
+  // One count (rulebook 47 as amended): "Found n of m" beside the search counts the one list; a short list has no
+  // count line under it, and no pager.
+  await searchFor(page, 'Dark server racks');
+  await expect(bar.locator('[data-found]')).toHaveText(/^Found \d+ of [\d,]+$/);
   await expect(page.locator('[data-showing]')).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Built-in backgrounds pages' })).toHaveCount(0);
-  const grid = builtIn.locator(':scope > li[data-bg-url="/presets/network-grid.jpg"]');
+  await expect(page.getByRole('navigation', { name: 'Backgrounds pages' })).toHaveCount(0);
+  const grid = rowOf(page, 'preset:network-grid.jpg');
   await expect(grid).toHaveCount(1);
   await expect(grid.locator('.thumb img')).toHaveAttribute('src', /^\/presets\/network-grid\.jpg\?v=/);
-  await expect(grid.locator('.head').getByRole('button', { name: /^Edit/ })).toHaveCount(0);
+  // A built-in has Edit… (rename, move: owner 2026-11-29, controller ruling 3), never Delete.
+  await expect(grid.locator('.head').getByRole('button', { name: /^Edit/ })).toHaveCount(1);
   await expect(grid.locator('.head').getByRole('button', { name: /^Delete/ })).toHaveCount(0);
   // The bigger background: about 320 px wide, with its pixel and file size; Escape closes it. (Focus
   // leaves the search box first: Escape there would clear the search, and the list under the pointer.)
@@ -143,17 +167,16 @@ test('Settings › Backgrounds: one toolbar, built-in backgrounds paged, listed 
 });
 
 test('Settings › Backgrounds: a background used in three places at 1024 px and Extra large text, every place listed; at 720 px (the narrowest Settings) the buttons wrap under the name', async ({ page, context }) => {
-  test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over; where a background is used is read from the old storage (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
   const p = `bgq${Date.now().toString(36)}`;
-  const preset = '/presets/network-grid.jpg';
-  const f = await importWithFolder(page, context, p, 'preset:network-grid.jpg', true);
+  const preset = 'preset:network-grid.jpg';
+  const f = await importWithFolder(page, context, p, preset, true);
   await page.setViewportSize({ width: 1024, height: 800 });
   await page.goto('/settings/backgrounds');
-  await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('Dark server racks');
+  await searchFor(page, 'Dark server racks');
   const up = page.locator('.navbar').getByRole('button', { name: 'Increase text size' });
   for (let i = 0; i < 4 && (await up.isEnabled()); i++) await up.click();
   await expect(up).toBeDisabled();
-  const row = page.getByRole('list', { name: 'Built-in backgrounds' }).locator(`:scope > li[data-bg-url="${preset}"]`);
+  const row = rowOf(page, preset);
   await expect(row.locator('[data-used]')).toHaveText('used by 1 dashboard, 1 tab and 1 folder');
   // Always listed (no disclosure to open): every place, each with Locate and Edit… (Task 48).
   const places = row.locator('.places');
@@ -173,7 +196,7 @@ test('Settings › Backgrounds: a background used in three places at 1024 px and
   // At 720 px (normal text, the narrowest Settings, Task 109), a place's Locate drops below its name, as Duplicates' buttons do.
   await page.setViewportSize({ width: 720, height: 800 });
   await page.reload();
-  await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('Dark server racks');
+  await searchFor(page, 'Dark server racks');
   const folderRow = row.locator('.places > li[data-place-kind="folder"]');
   const nameBox = (await folderRow.locator('.row-name').boundingBox())!;
   const btnBox = (await folderRow.getByRole('button', { name: 'Locate' }).boundingBox())!;
@@ -193,16 +216,13 @@ test('Settings › Backgrounds: a background used in three places at 1024 px and
 });
 
 test("Settings › Backgrounds: Edit… on a folder place saves its new background straight to the dashboard; Locate shows it", async ({ page, context }) => {
-  test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over; where a background is used is read from the old storage (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
   const p = `bge${Date.now().toString(36)}`;
-  const from = '/presets/network-grid.jpg';
-  const to = '/presets/data-center.jpg';
-  const f = await importWithFolder(page, context, p, 'preset:network-grid.jpg');
+  const from = 'preset:network-grid.jpg';
+  const to = 'preset:data-center.jpg';
+  const f = await importWithFolder(page, context, p, from);
   await page.goto('/settings/backgrounds');
-  const search = page.getByRole('searchbox', { name: 'Search', exact: true });
-  await search.fill('Dark server racks');
-  const builtIn = page.getByRole('list', { name: 'Built-in backgrounds' });
-  const grid = builtIn.locator(`:scope > li[data-bg-url="${from}"]`);
+  await searchFor(page, 'Dark server racks');
+  const grid = rowOf(page, from);
   const place = grid.locator('.places > li[data-place-kind="folder"]').filter({ hasText: `${f.name} › Media › Services` });
   await expect(place).toHaveCount(1);
   await place.getByRole('button', { name: `Edit ${f.name} › Media › Services` }).click();
@@ -215,8 +235,13 @@ test("Settings › Backgrounds: Edit… on a folder place saves its new backgrou
   // Saved on the server (no edit mode), and the place moved to its new background.
   expect((await readDashboard(page, f.dash)).tabs[0].items[0].folder?.background).toMatchObject({ kind: 'picture', picture: 'preset:data-center.jpg' });
   await expect(place).toHaveCount(0);
-  await search.fill('Patch panel cables');
-  const dc = builtIn.locator(`:scope > li[data-bg-url="${to}"]`);
+  // The save's toasts are read, then dismissed, as a person would: they sit over the list's right-hand side (in a
+  // dev build each table change also says no backup was made, until phase 3.12), where Locate is.
+  const toasts = page.locator('.toast-container').getByRole('button', { name: 'Dismiss' });
+  await expect(toasts.first()).toBeVisible();
+  while ((await toasts.count()) > 0) await toasts.first().click();
+  await searchFor(page, 'Patch panel cables');
+  const dc = rowOf(page, to);
   const moved = dc.locator('.places > li[data-place-kind="folder"]').filter({ hasText: `${f.name} › Media › Services` });
   await expect(moved).toHaveCount(1);
   // Locate: the folder, drawn with its new background.
@@ -233,20 +258,21 @@ test("Settings › Backgrounds: Edit… on a folder place saves its new backgrou
 // refuses a background in use: the in-use question then opens with its places (each with Locate), as an
 // icon's does. Nothing is deleted until "Delete anyway".
 test("a background whose use couldn't be checked is refused by the server when in use, and its places are shown", async ({ page, context }) => {
-  test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over; where a background is used is read from the old storage (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
   const p = `bgc${Date.now().toString(36)}`;
   const pictureName = `Background ${p}`;
   await page.goto('/settings/backgrounds');
-  await page.getByLabel('Choose backgrounds to upload').setInputFiles({ name: `${pictureName}.png`, mimeType: 'image/png', buffer: PNG });
+  await page.getByLabel('Choose backgrounds to upload').setInputFiles({ name: `${pictureName}.png`, mimeType: 'image/png', buffer: uniquePng() });
   await expect(page.getByText('Uploaded 1 background.')).toBeVisible();
-  const row = page.getByRole('list', { name: 'Your backgrounds' }).locator(':scope > li').filter({ has: page.getByRole('button', { name: pictureName, exact: true }) });
-  const url = await row.getAttribute('data-bg-url');
-  made.pictureId = (await row.getAttribute('data-bg-id')) ?? undefined;
-  const f = await importWithFolder(page, context, p, `yours:${made.pictureId}`);
+  await showYours(page);
+  const row = rowNamed(page, pictureName);
+  made.pictureRef = (await row.getAttribute('data-picture-ref')) ?? undefined;
+  expect(made.pictureRef).toMatch(/^yours:\d+$/);
+  const f = await importWithFolder(page, context, p, made.pictureRef!);
 
   // Where backgrounds are used can't be read now (the delete's own server check still can).
   await page.route('**/api/backgrounds/usage', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Test: usage unreadable' }) }));
   await page.reload();
+  await showYours(page);
   await row.getByRole('button', { name: `Delete ${pictureName}` }).click();
   const ask = page.getByRole('dialog', { name: `Delete "${pictureName}"?` });
   await expect(ask).toContainText("Where it is used couldn't be checked");
@@ -264,5 +290,6 @@ test("a background whose use couldn't be checked is refused by the server when i
   // Not deleted.
   await page.unroute('**/api/backgrounds/usage');
   await page.reload();
+  await showYours(page);
   await expect(row).toHaveCount(1);
 });

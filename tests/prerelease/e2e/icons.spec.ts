@@ -1,33 +1,12 @@
-import zlib from 'node:zlib';
 import { test, expect, type Page } from './fixtures';
-import { getCsrfToken, deleteDashboardsNamed, setUsableWidth, seedDashboard } from '../helpers';
+import { getCsrfToken, deleteDashboardsNamed, setUsableWidth, seedDashboard, uniquePng } from '../helpers';
 import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Settings › Icons, in a REAL browser and server: upload (one and several), rename, recategorise,
 // delete (an icon in use lists its places first), the user's categories (Manage categories), search, the sidebar
 // position, the offline note, and a failed upload is a visible error. Synthetic images only.
 
-// A 1×1 PNG of its own for each upload: HOPS keeps one copy of a picture uploaded twice (the second upload is the
-// entry already there, rework 3.4), so tests that upload several icons each give a different picture.
-let pngs = 0;
-function uniquePng(): Buffer {
-	const n = ++pngs;
-	const pixel = Buffer.from([0, (n * 37) & 255, (n * 101 + Date.now()) & 255, (Math.random() * 256) | 0, 255]);
-	const chunk = (type: string, data: Buffer) => {
-		const len = Buffer.alloc(4);
-		len.writeUInt32BE(data.length);
-		const crc = Buffer.alloc(4);
-		crc.writeUInt32BE(zlib.crc32(Buffer.concat([Buffer.from(type), data])) >>> 0);
-		return Buffer.concat([len, Buffer.from(type), data, crc]);
-	};
-	const ihdr = Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]); // 1×1, 8-bit RGBA
-	return Buffer.concat([
-		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-		chunk('IHDR', ihdr),
-		chunk('IDAT', zlib.deflateSync(pixel)),
-		chunk('IEND', Buffer.alloc(0))
-	]);
-}
+// A picture of its own for each upload (HOPS keeps one copy of a picture uploaded twice).
 const png = (name: string) => ({ name, mimeType: 'image/png', buffer: uniquePng() });
 
 const side = (page: Page) => page.getByRole('navigation', { name: 'Settings sections' });

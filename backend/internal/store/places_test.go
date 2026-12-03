@@ -179,3 +179,25 @@ func TestEditEntryRefusals(t *testing.T) {
 		t.Fatalf("a refused edit left %d thin rows (%v)", thin, err)
 	}
 }
+
+// A folder's background place names the folders holding it, not the folder itself (UsePlace's rule, as a tile's
+// place): the browser adds the folder's own name and id, so a folder was named twice ("Home › Media › Services ›
+// Services", found by backgrounds-page.spec in a real browser) and its Locate opened it twice.
+func TestAFolderBackgroundPlaceIsNotAmongItsOwnFolders(t *testing.T) {
+	valid := func(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
+	l := &layoutNames{
+		dash: map[string][2]string{"d": {"/home", "Home"}},
+		tab:  map[string][2]string{"t": {"d", "Media"}},
+		items: map[string]layoutItem{
+			"outer": {kind: "folder", name: "Outer", tab: valid("t")},
+			"svc":   {kind: "folder", name: "Services", parent: valid("outer"), parentIsFolder: true},
+		},
+	}
+	p, ok := choicePlace(l, valid(""), valid(""), valid("svc"))
+	if !ok || p.Kind != UseFolder || p.ID != "svc" || p.Name != "Services" || p.TabID != "t" {
+		t.Fatalf("place %+v (%v)", p, ok)
+	}
+	if !slices.Equal(p.FolderIDs, []string{"outer"}) || !slices.Equal(p.Folders, []string{"Outer"}) {
+		t.Fatalf("folders %v %v, want only the folder holding it", p.FolderIDs, p.Folders)
+	}
+}

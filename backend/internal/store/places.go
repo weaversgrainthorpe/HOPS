@@ -257,12 +257,8 @@ func choicePlace(l *layoutNames, dash, tab, folder sql.NullString) (UsePlace, bo
 		l.fillTab(&p, tab.String)
 		return p, ok
 	case folder.Valid:
-		p, ok := l.itemPlace(folder.String)
-		if ok { // a folder's background place names the folder among its folders (Settings › Backgrounds' row)
-			p.FolderIDs = append(p.FolderIDs, folder.String)
-			p.Folders = append(p.Folders, p.Name)
-		}
-		return p, ok
+		// The folder's place: its own id and name, and the folders holding it (never itself: UsePlace's rule).
+		return l.itemPlace(folder.String)
 	}
 	return UsePlace{}, false
 }

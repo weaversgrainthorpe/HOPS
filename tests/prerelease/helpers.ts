@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import * as zlib from 'node:zlib';
 
 // Helpers shared across e2e specs. Keep these tight — generic helpers that
 // every spec needs (unique names, simple CRUD via UI, CSRF-aware fetch).
@@ -22,6 +23,31 @@ import * as path from 'node:path';
  */
 export function uniqueName(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/**
+ * A 1×1 PNG of its own each time it is called. HOPS keeps one copy of a picture uploaded twice (an upload of a
+ * picture already there is the entry already there, rework 3.4), so a test that uploads several pictures, or that
+ * must not meet another test's leftover, gives each a different picture.
+ */
+let uniquePngs = 0;
+export function uniquePng(): Buffer {
+  const n = ++uniquePngs;
+  const pixel = Buffer.from([0, (n * 37) & 255, (n * 101 + Date.now()) & 255, (Math.random() * 256) | 0, 255]);
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(zlib.crc32(Buffer.concat([Buffer.from(type), data])) >>> 0);
+    return Buffer.concat([len, Buffer.from(type), data, crc]);
+  };
+  const ihdr = Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]); // 1×1, 8-bit RGBA
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', zlib.deflateSync(pixel)),
+    chunk('IEND', Buffer.alloc(0))
+  ]);
 }
 
 /**
@@ -488,11 +514,12 @@ export function folderButtonName(name: string, n: number): RegExp {
 }
 
 /**
- * The background picker's picture list is Settings › Backgrounds' own list in choose mode (Task 68b):
- * find a picture by its name with the list's Search, then click its Choose (or Add to slideshow).
+ * The background picker's picture list is Settings › Backgrounds' own list in choose mode (Task 68b; since rework
+ * 3.4 the one list, PictureList): find a picture by its name with the list's Search, then click its Choose (or Add
+ * to slideshow).
  */
 export async function choosePicture(picker: Locator, name: string): Promise<void> {
-  await picker.locator('[data-bg-list="choose"]').getByRole('searchbox', { name: 'Search' }).fill(name);
+  await picker.locator('[data-picture-list]').getByRole('searchbox', { name: 'Search', exact: true }).fill(name);
   await picker.getByRole('button', { name: new RegExp(`^(Choose ${name}|Add ${name} to the slideshow)$`) }).click();
 }
 
