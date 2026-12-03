@@ -234,8 +234,11 @@ const serverSets = SERVER_PREFIXES.map((prefix) => ({
   set: collections[prefix],
 }));
 const setSame = (s) => existsSync(s.path) && packMatches(readFileSync(s.path), s.set);
-// Files of the old whole-set format (Task 144's <prefix>.json.gz): none may be left beside the packs.
-const oldSetFiles = existsSync(SERVER_SETS_DIR) ? readdirSync(SERVER_SETS_DIR).filter((f) => !f.endsWith('.pack')).map((f) => join(SERVER_SETS_DIR, f)) : [];
+// Files of the old whole-set format (Task 144's <prefix>.json.gz): none may be left beside the packs. The sets'
+// own categories (categories.txt.gz, written beside them) are not one.
+const oldSetFiles = existsSync(SERVER_SETS_DIR)
+  ? readdirSync(SERVER_SETS_DIR).map((f) => join(SERVER_SETS_DIR, f)).filter((f) => !f.endsWith('.pack') && f !== SERVER_CATEGORIES_OUT)
+  : [];
 
 // 3c2. How many icons are built in, for the words that count them (Help, About, and the docs, whose
 //      "About n" a test compares with these): one source, so the counts can't drift apart.
