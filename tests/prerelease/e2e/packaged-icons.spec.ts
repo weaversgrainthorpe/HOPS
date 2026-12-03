@@ -285,7 +285,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		await expect(slot.locator('svg')).toBeVisible();
 	});
 
-	test('the Category list counts every category (Uploads, Discovered, then A–Z), adding up to All, and filters the one list', async ({ page }) => {
+	test('the Category list counts every category (Uploads, Discovered, then A–Z); its counts add up to All (under Both with the set-only line and the overlap, under Dashboard Icons alone); it filters the one list', async ({ page }) => {
 		await openIcons(page);
 		await expect(page.getByRole('list', { name: 'Built-in categories' })).toHaveCount(0);
 		const cat = page.getByLabel('Category', { exact: true });
@@ -330,6 +330,15 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		expect(axOptions).toEqual(labels);
 		expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
 		expect(labels.find((l) => l.startsWith('Media & Streaming'))).toMatch(/\([1-9][\d,]*\)$/);
+		// Under Both the counts add up (R3.4 review B13): the Category counts, plus the built-ins only in their set's
+		// own categories (the line under the list says how many), less the icons counted in two categories, are All.
+		const answer = await (await page.request.get('/api/icons?size=1')).json();
+		expect(answer.setOnly).toBeGreaterThan(0);
+		await expect(page.getByTestId('set-only-count')).toHaveText(
+			`In a set's own categories — ${answer.setOnly.toLocaleString('en-GB')} (choose the set as Source to see them)`
+		);
+		expect(answer.all).toBe(num(labels[0]));
+		expect(labels.slice(1).reduce((t, l) => t + num(l), 0) + answer.setOnly - answer.overlap).toBe(num(labels[0]));
 		// Every app logo is in exactly one of HOPS's categories (Task 154), so with Source Dashboard Icons the
 		// counts add up to All.
 		await chooseSource(page, 'Dashboard Icons');

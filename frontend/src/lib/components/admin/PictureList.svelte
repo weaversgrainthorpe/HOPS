@@ -618,6 +618,14 @@
     <div class="field">
       <label for={`${listId}-category`}>Category</label>
       <CategorySelect id={`${listId}-category`} categories={categoryChoices} firstIds={FIRST_CATEGORIES[kind]} counts={categoryCounts} allLabel="All categories" allCount={list?.all} bind:value={category} />
+      <!-- The counts add up (R3.4 review B13): the built-ins only in their set's own categories, and the overlap. While a
+           set is the Source its own categories are listed beside this (with the overlap note there). -->
+      {#if list && setChoices.length === 0 && list.setOnly > 0}
+        <p class="muted small set-note" data-testid="set-only-count">In a set's own categories — {formatCount(list.setOnly)} (choose the set as Source to see them)</p>
+      {/if}
+      {#if list && setChoices.length === 0 && list.overlap > 0}
+        <p class="muted small set-note" data-testid="category-overlap-note">{SET_CATEGORY_NOTE}</p>
+      {/if}
     </div>
     {#if setChoices.length > 0}
       <div class="field">
