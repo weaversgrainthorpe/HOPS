@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 import { seedDashboard } from '../helpers';
-import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
+import type { PictureList, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Option B): backups keep their images, in a REAL browser and server. This starts its own
 // HOPS on its own data directory (a restore restarts the server, which the shared test server
@@ -130,6 +130,17 @@ test.describe('backups keep their images', () => {
 		return cfg.dashboards.find((d: { name: string }) => d.name === dashName) as { id: string; revision: number } | undefined;
 	}
 
+	/** Deletes the uploaded icon although a tile uses it (the one list, rework 3.4: found among yours by its address,
+	 *  deleted by its pointer; ?clear=1 is "Delete anyway", which leaves the tile with no icon). */
+	async function deleteUploadedIcon() {
+		const r = await page.request.get('/api/icons?source=yours&size=200');
+		expect(r.status(), await r.text()).toBe(200);
+		const icon = ((await r.json()) as PictureList).rows.find((i) => i.entry.address === iconUrl);
+		expect(icon, 'the uploaded icon is listed').toBeTruthy();
+		const del = await page.request.delete(`/api/icons/${encodeURIComponent(icon!.entry.ref)}?clear=1`, { headers: await csrf() });
+		expect(del.status(), await del.text()).toBe(200);
+	}
+
 	async function expectTileImageShows() {
 		await page.goto(dashPath);
 		const img = page.locator(`img[src="${iconUrl}"]`).first();
@@ -208,11 +219,7 @@ c.commit()
 		beforeDelete = (await list()).backups.find((b) => b.name.endsWith('_manual.db.gz'))!.name;
 
 		// Delete the icon (confirmed although in use) and the dashboard that used it.
-		const icons = await (await page.request.get('/api/icons')).json();
-		const icon = icons.find((i: { imageUrl?: string }) => i.imageUrl === iconUrl);
-		expect(icon, 'the uploaded icon is listed').toBeTruthy();
-		const del = await page.request.delete(`/api/icons/${icon.id}?force=1`, { headers: await csrf() });
-		expect(del.status(), await del.text()).toBe(200);
+		await deleteUploadedIcon();
 		const d = (await dashboard())!;
 		const dd = await page.request.delete(`/api/dashboards/${d.id}?revision=${d.revision}`, { headers: await csrf() });
 		expect(dd.status(), await dd.text()).toBe(200);
@@ -255,9 +262,7 @@ c.commit()
 	test('an uploaded archive, restored, brings its images back', async () => {
 		// Make HOPS forget the image entirely: delete the icon and dashboard again, then every
 		// backup, so the attic sweep removes it (nothing refers to it any more).
-		const icons = await (await page.request.get('/api/icons')).json();
-		const icon = icons.find((i: { imageUrl?: string }) => i.imageUrl === iconUrl);
-		expect((await page.request.delete(`/api/icons/${icon.id}?force=1`, { headers: await csrf() })).status()).toBe(200);
+		await deleteUploadedIcon();
 		const d = (await dashboard())!;
 		expect((await page.request.delete(`/api/dashboards/${d.id}?revision=${d.revision}`, { headers: await csrf() })).status()).toBe(200);
 		for (const b of (await list()).backups) {

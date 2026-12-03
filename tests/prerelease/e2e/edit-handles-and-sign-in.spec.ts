@@ -148,18 +148,20 @@ test.describe('editing changes in a real browser', () => {
     await picker.getByRole('radio', { name: 'Its own background' }).check();
     await picker.getByRole('button', { name: /^Image$/ }).click();
 
-    // /presets/network-grid.jpg (Dark server racks): one row in the background list (Settings › Backgrounds'
-    // own, in choose mode), and every row a different background.
-    const rows = picker.locator('[data-bg-list="choose"] li[data-bg-url="/presets/network-grid.jpg"]');
+    // /presets/network-grid.jpg (Dark server racks): one row in the background list (Settings › Backgrounds' one
+    // list, in choose mode; rework 3.4: a row by its pointer, "preset:<file>"), and every row a different background.
+    const list = picker.locator('[data-picture-kind="background"]').getByRole('list', { name: 'Backgrounds', exact: true });
+    const rows = list.locator(':scope > li[data-picture-ref="preset:network-grid.jpg"]');
     await picker.getByRole('searchbox', { name: 'Search' }).fill('Dark server racks');
     await expect(rows).toHaveCount(1);
     await rows.getByRole('button', { name: 'Choose Dark server racks' }).click();
-    await expect(picker.locator('[data-bg-list="choose"] [data-chosen]')).toHaveCount(1);
+    await expect(list.locator(':scope > li[data-chosen]')).toHaveCount(1);
     await expect(rows.locator('img').first()).toHaveAttribute('src', /^\/presets\/network-grid\.jpg\?v=/); // drawn with the build's version
     await expect(picker.locator('[data-chosen-picture] .chosen-name')).toHaveText('Dark server racks');
     // Every row in the unfiltered list is a different background.
     await picker.getByRole('searchbox', { name: 'Search' }).fill('');
-    const urls = await picker.locator('[data-bg-list="choose"] li[data-bg-url]').evaluateAll((els) => els.map((e) => e.getAttribute('data-bg-url')));
+    await expect(list.locator(':scope > li[data-picture-ref]').nth(1)).toBeVisible();
+    const urls = await list.locator(':scope > li[data-picture-ref]').evaluateAll((els) => els.map((e) => e.getAttribute('data-picture-ref')));
     expect(urls.length).toBeGreaterThan(0);
     expect(new Set(urls).size).toBe(urls.length);
   });
