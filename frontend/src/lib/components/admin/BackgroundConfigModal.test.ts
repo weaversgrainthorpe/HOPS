@@ -412,13 +412,15 @@ describe('BackgroundConfigModal at every level', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
-  it("a stored single background HOPS can't draw blocks Save, said as missing, with only the built-in route", async () => {
+  // Phase 3.4: backgrounds of yours can be chosen again (an upload, From address), so the words no longer send the
+  // admin to the built-in ones only.
+  it("a stored single background HOPS can't draw blocks Save, said as missing, with where to choose another", async () => {
     const { onSave } = open('tab', { kind: 'picture', picture: 'yours:404' });
     await save();
     expect(onSave).not.toHaveBeenCalled();
     const said = screen.getAllByRole('alert').map((a) => a.textContent ?? '');
-    expect(said).toContain('This background is no longer in HOPS. Choose a built-in one below.');
-    expect(said.join(' ')).not.toMatch(/From address|upload|yours:/i);
+    expect(said).toContain('This background is no longer in HOPS. Choose another below.');
+    expect(said.join(' ')).not.toMatch(/yours:|built-in one/i);
   });
 
   it('an empty slideshow is refused visibly', async () => {

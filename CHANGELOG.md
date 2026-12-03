@@ -327,7 +327,7 @@ background picker and message in HOPS look and read the same.
   used-by row with **Locate** and, for a tile, **Edit…**; and a bigger icon when you point at, Tab to or
   tap one.
 - **The Edit icon window has Cancel and Save,** so you can try icons and
-  back out. An upload goes straight into **Your icons › Uploads**, as the
+  back out. An upload goes straight into the **Uploads** category, as the
   line under **Upload** says.
 - **Every category can have its own icon (optional):** icon, background
   and Discovery categories alike, with **No icon** as for a tile. The icon
@@ -341,8 +341,8 @@ background picker and message in HOPS look and read the same.
   folder Add to dashboard makes.
 - **Every upload goes into Uploads:** on **Settings › Icons**, **Settings ›
   Backgrounds** and in both pickers, **Upload** and **From address** always
-  put the icon or background in **Uploads** (**Your icons › Uploads** or **Backgrounds ›
-  Uploads**), as the line under **Upload** says. To move one to
+  put the icon or background in its **Uploads** category, as the line under
+  **Upload** says. To move one to
   another category, click its **Edit…**. You add, change and delete
   categories on the two Settings pages.
 - **One Manage categories button:** at the top of **Settings › Icons**,

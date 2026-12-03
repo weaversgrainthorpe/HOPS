@@ -39,7 +39,7 @@ dialog has:
   *Preview unavailable* rather than showing a blank.
 - **Browse**, which opens the icon library (see below).
 - **Upload**, to use an image of your own. It is stored in HOPS straight
-  away and goes into **Your icons › Uploads**, as the line under **Upload**
+  away and goes into the **Uploads** category, as the line under **Upload**
   says, so you can reuse it on other tiles. Rename, move or delete it in
   **Settings › Icons** (that line names the page as plain text: finish the
   dialog first, then open Settings from the gear, top right).
@@ -49,8 +49,8 @@ dialog has:
 
 Click **Save** at the bottom of the **Edit icon** dialog to use what you
 chose. **Cancel** (or the **×** at its top right, or Escape) closes it and
-keeps the icon you had; an icon you uploaded stays in **Your icons ›
-Uploads** either way. Then click **Save** in the tile, folder or tab dialog,
+keeps the icon you had; an icon you uploaded stays in **Uploads** either
+way. Then click **Save** in the tile, folder or tab dialog,
 then **Save** in the editing toolbar. Like every edit, the icon change is
 part of your draft until you save.
 
@@ -67,7 +67,7 @@ separate from the tile's background and text.
   Awesome. The same search finds the same icons as on **Settings › Icons**.
 - Every built-in icon works with no internet, so any of them can be chosen.
 - **Upload icons** and **From address** add your own. They always go into
-  **Your icons › Uploads**, here and on **Settings › Icons**, as the line
+  the **Uploads** category, here and on **Settings › Icons**, as the line
   under **Upload** says. To move an icon to another category, click its
   **Edit…** and choose the **Category**. To add, change or delete
   categories, click **Manage categories in Settings › Icons** (under

@@ -34,6 +34,8 @@ export const PICTURE_RIGHTS_HINT = 'Only add pictures you have the right to use.
  * same name as on Settings › Icons and Backgrounds' "Uploads"). Every message that says so uses this.
  */
 export const UPLOADS_PLACE = 'Uploads (Settings › Icons)';
+/** The same for backgrounds: their Uploads category, and the page it is on. */
+export const BACKGROUND_UPLOADS_PLACE = 'Uploads (Settings › Backgrounds)';
 
 /**
  * A default icon name from a picture's web address: its file name without the extension, else the

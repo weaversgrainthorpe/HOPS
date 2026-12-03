@@ -38,7 +38,11 @@ describe('removed pictures', () => {
 	});
 
 	it('says what was copied in and where it went, and what was removed; a capped list says so', () => {
-		expect(summaryLine(rec)).toBe('Copied 2 pictures into HOPS (in Your icons › Uploads). Removed 2 pictures.');
+		expect(summaryLine(rec)).toBe('Copied 2 pictures into HOPS, to Uploads (Settings › Icons). Removed 2 pictures.');
+		expect(summaryLine({ ...rec, copiedIcons: 1, copiedBackgrounds: 1 })).toBe(
+			'Copied 2 pictures into HOPS, to Uploads (Settings › Icons) and Uploads (Settings › Backgrounds). Removed 2 pictures.'
+		);
+		expect(summaryLine(rec)).not.toContain('Your icons');
 		expect(summaryLine({ ...rec, copiedIcons: 0, removed: 2500 })).toBe('Removed 2,500 pictures. The first 2 are listed here; HOPS lists at most that many for one pass.');
 	});
 

@@ -10,6 +10,7 @@ import type { RemovedPicture, RemovedRecord } from '$lib/utils/api';
 import { iconPlace, backgroundPlace, type UsagePlace } from '$lib/usage/places';
 import { formatCount } from '$lib/utils/formatCount';
 import { downloadName } from '$lib/utils/download';
+import { UPLOADS_PLACE, BACKGROUND_UPLOADS_PLACE } from '$lib/icons/iconManage';
 
 /** The page, for links and words. */
 export const REMOVED_PICTURES_PLACE = 'Settings › Database › Removed pictures';
@@ -36,8 +37,8 @@ export function summaryLine(rec: RemovedRecord): string {
 	const parts: string[] = [];
 	const copied = rec.copiedIcons + rec.copiedBackgrounds;
 	if (copied > 0) {
-		const where = [rec.copiedIcons > 0 ? 'Your icons › Uploads' : '', rec.copiedBackgrounds > 0 ? 'Your backgrounds › Uploads' : ''].filter(Boolean);
-		parts.push(`Copied ${pictures(copied)} into HOPS (in ${where.join(' and ')}).`);
+		const where = [rec.copiedIcons > 0 ? UPLOADS_PLACE : '', rec.copiedBackgrounds > 0 ? BACKGROUND_UPLOADS_PLACE : ''].filter(Boolean);
+		parts.push(`Copied ${pictures(copied)} into HOPS, to ${where.join(' and ')}.`);
 	}
 	parts.push(rec.removed > 0 ? `Removed ${pictures(rec.removed)}.` : 'Nothing was removed.');
 	if (rec.removed > rec.rows.length) {

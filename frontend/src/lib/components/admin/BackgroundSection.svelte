@@ -249,8 +249,8 @@
   const unsafeImages = $derived(slideshowImages.filter((p) => !isSafeBackgroundUrl(addr(p))));
   // Visible problems (no silent failures): a stored picture that can't be used. (A refused Save is the
   // host's to show: build() returns it.)
-  // While a new background of yours is refused (until 3.4), the words send the admin only to the built-in ones.
-  const URL_RULE = 'This background is no longer in HOPS. Choose a built-in one below.';
+  // Any background below can be chosen instead: a built-in one, one of yours, an upload or From address.
+  const URL_RULE = 'This background is no longer in HOPS. Choose another below.';
   const singleUrlBad = $derived(singleImageUrl.trim() !== '' && !isSafeBackgroundUrl(addr(singleImageUrl.trim())));
 
   // Animation preview state

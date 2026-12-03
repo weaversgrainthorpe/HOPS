@@ -19,8 +19,7 @@ vi.mock('$lib/utils/api', async () => ({
   getConfig: vi.fn(),
   saveDashboardV3: vi.fn(),
   lookupAddress: vi.fn(),
-  addFoundIcon: vi.fn(),
-  getIcons: vi.fn(async () => ({ icons: [], categories: [] }))
+  addFoundIcon: vi.fn()
 }));
 
 import * as api from '$lib/utils/api';

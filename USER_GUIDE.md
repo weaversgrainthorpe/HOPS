@@ -848,7 +848,7 @@ yet) opens the icon editor:
   first: tiles, folders, tabs and dashboards, and any icon, background or
   Discovery category or detector that shows it, each with
   **Locate**; you choose **Delete anyway** or **Cancel**). **Upload icons**
-  and **From address** always put the icon in **Your icons › Uploads**, as
+  and **From address** always put the icon in the **Uploads** category, as
   the line under **Upload** says. To move one to another category, click its
   **Edit…**. Categories are added, changed (**Edit…**) and deleted in
   **Settings › Icons › Manage categories**, as the line under **Category**
@@ -863,13 +863,13 @@ yet) opens the icon editor:
 - The **×** beside the icon means **No icon**: it removes the icon.
 - **Upload** adds your own image (PNG, JPG, GIF, WebP or SVG; up to 2 MB
   by default, set under **Settings › Global settings › Uploads › Largest
-  icon**). It goes straight into **Your icons › Uploads**, as the
+  icon**). It goes straight into the **Uploads** category, as the
   line under **Upload** says, named after the file: you'll find it in **Settings › Icons**
-  and under **Your icons** in the picker, ready to use on other tiles.
+  and in the picker, ready to use on other tiles.
 - **Icon background** puts a colour behind the icon.
 - Click **Save** to use what you chose. **Cancel** (or the **×** at its
   top right, or Escape) closes it and keeps the icon the tile had. An
-  icon you uploaded stays in **Your icons › Uploads** either way: rename,
+  icon you uploaded stays in **Uploads** either way: rename,
   move or delete it in **Settings › Icons**.
 - If you delete, in **Browse**, the icon the tile was using, the tile's
   editor says *Icon deleted*: choose another icon, or **No icon**.
@@ -3257,8 +3257,8 @@ category lists are separate from them.
   the name). A name must be new, ignoring capitals, and can't be a built-in
   category's name. It starts with no icon. **Edit category** then opens for
   the new category, so you can choose an **Icon** (click **Choose an icon**:
-  search, **Browse**, or **Upload** your own, which goes in **Your icons ›
-  Uploads**) and click **Save**, or click **Cancel** to leave it with no
+  search, **Browse**, or **Upload** your own, which goes in **Uploads**)
+  and click **Save**, or click **Cancel** to leave it with no
   icon. **No icon** (beside **Icon**) in **Edit…** removes an icon.
 - Each row says how many **detectors** and **scan results**
   use it. The scan results are counted from every scan; when only some are in

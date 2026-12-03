@@ -27,8 +27,7 @@ vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   getConfig: vi.fn(),
   saveDashboardV3: vi.fn(),
-  lookupAddress: vi.fn(),
-  getIcons: vi.fn(async () => ({ icons: [], categories: [] }))
+  lookupAddress: vi.fn()
 }));
 
 import * as api from '$lib/utils/api';
