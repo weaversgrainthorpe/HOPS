@@ -154,7 +154,7 @@ test.describe('uploaded icons are in the library', () => {
 		await expect(row).toBeVisible({ timeout: 15_000 });
 		await expect(row.locator('[data-source-tag]')).toHaveText(['Built-in · Material Design']);
 		await expect(picker.locator('[data-online-tip]')).toHaveCount(0);
-		await expect(row.locator('[data-preview-thumb] svg')).toBeVisible({ timeout: 15_000 });
+		await expect(row.locator('[data-preview="ready"] svg')).toBeVisible({ timeout: 15_000 });
 		// Settings › Icons finds the same icons for the same search, in the same order.
 		const pickerKeys = await picker.locator('[data-picture-ref]').evaluateAll((els) => els.map((e) => e.getAttribute('data-picture-ref')));
 		// A built-in row is named by its icon's name ("Test Tube"); its ref is the set name it saves.
