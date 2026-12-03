@@ -16,9 +16,9 @@
   import IconPickerModal from './IconPickerModal.svelte';
   import { getPictureList, uploadPicture } from '$lib/utils/api';
   import type { PictureEntry, PictureRow } from '$lib/generated/wire';
-  import { iconUrlSummary, uploadTypeProblem, ICON_UPLOAD_TYPES, UPLOADS_PLACE, PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
+  import { iconUrlSummary, uploadTypeProblem, uploadsHint, ICON_UPLOAD_TYPES, UPLOADS_PLACE, PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
   import { drawnIcon } from '$lib/icons/iconPointer';
-  import { originTag } from '$lib/pictures/pictureList';
+  import { originTag, PICTURE_WORDS } from '$lib/pictures/pictureList';
   import { errorReason } from '$lib/utils/errors';
   import { HOPS_ICON_PREFIXES } from '$lib/icons/hopsIcons';
   import SourceTag from '../shared/SourceTag.svelte';
@@ -565,7 +565,8 @@
 
     <!-- Where an upload goes, said where it is made (not on hover only): plain text, so touch users see it too.
          Where they are sorted is plain text too, never a link that would leave the edit (Task 123). -->
-    <p class="hint upload-hint" data-testid="icon-upload-hint">Uploads go into Uploads. Sort them in Settings › Icons.</p>
+    <!-- THE upload line (tenet 12: the same words as the icon and background lists and pickers). -->
+    <p class="hint upload-hint" data-testid="icon-upload-hint">{uploadsHint(PICTURE_WORDS.icon.list)}</p>
     <p class="hint upload-hint" data-testid="picture-rights-hint">{PICTURE_RIGHTS_HINT}</p>
 
     {#if uploadError}

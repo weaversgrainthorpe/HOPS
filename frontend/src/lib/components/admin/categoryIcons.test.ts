@@ -277,7 +277,7 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			const dlg = await screen.findByRole('dialog', { name: /^Edit category: / });
 			await fireEvent.click(within(dlg).getByRole('button', { name: /Edit icon/ }));
 			const editor = await screen.findByRole('dialog', { name: `Icon for ${kind} category "Pets"` });
-			expect(within(editor).getByTestId('icon-upload-hint').textContent).toContain('Uploads go into Uploads. Sort them in Settings › Icons.');
+			expect(within(editor).getByTestId('icon-upload-hint').textContent).toBe('Uploads go into Icons › Uploads. To move one to another category, use its Edit…');
 			const file = new File([new Uint8Array([137, 80, 78, 71])], 'beach.png', { type: 'image/png' });
 			await fireEvent.change(within(editor).getByLabelText('Upload custom icon image'), { target: { files: [file] } });
 			await waitFor(() => expect(api.uploadPicture).toHaveBeenCalledTimes(1));
