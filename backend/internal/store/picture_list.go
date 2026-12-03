@@ -95,7 +95,10 @@ type ListCategory struct {
 	Ref     string `json:"ref"`
 	Name    string `json:"name"`
 	BuiltIn bool   `json:"builtIn"`
-	Count   int    `json:"count"`
+	// Icon is the category's own icon as a draft entry (Ref "" when none is chosen); NoIcon: No icon was chosen.
+	Icon   PictureEntry `json:"icon"`
+	NoIcon bool         `json:"noIcon,omitempty"`
+	Count  int          `json:"count"`
 }
 
 // ListSetCategory is one of a set's own categories.
@@ -397,7 +400,12 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 		perCat[r.category]++
 	}
 	for _, c := range cats.ordered {
-		out.Categories = append(out.Categories, ListCategory{Ref: c.ref, Name: c.name, BuiltIn: c.builtIn, Count: perCat[c.ref]})
+		icon := []PictureEntry{c.icon}
+		if err := FillBuiltInAddresses(icon, nil); err != nil {
+			return nil, failure(picturesCheckFailed, "reading HOPS's built-in icons", err)
+		}
+		out.Categories = append(out.Categories, ListCategory{Ref: c.ref, Name: c.name, BuiltIn: c.builtIn, Icon: icon[0],
+			NoIcon: c.noIcon, Count: perCat[c.ref]})
 	}
 	// The chosen set's own categories.
 	setNames, err := iconsets.CategoryNames(q.Source)
@@ -501,6 +509,8 @@ type listCats struct {
 type listCat struct {
 	ref, name string
 	builtIn   bool
+	icon      PictureEntry
+	noIcon    bool
 }
 
 func (c *listCats) name(ref string) string { return c.byRef[ref].name }
@@ -509,19 +519,23 @@ func (c *listCats) name(ref string) string { return c.byRef[ref].name }
 func listCategories(ctx context.Context, q querier, list string) (*listCats, error) {
 	out := &listCats{byID: map[int64]listCat{}, byRef: map[string]listCat{}}
 	for _, b := range BuiltInCategories(list) {
-		c := listCat{ref: b.Key, name: b.Name, builtIn: true}
+		c := listCat{ref: b.Key, name: b.Name, builtIn: true, icon: PictureEntry{Ref: b.Icon}}
 		out.byRef[c.ref] = c
 		out.ordered = append(out.ordered, c)
 	}
-	rows, err := q.QueryContext(ctx, `SELECT id, builtin_key, name FROM `+list+` ORDER BY position, id`)
+	rows, err := q.QueryContext(ctx, `SELECT c.id, c.builtin_key, c.name, c.icon_choice, i.id, i.builtin_key, i.name, i.colour,
+  f.sha256, f.media_type
+FROM `+list+` c LEFT JOIN icons i ON i.id = c.icon_id LEFT JOIN picture_files f ON f.sha256 = i.picture_sha256
+ORDER BY c.position, c.id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id int64
-		var key, name sql.NullString
-		if err := rows.Scan(&id, &key, &name); err != nil {
+		var iconID sql.NullInt64
+		var key, name, choice, iconKey, iconName, colour, sha, media sql.NullString
+		if err := rows.Scan(&id, &key, &name, &choice, &iconID, &iconKey, &iconName, &colour, &sha, &media); err != nil {
 			return nil, err
 		}
 		if key.Valid {
@@ -534,7 +548,13 @@ func listCategories(ctx context.Context, q querier, list string) (*listCats, err
 			out.byID[id] = c
 			continue
 		}
-		c := listCat{ref: YoursRef(id), name: name.String}
+		c := listCat{ref: YoursRef(id), name: name.String, noIcon: choice.String == "none"}
+		if iconID.Valid {
+			c.icon = PictureEntry{Ref: pictureRef(iconKey, iconID.Int64), Name: iconName.String, Colour: colour.String}
+			if sha.Valid {
+				c.icon.Address = picturesAddress(sha.String, media.String)
+			}
+		}
 		out.byID[id], out.byRef[c.ref] = c, c
 		out.ordered = append(out.ordered, c)
 	}

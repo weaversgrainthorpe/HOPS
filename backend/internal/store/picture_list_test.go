@@ -238,3 +238,29 @@ func TestListAnswerSize(t *testing.T) {
 		}
 	}
 }
+
+// The Category list carries each category's own icon as a draft entry (Manage categories draws it): a built-in's
+// from HOPS, yours as you chose it.
+func TestListCategoriesCarryTheirIcons(t *testing.T) {
+	ctx := context.Background()
+	db, p, icon, _ := usedSetup(t)
+	l, err := p.ListIcons(ctx, db, PictureListQuery{Size: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mine, media *ListCategory
+	for i, c := range l.Categories {
+		switch {
+		case c.Name == "Mine":
+			mine = &l.Categories[i]
+		case c.Ref == "media":
+			media = &l.Categories[i]
+		}
+	}
+	if mine == nil || mine.BuiltIn || mine.Icon.Ref != icon.Ref || !strings.HasPrefix(mine.Icon.Address, "/pictures/") || mine.Icon.Name != "Plex" {
+		t.Fatalf("your category: %+v", mine)
+	}
+	if media == nil || !media.BuiltIn || media.Icon.Ref == "" {
+		t.Fatalf("a built-in category: %+v", media)
+	}
+}
