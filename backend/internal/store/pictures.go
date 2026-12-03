@@ -6,8 +6,10 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -97,7 +99,7 @@ type NewPicture struct {
 	// Name is the entry's name, used only when the picture isn't in the list yet (yours always has one).
 	Name string
 	// Category is where a new entry goes: a built-in category's key in the list ("uploads", "media"),
-	// or "yours:<id>"; empty is the list's built-in Uploads category.
+	// or "yours:<id>"; empty is the list's built-in Uploads category (Discovered for a picture Discovery found).
 	Category string
 	// AddedBy is how it came in: one of PictureOrigins for an icon (AddedByUpload, AddedByAddress,
 	// AddedByDiscovery), one of BackgroundOrigins for a background (never AddedByDiscovery).
@@ -124,13 +126,14 @@ type pictureList struct {
 	table      string   // icons, backgrounds
 	categories string   // its category table
 	uploads    string   // its built-in Uploads category's key
+	found      string   // its built-in Discovered category's key ("" for a list Discovery never adds to)
 	yourWords  string   // "Your icons"
 	media      []string // the kinds of picture it takes
 	origins    []string // the ways one of yours may come in (its added_by list)
 }
 
 var (
-	iconList = pictureList{table: "icons", categories: IconCategories, uploads: "uploads", yourWords: "Your icons",
+	iconList = pictureList{table: "icons", categories: IconCategories, uploads: "uploads", found: "found", yourWords: "Your icons",
 		media: imagesOnly(PictureMediaTypes), origins: PictureOrigins}
 	backgroundList = pictureList{table: "backgrounds", categories: BackgroundCategories, uploads: "uploaded",
 		yourWords: "Your backgrounds", media: PictureMediaTypes, origins: BackgroundOrigins}
@@ -282,6 +285,11 @@ func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewP
 	if media == "" || !contains(list.media, media) {
 		return nil, pend, refusedAdd(pictureUnknownKind(list), "kind "+orNone(media))
 	}
+	if media == "image/svg+xml" {
+		if err := svgReadable(in.Bytes); err != nil {
+			return nil, pend, refusedAdd(pictureSVGUnreadable, "svg: "+err.Error())
+		}
+	}
 	sum := sha256.Sum256(in.Bytes)
 	sha := hex.EncodeToString(sum[:])
 
@@ -308,6 +316,9 @@ func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewP
 	ref := in.Category
 	if ref == "" {
 		ref = list.uploads
+		if in.AddedBy == AddedByDiscovery && list.found != "" { // found by Discovery: its own category (owner 2026-11-29)
+			ref = list.found
+		}
 	}
 	cat, ok, err := resolveCategory(ctx, q, list.categories, ref)
 	if err != nil {
@@ -510,6 +521,41 @@ func isSVG(b []byte) bool {
 			s = s[i+len(end):]
 		default:
 			return bytes.HasPrefix(s, []byte("<svg")) && len(s) > 4 && strings.ContainsRune(" \t\r\n>", rune(s[4]))
+		}
+	}
+}
+
+// svgReadable: an SVG's text is one well-formed <svg> picture (strict XML, no entity HOPS doesn't know, nothing
+// but comments and white space after it), so a browser can draw it. isSVG only looked at its start.
+func svgReadable(b []byte) error {
+	d := xml.NewDecoder(bytes.NewReader(b))
+	d.Strict = true
+	depth, roots := 0, 0
+	for {
+		tok, err := d.Token()
+		if errors.Is(err, io.EOF) {
+			if depth != 0 || roots != 1 {
+				return errors.New("the picture's text ends before it is complete")
+			}
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			if depth == 0 {
+				if roots++; roots > 1 || t.Name.Local != "svg" {
+					return fmt.Errorf("a second or non-svg top element <%s>", t.Name.Local)
+				}
+			}
+			depth++
+		case xml.EndElement:
+			depth--
+		case xml.CharData:
+			if depth == 0 && len(bytes.TrimSpace(t)) > 0 {
+				return errors.New("text outside the picture")
+			}
 		}
 	}
 }

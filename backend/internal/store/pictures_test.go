@@ -357,3 +357,71 @@ func TestDoorWritesAMissingFileAgain(t *testing.T) {
 		t.Fatalf("the file wasn't written again: %v", err)
 	}
 }
+
+// An SVG whose text can't be read (not well-formed, or no <svg> picture inside) is refused in one plain
+// sentence, nothing stored: the browser couldn't draw it, so it is never kept as a broken picture.
+func TestDoorRefusesUnreadableSVG(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	before := dump(t, db)
+	for name, svg := range map[string]string{
+		"cut short":      `<svg xmlns="http://www.w3.org/2000/svg"><rect width="4"`,
+		"unclosed":       `<svg xmlns="http://www.w3.org/2000/svg"><g><rect/></svg>`,
+		"two pictures":   `<svg xmlns="http://www.w3.org/2000/svg"></svg><svg></svg>`,
+		"text after":     `<svg xmlns="http://www.w3.org/2000/svg"></svg> trailing words`,
+		"bad entity use": `<svg xmlns="http://www.w3.org/2000/svg"><text>&nope;</text></svg>`,
+	} {
+		for _, add := range []func(NewPicture) (*Added, error){
+			func(in NewPicture) (*Added, error) { return p.AddIcon(ctx, db, in) },
+			func(in NewPicture) (*Added, error) { return p.AddBackground(ctx, db, in) },
+		} {
+			_, err := add(NewPicture{AddedBy: AddedByUpload, Bytes: []byte(svg), Name: "N"})
+			var r *Refused
+			if !errors.As(err, &r) || !strings.Contains(r.Plain(), "SVG") || strings.Count(r.Plain(), ". ") > 1 {
+				t.Fatalf("%s: %v, want one plain refusal naming the SVG", name, err)
+			}
+			plainWords(t, r.Plain())
+		}
+	}
+	if dump(t, db) != before || len(pictureFiles(t, p.Dir())) != 0 {
+		t.Fatal("a refused SVG changed something")
+	}
+	ok := `<?xml version="1.0"?><!-- a comment --><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4"/></svg>`
+	if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: []byte(ok), Name: "Fine"}); err != nil {
+		t.Fatalf("a readable SVG: %v", err)
+	}
+}
+
+// A disk that is full says so in its plain words: what to check, not only that it failed.
+func TestDoorDiskFullSaysWhatToCheck(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	p.ops.write = func(f *os.File, b []byte) (int, error) { return 0, errors.New("no space left on device") }
+	_, err := p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("full"), Name: "N"})
+	var f *Failure
+	if !errors.As(err, &f) || !strings.Contains(f.Plain(), "has room") || !strings.Contains(f.Plain(), "nothing was changed") {
+		t.Fatalf("got %v; want the disk named", err)
+	}
+	if len(pictureFiles(t, p.Dir())) != 0 {
+		t.Fatal("a half file left")
+	}
+}
+
+// Uploads land in Uploads, pictures Discovery found in Discovered (owner 2026-11-29), unless the caller names a
+// category.
+func TestDoorDefaultCategoryByOrigin(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	for _, c := range []struct {
+		by, want string
+	}{{AddedByUpload, "uploads"}, {AddedByAddress, "uploads"}, {AddedByDiscovery, "found"}} {
+		a, err := p.AddIcon(ctx, db, NewPicture{AddedBy: c.by, Bytes: pngBytes("origin " + c.by), Name: c.by})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var key string
+		if err := db.QueryRow(`SELECT c.builtin_key FROM icons i JOIN icon_categories c ON c.id = i.category_id WHERE i.id = ?`, a.ID).Scan(&key); err != nil || key != c.want {
+			t.Fatalf("%s went to %q (%v), want %q", c.by, key, err, c.want)
+		}
+	}
+}

@@ -28,9 +28,10 @@ func refusedAdd(what, detail string) *Refused {
 
 // The door's refusals.
 const (
-	pictureEmpty      = "the file is empty. Choose another file"
-	pictureNoName     = "it needs a name. Type one, then try again"
-	pictureNoCategory = "the category you chose isn't there any more. Reload the page, choose a category, then try again"
+	pictureEmpty         = "the file is empty. Choose another file"
+	pictureNoName        = "it needs a name. Type one, then try again"
+	pictureSVGUnreadable = "the SVG picture's text can't be read (it may be damaged or cut short). Choose another file"
+	pictureNoCategory    = "the category you chose isn't there any more. Reload the page, choose a category, then try again"
 )
 
 func pictureUnknownKind(l pictureList) string {
