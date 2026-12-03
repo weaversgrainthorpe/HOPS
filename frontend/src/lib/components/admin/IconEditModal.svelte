@@ -124,11 +124,10 @@
 
   // ── Type-ahead ───────────────────────────────
   // THE icon search (Task 68b fix round 1, UI1): the name box offers the first few icons of the one
-  // search Settings › Icons and the picker use ($lib/icons/iconSearch topIcons): Your icons, then every
-  // built-in icon (Dashboard Icons, the Icon library, Material Design, Simple Icons, Font Awesome), in
-  // that order, each with its set. A list that couldn't be read is said under the
-  // box, never silently treated as "no icons". The full names list also tells the live preview
-  // whether a typed name exists (knownNames).
+  // list Settings › Icons and the picker draw (the server's, yours and every built-in), in the type-ahead's
+  // own order (the exact name or set name first, then names that start with what was typed, then the rest),
+  // each with its mark. A list that couldn't be read is said under the box, never silently treated as
+  // "no icons". The full names list also tells the live preview whether a typed name exists (knownNames).
   const bundled = listIcons('');
   let knownNames = $state<Set<string> | null>(null);
   let namesState = $state<'loading' | 'ok' | 'failed'>('loading');
@@ -155,7 +154,8 @@
     if (!suggestOpen || !q) return;
     const t = setTimeout(async () => {
       try {
-        const l = await getPictureList('icon', { q, size: 8 });
+        // The type-ahead's own order (sort best): the exact name or set name first, then names that start with it.
+        const l = await getPictureList('icon', { q, size: 8, sort: 'best' });
         if (iconSearch.trim() !== q) return;
         suggestRows = l.rows;
         suggestError = '';

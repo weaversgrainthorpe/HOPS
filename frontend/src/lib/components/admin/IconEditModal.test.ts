@@ -86,6 +86,24 @@ describe('IconEditModal', () => {
 	});
 });
 
+// Controller ruling 2026-12-03: the name box's type-ahead asks the server for its own order (sort best: the exact
+// name or set name first, then names that start with what was typed, then the rest; store.ListIcons, tested in Go)
+// and shows the rows in the order sent; Settings › Icons' Sort by is not this.
+describe('IconEditModal: the type-ahead', () => {
+	it('asks for the best matches first and shows them in the order the server sent', async () => {
+		const sent = [
+			pictureRow('mdi:server', 'Server', { source: 'mdi', entry: { ref: 'mdi:server' } }),
+			pictureRow('mdi:serial-port', 'Serial Port', { source: 'mdi', entry: { ref: 'mdi:serial-port' } })
+		];
+		api.getPictureList.mockImplementation(async () => pictureList(sent));
+		open();
+		await fireEvent.input(screen.getByRole('combobox'), { target: { value: 'mdi:ser' } });
+		await waitFor(() => expect(api.getPictureList).toHaveBeenCalledWith('icon', { q: 'mdi:ser', size: 8, sort: 'best' }));
+		const list = await screen.findByRole('listbox', { name: 'Icon suggestions' });
+		expect(within(list).getAllByRole('option').map((o) => o.querySelector('.suggestion-label')?.textContent)).toEqual(['Server', 'Serial Port']);
+	});
+});
+
 describe('IconEditModal: Save keeps, Cancel throws away (tenet 5)', () => {
 	it('has Cancel and Save; Save hands over the typed name then saves; Cancel and × only close', async () => {
 		const p = open();
