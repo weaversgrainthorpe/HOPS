@@ -68,7 +68,7 @@ function joinAnd(parts: string[]): string {
 }
 
 /** "2 dashboards and 1 folder": how many of each kind use the picture. */
-function usageCounts(uses: readonly BackgroundUse[]): string {
+function usageCounts(uses: readonly { kind: string }[]): string {
 	return joinAnd(
 		KINDS.map((k) => [k, uses.filter((u) => u.kind === k).length] as const)
 			.filter(([, n]) => n > 0)
@@ -78,9 +78,10 @@ function usageCounts(uses: readonly BackgroundUse[]): string {
 
 /**
  * The group heading's usage part (Task 46: every place is listed under it, so none is named here):
- * "used by 2 dashboards and 1 folder", or "not used".
+ * "used by 2 dashboards and 1 folder", or "not used". The kinds in the order its places are listed
+ * (dashboards, tabs, folders); an icon's line is iconManage's (tiles first).
  */
-export function usedByLine(uses: readonly BackgroundUse[]): string {
+export function usedByLine<U extends { kind: string }>(uses: readonly U[]): string {
 	return uses.length === 0 ? 'not used' : `used by ${usageCounts(uses)}`;
 }
 

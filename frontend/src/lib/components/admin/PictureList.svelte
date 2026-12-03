@@ -54,10 +54,10 @@
     usedByLine,
     usePlace
   } from '$lib/icons/iconManage';
-  import { BACKGROUND_PREVIEW_SIZE, BACKGROUND_UPLOAD_TYPES, backgroundTypeProblem } from '$lib/backgrounds/backgroundManage';
+  import { BACKGROUND_PREVIEW_SIZE, BACKGROUND_UPLOAD_TYPES, backgroundTypeProblem, usedByLine as backgroundUsedByLine } from '$lib/backgrounds/backgroundManage';
   import { iconPlace, pictureBackgroundPlace, backgroundPlaceLabel } from '$lib/usage/places';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
-  import { PICTURE_WORDS, SET_CATEGORY_NOTE, placesOf, rowFacts, rowParts } from '$lib/pictures/pictureList';
+  import { FIRST_CATEGORIES, PICTURE_WORDS, SET_CATEGORY_NOTE, placesOf, rowFacts, rowParts } from '$lib/pictures/pictureList';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
@@ -535,7 +535,7 @@
     </div>
     <div class="field">
       <label for={`${listId}-category`}>Category</label>
-      <CategorySelect id={`${listId}-category`} categories={categoryChoices} counts={categoryCounts} allLabel="All categories" allCount={list?.all} bind:value={category} />
+      <CategorySelect id={`${listId}-category`} categories={categoryChoices} firstIds={FIRST_CATEGORIES[kind]} counts={categoryCounts} allLabel="All categories" allCount={list?.all} bind:value={category} />
     </div>
     {#if setChoices.length > 0}
       <div class="field">
@@ -605,7 +605,7 @@
             shownName={shownIconName(row.name)}
             thumbShape={isIcon ? 'icon' : 'picture'}
             parts={rowParts(row, isChosen && !multiple).concat(isChosen && multiple ? [{ text: 'In the slideshow', kind: 'tag' }] : [])}
-            usedText={places ? usedByLine(places) : ''}
+            usedText={places ? (isIcon ? usedByLine(places) : backgroundUsedByLine(places)) : ''}
             places={places ? places.map((u, i) => placeRow(u, i, row)) : null}
             stale={usageStale}
             placesLabel={`Where ${row.name} is used`}
@@ -651,6 +651,7 @@
     name={row.name}
     category={row.category}
     categories={categoryChoices}
+    firstIds={FIRST_CATEGORIES[kind]}
     facts={rowFacts(row)}
     manage={choosing ? (isIcon ? 'icons' : 'backgrounds') : undefined}
     save={(changes) => saveEdit(row, changes)}

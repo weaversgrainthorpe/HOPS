@@ -33,8 +33,18 @@ export const PICTURE_WORDS: Record<PictureKind, { one: string; many: string; lis
 	background: { one: 'background', many: 'backgrounds', list: 'Backgrounds', places: 'dashboard, tab or folder' }
 };
 
+/**
+ * The built-in Uploads category of each list, by the server's key (Go: database.BuiltInIconCategories' "uploads",
+ * assets.UploadsBackgroundCategory's "uploaded"): listed first wherever a category is chosen, and where a deleted
+ * category's contents go unless told otherwise.
+ */
+export const UPLOADS_CATEGORY: Record<PictureKind, string> = { icon: 'uploads', background: 'uploaded' };
+
+/** The categories each list puts first (Uploads, then Discovered for icons), as every category list does. */
+export const FIRST_CATEGORIES: Record<PictureKind, readonly string[]> = { icon: [UPLOADS_CATEGORY.icon, 'found'], background: [UPLOADS_CATEGORY.background] };
+
 /** The built-in category each origin lands in (the server's keys): its tag there would only repeat it. */
-const ORIGIN_HOME: Record<string, readonly string[]> = { upload: ['uploads', 'uploaded'], discovery: ['found'] };
+const ORIGIN_HOME: Record<string, readonly string[]> = { upload: [UPLOADS_CATEGORY.icon, UPLOADS_CATEGORY.background], discovery: ['found'] };
 
 /**
  * The mark a row shows next to its category, or null when it would only repeat it (never the same words twice): an
