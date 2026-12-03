@@ -111,11 +111,9 @@ describe('lists share one approach (Task 54)', () => {
     expect(hits(/haven't added any/g)).toEqual([]);
     // A hand-made no-match box (a Clear button inside an .empty-state div) is retired.
     expect(hits(/<div class="empty-state"[^>]*>[^\n]*Clear (search|filters)/g)).toEqual([]);
-    // Settings › Icons and Settings › Backgrounds draw the shared lists the pickers draw too (Task 68b).
+    // Settings › Icons and Settings › Backgrounds draw the one list the pickers draw too (Task 68b; R3.4: PictureList).
     for (const p of [
-      'lib/components/admin/IconList.svelte',
-      'lib/components/admin/BackgroundList.svelte',
-      'lib/components/admin/PackagedIcons.svelte',
+      'lib/components/admin/PictureList.svelte',
       'routes/settings/discovery/detectors/+page.svelte',
       'lib/components/admin/CheckAllLinks.svelte',
       'lib/components/admin/YourCategories.svelte'
@@ -146,7 +144,14 @@ describe('lists share one approach (Task 54)', () => {
     for (const f of files) {
       if (f.path === 'lib/components/shared/Pager.svelte' || f.path === 'lib/components/shared/PagerTestHarness.svelte') continue;
       for (const m of f.src.matchAll(/<Pager\b[^>]*>/g)) {
-        expect(m[0], `${f.path}: name a plural`).toMatch(/name="[^"]*s"/);
+        // The one picture list names its Pager from its words (icons or backgrounds): each of those is a plural.
+        if (f.path === 'lib/components/admin/PictureList.svelte' && /\bname=\{words\.list\}/.test(m[0])) {
+          const words = readFileSync(join(SRC, 'lib/pictures/pictureList.ts'), 'utf8');
+          const lists = [...words.matchAll(/\blist: '([^']*)'/g)].map((w) => w[1]);
+          expect(lists, 'PICTURE_WORDS list names').toEqual(['Icons', 'Backgrounds']);
+        } else {
+          expect(m[0], `${f.path}: name a plural`).toMatch(/name="[^"]*s"/);
+        }
         expect(m[0], `${f.path}: no all= (a short list has no "Showing n of m" line: rulebook 47 as amended)`).not.toMatch(/\ball=\{/);
       }
       // The page's own pager condition ("> 25", "> DEFAULT_PAGE_SIZE") is gone: Pager decides.
@@ -160,28 +165,33 @@ describe('lists share one approach (Task 54)', () => {
     expect(hits(/aria-label=\{`\$\{[^}]+\} shown`\}/g)).toEqual([]);
   });
 
-  it('audit 2 F1: one sort control (shared/SortBy), no clickable sort headers; Built-in icons\' Source is chips', () => {
+  it('audit 2 F1: one sort control (shared/SortBy), no clickable sort headers; the icons\' Source is the one drop-down', () => {
     // Check all links' "Sort by" is the same drop-down, laid out with the other fields of its filter bar.
     const ok = ['lib/components/shared/SortBy.svelte', 'lib/components/admin/CheckAllLinks.svelte'];
     expect(hits(/class="sortable"|sortAsc|<span>Sort by<\/span>/g).filter((h) => !ok.some((p) => h.startsWith(p)))).toEqual([]);
-    for (const p of ['lib/components/admin/IconList.svelte', 'lib/components/admin/BackgroundList.svelte', 'routes/settings/discovery/detectors/+page.svelte']) {
+    for (const p of ['lib/components/admin/PictureList.svelte', 'routes/settings/discovery/detectors/+page.svelte']) {
       expect(read(p), p).toMatch(/<SortBy\b/);
     }
-    const packaged = read('lib/components/admin/PackagedIcons.svelte');
-    expect(packaged).not.toMatch(/<select/);
-    expect(packaged).toMatch(/class="filter-toggles[^"]*" role="group" aria-label="Source"/);
+    // One list of results (owner 2026-11-29): Source is the one drop-down (shared/CategorySelect, labelled Source),
+    // in the ruling's order, never a row of chips of its own.
+    const list = read('lib/components/admin/PictureList.svelte');
+    expect(list).not.toMatch(/<select/);
+    expect(list).not.toMatch(/aria-label="Source"/);
+    expect(list).toMatch(/<label for=\{`\$\{listId\}-source`\}>Source<\/label>\s*<CategorySelect id=\{`\$\{listId\}-source`\}[^>]*\bfirstIds=/);
   });
 
   it('fix round 1: a paged list you add to or edit shows the changed row (lib/utils/revealRow)', () => {
-    for (const p of [
-      'lib/components/admin/IconList.svelte',
-      'lib/components/admin/BackgroundList.svelte',
-      'routes/settings/discovery/detectors/+page.svelte'
-    ]) {
+    for (const p of ['routes/settings/discovery/detectors/+page.svelte']) {
       const s = read(p);
       expect(s, p).toMatch(/import \{ markRow, pageHolding \} from '\$lib\/utils\/revealRow'/);
       expect(s, p).toMatch(/pageHolding\(/);
     }
+    // The one picture list is paged by the server: it asks for the page holding the row (`at`), then marks it.
+    const list = read('lib/components/admin/PictureList.svelte');
+    expect(list).toMatch(/import \{ markRow \} from '\$lib\/utils\/revealRow'/);
+    expect(list).toMatch(/\.\.\.\(at \? \{ at \} : \{\}\)/);
+    expect(list).toMatch(/await loadList\(ref\)/);
+    expect(list).toMatch(/await markRow\(/);
   });
 });
 
