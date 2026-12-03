@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -262,5 +263,28 @@ func TestListCategoriesCarryTheirIcons(t *testing.T) {
 	}
 	if media == nil || !media.BuiltIn || media.Icon.Ref == "" {
 		t.Fatalf("a built-in category: %+v", media)
+	}
+}
+
+// The search matches where an entry is used too (controller ruling 2, 2026-12-03: typing a tile's, tab's, folder's
+// or dashboard's name finds the icon it uses), as the old list's did.
+func TestListSearchMatchesWhereUsed(t *testing.T) {
+	ctx := context.Background()
+	db, p, icon, _ := usedSetup(t)
+	for _, q := range []string{"one", "HOME", "/home"} { // the tab, the dashboard, its path
+		l, err := p.ListIcons(ctx, db, PictureListQuery{Source: SourceYours, Search: q})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := refsOf(l.Rows); !slices.Contains(got, icon.Ref) {
+			t.Fatalf("search %q: %v, want %s (used on tab One of Home)", q, got, icon.Ref)
+		}
+	}
+	l, err := p.ListIcons(ctx, db, PictureListQuery{Source: SourceYours, Search: "nowhere at all"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Rows) != 0 {
+		t.Fatalf("a search matching nothing found %v", refsOf(l.Rows))
 	}
 }

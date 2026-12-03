@@ -141,6 +141,7 @@ type PictureRow struct {
 
 // A listRow row before paging: the built-in's catalogue entry or the row of yours, and what the tables add.
 type listRow struct {
+	id               int64 // the table's row (0: a built-in with no thin row)
 	ref, name, lower string
 	builtIn          bool
 	source           string
@@ -176,7 +177,7 @@ var (
 
 // setCategoriesProblem is said when the sets' own categories can't be read (R2: never "in no category").
 const setCategoriesProblem = "HOPS couldn't read the categories of the Material Design and Font Awesome icons that come " +
-	"with it, so they can't be listRow by those categories. Every icon still works. The details are in Settings › Logs"
+	"with it, so they can't be listed by those categories. Every icon still works. The details are in Settings › Logs"
 
 func loadIconCatalogue() {
 	c := &iconCatalogue
@@ -339,7 +340,7 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 		r := listRow{ref: e.key, name: e.name, lower: e.lower, builtIn: true, source: e.source, category: e.category,
 			setCats: e.setCats, address: e.address}
 		if t, ok := thin[e.key]; ok {
-			r.uses = t.uses
+			r.id, r.uses = t.id, t.uses
 			if t.name != "" {
 				r.name, r.lower, r.changed = t.name, strings.ToLower(t.name), true
 			}
@@ -421,8 +422,15 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 		}
 	}
 
-	// The search, the category and the set category, then the order.
+	// The search, the category and the set category, then the order. The search matches where an entry is used
+	// too (controller ruling 2, 2026-12-03): read only when there is a search, and only for the entries in use.
 	needle := strings.ToLower(strings.TrimSpace(q.Search))
+	var usedText map[int64]string
+	if needle != "" && len(uses) > 0 {
+		if usedText, err = placesText(ctx, tx, l.table); err != nil {
+			return nil, failure(picturesCheckFailed, "reading where each is used, for the search", err)
+		}
+	}
 	match := inSource[:0:0]
 	for _, r := range inSource {
 		if q.Category != "" && r.category != q.Category {
@@ -431,7 +439,8 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 		if q.SetCategory != "" && !containsFold(r.setCats, q.SetCategory) {
 			continue
 		}
-		if needle != "" && !strings.Contains(r.lower, needle) && !strings.Contains(strings.ToLower(cats.name(r.category)), needle) {
+		if needle != "" && !strings.Contains(r.lower, needle) && !strings.Contains(strings.ToLower(cats.name(r.category)), needle) &&
+			(r.id == 0 || !strings.Contains(usedText[r.id], needle)) {
 			continue
 		}
 		match = append(match, r)
@@ -472,6 +481,27 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 			}
 		}
 		out.Rows = append(out.Rows, row)
+	}
+	return out, nil
+}
+
+// placesText is, for each used row of table, the words of every place it is used (the place's name, its dashboard's
+// name and address, its tab and its folders), lower case, for the search.
+func placesText(ctx context.Context, q querier, table string) (map[int64]string, error) {
+	byID, err := placesOf(ctx, q, table)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64]string, len(byID))
+	for id, ps := range byID {
+		var b strings.Builder
+		for _, p := range ps {
+			for _, w := range append([]string{p.Name, p.Dashboard, p.DashboardPath, p.Tab}, p.Folders...) {
+				b.WriteString(strings.ToLower(w))
+				b.WriteString("\x00")
+			}
+		}
+		out[id] = b.String()
 	}
 	return out, nil
 }
@@ -616,7 +646,7 @@ LEFT JOIN picture_files f ON f.sha256 = t.picture_sha256`
 		if err := rows.Scan(&id, &key, &name, &colour, &cat, &addedBy, &sha, &media, &bytes); err != nil {
 			return nil, err
 		}
-		r := listRow{name: name.String, ownName: name.String, colour: colour.String, lower: strings.ToLower(name.String), uses: uses[id], addedBy: addedBy.String, sha: sha.String, media: media.String, bytes: bytes.Int64}
+		r := listRow{id: id, name: name.String, ownName: name.String, colour: colour.String, lower: strings.ToLower(name.String), uses: uses[id], addedBy: addedBy.String, sha: sha.String, media: media.String, bytes: bytes.Int64}
 		if cat.Valid {
 			r.category = cats.byID[cat.Int64].ref
 		}
