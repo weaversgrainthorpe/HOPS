@@ -363,7 +363,25 @@ func (r *Router) deletePicture(w http.ResponseWriter, req *http.Request, k pictu
 		}
 		msg = fmt.Sprintf("The %s was deleted; %s that used it now %s.", k.what, countWordsGo(n, "place", "places"), what)
 	}
-	writeJSON(w, store.PictureDeleted{Message: msg, Changed: n})
+	kept := sweptWords(done.Swept, k.what)
+	writeJSON(w, store.PictureDeleted{Message: msg + kept, Changed: n, FileKept: kept != ""})
+}
+
+// sweptWords says what Delete couldn't do with the picture's file after the entry went (R2, R3.4 review S2): a file
+// left behind, or one HOPS couldn't tidy away; "" when the file went, or another entry or a backup still needs it.
+func sweptWords(s *store.Swept, what string) string {
+	switch {
+	case s == nil:
+		return ""
+	case s.Failed != nil:
+		slog.Warn("a deleted picture's file couldn't be tidied away", "component", "pictures", "what", what, "detail", s.Failed.Detail())
+		return " Its file couldn't be tidied away just now: nothing uses it, and it does no harm."
+	case len(s.NotRemoved) > 0:
+		nr := s.NotRemoved[0]
+		slog.Warn("a deleted picture's file couldn't be removed", "component", "pictures", "file", nr.File, "detail", nr.Detail)
+		return fmt.Sprintf(" But its file couldn't be removed: %s. Nothing uses it; Check database (Settings › Database) lists it.", nr.Why)
+	}
+	return ""
 }
 
 func countWordsGo(n int, one, many string) string {

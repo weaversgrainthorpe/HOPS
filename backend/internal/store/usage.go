@@ -436,7 +436,16 @@ type Swept struct {
 type NotRemoved struct {
 	File   string
 	Plain  string
+	Why    string // why, in plain words: "HOPS isn't allowed to change its pictures folder"
 	Detail string
+}
+
+// removeWhy is why a picture file couldn't be deleted, in plain words.
+func removeWhy(err error) string {
+	if errors.Is(err, os.ErrPermission) {
+		return "HOPS isn't allowed to change its pictures folder"
+	}
+	return "the disk wouldn't let HOPS delete it"
 }
 
 // notRemovedWords: a picture file the sweep couldn't delete (listed on Settings › Backups with Delete,
@@ -534,7 +543,7 @@ func (p *Pictures) sweep(ctx context.Context, db *sql.DB, only []string) *Swept 
 		// Not cut short by the caller's request going away: the rows are already gone.
 		if err := db.QueryRowContext(context.WithoutCancel(ctx), `SELECT count(*) FROM picture_files WHERE sha256 = ?`, g.sha).Scan(&again); err != nil {
 			out.NotRemoved = append(out.NotRemoved, NotRemoved{File: fileName(g.sha, g.media), Plain: notRemovedWords,
-				Detail: "checking the picture wasn't added again: " + err.Error()})
+				Why: "HOPS couldn't check that nothing had just started using it, so it kept it", Detail: "checking the picture wasn't added again: " + err.Error()})
 			back[i] = true // not known: keep the file
 			continue
 		}
@@ -550,7 +559,7 @@ func (p *Pictures) sweep(ctx context.Context, db *sql.DB, only []string) *Swept 
 			continue // an add has it, or brought it in again; its row comes with it
 		}
 		if err := p.ops.remove(paths[i]); err != nil && !errors.Is(err, os.ErrNotExist) {
-			out.NotRemoved = append(out.NotRemoved, NotRemoved{File: fileName(g.sha, g.media), Plain: notRemovedWords, Detail: err.Error()})
+			out.NotRemoved = append(out.NotRemoved, NotRemoved{File: fileName(g.sha, g.media), Plain: notRemovedWords, Why: removeWhy(err), Detail: err.Error()})
 			continue
 		}
 		out.Removed = append(out.Removed, fileName(g.sha, g.media))

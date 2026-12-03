@@ -341,6 +341,7 @@ export interface PictureAdded {
 export interface PictureDeleted {
   message: string;
   changed: number;
+  fileKept?: boolean;
 }
 
 /** Go: store.PictureInUse */

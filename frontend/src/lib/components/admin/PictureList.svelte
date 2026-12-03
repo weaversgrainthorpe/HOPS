@@ -474,7 +474,8 @@
     try {
       const done = await deletePicture(kind, row.entry.ref, { clear });
       inUse = null;
-      toast.success(done.message);
+      if (done.fileKept) toast.warning(done.message);
+      else toast.success(done.message);
       ondeleted?.(row);
       await reload();
     } catch (e) {

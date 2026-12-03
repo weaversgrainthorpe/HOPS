@@ -2,13 +2,18 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"image"
 	"image/color"
 	"image/png"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
 // Tests for the R3.4 review findings on the picture routes.
@@ -81,5 +86,37 @@ func TestTablesPictureNamesOneRule(t *testing.T) {
 	}
 	if n := tableCount(t, db, `SELECT count(*) FROM background_categories WHERE name = 'Stone'`); n != 1 {
 		t.Error("the invisible character stayed in the category's name")
+	}
+}
+
+// S2: a picture file HOPS couldn't remove after Delete is said in the answer, in plain words; Check database lists a
+// picture file with no row.
+func TestTablesDeleteSaysAFileLeftBehind(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	code, body := uploadTo(t, h, "/api/icons/upload", "left.png", "image/png", shadePNG(t, 40, 4, 4), map[string]string{"name": "Left"}, session, csrf)
+	if code != http.StatusOK {
+		t.Fatal(code, body)
+	}
+	e := entryOf(t, body)
+	dir := filepath.Join(r.config.DataDir, "pictures")
+	if err := os.Chmod(dir, 0o555); err != nil { // the folder can't be changed: the file can't be removed
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	code, done := send(t, h, http.MethodDelete, "/api/icons/"+e["ref"].(string), nil, session, csrf)
+	msg, _ := done["message"].(string)
+	if code != http.StatusOK || !strings.Contains(msg, "was deleted") || !strings.Contains(msg, "its file couldn't be removed") ||
+		!strings.Contains(msg, "Check database") || done["fileKept"] != true {
+		t.Fatalf("delete with the file left behind: %d %q", code, msg)
+	}
+	file := filepath.Base(e["address"].(string))
+	res := r.backupManager.CheckDatabase(context.Background(), r.db, false, database.CheckByButton)
+	found := false
+	for _, f := range res.Findings {
+		found = found || strings.Contains(f.Text, file) && strings.Contains(f.Text, "nothing uses")
+	}
+	if !found || res.Outcome != database.CheckProblems {
+		t.Fatalf("Check database doesn't list the file with no row: %+v", res.Findings)
 	}
 }

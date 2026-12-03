@@ -587,6 +587,10 @@ func (r *Router) picturesFromTables(ctx context.Context, emit func(database.Chec
 	for _, u := range c.UnknownKeys {
 		emit(dataFinding(sentence(capitalize(u.Plain())), nil))
 	}
+	for _, f := range c.NoRow { // a file HOPS couldn't delete when nothing used it any more (R3.4 review S2)
+		emit(dataFinding(fmt.Sprintf("HOPS's pictures folder holds a file nothing uses: %q. HOPS couldn't delete it when it "+
+			"stopped being used. It does no harm; to free its room, delete it from the pictures folder in HOPS's data folder.", f), nil))
+	}
 	return nil
 }
 

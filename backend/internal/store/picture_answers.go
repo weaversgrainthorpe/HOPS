@@ -21,6 +21,9 @@ func (a *Added) Entry() PictureEntry {
 type PictureDeleted struct {
 	Message string `json:"message"`
 	Changed int    `json:"changed"`
+	// FileKept: the entry went, but its picture file couldn't be removed or tidied away (Message says so): shown as
+	// a warning, not a plain success (R3.4 review S2).
+	FileKept bool `json:"fileKept,omitempty"`
 }
 
 // PictureInUse is a delete refused because the entry is used: the question's words and every place.

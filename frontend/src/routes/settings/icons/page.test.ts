@@ -509,6 +509,19 @@ describe('/settings/icons', () => {
 		expect(confirmMock.mock.calls[0][0].message).toBe("No dashboard, tab, folder or tile uses it. This can't be undone.");
 	});
 
+	it("a delete whose file couldn't be removed is said as a warning, not a plain success (R3.4 review S2)", async () => {
+		const { toast } = await import('$lib/stores/toast');
+		const warn = vi.spyOn(toast, 'warning');
+		const ok = vi.spyOn(toast, 'success');
+		const message = 'The icon was deleted. But its file couldn\'t be removed: HOPS isn\'t allowed to change its pictures folder.';
+		api.deletePicture.mockResolvedValue({ message, changed: 0, fileKept: true });
+		render(Page);
+		await screen.findByRole('list', { name: 'Icons' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
+		await waitFor(() => expect(warn).toHaveBeenCalledWith(message));
+		expect(ok).not.toHaveBeenCalled();
+	});
+
 	it('deleting an icon in use lists the places first; Delete anyway clears it from them', async () => {
 		api.deletePicture.mockResolvedValue({ message: 'Deleted "Alpha <b>bold</b>".', changed: 3 });
 		render(Page);
