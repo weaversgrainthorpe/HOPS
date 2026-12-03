@@ -21,15 +21,16 @@ function shippedFiles(dir: string): string[] {
 const shipped = shippedFiles(SRC).map((p) => ({ p: p.slice(SRC.length + 1), text: readFileSync(p, 'utf8') }));
 
 describe('wording (W1, W2, W3)', () => {
-  it('W1: the user\'s own icon category is "Uploads" (Settings › Icons) in every message, one source', () => {
+  it('W1: the user\'s own icon category is "Uploads in Settings › Icons" in every message, one source', () => {
     for (const { p, text } of shipped) {
-      expect(text, p).not.toMatch(/Icons › Uploads|Uploads category \(Settings/);
+      expect(text, p).not.toMatch(/Icons › Uploads|Uploads category \(Settings|Uploads \(Settings ›/);
     }
-    expect(read('lib/icons/iconManage.ts')).toContain("export const UPLOADS_PLACE = 'Uploads (Settings › Icons)'");
+    expect(read('lib/icons/iconManage.ts')).toContain("export const UPLOADS_PLACE = picturePlace('Icons', 'Uploads');");
+    expect(read('lib/icons/iconManage.ts')).toContain('return `${category} in Settings › ${section}`;');
     // The server's import message names the place the same way (backend api/handlers.go).
     const handlers = readFileSync(resolve(process.cwd(), '../backend/internal/api/handlers.go'), 'utf8');
-    expect(handlers).not.toMatch(/Icons \(Uploads\)|icon\(s\) to/);
-    expect(handlers).toContain('to Uploads (Settings › Icons)');
+    expect(handlers).not.toMatch(/Icons \(Uploads\)|icon\(s\) to|Uploads \(Settings ›/);
+    expect(handlers).toContain('to Uploads in Settings › Icons');
   });
   it('W2: status checks are On or Off in what the reports say, never "Disabled"', () => {
     for (const rel of ['lib/components/admin/BlockedStatusChecks.svelte', 'lib/components/admin/CheckAllLinks.svelte']) {

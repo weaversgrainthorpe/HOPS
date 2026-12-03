@@ -43,9 +43,9 @@ export const PICTURE_RIGHTS_HINT = 'Only add pictures you have the right to use.
  * Where an icon uploaded from a tile, folder or tab dialog goes: the built-in Uploads category (the
  * same name as on Settings › Icons and Backgrounds' "Uploads"). Every message that says so uses this.
  */
-export const UPLOADS_PLACE = 'Uploads (Settings › Icons)';
+export const UPLOADS_PLACE = picturePlace('Icons', 'Uploads');
 /** The same for backgrounds: their Uploads category, and the page it is on. */
-export const BACKGROUND_UPLOADS_PLACE = 'Uploads (Settings › Backgrounds)';
+export const BACKGROUND_UPLOADS_PLACE = picturePlace('Backgrounds', 'Uploads');
 
 /**
  * A default icon name from a picture's web address: its file name without the extension, else the
