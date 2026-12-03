@@ -187,6 +187,14 @@ func TestDoorRefusals(t *testing.T) {
 		{"video icon", func() (*Added, error) {
 			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: webmBytes(), Name: "N"})
 		}, "isn't a picture HOPS can use"},
+		// N2 (R3.4 review): an SVG that declares its own entities is refused, saying why and what to do; one that uses
+		// them too.
+		{"svg declaring entities", func() (*Added, error) {
+			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Name: "N", Bytes: []byte(`<!DOCTYPE svg [<!ENTITY a "b">]><svg xmlns="http://www.w3.org/2000/svg"></svg>`)})
+		}, "this SVG declares its own entities, which HOPS doesn't accept. Save it again without them, then upload it"},
+		{"svg using its entities", func() (*Added, error) {
+			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Name: "N", Bytes: []byte(`<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "b">]><svg xmlns="http://www.w3.org/2000/svg"><title>&a;</title></svg>`)})
+		}, "this SVG declares its own entities, which HOPS doesn't accept. Save it again without them, then upload it"},
 		{"blank name", func() (*Added, error) {
 			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("x"), Name: "  "})
 		}, "needs a name"},
