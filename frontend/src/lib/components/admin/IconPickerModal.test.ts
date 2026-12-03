@@ -156,7 +156,7 @@ describe('IconPickerModal: the Settings › Icons list, in choose mode', () => {
 		expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();
 		// The same line as Settings › Icons (one shared uploadsHint, Task 95), naming the one list (no "Your icons" section any more).
 		const hint = screen.getByTestId('upload-hint');
-		expect(hint.textContent).toBe('Uploads go into Icons › Uploads. To move one to another category, use its Edit…');
+		expect(hint.textContent).toBe('Uploads go into Uploads in Settings › Icons. To move one, open Settings › Icons and use its Edit…');
 		expect(hint.textContent).toBe(uploadsHint('Icons'));
 		expect(screen.getAllByText(PICTURE_RIGHTS_HINT)).toHaveLength(1);
 		expect(screen.getByTestId('picture-rights-hint').textContent).toBe(PICTURE_RIGHTS_HINT);

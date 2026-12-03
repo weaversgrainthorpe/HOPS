@@ -67,7 +67,7 @@ test('the icon picker: no category choice or Add a category; an upload goes into
   await expect(dlg.getByRole('group', { name: 'Icon actions' }).getByRole('combobox')).toHaveCount(0);
   await expect(dlg.locator('[data-category-add-form]')).toHaveCount(0);
   await expect(dlg.getByRole('button', { name: 'Add category' })).toHaveCount(0);
-  await expect(dlg.getByTestId('upload-hint')).toHaveText('Uploads go into Icons › Uploads. To move one to another category, use its Edit…');
+  await expect(dlg.getByTestId('upload-hint')).toHaveText('Uploads go into Uploads in Settings › Icons. To move one, open Settings › Icons and use its Edit…');
   // Where categories are managed is said, as plain text (Task 123: no link to leave the edit by), and the
   // picker has no Manage categories button of its own.
   const manage = dlg.locator('[data-manage-link="icons"]');
@@ -111,7 +111,7 @@ test('the background picker: no category choice or Add a category; an upload goe
   await expect(list.getByRole('group', { name: 'Background actions' }).getByRole('combobox')).toHaveCount(0);
   await expect(list.locator('[data-category-add-form]')).toHaveCount(0);
   await expect(list.getByRole('button', { name: 'Add category' })).toHaveCount(0);
-  await expect(list.getByTestId('upload-hint')).toHaveText('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');
+  await expect(list.getByTestId('upload-hint')).toHaveText('Uploads go into Uploads in Settings › Backgrounds. To move one, open Settings › Backgrounds and use its Edit…');
 
   const filter = list.getByLabel('Category', { exact: true });
   await filter.selectOption('servers');

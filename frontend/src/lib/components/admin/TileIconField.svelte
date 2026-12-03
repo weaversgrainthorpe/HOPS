@@ -13,7 +13,7 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import IconEditModal from './IconEditModal.svelte';
   import NoIconButton from '../editor/NoIconButton.svelte';
-  import { iconUrlSummary } from '$lib/icons/iconManage';
+  import { iconUrlSummary, DISCOVERED_PLACE } from '$lib/icons/iconManage';
   import { isOutsidePicture } from '$lib/utils/hopsPicture';
   import { iconSetIncluded } from '$lib/icons/iconSets';
   import { config } from '$lib/stores/config';
@@ -256,7 +256,7 @@
 {/if}
 
 {#if foundShown && !deletedPicture}
-  <small class="found-note" data-testid="found-icon-note">Added to Discovered in Settings › Icons when the tile is saved, and the tile uses it from there.</small>
+  <small class="found-note" data-testid="found-icon-note">Added to {DISCOVERED_PLACE} when the tile is saved, and the tile uses it from there.</small>
 {/if}
 
 {#if curIcon && !curUrl && !deletedPicture && !textOnlyChosen && !iconSetIncluded(curIcon)}

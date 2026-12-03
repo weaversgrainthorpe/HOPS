@@ -230,7 +230,7 @@ describe("the picker's categories", () => {
     expect(select.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The same line as Settings › Backgrounds (one shared uploadsHint, Task 95).
     const hint = screen.getByTestId('upload-hint');
-    expect(hint.textContent).toBe('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');
+    expect(hint.textContent).toBe('Uploads go into Uploads in Settings › Backgrounds. To move one, open Settings › Backgrounds and use its Edit…');
     expect(screen.getAllByText(PICTURE_RIGHTS_HINT)).toHaveLength(1);
     expect(screen.getByTestId('picture-rights-hint').textContent).toBe(PICTURE_RIGHTS_HINT);
   });

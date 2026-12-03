@@ -663,7 +663,7 @@ describe('/settings/icons', () => {
 		expect(within(screen.getByRole('group', { name: 'Icon actions' })).queryByRole('combobox')).toBeNull();
 		expect(document.getElementById('icons-upload-into')).toBeNull();
 		// The one list's name (no "Your icons" section any more: one mixed list).
-		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Icons › Uploads. To move one to another category, use its Edit…');
+		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Uploads in Settings › Icons. To move one, open Settings › Icons and use its Edit…');
 		expect(screen.getByTestId('upload-hint').textContent).toBe(uploadsHint('Icons'));
 		expect(screen.getAllByText(PICTURE_RIGHTS_HINT)).toHaveLength(1);
 		expect(screen.getByTestId('picture-rights-hint').textContent).toBe(PICTURE_RIGHTS_HINT);

@@ -1,4 +1,5 @@
 import { errorReasonInline } from '$lib/utils/errors';
+import { DISCOVERED_PLACE } from '$lib/icons/iconManage';
 /**
  * The tile dialog's "fill in Name and Icon from the Address" (batch T). The server looks the address
  * up (POST /api/lookup); this module decides what the dialog does with the answer:
@@ -60,7 +61,7 @@ export const ICON_NONE_USABLE = 'This site has no icon HOPS can use. Pick one un
 export const REVERSE_DNS_WARNING = "The address's host name couldn't be looked up";
 
 /** Where a page's own icon goes when the tile is saved (said wherever it is offered). */
-export const FOUND_ICON_NOTE = "the page's own icon, added to Discovered in Settings › Icons when the tile is saved";
+export const FOUND_ICON_NOTE = `the page's own icon, added to ${DISCOVERED_PLACE} when the tile is saved`;
 
 /**
  * The icon a lookup offers, as the pointer a tile holds, as the server sent it (its iconRef); '' when it offers

@@ -140,3 +140,14 @@ describe('iconUrlSummary (the editor names an image icon it holds by address: Di
 		expect(iconUrlSummary('ftp://odd')).toBe('Image: ftp://odd');
 	});
 });
+
+// R3.4 review B5: one form says where a picture lands, "<category> in Settings › Icons" (or › Backgrounds).
+describe('where a picture lands', () => {
+	it('is said one way, by one helper', async () => {
+		const { picturePlace, uploadsHint, DISCOVERED_PLACE } = await import('./iconManage');
+		expect(picturePlace('Icons', 'Uploads')).toBe('Uploads in Settings › Icons');
+		expect(picturePlace('Backgrounds', 'Walls')).toBe('Walls in Settings › Backgrounds');
+		expect(DISCOVERED_PLACE).toBe('Discovered in Settings › Icons');
+		expect(uploadsHint('Icons')).toBe('Uploads go into Uploads in Settings › Icons. To move one, open Settings › Icons and use its Edit…');
+	});
+});

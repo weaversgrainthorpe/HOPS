@@ -920,7 +920,7 @@ describe('Settings › Backgrounds has no category choice for uploads: every upl
 		// The Background actions row is Upload backgrounds, From address and Manage categories: no drop-down.
 		expect(within(screen.getByRole('group', { name: 'Background actions' })).queryByRole('combobox')).toBeNull();
 		expect(document.getElementById('backgrounds-upload-into')).toBeNull();
-		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');
+		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Uploads in Settings › Backgrounds. To move one, open Settings › Backgrounds and use its Edit…');
 		expect(screen.getAllByText(PICTURE_RIGHTS_HINT)).toHaveLength(1);
 		expect(screen.getByTestId('picture-rights-hint').textContent).toBe(PICTURE_RIGHTS_HINT);
 		await fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'servers' } });

@@ -165,7 +165,7 @@ describe('IconEditModal: Save keeps, Cancel throws away (tenet 5)', () => {
 	it('says where an upload goes and where they are sorted, as plain text: no link to leave the edit by (Task 123)', () => {
 		open();
 		const hint = screen.getByTestId('icon-upload-hint');
-		expect(hint.textContent).toBe('Uploads go into Icons › Uploads. To move one to another category, use its Edit…');
+		expect(hint.textContent).toBe('Uploads go into Uploads in Settings › Icons. To move one, open Settings › Icons and use its Edit…');
 		expect(hint.querySelector('a')).toBeNull();
 		expect(screen.getAllByText(PICTURE_RIGHTS_HINT)).toHaveLength(1);
 		expect(screen.getByTestId('picture-rights-hint').textContent).toBe(PICTURE_RIGHTS_HINT);

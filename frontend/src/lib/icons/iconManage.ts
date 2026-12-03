@@ -13,13 +13,23 @@ export type IconUse = UsePlace;
 const KINDS = ['tile', 'folder', 'tab', 'dashboard', 'detector-category', 'detector', 'icon-category', 'background-category', 'scan-result'] as const;
 
 /**
+ * THE way to say where a picture lands (R3.4 review B5): "<category> in Settings › Icons" or "<category> in
+ * Settings › Backgrounds". `section` is the page's name: "Icons" or "Backgrounds" (PICTURE_WORDS[kind].list).
+ */
+export function picturePlace(section: string, category: string): string {
+	return `${category} in Settings › ${section}`;
+}
+
+/** Where a page's own icon goes (the tile dialog's lookup, Add to HOPS). */
+export const DISCOVERED_PLACE = picturePlace('Icons', 'Discovered');
+
+/**
  * THE line under Upload, on Settings › Icons and Settings › Backgrounds and in both pickers (owner
- * ruling Task 95, 2026-11-20): every upload goes into the section's Uploads category, and a picture is
- * moved with its Edit… ("Rename, or move to another category"), which every one of yours has in both
- * places. `section` is where it is listed: "Your icons" or "Backgrounds".
+ * ruling Task 95, 2026-11-20; worded by the R3.4 review rulings, B5): every upload goes into the page's
+ * Uploads category, and a picture is moved with its Edit… on that page. `section` as for picturePlace.
  */
 export function uploadsHint(section: string): string {
-	return `Uploads go into ${section} › Uploads. To move one to another category, use its Edit…`;
+	return `Uploads go into ${picturePlace(section, 'Uploads')}. To move one, open Settings › ${section} and use its Edit…`;
 }
 
 /**
