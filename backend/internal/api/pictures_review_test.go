@@ -120,3 +120,36 @@ func TestTablesDeleteSaysAFileLeftBehind(t *testing.T) {
 		t.Fatalf("Check database doesn't list the file with no row: %+v", res.Findings)
 	}
 }
+
+// S4: an icon's raster checks run on what the bytes ARE, never on the type the upload claims: a PNG sent as
+// application/octet-stream or as image/svg+xml is made 128×128, and one over the pixel limit is refused.
+func TestTablesIconUploadChecksWhatTheBytesAre(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	for i, ct := range []string{"application/octet-stream", "image/svg+xml"} {
+		code, body := uploadTo(t, h, "/api/icons/upload", "big.png", ct, shadePNG(t, uint8(50+i), 300, 200), map[string]string{"name": "Big"}, session, csrf)
+		if code != http.StatusOK {
+			t.Fatalf("%s: %d %v", ct, code, body)
+		}
+		f, err := os.Open(filepath.Join(r.config.DataDir, filepath.FromSlash(strings.TrimPrefix(entryOf(t, body)["address"].(string), "/"))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, format, err := image.DecodeConfig(f)
+		f.Close()
+		if err != nil || format != "png" || cfg.Width > 128 || cfg.Height > 128 {
+			t.Errorf("%s: stored %s %dx%d (%v); want a PNG made to fit 128×128", ct, format, cfg.Width, cfg.Height, err)
+		}
+	}
+	before := tableCount(t, db, `SELECT count(*) FROM picture_files`)
+	for i, ct := range []string{"application/octet-stream", "image/svg+xml"} {
+		code, body := uploadTo(t, h, "/api/icons/upload", "huge.png", ct, shadePNG(t, uint8(60+i), 2049, 1), map[string]string{"name": "Huge"}, session, csrf)
+		errorSays(t, ct+", over the pixel limit", code, body, http.StatusBadRequest, "can't be used")
+	}
+	dataURL := "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(shadePNG(t, 70, 2049, 1))
+	code, body := send(t, h, http.MethodPost, "/api/icons/from-address", map[string]any{"dataUrl": dataURL, "name": "Huge"}, session, csrf)
+	errorSays(t, "From address, a PNG called an SVG over the pixel limit", code, body, http.StatusBadRequest, "can't be used")
+	if n := tableCount(t, db, `SELECT count(*) FROM picture_files`); n != before {
+		t.Fatalf("a picture over the limit was stored: %d, was %d", n, before)
+	}
+}

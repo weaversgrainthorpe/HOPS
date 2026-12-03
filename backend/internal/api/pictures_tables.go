@@ -166,11 +166,10 @@ func (r *Router) picturesUpload(k pictureRoutes) http.HandlerFunc {
 			writeJSONError(w, "HOPS couldn't read the uploaded file. Try again.", http.StatusBadRequest)
 			return
 		}
-		ct := header.Header.Get("Content-Type")
 		if k.table == "icons" {
-			data, err = r.preparedIcon(ct, data)
+			data, err = r.preparedIcon(data, pictureSubject)
 		} else {
-			_, err = checkBackgroundPicture(ct, data)
+			_, err = checkBackgroundPicture(header.Header.Get("Content-Type"), data)
 		}
 		if err != nil {
 			writeJSONError(w, fmt.Sprintf("This %s can't be used: %s.", k.what, strings.TrimSuffix(err.Error(), ".")), http.StatusBadRequest)
@@ -185,14 +184,23 @@ func (r *Router) picturesUpload(k pictureRoutes) http.HandlerFunc {
 	}
 }
 
-// preparedIcon is an icon's picture as HOPS keeps it: an SVG as it is (the door checks it can be read), anything
-// else made a 128×128 PNG after an upload's checks (prepareFoundPicture's). A type that isn't a picture is left to
-// the door, which says so.
-func (r *Router) preparedIcon(ct string, data []byte) ([]byte, error) {
-	if ct == "image/svg+xml" || !strings.HasPrefix(ct, "image/") {
+// preparedIcon is an icon's picture as HOPS keeps it, decided by what the bytes ARE, never by the type the sender
+// claims (R3.4 review S4): a raster picture (PNG, JPEG, GIF, WebP, or an ICO) is made a 128×128 PNG after an
+// upload's checks, its pixel limit included (prepareFoundPicture's); an SVG is kept as it is (the door checks it can
+// be read); anything else is left to the door, which says it isn't a picture HOPS can use.
+func (r *Router) preparedIcon(data []byte, subject string) ([]byte, error) {
+	kind := store.PictureKind(data)
+	switch kind {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+	case "":
+		if t := http.DetectContentType(data); t != "image/x-icon" && t != "image/vnd.microsoft.icon" {
+			return data, nil
+		}
+		kind = "image/x-icon"
+	default: // an SVG, or a video (refused by the door for an icon)
 		return data, nil
 	}
-	out, _, err := r.prepareFoundPicture(ct, data, pictureSubject)
+	out, _, err := r.prepareFoundPicture(kind, data, subject)
 	return out, err
 }
 
@@ -213,9 +221,7 @@ func (r *Router) picturesAddDataURL(w http.ResponseWriter, req *http.Request, k 
 		if by == store.AddedByDiscovery {
 			subject = pageIconSubject
 		}
-		if ct == "image/svg+xml" {
-			// an SVG as it is: the door checks it can be read
-		} else if data, _, err = r.prepareFoundPicture(ct, data, subject); err != nil {
+		if data, err = r.preparedIcon(data, subject); err != nil {
 			writeJSONError(w, sentence(fmt.Sprintf("The %s couldn't be added: %s", k.what, err.Error())), http.StatusBadRequest)
 			return
 		}

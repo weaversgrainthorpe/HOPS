@@ -493,6 +493,10 @@ func syncDir(dir string) error {
 }
 
 // pictureKind is the kind of picture b is, by its first bytes, or "" for anything HOPS can't use.
+// PictureKind is what a picture's bytes are (its media type), told from its first bytes as the door tells it; ""
+// for anything the door doesn't take.
+func PictureKind(b []byte) string { return pictureKind(b) }
+
 func pictureKind(b []byte) string {
 	switch t := http.DetectContentType(b); t {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "video/mp4", "video/webm":
