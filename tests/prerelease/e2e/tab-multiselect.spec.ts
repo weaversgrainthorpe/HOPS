@@ -1,6 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, releaseEditLeases, seedDashboard } from '../helpers';
-import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
+import { getCsrfToken, readDashboard, releaseEditLeases, seedDashboard } from '../helpers';
+import type { Dashboard as WireDashboard, Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 // Ticking several TABS (Task 18), end to end in Chromium: tick two tabs (tick box and Ctrl-click),
 // the bar says "2 ticked: 2 tabs" with only the tabs' actions, Move or copy to… another dashboard
@@ -18,12 +18,13 @@ const tile = (id: string, name: string, x: number, y: number): WireItem => ({
 });
 
 /** Seed one dashboard with these tabs (the wire form) and return its path, id maker, name and id. */
-async function importDash(page: Page, context: BrowserContext, label: string, tabs: (id: (s: string) => string) => { key: string; name: string; children: WireItem[] }[]) {
+async function importDash(page: Page, context: BrowserContext, label: string, tabs: (id: (s: string) => string) => { key: string; name: string; children: WireItem[] }[],
+  extra: Partial<WireDashboard> = {}) {
   const p = `tsel${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const name = `${label} ${p}`;
   const d = await seedDashboard(page, context, name, `/${p}`,
-    tabs(id).map((t) => ({ id: id(t.key), name: t.name, stopsStatusChecks: false, items: t.children })));
+    tabs(id).map((t) => ({ id: id(t.key), name: t.name, stopsStatusChecks: false, items: t.children })), extra);
   made.push(d.id);
   return { path: d.path, id, name, dashId: d.id };
 }
@@ -58,12 +59,16 @@ async function savedTabIds(page: Page, dashId: string): Promise<string[]> {
 }
 
 test('tick two tabs, Move or copy to… another dashboard: they go to the end of its tabs, the source loses them; Undo brings them back ticked', async ({ page, context }) => {
-  const lab = await importDash(page, context, 'Lab', (id) => [{ key: 'lm', name: 'LabMain', children: [tile(id('l1'), 'Lima', 0, 0)] }]);
+  // Both dashboards have their own settings, which a move of tabs and its Undo never change.
+  const labSettings = { statusCheckIntervalMinutes: 5, animatedFolderBackgrounds: true };
+  const homeSettings = { statusChecksEnabled: false, editIdleTimeoutMinutes: 30 };
+  const lab = await importDash(page, context, 'Lab', (id) => [{ key: 'lm', name: 'LabMain', children: [tile(id('l1'), 'Lima', 0, 0)] }],
+    { settings: labSettings });
   const home = await importDash(page, context, 'Home', (id) => [
     { key: 'ta', name: 'Apples', children: [tile(id('a'), 'Alpha', 0, 0)] },
     { key: 'tb', name: 'Berries', children: [tile(id('b'), 'Bravo', 0, 0)] },
     { key: 'tc', name: 'Cherries', children: [tile(id('c'), 'Charlie', 0, 0), tile(id('d'), 'Delta', 2, 0)] }
-  ]);
+  ], { settings: homeSettings });
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(home.path);
@@ -119,6 +124,8 @@ test('tick two tabs, Move or copy to… another dashboard: they go to the end of
   await expect(selectionBar(page)).toContainText('2 ticked: 2 tabs');
   expect(await savedTabIds(page, home.dashId)).toEqual([home.id('ta'), home.id('tb'), home.id('tc')]);
   expect(await savedTabIds(page, lab.dashId)).toEqual([lab.id('lm')]);
+  expect((await readDashboard(page, home.dashId)).settings, 'Home keeps its own settings').toEqual(homeSettings);
+  expect((await readDashboard(page, lab.dashId)).settings, 'Lab keeps its own settings').toEqual(labSettings);
 
   // 4. Delete 2 tabs: the confirm names them and counts what is on them; Escape there changes nothing.
   await selectionBar(page).getByRole('button', { name: 'Delete 2 tabs' }).click();

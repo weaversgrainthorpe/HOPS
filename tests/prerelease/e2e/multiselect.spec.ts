@@ -1,6 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken, flourishesDone, readDashboard, releaseEditLeases, seedDashboard } from '../helpers';
-import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Item as WireItem } from '../../../frontend/src/lib/generated/wire';
+import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard as WireDashboard, type Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 import { SIZE_SPANS } from '../../../frontend/src/lib/generated/layout';
 import { tickInsetPx } from '../tickInset';
 
@@ -21,11 +21,12 @@ const kid = (id: string, name: string): WireItem => ({
 });
 
 /** Seed one dashboard with one Main tab and return its path, id maker and name. */
-async function importDash(page: Page, context: BrowserContext, label: string, children: (id: (s: string) => string) => WireItem[]) {
+async function importDash(page: Page, context: BrowserContext, label: string, children: (id: (s: string) => string) => WireItem[],
+  extra: Partial<WireDashboard> = {}) {
   const p = `msel${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const name = `${label} ${p}`;
-  const d = await seedDashboard(page, context, name, `/${p}`, [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: children(id) }]);
+  const d = await seedDashboard(page, context, name, `/${p}`, [{ stopsStatusChecks: false, id: id('tab'), name: 'Main', items: children(id) }], extra);
   made.push(d.id);
   return { path: d.path, id, name, dashId: d.id };
 }
@@ -195,10 +196,14 @@ test.describe('multi-select on a computer', () => {
   });
 
   test('Move or copy to… from the bar, to another dashboard, lands at the end of that tab; Undo brings them back; Undo after the other dashboard changed is refused with its name', async ({ page, context }) => {
-    const lab = await importDash(page, context, 'Lab', (id) => [tile(id('l1'), 'Lima', 0, 0), tile(id('l2'), 'Lynx', 0, 8)]);
+    // Both dashboards have their own settings, which a move and its Undo never change.
+    const labSettings = { statusCheckIntervalMinutes: 5, animatedFolderBackgrounds: true };
+    const homeSettings = { statusChecksEnabled: false, editIdleTimeoutMinutes: 30 };
+    const lab = await importDash(page, context, 'Lab', (id) => [tile(id('l1'), 'Lima', 0, 0), tile(id('l2'), 'Lynx', 0, 8)],
+      { settings: labSettings });
     const home = await importDash(page, context, 'Home', (id) => [
       tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 4, 0), tile(id('c'), 'Charlie', 8, 0)
-    ]);
+    ], { settings: homeSettings });
     const errors = await openEditing(page, home.path, home.id('a'));
     const pair = [home.id('a'), home.id('b')];
     const where = `${lab.name} › Main`;
@@ -244,6 +249,8 @@ test.describe('multi-select on a computer', () => {
     for (const id of pair) await expect(node(page, id)).toBeVisible();
     expect((await savedIds(page, home.dashId)).sort()).toEqual([...pair, home.id('c')].sort());
     expect(await savedIds(page, lab.dashId)).toEqual([lab.id('l1'), lab.id('l2')]);
+    expect((await saved(page, home.dashId)).settings, 'Home keeps its own settings').toEqual(homeSettings);
+    expect((await saved(page, lab.dashId)).settings, 'Lab keeps its own settings').toEqual(labSettings);
     // A move to another dashboard has no Redo.
     await expect(editBar(page).getByRole('button', { name: 'Redo', exact: true })).toBeDisabled();
     await expect(selectionBar(page)).toContainText('2 ticked: 2 tiles');

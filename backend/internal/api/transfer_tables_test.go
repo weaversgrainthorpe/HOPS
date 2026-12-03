@@ -467,3 +467,50 @@ func sameRowsBut(a, b string) bool {
 	by, _ := json.Marshal(y)
 	return string(ax) == string(by)
 }
+
+// Both Undo kinds keep each dashboard's own settings as stored: the page leaves them out of its copies (a move never
+// changes them), and the Undo neither drops them nor is refused for them.
+func TestTablesUndoKeepsSettings(t *testing.T) {
+	for _, kind := range []string{"", "tabs"} {
+		t.Run("kind="+kind, func(t *testing.T) {
+			r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+			seedTransfer(t, r)
+			off, idle, every, anim := false, 30, 5, true
+			for _, c := range []struct {
+				id string
+				s  store.DashSettings
+			}{{"home", store.DashSettings{StatusChecksEnabled: &off, EditIdleTimeoutMinutes: &idle}},
+				{"lab", store.DashSettings{StatusCheckIntervalMinutes: &every, AnimatedFolderBackgrounds: &anim}}} {
+				d := assembled(t, r, c.id)
+				d.Settings = c.s
+				if _, err := store.SaveDashboard(t.Context(), r.storeDB, d, d.Revision); err != nil {
+					t.Fatalf("settings on %s: %v", c.id, err)
+				}
+			}
+			session, csrf := loginTestUserWithCSRF(t, h)
+			homeRows, labRows := tablesDumpOf(t, r, "home"), tablesDumpOf(t, r, "lab")
+			homeBefore, labBefore := wireOf(t, h, session, "home"), wireOf(t, h, session, "lab")
+			// The page's copies: settings left out (editSession.ts sideOf).
+			delete(homeBefore, "settings")
+			delete(labBefore, "settings")
+			move := wireMoveBody("move", []string{"b", "hf"}, "")
+			if kind == "tabs" {
+				move = map[string]any{"format": store.ReadFormat, "mode": "move", "sourceId": "home", "tabIds": []string{"home-b"},
+					"targetId": "lab"}
+			}
+			move["sourceRevision"], move["targetRevision"] = 2, 2
+			if code, body := send(t, h, http.MethodPost, "/api/dashboards/transfer", move, session, csrf); code != http.StatusOK {
+				t.Fatalf("move: %d %v", code, body)
+			}
+			if code, body := send(t, h, http.MethodPost, "/api/dashboards/transfer/undo", wireUndoBody(homeBefore, labBefore, 3, 3, kind), session, csrf); code != http.StatusOK {
+				t.Fatalf("undo: %d %v", code, body)
+			}
+			if got := tablesDumpOf(t, r, "home"); !sameRowsBut(got, homeRows) {
+				t.Fatalf("Home after the undo:\n%s\nwant\n%s", got, homeRows)
+			}
+			if got := tablesDumpOf(t, r, "lab"); !sameRowsBut(got, labRows) {
+				t.Fatalf("Lab after the undo:\n%s\nwant\n%s", got, labRows)
+			}
+		})
+	}
+}

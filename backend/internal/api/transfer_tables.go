@@ -466,9 +466,11 @@ func (r *Router) undoInTables(w http.ResponseWriter, req *http.Request) {
 		writeAPIError(w, ae)
 		return
 	}
-	// An undo puts back only what a move changes; everything else must be as stored.
+	// An undo puts back only what a move changes; everything else must be as stored. A dashboard's own settings
+	// are never part of a move, and the page leaves them out of its copies: each side keeps its stored ones.
 	var prevs, ins [2]configdoc.Obj
 	for i := range sides {
+		in[i].Settings = sides[i].tree.Dashboard.Settings
 		var err error
 		if prevs[i], err = wireObj(sides[i].tree.Dashboard); err == nil {
 			ins[i], err = wireObj(in[i])
@@ -665,9 +667,6 @@ func undoOnlyTabsDiffer(prev, in configdoc.Obj) (added, removed []string, ae *ap
 		}
 		pv, inPrev := prev[k]
 		iv, inBody := in[k]
-		if k == "settings" && !inBody {
-			continue
-		}
 		if inPrev != inBody || !sameJSON(pv, iv) {
 			return nil, nil, refuse(fmt.Sprintf("the field %q", k))
 		}
