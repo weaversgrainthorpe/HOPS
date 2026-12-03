@@ -122,10 +122,11 @@ func lookOnlyOpenTransfer(method, path string) bool {
 
 // lookOnlyOpenPictures: method and path are one of the pictures' changes phase 3.4 moved to the new tables
 // (pictures_tables.go), and only those: an upload, a found icon and From address's Add; Edit… and Delete of an
-// icon or background; and Add, Edit… and Delete of an icon or background category.
+// icon or background; and Add, Edit… and Delete of an icon or background category. Also the tile dialog's lookup
+// (/api/lookup): it writes nothing, and the page's own icon it finds is saved as a found icon.
 func lookOnlyOpenPictures(method, path string) bool {
 	switch path {
-	case "/api/icons/upload", "/api/icons/found", "/api/icons/from-address", "/api/icon-categories",
+	case "/api/lookup", "/api/icons/upload", "/api/icons/found", "/api/icons/from-address", "/api/icon-categories",
 		"/api/backgrounds", "/api/backgrounds/from-address", "/api/backgrounds/categories":
 		return method == http.MethodPost
 	}

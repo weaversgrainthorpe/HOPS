@@ -111,6 +111,8 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"PUT /api/backgrounds/{ref}": true, "DELETE /api/backgrounds/{ref}": true,
 		"POST /api/backgrounds/categories": true, "PUT /api/backgrounds/categories/{ref}": true,
 		"DELETE /api/backgrounds/categories/{ref}": true,
+		// The tile dialog's lookup (it writes nothing; the page's own icon it finds is saved through /api/icons/found).
+		"POST /api/lookup": true,
 	}
 	if fmt.Sprint(opened) != fmt.Sprint(want) {
 		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
