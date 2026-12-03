@@ -34,16 +34,21 @@ test('a stored javascript: tile cannot run and is marked unsafe in edit mode', a
   await page.route('**/api/config', async (route) => {
     const res = await route.fetch();
     const body = await res.json();
+    let rewritten = 0;
     const walk = (n: any) => {
       if (n && typeof n === 'object') {
-        if (n.kind === 'tile' && n.name === 'Evil') {
-          n.url = 'javascript:window.__pwned=1;alert(document.domain)';
-          n.openMode = 'iframe';
+        // The wire form: a link tile carries its address and open mode in its link part.
+        if (n.kind === 'link' && n.name === 'Evil' && n.link) {
+          n.link.url = 'javascript:window.__pwned=1;alert(document.domain)';
+          n.link.openMode = 'iframe';
+          rewritten++;
         }
         Object.values(n).forEach(walk);
       }
     };
     walk(body);
+    // The rewrite must have found the tile, or this test would prove nothing about a javascript: address.
+    expect(rewritten, 'the stored "Evil" tile was found and given a javascript: address').toBe(1);
     await route.fulfill({ response: res, json: body });
   });
   let alerted = false;
