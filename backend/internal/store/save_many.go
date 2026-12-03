@@ -19,7 +19,7 @@ const (
 	UndoMove
 )
 
-// The plain words of a change of several dashboards: its refusals start with lead, its failures are failed.
+// The plain words of a change of several dashboards: its refusals start with lead, its failures are Failed.
 func (c TwoWayChange) lead() string {
 	if c == UndoMove {
 		return "couldn't undo the move, neither dashboard was changed: "
@@ -27,7 +27,8 @@ func (c TwoWayChange) lead() string {
 	return "couldn't move or copy between the dashboards, neither dashboard was changed: "
 }
 
-func (c TwoWayChange) failed() string {
+// Failed is the change's words for a failure: nothing was changed, what to do.
+func (c TwoWayChange) Failed() string {
 	what := "couldn't move or copy between the dashboards"
 	if c == UndoMove {
 		what = "couldn't undo the move"
@@ -79,7 +80,7 @@ func changeWords(change TwoWayChange, err error) error {
 	case errors.As(err, &r):
 		return &Refusal{Problems: r.Problems, start: change.lead()}
 	case errors.As(err, &f) && !errors.Is(f.Err, ErrNoDashboard):
-		return &Failure{What: change.failed(), Technical: f.Technical, Err: f.Err}
+		return &Failure{What: change.Failed(), Technical: f.Technical, Err: f.Err}
 	}
 	return err
 }

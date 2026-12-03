@@ -45,8 +45,6 @@ func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
 	c := newClient(t, router)
 	seed(t, db)
 	addD2(t, db)
-	tabID := v3Body(t, c, "d2")["tabs"].([]interface{})[0].(map[string]interface{})["id"].(string)
-	target := map[string]interface{}{"tabId": tabID}
 
 	saveBody := func() map[string]interface{} {
 		d := v3Body(t, c, "d1")
@@ -73,9 +71,6 @@ func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
 		{"save, newer layoutVersion", "PUT", "/api/dashboards/d1", with(saveBody(), "layoutVersion", configdoc.LayoutVersion+1)},
 		{"save, layoutVersion as a string", "PUT", "/api/dashboards/d1", with(saveBody(), "layoutVersion", fmt.Sprint(configdoc.LayoutVersion))},
 		{"save, layoutVersion null", "PUT", "/api/dashboards/d1", with(saveBody(), "layoutVersion", nil)},
-		{"copy, no layoutVersion", "POST", "/api/dashboards/transfer", without(transferBody(map[string]interface{}{"target": target}))},
-		{"move, gridUnit only", "POST", "/api/dashboards/transfer", with(transferBody(map[string]interface{}{"mode": "move", "target": target}), "gridUnit", 2)},
-		{"move, layoutVersion 1", "POST", "/api/dashboards/transfer", with(transferBody(map[string]interface{}{"mode": "move", "target": target}), "layoutVersion", 1)},
 	}
 	before := storedRaw(db)
 	backups := backupCount(t, c)
@@ -105,10 +100,6 @@ func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
 	// The same writes carrying the current layoutVersion go through.
 	if code, resp := c.do("PUT", "/api/dashboards/d1", saveBody()); code != 200 {
 		t.Fatalf("save with the current layoutVersion: %d %v", code, resp)
-	}
-	if code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-		"sourceRevision": 2, "target": target})); code != 200 {
-		t.Fatalf("copy with the current layoutVersion: %d %v", code, resp)
 	}
 }
 
@@ -324,60 +315,5 @@ func TestNewDashboard_IsCurrentForm(t *testing.T) {
 	tab := d["tabs"].([]any)[0].(configdoc.Obj)
 	if _, has := tab["layout"]; has {
 		t.Error("new tab has a layout")
-	}
-}
-
-// A transfer onto a tab places each item at the first free cells at its
-// standard span; into a folder it appends, with no placement; a folder child
-// moved onto a tab gets its size's span.
-func TestTransfer_FolderPlacement(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
-	d2 := v3Body(t, c, "d2")
-	tabID := d2["tabs"].([]interface{})[0].(map[string]interface{})["id"].(string)
-	folderID := rootOf(d2)["children"].([]interface{})[0].(map[string]interface{})["id"].(string)
-
-	// e1 (a folder child in d1, size absent: Medium) → d2's tab: 4×4.
-	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-		"target": map[string]interface{}{"tabId": tabID}}))
-	if code != 200 {
-		t.Fatalf("copy to tab: %d %v", code, resp)
-	}
-	dst := storedDash(t, db, "d2")
-	assertCurrentDashboard(t, dst)
-	kids := dst["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any)
-	last := kids[len(kids)-1].(configdoc.Obj)
-	p := last["placement"].(configdoc.Obj)
-	if p["w"] != float64(4) || p["h"] != float64(4) {
-		t.Errorf("tile copied onto the tab has placement %v, want a 4×4 Medium span", p)
-	}
-
-	// The whole d1 folder g1 → into d2's folder: appended last, no placement. Its box grows to its new
-	// minimum (ruling E: room for g1 open inside it), so the tiles below it are moved down first.
-	d2 = v3Body(t, c, "d2")
-	for _, k := range rootOf(d2)["children"].([]interface{}) {
-		if km := k.(map[string]interface{}); km["kind"] != "folder" {
-			p := km["placement"].(map[string]interface{})
-			p["y"] = p["y"].(float64) + 4
-		}
-	}
-	if code, r := v3Put(c, "d2", d2, 2); code != 200 {
-		t.Fatalf("make room: %d %v", code, r)
-	}
-	code, resp = c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-		"nodeIds": []string{"g1"}, "targetRevision": 3,
-		"target": map[string]interface{}{"tabId": tabID, "folderId": folderID}}))
-	if code != 200 {
-		t.Fatalf("copy into folder: %d %v", code, resp)
-	}
-	dst = storedDash(t, db, "d2")
-	assertCurrentDashboard(t, dst)
-	f := findOne(dst, folderID)
-	fk := contentKids(f)
-	lastIn := fk[len(fk)-1].(configdoc.Obj)
-	if lastIn["kind"] != "folder" || lastIn["name"] != "Group" {
-		t.Errorf("last child of the target folder = %v, want the copied folder", lastIn["name"])
 	}
 }

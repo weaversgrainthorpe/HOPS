@@ -155,27 +155,6 @@ func TestPutDashboard_UnknownSettingsKeyRefused(t *testing.T) {
 	}
 }
 
-// Ruling 3: a copy clones what is stored, unknown fields included; it is not
-// client input and is not refused.
-func TestTransfer_CopyOfNodeWithStoredUnknownStillWorks(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
-	doc := storedDoc(t, db)
-	for _, n := range findNode(storedDashboards(doc)["d1"], "e1") {
-		n["legacyThing"] = 1
-	}
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	tabID := v3Body(t, c, "d2")["tabs"].([]interface{})[0].(map[string]interface{})["id"].(string)
-	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{"target": map[string]interface{}{"tabId": tabID}}))
-	if code != 200 {
-		t.Fatalf("copy: %d %v", code, resp)
-	}
-}
-
 func TestImport_UnknownFieldsStillListedAndImported(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)

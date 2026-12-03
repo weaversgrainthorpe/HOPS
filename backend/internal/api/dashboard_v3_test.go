@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
@@ -338,102 +337,6 @@ func TestOrderDashboards(t *testing.T) {
 	}
 }
 
-func transferBody(m map[string]interface{}) map[string]interface{} {
-	b := map[string]interface{}{"mode": "copy", "sourceId": "d1", "sourceRevision": 1,
-		"nodeIds": []string{"e1"}, "targetId": "d2", "targetRevision": 1,
-		"target": map[string]interface{}{"tabId": "t2"}, "layoutVersion": configdoc.LayoutVersion}
-	for k, v := range m {
-		b[k] = v
-	}
-	return b
-}
-
-func TestTransfer(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db) // d2 has tab t2 (legacyDashWithID)
-	tabID := func() string {
-		return v3Body(t, c, "d2")["tabs"].([]interface{})[0].(map[string]interface{})["id"].(string)
-	}()
-	target := map[string]interface{}{"tabId": tabID}
-
-	// Copy: new ids, both... only the target bumps; source untouched.
-	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{"target": target}))
-	if code != 200 || resp["sourceRevision"] != float64(1) || resp["targetRevision"] != float64(2) || resp["layout"] == nil {
-		t.Fatalf("copy: %d %.300v", code, resp)
-	}
-	doc := storedDoc(t, db)
-	if err := configdoc.VerifyIDs(doc); err != nil {
-		t.Fatal(err)
-	}
-	var copies []configdoc.Obj
-	configdoc.Walk(doc, func(d, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		if d["id"] == "d2" && n["kind"] == "tile" && n["name"] == "Example" {
-			copies = append(copies, n)
-		}
-		return true
-	})
-	found := false
-	for _, n := range copies {
-		id := n["id"].(string)
-		if id != "e1" && strings.HasPrefix(id, "tile-") && len(id) == len("tile-")+36 {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("no uuid-id copy in d2: %v", copies)
-	}
-	if storedDashboards(doc)["d1"]["revision"] != float64(1) {
-		t.Fatal("copy bumped the source")
-	}
-	if storedRaw(db) == "" || len(findNode(storedDashboards(doc)["d1"], "e1")) == 0 {
-		t.Fatal("copy removed the original")
-	}
-
-	// Move with a stale target revision: 409, neither changed, no backup.
-	before := storedRaw(db)
-	n := backupCount(t, c)
-	code, resp = c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-		"mode": "move", "target": target, "targetRevision": 1})) // target is now 2
-	if code != 409 {
-		t.Fatalf("stale move: %d %v", code, resp)
-	}
-	if storedRaw(db) != before || backupCount(t, c) != n {
-		t.Fatal("stale move wrote or took a backup")
-	}
-
-	// Move with good revisions: removed from source, both bumped, id kept.
-	code, resp = c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-		"mode": "move", "target": target, "targetRevision": 2}))
-	if code != 200 || resp["sourceRevision"] != float64(2) || resp["targetRevision"] != float64(3) {
-		t.Fatalf("move: %d %v", code, resp)
-	}
-	s := storedDashboards(storedDoc(t, db))
-	if len(findNode(s["d1"], "e1")) != 0 || len(findNode(s["d2"], "e1")) == 0 {
-		t.Fatal("move did not relocate e1")
-	}
-
-	// Rejections (current revisions: d1 is at 2, d2 at 3).
-	cur := map[string]interface{}{"sourceRevision": 2, "targetRevision": 3}
-	for name, b := range map[string]map[string]interface{}{
-		"same dashboard": transferBody(merge(cur, map[string]interface{}{"targetId": "d1", "target": target})),
-		"bad mode":       transferBody(merge(cur, map[string]interface{}{"mode": "teleport", "target": target})),
-		"no nodes":       transferBody(merge(cur, map[string]interface{}{"nodeIds": []string{}, "target": target})),
-		"unknown node":   transferBody(merge(cur, map[string]interface{}{"nodeIds": []string{"ghost"}, "target": target})),
-		"unknown tab":    transferBody(merge(cur, map[string]interface{}{"target": map[string]interface{}{"tabId": "ghost"}})),
-		"unknown folder": transferBody(merge(cur, map[string]interface{}{"target": map[string]interface{}{"tabId": tabID, "folderId": "ghost"}})),
-		"dup node ids":   transferBody(merge(cur, map[string]interface{}{"nodeIds": []string{"e1", "e1"}, "target": target})),
-	} {
-		if code, resp := c.do("POST", "/api/dashboards/transfer", b); code != 400 {
-			t.Errorf("%s: %d %v, want 400", name, code, resp)
-		}
-	}
-	if code, _ := c.do("POST", "/api/dashboards/transfer", transferBody(merge(cur, map[string]interface{}{"targetId": "ghost", "target": target}))); code != 404 {
-		t.Errorf("unknown target dashboard: %d", code)
-	}
-}
-
 // findNode lists the nodes with id in dashboard d.
 func findNode(d configdoc.Obj, id string) []configdoc.Obj {
 	var out []configdoc.Obj
@@ -444,46 +347,6 @@ func findNode(d configdoc.Obj, id string) []configdoc.Obj {
 		return true
 	})
 	return out
-}
-
-func TestTransfer_CopyFolderGetsFreshIDsForDescendants(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
-	// Put a folder with a tile into d1 via a v3 save.
-	d := v3Body(t, c, "d1")
-	rootOf(d)["children"] = append(rootOf(d)["children"].([]interface{}), map[string]interface{}{
-		"id": "fold1", "kind": "folder", "name": "F", "display": "expanded",
-		"size": "medium", "contentSize": "medium",
-		"placement": map[string]interface{}{"x": 0, "y": 18, "w": 6, "h": 12},
-		"content":   map[string]interface{}{"children": []interface{}{inFolder(tileJSON("inner1", 0, 0))}}})
-	if code, r := v3Put(c, "d1", d, 1); code != 200 {
-		t.Fatalf("%d %v", code, r)
-	}
-	tabID := v3Body(t, c, "d2")["tabs"].([]interface{})[0].(map[string]interface{})["id"]
-	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-		"sourceRevision": 2, "nodeIds": []string{"fold1"}, "target": map[string]interface{}{"tabId": tabID}}))
-	if code != 200 {
-		t.Fatalf("%d %v", code, resp)
-	}
-	doc := storedDoc(t, db)
-	if err := configdoc.VerifyIDs(doc); err != nil {
-		t.Fatal(err)
-	}
-	if len(findNode(storedDashboards(doc)["d2"], "fold1")) != 0 || len(findNode(storedDashboards(doc)["d2"], "inner1")) != 0 {
-		t.Fatal("copy reused ids")
-	}
-	folders := 0
-	configdoc.Walk(configdoc.Obj{"dashboards": []any{storedDashboards(doc)["d2"]}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		if n["kind"] == "folder" && strings.HasPrefix(n["id"].(string), "folder-") {
-			folders++
-		}
-		return true
-	})
-	if folders != 1 {
-		t.Fatalf("folder copies: %d", folders)
-	}
 }
 
 // Route classification: every new route is protected (auth + CSRF) and the
@@ -546,17 +409,6 @@ func TestV3Routes_MigrationFailed503(t *testing.T) {
 	}
 }
 
-func merge(a, b map[string]interface{}) map[string]interface{} {
-	out := map[string]interface{}{}
-	for k, v := range a {
-		out[k] = v
-	}
-	for k, v := range b {
-		out[k] = v
-	}
-	return out
-}
-
 func TestReservedIDs_ImportRenames(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
@@ -599,51 +451,6 @@ func TestReservedIDs_MigrationRenamesWithNotice(t *testing.T) {
 	}
 }
 
-// Pathological container: many small tiles, then a huge folder box below them,
-// then a large grid transfer. Must stay fast (the free-cell budget).
-func TestTransfer_PathologicalContainerIsBounded(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
-	d := v3Body(t, c, "d1")
-	kids := []interface{}{}
-	for i := 0; i < 2500; i++ { // source: 2500 tiles to transfer
-		kids = append(kids, tileJSON(fmt.Sprintf("s%d", i), i%24, i/24))
-	}
-	rootOf(d)["children"] = kids
-	if code, r := v3Put(c, "d1", d, 1); code != 200 {
-		t.Fatalf("%d %.200v", code, r)
-	}
-	d2 := v3Body(t, c, "d2")
-	tk := []interface{}{}
-	for i := 0; i < 2400; i++ { // full block of cells far down first-fit scans past
-		tk = append(tk, tileJSON(fmt.Sprintf("u%d", i), i%24, i/24))
-	}
-	// a huge folder box below them, last in child order
-	tk = append(tk, map[string]interface{}{"id": "cover", "kind": "folder", "name": "c",
-		"size": "medium", "contentSize": "medium", "content": map[string]interface{}{"children": []interface{}{}},
-		"placement": map[string]interface{}{"x": 0, "y": 200, "w": 48, "h": 1e9}})
-	rootOf(d2)["children"] = tk
-	if code, r := v3Put(c, "d2", d2, 1); code != 200 {
-		t.Fatalf("%d %.200v", code, r)
-	}
-	ids := make([]string, 2500)
-	for i := range ids {
-		ids[i] = fmt.Sprintf("s%d", i)
-	}
-	tabID := v3Body(t, c, "d2")["tabs"].([]interface{})[0].(map[string]interface{})["id"]
-	start := time.Now()
-	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-		"sourceRevision": 2, "targetRevision": 2, "nodeIds": ids, "target": map[string]interface{}{"tabId": tabID}}))
-	if code != 200 && code != 400 { // 400 only if the 5000-node bound trips
-		t.Fatalf("%d %.200v", code, resp)
-	}
-	if el := time.Since(start); el > 3*time.Second {
-		t.Fatalf("transfer took %v", el)
-	}
-}
-
 func TestFreeSpace_BudgetFallsBackBelowEverything(t *testing.T) {
 	kids := []any{}
 	for i := 0; i < 100; i++ {
@@ -656,46 +463,6 @@ func TestFreeSpace_BudgetFallsBackBelowEverything(t *testing.T) {
 	if cell["y"].(float64) < bottom {
 		t.Fatalf("starved placement overlaps: %v (bottom %v)", cell, bottom)
 	}
-}
-
-// Onto a tab, a tile takes its size's standard span (Small 2×2, Medium 4×4,
-// Large 8×8; no size is Medium) and keeps its z.
-func TestTransfer_TabSpanFromSize(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
-	d := v3Body(t, c, "d1")
-	// Below the converted group's box (48×10: one row of Medium tiles and the chrome).
-	big := tileJSON("big", 10, 8)
-	big["size"] = "large"
-	big["placement"] = map[string]interface{}{"x": 20, "y": 16, "w": 8, "h": 8, "z": 5}
-	plain := tileJSON("plain", 16, 8)
-	delete(plain, "size")
-	plain["placement"] = map[string]interface{}{"x": 32, "y": 16, "w": 4, "h": 4}
-	rootOf(d)["children"] = append(rootOf(d)["children"].([]interface{}), tileJSON("small", 20, 8), big, plain)
-	if code, r := v3Put(c, "d1", d, 1); code != 200 {
-		t.Fatalf("%d %v", code, r)
-	}
-	tabID := v3Body(t, c, "d2")["tabs"].([]interface{})[0].(map[string]interface{})["id"]
-	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-		"mode": "move", "sourceRevision": 2, "nodeIds": []string{"small", "big", "plain"},
-		"target": map[string]interface{}{"tabId": tabID}}))
-	if code != 200 {
-		t.Fatalf("%d %v", code, resp)
-	}
-	want := map[string]float64{"small": 2, "big": 8, "plain": 4}
-	d2 := storedDashboards(storedDoc(t, db))["d2"]
-	for id, side := range want {
-		n := findNode(d2, id)[0]["placement"].(configdoc.Obj)
-		if n["w"] != side || n["h"] != side {
-			t.Errorf("%s placement %v, want %v×%v", id, n, side, side)
-		}
-	}
-	if z := findNode(d2, "big")[0]["placement"].(configdoc.Obj)["z"]; z != float64(5) {
-		t.Errorf("z lost: %v", z)
-	}
-	assertCurrentDashboard(t, d2)
 }
 
 func TestV3Put_ClashChecksOnlyWhenPathChanged(t *testing.T) {
@@ -796,59 +563,58 @@ func TestV3Routes_OversizedBody413(t *testing.T) {
 		"dashboard": map[string]interface{}{"id": "d1", "pad": huge}}); code != 413 {
 		t.Errorf("put: %d", code)
 	}
-	if code, _ := c.do("POST", "/api/dashboards/transfer", map[string]interface{}{"mode": huge}); code != 413 {
-		t.Errorf("transfer: %d", code)
-	}
 	if storedRaw(db) != before {
 		t.Fatal("oversized request changed the document")
 	}
 }
 
-func TestTransfer_AtEndPlacesBelowEverything(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
-	d1 := v3Body(t, c, "d1")
-	rootOf(d1)["children"] = append(rootOf(d1)["children"].([]interface{}), tileJSON("tile-a", 0, 10), tileJSON("tile-b", 1, 10))
-	if code, r := v3Put(c, "d1", d1, 1); code != 200 {
-		t.Fatalf("%d %v", code, r)
+func TestPutDashboardV3_UnchangedAfterRefactor(t *testing.T) {
+	stored, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
+	if err != nil {
+		t.Fatal(err)
 	}
-	// d2's tab: one tile at rows 10-11, an empty gap above it.
-	d2 := v3Body(t, c, "d2")
-	rootOf(d2)["children"] = []interface{}{tileJSON("tile-low", 0, 5)}
-	if code, r := v3Put(c, "d2", d2, 1); code != 200 {
-		t.Fatalf("%d %v", code, r)
+	prev := storedDashboards(stored)["d1"]
+	prev["settings"].(configdoc.Obj)["statusChecksEnabled"] = false
+	cur, _ := intRevision(prev["revision"])
+	in, err := deepCopyObj(prev)
+	if err != nil {
+		t.Fatal(err)
 	}
-	tabID := d2["tabs"].([]interface{})[0].(map[string]interface{})["id"]
-	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-		"mode": "move", "sourceRevision": 2, "targetRevision": 2, "nodeIds": []string{"tile-b", "tile-a"},
-		"target": map[string]interface{}{"tabId": tabID, "atEnd": true}}))
-	if code != 200 {
-		t.Fatalf("move: %d %v", code, resp)
+	in["name"] = "B"
+	in["display"] = configdoc.Obj{}
+	in["order"] = float64(7)
+	in["settings"] = configdoc.Obj{"statusChecksEnabled": true}
+	nd, rev, err := prepareDashboardWrite(stored, "d1", in, float64(cur))
+	if err != nil || rev != cur+1 {
+		t.Fatalf("prepare: %v %d", err, rev)
 	}
-	got := storedDashboards(storedDoc(t, db))["d2"]
-	at := func(id string) (x, y float64) {
-		p := findNode(got, id)[0]["placement"].(configdoc.Obj)
-		return p["x"].(float64), p["y"].(float64)
+	if nd["revision"] != cur+1 || nd["order"] != prev["order"] || nd["name"] != "B" || nd["display"] != nil {
+		t.Fatalf("prepared: %v", nd)
 	}
-	if x, y := at("tile-b"); x != 0 || y != 12 {
-		t.Errorf("tile-b at %v,%v, want 0,12 (first in caller order, below everything)", x, y)
+	if s := nd["settings"].(configdoc.Obj); s["statusChecksEnabled"] != false {
+		t.Fatalf("settings not kept: %v", s)
 	}
-	if x, y := at("tile-a"); x != 2 || y != 12 {
-		t.Errorf("tile-a at %v,%v, want 2,12", x, y)
+	if _, _, err := prepareDashboardWrite(stored, "d1", in, float64(cur-1)); err == nil {
+		t.Fatal("stale revision accepted")
 	}
+	if _, _, err := prepareDashboardWrite(stored, "ghost", in, float64(cur)); err == nil {
+		t.Fatal("unknown dashboard accepted")
+	}
+	in["mystery"] = 1
+	if _, _, err := prepareDashboardWrite(stored, "d1", in, float64(cur)); err == nil || !strings.Contains(err.Error(), "mystery") {
+		t.Fatalf("unknown field: %v", err)
+	}
+	if prev["name"] != "First" {
+		t.Fatal("prepare changed the stored document")
+	}
+}
 
-	// Without atEnd the first free cell is used: the gap at the top.
-	code, resp = c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-		"mode": "copy", "sourceRevision": 3, "targetRevision": 3, "nodeIds": []string{"e1"},
-		"target": map[string]interface{}{"tabId": tabID}}))
-	if code != 200 {
-		t.Fatalf("copy: %d %v", code, resp)
+// clone deep-copies a JSON-decoded dashboard body.
+func clone(t *testing.T, m map[string]interface{}) map[string]interface{} {
+	t.Helper()
+	c, err := deepCopyObj(configdoc.Obj(m))
+	if err != nil {
+		t.Fatal(err)
 	}
-	got = storedDashboards(storedDoc(t, db))["d2"]
-	kids := got["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any)
-	if p := kids[len(kids)-1].(configdoc.Obj)["placement"].(configdoc.Obj); p["y"] != float64(0) {
-		t.Errorf("without atEnd the copy went to %v, want the top gap", p)
-	}
+	return c
 }

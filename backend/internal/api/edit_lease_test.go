@@ -8,8 +8,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 const chromeOnWindows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -251,17 +249,6 @@ func leaseWrites() []leaseWrite {
 		}},
 		{"remove unknown fields", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
 			return c.do("POST", "/api/dashboards/d1/unknown-fields/remove", map[string]interface{}{"revision": currentRev(t, c, "d1")})
-		}},
-		{"transfer into it", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
-			return c.do("POST", "/api/dashboards/transfer", map[string]interface{}{"mode": "copy",
-				"sourceId": "d2", "sourceRevision": currentRev(t, c, "d2"), "nodeIds": []string{"d2-e1"},
-				"targetId": "d1", "targetRevision": currentRev(t, c, "d1"),
-				"target": map[string]interface{}{"tabId": "t1"}, "layoutVersion": configdoc.LayoutVersion})
-		}},
-		{"tab transfer into it", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
-			return c.do("POST", "/api/dashboards/transfer", map[string]interface{}{"mode": "copy",
-				"sourceId": "d2", "sourceRevision": currentRev(t, c, "d2"), "tabIds": []string{"d2-t1"},
-				"targetId": "d1", "targetRevision": currentRev(t, c, "d1"), "layoutVersion": configdoc.LayoutVersion})
 		}},
 	}
 }

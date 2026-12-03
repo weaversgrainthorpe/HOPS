@@ -196,8 +196,7 @@ func TestKeptSmallFolder_ReportRowEditSaved(t *testing.T) {
 }
 
 // The other save paths that verify a whole dashboard keep the stored undersized folder too:
-// Duplicate, moving and copying the folder or its tab to another dashboard, a transfer onto a
-// dashboard holding one, and Remove unrecognised settings.
+// Duplicate here; Move to and Copy to in TestTablesTransferKeptSmallFolder.
 func TestKeptSmallFolder_OtherSavePaths(t *testing.T) {
 	t.Run("duplicate", func(t *testing.T) {
 		router, db := setupTestRouter(t)
@@ -205,60 +204,6 @@ func TestKeptSmallFolder_OtherSavePaths(t *testing.T) {
 		seedSmallFolder(t, db)
 		if code, resp := c.do("POST", "/api/dashboards/d1/duplicate", nil); code != 200 {
 			t.Fatalf("duplicate: %d %v", code, resp)
-		}
-	})
-	for _, mode := range []string{"move", "copy"} {
-		t.Run(mode+" folder", func(t *testing.T) {
-			router, db := setupTestRouter(t)
-			c := newClient(t, router)
-			w, h, _, _ := seedSmallFolder(t, db)
-			addD2(t, db)
-			tabID := v3Body(t, c, "d2")["tabs"].([]interface{})[0].(map[string]interface{})["id"].(string)
-			code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-				"mode": mode, "nodeIds": []string{"g1"}, "target": map[string]interface{}{"tabId": tabID}}))
-			if code != 200 {
-				t.Fatalf("%s: %d %v", mode, code, resp)
-			}
-			if mode == "move" {
-				if gw, gh := folderBox(t, db, "d2", "g1"); gw != w || gh != h {
-					t.Errorf("moved folder %v×%v, want %v×%v", gw, gh, w, h)
-				}
-			}
-		})
-		t.Run(mode+" tab", func(t *testing.T) {
-			router, db := setupTestRouter(t)
-			c := newClient(t, router)
-			seedSmallFolder(t, db)
-			doc := storedDoc(t, db) // a move keeps one tab on d1
-			d1 := storedDashboards(doc)["d1"]
-			d1["tabs"] = append(d1["tabs"].([]any), configdoc.Obj(newTab("t-other", "Other")))
-			if err := configdoc.Save(db, doc); err != nil {
-				t.Fatal(err)
-			}
-			addD2(t, db)
-			body := transferBody(map[string]interface{}{"mode": mode, "tabIds": []string{"t1"}, "target": map[string]interface{}{}})
-			delete(body, "nodeIds")
-			if code, resp := c.do("POST", "/api/dashboards/transfer", body); code != 200 {
-				t.Fatalf("%s tab: %d %v", mode, code, resp)
-			}
-		})
-	}
-	t.Run("transfer onto it", func(t *testing.T) {
-		router, db := setupTestRouter(t)
-		c := newClient(t, router)
-		seedSmallFolder(t, db)
-		addD2(t, db)
-		// d2's tile copied onto d1, which holds the undersized folder.
-		d2 := v3Body(t, c, "d2")
-		var tileID string
-		for _, f := range rootOf(d2)["children"].([]interface{}) {
-			kids := f.(map[string]interface{})["content"].(map[string]interface{})["children"].([]interface{})
-			tileID = kids[0].(map[string]interface{})["id"].(string)
-		}
-		code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-			"sourceId": "d2", "targetId": "d1", "nodeIds": []string{tileID}, "target": map[string]interface{}{"tabId": "t1"}}))
-		if code != 200 {
-			t.Fatalf("copy onto d1: %d %v", code, resp)
 		}
 	})
 }

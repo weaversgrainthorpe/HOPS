@@ -16,6 +16,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
@@ -339,7 +340,7 @@ func (r *Router) publicDoc(stored configdoc.Obj, signedIn bool) map[string]inter
 		}
 		if !signedIn {
 			// Each redacted dashboard says so too: a copy of it can never be
-			// saved back (prepareDashboardWriteWith refuses it).
+			// saved back (prepareDashboardWrite refuses it).
 			out["signedOutView"] = true
 		}
 		eff := configdoc.Resolve(r.settings, dm)
@@ -643,12 +644,10 @@ func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 	if r.storeDB != nil && r.dashboardsFromTables(w, req, id, sub) {
 		return
 	}
-	if id == "transfer" && sub == "undo" {
-		if req.Method != http.MethodPost {
-			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		r.handleUndoTransfer(w, req)
+	// Move to, Copy to and their Undo are the tables' only (transfer_tables.go, phase 3.3): the old code has none.
+	// Without the tables (never while HOPS serves: start-up stops first) they are said to have failed, never a 404.
+	if id == "transfer" && (sub == "" || sub == "undo") && req.Method == http.MethodPost {
+		writeAPIError(w, newAPIError(http.StatusServiceUnavailable, sentence(store.MoveOrCopy.Failed())))
 		return
 	}
 	// POST /api/dashboards/delete: delete several at once (dashboard_v3.go). Only
@@ -663,8 +662,6 @@ func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 		switch {
 		case id == "order" && req.Method == http.MethodPut:
 			r.handleOrderDashboards(w, req)
-		case id == "transfer" && req.Method == http.MethodPost:
-			r.handleTransferNodes(w, req)
 		default:
 			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}

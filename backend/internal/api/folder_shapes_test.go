@@ -106,37 +106,6 @@ func TestImport_RefusesUnknownShapeOrTabPosition(t *testing.T) {
 	}
 }
 
-// A folder carrying a bad shape (stored before this check existed) is not
-// carried onto another dashboard by a transfer: refused, nothing stored.
-func TestTransfer_RefusesUnknownShapeOrTabPosition(t *testing.T) {
-	for _, tc := range badShapeCases {
-		t.Run(tc.name, func(t *testing.T) {
-			router, db := setupTestRouter(t)
-			c := newClient(t, router)
-			seed(t, db)
-			addD2(t, db)
-			doc := storedDoc(t, db)
-			g := findNode(storedDashboards(doc)["d1"], "g1")[0]
-			tc.set(g)
-			if err := configdoc.Save(db, doc); err != nil {
-				t.Fatal(err)
-			}
-			before := storedRaw(db)
-			code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-				"nodeIds": []string{"g1"}, "target": map[string]interface{}{"tabId": "d2-t1"}}))
-			if code != 400 {
-				t.Fatalf("code %d %v, want 400", code, resp)
-			}
-			if msg := apiErrorText(resp); !strings.Contains(msg, tc.field) {
-				t.Errorf("message %q does not name %s", msg, tc.field)
-			}
-			if storedRaw(db) != before {
-				t.Error("a refused transfer changed the stored document")
-			}
-		})
-	}
-}
-
 // A folder Discovery promote creates is Flat.
 func TestPromote_CreatesFlatFolder(t *testing.T) {
 	router, db := setupTestRouter(t)

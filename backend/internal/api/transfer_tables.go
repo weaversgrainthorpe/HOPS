@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"sort"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -266,14 +267,9 @@ func transferItemsOn(src, dst *store.Dashboard, body transferRequest, want map[s
 		list = &folder.Folder.Items
 	}
 	tabLevel := body.Target.FolderID == ""
-	space := &freeSpace{cols: configdoc.RootColumns, budget: freeCellBudget}
+	space := tabSpace(tab)
 	minY := 0.0
 	if tabLevel {
-		for _, it := range tab.Items {
-			if w, h, ok := store.TabSpan(it); ok && it.Placement != nil {
-				space.add(box{float64(it.Placement.X), float64(it.Placement.Y), float64(w), float64(h)})
-			}
-		}
 		if body.Target.AtEnd {
 			minY = math.Ceil(space.bottom) // the bottom before anything moves
 		}
@@ -483,14 +479,13 @@ func (r *Router) undoInTables(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	if body.Kind == "tabs" {
-		if ae := undoOnlyMovedTabsDiffer(prevs[:], []undoTransferSide{{ID: body.Source.ID, Dashboard: ins[0]},
-			{ID: body.Target.ID, Dashboard: ins[1]}}); ae != nil {
+		if ae := undoOnlyMovedTabsDiffer(prevs, ins, [2]string{body.Source.ID, body.Target.ID}); ae != nil {
 			writeAPIError(w, ae)
 			return
 		}
 	} else {
 		for i := range sides {
-			if ae := undoOnlyItemsDifferWire(prevs[i], ins[i]); ae != nil {
+			if ae := undoOnlyItemsDiffer(prevs[i], ins[i]); ae != nil {
 				ae.body["dashboardId"] = sent[i].ID
 				writeAPIError(w, ae)
 				return
@@ -539,9 +534,9 @@ func wireObj(d *store.Dashboard) (configdoc.Obj, error) {
 	return o, json.Unmarshal(b, &o)
 }
 
-// undoOnlyItemsDifferWire is undoOnlyItemsDiffer for the wire tree: the dashboard's own fields and every tab's
+// undoOnlyItemsDiffer is the check of an Undo of a move of items, on the wire tree: the dashboard's own fields and every tab's
 // (all but its items) must be as stored, the tabs the same, in the same order. nil when only items differ.
-func undoOnlyItemsDifferWire(prev, in configdoc.Obj) *apiError {
+func undoOnlyItemsDiffer(prev, in configdoc.Obj) *apiError {
 	name := dashboardLabel(prev)
 	refuse := func(what string) *apiError {
 		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Can't undo the move: it would change %s of the dashboard %q, which a move never changes. Nothing was changed.", what, name))
@@ -573,4 +568,224 @@ func undoOnlyItemsDifferWire(prev, in configdoc.Obj) *apiError {
 		}
 	}
 	return nil
+}
+
+type transferRequest struct {
+	Mode           string   `json:"mode"`
+	SourceID       string   `json:"sourceId"`
+	SourceRevision any      `json:"sourceRevision"`
+	NodeIDs        []string `json:"nodeIds"`
+	// TabIDs moves or copies whole tabs instead of items: they go at the end
+	// of the target's tab strip, in the source's tab order. NodeIDs and
+	// Target must then be empty.
+	TabIDs         []string `json:"tabIds"`
+	TargetID       string   `json:"targetId"`
+	TargetRevision any      `json:"targetRevision"`
+	// Format is the wire form the page sends (store.ReadFormat) once the tables hold the dashboards.
+	Format any `json:"format"`
+	Target struct {
+		TabID    string `json:"tabId"`
+		FolderID string `json:"folderId"`
+		// AtEnd (onto a tab only): the items go below everything already on
+		// it, packed left to right in the caller's order, never into a gap
+		// higher up. Ignored for a folder, whose items are always appended.
+		AtEnd bool `json:"atEnd"`
+	} `json:"target"`
+}
+
+// transferRequestProblem checks a move or copy's request before anything is read (both storages): the mode, the
+// two dashboards, and the items (or whole tabs) listed once each, with a target tab for items and none for tabs.
+// The answer is the set of ids listed.
+func transferRequestProblem(body *transferRequest) (map[string]bool, *apiError) {
+	bad := func(msg string) (map[string]bool, *apiError) { return nil, newAPIError(http.StatusBadRequest, msg) }
+	switch {
+	case body.Mode != "move" && body.Mode != "copy":
+		return bad(`mode must be "move" or "copy"`)
+	case body.SourceID == "" || body.TargetID == "":
+		return bad("sourceId and targetId are required")
+	case body.SourceID == body.TargetID:
+		return bad("That's the same dashboard: drag the tiles and folders where you want them instead.")
+	}
+	ids := body.NodeIDs
+	if len(body.TabIDs) > 0 {
+		switch {
+		case len(body.NodeIDs) > 0:
+			return bad("Send either tabIds or nodeIds, not both")
+		case body.Target.TabID != "" || body.Target.FolderID != "" || body.Target.AtEnd:
+			return bad("target must be empty for tabs: they go at the end of the target dashboard's tabs")
+		case len(body.TabIDs) > configdoc.MaxTabs:
+			return bad(fmt.Sprintf("tabIds lists more than %d tabs", configdoc.MaxTabs))
+		}
+		ids = body.TabIDs
+	} else {
+		switch {
+		case len(body.NodeIDs) == 0:
+			return bad("nodeIds must list at least one tile or folder")
+		case len(body.NodeIDs) > configdoc.MaxDashboardNodes:
+			return bad(fmt.Sprintf("nodeIds lists more than %d tiles and folders", configdoc.MaxDashboardNodes))
+		case body.Target.TabID == "":
+			return bad("target.tabId is required")
+		}
+	}
+	want := map[string]bool{}
+	for _, id := range ids {
+		if id == "" || want[id] {
+			if len(body.TabIDs) > 0 {
+				return bad("tabIds must be non-empty and listed once each")
+			}
+			return bad("nodeIds must be non-empty and listed once each")
+		}
+		want[id] = true
+	}
+	return want, nil
+}
+
+// undoConflict is the 409 for an undo whose dashboard changed since the
+// transfer: it names the dashboard, and says nothing was changed.
+func undoConflict(id string, d configdoc.Obj, cur int) *apiError {
+	e := conflictError(id, cur)
+	e.body["dashboardName"] = dashboardLabel(d)
+	e.body["detail"] = fmt.Sprintf("Can't undo the move: the dashboard %q has changed since. Nothing was changed.", dashboardLabel(d))
+	return e
+}
+
+// undoOnlyTabsDiffer is undoOnlyItemsDiffer for the undo of a move of whole
+// tabs: the dashboard's own fields must be as stored, and every tab in both
+// (by id) must be exactly as stored, in the same order; only whole tabs may
+// be added or taken away (the ones the move took). nil when only that differs.
+func undoOnlyTabsDiffer(prev, in configdoc.Obj) (added, removed []string, ae *apiError) {
+	name := dashboardLabel(prev)
+	refuse := func(what string) *apiError {
+		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Can't undo the move: it would change %s of the dashboard %q, which a move of tabs never changes. Nothing was changed.", what, name))
+	}
+	for _, k := range unionKeys(prev, in) {
+		// position: the wire tree's place in the list (the tables'), kept from the stored dashboard as order is.
+		if k == "tabs" || k == "revision" || k == "order" || k == "position" || transientDashboardKeys[k] {
+			continue
+		}
+		pv, inPrev := prev[k]
+		iv, inBody := in[k]
+		if k == "settings" && !inBody {
+			continue
+		}
+		if inPrev != inBody || !sameJSON(pv, iv) {
+			return nil, nil, refuse(fmt.Sprintf("the field %q", k))
+		}
+	}
+	pt, _ := prev["tabs"].([]any)
+	it, ok := in["tabs"].([]any)
+	if !ok {
+		return nil, nil, refuse("the tabs")
+	}
+	byID := func(list []any) (map[string]configdoc.Obj, []string, bool) {
+		m := map[string]configdoc.Obj{}
+		var order []string
+		for _, t := range list {
+			tm, _ := t.(configdoc.Obj)
+			id, _ := tm["id"].(string)
+			if tm == nil || id == "" || m[id] != nil {
+				return nil, nil, false
+			}
+			m[id] = tm
+			order = append(order, id)
+		}
+		return m, order, true
+	}
+	pm, porder, ok1 := byID(pt)
+	im, iorder, ok2 := byID(it)
+	if !ok1 || !ok2 {
+		return nil, nil, refuse("the tabs")
+	}
+	var pBoth, iBoth []string
+	for _, id := range porder {
+		if im[id] != nil {
+			pBoth = append(pBoth, id)
+		}
+	}
+	for _, id := range iorder {
+		if pm[id] != nil {
+			iBoth = append(iBoth, id)
+		}
+	}
+	if !sameJSON(pBoth, iBoth) {
+		return nil, nil, refuse("the order of the tabs")
+	}
+	for _, id := range pBoth {
+		if !sameJSON(pm[id], im[id]) {
+			tn, _ := pm[id]["name"].(string)
+			return nil, nil, refuse(fmt.Sprintf("the tab %q", tn))
+		}
+	}
+	for _, id := range iorder {
+		if pm[id] == nil {
+			added = append(added, id)
+		}
+	}
+	for _, id := range porder {
+		if im[id] == nil {
+			removed = append(removed, id)
+		}
+	}
+	return added, removed, nil
+}
+
+// undoOnlyMovedTabsDiffer checks the undo of a move of whole tabs on both
+// sides (index 0 the source, 1 the target; ins as the undo sends them, ids
+// their ids): each side passes
+// undoOnlyTabsDiffer, and the tabs the source gets back are exactly the
+// tabs the target gives up (none added to the target, none taken from the
+// source).
+func undoOnlyMovedTabsDiffer(prevs, ins [2]configdoc.Obj, ids [2]string) *apiError {
+	var diffs [2]struct{ added, removed []string }
+	for i := range ins {
+		a, r, ae := undoOnlyTabsDiffer(prevs[i], ins[i])
+		if ae != nil {
+			ae.body["dashboardId"] = ids[i]
+			return ae
+		}
+		diffs[i].added, diffs[i].removed = a, r
+	}
+	back, gone := append([]string(nil), diffs[0].added...), append([]string(nil), diffs[1].removed...)
+	sort.Strings(back)
+	sort.Strings(gone)
+	if len(back) == 0 || len(diffs[0].removed) > 0 || len(diffs[1].added) > 0 || !sameJSON(back, gone) {
+		return newAPIError(http.StatusBadRequest, fmt.Sprintf(
+			"Can't undo the move: the tabs it would give back to %q are not the tabs it would take from %q. Nothing was changed.",
+			dashboardLabel(prevs[0]), dashboardLabel(prevs[1])))
+	}
+	return nil
+}
+
+// unionKeys is the keys of a and b, sorted.
+func unionKeys(a, b configdoc.Obj) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range []configdoc.Obj{a, b} {
+		for k := range m {
+			if !seen[k] {
+				seen[k] = true
+				out = append(out, k)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// sameJSON reports whether a and b encode to the same JSON (map keys sorted).
+func sameJSON(a, b any) bool {
+	ab, aerr := json.Marshal(a)
+	bb, berr := json.Marshal(b)
+	return aerr == nil && berr == nil && string(ab) == string(bb)
+}
+
+// tabSpace is tab's occupied cells, for placing what lands on it (Move to, Copy to, Discovery's Add).
+func tabSpace(tab *store.Tab) *freeSpace {
+	space := &freeSpace{cols: configdoc.RootColumns, budget: freeCellBudget}
+	for _, it := range tab.Items {
+		if w, h, ok := store.TabSpan(it); ok && it.Placement != nil {
+			space.add(box{float64(it.Placement.X), float64(it.Placement.Y), float64(w), float64(h)})
+		}
+	}
+	return space
 }

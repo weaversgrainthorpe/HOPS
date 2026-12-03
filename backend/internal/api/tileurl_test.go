@@ -86,32 +86,6 @@ func TestTileURL_LeftOutOnImport(t *testing.T) {
 	})
 }
 
-// ...and on transfer: a legacy stored tile with a bad url cannot be copied
-// onto another dashboard, and it is still served (not silently dropped).
-func TestTileURL_RefusedOnTransfer(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
-	doc := storedDoc(t, db)
-	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		if n["id"] == "e1" {
-			n["url"] = badTileURL
-		}
-		return true
-	})
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	tabID := v3Body(t, c, "d2")["tabs"].([]interface{})[0].(map[string]interface{})["id"].(string)
-	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{"target": map[string]interface{}{"tabId": tabID}}))
-	wantURLRefused(t, "transfer", code, resp)
-	b, _ := json.Marshal(getView(t, c))
-	if !strings.Contains(string(b), "javascript:alert") {
-		t.Error("stored unsafe tile was dropped from GET /api/config; it must be shown (as unsafe), not hidden")
-	}
-}
-
 // setTileURL sets the url of tile id wherever it is in d (a document or one dashboard).
 func setTileURL(d configdoc.Obj, id, u string) {
 	if _, isDoc := d["dashboards"]; !isDoc {
@@ -165,27 +139,5 @@ func TestTileURL_StoredLegacyURLKeptOnSave(t *testing.T) {
 	wantURLRefused(t, "new rdp: tile", code, resp)
 	if !strings.Contains(fmt.Sprint(resp["error"]), "fresh") {
 		t.Errorf("refusal should name the tile: %v", resp["error"])
-	}
-}
-
-// Moving a stored legacy tile keeps it (same tile); copying it makes a new
-// tile, whose address is checked as new.
-func TestTileURL_StoredLegacyURLOnTransfer(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
-	doc := storedDoc(t, db)
-	setTileURL(doc, "e1", "vnc://pc.lan")
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	tabID := v3Body(t, c, "d2")["tabs"].([]interface{})[0].(map[string]interface{})["id"].(string)
-	target := map[string]interface{}{"tabId": tabID}
-	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{"target": target}))
-	wantURLRefused(t, "copy", code, resp)
-	code, resp = c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{"mode": "move", "target": target}))
-	if code != 200 {
-		t.Fatalf("move of the unchanged vnc: tile: got %d %v, want 200", code, resp)
 	}
 }
