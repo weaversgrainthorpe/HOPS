@@ -450,7 +450,7 @@ func readEntries(ctx context.Context, q querier, dashboardID, what, query string
 		}
 		e := PictureEntry{Ref: pictureRef(key, id), Name: name.String, Colour: colour.String}
 		if sha.Valid {
-			e.Address = "/pictures/" + sha.String + "." + mediaExt[media.String]
+			e.Address = picturesAddress(sha.String, media.String)
 		}
 		out = append(out, e)
 	}
@@ -498,3 +498,7 @@ func optFloat(v sql.NullFloat64) *float64 {
 	f := v.Float64
 	return &f
 }
+
+// picturesAddress is where HOPS serves a picture of yours: /pictures/<sha256>.<ext> (by fingerprint, so a changed
+// picture has a new address and no browser keeps an old one: design §4.6).
+func picturesAddress(sha, media string) string { return "/pictures/" + fileName(sha, media) }
