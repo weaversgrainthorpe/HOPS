@@ -375,3 +375,37 @@ WHERE id = (SELECT min(id) FROM tabs)`); err != nil {
 		t.Fatalf("missing %v unknown %v: %+v", missing, unknown, res.Findings)
 	}
 }
+
+// The list can be asked for the page that holds an entry (at=<ref>), for icons and backgrounds, and the type-ahead's
+// order (sort=best) puts the exact set name first.
+func TestTablesListAtAndBest(t *testing.T) {
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	code, body, _ := getJSON(t, h, "/api/icons?size=10&at=mdi:server", session)
+	at, _ := body["at"].(map[string]any)
+	if code != http.StatusOK || at == nil || at["found"] != true || at["hidden"] == true || body["page"].(float64) < 2 {
+		t.Fatalf("at mdi:server: %d page %v at %v", code, body["page"], at)
+	}
+	code, body, _ = getJSON(t, h, "/api/icons?source=yours&at=mdi:server", session)
+	at, _ = body["at"].(map[string]any)
+	if code != http.StatusOK || at == nil || at["hidden"] != true || at["categoryName"] == "" {
+		t.Fatalf("at mdi:server, Source Yours: %d %v", code, at)
+	}
+	code, body, _ = getJSON(t, h, "/api/icons?q=mdi:ser&sort=best&size=8", session)
+	rows, _ := body["rows"].([]any)
+	if code != http.StatusOK || len(rows) == 0 || entryOf(t, rows[0].(map[string]any))["ref"] != "mdi:server" {
+		t.Fatalf("type-ahead mdi:ser: %d %v", code, rows)
+	}
+	png := pngBytes(t)
+	code, up := uploadTo(t, h, "/api/backgrounds", "sea.png", "image/png", png, map[string]string{"name": "Sea"}, session, csrf)
+	if code != http.StatusOK {
+		t.Fatalf("upload: %d %v", code, up)
+	}
+	ref := entryOf(t, up)["ref"].(string)
+	code, body, _ = getJSON(t, h, "/api/backgrounds?size=1&at="+ref, session)
+	at, _ = body["at"].(map[string]any)
+	rows, _ = body["rows"].([]any)
+	if code != http.StatusOK || at == nil || at["found"] != true || len(rows) != 1 || entryOf(t, rows[0].(map[string]any))["ref"] != ref {
+		t.Fatalf("at a background: %d %v %v", code, at, rows)
+	}
+}

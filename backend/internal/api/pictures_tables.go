@@ -82,7 +82,7 @@ func (r *Router) picturesList(k pictureRoutes) http.HandlerFunc {
 		page, _ := strconv.Atoi(v.Get("page"))
 		size, _ := strconv.Atoi(v.Get("size"))
 		q := store.PictureListQuery{Source: v.Get("source"), Category: v.Get("category"), SetCategory: v.Get("setCategory"),
-			Search: v.Get("q"), Sort: v.Get("sort"), Page: page, Size: size}
+			Search: v.Get("q"), Sort: v.Get("sort"), Page: page, Size: size, At: v.Get("at")}
 		p := r.pictureStore()
 		var list *store.PictureList
 		var err error

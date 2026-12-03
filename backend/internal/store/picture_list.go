@@ -11,6 +11,7 @@ import (
 	_ "image/png"  // a PNG's size
 	"io/fs"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -44,6 +45,10 @@ const (
 	SortName        = "name"
 	SortMostUsed    = "most-used"
 	SortUnusedFirst = "unused-first"
+	// SortBest is the icon editor's type-ahead only (controller ruling 2026-12-03): the exact name or set name
+	// first, then names and set names that start with what was typed (the closest first), then the rest. Settings
+	// › Icons never asks for it, so its Sort by is unchanged.
+	SortBest = "best"
 )
 
 // OtherSetCategory is the set category of an icon its set doesn't categorise (owner 2026-11-29: "the rest and all
@@ -61,6 +66,20 @@ type PictureListQuery struct {
 	Search      string // matches the name and the category's name, any case
 	Sort        string // SortName (the default), SortMostUsed, SortUnusedFirst
 	Page, Size  int    // the page (from 1) and rows per page (at most MaxListPage)
+	// At is an entry's ref (one just added or changed): the answer is the page that holds it under the filters
+	// above (Page is then ignored), and its At says where it is; when the filters hide it, Page is answered as usual.
+	At string
+}
+
+// ListAt answers a query's At: where that entry is.
+type ListAt struct {
+	Ref string `json:"ref"`
+	// Found: HOPS has it (false: deleted since, never a page). Hidden: the search, Source, Category or set category
+	// hides it; Category (its ref) and CategoryName then say which category it is in.
+	Found        bool   `json:"found"`
+	Hidden       bool   `json:"hidden,omitempty"`
+	Category     string `json:"category,omitempty"`
+	CategoryName string `json:"categoryName,omitempty"`
 }
 
 // PictureList is GET /api/icons's and GET /api/backgrounds's answer: one page of the one list, and the toolbar's
@@ -81,6 +100,8 @@ type PictureList struct {
 	SetCategories []ListSetCategory `json:"setCategories,omitempty"`
 	// Problem: a part HOPS couldn't read (the sets' own categories), in words; the rest of the list is whole.
 	Problem string `json:"problem,omitempty"`
+	// At: where the entry the query's At named is (absent when none was named).
+	At *ListAt `json:"at,omitempty"`
 }
 
 // ListSource is one choice of the Source list.
@@ -154,6 +175,32 @@ type listRow struct {
 	uses             int
 	sha, media       string // yours
 	bytes            int64
+	rank             int // SortBest's: 0 exact, then closer starts, then the rest
+}
+
+// bestRank is how well a row matches what was typed (SortBest): 0 for the exact name or set name, 1 + how much is
+// left over for a name or set name that starts with it (so "mdi:ser" puts mdi:server before mdi:serial-port), and
+// past every start for the rest.
+func bestRank(r *listRow, needle string) int {
+	const rest = 1 << 20
+	if needle == "" {
+		return rest
+	}
+	ref := ""
+	if r.builtIn {
+		ref = strings.ToLower(r.ref)
+	}
+	best := rest
+	for _, s := range []string{r.lower, ref} {
+		switch {
+		case s == "":
+		case s == needle:
+			return 0
+		case strings.HasPrefix(s, needle):
+			best = min(best, 1+len(s)-len(needle))
+		}
+	}
+	return best
 }
 
 // catalogueEntry is one built-in, as the list keeps it for the life of HOPS (read once from the binary).
@@ -290,7 +337,7 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 	switch q.Sort {
 	case "":
 		q.Sort = SortName
-	case SortName, SortMostUsed, SortUnusedFirst:
+	case SortName, SortMostUsed, SortUnusedFirst, SortBest:
 	default:
 		return nil, listRefused("sort " + trunc(q.Sort))
 	}
@@ -447,9 +494,18 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 		}
 		match = append(match, r)
 	}
+	if q.Sort == SortBest {
+		for i := range match {
+			match[i].rank = bestRank(&match[i], needle)
+		}
+	}
 	sort.SliceStable(match, func(i, j int) bool {
 		a, b := &match[i], &match[j]
 		switch q.Sort {
+		case SortBest:
+			if a.rank != b.rank {
+				return a.rank < b.rank
+			}
 		case SortMostUsed:
 			if a.uses != b.uses {
 				return a.uses > b.uses
@@ -465,6 +521,17 @@ func (p *Pictures) list(ctx context.Context, db *sql.DB, l pictureList, cat *cat
 		return a.ref < b.ref
 	})
 	out.Total = len(match)
+	if q.At != "" {
+		out.At = &ListAt{Ref: q.At}
+		if i := slices.IndexFunc(match, func(r listRow) bool { return r.ref == q.At }); i >= 0 {
+			out.At.Found = true
+			q.Page = i/q.Size + 1
+			out.Page = q.Page
+		} else if i := slices.IndexFunc(all, func(r listRow) bool { return r.ref == q.At }); i >= 0 {
+			out.At.Found, out.At.Hidden = true, true
+			out.At.Category, out.At.CategoryName = all[i].category, cats.name(all[i].category)
+		}
+	}
 	from := min((q.Page-1)*q.Size, len(match))
 	to := min(from+q.Size, len(match))
 	out.Rows = make([]PictureRow, 0, to-from)

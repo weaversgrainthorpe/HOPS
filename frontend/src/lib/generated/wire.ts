@@ -238,6 +238,7 @@ export interface PictureList {
   categories: ListCategory[];
   setCategories?: ListSetCategory[];
   problem?: string;
+  at?: ListAt;
 }
 
 /** Go: store.PictureRow */
@@ -280,6 +281,15 @@ export interface ListCategory {
 export interface ListSetCategory {
   name: string;
   count: number;
+}
+
+/** Go: store.ListAt */
+export interface ListAt {
+  ref: string;
+  found: boolean;
+  hidden?: boolean;
+  category?: string;
+  categoryName?: string;
 }
 
 /** Go: store.PictureUsage */

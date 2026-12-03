@@ -321,3 +321,113 @@ func TestListSearchMatchesABuiltInsSetName(t *testing.T) {
 		}
 	}
 }
+
+// An entry just added or changed is never left unseen (controller ruling 2026-12-03): the list can be asked for the
+// page that holds a given entry under the current filters (At); when the filters hide it, the answer says so and
+// names the category it is in; an entry HOPS doesn't have is said as not found, never as a page.
+func TestListAtGivesThePageThatHoldsAnEntry(t *testing.T) {
+	ctx := context.Background()
+	db, p, icon, bg := usedSetup(t)
+	all, err := p.ListIcons(ctx, db, PictureListQuery{Size: MaxListPage})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all.At != nil {
+		t.Fatalf("an answer not asked for At carries one: %+v", all.At)
+	}
+	// A built-in far down the name order: its page, not page 1.
+	far, err := p.ListIcons(ctx, db, PictureListQuery{Size: 10, Page: 1, At: "mdi:server"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if far.At == nil || !far.At.Found || far.At.Hidden || far.Page < 2 {
+		t.Fatalf("mdi:server: page %d, at %+v", far.Page, far.At)
+	}
+	rowNamed(t, far, "mdi:server")
+	// One of yours, under a search that matches it: the page holding it, page asked for ignored.
+	mine, err := p.ListIcons(ctx, db, PictureListQuery{Search: "plex", Size: 1, Page: 99, At: icon.Ref})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mine.At == nil || !mine.At.Found || mine.At.Hidden || len(mine.Rows) != 1 || mine.Rows[0].Entry.Ref != icon.Ref {
+		t.Fatalf("yours under a search: page %d rows %v at %+v", mine.Page, refsOf(mine.Rows), mine.At)
+	}
+	// The filters hide it: said, with the category it is in; the page asked for is answered as usual.
+	for _, q := range []PictureListQuery{{Category: "media", At: icon.Ref}, {Source: "mdi", At: icon.Ref}, {Search: "zzz-none", At: icon.Ref}} {
+		hid, err := p.ListIcons(ctx, db, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hid.At == nil || !hid.At.Found || !hid.At.Hidden || hid.At.Category != "uploads" || hid.At.CategoryName != "Uploads" || hid.Page != 1 {
+			t.Fatalf("%+v: page %d at %+v", q, hid.Page, hid.At)
+		}
+	}
+	// One HOPS doesn't have (deleted since): not found, never a page.
+	gone, err := p.ListIcons(ctx, db, PictureListQuery{At: "yours:99999"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gone.At == nil || gone.At.Found || gone.At.Hidden {
+		t.Fatalf("an entry HOPS doesn't have: %+v", gone.At)
+	}
+	// Backgrounds alike.
+	b, err := p.ListBackgrounds(ctx, db, PictureListQuery{Size: 1, At: bg.Ref})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.At == nil || !b.At.Found || b.At.Hidden || len(b.Rows) != 1 || b.Rows[0].Entry.Ref != bg.Ref {
+		t.Fatalf("a background: page %d rows %v at %+v", b.Page, refsOf(b.Rows), b.At)
+	}
+}
+
+// The icon editor's type-ahead (Sort best, asked only there): the exact name or set name first, then names and set
+// names that start with what was typed (the closest first), then the rest. Settings › Icons' Sort by is unchanged.
+func TestListSortBestPutsTheExactNameFirst(t *testing.T) {
+	ctx := context.Background()
+	db, p, _, _ := usedSetup(t)
+	for typed, want := range map[string]string{"mdi:ser": "mdi:server", "mdi:server-m": "mdi:server-minus", "MDI:SERVER": "mdi:server"} {
+		got, err := p.ListIcons(ctx, db, PictureListQuery{Search: typed, Sort: SortBest, Size: 8})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Rows) == 0 || got.Rows[0].Entry.Ref != want {
+			t.Fatalf("%q: %v, want %s first", typed, refsOf(got.Rows), want)
+		}
+	}
+	// A name typed whole comes before a longer name that contains it, and before one that only contains it.
+	got, err := p.ListIcons(ctx, db, PictureListQuery{Search: "plex", Sort: SortBest, Size: MaxListPage})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rank := func(r PictureRow) int {
+		n := strings.ToLower(r.Name)
+		switch {
+		case n == "plex" || strings.EqualFold(r.Entry.Ref, "plex"):
+			return 0
+		case strings.HasPrefix(n, "plex") || r.BuiltIn && strings.Contains(strings.ToLower(r.Entry.Ref), ":plex"):
+			return 1
+		}
+		return 2
+	}
+	if len(got.Rows) < 3 || rank(got.Rows[0]) != 0 {
+		t.Fatalf(`"plex": %v`, refsOf(got.Rows))
+	}
+	last := 0
+	for _, r := range got.Rows {
+		if k := rank(r); k == 0 && last > 0 {
+			t.Fatalf(`"plex": %s (exact) after a weaker match: %v`, r.Entry.Ref, refsOf(got.Rows))
+		} else {
+			last = max(last, k)
+		}
+	}
+	// Settings › Icons' Name order is unchanged: "Serial Port" still comes before "Server".
+	byName, err := p.ListIcons(ctx, db, PictureListQuery{Search: "mdi:ser", Size: MaxListPage})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i < len(byName.Rows); i++ {
+		if strings.ToLower(byName.Rows[i-1].Name) > strings.ToLower(byName.Rows[i].Name) {
+			t.Fatalf("Sort by Name changed: %v", refsOf(byName.Rows))
+		}
+	}
+}

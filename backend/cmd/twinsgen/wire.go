@@ -89,7 +89,7 @@ func wireRoots() []any {
 		store.Placement{}, store.Folder{}, store.MaxTiles{}, store.Link{}, store.CodeRange{}, store.Note{},
 		store.Script{}, store.Background{}, store.PictureEntry{}, store.WireConfig{}, store.WireDashboardAnswer{},
 		// Pictures on screen (phase 3.4): Settings › Icons, Settings › Backgrounds, the pickers, Manage categories.
-		store.PictureList{}, store.PictureRow{}, store.ListSource{}, store.ListCategory{}, store.ListSetCategory{},
+		store.PictureList{}, store.PictureRow{}, store.ListSource{}, store.ListCategory{}, store.ListSetCategory{}, store.ListAt{},
 		store.PictureUsage{}, store.EntryUses{}, store.UsePlace{}, store.EntryEdit{}, store.PictureAdded{}, store.PictureDeleted{},
 		store.PictureInUse{}, store.CategoryList{}, store.CategoryChange{}, store.CategoryAddedAnswer{}, store.CategoryDeleted{}}
 }
