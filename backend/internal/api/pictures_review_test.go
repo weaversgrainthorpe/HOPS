@@ -195,3 +195,22 @@ func TestPackagedIconsRouteIsGone(t *testing.T) {
 		t.Fatalf("GET /api/icons/packaged: %d (%d fields); want it gone", code, len(body))
 	}
 }
+
+// N4: a ref in the address is unescaped once (by the server), never twice: "%253A" is a literal "%3A", not a ":".
+func TestTablesPictureRefUnescapedOnce(t *testing.T) {
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	code, body := uploadTo(t, h, "/api/icons/upload", "once.png", "image/png", shadePNG(t, 90, 4, 4), map[string]string{"name": "Once"}, session, csrf)
+	if code != http.StatusOK {
+		t.Fatal(code, body)
+	}
+	twice := strings.Replace(entryOf(t, body)["ref"].(string), ":", "%253A", 1)
+	if code, b := send(t, h, http.MethodPut, "/api/icons/"+twice, map[string]any{"name": "Twice", "category": "uploads"}, session, csrf); code == http.StatusOK {
+		t.Fatalf("PUT /api/icons/%s edited the icon: %v", twice, b)
+	}
+	_, cat := send(t, h, http.MethodPost, "/api/icon-categories", map[string]any{"name": "Shelf"}, session, csrf)
+	twiceCat := strings.Replace(cat["ref"].(string), ":", "%253A", 1)
+	if code, b := send(t, h, http.MethodPut, "/api/icon-categories/"+twiceCat, map[string]any{"name": "Shelf 2"}, session, csrf); code == http.StatusOK {
+		t.Fatalf("PUT /api/icon-categories/%s edited the category: %v", twiceCat, b)
+	}
+}

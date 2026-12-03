@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -304,8 +303,9 @@ func (r *Router) picturesFromAddress(k pictureRoutes, preview http.HandlerFunc) 
 // /api/icons/{ref} and /api/backgrounds/{ref}.
 func (r *Router) picturesEntry(k pictureRoutes, prefix string) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
-		ref, err := url.PathUnescape(strings.TrimPrefix(req.URL.Path, prefix))
-		if err != nil || ref == "" || strings.Contains(ref, "/") {
+		// req.URL.Path is already unescaped: the ref is unescaped once, never twice (R3.4 review N4).
+		ref := strings.TrimPrefix(req.URL.Path, prefix)
+		if ref == "" || strings.Contains(ref, "/") {
 			writeDevRefusal(w, "Not found", http.StatusNotFound)
 			return
 		}
@@ -435,8 +435,9 @@ func (r *Router) categoriesList(k pictureRoutes) http.HandlerFunc {
 // categoryEntry: PUT (Edit…: {name?, icon?}) and DELETE (?moveTo=<ref>) of one category of yours.
 func (r *Router) categoryEntry(k pictureRoutes, prefix string) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
-		ref, err := url.PathUnescape(strings.TrimPrefix(req.URL.Path, prefix))
-		if err != nil || ref == "" || strings.Contains(ref, "/") {
+		// req.URL.Path is already unescaped: the ref is unescaped once, never twice (R3.4 review N4).
+		ref := strings.TrimPrefix(req.URL.Path, prefix)
+		if ref == "" || strings.Contains(ref, "/") {
 			writeDevRefusal(w, "Not found", http.StatusNotFound)
 			return
 		}
