@@ -113,7 +113,7 @@ describe('confirm questions', () => {
     expect(titles.length).toBeGreaterThan(5);
     // Computed titles are seen too: a ternary, a `title = …` assignment and a Modal's title={…}.
     const seen = new Set(titles.map((t) => t.path));
-    for (const p of ['lib/settings/fileSites.ts', 'lib/editor/selectionActions.ts', 'lib/editor/tabActions.ts', 'lib/components/admin/BackgroundDeleteDialogs.svelte']) {
+    for (const p of ['lib/settings/fileSites.ts', 'lib/editor/selectionActions.ts', 'lib/editor/tabActions.ts', 'lib/components/admin/PictureList.svelte']) {
       expect(seen, p).toContain(p);
     }
     expect(titles.filter((t) => !t.title.trim().endsWith('?')).map((t) => `${t.path}: ${t.title}`)).toEqual([]);
@@ -156,13 +156,16 @@ describe('dialog buttons and closing', () => {
 
   it('icons and pictures share one in-use question and one Edit picture dialog (C1, M3)', () => {
     const text = (p: string) => files.find((f) => f.path === p)!.text;
-    for (const p of ['lib/components/admin/IconManageDialogs.svelte', 'lib/components/admin/BackgroundDeleteDialogs.svelte']) {
-      expect(text(p), p).toContain('<InUseDeleteDialog');
-      expect(text(p), p).toContain('uncheckedDeleteText(');
-    }
-    for (const p of ['lib/components/admin/IconManageDialogs.svelte', 'lib/components/admin/BackgroundList.svelte']) {
-      expect(text(p), p).toContain('<EditPictureDialog');
-    }
+    // Both kinds are THE one list (PictureList, rework 3.4), so both ask through the same dialogs.
+    const p = 'lib/components/admin/PictureList.svelte';
+    expect(text(p), p).toContain('<InUseDeleteDialog');
+    expect(text(p), p).toContain('uncheckedDeleteText(');
+    expect(text(p), p).toContain('<EditPictureDialog');
+    expect(text(p), p).toMatch(/\bkind: PictureKind;/);
+    // No icon or background screen asks its own way.
+    const askers = (re: RegExp) => svelte.filter((f) => re.test(f.text)).map((f) => f.path).sort();
+    expect(askers(/<EditPictureDialog\b/)).toEqual([p]);
+    expect(askers(/<InUseDeleteDialog\b/)).toEqual([p, 'routes/settings/helpers/+page.svelte']);
   });
 });
 

@@ -29,16 +29,20 @@ describe('one way to manage categories', () => {
 	it('each of the three pages opens the one Manage categories dialog, naming its kind (Task 96)', () => {
 		// The dialog is the only place the list is drawn: no page has a "Your … categories" section.
 		expect(using(/<YourCategories\b/)).toEqual(['lib/components/admin/CategoryManagerDialog.svelte']);
+		// Icons and backgrounds open it through the one manager over the category tables (PictureCategoryManager,
+		// rework 3.4), which hands its kind on as given; detectors through Discovery's.
 		expect(using(/<CategoryManagerDialog\b/)).toEqual([
 			'lib/components/admin/DiscoveryCategoryManager.svelte',
-			'routes/settings/backgrounds/+page.svelte',
-			'routes/settings/icons/+page.svelte'
+			'lib/components/admin/PictureCategoryManager.svelte'
 		]);
+		expect(all.find((f) => f.rel === 'lib/components/admin/DiscoveryCategoryManager.svelte')!.text).toMatch(/<CategoryManagerDialog[^>]*?kind="detector"/s);
+		expect(all.find((f) => f.rel === 'lib/components/admin/PictureCategoryManager.svelte')!.text).toMatch(/<CategoryManagerDialog\s+\{kind\}/);
+		expect(all.find((f) => f.rel === 'lib/components/admin/PictureCategoryManager.svelte')!.text).toMatch(/\bkind: PictureKind;/);
 		for (const [rel, kind] of [
-			['lib/components/admin/DiscoveryCategoryManager.svelte', 'detector'],
 			['routes/settings/backgrounds/+page.svelte', 'background'],
 			['routes/settings/icons/+page.svelte', 'icon']
-		]) expect(all.find((f) => f.rel === rel)!.text, rel).toMatch(new RegExp(`<CategoryManagerDialog[^>]*?kind="${kind}"`, 's'));
+		]) expect(all.find((f) => f.rel === rel)!.text, rel).toMatch(new RegExp(`<PictureCategoryManager[^>]*?kind="${kind}"`, 's'));
+		expect(using(/<PictureCategoryManager\b/)).toEqual(['routes/settings/backgrounds/+page.svelte', 'routes/settings/icons/+page.svelte']);
 		expect(using(/<DiscoveryCategoryManager\b/)).toEqual(['routes/settings/discovery/detectors/+page.svelte']);
 		for (const f of all) expect(f.text, f.rel).not.toMatch(/id="your-categories"|#your-categories/);
 		// One button, the same on all three pages, in the page's title row (owner ruling, CA3-08): after
@@ -92,28 +96,33 @@ describe('one way to manage categories', () => {
 		expect(section).toMatch(/if \(made\) editing = made;\s*else addedMissing = /);
 		expect(section).toMatch(/\{#if addedMissing\}<p class="field-error" role="alert"/);
 		// Rows draw each category's own icon, never a forced folder; with none, an empty space as wide as one.
-		expect(section).toMatch(/catIcon\(c\.icon \?\? ''\)/);
+		// Both shapes of a category's icon are drawn: the category tables' entry, and Discovery's stored icon.
+		expect(section.match(/\{@render catIcon\(c\)\}/g) ?? []).toHaveLength(2);
+		expect(section).toMatch(/\{#snippet catIcon\(c: Category\)\}[\s\S]*?c\.entry \?[\s\S]*?splitOneIcon\(c\.icon \?\? ''\)/);
 		expect(section).toMatch(/<span class="cat-icon" aria-hidden="true" data-category-icon="" data-no-icon><\/span>/);
 		// A picture that won't load is still flagged, with the plain unavailable mark (never a folder).
 		expect(section).toMatch(/data-picture-unavailable>\s*<Icon icon="mdi:image-off-outline"/);
-		// No category choice for an upload anywhere (Tasks 90 and 95): both lists, in both modes, upload and add From address
-		// into Uploads, and show the one shared line (uploadsHint) outside any `choosing` branch.
-		for (const [rel, uploads, section] of [
-			['lib/components/admin/IconList.svelte', 'UPLOADS_ICON_CATEGORY', 'YOUR_ICONS.name'],
-			['lib/components/admin/BackgroundList.svelte', 'UPLOADED_BACKGROUND_CATEGORY', "'Backgrounds'"]
-		]) {
+		// No category choice for an upload anywhere (Tasks 90 and 95): the one list, for both kinds, in both modes,
+		// uploads and adds From address into Uploads (the server's door: the browser sends no category), and shows
+		// the one shared line (uploadsHint) outside any `choosing` branch.
+		{
+			const rel = 'lib/components/admin/PictureList.svelte';
 			const text = all.find((f) => f.rel === rel)!.text;
 			expect(text, rel).not.toMatch(/Upload\s+into|upload-into|uploadInto|uploadCategory|belowUpload/);
-			expect(text, rel).toContain(uploads);
-			expect(text, rel).toContain(`data-testid="upload-hint">{uploadsHint(${section})}</p>`);
+			expect(text, rel).toMatch(/\buploadPicture\(kind, file, \{ tileName: ownerName \}\)/);
+			expect(text, rel).toContain('data-testid="upload-hint">{uploadsHint(words.list)}</p>');
 			expect(text, rel).not.toMatch(/\{#if choosing\}\s*<!--[^>]*-->\s*<p[^>]*data-testid="upload-hint"/);
 			expect(text, rel).toMatch(/<IconFromAddress (?![^\n]*category=)/);
 		}
+		// The client has no way to name a category for an upload or an add From address.
+		const api = readFileSync(join(SRC, 'lib/utils/api.ts'), 'utf8');
+		expect(api).toMatch(/export async function uploadPicture\(kind: PictureKind, file: File, opts: \{ name\?: string; tileName\?: string \} = \{\}\)/);
+		expect(api).toMatch(/export async function addPictureFromAddress\(kind: PictureKind, dataUrl: string, name: string\)/);
+		expect(api).toMatch(/JSON\.stringify\(\{ dataUrl, name \}\)/);
 		const fromAddress = all.find((f) => f.rel === 'lib/components/admin/IconFromAddress.svelte')!.text;
 		expect(fromAddress).not.toMatch(/category\?: string|\bcategory \?\?/);
-		expect(fromAddress).toMatch(/addIconFromAddress\(preview\.dataUrl, name\.trim\(\), UPLOADS_ICON_CATEGORY\)/);
-		expect(fromAddress).toMatch(/addBackgroundFromAddress\(preview\.dataUrl, name\.trim\(\), UPLOADED_BACKGROUND_CATEGORY\)/);
-		for (const rel of ['lib/components/admin/IconPickerModal.svelte', 'lib/components/admin/BackgroundSection.svelte']) {
+		expect(fromAddress).toMatch(/addPictureFromAddress\(kind, preview\.dataUrl, name\.trim\(\)\)/);
+		for (const rel of ['lib/components/admin/IconPickerModal.svelte', 'lib/components/admin/BackgroundSection.svelte', 'lib/components/admin/PictureList.svelte']) {
 			expect(all.find((f) => f.rel === rel)!.text, rel).not.toMatch(/CategoryAddForm|uploadCategory|belowUpload/);
 		}
 		// No page builds its own icon field for categories.

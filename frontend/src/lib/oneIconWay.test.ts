@@ -62,26 +62,38 @@ describe('one way to choose an icon', () => {
 });
 
 describe('one list and one search for icons and for pictures', () => {
+	// THE one list (rework 3.4, owner 2026-11-29 "there is only one set of results"): PictureList draws Settings ›
+	// Icons, Settings › Backgrounds and both pickers, over the server's one list (getPictureList).
+	const LIST_TAG = /<PictureList\s[^>]*?\bkind="(icon|background)"/;
+	const listKind = (rel: string) => read(rel).match(LIST_TAG)?.[1];
+
 	it('Settings › Icons and the icon picker draw the one icon list, which uses the one icon search', () => {
-		expect(read('routes/settings/icons/+page.svelte')).toMatch(/<IconList\b/);
-		expect(read('lib/components/admin/IconPickerModal.svelte')).toMatch(/<IconList\b[^>]*\bmode="choose"/);
-		expect(using(/<IconList\b/)).toEqual(['lib/components/admin/IconPickerModal.svelte', 'routes/settings/icons/+page.svelte']);
-		expect(read('lib/components/admin/IconList.svelte')).toMatch(/\bsearchIcons\(/);
+		expect(listKind('routes/settings/icons/+page.svelte')).toBe('icon');
+		expect(read('lib/components/admin/IconPickerModal.svelte')).toMatch(/<PictureList\s[^>]*?\bkind="icon"[^>]*?\bmode="choose"/);
+		expect(using(/<PictureList\s[^>]*?\bkind="icon"/)).toEqual(['lib/components/admin/IconPickerModal.svelte', 'routes/settings/icons/+page.svelte']);
+		// Every list drawn names its kind as written (never a kind worked out somewhere else); a tag, not the type.
+		expect(using(/<PictureList\s+[a-z{]/)).toEqual([
+			'lib/components/admin/BackgroundSection.svelte',
+			'lib/components/admin/IconPickerModal.svelte',
+			'routes/settings/backgrounds/+page.svelte',
+			'routes/settings/icons/+page.svelte'
+		]);
+		expect(read('lib/components/admin/PictureList.svelte')).toMatch(/\bgetPictureList\(kind, \{ q: query/);
 		// The icon editor's name box offers the first results of the same search (Task 68b fix round 1, UI1).
-		expect(read('lib/components/admin/IconEditModal.svelte')).toMatch(/\btopIcons\(/);
-		expect(using(/\b(searchIcons|topIcons)\(/)).toEqual(['lib/components/admin/IconEditModal.svelte', 'lib/components/admin/IconList.svelte', 'lib/icons/iconSearch.ts']);
+		expect(read('lib/components/admin/IconEditModal.svelte')).toMatch(/\bgetPictureList\('icon', \{ q,/);
+		expect(using(/\bgetPictureList\(/)).toEqual(['lib/components/admin/IconEditModal.svelte', 'lib/components/admin/PictureList.svelte', 'lib/utils/api.ts']);
 		// No second ranking of icons (the old type-ahead's rankIconSuggestions) anywhere.
 		expect(using(/rankIconSuggestions|bundledSuggestions|dashboardSuggestions/)).toEqual([]);
-		// Nothing else searches the icon library its own way.
-		expect(using(/\bsearchPackaged\(|\bfilterIcons\(/)).toEqual(['lib/icons/iconManage.ts', 'lib/icons/iconSearch.ts', 'lib/icons/packagedIcons.ts']);
+		// Nothing else searches the icon library its own way (the old browser-side searches are gone for good).
+		expect(using(/\b(searchIcons|topIcons|searchPackaged|filterIcons)\(/)).toEqual([]);
 	});
 
 	it('Settings › Backgrounds and the background picker draw the one picture list, which uses the one picture search', () => {
-		expect(read('routes/settings/backgrounds/+page.svelte')).toMatch(/<BackgroundList\b/);
-		expect(read('lib/components/admin/BackgroundSection.svelte')).toMatch(/<BackgroundList\b[\s\S]*?mode="choose"/);
-		expect(using(/<BackgroundList\b/)).toEqual(['lib/components/admin/BackgroundSection.svelte', 'routes/settings/backgrounds/+page.svelte']);
-		expect(read('lib/components/admin/BackgroundList.svelte')).toMatch(/\bsearchBackgrounds\(/);
-		expect(using(/\bmatchesBackground\(/)).toEqual(['lib/backgrounds/backgroundManage.ts']);
+		expect(listKind('routes/settings/backgrounds/+page.svelte')).toBe('background');
+		expect(read('lib/components/admin/BackgroundSection.svelte')).toMatch(/<PictureList\s[^>]*?\bkind="background"[^>]*?\bmode="choose"/);
+		expect(using(/<PictureList\s[^>]*?\bkind="background"/)).toEqual(['lib/components/admin/BackgroundSection.svelte', 'routes/settings/backgrounds/+page.svelte']);
+		// Nothing searches the backgrounds its own way.
+		expect(using(/\b(searchBackgrounds|matchesBackground)\(/)).toEqual([]);
 	});
 
 	it('the background picker has no hover preview of its own (PreviewThumb, from the shared list)', () => {
@@ -96,16 +108,17 @@ describe('one way to add a category', () => {
 	});
 
 	it('an icon or background category is made in one place each', () => {
-		expect(using(/\bcreateIconCategory\(/)).toEqual(['lib/icons/iconLibrary.ts', 'lib/utils/api.ts']);
-		expect(using(/\bcreateBackgroundCategory\(/)).toEqual(['lib/backgrounds/backgroundCategories.ts', 'lib/utils/api.ts']);
+		// One place for both kinds: Manage categories over the category tables (decision 15).
+		expect(using(/\baddPictureCategory\(/)).toEqual(['lib/components/admin/PictureCategoryManager.svelte', 'lib/utils/api.ts']);
+		expect(using(/\bcreate(Icon|Background)Category\(/)).toEqual([]);
 	});
 
 	it('pickers never rename or delete a category (Settings only, through the manage link)', () => {
-		for (const rel of ['lib/components/admin/IconPickerModal.svelte', 'lib/components/admin/BackgroundSection.svelte', 'lib/components/admin/BackgroundList.svelte']) {
-			expect(read(rel), rel).not.toMatch(/<CategoryEditDialog\b|removeCategory\(|deleteBackgroundCategory|deleteIconCategory/);
+		for (const rel of ['lib/components/admin/IconPickerModal.svelte', 'lib/components/admin/BackgroundSection.svelte', 'lib/components/admin/PictureList.svelte']) {
+			expect(read(rel), rel).not.toMatch(/<CategoryEditDialog\b|removeCategory\(|deleteBackgroundCategory|deleteIconCategory|editPictureCategory|deletePictureCategory|<PictureCategoryManager\b|<CategoryManagerDialog\b/);
 		}
-		// The shared icon list only passes Settings › Icons' Delete category on to the shared dialogs.
-		expect(read('lib/components/admin/IconList.svelte')).not.toMatch(/<CategoryEditDialog\b/);
+		// The shared list only passes Settings › Icons' and › Backgrounds' categories on to Manage categories (the page's).
+		expect(read('lib/components/admin/PictureList.svelte')).not.toMatch(/<CategoryEditDialog\b|<CategoryDeleteDialog\b/);
 	});
 });
 

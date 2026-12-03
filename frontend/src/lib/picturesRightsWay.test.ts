@@ -21,8 +21,8 @@ describe('the right-to-use line (Task 152)', () => {
 	});
 	it('every place a user adds a picture (an UploadButton for icons or backgrounds) shows it from the shared constant, once, and nothing else spells it out', () => {
 		const adders = [
-			'lib/components/admin/IconList.svelte',
-			'lib/components/admin/BackgroundList.svelte',
+			// THE one list of icons and of backgrounds (rework 3.4), and the icon editor's own Upload.
+			'lib/components/admin/PictureList.svelte',
 			'lib/components/admin/IconEditModal.svelte'
 		];
 		for (const rel of adders) {
@@ -30,16 +30,17 @@ describe('the right-to-use line (Task 152)', () => {
 			expect(t.match(/\{PICTURE_RIGHTS_HINT\}/g), rel).toHaveLength(1);
 			expect(t, rel).toMatch(/data-testid="picture-rights-hint"/);
 		}
-		// Every svelte file that offers an icon/background upload is in the list (the pages use the lists).
+		// Every svelte file that offers an icon/background upload is in the list (the pages use the lists): named by
+		// its words, or by the picture types it accepts (the one list's words follow its kind).
 		const uploaders = all
-			.filter((f) => /<UploadButton[^>]*what="(icons|backgrounds|an icon)"|<UploadButton\s+what="an icon"/.test(f.text))
+			.filter((f) => /<UploadButton[^>]*what="(icons|backgrounds|an icon)"|<UploadButton\s+what="an icon"|<UploadButton\b[^>]*accept=\{[^}]*\b(ICON|BACKGROUND)_UPLOAD_TYPES\b/.test(f.text))
 			.map((f) => f.rel)
 			.filter((r) => !r.startsWith('routes/settings/'));
 		expect(uploaders.sort()).toEqual([...adders].sort());
 		for (const f of all) expect(f.text, f.rel).not.toContain('right to use');
 	});
 	it('is a quiet hint: no alert role, no warning colour', () => {
-		for (const rel of ['lib/components/admin/IconList.svelte', 'lib/components/admin/BackgroundList.svelte', 'lib/components/admin/IconEditModal.svelte']) {
+		for (const rel of ['lib/components/admin/PictureList.svelte', 'lib/components/admin/IconEditModal.svelte']) {
 			const t = all.find((f) => f.rel === rel)!.text;
 			const line = t.split('\n').find((l) => l.includes('{PICTURE_RIGHTS_HINT}'))!;
 			expect(line).not.toMatch(/role=|warn|error/);

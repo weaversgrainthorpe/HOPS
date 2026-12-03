@@ -48,8 +48,12 @@ describe('one word for a background image (Task 112)', () => {
   // use"), where the text can mean an icon or a background.
   const FILES = [
     'lib/components/admin/BackgroundSection.svelte',
-    'lib/components/admin/BackgroundList.svelte',
-    'lib/components/admin/BackgroundDeleteDialogs.svelte',
+    // THE one list and Manage categories (rework 3.4) draw the background screens too, so every word they show
+    // for either kind is held to it, and so are the background words they read (PICTURE_WORDS) and From address.
+    'lib/components/admin/PictureList.svelte',
+    'lib/components/admin/PictureCategoryManager.svelte',
+    'lib/pictures/pictureList.ts',
+    'lib/components/admin/IconFromAddress.svelte',
     'lib/components/background/backgroundCapabilities.ts',
     'lib/backgrounds/backgroundManage.ts',
     'routes/settings/backgrounds/+page.svelte'
