@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -159,6 +160,11 @@ type PictureRow struct {
 	// in use that this HOPS doesn't have (a later release removed it, or the data came from a newer HOPS).
 	Missing bool `json:"missing,omitempty"`
 	Unknown bool `json:"unknown,omitempty"`
+	// Unchecked: HOPS couldn't check one of yours' file (it can't be read, for a reason other than its being gone):
+	// neither fine nor missing (R3.4 review S3). SizeUnread: its picture's size in pixels couldn't be read (it may be
+	// damaged); never said of an SVG or a video, which have none to read.
+	Unchecked  bool `json:"unchecked,omitempty"`
+	SizeUnread bool `json:"sizeUnread,omitempty"`
 	// Uses is how many places use it (the details are GET …/usage).
 	Uses int `json:"uses"`
 	// Yours and a built-in background: the picture's size in pixels (0 when it can't be told, such as an SVG) and
@@ -934,28 +940,52 @@ func containsFold(list []string, v string) bool {
 	return false
 }
 
-// fileFacts says what HOPS can tell of one of yours' file: gone (Missing), and its size in pixels.
+// fileFacts says what HOPS can tell of one of yours' file: gone (Missing), couldn't be checked (Unchecked), and
+// its size in pixels, or that it couldn't be read (SizeUnread). What couldn't be checked goes to the log, once a file.
 func (p *Pictures) fileFacts(row *PictureRow, t *listRow) {
 	path := p.path(t.sha, t.media)
-	if _, err := p.ops.stat(path); errors.Is(err, os.ErrNotExist) {
+	_, err := p.ops.stat(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
 		row.Missing = true
-	} else if err == nil {
-		row.Width, row.Height = pictureSize(path)
+		return
+	case err != nil:
+		row.Unchecked = true
+		logOnce(path, "couldn't check a picture's file", err)
+		return
+	}
+	if t.media == "image/svg+xml" || strings.HasPrefix(t.media, "video/") {
+		return
+	}
+	w, h, err := pictureSize(path)
+	if err != nil {
+		row.SizeUnread = true
+		logOnce(path, "couldn't read a picture's size", err)
+		return
+	}
+	row.Width, row.Height = w, h
+}
+
+var logged sync.Map // a picture file's path → logged once already
+
+func logOnce(path, what string, err error) {
+	if _, done := logged.LoadOrStore(path+"\x00"+what, true); !done {
+		slog.Warn(what, "component", "pictures", "file", filepath.Base(path), "err", err)
 	}
 }
 
-// pictureSize is a picture file's size in pixels, or 0, 0 when it can't be told (an SVG, a video).
-func pictureSize(path string) (int, int) {
+// pictureSize is a raster picture file's size in pixels.
+func pictureSize(path string) (int, int, error) {
 	f, err := os.Open(path) // #nosec G304 -- a path the store made from a fingerprint
 	if err != nil {
-		return 0, 0
+		return 0, 0, err
 	}
 	defer f.Close()
 	c, _, err := image.DecodeConfig(f)
 	if err != nil {
-		return 0, 0
+		return 0, 0, err
 	}
-	return c.Width, c.Height
+	return c.Width, c.Height, nil
 }
 
 // listCats is a category list's categories, by row id and by ref.

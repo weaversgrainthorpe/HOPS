@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -151,5 +152,38 @@ func TestListAllocationsPerTypeAhead(t *testing.T) {
 	t.Logf("bytes allocated per request: type-ahead (q=ser, best, 8 rows) %d; q=s (50 rows) %d; no search (1 row) %d", typeAhead, wide, cats)
 	if typeAhead > 2<<20 || wide > 2<<20 || cats > 2<<20 {
 		t.Fatalf("a list request allocates more than 2 MB")
+	}
+}
+
+// S3: a file check that fails for any reason but "not there" is said as couldn't-be-checked (never shown as fine,
+// never as missing); a raster picture whose size can't be read says so, never shown as an SVG's no-size.
+func TestListSaysAFileItCouldNotCheck(t *testing.T) {
+	ctx := context.Background()
+	db, p, icon, _ := usedSetup(t) // pngBytes: a PNG's first bytes and no more, so its size can't be read
+	svg, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: svgBytes("s"), Name: "Line drawing"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := p.ListIcons(ctx, db, PictureListQuery{Source: SourceYours})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := rowNamed(t, l, icon.Ref); !r.SizeUnread || r.Unchecked || r.Missing {
+		t.Fatalf("a PNG whose size can't be read: %+v", r)
+	}
+	if r := rowNamed(t, l, svg.Ref); r.SizeUnread || r.Unchecked {
+		t.Fatalf("an SVG has no size to read: %+v", r)
+	}
+	stat := p.ops.stat
+	p.ops.stat = func(path string) (os.FileInfo, error) {
+		return nil, &os.PathError{Op: "stat", Path: path, Err: os.ErrPermission}
+	}
+	defer func() { p.ops.stat = stat }()
+	l, err = p.ListIcons(ctx, db, PictureListQuery{Source: SourceYours})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := rowNamed(t, l, icon.Ref); !r.Unchecked || r.Missing || r.SizeUnread {
+		t.Fatalf("a file that couldn't be checked: %+v", r)
 	}
 }

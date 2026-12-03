@@ -112,12 +112,16 @@ export function afterDeleteText(uses: readonly { kind: string; slideshow?: boole
 }
 
 /** "2.0 MB, 1920×1080", a background row's sizes as its details line says them; what isn't known is left out. */
-export function rowSizeText(row: { bytes?: number; width?: number; height?: number }): string {
+export function rowSizeText(row: { bytes?: number; width?: number; height?: number; sizeUnread?: boolean }): string {
 	const parts: string[] = [];
 	if (row.bytes) parts.push(sizeText(row.bytes));
 	if (row.width && row.height) parts.push(`${row.width}×${row.height}`);
+	else if (row.sizeUnread) parts.push(SIZE_UNREAD);
 	return parts.join(', ');
 }
+
+/** Said in a picture's facts when its size in pixels couldn't be read (it may be damaged; R3.4 review S3). */
+export const SIZE_UNREAD = "size in pixels couldn't be read";
 
 export function sizeText(bytes: number): string {
 	if (bytes < 1024) return `${bytes} bytes`;

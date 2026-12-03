@@ -6,7 +6,7 @@
 import type { PictureRow, PictureUsage, UsePlace } from '$lib/generated/wire';
 import type { PictureKind } from '$lib/utils/api';
 import type { UsagePart } from '$lib/usage/places';
-import { rowSizeText, sizeText } from '$lib/backgrounds/backgroundManage';
+import { SIZE_UNREAD, rowSizeText, sizeText } from '$lib/backgrounds/backgroundManage';
 
 /** The built-in mark (owner 2026-11-29: each result shows whether it is built in). */
 export const BUILT_IN_TAG = 'Built-in';
@@ -26,6 +26,8 @@ export function originTag(row: Pick<PictureRow, 'builtIn' | 'addedBy'>, setName 
 /** Said on a row whose picture can't be shown: one of yours whose file has gone, a built-in this HOPS doesn't have. */
 export const MISSING_TAG = 'File missing';
 export const UNKNOWN_TAG = 'Not in this HOPS';
+/** Said on one of yours whose file HOPS couldn't check (it can't be read): neither fine nor missing (R3.4 review S3). */
+export const UNCHECKED_TAG = "Couldn't check the file";
 
 /** A set's category of the icons it doesn't categorise (Go: store.OtherSetCategory): listed last (ruling b). */
 export const OTHER_SET_CATEGORY = 'Other';
@@ -71,7 +73,8 @@ export interface RowWords {
 	sizes?: boolean;
 }
 
-/** What a row shows after its name: its category, its mark (where it adds to the category), and Missing / Not in this HOPS / Chosen. */
+/** What a row shows after its name: its category, its mark (where it adds to the category), and Missing / Not in this HOPS /
+ * Couldn't check the file / Chosen. */
 export function rowParts(row: PictureRow, chosen: boolean, more: RowWords = {}): UsagePart[] {
 	const parts: UsagePart[] = [];
 	if (row.categoryName) parts.push({ text: row.categoryName });
@@ -81,6 +84,7 @@ export function rowParts(row: PictureRow, chosen: boolean, more: RowWords = {}):
 	if (tag) parts.push({ text: tag, kind: 'tag' });
 	if (row.missing) parts.push({ text: MISSING_TAG, kind: 'problem' });
 	if (row.unknown) parts.push({ text: UNKNOWN_TAG, kind: 'problem' });
+	if (row.unchecked) parts.push({ text: UNCHECKED_TAG, kind: 'problem' });
 	if (chosen) parts.push({ text: 'Chosen', kind: 'tag' });
 	return parts;
 }
@@ -89,6 +93,7 @@ export function rowParts(row: PictureRow, chosen: boolean, more: RowWords = {}):
 export function rowFacts(row: PictureRow, more: Pick<RowWords, 'setName'> = {}): string {
 	const parts = [originTag(row, more.setName), row.categoryName];
 	if (row.width && row.height) parts.push(`${row.width}×${row.height}`);
+	else if (row.sizeUnread) parts.push(SIZE_UNREAD);
 	if (row.bytes) parts.push(sizeText(row.bytes));
 	return parts.filter((p) => !!p).join(' · ');
 }

@@ -256,6 +256,8 @@ export interface PictureRow {
   changed?: boolean;
   missing?: boolean;
   unknown?: boolean;
+  unchecked?: boolean;
+  sizeUnread?: boolean;
   uses: number;
   width?: number;
   height?: number;

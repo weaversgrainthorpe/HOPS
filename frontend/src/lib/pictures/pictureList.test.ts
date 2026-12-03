@@ -43,6 +43,11 @@ describe('rowParts: what a row shows after its name', () => {
 		expect(rowParts(row({ builtIn: true, unknown: true }), false)).toContainEqual({ text: UNKNOWN_TAG, kind: 'problem' });
 		expect([MISSING_TAG, UNKNOWN_TAG]).toEqual(['File missing', 'Not in this HOPS']);
 	});
+	it("a file HOPS couldn't check is said, as neither fine nor missing (R3.4 review S3)", () => {
+		const parts = rowParts(row({ unchecked: true }), false);
+		expect(parts).toContainEqual({ text: "Couldn't check the file", kind: 'problem' });
+		expect(parts.some((p) => p.text === 'File missing')).toBe(false);
+	});
 	it('Chosen in a picker', () => {
 		expect(rowParts(row(), true).at(-1)).toEqual({ text: 'Chosen', kind: 'tag' });
 		expect(rowParts(row(), false).some((p) => p.text === 'Chosen')).toBe(false);
@@ -96,6 +101,10 @@ describe('rowFacts: the preview and Edit…', () => {
 	it('mark, category, size in pixels and file size, whichever are known', () => {
 		expect(rowFacts(row({ width: 128, height: 64, bytes: 2048 }))).toBe('Uploaded · Uploads · 128×64 · 2 KB');
 		expect(rowFacts(row({ builtIn: true, categoryName: '' }))).toBe('Built-in');
+	});
+	it("a size that couldn't be read is said, never left out as an SVG's (R3.4 review S3)", () => {
+		expect(rowFacts(row({ sizeUnread: true, bytes: 2048 }))).toBe("Uploaded · Uploads · size in pixels couldn't be read · 2 KB");
+		expect(rowParts(row({ sizeUnread: true, bytes: 2048 }), false, { sizes: true })).toContainEqual({ text: "2 KB, size in pixels couldn't be read" });
 	});
 });
 
