@@ -217,7 +217,7 @@ func (r *FolderConverted) bring(list, address, name, category, addedBy string) (
 		base := path.Base(pathOf(address))
 		name = strings.TrimSuffix(base, path.Ext(base))
 	}
-	in := NewPicture{Bytes: b, Name: name, Category: category, AddedBy: addedBy}
+	in := NewPicture{Bytes: b, Name: TidyName(name, "Picture"), Category: category, AddedBy: addedBy}
 	var a *Added
 	if list == "icons" {
 		a, err = r.add.Icon(in)

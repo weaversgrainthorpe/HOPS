@@ -21,7 +21,6 @@ type EntryEdit struct {
 // The Edit… refusals.
 const (
 	entryNoCategory = "choose a category for it, then try again"
-	entryNoName     = "it needs a name. Type one, then try again"
 )
 
 func entryCategoryGone(name string) string {
@@ -52,6 +51,13 @@ func EditEntry(ctx context.Context, db *sql.DB, table, ref string, e EntryEdit, 
 	return inTx(ctx, db, func(q querier) error {
 		if id, mine := parseYours(ref); mine {
 			return editYours(ctx, q, list, id, name, e)
+		}
+		if name != "" { // a built-in's blank name gives it back HOPS's own
+			n, err := cleanNameOr(name, refusedChange)
+			if err != nil {
+				return err
+			}
+			name = n
 		}
 		var own BuiltIn
 		var known bool
@@ -105,8 +111,9 @@ func editYours(ctx context.Context, q querier, list pictureList, id int64, name 
 	if err != nil {
 		return failure(changeFailed, "reading the entry", err)
 	}
-	if name == "" {
-		return refusedChange(entryNoName, "blank name")
+	name, err = cleanNameOr(name, refusedChange)
+	if err != nil {
+		return err
 	}
 	if e.Category == "" {
 		return refusedChange(entryNoCategory, "no category")

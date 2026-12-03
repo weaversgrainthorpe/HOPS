@@ -311,9 +311,8 @@ func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewP
 		return nil, pend, failure(addFailed, "looking for the same picture in "+list.table, err)
 	}
 
-	name = strings.TrimSpace(in.Name)
-	if name == "" {
-		return nil, pend, refusedAdd(pictureNoName, "blank name")
+	if name, err = cleanNameOr(in.Name, refusedAdd); err != nil {
+		return nil, pend, err
 	}
 	ref := in.Category
 	if ref == "" {

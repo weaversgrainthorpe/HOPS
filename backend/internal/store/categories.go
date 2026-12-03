@@ -43,9 +43,9 @@ func AddCategory(ctx context.Context, db *sql.DB, list, name, icon string) (*Cat
 	}
 	var added *CategoryAdded
 	err := inTx(ctx, db, func(q querier) error {
-		name = strings.TrimSpace(name)
-		if name == "" {
-			return refusedChange(categoryNoName, "blank name")
+		name, err := cleanNameOr(name, refusedChange)
+		if err != nil {
+			return err
 		}
 		var n int
 		if err := q.QueryRowContext(ctx, `SELECT count(*) FROM `+list+` WHERE builtin_key IS NULL`).Scan(&n); err != nil {
@@ -99,9 +99,9 @@ func EditCategory(ctx context.Context, db *sql.DB, list, ref string, name, icon 
 			return err
 		}
 		if name != nil {
-			n := strings.TrimSpace(*name)
-			if n == "" {
-				return refusedChange(categoryNoName, "blank name")
+			n, err := cleanNameOr(*name, refusedChange)
+			if err != nil {
+				return err
 			}
 			if err := nameFree(ctx, q, list, n, id); err != nil {
 				return err

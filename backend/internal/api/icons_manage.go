@@ -15,13 +15,12 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Settings › Icons: managing the uploaded icons and the user's icon
@@ -30,7 +29,7 @@ import (
 // read the answer is an error, never "unused".
 
 // maxIconNameLen bounds icon and category names (characters).
-const maxIconNameLen = 100
+const maxIconNameLen = store.MaxNameLen
 
 var (
 	// An uploaded icon's URL: a plain file name under /icons/ (what uploads
@@ -286,33 +285,21 @@ func (r *Router) handleIconUsage(w http.ResponseWriter, req *http.Request) {
 	writeJSON(w, map[string]any{"fetchedAt": hopstime.Stamp(time.Now()), "icons": icons, "packaged": packagedIconUsage(doc, usage)})
 }
 
-// cleanDisplayName trims a user-typed icon/category name and checks it: not
-// empty, at most maxIconNameLen characters, no control characters. Names are
-// stored and shown as text only.
+// cleanDisplayName is the one name rule (store.CleanName: valid text, at most maxIconNameLen characters, no
+// control characters, the invisible formatting characters removed) for an icon's or background's name, in the
+// words of what is named ("The icon"). Names are stored and shown as text only.
 func cleanDisplayName(s, what string) (string, error) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return "", fmt.Errorf("%s name can't be empty", what)
+	n, err := store.CleanName(s)
+	if err != nil {
+		return "", fmt.Errorf("%s couldn't be saved: %s", what, err.Error())
 	}
-	if !utf8.ValidString(s) {
-		return "", fmt.Errorf("%s name is not valid text", what)
-	}
-	if utf8.RuneCountInString(s) > maxIconNameLen {
-		return "", fmt.Errorf("%s name is too long (at most %d characters)", what, maxIconNameLen)
-	}
-	for _, c := range s {
-		if unicode.IsControl(c) {
-			return "", fmt.Errorf("%s name can't contain control characters", what)
-		}
-	}
-	return s, nil
+	return n, nil
 }
 
-// cleanCategoryName is cleanDisplayName for a category's name, with the
-// invisible formatting characters removed first (discovery.StripInvisible),
-// so icon, background and discovery categories share one rule.
+// cleanCategoryName is the same rule for a category's name, so icon, background and discovery categories share
+// one rule.
 func cleanCategoryName(s string) (string, error) {
-	return cleanDisplayName(discovery.StripInvisible(s), "The category")
+	return cleanDisplayName(s, "The category")
 }
 
 // categoryIDRe is what a category id a page suggests may hold.

@@ -1201,7 +1201,7 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 			name = "Picture"
 		}
 	}
-	in := NewPicture{Bytes: pic.Bytes, Name: name, AddedBy: originOf(list, old)}
+	in := NewPicture{Bytes: pic.Bytes, Name: TidyName(name, "Picture"), AddedBy: originOf(list, old)}
 	var added *Added
 	var err error
 	if list == "icons" {

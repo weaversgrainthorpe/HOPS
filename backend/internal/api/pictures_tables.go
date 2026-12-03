@@ -134,19 +134,18 @@ func (r *Router) addPicture(w http.ResponseWriter, req *http.Request, k pictureR
 	writeJSON(w, store.PictureAdded{Entry: added.Entry(), Reused: added.Reused, Notice: added.Notice})
 }
 
-// uploadName is an upload's name: the one sent, else the file's (without its ending), else what was given.
+// uploadName is an upload's name: the one typed, as it is (the door holds it to the one name rule and refuses it
+// in plain words), else one HOPS makes from the file's name, else from what was given (a tile's name), tidied to
+// meet the rule (store.TidyName).
 func uploadName(sent, filename, fallback string) string {
-	name := strings.TrimSpace(sent)
-	if name == "" {
-		name = strings.TrimSpace(strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename)))
+	if strings.TrimSpace(sent) != "" {
+		return sent
 	}
-	if name == "" || name == "." || name == "/" {
-		name = fallback
+	stem := strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename))
+	if stem == "." || stem == "/" {
+		stem = ""
 	}
-	if r := []rune(name); len(r) > maxIconNameLen {
-		name = string(r[:maxIconNameLen])
-	}
-	return name
+	return store.TidyName(stem, store.TidyName(fallback, "Picture"))
 }
 
 // picturesUpload is Upload on Settings › Icons / Backgrounds and in the pickers (multipart: file, name,
@@ -224,7 +223,11 @@ func (r *Router) picturesAddDataURL(w http.ResponseWriter, req *http.Request, k 
 		writeJSONError(w, sentence("The background couldn't be added: "+err.Error()), http.StatusBadRequest)
 		return
 	}
-	r.addPicture(w, req, k, store.NewPicture{Bytes: data, Name: uploadName(body.Name, "", "Found "+k.what), Category: body.Category, AddedBy: by})
+	name := uploadName(body.Name, "", "Found "+k.what)
+	if by == store.AddedByDiscovery { // a found icon's name is a tile's or a page's: HOPS's, tidied, never refused
+		name = store.TidyName(body.Name, "Found "+k.what)
+	}
+	r.addPicture(w, req, k, store.NewPicture{Bytes: data, Name: name, Category: body.Category, AddedBy: by})
 }
 
 type pictureDataBody struct {

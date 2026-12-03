@@ -52,7 +52,7 @@ func (p *Pictures) SaveDashboardAdding(ctx context.Context, db *sql.DB, d *Dashb
 			if it == nil {
 				return failure(saveFailed, "pointing a new tile at its picture", fmt.Errorf("no item %s", trunc(ic.ItemID)))
 			}
-			a, err := add.Icon(NewPicture{Bytes: ic.Bytes, Name: ic.Name, AddedBy: AddedByDiscovery})
+			a, err := add.Icon(NewPicture{Bytes: ic.Bytes, Name: TidyName(ic.Name, "Found icon"), AddedBy: AddedByDiscovery})
 			if err != nil {
 				return &FoundIconRefused{ItemID: ic.ItemID, Err: err}
 			}
