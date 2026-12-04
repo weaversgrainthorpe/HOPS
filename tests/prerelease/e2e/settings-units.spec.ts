@@ -21,10 +21,14 @@ test('a fixed unit sits after its box, singular for 1, and the label no longer c
     expect(ub!.x, 'the unit is after the box').toBeGreaterThanOrEqual(ib!.x + ib!.width - 1);
     expect(Math.abs(ub!.y + ub!.height / 2 - (ib!.y + ib!.height / 2)), 'on the same line').toBeLessThan(ib!.height / 2);
     await expect(input).toHaveAttribute('aria-describedby', await unit.getAttribute('id') ?? 'x');
-    await expect(row.locator('.meta-defaults')).toContainText('Default 1 minute');
-    await expect(row.locator('.meta-defaults')).toContainText('can be set from 1 second up to 1 hour');
+    // Nothing is saved for it: the tag beside the name says the default, so the small print says only the range.
+    await expect(row.getByTestId(`default-${KEY}`)).toHaveText('Default (1 minute)');
+    await expect(row.locator('.meta-defaults')).toHaveText('Can be set from 1 second up to 1 hour');
     await input.fill('1');
     await expect(unit).toHaveText('second');
+    // Changed: the tag goes, so the small print says the default as well (said once, never lost).
+    await expect(row.getByTestId(`default-${KEY}`)).toHaveCount(0);
+    await expect(row.locator('.meta-defaults')).toHaveText('Default 1 minute · can be set from 1 second up to 1 hour');
 
     // A count has its unit too.
     const rate = page.locator('[id="setting-auth.login_rate_limit_per_min"]');

@@ -45,7 +45,9 @@ test.describe('upload limits in the settings page', () => {
 			const { input, row } = await rowFor(page, label);
 			await expect(input).toHaveValue(value);
 			await expect(row).toContainText('MB');
-			await expect(row).toContainText(`can be set from 1 MB up to ${ceiling}`);
+			// Nothing is saved for it yet: the tag beside the name says the default, and the small print the range.
+			await expect(row.locator('.label-text .badge')).toHaveText(`Default (${value} MB)`);
+			await expect(row.locator('.meta-defaults')).toHaveText(`Can be set from 1 MB up to ${ceiling}`);
 			await expect(row).not.toContainText(/\bmin\b/i);
 			await expect(row).not.toContainText(String(Number(value) * MB));
 		}

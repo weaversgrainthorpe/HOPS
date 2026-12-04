@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, type Page, type Locator } from './fixtures';
 import * as net from 'node:net';
 import { setSetting } from '../helpers';
 
@@ -99,4 +99,117 @@ test.describe('Send logs to a syslog server', () => {
 			await listener.close();
 		}
 	});
+	// While sending is Off, Port, Protocol, Lowest level and Server certificate can't be changed, and they look it:
+	// the name and the control are dimmed as every disabled control in HOPS is, the reason is at full strength,
+	// and Send a test line is a disabled button. Looked at on the dark and the light theme.
+	for (const theme of ['dark', 'light'] as const) {
+		test(`${theme}: while sending is Off, the rows that can't be changed look unavailable, and the reason stays easy to read`, async ({ page }, testInfo) => {
+			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
+			await page.setViewportSize({ width: 1280, height: 1100 });
+			await page.goto('/settings/global#syslog');
+			await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+			const group = page.locator('section#syslog');
+			await expect(page.getByTestId('syslog-state')).toHaveText('Sending: Off');
+
+			/** How strongly an element is drawn: its own opacity times every ancestor's. */
+			const strength = (l: Locator) =>
+				l.evaluate((el) => {
+					let o = 1;
+					for (let e: Element | null = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+					return o;
+				});
+			/** The contrast of an element's text against what is behind it, as drawn (its strength included). */
+			const contrast = (l: Locator) =>
+				l.evaluate((el) => {
+					const c = document.createElement('canvas');
+					c.width = c.height = 1;
+					const g = c.getContext('2d', { willReadFrequently: true })!;
+					const rgba = (colour: string) => {
+						g.clearRect(0, 0, 1, 1);
+						g.fillStyle = colour;
+						g.fillRect(0, 0, 1, 1);
+						const d = g.getImageData(0, 0, 1, 1).data;
+						return [d[0], d[1], d[2], d[3] / 255];
+					};
+					// What is behind: every ancestor's fill, from the page up, laid over one another.
+					const chain: Element[] = [];
+					for (let e: Element | null = el; e; e = e.parentElement) chain.unshift(e);
+					let back = [255, 255, 255];
+					let o = 1;
+					for (const e of chain) {
+						const cs = getComputedStyle(e);
+						o *= Number(cs.opacity);
+						const [r, gg, b, a] = rgba(cs.backgroundColor);
+						const k = a * o;
+						back = [back[0] * (1 - k) + r * k, back[1] * (1 - k) + gg * k, back[2] * (1 - k) + b * k];
+					}
+					const [r, gg, b, a] = rgba(getComputedStyle(el).color);
+					const k = a * o;
+					const fore = [back[0] * (1 - k) + r * k, back[1] * (1 - k) + gg * k, back[2] * (1 - k) + b * k];
+					const lum = (v: number[]) => {
+						const f = (x: number) => ((x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+						return 0.2126 * f(v[0]) + 0.7152 * f(v[1]) + 0.0722 * f(v[2]);
+					};
+					const [hi, lo] = [lum(fore), lum(back)].sort((x, y) => y - x);
+					return (hi + 0.05) / (lo + 0.05);
+				});
+			const dim = Number(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--disabled-opacity')));
+			expect(dim, 'the theme says how much a disabled control is dimmed').toBeGreaterThan(0.3);
+			expect(dim).toBeLessThan(0.7);
+
+			const said: string[] = [];
+			for (const key of ['syslog.port', 'syslog.protocol', 'syslog.min_level', 'syslog.tls_certificate']) {
+				const row = page.locator(`[data-setting="${key}"]`);
+				const name = row.locator('.label-text label');
+				const control = row.locator(`[id="setting-${key}"]`);
+				// Dimmed: the name and the control, by the one amount; the control refuses the pointer.
+				expect(await strength(name), `${key}: the name is dimmed`).toBeCloseTo(dim, 2);
+				expect(await strength(control), `${key}: the control is dimmed`).toBeCloseTo(dim, 2);
+				expect(await control.evaluate((el) => getComputedStyle(el).cursor), `${key}: the pointer says no`).toBe('not-allowed');
+				expect(await control.evaluate((el) => (el as HTMLInputElement).disabled || (el as HTMLInputElement).readOnly)).toBe(true);
+				// Dimmed, and still readable (a disabled thing keeps 3:1).
+				const nameContrast = await contrast(name);
+				expect(nameContrast, `${key}: the dimmed name can still be read`).toBeGreaterThanOrEqual(3);
+				// The reason is not dimmed, and is easy to read (4.5:1); so is the explanation.
+				const why = page.getByTestId(`read-only-${key}`);
+				await expect(why).toHaveText("Sending is Off. To turn it on, type your syslog server's name or address in Server above and click Save. Then you can change this.");
+				expect(await strength(why), `${key}: the reason is at full strength`).toBe(1);
+				const whyContrast = await contrast(why);
+				expect(whyContrast, `${key}: the reason is easy to read`).toBeGreaterThanOrEqual(4.5);
+				expect(await strength(row.locator('.desc')), `${key}: the explanation is at full strength`).toBe(1);
+				expect(await control.getAttribute('aria-describedby')).toContain(`setting-${key}-why`);
+				await expect(row.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+				said.push(`${key}: name ${nameContrast.toFixed(2)}:1, reason ${whyContrast.toFixed(2)}:1`);
+			}
+			// The Server row is how to turn sending on: at full strength.
+			const server = page.locator('[data-setting="syslog.server"]');
+			expect(await strength(server.locator('.label-text label'))).toBe(1);
+			expect(await strength(server.getByLabel('Server', { exact: true }))).toBe(1);
+			// Send a test line: a disabled button (dimmed as every disabled button), with its reason beside it at full strength.
+			const send = group.getByRole('button', { name: 'Send a test line' });
+			await expect(send).toBeDisabled();
+			expect(await strength(send)).toBeCloseTo(dim, 2);
+			const hint = page.getByTestId('syslog-test').locator('.test-hint');
+			await expect(hint).toContainText('Sending is Off. To send a test line, first type');
+			expect(await strength(hint)).toBe(1);
+			expect(await contrast(hint), 'the test line\'s reason is easy to read').toBeGreaterThanOrEqual(4.5);
+			testInfo.annotations.push({ type: 'contrast', description: `${theme}, dimmed by ${dim}: ${said.join('; ')}` });
+			console.log(`[syslog look] ${theme}, dimmed by ${dim}: ${said.join('; ')}; test line reason ${(await contrast(hint)).toFixed(2)}:1`);
+			await group.scrollIntoViewIfNeeded();
+			await group.screenshot({ path: testInfo.outputPath(`syslog-off-${theme}.png`) });
+
+			// A server saved: sending is On, and nothing in the group is dimmed any more.
+			await setSetting(page, 'syslog.server', '127.0.0.1');
+			await page.reload();
+			await expect(page.getByTestId('syslog-state')).toHaveText('Sending: On');
+			for (const key of ['syslog.port', 'syslog.protocol', 'syslog.min_level', 'syslog.tls_certificate']) {
+				const row = page.locator(`[data-setting="${key}"]`);
+				expect(await strength(row.locator('.label-text label')), `${key}: On, the name is at full strength`).toBe(1);
+				expect(await strength(row.locator(`[id="setting-${key}"]`)), `${key}: On, the control is at full strength`).toBe(1);
+				await expect(page.getByTestId(`read-only-${key}`)).toHaveCount(0);
+			}
+			await expect(send).toBeEnabled();
+			await group.screenshot({ path: testInfo.outputPath(`syslog-on-${theme}.png`) });
+		});
+	}
 });
