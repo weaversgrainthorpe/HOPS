@@ -101,8 +101,9 @@ func TestTimeZone_UnknownSavedZoneIsSaid(t *testing.T) {
 	}
 	row := settingRow(t, resp, settings.KeyTimeZone)
 	why, _ := row["unusable"].(string)
-	if !strings.Contains(why, "Mars/Olympus_Mons") || row["value"] != "Europe/London" {
-		t.Fatalf("time zone row: %v", row)
+	// The row says the saved zone can't be used (the page words it in hours; the notice above names the zone).
+	if !strings.HasPrefix(why, "The saved value can't be used, so HOPS uses its default until you save this setting again.") || row["value"] != "Europe/London" {
+		t.Fatalf("time zone row: unusable %q, value %v", why, row["value"])
 	}
 }
 

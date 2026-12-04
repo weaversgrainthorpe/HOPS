@@ -141,8 +141,10 @@ func TestSettingsListReportsAnUnusableSavedValue(t *testing.T) {
 	if imp.Value != imp.Default || !imp.Chosen {
 		t.Errorf("value = %s (chosen %v), want the default %s in use, and still chosen", imp.Value, imp.Chosen, imp.Default)
 	}
-	if !strings.Contains(imp.Unusable, "1073741824") || !strings.Contains(imp.Unusable, "Use a size from 1 MB to 200 MB.") {
-		t.Errorf("unusable = %q, want the saved value and why it can't be used", imp.Unusable)
+	// The words say what HOPS uses meanwhile and the setting's own rule, in the page's units; never the stored
+	// number as the column holds it (bytes), which the page shows nowhere.
+	if want := "The saved value can't be used, so HOPS uses its default until you save this setting again. Use a size from 1 MB to 200 MB."; imp.Unusable != want {
+		t.Errorf("unusable:\n got %s\nwant %s", imp.Unusable, want)
 	}
 	if bg := findSetting(t, list, settings.KeyUploadMaxBytesBackground); bg.Unusable != "" {
 		t.Errorf("background unusable = %q, want none", bg.Unusable)
@@ -201,7 +203,7 @@ func TestSettingsListReportsUnknownChoices(t *testing.T) {
 	if s.Value != s.Default {
 		t.Errorf("value %q, want the default %q", s.Value, s.Default)
 	}
-	if !strings.Contains(s.Unusable, `"sometimes"`) {
-		t.Errorf("unusable = %q, want the saved choice named", s.Unusable)
+	if !strings.HasPrefix(s.Unusable, "The saved value can't be used, so HOPS uses its default until you save this setting again. ") {
+		t.Errorf("unusable = %q, want it said that the saved choice can't be used", s.Unusable)
 	}
 }

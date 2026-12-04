@@ -327,7 +327,7 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     type: "pem",
     default: "",
     restartRequired: false,
-    description: "Only for TLS, when your server's certificate isn't signed by an authority this computer already trusts (true of most homelab servers): paste the server's certificate, from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----. Get it from the server's own settings (OPNsense: System › Trust › Certificates, export the certificate), or on any computer run openssl s_client -connect your-server:6514 -showcerts and copy the first certificate. If you paste the server's own certificate, HOPS trusts exactly that certificate, even if it names something else or has expired; when the server gets a new certificate, paste the new one. Never paste a private key. A certificate is public, so backups include it.",
+    description: "Only for TLS, when your server's certificate isn't signed by an authority this computer already trusts (true of most homelab servers): paste the server's certificate below, from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----, click Add, then Save. Get it from the server's own settings (OPNsense: System › Trust › Certificates, export the certificate), or on any computer run openssl s_client -connect your-server:6514 -showcerts and copy the first certificate. If you paste the server's own certificate, HOPS trusts exactly that certificate, even if it names something else or has expired; when the server gets a new certificate, add the new one the same way. Never paste a private key. A certificate is public, so backups include it.",
   },
 ];
 

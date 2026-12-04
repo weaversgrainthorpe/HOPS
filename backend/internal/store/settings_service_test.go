@@ -610,7 +610,7 @@ func TestSyslogSettingsNeedTheServerFirst(t *testing.T) {
 			t.Errorf("%s was saved with no syslog server", k)
 			continue
 		}
-		if plain, refused := asPlain(t, err); !refused || !strings.Contains(plain, "Set the syslog server first") {
+		if plain, refused := asPlain(t, err); !refused || !strings.Contains(plain, "Save a syslog server first") {
 			t.Errorf("%s: %q (refused %v)", k, plain, refused)
 		}
 		if got := storedSetting(t, db, settingColumns[k]); got != nil {
@@ -618,7 +618,7 @@ func TestSyslogSettingsNeedTheServerFirst(t *testing.T) {
 		}
 	}
 	err := SetSyslogCertificates(bg, db, testCerts(t, 1)[0])
-	if plain, refused := asPlain(t, err); !refused || !strings.Contains(plain, "Set the syslog server first") {
+	if plain, refused := asPlain(t, err); !refused || !strings.Contains(plain, "Save a syslog server first") {
 		t.Errorf("a certificate with no server: %q (refused %v)", plain, refused)
 	}
 	// Clearing what is already empty is not refused.

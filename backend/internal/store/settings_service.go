@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -128,8 +130,8 @@ const (
 	// sameNetwork: the second spelling, then the first.
 	sameNetwork = "%s is in the list twice: it is the same network as %s. Remove one of them."
 	// syslogNeedsServer: nothing of syslog's is kept without a server (owner, 2026-11-28).
-	syslogNeedsServer = "Set the syslog server first: type your syslog server's name or address in Server and " +
-		"save it, then change this."
+	syslogNeedsServer = "Save a syslog server first: type your syslog server's name or address in Server and " +
+		"click Save, then change this."
 )
 
 // syslogRest is syslog's settings other than its server. Owner, 2026-11-28 ("Cleared with the server
@@ -162,9 +164,26 @@ func needsSyslogServer(ctx context.Context, q querier, what string) error {
 	return nil
 }
 
-func unusableWords(stored string, err error) string {
-	return fmt.Sprintf("HOPS can't use the saved value %q: %s Until you save this setting again, HOPS uses "+
-		"its default.", stored, err.Error())
+// unusableWords is what the setting's row and the page's banner say for a stored value HOPS can't use: that
+// the default is in use and how to end that, then the setting's own rule ("Use a size from 1 MB to 10 MB.").
+// The stored value itself is not in the words: it is as the column holds it (bytes for a size, hours for a
+// number of days), which the page never shows; SettingValue.Stored keeps it for the log.
+func unusableWords(err error) string {
+	return "The saved value can't be used, so HOPS uses its default until you save this setting again. " + sentenceOf(err.Error())
+}
+
+// sentenceOf is s as a sentence: a capital first, a full stop last.
+func sentenceOf(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return s
+	}
+	first, size := utf8.DecodeRuneInString(s)
+	s = string(unicode.ToUpper(first)) + s[size:]
+	if !strings.HasSuffix(s, ".") {
+		s += "."
+	}
+	return s
 }
 
 // ReadSettings reads every setting from the one row, at the running HOPS's defaults.
@@ -205,7 +224,7 @@ func readSettingsFrom(ctx context.Context, q querier, defs []settings.Definition
 			}
 			if err != nil {
 				v.Stored = fmt.Sprint(raw[i])
-				v.Unusable = unusableWords(v.Stored, err)
+				v.Unusable = unusableWords(err)
 			} else {
 				v.Value = text
 			}

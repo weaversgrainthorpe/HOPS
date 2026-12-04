@@ -192,7 +192,7 @@ func TestSettingsPage_AWrongValueIsRefusedNamingTheSettingAndItsRange(t *testing
 		{settings.KeyStatusChecksEnabled, "perhaps", `"Check whether tiles are up": choose On or Off.`},
 		{settings.KeyLogLevel, "loud", `"` + store.SettingLabel(settings.KeyLogLevel) + `": choose one of the options in the list.`},
 		// A refusal that isn't about the value names the setting too.
-		{settings.KeySyslogPort, "6514", `"` + store.SettingLabel(settings.KeySyslogPort) + `": set the syslog server first: type your syslog server's name or address in Server and save it, then change this.`},
+		{settings.KeySyslogPort, "6514", `"` + store.SettingLabel(settings.KeySyslogPort) + `": save a syslog server first: type your syslog server's name or address in Server and click Save, then change this.`},
 	} {
 		w := putValue(c, tc.key, tc.value)
 		if got := errorWords(t, w); w.Code != http.StatusBadRequest || got != tc.want {
