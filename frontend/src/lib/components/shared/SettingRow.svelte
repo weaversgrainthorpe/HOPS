@@ -21,7 +21,7 @@
     descId?: string;
     /** Notes and warnings under the explanation (each a `.setting-note`, or a plain line). */
     notes?: Snippet;
-    /** Small print under them (Default … · can be set from …). */
+    /** Small print under them (Can be set from … up to …). */
     meta?: Snippet;
     control: Snippet;
     /** The row's buttons (none: no buttons column; the control's column still has its width). */
@@ -82,9 +82,9 @@
 
   /* Can't be changed for now: the name (with its tags) and the control are dimmed, the one look of a disabled
      control. The note that says why, the explanation, and a message under the control (a status or an alert) are
-     not. */
+     not. A disabled button is dimmed by that amount already (app.css), so it isn't dimmed a second time. */
   .row.unavailable .label-text,
-  .row.unavailable .row-control > :global(:not([role='status'], [role='alert'])) {
+  .row.unavailable .row-control > :global(:not([role='status'], [role='alert'], button:disabled)) {
     opacity: var(--disabled-opacity);
   }
   .row.unavailable .row-control :global(:is(input, select, textarea)) {
@@ -138,7 +138,7 @@
     gap: 0.75rem;
     flex-wrap: wrap;
   }
-  /* No small print to say (the tag beside the name says the default, and there is no range): no empty line. */
+  /* No small print to say (the setting has no range): no empty line. */
   .meta:empty {
     display: none;
   }

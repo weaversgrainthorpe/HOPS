@@ -306,7 +306,7 @@
   const afterColon = (words: string) => (/^[A-Z][a-z]/.test(words) ? words.charAt(0).toLowerCase() + words.slice(1) : words);
 
   const optionLabel = (s: Setting, v: string) => OPTION_LABELS[s.key]?.[v] ?? v;
-  /** A setting's default in the row's own words: what the "Default (…)" tag beside its name says. */
+  /** A setting's default in the row's own words: what the tag beside its name says, "Default (…)" or "Changed (default …)". */
   function defaultText(s: Setting): string {
     if (isList(s) || s.type === 'host') return 'none';
     if (isHoursDays(s)) return formatHours(Number(s.default));
@@ -317,16 +317,24 @@
     if (s.type === 'time_zone') return zoneHoursWords(s.default, $loadedZoneMap);
     return s.default;
   }
-  /** The tag beside the name says "Default (…)" (its own condition: nothing saved, row untouched), so the small print doesn't. */
-  const saysDefault = (s: Setting) => !s.chosen && !edited(s);
-  /** The amounts a setting can be set to, as the small print says them; '' for a setting with no range. */
+  /**
+   * What the "Changed (default …)" tag says when pointed at: the row is changed here and not saved, or a value
+   * is saved for it. The time zone's also says what its default is (the computer's zone, or UTC when HOPS
+   * couldn't read that).
+   */
+  function changedTitle(s: Setting): string {
+    const what = edited(s) ? 'You have changed this setting here and not saved it yet' : 'A value is saved for this setting, so HOPS uses it and not its default';
+    if (s.type !== 'time_zone') return what;
+    return `${what}. The default is ${s.computerUnread ? "UTC, because HOPS couldn't read the time zone of the computer it runs on" : 'the time zone of the computer HOPS runs on'}.`;
+  }
+  /** The amounts a setting can be set to: the row's small print; '' for a setting with no range. */
   function rangeText(s: Setting): string {
     if (!s.max || isList(s) || isText(s)) return '';
-    if (isHoursDays(s)) return `can be set from ${formatHours(s.min || 1)} up to ${formatHours(s.max)}`;
-    if (fixedUnit(s) || isZeroOff(s)) return `can be set from ${numberWithUnit(s, isZeroOff(s) ? 1 : s.min || 1)} up to ${numberWithUnit(s, s.max)}`;
-    if (s.type === 'bytes') return `can be set from ${formatMB(s.min || 0)} up to ${formatMB(s.max)}`;
+    if (isHoursDays(s)) return `Can be set from ${formatHours(s.min || 1)} up to ${formatHours(s.max)}`;
+    if (fixedUnit(s) || isZeroOff(s)) return `Can be set from ${numberWithUnit(s, isZeroOff(s) ? 1 : s.min || 1)} up to ${numberWithUnit(s, s.max)}`;
+    if (s.type === 'bytes') return `Can be set from ${formatMB(s.min || 0)} up to ${formatMB(s.max)}`;
     if (s.enum || s.type === 'bool' || s.type === 'time_zone') return '';
-    return `can be set from ${s.min || 0} to ${s.max}`;
+    return `Can be set from ${s.min || 0} to ${s.max}`;
   }
   // A bool's words beside its checkbox.
   const boolWord = (on: boolean) => (on ? 'On' : 'Off');
@@ -741,8 +749,15 @@
   const SYSLOG_NOW_OFF = 'Sending is Off, and the port, protocol, lowest level and certificates are back to their defaults.';
   let testing = $state(false);
   let testResult = $state<{ ok: boolean; text: string } | null>(null);
-  // A test goes to what is saved: with an unsaved change in the group, Save it first (said by the button).
+  // A test goes to what is saved: with an unsaved change in the group, Save it first (said on the row).
   let syslogEdited = $derived(settings.some((s) => s.key.startsWith('syslog.') && edited(s)));
+  const SYSLOG_TEST_ABOUT =
+    'Sends one line to the saved server now. With UDP, HOPS can\'t tell whether it arrived: look for "HOPS test line" on your syslog server. Settings › Logs shows how sending is going.';
+  const SYSLOG_TEST_OFF_NOTE =
+    "Sending is Off. To turn it on, type your syslog server's name or address in Server above and click Save. Then you can send a test line.";
+  const SYSLOG_TEST_UNSAVED_NOTE = 'Save your changes to the syslog settings first: the test line goes to what is saved.';
+  /** Why a test line can't be sent for now (shown on its row, which is dimmed); '' when it can. */
+  let syslogTestWhy = $derived(!syslogOn ? SYSLOG_TEST_OFF_NOTE : syslogEdited ? SYSLOG_TEST_UNSAVED_NOTE : '');
   async function sendTestLine() {
     testing = true;
     testResult = null;
@@ -1018,6 +1033,44 @@
   </select>
 {/snippet}
 
+<!-- Send a test line: a row of the syslog group, straight under Server (the test goes to the saved server, and
+     saving a server is what makes it available). It is not a setting: no Default tag, and no Reset to default,
+     Discard or Save, so its buttons column is empty and its button lines up with the group's other controls. -->
+{#snippet syslogTestRow()}
+  <SettingRow unavailable={syslogTestWhy !== ''} testid="syslog-test" descId="syslog-test-about" groupLabelledby="syslog-test-name">
+    {#snippet name()}<span id="syslog-test-name">Send a test line</span>{/snippet}
+    {#snippet desc()}{SYSLOG_TEST_ABOUT}{/snippet}
+    {#snippet notes()}
+      {#if syslogTestWhy}
+        <!-- Tied to the dimmed button (aria-describedby), as every row that can't be used says why. -->
+        <p class="setting-note" role="note" id="syslog-test-why" data-testid="syslog-test-why">
+          <Icon icon="mdi:information-outline" width="16" /> {syslogTestWhy}
+        </p>
+      {/if}
+      {#if testResult?.ok}
+        <p class="setting-note" role="status" data-testid="syslog-test-result">
+          <Icon icon="mdi:information-outline" width="16" /> {testResult.text}
+        </p>
+      {/if}
+    {/snippet}
+    {#snippet control()}
+      <Button
+        variant="secondary"
+        size="small"
+        icon="mdi:send"
+        onclick={sendTestLine}
+        loading={testing}
+        disabled={syslogTestWhy !== ''}
+        aria-describedby={syslogTestWhy ? 'syslog-test-why syslog-test-about' : 'syslog-test-about'}
+      >Send a test line</Button>
+      {#if testResult && !testResult.ok}
+        <p class="field-error" role="alert" data-testid="syslog-test-result">{testResult.text}</p>
+      {/if}
+    {/snippet}
+    {#snippet actions()}{/snippet}
+  </SettingRow>
+{/snippet}
+
 <h2 class="section-title">Global settings</h2>
 {#if !loading && !loadError && grouped.length > 0}
   <!-- Phones: the groups as a chip row at the top of the page; wider, the sidebar lists them. -->
@@ -1177,6 +1230,10 @@
                 {#if !s.chosen && !edited(s)}
                   <!-- Nothing is saved for it: HOPS's own default is in use (and a later HOPS's better default would reach it). -->
                   <span class="badge badge--neutral badge--pill" data-testid={`default-${s.key}`} title="Nothing is saved for this setting, so HOPS uses its default">Default ({defaultText(s)})</span>
+                {:else}
+                  <!-- Changed here (not saved yet) or saved, even at the default's own value: the same tag, in the
+                       same place, still says the default. Every row has one tag or the other. -->
+                  <span class="badge badge--neutral badge--pill" data-testid={`changed-${s.key}`} title={changedTitle(s)}>Changed (default {defaultText(s)})</span>
                 {/if}
             {/snippet}
             {#snippet desc()}{s.description}{/snippet}
@@ -1220,14 +1277,8 @@
               {/if}
             {/snippet}
             {#snippet meta()}
-                <!-- The default is said once: by the tag beside the name while nothing is saved, and here once the
-                     row is changed or saved (no tag). The range is always here. -->
-                {@const range = rangeText(s)}
-                {#if !saysDefault(s)}
-                  <span class="meta-defaults">Default <code>{defaultText(s)}</code>{#if s.type === 'time_zone'}{' '}{s.computerUnread ? "(HOPS couldn't read the computer's time zone)" : '(the time zone of the computer HOPS runs on)'}{/if}{#if range}{' '}· {range}{/if}</span>
-                {:else if range}
-                  <span class="meta-defaults">{range.charAt(0).toUpperCase() + range.slice(1)}</span>
-                {/if}
+                <!-- Only the range: the default is always said by the tag beside the name, never here. -->
+                {#if rangeText(s)}<span class="meta-range">{rangeText(s)}</span>{/if}
             {/snippet}
             {#snippet control()}
               {#if isZeroOff(s)}
@@ -1439,6 +1490,9 @@
                 {/if}
             {/snippet}
           </SettingRow>
+          {#if s.key === SYSLOG_SERVER}
+            {@render syslogTestRow()}
+          {/if}
           {#if s.type === 'time_zone'}
             <!-- The one way to choose the time zone (Task 182): always shown, straight under its row, full width. -->
             <ZoneMap
@@ -1482,29 +1536,6 @@
           {/if}
         {/each}
       </div>
-      {#if g.id === SYSLOG_GROUP}
-        <!-- Send a test line: to the saved Server, Port and Protocol, with what happened in words. -->
-        <div class="syslog-test" data-testid="syslog-test">
-          <Button variant="secondary" size="small" icon="mdi:send" onclick={sendTestLine} loading={testing} disabled={syslogEdited || !syslogOn}>Send a test line</Button>
-          <p class="muted test-hint">
-            {#if syslogEdited}
-              Save your changes above first: the test line goes to what is saved.
-            {:else if !syslogOn}
-              Sending is Off. To send a test line, first type your syslog server's name or address in Server above and click Save.
-            {:else}
-              Sends one line to the saved server now. With UDP, HOPS can't tell whether it
-              arrived: look for "HOPS test line" on your syslog server. Settings › Logs shows how sending is going.
-            {/if}
-          </p>
-          {#if testResult}
-            {#if testResult.ok}
-              <p role="status" class="alert-success" data-testid="syslog-test-result">{testResult.text}</p>
-            {:else}
-              <p role="alert" class="alert-error" data-testid="syslog-test-result">{testResult.text}</p>
-            {/if}
-          {/if}
-        </div>
-      {/if}
       {/if}
     </section>
   {/each}
@@ -1641,19 +1672,6 @@
   }
   .summer-why {
     margin: 0.25rem 0 0;
-  }
-
-  /* Send a test line: under the group's rows. */
-  .syslog-test {
-    margin-top: 0.75rem;
-  }
-  .syslog-test .test-hint {
-    margin: 0.4rem 0 0;
-    font-size: var(--font-small);
-  }
-  .syslog-test [role='status'],
-  .syslog-test [role='alert'] {
-    margin: 0.5rem 0 0;
   }
 
   /* Stored limits adjusted on load: what changed, until each is saved. */

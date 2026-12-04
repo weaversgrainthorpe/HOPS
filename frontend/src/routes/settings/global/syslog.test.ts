@@ -52,7 +52,7 @@ const PEM = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----';
 const SYSLOG = [
 	{ ...OFF[0], value: 'logs.example.lan', chosen: true },
 	...OFF.slice(1, 4),
-	{ ...OFF[4], list: [{ value: PEM, name: 'logs.example.lan', expiresAt: '2031-01-02T03:04:05Z' }] }
+	{ ...OFF[4], chosen: true, list: [{ value: PEM, name: 'logs.example.lan', expiresAt: '2031-01-02T03:04:05Z' }] }
 ];
 
 beforeEach(() => {
@@ -98,14 +98,66 @@ describe('/settings/global: Send logs to a syslog server', () => {
 			expect(r.classList.contains('unavailable')).toBe(true);
 			expect((control as HTMLInputElement).disabled || (control as HTMLInputElement).readOnly).toBe(true);
 		}
-		// The Server row is how to turn it on, so it is never marked; nor is the test button's reason hidden.
+		// The Server row is how to turn it on, so it is never marked.
 		expect((group.querySelector('[data-setting="syslog.server"]') as HTMLElement).classList.contains('unavailable')).toBe(false);
-		expect((within(screen.getByTestId('syslog-test')).getByRole('button', { name: 'Send a test line' }) as HTMLButtonElement).disabled).toBe(true);
-		expect(screen.getByTestId('syslog-test').textContent).toContain("Sending is Off. To send a test line, first type your syslog server's name or address in Server above and click Save.");
+		// Send a test line is unavailable in the same look, with the same kind of reason, tied to its button.
+		const test = screen.getByTestId('syslog-test');
+		const send = within(test).getByRole('button', { name: 'Send a test line' }) as HTMLButtonElement;
+		expect(send.disabled).toBe(true);
+		expect(test.querySelector('.row')!.classList.contains('unavailable')).toBe(true);
+		const testWhy = within(test).getByTestId('syslog-test-why');
+		expect(testWhy.textContent?.trim()).toBe("Sending is Off. To turn it on, type your syslog server's name or address in Server above and click Save. Then you can send a test line.");
+		expect(testWhy.classList.contains('setting-note')).toBe(true);
+		expect((send.getAttribute('aria-describedby') ?? '').split(' ')).toContain(testWhy.id);
 		expect(document.body.textContent).not.toContain('Syslog is Off');
 		// Empty text settings read "none" as their default, never an empty box: said once, by the tag.
 		expect(screen.getByTestId('default-syslog.server').textContent).toBe('Default (none)');
 		expect(group.textContent).not.toContain('Default none');
+	});
+
+	it('Send a test line is a row of the group, straight under Server, drawn as the other rows are; it is not a setting', async () => {
+		render(Page);
+		const group = (await screen.findByRole('heading', { name: 'Send logs to a syslog server', level: 3 })).closest('section')!;
+		const rows = Array.from(group.querySelectorAll('.setting-rows > *'));
+		const test = screen.getByTestId('syslog-test');
+		// In the group's panel of rows, right after Server, before Port.
+		expect(rows.indexOf(test)).toBe(1);
+		expect(rows[0].querySelector('[data-setting="syslog.server"]')).not.toBeNull();
+		expect(rows[2].querySelector('[data-setting="syslog.port"]')).not.toBeNull();
+		// The same skeleton as every row: the name, its explanation, the control's column, the buttons' column.
+		for (const r of rows) {
+			const row = r.firstElementChild!;
+			const [text, input] = Array.from(row.children);
+			const first = (e: Element) => e.className.split(' ')[0];
+			expect([r.hasAttribute('data-setting-row'), first(row), first(text), first(text.firstElementChild!), first(input), Array.from(input.children).map(first)]).toEqual([
+				true,
+				'row',
+				'row-label',
+				'label-text',
+				'row-input',
+				['row-control', 'row-actions']
+			]);
+		}
+		expect(test.querySelector('.label-text')!.textContent?.trim()).toBe('Send a test line');
+		expect(test.querySelector('.desc')!.textContent).toBe(
+			'Sends one line to the saved server now. With UDP, HOPS can\'t tell whether it arrived: look for "HOPS test line" on your syslog server. Settings › Logs shows how sending is going.'
+		);
+		// The button is the control, named by the row and described by its explanation.
+		const send = within(test.querySelector('.row-control') as HTMLElement).getByRole('button', { name: 'Send a test line' }) as HTMLButtonElement;
+		expect(send.disabled).toBe(false);
+		expect(send.getAttribute('aria-describedby')).toBe(test.querySelector('.desc')!.id);
+		expect(test.getAttribute('role')).toBe('group');
+		expect(document.getElementById(test.getAttribute('aria-labelledby')!)?.textContent).toBe('Send a test line');
+		// Not a setting: no tag, no Reset to default, Discard or Save, no small print, never marked as changed.
+		expect(test.querySelector('.badge')).toBeNull();
+		expect(test.querySelector('.row-actions')!.childElementCount).toBe(0);
+		expect(test.querySelectorAll('button').length).toBe(1);
+		expect(test.querySelector('.meta')).toBeNull();
+		expect(test.querySelector('.row')!.hasAttribute('data-setting')).toBe(false);
+		expect(test.querySelector('.row')!.classList.contains('unavailable')).toBe(false);
+		expect(within(test).queryByTestId('syslog-test-why')).toBeNull();
+		// Nothing is left after the group's rows.
+		expect(group.querySelector('.setting-rows')!.nextElementSibling).toBeNull();
 	});
 
 	it('with a server saved it is On, and every row can be set', async () => {
@@ -114,6 +166,10 @@ describe('/settings/global: Send logs to a syslog server', () => {
 		expect((screen.getByLabelText('Protocol') as HTMLSelectElement).disabled).toBe(false);
 		expect(document.body.textContent).not.toContain('Sending is Off');
 		expect(document.querySelector('.row.unavailable')).toBeNull();
+		// A saved server and a saved list say "Changed", with "none" as the default they would go back to.
+		expect(screen.getByTestId('changed-syslog.server').textContent).toBe('Changed (default none)');
+		expect(screen.getByTestId('changed-syslog.tls_certificate').textContent).toBe('Changed (default none)');
+		expect(screen.getByTestId('default-syslog.port').textContent).toBe('Default (514)');
 		// "On" doesn't mean lines arrive: the group says how to check.
 		expect(screen.getByTestId('syslog-test').textContent).toContain('Settings › Logs shows how sending is going.');
 	});
@@ -262,9 +318,11 @@ describe('/settings/global: Send logs to a syslog server', () => {
 		render(Page);
 		await fireEvent.click(await screen.findByRole('button', { name: /Send a test line/ }));
 		const res = await screen.findByTestId('syslog-test-result');
+		// On the row, where a row says what its last Save did.
 		expect(res.getAttribute('role')).toBe('status');
-		expect(res.classList.contains('alert-success')).toBe(true);
-		expect(res.textContent).toBe('Sent a test line to 192.168.1.5:514 (TCP). Look for "HOPS test line" on your syslog server.');
+		expect(res.classList.contains('setting-note')).toBe(true);
+		expect(res.closest('[data-testid="syslog-test"] .row-label')).not.toBeNull();
+		expect(res.textContent?.trim()).toBe('Sent a test line to 192.168.1.5:514 (TCP). Look for "HOPS test line" on your syslog server.');
 	});
 
 	it('Send a test line shows exactly why not', async () => {
@@ -272,8 +330,10 @@ describe('/settings/global: Send logs to a syslog server', () => {
 		render(Page);
 		await fireEvent.click(await screen.findByRole('button', { name: /Send a test line/ }));
 		const res = await screen.findByTestId('syslog-test-result');
+		// Under the control, where every row says why something was refused.
 		expect(res.getAttribute('role')).toBe('alert');
-		expect(res.classList.contains('alert-error')).toBe(true);
+		expect(res.classList.contains('field-error')).toBe(true);
+		expect(res.closest('[data-testid="syslog-test"] .row-control')).not.toBeNull();
 		expect(res.textContent).toBe("Couldn't connect to 192.168.1.5:514: connection refused.");
 	});
 
@@ -290,7 +350,9 @@ describe('/settings/global: Send logs to a syslog server', () => {
 		await fireEvent.input(server, { target: { value: '192.168.1.9' } });
 		const btn = screen.getByRole('button', { name: /Send a test line/ }) as HTMLButtonElement;
 		expect(btn.disabled).toBe(true);
-		expect(screen.getByTestId('syslog-test').textContent).toContain('Save your changes above first');
+		expect(screen.getByTestId('syslog-test-why').textContent?.trim()).toBe('Save your changes to the syslog settings first: the test line goes to what is saved.');
+		expect(screen.getByTestId('syslog-test').querySelector('.row')!.classList.contains('unavailable')).toBe(true);
+		expect((btn.getAttribute('aria-describedby') ?? '').split(' ')).toContain('syslog-test-why');
 		expect(sendTest).not.toHaveBeenCalled();
 	});
 });
