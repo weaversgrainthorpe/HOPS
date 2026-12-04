@@ -371,3 +371,17 @@ func TestAnOldBackupIsAddedScrubbedWithItsPictureNamesKept(t *testing.T) {
 		t.Fatalf("after the round trip the names table holds %d rows, want only the old address", n)
 	}
 }
+
+// Downloading a backup whose file has gone says so, and what to do: never "check the disk has room".
+func TestADownloadOfABackupWhoseFileIsGoneSaysSo(t *testing.T) {
+	f := newBackupFixture(t)
+	b := f.make(t, backupByYou)
+	if err := os.Remove(filepath.Join(f.s.Dir(), b.FileName)); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := f.s.BuildArchive(context.Background(), b.FileName)
+	var fl *Failure
+	if !errors.As(err, &fl) || !strings.Contains(fl.What, "isn't in HOPS's backups folder any more") || strings.Contains(fl.What, "room") {
+		t.Fatalf("got %v; want the file-gone words", err)
+	}
+}

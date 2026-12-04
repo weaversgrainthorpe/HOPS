@@ -105,6 +105,14 @@ func (e *DamagedBackup) Unwrap() error { return e.Err }
 const archiveFailed = "couldn't make the download, so nothing was downloaded. Check that the disk HOPS keeps its " +
 	"data on has room, then try again"
 
+// The plain words of a download whose backup file is gone, or can't be read.
+const (
+	archiveFileGone = "this backup's file isn't in HOPS's backups folder any more, so nothing was downloaded. If you " +
+		"moved it, put it back there and try again; if it is gone for good, Delete takes it off the list"
+	archiveFileUnreadable = "HOPS isn't allowed to read this backup's file, so nothing was downloaded. Check that HOPS " +
+		"may read its data folder, then try again"
+)
+
 // ArchiveName is the download's file name for a backup.
 func ArchiveName(backupName string) string {
 	return strings.TrimSuffix(strings.TrimSuffix(backupName, ".gz"), ".db") + ".zip"
@@ -187,7 +195,12 @@ func (s *BackupService) BuildArchive(ctx context.Context, name string) (path str
 		}
 		return "", nil, &DamagedBackup{FileName: b.FileName, Err: dmg.err}
 	}
-	if err != nil {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "", nil, failure(archiveFileGone, "unpacking "+b.FileName, err)
+	case errors.Is(err, fs.ErrPermission):
+		return "", nil, failure(archiveFileUnreadable, "unpacking "+b.FileName, err)
+	case err != nil:
 		return "", nil, failure(archiveFailed, "unpacking "+b.FileName, err)
 	}
 	// Every copy HOPS gives out is scrubbed (R17): a backup an old release made may still hold the password.
