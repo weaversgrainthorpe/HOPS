@@ -53,8 +53,12 @@ func TestListIconsIsOneMixedList(t *testing.T) {
 			t.Errorf("source %q counts %d, want %d", s.Key, s.Count, n)
 		}
 	}
-	if keys := len(both.Sources); keys != 3+4 { // Both, Yours, All built-in, then app, mdi, simple-icons, font-awesome
+	if keys := len(both.Sources); keys != 3+4 { // All, Yours, All built-in, then app, mdi, simple-icons, font-awesome
 		t.Errorf("%d sources: %+v", keys, both.Sources)
+	}
+	// The first choice is "All" (the page says "All icons" or "All backgrounds"), never "Both" (owner 2026-12-04).
+	if s := both.Sources[0]; s.Key != SourceBoth || s.Label != "All" {
+		t.Errorf("first source %+v, want key %q label \"All\"", s, SourceBoth)
 	}
 	yours, err := p.ListIcons(ctx, db, PictureListQuery{Source: SourceYours})
 	if err != nil {

@@ -1245,7 +1245,7 @@ const PICTURES: Record<PictureKind, { list: string; upload: string; categories: 
 };
 
 /**
- * What the list's toolbar asks for (every part optional: the server's defaults are Both, Name, page 1). Sort 'best'
+ * What the list's toolbar asks for (every part optional: the server's defaults are All, Name, page 1). Sort 'best'
  * (Best match: the exact name first) is asked by the icon editor's type-ahead and by the list while a search is typed.
  */
 export interface PictureListAsk {

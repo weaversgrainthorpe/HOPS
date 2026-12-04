@@ -101,7 +101,10 @@ describe('IconPickerModal: the Settings › Icons list, in choose mode', () => {
 		await waitFor(() => expect(option('').textContent).toMatch(/^All categories \([\d,]+\)$/));
 		expect(option('found').textContent).toMatch(/\(2\)$/);
 		expect(option('yours:10').textContent).toMatch(/\(1\)$/);
-		expect(option('yours:11').textContent).toMatch(/\(0\)$/);
+		// The same rule as Settings › Icons (owner ruling 2026-12-04, "One list, no notes"): Spare, empty, is left out;
+		// Uploads, empty, stays (where an upload goes).
+		expect(option('yours:11')).toBeNull();
+		expect(option('uploads').textContent).toBe('Uploads (0)');
 		expect(tags(row('yours:1'))).toEqual(['Uploaded']);
 		// In its own Discovered category the category already says it (the Settings › Icons rule).
 		expect(tags(row('yours:2'))).toEqual([]);

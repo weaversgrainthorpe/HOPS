@@ -108,7 +108,7 @@ describe('IconEditModal: the type-ahead', () => {
 // through the same helper; B6: rows of an older text never stand for the newer one.
 describe('IconEditModal: the type-ahead says what it found, for the text typed now', () => {
 	const sources = [
-		{ key: '', label: 'Both', count: 2 },
+		{ key: '', label: 'All', count: 2 },
 		{ key: 'mdi', label: 'Material Design', count: 1 }
 	];
 	it('a built-in names its set (B1)', async () => {

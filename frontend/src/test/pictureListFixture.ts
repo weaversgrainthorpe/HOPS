@@ -32,7 +32,7 @@ export function pictureList(rows: PictureRow[], extra: Partial<PictureList> = {}
 		page: 1,
 		size: 50,
 		sources: [
-			{ key: '', label: 'Both', count: rows.length },
+			{ key: '', label: 'All', count: rows.length },
 			{ key: 'yours', label: 'Yours', count: rows.filter((r) => !r.builtIn).length }
 		],
 		categories: [listCategory('uploads', 'Uploads')],
@@ -47,7 +47,7 @@ export function pictureUsage(uses: Record<string, UsePlace[]> = {}): PictureUsag
 
 /**
  * A fake server's narrowing of `rows` by what the toolbar asked (the real one is store.ListIcons, tested in Go):
- * Search is the name, the category's name or a built-in's key; Source is Both (''), 'yours', 'builtin' (All built-in) or a set;
+ * Search is the name, the category's name or a built-in's key; Source is All (''), 'yours', 'builtin' (All built-in) or a set;
  * Category is the row's category ref. Nothing here sorts, counts or pages.
  */
 export function narrowRows(rows: PictureRow[], ask: { q?: string; source?: string; category?: string } = {}): PictureRow[] {

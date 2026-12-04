@@ -5,7 +5,7 @@
    * server's list (GET /api/icons or /api/backgrounds, the pictures tables). Built-ins and yours are one list, fully
    * mixed; each row says whether it is built in or, for one of yours, how it came in (Uploaded, Discovered, From an
    * address). One toolbar: Search (names, categories and where each is used), Source (All icons or All backgrounds, Yours, All built-in,
-   * each built-in set), Category, the set's own categories once a set is the Source, and Sort by over the whole
+   * each built-in set), Category (a set's own categories instead of HOPS's once a set that has them is the Source), and Sort by over the whole
    * list. The server pages it (thousands of built-ins are never sent at once: Pi Zero).
    *
    * Each row lists where it is used (the server's places, with Locate and Edit…), and has Edit… (rename, move to

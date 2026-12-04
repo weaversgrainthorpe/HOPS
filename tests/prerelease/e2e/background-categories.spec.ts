@@ -69,10 +69,11 @@ test('Settings › Backgrounds: add a category, upload a background (into Upload
   await section.getByLabel('New category name').fill(categoryName.toUpperCase());
   await section.getByRole('button', { name: 'Add category' }).click();
   await expect(section.getByRole('alert')).toHaveText(`There is already a category called "${categoryName.toUpperCase()}".`);
-  // Close it (the ×): the page's Category list has the new category at once.
+  // Close it (the ×). The page's Category list leaves the new category out while it holds nothing (owner 2026-12-04:
+  // "One list, no notes"); Edit… offers it at once (below), and the Category list has it once a background is in it.
   await section.getByRole('button', { name: 'Close' }).click();
   await expect(section).toHaveCount(0);
-  await expect(page.getByLabel('Category', { exact: true }).locator('option', { hasText: `${categoryName} (0)` })).toHaveCount(1);
+  await expect(page.getByLabel('Category', { exact: true }).locator('option', { hasText: categoryName })).toHaveCount(0);
 
   // Upload a background: it goes into Uploads (Task 95: no upload chooses its category); its Edit… moves it.
   await expect(page.getByRole('group', { name: 'Background actions' }).getByRole('combobox')).toHaveCount(0);
@@ -114,7 +115,7 @@ test('Settings › Backgrounds: add a category, upload a background (into Upload
   await expect(section).toBeVisible();
   await section.getByRole('button', { name: 'Close' }).click();
   await expect(section).toHaveCount(0);
-  // Back in Uploads: seen in Your backgrounds (the one list's Source Yours; under Both it is paged among the built-ins).
+  // Back in Uploads: seen in Your backgrounds (the one list's Source Yours; under All backgrounds it is paged among the built-ins).
   await page.getByLabel('Source', { exact: true }).selectOption('yours');
   await expect(pic).toContainText('Uploads');
 });

@@ -8,8 +8,9 @@ import { HOPS_ICON_ROUTE, parseHopsIconRequest, refuseOutsideHops, type HopsIcon
 
 // Settings › Icons' built-in icons, in a REAL browser and server. Since rework 3.4 they are rows of THE one list of
 // icons (owner 2026-11-29: one mixed list of built-ins and yours, each built-in marked Built-in; one Source
-// drop-down: Both, Yours, All built-in, each set; a set's own categories once that set is the Source; HOPS's
-// categories for app logos; built-ins get Edit…, never Delete). Checked here: one search across every icon, the
+// drop-down: All icons, Yours, All built-in, each set; one Category drop-down, listing a set's own categories once
+// that set is the Source and HOPS's otherwise, each category with nothing in it left out (owner 2026-12-04: "One list,
+// no notes"); HOPS's categories for app logos; built-ins get Edit…, never Delete). Checked here: one search across every icon, the
 // Source drop-down, every built-in icon drawn with no internet (Task 171: every address outside HOPS is refused; any
 // icon not in the page is sent by HOPS after a pause, in one batch, or shows "Preview unavailable" when HOPS's icon
 // address fails), the Category list, "where used" for a built-in icon, and the "Working with no internet" note
@@ -137,7 +138,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		await chooseSource(page, 'Dashboard Icons');
 		await expect(rowOf(page, 'app:plex')).toBeVisible();
 		// A Material Design icon draws too, with no internet; it is Material Design's.
-		await chooseSource(page, 'Both');
+		await chooseSource(page, 'All icons');
 		await searchFor(page, 'mdi:server');
 		const srv = rowOf(page, 'mdi:server');
 		await expect(srv.locator('.details')).toContainText('Built-in · Material Design');
@@ -149,8 +150,9 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 	test("the Source drop-down (the ruling's order) narrows the results to one set; no match has Clear filters", async ({ page }) => {
 		await openIcons(page);
 		const labels = (await source(page).locator('option').allTextContents()).map((l) => l.replace(/ \([\d,]+\)$/, ''));
-		// Owner 2026-11-29 / controller 2026-12-03: Both, Yours, All built-in, then each set.
-		expect(labels.slice(0, 3)).toEqual(['Both', 'Yours', 'All built-in']);
+		// Owner 2026-11-29 / controller 2026-12-03: All icons ("Both" until owner 2026-12-04), Yours, All built-in, then
+		// each set.
+		expect(labels.slice(0, 3)).toEqual(['All icons', 'Yours', 'All built-in']);
 		expect(labels.slice(3)).toEqual(expect.arrayContaining(['Dashboard Icons', 'Material Design', 'Simple Icons', 'Font Awesome']));
 		await searchFor(page, 'plex');
 		await expect(rowOf(page, 'app:plex')).toBeVisible();
@@ -293,7 +295,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		await expect(slot.locator('svg')).toBeVisible();
 	});
 
-	test('the Category list counts every category (Uploads, Discovered, then A–Z); its counts add up to All (under Both with the set-only line and the overlap, under Dashboard Icons alone); it filters the one list', async ({ page }) => {
+	test('the Category list (Uploads, Discovered, then A–Z) lists each category with something in it, with its count, and no notes; under Dashboard Icons its counts add up to All; it filters the one list', async ({ page }) => {
 		await openIcons(page);
 		await expect(page.getByRole('list', { name: 'Built-in categories' })).toHaveCount(0);
 		const cat = page.getByLabel('Category', { exact: true });
@@ -338,21 +340,25 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		expect(axOptions).toEqual(labels);
 		expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
 		expect(labels.find((l) => l.startsWith('Media & Streaming'))).toMatch(/\([1-9][\d,]*\)$/);
-		// Under Both the counts add up (R3.4 review B13): the Category counts, plus the built-ins only in their set's
-		// own categories (the line under the list says how many), less the icons counted in two categories, are All.
-		const answer = await (await page.request.get('/api/icons?size=1')).json();
-		expect(answer.setOnly).toBeGreaterThan(0);
-		await expect(page.getByTestId('set-only-count')).toHaveText(
-			`In a set's own categories — ${answer.setOnly.toLocaleString('en-GB')} (choose the set as Source to see them)`
-		);
+		// One list, no notes (owner 2026-12-04, replacing review ruling B13): under All icons the list holds exactly
+		// the server's categories with something in them, each with the server's count, plus Uploads and Discovered
+		// (where a new icon goes) even when empty. No line about a set's own categories, no note about the counts, and
+		// the server sends no setOnly or overlap.
+		const answer = (await (await page.request.get('/api/icons?size=1')).json()) as { all: number; categories: { ref: string; name: string; count: number }[] };
+		expect(answer).not.toHaveProperty('setOnly');
+		expect(answer).not.toHaveProperty('overlap');
 		expect(answer.all).toBe(num(labels[0]));
-		expect(labels.slice(1).reduce((t, l) => t + num(l), 0) + answer.setOnly - answer.overlap).toBe(num(labels[0]));
+		const listed = answer.categories.filter((c) => c.count > 0 || c.ref === 'uploads' || c.ref === 'found');
+		expect([...labels.slice(1)].sort()).toEqual(listed.map((c) => `${c.name} (${fmt(c.count)})`).sort());
+		await expect(page.getByTestId('set-only-count')).toHaveCount(0);
+		await expect(page.getByTestId('category-overlap-note')).toHaveCount(0);
+		await expect(page.getByText(/add up to more than All|In a set's own categories/)).toHaveCount(0);
 		// Every app logo is in exactly one of HOPS's categories (Task 154), so with Source Dashboard Icons the
 		// counts add up to All.
 		await chooseSource(page, 'Dashboard Icons');
 		const appLabels = await cat.locator('option').allTextContents();
 		expect(appLabels.slice(1).reduce((t, l) => t + num(l), 0)).toBe(num(appLabels[0]));
-		await chooseSource(page, 'Both');
+		await chooseSource(page, 'All icons');
 		await chooseCategory(page, 'media');
 		const rows = results(page).locator(':scope > li');
 		await expect(rows.first().locator('.details')).toContainText('Media & Streaming');
@@ -441,31 +447,37 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		expect(asked.length).toBeGreaterThan(0);
 	});
 
-	test('Font Awesome category (Task 149): Animals lists only those icons, its count matches; another Source hides it; 720 px fits', async ({ page }) => {
+	test("Font Awesome's own categories (Task 149, one list since owner 2026-12-04): the one Category list lists them; Animals lists only those icons, its count matches; another Source lists HOPS's again, on All; 720 px fits", async ({ page }) => {
 		const animals = faAnimals();
 		expect(animals.size).toBeGreaterThan(5);
 		await page.setViewportSize({ width: 720, height: 844 });
 		await openIcons(page);
-		await expect(page.getByLabel('Font Awesome category')).toHaveCount(0);
+		const sel = page.getByLabel('Category', { exact: true });
+		await expect(sel.locator('option', { hasText: /^Animals / })).toHaveCount(0);
 		await chooseSource(page, 'Font Awesome');
-		const sel = page.getByLabel('Font Awesome category');
-		await expect(sel).toBeVisible();
-		await expect(sel.locator('option').first()).toHaveText(/^All Font Awesome \([\d,]+\)$/);
+		// The same one drop-down: no second "Font Awesome category" list, and no note about the counts.
+		await expect(page.getByLabel('Font Awesome category')).toHaveCount(0);
+		await expect(page.locator('[id$="-set-category"]')).toHaveCount(0);
+		await expect(sel.locator('option').first()).toHaveText(/^All categories \([\d,]+\)$/);
 		// The ones its set doesn't categorise are in "Other" within the set (owner 2026-11-29), listed last as "Not in a
 		// category" was (R3.4 fifth-builder ruling b).
 		await expect(sel.locator('option').last()).toHaveText(/^Other \([\d,]+\)$/);
 		await expect(sel.locator('option', { hasText: /^Animals / })).toHaveText(`Animals (${fmt(animals.size)})`);
-		await expect(page.getByText('An icon can be in more than one category, so these counts can add up to more than All.')).toBeVisible();
-		await listRead(page, () => sel.selectOption('Animals'), (u) => param(u, 'setCategory') === 'Animals');
+		// Only categories with something in them: never a list of (0)s.
+		for (const l of await sel.locator('option').allTextContents()) expect(l).not.toMatch(/\(0\)$/);
+		await expect(page.getByText(/add up to more than All|In a set's own categories/)).toHaveCount(0);
+		// Sent as the set's category, never as one of HOPS's.
+		await listRead(page, () => sel.selectOption('Animals'), (u) => param(u, 'setCategory') === 'Animals' && param(u, 'category') === '');
 		// Every Animals icon on one page, and nothing else.
 		expect(new Set(await allRefs(page, animals.size))).toEqual(animals);
 		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		expect(overflow).toBeLessThanOrEqual(0);
-		// Another Source: the drop-down goes, and its choice with it.
+		// Another Source: HOPS's categories again, on All, and the set's choice is gone.
 		await chooseSource(page, 'Simple Icons');
-		await expect(page.getByLabel('Font Awesome category')).toHaveCount(0);
+		await expect(sel).toHaveValue('');
+		await expect(sel.locator('option', { hasText: /^Animals / })).toHaveCount(0);
 		await chooseSource(page, 'Font Awesome');
-		await expect(page.getByLabel('Font Awesome category')).toHaveValue('');
+		await expect(sel).toHaveValue('');
 	});
 
 	test("Dashboard Icons (owner 2026-11-29): app logos are in HOPS's categories, with no set-category list of their own; Media & Streaming lists only those, its count matches; 720 px fits", async ({ page }) => {
@@ -535,7 +547,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 
 		// photoprism-light has no library row (a copy of a shipped logo gets none); it is listed with its logo
 		// photoprism, which HOPS puts in Media & Streaming (Task 154).
-		await chooseSource(page, 'Both');
+		await chooseSource(page, 'All icons');
 		await searchFor(page, 'photoprism-light');
 		await chooseCategory(page, 'media');
 		await expect(rowOf(page, 'app:photoprism-light')).toHaveCount(1);

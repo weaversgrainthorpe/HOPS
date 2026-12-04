@@ -142,16 +142,17 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
   const iconDlg = page.getByRole('dialog', { name: 'Edit icon' });
   await iconDlg.getByRole('button', { name: /Browse/ }).click();
   const picker = page.getByRole('dialog', { name: 'Choose an icon' });
-  // The one Source drop-down (rework 3.4, owner 2026-11-29: Both, Yours, All built-in, then each set). The old
+  // The one Source drop-down (rework 3.4, owner 2026-11-29; its first choice "All icons" since 2026-12-04: All icons,
+  // Yours, All built-in, then each set). The old
   // Source buttons were the built-in icons' (All and five sources, one of them HOPS's own picks, which are now icons
-  // of their sets): here All built-in and each of the four sets, and Both. Yours is left out: on a fresh HOPS it may
+  // of their sets): here All built-in and each of the four sets, and All icons. Yours is left out: on a fresh HOPS it may
   // hold nothing to draw.
   const sourceList = picker.getByLabel('Source', { exact: true });
   await expect(sourceList).toBeVisible({ timeout: 15_000 });
   // Its options come with the list's first answer.
   await expect(sourceList.locator('option', { hasText: 'All built-in' })).toHaveCount(1, { timeout: 15_000 });
   const options = await sourceList.locator('option').evaluateAll((els) => els.map((e) => [(e as HTMLOptionElement).value, (e.textContent ?? '').replace(/ \([\d,]+\)$/, '')]));
-  expect(options.slice(0, 3).map(([, l]) => l)).toEqual(['Both', 'Yours', 'All built-in']);
+  expect(options.slice(0, 3).map(([, l]) => l)).toEqual(['All icons', 'Yours', 'All built-in']);
   expect(options.slice(3).map(([, l]) => l).sort(), 'the built-in sets').toEqual(['Dashboard Icons', 'Font Awesome', 'Material Design', 'Simple Icons']);
   for (const [value, label] of options.filter(([, l]) => l !== 'Yours')) {
     const read = page.waitForResponse((r) => {

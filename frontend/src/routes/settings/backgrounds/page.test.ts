@@ -128,7 +128,7 @@ function answer(ask: { q?: string; source?: string; category?: string; sort?: st
 	}
 	const count = (f: (r: PictureRow) => boolean) => server.rows.filter(f).length;
 	const sources: ListSource[] = [
-		{ key: '', label: 'Both', count: server.rows.length },
+		{ key: '', label: 'All', count: server.rows.length },
 		{ key: 'yours', label: 'Yours', count: count((r) => !r.builtIn) },
 		{ key: 'builtin', label: 'All built-in', count: count((r) => r.builtIn) }
 	];
@@ -292,7 +292,9 @@ describe('Settings › Backgrounds', () => {
 	});
 
 	it("the Category list: Uploads first, a faint separator, then the rest A–Z ignoring case, with the server's counts over the one list", async () => {
-		server.cats = [...structuredClone(builtInCats), listCategory('yours:1', 'aardvarks')];
+		// aardvarks holds one background; Empty holds none, so it is left out (owner ruling 2026-12-04: "One list, no notes").
+		server.cats = [...structuredClone(builtInCats), listCategory('yours:1', 'aardvarks'), listCategory('yours:2', 'Empty')];
+		server.rows = [...server.rows, pictureRow('yours:aa', 'Aardvark burrow', { category: 'yours:1', categoryName: 'aardvarks' })].sort(byName);
 		await shown();
 		const sel = screen.getByRole('combobox', { name: 'Category' }) as HTMLSelectElement;
 		const opts = [...sel.options].map((o) => o.textContent!.replace(/ \(\d+\)$/, ''));
@@ -307,6 +309,8 @@ describe('Settings › Backgrounds', () => {
 		expect(sel.querySelector('optgroup[data-head]')).toBeNull();
 		// Every background has a category, so there is no "No category" option here (Task 148).
 		expect([...sel.options].some((o) => /No category/.test(o.textContent!))).toBe(false);
+		// A category with nothing in it is left out.
+		expect(opts).not.toContain('Empty');
 		// Counts: yours plus the built-in ones in each category, as the server counts them.
 		const count = (id: string) => [...sel.options].find((o) => o.value === id)!.textContent!;
 		expect(count('uploaded')).toBe('Uploads (1)');
@@ -997,7 +1001,18 @@ describe('Settings › Backgrounds: Manage categories', () => {
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Cancel' }));
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Edit category: / })).toBeNull());
 		expect(api.editPictureCategory).not.toHaveBeenCalled();
-		// The page's Category filter has it once the dialog closes (the list is read again).
+		// Closing the dialog reads the list again: Edit… offers it at once. The page's Category filter leaves it out while
+		// it holds nothing (owner ruling 2026-12-04: "One list, no notes"), and lists it once a background is in it.
+		const before = api.getPictureList.mock.calls.length;
+		await fireEvent.click(within(await openManager()).getByRole('button', { name: /close/i }));
+		await waitFor(() => expect(api.getPictureList.mock.calls.length).toBeGreaterThan(before));
+		await fireEvent.click(within(rowOf(PA)).getByRole('button', { name: 'Edit Attic rack room' }));
+		const edit = await screen.findByRole('dialog', { name: /^Edit background: / });
+		const editChoices = [...(within(edit).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement).options].map((o) => o.value);
+		expect(editChoices).toContain('yours:new1');
+		expect(filterChoices()).not.toContain('yours:new1');
+		await fireEvent.click(within(edit).getByRole('button', { name: 'Cancel' }));
+		server.rows = server.rows.map((r) => (r.entry.ref === PA ? { ...r, category: 'yours:new1', categoryName: 'Fresh' } : r));
 		await fireEvent.click(within(await openManager()).getByRole('button', { name: /close/i }));
 		await waitFor(() => expect(filterChoices()).toContain('yours:new1'));
 	});
@@ -1139,7 +1154,9 @@ describe('Settings › Backgrounds: Manage categories', () => {
 		render(Page);
 		await cats();
 		const before = api.getPictureList.mock.calls.length;
+		// A new category with a background in it (an empty one is left out of the filter: owner ruling 2026-12-04).
 		server.cats = [...server.cats, listCategory('yours:newer', 'Newer')];
+		server.rows = server.rows.map((r) => (r.entry.ref === PA ? { ...r, category: 'yours:newer', categoryName: 'Newer' } : r));
 		await fireEvent.click(within(await openManager()).getByRole('button', { name: /close/i }));
 		await waitFor(() => expect(api.getPictureList.mock.calls.length).toBe(before + 1));
 		await waitFor(() => expect(filterChoices()).toContain('yours:newer'));

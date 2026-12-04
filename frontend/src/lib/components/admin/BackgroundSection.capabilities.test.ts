@@ -237,7 +237,7 @@ describe("the picker's categories", () => {
 
   it('an upload in the picker goes into Uploads (no category is sent: the server\'s door), whatever the Category filter shows', async () => {
     const api = await import('$lib/utils/api');
-    vi.mocked(api.getPictureList).mockResolvedValue(pictureList([], { categories: [listCategory('uploaded', 'Uploads'), listCategory('yours:4', 'Garden')] }));
+    vi.mocked(api.getPictureList).mockResolvedValue(pictureList([], { categories: [listCategory('uploaded', 'Uploads'), listCategory('yours:4', 'Garden', 3)] }));
     vi.mocked(api.uploadPicture).mockResolvedValue({ entry: { ref: 'yours:9', name: 'sky', address: '/pictures/n1.png' }, reused: false });
     render(BackgroundSection, { level: 'tab', runtime: { reducedMotion: false }, background: slideshow(1) });
     const select = (await screen.findByLabelText('Category')) as HTMLSelectElement;

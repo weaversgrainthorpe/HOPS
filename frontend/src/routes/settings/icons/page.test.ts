@@ -130,7 +130,7 @@ function answer(ask: { q?: string; source?: string; category?: string; setCatego
 	}
 	const count = (f: (r: PictureRow) => boolean) => server.rows.filter(f).length;
 	const sources: ListSource[] = server.sources ?? [
-		{ key: '', label: 'Both', count: server.rows.length },
+		{ key: '', label: 'All', count: server.rows.length },
 		{ key: 'yours', label: 'Yours', count: count((r) => !r.builtIn) },
 		{ key: 'builtin', label: 'All built-in', count: count((r) => r.builtIn) },
 		...Object.entries(SOURCE_LABELS).map(([key, label]) => ({ key, label, count: count((r) => r.source === key) }))
@@ -896,7 +896,7 @@ describe('/settings/icons', () => {
 
 	it('the offline note links to Global settings › Uploads', async () => {
 		server.sources = [
-			{ key: '', label: 'Both', count: 2069 },
+			{ key: '', label: 'All', count: 2069 },
 			{ key: 'yours', label: 'Yours', count: 2 },
 			{ key: 'builtin', label: 'All built-in', count: 2067 },
 			{ key: 'app', label: 'Dashboard Icons', count: 3 },
@@ -923,7 +923,7 @@ describe('/settings/icons', () => {
 	// never dropped into a note that sounds complete.
 	it('a set missing from the Source counts is said by name', async () => {
 		server.sources = [
-			{ key: '', label: 'Both', count: 2068 },
+			{ key: '', label: 'All', count: 2068 },
 			{ key: 'yours', label: 'Yours', count: 2 },
 			{ key: 'builtin', label: 'All built-in', count: 2066 },
 			{ key: 'app', label: 'Dashboard Icons', count: 3 },
@@ -989,7 +989,7 @@ describe('/settings/icons', () => {
 			// Source is one drop-down (owner ruling), each choice with how many that source holds in all.
 			const source = screen.getByLabelText('Source') as HTMLSelectElement;
 			expect(source.value).toBe('');
-			expect(opts(source)[0]).toBe('Both (7)');
+			expect(opts(source)[0]).toBe('All icons (7)');
 			expect(opts(source).slice(1).sort()).toEqual(['All built-in (5)', 'Dashboard Icons (2)', 'Font Awesome (0)', 'Material Design (2)', 'Simple Icons (1)', 'Yours (2)']);
 			await chooseSource('simple-icons');
 			expect(source.value).toBe('simple-icons');
@@ -1003,11 +1003,11 @@ describe('/settings/icons', () => {
 			expect((screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement).value).toBe('');
 		});
 
-		it("the Source drop-down keeps the ruling's order: Both, Yours, All built-in, then each set as the server sends them", async () => {
+		it("the Source drop-down keeps the ruling's order: All icons, Yours, All built-in, then each set as the server sends them", async () => {
 			render(Page);
 			await list();
 			expect(opts(screen.getByLabelText('Source') as HTMLSelectElement)).toEqual([
-				'Both (7)', 'Yours (2)', 'All built-in (5)', 'Dashboard Icons (2)', 'Material Design (2)', 'Simple Icons (1)', 'Font Awesome (0)'
+				'All icons (7)', 'Yours (2)', 'All built-in (5)', 'Dashboard Icons (2)', 'Material Design (2)', 'Simple Icons (1)', 'Font Awesome (0)'
 			]);
 		});
 
@@ -1067,66 +1067,91 @@ describe('/settings/icons', () => {
 			await waitFor(() => expect(keys()).toEqual(['yours:2', 'mdi:one', 'app:docker']));
 			// No count line under a short list (rulebook 47 as amended).
 			expect(document.querySelectorAll('[data-showing]')).toHaveLength(0);
-			await fireEvent.change(cat, { target: { value: 'yours:11' } });
+			// Spare holds nothing, so it is left out (owner ruling 2026-12-04: "One list, no notes").
+			expect(opts(cat)).not.toContain('Spare (0)');
+			// Mine, chosen, then emptied since: it stays listed (the one chosen), and the list says nothing matches.
+			await fireEvent.change(cat, { target: { value: 'yours:10' } });
+			await waitFor(() => expect(keys()).toEqual(['yours:1']));
+			server.rows = server.rows.map((r) => (r.entry.ref === 'yours:1' ? { ...r, category: 'containers', categoryName: 'Containers' } : r));
+			await fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'most-used' } });
 			await waitFor(() => expect(screen.getAllByText('Nothing matches this filter.')).toHaveLength(1));
+			expect(cat.value).toBe('yours:10');
+			expect(opts(cat)).toContain('Mine (0)');
 			expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(1);
 		});
 
-		describe("a set's own categories, beside Source (Task 149; the server sends them)", () => {
-			it('shown only for a set that has its own: "<set> category", All first with the count, each with its count', async () => {
+		// Owner ruling 2026-12-04 ("One list, no notes"), replacing Task 149's second drop-down: a set chosen as Source that
+		// has categories of its own lists those in the one Category list, Other last, sent as setCategory; any other
+		// Source lists HOPS's, sent as category. No note about the counts.
+		describe('the one Category list follows the Source', () => {
+			it("a set with its own lists them (Other last, each with its count, an empty one left out); any other Source lists HOPS's; never a second drop-down or a note", async () => {
+				server.rows = [
+					...server.rows,
+					builtIn('mdi:zebra', 'Zebra', 'mdi', '', '', { setCategories: ['Other'] }),
+					builtIn('mdi:zoo', 'Zoo', 'mdi', '', '', { setCategories: ['Zoo'] })
+				];
 				render(Page);
 				await list();
+				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 				for (const s of ['', 'app', 'simple-icons']) {
 					await chooseSource(s);
 					await waitFor(() => expect(lastAsk()).toMatchObject({ source: s }));
+					await waitFor(() => expect(opts(cat)).not.toContain('Animal (2)'));
 					expect(document.querySelector('[id$="-set-category"]')).toBeNull();
 				}
 				await chooseSource('mdi');
-				const mdi = (await screen.findByLabelText('Material Design category')) as HTMLSelectElement;
-				// mdi:plex is in both Animal and Nature. The set's "Other" is listed last, after Weather (as "Not in a
-				// category" was: R3.4 fifth-builder ruling b).
-				expect(opts(mdi)).toEqual(['All Material Design (2)', 'Animal (2)', 'Nature (1)', 'Weather (1)', 'Other (0)']);
-				expect(screen.getByText('An icon can be in more than one category, so these counts can add up to more than All.')).toBeTruthy();
+				// mdi:plex is in both Animal and Nature. The set's "Other" is listed last, after Zoo (as "Not in a category"
+				// was: R3.4 fifth-builder ruling b). HOPS's categories are not offered while the set's are.
+				await waitFor(() => expect(opts(cat)).toEqual(['All categories (4)', 'Animal (2)', 'Nature (1)', 'Weather (1)', 'Zoo (1)', 'Other (1)']));
+				expect(screen.getAllByLabelText(/Category$/)).toHaveLength(1);
+				expect(document.querySelector('[id$="-set-category"]')).toBeNull();
+				expect(screen.queryByTestId('set-only-count')).toBeNull();
+				expect(screen.queryByTestId('category-overlap-note')).toBeNull();
+				expect(document.body.textContent).not.toMatch(/add up to more than All|In a set's own categories/);
 			});
 
-			it('narrows the list, with Search and the main Category list (AND)', async () => {
+			it('a set category is sent as setCategory (never category), and narrows the list with Search (AND)', async () => {
 				render(Page);
 				await list();
 				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 				await chooseSource('mdi');
-				const sel = (await screen.findByLabelText('Material Design category')) as HTMLSelectElement;
-				await fireEvent.change(sel, { target: { value: 'Animal' } });
-				await waitFor(() => expect(lastAsk()).toMatchObject({ source: 'mdi', setCategory: 'Animal' }));
+				await waitFor(() => expect(opts(cat)).toContain('Animal (2)'));
+				await fireEvent.change(cat, { target: { value: 'Animal' } });
+				await waitFor(() => expect(lastAsk()).toMatchObject({ source: 'mdi', setCategory: 'Animal', category: '' }));
 				await waitFor(() => expect(keys()).toEqual(['mdi:one', 'mdi:plex']));
 				await search('plex');
+				await waitFor(() => expect(lastAsk()).toMatchObject({ q: 'plex', source: 'mdi', setCategory: 'Animal', category: '' }));
 				await waitFor(() => expect(keys()).toEqual(['mdi:plex']));
-				await fireEvent.change(cat, { target: { value: 'containers' } });
-				await waitFor(() => expect(lastAsk()).toMatchObject({ q: 'plex', source: 'mdi', setCategory: 'Animal', category: 'containers' }));
-				await waitFor(() => expect(keys()).toEqual([]));
 			});
 
-			it('switching Source hides it and clears its choice; Clear filters resets it too', async () => {
+			it('switching Source starts the Category list on All (both choices cleared); Clear filters resets it too', async () => {
 				render(Page);
 				await list();
+				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
+				await waitFor(() => expect(opts(cat)).toContain('Containers (3)'));
+				await fireEvent.change(cat, { target: { value: 'containers' } });
+				await waitFor(() => expect(lastAsk()).toMatchObject({ category: 'containers' }));
 				await chooseSource('mdi');
-				let sel = (await screen.findByLabelText('Material Design category')) as HTMLSelectElement;
-				await fireEvent.change(sel, { target: { value: 'Nature' } });
+				await waitFor(() => expect(lastAsk()).toMatchObject({ source: 'mdi', category: '', setCategory: '' }));
+				await waitFor(() => expect(opts(cat)).toContain('Nature (1)'));
+				expect(cat.value).toBe('');
+				await fireEvent.change(cat, { target: { value: 'Nature' } });
 				await waitFor(() => expect(keys()).toEqual(['mdi:plex']));
 				await chooseSource('');
-				await waitFor(() => expect(screen.queryByLabelText('Material Design category')).toBeNull());
+				await waitFor(() => expect(lastAsk()).toMatchObject({ source: '', category: '', setCategory: '' }));
+				await waitFor(() => expect(opts(cat)).toContain('Containers (3)'));
+				expect(cat.value).toBe('');
 				await waitFor(() => expect(keys()).toContain('mdi:one'));
-				expect(lastAsk()).toMatchObject({ source: '', setCategory: '' });
 				await chooseSource('mdi');
-				sel = (await screen.findByLabelText('Material Design category')) as HTMLSelectElement;
-				expect(sel.value).toBe('');
-				await fireEvent.change(sel, { target: { value: 'Nature' } });
+				await waitFor(() => expect(opts(cat)).toContain('Nature (1)'));
+				expect(cat.value).toBe('');
+				await fireEvent.change(cat, { target: { value: 'Nature' } });
 				await search('one');
 				expect(await screen.findByText('Nothing matches "one" in Material Design in Nature.')).toBeTruthy();
 				await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
 				expect((screen.getByLabelText('Source') as HTMLSelectElement).value).toBe('');
-				await waitFor(() => expect(screen.queryByLabelText('Material Design category')).toBeNull());
-				await chooseSource('mdi');
-				expect(((await screen.findByLabelText('Material Design category')) as HTMLSelectElement).value).toBe('');
+				expect(cat.value).toBe('');
+				await waitFor(() => expect(lastAsk()).toMatchObject({ q: '', source: '', category: '', setCategory: '' }));
 			});
 
 			// Controller ruling 2026-12-03: the sets' categories are inside HOPS since R3.4 step 1, so there is no Retry; a
@@ -1140,7 +1165,9 @@ describe('/settings/icons', () => {
 				await chooseSource('mdi');
 				const said = await screen.findByTestId('picture-list-problem');
 				expect(said.textContent).toBe(`${server.problem}.`);
-				expect(screen.queryByLabelText('Material Design category')).toBeNull();
+				// No set categories came, so the one Category list lists HOPS's (counted in the set), never an empty list.
+				expect(document.querySelector('[id$="-set-category"]')).toBeNull();
+				await waitFor(() => expect(opts(screen.getByLabelText('Category') as HTMLSelectElement)).toEqual(['All categories (2)', 'Containers (1)']));
 				expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull();
 				// The rest of the list is whole: the set's icons are listed.
 				await waitFor(() => expect(keys()).toEqual(['mdi:one', 'mdi:plex']));
@@ -1151,15 +1178,19 @@ describe('/settings/icons', () => {
 				await list();
 				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 				await search('zz');
-				await fireEvent.change(cat, { target: { value: 'yours:11' } });
-				expect(await screen.findByText('Nothing matches "zz" in Spare.')).toBeTruthy();
+				await waitFor(() => expect(opts(cat)).toContain('Mine (1)'));
+				await fireEvent.change(cat, { target: { value: 'yours:10' } });
+				expect(await screen.findByText('Nothing matches "zz" in Mine.')).toBeTruthy();
+				// Another Source starts the Category list on All.
 				await chooseSource('builtin');
-				expect(await screen.findByText('Nothing matches "zz" in All built-in in Spare.')).toBeTruthy();
-				await fireEvent.change(cat, { target: { value: '' } });
+				expect(await screen.findByText('Nothing matches "zz" in All built-in.')).toBeTruthy();
+				await waitFor(() => expect(opts(cat)).toContain('Containers (2)'));
+				await fireEvent.change(cat, { target: { value: 'containers' } });
+				expect(await screen.findByText('Nothing matches "zz" in All built-in in Containers.')).toBeTruthy();
 				await chooseSource('mdi');
-				const sel = (await screen.findByLabelText('Material Design category')) as HTMLSelectElement;
-				await fireEvent.change(sel, { target: { value: 'Other' } });
-				expect(await screen.findByText('Nothing matches "zz" in Material Design in Other.')).toBeTruthy();
+				await waitFor(() => expect(opts(cat)).toContain('Animal (2)'));
+				await fireEvent.change(cat, { target: { value: 'Animal' } });
+				expect(await screen.findByText('Nothing matches "zz" in Material Design in Animal.')).toBeTruthy();
 				expect(document.body.textContent).not.toMatch(/yours:\d|builtin|in mdi\b/);
 			});
 		});
@@ -1177,12 +1208,14 @@ describe('/settings/icons', () => {
 			expect(screen.queryByRole('group', { name: 'Show your icons by category' })).toBeNull();
 			const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 			await waitFor(() =>
-				expect(opts(cat)).toEqual(['All categories (8)', 'Uploads (0)', 'Discovered (1)', 'apps (0)', 'Containers (3)', 'Mine (1)', 'Spare (0)'])
+				// Uploads is kept though empty (where a new icon goes); apps and Spare, empty, are left out (owner ruling
+				// 2026-12-04: "One list, no notes").
+				expect(opts(cat)).toEqual(['All categories (8)', 'Uploads (0)', 'Discovered (1)', 'Containers (3)', 'Mine (1)'])
 			);
 			// The rest are grouped as "Categories", after Uploads and Discovered.
 			const rest = cat.querySelector('optgroup[data-separator]') as HTMLOptGroupElement;
 			expect(rest.label).toBe('Categories');
-			expect([...rest.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['apps (0)', 'Containers (3)', 'Mine (1)', 'Spare (0)']);
+			expect([...rest.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Containers (3)', 'Mine (1)']);
 			// Discovered, in Discovered: said once (Task 46), never "· Discovered · Discovered".
 			expect(card('Router').querySelector('.source-tag')).toBeNull();
 			expect(card('Router').querySelector('.details')!.textContent!.match(/Discovered/g)).toHaveLength(1);
@@ -1312,7 +1345,9 @@ describe('Settings › Icons: Manage categories', () => {
 		render(Page);
 		await openManager();
 		const before = api.getPictureList.mock.calls.length;
+		// A new category with an icon in it (an empty one is left out of the filter: owner ruling 2026-12-04).
 		server.cats = [...structuredClone(cats), listCategory('yours:12', 'Newer')];
+		server.rows = server.rows.map((r) => (r.entry.ref === 'yours:1' ? { ...r, category: 'yours:12', categoryName: 'Newer' } : r));
 		await fireEvent.click(within(managerOpen()!).getByRole('button', { name: /close/i }));
 		await waitFor(() => expect(managerOpen()).toBeNull());
 		await waitFor(() => expect(api.getPictureList.mock.calls.length).toBeGreaterThan(before));
