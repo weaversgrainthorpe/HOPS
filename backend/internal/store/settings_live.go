@@ -44,12 +44,18 @@ type FreshSettings struct {
 }
 
 const (
-	settingsReadBackFailed = "The setting was saved, but HOPS couldn't read its settings again, so it may still be " +
-		"using the old value. Restart HOPS from Settings › Global settings › Restart HOPS"
+	// settingReadBackWords: after the name of what was saved. The save is in the database; the running HOPS
+	// may not be using it yet.
+	settingReadBackWords = "%s was saved, but HOPS couldn't read its settings again, so it may still be using the " +
+		"old value. To be sure it is in use, restart HOPS from Settings › Global settings › Restart HOPS."
 	// settingNotToldWords: after the names of the settings whose subscriber failed.
 	settingNotToldWords = "%s was saved, but HOPS couldn't start using it straight away. To be sure it is in use, " +
 		"restart HOPS from Settings › Global settings › Restart HOPS."
 	certificateNumbered = "Certificate %d: %s"
+	// certificateRepeated: the later place, then the first.
+	certificateRepeated    = "Certificate %d is the same as certificate %d. Remove one of them."
+	certificateTwiceInside = "Certificate %d holds the same certificate twice. Remove it, then paste the certificate once."
+	certificatesTooLong    = "Together the certificates are too long (at most %d KB). Remove one of them."
 )
 
 // OpenSettings reads the settings row and the two lists into memory. A row that can't be read, or
@@ -135,24 +141,27 @@ func (l *LiveSettings) Subscribe(key string, fn func()) {
 // Set checks and saves one setting (chosen, even when equal to the default). warning is not empty
 // when the save succeeded but a subscriber couldn't take the change (said to the admin; the save stands).
 func (l *LiveSettings) Set(ctx context.Context, key, value string) (warning string, err error) {
-	return l.change(ctx, func() error { return SetSetting(ctx, l.db, key, value) })
+	return l.change(ctx, key, func() error { return SetSetting(ctx, l.db, key, value) })
 }
 
 // Reset empties one setting, so the running HOPS's default applies (stored as nothing, never as a
 // copy of the default).
 func (l *LiveSettings) Reset(ctx context.Context, key string) (warning string, err error) {
-	return l.change(ctx, func() error { return ResetSetting(ctx, l.db, key) })
+	return l.change(ctx, key, func() error { return ResetSetting(ctx, l.db, key) })
 }
 
 // SetTrustedProxies replaces the list: all of it, or nothing (empty: none, which is also its Reset).
 func (l *LiveSettings) SetTrustedProxies(ctx context.Context, cidrs []string) (warning string, err error) {
-	return l.change(ctx, func() error { return SetTrustedProxies(ctx, l.db, cidrs) })
+	return l.change(ctx, settings.KeyProxyTrustedCIDRs, func() error { return SetTrustedProxies(ctx, l.db, cidrs) })
 }
 
 // SetSyslogCertificates replaces the list with these certificates (each entry one pasted
 // certificate, or several): all of them, or nothing. One that can't be read is refused by its place
-// in the list ("Certificate 2: …"). Empty: none, which is also its Reset.
+// in the list ("Certificate 2: …"), and so is one that is already in the list, as a trusted proxy
+// address is. Entries that each pass but are too long together are refused in those words. Empty:
+// none, which is also its Reset.
 func (l *LiveSettings) SetSyslogCertificates(ctx context.Context, pems []string) (warning string, err error) {
+	firstAt := map[string]int{} // a certificate (its DER bytes) and the first place it was seen
 	for i, p := range pems {
 		certs, err := syslogsend.ParseCerts(p)
 		if err == nil && len(certs) == 0 {
@@ -161,12 +170,29 @@ func (l *LiveSettings) SetSyslogCertificates(ctx context.Context, pems []string)
 		if err != nil {
 			return "", &Refused{What: fmt.Sprintf(certificateNumbered, i+1, err.Error()), Technical: fmt.Sprintf("syslog_certificates[%d]", i)}
 		}
+		for _, c := range certs {
+			first, seen := firstAt[string(c.Raw)]
+			switch {
+			case seen && first == i:
+				return "", &Refused{What: fmt.Sprintf(certificateTwiceInside, i+1), Technical: fmt.Sprintf("syslog_certificates[%d] repeats a certificate", i)}
+			case seen:
+				return "", &Refused{What: fmt.Sprintf(certificateRepeated, i+1, first+1), Technical: fmt.Sprintf("syslog_certificates[%d] = [%d]", i, first)}
+			}
+			firstAt[string(c.Raw)] = i
+		}
 	}
-	return l.change(ctx, func() error { return SetSyslogCertificates(ctx, l.db, strings.Join(pems, "\n")) })
+	joined := strings.Join(pems, "\n")
+	if len(joined) > syslogsend.MaxPEMBytes {
+		// The store reads the whole list as one paste, with one limit for the lot: said here in its own
+		// words, as no single certificate is too long.
+		return "", &Refused{What: fmt.Sprintf(certificatesTooLong, syslogsend.MaxPEMBytes/1024),
+			Technical: fmt.Sprintf("syslog_certificates: %d entries, %d bytes together", len(pems), len(joined))}
+	}
+	return l.change(ctx, settings.KeySyslogCertificate, func() error { return SetSyslogCertificates(ctx, l.db, joined) })
 }
 
-// change runs one write, then brings the copy up to date and tells the subscribers.
-func (l *LiveSettings) change(ctx context.Context, write func() error) (warning string, err error) {
+// change runs one write of key, then brings the copy up to date and tells the subscribers.
+func (l *LiveSettings) change(ctx context.Context, key string, write func() error) (warning string, err error) {
 	l.write.Lock()
 	defer l.write.Unlock()
 	if err := write(); err != nil {
@@ -174,8 +200,11 @@ func (l *LiveSettings) change(ctx context.Context, write func() error) (warning 
 	}
 	f, err := l.Fresh(ctx)
 	if err != nil {
-		// Stored, but the copy in memory is now behind: said, never passed off as in use.
-		return "", failure(settingsReadBackFailed, "reading the settings back after a save", err)
+		// Stored, but the copy in memory is now behind. That is a save with a warning (the page then shows
+		// the stored value as stored, with the warning beside it), never a failed save: nothing is passed
+		// off as in use, and no subscriber is told of a value HOPS isn't using.
+		slog.Error("a setting was saved, but the settings couldn't be read back; the running HOPS keeps the values it had", "component", "settings", "key", key, "error", err)
+		return fmt.Sprintf(settingReadBackWords, `"`+SettingLabel(key)+`"`), nil
 	}
 	l.mu.Lock()
 	changed := changedKeys(l.now, f.Settings)

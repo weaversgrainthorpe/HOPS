@@ -291,3 +291,80 @@ func TestLiveSettings_FreshReadsTheDatabaseAndFailsWhenItCant(t *testing.T) {
 		t.Error("Fresh on a missing row returned no error: the page would show defaults as if saved")
 	}
 }
+
+// A save that was stored but couldn't be read back is answered as saved, with a warning that names the
+// setting and says what to do: never as a failed save (the page would then show the old value as the
+// stored one). The copy in memory stays as it was, and no subscriber is told of a value HOPS isn't using.
+func TestLiveSettings_SavedButNotReadBackIsAnsweredAsSaved(t *testing.T) {
+	l := openLive(t)
+	told := 0
+	l.Subscribe(settings.KeyBackupCount, func() { told++ })
+	// The write touches only the settings row; the read back needs the lists' tables too.
+	if _, err := l.db.Exec(`DROP TABLE trusted_proxies`); err != nil {
+		t.Fatal(err)
+	}
+	warn, err := l.Set(bg, settings.KeyBackupCount, "250")
+	if err != nil {
+		t.Fatalf("a stored save was answered as failed: %v", err)
+	}
+	want := `"Number of backups kept" was saved, but HOPS couldn't read its settings again, so it may still be using the old value. ` +
+		`To be sure it is in use, restart HOPS from Settings › Global settings › Restart HOPS.`
+	if warn != want {
+		t.Errorf("warning:\n got %s\nwant %s", warn, want)
+	}
+	var stored int
+	if err := l.db.QueryRow(`SELECT backup_count FROM settings WHERE id = 1`).Scan(&stored); err != nil || stored != 250 {
+		t.Fatalf("the row holds %d (%v), want the saved 250", stored, err)
+	}
+	if l.Int(settings.KeyBackupCount) != 100 || told != 0 {
+		t.Errorf("the copy is %d and %d subscribers were told, though the read back failed", l.Int(settings.KeyBackupCount), told)
+	}
+}
+
+// The same certificate twice is refused by both places, as a trusted proxy address is; nothing is kept.
+func TestLiveSettings_TheSameCertificateTwiceIsRefusedByItsPlace(t *testing.T) {
+	l := openLive(t)
+	if _, err := l.Set(bg, settings.KeySyslogServer, "logs.example.lan"); err != nil {
+		t.Fatal(err)
+	}
+	certs := testCerts(t, 2)
+	_, err := l.SetSyslogCertificates(bg, []string{certs[0], certs[1], certs[0]})
+	plain, refused := asPlain(t, err)
+	if !refused || plain != "Certificate 3 is the same as certificate 1. Remove one of them." {
+		t.Errorf("a repeat: %q (refused %v)", plain, refused)
+	}
+	// One pasted entry holding the same certificate twice.
+	_, err = l.SetSyslogCertificates(bg, []string{certs[1], certs[0] + "\n" + certs[0]})
+	plain, refused = asPlain(t, err)
+	if !refused || plain != "Certificate 2 holds the same certificate twice. Remove it, then paste the certificate once." {
+		t.Errorf("a repeat inside one entry: %q (refused %v)", plain, refused)
+	}
+	if len(l.SyslogCertificates()) != 0 {
+		t.Error("a refused list was partly kept")
+	}
+}
+
+// Certificates that each pass but are too long together are refused in those words: never "that is too
+// long for a certificate", which sends the admin looking for one long certificate that isn't there.
+func TestLiveSettings_CertificatesTooLongTogetherSaySo(t *testing.T) {
+	l := openLive(t)
+	if _, err := l.Set(bg, settings.KeySyslogServer, "logs.example.lan"); err != nil {
+		t.Fatal(err)
+	}
+	certs := testCerts(t, 200)
+	total := 0
+	for _, c := range certs {
+		total += len(c)
+	}
+	if total <= 64*1024 {
+		t.Fatalf("the test's certificates are only %d bytes together", total)
+	}
+	_, err := l.SetSyslogCertificates(bg, certs)
+	plain, refused := asPlain(t, err)
+	if !refused || plain != "Together the certificates are too long (at most 64 KB). Remove one of them." {
+		t.Errorf("too long together: %q (refused %v)", plain, refused)
+	}
+	if len(l.SyslogCertificates()) != 0 {
+		t.Error("a refused list was partly kept")
+	}
+}
