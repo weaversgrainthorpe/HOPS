@@ -3814,16 +3814,17 @@ An invalid value is refused with a reason and the saved value stays as it
 was. A setting you can't change for now is dimmed, and a note on its row
 says why and what to do.
 
-A setting you have never changed says **Default (…)** beside its name, for
-example *Default (100 backups)*: nothing is saved for it, so HOPS uses its
-own default, and if a later HOPS has a better default you get it. Once you
-save a value, even the same number as the default, it is yours and stays
-as you saved it. To go back, click **Reset to default** (the default shows
-in the row, not saved yet), then **Save**: the setting is no longer saved
-at all and says **Default (…)** again. The default is said once: while a
-row says **Default (…)**, the small print under its description gives only
-the range it can be set to; once you change or save it, the small print
-gives the default as well.
+Every setting says its default in a tag beside its name. A setting you
+have never changed says **Default (…)**, for example
+*Default (100 backups)*: nothing is saved for it, so HOPS uses its own
+default, and if a later HOPS has a better default you get it. Once you
+change it or save a value, even the same number as the default, the tag
+says **Changed (default …)**, for example *Changed (default 100 backups)*:
+a saved value is yours and stays as you saved it. To go back, click
+**Reset to default** (the default shows in the row, not saved yet), then
+**Save**: the setting is no longer saved at all and says **Default (…)**
+again. The small print under the description gives only the range the
+setting can be set to.
 
 **Restart HOPS.** Near the top of the page, the **Restart HOPS** box lists
 every saved setting HOPS isn't using yet (it asks HOPS, so it is still
@@ -3967,8 +3968,7 @@ while a server is saved, and the **Server** row says which.
 2. **Server:** type the syslog server's address, for example `192.168.1.5`,
    or its name. Press **Save** on the row. This turns sending **On** (to
    port 514 over UDP until you choose otherwise), and the rows below can
-   now be set; until a server is saved they are dimmed and say why, and
-   so is **Send a test line**.
+   now be used; until a server is saved they are dimmed and say why.
 3. **Port** and **Protocol:** choose what your server listens on and press
    **Save** on each row:
    - **UDP** (usually port 514) is what most servers take, but UDP can't
@@ -3998,8 +3998,9 @@ while a server is saved, and the **Server** row says which.
 4. **Lowest level to send:** *Normal and above* suits most people. HOPS
    only sends lines it records (**Server › How much HOPS writes to its
    log**), so a lower choice here sends nothing more.
-5. Press **Send a test line**. It sends one line to the saved server and
-   says what happened: *Sent a test line to
+5. Press **Send a test line** on its row, just under **Server**. Save any
+   change in this group first (the row says so until you do). It sends one
+   line to the saved server and says what happened: *Sent a test line to
    192.168.1.5:514 (TCP)*, or exactly why not, for example *Couldn't connect
    to 192.168.1.5:514: connection refused.* Look for "HOPS test line" on
    your syslog server.
