@@ -132,7 +132,7 @@ test.describe('oversize uploads are refused with a message naming the limit and 
 	const big = (name: string, mimeType: string) => ({ name, mimeType, buffer: Buffer.alloc(Math.round(1.5 * MB), 0x20) });
 
 	test('the server refuses each oversize upload (413) with the limit and the size', async ({ page, context }) => {
-		test.skip(true, 'setting an upload limit is a setting change, refused in the look-only preview until the Settings pages move over (phase 3.5)'); // weakened-test: allow refused by the look-only preview until phase 3.5
+		test.skip(true, 'importing a dashboard file is refused in the look-only preview before its size is checked, until import moves over (phase 3.9)'); // weakened-test: allow refused by the look-only preview until phase 3.9
 		for (const k of Object.values(KEYS)) await limitTo1MB(page, k);
 		const csrf = await getCsrfToken(context);
 		const cases: [string, string, string][] = [
@@ -246,7 +246,7 @@ c.commit()
 	});
 
 	test('is lowered on load and the page says "Lowered from 1024 MB to the new maximum 200 MB" until saved', async ({ browser }) => {
-		test.skip(true, 'setting an upload limit is a setting change, refused in the look-only preview until the Settings pages move over (phase 3.5)'); // weakened-test: allow refused by the look-only preview until phase 3.5
+		test.skip(true, 'an out-of-range old value is now lowered by the upgrade, which lists it; this check is rewritten with the upgrade proof (phase 3.12)'); // weakened-test: allow the upgrade lowers the value now; rewritten with the upgrade proof in phase 3.12
 		const ctx = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', storageState: { cookies: [], origins: [] } });
 		const page = await ctx.newPage();
 		try {
