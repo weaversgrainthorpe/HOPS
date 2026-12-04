@@ -121,17 +121,17 @@ import sys, zipfile, sqlite3, tempfile, os, hashlib, json
 raw = zipfile.ZipFile(sys.argv[1]).read("hops.db")
 fd, p = tempfile.mkstemp(suffix=".db"); os.write(fd, raw); os.close(fd)
 c = sqlite3.connect(p)
-counts = {t: c.execute("SELECT COUNT(*) FROM " + t).fetchone()[0] for t in ("sessions", "server_secrets")}
-users = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-hashes = c.execute("SELECT COUNT(*) FROM users WHERE password_hash != ''").fetchone()[0]
+counts = {t: c.execute("SELECT COUNT(*) FROM " + t).fetchone()[0] for t in ("sessions", "server_secrets", "admin")}
+dashboards = c.execute("SELECT COUNT(*) FROM dashboards").fetchone()[0]
 c.close(); os.remove(p)
 tok = sys.argv[2].encode()
-print(json.dumps({"counts": counts, "users": users, "hashes": hashes, "token": tok in raw, "hash": hashlib.sha256(tok).hexdigest().encode() in raw}))
+print(json.dumps({"counts": counts, "dashboards": dashboards, "token": tok in raw, "hash": hashlib.sha256(tok).hexdigest().encode() in raw}))
 `, file, session], { encoding: 'utf8' });
 		const r = JSON.parse(out);
-		expect(r.counts).toEqual({ sessions: 0, server_secrets: 0 });
-		expect(r.users, 'the admin user is kept').toBe(1);
-		expect(r.hashes, 'the admin password is never in a backup (Task 187)').toBe(0);
+		// No sign-in, no server secret, and no admin row at all: the admin password is never in a backup (Task 187),
+		// and since the data rework a backup holds nothing about the admin.
+		expect(r.counts).toEqual({ sessions: 0, server_secrets: 0, admin: 0 });
+		expect(r.dashboards, 'the dashboards are in it').toBeGreaterThan(0);
 		expect(r.token, 'the session cookie value is not in the file').toBe(false);
 		expect(r.hash, 'the stored form of the session is not in the file').toBe(false);
 		// This browser is still signed in: only the copy was scrubbed.
