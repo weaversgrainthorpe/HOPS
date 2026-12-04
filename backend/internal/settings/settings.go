@@ -198,7 +198,7 @@ var Definitions = []Definition{
 		Key: KeyEditModeIdleTimeoutMinutes, Type: "duration_minutes", Default: "15",
 		Description: "If you're editing a dashboard and make no change for this long, HOPS leaves edit mode for you, so nothing gets " +
 			"changed by accident later. You stay signed in. Unticked: you stay in edit mode until you leave it (another browser can " +
-			"still take over editing after an hour without changes). A dashboard can set its own time in its settings.",
+			"still take over editing after an hour without changes). A dashboard can choose differently in its settings.",
 		Min: 0, Max: 60 * 24, ZeroOff: true,
 	},
 	{
@@ -210,13 +210,13 @@ var Definitions = []Definition{
 		Key: KeyStatusCheckIntervalMinutes, Type: "duration_minutes", Default: "5",
 		Description: "How often HOPS checks each tile. A tile that keeps failing is checked less and less often, so a broken service " +
 			"doesn't slow the rest, but HOPS never waits more than an hour between its checks (or this long, if it is longer); once a " +
-			"check finds it working, it's back to normal. A dashboard can set its own time in its settings.",
+			"check finds it working, it's back to normal. A dashboard can choose differently in its settings.",
 		Min: 1, Max: 60 * 24,
 	},
 	{
 		Key: KeyStatusCheckTimeoutSeconds, Type: "duration_seconds", Default: "10",
 		Description: "How long a check waits for the service to answer before counting it as down. Raise it for slow devices. " +
-			"A dashboard or tile can set its own.",
+			"A dashboard can choose differently in its settings. A tile can set its own wait when you edit it.",
 		Min: 1, Max: 120,
 	},
 	{

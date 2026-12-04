@@ -1124,3 +1124,18 @@ func TestTimeZone_WordsNameTheMap(t *testing.T) {
 		t.Errorf("Europe/London refused: %v", err)
 	}
 }
+
+// A setting that is only what each dashboard starts from says so in its description, in one sentence, the
+// same words on each: the page has no other mark for it.
+func TestDashboardStartingPointsSayADashboardCanChooseDifferently(t *testing.T) {
+	const want = "A dashboard can choose differently in its settings."
+	for _, key := range []string{KeyEditModeIdleTimeoutMinutes, KeyFoldersAnimatedBackgrounds, KeyStatusCheckIntervalMinutes, KeyStatusCheckTimeoutSeconds} {
+		def, ok := defByKey[key]
+		if !ok {
+			t.Fatalf("%s: no definition", key)
+		}
+		if strings.Count(def.Description, want) != 1 {
+			t.Errorf("%s: description %q must say %q once", key, def.Description, want)
+		}
+	}
+}
