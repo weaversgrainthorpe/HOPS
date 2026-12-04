@@ -3809,9 +3809,17 @@ chooses its own in its settings.
 
 Each setting has its description on the left, then the control, then
 **Reset to default**, **Discard** and **Save** beside it. To change one:
-type the new value, click **Save**. **Discard** drops an unsaved change;
-**Reset to default** puts the default back. An invalid value is refused
-with a reason and the running value stays as it was.
+type the new value, click **Save**. **Discard** drops an unsaved change.
+An invalid value is refused with a reason and the saved value stays as it
+was.
+
+A setting you have never changed says **Default (…)** beside its name, for
+example *Default (100 backups)*: nothing is saved for it, so HOPS uses its
+own default, and if a later HOPS has a better default you get it. Once you
+save a value, even the same number as the default, it is yours and stays
+as you saved it. To go back, click **Reset to default** (the default shows
+in the row, not saved yet), then **Save**: the setting is no longer saved
+at all and says **Default (…)** again.
 
 **Restart HOPS.** Near the top of the page, the **Restart HOPS** box lists
 every saved setting HOPS isn't using yet (it asks HOPS, so it is still
@@ -3945,14 +3953,17 @@ HOPS helper's `helper.log` on each computer.
 #### Send logs to a syslog server
 
 If you collect logs in one place (OPNsense, pfSense, a Synology NAS,
-rsyslog, Graylog…), HOPS can send its log there too. It is **off** until you
-turn it on, and HOPS sends only to the server you type; nothing else ever
-receives your log.
+rsyslog, Graylog…), HOPS can send its log there too. It is **Off** until you
+save a server, and HOPS sends only to the server you type; nothing else ever
+receives your log. There is no separate switch: sending is **On** exactly
+while a server is saved, and the **Server** row says which.
 
 1. Open **Settings › Global settings › Send logs to a syslog server**
    (just below Server).
 2. **Server:** type the syslog server's address, for example `192.168.1.5`,
-   or its name. Press **Save** on the row.
+   or its name. Press **Save** on the row. This turns sending **On** (to
+   port 514 over UDP until you choose otherwise), and the rows below can
+   now be set; until a server is saved they are dimmed and say why.
 3. **Port** and **Protocol:** choose what your server listens on and press
    **Save** on each row:
    - **UDP** (usually port 514) is what most servers take, but UDP can't
@@ -3967,7 +3978,10 @@ receives your log.
      server's certificate. Most homelab servers have their own certificate,
      which this computer doesn't trust yet: paste it into **Server
      certificate** (from `-----BEGIN CERTIFICATE-----` to
-     `-----END CERTIFICATE-----`) and press **Save**. Get it from the
+     `-----END CERTIFICATE-----`), press **Add**, then **Save**. The
+     certificates are a list: each saved one is shown by the name it was
+     issued to and its last day, with a button to remove it, and you can
+     add more than one. Get it from the
      server's own settings (OPNsense: **System › Trust › Certificates**,
      export the certificate), or on any computer run
      `openssl s_client -connect your-server:6514 -showcerts` and copy the
@@ -3979,13 +3993,15 @@ receives your log.
 4. **Lowest level to send:** *Normal and above* suits most people. HOPS
    only sends lines it records (**Server › How much HOPS writes to its
    log**), so a lower choice here sends nothing more.
-5. Press **Send a test line**. It sends one line to the saved server, even
-   while **Send logs** is off, and says what happened: *Sent a test line to
+5. Press **Send a test line**. It sends one line to the saved server and
+   says what happened: *Sent a test line to
    192.168.1.5:514 (TCP)*, or exactly why not, for example *Couldn't connect
    to 192.168.1.5:514: connection refused.* Look for "HOPS test line" on
    your syslog server.
-6. Tick **Send logs** and press **Save**. Changes apply at once; there is
-   no need to restart HOPS.
+6. Changes apply at once; there is no need to restart HOPS. To stop
+   sending, clear **Server** and press **Save** (or **Reset to default**,
+   then **Save**): sending is **Off**, and the port, protocol, level and
+   certificates saved for that server are cleared with it.
 
 Each line is standard syslog (RFC 5424) from the app `hops` with this
 computer's name, its level as the syslog severity, and the line's details

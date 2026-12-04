@@ -482,12 +482,18 @@ background picker and message in HOPS look and read the same.
   reason, while a dashboard is being edited.
 - **Logs for your log tools.** Settings › Logs › **Download JSON Lines**
   saves the lines as JSON Lines, and **Send logs to a syslog server**
-  (Settings › Global settings, off until you turn it on) sends them to your
-  own syslog server over UDP, TCP or TLS, checking a TLS server's
-  certificate (paste your own server's certificate to trust it). **Send a
-  test line** says whether it worked, and Settings › Logs says how sending
-  is going. Secrets are never sent or saved, including a password or token
-  inside a web address.
+  (Settings › Global settings) sends them to your own syslog server over
+  UDP, TCP or TLS, checking a TLS server's certificate (add your own
+  server's certificate to the list to trust it). It is Off until you save
+  a server and On while one is saved; clearing the server turns it Off.
+  **Send a test line** says whether it worked, and Settings › Logs says how
+  sending is going. Secrets are never sent or saved, including a password
+  or token inside a web address.
+- **Default (…) and Reset to default.** On Settings › Global settings, a
+  setting you have never changed says **Default (…)** beside its name, and
+  gets a better default if a later HOPS has one. A value you save stays
+  yours, even when it is the same number as the default. **Reset to
+  default**, then **Save**, makes a setting unsaved again.
 - **Restart HOPS** (Settings › Global settings) lists the saved settings it
   will put in use, restarts, and tells you whether everything you saved is
   now in use. **Other ways to restart HOPS** gives the command for the way
