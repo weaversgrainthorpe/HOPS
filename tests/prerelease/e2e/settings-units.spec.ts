@@ -21,14 +21,15 @@ test('a fixed unit sits after its box, singular for 1, and the label no longer c
     expect(ub!.x, 'the unit is after the box').toBeGreaterThanOrEqual(ib!.x + ib!.width - 1);
     expect(Math.abs(ub!.y + ub!.height / 2 - (ib!.y + ib!.height / 2)), 'on the same line').toBeLessThan(ib!.height / 2);
     await expect(input).toHaveAttribute('aria-describedby', await unit.getAttribute('id') ?? 'x');
-    // Nothing is saved for it: the tag beside the name says the default, so the small print says only the range.
+    // Nothing is saved for it: the tag beside the name says the default; the small print says only the range.
     await expect(row.getByTestId(`default-${KEY}`)).toHaveText('Default (1 minute)');
-    await expect(row.locator('.meta-defaults')).toHaveText('Can be set from 1 second up to 1 hour');
+    await expect(row.locator('.meta')).toHaveText('Can be set from 1 second up to 1 hour');
     await input.fill('1');
     await expect(unit).toHaveText('second');
-    // Changed: the tag goes, so the small print says the default as well (said once, never lost).
+    // Changed: the tag in the same place says so and still the default; the small print is still the range alone.
     await expect(row.getByTestId(`default-${KEY}`)).toHaveCount(0);
-    await expect(row.locator('.meta-defaults')).toHaveText('Default 1 minute · can be set from 1 second up to 1 hour');
+    await expect(row.locator('.label-text').getByTestId(`changed-${KEY}`)).toHaveText('Changed (default 1 minute)');
+    await expect(row.locator('.meta')).toHaveText('Can be set from 1 second up to 1 hour');
 
     // A count has its unit too.
     const rate = page.locator('[id="setting-auth.login_rate_limit_per_min"]');
@@ -57,7 +58,8 @@ test('a 0-means-off setting is a tick box: untick saves 0, tick needs an amount 
     await expect(row).not.toContainText('0 = off');
     await expect(tick).not.toBeChecked();
     await expect(amount).toHaveCount(0);
-    await expect(row.locator('.meta-defaults')).toContainText('Default 15 minutes');
+    await expect(row.locator('.label-text').getByTestId(`changed-${KEY}`)).toHaveText('Changed (default 15 minutes)');
+    await expect(row.locator('.meta')).not.toContainText('Default');
 
     await tick.check();
     await expect(amount).toHaveValue('15');

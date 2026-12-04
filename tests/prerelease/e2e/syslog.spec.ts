@@ -101,7 +101,7 @@ test.describe('Send logs to a syslog server', () => {
 	});
 	// While sending is Off, Port, Protocol, Lowest level and Server certificate can't be changed, and they look it:
 	// the name and the control are dimmed as every disabled control in HOPS is, the reason is at full strength,
-	// and Send a test line is a disabled button. Looked at on the dark and the light theme.
+	// and so does the Send a test line row, straight under Server. Looked at on the dark and the light theme.
 	for (const theme of ['dark', 'light'] as const) {
 		test(`${theme}: while sending is Off, the rows that can't be changed look unavailable, and the reason stays easy to read`, async ({ page }, testInfo) => {
 			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
@@ -185,14 +185,39 @@ test.describe('Send logs to a syslog server', () => {
 			const server = page.locator('[data-setting="syslog.server"]');
 			expect(await strength(server.locator('.label-text label'))).toBe(1);
 			expect(await strength(server.getByLabel('Server', { exact: true }))).toBe(1);
-			// Send a test line: a disabled button (dimmed as every disabled button), with its reason beside it at full strength.
-			const send = group.getByRole('button', { name: 'Send a test line' });
+			// Send a test line is a row of the group, straight under Server and above Port, drawn as they are: its
+			// name where theirs is, its button where their controls are. No tag and no buttons of a setting.
+			const test = page.getByTestId('syslog-test');
+			const testName = test.locator('.label-text');
+			await expect(testName).toHaveText('Send a test line');
+			await expect(test.locator('.desc')).toHaveText(
+				'Sends one line to the saved server now. With UDP, HOPS can\'t tell whether it arrived: look for "HOPS test line" on your syslog server. Settings › Logs shows how sending is going.'
+			);
+			const send = test.locator('.row-control').getByRole('button', { name: 'Send a test line' });
+			const box = async (l: Locator) => (await l.boundingBox())!;
+			const [serverRow, testRow, portRow] = [await box(server), await box(test), await box(page.locator('[data-setting="syslog.port"]'))];
+			expect(testRow.y, 'under Server').toBeGreaterThanOrEqual(serverRow.y + serverRow.height - 1);
+			expect(testRow.y - (serverRow.y + serverRow.height), 'straight under Server').toBeLessThan(4);
+			expect(portRow.y, 'above Port').toBeGreaterThanOrEqual(testRow.y + testRow.height - 1);
+			expect(Math.abs(testRow.x - serverRow.x), 'in the same panel as the rows').toBeLessThan(1);
+			expect(Math.abs(testRow.width - serverRow.width)).toBeLessThan(1);
+			expect(Math.abs((await box(testName)).x - (await box(server.locator('.label-text'))).x), 'its name lines up with the names').toBeLessThan(1);
+			expect(Math.abs((await box(send)).x - (await box(server.getByLabel('Server', { exact: true }))).x), 'its button lines up with the controls').toBeLessThan(1);
+			await expect(test.locator('.badge')).toHaveCount(0);
+			await expect(test.getByRole('button')).toHaveCount(1);
+			await expect(group.locator('.setting-rows ~ *')).toHaveCount(0);
+			// Unavailable in the same look: the name and the button dimmed by the one amount (the button once, not
+			// twice), the reason and the explanation at full strength.
 			await expect(send).toBeDisabled();
-			expect(await strength(send)).toBeCloseTo(dim, 2);
-			const hint = page.getByTestId('syslog-test').locator('.test-hint');
-			await expect(hint).toContainText('Sending is Off. To send a test line, first type');
+			expect(await strength(send), 'the button is dimmed once').toBeCloseTo(dim, 2);
+			expect(await strength(testName.locator('span')), 'the test row\'s name is dimmed').toBeCloseTo(dim, 2);
+			expect(await contrast(testName.locator('span')), 'the dimmed name can still be read').toBeGreaterThanOrEqual(3);
+			const hint = page.getByTestId('syslog-test-why');
+			await expect(hint).toHaveText("Sending is Off. To turn it on, type your syslog server's name or address in Server above and click Save. Then you can send a test line.");
 			expect(await strength(hint)).toBe(1);
 			expect(await contrast(hint), 'the test line\'s reason is easy to read').toBeGreaterThanOrEqual(4.5);
+			expect(await strength(test.locator('.desc'))).toBe(1);
+			expect(await send.getAttribute('aria-describedby')).toContain('syslog-test-why');
 			testInfo.annotations.push({ type: 'contrast', description: `${theme}, dimmed by ${dim}: ${said.join('; ')}` });
 			console.log(`[syslog look] ${theme}, dimmed by ${dim}: ${said.join('; ')}; test line reason ${(await contrast(hint)).toFixed(2)}:1`);
 			await group.scrollIntoViewIfNeeded();
@@ -209,6 +234,9 @@ test.describe('Send logs to a syslog server', () => {
 				await expect(page.getByTestId(`read-only-${key}`)).toHaveCount(0);
 			}
 			await expect(send).toBeEnabled();
+			expect(await strength(send), 'On: the button is at full strength').toBe(1);
+			expect(await strength(testName.locator('span')), 'On: the test row\'s name is at full strength').toBe(1);
+			await expect(page.getByTestId('syslog-test-why')).toHaveCount(0);
 			await group.screenshot({ path: testInfo.outputPath(`syslog-on-${theme}.png`) });
 		});
 	}
