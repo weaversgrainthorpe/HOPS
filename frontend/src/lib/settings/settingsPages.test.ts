@@ -143,6 +143,52 @@ describe('sub-list naming rule', () => {
   }
 });
 
+// Default (…) and Reset to default: ONE pattern, on the one page that sets global settings (rework 3.5).
+//  - a setting nothing is saved for says "Default (…)" beside its name, from the server's `chosen`;
+//  - Reset to default puts the default in the row, unsaved; Save then stores "not set" (never a copy of
+//    the default), through the one Reset call;
+//  - nothing else in the browser saves or resets a global setting: only stores/config.ts calls the
+//    client's three save calls, and only the Global settings page uses those.
+describe('settings: Default (…) and Reset to default, one pattern', () => {
+  const page = readFileSync(resolve(SRC, 'routes/settings/global/+page.svelte'), 'utf8');
+  it('the Global settings page says "Default (…)" for a setting that isn\'t chosen', () => {
+    expect(page).toMatch(/\{#if !s\.chosen && !edited\(s\)\}[\s\S]{0,400}data-testid=\{`default-\$\{s\.key\}`\}[^>]*>Default \(\{defaultText\(s\)\}\)</);
+  });
+  it('Reset to default is unsaved until Save, which stores "not set" through the one Reset call', () => {
+    // The button only changes the row (no request in resetToDefault).
+    const resetFn = page.match(/function resetToDefault\(s: Setting\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(resetFn, 'resetToDefault exists').not.toBe('');
+    expect(resetFn).not.toMatch(/await|resetGlobalSetting|saveGlobalSetting/);
+    expect(resetFn).toContain('toDefault[s.key] = true');
+    // Save on such a row is the Reset, and it is the page's only use of it.
+    expect(page).toMatch(/if \(followsAgain\(s\) \|\| resetsOnSave\(s\)\) return saveReset\(s\);/);
+    expect(page.match(/resetGlobalSetting\(/g)?.length).toBe(1);
+    // Never a save of the default's own value in its place.
+    expect(page).not.toMatch(/saveGlobalSetting\(s\.key, s\.default\)/);
+  });
+  it('only stores/config.ts calls the client\'s save and Reset; only it is used to change a global setting', () => {
+    const callers: string[] = [];
+    const users: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const full = join(dir, name);
+        if (statSync(full).isDirectory()) {
+          walk(full);
+          continue;
+        }
+        if (!/\.(ts|svelte)$/.test(name) || /\.test\.ts$/.test(name)) continue;
+        const rel = relative(SRC, full).replace(/\\/g, '/');
+        const text = readFileSync(full, 'utf8');
+        if (rel !== 'lib/utils/api.ts' && /\b(updateSetting|updateSettingList|resetSetting)\(/.test(text)) callers.push(rel);
+        if (rel !== 'lib/stores/config.ts' && /\b(saveGlobalSetting|saveGlobalSettingList|resetGlobalSetting)\(/.test(text)) users.push(rel);
+      }
+    };
+    walk(SRC);
+    expect(callers).toEqual(['lib/stores/config.ts']);
+    expect(users.sort()).toEqual(['routes/settings/global/+page.svelte']);
+  });
+});
+
 describe('coverage (GUARDS G2)', () => {
   it('says how many pages it checked, and fails over none', () =>
     guardCoverage('settingsPages', [...LISTED.map((p) => p.href), ...UNLISTED.map((u) => u.dir)], 15));
