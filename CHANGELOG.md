@@ -632,10 +632,12 @@ background picker and message in HOPS look and read the same.
   nothing is restored until you click **Restore** on it. The backup it adds
   is pinned.
 - **Nothing in the backups folder is hidden.** A backup file there that
-  isn't one of HOPS's backups is listed by its file name, with **Delete**; a
-  backup whose file has gone says so on its row; and a picture file HOPS
-  couldn't delete is counted with the leftover pictures, which **Delete
-  leftover pictures** removes.
+  isn't in HOPS's list of backups is listed below the backups by its file
+  name, with **Delete**; a backup whose file isn't there says so on its row,
+  and what to do if you only moved it; a missing backups folder is a notice
+  at the top of the page; and a picture file HOPS couldn't delete is counted
+  with the leftover pictures, which **Delete leftover pictures** removes in
+  one go, saying any it couldn't and why.
 - **A new Sample:** the **Sample** dashboard has five tabs (Home, Homelab,
   Tiles, Folders and Look), and a small **Admin tools** dashboard beside it
   is marked Admin only. An upgrade adds both once, beside your own (as

@@ -3561,19 +3561,25 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
   Delete it when you no longer want it.
 
 When you delete an icon or a background that a backup uses, HOPS keeps its
-picture, so restoring that backup brings it back. The picture goes once no
-backup uses it; **Clean up now** says how many such pictures go with the
-backups it deletes. Pictures in HOPS's folder that no dashboard or backup uses
-are counted with **Delete leftover pictures**, which also shows what it would
-delete first.
+file, so restoring that backup brings it back. The file goes once no backup
+uses it; **Clean up now** says how many such pictures go with the backups it
+deletes. Pictures in HOPS's folder that no dashboard or backup uses are
+counted with **Delete leftover pictures**, which first says how many it would
+delete and their size in all, then deletes them in one go and says any it
+couldn't, and why.
 
-Nothing in the `backups` folder is hidden. A backup file there that isn't one
-of HOPS's backups (one you copied in by hand, say) is listed under the
+Nothing in the `backups` folder is hidden. A backup file there that isn't in
+HOPS's list of backups (one you copied in by hand, say) is listed below the
 backups by its file name, with **Delete**: HOPS can't restore it and never
 deletes it by itself. To use it, copy it from the folder and add it with
-**Add a backup from a file**. A backup whose file has gone from the folder
-stays in the list and says so; its **Restore** and **Download** are dimmed,
-and **Delete** takes it off the list.
+**Add a backup from a file**. A backup whose file isn't in the folder stays
+in the list and says so; its **Restore**, **Download** and pin are dimmed.
+If you moved the file, put it back and reload the page; if it is gone for
+good, **Delete** takes it off the list. If the whole `backups` folder is
+missing (say the disk it is on isn't connected), a notice at the top of the
+page says so. A backup added from a file shows the time it was made, and
+when you added it; if HOPS can't tell when it was made, its row says so,
+and the clean-up counts it as the oldest.
 
 If a backup ever fails, HOPS shows a warning in Settings until one
 succeeds.
