@@ -48,7 +48,8 @@ const (
 	maxListedInAnswers = 200
 	// oldPictureNamesTable is written into an OLD-form backup's own database copy when it is added from a
 	// format-1 archive: which picture (by fingerprint, now in HOPS's pictures folder) each old address named.
-	// The one-off conversion at restore reads it (phase 3.6b); nothing else does.
+	// It travels inside the copy: a download of that backup (format 2) carries it, and adding the download back
+	// keeps it as it is. The one-off conversion at restore reads it (phase 3.6b); nothing else does.
 	oldPictureNamesTable = "hops_backup_picture_names"
 )
 
@@ -538,7 +539,10 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 		if err != nil {
 			return nil, failure(addFromFileFailed, "reading which pictures the backup needs", err)
 		}
-	} else if len(in.pictures) > 0 {
+	} else if len(in.pictures) > 0 && in.format == archiveFormatOld {
+		// Only an archive an earlier HOPS made names its pictures by their old addresses. HOPS's own download
+		// (format 2) names them by fingerprint, and the backup's copy already carries its names from when it was
+		// first added: never written over, so a downloaded old backup comes back as it went.
 		if err := writeOldPictureNames(ctx, in.plain, in.pictures); err != nil {
 			return nil, err
 		}

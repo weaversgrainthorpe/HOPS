@@ -341,4 +341,33 @@ func TestAnOldBackupIsAddedScrubbedWithItsPictureNamesKept(t *testing.T) {
 	if bytes.Contains(stored, []byte("old-secret-hash")) || bytes.Contains(stored, []byte("signed-in")) {
 		t.Fatal("the stored backup still holds the password or a sign-in")
 	}
+
+	// Its download, added back after the backup is deleted here (moving HOPS to a new machine, say), still says
+	// which picture each old address was: the names come with the backup, never from the download's own entries.
+	down := buildArchive(t, f, added.Backup.FileName)
+	if _, err := f.s.Delete(ctx, added.Backup.FileName); err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.s.AddFromFile(ctx, bytes.NewReader(down), testLimits)
+	if err != nil {
+		t.Fatalf("AddFromFile of the download: %v", err)
+	}
+	if again.OldForm != string(OldHOPS3) || again.Pictures != 1 {
+		t.Fatalf("added back: %+v", again)
+	}
+	plain2 := filepath.Join(t.TempDir(), "plain2.db")
+	if err := gunzipTo(filepath.Join(f.s.Dir(), again.Backup.FileName), plain2, 0); err != nil {
+		t.Fatal(err)
+	}
+	c2, err := openCopyReadOnly(plain2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c2.Close()
+	if n := count(t, c2, `SELECT count(*) FROM hops_backup_picture_names WHERE path = 'icons/router.png' AND sha256 = '`+fingerprint(icon)+`'`); n != 1 {
+		t.Fatalf("after the round trip the old address icons/router.png is no longer named (%d rows)", n)
+	}
+	if n := count(t, c2, `SELECT count(*) FROM hops_backup_picture_names`); n != 1 {
+		t.Fatalf("after the round trip the names table holds %d rows, want only the old address", n)
+	}
 }
