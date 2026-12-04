@@ -361,7 +361,7 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
 			expect(fs.readFileSync(file).equals(bytes), 'the import wrote the image').toBe(true);
 		};
 		await importWith('vera', A);
-		const b1 = await page.request.post('/api/backups', { headers: await csrf(), data: { reason: 'manual' } });
+		const b1 = await page.request.post('/api/backups', { headers: await csrf(), data: { reason: 'by-you' } });
 		expect(b1.status(), await b1.text()).toBe(200);
 		const b1Name = path.basename((await b1.json()).path);
 		const delBg = async () => {

@@ -115,6 +115,10 @@ test('the background picker: no category choice or Add a category; an upload goe
 
   const filter = list.getByLabel('Category', { exact: true });
   await filter.selectOption('servers');
+  // The backups there are just before the upload (the dashboard set-up above makes some of its own): the upload
+  // must add one of its own, so a backup made earlier can't stand in for it.
+  type Listed = { backups: { name: string; reason: string }[] };
+  const before = new Set(((await (await page.request.get('/api/backups')).json()) as Listed).backups.map((b) => b.name));
   await list.getByLabel('Choose backgrounds to upload').setInputFiles({ name: `${stem}.png`, mimeType: 'image/png', buffer: PNG });
   await expect(list.getByText('Uploaded 1 background.')).toBeVisible();
   const pic = await yoursNamed(page, 'backgrounds', stem);
@@ -125,8 +129,8 @@ test('the background picker: no category choice or Add a category; an upload goe
   // dismissed, as a person would: they sit over the dialog's buttons (as backgrounds-page.spec does).
   const toasts = page.locator('.toast-container').getByRole('button', { name: 'Dismiss' });
   await expect(page.locator('.toast', { hasText: 'backup' })).toHaveCount(0);
-  const taken = (await (await page.request.get('/api/backups')).json()) as { backups: { kind: string }[] };
-  expect(taken.backups.some((b) => b.kind === 'pre-config-update'), 'a backup was made before the change').toBe(true);
+  const taken = (await (await page.request.get('/api/backups')).json()) as Listed;
+  expect(taken.backups.some((b) => b.reason === 'before-save' && !before.has(b.name)), 'a backup was made before the upload').toBe(true);
   while ((await toasts.count()) > 0) await toasts.first().click();
   await dlg.getByRole('button', { name: 'Cancel' }).click();
 });
