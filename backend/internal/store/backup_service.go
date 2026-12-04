@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -97,10 +98,21 @@ type SweepFact struct {
 	NotRemoved []NotRemoved
 }
 
+// UncheckedFact: the latest backup was made without its check of the database, and why (the backup is marked
+// "made without check"). It goes when a later backup's check runs.
+type UncheckedFact struct {
+	At     int64
+	Why    string // plain
+	Detail string // technical, behind Details
+	// FileUnchecked: the check of the database file itself couldn't run (a new backup may be damaged).
+	FileUnchecked bool
+}
+
 // BackupFacts is what HOPS's own backup work couldn't finish, as facts (worded when shown).
 type BackupFacts struct {
 	Backup        *BackupFact
 	UpgradeBackup *BackupFact
+	Unchecked     *UncheckedFact
 	Rotation      *RotationFact
 	Sweep         *SweepFact
 	// StartupPendingSince: the start-up backup is still being made, since then (0: it isn't).
@@ -116,6 +128,10 @@ func (s *BackupService) Facts() BackupFacts {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	f := s.facts
+	if f.Unchecked != nil {
+		u := *f.Unchecked
+		f.Unchecked = &u
+	}
 	if f.Rotation != nil {
 		r := *f.Rotation
 		r.Failed = slices.Clone(r.Failed)
@@ -151,6 +167,17 @@ func (s *BackupService) SetCleanupWait(until int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.facts.CleanupWaitUntil = until
+}
+
+// noteUnchecked keeps why the latest backup was made without its check (nil: it was checked), and logs it.
+func (s *BackupService) noteUnchecked(u *UncheckedFact) {
+	if u != nil {
+		slog.Warn("HOPS couldn't check its database before a backup; the backup is made and marked", "component", "backup",
+			"why", u.Why, "error", u.Detail)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.facts.Unchecked = u
 }
 
 // noteMade keeps the outcome of a backup as a fact.

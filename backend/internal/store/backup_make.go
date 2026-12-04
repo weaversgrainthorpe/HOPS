@@ -111,6 +111,9 @@ type BackupHooks struct {
 	BeforeRecord func() error
 	// Remove, when set, replaces deleting a file.
 	Remove func(path string) error
+	// Check, when set, runs before the check of the database before a backup; its error stands for the check
+	// failing to run.
+	Check func() error
 }
 
 // BackupService makes, lists and deletes backups of the database it is given, in dataDir's backups folder.
@@ -234,10 +237,12 @@ func (s *BackupService) make(ctx context.Context, reason, upgradeTo string) (*Ba
 	}
 	defer s.makeMu.Unlock()
 
-	unchecked, err := s.gate(ctx)
+	uncheckedWhy, err := s.gate(ctx)
 	if err != nil {
 		return nil, err
 	}
+	s.noteUnchecked(uncheckedWhy)
+	unchecked := uncheckedWhy != nil
 	dir := s.Dir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, failure(backupMakeFailed, "making the backups folder", err)
@@ -333,27 +338,37 @@ func (s *BackupService) lockMake(reason string) error {
 }
 
 // gate checks the database before it is backed up (tenet 9). Damaged (known already, or found now): refused,
-// and the damage recorded. Couldn't be checked: the backup goes ahead, marked "made without check".
-func (s *BackupService) gate(ctx context.Context) (unchecked bool, err error) {
-	h, err := ReadHealth(ctx, s.db)
-	if err != nil {
-		return true, nil // couldn't check: the backup is made and marked (tenet 9), never refused for it
+// and the damage recorded. Couldn't be checked: the backup goes ahead, marked "made without check", and why is
+// answered (unchecked), for the fact Settings › Backups and the notices show.
+func (s *BackupService) gate(ctx context.Context) (unchecked *UncheckedFact, err error) {
+	h, herr := ReadHealth(ctx, s.db)
+	if herr == nil && h.DamagedAt != 0 {
+		return nil, &DatabaseDamaged{Detail: h.DamageDetail}
 	}
-	if h.DamagedAt != 0 {
-		return false, &DatabaseDamaged{Detail: h.DamageDetail}
+	var problems []string
+	qerr := error(nil)
+	if hk := s.hook(); hk.Check != nil {
+		qerr = hk.Check()
 	}
-	problems, err := quickCheck(ctx, s.db)
-	if err != nil {
-		return true, nil // couldn't check: the backup is made and marked (tenet 9)
+	if qerr == nil {
+		problems, qerr = quickCheck(ctx, s.db)
 	}
-	if len(problems) > 0 {
+	if qerr == nil && len(problems) > 0 {
 		detail := strings.Join(problems, "; ")
 		if rerr := RecordDatabaseDamage(ctx, s.db, s.now(), "backup-check", detail); rerr != nil {
 			detail += " (and HOPS couldn't record that: " + rerr.Error() + ")"
 		}
-		return false, &DatabaseDamaged{Detail: detail}
+		return nil, &DatabaseDamaged{Detail: detail}
 	}
-	return false, nil
+	switch {
+	case qerr != nil:
+		return &UncheckedFact{At: s.now(), Why: "its check of the database file couldn't run", Detail: "quick_check: " + qerr.Error(),
+			FileUnchecked: true}, nil
+	case herr != nil:
+		return &UncheckedFact{At: s.now(), Why: "it couldn't read its record of whether the database was found damaged before",
+			Detail: "reading db_health: " + herr.Error()}, nil
+	}
+	return nil, nil
 }
 
 // quickCheck is SQLite's quick check of db: its problems (none: sound). An error: it couldn't be checked.

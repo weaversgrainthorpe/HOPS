@@ -472,3 +472,18 @@ func TestBackupsTablesRefusedChangeTakesNoBackup(t *testing.T) {
 		t.Fatalf("after the second real save: %v", after)
 	}
 }
+
+// A backup made while HOPS couldn't check its database is said on Settings › Backups (why, and that the file
+// itself wasn't checked), not only by the row's mark.
+func TestBackupsTablesUncheckedBackupIsSaid(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	r.backups.SetHooks(store.BackupHooks{Check: func() error { return errors.New("database is locked") }})
+	if code, b := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf); code != http.StatusOK || b["unchecked"] != true {
+		t.Fatalf("create: %d %v", code, b)
+	}
+	p := problemOf(backupsListed(t, h, session), "database-unchecked")
+	if p == nil || p["trigger"] != "backup" || p["fileUnchecked"] != true || !strings.Contains(fmt_(p["reason"]), "couldn't run") {
+		t.Fatalf("problems: %v", p)
+	}
+}

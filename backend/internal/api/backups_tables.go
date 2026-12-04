@@ -123,6 +123,10 @@ func backupFactProblems(f store.BackupFacts) []database.BackupProblem {
 	}
 	one(f.Backup, "")
 	one(f.UpgradeBackup, database.ProblemUpgradeBackupFailed)
+	if u := f.Unchecked; u != nil {
+		out = append(out, database.BackupProblem{Kind: database.ProblemDatabaseUnchecked, Trigger: database.CheckBeforeBackup,
+			At: time.UnixMilli(u.At), Reason: u.Why, FileUnchecked: u.FileUnchecked})
+	}
 	if rf := f.Rotation; rf != nil {
 		reason := rf.Why
 		if len(rf.Failed) > 0 {

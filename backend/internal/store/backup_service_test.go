@@ -589,3 +589,25 @@ func TestALeftoverDeleteNeverTakesAFileStillBeingAdded(t *testing.T) {
 		t.Fatalf("the arriving picture: %v", err)
 	}
 }
+
+// A backup made while HOPS couldn't check its database is marked, and why is kept as a fact (shown on Settings ›
+// Backups and as a notice), never only the row's mark; the next checked backup clears it.
+func TestABackupMadeWithoutItsCheckSaysWhy(t *testing.T) {
+	f := newBackupFixture(t)
+	f.s.SetHooks(BackupHooks{Check: func() error { return errors.New("database is locked") }})
+	b := f.make(t, backupByYou)
+	if !b.MadeWithoutCheck {
+		t.Fatal("the backup isn't marked made without check")
+	}
+	u := f.s.Facts().Unchecked
+	if u == nil || !u.FileUnchecked || !strings.Contains(u.Why, "couldn't run") || !strings.Contains(u.Detail, "database is locked") || u.At == 0 {
+		t.Fatalf("the fact: %+v", u)
+	}
+	f.s.SetHooks(BackupHooks{})
+	if b := f.make(t, backupByYou); b.MadeWithoutCheck {
+		t.Fatal("a checked backup is marked")
+	}
+	if u := f.s.Facts().Unchecked; u != nil {
+		t.Fatalf("still said after a checked backup: %+v", u)
+	}
+}
