@@ -93,7 +93,7 @@ type PictureList struct {
 	All   int `json:"all"`
 	Page  int `json:"page"`
 	Size  int `json:"size"`
-	// Sources: Both, Yours, All built-in, then each built-in set, with how many each has.
+	// Sources: All (yours and built-in), Yours, All built-in, then each built-in set, with how many each has.
 	Sources []ListSource `json:"sources"`
 	// Categories: the category list's choices (HOPS's built-in ones, then yours), each with how many of the chosen
 	// Source's rows are in it.
@@ -420,7 +420,7 @@ func presetSize(file string) (width, height int, bytes int64, ok bool) {
 func sourceLabel(src string) string {
 	switch src {
 	case SourceBoth:
-		return "Both"
+		return "All" // the page says "All icons" or "All backgrounds" (owner 2026-12-04: "Both" made no sense)
 	case SourceYours:
 		return "Yours"
 	case SourceBuiltIn:

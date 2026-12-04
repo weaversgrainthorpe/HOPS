@@ -4,7 +4,7 @@
    * Settings › Icons, Settings › Backgrounds, the icon picker and the background picker all draw this, over the
    * server's list (GET /api/icons or /api/backgrounds, the pictures tables). Built-ins and yours are one list, fully
    * mixed; each row says whether it is built in or, for one of yours, how it came in (Uploaded, Discovered, From an
-   * address). One toolbar: Search (names, categories and where each is used), Source (Both, Yours, All built-in,
+   * address). One toolbar: Search (names, categories and where each is used), Source (All icons or All backgrounds, Yours, All built-in,
    * each built-in set), Category, the set's own categories once a set is the Source, and Sort by over the whole
    * list. The server pages it (thousands of built-ins are never sent at once: Pi Zero).
    *
@@ -275,7 +275,7 @@
   // THE one Category list (owner ruling 2026-12-04, R3.4 checkpoint): a set chosen as Source that has categories of
   // its own lists those ("Other" last); any other Source lists HOPS's categories. A category with nothing in it for
   // this Source is left out (a list of (0)s told nothing), except the one chosen, and Uploads and Discovered while
-  // the Source is Both or Yours (where a new picture goes). No notes about the counts: each count is just how many.
+  // the Source is All or Yours (where a new picture goes). No notes about the counts: each count is just how many.
   const setMode = $derived(setChoices.length > 0);
   const keepEmpty = (id: string) =>
     setMode ? id === setCategory : id === category || ((source === '' || source === 'yours') && FIRST_CATEGORIES[kind].includes(id));
@@ -630,7 +630,7 @@
       found={list?.total} total={list?.all} narrowed={!!(category || setCategory)} />
     <div class="field">
       <label for={`${listId}-source`}>Source</label>
-      <CategorySelect id={`${listId}-source`} categories={sourceChoices} firstIds={sourceOrder} counts={sourceCounts} allLabel="Both" allCount={sourceCounts.get('')} bind:value={source} />
+      <CategorySelect id={`${listId}-source`} categories={sourceChoices} firstIds={sourceOrder} counts={sourceCounts} allLabel={`All ${words.many}`} allCount={sourceCounts.get('')} bind:value={source} />
     </div>
     <div class="field">
       <label for={`${listId}-category`}>Category</label>
