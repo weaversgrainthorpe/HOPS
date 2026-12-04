@@ -547,7 +547,14 @@ func (r *Router) protected(h http.HandlerFunc) http.HandlerFunc {
 	return r.authMiddleware(r.csrfMiddleware(func(w http.ResponseWriter, req *http.Request) {
 		// After the sign-in and CSRF checks, never before: HOPS backs its data up before each change to the
 		// tables (tenet 9), and what that backup couldn't do rides to the change's answer (backups_tables.go).
-		h(w, r.withBackupBefore(req))
+		req, done := r.withBackupBefore(req)
+		if done == nil {
+			h(w, req)
+			return
+		}
+		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		h(sw, req)
+		done(context.WithoutCancel(req.Context()), sw.status)
 	}))
 }
 

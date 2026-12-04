@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -185,6 +186,38 @@ func (s *BackupService) Make(ctx context.Context, reason, upgradeTo string) (*Ma
 	// The clean-up's failures are kept as facts by Rotate itself (and returned to the admin's own click).
 	made.Rotation, _ = s.Rotate(ctx) // kept as a fact by Rotate, shown on Settings › Backups
 	return made, nil
+}
+
+// MakeBeforeChange is the backup before a change to the tables. Its clean-up waits for the change: ChangeDone
+// runs it once the change went ahead; ChangeRefused deletes this backup again when the change was refused, so a
+// refused change leaves no backup and deletes no older one (tenet 9: the backups kept are the changes made).
+func (s *BackupService) MakeBeforeChange(ctx context.Context) (*Backup, error) {
+	b, err := s.make(ctx, backupBeforeSave, "")
+	s.noteMade(backupBeforeSave, err)
+	return b, err
+}
+
+// ChangeDone: the change MakeBeforeChange's backup was for went ahead, so the clean-up runs.
+func (s *BackupService) ChangeDone(ctx context.Context) {
+	_, _ = s.Rotate(ctx) // kept as a fact by Rotate, shown on Settings › Backups
+}
+
+// ChangeRefused: the change b was made for was refused, so nothing changed and b (a copy of the same data as
+// the backup before it) is deleted, file then row. If it can't be, it stays: a sound backup, listed as any
+// other, and the next clean-up treats it as one.
+func (s *BackupService) ChangeRefused(ctx context.Context, b *Backup) {
+	if b == nil {
+		return
+	}
+	if err := s.remove(filepath.Join(s.Dir(), b.FileName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("a refused change's backup couldn't be deleted; it is kept as a backup", "component", "backup",
+			"name", b.FileName, "error", err)
+		return
+	}
+	if err := DeleteBackupRow(ctx, s.db, b.ID); err != nil && !errors.Is(err, ErrNoBackup) {
+		slog.Warn("a refused change's backup row couldn't be deleted; it is listed as a backup whose file is gone",
+			"component", "backup", "name", b.FileName, "error", err)
+	}
 }
 
 func (s *BackupService) make(ctx context.Context, reason, upgradeTo string) (*Backup, error) {

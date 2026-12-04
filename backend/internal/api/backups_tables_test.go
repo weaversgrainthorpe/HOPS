@@ -408,3 +408,67 @@ func TestBackupsTablesDailyCleanup(t *testing.T) {
 		t.Fatalf("%d pinned backups left", n)
 	}
 }
+
+// A change that is refused (a bad request, a dashboard no longer there, a stale revision, a built-in icon or
+// category) makes no backup and deletes none in a clean-up: with Number of backups kept at 1, the one backup of
+// a real save is still there after every refusal, and no other backup or file was added.
+func TestBackupsTablesRefusedChangeTakesNoBackup(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	r.backups.SetKeep(func() store.BackupKeep { return store.BackupKeep{Count: 1} })
+	index, _ := store.Index(t.Context(), db)
+	id := index[0].ID
+	d := wireOf(t, h, session, id)
+	if code, body := send(t, h, http.MethodPut, "/api/dashboards/"+id, saveBody(d, d["revision"]), session, csrf); code != http.StatusOK {
+		t.Fatalf("save: %d %v", code, body)
+	}
+	before := backupRows(backupsListed(t, h, session))
+	if len(before) != 1 {
+		t.Fatalf("after the real save: %v", before)
+	}
+	kept := before[0]["name"].(string)
+	dir := filepath.Join(r.config.DataDir, "backups")
+	files := func() int {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(entries)
+	}
+	nFiles := files()
+	rows := tableCount(t, db, `SELECT count(*) FROM backups`)
+	for _, c := range []struct {
+		method, path string
+		body         any
+		want         int
+	}{
+		{http.MethodPut, "/api/dashboards/" + id, saveBody(d, d["revision"]), http.StatusConflict}, // stale revision
+		{http.MethodDelete, "/api/dashboards/" + id, nil, http.StatusBadRequest},                   // no revision
+		{http.MethodDelete, "/api/dashboards/no-such-dashboard?revision=1", nil, http.StatusNotFound},
+		{http.MethodDelete, "/api/icons/mdi:account", nil, http.StatusBadRequest},
+		{http.MethodDelete, "/api/icon-categories/media", nil, http.StatusBadRequest},
+	} {
+		code, body := send(t, h, c.method, c.path, c.body, session, csrf)
+		if code != c.want {
+			t.Fatalf("%s %s: %d %v", c.method, c.path, code, body)
+		}
+		after := backupRows(backupsListed(t, h, session))
+		if len(after) != 1 || after[0]["name"] != kept {
+			t.Fatalf("after the refused %s %s, the backups are %v (the real save's %s should be the only one)", c.method, c.path, after, kept)
+		}
+		if n := files(); n != nFiles {
+			t.Fatalf("after the refused %s %s: %d files in the backups folder, %d before", c.method, c.path, n, nFiles)
+		}
+		if n := tableCount(t, db, `SELECT count(*) FROM backups`); n != rows {
+			t.Fatalf("after the refused %s %s: %d backup rows, %d before", c.method, c.path, n, rows)
+		}
+	}
+	// A change that goes ahead still makes its backup, and the clean-up then keeps the number.
+	d = wireOf(t, h, session, id)
+	if code, body := send(t, h, http.MethodPut, "/api/dashboards/"+id, saveBody(d, d["revision"]), session, csrf); code != http.StatusOK {
+		t.Fatalf("second save: %d %v", code, body)
+	}
+	if after := backupRows(backupsListed(t, h, session)); len(after) != 1 || after[0]["name"] == kept {
+		t.Fatalf("after the second real save: %v", after)
+	}
+}

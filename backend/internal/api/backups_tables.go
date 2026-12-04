@@ -51,13 +51,16 @@ func backupWarning(req *http.Request) string {
 }
 
 // withBackupBefore takes the backup before a change to the tables and carries what it couldn't do to the
-// change's answer.
-func (r *Router) withBackupBefore(req *http.Request) *http.Request {
+// change's answer. done, when not nil, is called with the change's answer status once the handler is done: a
+// change that went ahead runs the clean-up; a refused one (400 and up) deletes the backup made for it, so a
+// refused change leaves no backup and deletes no older one (as before the rework).
+func (r *Router) withBackupBefore(req *http.Request) (*http.Request, func(ctx context.Context, status int)) {
 	if r.backups == nil || r.storeDB == nil || !tablesChange(req.Method, req.URL.Path) {
-		return req
+		return req, nil
 	}
 	warning := ""
-	if _, err := r.backups.Make(req.Context(), store.BackupBeforeSave, ""); err != nil {
+	made, err := r.backups.MakeBeforeChange(req.Context())
+	if err != nil {
 		var damaged *store.DatabaseDamaged
 		var busy *store.BackupBusy
 		switch {
@@ -71,7 +74,15 @@ func (r *Router) withBackupBefore(req *http.Request) *http.Request {
 			warning = "The backup HOPS takes before each change failed: " + storePlain(err)
 		}
 	}
-	return req.WithContext(context.WithValue(req.Context(), backupWarningKey{}, &warning))
+	done := func(ctx context.Context, status int) {
+		switch {
+		case status >= http.StatusBadRequest:
+			r.backups.ChangeRefused(ctx, made)
+		case made != nil:
+			r.backups.ChangeDone(ctx)
+		}
+	}
+	return req.WithContext(context.WithValue(req.Context(), backupWarningKey{}, &warning)), done
 }
 
 // storePlain is a store error in plain words, as a sentence.
