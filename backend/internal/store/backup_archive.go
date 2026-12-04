@@ -587,12 +587,14 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 	err = s.pictures.withPicturesAs(ctx, s.db, addFromFileFailed, "adding the backup's pictures", func(tx *sql.Tx, add *Adder) error {
 		have := map[string]bool{}
 		for _, p := range in.pictures {
-			b, why, err := readArchivePicture(p)
+			path, size, why, err := unpackArchivePicture(p, work)
 			if err != nil {
 				return err
 			}
 			if why == "" {
-				if _, kerr := add.Kept(b); kerr != nil {
+				_, kerr := add.KeptFile(path, p.sha, size)
+				_ = os.Remove(path) // copied in (or refused); the work folder goes too, when the add ends
+				if kerr != nil {
 					var refused *Refused
 					if !errors.As(kerr, &refused) { // a failure of HOPS's own, not a refusal of the picture itself
 						return kerr
@@ -940,26 +942,48 @@ func extractChecked(f *zip.File, want ArchiveFile, dst string, limit int64, word
 	return nil
 }
 
-// readArchivePicture reads one picture of an archive into memory (at most its limit) and checks it against
-// the manifest. why: it is skipped, with the reason; err: the archive can't be used at all.
-func readArchivePicture(p archivePicture) (b []byte, why string, err error) {
+// unpackArchivePicture writes one picture of an archive to a new file in work (at most its limit), working out
+// its fingerprint as it goes, and checks it against the manifest: nothing is held in memory but a small buffer
+// (Pi Zero, tenet 4). path: the file, for the caller to remove; why: it is skipped, with the reason; err: the
+// archive can't be used at all (or the file couldn't be written).
+func unpackArchivePicture(p archivePicture, work string) (path string, size int64, why string, err error) {
 	rc, err := p.entry.Open()
 	if err != nil {
-		return nil, "", &NotUsableBackup{Why: p.entry.Name + " can't be read from the archive", Err: err}
+		return "", 0, "", &NotUsableBackup{Why: p.entry.Name + " can't be read from the archive", Err: err}
 	}
 	defer func() { _ = rc.Close() }() // read only
-	b, err = io.ReadAll(io.LimitReader(rc, p.limit+1))
+	out, err := os.CreateTemp(work, "picture-*")
 	if err != nil {
-		return nil, "", &NotUsableBackup{Why: p.entry.Name + " is damaged in the archive", Err: err}
+		return "", 0, "", failure(addFromFileFailed, "making room for "+p.entry.Name, err)
 	}
-	if int64(len(b)) > p.limit {
-		return nil, "larger than is allowed for a picture", nil
+	path = out.Name()
+	fail := func(e error) (string, int64, string, error) {
+		_ = out.Close()     // already failing
+		_ = os.Remove(path) // the work folder goes too, when the add ends
+		return "", 0, "", e
 	}
-	sum := sha256.Sum256(b)
-	if hex.EncodeToString(sum[:]) != p.sha {
-		return nil, "", notUsable("%s doesn't match its SHA-256 in the manifest (the archive was changed or damaged)", p.entry.Name)
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(rc, p.limit+1))
+	if err != nil {
+		var pe *fs.PathError
+		if errors.As(err, &pe) {
+			return fail(failure(addFromFileFailed, "unpacking "+p.entry.Name, err))
+		}
+		return fail(&NotUsableBackup{Why: p.entry.Name + " is damaged in the archive", Err: err})
 	}
-	return b, "", nil
+	if err := out.Close(); err != nil {
+		_ = os.Remove(path) // the work folder goes too, when the add ends
+		return "", 0, "", failure(addFromFileFailed, "unpacking "+p.entry.Name, err)
+	}
+	if n > p.limit {
+		_ = os.Remove(path) // skipped; the work folder goes too, when the add ends
+		return "", 0, "larger than is allowed for a picture", nil
+	}
+	if hex.EncodeToString(h.Sum(nil)) != p.sha {
+		_ = os.Remove(path) // refused; the work folder goes too, when the add ends
+		return "", 0, "", notUsable("%s doesn't match its SHA-256 in the manifest (the archive was changed or damaged)", p.entry.Name)
+	}
+	return path, n, "", nil
 }
 
 // writeLimited writes at most limit+1 bytes of r to a new file at path and answers how many it wrote.

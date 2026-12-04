@@ -218,6 +218,42 @@ ON CONFLICT (sha256) DO NOTHING`, sha, media, len(b), hopstime.NowMillis()); err
 	return sha, nil
 }
 
+// KeptFile is Kept for a picture already in a file (an archive's picture, unpacked into a work folder while
+// its fingerprint sha and its size were worked out): its kind is told from its first bytes, and the file is
+// copied into the pictures folder as a stream, so nothing is held in memory but those first bytes (Pi Zero,
+// tenet 4). An SVG is told by its first keptHeadBytes, as no real one starts with more comment than that.
+func (a *Adder) KeptFile(src, sha string, size int64) (string, error) {
+	if a.closed {
+		return "", failure(addFailed, "adding a picture after its transaction ended", errors.New("adder used after WithPictures returned"))
+	}
+	if size == 0 {
+		return "", refusedAdd(pictureEmpty, "no bytes")
+	}
+	head, err := readHead(src, keptHeadBytes)
+	if err != nil {
+		return "", failure(addFailed, "reading the picture's first bytes", err)
+	}
+	media := pictureKind(head)
+	if !contains(PictureMediaTypes, media) {
+		return "", refusedAdd(pictureUnknownKind(backgroundList), "kind "+orNone(media))
+	}
+	pend, err := a.p.ensureFileWith(sha, media, func(path string) error { return a.p.writeFileFrom(path, src) })
+	if pend != nil {
+		a.pending = append(a.pending, pend)
+	}
+	if err != nil {
+		return "", err
+	}
+	if _, err := a.tx.ExecContext(a.ctx, `INSERT INTO picture_files (sha256, media_type, bytes, added_at) VALUES (?, ?, ?, ?)
+ON CONFLICT (sha256) DO NOTHING`, sha, media, size, hopstime.NowMillis()); err != nil {
+		return "", failure(addFailed, "adding the picture's row", err)
+	}
+	return sha, nil
+}
+
+// keptHeadBytes is how much of a picture's file KeptFile reads to tell its kind.
+const keptHeadBytes = 1 << 20
+
 func (a *Adder) add(list pictureList, in NewPicture) (*Added, error) {
 	if a.closed {
 		return nil, failure(addFailed, "adding a picture after its transaction ended", errors.New("adder used after WithPictures returned"))
@@ -408,6 +444,11 @@ func (p *Pictures) finish(ctx context.Context, db *sql.DB, pend []*pending, comm
 // ensureFile makes sure the picture's file is in the folder, writing it if it isn't, and marks it as
 // being worked on. It makes no database call (it holds filesMu).
 func (p *Pictures) ensureFile(sha, media string, b []byte) (*pending, error) {
+	return p.ensureFileWith(sha, media, func(path string) error { return p.writeFile(path, b) })
+}
+
+// ensureFileWith is ensureFile with the writing of the file given (write puts the picture's bytes at path).
+func (p *Pictures) ensureFileWith(sha, media string, write func(path string) error) (*pending, error) {
 	path := p.path(sha, media)
 	filesMu.Lock()
 	defer filesMu.Unlock()
@@ -419,7 +460,7 @@ func (p *Pictures) ensureFile(sha, media string, b []byte) (*pending, error) {
 	// A file already under the picture's name is used only when its bytes are the picture's: one that isn't
 	// (damaged, or left half-made by something else) is written again, never trusted by its name.
 	if err != nil || !sameBytes(path, sha) {
-		if err := p.writeFile(path, b); err != nil {
+		if err := write(path); err != nil {
 			return nil, err
 		}
 		pd.wrote = true
@@ -438,6 +479,31 @@ func sameBytes(path, sha string) bool {
 // writeFile writes b to path through a temporary file in the same folder, renamed into place once it
 // is whole, so a picture's name never holds half a file. A failure removes the temporary file.
 func (p *Pictures) writeFile(path string, b []byte) error {
+	return p.writeFileWith(path, func(f *os.File) error {
+		n, err := p.ops.write(f, b)
+		if err == nil && n != len(b) {
+			err = fmt.Errorf("wrote %d of %d bytes", n, len(b))
+		}
+		return err
+	})
+}
+
+// writeFileFrom is writeFile from the file at src, copied as a stream: nothing is held in memory but a
+// small buffer (a big background from a backup file, on a Pi Zero: tenet 4).
+func (p *Pictures) writeFileFrom(path, src string) error {
+	return p.writeFileWith(path, func(f *os.File) error {
+		in, err := os.Open(src) // #nosec G304 -- a picture HOPS unpacked into its own work folder
+		if err != nil {
+			return err
+		}
+		defer func() { _ = in.Close() }() // read only
+		_, err = io.Copy(f, in)
+		return err
+	})
+}
+
+// writeFileWith is writeFile with the filling of the temporary file given.
+func (p *Pictures) writeFileWith(path string, fill func(f *os.File) error) error {
 	if err := p.ops.mkdirAll(p.dir, 0o755); err != nil { // #nosec G301 -- pictures are served to the browser; not secret
 		return failure(pictureWriteFailed, "making the pictures folder", err)
 	}
@@ -451,11 +517,7 @@ func (p *Pictures) writeFile(path string, b []byte) error {
 		_ = p.ops.remove(tmp) // a leftover temporary file is listed by Check database (NoRow)
 		return failure(pictureWriteFailed, step, err)
 	}
-	n, err := p.ops.write(f, b)
-	if err == nil && n != len(b) {
-		err = fmt.Errorf("wrote %d of %d bytes", n, len(b))
-	}
-	if err != nil {
+	if err := fill(f); err != nil {
 		return fail("writing the picture's file", err)
 	}
 	if err := f.Sync(); err != nil {
