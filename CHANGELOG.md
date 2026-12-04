@@ -486,6 +486,8 @@ background picker and message in HOPS look and read the same.
   UDP, TCP or TLS, checking a TLS server's certificate (add your own
   server's certificate to the list to trust it). It is Off until you save
   a server and On while one is saved; clearing the server turns it Off.
+  Until a server is saved, the other rows and **Send a test line** are
+  dimmed and say why.
   **Send a test line** says whether it worked, and Settings › Logs says how
   sending is going. Secrets are never sent or saved, including a password
   or token inside a web address.
@@ -494,7 +496,9 @@ background picker and message in HOPS look and read the same.
   gets a better default if a later HOPS has one. A value you save stays
   yours, even when it is the same number as the default. **Reset to
   default**, then **Save**, goes back to HOPS's default: nothing is saved
-  for the setting, and it says **Default (…)** again.
+  for the setting, and it says **Default (…)** again. The default is said
+  once: the small print under a row gives it only when the row has no
+  **Default (…)** beside its name.
 - **Restart HOPS** (Settings › Global settings) lists the saved settings it
   will put in use, restarts, and tells you whether everything you saved is
   now in use. **Other ways to restart HOPS** gives the command for the way

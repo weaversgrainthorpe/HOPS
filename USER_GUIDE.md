@@ -3803,15 +3803,16 @@ checks](#blocked-status-checks).
 Every server setting, on one page, in groups. The settings sidebar (or the
 chips in a narrow window) jumps to each group. Each setting shows its default and
 its allowed range, with units. Most apply as soon as you save; the few
-marked **Applies after restart** apply the next time HOPS starts. Settings
-marked **Default for dashboards** are what each dashboard uses unless it
-chooses its own in its settings.
+marked **Applies after restart** apply the next time HOPS starts. A few
+settings are only what each dashboard starts from; their description says
+*A dashboard can choose differently in its settings.*
 
 Each setting has its description on the left, then the control, then
 **Reset to default**, **Discard** and **Save** beside it. To change one:
 type the new value, click **Save**. **Discard** drops an unsaved change.
 An invalid value is refused with a reason and the saved value stays as it
-was.
+was. A setting you can't change for now is dimmed, and a note on its row
+says why and what to do.
 
 A setting you have never changed says **Default (…)** beside its name, for
 example *Default (100 backups)*: nothing is saved for it, so HOPS uses its
@@ -3819,7 +3820,10 @@ own default, and if a later HOPS has a better default you get it. Once you
 save a value, even the same number as the default, it is yours and stays
 as you saved it. To go back, click **Reset to default** (the default shows
 in the row, not saved yet), then **Save**: the setting is no longer saved
-at all and says **Default (…)** again.
+at all and says **Default (…)** again. The default is said once: while a
+row says **Default (…)**, the small print under its description gives only
+the range it can be set to; once you change or save it, the small print
+gives the default as well.
 
 **Restart HOPS.** Near the top of the page, the **Restart HOPS** box lists
 every saved setting HOPS isn't using yet (it asks HOPS, so it is still
@@ -3845,7 +3849,7 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | | **Failed sign-ins allowed per minute** | 20 sign-ins | Wrong passwords only, per device. Behind a reverse proxy, add it under **Trusted proxy addresses**, or every device shares one allowance. |
 | | **Trusted proxy addresses** | none | The address of a reverse proxy in front of HOPS, e.g. `192.168.1.5/32`. **Applies after restart.** See [Reverse Proxy](DEPLOY.md#reverse-proxy). |
 | **Look & motion** | **Animations** | On | Off, On, Always. See [Animations](#animations). |
-| | **Moving folder backgrounds** | On | **Default for dashboards.** See [Folder backgrounds](#folder-backgrounds). |
+| | **Moving folder backgrounds** | On | A dashboard can choose differently in its settings. See [Folder backgrounds](#folder-backgrounds). |
 | | **Show the edit and Settings buttons to visitors** | On | Off hides the pencil and the gear from people who aren't signed in. See [Hiding the buttons from visitors](#addresses-and-signing-in). |
 | | **Keep the tabs and Recently used at the top while scrolling** | On | On a short screen (a phone, or a window under about 700 px tall) only the tabs stay; Recently used scrolls away to leave room for your tiles. Off: both scroll away with the page. See [Tabs](#tabs). |
 | | **Date and time style** | 18 Nov 2026, 14:02 | Or 18/11/2026 14:02, 2026-11-18 14:02, or Nov 18, 2026, 2:02 PM (each choice shows the time now). Every date and time in HOPS follows it, for everyone, in the HOPS time zone. See [Dates and times](#dates-and-times). |
@@ -3854,10 +3858,10 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | | **Largest icon** | 2 MB | Up to 10 MB. Icons inside an import or a backup aren't limited by this. |
 | | **Largest import file** | 50 MB | Up to 200 MB. |
 | | **Largest backup you can upload** | 500 MB | Up to 1024 MB. HOPS waits as long as a big file needs. |
-| **Editing** | **Leave edit mode after** | 15 minutes | **Default for dashboards.** A tick box; untick it to stay in edit mode until you leave it. |
+| **Editing** | **Leave edit mode after** | 15 minutes | A tick box; untick it to stay in edit mode until you leave it. A dashboard can choose differently in its settings. |
 | **Status checks** | **Check whether tiles are up** | On | Off: nothing is checked, whatever the dashboards, tabs, folders and tiles say. |
-| | **Check every** | 5 minutes | **Default for dashboards.** A tile that keeps failing is checked less often, but never waits more than an hour between checks (or this long, if longer). |
-| | **Wait for an answer for** | 10 seconds | **Default for dashboards.** |
+| | **Check every** | 5 minutes | A tile that keeps failing is checked less often, but never waits more than an hour between checks (or this long, if longer). A dashboard can choose differently in its settings. |
+| | **Wait for an answer for** | 10 seconds | A dashboard can choose differently in its settings, and a tile can set its own wait when you edit it. |
 | | **Treat a link as dead after** | 7 days | Hours or days. See [Dead links](#dead-links). |
 | **Discovery** | **Devices scanned at once** | 128 devices | 64–256 suits most home networks. |
 | | **Time per port** | 1 second | How long a scan waits for each service on each device. |
@@ -3963,7 +3967,8 @@ while a server is saved, and the **Server** row says which.
 2. **Server:** type the syslog server's address, for example `192.168.1.5`,
    or its name. Press **Save** on the row. This turns sending **On** (to
    port 514 over UDP until you choose otherwise), and the rows below can
-   now be set; until a server is saved they are dimmed and say why.
+   now be set; until a server is saved they are dimmed and say why, and
+   so is **Send a test line**.
 3. **Port** and **Protocol:** choose what your server listens on and press
    **Save** on each row:
    - **UDP** (usually port 514) is what most servers take, but UDP can't
