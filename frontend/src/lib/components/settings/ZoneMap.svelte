@@ -314,7 +314,7 @@
   }
 </script>
 
-<div class="zone-map" {id} data-testid="zone-map" data-cell-need={cellNeed} bind:this={rootEl}>
+<div class="zone-map" {id} data-testid="zone-map" data-cell-need={cellNeed} style:--cell-need={`${cellNeed}px`} bind:this={rootEl}>
   <!-- The unseen hour cell measureNeed reads the hour words' font from: no size, no text, never seen or read out. -->
   <div class="hour-probe" aria-hidden="true"><span class="hour" bind:this={hourProbe}></span></div>
   {#if loading}
@@ -448,8 +448,10 @@
   .zone-map {
     padding: 0.5rem 1rem 0.25rem;
     /* On a wide window the map stops growing (owner 2026-12-04: at full width it was too large): about two thirds of
-       a 1920 px window's row. Its hours line up with it, as the box itself is what is measured. */
-    max-width: 60rem;
+       a 1920 px window's row. Its hours line up with it, as the box itself is what is measured. Never so small that
+       the hour words don't fit while the window has room (bigger text): then it is as wide as they need, and the
+       drop-down still comes only when the window itself is too narrow. */
+    max-width: max(60rem, calc(24 * var(--cell-need, 0px) + 2rem + 2px));
     box-sizing: border-box;
   }
   .hour-probe {

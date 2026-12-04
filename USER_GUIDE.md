@@ -2092,7 +2092,10 @@ computer's own setting, Windows included). To check or change it, open **Setting
 **Time zone**. The row shows the hour of the time zone in use, never a place's
 name, and HOPS's own time now there, moving on each minute (for example *UTC+1 ·
 14:02 now*). Until you save one, a note on the row says where it
-came from: *Taken from the computer HOPS runs on*. Under the row is a world map
+came from: *Taken from the computer HOPS runs on*. Once you have saved one, the
+note says where the default would come from: *The default is the time zone of
+the computer HOPS runs on*. Under the row is a world map (on a wide window it
+stops growing, so it never fills the whole page)
 with a thin line down the sea at each hour's edge and the hours along the bottom
 (*-11* … *UTC* … *+12*, with *+13* and *+14* above *-11* and *-10*). The time
 zone in use is shaded: its column, and all the land on that hour. Point at the

@@ -997,6 +997,8 @@ describe('/settings/global: Time zone', () => {
 		const tag = row.querySelector('.label-text [data-testid="changed-time.zone"]')!;
 		await waitFor(() => expect(tag.textContent).toBe('Changed (default UTC+10, with summer time)'));
 		expect(tag.getAttribute('title')).toBe('A value is saved for this setting, so HOPS uses it and not its default. The default is the time zone of the computer HOPS runs on.');
+		// Said in plain view too, not only when the tag is pointed at (owner 2026-12-04).
+		expect(screen.getByTestId('time-zone-default-from').textContent).toContain('The default is the time zone of the computer HOPS runs on.');
 		expect(row.querySelector('[data-testid="default-time.zone"]')).toBeNull();
 		// No small print: the default is never said under the box.
 		expect(row.querySelector('.meta')!.childElementCount).toBe(0);
@@ -1011,6 +1013,7 @@ describe('/settings/global: Time zone', () => {
 		const tag = row.querySelector('.label-text [data-testid="changed-time.zone"]')!;
 		await waitFor(() => expect(tag.textContent).toBe('Changed (default UTC, no summer time)'));
 		expect(tag.getAttribute('title')).toBe("A value is saved for this setting, so HOPS uses it and not its default. The default is UTC, because HOPS couldn't read the time zone of the computer it runs on.");
+		expect(screen.getByTestId('time-zone-default-from').textContent).toContain("The default is UTC, because HOPS couldn't read the time zone of the computer it runs on.");
 	});
 
 	it('the zone is a label in the row (its hours, never its name), the map is always shown under it; no box, no list, no Pick on the map', async () => {

@@ -667,9 +667,18 @@
       ? `Every place on ${offsetText(std)} changes the clock for summer time.`
       : `No place on ${offsetText(std)} changes the clock for summer time.`;
   }
-  /** Where the zone in use came from, under the row's name; '' once the admin has saved one. */
+  /**
+   * Where the zone in use came from, under the row's name; once the admin has saved one, where the default would
+   * come from (owner 2026-12-04: the row says it in plain view, not only in the tag's hover text).
+   */
+  function zoneDefaultNote(s: Setting): string {
+    return s.computerUnread
+      ? "The default is UTC, because HOPS couldn't read the time zone of the computer it runs on."
+      : 'The default is the time zone of the computer HOPS runs on.';
+  }
   function zoneNote(s: Setting): string {
-    if (s.type !== 'time_zone' || !s.fromComputer) return '';
+    if (s.type !== 'time_zone') return '';
+    if (!s.fromComputer) return zoneDefaultNote(s);
     if (s.computerUnread)
       return "HOPS couldn't read the time zone of the computer it runs on, so it uses UTC. Choose yours, or Save to keep UTC.";
     return s.confirmZone
@@ -1261,7 +1270,7 @@
                 </p>
               {/if}
               {#if zoneNote(s)}
-                <p class="setting-note" role="note" data-testid="time-zone-from-computer">
+                <p class="setting-note" role="note" data-testid={s.fromComputer ? 'time-zone-from-computer' : 'time-zone-default-from'}>
                   <Icon icon="mdi:information-outline" width="16" /> {zoneNote(s)}
                 </p>
               {/if}

@@ -189,7 +189,12 @@ test.describe('Default (…) and Reset to default', () => {
       expect(small, `${key}: the small print is the range alone`).toMatch(/^(Can be set from .+ (up )?to .+)?$/);
       const label = (await row.locator('.row-label').innerText()).replace(words, '');
       const desc = (await row.locator('.desc').innerText());
-      expect(label.replace(desc, ''), `${key}: nothing else on the row says the default`).not.toMatch(/\bdefault\b/i);
+      // The one exception (owner 2026-12-04): a saved time zone's row says in plain view where its default would come
+      // from, since "the computer HOPS runs on" doesn't fit in the tag.
+      const zoneFrom = row.getByTestId('time-zone-default-from');
+      const said = (await zoneFrom.count()) ? (await zoneFrom.innerText()).trim() : '';
+      if (said) expect(said).toMatch(/^The default is (the time zone of the computer HOPS runs on|UTC, because HOPS couldn't read the time zone of the computer it runs on)\.$/);
+      expect(label.replace(desc, '').replace(said, ''), `${key}: nothing else on the row says the default`).not.toMatch(/\bdefault\b/i);
       seen.push(`${key}: ${words}${wrapped ? ' (wrapped under the name at this width)' : ''}${small ? ` | ${small}` : ''}`);
     }
     console.log(`[defaults] ${seen.length} rows\n${seen.join('\n')}`);
