@@ -28,6 +28,12 @@
     actions?: Snippet;
     /** Changed and not saved yet: the row's edge is the accent colour. */
     dirty?: boolean;
+    /**
+     * The setting can't be changed for now: its name and its control are dimmed, as every disabled control is
+     * (app.css --disabled-opacity). The row's note says why, and that note, the explanation and any message
+     * under the control keep their full colour. The caller still disables the control itself.
+     */
+    unavailable?: boolean;
     /** data-setting on the row. */
     setting?: string;
     /** The row is a group named by this element id (a set of radios). */
@@ -35,11 +41,11 @@
     testid?: string;
   }
 
-  let { name, desc, descId, notes, meta, control, actions, dirty = false, setting, groupLabelledby, testid }: Props = $props();
+  let { name, desc, descId, notes, meta, control, actions, dirty = false, unavailable = false, setting, groupLabelledby, testid }: Props = $props();
 </script>
 
 <div class="setting-row" data-setting-row role={groupLabelledby ? 'group' : undefined} aria-labelledby={groupLabelledby} data-testid={testid}>
-  <div class="row" class:dirty data-setting={setting}>
+  <div class="row" class:dirty class:unavailable data-setting={setting}>
     <div class="row-label">
       <div class="label-text">{@render name()}</div>
       {#if desc}<div class="desc" id={descId}>{@render desc()}</div>{/if}
@@ -72,6 +78,17 @@
   /* Changed and not saved: an accent edge down the row's left side. */
   .row.dirty {
     box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  /* Can't be changed for now: the name (with its tags) and the control are dimmed, the one look of a disabled
+     control. The note that says why, the explanation, and a message under the control (a status or an alert) are
+     not. */
+  .row.unavailable .label-text,
+  .row.unavailable .row-control > :global(:not([role='status'], [role='alert'])) {
+    opacity: var(--disabled-opacity);
+  }
+  .row.unavailable .row-control :global(:is(input, select, textarea)) {
+    cursor: not-allowed;
   }
 
   .label-text {
@@ -120,6 +137,13 @@
     align-items: center;
     gap: 0.75rem;
     flex-wrap: wrap;
+  }
+  /* No small print to say (the tag beside the name says the default, and there is no range): no empty line. */
+  .meta:empty {
+    display: none;
+  }
+  .desc:has(+ .meta:empty) {
+    margin-bottom: 0;
   }
   .meta :global(code) {
     background: var(--bg-tertiary);

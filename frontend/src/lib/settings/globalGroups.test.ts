@@ -5,7 +5,7 @@ import { SETTING_KEYS } from '$lib/generated/settings';
 
 // Every setting the server has, in its order: generated from the server's own list (npm run twins).
 const registry = { keys: SETTING_KEYS };
-import { OPTION_LABELS, GLOBAL_SETTING_GROUPS, OTHER_GROUP, SETTING_LABELS, DASHBOARD_DEFAULT_KEYS, SET_ELSEWHERE, globalSettingsPath, groupSettings, jumpBehaviour, settingLabel } from './globalGroups';
+import { OPTION_LABELS, GLOBAL_SETTING_GROUPS, OTHER_GROUP, SETTING_LABELS, SET_ELSEWHERE, globalSettingsPath, groupSettings, jumpBehaviour, settingLabel } from './globalGroups';
 
 // THE grouping table for Global settings (group → ordered keys). The server's list of settings is the
 // generated one (lib/generated/settings.ts, kept current by the twins guard), so a new server setting
@@ -60,12 +60,6 @@ describe('global settings grouping table', () => {
 		expect(globalSettingsPath()).toBe('Settings › Global settings');
 		expect(globalSettingsPath('backups')).toBe('Settings › Global settings › Backups');
 		expect(globalSettingsPath('advanced')).toBe('Settings › Global settings › Advanced');
-	});
-
-	it('tags the per-dashboard defaults, and only those', () => {
-		expect([...DASHBOARD_DEFAULT_KEYS].sort()).toEqual([
-			'editmode.idle_timeout_minutes', 'folders.animated_backgrounds', 'status.check_interval_minutes', 'status.check_timeout_seconds'
-		]);
 	});
 
 	it('lists each key once, and group ids are unique and not "other"', () => {

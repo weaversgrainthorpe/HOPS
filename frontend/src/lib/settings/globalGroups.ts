@@ -103,17 +103,6 @@ export const OPTION_LABELS: Readonly<Record<string, Readonly<Record<string, stri
 	) as Record<string, string>
 };
 
-/**
- * Settings that are only the default for each dashboard: a dashboard can set its own in its settings.
- * Their rows carry a "Default for dashboards" tag.
- */
-export const DASHBOARD_DEFAULT_KEYS: ReadonlySet<string> = new Set([
-	'editmode.idle_timeout_minutes',
-	'folders.animated_backgrounds',
-	'status.check_interval_minutes',
-	'status.check_timeout_seconds'
-]);
-
 /** The words of the restart badge, its tooltip and the banner: one phrase everywhere. */
 export const RESTART_BADGE = 'Applies after restart';
 export const RESTART_TOOLTIP = 'Saved now; HOPS uses it after it restarts';

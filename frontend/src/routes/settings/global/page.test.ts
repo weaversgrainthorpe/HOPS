@@ -365,8 +365,14 @@ describe('/settings/global: keep the tabs at the top', () => {
 		expect(box.checked).toBe(true);
 		const row = box.closest('.row') as HTMLElement;
 		expect(row.textContent).toContain(HELP);
-		expect(row.querySelector('.meta-defaults')?.textContent).toContain('Default On');
+		// The default is said once: by the tag beside the name while nothing is saved, so not in the small print too.
+		expect(row.querySelector('[data-testid="default-display.sticky_bars"]')?.textContent).toBe('Default (On)');
+		expect(row.querySelector('.meta-defaults')).toBeNull();
+		expect(row.querySelector('.meta')?.childElementCount).toBe(0);
 		await fireEvent.click(box);
+		// Changed: the tag goes, and the small print says the default.
+		await waitFor(() => expect(row.querySelector('.meta-defaults')?.textContent).toBe('Default On'));
+		expect(row.querySelector('[data-testid="default-display.sticky_bars"]')).toBeNull();
 		await fireEvent.click(Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save')!);
 		await waitFor(() => expect(save).toHaveBeenCalledWith('display.sticky_bars', 'false'));
 	});
@@ -637,30 +643,34 @@ describe('/settings/global tick boxes and units', () => {
 		expect(unit.previousElementSibling).toBe(read);
 		await fireEvent.input(read, { target: { value: '2' } });
 		await waitFor(() => expect(unit.textContent).toBe('seconds'));
-		// The Default / limits line says the unit too, big values in a bigger unit.
-		expect(rowOf(read).querySelector('.meta-defaults')!.textContent).toContain('Default 1 minute');
-		expect(rowOf(read).querySelector('.meta-defaults')!.textContent).toContain('can be set from 1 second up to 1 hour');
+		// The Default / limits line says the unit too, big values in a bigger unit (the row is changed, so it has
+		// no "Default (…)" tag and the small print says the default).
+		expect(rowOf(read).querySelector('.meta-defaults')!.textContent).toBe('Default 1 minute · can be set from 1 second up to 1 hour');
+		expect(rowOf(read).querySelector('[data-testid="default-http.read_timeout_seconds"]')).toBeNull();
 		// Counts have a unit too.
 		const rate = (await screen.findByLabelText('Failed sign-ins allowed per minute')) as HTMLInputElement;
 		expect(rowOf(rate).querySelector('.setting-unit')!.textContent).toBe('sign-ins');
-		expect(rowOf(rate).querySelector('.meta-defaults')!.textContent).toContain('Default 20 sign-ins');
+		// Untouched, nothing saved: the tag says the default, and the small print only the range.
+		expect(rowOf(rate).querySelector('[data-testid="default-auth.login_rate_limit_per_min"]')!.textContent).toBe('Default (20 sign-ins)');
+		expect(rowOf(rate).querySelector('.meta-defaults')!.textContent).toBe('Can be set from 1 sign-in up to 1000 sign-ins');
 	});
 
 	it('Stay signed in for uses the hours/days selector: 365 days, never 8760 hours', async () => {
-		listSettings.mockResolvedValue({ settings: [{ ...LIFE, value: '8760' }] });
+		// Saved (so no "Default (…)" tag): the small print says the default and the range.
+		listSettings.mockResolvedValue({ settings: [{ ...LIFE, value: '8760', chosen: true }] });
 		render(Page);
 		const life = (await screen.findByLabelText('Stay signed in for')) as HTMLInputElement;
 		expect(life.value).toBe('365');
 		expect((rowOf(life).querySelector('select') as HTMLSelectElement).value).toBe('days');
 		const meta = rowOf(life).querySelector('.meta-defaults')!.textContent!;
-		expect(meta).toContain('Default 365 days');
-		expect(meta).toContain('up to 1825 days');
+		expect(meta).toBe('Default 365 days · can be set from 1 hour up to 1825 days');
 		expect(rowOf(life).textContent).not.toContain('8760');
 	});
 });
 
 describe('/settings/global restart, badges and Advanced', () => {
 	const IDLE_HTTP = { key: 'http.idle_timeout_seconds', value: '120', default: '120', type: 'duration_seconds', min: 1, max: 3600, description: 'Idle', restartRequired: true, inUse: '120' };
+	const RATE2 = { key: 'auth.login_rate_limit_per_min', value: '20', default: '20', type: 'int', min: 1, max: 1000, description: 'Rate', restartRequired: false };
 	const INTERVAL = { key: 'status.check_interval_minutes', value: '5', default: '5', type: 'duration_minutes', min: 1, max: 1440, description: 'Interval', restartRequired: false };
 	beforeEach(() => {
 		if (get(confirmModalState).isOpen) closeConfirmModal(false);
@@ -833,14 +843,44 @@ describe('/settings/global restart, badges and Advanced', () => {
 		await waitFor(() => expect(screen.getByLabelText(/Keep an idle connection open for/)).toBeTruthy());
 	});
 
-	it('per-dashboard defaults carry a "Default for dashboards" tag', async () => {
-		listSettings.mockResolvedValue({ settings: [LOG, INTERVAL] });
+	it('no row carries a "Default for dashboards" tag: the description says a dashboard can choose differently', async () => {
+		const SAYS = 'How often HOPS checks each tile. A dashboard can choose differently in its settings.';
+		listSettings.mockResolvedValue({ settings: [LOG, { ...INTERVAL, description: SAYS }] });
 		render(Page);
 		const interval = await screen.findByLabelText(/Check every/);
-		expect(rowOf2(interval).textContent).toContain('Default for dashboards');
-		expect(rowOf2(screen.getByLabelText(/How much HOPS writes to its log/)).textContent).not.toContain('Default for dashboards');
-		// Big values in a bigger unit: 1440 minutes is "1 day".
-		expect(rowOf2(interval).querySelector('.meta-defaults')!.textContent).toContain('up to 1 day');
+		expect(document.body.textContent).not.toContain('Default for dashboards');
+		expect(rowOf2(interval).querySelector('.desc')!.textContent).toBe(SAYS);
+		// Its only tag is "Default (…)" (nothing is saved for it).
+		expect([...rowOf2(interval).querySelectorAll('.badge')].map((b) => b.textContent?.trim())).toEqual(['Default (5 minutes)']);
+		// Big values in a bigger unit: 1440 minutes is "1 day". The default isn't said twice.
+		expect(rowOf2(interval).querySelector('.meta-defaults')!.textContent).toBe('Can be set from 1 minute up to 1 day');
+	});
+
+	it('the default is said once: in the tag while nothing is saved, in the small print once the row is saved or changed', async () => {
+		listSettings.mockResolvedValue({ settings: [INTERVAL, { ...RATE2, chosen: true }, LOG] });
+		render(Page);
+		const interval = (await screen.findByLabelText(/Check every/)) as HTMLInputElement;
+		const row = rowOf2(interval);
+		const tag = () => row.querySelector('[data-testid="default-status.check_interval_minutes"]');
+		const small = () => row.querySelector('.meta-defaults')?.textContent;
+		expect(tag()!.textContent).toBe('Default (5 minutes)');
+		expect(small()).toBe('Can be set from 1 minute up to 1 day');
+		// Typed in: the tag goes, so the small print says the default (never lost).
+		await fireEvent.input(interval, { target: { value: '7' } });
+		await waitFor(() => expect(tag()).toBeNull());
+		expect(small()).toBe('Default 5 minutes · can be set from 1 minute up to 1 day');
+		// Discard: back to the tag alone.
+		await fireEvent.click(Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Discard')!);
+		await waitFor(() => expect(tag()).not.toBeNull());
+		expect(small()).toBe('Can be set from 1 minute up to 1 day');
+		// A saved setting has no tag (even at the default's own number), so its small print says the default.
+		const rate = rowOf2(screen.getByLabelText('Failed sign-ins allowed per minute'));
+		expect(rate.querySelector('[data-testid="default-auth.login_rate_limit_per_min"]')).toBeNull();
+		expect(rate.querySelector('.meta-defaults')!.textContent).toBe('Default 20 sign-ins · can be set from 1 sign-in up to 1000 sign-ins');
+		// A choice has no range: with the tag, no small print at all.
+		const log = rowOf2(screen.getByLabelText(/How much HOPS writes to its log/));
+		expect(log.querySelector('[data-testid="default-log.level"]')).not.toBeNull();
+		expect(log.querySelector('.meta-defaults')).toBeNull();
 	});
 
 	it('Listen on shows its two choices, and is read-only while --host decides', async () => {
@@ -851,6 +891,9 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect(Array.from(sel.options).map((o) => o.textContent?.trim())).toEqual(['Every network connection', 'This computer only']);
 		expect(sel.disabled).toBe(true);
 		expect((await screen.findByTestId('read-only-server.listen')).textContent).toContain('--host 127.0.0.1');
+		// One look for a row that can't be changed, whatever the reason; a row that can is not marked.
+		expect(rowOf2(sel).classList.contains('unavailable')).toBe(true);
+		expect(rowOf2(screen.getByLabelText(/Port HOPS answers on/)).classList.contains('unavailable')).toBe(false);
 	});
 });
 
@@ -934,7 +977,10 @@ describe('/settings/global: Time zone', () => {
 		expect(l.textContent?.trim()).toMatch(SYDNEY);
 		// The default says its hours too, never the zone's name.
 		const row0 = l.closest('[data-setting-row]') as HTMLElement;
-		expect(row0.textContent).toContain('Default UTC+10, with summer time (the time zone of the computer HOPS runs on)');
+		// Said once: the tag gives the default, and the note says it is the computer's; no small print repeats them.
+		expect(row0.querySelector('[data-testid="default-time.zone"]')!.textContent).toBe('Default (UTC+10, with summer time)');
+		expect(row0.querySelector('[data-testid="time-zone-from-computer"]')!.textContent).toContain('Taken from the computer HOPS runs on.');
+		expect(row0.querySelector('.meta-defaults')).toBeNull();
 		expect(row0.textContent).not.toMatch(/Australia|Sydney/);
 		// The row's value, where every row shows it. Read out when it changes, not at each minute's turn.
 		expect(l.closest('.row-control')).toBeTruthy();

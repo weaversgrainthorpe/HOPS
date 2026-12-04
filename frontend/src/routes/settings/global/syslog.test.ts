@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
 // Settings › Global settings › Send logs to a syslog server (Task 128): its rows, and Send a test line.
@@ -93,11 +93,19 @@ describe('/settings/global: Send logs to a syslog server', () => {
 			const control = r.querySelector(`[id="setting-${key}"]`) as HTMLElement;
 			expect(why.id).toBe(`setting-${key}-why`);
 			expect((control.getAttribute('aria-describedby') ?? '').split(' ')).toContain(why.id);
+			// The row is marked as one that can't be changed (SettingRow dims its name and control), and its control
+			// refuses a change.
+			expect(r.classList.contains('unavailable')).toBe(true);
+			expect((control as HTMLInputElement).disabled || (control as HTMLInputElement).readOnly).toBe(true);
 		}
+		// The Server row is how to turn it on, so it is never marked; nor is the test button's reason hidden.
+		expect((group.querySelector('[data-setting="syslog.server"]') as HTMLElement).classList.contains('unavailable')).toBe(false);
+		expect((within(screen.getByTestId('syslog-test')).getByRole('button', { name: 'Send a test line' }) as HTMLButtonElement).disabled).toBe(true);
 		expect(screen.getByTestId('syslog-test').textContent).toContain("Sending is Off. To send a test line, first type your syslog server's name or address in Server above and click Save.");
 		expect(document.body.textContent).not.toContain('Syslog is Off');
-		// Empty text settings read "none" as their default, never an empty code box.
-		expect(group.textContent).toContain('Default none');
+		// Empty text settings read "none" as their default, never an empty box: said once, by the tag.
+		expect(screen.getByTestId('default-syslog.server').textContent).toBe('Default (none)');
+		expect(group.textContent).not.toContain('Default none');
 	});
 
 	it('with a server saved it is On, and every row can be set', async () => {
@@ -105,6 +113,7 @@ describe('/settings/global: Send logs to a syslog server', () => {
 		expect((await screen.findByTestId('syslog-state')).textContent?.trim()).toBe('Sending: On');
 		expect((screen.getByLabelText('Protocol') as HTMLSelectElement).disabled).toBe(false);
 		expect(document.body.textContent).not.toContain('Sending is Off');
+		expect(document.querySelector('.row.unavailable')).toBeNull();
 		// "On" doesn't mean lines arrive: the group says how to check.
 		expect(screen.getByTestId('syslog-test').textContent).toContain('Settings › Logs shows how sending is going.');
 	});

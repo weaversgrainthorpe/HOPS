@@ -21,7 +21,6 @@
   import {
     groupSettings,
     settingLabel,
-    DASHBOARD_DEFAULT_KEYS,
     RESTART_BADGE,
     RESTART_TOOLTIP,
     OPTION_LABELS
@@ -317,6 +316,17 @@
     if (s.type === 'bool') return boolWord(s.default === 'true');
     if (s.type === 'time_zone') return zoneHoursWords(s.default, $loadedZoneMap);
     return s.default;
+  }
+  /** The tag beside the name says "Default (…)" (its own condition: nothing saved, row untouched), so the small print doesn't. */
+  const saysDefault = (s: Setting) => !s.chosen && !edited(s);
+  /** The amounts a setting can be set to, as the small print says them; '' for a setting with no range. */
+  function rangeText(s: Setting): string {
+    if (!s.max || isList(s) || isText(s)) return '';
+    if (isHoursDays(s)) return `can be set from ${formatHours(s.min || 1)} up to ${formatHours(s.max)}`;
+    if (fixedUnit(s) || isZeroOff(s)) return `can be set from ${numberWithUnit(s, isZeroOff(s) ? 1 : s.min || 1)} up to ${numberWithUnit(s, s.max)}`;
+    if (s.type === 'bytes') return `can be set from ${formatMB(s.min || 0)} up to ${formatMB(s.max)}`;
+    if (s.enum || s.type === 'bool' || s.type === 'time_zone') return '';
+    return `can be set from ${s.min || 0} to ${s.max}`;
   }
   // A bool's words beside its checkbox.
   const boolWord = (on: boolean) => (on ? 'On' : 'Off');
@@ -1142,7 +1152,7 @@
         {#each g.items as s (s.key)}
           <!-- The one layout of a setting (SettingRow, rulebook "One setting's layout"). -->
           <!-- The time zone's value is a label, not a box (Task 182): the row is the group its name names. -->
-          <SettingRow dirty={isDirty(s)} setting={s.key} groupLabelledby={s.type === 'time_zone' ? `setting-${s.key}-name` : undefined}>
+          <SettingRow dirty={isDirty(s)} unavailable={!!readOnlyWhy(s)} setting={s.key} groupLabelledby={s.type === 'time_zone' ? `setting-${s.key}-name` : undefined}>
             {#snippet name()}
                 <!-- The badges sit beside the label, not in it: the control's name is the label alone. -->
                 {#if s.type === 'time_zone' && zoneNarrow[s.key] && $loadedZoneMap}
@@ -1167,9 +1177,6 @@
                 {#if !s.chosen && !edited(s)}
                   <!-- Nothing is saved for it: HOPS's own default is in use (and a later HOPS's better default would reach it). -->
                   <span class="badge badge--neutral badge--pill" data-testid={`default-${s.key}`} title="Nothing is saved for this setting, so HOPS uses its default">Default ({defaultText(s)})</span>
-                {/if}
-                {#if DASHBOARD_DEFAULT_KEYS.has(s.key)}
-                  <span class="badge badge--info badge--pill" title="Each dashboard can choose its own in its settings; this is what a dashboard uses when it doesn't">Default for dashboards</span>
                 {/if}
             {/snippet}
             {#snippet desc()}{s.description}{/snippet}
@@ -1213,22 +1220,13 @@
               {/if}
             {/snippet}
             {#snippet meta()}
-                {#if isHoursDays(s)}
-                  <span class="meta-defaults">Default <code>{formatHours(Number(s.default))}</code>{#if s.max} · can be set from {formatHours(s.min || 1)} up to {formatHours(s.max)}{/if}</span>
-                {:else if fixedUnit(s) || isZeroOff(s)}
-                  <span class="meta-defaults">Default <code>{numberWithUnit(s, Number(s.default))}</code>{#if s.max} · can be set from {numberWithUnit(s, isZeroOff(s) ? 1 : s.min || 1)} up to {numberWithUnit(s, s.max)}{/if}</span>
-                {:else if s.type === 'bytes'}
-                  <span class="meta-defaults">Default <code>{formatMB(Number(s.default))}</code>{#if s.max} · can be set from {formatMB(s.min || 0)} up to {formatMB(s.max)}{/if}</span>
-                {:else if s.enum}
-                  <span class="meta-defaults">Default <code>{optionLabel(s, s.default)}</code></span>
-                {:else if s.type === 'bool'}
-                  <span class="meta-defaults">Default <code>{boolWord(s.default === 'true')}</code></span>
-                {:else if s.type === 'time_zone'}
-                  <span class="meta-defaults">Default <code>{zoneHoursWords(s.default, $loadedZoneMap)}</code> {s.computerUnread ? "(HOPS couldn't read the computer's time zone)" : '(the time zone of the computer HOPS runs on)'}</span>
-                {:else if isList(s) || isText(s)}
-                  <span class="meta-defaults">Default <code>none</code></span>
-                {:else}
-                  <span class="meta-defaults">Default <code>{s.default}</code>{#if s.max} · can be set from {s.min || 0} to {s.max}{/if}</span>
+                <!-- The default is said once: by the tag beside the name while nothing is saved, and here once the
+                     row is changed or saved (no tag). The range is always here. -->
+                {@const range = rangeText(s)}
+                {#if !saysDefault(s)}
+                  <span class="meta-defaults">Default <code>{defaultText(s)}</code>{#if s.type === 'time_zone'}{' '}{s.computerUnread ? "(HOPS couldn't read the computer's time zone)" : '(the time zone of the computer HOPS runs on)'}{/if}{#if range}{' '}· {range}{/if}</span>
+                {:else if range}
+                  <span class="meta-defaults">{range.charAt(0).toUpperCase() + range.slice(1)}</span>
                 {/if}
             {/snippet}
             {#snippet control()}
