@@ -55,3 +55,12 @@ var settingChoiceWords = map[string]map[string]string{
 	"syslog.min_level":   {"debug": "Everything", "info": "Normal and above", "warn": "Warnings and errors", "error": "Errors only"},
 	"display.date_style": {"named": "18 Nov 2026, 14:02", "numeric": "18/11/2026 14:02", "iso": "2026-11-18 14:02", "us": "Nov 18, 2026, 2:02 PM"},
 }
+
+// SettingLabel is a setting's name as its row on Settings › Global settings has it; a key with no
+// label (never one of HOPS's own) reads as its key.
+func SettingLabel(key string) string {
+	if l, ok := settingLabels[key]; ok {
+		return l
+	}
+	return key
+}
