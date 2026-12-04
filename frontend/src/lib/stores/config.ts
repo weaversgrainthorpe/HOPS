@@ -10,6 +10,9 @@ import {
   getDashboard,
   dismissNotice,
   updateSetting,
+  updateSettingList,
+  resetSetting,
+  type SettingSaved,
   saveDashboardV3,
   deleteDashboard as apiDeleteDashboard,
   deleteDashboards as apiDeleteDashboards,
@@ -964,9 +967,23 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
  * `display` block (animated folder backgrounds inherit the global value), the signed-out buttons
  * and the mounted tiles' status.
  */
-export async function saveGlobalSetting(key: string, value: string | number): Promise<void> {
-  await updateSetting(key, value);
+export async function saveGlobalSetting(key: string, value: string | number): Promise<SettingSaved> {
+  return afterGlobalSave(await updateSetting(key, value));
+}
+
+/** Save a list setting (trusted proxies, syslog certificates): every entry, whole or not at all. */
+export async function saveGlobalSettingList(key: string, list: string[]): Promise<SettingSaved> {
+  return afterGlobalSave(await updateSettingList(key, list));
+}
+
+/** Reset one global setting: nothing is saved for it, so HOPS's default applies. */
+export async function resetGlobalSetting(key: string): Promise<SettingSaved> {
+  return afterGlobalSave(await resetSetting(key));
+}
+
+async function afterGlobalSave(saved: SettingSaved): Promise<SettingSaved> {
   await Promise.all([refreshAllStatusBases(), refreshNotices(), refreshAllStatuses()]);
+  return saved;
 }
 
 // ---------------------------------------------------------------------------

@@ -4,11 +4,11 @@
  * the settings sidebar (phones: a chip row on the page) links to each one.
  *
  * A key the server sends that is not in this table is never hidden: it goes in an "Other" group
- * at the end. globalGroups.test.ts fails when the server registry (shared fixture
- * backend/internal/settings/testdata/setting_keys.json) has a key this table lacks, unless
- * SET_ELSEWHERE names the one place it is set instead.
+ * at the end. globalGroups.test.ts fails when the server's list of settings has a key this table lacks,
+ * unless SET_ELSEWHERE names the one place it is set instead.
  */
 import { DATE_STYLES, formatDate } from '$lib/utils/dateTime';
+import { SETTING_CHOICE_WORDS, SETTING_LABELS } from '$lib/generated/settings';
 
 export interface SettingGroupDef {
 	/** The section's id, which is also its URL hash (#look-motion). */
@@ -23,11 +23,11 @@ export interface SettingGroupDef {
 export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 	// Owner order (2026-11-16): the sidebar and the page sections follow this list.
 	{ id: 'server', label: 'Server', keys: ['server.port', 'server.listen', 'log.level'] },
-	// Task 128: next to the log level. Off by default; HOPS sends only to the server typed here.
+	// Task 128: next to the log level. Off until a server is saved; HOPS sends only to the server typed here.
 	{
 		id: 'syslog',
 		label: 'Send logs to a syslog server',
-		keys: ['syslog.enabled', 'syslog.server', 'syslog.port', 'syslog.protocol', 'syslog.min_level', 'syslog.tls_certificate']
+		keys: ['syslog.server', 'syslog.port', 'syslog.protocol', 'syslog.min_level', 'syslog.tls_certificate']
 	},
 	{
 		id: 'sign-in-security',
@@ -71,7 +71,9 @@ export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 export const SET_ELSEWHERE: Readonly<Record<string, string>> = {
 	// Task 140 (owner ruling): Your domain is typed for each scan on the New scan page. The key only
 	// remembers the domain the last network scan used, so the next form starts filled with it.
-	'discovery.domain': 'Settings › Discovery › New scan'
+	'discovery.domain': 'Settings › Discovery › New scan',
+	// Syslog has no switch of its own: it is On exactly while a server is saved, so Server is where it is set.
+	'syslog.enabled': 'Settings › Global settings › Send logs to a syslog server › Server'
 };
 
 /** The groups other pages link to, by id (one place for their ids and labels). */
@@ -83,63 +85,22 @@ export function globalSettingsPath(groupId?: string): string {
 }
 
 /**
- * Each global setting's human label, shown on its row.
- * globalGroups.test.ts fails when a server registry key has no label here.
+ * Each global setting's human label, shown on its row: HOPS's one list of them (generated from the
+ * server's, which also names the settings in an upgrade's listing).
  */
-export const SETTING_LABELS: Readonly<Record<string, string>> = {
-	'server.port': 'Port HOPS answers on',
-	'server.listen': 'Listen on',
-	'log.level': 'How much HOPS writes to its log',
-	'http.read_header_timeout_seconds': 'Wait for a browser to start sending',
-	'http.read_timeout_seconds': 'Longest time for a browser to send',
-	'http.write_timeout_seconds': 'Longest time to send a reply',
-	'http.idle_timeout_seconds': 'Keep an idle connection open for',
-	'backup.count': 'Number of backups kept',
-	'auth.session_lifetime_hours': 'Stay signed in for',
-	'auth.session_idle_hours': 'Sign out when unused for',
-	'auth.login_rate_limit_per_min': 'Failed sign-ins allowed per minute',
-	'proxy.trusted_cidrs': 'Trusted proxy addresses',
-	'upload.max_bytes_background': 'Largest background',
-	'upload.max_bytes_icon': 'Largest icon',
-	'upload.max_bytes_import': 'Largest import file',
-	'upload.max_bytes_backup': 'Largest backup you can upload',
-	'editmode.idle_timeout_minutes': 'Leave edit mode after',
-	'display.animations': 'Animations',
-	'display.date_style': 'Date and time style',
-	'time.zone': 'Time zone',
-	'display.signed_out_buttons': 'Show the edit and Settings buttons to visitors',
-	'display.sticky_bars': 'Keep the tabs and Recently used at the top while scrolling',
-	'folders.animated_backgrounds': 'Moving folder backgrounds',
-	'status.checks_enabled': 'Check whether tiles are up',
-	'status.check_interval_minutes': 'Check every',
-	'status.check_timeout_seconds': 'Wait for an answer for',
-	'status.dead_after_hours': 'Treat a link as dead after',
-	'discovery.max_parallel_probes': 'Devices scanned at once',
-	'discovery.per_host_timeout_seconds': 'Time per port',
-	'discovery.max_scan_minutes': 'Longest scan',
-	'syslog.enabled': 'Send logs',
-	'syslog.server': 'Server',
-	'syslog.port': 'Port',
-	'syslog.protocol': 'Protocol',
-	'syslog.min_level': 'Lowest level to send',
-	'syslog.tls_certificate': 'Server certificate'
-};
+export { SETTING_LABELS };
 
 /**
- * The words of each choice of a setting with a list (enum, log_level), by stored value: never the raw
- * value. globalGroups.test.ts fails when a server setting with a list has a choice without words here.
+ * The words of each choice of a setting with choices, by stored value: never the raw value. The
+ * server's one list, plus the date style's, which are worked out here.
  */
 export const OPTION_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-	'display.animations': { on: 'On', off: 'Off', always: 'Always' },
+	...SETTING_CHOICE_WORDS,
 	// Each choice reads as an example of the current moment in that style ("18 Nov 2026, 14:02").
 	'display.date_style': Object.defineProperties(
 		{},
 		Object.fromEntries(DATE_STYLES.map((st) => [st, { enumerable: true, get: () => formatDate(new Date(), 'dateTime', st) }]))
-	) as Record<string, string>,
-	'log.level': { debug: 'Everything', info: 'Normal', warn: 'Warnings and errors', error: 'Errors only' },
-	'server.listen': { all: 'Every network connection', local: 'This computer only' },
-	'syslog.protocol': { udp: 'UDP', tcp: 'TCP', tls: 'TLS (TCP with TLS)' },
-	'syslog.min_level': { debug: 'Everything', info: 'Normal and above', warn: 'Warnings and errors', error: 'Errors only' }
+	) as Record<string, string>
 };
 
 /**

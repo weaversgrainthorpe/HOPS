@@ -3,7 +3,7 @@
   import { formatCount } from '$lib/utils/formatCount';
   import SettingRow from '$lib/components/shared/SettingRow.svelte';
   import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
-  import { dateStyle, dateStyleValue, hopsMinute, setHopsTimeZone } from '$lib/utils/dateTime';
+  import { dateStyle, dateStyleValue, formatDate, hopsMinute, setHopsTimeZone } from '$lib/utils/dateTime';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReason, errorReasonInline } from '$lib/utils/errors';
   import { onMount, onDestroy, untrack } from 'svelte';
@@ -14,8 +14,8 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
-  import { listSettings, restartHops, sendSyslogTestLine, type SettingDef, type SettingsRuntime } from '$lib/utils/api';
-  import { saveGlobalSetting, settingsReturn } from '$lib/stores/config';
+  import { listSettings, restartHops, sendSyslogTestLine, type SettingRow as Setting, type SettingSaved, type SettingsAnswer, type SettingsRuntime } from '$lib/utils/api';
+  import { resetGlobalSetting, saveGlobalSetting, saveGlobalSettingList, settingsReturn } from '$lib/stores/config';
   import { bytesToMBText, formatMB, parseMBInput } from '$lib/utils/uploadLimits';
   import { splitHours, parseHoursDays, formatHours, type HourUnit } from '$lib/utils/hoursDays';
   import {
@@ -40,9 +40,11 @@
   // with no pending password change (the server refuses the rest until then), so it loads the
   // settings as soon as it opens.
 
-  let settings = $state<SettingDef[]>([]);
+  let settings = $state<Setting[]>([]);
   // What the running server uses: its port and where it listens, a container, --host, a start that fell back.
-  let runtime = $state<SettingsRuntime>({});
+  let runtime = $state<SettingsRuntime>({ container: false, os: '', port: 0, listen: '' });
+  // Syslog is On exactly while a server is saved (HOPS says which; the group's other rows wait for it).
+  let syslogOn = $state(false);
   // HOPS runs in a Docker/Podman container: its port is set by the container's port mapping.
   let inContainer = $derived(runtime.container === true);
   let drafts = $state<Record<string, string>>({});
@@ -168,10 +170,14 @@
     }
   }
 
-  function adopt({ settings: list, runtime: rt }: { settings: SettingDef[]; runtime?: SettingsRuntime }) {
+  function adopt(answer: SettingsAnswer) {
+    const list = answer.settings;
     settings = list;
-    runtime = rt ?? {};
+    runtime = answer.runtime;
+    syslogOn = answer.syslogOn;
     drafts = Object.fromEntries(list.map((s) => [s.key, shown(s, s.value)]));
+    listDrafts = Object.fromEntries(list.filter(isList).map((s) => [s.key, savedList(s)]));
+    toDefault = {};
     units = Object.fromEntries(list.filter(isHoursDays).map((s) => [s.key, splitHours(onValue(s, s.value)).unit]));
     ticked = Object.fromEntries(list.filter(isZeroOff).map((s) => [s.key, Number(s.value) > 0]));
     changedElsewhere = false;
@@ -221,13 +227,13 @@
    */
   async function refreshServerState() {
     try {
-      const { settings: list, runtime: rt } = await listSettings();
-      const fresh = new Map(list.map((s) => [s.key, s]));
+      const answer = await listSettings();
+      const fresh = new Map(answer.settings.map((s) => [s.key, s]));
       settings = settings.map((s) => {
         const f = fresh.get(s.key);
         return f ? { ...s, inUse: f.inUse, pendingRestart: f.pendingRestart } : s;
       });
-      runtime = rt ?? {};
+      runtime = answer.runtime;
     } catch (e) {
       // Saved, but the banner can't be brought up to date: said, never a banner that silently lags.
       toast.error(`Saved, but couldn't read which settings wait for a restart: ${errorReasonInline(e)}. Reload the page.`);
@@ -237,7 +243,7 @@
   // --- byte-size settings: stored in bytes, shown and typed in MB ---
 
   // What the input shows for a stored value: MB for byte sizes, the value itself otherwise.
-  function shown(s: SettingDef, value: string): string {
+  function shown(s: Setting, value: string): string {
     if (isHoursDays(s)) return String(splitHours(onValue(s, value)).amount);
     if (isZeroOff(s)) return onValue(s, value);
     return s.type === 'bytes' ? bytesToMBText(value) : value;
@@ -248,11 +254,11 @@
   // amount waiting behind it, so ticking it on offers something sensible: the setting's own default if
   // that is not 0 (edit mode: 15 minutes), else 1 (the smallest amount it can have: 1 hour, 1 day).
   // The server's registry says which settings these are (`zeroOff`); never inferred from `min`.
-  const isZeroOff = (s: SettingDef) => s.zeroOff === true;
+  const isZeroOff = (s: Setting) => s.zeroOff === true;
   let ticked = $state<Record<string, boolean>>({});
-  const onValue = (s: SettingDef, value: string) => (isZeroOff(s) && Number(value) === 0 ? String(zeroOffOnAmount(s)) : value);
+  const onValue = (s: Setting, value: string) => (isZeroOff(s) && Number(value) === 0 ? String(zeroOffOnAmount(s)) : value);
   /** The tick box was changed: ticking on with no usable amount typed offers the sensible one again. */
-  function onTick(s: SettingDef) {
+  function onTick(s: Setting) {
     if (!ticked[s.key] || numOf(drafts[s.key]) > 0) return;
     drafts[s.key] = shown(s, '0');
     if (isHoursDays(s)) units[s.key] = splitHours(onValue(s, '0')).unit;
@@ -264,55 +270,47 @@
 
   // --- hours-or-days settings: stored in hours, set as a number with an hours/days selector ---
   const HOURS_DAYS_KEYS = new Set(['status.dead_after_hours', 'auth.session_idle_hours', 'auth.session_lifetime_hours']);
-  function isHoursDays(s: SettingDef): boolean {
+  function isHoursDays(s: Setting): boolean {
     return HOURS_DAYS_KEYS.has(s.key);
   }
   let units = $state<Record<string, HourUnit>>({});
   // The number the row would save (hours for an hours-or-days setting; 0 when unticked), or NaN when
   // what's typed isn't a number.
-  function draftNum(s: SettingDef): number {
+  function draftNum(s: Setting): number {
     if (isZeroOff(s) && !ticked[s.key]) return 0;
     const n = numOf(drafts[s.key]);
     // Ticked with no real amount is an edit still to be refused on Save (never "same as the stored 0").
     if (isZeroOff(s) && !(n > 0)) return NaN;
     return isHoursDays(s) && (units[s.key] ?? 'hours') === 'days' ? n * 24 : n;
   }
-  const compareAsNumber = (s: SettingDef) => isHoursDays(s) || isZeroOff(s);
-  function setShown(s: SettingDef, value: string) {
+  const compareAsNumber = (s: Setting) => isHoursDays(s) || isZeroOff(s);
+  function setShown(s: Setting, value: string) {
     drafts[s.key] = shown(s, value);
     if (isHoursDays(s)) units[s.key] = splitHours(onValue(s, value)).unit;
     if (isZeroOff(s)) ticked[s.key] = Number(value) > 0;
   }
 
-  // The notice for a value clamped on load (the stored value was outside the new bounds).
-  function adjustmentNotice(s: SettingDef): string {
-    if (s.adjustedFrom === undefined) return '';
-    // A saved time zone this HOPS doesn't know: the computer's (or UTC) is in use (tenet 13).
-    // Said in hours, never by name (Task 185).
+  // A saved value this HOPS can't use (another release or another program wrote it): HOPS says why and
+  // what it uses meanwhile, in its own plain words (the row's `unusable`); saving the row again clears it.
+  function unusableNotice(s: Setting): string {
+    if (s.unusable === undefined) return '';
+    // A saved time zone this HOPS doesn't know: the computer's (or UTC) is in use (tenet 13). Said in
+    // hours, never by name (Task 185), so these are the page's words.
     if (s.type === 'time_zone') return `The saved time zone isn't one this HOPS knows, so it uses ${zoneHoursWords(s.value, $loadedZoneMap)}.`;
-    // A stored choice this HOPS doesn't offer (saved by another version): the default is in use.
-    if (s.enum)
-      return s.adjustedFrom === ''
-        ? `No choice was saved, so it uses ${optionLabel(s, s.value)}.`
-        : `The saved choice "${s.adjustedFrom}" isn't one this HOPS offers, so it uses ${optionLabel(s, s.value)}.`;
-    const from = Number(s.adjustedFrom);
-    const to = Number(s.value);
-    // A stored value that couldn't be read at all (Task 162, L3): the default is in use.
-    if (s.type !== 'bytes' || s.adjustedFrom.trim() === '' || !Number.isFinite(from)) {
-      return `The saved value "${s.adjustedFrom}" couldn't be read, so it uses the default, ${defaultWords(s)}.`;
-    }
-    return from > to
-      ? `Lowered from ${formatMB(from)} to the new maximum ${formatMB(to)}.`
-      : `Raised from ${formatMB(from)} to the new minimum ${formatMB(to)}.`;
+    return s.unusable;
   }
 
-  const optionLabel = (s: SettingDef, v: string) => OPTION_LABELS[s.key]?.[v] ?? v;
-  /** The value in use after an unreadable stored one, in the row's own words. */
-  function defaultWords(s: SettingDef): string {
-    if (s.type === 'bool') return boolWord(s.value === 'true');
-    if (s.type === 'cidr_list') return s.value === '[]' || s.value === '' ? 'none' : s.value;
-    if (s.type === 'bytes') return formatMB(Number(s.value));
-    return s.value;
+  const optionLabel = (s: Setting, v: string) => OPTION_LABELS[s.key]?.[v] ?? v;
+  /** A setting's default in the row's own words: what the "Default (…)" tag beside its name says. */
+  function defaultText(s: Setting): string {
+    if (isList(s) || s.type === 'host') return 'none';
+    if (isHoursDays(s)) return formatHours(Number(s.default));
+    if (fixedUnit(s) || isZeroOff(s)) return numberWithUnit(s, Number(s.default));
+    if (s.type === 'bytes') return formatMB(Number(s.default));
+    if (s.enum) return optionLabel(s, s.default);
+    if (s.type === 'bool') return boolWord(s.default === 'true');
+    if (s.type === 'time_zone') return zoneHoursWords(s.default, $loadedZoneMap);
+    return s.default;
   }
   // A bool's words beside its checkbox.
   const boolWord = (on: boolean) => (on ? 'On' : 'Off');
@@ -334,15 +332,16 @@
   });
 
   /** A row HOPS doesn't let you change here, and why (shown on the row); '' when it can be changed. */
-  function readOnlyWhy(s: SettingDef): string {
+  function readOnlyWhy(s: Setting): string {
     if (s.key === 'server.port' && inContainer) return CONTAINER_PORT_NOTE;
     if (s.key === 'server.listen' && inContainer) return CONTAINER_LISTEN_NOTE;
     if (s.key === 'server.listen' && runtime.hostOverride)
       return `HOPS was started with --host ${runtime.hostOverride}, which decides where it listens, so this has no effect. To choose here, remove --host ${runtime.hostOverride} from the command that starts HOPS (for a service: its service file, e.g. sudo systemctl edit hops on Linux), then restart HOPS (Settings › Global settings › Restart HOPS).`;
+    if (SYSLOG_NEEDS_SERVER.has(s.key) && !syslogOn) return SYSLOG_OFF_NOTE;
     return '';
   }
 
-  let adjustedSettings = $derived(settings.filter((s) => s.adjustedFrom !== undefined));
+  let adjustedSettings = $derived(settings.filter((s) => s.unusable !== undefined));
   // Saved settings the running HOPS doesn't use yet (from the server, so a reload keeps them).
   let pendingRestart = $derived(settings.filter((s) => s.restartRequired && s.pendingRestart));
   // The saved port or Listen on differs from the one in use: HOPS answers elsewhere after the restart.
@@ -351,18 +350,19 @@
   let portMoves = $derived(pendingRestart.some((s) => s.key === 'server.port'));
   let listenMoves = $derived(pendingRestart.some((s) => s.key === 'server.listen'));
 
-  function isDirty(s: SettingDef): boolean {
-    // A clamped value is saved to acknowledge it, so its Save stays available; so is UTC that nobody
-    // chose (the time-zone notice asks the admin to choose or confirm it).
-    if (compareAsNumber(s)) return draftNum(s) !== Number(s.value) || s.adjustedFrom !== undefined;
-    return String(drafts[s.key]) !== shown(s, s.value) || s.adjustedFrom !== undefined || s.confirmZone === true || followsAgain(s);
+  function isDirty(s: Setting): boolean {
+    // A saved value HOPS can't use is saved again to put it right, so its Save stays available; so is
+    // UTC that nobody chose (the time-zone notice asks the admin to choose or confirm it).
+    return edited(s) || s.unusable !== undefined || s.confirmZone === true;
   }
 
   /**
-   * A row the user has changed and not saved. A value adjusted on load (isDirty's adjustedFrom) is not
+   * A row the user has changed and not saved. A saved value HOPS can't use (isDirty's `unusable`) is not
    * one: nothing typed would be lost by leaving.
    */
-  function edited(s: SettingDef): boolean {
+  function edited(s: Setting): boolean {
+    if (isList(s)) return !sameList(listDrafts[s.key] ?? [], savedList(s));
+    if (resetsOnSave(s)) return true;
     if (compareAsNumber(s)) return draftNum(s) !== Number(s.value);
     return String(drafts[s.key]) !== shown(s, s.value) || followsAgain(s);
   }
@@ -386,8 +386,64 @@
   // Leaving clears the flag; a navigation that keeps this page open sets it again.
   afterNavigate(() => pageUnsaved.set(anyEdited));
 
-  async function save(s: SettingDef) {
+  /** After a save or a Reset that HOPS stored: its warning (stored, but not in use yet) is said, never dropped. */
+  function saidSaved(s: Setting, saved: SettingSaved, words: string) {
+    if (saved.warning) toast.warning(saved.warning);
+    else toast.success(words);
+  }
+  function notSaved(s: Setting, e: unknown) {
+    const msg = errorReason(e);
+    perKeyError[s.key] = msg;
+    // The row names the setting; a toast read on its own must too.
+    toast.error(`Not saved "${labelFor(s.key)}": ${msg}`);
+  }
+
+  /** Save a list (trusted proxies, certificates): every entry, whole or not at all; then HOPS's own list is shown. */
+  async function saveList(s: Setting) {
+    savingKey = s.key;
+    try {
+      const saved = await saveGlobalSettingList(s.key, listDrafts[s.key] ?? []);
+      await refreshRows((k) => k === s.key, 'the saved list');
+      if (s.restartRequired) await refreshServerState();
+      saidSaved(s, saved, `Saved "${labelFor(s.key)}"`);
+    } catch (e) {
+      notSaved(s, e);
+    } finally {
+      savingKey = null;
+    }
+  }
+
+  /** Reset: nothing is saved for the setting any more, so HOPS's default applies ("Default (…)"). */
+  async function saveReset(s: Setting) {
+    savingKey = s.key;
+    try {
+      const saved = await resetGlobalSetting(s.key);
+      delete zoneClicked[s.key];
+      toDefault[s.key] = false;
+      zoneFollow[s.key] = false;
+      if (s.type === 'time_zone') {
+        // What "the computer's zone" now means (and whether HOPS asks again) is the server's to say.
+        await refreshRows((k) => k === s.key, 'which time zone HOPS now uses');
+      } else {
+        settings = settings.map((x) => (x.key === s.key ? { ...x, value: x.default, chosen: false, unusable: undefined } : x));
+        setShown(s, s.default);
+      }
+      if (s.key === SYSLOG_SERVER) await refreshRows((k) => k.startsWith('syslog.'), 'the syslog settings');
+      if (s.restartRequired) await refreshServerState();
+      saidSaved(s, saved, `Reset "${labelFor(s.key)}" to its default`);
+    } catch (e) {
+      notSaved(s, e);
+    } finally {
+      savingKey = null;
+    }
+  }
+
+  async function save(s: Setting) {
     perKeyError[s.key] = '';
+    if (isList(s)) return saveList(s);
+    // Reset to default, then Save: stored as "not set" (for the time zone: HOPS follows the computer
+    // again, and asks again if the computer is in UTC or unreadable).
+    if (followsAgain(s) || resetsOnSave(s)) return saveReset(s);
     const raw: unknown = drafts[s.key];
     const switchedOff = isZeroOff(s) && !ticked[s.key];
     // A plain number (no hours/days choice, no On/Off tick): the one check and words every number box in
@@ -407,10 +463,6 @@
     }
     // A number input binds a number: compare and store the text, or the row stays "unsaved".
     let value = String(raw);
-    // Reset to default on the time zone: saved as "" (nothing chosen), so HOPS follows the computer
-    // again (and asks again if the computer is in UTC or unreadable).
-    const follow = followsAgain(s);
-    if (follow) value = '';
     if (s.type === 'bytes') {
       // Refused here, not sent: below 1 MB, empty or not a number (the server checks too).
       const parsed = parseMBInput(value, { min: s.min, max: s.max });
@@ -441,35 +493,32 @@
     savingKey = s.key;
     try {
       // Also re-reads what depends on the global values (status-check levels, notices, badges).
-      await saveGlobalSetting(s.key, value);
+      const saved = await saveGlobalSetting(s.key, value);
       // The place last clicked belonged to the pick now saved; the tick box starts again from the saved zone.
       delete zoneClicked[s.key];
-      // Update the in-memory record so the dirty indicator clears.
-      if (follow) {
-        // What "the computer's zone" now means (and whether HOPS asks again) is the server's to say.
-        zoneFollow[s.key] = false;
-        await refreshZoneRow(s.key);
-      } else {
-        settings = settings.map((x) =>
-          x.key === s.key ? { ...x, value, adjustedFrom: undefined, ...(x.type === 'time_zone' ? { fromComputer: false, confirmZone: false } : {}) } : x
-        );
-        setShown(s, value);
-      }
+      toDefault[s.key] = false;
+      // Update the in-memory record so the dirty indicator clears: the value is chosen from now on.
+      settings = settings.map((x) =>
+        x.key === s.key
+          ? { ...x, value, chosen: true, unusable: undefined, ...(x.type === 'time_zone' ? { fromComputer: false, confirmZone: false } : {}) }
+          : x
+      );
+      setShown(s, value);
+      // Syslog is On exactly while a server is saved, and clearing the server clears the group's other
+      // settings: what they are now is the server's to say.
+      if (s.key === SYSLOG_SERVER) await refreshRows((k) => k.startsWith('syslog.'), 'the syslog settings');
       // What waits for a restart is the server's to say (it survives a reload).
       if (s.restartRequired) await refreshServerState();
-      toast.success(`Saved "${labelFor(s.key)}"`);
+      saidSaved(s, saved, `Saved "${labelFor(s.key)}"`);
     } catch (e) {
-      const msg = errorReason(e);
-      perKeyError[s.key] = msg;
-      // The row names the setting; a toast read on its own must too.
-      toast.error(`Not saved "${labelFor(s.key)}": ${msg}`);
+      notSaved(s, e);
     } finally {
       savingKey = null;
     }
   }
 
   // The plain number input: every type without its own control (below).
-  function usesNumberInput(s: SettingDef): boolean {
+  function usesNumberInput(s: Setting): boolean {
     if ((s.type === 'log_level' || s.type === 'enum') && s.enum) return false;
     if (s.type === 'time_zone') return false;
     return s.type !== 'bool' && s.type !== 'cidr_list' && s.type !== 'bytes' && !isText(s);
@@ -479,7 +528,7 @@
   // row's zones; the server checks again).
   /** The place last clicked on the map, by row: the summer-time tick box goes back to it when it is of the kind ticked. */
   let zoneClicked = $state<Record<string, string>>({});
-  function pickZone(s: SettingDef, zone: string) {
+  function pickZone(s: Setting, zone: string) {
     zoneClicked[s.key] = zone;
     drafts[s.key] = zone;
     zoneFollow[s.key] = false;
@@ -489,18 +538,18 @@
   /** What a screen reader is told when the row's zone changes (a pick, a key, the tick box, Discard, Reset to default):
    *  its hour and its summer time, "Time zone: UTC+1, with summer time". Said once per change. */
   let zoneSaid = $state<Record<string, string>>({});
-  function sayZone(s: SettingDef) {
+  function sayZone(s: Setting) {
     if (s.type === 'time_zone') zoneSaid[s.key] = `Time zone: ${zoneHoursWords(String(drafts[s.key] ?? ''), get(loadedZoneMap))}`;
   }
   /** An arrow key on the map chose an hour: the read-out also says its time now, as pointing at it shows it (Task 191):
    *  "Time zone: UTC+1, with summer time. 15:02 there now." (the hour once, no middle dot: review 1, finding 6); no time
    *  while HOPS hasn't said its time. */
-  function sayZoneTime(s: SettingDef, words: string) {
+  function sayZoneTime(s: Setting, words: string) {
     if (words && zoneSaid[s.key]) zoneSaid[s.key] = `${zoneSaid[s.key]}. ${words}.`;
   }
   /** The summer-time tick box (Task 185): ticked or not, the row's zone becomes that hour's zone of that kind (the place
    *  clicked when it is of that kind, else the hour's most common rules of that kind), so summer time is right. */
-  function setSummer(s: SettingDef, on: boolean) {
+  function setSummer(s: Setting, on: boolean) {
     const map = get(loadedZoneMap);
     if (!map) return;
     // The zone in the row before the first change is the place to go back to, as a click on it would be.
@@ -525,7 +574,7 @@
   let zoneNarrow = $state<Record<string, boolean>>({});
   /** A choice in the narrow drop-down: what a click on that hour's cell does (zoneMap.ts chooseHour). A refused one is
    *  said under the row, and the drop-down goes back to the row's hour (review 3, finding 5). */
-  function chooseZoneHour(s: SettingDef, select: HTMLSelectElement) {
+  function chooseZoneHour(s: Setting, select: HTMLSelectElement) {
     const map = get(loadedZoneMap);
     const band = Number(select.value);
     if (!map || !Number.isInteger(band)) return;
@@ -539,7 +588,7 @@
     pickZone(s, r.zone);
   }
   /** The tick box for the row's zone, once the map's data has loaded (its hours come from it). */
-  function summerFor(s: SettingDef, map: ZoneMapData | null) {
+  function summerFor(s: Setting, map: ZoneMapData | null) {
     return map ? summerTick(map, String(drafts[s.key] ?? '')) : null;
   }
   /** Why the summer-time tick box can't be changed: every place on that hour is of one kind. */
@@ -549,7 +598,7 @@
       : `No place on ${offsetText(std)} changes the clock for summer time.`;
   }
   /** Where the zone in use came from, under the row's name; '' once the admin has saved one. */
-  function zoneNote(s: SettingDef): string {
+  function zoneNote(s: Setting): string {
     if (s.type !== 'time_zone' || !s.fromComputer) return '';
     if (s.computerUnread)
       return "HOPS couldn't read the time zone of the computer it runs on, so it uses UTC. Choose yours, or Save to keep UTC.";
@@ -558,11 +607,53 @@
       : 'Taken from the computer HOPS runs on.';
   }
 
-  /** A setting typed as text: a server name (host) or pasted certificates (pem). Empty means none. */
-  const isText = (s: SettingDef) => s.type === 'host' || s.type === 'pem';
+  /** A setting typed as text: a server name (host). Empty means none. */
+  const isText = (s: Setting) => s.type === 'host';
+
+  // --- list settings (trusted proxies, syslog certificates): HOPS holds each as a list, and so does this page ---
+  const isList = (s: Setting) => s.type === 'cidr_list' || s.type === 'pem';
+  /** The list as saved (each entry's own text). */
+  const savedList = (s: Setting): string[] => (s.list ?? []).map((e) => e.value);
+  const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+  /** Each list row's entries as shown: the saved ones until an entry is added or removed. */
+  let listDrafts = $state<Record<string, string[]>>({});
+  /** A certificate in the list: who it is for and its last day when HOPS has read it (a saved one). */
+  function certificateWords(s: Setting, pem: string, i: number): string {
+    const saved = (s.list ?? []).find((e) => e.value === pem);
+    if (!saved) return `Certificate ${i + 1} (not saved yet)`;
+    const who = saved.name || `Certificate ${i + 1}`;
+    return saved.expiresAt ? `${who} · valid until ${formatDate(saved.expiresAt, 'date')}` : who;
+  }
+  let pemDrafts = $state<Record<string, string>>({});
+  function addCertificate(s: Setting) {
+    const pasted = (pemDrafts[s.key] ?? '').trim();
+    if (!pasted) return;
+    const current = listDrafts[s.key] ?? [];
+    if (current.some((c) => c.trim() === pasted)) {
+      cidrInputErrors[s.key] = 'Already in the list.';
+      return;
+    }
+    // HOPS reads it when the list is saved; one it can't read is refused there, by its place in the list.
+    listDrafts[s.key] = [...current, pasted];
+    pemDrafts[s.key] = '';
+    cidrInputErrors[s.key] = '';
+  }
+
+  // --- Reset to default: the default goes in the row, unsaved; Save then stores "not set" ---
+  let toDefault = $state<Record<string, boolean>>({});
+  /** The row shows its default (nothing else typed since). */
+  const atDefault = (s: Setting) =>
+    compareAsNumber(s) ? draftNum(s) === Number(s.default) : String(drafts[s.key]) === shown(s, s.default);
+  /** Reset to default was clicked on a saved setting and the row still shows the default: Save stores "not set". */
+  const resetsOnSave = (s: Setting) => !isList(s) && s.type !== 'time_zone' && !!toDefault[s.key] && s.chosen && atDefault(s);
 
   // --- Send logs to a syslog server: Send a test line (to the SAVED settings) ---
   const SYSLOG_GROUP = 'syslog';
+  const SYSLOG_SERVER = 'syslog.server';
+  // The group's other settings belong to the server: HOPS keeps them only while one is saved.
+  const SYSLOG_NEEDS_SERVER: ReadonlySet<string> = new Set(['syslog.port', 'syslog.protocol', 'syslog.min_level', 'syslog.tls_certificate']);
+  const SYSLOG_OFF_NOTE =
+    'Syslog is Off. To turn it on, type your syslog server\'s name or address in Server above and click Save; then you can set this.';
   let testing = $state(false);
   let testResult = $state<{ ok: boolean; text: string } | null>(null);
   // A test goes to what is saved: with an unsaved change in the group, Save it first (said by the button).
@@ -579,7 +670,7 @@
     }
   }
   /** TLS chosen with the plain syslog port still typed: say where TLS servers usually listen. */
-  function tlsPortNote(s: SettingDef): string {
+  function tlsPortNote(s: Setting): string {
     if (s.key !== 'syslog.port') return '';
     return drafts['syslog.protocol'] === 'tls' && String(drafts['syslog.port']) === '514'
       ? 'You chose TLS: syslog servers usually take TLS on port 6514, not 514.'
@@ -587,27 +678,26 @@
   }
 
   /** A fixed unit shown after the box ("hours", "backups"), or undefined for a setting without one. */
-  const fixedUnit = (s: SettingDef) => SETTING_UNITS[s.key];
+  const fixedUnit = (s: Setting) => SETTING_UNITS[s.key];
   /** A number with its unit for the Default / limits line, big values in a bigger unit: "1 day". Off for a 0 that means off. */
-  function numberWithUnit(s: SettingDef, n: number): string {
+  function numberWithUnit(s: Setting, n: number): string {
     if (isZeroOff(s) && n === 0) return 'Off';
     const u = fixedUnit(s);
     return u ? bigAmount(u, n) : String(n);
   }
   /** The value a restart setting is in use with, in the row's own words ("8080", "Every network connection", "2 minutes"). */
-  function inUseText(s: SettingDef): string {
+  function inUseText(s: Setting): string {
     const v = s.inUse ?? '';
     if (s.enum) return optionLabel(s, v);
-    if (s.type === 'cidr_list') {
-      const list = parseCidrList(v);
-      return list.length ? list.join(', ') : 'none';
-    }
+    if (s.type === 'cidr_list') return v || 'none';
     if (s.type === 'bytes') return formatMB(Number(v));
     return numberWithUnit(s, Number(v));
   }
 
-  function reset(s: SettingDef) {
+  function reset(s: Setting) {
     setShown(s, s.value);
+    if (isList(s)) listDrafts[s.key] = savedList(s);
+    toDefault[s.key] = false;
     zoneFollow[s.key] = false;
     // The place last clicked goes with what was discarded (review 1 of Task 185, finding 3).
     delete zoneClicked[s.key];
@@ -615,8 +705,10 @@
     sayZone(s);
   }
 
-  function resetToDefault(s: SettingDef) {
+  function resetToDefault(s: Setting) {
     setShown(s, s.default);
+    if (isList(s)) listDrafts[s.key] = [];
+    toDefault[s.key] = true;
     // The time zone's default is "follow the computer HOPS runs on", not that zone's name.
     if (s.type === 'time_zone') zoneFollow[s.key] = true;
     delete zoneClicked[s.key];
@@ -627,24 +719,37 @@
   // --- the time zone's Reset to default: follow the computer again ---
   let zoneFollow = $state<Record<string, boolean>>({});
   /** Reset to default was clicked on a saved time zone and the box still shows the computer's zone. */
-  const followsAgain = (s: SettingDef) =>
+  const followsAgain = (s: Setting) =>
     s.type === 'time_zone' && !!zoneFollow[s.key] && !s.fromComputer && String(drafts[s.key]).trim() === s.default;
   /** Whether the row offers Reset to default: shown when it differs from the default, or a zone is saved. */
-  function canResetToDefault(s: SettingDef): boolean {
+  function canResetToDefault(s: Setting): boolean {
     if (s.type === 'time_zone') return !followsAgain(s) && (!s.fromComputer || String(drafts[s.key]) !== s.default);
-    return compareAsNumber(s) ? draftNum(s) !== Number(s.default) : String(drafts[s.key]) !== shown(s, s.default);
+    if (isList(s)) return (listDrafts[s.key] ?? []).length > 0;
+    // Offered while the row differs from the default, or shows it but as a saved value (Reset makes it "not set").
+    return !atDefault(s) || (s.chosen && !toDefault[s.key]);
   }
-  /** Read the time zone's row again from HOPS after it was set to follow the computer. */
-  async function refreshZoneRow(key: string) {
+  /**
+   * Read rows again from HOPS after a save whose result is the server's to say (a list as HOPS holds it,
+   * the time zone following the computer, the syslog group after its server changed). A row with an
+   * unsaved edit keeps it.
+   */
+  async function refreshRows(which: (key: string) => boolean, what: string) {
     try {
-      const { settings: list } = await listSettings();
-      const fresh = list.find((x) => x.key === key);
-      if (!fresh) throw new Error("HOPS didn't send the Time zone row");
-      settings = settings.map((x) => (x.key === key ? fresh : x));
-      drafts[key] = fresh.value;
+      const answer = await listSettings();
+      const fresh = new Map(answer.settings.map((x) => [x.key, x]));
+      const savedNow = savingKey;
+      for (const old of settings) {
+        const f = fresh.get(old.key);
+        if (!f || !which(old.key) || (old.key !== savedNow && edited(old))) continue;
+        settings = settings.map((x) => (x.key === f.key ? f : x));
+        if (isList(f)) listDrafts[f.key] = savedList(f);
+        else setShown(f, f.value);
+        toDefault[f.key] = false;
+      }
+      syslogOn = answer.syslogOn;
     } catch (e) {
       // Saved, but the row can't say what it now uses: said, never a row that silently lags.
-      toast.error(`Saved, but couldn't read which time zone HOPS now uses: ${errorReasonInline(e)}. Reload the page.`);
+      toast.error(`Saved, but couldn't read ${what}: ${errorReasonInline(e)}. Reload the page.`);
     }
   }
 
@@ -762,21 +867,8 @@
     else toast.error(restart.text);
   }
 
-  // --- cidr_list list-builder ---
+  // --- the trusted proxies list ---
 
-  // Parse a JSON string array safely. Returns [] for empty/invalid input
-  // so the UI can always render a list rather than crash on bad state.
-  function parseCidrList(raw: string): string[] {
-    if (!raw) return [];
-    try {
-      const v = JSON.parse(raw);
-      return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
-    } catch {
-      return [];
-    }
-  }
-
-  // Permissive client-side CIDR check — IPv4 dotted-quad/prefix or
   // IPv6-ish hex/colons/prefix. The server runs strict net.ParseCIDR on
   // save, so this is just a quick UX gate to catch obvious typos.
   function looksLikeCidr(s: string): boolean {
@@ -792,29 +884,28 @@
   let cidrDrafts = $state<Record<string, string>>({});
   let cidrInputErrors = $state<Record<string, string>>({});
 
-  function addCidr(s: SettingDef) {
+  function addCidr(s: Setting) {
     const candidate = (cidrDrafts[s.key] ?? '').trim();
     if (!candidate) return;
     if (!looksLikeCidr(candidate)) {
       cidrInputErrors[s.key] = 'Type an address with a range, e.g. 192.168.1.5/32.';
       return;
     }
-    const current = parseCidrList(drafts[s.key]);
+    const current = listDrafts[s.key] ?? [];
     if (current.includes(candidate)) {
       cidrInputErrors[s.key] = 'Already in the list.';
       return;
     }
-    drafts[s.key] = JSON.stringify([...current, candidate]);
+    listDrafts[s.key] = [...current, candidate];
     cidrDrafts[s.key] = '';
     cidrInputErrors[s.key] = '';
   }
 
-  function removeCidr(s: SettingDef, value: string) {
-    const current = parseCidrList(drafts[s.key]);
-    drafts[s.key] = JSON.stringify(current.filter((v) => v !== value));
+  function removeEntry(s: Setting, value: string) {
+    listDrafts[s.key] = (listDrafts[s.key] ?? []).filter((v) => v !== value);
   }
 
-  function handleCidrKeydown(e: KeyboardEvent, s: SettingDef) {
+  function handleCidrKeydown(e: KeyboardEvent, s: Setting) {
     if (e.key === 'Enter') {
       e.preventDefault();
       addCidr(s);
@@ -823,7 +914,7 @@
 </script>
 
 <!-- The hours-or-days choice after an amount (AmountField's unit choice). -->
-{#snippet hoursDays(s: SettingDef)}
+{#snippet hoursDays(s: Setting)}
   <select aria-label="Unit" data-unit-for={s.key} bind:value={units[s.key]}>
     <option value="hours">hours</option>
     <option value="days">days</option>
@@ -921,10 +1012,10 @@
   <div class="adjusted-banner status-banner boxed tone-info" role="status">
     <Icon icon="mdi:information-outline" width="20" />
     <div>
-      <strong>Some saved settings couldn't be used as they were and have been changed. Save each one to confirm.</strong>
+      <strong>Some saved settings can't be used as they are. Save each one again to put it right.</strong>
       <ul>
         {#each adjustedSettings as s (s.key)}
-          <li>{labelFor(s.key)}: {adjustmentNotice(s)}</li>
+          <li>{labelFor(s.key)}: {unusableNotice(s)}</li>
         {/each}
       </ul>
     </div>
@@ -977,6 +1068,14 @@
                     <Icon icon="mdi:restart" width="12" /> {RESTART_BADGE}
                   </span>
                 {/if}
+                {#if s.key === SYSLOG_SERVER}
+                  <!-- Syslog has no switch of its own: it is On exactly while a server is saved. -->
+                  <span class="badge {syslogOn ? 'badge--success' : 'badge--neutral'} badge--pill" data-testid="syslog-state" title={syslogOn ? 'HOPS sends its log to this server' : 'No server is saved, so HOPS sends its log nowhere'}>{syslogOn ? 'On' : 'Off'}</span>
+                {/if}
+                {#if !s.chosen && !edited(s)}
+                  <!-- Nothing is saved for it: HOPS's own default is in use (and a later HOPS's better default would reach it). -->
+                  <span class="badge badge--neutral badge--pill" data-testid={`default-${s.key}`} title="Nothing is saved for this setting, so HOPS uses its default">Default ({defaultText(s)})</span>
+                {/if}
                 {#if DASHBOARD_DEFAULT_KEYS.has(s.key)}
                   <span class="badge badge--info badge--pill" title="Each dashboard can choose its own in its settings; this is what a dashboard uses when it doesn't">Default for dashboards</span>
                 {/if}
@@ -1022,7 +1121,7 @@
                   <span class="meta-defaults">Default <code>{boolWord(s.default === 'true')}</code></span>
                 {:else if s.type === 'time_zone'}
                   <span class="meta-defaults">Default <code>{zoneHoursWords(s.default, $loadedZoneMap)}</code> {s.computerUnread ? "(HOPS couldn't read the computer's time zone)" : '(the time zone of the computer HOPS runs on)'}</span>
-                {:else if s.type === 'cidr_list' || isText(s)}
+                {:else if isList(s) || isText(s)}
                   <span class="meta-defaults">Default <code>none</code></span>
                 {:else}
                   <span class="meta-defaults">Default <code>{s.default}</code>{#if s.max} · can be set from {s.min || 0} to {s.max}{/if}</span>
@@ -1087,7 +1186,7 @@
                 </label>
               {:else if s.type === 'cidr_list'}
                 <div class="cidr-builder">
-                  {#each parseCidrList(drafts[s.key]) as cidr (cidr)}
+                  {#each listDrafts[s.key] ?? [] as cidr (cidr)}
                     <span class="cidr-chip">
                       <code>{cidr}</code>
                       <button
@@ -1095,13 +1194,13 @@
                         class="cidr-remove"
                         title="Remove {cidr}"
                         aria-label="Remove {cidr}"
-                        onclick={() => removeCidr(s, cidr)}
+                        onclick={() => removeEntry(s, cidr)}
                       >
                         <Icon icon="mdi:close" width="14" />
                       </button>
                     </span>
                   {/each}
-                  {#if parseCidrList(drafts[s.key]).length === 0}
+                  {#if (listDrafts[s.key] ?? []).length === 0}
                     <span class="cidr-empty">None — HOPS uses each connection's own address.</span>
                   {/if}
                   <div class="cidr-add">
@@ -1165,20 +1264,45 @@
                   bind:value={drafts[s.key]}
                 />
               {:else if s.type === 'pem'}
-                <textarea
-                  id={`setting-${s.key}`}
-                  class="pem-setting"
-                  rows="5"
-                  spellcheck="false"
-                  autocomplete="off"
-                  placeholder="e.g. -----BEGIN CERTIFICATE----- …"
-                  bind:value={drafts[s.key]}
-                ></textarea>
+                <!-- A list, as the trusted proxies are: each certificate by who it is for and its last day, with
+                     Remove; paste one more and Add. -->
+                <div class="cidr-builder pem-list" data-testid="syslog-certificates">
+                  {#each listDrafts[s.key] ?? [] as pem, i (pem)}
+                    <span class="cidr-chip">
+                      <span>{certificateWords(s, pem, i)}</span>
+                      <button
+                        type="button"
+                        class="cidr-remove"
+                        title="Remove {certificateWords(s, pem, i)}"
+                        aria-label="Remove {certificateWords(s, pem, i)}"
+                        onclick={() => removeEntry(s, pem)}
+                      >
+                        <Icon icon="mdi:close" width="14" />
+                      </button>
+                    </span>
+                  {/each}
+                  {#if (listDrafts[s.key] ?? []).length === 0}
+                    <span class="cidr-empty">None — HOPS checks the server against the certificates this computer already trusts.</span>
+                  {/if}
+                  <textarea
+                    id={`setting-${s.key}`}
+                    class="pem-setting"
+                    rows="5"
+                    spellcheck="false"
+                    autocomplete="off"
+                    placeholder="e.g. -----BEGIN CERTIFICATE----- …"
+                    disabled={!!readOnlyWhy(s)}
+                    bind:value={pemDrafts[s.key]}
+                  ></textarea>
+                  {#if !readOnlyWhy(s)}
+                    <ActionButton action="add" onclick={() => addCertificate(s)} />
+                  {/if}
+                  {#if cidrInputErrors[s.key]}
+                    <p class="field-error" role="alert">{cidrInputErrors[s.key]}</p>
+                  {/if}
+                </div>
               {:else if s.type === 'bytes'}
                 <AmountField id={`setting-${s.key}`} decimal unit="MB" bind:value={drafts[s.key]} />
-                {#if s.adjustedFrom !== undefined}
-                  <div class="adjusted inline" role="status">{adjustmentNotice(s)} Save to confirm.</div>
-                {/if}
               {:else if fixedUnit(s)}
                 <AmountField
                   id={`setting-${s.key}`}
@@ -1193,6 +1317,9 @@
                   readonly={!!readOnlyWhy(s)}
                   bind:value={drafts[s.key]}
                 />
+              {/if}
+              {#if s.unusable !== undefined}
+                <div class="adjusted inline" role="status" data-testid={`unusable-${s.key}`}>{unusableNotice(s)}</div>
               {/if}
               {#if perKeyError[s.key]}
                 <p class="field-error" role="alert">{perKeyError[s.key]}</p>
@@ -1254,12 +1381,14 @@
       {#if g.id === SYSLOG_GROUP}
         <!-- Send a test line: to the saved Server, Port and Protocol, with what happened in words. -->
         <div class="syslog-test" data-testid="syslog-test">
-          <Button variant="secondary" size="small" icon="mdi:send" onclick={sendTestLine} loading={testing} disabled={syslogEdited}>Send a test line</Button>
+          <Button variant="secondary" size="small" icon="mdi:send" onclick={sendTestLine} loading={testing} disabled={syslogEdited || !syslogOn}>Send a test line</Button>
           <p class="muted test-hint">
             {#if syslogEdited}
               Save your changes above first: the test line goes to what is saved.
+            {:else if !syslogOn}
+              Syslog is Off: type your syslog server's name or address in Server above and click Save, then send a test line.
             {:else}
-              Sends one line to the saved server now, even while Send logs is Off. With UDP, HOPS can't tell whether it
+              Sends one line to the saved server now. With UDP, HOPS can't tell whether it
               arrived: look for "HOPS test line" on your syslog server.
             {/if}
           </p>

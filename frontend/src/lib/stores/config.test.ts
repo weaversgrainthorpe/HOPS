@@ -188,7 +188,7 @@ describe('server notices across writes', () => {
 
 describe('global Settings save', () => {
   it('saves, then re-reads every cached dashboard status-check base and the notices', async () => {
-    vi.mocked(api.updateSetting).mockResolvedValue(undefined);
+    vi.mocked(api.updateSetting).mockResolvedValue({ success: true });
     vi.mocked(api.getConfig).mockResolvedValue({ ...makeConfig(), notices: [{ id: 'g', text: 'fresh' }] });
     const refresh = vi.spyOn(statusCheckBase, 'refreshAllStatusBases');
     await saveGlobalSetting('status_checks.enabled', 'true');
@@ -203,7 +203,7 @@ describe('global Settings save', () => {
     const b = animatedFolderBackgroundsFor('b');
     expect(get(a)).toBe(true);
     expect(get(b)).toBe(false);
-    vi.mocked(api.updateSetting).mockResolvedValue(undefined);
+    vi.mocked(api.updateSetting).mockResolvedValue({ success: true });
     // The GET's document is otherwise different (a newer name): only `display` is taken from it.
     vi.mocked(api.getConfig).mockResolvedValue(makeConfig(
       dash('a', 3, { name: 'from GET', display: { animations: 'off', stickyBars: false, animatedFolderBackgrounds: false } }),

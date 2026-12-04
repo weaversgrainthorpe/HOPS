@@ -1849,60 +1849,13 @@ export async function deleteBackup(backupName: string): Promise<void> {
   });
 }
 
-// Admin settings — runtime-configurable values backed by the app_settings
-// table. The list is authoritative on the backend: each entry includes its
-// type ("int", "bool", "log_level", "cidr_list", "duration_seconds", ...), default,
-// min/max/enum bounds, and a restartRequired flag for the UI to display.
+// The Settings pages. HOPS answers every setting as it is saved now (GET /api/settings); the shapes
+// are the server's own (generated), sent and received as they are.
 
-export interface SettingDef {
-  key: string;
-  type: string;
-  value: string;
-  default: string;
-  restartRequired: boolean;
-  description: string;
-  min?: number;
-  max?: number;
-  enum?: string[];
-  /** 0 means off: shown as a tick box that turns it on (set by the server's registry, never guessed from min). */
-  zeroOff?: boolean;
-  /** The out-of-range value that was stored, when the server clamped it on load. */
-  adjustedFrom?: string;
-  /** For a setting that applies after a restart: the value the running server uses (read when it started). */
-  inUse?: string;
-  /** The saved value differs from the one in use: it applies when HOPS restarts. From the server, so it survives a reload. */
-  pendingRestart?: boolean;
-  /** The time zone (type time_zone): every zone it may be set to. */
-  zones?: string[];
-  /** The time zone: nothing is saved, so the zone in use (value) was taken from the computer HOPS runs on. */
-  fromComputer?: boolean;
-  /** The time zone: the computer's zone couldn't be read (value and default are then UTC). */
-  computerUnread?: boolean;
-  /** The time zone: HOPS uses UTC without anyone having chosen it; Save confirms it. */
-  confirmZone?: boolean;
-}
+import type { SettingsAnswer, SettingSave, SettingSaved } from '$lib/generated/wire';
+export type { SettingRow, SettingListEntry, SettingsAnswer, SettingsRuntime, SettingSaved } from '$lib/generated/wire';
 
-/** What the running server actually uses, beside the settings. */
-export interface SettingsRuntime {
-  /** HOPS runs in a Docker/Podman container: the port mapping decides its port and where it listens. */
-  container?: boolean;
-  /** The port and Listen on choice HOPS listens on now. */
-  port?: number;
-  listen?: string;
-  /** HOPS was started with --host: it decides where HOPS listens, whatever Listen on says. */
-  hostOverride?: string;
-  /** The saved port couldn't be used at start: HOPS went back to the last one that worked (said in fallbackText). */
-  fallback?: { wantedPort: number; wantedListen: string; usingPort: number; usingListen: string; reason: string };
-  fallbackText?: string;
-  /** The systemd service HOPS runs as ("hops-test"): the restart commands name it. Absent when it isn't one. */
-  systemdUnit?: string;
-  /** systemdUnit is a per-user service (systemctl --user). */
-  systemdUser?: boolean;
-  /** The server's operating system ("linux", "windows", "darwin"): only its restart commands are shown. */
-  os?: string;
-}
-
-export async function listSettings(): Promise<{ settings: SettingDef[]; runtime?: SettingsRuntime }> {
+export async function listSettings(): Promise<SettingsAnswer> {
   return fetchAPI('/settings');
 }
 
@@ -1931,18 +1884,25 @@ export async function sendSyslogTestLine(): Promise<{ ok: boolean; text: string 
   return { ok: r.ok, text: r.text };
 }
 
-export async function updateSetting(key: string, value: string | number): Promise<void> {
-  // Coerce to string at the boundary. Svelte's `bind:value` on
-  // <input type="number"> writes a JS number (or null) into the bound
-  // store regardless of TypeScript annotations, so without this guard
-  // numeric settings serialise as {"value":28} (JSON number) and the
-  // server's `Value string` decoder rejects them with "Invalid JSON body".
-  // String(null) becomes "null" which fails server-side validation with
-  // a real "not an integer" message instead of the cryptic decode error.
-  await fetchAPI(`/settings/${encodeURIComponent(key)}`, {
-    method: 'PUT',
-    body: JSON.stringify({ value: String(value) }),
-  });
+/**
+ * Save one setting (chosen from now on, even when it equals the default). The value goes as text: a
+ * number input hands over a number, so it is made text here. The answer's `warning` is said to the
+ * admin: the setting was saved, but HOPS couldn't start using it at once.
+ */
+export async function updateSetting(key: string, value: string | number): Promise<SettingSaved> {
+  const body: SettingSave = { value: String(value) };
+  return fetchAPI(`/settings/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify(body) });
+}
+
+/** Save a list setting (trusted proxies, syslog certificates): every entry, whole or not at all. */
+export async function updateSettingList(key: string, list: string[]): Promise<SettingSaved> {
+  const body: SettingSave = { list };
+  return fetchAPI(`/settings/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify(body) });
+}
+
+/** Reset one setting: nothing is saved for it, so HOPS's default applies ("Default (N)"). */
+export async function resetSetting(key: string): Promise<SettingSaved> {
+  return fetchAPI(`/settings/${encodeURIComponent(key)}`, { method: 'DELETE' });
 }
 
 // Network discovery — Phase 1.

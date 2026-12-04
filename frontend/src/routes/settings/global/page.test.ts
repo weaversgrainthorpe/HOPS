@@ -27,16 +27,19 @@ vi.mock('$lib/settings/zoneMap', async () => {
 });
 vi.mock('$lib/stores/config', async () => ({
 	...(await vi.importActual<object>('$lib/stores/config')),
-	saveGlobalSetting: vi.fn(async () => {})
+	saveGlobalSetting: vi.fn(async () => ({ success: true })),
+	saveGlobalSettingList: vi.fn(async () => ({ success: true })),
+	resetGlobalSetting: vi.fn(async () => ({ success: true }))
 }));
 
 import * as api from '$lib/utils/api';
-import { saveGlobalSetting, settingsReturn } from '$lib/stores/config';
+import { resetGlobalSetting, saveGlobalSetting, saveGlobalSettingList, settingsReturn } from '$lib/stores/config';
 import { get } from 'svelte/store';
 import { replaceState } from '$app/navigation';
 import { globalNav, resetGlobalNavForTests } from '$lib/settings/globalNav';
 import { globalAnimations } from '$lib/settings/globalAnimations';
 import Page from './+page.svelte';
+import { answering } from '../../../test/settingsAnswer';
 import { waitForRestart, waitForAddress, forgetPortAtLoad } from '$lib/settings/restartHops';
 import { guardNavigation, guardUnload, pageUnsaved, resetEditSessionForTests } from '$lib/stores/editSession';
 import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
@@ -45,8 +48,10 @@ import { forgetServerClock, noteServerClock } from '$lib/utils/dateTime';
 // The map's own projection (a plain node build script), so a click lands where the map draws a place.
 import { HEIGHT, project } from '../../../../scripts/generate-zone-map.mjs';
 
-const listSettings = api.listSettings as unknown as ReturnType<typeof vi.fn>;
+const listSettings = answering(api.listSettings);
 const save = saveGlobalSetting as unknown as ReturnType<typeof vi.fn>;
+const saveList = saveGlobalSettingList as unknown as ReturnType<typeof vi.fn>;
+const resetSetting = resetGlobalSetting as unknown as ReturnType<typeof vi.fn>;
 const loadMap = loadZoneMap as unknown as ReturnType<typeof vi.fn>;
 
 const LOG = { key: 'log.level', value: 'info', default: 'info', type: 'log_level', enum: ['debug', 'info'], description: 'Log level', restartRequired: false };
@@ -240,7 +245,8 @@ describe('/settings/global', () => {
 describe('/settings/global upload limits', () => {
 	const MB = 1048576;
 	const IMPORT = { key: 'upload.max_bytes_import', value: String(50 * MB), default: String(50 * MB), type: 'bytes', min: MB, max: 200 * MB, description: 'Imports bigger than this are refused.', restartRequired: false };
-	const ICON = { key: 'upload.max_bytes_icon', value: String(10 * MB), default: String(2 * MB), type: 'bytes', min: MB, max: 10 * MB, description: 'Icon uploads bigger than this are refused.', restartRequired: false, adjustedFrom: String(1024 * MB) };
+	const UNUSABLE_ICON = "HOPS can't use the saved value \"1073741824\": Use a size from 1 MB to 10 MB. Until you save this setting again, HOPS uses its default.";
+	const ICON = { key: 'upload.max_bytes_icon', value: String(2 * MB), default: String(2 * MB), type: 'bytes', min: MB, max: 10 * MB, description: 'Icon uploads bigger than this are refused.', restartRequired: false, chosen: true, unusable: UNUSABLE_ICON };
 
 	beforeEach(() => listSettings.mockResolvedValue({ settings: [IMPORT, ICON] }));
 
@@ -276,18 +282,19 @@ describe('/settings/global upload limits', () => {
 		});
 	}
 
-	it('a value clamped on load shows "Lowered from X MB to the new maximum Y MB"', async () => {
+	it("a saved value HOPS can't use is said in HOPS's own words, the default is shown, and saving the row again clears it", async () => {
 		render(Page);
-		expect(await screen.findAllByText(/Lowered from 1024 MB to the new maximum 10 MB/)).not.toHaveLength(0);
+		// Said at the top (with the row's name) and on the row.
+		expect(await screen.findAllByText(new RegExp(UNUSABLE_ICON.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toHaveLength(2);
 		const icon = screen.getByLabelText(/Largest icon/) as HTMLInputElement;
-		expect(icon.value).toBe('10');
-		// Saving the setting is how the admin acknowledges it, so Save is available.
+		expect(icon.value).toBe('2');
+		// Saving the setting again is how the admin puts it right, so Save is available.
 		const row = icon.closest('.row') as HTMLElement;
 		const saveBtn = Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save') as HTMLButtonElement;
 		expect(saveBtn.disabled).toBe(false);
 		await fireEvent.click(saveBtn);
-		await waitFor(() => expect(save).toHaveBeenCalledWith('upload.max_bytes_icon', String(10 * MB)));
-		await waitFor(() => expect(screen.queryByText(/Lowered from/)).toBeNull());
+		await waitFor(() => expect(save).toHaveBeenCalledWith('upload.max_bytes_icon', String(2 * MB)));
+		await waitFor(() => expect(screen.queryByText(/HOPS can't use the saved value/)).toBeNull());
 	});
 });
 
@@ -471,8 +478,8 @@ describe('/settings/global leaving with unsaved changes', () => {
 		expect(get(pageUnsaved)).toBe(false);
 	});
 
-	it('a value adjusted on load (Save to acknowledge it) is not an unsaved edit', async () => {
-		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, adjustedFrom: '99999' }] });
+	it("a saved value HOPS can't use (Save puts it right) is not an unsaved edit", async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, chosen: true, unusable: "HOPS can't use the saved value \"99999\": Use a whole number from 1 to 65535. Until you save this setting again, HOPS uses its default." }] });
 		render(Page);
 		await portRow();
 		await Promise.resolve();
@@ -866,21 +873,22 @@ describe('/settings/global Date and time style', () => {
 		expect(labels[3]).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/);
 	});
 
-	it('Task 162 L3: says when a saved number could not be read and the default is in use', async () => {
-		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, adjustedFrom: 'eighty' }] });
+	it("Task 162 L3: says, in HOPS's words, when a saved number can't be used and the default is in use", async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, chosen: true, unusable: "HOPS can't use the saved value \"eighty\": Use a whole number from 1 to 65535. Until you save this setting again, HOPS uses its default." }] });
 		render(Page);
 		await waitFor(() => expect(document.querySelector('.adjusted-banner')).toBeTruthy());
 		const banner = document.querySelector('.adjusted-banner') as HTMLElement;
-		expect(banner.textContent).toContain('The saved value "eighty" couldn\'t be read, so it uses the default, 8080.');
+		expect(banner.textContent).toContain('Port HOPS answers on: HOPS can\'t use the saved value "eighty": Use a whole number from 1 to 65535. Until you save this setting again, HOPS uses its default.');
+		expect(screen.getByTestId('unusable-server.port')).toHaveTextContent('HOPS can\'t use the saved value "eighty"');
 	});
 
-	it('says when a saved style this HOPS doesn\'t offer was replaced by the default', async () => {
-		listSettings.mockResolvedValue({ settings: [{ ...STYLE, adjustedFrom: 'klingon' }] });
+	it('says when a saved style this HOPS doesn\'t offer can\'t be used', async () => {
+		listSettings.mockResolvedValue({ settings: [{ ...STYLE, chosen: true, unusable: "HOPS can't use the saved value \"klingon\": Choose one of the styles in the list. Until you save this setting again, HOPS uses its default." }] });
 		render(Page);
 		await screen.findByLabelText(/Date and time style/);
 		const banner = document.querySelector('.adjusted-banner') as HTMLElement;
-		expect(banner.textContent).toContain("Some saved settings couldn't be used as they were and have been changed. Save each one to confirm.");
-		expect(banner.textContent).toMatch(/Date and time style: The saved choice "klingon" isn't one this HOPS offers, so it uses \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}\./);
+		expect(banner.textContent).toContain("Some saved settings can't be used as they are. Save each one again to put it right.");
+		expect(banner.textContent).toContain('Date and time style: HOPS can\'t use the saved value "klingon": Choose one of the styles in the list. Until you save this setting again, HOPS uses its default.');
 	});
 });
 
@@ -1325,7 +1333,9 @@ describe('/settings/global: Time zone', () => {
 		expect(l.textContent?.trim()).toMatch(SYDNEY);
 		expect(row.classList.contains('dirty')).toBe(true);
 		await fireEvent.click(button(row, 'Save')!);
-		await waitFor(() => expect(save).toHaveBeenCalledWith('time.zone', ''));
+		// Stored as "not set" (the one Reset every setting has), never as a zone or an empty one.
+		await waitFor(() => expect(resetSetting).toHaveBeenCalledWith('time.zone'));
+		expect(save).not.toHaveBeenCalled();
 		expect(await screen.findByTestId('time-zone-from-computer')).toHaveTextContent('Taken from the computer HOPS runs on.');
 		expect(l.textContent?.trim()).toMatch(SYDNEY);
 		// Nothing saved, the computer's zone in use: no Reset to default left to offer.
@@ -1345,7 +1355,7 @@ describe('/settings/global: Time zone', () => {
 	});
 
 	it('a saved zone this HOPS does not know is said in hours, with the zone in use on the label; no name anywhere on the row', async () => {
-		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Europe/London', default: 'Europe/London', adjustedFrom: 'Mars/Olympus_Mons' }] });
+		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Europe/London', default: 'Europe/London', chosen: true, unusable: "HOPS can't use the saved value \"Mars/Olympus_Mons\": HOPS doesn't know that time zone. Until you save this setting again, HOPS uses its default." }] });
 		render(Page);
 		const l = await label();
 		await screen.findByTestId('zone-map-frame');

@@ -1,12 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import registry from '../../../../backend/internal/settings/testdata/setting_keys.json';
+import { SETTING_KEYS } from '$lib/generated/settings';
+
+// Every setting the server has, in its order: generated from the server's own list (npm run twins).
+const registry = { keys: SETTING_KEYS };
 import { OPTION_LABELS, GLOBAL_SETTING_GROUPS, OTHER_GROUP, SETTING_LABELS, DASHBOARD_DEFAULT_KEYS, SET_ELSEWHERE, globalSettingsPath, groupSettings, jumpBehaviour, settingLabel } from './globalGroups';
 
-// THE grouping table for Global settings (group → ordered keys). The server registry's key
-// list is shared with the Go suite through backend/internal/settings/testdata/setting_keys.json
-// (conventions in setting_keys.README.md), so a new server setting fails here until it is placed.
+// THE grouping table for Global settings (group → ordered keys). The server's list of settings is the
+// generated one (lib/generated/settings.ts, kept current by the twins guard), so a new server setting
+// fails here until it is placed.
 describe('global settings grouping table', () => {
 	it('is the settings table, in order', () => {
 		expect(GLOBAL_SETTING_GROUPS.map((g) => [g.id, g.label])).toEqual([
@@ -25,7 +28,7 @@ describe('global settings grouping table', () => {
 		const keysOf = (id: string) => GLOBAL_SETTING_GROUPS.find((g) => g.id === id)!.keys;
 		// Task 128: next to the log level, On/Off first and the certificate (TLS only) last.
 		expect(keysOf('syslog')).toEqual([
-			'syslog.enabled', 'syslog.server', 'syslog.port', 'syslog.protocol', 'syslog.min_level', 'syslog.tls_certificate'
+			'syslog.server', 'syslog.port', 'syslog.protocol', 'syslog.min_level', 'syslog.tls_certificate'
 		]);
 		expect(keysOf('sign-in-security')).toEqual([
 			'auth.session_lifetime_hours', 'auth.session_idle_hours', 'auth.login_rate_limit_per_min', 'proxy.trusted_cidrs'
@@ -83,7 +86,11 @@ describe('global settings grouping table', () => {
 
 	// Task 140: the one exception, by name. It is a real registry key, not in the table, and says where it is set.
 	it('leaves out only Your domain, which is set on Settings › Discovery › New scan', () => {
-		expect(SET_ELSEWHERE).toEqual({ 'discovery.domain': 'Settings › Discovery › New scan' });
+		expect(SET_ELSEWHERE).toEqual({
+			'discovery.domain': 'Settings › Discovery › New scan',
+			// No switch of its own: syslog is On exactly while a server is saved.
+			'syslog.enabled': 'Settings › Global settings › Send logs to a syslog server › Server'
+		});
 		const inTable = new Set(GLOBAL_SETTING_GROUPS.flatMap((g) => g.keys));
 		for (const k of Object.keys(SET_ELSEWHERE)) {
 			expect(registry.keys, `${k} is not a server key`).toContain(k);

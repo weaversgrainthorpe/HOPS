@@ -161,7 +161,9 @@ beforeEach(() => {
   vi.mocked(api.getLastLinkCheck).mockResolvedValue(null);
   vi.mocked(api.getDeadLinks).mockResolvedValue(deadReport([]));
   vi.mocked(api.listSettings).mockResolvedValue({
-    settings: [{ key: 'status.checks_enabled', type: 'bool', value: 'true', default: 'true', restartRequired: false, description: '' }]
+    settings: [{ key: 'status.checks_enabled', type: 'bool', value: 'true', chosen: false, default: 'true', restartRequired: false, description: '' }],
+    runtime: { container: false, os: 'linux', port: 8080, listen: 'all' },
+    syslogOn: false
   });
   try {
     localStorage.clear();

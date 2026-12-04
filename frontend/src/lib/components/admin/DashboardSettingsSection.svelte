@@ -22,7 +22,7 @@
   import {
     getDashboardSettings,
     listSettings,
-    type SettingDef,
+    type SettingRow as Setting,
     type SettingsChanges,
     MigrationFailedError,
     type EffectiveDashboardSettings
@@ -156,8 +156,8 @@
   // A tick-box row's amount while it is unticked, so ticking it again brings it back; with nothing to
   // bring back, the global value if that is on, else the global setting's own default (zeroOffOnAmount).
   let lastAmount = $state<Record<string, number>>({});
-  let globalDefs = $state<Record<string, SettingDef>>({});
-  const globalOf = (r: Row): SettingDef | undefined => (r.globalKey ? globalDefs[r.globalKey] : undefined);
+  let globalDefs = $state<Record<string, Setting>>({});
+  const globalOf = (r: Row): Setting | undefined => (r.globalKey ? globalDefs[r.globalKey] : undefined);
   // Whether a tick-box row is ticked (its amount box showing): apart from the value, so typing 0 into
   // the amount stays a refused amount instead of silently switching the row off.
   let tickedRows = $state<Record<string, boolean>>({});
