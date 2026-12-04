@@ -22,7 +22,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
-	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // Task 195: outside pictures are copied in ONCE, when old data arrives, and never again by HOPS itself.
@@ -620,10 +619,7 @@ func restartRouterInDir(t *testing.T, db *sql.DB, dir string) (*Router, http.Han
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc, err := settings.New(db)
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc := testLiveSettings(t, nil, nil)
 	store := discovery.NewStore(db)
 	return NewRouter(db, auth.NewService(db), &config.Config{DataDir: dir}, svc, time.Now(), store, testOrchestrator(store, svc), migration)
 }

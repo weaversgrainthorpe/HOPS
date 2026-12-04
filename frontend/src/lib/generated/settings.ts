@@ -338,3 +338,75 @@ export const SETTING_KEYS: readonly string[] = SETTING_DEFINITIONS.map((d) => d.
 export function settingDefinition(key: string): SettingDefinition | undefined {
   return SETTING_DEFINITIONS.find((d) => d.key === key);
 }
+
+/** Each setting's name on its row of Settings › Global settings, by key. (Go: store.PageSettingLabels) */
+export const SETTING_LABELS: Readonly<Record<string, string>> = {
+  "server.port": "Port HOPS answers on",
+  "server.listen": "Listen on",
+  "log.level": "How much HOPS writes to its log",
+  "proxy.trusted_cidrs": "Trusted proxy addresses",
+  "auth.login_rate_limit_per_min": "Failed sign-ins allowed per minute",
+  "auth.session_lifetime_hours": "Stay signed in for",
+  "auth.session_idle_hours": "Sign out when unused for",
+  "editmode.idle_timeout_minutes": "Leave edit mode after",
+  "status.checks_enabled": "Check whether tiles are up",
+  "status.check_interval_minutes": "Check every",
+  "status.check_timeout_seconds": "Wait for an answer for",
+  "status.dead_after_hours": "Treat a link as dead after",
+  "upload.max_bytes_import": "Largest import file",
+  "upload.max_bytes_background": "Largest background",
+  "upload.max_bytes_icon": "Largest icon",
+  "upload.max_bytes_backup": "Largest backup you can upload",
+  "backup.count": "Number of backups kept",
+  "http.read_header_timeout_seconds": "Wait for a browser to start sending",
+  "http.read_timeout_seconds": "Longest time for a browser to send",
+  "http.write_timeout_seconds": "Longest time to send a reply",
+  "http.idle_timeout_seconds": "Keep an idle connection open for",
+  "discovery.max_parallel_probes": "Devices scanned at once",
+  "discovery.per_host_timeout_seconds": "Time per port",
+  "discovery.max_scan_minutes": "Longest scan",
+  "folders.animated_backgrounds": "Moving folder backgrounds",
+  "display.animations": "Animations",
+  "display.signed_out_buttons": "Show the edit and Settings buttons to visitors",
+  "display.sticky_bars": "Keep the tabs and Recently used at the top while scrolling",
+  "display.date_style": "Date and time style",
+  "time.zone": "Time zone",
+  "syslog.server": "Server",
+  "syslog.port": "Port",
+  "syslog.protocol": "Protocol",
+  "syslog.min_level": "Lowest level to send",
+  "syslog.tls_certificate": "Server certificate",
+};
+
+/**
+ * The words of each choice of a setting with choices, by key then stored value. The date style has
+ * none here: the page shows each as the time now in that style. (Go: store.PageChoiceWords)
+ */
+export const SETTING_CHOICE_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "server.listen": {
+    "all": "Every network connection",
+    "local": "This computer only",
+  },
+  "log.level": {
+    "debug": "Everything",
+    "info": "Normal",
+    "warn": "Warnings and errors",
+    "error": "Errors only",
+  },
+  "display.animations": {
+    "off": "Off",
+    "on": "On",
+    "always": "Always",
+  },
+  "syslog.protocol": {
+    "udp": "UDP",
+    "tcp": "TCP",
+    "tls": "TLS (TCP with TLS)",
+  },
+  "syslog.min_level": {
+    "debug": "Everything",
+    "info": "Normal and above",
+    "warn": "Warnings and errors",
+    "error": "Errors only",
+  },
+};

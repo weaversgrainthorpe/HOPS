@@ -211,7 +211,7 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 	// Only a memory: the scan runs with its own either way, and the page
 	// says when it couldn't be kept.
 	answer := createScanAnswer{Scan: scan}
-	if err := r.settings.Set(settings.KeyDiscoveryDomain, domain); err != nil {
+	if _, err := r.settings.Set(req.Context(), settings.KeyDiscoveryDomain, domain); err != nil {
 		slog.Error("discovery: couldn't remember the scan's domain", "component", "discovery", "scan_id", scan.ID, "error", err)
 		answer.DomainNotRemembered = "The scan started, but HOPS couldn't remember its domain for your next scan, so type it again next time. Details are in Settings › Logs."
 	}

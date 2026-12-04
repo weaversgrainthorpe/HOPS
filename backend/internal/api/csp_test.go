@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 
@@ -229,7 +230,7 @@ func TestAppCSPImgSrcPortsFromSettings(t *testing.T) {
 	if got := get(); got != "img-src 'self' data: http://localhost:8080 https://localhost:8080" {
 		t.Errorf("no change waiting: %q", got)
 	}
-	if err := r.settings.Set(settings.KeyServerPort, "9090"); err != nil {
+	if _, err := r.settings.Set(context.Background(), settings.KeyServerPort, "9090"); err != nil {
 		t.Fatal(err)
 	}
 	if got := get(); got != "img-src 'self' data: http://localhost:8080 https://localhost:8080 http://localhost:9090 https://localhost:9090" {
@@ -246,7 +247,7 @@ func TestConfigSaysRestartPortWaiting(t *testing.T) {
 	if _, cfg := c.do("GET", "/api/config", nil); cfg["restartPortWaiting"] != float64(0) {
 		t.Errorf("nothing waiting: %v", cfg["restartPortWaiting"])
 	}
-	if err := r.settings.Set(settings.KeyServerPort, "9090"); err != nil {
+	if _, err := r.settings.Set(context.Background(), settings.KeyServerPort, "9090"); err != nil {
 		t.Fatal(err)
 	}
 	if _, cfg := c.do("GET", "/api/config", nil); cfg["restartPortWaiting"] != float64(9090) {

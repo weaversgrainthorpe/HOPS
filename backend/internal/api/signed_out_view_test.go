@@ -189,7 +189,8 @@ func TestNoticesOnlyForAdmins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	router, db := setupTestRouterWithSettingsRows(t, string(b), nil, oldUploadDefaults())
+	router, db := setupTestRouterSeeded(t, string(b))
+	armOneTimeNotice(t, db)
 	session, csrf := loginTestUserWithCSRF(t, router)
 	get := func(withSession bool) map[string]any {
 		req := httptest.NewRequest("GET", "/api/config", nil)
@@ -223,12 +224,12 @@ func TestNoticesOnlyForAdmins(t *testing.T) {
 	}
 	found := false
 	for _, n := range ns {
-		if m, _ := n.(map[string]any); m["id"] == uploadNoticeID {
+		if m, _ := n.(map[string]any); m["id"] == oneTimeNoticeID {
 			found = true
 		}
 	}
 	if !found {
-		t.Errorf("admin: no upload-limit notice in %v", ns)
+		t.Errorf("admin: no one-time notice in %v", ns)
 	}
 }
 

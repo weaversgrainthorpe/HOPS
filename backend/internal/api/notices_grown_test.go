@@ -11,7 +11,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
-	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // The folders the move to 3.2 made bigger are named in a one-time notice (fix round 2: never log-only).
@@ -73,10 +72,7 @@ func TestMigrationNoticesSurviveRestart(t *testing.T) {
 // restartRouterWith is restartRouter with the start-up migration's outcome replaced by migration.
 func restartRouterWith(t *testing.T, db *sql.DB, migration configdoc.MigrationResult) http.Handler {
 	t.Helper()
-	svc, err := settings.New(db)
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc := testLiveSettings(t, nil, nil)
 	store := discovery.NewStore(db)
 	cfg := &config.Config{DataDir: t.TempDir()}
 	_, h := NewRouter(db, auth.NewService(db), cfg, svc, time.Now(), store, testOrchestrator(store, svc), migration)

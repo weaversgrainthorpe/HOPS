@@ -87,7 +87,7 @@ func TestCreateScan_KeepsAndRemembersItsDomain(t *testing.T) {
 	if first.DomainLinks != "lab.example.com" {
 		t.Fatalf("scan keeps %q, want lab.example.com", first.DomainLinks)
 	}
-	if got := r.settings.Get(settings.KeyDiscoveryDomain); got != "lab.example.com" {
+	if got := r.settings.Text(settings.KeyDiscoveryDomain); got != "lab.example.com" {
 		t.Errorf("remembered %q, want lab.example.com", got)
 	}
 
@@ -102,7 +102,7 @@ func TestCreateScan_KeepsAndRemembersItsDomain(t *testing.T) {
 	if none.DomainLinks != "" {
 		t.Errorf("scan keeps %q, want none", none.DomainLinks)
 	}
-	if got := r.settings.Get(settings.KeyDiscoveryDomain); got != "" {
+	if got := r.settings.Text(settings.KeyDiscoveryDomain); got != "" {
 		t.Errorf("remembered %q after an empty box, want none", got)
 	}
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // Phase 2.2's tests: synthetic databases in each released schema (testdata/oldtables/<release>.sql, the
@@ -652,38 +653,32 @@ func TestOldNotices(t *testing.T) {
 	}
 }
 
-// The listing names each setting as its row on the Settings page does: the words here are the page's.
-func TestSettingWordsMatchThePage(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "frontend", "src", "lib", "settings", "globalGroups.ts"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	src := string(b)
-	labels := regexp.MustCompile(`(?s)SETTING_LABELS[^{]*\{(.*?)\n\};`).FindStringSubmatch(src)
-	if labels == nil {
-		t.Fatal("no SETTING_LABELS in globalGroups.ts")
-	}
-	page := map[string]string{}
-	for _, m := range regexp.MustCompile(`'([^']+)': '([^']*)'`).FindAllStringSubmatch(labels[1], -1) {
-		page[m[1]] = m[2]
-	}
-	if len(page) != len(settingLabels) {
-		t.Errorf("the page has %d labels, the store %d", len(page), len(settingLabels))
-	}
-	for k, v := range page {
-		if settingLabels[k] != v {
-			t.Errorf("%s: page %q, store %q", k, v, settingLabels[k])
+// The one list of words has every row of the Settings page: a label for each setting with a row, and
+// words for each choice of each setting with choices (the date style's are worked out on the page).
+func TestSettingWordsCoverEverySetting(t *testing.T) {
+	labels, choices := PageSettingLabels(), PageChoiceWords()
+	for _, d := range settings.Definitions {
+		if !subscribable(d.Key) {
+			if _, has := labels[d.Key]; has {
+				t.Errorf("%s has no row on the Settings page, yet a label for one", d.Key)
+			}
+			continue
+		}
+		if d.Key != settings.KeyDiscoveryDomain && strings.TrimSpace(labels[d.Key]) == "" {
+			t.Errorf("%s has no label", d.Key)
+		}
+		if d.Key == settings.KeyDisplayDateStyle {
+			continue
+		}
+		for _, c := range d.Enum {
+			if strings.TrimSpace(choices[d.Key][c]) == "" {
+				t.Errorf("%s: the choice %q has no words", d.Key, c)
+			}
 		}
 	}
-	opts := regexp.MustCompile(`(?s)OPTION_LABELS[^=]*= \{(.*?)\n\};`).FindStringSubmatch(src)
-	if opts == nil {
-		t.Fatal("no OPTION_LABELS in globalGroups.ts")
-	}
-	for _, m := range regexp.MustCompile(`'([^']+)': \{([^}]*)\}`).FindAllStringSubmatch(opts[1], -1) {
-		for _, o := range regexp.MustCompile(`(\w+): '([^']*)'`).FindAllStringSubmatch(m[2], -1) {
-			if settingChoiceWords[m[1]][o[1]] != o[2] {
-				t.Errorf("%s %s: page %q, store %q", m[1], o[1], o[2], settingChoiceWords[m[1]][o[1]])
-			}
+	for k := range labels {
+		if _, ok := settings.Lookup(k); !ok {
+			t.Errorf("a label for %q, which is no setting", k)
 		}
 	}
 }

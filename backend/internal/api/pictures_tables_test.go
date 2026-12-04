@@ -133,7 +133,7 @@ func TestTablesIconUploadRefusals(t *testing.T) {
 			t.Errorf("%s: %d %q", name, code, words)
 		}
 	}
-	if err := r.settings.Set(settings.KeyUploadMaxBytesIcon, "1048576"); err != nil {
+	if _, err := r.settings.Set(context.Background(), settings.KeyUploadMaxBytesIcon, "1048576"); err != nil {
 		t.Fatal(err)
 	}
 	big := append(pngBytes(t), bytes.Repeat([]byte{0}, 1<<20)...)

@@ -17,6 +17,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings/settingstest"
 	_ "modernc.org/sqlite"
 )
 
@@ -25,7 +26,7 @@ import (
 // avoid importing it).
 // The v2 fixture is converted with configdoc.MigrateV2 so the checker sees a
 // real v3 document.
-func newTestChecker(t *testing.T, configJSON string) (*Checker, *sql.DB, *settings.Service) {
+func newTestChecker(t *testing.T, configJSON string) (*Checker, *sql.DB, *settingstest.Reader) {
 	t.Helper()
 	var v2 configdoc.Obj
 	if err := json.Unmarshal([]byte(configJSON), &v2); err != nil {
@@ -38,7 +39,7 @@ func newTestChecker(t *testing.T, configJSON string) (*Checker, *sql.DB, *settin
 	return newTestCheckerDoc(t, v3)
 }
 
-func newTestCheckerDoc(t *testing.T, doc configdoc.Obj) (*Checker, *sql.DB, *settings.Service) {
+func newTestCheckerDoc(t *testing.T, doc configdoc.Obj) (*Checker, *sql.DB, *settingstest.Reader) {
 	t.Helper()
 	b, err := json.Marshal(doc)
 	if err != nil {
@@ -47,7 +48,7 @@ func newTestCheckerDoc(t *testing.T, doc configdoc.Obj) (*Checker, *sql.DB, *set
 	return newTestCheckerRaw(t, string(b))
 }
 
-func newTestCheckerRaw(t *testing.T, configJSON string) (*Checker, *sql.DB, *settings.Service) {
+func newTestCheckerRaw(t *testing.T, configJSON string) (*Checker, *sql.DB, *settingstest.Reader) {
 	t.Helper()
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
@@ -63,10 +64,7 @@ func newTestCheckerRaw(t *testing.T, configJSON string) (*Checker, *sql.DB, *set
 	if _, err := db.Exec("INSERT OR REPLACE INTO config (id, data) VALUES (1, ?)", configJSON); err != nil {
 		t.Fatalf("insert config: %v", err)
 	}
-	svc, err := settings.New(db)
-	if err != nil {
-		t.Fatalf("settings.New: %v", err)
-	}
+	svc := settingstest.New()
 	return NewChecker(db, svc), db, svc
 }
 
@@ -107,7 +105,7 @@ func configWith(base string) string {
 
 // newTwoDash builds two dashboards (tiles a1, b1 both ticked, so On) through MigrateV2 and then sets d2's
 // per-dashboard overrides (MigrateV2 resets settings to all-null).
-func newTwoDash(t *testing.T, base, d2Settings string) (*Checker, *sql.DB, *settings.Service) {
+func newTwoDash(t *testing.T, base, d2Settings string) (*Checker, *sql.DB, *settingstest.Reader) {
 	t.Helper()
 	var v2 configdoc.Obj
 	if err := json.Unmarshal([]byte(twoDashConfig(base)), &v2); err != nil {

@@ -129,28 +129,30 @@ func TestUploadLimitsEndpoint(t *testing.T) {
 	}
 }
 
-func TestSettingsListReportsClampedValues(t *testing.T) {
+// A saved value this HOPS can't use (outside the range it allows: another release's, or another program's):
+// the default is in use, the row says why in plain words, and saving the setting again clears it.
+func TestSettingsListReportsAnUnusableSavedValue(t *testing.T) {
 	router, _ := setupTestRouterWithSettingsRows(t, "", nil, map[string]string{
-		settings.KeyUploadMaxBytesImport: strconv.Itoa(1 << 30),
+		rawSettingPrefix + "upload_max_import_bytes": strconv.Itoa(1 << 30),
 	})
 	tok, csrf := loginTestUserWithCSRF(t, router)
 	list := getSettings(t, router, tok, csrf)
 	imp := findSetting(t, list, settings.KeyUploadMaxBytesImport)
-	if imp.Value != strconv.Itoa(200<<20) {
-		t.Errorf("value = %s, want the 200 MB ceiling", imp.Value)
+	if imp.Value != imp.Default || !imp.Chosen {
+		t.Errorf("value = %s (chosen %v), want the default %s in use, and still chosen", imp.Value, imp.Chosen, imp.Default)
 	}
-	if imp.AdjustedFrom == nil || *imp.AdjustedFrom != strconv.Itoa(1<<30) {
-		t.Errorf("adjustedFrom = %v, want the stored 1 GB", imp.AdjustedFrom)
+	if !strings.Contains(imp.Unusable, "1073741824") || !strings.Contains(imp.Unusable, "Use a size from 1 MB to 200 MB.") {
+		t.Errorf("unusable = %q, want the saved value and why it can't be used", imp.Unusable)
 	}
-	if bg := findSetting(t, list, settings.KeyUploadMaxBytesBackground); bg.AdjustedFrom != nil {
-		t.Errorf("background adjustedFrom = %q, want none", *bg.AdjustedFrom)
+	if bg := findSetting(t, list, settings.KeyUploadMaxBytesBackground); bg.Unusable != "" {
+		t.Errorf("background unusable = %q, want none", bg.Unusable)
 	}
 	// Saving clears it.
 	if w := putSetting(t, router, tok, csrf, settings.KeyUploadMaxBytesImport, strconv.Itoa(200<<20)); w.Code != http.StatusOK {
 		t.Fatal(w.Body.String())
 	}
-	if imp := findSetting(t, getSettings(t, router, tok, csrf), settings.KeyUploadMaxBytesImport); imp.AdjustedFrom != nil {
-		t.Errorf("after save adjustedFrom = %q, want none", *imp.AdjustedFrom)
+	if imp := findSetting(t, getSettings(t, router, tok, csrf), settings.KeyUploadMaxBytesImport); imp.Unusable != "" {
+		t.Errorf("after save unusable = %q, want none", imp.Unusable)
 	}
 }
 
@@ -167,10 +169,7 @@ func TestLargeUploadSpillsToDiskNotMemory(t *testing.T) {
 	if _, err := db.Exec(`CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`); err != nil {
 		t.Fatal(err)
 	}
-	svc, err := settings.New(db)
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc := testLiveSettings(t, nil, nil)
 	r := &Router{settings: svc}
 	body, ct := multipartFile(t, "file", "big.json", "application/json", bytes.Repeat([]byte("x"), 3<<20)) // 3 MB
 	req := httptest.NewRequest("POST", "/api/config/import", body)
@@ -195,18 +194,14 @@ func TestLargeUploadSpillsToDiskNotMemory(t *testing.T) {
 // through omitempty: the admin would never be told).
 func TestSettingsListReportsUnknownChoicesEvenEmpty(t *testing.T) {
 	router, _ := setupTestRouterWithSettingsRows(t, "", nil, map[string]string{
-		settings.KeyDisplayDateStyle:  "",
-		settings.KeyDisplayAnimations: "sometimes",
+		rawSettingPrefix + "animations": "sometimes",
 	})
 	tok, csrf := loginTestUserWithCSRF(t, router)
-	list := getSettings(t, router, tok, csrf)
-	for key, want := range map[string]string{settings.KeyDisplayDateStyle: "", settings.KeyDisplayAnimations: "sometimes"} {
-		s := findSetting(t, list, key)
-		if s.Value != s.Default {
-			t.Errorf("%s: value %q, want the default %q", key, s.Value, s.Default)
-		}
-		if s.AdjustedFrom == nil || *s.AdjustedFrom != want {
-			t.Errorf("%s: adjustedFrom = %v, want %q reported", key, s.AdjustedFrom, want)
-		}
+	s := findSetting(t, getSettings(t, router, tok, csrf), settings.KeyDisplayAnimations)
+	if s.Value != s.Default {
+		t.Errorf("value %q, want the default %q", s.Value, s.Default)
+	}
+	if !strings.Contains(s.Unusable, `"sometimes"`) {
+		t.Errorf("unusable = %q, want the saved choice named", s.Unusable)
 	}
 }

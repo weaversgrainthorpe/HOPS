@@ -129,7 +129,7 @@ func (r *Router) copyBackgroundIn(ctx context.Context, raw string) copyOutcome {
 	if err != nil {
 		return copyOutcome{Kind: whyNotPicture, Reason: whyNotAddress}
 	}
-	limit := int64(r.settings.GetInt(uploadBackground.key))
+	limit := int64(r.settings.Int(uploadBackground.key))
 	img, err := discovery.FetchImage(ctx, u, limit, pictureCopyLookup)
 	if err != nil {
 		return fetchFailure(err, uploadBackground.largest, limit)
@@ -205,7 +205,7 @@ func copyEach(ctx context.Context, addrs []string, copyOne func(context.Context,
 // copyReplyBudget is how long copying may take while a request waits: min(copyReplyCap, the reply
 // time in use − copyReplyMargin); 0 when nothing is left.
 func (r *Router) copyReplyBudget() time.Duration {
-	wt := time.Duration(r.settings.GetInt(settings.KeyHTTPWriteTimeoutSeconds)) * time.Second
+	wt := time.Duration(r.settings.Int(settings.KeyHTTPWriteTimeoutSeconds)) * time.Second
 	if v, ok := r.inUseValue(settings.KeyHTTPWriteTimeoutSeconds); ok {
 		var n int
 		if _, err := fmt.Sscan(v, &n); err == nil && n > 0 {

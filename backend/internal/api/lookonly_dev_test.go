@@ -56,6 +56,9 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 	}
 	// shape names a dashboard's own route by {id}, whichever id it was walked with.
 	shape := func(p string) string {
+		if p == "/api/settings/x" {
+			return "/api/settings/{key}"
+		}
 		for _, prefix := range []string{"/api/icons/", "/api/backgrounds/categories/", "/api/backgrounds/", "/api/icon-categories/"} {
 			if ref, ok := strings.CutPrefix(p, prefix); ok && ref == "x" {
 				return prefix + "{ref}"
@@ -113,6 +116,8 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"DELETE /api/backgrounds/categories/{ref}": true,
 		// The tile dialog's lookup (it writes nothing; the page's own icon it finds is saved through /api/icons/found).
 		"POST /api/lookup": true,
+		// Phase 3.5: settings (save and Reset of one setting), and syslog's Send a test line (it changes nothing).
+		"PUT /api/settings/{key}": true, "DELETE /api/settings/{key}": true, "POST /api/syslog/test": true,
 	}
 	if fmt.Sprint(opened) != fmt.Sprint(want) {
 		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
@@ -202,7 +207,7 @@ func TestLookOnlyBannerForTheAdmin(t *testing.T) {
 	first, _ := notices[0].(map[string]any)
 	// The banner names what works, from the one list (lookOnlyAreas), and the routine backups it skips (tenet 9).
 	const want = "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying to another " +
-		"dashboard and pictures work; everything else is switched off, and HOPS takes no routine backups."
+		"dashboard, pictures and settings work; everything else is switched off, and HOPS takes no routine backups."
 	if first["id"] != "look-only-preview" || first["text"] != want || first["sticky"] != true {
 		t.Fatalf("%v", first)
 	}
@@ -213,7 +218,7 @@ func TestLookOnlyBannerForTheAdmin(t *testing.T) {
 func TestLookOnlyOldCodeFetchesNoOutsidePictures(t *testing.T) {
 	site := newPicSite(t)
 	doc := outsideDoc(t, outsidePlaces{dashBg: site.url("/sky.png"), tabIcon: site.url("/moon.png")})
-	r, _, db := setupTestRouterCfg(t, doc, nil, nil, t.TempDir(), switchCopy)
+	r, _, db := setupTestRouterCfg(t, doc, nil, nil, t.TempDir(), switchCopy, nil)
 	if n := site.hits.Load(); n != 0 {
 		t.Fatalf("the old code fetched %d times", n)
 	}
@@ -257,9 +262,9 @@ func TestLookOnlyBannerFollowsTheList(t *testing.T) {
 	saved := lookOnlyAreas
 	t.Cleanup(func() { lookOnlyAreas = saved })
 	lookOnlyAreas = append(append(lookOnlyAreas[:0:0], saved...), saved[0])
-	lookOnlyAreas[len(lookOnlyAreas)-1].words = "changing settings"
+	lookOnlyAreas[len(lookOnlyAreas)-1].words = "backups"
 	if got := lookOnlyBanner(); got != "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying "+
-		"to another dashboard, pictures and changing settings work; everything else is switched off, and HOPS takes no routine backups." {
+		"to another dashboard, pictures, settings and backups work; everything else is switched off, and HOPS takes no routine backups." {
 		t.Fatal(got)
 	}
 }

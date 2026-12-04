@@ -365,8 +365,8 @@ func (r *Router) tablesView(index []store.IndexEntry, trees []*store.Tree, signe
 		Format:           store.ReadFormat,
 		Dashboards:       dashes,
 		ConfigRevision:   hex.EncodeToString(h.Sum(nil))[:16],
-		SignedOutButtons: r.settings.GetBool(settings.KeyDisplaySignedOutButtons),
-		DateStyle:        r.settings.Get(settings.KeyDisplayDateStyle),
+		SignedOutButtons: r.settings.Bool(settings.KeyDisplaySignedOutButtons),
+		DateStyle:        r.settings.Text(settings.KeyDisplayDateStyle),
 		TimeZone:         hopstime.Current().Name,
 		PartyCycle:       partyCycle,
 		SignedOutView:    !signedIn,
@@ -386,8 +386,8 @@ func (r *Router) wireDisplay(s store.DashSettings) store.WireDisplay {
 	eff := configdoc.Resolve(r.settings, configdoc.Obj{"settings": own})
 	return store.WireDisplay{
 		AnimatedFolderBackgrounds: eff.AnimatedFolderBackgrounds,
-		Animations:                r.settings.Get(settings.KeyDisplayAnimations),
-		StickyBars:                r.settings.GetBool(settings.KeyDisplayStickyBars),
+		Animations:                r.settings.Text(settings.KeyDisplayAnimations),
+		StickyBars:                r.settings.Bool(settings.KeyDisplayStickyBars),
 	}
 }
 

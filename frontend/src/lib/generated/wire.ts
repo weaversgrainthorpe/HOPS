@@ -380,6 +380,77 @@ export interface PictureChanged {
   warning?: string;
 }
 
+/** Go: store.SettingsAnswer */
+export interface SettingsAnswer {
+  settings: SettingRow[];
+  runtime: SettingsRuntime;
+  syslogOn: boolean;
+}
+
+/** Go: store.SettingRow */
+export interface SettingRow {
+  key: string;
+  type: string;
+  value: string;
+  chosen: boolean;
+  default: string;
+  restartRequired: boolean;
+  description: string;
+  min?: number;
+  max?: number;
+  enum?: string[];
+  zeroOff?: boolean;
+  list?: SettingListEntry[];
+  unusable?: string;
+  inUse?: string;
+  pendingRestart?: boolean;
+  zones?: string[];
+  fromComputer?: boolean;
+  computerUnread?: boolean;
+  confirmZone?: boolean;
+}
+
+/** Go: store.SettingListEntry */
+export interface SettingListEntry {
+  value: string;
+  name?: string;
+  expiresAt?: string;
+}
+
+/** Go: store.SettingsRuntime */
+export interface SettingsRuntime {
+  container: boolean;
+  os: string;
+  systemdUnit?: string;
+  systemdUser?: boolean;
+  port: number;
+  listen: string;
+  hostOverride?: string;
+  fallback?: ListenFallback;
+  fallbackText?: string;
+}
+
+/** Go: store.ListenFallback */
+export interface ListenFallback {
+  wantedPort: number;
+  wantedListen: string;
+  usingPort: number;
+  usingListen: string;
+  reason: string;
+}
+
+/** Go: store.SettingSave */
+export interface SettingSave {
+  value?: string;
+  list?: string[];
+}
+
+/** Go: store.SettingSaved */
+export interface SettingSaved {
+  success: boolean;
+  warning?: string;
+}
+
 /** Each saved type's fields a save must carry (Go: the `wire:"required"` tags; store.MissingField refuses one left out). */
 export const WIRE_REQUIRED = {
   Dashboard: ["id", "name", "path", "position", "revision", "adminOnly", "tabs"],

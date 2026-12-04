@@ -81,8 +81,8 @@ func asInt(v any) (int, bool) {
 
 // overrideString renders a non-null override as the string form the global
 // settings validator expects. ok is false when the type is wrong for the key.
-func overrideString(svc *settings.Service, jsonKey string, v any) (string, bool) {
-	def, _ := svc.Definition(SettingKeys[jsonKey])
+func overrideString(svc settings.Reader, jsonKey string, v any) (string, bool) {
+	def, _ := settings.Lookup(SettingKeys[jsonKey])
 	switch def.Type {
 	case "bool":
 		b, ok := v.(bool)
@@ -101,7 +101,7 @@ func overrideString(svc *settings.Service, jsonKey string, v any) (string, bool)
 // (global on and the dashboard not Disabled). Writes are gated by ValidateOverrides, so a
 // stored override that is the wrong type or out of range is unexpected; it
 // falls back to the global and is logged at WARN (never silently coerced).
-func Resolve(svc *settings.Service, dash Obj) Effective {
+func Resolve(svc settings.Reader, dash Obj) Effective {
 	id, _ := dash["id"].(string)
 	var ov Obj
 	if raw := dash["settings"]; raw != nil {
@@ -118,27 +118,27 @@ func Resolve(svc *settings.Service, dash Obj) Effective {
 		gk := SettingKeys[jsonKey]
 		v, present := ov[jsonKey]
 		if !present || v == nil {
-			return svc.Get(gk)
+			return svc.Text(gk)
 		}
 		s, ok := overrideString(svc, jsonKey, v)
 		if ok {
-			if err := svc.Validate(gk, s); err == nil {
+			if err := checkOverride(gk, s); err == nil {
 				return s
 			} else {
 				slog.Warn("dashboard setting override invalid; using global",
 					"component", "configdoc", "dashboard", id, "key", jsonKey, "error", err)
-				return svc.Get(gk)
+				return svc.Text(gk)
 			}
 		}
 		slog.Warn("dashboard setting override has wrong type; using global",
 			"component", "configdoc", "dashboard", id, "key", jsonKey, "value", fmt.Sprintf("%v", v))
-		return svc.Get(gk)
+		return svc.Text(gk)
 	}
 	toInt := func(s, gk string) int {
 		if n, err := strconv.Atoi(s); err == nil {
 			return n
 		}
-		return svc.GetInt(gk)
+		return svc.Int(gk)
 	}
 	gateOpen, _, _ := EffectiveStatusChecks(svc, dash, nil, nil, nil)
 	return Effective{
@@ -152,7 +152,7 @@ func Resolve(svc *settings.Service, dash Obj) Effective {
 
 // ValidateOverrides checks each non-null override against the global key's
 // validator. Unknown keys and wrong types are errors.
-func ValidateOverrides(svc *settings.Service, overrides Obj) error {
+func ValidateOverrides(svc settings.Reader, overrides Obj) error {
 	keys := make([]string, 0, len(overrides))
 	for k := range overrides {
 		keys = append(keys, k)
@@ -171,7 +171,7 @@ func ValidateOverrides(svc *settings.Service, overrides Obj) error {
 		if !ok {
 			return fmt.Errorf("dashboard setting %q: wrong type %T", k, v)
 		}
-		if err := svc.Validate(gk, s); err != nil {
+		if err := checkOverride(gk, s); err != nil {
 			return fmt.Errorf("%s: %w", overrideLabel(k), err)
 		}
 	}
@@ -192,7 +192,7 @@ type InvalidOverride struct {
 // checks or edit mode quietly following the global value while the dialog
 // shows the stored one (Task 162, M4). A settings block that isn't an object
 // at all is one entry with an empty Key.
-func InvalidOverrides(svc *settings.Service, dash Obj) []InvalidOverride {
+func InvalidOverrides(svc settings.Reader, dash Obj) []InvalidOverride {
 	raw := dash["settings"]
 	if raw == nil {
 		return nil
@@ -209,14 +209,14 @@ func InvalidOverrides(svc *settings.Service, dash Obj) []InvalidOverride {
 		}
 		gk := SettingKeys[k]
 		s, ok := overrideString(svc, k, v)
-		if ok && svc.Validate(gk, s) == nil {
+		if ok && checkOverride(gk, s) == nil {
 			continue
 		}
 		label := k
 		if l, has := overrideLabels[k]; has {
 			label = l
 		}
-		out = append(out, InvalidOverride{Key: k, Label: label, Stored: shownValue(svc, gk, fmt.Sprintf("%v", v)), Global: shownValue(svc, gk, svc.Get(gk))})
+		out = append(out, InvalidOverride{Key: k, Label: label, Stored: shownValue(svc, gk, fmt.Sprintf("%v", v)), Global: shownValue(svc, gk, svc.Text(gk))})
 	}
 	return out
 }
@@ -224,8 +224,8 @@ func InvalidOverrides(svc *settings.Service, dash Obj) []InvalidOverride {
 // shownValue says a setting's value as a person reads it: "on"/"off", or a
 // length of time in the shared words ("1 minute", "1 hour 30 minutes"); a
 // wrong amount (0 or less) as stored, with its unit; anything else as it is.
-func shownValue(svc *settings.Service, globalKey, v string) string {
-	def, _ := svc.Definition(globalKey)
+func shownValue(svc settings.Reader, globalKey, v string) string {
+	def, _ := settings.Lookup(globalKey)
 	unit, per := "", time.Duration(0)
 	switch def.Type {
 	case "bool":
@@ -253,4 +253,11 @@ func shownValue(svc *settings.Service, globalKey, v string) string {
 	}
 	// Zero or less is the wrong value being named: said as stored, in its unit.
 	return strconv.Itoa(n) + " " + unit + "s"
+}
+
+// checkOverride checks a dashboard's own value with its global setting's own check (one rule, the
+// same words).
+func checkOverride(globalKey, value string) error {
+	_, err := settings.CheckValue(globalKey, value)
+	return err
 }

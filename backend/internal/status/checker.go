@@ -79,7 +79,7 @@ type StatusResult struct {
 // it is On and every gate above it is Enabled (configdoc.EffectiveStatusChecks).
 type Checker struct {
 	db       *sql.DB
-	settings *settings.Service
+	settings settings.Reader
 	stopChan chan struct{}
 	running  bool
 	mu       sync.Mutex
@@ -128,7 +128,7 @@ type Checker struct {
 var devLookup netguard.LookupFunc
 
 // NewChecker creates a new status checker driven by the settings service.
-func NewChecker(db *sql.DB, settingsSvc *settings.Service) *Checker {
+func NewChecker(db *sql.DB, settingsSvc settings.Reader) *Checker {
 	c := &Checker{
 		db:          db,
 		settings:    settingsSvc,
@@ -144,9 +144,9 @@ func NewChecker(db *sql.DB, settingsSvc *settings.Service) *Checker {
 	// Global gate over every tile. Run a pass straight away so turning checks
 	// off prunes the cached results of every tile (no stale badges) and
 	// turning them on doesn't leave every On tile "unknown" for a whole interval.
-	settingsSvc.Subscribe(settings.KeyStatusChecksEnabled, func(string) {
+	settingsSvc.Subscribe(settings.KeyStatusChecksEnabled, func() {
 		slog.Info("status checks toggled", "component", "status",
-			"enabled", settingsSvc.GetBool(settings.KeyStatusChecksEnabled))
+			"enabled", settingsSvc.Bool(settings.KeyStatusChecksEnabled))
 		go c.checkAllEntries()
 	})
 

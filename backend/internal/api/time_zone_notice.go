@@ -15,7 +15,8 @@ var timeZoneLink = &noticeLink{Href: "/settings/global#time-zone", Label: "Setti
 // and the computer's zone is UTC or can't be read. Sticky: it goes once a zone is saved.
 func (r *Router) timeZoneNotice() (notice, bool) {
 	st := hopstime.Current()
-	if bad, ok := r.settings.Adjustments()[settings.KeyTimeZone]; ok && bad != "" {
+	if v, _ := r.settings.Snapshot().Get(settings.KeyTimeZone); v.Unusable != "" {
+		bad := v.Stored
 		return notice{
 			ID: "time-zone-unknown",
 			Text: fmt.Sprintf("The saved time zone %q isn't one this HOPS knows, so HOPS is showing dates and times in %s. "+

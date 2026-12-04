@@ -31,6 +31,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/packedfs"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/updatecheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 	"github.com/weaversgrainthorpe/HOPS/internal/web"
@@ -69,7 +70,7 @@ type Router struct {
 	migration      configdoc.MigrationResult // startup v2→v3 outcome; a failure makes config endpoints return 503
 	authService    *auth.Service
 	config         *config.Config
-	settings       *settings.Service
+	settings       *store.LiveSettings
 	mux            *http.ServeMux
 	routes         []string // every registered pattern, recorded by handle()
 	rateLimiter    *RateLimiter
@@ -91,7 +92,7 @@ type Router struct {
 	appCSP           string          // CSP for app pages and API responses, with the SPA's inline-script hashes (csp.go)
 	mu               sync.RWMutex    // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
 	trustedProxies   []*net.IPNet    // parsed at construction from settings.proxy.trusted_cidrs
-	trustedListBad   bool            // the saved trusted proxy list couldn't be read: none is trusted (trustedListNotice)
+	trustedListBad   bool            // a saved trusted proxy address couldn't be read: it isn't trusted (trustedListNotice)
 	notices          noticeState     // dismissed one-time notices (notices.go)
 	sampleProblem    string          // why the built-in Sample fails the save checks, or "" (sample_check.go)
 	iconSetsBad      iconSetProblems // which built-in icon sets couldn't be read, at start or since (icon_sets_check.go)
@@ -142,6 +143,7 @@ type Router struct {
 	leases            *editLeases       // dashboards open in an edit session, in memory only (edit_lease.go)
 	servingMu         sync.RWMutex      // guards inUse and serving
 	inUse             map[string]string // restart settings as read at start (server_state.go)
+	trustedInUse      []string          // the trusted proxy addresses as read at start
 	serving           Serving           // the address HOPS listens on (server_state.go)
 }
 
@@ -349,19 +351,16 @@ func (rl *RateLimiter) Refund(ip string) {
 // admin-tunable knobs (login rate limit, trusted proxies, etc.) come from
 // the settings service, not the static config — those are now configurable
 // via the GUI in /api/settings.
-func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settingsSvc *settings.Service, startTime time.Time, discoveryStore *discovery.Store, discoveryOrch *discovery.Orchestrator, migration configdoc.MigrationResult) (*Router, http.Handler) {
+func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settingsSvc *store.LiveSettings, startTime time.Time, discoveryStore *discovery.Store, discoveryOrch *discovery.Orchestrator, migration configdoc.MigrationResult) (*Router, http.Handler) {
 	// Login rate limit comes from settings (default 20/min, validated by the
 	// settings service so it's always sane here).
-	rateLimit := settingsSvc.GetInt(settings.KeyAuthLoginRateLimitPerMin)
+	rateLimit := settingsSvc.Int(settings.KeyAuthLoginRateLimitPerMin)
 	if rateLimit <= 0 {
 		rateLimit = 20
 	}
 
-	// The trusted proxy list. One that can't be read trusts no proxy, and an admin notice says so.
-	trustedList, trustedListErr := settingsSvc.GetStringList(settings.KeyProxyTrustedCIDRs)
-	if trustedListErr != nil {
-		slog.Error("the saved trusted proxy list can't be read; trusting no proxy", "component", "settings", "error", trustedListErr)
-	}
+	// The trusted proxy list, as it was at this start (a change applies after a restart).
+	trustedList := settingsSvc.TrustedProxies()
 
 	// The backup manager is shared with main.go (startup backup, restore at
 	// start), so the failures it records reach the UI.
@@ -369,14 +368,10 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	backupManager := database.SharedBackupManager(cfg.DBPath())
 	backupManager.SetRetention(func() database.RetentionPolicy {
 		return database.RetentionPolicy{
-			Count:      settingsSvc.GetInt(settings.KeyBackupCount),
-			Unreadable: settingsSvc.BackupCountUnreadable(),
+			Count:      settingsSvc.Int(settings.KeyBackupCount),
+			Unreadable: settingUnusable(settingsSvc, settings.KeyBackupCount),
 		}
 	})
-	// The first automatic clean-up after the move to one backup number waits a
-	// day, so its notice (how many would go) is seen first (Task 172). Until
-	// now (main.go) the clean-ups waited for the settings to be read.
-	backupManager.SetCleanupWait(firstCleanupAfterMove(settingsSvc.BackupCountMove()))
 	if LookOnly(cfg) {
 		// The look-only preview deletes no backup (lookonly_dev.go): its clean-ups wait for good.
 		backupManager.SetCleanupWait(time.Now().AddDate(100, 0, 0))
@@ -386,7 +381,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	backupManager.SetLiveDB(db)
 	// A change to Number of backups kept counts the backups again at once, so
 	// the over-the-number notice appears or goes with it (Task 169, U1).
-	settingsSvc.Subscribe(settings.KeyBackupCount, func(string) { backupManager.NoteOverNumber() })
+	settingsSvc.Subscribe(settings.KeyBackupCount, func() { backupManager.NoteOverNumber() })
 
 	r := &Router{
 		db:               db,
@@ -407,7 +402,8 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		shutdownReq:      make(chan struct{}),
 		cleanupStop:      make(chan struct{}),
 		trustedProxies:   parseTrustedProxyCIDRs(trustedList),
-		trustedListBad:   trustedListErr != nil || settingsSvc.Adjustments()[settings.KeyProxyTrustedCIDRs] != "",
+		trustedInUse:     trustedList,
+		trustedListBad:   len(parseTrustedProxyCIDRs(trustedList)) != len(trustedList), // an entry HOPS didn't write: said (trustedListNotice)
 		runLimiter:       NewRateLimiter(runsPerMinute, time.Minute),
 		tileCheckLimiter: NewRateLimiter(tileChecksPerMinute, time.Minute),
 		statusLimiter:    NewRateLimiter(statusBatchesPerMinute, time.Minute),
@@ -438,12 +434,12 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 
 	// Optional idle sign-out, read on every validation so a change applies at once.
 	authService.SetIdleLimit(func() time.Duration {
-		return time.Duration(settingsSvc.GetInt(settings.KeyAuthSessionIdleHours)) * time.Hour
+		return time.Duration(settingsSvc.Int(settings.KeyAuthSessionIdleHours)) * time.Hour
 	})
 
 	// Live-update the rate limit when the admin changes it via Settings.
-	settingsSvc.Subscribe(settings.KeyAuthLoginRateLimitPerMin, func(value string) {
-		if n, err := strconv.Atoi(value); err == nil && n > 0 {
+	settingsSvc.Subscribe(settings.KeyAuthLoginRateLimitPerMin, func() {
+		if n := settingsSvc.Int(settings.KeyAuthLoginRateLimitPerMin); n > 0 {
 			r.rateLimiter.SetLimit(n)
 		}
 	})
@@ -632,7 +628,7 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/settings", r.protected(r.handleSettingsList))
 	r.handle("/api/about", r.protected(r.handleGetAbout))
 	r.handle("/api/upload-limits", r.protected(r.handleUploadLimits))
-	r.handle("/api/settings/", r.protected(r.handleSettingUpdate))
+	r.handle("/api/settings/", r.protected(r.handleSetting))
 	// Restart HOPS (admin): applies the settings marked "Applies after restart".
 	r.handle("/api/restart", r.protected(r.handleRestart))
 	// Who else a restart, a restore or a factory reset reaches (admin): the confirm's "Also affected".

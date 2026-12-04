@@ -17,6 +17,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // What the running server actually uses, against what is saved. Settings
@@ -37,14 +38,8 @@ type Serving struct {
 	Fallback *ListenFallback
 }
 
-// ListenFallback says which address HOPS wanted, which it uses, and why.
-type ListenFallback struct {
-	WantedPort   int    `json:"wantedPort"`
-	WantedListen string `json:"wantedListen"`
-	UsingPort    int    `json:"usingPort"`
-	UsingListen  string `json:"usingListen"`
-	Reason       string `json:"reason"`
-}
+// ListenFallback says which address HOPS wanted, which it uses, and why (the Settings page's wire has it).
+type ListenFallback = store.ListenFallback
 
 // noticeListenFallback is the sticky notice shown while HOPS runs on the
 // last address that worked instead of the saved one.
@@ -56,12 +51,12 @@ func (r *Router) snapshotInUse() {
 	r.servingMu.Lock()
 	defer r.servingMu.Unlock()
 	r.inUse = map[string]string{}
-	for _, d := range r.settings.AllDefinitions() {
-		if d.RestartRequired {
-			r.inUse[d.Key] = r.settings.Get(d.Key)
+	for _, v := range r.settings.Snapshot().All() {
+		if v.RestartRequired {
+			r.inUse[v.Key] = v.Value
 		}
 	}
-	r.serving = Serving{Port: r.settings.GetInt(settings.KeyServerPort), Listen: r.settings.Get(settings.KeyServerListen)}
+	r.serving = Serving{Port: r.settings.Int(settings.KeyServerPort), Listen: r.settings.Text(settings.KeyServerListen)}
 }
 
 // SetServing records the address HOPS actually listens on (main.go, once
@@ -265,7 +260,7 @@ func (r *Router) checkServerSetting(req *http.Request, key, value string) string
 		if port == serving.Port {
 			return "" // HOPS is using it right now
 		}
-		host := settings.ListenHost(r.settings.Get(settings.KeyServerListen))
+		host := settings.ListenHost(r.settings.Text(settings.KeyServerListen))
 		if serving.HostOverride != "" {
 			host = serving.HostOverride
 		}

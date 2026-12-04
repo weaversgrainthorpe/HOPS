@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -41,7 +42,7 @@ func TestCreateScan_ChecksItsDomain(t *testing.T) {
 	r, router, db := setupTestRouterInDir(t, t.TempDir())
 	c := newClient(t, router)
 	seed(t, db)
-	if err := r.settings.Set(settings.KeyDiscoveryDomain, "example.org"); err != nil {
+	if _, err := r.settings.Set(context.Background(), settings.KeyDiscoveryDomain, "example.org"); err != nil {
 		t.Fatal(err)
 	}
 	if !r.discoveryOrch.Reserve() {
@@ -60,7 +61,7 @@ func TestCreateScan_ChecksItsDomain(t *testing.T) {
 			t.Errorf("%q: %d %v, want past the domain check (409: slot held)", good, code, resp)
 		}
 	}
-	if got := r.settings.Get(settings.KeyDiscoveryDomain); got != "example.org" {
+	if got := r.settings.Text(settings.KeyDiscoveryDomain); got != "example.org" {
 		t.Errorf("remembered domain %q, want example.org kept (no scan started)", got)
 	}
 	if scans, err := r.discoveryStore.ListScans(); err != nil || len(scans) != 0 {

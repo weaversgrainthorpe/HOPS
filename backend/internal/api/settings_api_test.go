@@ -3,9 +3,11 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,8 +26,19 @@ func putSetting(t *testing.T, router http.Handler, sessionToken, csrfToken, key,
 	return w
 }
 
+// putSettingList saves a list setting: PUT /api/settings/{key} with {"list": [...]}.
+func putSettingList(t *testing.T, router http.Handler, sessionToken, csrfToken, key string, list []string) *httptest.ResponseRecorder {
+	t.Helper()
+	body, _ := json.Marshal(map[string][]string{"list": list})
+	req := authedRequest("PUT", "/api/settings/"+key, bytes.NewReader(body), sessionToken, csrfToken)
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	return w
+}
+
 // getSettings GETs the full list, decodes, and returns it.
-func getSettings(t *testing.T, router http.Handler, sessionToken, csrfToken string) []settingDTO {
+func getSettings(t *testing.T, router http.Handler, sessionToken, csrfToken string) []store.SettingRow {
 	t.Helper()
 	req := authedRequest("GET", "/api/settings", nil, sessionToken, csrfToken)
 	w := httptest.NewRecorder()
@@ -34,7 +47,7 @@ func getSettings(t *testing.T, router http.Handler, sessionToken, csrfToken stri
 		t.Fatalf("GET /api/settings: status %d body=%s", w.Code, w.Body.String())
 	}
 	var resp struct {
-		Settings []settingDTO `json:"settings"`
+		Settings []store.SettingRow `json:"settings"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode response: %v", err)
@@ -43,7 +56,7 @@ func getSettings(t *testing.T, router http.Handler, sessionToken, csrfToken stri
 }
 
 // findSetting picks one entry from the list, or fails the test.
-func findSetting(t *testing.T, list []settingDTO, key string) settingDTO {
+func findSetting(t *testing.T, list []store.SettingRow, key string) store.SettingRow {
 	t.Helper()
 	for _, s := range list {
 		if s.Key == key {
@@ -51,7 +64,7 @@ func findSetting(t *testing.T, list []settingDTO, key string) settingDTO {
 		}
 	}
 	t.Fatalf("setting %q not in response", key)
-	return settingDTO{}
+	return store.SettingRow{}
 }
 
 // --- auth ---
@@ -102,7 +115,8 @@ func TestSettingsListReturnsFullSchema(t *testing.T) {
 
 	list := getSettings(t, router, sessionToken, csrfToken)
 
-	if got, want := len(list), len(settings.Definitions); got != want {
+	// Every definition but syslog's old On/Off, which has no row (syslog is On when a server is saved).
+	if got, want := len(list), len(settings.Definitions)-1; got != want {
 		t.Errorf("expected %d settings in response, got %d", want, got)
 	}
 
@@ -129,7 +143,7 @@ func TestSettingsListReturnsFullSchema(t *testing.T) {
 		if s.Type != wantType {
 			t.Errorf("%s: expected type %q, got %q", k, wantType, s.Type)
 		}
-		if s.Default == "" {
+		if s.Default == "" && k != settings.KeyProxyTrustedCIDRs { // a list has no default: none
 			t.Errorf("%s: missing default", k)
 		}
 		if s.Description == "" {
@@ -189,11 +203,18 @@ func TestSettingsPUTAccepts_cidrList(t *testing.T) {
 	router, _ := setupTestRouter(t)
 	sessionToken, csrfToken := loginTestUserWithCSRF(t, router)
 
-	tests := []string{`[]`, `["10.0.0.0/8"]`, `["10.0.0.0/8","192.168.1.5/32"]`}
-	for _, value := range tests {
-		w := putSetting(t, router, sessionToken, csrfToken, settings.KeyProxyTrustedCIDRs, value)
+	tests := [][]string{{}, {"10.0.0.0/8"}, {"10.0.0.0/8", "192.168.1.5/32"}}
+	for _, list := range tests {
+		w := putSettingList(t, router, sessionToken, csrfToken, settings.KeyProxyTrustedCIDRs, list)
 		if w.Code != http.StatusOK {
-			t.Errorf("PUT trusted_cidrs=%s: expected 200, got %d (%s)", value, w.Code, w.Body.String())
+			t.Errorf("PUT trusted_cidrs=%v: expected 200, got %d (%s)", list, w.Code, w.Body.String())
+		}
+		got := []string{}
+		for _, e := range findSetting(t, getSettings(t, router, sessionToken, csrfToken), settings.KeyProxyTrustedCIDRs).List {
+			got = append(got, e.Value)
+		}
+		if !slices.Equal(got, list) {
+			t.Errorf("saved %v, the page reads back %v", list, got)
 		}
 	}
 }

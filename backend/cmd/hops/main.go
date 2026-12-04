@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -27,6 +28,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 	"github.com/weaversgrainthorpe/HOPS/internal/updatecheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
@@ -299,25 +301,46 @@ func run() bool {
 		}
 	}
 
-	// Initialize the settings service (seeds defaults, loads into cache).
-	settingsSvc, err := settings.New(db)
+	// The settings: the one settings row of the new storage, read into memory once (store.LiveSettings). A
+	// row that can't be read never becomes "every default": HOPS shows the can't-start page instead (the
+	// reason is the signed-in admin's alone).
+	settingsSvc, err := store.OpenSettings(context.Background(), storeDB)
 	if err != nil {
-		slog.Error("failed to initialize settings", "error", err)
-		os.Exit(1)
+		detail := ""
+		var f *store.Failure
+		if errors.As(err, &f) {
+			detail = f.Detail()
+		}
+		slog.Error("couldn't read HOPS's settings at start-up", "component", "settings", "error", err, "detail", detail)
+		runSafeMode(cfg, &database.UnsafeStartError{
+			Msg:   "HOPS couldn't read its settings from its database, so it has not started",
+			Lead:  "HOPS couldn't read its settings from its database, so it has not started: running on its defaults would ignore the port, the sign-in limits and everything else you set.",
+			Files: []string{filepath.Join(cfg.DataDir, "hops.db")},
+			Steps: []string{
+				"1. Restart HOPS the way you installed it (for a service on Linux: sudo systemctl restart hops). A database that was busy for a moment reads fine at the next start.",
+				"2. If this page comes back, put back your latest backup: stop HOPS, copy the newest file from the backups folder inside the data folder over hops.db, then start HOPS. HOPS's log says what couldn't be read.",
+			},
+		})
+		return false
+	}
+	for _, v := range settingsSvc.Snapshot().Unusable() {
+		// Said on Settings › Global settings (the row's note) too; the default is in use meanwhile.
+		slog.Warn("a saved setting can't be used; HOPS uses its default until it is saved again", "component", "settings", "key", v.Key, "stored", v.Stored)
 	}
 
 	// The HOPS time zone (tenet 13): the saved one, else the computer's; a change applies at once.
-	hopstime.Apply(settingsSvc.Get(settings.KeyTimeZone))
-	settingsSvc.Subscribe(settings.KeyTimeZone, func(value string) {
-		st := hopstime.Apply(value)
+	hopstime.Apply(settingsSvc.Text(settings.KeyTimeZone))
+	settingsSvc.Subscribe(settings.KeyTimeZone, func() {
+		st := hopstime.Apply(settingsSvc.Text(settings.KeyTimeZone))
 		slog.Info("time zone updated", "component", "settings", "zone", st.Name)
 	})
 
 	// Apply the persisted log level and subscribe to live changes.
-	setLogLevel(settingsSvc.Get(settings.KeyLogLevel))
-	settingsSvc.Subscribe(settings.KeyLogLevel, func(value string) {
-		setLogLevel(value)
-		slog.Info("log level updated", "component", "settings", "level", value)
+	setLogLevel(settingsSvc.Text(settings.KeyLogLevel))
+	settingsSvc.Subscribe(settings.KeyLogLevel, func() {
+		level := settingsSvc.Text(settings.KeyLogLevel)
+		setLogLevel(level)
+		slog.Info("log level updated", "component", "settings", "level", level)
 	})
 
 	// Send logs to the admin's own syslog server: off until turned on in
@@ -342,7 +365,7 @@ func run() bool {
 	defer syslogSender.Stop()
 	defer logbuf.Shared().SetSink(nil)
 	for _, key := range api.SyslogKeys {
-		settingsSvc.Subscribe(key, func(string) { syslogSender.Apply(api.SyslogConfig(settingsSvc)) })
+		settingsSvc.Subscribe(key, func() { syslogSender.Apply(api.SyslogConfig(settingsSvc)) })
 	}
 
 	// Initialize auth service
@@ -424,7 +447,7 @@ func run() bool {
 	// server has already bound by the time a setting change would arrive).
 	// --host, when given, overrides Listen on. If the saved address can't be
 	// used, HOPS goes back to the last one that worked and says so.
-	ln, serving, err := openListener(cfg.DataDir, cfg.BindHost, settingsSvc.GetInt(settings.KeyServerPort), settingsSvc.Get(settings.KeyServerListen))
+	ln, serving, err := openListener(cfg.DataDir, cfg.BindHost, settingsSvc.Int(settings.KeyServerPort), settingsSvc.Text(settings.KeyServerListen))
 	if err != nil {
 		slog.Error("server failed to start", "error", err)
 		os.Exit(1)
@@ -433,10 +456,10 @@ func run() bool {
 	addr := ln.Addr().String()
 	srv := &http.Server{
 		Handler:           router,
-		ReadHeaderTimeout: time.Duration(settingsSvc.GetInt(settings.KeyHTTPReadHeaderTimeoutSeconds)) * time.Second,
-		ReadTimeout:       time.Duration(settingsSvc.GetInt(settings.KeyHTTPReadTimeoutSeconds)) * time.Second,
-		WriteTimeout:      time.Duration(settingsSvc.GetInt(settings.KeyHTTPWriteTimeoutSeconds)) * time.Second,
-		IdleTimeout:       time.Duration(settingsSvc.GetInt(settings.KeyHTTPIdleTimeoutSeconds)) * time.Second,
+		ReadHeaderTimeout: time.Duration(settingsSvc.Int(settings.KeyHTTPReadHeaderTimeoutSeconds)) * time.Second,
+		ReadTimeout:       time.Duration(settingsSvc.Int(settings.KeyHTTPReadTimeoutSeconds)) * time.Second,
+		WriteTimeout:      time.Duration(settingsSvc.Int(settings.KeyHTTPWriteTimeoutSeconds)) * time.Second,
+		IdleTimeout:       time.Duration(settingsSvc.Int(settings.KeyHTTPIdleTimeoutSeconds)) * time.Second,
 	}
 
 	// Helper links and run event streams never end on their own: close
@@ -516,18 +539,28 @@ func runSafeMode(cfg *config.Config, unsafe *database.UnsafeStartError) {
 func safeModeSignIn(db string) safemode.Options {
 	limit, trusted := signInDefaultLimit, []string(nil)
 	if db != "" {
-		if v, found, err := safemode.ReadSetting(db, settings.KeyAuthLoginRateLimitPerMin); err != nil {
-			slog.Warn("safe mode: couldn't read the sign-in limit; using its default", "component", "safemode", "error", err)
-		} else if n, convErr := strconv.Atoi(v); found && convErr == nil && n > 0 {
-			limit = n
-		}
-		if v, found, err := safemode.ReadSetting(db, settings.KeyProxyTrustedCIDRs); err != nil {
-			slog.Warn("safe mode: couldn't read the trusted proxies; trusting none", "component", "safemode", "error", err)
-		} else if found && v != "" {
-			if err := json.Unmarshal([]byte(v), &trusted); err != nil {
-				slog.Warn("safe mode: the saved trusted proxies can't be read; trusting none", "component", "safemode", "error", err)
-				trusted = nil
+		// Data in the new form: the one settings row and the trusted proxies' own table, read by the store.
+		newForm := false
+		err := safemode.WithPrivateCopy(db, func(c *sql.DB) error {
+			var n int
+			if err := c.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'settings'`).Scan(&n); err != nil || n == 0 {
+				return err
 			}
+			newForm = true
+			s, err := store.ReadSettings(context.Background(), c)
+			if err != nil {
+				return err
+			}
+			limit = s.Int(settings.KeyAuthLoginRateLimitPerMin)
+			trusted, err = store.TrustedProxies(context.Background(), c)
+			return err
+		})
+		switch {
+		case err != nil:
+			slog.Warn("safe mode: couldn't read the sign-in limit and the trusted proxies; using the default limit and trusting none", "component", "safemode", "error", err)
+			limit, trusted = signInDefaultLimit, nil
+		case !newForm:
+			limit, trusted = oldFormSignIn(db)
 		}
 	}
 	nets := api.ParseTrustedProxies(trusted)
@@ -535,6 +568,25 @@ func safeModeSignIn(db string) safemode.Options {
 		Limiter:  api.NewRateLimiter(limit, time.Minute),
 		ClientIP: func(r *http.Request) string { return api.ClientIPBehind(r, nets) },
 	}
+}
+
+// oldFormSignIn is the same two settings from data the upgrade hasn't converted (its app_settings table).
+func oldFormSignIn(db string) (limit int, trusted []string) {
+	limit = signInDefaultLimit
+	if v, found, err := safemode.ReadSetting(db, settings.KeyAuthLoginRateLimitPerMin); err != nil {
+		slog.Warn("safe mode: couldn't read the sign-in limit; using its default", "component", "safemode", "error", err)
+	} else if n, convErr := strconv.Atoi(v); found && convErr == nil && n > 0 {
+		limit = n
+	}
+	if v, found, err := safemode.ReadSetting(db, settings.KeyProxyTrustedCIDRs); err != nil {
+		slog.Warn("safe mode: couldn't read the trusted proxies; trusting none", "component", "safemode", "error", err)
+	} else if found && v != "" {
+		if err := json.Unmarshal([]byte(v), &trusted); err != nil {
+			slog.Warn("safe mode: the saved trusted proxies can't be read; trusting none", "component", "safemode", "error", err)
+			trusted = nil
+		}
+	}
+	return limit, trusted
 }
 
 // signInDefaultLimit is the sign-in's limit on tries a minute when none is saved (its setting's default).

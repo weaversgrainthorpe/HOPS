@@ -16,7 +16,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
-	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // statusDash is a v2 dashboard (ids prefixed by p) with one tile whose
@@ -74,10 +73,7 @@ func restartRouter(t *testing.T, db *sql.DB) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc, err := settings.New(db)
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc := testLiveSettings(t, nil, nil)
 	store := discovery.NewStore(db)
 	cfg := &config.Config{DataDir: t.TempDir()}
 	_, h := NewRouter(db, auth.NewService(db), cfg, svc, time.Now(), store, testOrchestrator(store, svc), migration)
@@ -100,15 +96,14 @@ func noticesOf(t *testing.T, v map[string]interface{}) []map[string]interface{} 
 	return out
 }
 
-const uploadNoticeID = "upload-defaults-moved-v3"
+// oneTimeNoticeID is a saved one-time notice (armed_notices) the tests show and hide.
+const oneTimeNoticeID = "test-one-time-notice"
 
-// oldUploadDefaults are upload limits still at the defaults an older build
-// seeded, which the settings service moves to the new defaults at startup and
-// reports as a one-time notice.
-func oldUploadDefaults() map[string]string {
-	return map[string]string{
-		settings.KeyUploadMaxBytesBackground: fmt.Sprint(50 * settings.MB),
-		settings.KeyUploadMaxBytesIcon:       fmt.Sprint(8 * settings.MB),
+// armOneTimeNotice saves the one-time notice, as a start that had something to say once does.
+func armOneTimeNotice(t *testing.T, db *sql.DB) {
+	t.Helper()
+	if _, err := db.Exec(`INSERT INTO armed_notices (id, text) VALUES (?, ?)`, oneTimeNoticeID, "Something HOPS says once."); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -126,11 +121,12 @@ func statusFixture(t *testing.T) string {
 	}, map[string]interface{}{"da": false})
 }
 
-// noticeRouter is a router over statusFixture whose upload limits sit at the
-// old defaults, so the one-time upload notice is shown.
+// noticeRouter is a router over statusFixture with one saved one-time notice to show.
 func noticeRouter(t *testing.T) (http.Handler, *sql.DB) {
 	t.Helper()
-	return setupTestRouterWithSettingsRows(t, statusFixture(t), nil, oldUploadDefaults())
+	h, db := setupTestRouterSeeded(t, statusFixture(t))
+	armOneTimeNotice(t, db)
+	return h, db
 }
 
 func TestNotices_DismissPersists(t *testing.T) {
@@ -138,8 +134,8 @@ func TestNotices_DismissPersists(t *testing.T) {
 	c := newClient(t, router)
 
 	ns := noticesOf(t, getView(t, c))
-	if len(ns) != 1 || ns[0]["id"] != uploadNoticeID {
-		t.Fatalf("notices = %v, want the one upload-defaults notice", ns)
+	if len(ns) != 1 || ns[0]["id"] != oneTimeNoticeID {
+		t.Fatalf("notices = %v, want the one saved notice", ns)
 	}
 
 	// Notices are for a signed-in admin only: a signed-out viewer gets none.
@@ -152,7 +148,7 @@ func TestNotices_DismissPersists(t *testing.T) {
 		t.Errorf("anonymous GET /api/config: notices %v", anon["notices"])
 	}
 
-	code, resp := c.do("POST", "/api/notices/"+uploadNoticeID+"/dismiss", nil)
+	code, resp := c.do("POST", "/api/notices/"+oneTimeNoticeID+"/dismiss", nil)
 	if code != 200 {
 		t.Fatalf("dismiss: %d %v", code, resp)
 	}
@@ -160,11 +156,11 @@ func TestNotices_DismissPersists(t *testing.T) {
 		t.Errorf("after dismiss: %v", ns)
 	}
 	var n int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM dismissed_notices WHERE id = ?`, uploadNoticeID).Scan(&n); err != nil || n != 1 {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM dismissed_notices WHERE id = ?`, oneTimeNoticeID).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("dismissal not stored: n=%d err=%v", n, err)
 	}
-	// Dismissing again is harmless.
-	if code, resp := c.do("POST", "/api/notices/"+uploadNoticeID+"/dismiss", nil); code != 200 {
+	// Dismissing again changes nothing: a saved one-time notice is gone once hidden, and that is said.
+	if code, resp := c.do("POST", "/api/notices/"+oneTimeNoticeID+"/dismiss", nil); code != 404 {
 		t.Errorf("second dismiss: %d %v", code, resp)
 	}
 
@@ -195,14 +191,14 @@ func TestNotices_DismissRejectsUnknownAndMalformedIDs(t *testing.T) {
 		"/api/notices/v2-status-checks-off/dismiss":            404,
 		"/api/notices/" + strings.Repeat("a", 65) + "/dismiss": 400,
 		"/api/notices/Bad_ID/dismiss":                          400,
-		"/api/notices/" + uploadNoticeID:                       404,
-		"/api/notices/" + uploadNoticeID + "/dismiss/x":        404,
+		"/api/notices/" + oneTimeNoticeID:                      404,
+		"/api/notices/" + oneTimeNoticeID + "/dismiss/x":       404,
 	} {
 		if code, resp := c.do("POST", path, nil); code != want {
 			t.Errorf("POST %s: %d %v, want %d", path, code, resp, want)
 		}
 	}
-	if code, _ := c.do("GET", "/api/notices/"+uploadNoticeID+"/dismiss", nil); code != 405 {
+	if code, _ := c.do("GET", "/api/notices/"+oneTimeNoticeID+"/dismiss", nil); code != 405 {
 		t.Errorf("GET dismiss: %d, want 405", code)
 	}
 	// Nothing was dismissed by the rejected requests.
@@ -215,7 +211,7 @@ func TestNotices_DismissRejectsUnknownAndMalformedIDs(t *testing.T) {
 func TestNotices_DismissNeedsAuthAndCSRF(t *testing.T) {
 	router, _ := noticeRouter(t)
 	c := newClient(t, router)
-	path := "/api/notices/" + uploadNoticeID + "/dismiss"
+	path := "/api/notices/" + oneTimeNoticeID + "/dismiss"
 	req := httptest.NewRequest("POST", path, nil)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
@@ -294,7 +290,7 @@ func TestNotices_DismissedReadFailureShowsThenRetries(t *testing.T) {
 	c := newClient(t, router)
 	// The notice is shown, and (Task 162, L5) the admin is told why hidden notices may come back.
 	ns := noticesOf(t, getView(t, c))
-	if len(ns) != 2 || ns[0]["id"] != uploadNoticeID || ns[1]["id"] != "dismissed-notices-unreadable" ||
+	if len(ns) != 2 || ns[0]["id"] != oneTimeNoticeID || ns[1]["id"] != "dismissed-notices-unreadable" ||
 		!strings.HasPrefix(ns[1]["text"].(string), "HOPS couldn't read which notices you hid") || ns[1]["sticky"] != true {
 		t.Fatalf("with dismissals unreadable: %v, want the notice shown and the reason said", ns)
 	}
@@ -304,7 +300,7 @@ func TestNotices_DismissedReadFailureShowsThenRetries(t *testing.T) {
 	if _, err := db.Exec(`CREATE TABLE dismissed_notices (id TEXT PRIMARY KEY, dismissed_at DATETIME DEFAULT CURRENT_TIMESTAMP)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO dismissed_notices (id) VALUES (?)`, uploadNoticeID); err != nil {
+	if _, err := db.Exec(`INSERT INTO dismissed_notices (id) VALUES (?)`, oneTimeNoticeID); err != nil {
 		t.Fatal(err)
 	}
 	if ns := noticesOf(t, getView(t, c)); len(ns) != 0 {
@@ -347,13 +343,13 @@ func TestGetStatus_InvalidValueIsSurfaced(t *testing.T) {
 	}
 }
 
-// No notice points at a page: the backup, upload-defaults and tile-size
+// No notice points at a page: the backup, one-time and tile-size
 // notices carry no link.
 func TestNotices_NoneHasALink(t *testing.T) {
 	router, _ := noticeRouter(t)
 	c := newClient(t, router)
 
-	// A real sticky backup notice next to the upload one: a refused restore.
+	// A real sticky backup notice next to the one-time one: a refused restore.
 	_, bm, name := backupsOf(t, c)
 	bm.SetFailureHooks(failReason("pre-restore"))
 	if code, resp := c.do("POST", "/api/backups/"+name, restoreBody); code != http.StatusInternalServerError {
@@ -371,7 +367,7 @@ func TestNotices_NoneHasALink(t *testing.T) {
 		}
 	}
 	if len(ns) != 2 || backups != 1 {
-		t.Fatalf("want the upload and one backup notice, got %v", ns)
+		t.Fatalf("want the one-time and one backup notice, got %v", ns)
 	}
 
 	var sz sizeNoteState

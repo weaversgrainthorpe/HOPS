@@ -5,11 +5,13 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // inContainer reports whether HOPS runs in a Docker or Podman container, where the port is set
@@ -22,45 +24,15 @@ var inContainer = func() bool { return detectContainerIn("/") }
 // LXC container has neither, and changing the port there works as on any host.
 func detectContainerIn(root string) bool { return discovery.DetectContainerIn(root) }
 
-// settingDTO is what the API returns for each setting — the definition plus
-// the current value. Keeps the frontend from having to merge two arrays.
-type settingDTO struct {
-	Key             string   `json:"key"`
-	Type            string   `json:"type"`
-	Value           string   `json:"value"`
-	Default         string   `json:"default"`
-	RestartRequired bool     `json:"restartRequired"`
-	Description     string   `json:"description"`
-	Min             int      `json:"min,omitempty"`
-	Max             int      `json:"max,omitempty"`
-	Enum            []string `json:"enum,omitempty"`
-	// ZeroOff: 0 means off; the admin UI shows a tick box (see settings.Definition).
-	ZeroOff bool `json:"zeroOff,omitempty"`
-	// AdjustedFrom is the value that was stored when the setting was changed
-	// on load (out of range, or not one of its choices); absent otherwise. A
-	// pointer, so an empty stored value is still reported. The admin UI shows
-	// it as a notice until the setting is saved.
-	AdjustedFrom *string `json:"adjustedFrom,omitempty"`
-	// InUse is, for a setting that applies after a restart, the value the
-	// running server uses (read when it started); PendingRestart is true
-	// when the saved value differs from it. The page's "Applies after
-	// restart" banner comes from these, so it survives a reload.
-	InUse          *string `json:"inUse,omitempty"`
-	PendingRestart bool    `json:"pendingRestart,omitempty"`
-	// The time zone (type time_zone, tenet 13): Zones is every zone it may be set to; Value is the
-	// zone in use and Default the computer's (UTC when it can't be read). FromComputer: nothing is
-	// saved, so the zone in use was taken from the computer; ComputerUnread: the computer's zone
-	// couldn't be read; ConfirmZone: HOPS uses UTC without anyone having chosen it, so the admin is
-	// asked to choose one (the time-zone notice), and Save stays available to confirm UTC itself.
-	Zones          []string `json:"zones,omitempty"`
-	FromComputer   bool     `json:"fromComputer,omitempty"`
-	ComputerUnread bool     `json:"computerUnread,omitempty"`
-	ConfirmZone    bool     `json:"confirmZone,omitempty"`
-}
+// The Settings page's routes (phase 3.5), on the one settings row (store.LiveSettings):
+//   GET    /api/settings        every setting as the database holds it now (store.SettingsAnswer)
+//   PUT    /api/settings/{key}  save one setting ({"value": …}) or one list ({"list": […]}); chosen
+//   DELETE /api/settings/{key}  Reset: back to "not set", so HOPS's default applies
+// Admin-only (r.protected in setupRoutes). Nothing is half-saved: each is one transaction in the store.
 
-// timeZoneDTO fills in the time zone's row: the zone in use rather than the stored "" (nothing saved),
-// and the computer's zone as its default.
-func timeZoneDTO(d *settingDTO) {
+// timeZoneRow fills in the time zone's row: the zone in use instead of the stored "" (nothing saved), and
+// the computer's zone as its default.
+func timeZoneRow(d *store.SettingRow) {
 	st := hopstime.Current()
 	d.Zones = hopstime.Zones()
 	d.Value = st.Name
@@ -73,116 +45,131 @@ func timeZoneDTO(d *settingDTO) {
 	}
 }
 
-// handleSettingsList returns every setting's definition + current value.
-// Admin-only (registered via r.protected in setupRoutes).
+// settingsError is a store error as the answer: a refusal in its plain words (400), a failure in its plain
+// words (500, the technical part in the log only, R4).
+func settingsError(w http.ResponseWriter, err error, what string) {
+	var refused *store.Refused
+	if errors.As(err, &refused) {
+		slog.Info("a setting change was refused", "component", "settings", "detail", refused.Detail())
+		writeJSONError(w, sentence(refused.Plain()), http.StatusBadRequest)
+		return
+	}
+	var failure *store.Failure
+	if errors.As(err, &failure) {
+		slog.Error("the settings: "+what+" failed", "component", "settings", "detail", failure.Detail())
+		writeJSONError(w, sentence(failure.Plain()), http.StatusInternalServerError)
+		return
+	}
+	writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't "+what, "Reload the page; if it keeps happening, see Settings › Logs.", err)
+}
+
+// handleSettingsList answers every setting as the database holds it now: read fresh, so a database that
+// can't be read is said (the page shows "couldn't read the settings" with Retry), never the defaults or an
+// older copy shown as the saved values.
 func (r *Router) handleSettingsList(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-
-	defs := r.settings.AllDefinitions()
-	values := r.settings.All()
-	adjusted := r.settings.Adjustments()
-	out := make([]settingDTO, 0, len(defs))
-	for _, d := range defs {
-		var inUse *string
-		pending := false
-		if v, ok := r.inUseValue(d.Key); ok && d.RestartRequired {
-			inUse = &v
-			pending = !sameSettingValue(d, values[d.Key], v)
+	fresh, err := r.settings.Fresh(req.Context())
+	if err != nil {
+		settingsError(w, err, "read the settings")
+		return
+	}
+	rows := fresh.Rows()
+	for i := range rows {
+		d := &rows[i]
+		switch {
+		case d.Key == settings.KeyProxyTrustedCIDRs:
+			// The list the running HOPS trusts was read at start ("" says none).
+			inUse := strings.Join(r.trustedInUse, ", ")
+			d.InUse = &inUse
+			d.PendingRestart = !slices.Equal(r.trustedInUse, fresh.TrustedProxies)
+		case d.RestartRequired:
+			if v, ok := r.inUseValue(d.Key); ok {
+				d.InUse = &v
+				def, _ := settings.Lookup(d.Key)
+				d.PendingRestart = !sameSettingValue(def, d.Value, v)
+			}
 		}
-		out = append(out, settingDTO{
-			Key:             d.Key,
-			Type:            d.Type,
-			Value:           values[d.Key],
-			Default:         d.Default,
-			RestartRequired: d.RestartRequired,
-			Description:     d.Description,
-			Min:             d.Min,
-			Max:             d.Max,
-			Enum:            d.Enum,
-			ZeroOff:         d.ZeroOff,
-			AdjustedFrom:    adjustedFrom(adjusted, d.Key),
-			InUse:           inUse,
-			PendingRestart:  pending,
-		})
 		if d.Type == "time_zone" {
-			timeZoneDTO(&out[len(out)-1])
+			timeZoneRow(d)
 		}
 	}
 	serving := r.servingNow()
-	runtime := restartRuntime()
-	runtime["port"], runtime["listen"] = serving.Port, serving.Listen
-	if serving.HostOverride != "" {
-		runtime["hostOverride"] = serving.HostOverride
-	}
+	rt := restartRuntime()
+	runtime := store.SettingsRuntime{Port: serving.Port, Listen: serving.Listen, HostOverride: serving.HostOverride}
+	runtime.Container, _ = rt["container"].(bool)
+	runtime.Os, _ = rt["os"].(string)
+	runtime.SystemdUnit, _ = rt["systemdUnit"].(string)
+	runtime.SystemdUser, _ = rt["systemdUser"].(bool)
 	if serving.Fallback != nil {
-		runtime["fallback"] = serving.Fallback
-		runtime["fallbackText"] = listenFallbackText(serving.Fallback)
+		runtime.Fallback = serving.Fallback
+		runtime.FallbackText = listenFallbackText(serving.Fallback)
 	}
-	writeJSON(w, map[string]any{"settings": out, "runtime": runtime})
+	writeJSON(w, store.SettingsAnswer{Settings: rows, Runtime: runtime, SyslogOn: fresh.Settings.SyslogOn()})
 }
 
-// handleSettingUpdate updates one setting by key. The URL is
-// /api/settings/<key> and the body is {"value": "..."}.
-func (r *Router) handleSettingUpdate(w http.ResponseWriter, req *http.Request) {
-	if req.Method != http.MethodPut {
+// handleSetting saves (PUT) or resets (DELETE) one setting by key: /api/settings/<key>.
+func (r *Router) handleSetting(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPut && req.Method != http.MethodDelete {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-
 	key := strings.TrimPrefix(req.URL.Path, "/api/settings/")
 	if key == "" || strings.Contains(key, "/") {
 		writeDevRefusal(w, "Setting key required", http.StatusBadRequest)
 		return
 	}
-	if _, ok := r.settings.Definition(key); !ok {
+	def, ok := settings.Lookup(key)
+	if !ok {
 		writeDevRefusal(w, "Unknown setting", http.StatusNotFound)
 		return
 	}
+	isList := key == settings.KeyProxyTrustedCIDRs || key == settings.KeySyslogCertificate
 
-	var body struct {
-		Value string `json:"value"`
-	}
-	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
-		writeDevRefusal(w, "Invalid JSON body", http.StatusBadRequest)
-		return
-	}
-
-	// Port and Listen on: never saved when HOPS couldn't use them after the
-	// restart (server_state.go).
-	if err := r.settings.Validate(key, body.Value); err != nil {
-		writeJSONError(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	if why := r.checkServerSetting(req, key, body.Value); why != "" {
-		writeJSONError(w, why, http.StatusConflict)
-		return
-	}
-
-	if err := r.settings.Set(key, body.Value); err != nil {
-		if errors.Is(err, settings.ErrPersist) {
-			// Not the value's fault: logged, and said as HOPS's own failure (Task 162, M1).
-			logRaw("setting not saved: the database write failed", err, "key", key)
-			writeJSONError(w, "HOPS couldn't write the setting to its database. Try again; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+	// Reset is a save of "not set": the default applies (for a list, none).
+	var body store.SettingSave
+	if req.Method == http.MethodPut {
+		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+			writeDevRefusal(w, "Invalid JSON body", http.StatusBadRequest)
 			return
 		}
-		// Validation failures from settings.Set are safe to surface — they
-		// describe why the value was rejected (range, format, enum).
-		writeJSONError(w, err.Error(), http.StatusBadRequest)
+		if isList != (body.List != nil) || isList == (body.Value != nil) {
+			writeDevRefusal(w, "A list setting is saved with \"list\", any other with \"value\"", http.StatusBadRequest)
+			return
+		}
+	}
+
+	var warning string
+	var err error
+	switch {
+	case key == settings.KeyProxyTrustedCIDRs:
+		warning, err = r.settings.SetTrustedProxies(req.Context(), body.List) // Reset: an empty list
+	case key == settings.KeySyslogCertificate:
+		warning, err = r.settings.SetSyslogCertificates(req.Context(), body.List)
+	case req.Method == http.MethodDelete:
+		// Port and Listen on: never reset to a default HOPS couldn't use after the restart (server_state.go).
+		if why := r.checkServerSetting(req, key, def.Default); why != "" {
+			writeJSONError(w, why, http.StatusConflict)
+			return
+		}
+		warning, err = r.settings.Reset(req.Context(), key)
+	default:
+		// Port and Listen on: never saved when HOPS couldn't use them after the restart. The value is
+		// checked first, so a wrong one is refused in the setting's own words.
+		if _, bad := settings.CheckValue(key, *body.Value); bad == nil {
+			if why := r.checkServerSetting(req, key, *body.Value); why != "" {
+				writeJSONError(w, why, http.StatusConflict)
+				return
+			}
+		}
+		warning, err = r.settings.Set(req.Context(), key, *body.Value)
+	}
+	if err != nil {
+		settingsError(w, err, "save the setting")
 		return
 	}
-
-	slog.Info("setting updated", "component", "settings", "key", key)
-	writeJSONSuccess(w)
-}
-
-// adjustedFrom is the stored value a setting was changed from on load, or nil
-// when it wasn't changed (an empty stored value is still reported).
-func adjustedFrom(adjusted map[string]string, key string) *string {
-	if v, ok := adjusted[key]; ok {
-		return &v
-	}
-	return nil
+	slog.Info("setting saved", "component", "settings", "key", key, "reset", req.Method == http.MethodDelete)
+	writeJSON(w, store.SettingSaved{Success: true, Warning: warning})
 }

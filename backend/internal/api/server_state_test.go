@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"image/png"
 	"net"
 	"net/http"
@@ -31,15 +32,15 @@ func fakeListen(t *testing.T, busy map[int]error) *[]string {
 	return &tried
 }
 
-func settingsRuntime(t *testing.T, c *apiClient) ([]settingDTO, map[string]any) {
+func settingsRuntime(t *testing.T, c *apiClient) ([]store.SettingRow, map[string]any) {
 	t.Helper()
 	w := c.rawReq("GET", "/api/settings", nil, "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET /api/settings: %d %s", w.Code, w.Body.String())
 	}
 	var resp struct {
-		Settings []settingDTO   `json:"settings"`
-		Runtime  map[string]any `json:"runtime"`
+		Settings []store.SettingRow `json:"settings"`
+		Runtime  map[string]any     `json:"runtime"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
@@ -49,6 +50,15 @@ func settingsRuntime(t *testing.T, c *apiClient) ([]settingDTO, map[string]any) 
 
 func putValue(c *apiClient, key, value string) *httptest.ResponseRecorder {
 	body, _ := json.Marshal(map[string]string{"value": value})
+	return c.rawReq("PUT", "/api/settings/"+key, body, "application/json")
+}
+
+// putList saves a list setting: every entry (none: an empty list).
+func putList(c *apiClient, key string, entries ...string) *httptest.ResponseRecorder {
+	if entries == nil {
+		entries = []string{}
+	}
+	body, _ := json.Marshal(map[string][]string{"list": entries})
 	return c.rawReq("PUT", "/api/settings/"+key, body, "application/json")
 }
 
@@ -163,9 +173,9 @@ func TestSavedVersusInUse(t *testing.T) {
 	router, _ := setupTestRouter(t)
 	c := newClient(t, router)
 
-	pending := func() map[string]settingDTO {
+	pending := func() map[string]store.SettingRow {
 		list, _ := settingsRuntime(t, c)
-		out := map[string]settingDTO{}
+		out := map[string]store.SettingRow{}
 		for _, s := range list {
 			if s.PendingRestart {
 				out[s.Key] = s
@@ -190,8 +200,11 @@ func TestSavedVersusInUse(t *testing.T) {
 		t.Fatal("the idle timeout isn't pending")
 	}
 	putValue(c, settings.KeyServerPort, "8080")
-	putValue(c, settings.KeyProxyTrustedCIDRs, `["192.0.2.0/24"]`)
-	putValue(c, settings.KeyProxyTrustedCIDRs, `[]`)
+	putList(c, settings.KeyProxyTrustedCIDRs, "192.0.2.0/24")
+	if p := pending(); len(p) != 2 || *p[settings.KeyProxyTrustedCIDRs].InUse != "" {
+		t.Fatalf("a proxy saved, none in use: pending %+v", p)
+	}
+	putList(c, settings.KeyProxyTrustedCIDRs)
 	if p := pending(); len(p) != 1 {
 		t.Fatalf("after saving the values in use again: %v", p)
 	}

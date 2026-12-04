@@ -72,10 +72,11 @@ func TestAuthCheckMustChangeReadFailure(t *testing.T) {
 // Task 162, M1: a valid setting the database won't take is HOPS's failure (500, plain words), never
 // a 400 that frames it as the user's value, and never the raw database text.
 func TestSettingPersistFailureIsNotAnInvalidValue(t *testing.T) {
-	router, db := setupTestRouter(t)
+	r, router, _ := setupTestRouterInDir(t, t.TempDir())
+	db := settingsDBOf(t, r)
 	token, csrf := loginTestUserWithCSRF(t, router)
 	for _, trig := range []string{"INSERT", "UPDATE"} {
-		if _, err := db.Exec("CREATE TRIGGER no_" + trig + " BEFORE " + trig + " ON app_settings BEGIN SELECT RAISE(ABORT, 'database is locked'); END"); err != nil {
+		if _, err := db.Exec("CREATE TRIGGER no_" + trig + " BEFORE " + trig + " ON settings BEGIN SELECT RAISE(ABORT, 'database is locked'); END"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -89,7 +90,7 @@ func TestSettingPersistFailureIsNotAnInvalidValue(t *testing.T) {
 		Error string `json:"error"`
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &body)
-	if body.Error != "HOPS couldn't write the setting to its database. Try again; if it keeps happening, see Settings › Logs." {
+	if body.Error != "Couldn't save the setting, nothing was changed. Try again; if it keeps happening, restart HOPS from Settings › Global settings." {
 		t.Fatalf("wrong words: %q", body.Error)
 	}
 	// A bad value is still the user's: 400 with the reason.

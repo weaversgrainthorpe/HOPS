@@ -341,6 +341,49 @@ func settingDefinitions(f *file) error {
 	f.line("export function settingDefinition(key: string): SettingDefinition | undefined {")
 	f.line("  return SETTING_DEFINITIONS.find((d) => d.key === key);")
 	f.line("}")
+	f.line("")
+	// The words: one list (Go: store/setting_words.go), in the definitions' order.
+	labels, choices := store.PageSettingLabels(), store.PageChoiceWords()
+	f.line("/** Each setting's name on its row of Settings › Global settings, by key. (Go: store.PageSettingLabels) */")
+	f.line("export const SETTING_LABELS: Readonly<Record<string, string>> = {")
+	named := 0
+	for _, d := range settings.Definitions {
+		if l, ok := labels[d.Key]; ok {
+			f.line("  %s: %s,", js(d.Key), js(l))
+			named++
+		}
+	}
+	f.line("};")
+	if named != len(labels) || named == 0 {
+		return fmt.Errorf("store.PageSettingLabels has %d labels, %d of them for a setting in settings.Definitions", len(labels), named)
+	}
+	f.line("")
+	f.line("/**")
+	f.line(" * The words of each choice of a setting with choices, by key then stored value. The date style has")
+	f.line(" * none here: the page shows each as the time now in that style. (Go: store.PageChoiceWords)")
+	f.line(" */")
+	f.line("export const SETTING_CHOICE_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {")
+	worded := 0
+	for _, d := range settings.Definitions {
+		words, ok := choices[d.Key]
+		if !ok {
+			continue
+		}
+		worded++
+		f.line("  %s: {", js(d.Key))
+		for _, c := range d.Enum {
+			w, has := words[c]
+			if !has {
+				return fmt.Errorf("%s: the choice %q has no words in store.PageChoiceWords", d.Key, c)
+			}
+			f.line("    %s: %s,", js(c), js(w))
+		}
+		f.line("  },")
+	}
+	f.line("};")
+	if worded != len(choices) {
+		return fmt.Errorf("store.PageChoiceWords has words for %d settings, %d of them in settings.Definitions", len(choices), worded)
+	}
 	return nil
 }
 

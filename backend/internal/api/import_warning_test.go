@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"net/http/httptest"
 	"net/url"
@@ -24,10 +25,7 @@ func warningRouter(t *testing.T) *Router {
 	if _, err := db.Exec(`CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`); err != nil {
 		t.Fatal(err)
 	}
-	svc, err := settings.New(db)
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc := testLiveSettings(t, nil, nil)
 	return &Router{settings: svc}
 }
 
@@ -56,7 +54,7 @@ func TestExportImportWarning(t *testing.T) {
 		t.Fatalf("too many entries: %q", got)
 	}
 
-	if err := r.settings.Set(settings.KeyUploadMaxBytesImport, strconv.Itoa(settings.MB)); err != nil {
+	if _, err := r.settings.Set(context.Background(), settings.KeyUploadMaxBytesImport, strconv.Itoa(settings.MB)); err != nil {
 		t.Fatal(err)
 	}
 	big := []byte(`"` + strings.Repeat("x", 2*settings.MB) + `"`)

@@ -48,7 +48,7 @@ func tablesInstallCfg(t *testing.T, fixture string, tweak func(*config.Config)) 
 		t.Fatal(err)
 	}
 	cur, _ := json.Marshal(current)
-	r, h, _ := setupTestRouterCfg(t, string(cur), nil, nil, dir, tweak)
+	r, h, _ := setupTestRouterCfg(t, string(cur), nil, nil, dir, tweak, storeDB)
 	r.SetStore(storeDB)
 	return r, h, storeDB
 }
@@ -509,7 +509,7 @@ func putOldPictures(t *testing.T, dir, doc string) {
 // record reach the one manager the pages read; hops.db (the new tables) is never given one.
 func TestRouterBackupManagerIsOnTheOldCodesDatabase(t *testing.T) {
 	dir := t.TempDir()
-	r, _, _ := setupTestRouterCfg(t, "", nil, nil, dir, func(cfg *config.Config) { cfg.DBName = "the-old-codes.db" })
+	r, _, _ := setupTestRouterCfg(t, "", nil, nil, dir, func(cfg *config.Config) { cfg.DBName = "the-old-codes.db" }, nil)
 	if r.backupManager != database.SharedBackupManager(filepath.Join(dir, "the-old-codes.db")) {
 		t.Fatal("the router's backup manager isn't the one on the old code's database")
 	}

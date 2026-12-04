@@ -2,6 +2,7 @@ package api
 
 import (
 	"compress/gzip"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"io"
@@ -354,14 +355,14 @@ func TestConfigRevision_FollowsGlobalDisplay(t *testing.T) {
 	if rev() != before {
 		t.Fatal("configRevision is not stable between identical reads")
 	}
-	if err := r.settings.Set(settings.KeyDisplayAnimations, "off"); err != nil {
+	if _, err := r.settings.Set(context.Background(), settings.KeyDisplayAnimations, "off"); err != nil {
 		t.Fatal(err)
 	}
 	offRev := rev()
 	if offRev == before {
 		t.Fatal("configRevision did not change with the global Animations setting")
 	}
-	if err := r.settings.Set(settings.KeyFoldersAnimatedBackgrounds, "false"); err != nil {
+	if _, err := r.settings.Set(context.Background(), settings.KeyFoldersAnimatedBackgrounds, "false"); err != nil {
 		t.Fatal(err)
 	}
 	if rev() == offRev {

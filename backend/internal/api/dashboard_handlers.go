@@ -347,9 +347,9 @@ func (r *Router) publicDoc(stored configdoc.Obj, signedIn bool) map[string]inter
 		out["display"] = map[string]interface{}{
 			"animatedFolderBackgrounds": eff.AnimatedFolderBackgrounds,
 			// The global "Animations" setting; no per-dashboard override.
-			"animations": r.settings.Get(settings.KeyDisplayAnimations), // "on" | "off" | "always"
+			"animations": r.settings.Text(settings.KeyDisplayAnimations), // "on" | "off" | "always"
 			// The global "Keep the tabs and Recently used at the top while scrolling"; no per-dashboard override.
-			"stickyBars": r.settings.GetBool(settings.KeyDisplayStickyBars),
+			"stickyBars": r.settings.Bool(settings.KeyDisplayStickyBars),
 		}
 		dashes = append(dashes, out)
 	}
@@ -359,9 +359,9 @@ func (r *Router) publicDoc(stored configdoc.Obj, signedIn bool) map[string]inter
 	out := map[string]interface{}{
 		"schemaVersion":    configdoc.SchemaVersion,
 		"dashboards":       dashes,
-		"signedOutButtons": r.settings.GetBool(settings.KeyDisplaySignedOutButtons),
+		"signedOutButtons": r.settings.Bool(settings.KeyDisplaySignedOutButtons),
 		// The global "Date and time style"; the browser formats every date by it.
-		"dateStyle": r.settings.Get(settings.KeyDisplayDateStyle),
+		"dateStyle": r.settings.Text(settings.KeyDisplayDateStyle),
 		// The HOPS time zone (tenet 13): the browser shows every time in it, for every viewer.
 		"timeZone": hopstime.Current().Name,
 	}

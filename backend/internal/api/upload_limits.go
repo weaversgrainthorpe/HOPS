@@ -60,7 +60,7 @@ const uploadMaxMemory = 1 << 20
 // message naming the limit and the file's size; a malformed form is a 400.
 // ok is false when a response has already been written.
 func (r *Router) readLimitedUpload(w http.ResponseWriter, req *http.Request, kind uploadKind) (multipart.File, *multipart.FileHeader, bool) {
-	limit := int64(r.settings.GetInt(kind.key))
+	limit := int64(r.settings.Int(kind.key))
 	bodyCap := limit + multipartOverhead
 	if req.ContentLength > bodyCap {
 		// Refuse before reading: the body alone is bigger than any allowed file.
@@ -126,10 +126,10 @@ func (r *Router) handleUploadLimits(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]int{
-		"import":     r.settings.GetInt(settings.KeyUploadMaxBytesImport),
-		"background": r.settings.GetInt(settings.KeyUploadMaxBytesBackground),
-		"icon":       r.settings.GetInt(settings.KeyUploadMaxBytesIcon),
-		"backup":     r.settings.GetInt(settings.KeyUploadMaxBytesBackup),
+		"import":     r.settings.Int(settings.KeyUploadMaxBytesImport),
+		"background": r.settings.Int(settings.KeyUploadMaxBytesBackground),
+		"icon":       r.settings.Int(settings.KeyUploadMaxBytesIcon),
+		"backup":     r.settings.Int(settings.KeyUploadMaxBytesBackup),
 	})
 }
 
@@ -145,6 +145,6 @@ func (r *Router) archivedPictureLimit(kind string) int64 {
 	if kind == "icons" {
 		key = settings.KeyUploadMaxBytesIcon
 	}
-	def, _ := r.settings.Definition(key)
+	def, _ := settings.Lookup(key)
 	return int64(def.Max)
 }

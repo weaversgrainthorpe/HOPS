@@ -2,30 +2,19 @@ package configdoc
 
 import (
 	"bytes"
-	"database/sql"
 	"log/slog"
 	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings/settingstest"
 	_ "modernc.org/sqlite"
 )
 
-func newSvc(t *testing.T) *settings.Service {
+// newSvc is every setting at its default (the strict stand-in for the live settings service).
+func newSvc(t *testing.T) *settingstest.Reader {
 	t.Helper()
-	db, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if _, err := db.Exec(`CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`); err != nil {
-		t.Fatal(err)
-	}
-	s, err := settings.New(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s
+	return settingstest.New()
 }
 
 func TestResolve_InheritAndOverride(t *testing.T) {

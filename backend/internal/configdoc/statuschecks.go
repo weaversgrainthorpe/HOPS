@@ -93,6 +93,12 @@ func warnInvalid(tileID, level, levelID string, v any) {
 		"component", "configdoc", "tile", tileID, "level", level, "id", levelID, "value", fmt.Sprintf("%v", v))
 }
 
+// GateReader is the one thing the status-check gates read from the settings: the global On/Off. Every
+// settings reader has it (settings.Reader).
+type GateReader interface {
+	Bool(key string) bool
+}
+
 // EffectiveStatusChecks resolves whether tile is status-checked: only when
 // the tile itself is On and every gate on its path is Enabled — the global
 // setting, the dashboard, the tab and the folders (folderChain is outermost
@@ -107,7 +113,7 @@ func warnInvalid(tileID, level, levelID string, v any) {
 // (WARN logged once). dash, tab and folderChain may be nil (an Enabled level);
 // a nil tile means "no tile level" (e.g. an id not in the config): only the
 // gates are consulted and an open path reports true with SourceGlobal.
-func EffectiveStatusChecks(svc *settings.Service, dash, tab Obj, folderChain []Obj, tile Obj) (bool, CheckSource, string) {
+func EffectiveStatusChecks(svc GateReader, dash, tab Obj, folderChain []Obj, tile Obj) (bool, CheckSource, string) {
 	idOf := func(o Obj) string { s, _ := o["id"].(string); return s }
 	tileID := idOf(tile)
 
@@ -128,7 +134,7 @@ func EffectiveStatusChecks(svc *settings.Service, dash, tab Obj, folderChain []O
 	}
 
 	// Gates, outermost first.
-	if !svc.GetBool(settings.KeyStatusChecksEnabled) {
+	if !svc.Bool(settings.KeyStatusChecksEnabled) {
 		return false, SourceGlobal, ""
 	}
 	if ov, ok := dash["settings"].(Obj); ok {

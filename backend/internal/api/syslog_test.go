@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 )
 
@@ -159,9 +160,10 @@ func TestSyslogTestLineUsesTheSavedSettings(t *testing.T) {
 		got <- line
 	}()
 	_, port, _ := net.SplitHostPort(l.Addr().String())
-	for k, v := range map[string]string{settings.KeySyslogServer: "127.0.0.1", settings.KeySyslogPort: port, settings.KeySyslogProtocol: "tcp"} {
-		if w := putSetting(t, router, session, csrf, k, v); w.Code != 200 {
-			t.Fatalf("save %s: %d %s", k, w.Code, w.Body.String())
+	// The server first: syslog's other settings can only be saved while one is set.
+	for _, kv := range [][2]string{{settings.KeySyslogServer, "127.0.0.1"}, {settings.KeySyslogPort, port}, {settings.KeySyslogProtocol, "tcp"}} {
+		if w := putSetting(t, router, session, csrf, kv[0], kv[1]); w.Code != 200 {
+			t.Fatalf("save %s: %d %s", kv[0], w.Code, w.Body.String())
 		}
 	}
 	code, res = postSyslogTest(t, router, session, csrf)
@@ -198,7 +200,7 @@ func TestSyslogSettingsThroughTheAPI(t *testing.T) {
 	session, csrf := loginTestUserWithCSRF(t, router)
 	list := getSettings(t, router, session, csrf)
 	want := map[string]string{
-		settings.KeySyslogEnabled: "bool", settings.KeySyslogServer: "host", settings.KeySyslogPort: "int",
+		settings.KeySyslogServer: "host", settings.KeySyslogPort: "int",
 		settings.KeySyslogProtocol: "enum", settings.KeySyslogMinLevel: "enum", settings.KeySyslogCertificate: "pem",
 	}
 	for k, typ := range want {
@@ -207,9 +209,42 @@ func TestSyslogSettingsThroughTheAPI(t *testing.T) {
 			t.Errorf("%s: type %q restart %v", k, s.Type, s.RestartRequired)
 		}
 	}
+	// Syslog has no On/Off of its own: it is On exactly while a server is saved, and the answer says which.
+	for _, s := range list {
+		if s.Key == settings.KeySyslogEnabled {
+			t.Error("the old On/Off switch is still listed")
+		}
+	}
+	syslogOn := func() bool {
+		t.Helper()
+		req := authedRequest("GET", "/api/settings", nil, session, csrf)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		var a store.SettingsAnswer
+		if err := json.Unmarshal(w.Body.Bytes(), &a); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("GET /api/settings: %d %v", w.Code, err)
+		}
+		return a.SyslogOn
+	}
+	if syslogOn() {
+		t.Fatal("no server saved, yet syslog is On")
+	}
 	if w := putSetting(t, router, session, csrf, settings.KeySyslogEnabled, "true"); w.Code != http.StatusBadRequest ||
-		!strings.Contains(w.Body.String(), "Type the server") {
-		t.Fatalf("on without a server: %d %s", w.Code, w.Body.String())
+		!strings.Contains(w.Body.String(), "Syslog is On while a server is set") {
+		t.Fatalf("the old switch: %d %s", w.Code, w.Body.String())
+	}
+	if w := putSetting(t, router, session, csrf, settings.KeySyslogServer, "logs.example.lan"); w.Code != http.StatusOK || !syslogOn() {
+		t.Fatalf("a server saved: %d %s, on %v", w.Code, w.Body.String(), syslogOn())
+	}
+	if w := putSetting(t, router, session, csrf, settings.KeySyslogPort, "6514"); w.Code != http.StatusOK {
+		t.Fatalf("port: %d %s", w.Code, w.Body.String())
+	}
+	// Clearing the server turns syslog Off, shown as Off, and the rest of its settings go with it.
+	if w := putSetting(t, router, session, csrf, settings.KeySyslogServer, ""); w.Code != http.StatusOK || syslogOn() {
+		t.Fatalf("server cleared: %d %s, on %v", w.Code, w.Body.String(), syslogOn())
+	}
+	if port := findSetting(t, getSettings(t, router, session, csrf), settings.KeySyslogPort); port.Chosen || port.Value != "514" {
+		t.Fatalf("server cleared: the port is still %+v", port)
 	}
 	if w := putSetting(t, router, session, csrf, settings.KeySyslogPort, strconv.Itoa(70000)); w.Code != http.StatusBadRequest {
 		t.Fatalf("port 70000: %d", w.Code)

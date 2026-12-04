@@ -830,6 +830,10 @@ func (s *Service) GetInt(key string) int {
 	return 0
 }
 
+// Bool is GetBool under the name every settings reader has (Reader), so code that reads only a yes/no
+// setting runs on this service too, until it goes.
+func (s *Service) Bool(key string) bool { return s.GetBool(key) }
+
 // GetBool parses a bool setting ("true"/"false"). Returns the Definition
 // default on parse failure (shouldn't happen — Set validates).
 func (s *Service) GetBool(key string) bool {

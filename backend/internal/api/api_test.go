@@ -2,11 +2,15 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,6 +20,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"golang.org/x/crypto/bcrypt"
 	_ "modernc.org/sqlite"
 )
@@ -61,11 +66,11 @@ func setupTestRouterInDir(t *testing.T, dataDir string) (*Router, http.Handler, 
 
 func setupTestRouterCore(t *testing.T, storedConfig string, override *configdoc.MigrationResult, settingsRows map[string]string, dataDir string) (*Router, http.Handler, *sql.DB) {
 	t.Helper()
-	return setupTestRouterCfg(t, storedConfig, override, settingsRows, dataDir, nil)
+	return setupTestRouterCfg(t, storedConfig, override, settingsRows, dataDir, nil, nil)
 }
 
 // setupTestRouterCfg is setupTestRouterCore with the bootstrap config changed by tweak first (when not nil).
-func setupTestRouterCfg(t *testing.T, storedConfig string, override *configdoc.MigrationResult, settingsRows map[string]string, dataDir string, tweak func(*config.Config)) (*Router, http.Handler, *sql.DB) {
+func setupTestRouterCfg(t *testing.T, storedConfig string, override *configdoc.MigrationResult, settingsRows map[string]string, dataDir string, tweak func(*config.Config), storeDB *sql.DB) (*Router, http.Handler, *sql.DB) {
 	t.Helper()
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
@@ -200,16 +205,7 @@ func setupTestRouterCfg(t *testing.T, storedConfig string, override *configdoc.M
 		tweak(cfg)
 	}
 
-	for k, v := range settingsRows {
-		if _, err := db.Exec(`INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)`, k, v); err != nil {
-			t.Fatalf("seed setting %s: %v", k, err)
-		}
-	}
-
-	settingsSvc, err := settings.New(db)
-	if err != nil {
-		t.Fatalf("settings.New: %v", err)
-	}
+	settingsSvc := testLiveSettings(t, storeDB, settingsRows)
 
 	authService := auth.NewService(db)
 	discoveryStore := discovery.NewStore(db)
@@ -1352,8 +1348,102 @@ func TestMethodNotAllowed(t *testing.T) {
 
 // testOrchestrator is a discovery orchestrator whose scans never contact the
 // real router (Task 116: no gateway found).
-func testOrchestrator(store *discovery.Store, svc *settings.Service) *discovery.Orchestrator {
+func testOrchestrator(store *discovery.Store, svc settings.Reader) *discovery.Orchestrator {
 	o := discovery.NewOrchestrator(store, svc)
 	o.LookUpGatewayWith(discovery.NoGateway)
 	return o
+}
+
+// testLiveSettings is the settings service a test's HOPS runs on: on storeDB (the new tables a test upgraded
+// to), or with none on a new, empty store database of its own (every setting at its default). Each of rows is
+// then saved as the Settings page saves it (the trusted proxies as their JSON list, as the old table held
+// them, so the many tests that seed them read the same). A value the service refuses fails the test: a value
+// HOPS can't use is seeded as "raw:<column>" (rawSetting), which writes it straight into the row.
+func testLiveSettings(t *testing.T, storeDB *sql.DB, rows map[string]string) *store.LiveSettings {
+	t.Helper()
+	ctx := context.Background()
+	if storeDB == nil {
+		var err error
+		// In memory, one connection (a test's name can hold characters a file address can't).
+		storeDB, err = sql.Open("sqlite", "file::memory:?_pragma=foreign_keys(1)")
+		if err != nil {
+			t.Fatal(err)
+		}
+		storeDB.SetMaxOpenConns(1)
+		t.Cleanup(func() { storeDB.Close() })
+		if err := store.Create(ctx, storeDB); err != nil {
+			t.Fatalf("store.Create: %v", err)
+		}
+	}
+	for k, v := range rows {
+		var err error
+		if col, raw := strings.CutPrefix(k, rawSettingPrefix); raw {
+			rawSetting(t, storeDB, col, v)
+			continue
+		}
+		if k == settings.KeyProxyTrustedCIDRs {
+			var list []string
+			if jerr := json.Unmarshal([]byte(v), &list); jerr != nil {
+				t.Fatalf("seed %s: %q isn't a JSON list: %v", k, v, jerr)
+			}
+			err = store.SetTrustedProxies(ctx, storeDB, list)
+		} else {
+			err = store.SetSetting(ctx, storeDB, k, v)
+		}
+		if err != nil {
+			t.Fatalf("seed setting %s=%q: %v", k, v, err)
+		}
+	}
+	svc, err := store.OpenSettings(ctx, storeDB)
+	if err != nil {
+		t.Fatalf("store.OpenSettings: %v", err)
+	}
+	liveStoreDBs.Store(svc, storeDB)
+	return svc
+}
+
+// liveStoreDBs: each test settings service's database, for a test that writes the settings row itself.
+var liveStoreDBs sync.Map
+
+// settingsDBOf is the store database r's settings are in.
+func settingsDBOf(t *testing.T, r *Router) *sql.DB {
+	t.Helper()
+	db, ok := liveStoreDBs.Load(r.settings)
+	if !ok {
+		t.Fatal("this router's settings weren't made by testLiveSettings")
+	}
+	return db.(*sql.DB)
+}
+
+// setSetting saves one setting as the Settings page does.
+func setSetting(t *testing.T, r *Router, key, value string) {
+	t.Helper()
+	if _, err := r.settings.Set(context.Background(), key, value); err != nil {
+		t.Fatalf("set %s=%q: %v", key, value, err)
+	}
+}
+
+// rawSettingPrefix marks a seeded row written straight into the settings row's column (or, as
+// "raw:trusted_proxies", into that list), past the service's check and the database's own rules: a saved value
+// this HOPS can't use (one another release wrote, or another program).
+const rawSettingPrefix = "raw:"
+
+func rawSetting(t *testing.T, storeDB *sql.DB, col, value string) {
+	t.Helper()
+	exec := func(q string, args ...any) {
+		if _, err := storeDB.Exec(q, args...); err != nil {
+			t.Fatalf("raw setting %s=%q: %s: %v", col, value, q, err)
+		}
+	}
+	exec(`PRAGMA ignore_check_constraints = ON`) // one connection (testLiveSettings), so it holds for the write
+	defer exec(`PRAGMA ignore_check_constraints = OFF`)
+	if col == "trusted_proxies" {
+		exec(`INSERT INTO trusted_proxies (cidr) VALUES (?)`, value)
+		return
+	}
+	var arg any = value
+	if n, err := strconv.Atoi(value); err == nil {
+		arg = n
+	}
+	exec(`UPDATE settings SET `+col+` = ? WHERE id = 1`, arg)
 }

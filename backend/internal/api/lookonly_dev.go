@@ -49,7 +49,8 @@ var lookOnlyAreas = []struct {
 }{
 	{"saving dashboards", lookOnlyOpenDashboards},                    // phase 3.2
 	{"moving or copying to another dashboard", lookOnlyOpenTransfer}, // phase 3.3
-	{"pictures", lookOnlyOpenPictures},                                // phase 3.4
+	{"pictures", lookOnlyOpenPictures},                               // phase 3.4
+	{"settings", lookOnlyOpenSettings},                               // phase 3.5
 }
 
 // lookOnlyAreaOpen: method and path belong to an area on lookOnlyAreas.
@@ -145,6 +146,18 @@ func lookOnlyOpenPictures(method, path string) bool {
 		return true
 	}
 	return false
+}
+
+// lookOnlyOpenSettings: method and path are one of the settings' changes phase 3.5 moved to the one settings row
+// (settings_handlers.go), and only those: saving one setting (PUT) and its Reset (DELETE). Also syslog's Send a
+// test line: it changes nothing, and goes to the server those settings name. Discovery's remembered domain is
+// saved by starting a scan, which stays refused with the rest of Discovery until phase 3.7.
+func lookOnlyOpenSettings(method, path string) bool {
+	if path == "/api/syslog/test" {
+		return method == http.MethodPost
+	}
+	key, ok := strings.CutPrefix(path, "/api/settings/")
+	return ok && key != "" && !strings.Contains(key, "/") && (method == http.MethodPut || method == http.MethodDelete)
 }
 
 // lookOnlyOpenPath: the route at path is on lookOnlyOpen.

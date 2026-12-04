@@ -31,7 +31,7 @@ func (r *Router) copyIconIn(ctx context.Context, raw string) copyOutcome {
 	if err != nil {
 		return copyOutcome{Kind: whyNotPicture, Reason: whyNotAddress}
 	}
-	limit := int64(r.settings.GetInt(uploadIcon.key))
+	limit := int64(r.settings.Int(uploadIcon.key))
 	img, err := discovery.FetchImage(ctx, u, limit, pictureCopyLookup)
 	if err != nil {
 		return fetchFailure(err, uploadIcon.largest, limit)

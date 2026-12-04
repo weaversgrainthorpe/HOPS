@@ -1,10 +1,10 @@
 package store
 
-// The Settings page's words for each setting and each choice, for the upgrade's listing (phase 2.2:
-// "words from code", R4: a setting is named as its row is, never by its key). They are the words of
-// frontend/src/lib/settings/globalGroups.ts (SETTING_LABELS, OPTION_LABELS); TestSettingWordsMatchThePage
-// fails when the two differ, until the Settings pages switch over (phase 3.5) and one is generated from
-// the other (owner, item 5c).
+import "github.com/weaversgrainthorpe/HOPS/internal/settings"
+
+// The words for each setting and each choice: the ONE list. The Settings page's rows are named from it
+// (generated into the browser's lib/generated/settings.ts by twinsgen), and so is the upgrade's listing
+// (R4: a setting is named as its row is, never by its key).
 
 var settingLabels = map[string]string{
 	"server.port":                        "Port HOPS answers on",
@@ -63,4 +63,29 @@ func SettingLabel(key string) string {
 		return l
 	}
 	return key
+}
+
+// PageSettingLabels is the label of every setting that has a row on Settings › Global settings (a
+// setting with a column, or one of the two lists), by key. Syslog's old On/Off has none: its label is
+// kept above only for the upgrade's listing.
+func PageSettingLabels() map[string]string {
+	out := map[string]string{}
+	for k, v := range settingLabels {
+		if subscribable(k) {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// PageChoiceWords is the words of each choice of every setting with a list of choices, by key then
+// stored value. The date style has none here: the page shows each as the time now in that style.
+func PageChoiceWords() map[string]map[string]string {
+	out := map[string]map[string]string{}
+	for k, v := range settingChoiceWords {
+		if k != settings.KeyDisplayDateStyle {
+			out[k] = v
+		}
+	}
+	return out
 }

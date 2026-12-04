@@ -10,10 +10,11 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings/settingstest"
 	_ "modernc.org/sqlite"
 )
 
-func newLimitsOrchestrator(t *testing.T) (*Orchestrator, *Store, *settings.Service) {
+func newLimitsOrchestrator(t *testing.T) (*Orchestrator, *Store, *settingstest.Reader) {
 	t.Helper()
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
@@ -24,10 +25,7 @@ func newLimitsOrchestrator(t *testing.T) (*Orchestrator, *Store, *settings.Servi
 	if err := database.RunMigrations(db); err != nil {
 		t.Fatalf("migrations: %v", err)
 	}
-	svc, err := settings.New(db)
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc := settingstest.New()
 	store := NewStore(db)
 	o := NewOrchestrator(store, svc)
 	t.Cleanup(o.Stop)

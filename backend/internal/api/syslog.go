@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 )
 
@@ -19,24 +21,26 @@ import (
 // a warning notice where HOPS shows its other problems.
 
 // SyslogConfig is the sender's configuration from the saved settings.
-func SyslogConfig(svc *settings.Service) syslogsend.Config {
-	min, ok := logbuf.ParseLevel(svc.Get(settings.KeySyslogMinLevel))
+// Sending is On exactly when a server is saved (decision 4: no separate switch); the certificates are the
+// saved list, one PEM each.
+func SyslogConfig(svc *store.LiveSettings) syslogsend.Config {
+	min, ok := logbuf.ParseLevel(svc.Text(settings.KeySyslogMinLevel))
 	if !ok {
 		min, _ = logbuf.ParseLevel("info")
 	}
 	return syslogsend.Config{
-		Enabled:  svc.GetBool(settings.KeySyslogEnabled),
-		Host:     svc.Get(settings.KeySyslogServer),
-		Port:     svc.GetInt(settings.KeySyslogPort),
-		Protocol: svc.Get(settings.KeySyslogProtocol),
+		Enabled:  svc.SyslogOn(),
+		Host:     svc.Text(settings.KeySyslogServer),
+		Port:     svc.Int(settings.KeySyslogPort),
+		Protocol: svc.Text(settings.KeySyslogProtocol),
 		MinLevel: min,
-		CAPEM:    svc.Get(settings.KeySyslogCertificate),
+		CAPEM:    strings.Join(svc.SyslogCertificates(), "\n"),
 	}
 }
 
 // SyslogKeys are the settings the sender follows.
 var SyslogKeys = []string{
-	settings.KeySyslogEnabled, settings.KeySyslogServer, settings.KeySyslogPort,
+	settings.KeySyslogServer, settings.KeySyslogPort,
 	settings.KeySyslogProtocol, settings.KeySyslogMinLevel, settings.KeySyslogCertificate,
 }
 

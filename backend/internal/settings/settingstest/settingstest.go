@@ -17,21 +17,17 @@ type Reader struct {
 	subs   map[string][]func()
 }
 
-// New is every setting at its default, then each of set (key, value pairs checked as a save is).
-func New(set map[string]string) *Reader {
-	r := &Reader{values: map[string]string{}, subs: map[string][]func(){}}
-	for k, v := range set {
-		r.Set(k, v)
-	}
-	return r
+// New is every setting at its default.
+func New() *Reader {
+	return &Reader{values: map[string]string{}, subs: map[string][]func(){}}
 }
 
-// Set stores value as a save would (checked with the setting's own check; a refused value panics,
-// so a test can't run on one HOPS would never hold) and tells key's subscribers when it changed.
-func (r *Reader) Set(key, value string) {
+// Set stores value as a save would (checked with the setting's own check, so a test can't run on a
+// value HOPS would never hold) and tells key's subscribers when it changed.
+func (r *Reader) Set(key, value string) error {
 	v, err := settings.CheckValue(key, value)
 	if err != nil {
-		panic("settingstest: " + key + " = " + value + ": " + err.Error())
+		return err
 	}
 	r.mu.Lock()
 	changed := r.textLocked(key) != v
@@ -43,6 +39,7 @@ func (r *Reader) Set(key, value string) {
 			fn()
 		}
 	}
+	return nil
 }
 
 func (r *Reader) textLocked(key string) string {

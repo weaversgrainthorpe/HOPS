@@ -80,7 +80,7 @@ func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	hours := r.settings.GetInt(settings.KeyStatusDeadAfterHours)
+	hours := r.settings.Int(settings.KeyStatusDeadAfterHours)
 	if hours < 1 {
 		hours = 168
 	}
@@ -135,7 +135,7 @@ func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
 	sort.SliceStable(links, func(i, j int) bool { return links[i].FailingSince < links[j].FailingSince })
 
 	writeJSON(w, map[string]any{
-		"checksEnabled":    r.settings.GetBool(settings.KeyStatusChecksEnabled),
+		"checksEnabled":    r.settings.Bool(settings.KeyStatusChecksEnabled),
 		"thresholdHours":   hours,
 		"historyStartedAt": started.String,
 		"checkedTiles":     checked,

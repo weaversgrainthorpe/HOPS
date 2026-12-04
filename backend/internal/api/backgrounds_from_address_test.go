@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"fmt"
 	"image"
@@ -64,7 +65,7 @@ func TestBackgroundFromAddress_PreviewThenAddOnce(t *testing.T) {
 func TestBackgroundFromAddress_RefusalsSayWhatToDo(t *testing.T) {
 	r, h, _ := setupTestRouterInDir(t, t.TempDir())
 	c := newClient(t, h)
-	if err := r.settings.Set(settings.KeyUploadMaxBytesBackground, strconv.Itoa(settings.MB)); err != nil {
+	if _, err := r.settings.Set(context.Background(), settings.KeyUploadMaxBytesBackground, strconv.Itoa(settings.MB)); err != nil {
 		t.Fatal(err)
 	}
 	srv := pictureSite(t, solidPNG(t, color.Black))
@@ -188,7 +189,7 @@ func TestBackgroundFromAddress_CategoryNameAndLimit(t *testing.T) {
 	}
 
 	// Over the background limit: refused with the limit (413), nothing more saved.
-	if err := r.settings.Set(settings.KeyUploadMaxBytesBackground, strconv.Itoa(settings.MB)); err != nil {
+	if _, err := r.settings.Set(context.Background(), settings.KeyUploadMaxBytesBackground, strconv.Itoa(settings.MB)); err != nil {
 		t.Fatal(err)
 	}
 	big := make([]byte, settings.MB+10)

@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"image/color"
 	"net/http"
 	"net/http/httptest"
@@ -62,7 +63,7 @@ func pictureSite(t *testing.T, pic []byte) *httptest.Server {
 
 func setIconLimit(t *testing.T, r *Router, n int) {
 	t.Helper()
-	if err := r.settings.Set(settings.KeyUploadMaxBytesIcon, strconv.Itoa(n)); err != nil {
+	if _, err := r.settings.Set(context.Background(), settings.KeyUploadMaxBytesIcon, strconv.Itoa(n)); err != nil {
 		t.Fatal(err)
 	}
 }

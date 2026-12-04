@@ -33,7 +33,7 @@ import (
 // Later phases (background recurring scans) might grow a scheduler here.
 type Orchestrator struct {
 	store    *Store
-	settings *settings.Service
+	settings settings.Reader
 	registry *Registry
 
 	mu sync.Mutex
@@ -113,7 +113,7 @@ const recentHostsToTrack = 8
 // NewOrchestrator constructs the orchestrator. Doesn't start any work —
 // call Start() to spawn the recovery pass that cleans up orphaned
 // "running" scans from a previous process.
-func NewOrchestrator(store *Store, settingsSvc *settings.Service) *Orchestrator {
+func NewOrchestrator(store *Store, settingsSvc settings.Reader) *Orchestrator {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Orchestrator{
 		store:          store,
@@ -681,7 +681,7 @@ func (o *Orchestrator) runScan(scanID string) {
 	if scan.Intensity != IntensityPassive {
 		o.setPhase(scanID, fmt.Sprintf("Checking %d addresses…", total))
 		// Worker pool — semaphore-bounded by the live setting.
-		maxParallel := o.settings.GetInt(settings.KeyDiscoveryMaxParallelProbes)
+		maxParallel := o.settings.Int(settings.KeyDiscoveryMaxParallelProbes)
 		if maxParallel <= 0 {
 			maxParallel = 64
 		}
@@ -806,7 +806,7 @@ func (o *Orchestrator) scanContext(scanID string) (ctx context.Context, maxMinut
 		parent = e.ctx
 	}
 	ctx, cancel := context.WithCancel(parent)
-	maxMinutes = o.settings.GetInt(settings.KeyDiscoveryMaxScanMinutes)
+	maxMinutes = o.settings.Int(settings.KeyDiscoveryMaxScanMinutes)
 	if maxMinutes <= 0 {
 		maxMinutes = 30
 	}
@@ -1083,7 +1083,7 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 		return false, nil
 	}
 	o.pushRecent(scanID, host)
-	timeout := time.Duration(o.settings.GetInt(settings.KeyDiscoveryPerHostTimeoutSecs)) * time.Second
+	timeout := time.Duration(o.settings.Int(settings.KeyDiscoveryPerHostTimeoutSecs)) * time.Second
 	if timeout <= 0 {
 		timeout = 3 * time.Second
 	}

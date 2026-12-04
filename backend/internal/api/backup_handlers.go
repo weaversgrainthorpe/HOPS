@@ -448,7 +448,7 @@ func (r *Router) handleUploadBackup(w http.ResponseWriter, req *http.Request) {
 	// not the one-at-a-time upload settings; one that is still too big, or
 	// not usable, is left out and named below, never sinking the backup.
 	res, err := r.backupManager.StoreUpload(file, database.UploadCaps{
-		Total:      int64(r.settings.GetInt(uploadBackup.key)),
+		Total:      int64(r.settings.Int(uploadBackup.key)),
 		PerImage:   r.archivedPictureLimit("backgrounds"),
 		ImageLimit: r.archivedPictureLimit,
 		Process:    processArchiveImage,

@@ -588,13 +588,13 @@ func TestRetentionChange_CountsAgain(t *testing.T) {
 		}
 		return nil
 	}
-	if err := r.settings.Set(settings.KeyBackupCount, "3"); err != nil {
+	if _, err := r.settings.Set(context.Background(), settings.KeyBackupCount, "3"); err != nil {
 		t.Fatal(err)
 	}
 	if p := over(); p != nil {
 		t.Fatalf("pinned backups never fill the number: %+v", p)
 	}
-	if err := r.settings.Set(settings.KeyBackupCount, "10"); err != nil {
+	if _, err := r.settings.Set(context.Background(), settings.KeyBackupCount, "10"); err != nil {
 		t.Fatal(err)
 	}
 	if p := over(); p != nil {

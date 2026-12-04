@@ -91,7 +91,10 @@ func wireRoots() []any {
 		// Pictures on screen (phase 3.4): Settings › Icons, Settings › Backgrounds, the pickers, Manage categories.
 		store.PictureList{}, store.PictureRow{}, store.ListSource{}, store.ListCategory{}, store.ListSetCategory{}, store.ListAt{},
 		store.PictureUsage{}, store.EntryUses{}, store.UsePlace{}, store.EntryEdit{}, store.PictureAdded{}, store.PictureDeleted{},
-		store.PictureInUse{}, store.CategoryList{}, store.CategoryChange{}, store.CategoryAddedAnswer{}, store.CategoryDeleted{}, store.PictureChanged{}}
+		store.PictureInUse{}, store.CategoryList{}, store.CategoryChange{}, store.CategoryAddedAnswer{}, store.CategoryDeleted{}, store.PictureChanged{},
+		// The Settings pages (phase 3.5): what GET /api/settings answers and what a save sends.
+		store.SettingsAnswer{}, store.SettingRow{}, store.SettingListEntry{}, store.SettingsRuntime{}, store.ListenFallback{},
+		store.SettingSave{}, store.SettingSaved{}}
 }
 
 func wireNamed() map[reflect.Type]bool {

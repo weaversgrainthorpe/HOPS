@@ -212,7 +212,7 @@ func (r *Router) picturesAddDataURL(w http.ResponseWriter, req *http.Request, k 
 		writeJSONError(w, fmt.Sprintf("The %s couldn't be added: %s. Click Preview again.", k.what, strings.Replace(err.Error(), pageIconSubject, "the "+k.what, 1)), http.StatusBadRequest)
 		return
 	}
-	if limit := int64(r.settings.GetInt(k.upload.key)); int64(len(data)) > limit {
+	if limit := int64(r.settings.Int(k.upload.key)); int64(len(data)) > limit {
 		writeJSONError(w, uploadTooLargeMessage(k.upload, int64(len(data)), limit), http.StatusRequestEntityTooLarge)
 		return
 	}
@@ -246,7 +246,7 @@ type pictureDataBody struct {
 // readDataBody reads a found icon's or From address's JSON body, its size bounded by k's upload limit.
 func (r *Router) readDataBody(w http.ResponseWriter, req *http.Request, k pictureRoutes) (pictureDataBody, bool) {
 	var body pictureDataBody
-	limit := int64(r.settings.GetInt(k.upload.key))
+	limit := int64(r.settings.Int(k.upload.key))
 	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, limit*4/3+multipartOverhead)).Decode(&body); err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {

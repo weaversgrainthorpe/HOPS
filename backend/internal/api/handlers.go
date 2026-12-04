@@ -351,7 +351,7 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	lifetimeHours := r.settings.GetInt(settings.KeyAuthSessionLifetimeHours)
+	lifetimeHours := r.settings.Int(settings.KeyAuthSessionLifetimeHours)
 	// The session the client presented (if any) is ended by the login, so a
 	// pre-login session id never survives it (no session fixation).
 	result, err := r.authService.LoginReplacing(credentials.Username, credentials.Password, lifetimeHours, extractSessionID(req))
@@ -484,7 +484,7 @@ func ipIn(ip string, networks []*net.IPNet) bool {
 // use this value; existing cookies keep their original expiry until they're
 // re-issued (on next login or via /api/auth/check).
 func (r *Router) sessionCookieMaxAge() int {
-	return r.settings.GetInt(settings.KeyAuthSessionLifetimeHours) * 3600
+	return r.settings.Int(settings.KeyAuthSessionLifetimeHours) * 3600
 }
 
 // isSecureRequest reports whether the request reached HOPS over HTTPS —
@@ -645,7 +645,7 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 	// Every session of the user ends, the caller's included; the caller gets
 	// a fresh (rotated) session, so a session stolen before the change stops
 	// working and the old id is dead too.
-	lifetimeHours := r.settings.GetInt(settings.KeyAuthSessionLifetimeHours)
+	lifetimeHours := r.settings.Int(settings.KeyAuthSessionLifetimeHours)
 	newSessionID, err := r.authService.ChangePassword(userID, data.OldPassword, data.NewPassword, lifetimeHours)
 	switch {
 	case errors.Is(err, auth.ErrInvalidCurrentPassword), errors.Is(err, auth.ErrPasswordTooShort),
@@ -1073,7 +1073,7 @@ const moveWithBackups = "To move a setup this big to another HOPS, use Settings 
 // tiles took 358 MB of memory on a 512 MB Pi-class machine.
 func (r *Router) setImportWarning(w http.ResponseWriter, data []byte) {
 	var why string
-	if limit := r.settings.GetInt(uploadImport.key); limit > 0 && len(data) > limit {
+	if limit := r.settings.Int(uploadImport.key); limit > 0 && len(data) > limit {
 		why = fmt.Sprintf("This export is %s, bigger than the largest file HOPS imports (%s, set in Settings › Global settings › Uploads).",
 			formatMB(int64(len(data))), formatMB(int64(limit)))
 	} else if len(data) > 2*converters.MaxImportNodes { // a smaller file can't hold that many entries

@@ -20,7 +20,7 @@ const noticeSampleInvalid = "sample-fails-save-checks"
 // name bounds, VerifyDashboard and the settings overrides. database.SampleDoc
 // has already checked ids and the layout version. nil means the Sample would
 // be accepted by a save exactly as it ships.
-func sampleSaveProblem(svc *settings.Service) error {
+func sampleSaveProblem(svc settings.Reader) error {
 	doc, err := database.SampleDoc()
 	if err != nil {
 		return err
@@ -29,7 +29,7 @@ func sampleSaveProblem(svc *settings.Service) error {
 }
 
 // saveChecksProblem is sampleSaveProblem's checks on any v3 document.
-func saveChecksProblem(svc *settings.Service, doc configdoc.Obj) error {
+func saveChecksProblem(svc settings.Reader, doc configdoc.Obj) error {
 	ds, _ := doc["dashboards"].([]any)
 	for _, x := range ds {
 		d, _ := x.(configdoc.Obj)

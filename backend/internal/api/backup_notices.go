@@ -270,13 +270,9 @@ func (r *Router) backupNotices(signedIn bool) []notice {
 		}
 		out = append(out, n)
 	}
-	// One backup number (Task 172): the saved number can't be read (sticky),
-	// and the one-time notice of the move (dismissible).
+	// One backup number (Task 172): the saved number can't be read (sticky).
 	if r.settings != nil {
 		if n, ok := r.backupCountUnreadableNotice(); ok {
-			out = append(out, n)
-		}
-		if n, ok := r.backupCountMovedNotice(); ok && !r.notices.isDismissed(n.ID) {
 			out = append(out, n)
 		}
 	}

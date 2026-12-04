@@ -87,7 +87,7 @@ func pictureHash(data []byte) string {
 // as it is, anything else re-encoded as a 128×128 PNG. subject names the
 // picture in the words ("the page's icon", "the picture").
 func (r *Router) prepareFoundPicture(ct string, data []byte, subject string) ([]byte, string, error) {
-	limit := int64(r.settings.GetInt(uploadIcon.key))
+	limit := int64(r.settings.Int(uploadIcon.key))
 	if int64(len(data)) > limit {
 		return nil, "", fmt.Errorf("%s is %s, larger than the largest %s (%s; Settings › Global settings › Uploads)", subject, formatMB(int64(len(data))), uploadIcon.largest, formatMB(limit))
 	}
@@ -246,7 +246,7 @@ func (r *Router) handleFoundIcon(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	limit := int64(r.settings.GetInt(uploadIcon.key))
+	limit := int64(r.settings.Int(uploadIcon.key))
 	var body struct {
 		DataURL string `json:"dataUrl"`
 		Name    string `json:"name"`
@@ -287,7 +287,7 @@ func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request)
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	limit := int64(r.settings.GetInt(uploadIcon.key))
+	limit := int64(r.settings.Int(uploadIcon.key))
 	var body struct {
 		URL      string `json:"url"`
 		DataURL  string `json:"dataUrl"`

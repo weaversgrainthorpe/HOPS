@@ -31,7 +31,7 @@ func sampleWith(t *testing.T, edit func(doc configdoc.Obj)) *Checker {
 	c, _, svc := newTestCheckerRaw(t, string(b))
 	// The global setting's default is On. It is read, never set: setting it starts a real pass,
 	// which would contact the Sample's public sites.
-	if !svc.GetBool(settings.KeyStatusChecksEnabled) {
+	if !svc.Bool(settings.KeyStatusChecksEnabled) {
 		t.Fatal("the global status-check setting is not On by default")
 	}
 	return c

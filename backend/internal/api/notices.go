@@ -55,16 +55,9 @@ type noticeLink struct {
 	Label string `json:"label"`
 }
 
-// noticeUploadDefaultsMoved announces that upload limits still at the
-// old defaults were moved to the new ones at startup (settings.DefaultMoves).
-const noticeUploadDefaultsMoved = "upload-defaults-moved-v3"
-
 // knownNotices is every notice id this build can show; dismissing any other
 // id is a 404.
-var knownNotices = map[string]bool{
-	noticeUploadDefaultsMoved: true,
-	noticeBackupCountMoved:    true, // the move to one backup number (backup_count_notice.go)
-}
+var knownNotices = map[string]bool{}
 
 // uploadLimitLabels names each moved setting as the settings page does.
 var uploadLimitLabels = map[string]string{
@@ -74,38 +67,9 @@ var uploadLimitLabels = map[string]string{
 	settings.KeyUploadMaxBytesBackup:     "Largest backup you can upload",
 }
 
-// uploadDefaultsNotice describes the one-time default move, or false when
-// nothing moved.
 // noticeGoneText is the refusal for a notice that is already gone (or never
 // was): it never names the notice's id.
 const noticeGoneText = "That notice is already gone. Reload the page."
-
-func uploadDefaultsNotice(moves []settings.DefaultMove) (notice, bool) {
-	if len(moves) == 0 {
-		return notice{}, false
-	}
-	parts := make([]string, 0, len(moves))
-	for _, m := range moves {
-		label := uploadLimitLabels[m.Key]
-		if label == "" {
-			label = m.Key
-		}
-		parts = append(parts, fmt.Sprintf("%s %s → %s", label, mbText(m.From), mbText(m.To)))
-	}
-	return notice{
-		ID: noticeUploadDefaultsMoved,
-		Text: "Upload limits updated to the new defaults: " + strings.Join(parts, "; ") +
-			". Limits you had changed yourself were left as they were.",
-	}, true
-}
-
-// mbText shows a byte count in MB as the settings page does.
-func mbText(b int) string {
-	if b%settings.MB == 0 {
-		return fmt.Sprintf("%d MB", b/settings.MB)
-	}
-	return fmt.Sprintf("%.1f MB", float64(b)/float64(settings.MB))
-}
 
 // noticeTileSizesPrefix starts the id of the tile-size notice. The
 // rest is a hash of its text, so a later import's tiles get a fresh notice
@@ -398,9 +362,6 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 		out = append(out, n)
 	}
 	if n, ok := r.listenFallbackNotice(); ok {
-		out = append(out, n)
-	}
-	if n, ok := uploadDefaultsNotice(r.settings.DefaultMoves()); ok {
 		out = append(out, n)
 	}
 	if n, ok := r.sizeNotes.notice(); ok {

@@ -14,7 +14,6 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"gopkg.in/yaml.v3"
 )
 
@@ -830,10 +829,7 @@ func TestImport_V3Showcase(t *testing.T) {
 
 	// Status-check gates: a Disabled folder stops its tile even though that
 	// tile is On; a tile with no setting is Off.
-	scSvc, err := settings.New(db)
-	if err != nil {
-		t.Fatal(err)
-	}
+	scSvc := testLiveSettings(t, nil, nil)
 	gridTab := tabs[0].(configdoc.Obj)
 	offFolder := byID["sc-f-off"]
 	if offFolder == nil || offFolder["statusChecksEnabled"] != false {

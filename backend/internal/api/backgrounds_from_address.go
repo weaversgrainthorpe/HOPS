@@ -76,7 +76,7 @@ func (r *Router) handleBackgroundFromAddress(w http.ResponseWriter, req *http.Re
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	limit := int64(r.settings.GetInt(uploadBackground.key))
+	limit := int64(r.settings.Int(uploadBackground.key))
 	var body struct {
 		URL      string `json:"url"`
 		DataURL  string `json:"dataUrl"`

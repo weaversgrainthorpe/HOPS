@@ -140,7 +140,7 @@ func withOwnHostImages(csp string, req *http.Request, ports []int) string {
 // imgSrcPorts are the ports withOwnHostImages allows: the one HOPS listens on now and, while a saved
 // port change waits for its restart, the saved one.
 func (r *Router) imgSrcPorts() []int {
-	saved := r.settings.GetInt(settings.KeyServerPort)
+	saved := r.settings.Int(settings.KeyServerPort)
 	ports := []int{}
 	if v, ok := r.inUseValue(settings.KeyServerPort); ok {
 		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
@@ -153,7 +153,7 @@ func (r *Router) imgSrcPorts() []int {
 // restartPortWaiting is the saved port when it differs from the one in use (a change waiting for its
 // restart), else 0.
 func (r *Router) restartPortWaiting() int {
-	saved := r.settings.GetInt(settings.KeyServerPort)
+	saved := r.settings.Int(settings.KeyServerPort)
 	if v, ok := r.inUseValue(settings.KeyServerPort); ok {
 		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n != saved {
 			return saved

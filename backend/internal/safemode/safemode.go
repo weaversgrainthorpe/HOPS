@@ -359,8 +359,9 @@ func CheckAdmin(path, username, password string) (bool, error) {
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil, nil
 }
 
-// ReadSetting is one saved setting (app_settings) in the database at path, read through a private copy; found
-// false when it isn't saved.
+// ReadSetting is one saved setting in an old-form database at path (app_settings: data the upgrade hasn't
+// converted, which is when this page is shown for it), read through a private copy; found false when it isn't
+// saved.
 func ReadSetting(path, key string) (value string, found bool, err error) {
 	err = withPrivateCopy(path, func(db *sql.DB) error {
 		err := db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, key).Scan(&value)
@@ -372,6 +373,10 @@ func ReadSetting(path, key string) (value string, found bool, err error) {
 	})
 	return value, found, err
 }
+
+// WithPrivateCopy runs read with a private copy of the database at path, removed afterwards (see
+// withPrivateCopy): for what the safe-mode page reads from data in the new form, which is the store's to read.
+func WithPrivateCopy(path string, read func(*sql.DB) error) error { return withPrivateCopy(path, read) }
 
 // withPrivateCopy runs read with a private copy of the database at path (and its WAL, which may hold the latest
 // changes), made in a temporary folder outside the data folder and removed afterwards, whatever happens (review

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http/httptest"
 	"strings"
@@ -86,7 +87,7 @@ func TestTimeZone_UTCNoticeUntilSaved(t *testing.T) {
 }
 
 func TestTimeZone_UnknownSavedZoneIsSaid(t *testing.T) {
-	router, _ := setupTestRouterWithSettingsRows(t, "", nil, map[string]string{settings.KeyTimeZone: "Mars/Olympus_Mons"})
+	router, _ := setupTestRouterWithSettingsRows(t, "", nil, map[string]string{rawSettingPrefix + "time_zone": "Mars/Olympus_Mons"})
 	c := newClient(t, router)
 	applyZone(t, "", "Europe/London") // the load used "" (nothing usable saved), as main.go does
 	ns := timeZoneNotices(t, getView(t, c))
@@ -99,7 +100,8 @@ func TestTimeZone_UnknownSavedZoneIsSaid(t *testing.T) {
 		t.Fatalf("%d %v", code, resp)
 	}
 	row := settingRow(t, resp, settings.KeyTimeZone)
-	if row["adjustedFrom"] != "Mars/Olympus_Mons" || row["value"] != "Europe/London" {
+	why, _ := row["unusable"].(string)
+	if !strings.Contains(why, "Mars/Olympus_Mons") || row["value"] != "Europe/London" {
 		t.Fatalf("time zone row: %v", row)
 	}
 }
@@ -159,7 +161,8 @@ func TestTimeZone_NoticeMomentsInHOPSZone(t *testing.T) {
 
 // F2: Reset to default saves "" (nothing chosen): HOPS follows the computer again, and the row says so.
 func TestTimeZone_SavingNothingFollowsTheComputerAgain(t *testing.T) {
-	router, db := setupTestRouter(t)
+	r, router, _ := setupTestRouterInDir(t, t.TempDir())
+	db := settingsDBOf(t, r)
 	c := newClient(t, router)
 	if code, resp := c.do("PUT", "/api/settings/"+settings.KeyTimeZone, map[string]string{"value": "America/New_York"}); code != 200 {
 		t.Fatalf("save: %d %v", code, resp)
@@ -167,9 +170,9 @@ func TestTimeZone_SavingNothingFollowsTheComputerAgain(t *testing.T) {
 	if code, resp := c.do("PUT", "/api/settings/"+settings.KeyTimeZone, map[string]string{"value": ""}); code != 200 {
 		t.Fatalf("follow the computer: %d %v", code, resp)
 	}
-	var stored string
-	if err := db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, settings.KeyTimeZone).Scan(&stored); err != nil || stored != "" {
-		t.Fatalf("stored %q (%v), want nothing chosen", stored, err)
+	var stored sql.NullString
+	if err := db.QueryRow(`SELECT time_zone FROM settings`).Scan(&stored); err != nil || stored.Valid {
+		t.Fatalf("stored %q (%v), want nothing chosen", stored.String, err)
 	}
 	applyZone(t, "", "Australia/Sydney") // main.go's subscription, with what was saved
 	_, resp := c.do("GET", "/api/settings", nil)

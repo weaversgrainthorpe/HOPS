@@ -1005,7 +1005,7 @@ func (r *fileCheckRun) saveSummary(ctx context.Context) bool {
 	if ctx.Err() != nil {
 		maxMinutes := 30
 		if r.o.settings != nil {
-			if m := r.o.settings.GetInt(settings.KeyDiscoveryMaxScanMinutes); m > 0 {
+			if m := r.o.settings.Int(settings.KeyDiscoveryMaxScanMinutes); m > 0 {
 				maxMinutes = m
 			}
 		}
