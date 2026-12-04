@@ -317,7 +317,7 @@ func run() bool {
 		return false
 	}
 	for _, v := range settingsSvc.Snapshot().Unusable() {
-		// Said on Settings › Global settings (the row's note) too; the default is in use meanwhile.
+		// Said on Settings › Global settings (the row's note) and in a sticky notice too; the default is in use meanwhile.
 		slog.Warn("a saved setting can't be used; HOPS uses its default until it is saved again", "component", "settings", "key", v.Key, "stored", v.Stored)
 	}
 

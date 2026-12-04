@@ -276,6 +276,9 @@ func (r *Router) noticeParts(w http.ResponseWriter, stored configdoc.Obj, signed
 	if n, ok := r.timeZoneNotice(); ok {
 		adminNotices = append(adminNotices, n)
 	}
+	if n, ok := r.settingsUnusableNotice(); ok {
+		adminNotices = append(adminNotices, n)
+	}
 	adminNotices = append(adminNotices, r.statusNotices(time.Now())...)
 	if n, ok := r.syslogNotice(time.Now()); ok {
 		adminNotices = append(adminNotices, n)
