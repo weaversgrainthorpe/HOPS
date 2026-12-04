@@ -383,6 +383,9 @@ func (s *BackupService) DeleteBackupFileWithNoRow(ctx context.Context, name stri
 	if !validBackupName(name) {
 		return ErrNotABackupName
 	}
+	// One at a time with making and adding: a backup being added stands in the folder a moment before its row.
+	s.makeMu.Lock()
+	defer s.makeMu.Unlock()
 	if _, err := s.ByName(ctx, name); err == nil {
 		return ErrNoLeftover
 	} else if !errors.Is(err, ErrNoBackup) {
@@ -398,6 +401,14 @@ func (s *BackupService) DeletePictureFileWithNoRow(ctx context.Context, name str
 		return ErrNoLeftover
 	}
 	sha, _, _ := strings.Cut(name, ".")
+	path := filepath.Join(s.pictures.Dir(), name)
+	// As the sweep does: an add working on the file, or one that touched it since the row check, keeps it.
+	filesMu.Lock()
+	turn, busy := gens[path], inFlight[path] > 0
+	filesMu.Unlock()
+	if busy {
+		return ErrNoLeftover
+	}
 	var n int
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM picture_files WHERE sha256 = ?`, sha).Scan(&n); err != nil {
 		return failure(leftoverDeleteFailed, "checking nothing uses "+name, err)
@@ -405,7 +416,14 @@ func (s *BackupService) DeletePictureFileWithNoRow(ctx context.Context, name str
 	if n != 0 {
 		return ErrNoLeftover
 	}
-	if err := s.removeLeftover(filepath.Join(s.pictures.Dir(), name)); err != nil {
+	filesMu.Lock()
+	if inFlight[path] > 0 || gens[path] != turn {
+		filesMu.Unlock()
+		return ErrNoLeftover
+	}
+	err := s.removeLeftover(path)
+	filesMu.Unlock()
+	if err != nil {
 		return err
 	}
 	// It is no longer a file the last sweep couldn't delete.

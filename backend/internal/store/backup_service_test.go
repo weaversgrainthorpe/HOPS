@@ -518,3 +518,74 @@ func TestPicturesOnlyForTheBackupsToDelete(t *testing.T) {
 		t.Fatalf("a kept backup needs it too: %d %v", n, err)
 	}
 }
+
+// A backup's name is never given again within its second, even once the first is deleted: a page loaded before
+// the delete must never act on a different backup under the name it showed.
+func TestABackupNameIsNeverReusedWithinItsSecond(t *testing.T) {
+	f := newBackupFixture(t)
+	f.s.now = func() int64 { return f.now } // one second for every backup below
+	first := f.make(t, backupByYou)
+	if _, err := f.s.Delete(context.Background(), first.FileName); err != nil {
+		t.Fatal(err)
+	}
+	second := f.make(t, backupByYou)
+	if second.FileName == first.FileName {
+		t.Fatalf("the deleted backup's name %s was given to the next one", first.FileName)
+	}
+}
+
+// Deleting a leftover waits for a backup being made or added (its file stands a moment before its row), and a
+// picture file an add is working on is never deleted as a leftover.
+func TestALeftoverDeleteNeverTakesAFileStillBeingAdded(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	if err := os.MkdirAll(f.s.Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	name := "hops-backup-2027-01-15_08-00-00Z_uploaded.db.gz"
+	if err := os.WriteFile(filepath.Join(f.s.Dir(), name), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.s.makeMu.Lock() // an add, between putting its file in place and writing its row
+	done := make(chan error, 1)
+	go func() { done <- f.s.DeleteBackupFileWithNoRow(ctx, name) }()
+	select {
+	case err := <-done:
+		f.s.makeMu.Unlock()
+		t.Fatalf("the delete didn't wait for the add: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if _, err := RecordBackup(ctx, f.db, NewBackup{FileName: name, MadeAt: f.now, AddedAt: f.now, Reason: backupAdded, Bytes: 1}, nil); err != nil {
+		f.s.makeMu.Unlock()
+		t.Fatal(err)
+	}
+	f.s.makeMu.Unlock()
+	if err := <-done; !errors.Is(err, ErrNoLeftover) {
+		t.Fatalf("deleting a backup that got its row = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(f.s.Dir(), name)); err != nil {
+		t.Fatalf("the added backup's file: %v", err)
+	}
+
+	pic := strings.Repeat("cd", 32) + ".png"
+	path := filepath.Join(f.p.Dir(), pic)
+	if err := os.WriteFile(path, []byte("arriving"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	filesMu.Lock()
+	inFlight[path]++
+	filesMu.Unlock()
+	err := f.s.DeletePictureFileWithNoRow(ctx, pic)
+	filesMu.Lock()
+	inFlight[path]--
+	if inFlight[path] == 0 {
+		delete(inFlight, path)
+	}
+	filesMu.Unlock()
+	if !errors.Is(err, ErrNoLeftover) {
+		t.Fatalf("deleting a picture an add is working on = %v", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the arriving picture: %v", err)
+	}
+}

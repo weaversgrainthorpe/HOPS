@@ -121,7 +121,10 @@ type BackupService struct {
 	pictures *Pictures
 	now      func() int64
 
-	makeMu sync.Mutex // one backup at a time
+	makeMu sync.Mutex // one backup at a time; also guards lastStem and lastN
+	// lastStem and lastN: the last name given (its time part, and its number in that second).
+	lastStem string
+	lastN    int
 
 	mu    sync.Mutex // the fields below
 	keep  func() BackupKeep
@@ -373,11 +376,17 @@ func quickCheck(ctx context.Context, q querier) ([]string, error) {
 	return problems, rows.Err()
 }
 
-// newName is a backup file name no file and no row has yet.
+// newName is a backup file name no file and no row has yet, and never one this HOPS gave before in the same
+// second (a backup deleted since must not lend its name to a newer one: a page loaded before the delete would
+// act on the newer backup). The caller holds makeMu.
 func (s *BackupService) newName(ctx context.Context, madeAt int64, reason, upgradeTo string) (string, error) {
 	stem := backupNamePrefix + hopstime.FileStamp(time.UnixMilli(madeAt))
 	word := backupNameWord(reason, upgradeTo)
-	for n := 1; n < 1000; n++ {
+	start := 1
+	if stem == s.lastStem {
+		start = s.lastN + 1
+	}
+	for n := start; n < 1000; n++ {
 		name := stem + "_" + word + backupNameSuffix
 		if n > 1 {
 			name = fmt.Sprintf("%s-%d_%s%s", stem, n, word, backupNameSuffix)
@@ -390,6 +399,7 @@ func (s *BackupService) newName(ctx context.Context, madeAt int64, reason, upgra
 		_, gzErr := os.Lstat(filepath.Join(s.Dir(), name))
 		_, dbErr := os.Lstat(filepath.Join(s.Dir(), strings.TrimSuffix(name, ".gz")))
 		if rows == 0 && errors.Is(gzErr, os.ErrNotExist) && errors.Is(dbErr, os.ErrNotExist) {
+			s.lastStem, s.lastN = stem, n
 			return name, nil
 		}
 	}
