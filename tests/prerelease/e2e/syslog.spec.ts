@@ -64,10 +64,14 @@ test.describe('Send logs to a syslog server', () => {
 			await expect(group.getByRole('heading', { name: 'Send logs to a syslog server', level: 3 })).toBeVisible();
 
 			// No switch of its own: Off until a server is saved, and the other rows wait for one.
-			await expect(page.getByTestId('syslog-state')).toHaveText('Off');
-			await expect(page.locator('[data-setting="syslog.port"]')).toContainText('Syslog is Off.');
+			await expect(page.getByTestId('syslog-state')).toHaveText('Sending: Off');
+			await expect(page.locator('[data-setting="syslog.port"]')).toContainText('Sending is Off.');
+			// What saving a server and clearing it do is said in the group, before any Save.
+			await expect(page.getByTestId('syslog-about')).toContainText('When you save a server, HOPS starts sending at once, to port 514 over UDP until you change them.');
 			await saveRow(page, 'syslog.server', (row) => row.getByLabel('Server', { exact: true }).fill('127.0.0.1'));
-			await expect(page.getByTestId('syslog-state')).toHaveText('On');
+			await expect(page.getByTestId('syslog-state')).toHaveText('Sending: On');
+			// "On" isn't "lines arrive": the row says how to check.
+			await expect(page.getByTestId('saved-note-syslog.server')).toContainText('To check that lines arrive, click Send a test line below');
 			await saveRow(page, 'syslog.port', (row) => row.getByLabel('Port', { exact: true }).fill(String(listener.port)));
 			await saveRow(page, 'syslog.protocol', (row) => row.getByLabel('Protocol', { exact: true }).selectOption('tcp'));
 

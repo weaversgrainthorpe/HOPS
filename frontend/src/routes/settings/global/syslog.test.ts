@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { get } from 'svelte/store';
 
 // Settings › Global settings › Send logs to a syslog server (Task 128): its rows, and Send a test line.
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), replaceState: vi.fn(), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
@@ -19,6 +20,8 @@ vi.mock('$lib/stores/config', async () => ({
 import * as api from '$lib/utils/api';
 import { saveGlobalSetting, saveGlobalSettingList } from '$lib/stores/config';
 import { resetGlobalNavForTests } from '$lib/settings/globalNav';
+import { toast } from '$lib/stores/toast';
+import { pageUnsaved } from '$lib/stores/editSession';
 import Page from './+page.svelte';
 import { answering } from '../../../test/settingsAnswer';
 
@@ -55,6 +58,7 @@ const SYSLOG = [
 beforeEach(() => {
 	vi.clearAllMocks();
 	resetGlobalNavForTests();
+	toast.clear();
 	listSettings.mockResolvedValue({ settings: structuredClone(SYSLOG), syslogOn: true });
 });
 
@@ -66,7 +70,8 @@ describe('/settings/global: Send logs to a syslog server', () => {
 		expect(group.id).toBe('syslog');
 		// No switch of its own: On is "a server is saved".
 		expect(screen.queryByLabelText('Send logs')).toBeNull();
-		expect(screen.getByTestId('syslog-state')).toHaveTextContent('Off');
+		// The pill says what is off: sending, not the server.
+		expect(screen.getByTestId('syslog-state').textContent?.trim()).toBe('Sending: Off');
 		const server = screen.getByLabelText('Server') as HTMLInputElement;
 		expect(server.type).toBe('text');
 		expect(server.placeholder).toMatch(/^e\.g\. /);
@@ -81,18 +86,73 @@ describe('/settings/global: Send logs to a syslog server', () => {
 		// Each waiting row says why, and what to do; it offers no Save.
 		for (const key of ['syslog.port', 'syslog.protocol', 'syslog.min_level', 'syslog.tls_certificate']) {
 			const r = group.querySelector(`[data-setting="${key}"]`) as HTMLElement;
-			expect(r.textContent).toContain("Syslog is Off. To turn it on, type your syslog server's name or address in Server above and click Save");
+			const why = r.querySelector(`[data-testid="read-only-${key}"]`) as HTMLElement;
+			expect(why.textContent?.trim()).toBe("Sending is Off. To turn it on, type your syslog server's name or address in Server above and click Save. Then you can change this.");
 			expect(Array.from(r.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Save')).toBe(false);
+			// The reason is tied to the dimmed control, so a screen reader that lands on it is told why.
+			const control = r.querySelector(`[id="setting-${key}"]`) as HTMLElement;
+			expect(why.id).toBe(`setting-${key}-why`);
+			expect((control.getAttribute('aria-describedby') ?? '').split(' ')).toContain(why.id);
 		}
+		expect(screen.getByTestId('syslog-test').textContent).toContain("Sending is Off. To send a test line, first type your syslog server's name or address in Server above and click Save.");
+		expect(document.body.textContent).not.toContain('Syslog is Off');
 		// Empty text settings read "none" as their default, never an empty code box.
 		expect(group.textContent).toContain('Default none');
 	});
 
 	it('with a server saved it is On, and every row can be set', async () => {
 		render(Page);
-		expect(await screen.findByTestId('syslog-state')).toHaveTextContent('On');
+		expect((await screen.findByTestId('syslog-state')).textContent?.trim()).toBe('Sending: On');
 		expect((screen.getByLabelText('Protocol') as HTMLSelectElement).disabled).toBe(false);
-		expect(document.body.textContent).not.toContain('Syslog is Off');
+		expect(document.body.textContent).not.toContain('Sending is Off');
+		// "On" doesn't mean lines arrive: the group says how to check.
+		expect(screen.getByTestId('syslog-test').textContent).toContain('Settings › Logs shows how sending is going.');
+	});
+
+	it('the group says, before Save, what saving a server and clearing it do', async () => {
+		listSettings.mockResolvedValue({ settings: structuredClone(OFF) });
+		render(Page);
+		const about = await screen.findByTestId('syslog-about');
+		for (const sentence of [
+			'Sending is On while a server is saved.',
+			'When you save a server, HOPS starts sending at once, to port 514 over UDP until you change them.',
+			'To turn sending off, clear Server and click Save: the port, protocol, lowest level and certificates then go back to their defaults.',
+			'Passwords and other secrets are never sent.',
+			"Each line's time is sent in UTC, as syslog servers expect, not in the HOPS time zone.",
+			'Settings › Logs shows whether sending works.'
+		]) {
+			expect(about.textContent).toContain(sentence);
+		}
+		// It is in the group, above its rows: read before any Save.
+		const group = about.closest('section')!;
+		expect(group.id).toBe('syslog');
+		expect(about.compareDocumentPosition(group.querySelector('[data-setting="syslog.server"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
+
+	it('a waiting row in a container says why with the ordinary icon: the container is not the reason', async () => {
+		listSettings.mockResolvedValue({ settings: [row('server.port', 'int', '8080', { min: 1, max: 65535 }), ...structuredClone(OFF)], runtime: { container: true } });
+		render(Page);
+		await screen.findByTestId('syslog-about');
+		const icon = (testid: string) => screen.getByTestId(testid).querySelector('svg, iconify-icon, [data-icon]');
+		const portIcon = screen.getByTestId('container-port-note').innerHTML;
+		const syslogIcon = screen.getByTestId('read-only-syslog.port').innerHTML;
+		void icon;
+		expect(portIcon).toContain('docker');
+		expect(syslogIcon).not.toContain('docker');
+	});
+
+	it('saving a server says sending is On and how to check that lines arrive, in the toast and on the row', async () => {
+		listSettings.mockResolvedValue({ settings: structuredClone(OFF) });
+		render(Page);
+		const server = (await screen.findByLabelText('Server')) as HTMLInputElement;
+		listSettings.mockResolvedValue({ settings: structuredClone(SYSLOG), syslogOn: true }); // HOPS's answer after the save
+		await fireEvent.input(server, { target: { value: 'logs.example.lan' } });
+		const r = server.closest('[data-setting]') as HTMLElement;
+		await fireEvent.click(Array.from(r.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save')!);
+		await waitFor(() => expect(screen.getByTestId('syslog-state').textContent?.trim()).toBe('Sending: On'));
+		const said = 'Sending is On. To check that lines arrive, click Send a test line below; Settings › Logs shows how sending is going.';
+		await waitFor(() => expect(get(toast).map((t) => t.message)).toContain(`Saved "Server". ${said}`));
+		expect(screen.getByTestId('saved-note-syslog.server')).toHaveTextContent(said);
 	});
 
 	it('clearing the server and saving turns syslog Off: the rows are read again from HOPS and say so', async () => {
@@ -103,9 +163,45 @@ describe('/settings/global: Send logs to a syslog server', () => {
 		const row = server.closest('[data-setting]')!;
 		await fireEvent.click(Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save')!);
 		await waitFor(() => expect(save).toHaveBeenCalledWith('syslog.server', ''));
-		await waitFor(() => expect(screen.getByTestId('syslog-state')).toHaveTextContent('Off'));
+		await waitFor(() => expect(screen.getByTestId('syslog-state').textContent?.trim()).toBe('Sending: Off'));
 		// The certificate went with the server: the list is HOPS's own, never the one shown before.
 		expect(screen.getByTestId('syslog-certificates').textContent).toContain('None');
+		// What else the save did is said, in the toast and (lasting) on the row: never only `Saved "Server"`.
+		const said = 'Sending is Off, and the port, protocol, lowest level and certificates are back to their defaults.';
+		await waitFor(() => expect(get(toast).map((t) => t.message)).toContain(`Saved "Server". ${said}`));
+		expect(screen.getByTestId('saved-note-syslog.server')).toHaveTextContent(said);
+	});
+
+	it('an unsaved change to the port is dropped when the server is cleared and saved: nothing is left that can never be saved', async () => {
+		render(Page);
+		const server = (await screen.findByLabelText('Server')) as HTMLInputElement;
+		const port = screen.getByLabelText('Port') as HTMLInputElement;
+		await fireEvent.input(port, { target: { value: '6514' } });
+		expect(port.closest('[data-setting]')!.classList.contains('dirty')).toBe(true);
+		listSettings.mockResolvedValue({ settings: structuredClone(OFF) }); // HOPS's answer after the save
+		await fireEvent.input(server, { target: { value: '' } });
+		const r = server.closest('[data-setting]')!;
+		await fireEvent.click(Array.from(r.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save')!);
+		await waitFor(() => expect(screen.getByTestId('syslog-state').textContent?.trim()).toBe('Sending: Off'));
+		const portRow = (screen.getByLabelText('Port') as HTMLInputElement).closest('[data-setting]')!;
+		expect((screen.getByLabelText('Port') as HTMLInputElement).value).toBe('514');
+		expect(portRow.classList.contains('dirty')).toBe(false);
+		// Leaving asks nothing: no row holds an edit.
+		await waitFor(() => expect(get(pageUnsaved)).toBe(false));
+	});
+
+	it('saved, but the syslog settings could not be read again: the page says its settings may be out of date, with Retry', async () => {
+		render(Page);
+		const server = (await screen.findByLabelText('Server')) as HTMLInputElement;
+		await fireEvent.input(server, { target: { value: '' } });
+		(api.listSettings as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('HOPS is restarting.'));
+		const r = server.closest('[data-setting]')!;
+		await fireEvent.click(Array.from(r.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save')!);
+		await waitFor(() => expect(save).toHaveBeenCalledWith('syslog.server', ''));
+		await waitFor(() => expect(document.body.textContent).toContain('The settings below were loaded earlier and may be out of date.'));
+		expect(screen.getByRole('button', { name: /Retry/ })).toBeInTheDocument();
+		// Nothing is claimed about sending that the page couldn't read.
+		expect(get(toast).some((t) => t.message.includes('Sending is'))).toBe(false);
 	});
 
 	it('the certificates are a list: each by who it is for and its last day, with Remove; paste one and Add; Save sends the whole list', async () => {

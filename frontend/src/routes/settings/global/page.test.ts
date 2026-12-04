@@ -245,7 +245,7 @@ describe('/settings/global', () => {
 describe('/settings/global upload limits', () => {
 	const MB = 1048576;
 	const IMPORT = { key: 'upload.max_bytes_import', value: String(50 * MB), default: String(50 * MB), type: 'bytes', min: MB, max: 200 * MB, description: 'Imports bigger than this are refused.', restartRequired: false };
-	const UNUSABLE_ICON = "HOPS can't use the saved value \"1073741824\": Use a size from 1 MB to 10 MB. Until you save this setting again, HOPS uses its default.";
+	const UNUSABLE_ICON = "The saved value can't be used, so HOPS uses its default until you save this setting again. Use a size from 1 MB to 10 MB.";
 	const ICON = { key: 'upload.max_bytes_icon', value: String(2 * MB), default: String(2 * MB), type: 'bytes', min: MB, max: 10 * MB, description: 'Icon uploads bigger than this are refused.', restartRequired: false, chosen: true, unusable: UNUSABLE_ICON };
 
 	beforeEach(() => listSettings.mockResolvedValue({ settings: [IMPORT, ICON] }));
@@ -285,7 +285,9 @@ describe('/settings/global upload limits', () => {
 	it("a saved value HOPS can't use is said in HOPS's own words, the default is shown, and saving the row again clears it", async () => {
 		render(Page);
 		// Said at the top (with the row's name) and on the row.
-		expect(await screen.findAllByText(new RegExp(UNUSABLE_ICON.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toHaveLength(2);
+		expect(await screen.findByTestId('unusable-upload.max_bytes_icon')).toHaveTextContent(UNUSABLE_ICON);
+		// After the name and a colon, the sentence starts without its capital.
+		expect(document.querySelector('.adjusted-banner')!.textContent).toContain(`Largest icon: t${UNUSABLE_ICON.slice(1)}`);
 		const icon = screen.getByLabelText(/Largest icon/) as HTMLInputElement;
 		expect(icon.value).toBe('2');
 		// Saving the setting again is how the admin puts it right, so Save is available.
@@ -294,7 +296,7 @@ describe('/settings/global upload limits', () => {
 		expect(saveBtn.disabled).toBe(false);
 		await fireEvent.click(saveBtn);
 		await waitFor(() => expect(save).toHaveBeenCalledWith('upload.max_bytes_icon', String(2 * MB)));
-		await waitFor(() => expect(screen.queryByText(/HOPS can't use the saved value/)).toBeNull());
+		await waitFor(() => expect(screen.queryByText(/The saved value can't be used/)).toBeNull());
 	});
 });
 
@@ -479,7 +481,7 @@ describe('/settings/global leaving with unsaved changes', () => {
 	});
 
 	it("a saved value HOPS can't use (Save puts it right) is not an unsaved edit", async () => {
-		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, chosen: true, unusable: "HOPS can't use the saved value \"99999\": Use a whole number from 1 to 65535. Until you save this setting again, HOPS uses its default." }] });
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, chosen: true, unusable: "The saved value can't be used, so HOPS uses its default until you save this setting again. Use a whole number from 1 to 65535." }] });
 		render(Page);
 		await portRow();
 		await Promise.resolve();
@@ -874,21 +876,21 @@ describe('/settings/global Date and time style', () => {
 	});
 
 	it("Task 162 L3: says, in HOPS's words, when a saved number can't be used and the default is in use", async () => {
-		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, chosen: true, unusable: "HOPS can't use the saved value \"eighty\": Use a whole number from 1 to 65535. Until you save this setting again, HOPS uses its default." }] });
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, chosen: true, unusable: "The saved value can't be used, so HOPS uses its default until you save this setting again. Use a whole number from 1 to 65535." }] });
 		render(Page);
 		await waitFor(() => expect(document.querySelector('.adjusted-banner')).toBeTruthy());
 		const banner = document.querySelector('.adjusted-banner') as HTMLElement;
-		expect(banner.textContent).toContain('Port HOPS answers on: HOPS can\'t use the saved value "eighty": Use a whole number from 1 to 65535. Until you save this setting again, HOPS uses its default.');
-		expect(screen.getByTestId('unusable-server.port')).toHaveTextContent('HOPS can\'t use the saved value "eighty"');
+		expect(banner.textContent).toContain('Port HOPS answers on: the saved value can\'t be used, so HOPS uses its default until you save this setting again. Use a whole number from 1 to 65535.');
+		expect(screen.getByTestId('unusable-server.port')).toHaveTextContent("The saved value can't be used, so HOPS uses its default until you save this setting again. Use a whole number from 1 to 65535.");
 	});
 
 	it('says when a saved style this HOPS doesn\'t offer can\'t be used', async () => {
-		listSettings.mockResolvedValue({ settings: [{ ...STYLE, chosen: true, unusable: "HOPS can't use the saved value \"klingon\": Choose one of the styles in the list. Until you save this setting again, HOPS uses its default." }] });
+		listSettings.mockResolvedValue({ settings: [{ ...STYLE, chosen: true, unusable: "The saved value can't be used, so HOPS uses its default until you save this setting again. Choose one of the styles in the list." }] });
 		render(Page);
 		await screen.findByLabelText(/Date and time style/);
 		const banner = document.querySelector('.adjusted-banner') as HTMLElement;
 		expect(banner.textContent).toContain("Some saved settings can't be used as they are. Save each one again to put it right.");
-		expect(banner.textContent).toContain('Date and time style: HOPS can\'t use the saved value "klingon": Choose one of the styles in the list. Until you save this setting again, HOPS uses its default.');
+		expect(banner.textContent).toContain('Date and time style: the saved value can\'t be used, so HOPS uses its default until you save this setting again. Choose one of the styles in the list.');
 	});
 });
 
@@ -1338,8 +1340,8 @@ describe('/settings/global: Time zone', () => {
 		expect(save).not.toHaveBeenCalled();
 		expect(await screen.findByTestId('time-zone-from-computer')).toHaveTextContent('Taken from the computer HOPS runs on.');
 		expect(l.textContent?.trim()).toMatch(SYDNEY);
-		// Nothing saved, the computer's zone in use: no Reset to default left to offer.
-		expect(button(row, 'Reset to default')).toBeUndefined();
+		// Nothing saved, the computer's zone in use: nothing left to reset, so the button is dimmed (never removed).
+		expect(button(row, 'Reset to default')!.disabled).toBe(true);
 	});
 
 	it("a saved zone drawn as part of another's area (Europe/Amsterdam): the label says its hours, the map marks the area it is drawn in", async () => {
@@ -1355,11 +1357,11 @@ describe('/settings/global: Time zone', () => {
 	});
 
 	it('a saved zone this HOPS does not know is said in hours, with the zone in use on the label; no name anywhere on the row', async () => {
-		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Europe/London', default: 'Europe/London', chosen: true, unusable: "HOPS can't use the saved value \"Mars/Olympus_Mons\": HOPS doesn't know that time zone. Until you save this setting again, HOPS uses its default." }] });
+		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Europe/London', default: 'Europe/London', chosen: true, unusable: "The saved value can't be used, so HOPS uses its default until you save this setting again. HOPS doesn't know that time zone." }] });
 		render(Page);
 		const l = await label();
 		await screen.findByTestId('zone-map-frame');
-		expect(document.body.textContent).toContain("Time zone: The saved time zone isn't one this HOPS knows, so it uses UTC, with summer time.");
+		expect(document.body.textContent).toContain("Time zone: the saved time zone isn't one this HOPS knows, so it uses UTC, with summer time.");
 		expect(l.textContent?.trim()).toMatch(LONDON);
 		const row = l.closest('[data-setting-row]') as HTMLElement;
 		expect(`${row.textContent} ${screen.getByTestId('zone-map').textContent}`).not.toMatch(/[A-Z][a-z]+\/[A-Z]|London|Mars/);

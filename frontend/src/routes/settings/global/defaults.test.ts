@@ -50,8 +50,8 @@ describe('/settings/global: Default (…) and Reset to default', () => {
 		const first = render(Page);
 		await box();
 		expect(screen.getByTestId('default-backup.count')).toHaveTextContent('Default (100 backups)');
-		// Nothing to reset: it is the default already.
-		expect(button(rowOf('backup.count'), 'Reset to default')).toBeUndefined();
+		// Nothing to reset: it is the default already. The button is dimmed, not removed, as Discard and Save are.
+		expect(button(rowOf('backup.count'), 'Reset to default')!.disabled).toBe(true);
 		first.unmount();
 
 		listSettings.mockResolvedValue({ settings: [{ ...COUNT, chosen: true }] });
@@ -59,7 +59,7 @@ describe('/settings/global: Default (…) and Reset to default', () => {
 		await box();
 		expect(screen.queryByTestId('default-backup.count')).toBeNull();
 		// Saved as 100, which a later HOPS with a better default would not change: Reset makes it "not set".
-		expect(button(rowOf('backup.count'), 'Reset to default')).toBeDefined();
+		expect(button(rowOf('backup.count'), 'Reset to default')!.disabled).toBe(false);
 	});
 
 	it('saving a value takes "Default (…)" away; Reset to default then Save stores "not set" and brings it back', async () => {
@@ -112,6 +112,53 @@ describe('/settings/global: Default (…) and Reset to default', () => {
 		expect(reset).not.toHaveBeenCalled();
 	});
 
+	it('Reset to default stays in the row, dimmed, once clicked: the row says the default is not saved until Save', async () => {
+		listSettings.mockResolvedValue({ settings: [SAVED] });
+		render(Page);
+		await box();
+		const row = rowOf('backup.count');
+		expect(screen.queryByTestId('reset-pending-backup.count')).toBeNull();
+		const resetButton = button(row, 'Reset to default')!;
+		resetButton.focus();
+		await fireEvent.click(resetButton);
+		// Dimmed where Discard and Save are dimmed when there is nothing to do; never removed (focus has somewhere to stay).
+		expect(button(row, 'Reset to default')).toBe(resetButton);
+		expect(resetButton.disabled).toBe(true);
+		expect(document.body.contains(resetButton)).toBe(true);
+		expect(screen.getByTestId('reset-pending-backup.count')).toHaveTextContent('Not saved yet. Click Save to go back to the default.');
+		await fireEvent.click(button(row, 'Save')!);
+		await waitFor(() => expect(reset).toHaveBeenCalledWith('backup.count'));
+		await waitFor(() => expect(screen.queryByTestId('reset-pending-backup.count')).toBeNull());
+	});
+
+	it('any edit after Reset to default is an ordinary edit: typing the default\'s own number saves that number', async () => {
+		listSettings.mockResolvedValue({ settings: [SAVED] });
+		render(Page);
+		const input = await box();
+		const row = rowOf('backup.count');
+		await fireEvent.click(button(row, 'Reset to default')!);
+		await fireEvent.input(input, { target: { value: '300' } });
+		// Typed over: no longer a Reset waiting for Save.
+		await waitFor(() => expect(screen.queryByTestId('reset-pending-backup.count')).toBeNull());
+		await fireEvent.input(input, { target: { value: '100' } });
+		expect(screen.queryByTestId('reset-pending-backup.count')).toBeNull();
+		await fireEvent.click(button(row, 'Save')!);
+		await waitFor(() => expect(save).toHaveBeenCalledWith('backup.count', '100'));
+		expect(reset).not.toHaveBeenCalled();
+	});
+
+	it('a refusal that names the setting is shown without the name beside the setting, and once in the toast', async () => {
+		listSettings.mockResolvedValue({ settings: [COUNT] });
+		save.mockRejectedValueOnce(new Error('"Number of backups kept": use a whole number from 3 to 1000.'));
+		render(Page);
+		const input = await box();
+		const row = rowOf('backup.count');
+		await fireEvent.input(input, { target: { value: '250' } });
+		await fireEvent.click(button(row, 'Save')!);
+		await waitFor(() => expect(row.querySelector('.field-error')?.textContent).toBe('Use a whole number from 3 to 1000.'));
+		expect(get(toast).filter((t) => t.type === 'error').map((t) => t.message)).toEqual(['Not saved "Number of backups kept": Use a whole number from 3 to 1000.']);
+	});
+
 	it('a Reset that fails is said on the row and in a toast that names the setting; the saved value stays', async () => {
 		listSettings.mockResolvedValue({ settings: [SAVED] });
 		reset.mockRejectedValueOnce(new Error("Couldn't save the setting, nothing was changed. Try again; if it keeps happening, restart HOPS from Settings › Global settings."));
@@ -155,6 +202,12 @@ describe('/settings/global: Default (…) and Reset to default', () => {
 		await fireEvent.click(button(rowOf('backup.count'), 'Save')!);
 		await waitFor(() => expect(get(toast).some((t) => t.type === 'warning' && t.message === words)).toBe(true));
 		expect(get(toast).some((t) => t.type === 'success')).toBe(false);
+		// The toast goes after a few seconds; the words stay on the row until the settings are read again.
+		const note = screen.getByTestId('saved-note-backup.count');
+		expect(note).toHaveTextContent(words);
+		expect(rowOf('backup.count').contains(note)).toBe(true);
+		// Stored: the row shows the value as saved.
+		expect(rowOf('backup.count').classList.contains('dirty')).toBe(false);
 	});
 
 	it("the settings can't be read: the page says so with Retry, and shows no setting (never the defaults as if saved)", async () => {
@@ -191,6 +244,28 @@ describe('/settings/global: Trusted proxy addresses are a list', () => {
 		expect(await screen.findByTestId('pending-proxy.trusted_cidrs')).toHaveTextContent('HOPS still uses 192.0.2.0/24, 198.51.100.7/32 until it restarts.');
 	});
 
+	it('saved, but the saved list could not be read again: the row is not left looking unsaved, and the page says its settings may be out of date, with Retry', async () => {
+		listSettings.mockResolvedValue({ settings: [two] });
+		render(Page);
+		const input = (await screen.findByLabelText('Trusted proxy addresses')) as HTMLInputElement;
+		const row = rowOf('proxy.trusted_cidrs');
+		await fireEvent.input(input, { target: { value: '203.0.113.0/24' } });
+		await fireEvent.click(button(row, 'Add')!);
+		(api.listSettings as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('HOPS is restarting.'));
+		await fireEvent.click(button(row, 'Save')!);
+		await waitFor(() => expect(saveList).toHaveBeenCalled());
+		await waitFor(() => expect(document.body.textContent).toContain('The settings below were loaded earlier and may be out of date.'));
+		expect(screen.getByRole('button', { name: /Retry/ })).toBeInTheDocument();
+		// It was saved: the row holds the saved list and isn't marked unsaved.
+		expect(row.classList.contains('dirty')).toBe(false);
+		expect(row.textContent).toContain('203.0.113.0/24');
+		// Retry reads again; the banner goes.
+		const after = { ...two, list: [...two.list, { value: '203.0.113.0/24' }] };
+		listSettings.mockResolvedValue({ settings: [after] });
+		await fireEvent.click(screen.getByRole('button', { name: /Retry/ }));
+		await waitFor(() => expect(document.body.textContent).not.toContain('may be out of date'));
+	});
+
 	it('a list HOPS refuses names the bad address on the row; nothing of it is shown as saved', async () => {
 		listSettings.mockResolvedValue({ settings: [two] });
 		saveList.mockRejectedValueOnce(new Error('"10.0.0.0/33" isn\'t an address with a range HOPS can use.'));
@@ -210,7 +285,7 @@ describe('/settings/global: Trusted proxy addresses are a list', () => {
 		const first = render(Page);
 		await screen.findByLabelText('Trusted proxy addresses');
 		expect(screen.getByTestId('default-proxy.trusted_cidrs')).toHaveTextContent('Default (none)');
-		expect(button(rowOf('proxy.trusted_cidrs'), 'Reset to default')).toBeUndefined();
+		expect(button(rowOf('proxy.trusted_cidrs'), 'Reset to default')!.disabled).toBe(true);
 		first.unmount();
 
 		listSettings.mockResolvedValue({ settings: [two] });

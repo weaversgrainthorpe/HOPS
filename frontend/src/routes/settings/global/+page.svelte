@@ -178,6 +178,7 @@
     drafts = Object.fromEntries(list.map((s) => [s.key, shown(s, s.value)]));
     listDrafts = Object.fromEntries(list.filter(isList).map((s) => [s.key, savedList(s)]));
     toDefault = {};
+    savedNotes = {};
     units = Object.fromEntries(list.filter(isHoursDays).map((s) => [s.key, splitHours(onValue(s, s.value)).unit]));
     ticked = Object.fromEntries(list.filter(isZeroOff).map((s) => [s.key, Number(s.value) > 0]));
     changedElsewhere = false;
@@ -235,8 +236,10 @@
       });
       runtime = answer.runtime;
     } catch (e) {
-      // Saved, but the banner can't be brought up to date: said, never a banner that silently lags.
-      toast.error(`Saved, but couldn't read which settings wait for a restart: ${errorReasonInline(e)}. Reload the page.`);
+      // Saved, but the banner can't be brought up to date: said, never a banner that silently lags. The
+      // toast goes after a few seconds, so the page also keeps its "may be out of date" line, with Retry.
+      toast.error(`Saved, but couldn't read which settings wait for a restart: ${errorReasonInline(e)}. Click Retry at the top of the page.`);
+      returnError = errorReason(e);
     }
   }
 
@@ -300,6 +303,9 @@
     return s.unusable;
   }
 
+  /** A sentence that follows "Name: " in a list: its first word loses its capital, unless it is a name ("HOPS"). */
+  const afterColon = (words: string) => (/^[A-Z][a-z]/.test(words) ? words.charAt(0).toLowerCase() + words.slice(1) : words);
+
   const optionLabel = (s: Setting, v: string) => OPTION_LABELS[s.key]?.[v] ?? v;
   /** A setting's default in the row's own words: what the "Default (…)" tag beside its name says. */
   function defaultText(s: Setting): string {
@@ -340,6 +346,9 @@
     if (SYSLOG_NEEDS_SERVER.has(s.key) && !syslogOn) return SYSLOG_OFF_NOTE;
     return '';
   }
+
+  /** The id of the row's "why you can't change this" note, for the control's aria-describedby; none when it can be changed. */
+  const whyId = (s: Setting) => (readOnlyWhy(s) ? `setting-${s.key}-why` : undefined);
 
   let adjustedSettings = $derived(settings.filter((s) => s.unusable !== undefined));
   // Saved settings the running HOPS doesn't use yet (from the server, so a reload keeps them).
@@ -386,23 +395,62 @@
   // Leaving clears the flag; a navigation that keeps this page open sets it again.
   afterNavigate(() => pageUnsaved.set(anyEdited));
 
-  /** After a save or a Reset that HOPS stored: its warning (stored, but not in use yet) is said, never dropped. */
-  function saidSaved(s: Setting, saved: SettingSaved, words: string) {
-    if (saved.warning) toast.warning(saved.warning);
-    else toast.success(words);
+  /**
+   * What HOPS said about a row's last save, kept on the row until the settings are read again or the row is
+   * saved again: a toast is gone in a few seconds, and "stored, but not in use yet" must not go with it.
+   */
+  let savedNotes = $state<Record<string, { text: string; warning: boolean }>>({});
+
+  /**
+   * After a save or a Reset that HOPS stored. Its warning (stored, but not in use yet) is said in a toast and
+   * stays on the row, never dropped. `also` is what else the save did (saving or clearing the syslog server):
+   * said after the words, and kept on the row too.
+   */
+  function saidSaved(s: Setting, saved: SettingSaved, words: string, also = '') {
+    if (saved.warning) {
+      savedNotes[s.key] = { text: saved.warning, warning: true };
+      toast.warning(saved.warning);
+      return;
+    }
+    if (also) savedNotes[s.key] = { text: also, warning: false };
+    toast.success(also ? `${words}. ${also}` : words);
+  }
+  /**
+   * HOPS names the setting first in a refusal (`"Number of backups kept": use a whole number from 3 to 1000.`),
+   * so its words say which setting wherever they are read. Beside the setting, and after this page's own
+   * `Not saved "…":`, the name is already said: the rest alone, with its capital back.
+   */
+  function withoutOwnName(s: Setting, reason: string): string {
+    const lead = `"${labelFor(s.key)}": `;
+    if (!reason.startsWith(lead)) return reason;
+    const rest = reason.slice(lead.length);
+    return rest.charAt(0).toUpperCase() + rest.slice(1);
   }
   function notSaved(s: Setting, e: unknown) {
-    const msg = errorReason(e);
+    const msg = withoutOwnName(s, errorReason(e));
     perKeyError[s.key] = msg;
     // The row names the setting; a toast read on its own must too.
     toast.error(`Not saved "${labelFor(s.key)}": ${msg}`);
+  }
+
+  /** What saving or clearing the syslog server did, once HOPS has said whether sending is now On ('' when it couldn't be read). */
+  function syslogSaid(read: boolean): string {
+    if (!read) return '';
+    return syslogOn ? SYSLOG_NOW_ON : SYSLOG_NOW_OFF;
   }
 
   /** Save a list (trusted proxies, certificates): every entry, whole or not at all; then HOPS's own list is shown. */
   async function saveList(s: Setting) {
     savingKey = s.key;
     try {
-      const saved = await saveGlobalSettingList(s.key, listDrafts[s.key] ?? []);
+      const sent = [...(listDrafts[s.key] ?? [])];
+      const saved = await saveGlobalSettingList(s.key, sent);
+      // Stored: the row holds the list as sent (so it never looks unsaved), then HOPS's own list replaces it
+      // (a certificate's name and last day are HOPS's to say).
+      settings = settings.map((x) =>
+        x.key === s.key ? { ...x, chosen: sent.length > 0, list: sent.map((value) => (x.list ?? []).find((e) => e.value === value) ?? { value }) } : x
+      );
+      toDefault[s.key] = false;
       await refreshRows((k) => k === s.key, 'the saved list');
       if (s.restartRequired) await refreshServerState();
       saidSaved(s, saved, `Saved "${labelFor(s.key)}"`);
@@ -428,9 +476,10 @@
         settings = settings.map((x) => (x.key === s.key ? { ...x, value: x.default, chosen: false, unusable: undefined } : x));
         setShown(s, s.default);
       }
-      if (s.key === SYSLOG_SERVER) await refreshRows((k) => k.startsWith('syslog.'), 'the syslog settings');
+      let also = '';
+      if (s.key === SYSLOG_SERVER) also = syslogSaid(await refreshRows((k) => k.startsWith('syslog.'), 'the syslog settings'));
       if (s.restartRequired) await refreshServerState();
-      saidSaved(s, saved, `Reset "${labelFor(s.key)}" to its default`);
+      saidSaved(s, saved, `Reset "${labelFor(s.key)}" to its default`, also);
     } catch (e) {
       notSaved(s, e);
     } finally {
@@ -440,6 +489,7 @@
 
   async function save(s: Setting) {
     perKeyError[s.key] = '';
+    delete savedNotes[s.key];
     if (isList(s)) return saveList(s);
     // Reset to default, then Save: stored as "not set" (for the time zone: HOPS follows the computer
     // again, and asks again if the computer is in UTC or unreadable).
@@ -506,10 +556,12 @@
       setShown(s, value);
       // Syslog is On exactly while a server is saved, and clearing the server clears the group's other
       // settings: what they are now is the server's to say.
-      if (s.key === SYSLOG_SERVER) await refreshRows((k) => k.startsWith('syslog.'), 'the syslog settings');
+      // "On" is not "lines arrive", and clearing the server did more than its own row shows: both are said.
+      let also = '';
+      if (s.key === SYSLOG_SERVER) also = syslogSaid(await refreshRows((k) => k.startsWith('syslog.'), 'the syslog settings'));
       // What waits for a restart is the server's to say (it survives a reload).
       if (s.restartRequired) await refreshServerState();
-      saidSaved(s, saved, `Saved "${labelFor(s.key)}"`);
+      saidSaved(s, saved, `Saved "${labelFor(s.key)}"`, also);
     } catch (e) {
       notSaved(s, e);
     } finally {
@@ -644,16 +696,39 @@
   /** The row shows its default (nothing else typed since). */
   const atDefault = (s: Setting) =>
     compareAsNumber(s) ? draftNum(s) === Number(s.default) : String(drafts[s.key]) === shown(s, s.default);
-  /** Reset to default was clicked on a saved setting and the row still shows the default: Save stores "not set". */
+  /** Reset to default was clicked on a saved setting and nothing was changed in the row since: Save stores "not set". */
   const resetsOnSave = (s: Setting) => !isList(s) && s.type !== 'time_zone' && !!toDefault[s.key] && s.chosen && atDefault(s);
+  // Any edit after Reset to default is an ordinary edit: once the row no longer shows the default, the Reset
+  // is over, so typing the default's own number afterwards saves that number (only an untouched Reset stores
+  // "not set"). What Save will do is then always what the row shows.
+  $effect(() => {
+    for (const s of settings) {
+      if (toDefault[s.key] && !isList(s) && s.type !== 'time_zone' && !atDefault(s)) toDefault[s.key] = false;
+    }
+  });
+  /** Reset to default waits for Save: the row says so (the default is shown, but nothing is stored yet). */
+  const resetPending = (s: Setting) =>
+    resetsOnSave(s) || followsAgain(s) || (isList(s) && !!toDefault[s.key] && (listDrafts[s.key] ?? []).length === 0 && savedList(s).length > 0);
+  const RESET_PENDING_NOTE = 'Not saved yet. Click Save to go back to the default.';
 
   // --- Send logs to a syslog server: Send a test line (to the SAVED settings) ---
   const SYSLOG_GROUP = 'syslog';
   const SYSLOG_SERVER = 'syslog.server';
   // The group's other settings belong to the server: HOPS keeps them only while one is saved.
   const SYSLOG_NEEDS_SERVER: ReadonlySet<string> = new Set(['syslog.port', 'syslog.protocol', 'syslog.min_level', 'syslog.tls_certificate']);
+  // What the group says under its heading, before any Save: there is no switch, so what saving a server and
+  // clearing it do must be read here (and that syslog lines carry UTC: tenet 13's one exception says so).
+  const SYSLOG_ABOUT =
+    'Sending is On while a server is saved. When you save a server, HOPS starts sending at once, to port 514 over UDP until you change them. ' +
+    'To turn sending off, clear Server and click Save: the port, protocol, lowest level and certificates then go back to their defaults. ' +
+    'Passwords and other secrets are never sent. ' +
+    "Each line's time is sent in UTC, as syslog servers expect, not in the HOPS time zone. " +
+    'Settings › Logs shows whether sending works.';
   const SYSLOG_OFF_NOTE =
-    'Syslog is Off. To turn it on, type your syslog server\'s name or address in Server above and click Save; then you can set this.';
+    "Sending is Off. To turn it on, type your syslog server's name or address in Server above and click Save. Then you can change this.";
+  // After the server is saved or cleared: "On" doesn't mean lines arrive, and clearing it cleared more than its row.
+  const SYSLOG_NOW_ON = 'Sending is On. To check that lines arrive, click Send a test line below; Settings › Logs shows how sending is going.';
+  const SYSLOG_NOW_OFF = 'Sending is Off, and the port, protocol, lowest level and certificates are back to their defaults.';
   let testing = $state(false);
   let testResult = $state<{ ok: boolean; text: string } | null>(null);
   // A test goes to what is saved: with an unsaved change in the group, Save it first (said by the button).
@@ -731,25 +806,37 @@
   /**
    * Read rows again from HOPS after a save whose result is the server's to say (a list as HOPS holds it,
    * the time zone following the computer, the syslog group after its server changed). A row with an
-   * unsaved edit keeps it.
+   * unsaved edit keeps it, except syslog's other rows once sending is Off: HOPS has just put them back to
+   * their defaults and takes no change to them without a server, so an edit left there could never be saved.
+   * False when HOPS couldn't be read.
    */
-  async function refreshRows(which: (key: string) => boolean, what: string) {
+  async function refreshRows(which: (key: string) => boolean, what: string): Promise<boolean> {
     try {
       const answer = await listSettings();
       const fresh = new Map(answer.settings.map((x) => [x.key, x]));
       const savedNow = savingKey;
       for (const old of settings) {
         const f = fresh.get(old.key);
-        if (!f || !which(old.key) || (old.key !== savedNow && edited(old))) continue;
+        const cleared = !answer.syslogOn && SYSLOG_NEEDS_SERVER.has(old.key);
+        if (!f || !which(old.key) || (old.key !== savedNow && edited(old) && !cleared)) continue;
         settings = settings.map((x) => (x.key === f.key ? f : x));
         if (isList(f)) listDrafts[f.key] = savedList(f);
         else setShown(f, f.value);
         toDefault[f.key] = false;
+        if (cleared) {
+          perKeyError[f.key] = '';
+          pemDrafts[f.key] = '';
+          cidrInputErrors[f.key] = '';
+        }
       }
       syslogOn = answer.syslogOn;
+      return true;
     } catch (e) {
-      // Saved, but the row can't say what it now uses: said, never a row that silently lags.
-      toast.error(`Saved, but couldn't read ${what}: ${errorReasonInline(e)}. Reload the page.`);
+      // Saved, but the row can't say what it now uses: said, never a row that silently lags. The toast goes
+      // after a few seconds, so the page also keeps its "may be out of date" line, with Retry.
+      toast.error(`Saved, but couldn't read ${what}: ${errorReasonInline(e)}. Click Retry at the top of the page.`);
+      returnError = errorReason(e);
+      return false;
     }
   }
 
@@ -1015,7 +1102,7 @@
       <strong>Some saved settings can't be used as they are. Save each one again to put it right.</strong>
       <ul>
         {#each adjustedSettings as s (s.key)}
-          <li>{labelFor(s.key)}: {unusableNotice(s)}</li>
+          <li>{labelFor(s.key)}: {afterColon(unusableNotice(s))}</li>
         {/each}
       </ul>
     </div>
@@ -1046,6 +1133,10 @@
           <p class="muted collapsed-note">How long HOPS waits for browsers and keeps connections open. You shouldn't need to change these.</p>
         {/if}
       {/if}
+      {#if g.id === SYSLOG_GROUP}
+        <!-- There is no switch: what saving a server and clearing it do is said here, before any Save. -->
+        <p class="muted group-note" data-testid="syslog-about">{SYSLOG_ABOUT}</p>
+      {/if}
       {#if isOpen(g)}
       <div class="rows setting-rows" id={`group-${g.id}-rows`}>
         {#each g.items as s (s.key)}
@@ -1069,8 +1160,9 @@
                   </span>
                 {/if}
                 {#if s.key === SYSLOG_SERVER}
-                  <!-- Syslog has no switch of its own: it is On exactly while a server is saved. -->
-                  <span class="badge {syslogOn ? 'badge--success' : 'badge--neutral'} badge--pill" data-testid="syslog-state" title={syslogOn ? 'HOPS sends its log to this server' : 'No server is saved, so HOPS sends its log nowhere'}>{syslogOn ? 'On' : 'Off'}</span>
+                  <!-- Syslog has no switch of its own: sending is On exactly while a server is saved. The pill says
+                       what is on or off (sending, not the server). -->
+                  <span class="badge {syslogOn ? 'badge--success' : 'badge--neutral'} badge--pill" data-testid="syslog-state" title={syslogOn ? 'A server is saved, so HOPS sends its log to it' : 'No server is saved, so HOPS sends its log nowhere'}>Sending: {syslogOn ? 'On' : 'Off'}</span>
                 {/if}
                 {#if !s.chosen && !edited(s)}
                   <!-- Nothing is saved for it: HOPS's own default is in use (and a later HOPS's better default would reach it). -->
@@ -1083,8 +1175,20 @@
             {#snippet desc()}{s.description}{/snippet}
             {#snippet notes()}
               {#if readOnlyWhy(s)}
-                <p class="setting-note" role="note" data-testid={s.key === 'server.port' ? 'container-port-note' : `read-only-${s.key}`}>
-                  <Icon icon={inContainer ? 'mdi:docker' : 'mdi:information-outline'} width="16" /> {readOnlyWhy(s)}
+                <!-- Tied to the dimmed control (aria-describedby), so a screen reader that lands on it is told why.
+                     The Docker icon only where the container is the reason. -->
+                <p class="setting-note" role="note" id={`setting-${s.key}-why`} data-testid={s.key === 'server.port' ? 'container-port-note' : `read-only-${s.key}`}>
+                  <Icon icon={inContainer && (s.key === 'server.port' || s.key === 'server.listen') ? 'mdi:docker' : 'mdi:information-outline'} width="16" /> {readOnlyWhy(s)}
+                </p>
+              {/if}
+              {#if resetPending(s)}
+                <p class="setting-note" role="status" data-testid={`reset-pending-${s.key}`}>
+                  <Icon icon="mdi:information-outline" width="16" /> {RESET_PENDING_NOTE}
+                </p>
+              {/if}
+              {#if savedNotes[s.key]}
+                <p class="setting-note" role="status" data-testid={`saved-note-${s.key}`}>
+                  <Icon icon={savedNotes[s.key].warning ? 'mdi:alert-outline' : 'mdi:information-outline'} width="16" /> {savedNotes[s.key].text}
                 </p>
               {/if}
               {#if s.key === 'display.animations' && drafts[s.key] === 'on' && reducedMotion}
@@ -1169,7 +1273,7 @@
                   {#snippet unitChoice()}{@render hoursDays(s)}{/snippet}
                 </AmountField>
               {:else if (s.type === 'log_level' || s.type === 'enum') && s.enum}
-                <select id={`setting-${s.key}`} bind:value={drafts[s.key]} disabled={!!readOnlyWhy(s)}>
+                <select id={`setting-${s.key}`} bind:value={drafts[s.key]} disabled={!!readOnlyWhy(s)} aria-describedby={whyId(s)}>
                   {#each s.enum as opt (opt)}
                     <option value={opt}>{optionLabel(s, opt)}</option>
                   {/each}
@@ -1292,6 +1396,7 @@
                     autocomplete="off"
                     placeholder="e.g. -----BEGIN CERTIFICATE----- …"
                     disabled={!!readOnlyWhy(s)}
+                    aria-describedby={whyId(s)}
                     bind:value={pemDrafts[s.key]}
                   ></textarea>
                   {#if !readOnlyWhy(s)}
@@ -1315,6 +1420,7 @@
                   id={`setting-${s.key}`}
                   width={numberWidth(s)}
                   readonly={!!readOnlyWhy(s)}
+                  describedby={whyId(s)}
                   bind:value={drafts[s.key]}
                 />
               {/if}
@@ -1327,9 +1433,9 @@
             {/snippet}
             {#snippet actions()}
                 {#if !readOnlyWhy(s)}
-                  {#if canResetToDefault(s)}
-                    <ActionButton action="reset" small onclick={() => resetToDefault(s)} />
-                  {/if}
+                  <!-- Dimmed when there is nothing to reset, as Discard and Save are: never removed, so the
+                       keyboard's place in the row is kept after it is pressed. -->
+                  <ActionButton action="reset" small onclick={() => resetToDefault(s)} disabled={!canResetToDefault(s)} />
                   <ActionButton action="discard" small onclick={() => reset(s)} disabled={!isDirty(s)} />
                   <ActionButton action="save" small onclick={() => save(s)} disabled={!isDirty(s)} busy={savingKey === s.key} />
                 {/if}
@@ -1386,10 +1492,10 @@
             {#if syslogEdited}
               Save your changes above first: the test line goes to what is saved.
             {:else if !syslogOn}
-              Syslog is Off: type your syslog server's name or address in Server above and click Save, then send a test line.
+              Sending is Off. To send a test line, first type your syslog server's name or address in Server above and click Save.
             {:else}
               Sends one line to the saved server now. With UDP, HOPS can't tell whether it
-              arrived: look for "HOPS test line" on your syslog server.
+              arrived: look for "HOPS test line" on your syslog server. Settings › Logs shows how sending is going.
             {/if}
           </p>
           {#if testResult}
@@ -1595,6 +1701,9 @@
   .group-toggle:focus-visible {
     outline: 3px solid var(--accent);
     outline-offset: 2px;
+  }
+  .group-note {
+    margin: 0 0 0.5rem;
   }
   .collapsed-note {
     margin: 0;
