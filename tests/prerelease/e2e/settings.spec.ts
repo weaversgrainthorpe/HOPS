@@ -110,8 +110,13 @@ test.describe('Default (…) and Reset to default', () => {
     await expect(tag).toHaveCount(0);
 
     // Reset to default: the default shows in the row, and the row says it is not saved yet. Nothing is stored.
-    await resetToDefault.click();
+    // By keyboard: the button dims where it is, so the next Tab goes on to Discard in the same row (the
+    // keyboard's place isn't lost).
+    await resetToDefault.focus();
+    await page.keyboard.press('Enter');
     await expect(box).toHaveValue('100');
+    await page.keyboard.press('Tab');
+    await expect(row.getByRole('button', { name: 'Discard', exact: true })).toBeFocused();
     await expect(page.getByTestId(`reset-pending-${COUNT}`)).toHaveText('Not saved yet. Click Save to go back to the default.');
     await expect(resetToDefault).toBeDisabled();
     expect(await stored(page)).toEqual({ value: '250', chosen: true });
