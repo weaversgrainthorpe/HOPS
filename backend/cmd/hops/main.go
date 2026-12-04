@@ -312,15 +312,8 @@ func run() bool {
 			detail = f.Detail()
 		}
 		slog.Error("couldn't read HOPS's settings at start-up", "component", "settings", "error", err, "detail", detail)
-		runSafeMode(cfg, &database.UnsafeStartError{
-			Msg:   "HOPS couldn't read its settings from its database, so it has not started",
-			Lead:  "HOPS couldn't read its settings from its database, so it has not started: running on its defaults would ignore the port, the sign-in limits and everything else you set.",
-			Files: []string{filepath.Join(cfg.DataDir, "hops.db")},
-			Steps: []string{
-				"1. Restart HOPS the way you installed it (for a service on Linux: sudo systemctl restart hops). A database that was busy for a moment reads fine at the next start.",
-				"2. If this page comes back, put back your latest backup: stop HOPS, copy the newest file from the backups folder inside the data folder over hops.db, then start HOPS. HOPS's log says what couldn't be read.",
-			},
-		})
+		program, _ := os.Executable() // "" when it can't be told: the steps then say "hops"
+		runSafeMode(cfg, settingsUnreadableAtStart(cfg.DataDir, program))
 		return false
 	}
 	for _, v := range settingsSvc.Snapshot().Unusable() {
