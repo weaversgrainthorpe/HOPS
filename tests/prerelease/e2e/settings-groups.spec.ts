@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Locator } from './fixtures';
-import { setSetting } from '../helpers';
+import { getCsrfToken, setSetting } from '../helpers';
 
 // Global settings is one long
 // page in logical groups; the sidebar lists the groups under "Global settings" (phones: a chip row
@@ -181,14 +181,24 @@ test.describe('global settings groups', () => {
 });
 
 // Every setting is still editable and saved from the page (the regrouping kept per-key Save).
-interface Def { key: string; value: string; type: string; min?: number; max?: number; enum?: string[]; zeroOff?: boolean }
+interface Def { key: string; value: string; type: string; min?: number; max?: number; enum?: string[]; zeroOff?: boolean; list?: { value: string }[] }
+const entries = (d: Def) => (d.list ?? []).map((e) => e.value);
 
 test.describe('every global setting still saves', () => {
-  const restore: Array<[string, string]> = [];
+  const restore: Array<[string, string | string[]]> = [];
   test.afterEach(async ({ page }) => {
     while (restore.length) {
       const [k, v] = restore.pop()!;
-      await setSetting(page, k, v);
+      if (typeof v === 'string') {
+        await setSetting(page, k, v);
+        continue;
+      }
+      // A list setting is saved as its whole list.
+      const r = await page.request.put(`/api/settings/${k}`, {
+        headers: { 'X-CSRF-Token': await getCsrfToken(page.context()), 'Content-Type': 'application/json' },
+        data: JSON.stringify({ list: v }),
+      });
+      expect(r.ok(), `restore ${k}: ${r.status()} ${await r.text()}`).toBeTruthy();
     }
   });
 
@@ -221,22 +231,23 @@ test.describe('every global setting still saves', () => {
         await expect(row.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
         continue;
       }
-      if (s.key === 'syslog.enabled' || s.type === 'pem') {
-        // Sending can't be turned on without a server, and a certificate must be one: each refusal is
-        // said under the control and nothing is saved (Task 128). Discard puts the row back.
-        if (s.type === 'pem') await input.fill('not a certificate');
-        else await input.click();
+      if (s.type === 'pem') {
+        // The certificates are a list, and each must be a certificate: the refusal names which one, is said
+        // under the control, and nothing is saved (Task 128). Discard puts the row back. (The Server row
+        // above was saved first, so syslog is On and this row can be set.)
+        await input.fill('not a certificate');
+        await row.getByRole('button', { name: 'Add' }).click();
         await row.getByRole('button', { name: 'Save', exact: true }).click();
-        await expect(row.locator('.field-error'), s.key).toContainText(
-          s.type === 'pem' ? "That isn't a certificate." : "Type the server's name or address in Server and save it first."
-        );
+        await expect(row.locator('.field-error'), s.key).toContainText("Certificate 1: That isn't a certificate.");
         await row.getByRole('button', { name: 'Discard', exact: true }).click();
         const kept: Def[] = (await (await page.request.get('/api/settings')).json()).settings;
-        expect(kept.find((x) => x.key === s.key)!.value, s.key).toBe(s.value);
+        expect(entries(kept.find((x) => x.key === s.key)!), s.key).toEqual(entries(s));
         continue;
       }
+      let wantList: string[] | null = null;
       if (s.type === 'host') {
-        want = s.value === '192.168.1.5' ? '192.168.1.6' : '192.168.1.5';
+        // The syslog server: saving one turns syslog On, so it is this computer (nothing leaves it).
+        want = s.value === '127.0.0.1' ? 'localhost' : '127.0.0.1';
         await input.fill(want);
       } else if (s.type === 'time_zone') {
         // The zone is chosen on the map, by its hour, never typed (Tasks 182-185; the row's value is a label):
@@ -252,7 +263,8 @@ test.describe('every global setting still saves', () => {
         want = s.enum.find((o) => o !== s.value)!;
         await input.selectOption(want);
       } else if (s.type === 'cidr_list') {
-        want = JSON.stringify([...JSON.parse(s.value || '[]'), '10.99.0.0/16']);
+        want = '';
+        wantList = [...entries(s), '10.99.0.0/16'];
         await input.fill('10.99.0.0/16');
         await row.getByRole('button', { name: 'Add' }).click();
       } else if (s.key === 'status.dead_after_hours' || s.key === 'auth.session_lifetime_hours') {
@@ -282,12 +294,15 @@ test.describe('every global setting still saves', () => {
         await input.fill(want);
       }
       // A time zone nobody saved goes back to "nothing saved" (the computer's), not to the computer's name.
-      restore.push([s.key, s.type === 'time_zone' && (s as Def & { fromComputer?: boolean }).fromComputer ? '' : s.value]);
+      if (wantList) restore.push([s.key, entries(s)]);
+      else restore.push([s.key, s.type === 'time_zone' && (s as Def & { fromComputer?: boolean }).fromComputer ? '' : s.value]);
       await row.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(row.getByRole('button', { name: 'Save', exact: true }), s.key).toBeDisabled();
       const after: Def[] = (await (await page.request.get('/api/settings')).json()).settings;
       const saved = after.find((x) => x.key === s.key)!.value;
-      if (wantStd !== null) {
+      if (wantList) {
+        expect(entries(after.find((x) => x.key === s.key)!), s.key).toEqual(wantList);
+      } else if (wantStd !== null) {
         expect(saved, s.key).not.toBe(s.value);
         expect(standardOffset(saved), `${s.key}: ${saved}`).toBe(wantStd);
       } else {

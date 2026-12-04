@@ -47,7 +47,6 @@ async function showcase(page: Page, context: BrowserContext) {
 
 async function setAnimations(page: Page, _context: BrowserContext, mode: Mode | boolean) {
   const value = mode === true ? 'on' : mode === false ? 'off' : mode;
- if (value !== 'on') test.skip(true, 'turning animations Off or to Always is a setting change, refused in the look-only preview until the Settings pages move over (phase 3.5)'); // weakened-test: allow refused by the look-only preview until phase 3.5
   await setSetting(page, 'display.animations', value); // sends nothing when it is already so
 }
 

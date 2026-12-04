@@ -1038,7 +1038,6 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
   });
 
   test('an expired session on Settings asks for the password again in place (no redirect)', async ({ browser }) => {
-    test.skip(true, 'the setting save is refused by the look-only preview before the sign-in check, until the Settings pages move over (phase 3.5)'); // weakened-test: allow refused by the look-only preview until phase 3.5
     const { page: own, ctx } = await anonPage(browser);
     try {
       await login(own);

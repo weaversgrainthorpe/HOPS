@@ -2,7 +2,7 @@ import { test, expect, type Page } from './fixtures';
 import * as net from 'node:net';
 import { setSetting } from '../helpers';
 
-// Task 128, in a REAL browser and server: turn on Send logs to a syslog server, pointed at a TCP
+// Task 128, in a REAL browser and server: turn on Send logs to a syslog server (by saving its server), pointed at a TCP
 // listener this test starts on this computer (127.0.0.1 only, never the LAN); Send a test line and see it
 // arrive (RFC 5424, octet-counted); then see Settings › Logs say where lines are going.
 
@@ -52,11 +52,8 @@ async function saveRow(page: Page, key: string, fill: (row: ReturnType<Page['loc
 
 test.describe('Send logs to a syslog server', () => {
 	test.afterEach(async ({ page }) => {
-		// Back to Off and no server, whatever happened.
-		await setSetting(page, 'syslog.enabled', 'false');
+		// Back to Off, whatever happened: clearing the server turns syslog off and clears its other settings.
 		await setSetting(page, 'syslog.server', '');
-		await setSetting(page, 'syslog.port', '514');
-		await setSetting(page, 'syslog.protocol', 'udp');
 	});
 
 	test('turn it on to a local TCP listener, send a test line, and see the state on Settings › Logs', async ({ page }) => {
@@ -66,10 +63,13 @@ test.describe('Send logs to a syslog server', () => {
 			const group = page.locator('section#syslog');
 			await expect(group.getByRole('heading', { name: 'Send logs to a syslog server', level: 3 })).toBeVisible();
 
+			// No switch of its own: Off until a server is saved, and the other rows wait for one.
+			await expect(page.getByTestId('syslog-state')).toHaveText('Off');
+			await expect(page.locator('[data-setting="syslog.port"]')).toContainText('Syslog is Off.');
 			await saveRow(page, 'syslog.server', (row) => row.getByLabel('Server', { exact: true }).fill('127.0.0.1'));
+			await expect(page.getByTestId('syslog-state')).toHaveText('On');
 			await saveRow(page, 'syslog.port', (row) => row.getByLabel('Port', { exact: true }).fill(String(listener.port)));
 			await saveRow(page, 'syslog.protocol', (row) => row.getByLabel('Protocol', { exact: true }).selectOption('tcp'));
-			await saveRow(page, 'syslog.enabled', (row) => row.getByLabel('Send logs', { exact: true }).check());
 
 			// Send a test line: said in words, and it arrives as RFC 5424 from "hops".
 			await group.getByRole('button', { name: 'Send a test line' }).click();
@@ -80,7 +80,7 @@ test.describe('Send logs to a syslog server', () => {
 				/^<30>1 \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \S+ hops \d+ - - HOPS test line: /
 			);
 			// Ordinary log lines go there too (saving a setting logs "setting updated").
-			await expect.poll(() => listener.lines.some((l) => / hops \d+ - - setting updated .*key=syslog\.enabled/.test(l))).toBe(true);
+			await expect.poll(() => listener.lines.some((l) => / hops \d+ - - setting saved .*key=syslog\.protocol/.test(l))).toBe(true);
 
 			// Settings › Logs says where the lines are going.
 			await page.goto('/settings/logs');

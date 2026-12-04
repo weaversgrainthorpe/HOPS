@@ -52,7 +52,6 @@ test.describe('upload limits in the settings page', () => {
 	});
 
 	test('a value under 1 MB, empty or invalid is refused with a message and not saved; a good one saves in bytes', async ({ page }) => {
-		test.skip(true, 'setting an upload limit is a setting change, refused in the look-only preview until the Settings pages move over (phase 3.5)'); // weakened-test: allow refused by the look-only preview until phase 3.5
 		await page.goto('/settings/global');
 		const { input, row } = await rowFor(page, 'Largest import file');
 		const before = await storedValue(page, KEYS.import);
@@ -74,7 +73,6 @@ test.describe('upload limits in the settings page', () => {
 	});
 
 	test('leaving with an edited row asks Save / Discard / Stay; Save saves it and goes on', async ({ page }) => {
-		test.skip(true, 'setting an upload limit is a setting change, refused in the look-only preview until the Settings pages move over (phase 3.5)'); // weakened-test: allow refused by the look-only preview until phase 3.5
 		await page.goto('/settings/global');
 		const { input } = await rowFor(page, 'Largest import file');
 		const before = await storedValue(page, KEYS.import);
@@ -153,7 +151,6 @@ test.describe('oversize uploads are refused with a message naming the limit and 
 	});
 
 	test('Import: an oversize file is refused in the dialog, naming the limit and the size', async ({ page }) => {
-		test.skip(true, 'setting an upload limit is a setting change, refused in the look-only preview until the Settings pages move over (phase 3.5)'); // weakened-test: allow refused by the look-only preview until phase 3.5
 		await limitTo1MB(page, KEYS.import);
 		await page.goto('/settings/dashboards');
 		await page.getByRole('button', { name: 'Import' }).click();
@@ -183,7 +180,6 @@ test.describe('oversize uploads are refused with a message naming the limit and 
 	}
 
 	test('Background upload: an oversize image is refused in the picker, naming the limit and the size', async ({ page, context }) => {
-		test.skip(true, 'setting an upload limit is a setting change, refused in the look-only preview until the Settings pages move over (phase 3.5)'); // weakened-test: allow refused by the look-only preview until phase 3.5
 		await limitTo1MB(page, KEYS.background);
 		const id = await seedDash(page, context);
 		// On the name, right of the folder's tick box (which sits in its top-left corner, where a
@@ -203,7 +199,6 @@ test.describe('oversize uploads are refused with a message naming the limit and 
 	});
 
 	test('Icon upload: an oversize icon is refused in the tile editor, naming the limit and the size', async ({ page, context }) => {
-		test.skip(true, 'setting an upload limit is a setting change, refused in the look-only preview until the Settings pages move over (phase 3.5)'); // weakened-test: allow refused by the look-only preview until phase 3.5
 		await limitTo1MB(page, KEYS.icon);
 		const id = await seedDash(page, context);
 		await page.locator(`[data-node-id="${id('anchor')}"]`).dblclick();

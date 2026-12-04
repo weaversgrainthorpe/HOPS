@@ -322,7 +322,6 @@ test.describe('dead-link report', () => {
   });
 
   test('says so when status checks are off globally', async ({ page, context }) => {
-    test.skip(true, 'a setting change is refused in the look-only preview until the Settings pages move over (phase 3.5)'); // weakened-test: allow refused by the look-only preview until phase 3.5
     await setSetting(page, 'status.checks_enabled', 'false');
     try {
       await page.goto('/settings/dashboards/dead-links');
@@ -335,7 +334,6 @@ test.describe('dead-link report', () => {
   });
 
   test('the threshold is set in days and stored in hours', async ({ page, context }) => {
-    test.skip(true, 'a setting change is refused in the look-only preview until the Settings pages move over (phase 3.5)'); // weakened-test: allow refused by the look-only preview until phase 3.5
     try {
       await page.goto('/settings/global#status-checks');
       const input = page.locator('#setting-status\\.dead_after_hours');

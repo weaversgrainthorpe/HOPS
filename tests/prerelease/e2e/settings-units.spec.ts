@@ -37,7 +37,6 @@ test('a fixed unit sits after its box, singular for 1, and the label no longer c
 });
 
 test('a 0-means-off setting is a tick box: untick saves 0, tick needs an amount over 0, reload keeps it', async ({ page }) => {
-  test.skip(true, 'a setting change is refused in the look-only preview until the Settings pages move over (phase 3.5)'); // weakened-test: allow refused by the look-only preview until phase 3.5
   await page.setViewportSize({ width: 1280, height: 900 });
   // Task 172: the backup days setting is gone; Leave edit mode after is the 0-means-off setting with a fixed unit.
   const KEY = 'editmode.idle_timeout_minutes';
