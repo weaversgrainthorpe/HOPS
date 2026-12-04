@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
@@ -46,12 +48,13 @@ func timeZoneRow(d *store.SettingRow) {
 }
 
 // settingsError is a store error as the answer: a refusal in its plain words (400), a failure in its plain
-// words (500, the technical part in the log only, R4).
-func settingsError(w http.ResponseWriter, err error, what string) {
+// words (500, the technical part in the log only, R4). key is the setting being saved or reset ("" for a
+// read): a refusal then names it (settingRefusalWords).
+func settingsError(w http.ResponseWriter, err error, what, key string) {
 	var refused *store.Refused
 	if errors.As(err, &refused) {
 		slog.Info("a setting change was refused", "component", "settings", "detail", refused.Detail())
-		writeJSONError(w, sentence(refused.Plain()), http.StatusBadRequest)
+		writeJSONError(w, settingRefusalWords(key, sentence(refused.Plain())), http.StatusBadRequest)
 		return
 	}
 	var failure *store.Failure
@@ -61,6 +64,24 @@ func settingsError(w http.ResponseWriter, err error, what string) {
 		return
 	}
 	writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't "+what, "Reload the page; if it keeps happening, see Settings › Logs.", err)
+}
+
+// settingRefusalWords is a refused save's words with the setting named first, by the label its row has on
+// Settings › Global settings: `"Number of backups kept": use a whole number from 3 to 1000.` The words can
+// then be read anywhere (a toast, the log) and still say which setting. The page shows the part after the
+// name beside the setting, so it isn't named twice there. A list's refusal already names the entry at
+// fault, and a key with no row has no label: both are left as they are. The first word loses its capital
+// after the colon unless it is a name ("HOPS").
+func settingRefusalWords(key, plain string) string {
+	label, onPage := store.PageSettingLabels()[key]
+	if !onPage || plain == "" || key == settings.KeyProxyTrustedCIDRs || key == settings.KeySyslogCertificate {
+		return plain
+	}
+	first, size := utf8.DecodeRuneInString(plain)
+	if next, _ := utf8.DecodeRuneInString(plain[size:]); unicode.IsUpper(first) && unicode.IsLower(next) {
+		plain = string(unicode.ToLower(first)) + plain[size:]
+	}
+	return `"` + label + `": ` + plain
 }
 
 // handleSettingsList answers every setting as the database holds it now: read fresh, so a database that
@@ -73,7 +94,7 @@ func (r *Router) handleSettingsList(w http.ResponseWriter, req *http.Request) {
 	}
 	fresh, err := r.settings.Fresh(req.Context())
 	if err != nil {
-		settingsError(w, err, "read the settings")
+		settingsError(w, err, "read the settings", "")
 		return
 	}
 	rows := fresh.Rows()
@@ -167,7 +188,7 @@ func (r *Router) handleSetting(w http.ResponseWriter, req *http.Request) {
 		warning, err = r.settings.Set(req.Context(), key, *body.Value)
 	}
 	if err != nil {
-		settingsError(w, err, "save the setting")
+		settingsError(w, err, "save the setting", key)
 		return
 	}
 	slog.Info("setting saved", "component", "settings", "key", key, "reset", req.Method == http.MethodDelete)

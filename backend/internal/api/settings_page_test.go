@@ -179,24 +179,69 @@ func TestSettingsPage_ASaveOrResetThatFailsKeepsTheStoredValue(t *testing.T) {
 	}
 }
 
-// A value out of range or of the wrong kind is refused with the range, in the page's own units, and
-// nothing is stored.
-func TestSettingsPage_AWrongValueIsRefusedWithItsRange(t *testing.T) {
+// A value out of range or of the wrong kind is refused naming the setting by its label, then the range in
+// the page's own units, and nothing is stored. (The page shows the part after the name beside the setting,
+// so the name isn't said twice there.)
+func TestSettingsPage_AWrongValueIsRefusedNamingTheSettingAndItsRange(t *testing.T) {
 	_, c := settingsPage(t)
 	for _, tc := range []struct{ key, value, want string }{
-		{settings.KeyBackupCount, "2", "from 3 to 1000"},
-		{settings.KeyBackupCount, "many", "from 3 to 1000"},
-		{settings.KeyStatusCheckIntervalMinutes, "0", "number of minutes from 1 to"},
-		{settings.KeyUploadMaxBytesIcon, "1", "MB"},
-		{settings.KeyStatusChecksEnabled, "perhaps", ""},
+		{settings.KeyBackupCount, "2", `"Number of backups kept": use a whole number from 3 to 1000.`},
+		{settings.KeyBackupCount, "many", `"Number of backups kept": use a whole number from 3 to 1000.`},
+		{settings.KeyStatusCheckIntervalMinutes, "0", `"Check every": use a whole number of minutes from 1 to 1440.`},
+		{settings.KeyUploadMaxBytesIcon, "1", `"Largest icon": use a size from 1 MB to 10 MB.`},
+		{settings.KeyStatusChecksEnabled, "perhaps", `"Check whether tiles are up": choose On or Off.`},
+		{settings.KeyLogLevel, "loud", `"` + store.SettingLabel(settings.KeyLogLevel) + `": choose one of the options in the list.`},
+		// A refusal that isn't about the value names the setting too.
+		{settings.KeySyslogPort, "6514", `"` + store.SettingLabel(settings.KeySyslogPort) + `": set the syslog server first: type your syslog server's name or address in Server and save it, then change this.`},
 	} {
 		w := putValue(c, tc.key, tc.value)
-		if w.Code != http.StatusBadRequest || !strings.Contains(errorWords(t, w), tc.want) {
-			t.Errorf("%s=%q: %d %s, want 400 naming %q", tc.key, tc.value, w.Code, w.Body.String(), tc.want)
+		if got := errorWords(t, w); w.Code != http.StatusBadRequest || got != tc.want {
+			t.Errorf("%s=%q: %d\n got %s\nwant %s", tc.key, tc.value, w.Code, got, tc.want)
 		}
 		if row := c.settingRow(tc.key); row.Chosen {
 			t.Errorf("%s=%q was refused, yet the row is chosen: %+v", tc.key, tc.value, row)
 		}
+	}
+}
+
+// A refusal that begins with a name keeps its capitals ("HOPS …"), and a list's refusal already names the
+// entry, so it is left as it is.
+func TestSettingRefusalWords(t *testing.T) {
+	for _, tc := range []struct{ key, plain, want string }{
+		{settings.KeyBackupCount, "Use a whole number from 3 to 1000.", `"Number of backups kept": use a whole number from 3 to 1000.`},
+		{settings.KeyBackupCount, "HOPS can't use that.", `"Number of backups kept": HOPS can't use that.`},
+		{settings.KeyBackupCount, "", ""},
+		{settings.KeyProxyTrustedCIDRs, "192.0.2.9 is in the list twice. Remove one of them.", "192.0.2.9 is in the list twice. Remove one of them."},
+		{settings.KeySyslogCertificate, "Certificate 2: That isn't a certificate.", "Certificate 2: That isn't a certificate."},
+		{settings.KeySyslogEnabled, "Syslog is On while a server is set.", "Syslog is On while a server is set."},
+	} {
+		if got := settingRefusalWords(tc.key, tc.plain); got != tc.want {
+			t.Errorf("%s %q:\n got %s\nwant %s", tc.key, tc.plain, got, tc.want)
+		}
+	}
+}
+
+// A save HOPS stored but couldn't read back is answered as saved, with a warning that names the setting:
+// never as a failed save, which the page would show as the old value still stored.
+func TestSettingsPage_SavedButNotReadBackIsAnsweredAsSavedWithAWarning(t *testing.T) {
+	r, c := settingsPage(t)
+	// The write touches only the settings row; the read back needs the lists' tables too.
+	if _, err := settingsDBOf(t, r).Exec(`DROP TABLE trusted_proxies`); err != nil {
+		t.Fatal(err)
+	}
+	w := putValue(c, settings.KeyBackupCount, "250")
+	var saved store.SettingSaved
+	if err := json.Unmarshal(w.Body.Bytes(), &saved); err != nil || w.Code != http.StatusOK || !saved.Success {
+		t.Fatalf("the save: %d %s", w.Code, w.Body.String())
+	}
+	want := `"Number of backups kept" was saved, but HOPS couldn't read its settings again, so it may still be using the old value. ` +
+		`To be sure it is in use, restart HOPS from Settings › Global settings › Restart HOPS.`
+	if saved.Warning != want {
+		t.Fatalf("warning:\n got %s\nwant %s", saved.Warning, want)
+	}
+	var stored int
+	if err := settingsDBOf(t, r).QueryRow(`SELECT backup_count FROM settings WHERE id = 1`).Scan(&stored); err != nil || stored != 250 {
+		t.Fatalf("the row holds %d (%v), want the saved 250", stored, err)
 	}
 }
 
