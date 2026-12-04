@@ -923,7 +923,7 @@ mixed together, with one row of controls at the top. The icon picker
   (type *Media* to find the icons used on your Media tab). A built-in icon
   is also found by its full name, such as *mdi:server*. The count beside
   the box says how many match (*Found n of m*).
-- **Source** chooses whose icons are listed: **Both** (to start with),
+- **Source** chooses whose icons are listed: **All icons** (to start with),
   **Yours**, **All built-in**, or one built-in set (**Dashboard Icons**,
   **Material Design**, **Simple Icons**, **Font Awesome** and the others),
   each with how many icons it holds.
@@ -935,11 +935,9 @@ mixed together, with one row of controls at the top. The icon picker
   HOPS's own list of app names, else **Other apps**; an app's light and
   dark versions go with it. HOPS also puts some Material Design and Font
   Awesome icons in its categories (an icon can be in two, such as a
-  database in both *Databases* and *Storage*). The rest of a set's icons
-  are only in that set's own categories: the line under **Category** says
-  how many (*In a set's own categories — n (choose the set as Source to
-  see them)*), so the counts always add up to **All categories**. When an
-  icon is counted in two categories, a second line says so.
+  database in both *Databases* and *Storage*). A category with no icons
+  in the chosen Source is left out of the list; **Uploads** and
+  **Discovered** always show under **All icons** and **Yours**.
 - **Sort by**: **Name**, **Most used** or **Not used first**. While you type
   a search it also offers **Best match** and starts on it: the exact name
   first, then names that start with what you typed, then the rest.
@@ -983,21 +981,15 @@ Both always go into **Uploads**, as the line under **Upload** says: *Uploads
 go into Uploads in Settings › Icons. To move one, open Settings › Icons and
 use its Edit…*. A line there reminds you to add only pictures you have the right to use; HOPS keeps its own copy (the same line is wherever you add a picture, in the pickers too).
 
-Material Design, Font Awesome and Dashboard Icons sort their own icons into
-categories, such as *Weather* or *Media servers*. When **Source** is
-**Material Design**, **Font Awesome** or **Dashboard Icons**, a third list
-appears beside **Category**: **Material Design category**, **Font
-Awesome category** or **Dashboard Icons category**. It lists that set's
-categories A to Z, each with how many icons it holds, for example
-*Weather (159)* in Material Design, starting with *All Material Design*
-(or *All Font Awesome*, *All Dashboard Icons*) and ending
-with *Other* (that set's icons in none of its categories). Pick
-one to show only those icons; it works together with **Search** and
-**Category**. An icon can be in more than one category, so these counts can
-add up to more than All. Font Awesome's solid, regular and brands icons
-share one list: *Animals* holds the animals of every style. A Dashboard
-Icons icon's light and dark versions are in its categories too. Pick another
-Source and the list goes away, and its choice is cleared; so does **Clear
+Material Design and Font Awesome sort their own icons into categories,
+such as *Weather* or *Animals*. When **Source** is **Material Design** or
+**Font Awesome**, **Category** lists that set's categories instead of
+HOPS's: A to Z, each with how many icons it holds, for example
+*Weather (159)* in Material Design, ending with *Other* (that set's icons
+in none of its categories). Pick one to show only those icons; it works
+together with **Search**. Font Awesome's solid, regular and brands icons
+share one list: *Animals* holds the animals of every style. Pick another
+Source and **Category** goes back to **All categories**; so does **Clear
 filters**. The categories come with HOPS, so they work with no internet.
 
 To add, change or delete your own icon categories, click **Manage
@@ -2263,7 +2255,7 @@ Icons**.
   together, with one toolbar at the top: **Search** (a background's name,
   its category, or the name of a place that uses it; *Found n of m* beside
   it while it narrows the list; **Sort by** offers **Best match** while you
-  type), **Source** (**Both**, **Yours** or **All built-in**, each with how
+  type), **Source** (**All backgrounds**, **Yours** or **All built-in**, each with how
   many it holds), **Category** and **Sort by** (*Name*, *Most used*, *Not
   used first*). **Category** shows how many backgrounds each category holds
   in the chosen Source, with **Uploads** first and the rest A to Z. With

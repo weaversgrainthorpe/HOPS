@@ -323,9 +323,10 @@ background picker and message in HOPS look and read the same.
   same list.
 - **One list of icons, one of backgrounds.** Settings › Icons, Settings ›
   Backgrounds and both pickers show your own pictures and the built-in ones
-  in one list, with **Search**, **Source** (Both, Yours, All built-in or one
-  set), **Category** (its counts add up, with a line for the icons only in
-  a set's own categories), **Sort by** (with **Best match** while you
+  in one list, with **Search**, **Source** (All icons or All backgrounds,
+  Yours, All built-in or one set), **Category** (one list; with Material
+  Design or Font Awesome as Source it shows that set's own categories),
+  **Sort by** (with **Best match** while you
   search), each row marked as yours or *Built-in · its set*, and
   **Manage categories** on the page; every place that uses an icon, on its own small
   used-by row with **Locate** and, for a tile, **Edit…**; and a bigger icon when you point at, Tab to or

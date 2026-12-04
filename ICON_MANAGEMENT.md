@@ -98,16 +98,15 @@ together. One toolbar at the top narrows it:
 - **Search** finds an icon by its name or its category, and one of yours
   also by a tile or place that uses it; *Found n of m* beside the box says
   how many match.
-- **Source**: **Both**, **Yours**, **All built-in**, or one built-in set
-  (**Dashboard Icons**, **Material Design**, **Simple Icons**, **Font
-  Awesome** and the others), each with how many icons it holds. With a set
-  that sorts its icons into categories of its own (Material Design, Font
-  Awesome, Dashboard Icons), a third list beside **Category** shows those.
-- **Category**: HOPS's categories (**Uploads** and **Discovered** first,
-  then the rest A to Z), each with how many icons it holds in the chosen
-  Source. A line under it says how many built-in icons are only in their
-  set's own categories (*In a set's own categories — n (choose the set as
-  Source to see them)*), so the counts add up to **All categories**.
+- **Source**: **All icons**, **Yours**, **All built-in**, or one built-in
+  set (**Dashboard Icons**, **Material Design**, **Simple Icons**, **Font
+  Awesome** and the others), each with how many icons it holds.
+- **Category**: one list, each category with how many icons it holds in
+  the chosen Source. It lists HOPS's categories (**Uploads** and
+  **Discovered** first, then the rest A to Z). When the Source is
+  **Material Design** or **Font Awesome**, it lists that set's own
+  categories instead, with *Other* last. A category with no icons in the
+  chosen Source is left out.
 - **Sort by**: **Name**, **Most used** or **Not used first**, and **Best
   match** while you type a search (it starts on it: the exact name first,
   then names that start with what you typed).
