@@ -493,7 +493,8 @@ background picker and message in HOPS look and read the same.
   setting you have never changed says **Default (…)** beside its name, and
   gets a better default if a later HOPS has one. A value you save stays
   yours, even when it is the same number as the default. **Reset to
-  default**, then **Save**, makes a setting unsaved again.
+  default**, then **Save**, goes back to HOPS's default: nothing is saved
+  for the setting, and it says **Default (…)** again.
 - **Restart HOPS** (Settings › Global settings) lists the saved settings it
   will put in use, restarts, and tells you whether everything you saved is
   now in use. **Other ways to restart HOPS** gives the command for the way
