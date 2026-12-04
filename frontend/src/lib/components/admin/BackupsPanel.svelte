@@ -946,7 +946,7 @@
               <span class="backup-when" title={backup.name}>{backupWhen(backup)}</span>
               <span class="backup-meta">
                 {#if backup.reason === BACKUP_FROM_FILE && backup.addedAt && !backup.madeAtUnknown}
-                  Made at this time, added from a file on {when(backup.addedAt)} &middot; {sizeText(backup.size)}
+                  Added from a file on {when(backup.addedAt)} (made at the time above) &middot; {sizeText(backup.size)}
                 {:else}
                   {backupKindWords(backup.reason, backup.upgradeTo)} &middot; {sizeText(backup.size)}
                 {/if}

@@ -761,7 +761,7 @@ describe('BackupsPanel', () => {
     listed({ backups: [{ ...backup, reason: 'added', addedAt: '2026-12-04T09:00:00Z' }] });
     render(BackupsPanel);
     await screen.findByRole('button', { name: ROW_RESTORE });
-    expect(document.body.textContent?.replace(/\s+/g, ' ')).toContain(`Made at this time, added from a file on ${formatDate('2026-12-04T09:00:00Z', 'dateTime')} · 2 KB`);
+    expect(document.body.textContent?.replace(/\s+/g, ' ')).toContain(`Added from a file on ${formatDate('2026-12-04T09:00:00Z', 'dateTime')} (made at the time above) · 2 KB`);
   });
 
   it("an added backup whose made-at time HOPS couldn't tell says so (S7)", async () => {
