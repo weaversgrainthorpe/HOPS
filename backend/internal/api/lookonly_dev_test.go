@@ -50,7 +50,8 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 	paths = append(paths, "/api/dashboards", "/api/dashboards/order", "/api/dashboards/delete", "/api/dashboards/transfer",
 		"/api/dashboards/transfer/undo", "/api/dashboards/order/x", "/api/dashboards/delete/x",
 		"/api/backups/hops-backup-2026-11-30_06-00-00Z_manual.db.gz",
-		"/api/backups/upload", "/api/backups/check", "/api/pictures/outside/remove", "/api/discovery/scans/1/promote")
+		"/api/backups/upload", "/api/backups/check", "/api/backups/cleanup", "/api/backups/leftover", "/api/backups/pending-restore",
+		"/api/backups/damaged-copy", "/api/backups/attic-unknown", "/api/pictures/outside/remove", "/api/discovery/scans/1/promote")
 	if len(paths) < 60 {
 		t.Fatalf("only %d routes looked at", len(paths))
 	}
@@ -63,6 +64,9 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 			if ref, ok := strings.CutPrefix(p, prefix); ok && ref == "x" {
 				return prefix + "{ref}"
 			}
+		}
+		if strings.HasPrefix(p, "/api/backups/hops-backup-") || p == "/api/backups/x" {
+			return "/api/backups/{name}"
 		}
 		rest, ok := strings.CutPrefix(p, "/api/dashboards/")
 		if !ok {
@@ -118,6 +122,10 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"POST /api/lookup": true,
 		// Phase 3.5: settings (save and Reset of one setting), and syslog's Send a test line (it changes nothing).
 		"PUT /api/settings/{key}": true, "DELETE /api/settings/{key}": true, "POST /api/syslog/test": true,
+		// Phase 3.6a: backups (Create backup, Add from a file, Clean up now, a leftover's Delete, pin, unpin and
+		// Delete). Restoring one (POST /api/backups/{name}) stays refused, above, with Check database and the rest.
+		"POST /api/backups": true, "POST /api/backups/upload": true, "POST /api/backups/cleanup": true,
+		"DELETE /api/backups/leftover": true, "PATCH /api/backups/{name}": true, "DELETE /api/backups/{name}": true,
 	}
 	if fmt.Sprint(opened) != fmt.Sprint(want) {
 		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
@@ -126,11 +134,19 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 	if got := fmt.Sprint(lookOnlyOpen); got != "map[/api/auth/change-password:true /api/auth/login:true /api/auth/logout:true /api/notices/:true /api/restart:true]" {
 		t.Fatalf("open routes: %s", got)
 	}
-	// Saving a dashboard in the preview goes to the tables, and says no backup was taken first (tenet 9).
+	// Saving a dashboard in the preview goes to the tables, and HOPS backs them up first (phase 3.6a): no warning,
+	// and the backup is on the list with its file.
 	d := wireOf(t, h, session, id)
 	code, body := send(t, h, http.MethodPut, "/api/dashboards/"+id, saveBody(d, d["revision"]), session, csrf)
-	if code != http.StatusOK || !strings.Contains(fmt_(body["warning"]), "HOPS made no backup before this change: this preview doesn't back up the new storage yet.") {
+	if code != http.StatusOK || fmt_(body["warning"]) != "" {
 		t.Fatalf("a save in the preview: %d %v", code, body)
+	}
+	listed, err := store.ListBackups(t.Context(), db)
+	if err != nil || len(listed) != 2 || listed[0].Reason != store.BackupBeforeSave { // and the install's own upgrade backup
+		t.Fatalf("the backup before the save: %+v %v", listed, err)
+	}
+	if _, err := os.Stat(filepath.Join(r.config.DataDir, "backups", listed[0].FileName)); err != nil {
+		t.Fatalf("the backup's file: %v", err)
 	}
 	if after := storedDocJSON(t, r.db); after != before {
 		t.Fatal("a save in the preview changed the old code's copy")
@@ -205,9 +221,9 @@ func TestLookOnlyBannerForTheAdmin(t *testing.T) {
 		t.Fatal("no banner")
 	}
 	first, _ := notices[0].(map[string]any)
-	// The banner names what works, from the one list (lookOnlyAreas), and the routine backups it skips (tenet 9).
+	// The banner names what works, from the one list (lookOnlyAreas), and that a backup can't be restored yet.
 	const want = "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying to another " +
-		"dashboard, pictures and settings work; everything else is switched off, and HOPS takes no routine backups."
+		"dashboard, pictures, settings and backups work; everything else is switched off, and a backup can't be restored yet."
 	if first["id"] != "look-only-preview" || first["text"] != want || first["sticky"] != true {
 		t.Fatalf("%v", first)
 	}
@@ -262,9 +278,9 @@ func TestLookOnlyBannerFollowsTheList(t *testing.T) {
 	saved := lookOnlyAreas
 	t.Cleanup(func() { lookOnlyAreas = saved })
 	lookOnlyAreas = append(append(lookOnlyAreas[:0:0], saved...), saved[0])
-	lookOnlyAreas[len(lookOnlyAreas)-1].words = "backups"
+	lookOnlyAreas[len(lookOnlyAreas)-1].words = "discovery"
 	if got := lookOnlyBanner(); got != "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying "+
-		"to another dashboard, pictures, settings and backups work; everything else is switched off, and HOPS takes no routine backups." {
+		"to another dashboard, pictures, settings, backups and discovery work; everything else is switched off, and a backup can't be restored yet." {
 		t.Fatal(got)
 	}
 }

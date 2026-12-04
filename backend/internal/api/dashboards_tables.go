@@ -307,7 +307,7 @@ func droppedWords(dropped []store.Dropped) string {
 // take before this change (tenet 9: said every time). A layout that can't be read after the commit is said:
 // the change was saved, the page reloads to see it.
 func (r *Router) answerAfterTablesWrite(req *http.Request, resp map[string]interface{}, notes []string) {
-	if s := noBackupBeforeTablesWrite(); s != "" {
+	if s := backupWarning(req); s != "" {
 		notes = append(notes, s)
 	}
 	index, trees, err := store.ReadAll(req.Context(), r.storeDB)

@@ -220,14 +220,14 @@ func TestSwitchStoppedTryReusesItsSafetyBackup(t *testing.T) {
 	}
 }
 
-// On the new form, Task 199's check reads data_facts: a release change refuses the start (this build can't
-// take a safety backup of converted data yet, Q2), a newer HOPS's data is refused, nothing touched either way;
-// another build of the same release goes ahead and is recorded.
+// On the new form, Task 199's check reads data_facts: a release change (or a record HOPS can't read) first takes
+// the safety backup of the new-form data, pinned, with its row, and goes ahead only when it was made (tenet 9); a
+// newer HOPS's data is refused, nothing touched; another build of the same release goes ahead and is recorded.
 func TestSwitchNewFormVersionCheck(t *testing.T) {
 	dir := t.TempDir()
 	first := runSwitch(t, dir, "3.2.0")
-	set := func(v string) {
-		if _, err := first.Store.Exec(`UPDATE data_facts SET last_run_version = ?`, v); err != nil {
+	set := func(db *sql.DB, v string) {
+		if _, err := db.Exec(`UPDATE data_facts SET last_run_version = ?`, v); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -245,30 +245,84 @@ func TestSwitchNewFormVersionCheck(t *testing.T) {
 		}
 		return b.String()
 	}
-	before := dump(first.Store)
-	backups := len(safetyBackups(t, dir))
-	for _, c := range []struct{ last, want string }{
-		{"3.1.0", "this build of HOPS can't yet take a safety backup of data in its new form. HOPS didn't change your data"},
-		{"9.0.0", "This data was last used by a newer HOPS (9.0.0), so this HOPS (3.2.0) didn't change it"},
-		{"nonsense", "couldn't tell which HOPS last used this data"},
-	} {
-		set(c.last)
-		sw := runSwitch(t, dir, "3.2.0")
-		if !sw.Outcome.Failed || !strings.Contains(sw.Outcome.Plain, c.want) {
-			t.Fatalf("%s: %+v", c.last, sw.Outcome)
-		}
-		if dump(sw.Store) != before || len(safetyBackups(t, dir)) != backups {
-			t.Fatalf("%s: changed the data or took a backup", c.last)
-		}
+	lastRun := func(db *sql.DB) string {
 		var last string
-		_ = sw.Store.QueryRow(`SELECT last_run_version FROM data_facts`).Scan(&last)
-		if last != c.last {
-			t.Fatalf("%s: the record became %q", c.last, last)
-		}
-		_ = sw.Store.Close()
+		_ = db.QueryRow(`SELECT last_run_version FROM data_facts`).Scan(&last)
+		return last
 	}
-	set("3.2.0-dev.4")
+	before := dump(first.Store)
+	db := first.Store
+
+	// A newer HOPS's data: refused, nothing touched, no backup.
+	backups := len(safetyBackups(t, dir))
+	set(db, "9.0.0")
 	sw := runSwitch(t, dir, "3.2.0")
+	if !sw.Outcome.Failed || !strings.Contains(sw.Outcome.Plain, "This data was last used by a newer HOPS (9.0.0), so this HOPS (3.2.0) didn't change it") {
+		t.Fatalf("newer: %+v", sw.Outcome)
+	}
+	if dump(sw.Store) != before || len(safetyBackups(t, dir)) != backups || lastRun(sw.Store) != "9.0.0" {
+		t.Fatal("newer: changed the data, the record or took a backup")
+	}
+
+	// The safety backup can't be made: refused, saying so, nothing changed and the record as it was.
+	set(db, "3.1.9")
+	blocked := filepath.Join(dir, "backups")
+	aside := filepath.Join(dir, "backups-aside")
+	if err := os.Rename(blocked, aside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(blocked, []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sw = runSwitch(t, dir, "3.2.0")
+	if !sw.Outcome.Failed || !strings.Contains(sw.Outcome.Plain, "that backup couldn't be made") ||
+		!strings.Contains(sw.Outcome.Plain, "HOPS didn't change your data") {
+		t.Fatalf("a failed safety backup: %+v", sw.Outcome)
+	}
+	if lastRun(sw.Store) != "3.1.9" || dump(sw.Store) != before {
+		t.Fatal("a failed safety backup: the record or the data changed")
+	}
+	if err := os.Remove(blocked); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(aside, blocked); err != nil {
+		t.Fatal(err)
+	}
+
+	// A release change, and a record HOPS can't read: the safety backup is made, pinned, with its row, and HOPS
+	// goes ahead and records this release.
+	for _, last := range []string{"3.1.9", "nonsense"} {
+		set(db, last)
+		backups = len(safetyBackups(t, dir))
+		sw = runSwitch(t, dir, "3.2.0")
+		if sw.Outcome.Failed {
+			t.Fatalf("%s: %+v", last, sw.Outcome)
+		}
+		if got := len(safetyBackups(t, dir)); got != backups+1 {
+			t.Fatalf("%s: %d safety backups, want %d", last, got, backups+1)
+		}
+		var n int
+		if err := sw.Store.QueryRow(`SELECT count(*) FROM backups WHERE reason = 'before-upgrade' AND upgrade_to = '3.2.0' AND pinned = 1`).Scan(&n); err != nil || n == 0 {
+			t.Fatalf("%s: the safety backup has no pinned row (%d, %v)", last, n, err)
+		}
+		if lastRun(sw.Store) != "3.2.0" || dump(sw.Store) != before {
+			t.Fatalf("%s: recorded %q, or the data changed", last, lastRun(sw.Store))
+		}
+	}
+	// A start that stopped after the safety backup and before the record: the next start finds that backup holds
+	// the data as it is, and makes no second one.
+	set(db, "3.1.8")
+	backups = len(safetyBackups(t, dir))
+	for range 2 {
+		if out, stop := newFormVersionCheck(t.Context(), db, dir, "3.2.0"); stop {
+			t.Fatalf("%+v", out)
+		}
+	}
+	if got := len(safetyBackups(t, dir)); got != backups+1 {
+		t.Fatalf("a start that stopped before the record: %d safety backups, want %d", got, backups+1)
+	}
+	set(db, "3.2.0-dev.4")
+	sw = runSwitch(t, dir, "3.2.0")
 	if sw.Outcome.Failed || len(sw.Outcome.Notices) != 0 {
 		t.Fatalf("%+v", sw.Outcome)
 	}

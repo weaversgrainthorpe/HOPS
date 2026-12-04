@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -65,6 +66,7 @@ type Router struct {
 	// storeDB: once start-up converted the data (data rework phase 3.1), the new tables dashboards are read
 	// from (tables_read.go); nil until SetStore. upgrade: what that start-up's upgrade left to say.
 	storeDB        *sql.DB
+	backups        *store.BackupService // Settings › Backups on the backups table (backups_tables.go); nil until SetStore
 	upgrade        UpgradeOutcome
 	picturesNotice *notice                   // pictures whose files are missing, checked at SetStore
 	migration      configdoc.MigrationResult // startup v2→v3 outcome; a failure makes config endpoints return 503
@@ -228,6 +230,14 @@ func (r *Router) dailyBackupCleanup(interval time.Duration, stop <-chan struct{}
 		case <-t.C:
 			if err := r.backupManager.CleanupOldBackups(); err != nil {
 				slog.Warn("daily backup cleanup could not delete everything", "component", "backup", "error", err)
+			}
+			if r.backups != nil {
+				// The backups of the tables: the clean-up, then the pictures nothing needs any more. What either
+				// couldn't do is kept as a fact and shown on Settings › Backups (never only logged).
+				if _, err := r.backups.Rotate(context.Background()); err != nil {
+					slog.Warn("daily backup cleanup could not delete everything", "component", "backup", "error", err)
+				}
+				r.backups.Sweep(context.Background())
 			}
 		case <-stop:
 			return
@@ -528,7 +538,11 @@ func parseTrustedProxyCIDRs(cidrs []string) []*net.IPNet {
 // HTTP methods. CSRF middleware safely skips GET/HEAD/OPTIONS so it's safe
 // to use on read-only handlers too.
 func (r *Router) protected(h http.HandlerFunc) http.HandlerFunc {
-	return r.authMiddleware(r.csrfMiddleware(h))
+	return r.authMiddleware(r.csrfMiddleware(func(w http.ResponseWriter, req *http.Request) {
+		// After the sign-in and CSRF checks, never before: HOPS backs its data up before each change to the
+		// tables (tenet 9), and what that backup couldn't do rides to the change's answer (backups_tables.go).
+		h(w, r.withBackupBefore(req))
+	}))
 }
 
 // publicRead serves a route whose GET is public and whose writes are admin-only.
@@ -624,8 +638,8 @@ func (r *Router) setupRoutes() {
 	//   sentinels (never valid backup names), see handleBackupActions.
 	// Splitting the restore into /api/backups/{name}/restore is the kind
 	// of "tidy" that breaks every client. Leave it alone.
-	r.handle("/api/backups", r.protected(r.handleBackups))
-	r.handle("/api/backups/", r.protected(r.handleBackupActions))
+	r.handle("/api/backups", r.protected(r.tablesOr(r.handleBackupsTables, r.handleBackups)))
+	r.handle("/api/backups/", r.protected(r.tablesOr(r.handleBackupActionsTables, r.handleBackupActions)))
 
 	// App settings routes (admin-only). GET lists every setting with its
 	// definition + current value; PUT /api/settings/{key} updates one.

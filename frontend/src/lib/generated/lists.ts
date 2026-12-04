@@ -160,7 +160,7 @@ export const BACKUP_REASONS = {
   uploaded: "uploaded",
 } as const;
 
-/** Every kind of problem Settings › Backups can show, by a short name. (Go: database.BackupProblemKinds, api.ProblemBackupsUnreadable, api.ProblemNoBackups) */
+/** Every kind of problem Settings › Backups can show, by a short name. (Go: database.BackupProblemKinds, api.ProblemBackupsUnreadable, api.ProblemNoBackups, api.ProblemPictureSweep) */
 export const BACKUP_PROBLEMS = {
   appIcons: "app-icons",
   atticBlocked: "attic-blocked",
@@ -183,6 +183,7 @@ export const BACKUP_PROBLEMS = {
   noticesUnreadable: "notices-unreadable",
   noticesUnsaved: "notices-unsaved",
   overNumber: "over-number",
+  pictureSweep: "picture-sweep",
   restoreBackgrounds: "restore-backgrounds",
   restoreFailed: "restore-failed",
   restoreImages: "restore-images",

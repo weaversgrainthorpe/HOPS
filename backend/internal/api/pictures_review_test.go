@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -14,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Tests for the R3.4 review findings on the picture routes.
@@ -104,6 +106,8 @@ func TestTablesDeleteSaysAFileLeftBehind(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	// No backup before this Delete: one would need the picture, and its file would rightly stay (phase 3.6a).
+	r.backups.SetHooks(store.BackupHooks{Create: func(string) error { return errors.New("no backup in this test") }})
 	code, done := send(t, h, http.MethodDelete, "/api/icons/"+e["ref"].(string), nil, session, csrf)
 	msg, _ := done["message"].(string)
 	if code != http.StatusOK || !strings.Contains(msg, "was deleted") || !strings.Contains(msg, "its file couldn't be removed") ||
@@ -160,14 +164,22 @@ func TestTablesIconUploadChecksWhatTheBytesAre(t *testing.T) {
 	}
 }
 
-// S6: every picture write says HOPS took no backup first, as every dashboards write does (tenet 9: same words).
+// S6: every picture write is backed up first, as every dashboards write is (phase 3.6a): a backup that couldn't be
+// made is said in the change's answer, in the same words everywhere, and the change still goes ahead.
 func TestTablesPictureWritesSayNoBackup(t *testing.T) {
-	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
+	// The backups folder can't be made: a file stands where it goes.
+	if err := os.RemoveAll(filepath.Join(r.config.DataDir, "backups")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.config.DataDir, "backups"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	says := func(what string, code int, body map[string]any) {
 		t.Helper()
-		if w, _ := body["warning"].(string); code != http.StatusOK || w != noBackupBeforeTablesWrite() {
-			t.Errorf("%s: %d warning %q; want %q", what, code, w, noBackupBeforeTablesWrite())
+		if w, _ := body["warning"].(string); code != http.StatusOK || !strings.HasPrefix(w, "The backup HOPS takes before each change failed: ") {
+			t.Errorf("%s: %d warning %q", what, code, w)
 		}
 	}
 	code, up := uploadTo(t, h, "/api/icons/upload", "w.png", "image/png", shadePNG(t, 80, 4, 4), map[string]string{"name": "W"}, session, csrf)

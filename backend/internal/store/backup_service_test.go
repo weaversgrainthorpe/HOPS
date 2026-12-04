@@ -454,3 +454,67 @@ func TestBackupTempsOfAStoppedBackupAreSwept(t *testing.T) {
 		t.Fatalf("after the sweep: %v", got)
 	}
 }
+
+// The safety backup before an upgrade is made once: a start that stopped after it finds it holds the data as it
+// is and makes no second one; after any change to the data, or when its file can't be read, a new one is made.
+func TestUpgradeBackupIsReusedWhileItHoldsTheData(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	first, reused, err := f.s.MakeUnlessCurrent(ctx, backupBeforeUpgrade, "3.3.0")
+	if err != nil || reused {
+		t.Fatalf("the first: %v reused=%v", err, reused)
+	}
+	again, reused, err := f.s.MakeUnlessCurrent(ctx, backupBeforeUpgrade, "3.3.0")
+	if err != nil || !reused || again.Backup.FileName != first.Backup.FileName {
+		t.Fatalf("the same data again: %v reused=%v %+v", err, reused, again)
+	}
+	if left := backupFilesIn(t, f.s.Dir()); len(left) != 1 {
+		t.Fatalf("files: %v", left)
+	}
+	// Another release's backup is never this one's.
+	other, reused, err := f.s.MakeUnlessCurrent(ctx, backupBeforeUpgrade, "3.4.0")
+	if err != nil || reused || other.Backup.FileName == first.Backup.FileName {
+		t.Fatalf("another release: %v reused=%v", err, reused)
+	}
+	// The data changed: a new one.
+	mustExec(t, f.db, `UPDATE data_facts SET status_tracking_since_at = 3 WHERE id = 1`)
+	changed, reused, err := f.s.MakeUnlessCurrent(ctx, backupBeforeUpgrade, "3.4.0")
+	if err != nil || reused || changed.Backup.FileName == other.Backup.FileName {
+		t.Fatalf("after a change: %v reused=%v", err, reused)
+	}
+	// Its file can't be read: a new one, never "the same".
+	if err := os.WriteFile(filepath.Join(f.s.Dir(), changed.Backup.FileName), []byte("not gzip"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fresh, reused, err := f.s.MakeUnlessCurrent(ctx, backupBeforeUpgrade, "3.4.0")
+	if err != nil || reused || fresh.Backup.FileName == changed.Backup.FileName {
+		t.Fatalf("an unreadable earlier backup: %v reused=%v", err, reused)
+	}
+}
+
+// Clean up now's preview counts the picture files only the backups it would delete need: never one a dashboard,
+// the library or a kept backup still uses.
+func TestPicturesOnlyForTheBackupsToDelete(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	old := f.make(t, backupBeforeSave) // needs the router icon
+	if n, _, err := f.s.PicturesOnlyFor(ctx, []Backup{old}); err != nil || n != 0 {
+		t.Fatalf("while the library uses it: %d %v", n, err)
+	}
+	mustExec(t, f.db, `DELETE FROM icons`)
+	n, size, err := f.s.PicturesOnlyFor(ctx, []Backup{old})
+	if err != nil || n != 1 || size <= 0 {
+		t.Fatalf("only the old backup needs it: %d %d %v", n, size, err)
+	}
+	if n, _, err := f.s.PicturesOnlyFor(ctx, nil); err != nil || n != 0 {
+		t.Fatalf("no backups: %d %v", n, err)
+	}
+	other := f.make(t, backupByYou) // made after the delete: doesn't need it
+	if n, _, err := f.s.PicturesOnlyFor(ctx, []Backup{old, other}); err != nil || n != 1 {
+		t.Fatalf("with a backup that doesn't need it: %d %v", n, err)
+	}
+	mustExec(t, f.db, `INSERT INTO backup_pictures (backup_id, picture_sha256) VALUES (?, ?)`, other.ID, f.sha)
+	if n, _, err := f.s.PicturesOnlyFor(ctx, []Backup{old}); err != nil || n != 0 {
+		t.Fatalf("a kept backup needs it too: %d %v", n, err)
+	}
+}

@@ -94,7 +94,11 @@ func wireRoots() []any {
 		store.PictureInUse{}, store.CategoryList{}, store.CategoryChange{}, store.CategoryAddedAnswer{}, store.CategoryDeleted{}, store.PictureChanged{},
 		// The Settings pages (phase 3.5): what GET /api/settings answers and what a save sends.
 		store.SettingsAnswer{}, store.SettingRow{}, store.SettingListEntry{}, store.RestartRuntime{}, store.SettingsRuntime{}, store.ListenFallback{},
-		store.SettingSave{}, store.SettingSaved{}}
+		store.SettingSave{}, store.SettingSaved{},
+		// Settings › Backups (phase 3.6a): the list with its leftover files, and each button's answer.
+		store.BackupsAnswer{}, store.BackupRow{}, store.BackupProblem{}, store.BackupRetention{}, store.BackupLeftovers{},
+		store.BackupLeftover{}, store.DamagedCopy{}, store.BackupMade{}, store.BackupCount{}, store.BackupAdded{},
+		store.BackupPicturesPlan{}, store.BackupDeletion{}, store.BackupCleanupPlan{}, store.BackupCleanupDone{}}
 }
 
 func wireNamed() map[reflect.Type]bool {

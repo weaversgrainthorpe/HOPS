@@ -1,0 +1,593 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
+)
+
+// Settings › Backups on the backups table (the data rework, phase 3.6a; design §2.8, §4.5). Once the tables
+// hold the data (SetStore), the list, Create backup, pin, Delete, the download archive, Add a backup from a
+// file, Clean up now and the leftovers are answered by store.BackupService, on hops.db and its backups
+// folder. HOPS backs the tables up when it starts, before each change to them (gate), and cleans up after
+// each backup and once a day. Restoring a backup, Check database and the damaged copies kept aside are still
+// the old code's until their own parts (3.6b, 3.6c).
+
+// startBackups takes the data folder's backup service (the one start-up used, so what its backups couldn't do
+// is shown) and ties it to Number of backups kept.
+func (r *Router) startBackups() {
+	r.backups = store.SharedBackups(r.storeDB, r.config.DataDir)
+	r.backups.SetKeep(func() store.BackupKeep {
+		return store.BackupKeep{Count: r.settings.Int(settings.KeyBackupCount), Unusable: settingUnusable(r.settings, settings.KeyBackupCount)}
+	})
+	// Start-up held the clean-ups until the number could be read (cmd/hops): it can now. (The one-day wait after
+	// an upgrade is phase 3.6c's.)
+	r.backups.SetCleanupWait(0)
+}
+
+type backupWarningKey struct{}
+
+// backupWarning is what the backup before this change couldn't do ("" when it was made), for the change's
+// answer (tenet 9: an automatic backup skipped or failed is said each time; the change still goes ahead).
+func backupWarning(req *http.Request) string {
+	s, _ := req.Context().Value(backupWarningKey{}).(*string)
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// withBackupBefore takes the backup before a change to the tables and carries what it couldn't do to the
+// change's answer.
+func (r *Router) withBackupBefore(req *http.Request) *http.Request {
+	if r.backups == nil || r.storeDB == nil || !tablesChange(req.Method, req.URL.Path) {
+		return req
+	}
+	warning := ""
+	if _, err := r.backups.Make(req.Context(), store.BackupBeforeSave, ""); err != nil {
+		var damaged *store.DatabaseDamaged
+		var busy *store.BackupBusy
+		switch {
+		case errors.As(err, &damaged):
+			warning = "HOPS made no backup before this change: its database is damaged (" + damaged.Detail + "). " +
+				"Restore a recent backup in Settings › Backups (the red notice there says which)."
+		case errors.As(err, &busy):
+			warning = "HOPS didn't make a backup before this change: " + busy.Error() + ", so the change went ahead without one. The next change makes one."
+		default:
+			slog.Warn("the backup before a change failed", "component", "backup", "error", err)
+			warning = "The backup HOPS takes before each change failed: " + storePlain(err)
+		}
+	}
+	return req.WithContext(context.WithValue(req.Context(), backupWarningKey{}, &warning))
+}
+
+// storePlain is a store error in plain words, as a sentence.
+func storePlain(err error) string {
+	var p interface{ Plain() string }
+	if errors.As(err, &p) {
+		return sentence(p.Plain())
+	}
+	return sentence(plainFailure("HOPS couldn't finish", err))
+}
+
+// backupKind is the word a backup's reason has on the wire and in its file name (BACKUP_REASONS in the
+// browser; the notices' triggers): as every release has named them.
+func backupKind(b store.Backup) string { return store.BackupKindWord(b.Reason, b.UpgradeTo) }
+
+func backupRow(b store.ListedBackup) store.BackupRow {
+	row := store.BackupRow{Name: b.FileName, Size: b.Bytes, CreatedAt: hopstime.MillisText(b.MadeAt), Kind: backupKind(b.Backup),
+		Pinned: b.Pinned, Damaged: b.DamagedAt != 0, Unchecked: b.MadeWithoutCheck, FileMissing: b.FileMissing}
+	if b.AddedAt != 0 {
+		row.AddedAt = hopstime.MillisText(b.AddedAt)
+	}
+	return row
+}
+
+// backupFactProblems are the service's facts as the problems Settings › Backups and the notices show, in the
+// kinds they have always had.
+func backupFactProblems(f store.BackupFacts) []database.BackupProblem {
+	var out []database.BackupProblem
+	one := func(b *store.BackupFact, kind string) {
+		if b == nil {
+			return
+		}
+		if kind == "" {
+			kind = b.Kind
+		}
+		out = append(out, database.BackupProblem{Kind: kind, Trigger: store.BackupKindWord(b.Reason, ""), At: time.UnixMilli(b.At),
+			Reason: strings.TrimSuffix(b.Why, ".")})
+	}
+	one(f.Backup, "")
+	one(f.UpgradeBackup, database.ProblemUpgradeBackupFailed)
+	if rf := f.Rotation; rf != nil {
+		reason := rf.Why
+		if len(rf.Failed) > 0 {
+			parts := make([]string, len(rf.Failed))
+			for i, x := range rf.Failed {
+				parts[i] = x.FileName + " (" + x.Why + ")"
+			}
+			reason = "the old backup " + parts[0] + " couldn't be deleted"
+			if len(parts) > 1 {
+				reason = fmt.Sprintf("%d old backups couldn't be deleted: %s", len(parts), strings.Join(parts, "; "))
+			}
+			if rf.Deleted > 0 {
+				reason += fmt.Sprintf("; the other %d were deleted", rf.Deleted)
+			}
+		}
+		out = append(out, database.BackupProblem{Kind: database.ProblemRotationFailed, At: time.UnixMilli(rf.At), Reason: reason})
+	}
+	if sw := f.Sweep; sw != nil {
+		reason := sw.Failed
+		if reason == "" {
+			reason = fmt.Sprintf("HOPS couldn't delete %s it no longer needs (%s). Delete leftover pictures, on Settings › Backups, removes %s",
+				countOf(len(sw.NotRemoved), "picture file", "picture files"), sw.NotRemoved[0].Why,
+				map[bool]string{true: "it", false: "them"}[len(sw.NotRemoved) == 1])
+		}
+		out = append(out, database.BackupProblem{Kind: ProblemPictureSweep, At: time.UnixMilli(sw.At), Reason: reason})
+	}
+	return out
+}
+
+// ProblemPictureSweep: the picture sweep couldn't run, or couldn't delete a file (the sweep's facts; their
+// notice is phase 3.6c's).
+const ProblemPictureSweep = "picture-sweep"
+
+func (r *Router) handleBackupsTables(w http.ResponseWriter, req *http.Request) {
+	switch req.Method {
+	case http.MethodGet:
+		r.listBackupsTables(w, req)
+	case http.MethodPost:
+		var body struct {
+			Reason string `json:"reason"`
+		}
+		_ = json.NewDecoder(http.MaxBytesReader(w, req.Body, maxSmallBodyBytes)).Decode(&body) // an empty body is a plain backup
+		if body.Reason != "" && body.Reason != database.ManualReason {
+			writeDevRefusal(w, "A backup you make has no other reason than \"manual\".", http.StatusBadRequest)
+			return
+		}
+		made, err := r.backups.Make(req.Context(), store.BackupByYou, "")
+		var damaged *store.DatabaseDamaged
+		if errors.As(err, &damaged) {
+			writeJSONError(w, damagedBackupText(&database.DamagedError{Reason: damaged.Detail}), http.StatusConflict)
+			return
+		}
+		if err != nil {
+			slog.Error("failed to create backup", "component", "backup", "error", err)
+			writeJSONError(w, "Couldn't create the backup: "+storePlain(err), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, store.BackupMade{Success: true, Name: made.Backup.FileName, Path: made.Backup.FileName,
+			Message: "Backup created successfully", Unchecked: made.Backup.MadeWithoutCheck})
+	default:
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
+	list, err := r.backups.List(req.Context())
+	if err != nil {
+		slog.Error("failed to list backups", "component", "backup", "error", err)
+		writeJSONError(w, "Couldn't list the backups: "+storePlain(err), http.StatusInternalServerError)
+		return
+	}
+	facts := r.backups.Facts()
+	now := time.Now()
+	out := store.BackupsAnswer{Backups: []store.BackupRow{}, Runtime: restartRuntime(), PendingRestore: r.backupManager.PendingRestore(),
+		Leftovers: store.BackupLeftovers{BackupFiles: []store.BackupLeftover{}, PictureFiles: []store.BackupLeftover{},
+			NotBackupFiles: list.NotBackupFiles, PictureFilesError: sentenceOrEmpty(list.PictureFilesError)}}
+	for _, b := range list.Backups {
+		out.Backups = append(out.Backups, backupRow(b))
+	}
+	for _, f := range list.FilesWithNoRow {
+		out.Leftovers.BackupFiles = append(out.Leftovers.BackupFiles, store.BackupLeftover{Name: f.Name, Size: f.Bytes})
+	}
+	for _, f := range list.PictureFiles {
+		out.Leftovers.PictureFiles = append(out.Leftovers.PictureFiles, store.BackupLeftover{Name: f.Name, Size: f.Bytes})
+	}
+	keep := r.backups.Keep()
+	out.Retention = store.BackupRetention{Count: keep.Count, Unreadable: keep.Unusable}
+	if facts.CleanupWaitUntil > now.UnixMilli() {
+		out.Retention.CleanupWaitUntil = hopstime.MillisText(facts.CleanupWaitUntil)
+	}
+	// What the old code still keeps (a restore's outcome, the database's health) and what the backup service
+	// couldn't do, in one list.
+	problems := []database.BackupProblem{}
+	for _, p := range r.backupManager.Problems() {
+		if !backupServiceKinds[p.Kind] {
+			problems = append(problems, p)
+		}
+	}
+	problems = append(problems, backupFactProblems(facts)...)
+	pending := facts.StartupPendingSince != 0
+	if pending {
+		out.StartupPending = true
+		since := time.UnixMilli(facts.StartupPendingSince)
+		out.StartupPendingSince = hopstime.Stamp(since)
+		out.StartupPendingLate = startupBackupLate(since, now) // the server's own clock both times (tenet 13)
+	}
+	if len(list.Backups) == 0 && len(list.FilesWithNoRow) == 0 && !pending && facts.Backup == nil {
+		reason := "There are no backups, though HOPS takes one every time it starts and before every save. If you didn't delete them all, check that its backups folder is still in its data folder (" + dataFolderHow + "). Create backup, above, makes one now."
+		if list.FolderMissing {
+			reason = "HOPS's backups folder is missing from its data folder, so there are no backups (" + dataFolderHow + "). Create backup, above, makes the folder again with a new backup."
+		}
+		problems = append(problems, database.BackupProblem{Kind: ProblemNoBackups, At: now, Reason: reason})
+	}
+	out.Problems = make([]store.BackupProblem, 0, len(problems))
+	for _, p := range problems {
+		out.Problems = append(out.Problems, store.BackupProblem{Kind: p.Kind, Trigger: p.Trigger, At: hopstime.Stamp(p.At),
+			Reason: p.Reason, Count: p.Count, FileUnchecked: p.FileUnchecked})
+	}
+	// Clean up now shows only when it would delete something; a count that can't be worked out isn't sent, and
+	// the page shows the button (its preview says why).
+	if plan, perr := r.backups.Plan(req.Context()); perr == nil {
+		n := len(plan.Delete)
+		out.CleanupDeletes = &n
+	} else {
+		logRaw("backups: couldn't work out what Clean up now would delete", perr)
+	}
+	// Copies of a damaged database kept aside before a restore: still the old code's (phase 3.6c).
+	if dc, err := r.backupManager.ListDamagedCopies(); err != nil {
+		logRaw("backups: can't list the damaged copies", err)
+		out.DamagedCopiesError = plainFailure("Couldn't look for copies of a damaged database kept in HOPS's data folder", err)
+	} else {
+		for _, c := range dc {
+			out.DamagedCopies = append(out.DamagedCopies, store.DamagedCopy{Name: c.Name, Size: c.Size, CreatedAt: hopstime.Stamp(c.CreatedAt)})
+		}
+	}
+	writeJSON(w, out)
+}
+
+// backupServiceKinds are the problems the backup service says itself now: the old manager's own (of its copy of
+// the old data) are left out of the list.
+var backupServiceKinds = map[string]bool{database.ProblemBackupFailed: true, database.ProblemRotationFailed: true,
+	"backup-skipped-busy": true, "backup-refused-damaged": true, "over-number": true, database.ProblemUpgradeBackupFailed: true,
+	"attic-blocked": true, "attic-delete-failed": true, "attic-large": true, "attic-index-rebuilt": true, "mark-unwritten": true}
+
+func sentenceOrEmpty(s string) string {
+	if s == "" {
+		return ""
+	}
+	return sentence(s)
+}
+
+// writeBackupStoreError answers a store error about one backup: a name no backup has (400), a backup that is no
+// longer there (404), else a plain failure.
+func writeBackupStoreError(w http.ResponseWriter, err error, lead string) {
+	switch {
+	case errors.Is(err, store.ErrNotABackupName):
+		writeJSONError(w, "That isn't the name of a backup. Reload the page and pick one from the list.", http.StatusBadRequest)
+	case errors.Is(err, store.ErrNoBackup), errors.Is(err, store.ErrNoLeftover):
+		writeJSONError(w, "That backup is no longer there. Reload the page.", http.StatusNotFound)
+	default:
+		logRaw(strings.TrimRight(lead, ": "), err)
+		writeJSONError(w, lead+storePlain(err), http.StatusInternalServerError)
+	}
+}
+
+// handleBackupActionsTables serves /api/backups/{name} and its sentinels from the backups table; restoring,
+// the waiting restore, Check database and the damaged copies go to the old code's handler.
+func (r *Router) handleBackupActionsTables(w http.ResponseWriter, req *http.Request) {
+	name, ok := backupNameFromPath(req.URL.Path)
+	if !ok {
+		writeJSONError(w, "That isn't the name of a backup. Reload the page and pick one from the list.", http.StatusBadRequest)
+		return
+	}
+	switch name {
+	case "pending-restore", "check", "damaged-copy":
+		r.handleBackupActions(w, req)
+		return
+	case "attic-unknown":
+		// The folder of deleted pictures is gone (every picture is kept once, in the pictures folder): a file
+		// nothing uses is listed under Leftover files.
+		writeJSONError(w, "HOPS no longer keeps deleted pictures in a folder of their own. Reload the page.", http.StatusGone)
+		return
+	case "cleanup":
+		r.handleBackupCleanupTables(w, req)
+		return
+	case "leftover":
+		r.handleBackupLeftover(w, req)
+		return
+	case "upload":
+		if req.Method != http.MethodPost {
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		r.handleUploadBackupTables(w, req)
+		return
+	}
+	switch req.Method {
+	case http.MethodGet:
+		r.handleDownloadBackupTables(w, req, name)
+	case http.MethodPost:
+		r.handleRestoreBackup(w, req, name) // refused until phase 3.6b (oldDocWriteRefused)
+	case http.MethodPatch:
+		var body struct {
+			Pinned *bool `json:"pinned"`
+		}
+		if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
+			writeAPIError(w, ae)
+			return
+		}
+		if body.Pinned == nil {
+			writeDevRefusal(w, "Say whether to pin the backup: {\"pinned\": true} or {\"pinned\": false}.", http.StatusBadRequest)
+			return
+		}
+		if err := r.backups.SetPinned(req.Context(), name, *body.Pinned); err != nil {
+			what := "Couldn't unpin the backup: "
+			if *body.Pinned {
+				what = "Couldn't pin the backup: "
+			}
+			writeBackupStoreError(w, err, what)
+			return
+		}
+		writeJSON(w, map[string]interface{}{"success": true, "pinned": *body.Pinned})
+	case http.MethodDelete:
+		sw, err := r.backups.Delete(req.Context(), name)
+		if err != nil {
+			writeBackupStoreError(w, err, "Couldn't delete the backup: ")
+			return
+		}
+		out := map[string]interface{}{"success": true, "message": "Backup deleted successfully"}
+		if w := sweepWarning(sw); w != "" {
+			out["warning"] = w
+		}
+		writeJSON(w, out)
+	default:
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+// sweepWarning says what the picture sweep after a delete couldn't do ("" when it finished).
+func sweepWarning(sw *store.Swept) string {
+	switch {
+	case sw == nil:
+		return ""
+	case sw.Failed != nil:
+		return "The backup was deleted, but HOPS couldn't then remove the pictures only it needed: " + sentence(sw.Failed.What)
+	case len(sw.NotRemoved) > 0:
+		return fmt.Sprintf("The backup was deleted, but HOPS couldn't delete %s only it needed (%s). Delete leftover pictures, on this page, removes %s.",
+			countOf(len(sw.NotRemoved), "picture file", "picture files"), sw.NotRemoved[0].Why,
+			map[bool]string{true: "it", false: "them"}[len(sw.NotRemoved) == 1])
+	}
+	return ""
+}
+
+// handleBackupLeftover deletes a leftover file: DELETE /api/backups/leftover {"kind": "backup-file" |
+// "picture-file", "name": "..."}. Only a file HOPS has no row for; anything else is refused.
+func (r *Router) handleBackupLeftover(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodDelete {
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		Kind string `json:"kind"`
+		Name string `json:"name"`
+	}
+	if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
+	var err error
+	switch body.Kind {
+	case store.LeftoverBackupFile:
+		err = r.backups.DeleteBackupFileWithNoRow(req.Context(), body.Name)
+	case store.LeftoverPictureFile:
+		err = r.backups.DeletePictureFileWithNoRow(req.Context(), body.Name)
+	default:
+		writeDevRefusal(w, "Say which kind of leftover file to delete: \"backup-file\" or \"picture-file\".", http.StatusBadRequest)
+		return
+	}
+	switch {
+	case errors.Is(err, store.ErrNoLeftover), errors.Is(err, store.ErrNotABackupName):
+		writeJSONError(w, "That file is no longer a leftover (it is gone, or HOPS uses it now). Reload the page.", http.StatusNotFound)
+	case err != nil:
+		logRaw("backups: couldn't delete a leftover file", err)
+		writeJSONError(w, "Couldn't delete the file: "+storePlain(err), http.StatusInternalServerError)
+	default:
+		writeJSON(w, map[string]interface{}{"success": true})
+	}
+}
+
+func (r *Router) handleDownloadBackupTables(w http.ResponseWriter, req *http.Request, name string) {
+	damagedText := "This backup is damaged and can't be downloaded. It is marked in the list on Settings › Backups; delete it there."
+	if req.URL.Query().Get("images") == "1" {
+		// The page asks this beside the download itself (a link): a damaged backup is said here, in words.
+		if b, berr := r.backups.ByName(req.Context(), name); berr == nil && b.DamagedAt != 0 {
+			writeJSONError(w, damagedText, http.StatusUnprocessableEntity)
+			return
+		}
+		missing, err := r.backups.MissingPictures(req.Context(), name)
+		if err != nil {
+			writeBackupStoreError(w, err, "Couldn't check the backup's pictures: ")
+			return
+		}
+		if missing == nil {
+			missing = []string{}
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, store.BackupPicturesPlan{Missing: missing})
+		return
+	}
+	path, done, err := r.backups.BuildArchive(req.Context(), name)
+	if err != nil {
+		var dmg *store.DamagedBackup
+		if errors.As(err, &dmg) {
+			slog.Error("backup download failed: the backup is damaged", "component", "backup", "name", name, "error", err)
+			writeJSONError(w, damagedText, http.StatusUnprocessableEntity)
+			return
+		}
+		writeBackupStoreError(w, err, "Couldn't make the backup file to download: ")
+		return
+	}
+	defer done()
+	f, err := os.Open(path)
+	if err != nil {
+		writePlainError(w, http.StatusInternalServerError, "Couldn't make the backup file to download", err)
+		return
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		writePlainError(w, http.StatusInternalServerError, "Couldn't make the backup file to download", err)
+		return
+	}
+	archive := store.ArchiveName(name)
+	allowLongTransfer(w, fi.Size()) // a big backup over a slow link must not be cut off by the write timeout
+	slog.Info("backup downloaded", "component", "backup", "name", archive)
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(archive)+`"`)
+	w.Header().Set("Cache-Control", "no-store")
+	// The whole archive is on disk and its length is sent: a transfer cut short is a failed download in the
+	// browser, never a short file passed off as whole.
+	w.Header().Set("Content-Length", strconv.FormatInt(fi.Size(), 10))
+	http.ServeContent(w, req, archive, fi.ModTime(), f)
+}
+
+func (r *Router) handleUploadBackupTables(w http.ResponseWriter, req *http.Request) {
+	file, _, ok := r.readLimitedUpload(w, req, uploadBackup)
+	if !ok {
+		return
+	}
+	defer file.Close()
+	res, err := r.backups.AddFromFile(req.Context(), file, store.UploadLimits{
+		Total:      int64(r.settings.Int(uploadBackup.key)),
+		Icon:       r.archivedPictureLimit("icons"),
+		Background: r.archivedPictureLimit("backgrounds"),
+		SizeWords:  formatMB,
+	})
+	if err != nil {
+		var nu *store.NotUsableBackup
+		if errors.As(err, &nu) {
+			slog.Warn("uploaded backup refused", "component", "backup", "error", err)
+			writeJSONError(w, "This file can't be used as a backup: "+nu.Why+". Nothing was stored.", http.StatusUnprocessableEntity)
+			return
+		}
+		slog.Error("failed to store uploaded backup", "component", "backup", "error", err)
+		writeJSONError(w, "Couldn't store the uploaded backup: "+storePlain(err), http.StatusInternalServerError)
+		return
+	}
+	out := store.BackupAdded{Success: true, Name: res.Backup.FileName, Images: res.Pictures, Missing: res.Missing, Skipped: res.Skipped,
+		Message: "Backup uploaded. It is listed with the others; restore it from there when you want to."}
+	if cnt, cerr := r.backupCount(req.Context()); cerr != nil {
+		logRaw("backups: couldn't count the backups after an add", cerr)
+		out.CountError = "Couldn't count the backups: " + storePlain(cerr)
+	} else {
+		out.Count = cnt
+	}
+	var warnings []string
+	switch {
+	case res.NoPictures:
+		warnings = append(warnings, database.LegacyUploadWarning)
+	case len(res.Missing) > 0:
+		warnings = append(warnings, fmt.Sprintf("This backup was made without %s it uses; they will show as missing after a restore", countOf(len(res.Missing), "picture", "pictures")))
+	}
+	if len(res.Skipped) > 0 {
+		warnings = append(warnings, fmt.Sprintf("%s in this backup %s left out, and will show as missing after a restore: %s", countOf(len(res.Skipped), "picture", "pictures"), map[bool]string{true: "was", false: "were"}[len(res.Skipped) == 1], strings.Join(res.Skipped, "; ")))
+	}
+	out.Warning = strings.Join(warnings, ". ")
+	writeJSON(w, out)
+}
+
+// backupCount is how the backups stand against Number of backups kept, with the planner Clean up now uses.
+func (r *Router) backupCount(ctx context.Context) (*store.BackupCount, error) {
+	list, err := store.ListBackups(ctx, r.storeDB)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := r.backups.Plan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c := &store.BackupCount{Total: len(list), Number: r.backups.Keep().Count, NextCleanupDeletes: len(plan.Delete), Held: plan.Held}
+	for _, b := range list {
+		if b.Pinned {
+			c.KeptUntilDeleted++
+		}
+	}
+	if wait := r.backups.Facts().CleanupWaitUntil; wait > hopstime.NowMillis() {
+		c.FirstCleanupFrom = hopstime.MillisText(wait)
+	}
+	return c, nil
+}
+
+func (r *Router) handleBackupCleanupTables(w http.ResponseWriter, req *http.Request) {
+	switch req.Method {
+	case http.MethodGet:
+		plan, err := r.backups.Plan(req.Context())
+		if err != nil {
+			logRaw("backups: couldn't plan the clean-up", err)
+			writeJSONError(w, "Couldn't work out which old backups can be deleted: "+storePlain(err), http.StatusInternalServerError)
+			return
+		}
+		if plan.Held {
+			writeJSONError(w, cleanupHeldText(nil), http.StatusConflict)
+			return
+		}
+		keep := r.backups.Keep()
+		out := store.BackupCleanupPlan{Deletions: []store.BackupDeletion{}, Retention: store.BackupRetention{Count: keep.Count, Unreadable: keep.Unusable}}
+		why := fmt.Sprintf("older than your newest %s backups that aren't pinned", formatThousands(keep.Count))
+		for _, b := range plan.Delete {
+			out.Deletions = append(out.Deletions, store.BackupDeletion{Name: b.FileName, Reason: why, Kind: backupKind(b),
+				CreatedAt: hopstime.MillisText(b.MadeAt), Size: b.Bytes})
+		}
+		if n, size, perr := r.backups.PicturesOnlyFor(req.Context(), plan.Delete); perr != nil {
+			logRaw("backups: couldn't count the pictures a clean-up would delete", perr)
+			out.PicturesError = sentenceOrEmpty(storePlain(perr))
+		} else {
+			out.Pictures, out.PicturesBytes = n, size
+		}
+		writeJSON(w, out)
+	case http.MethodPost:
+		var body struct {
+			Names []string `json:"names"`
+		}
+		if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
+			writeAPIError(w, ae)
+			return
+		}
+		if body.Names == nil {
+			body.Names = []string{}
+		}
+		done, err := r.backups.CleanupConfirmed(req.Context(), body.Names)
+		if errors.Is(err, store.ErrCleanupWhileDamaged) {
+			writeJSONError(w, cleanupHeldText(err), http.StatusConflict)
+			return
+		}
+		out := store.BackupCleanupDone{Deleted: []string{}}
+		if done != nil {
+			if done.Deleted != nil {
+				out.Deleted = done.Deleted
+			}
+			out.Pictures = len(done.PicturesRemoved)
+		}
+		if err != nil {
+			logRaw("backups: some old backups couldn't be deleted", err)
+			out.Error = "Some old backups couldn't be deleted: " + storePlain(err)
+		}
+		writeJSON(w, out)
+	default:
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+// formatThousands is a count with thousands separators, as the page writes counts.
+func formatThousands(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}

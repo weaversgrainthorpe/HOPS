@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io/fs"
 	"os"
@@ -9,6 +10,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // The backups list, the pin, Delete, the clean-up (rotation) and the picture sweep after it (design §2.8,
@@ -16,6 +20,30 @@ import (
 // picture file the sweep couldn't delete are each listed with Delete. What HOPS did by itself and couldn't
 // finish (a backup, a clean-up, a sweep) is kept as a typed fact (BackupFacts) and shown on Settings ›
 // Backups; phase 3.6c words those facts as notices.
+
+// sharedBackups holds the one backup service of each data folder in this process: start-up (the safety backup
+// before a release change, the start-up backup) and the router use the same one, so what start-up's backups
+// couldn't do is shown on Settings › Backups.
+var sharedBackups = struct {
+	sync.Mutex
+	byDir map[string]*BackupService
+}{byDir: map[string]*BackupService{}}
+
+// SharedBackups is the backup service for the database db in dataDir, made at the first call. Until the
+// settings can be read (SetKeep, SetCleanupWait(0)), its automatic clean-ups wait, so start-up never deletes a
+// backup by a number it couldn't read.
+func SharedBackups(db *sql.DB, dataDir string) *BackupService {
+	dir := filepath.Clean(dataDir)
+	sharedBackups.Lock()
+	defer sharedBackups.Unlock()
+	if s := sharedBackups.byDir[dir]; s != nil && s.db == db {
+		return s
+	}
+	s := NewBackupService(db, dir, NewPictures(filepath.Join(dir, "pictures")), nil)
+	s.SetCleanupWait(hopstime.NowMillis() + 100*365*24*3600*1000)
+	sharedBackups.byDir[dir] = s
+	return s
+}
 
 // The kinds of a backup HOPS couldn't make (BackupFact.Kind).
 const (
@@ -101,6 +129,14 @@ func (s *BackupService) Facts() BackupFacts {
 	return f
 }
 
+// MadeSinceStart: a backup for reason was made by this service since HOPS started (the safety backup before an
+// upgrade is that start's backup: one upgrade makes one).
+func (s *BackupService) MadeSinceStart(reason string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.made[reason]
+}
+
 // MarkStartupPending says the start-up backup is about to be made in the background, so an empty list says
 // "still being made", never "no backups".
 func (s *BackupService) MarkStartupPending() {
@@ -138,6 +174,12 @@ func (s *BackupService) noteMade(reason string, err error) {
 	defer s.mu.Unlock()
 	if reason == backupStartup {
 		s.facts.StartupPendingSince = 0
+	}
+	if err == nil {
+		if s.made == nil {
+			s.made = map[string]bool{}
+		}
+		s.made[reason] = true
 	}
 	if reason == backupBeforeUpgrade {
 		// Its own place: a failed safety backup before an upgrade stays said until one is made (tenet 9).
@@ -399,19 +441,31 @@ var ErrCleanupWhileDamaged = errors.New("HOPS's database is damaged, so it keeps
 
 // Plan is what a clean-up would delete now (PlanRotation with the setting's number).
 func (s *BackupService) Plan(ctx context.Context) (*RotationPlan, error) {
+	return PlanRotation(ctx, s.db, s.keepNow().Count)
+}
+
+// SetKeep sets how Number of backups kept is read (start-up makes the service before the settings are open).
+func (s *BackupService) SetKeep(keep func() BackupKeep) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.keep = keep
+}
+
+// defaultBackupKeep is Number of backups kept before the setting can be read (the setting's own default).
+const defaultBackupKeep = 100
+
+func (s *BackupService) keepNow() BackupKeep {
 	s.mu.Lock()
 	keep := s.keep
 	s.mu.Unlock()
-	return PlanRotation(ctx, s.db, keep().Count)
+	if keep == nil {
+		return BackupKeep{Count: defaultBackupKeep}
+	}
+	return keep()
 }
 
 // Keep is Number of backups kept, as the clean-up uses it.
-func (s *BackupService) Keep() BackupKeep {
-	s.mu.Lock()
-	keep := s.keep
-	s.mu.Unlock()
-	return keep()
-}
+func (s *BackupService) Keep() BackupKeep { return s.keepNow() }
 
 // Rotate is the automatic clean-up (after each backup, and once a day): it deletes what Plan says, unless the
 // database is damaged (held) or the clean-ups are waiting. What it couldn't do is kept as a fact.

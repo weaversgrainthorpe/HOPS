@@ -263,7 +263,26 @@ func (r *Router) backupNotices(signedIn bool) []notice {
 		return nil
 	}
 	var out []notice
-	for _, p := range r.backupManager.Problems() {
+	problems := r.backupManager.Problems()
+	if r.backups != nil {
+		// The backups of the tables say their own failures; the old manager's (of its copy of the old data) are
+		// left out (backups_tables.go).
+		kept := problems[:0:0]
+		for _, p := range problems {
+			if !backupServiceKinds[p.Kind] {
+				kept = append(kept, p)
+			}
+		}
+		for _, p := range backupFactProblems(r.backups.Facts()) {
+			// What the picture sweep couldn't do is on Settings › Backups, with Delete; its notice's own words are
+			// phase 3.6c's (from the same typed facts).
+			if p.Kind != ProblemPictureSweep {
+				kept = append(kept, p)
+			}
+		}
+		problems = kept
+	}
+	for _, p := range problems {
 		n := backupProblemNotice(p)
 		if p.Kind == database.ProblemUpgradeBackupFailed && r.outsideHeld {
 			n.Text = upgradeFailedText(p, hopstime.Words(p.At), true)

@@ -8,7 +8,7 @@ import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVAL
 import type { Config, DashboardSettings } from '$lib/types';
 import type { TreeConfig, TreeDashboard } from '$lib/types/layout';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
-import { BACKUP_PROBLEMS, BACKUP_REASONS } from '$lib/generated/lists';
+import { BACKUP_REASONS } from '$lib/generated/lists';
 import { FILE_SITES_MAX_BYTES, STATUS_BATCH_MAX } from '$lib/generated/limits';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
 import { toast } from '$lib/stores/toast';
@@ -1299,7 +1299,7 @@ export async function uploadPicture(kind: PictureKind, file: File, opts: { name?
 }
 
 /**
- * A picture write's warning (in the preview, that HOPS made no backup before the change: tenet 9), shown as a
+ * A picture write's warning (that the backup HOPS takes before each change couldn't be made: tenet 9), shown as a
  * dashboards write shows its (showSaveWarning's look: a warning toast that stays). R3.4 review S6.
  */
 function sayPictureWarning<T extends { warning?: string } | null | undefined>(r: T): T {
@@ -1484,51 +1484,15 @@ export async function getHelperActions(id: string): Promise<ActionsView> {
   return b;
 }
 
-export interface BackupInfo {
-  name: string;
-  path: string;
-  size: number;
-  createdAt: string;
-  /** What made it: the reason in its name ("startup", "manual", "uploaded"…; "" when HOPS doesn't know). Words: backupKindWords. */
-  kind?: string;
-  /** Pinned (Task 187): kept until you delete it, and not counted towards Number of backups kept. */
-  pinned?: boolean;
-  /** Check database (or the check right after it was made) found it damaged: it can't be restored or downloaded. */
-  damaged?: boolean;
-  /** HOPS couldn't read its pin, so it keeps it as pinned (never deleted by HOPS); the row says so (Task 187 review F10). */
-  pinUnreadable?: boolean;
-  /** Made while HOPS couldn't check its database file, so it may hold the same damage (Task 169). */
-  unchecked?: boolean;
-}
-
-/** Number of backups kept (Settings › Global settings › Backups) as the server applies it (Task 172). */
-export interface BackupRetention {
-  /** How many backups that aren't pinned HOPS keeps (pinned ones don't count, Task 187). */
-  count: number;
-  /** The saved number couldn't be read, so `count` is the default (said on the page). */
-  unreadable?: boolean;
-  /** The automatic clean-ups wait until this moment (UTC, the day after the upgrade to one number). */
-  cleanupWaitUntil?: string;
-}
-
-/**
- * How the backups stand against Number of backups kept after "Add a backup from a file" (Task 174):
- * HOPS's own count after the add, with the planner Clean up now uses.
- */
-export interface BackupCount {
-  /** Every backup, of every kind. */
-  total: number;
-  /** Number of backups kept. */
-  number: number;
-  /** How many of them are pinned (never deleted by HOPS, and not counted). */
-  keptUntilDeleted: number;
-  /** How many of the oldest automatic backups the next clean-up deletes. */
-  nextCleanupDeletes: number;
-  /** HOPS's database is damaged, so no clean-up deletes anything. */
-  held?: boolean;
-  /** The first clean-up after the upgrade waits until this moment (UTC, with a Z). */
-  firstCleanupFrom?: string;
-}
+// Settings › Backups. The shapes are the server's own (generated), used as they are sent.
+import type {
+  BackupsAnswer, BackupRow, BackupProblem, BackupRetention, BackupCount, DamagedCopy, BackupMade, BackupPicturesPlan,
+  BackupCleanupPlan, BackupLeftover
+} from '$lib/generated/wire';
+export type {
+  BackupsAnswer, BackupRow, BackupProblem, BackupRetention, BackupCount, DamagedCopy, BackupLeftovers, BackupLeftover,
+  BackupCleanupPlan, BackupDeletion
+} from '$lib/generated/wire';
 
 /** The count in an add's answer, or null when HOPS couldn't count (or sent one this page can't read). */
 function parseBackupCount(c: unknown): BackupCount | null {
@@ -1561,68 +1525,6 @@ export async function startDatabaseCheck(): Promise<{ started: boolean; status: 
   return { started: resp.started, status: parseCheckStatus(resp.status) };
 }
 
-/** One backup "Clean up now" would delete, and why. */
-export interface CleanupDeletion {
-  name: string;
-  createdAt: string;
-  size: number;
-  reason: string;
-}
-
-/** A backup failure the admin must see (GET /api/backups `problems`); stays until fixed. */
-export interface BackupProblem {
-  kind: (typeof BACKUP_PROBLEMS)[keyof typeof BACKUP_PROBLEMS] | string;
-  trigger?: string;
-  at: string;
-  reason: string;
-  /** How many (the database check's problems; the backups there are, for over-number). */
-  count?: number;
-  /** The database check couldn't check the file itself (not only HOPS's data or the links). */
-  fileUnchecked?: boolean;
-}
-
-/** Deleted images kept because older backups still refer to them. */
-export interface AtticUsage {
-  files: number;
-  bytes: number;
-}
-
-export interface BackupList {
-  backups: BackupInfo[];
-  problems: BackupProblem[];
-  retention?: BackupRetention;
-  /** A restore is staged but not yet applied (HOPS hasn't restarted). */
-  pendingRestore?: boolean;
-  /** The start-up backup is still being made (an empty list is not "no backups"). */
-  startupPending?: boolean;
-  /** When that backup began (RFC 3339), so one that never finishes is said with its start. */
-  startupPendingSince?: string;
-  /** It has taken longer than it should (HOPS says so, by its own clock: tenet 13). */
-  startupPendingLate?: boolean;
-  /** How HOPS runs (container, systemd service), for the ways to restart it by hand. */
-  runtime?: { container?: boolean; os?: string; systemdUnit?: string; systemdUser?: boolean };
-  attic?: AtticUsage;
-  /** The attic couldn't be read (never shown as empty). */
-  atticError?: string;
-  /** Deleted image versions that couldn't be matched to a name (after the attic index was rebuilt). */
-  atticUnknown?: number;
-  /** The unknown images couldn't be counted (never shown as none). */
-  atticUnknownError?: string;
-  /** Copies of a damaged database kept aside before a restore (Task 169): never hidden. */
-  damagedCopies?: DamagedCopy[];
-  /** They couldn't be looked for (never shown as none). */
-  damagedCopiesError?: string;
-  /** How many backups Clean up now would delete now (Task 187); absent when HOPS couldn't tell. */
-  cleanupDeletes?: number;
-}
-
-/** A damaged database kept aside before a restore or a factory reset, in HOPS's data folder. */
-export interface DamagedCopy {
-  name: string;
-  size: number;
-  createdAt: string;
-}
-
 /**
  * A damaged copy's download (.zip): scrubbed (no sign-in records or secret keys, as every backup), or
  * `raw` (as it is, after the page's warning). A 409 for the scrubbed one means the damage stops the scrub.
@@ -1642,91 +1544,32 @@ export async function deleteDamagedCopy(name: string): Promise<void> {
   await fetchAPI(`/backups/damaged-copy?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
 }
 
-export async function listBackups(): Promise<BackupList> {
+/** The backups, what HOPS couldn't do about them, and the leftover files (GET /api/backups), as HOPS sends them. */
+export async function listBackups(): Promise<BackupsAnswer> {
   const resp = await fetchAPI('/backups');
-  if (!resp || !Array.isArray(resp.backups)) {
+  const left = resp?.leftovers;
+  if (!resp || !Array.isArray(resp.backups) || !Array.isArray(resp.problems) || !resp.retention || typeof resp.retention.count !== 'number' ||
+      !left || !Array.isArray(left.backupFiles) || !Array.isArray(left.pictureFiles) || !resp.runtime) {
     throw new Error("HOPS sent a backup list this page can't read. Reload the page.");
   }
-  return {
-    backups: resp.backups,
-    problems: Array.isArray(resp.problems) ? resp.problems : [],
-    ...(resp.retention && typeof resp.retention.count === 'number'
-      ? {
-          retention: {
-            count: resp.retention.count,
-            ...(resp.retention.unreadable === true ? { unreadable: true } : {}),
-            ...(typeof resp.retention.cleanupWaitUntil === 'string' && resp.retention.cleanupWaitUntil ? { cleanupWaitUntil: resp.retention.cleanupWaitUntil } : {})
-          }
-        }
-      : {}),
-    ...(resp.pendingRestore === true ? { pendingRestore: true } : {}),
-    // How many backups Clean up now would delete (Task 187): absent when HOPS couldn't tell (the button then shows).
-    ...(typeof resp.cleanupDeletes === 'number' ? { cleanupDeletes: resp.cleanupDeletes } : {}),
-    ...(resp.startupPending === true ? { startupPending: true } : {}),
-    ...(typeof resp.startupPendingSince === 'string' && resp.startupPendingSince ? { startupPendingSince: resp.startupPendingSince } : {}),
-    ...(resp.startupPendingLate === true ? { startupPendingLate: true } : {}),
-    ...(resp.runtime && typeof resp.runtime === 'object'
-      ? {
-          runtime: {
-            container: resp.runtime.container === true,
-            ...(typeof resp.runtime.os === 'string' && resp.runtime.os ? { os: resp.runtime.os } : {}),
-            ...(typeof resp.runtime.systemdUnit === 'string' && resp.runtime.systemdUnit ? { systemdUnit: resp.runtime.systemdUnit } : {}),
-            ...(resp.runtime.systemdUser === true ? { systemdUser: true } : {})
-          }
-        }
-      : {}),
-    ...(resp.attic && typeof resp.attic.files === 'number' && typeof resp.attic.bytes === 'number' ? { attic: resp.attic } : {}),
-    ...(typeof resp.atticError === 'string' && resp.atticError ? { atticError: resp.atticError } : {}),
-    ...(typeof resp.atticUnknown === 'number' && resp.atticUnknown > 0 ? { atticUnknown: resp.atticUnknown } : {}),
-    ...(typeof resp.atticUnknownError === 'string' && resp.atticUnknownError ? { atticUnknownError: resp.atticUnknownError } : {}),
-    ...damagedCopiesOf(resp)
-  };
+  return resp as BackupsAnswer;
 }
 
-/** The damaged copies of a backup list; one this page can't read is said, never dropped. */
-function damagedCopiesOf(resp: Record<string, unknown>): { damagedCopies?: DamagedCopy[]; damagedCopiesError?: string } {
-  if (typeof resp.damagedCopiesError === 'string' && resp.damagedCopiesError) return { damagedCopiesError: resp.damagedCopiesError };
-  if (resp.damagedCopies === undefined) return {};
-  const ok = (c: unknown): c is DamagedCopy =>
-    !!c && typeof (c as DamagedCopy).name === 'string' && typeof (c as DamagedCopy).createdAt === 'string' && typeof (c as DamagedCopy).size === 'number';
-  if (!Array.isArray(resp.damagedCopies) || !resp.damagedCopies.every(ok)) {
-    return { damagedCopiesError: "HOPS sent a list of damaged copies this page can't read. Reload the page." };
-  }
-  return { damagedCopies: resp.damagedCopies };
+/** The kinds of leftover file Settings › Backups deletes (Go: store.LeftoverBackupFile, store.LeftoverPictureFile). */
+export type LeftoverKind = 'backup-file' | 'picture-file';
+
+/** Delete one leftover file: a backup file HOPS has no details of, or a picture file nothing uses. */
+export async function deleteBackupLeftover(kind: LeftoverKind, file: BackupLeftover): Promise<void> {
+  await fetchAPI('/backups/leftover', { method: 'DELETE', body: JSON.stringify({ kind, name: file.name }) });
 }
 
-/** One deleted image version that couldn't be matched to a name. */
-export interface UnknownImage {
-  id: string;
-  kind: string;
-  size: number;
-  modifiedAt: string;
-}
-
-/** What "Clean up unknown images" would delete, and why HOPS keeps them by itself (nothing is deleted). */
-export async function previewUnknownCleanup(): Promise<{ items: UnknownImage[]; warnings: string[] }> {
-  const resp = await fetchAPI('/backups/attic-unknown');
-  if (!resp || !Array.isArray(resp.items) || !Array.isArray(resp.warnings)) {
-    throw new Error("HOPS sent a preview this page can't read. Reload the page.");
-  }
-  return { items: resp.items, warnings: resp.warnings };
-}
-
-/** Delete the confirmed unknown images; a partial failure is thrown with the server's reason. */
-export async function confirmUnknownCleanup(ids: string[]): Promise<string[]> {
-  const resp = await fetchAPI('/backups/attic-unknown', { method: 'POST', body: JSON.stringify({ ids }) });
-  if (!resp || !Array.isArray(resp.deleted)) throw new Error("HOPS didn't confirm what was deleted. Reload the page to check.");
-  if (typeof resp.error === 'string' && resp.error) throw new Error(`${resp.error} (${formatCount(resp.deleted.length)} deleted)`);
-  return resp.deleted;
-}
-
-/** Which images a backup's download will include, and which it refers to but can't be found. */
-export async function checkBackupImages(name: string): Promise<{ included: string[]; missing: string[]; ambiguous: string[] }> {
+/** The pictures a backup uses whose files can't be found: its download would be without them. */
+export async function checkBackupImages(name: string): Promise<BackupPicturesPlan> {
   const resp = await fetchAPI(`/backups/${encodeURIComponent(name)}?images=1`);
-  if (!resp || !Array.isArray(resp.included) || !Array.isArray(resp.missing)) {
-    throw new Error("HOPS sent an image check this page can't read. Reload the page.");
+  if (!resp || !Array.isArray(resp.missing)) {
+    throw new Error("HOPS sent a picture check this page can't read. Reload the page.");
   }
-  return { included: resp.included, missing: resp.missing, ambiguous: Array.isArray(resp.ambiguous) ? resp.ambiguous : [] };
+  return resp as BackupPicturesPlan;
 }
 
 /** Discard a staged restore that hasn't been applied yet (nothing is restored). */
@@ -1739,34 +1582,13 @@ export function backupDownloadUrl(name: string): string {
   return `${API_BASE}/backups/${encodeURIComponent(name)}`;
 }
 
-/** What "Clean up now" would delete, and why (nothing is deleted). */
-/** A picture you deleted that HOPS kept for a backup, and that goes with the backups Clean up now deletes (Task 187). */
-export interface FreedPicture {
-  kind: 'icons' | 'backgrounds' | string;
-  /** The names it had (usually one; none when HOPS can't tell). */
-  names: string[];
-  size: number;
-}
-
-/** What Clean up now would delete: the backups, and the pictures you deleted that go with them. */
-export interface CleanupPreview {
-  deletions: CleanupDeletion[];
-  /** null when HOPS couldn't work them out (picturesError says why): never shown as none. */
-  pictures: FreedPicture[] | null;
-  picturesError?: string;
-}
-
-export async function previewBackupCleanup(): Promise<CleanupPreview> {
+/** What "Clean up now" would delete, and the pictures that go with them (nothing is deleted). */
+export async function previewBackupCleanup(): Promise<BackupCleanupPlan> {
   const resp = await fetchAPI('/backups/cleanup');
-  if (!resp || !Array.isArray(resp.deletions)) throw new Error("HOPS sent a cleanup preview this page can't read. Reload the page.");
-  const pictures = Array.isArray(resp.pictures)
-    ? (resp.pictures as unknown[]).filter((p): p is FreedPicture => !!p && typeof p === 'object' && typeof (p as FreedPicture).kind === 'string' && Array.isArray((p as FreedPicture).names) && typeof (p as FreedPicture).size === 'number')
-    : null;
-  return {
-    deletions: resp.deletions,
-    pictures,
-    ...(pictures === null ? { picturesError: typeof resp.picturesError === 'string' && resp.picturesError ? resp.picturesError : "HOPS didn't say which pictures you deleted go with these backups" } : {})
-  };
+  if (!resp || !Array.isArray(resp.deletions) || typeof resp.pictures !== 'number') {
+    throw new Error("HOPS sent a cleanup preview this page can't read. Reload the page.");
+  }
+  return resp as BackupCleanupPlan;
 }
 
 /**
@@ -1817,7 +1639,7 @@ export async function uploadBackup(file: File): Promise<{ name: string; message:
   };
 }
 
-export async function createBackup(reason?: string): Promise<{ success: boolean; path: string; message: string; unchecked?: boolean }> {
+export async function createBackup(reason?: string): Promise<BackupMade> {
   return fetchAPI('/backups', {
     method: 'POST',
     body: JSON.stringify({ reason: reason || BACKUP_REASONS.manual }),
@@ -1843,10 +1665,12 @@ export async function pinBackup(backupName: string, pinned: boolean): Promise<vo
   });
 }
 
-export async function deleteBackup(backupName: string): Promise<void> {
-  await fetchAPI(`/backups/${encodeURIComponent(backupName)}`, {
+/** Delete a backup. `warning`: it was deleted, but HOPS couldn't then delete a picture file only it used. */
+export async function deleteBackup(backupName: string): Promise<{ warning?: string }> {
+  const resp = await fetchAPI(`/backups/${encodeURIComponent(backupName)}`, {
     method: 'DELETE',
   });
+  return typeof resp?.warning === 'string' && resp.warning ? { warning: resp.warning } : {};
 }
 
 // The Settings pages. HOPS answers every setting as it is saved now (GET /api/settings); the shapes

@@ -136,14 +136,15 @@ func lists(f *file) error {
 	}
 	f.line("} as const;")
 
-	problems := map[string]string{"backupsUnreadable": api.ProblemBackupsUnreadable, "noBackups": api.ProblemNoBackups}
+	problems := map[string]string{"backupsUnreadable": api.ProblemBackupsUnreadable, "noBackups": api.ProblemNoBackups,
+		"pictureSweep": api.ProblemPictureSweep}
 	for k, v := range database.BackupProblemKinds {
 		if _, dup := problems[k]; dup {
 			return fmt.Errorf("backup problem name %q is used twice", k)
 		}
 		problems[k] = v
 	}
-	if err := f.nameMap("database.BackupProblemKinds, api.ProblemBackupsUnreadable, api.ProblemNoBackups",
+	if err := f.nameMap("database.BackupProblemKinds, api.ProblemBackupsUnreadable, api.ProblemNoBackups, api.ProblemPictureSweep",
 		"Every kind of problem Settings › Backups can show, by a short name.", "BACKUP_PROBLEMS", problems); err != nil {
 		return err
 	}

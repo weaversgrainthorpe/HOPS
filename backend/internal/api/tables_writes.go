@@ -1,0 +1,104 @@
+package api
+
+import (
+	"net/http"
+	"strings"
+)
+
+// Which requests change the data in the new tables (dashboards, moving or copying, pictures): the routes each
+// phase moved over. ONE list for two jobs: the look-only preview lets exactly these through (dev builds), and
+// HOPS takes its backup before each of them (backups_tables.go: tenet 9, "before each save").
+
+// lookOnlyOpenDashboards: method and path are one of the dashboards' changes phase 3.2 moved to the new tables
+// (dashboards_tables.go), and only those: Save, create, duplicate, delete (one or several), reorder, and the
+// edit lease Edit takes and gives back. Move to, Copy to and their Undo are phase 3.3's (lookOnlyOpenTransfer), and
+// removing unrecognised fields has nothing to remove in the new tables.
+func lookOnlyOpenDashboards(method, path string) bool {
+	if path == "/api/dashboards" {
+		return method == http.MethodPost // create
+	}
+	rest, ok := strings.CutPrefix(path, "/api/dashboards/")
+	if !ok || rest == "" {
+		return false
+	}
+	id, sub, _ := strings.Cut(rest, "/")
+	switch {
+	case id == "order" && sub == "":
+		return method == http.MethodPut
+	case id == "delete" && sub == "":
+		return method == http.MethodPost
+	case id == "transfer":
+		return false // phase 3.3's own area: lookOnlyOpenTransfer
+	case sub == "":
+		return method == http.MethodPut || method == http.MethodDelete
+	case sub == "duplicate":
+		return method == http.MethodPost
+	case sub == "edit-lease":
+		return method == http.MethodPost || method == http.MethodDelete
+	}
+	return false
+}
+
+// lookOnlyOpenTransfer: method and path are Move to / Copy to another dashboard or its Undo, which phase 3.3 moved
+// to the new tables (transfer_tables.go), and only those. Discovery's Add, which also writes tiles, stays refused
+// with the rest of Discovery until phase 3.7.
+func lookOnlyOpenTransfer(method, path string) bool {
+	return method == http.MethodPost && (path == "/api/dashboards/transfer" || path == "/api/dashboards/transfer/undo")
+}
+
+// lookOnlyOpenPictures: method and path are one of the pictures' changes phase 3.4 moved to the new tables
+// (pictures_tables.go), and only those: an upload, a found icon and From address's Add; Edit… and Delete of an
+// icon or background; and Add, Edit… and Delete of an icon or background category. Also the tile dialog's lookup
+// (/api/lookup): it writes nothing, and the page's own icon it finds is saved as a found icon.
+func lookOnlyOpenPictures(method, path string) bool {
+	switch path {
+	case "/api/lookup", "/api/icons/upload", "/api/icons/found", "/api/icons/from-address", "/api/icon-categories",
+		"/api/backgrounds", "/api/backgrounds/from-address", "/api/backgrounds/categories":
+		return method == http.MethodPost
+	}
+	if method != http.MethodPut && method != http.MethodDelete {
+		return false
+	}
+	for _, prefix := range []string{"/api/icons/", "/api/backgrounds/", "/api/icon-categories/", "/api/backgrounds/categories/"} {
+		ref, ok := strings.CutPrefix(path, prefix)
+		if !ok || ref == "" || strings.Contains(ref, "/") {
+			continue
+		}
+		switch ref {
+		case "upload", "found", "from-address", "usage", "packaged", "categories":
+			return false // a route of its own, not an entry
+		}
+		return true
+	}
+	return false
+}
+
+// tablesChange: the request changes the data in the tables, so HOPS backs it up first. The edit lease (a
+// memory-only mark) and the tile dialog's lookup (it writes nothing) are open in the preview but change no data.
+func tablesChange(method, path string) bool {
+	if path == "/api/lookup" || strings.HasSuffix(path, "/edit-lease") {
+		return false
+	}
+	return lookOnlyOpenDashboards(method, path) || lookOnlyOpenTransfer(method, path) || lookOnlyOpenPictures(method, path)
+}
+
+// backupsSentinels are the names under /api/backups/ that are routes of their own, never a backup's name.
+var backupsSentinels = map[string]bool{"pending-restore": true, "cleanup": true, "check": true, "damaged-copy": true,
+	"attic-unknown": true, "upload": true, "leftover": true}
+
+// backupsChange: the request is one of the backups' changes that work on the backups table (phase 3.6a): Create
+// backup, Add a backup from a file, Clean up now, Delete of a leftover file, and pin, unpin and Delete of one
+// backup. Restoring one (POST /api/backups/{name}) is not among them.
+func backupsChange(method, path string) bool {
+	switch path {
+	case "/api/backups", "/api/backups/upload", "/api/backups/cleanup":
+		return method == http.MethodPost
+	case "/api/backups/leftover":
+		return method == http.MethodDelete
+	}
+	name, ok := strings.CutPrefix(path, "/api/backups/")
+	if !ok || name == "" || strings.Contains(name, "/") || backupsSentinels[name] {
+		return false
+	}
+	return method == http.MethodPatch || method == http.MethodDelete
+}

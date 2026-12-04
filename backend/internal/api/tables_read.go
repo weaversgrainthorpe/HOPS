@@ -53,6 +53,7 @@ const UpgradeFailedKind = "upgrade"
 // missing one is said in a notice, never only drawn as the generic icon).
 func (r *Router) SetStore(db *sql.DB) {
 	r.storeDB = db
+	r.startBackups()
 	r.picturesNotice = picturesAtStart(db, filepath.Join(r.config.DataDir, "pictures"), lookOnlyLine(r.config))
 }
 

@@ -126,6 +126,7 @@ type BackupService struct {
 	keep  func() BackupKeep
 	hooks BackupHooks
 	facts backupFacts
+	made  map[string]bool // the reasons a backup was made for since HOPS started
 }
 
 // BackupKeep is the Number of backups kept setting as the rotation uses it.

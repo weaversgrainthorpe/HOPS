@@ -455,6 +455,135 @@ export interface SettingSaved {
   warning?: string;
 }
 
+/** Go: store.BackupsAnswer */
+export interface BackupsAnswer {
+  backups: BackupRow[];
+  problems: BackupProblem[];
+  retention: BackupRetention;
+  leftovers: BackupLeftovers;
+  pendingRestore: boolean;
+  startupPending: boolean;
+  startupPendingSince?: string;
+  startupPendingLate?: boolean;
+  runtime: RestartRuntime;
+  cleanupDeletes?: number;
+  damagedCopies?: DamagedCopy[];
+  damagedCopiesError?: string;
+}
+
+/** Go: store.BackupRow */
+export interface BackupRow {
+  name: string;
+  size: number;
+  createdAt: string;
+  addedAt?: string;
+  kind: string;
+  pinned: boolean;
+  damaged?: boolean;
+  unchecked?: boolean;
+  fileMissing?: boolean;
+}
+
+/** Go: store.BackupProblem */
+export interface BackupProblem {
+  kind: string;
+  trigger?: string;
+  at: string;
+  reason: string;
+  count?: number;
+  fileUnchecked?: boolean;
+}
+
+/** Go: store.BackupRetention */
+export interface BackupRetention {
+  count: number;
+  unreadable?: boolean;
+  cleanupWaitUntil?: string;
+}
+
+/** Go: store.BackupLeftovers */
+export interface BackupLeftovers {
+  backupFiles: BackupLeftover[];
+  notBackupFiles?: string[];
+  pictureFiles: BackupLeftover[];
+  pictureFilesError?: string;
+}
+
+/** Go: store.BackupLeftover */
+export interface BackupLeftover {
+  name: string;
+  size: number;
+}
+
+/** Go: store.DamagedCopy */
+export interface DamagedCopy {
+  name: string;
+  size: number;
+  createdAt: string;
+}
+
+/** Go: store.BackupMade */
+export interface BackupMade {
+  success: boolean;
+  name: string;
+  path: string;
+  message: string;
+  unchecked?: boolean;
+}
+
+/** Go: store.BackupCount */
+export interface BackupCount {
+  total: number;
+  number: number;
+  keptUntilDeleted: number;
+  nextCleanupDeletes: number;
+  held?: boolean;
+  firstCleanupFrom?: string;
+}
+
+/** Go: store.BackupAdded */
+export interface BackupAdded {
+  success: boolean;
+  name: string;
+  images: number;
+  missing?: string[];
+  skipped?: string[];
+  message: string;
+  warning?: string;
+  count?: BackupCount;
+  countError?: string;
+}
+
+/** Go: store.BackupPicturesPlan */
+export interface BackupPicturesPlan {
+  missing: string[];
+}
+
+/** Go: store.BackupDeletion */
+export interface BackupDeletion {
+  name: string;
+  reason: string;
+  kind: string;
+  createdAt: string;
+  size: number;
+}
+
+/** Go: store.BackupCleanupPlan */
+export interface BackupCleanupPlan {
+  deletions: BackupDeletion[];
+  retention: BackupRetention;
+  pictures: number;
+  picturesBytes: number;
+  picturesError?: string;
+}
+
+/** Go: store.BackupCleanupDone */
+export interface BackupCleanupDone {
+  deleted: string[];
+  pictures: number;
+  error?: string;
+}
+
 /** Each saved type's fields a save must carry (Go: the `wire:"required"` tags; store.MissingField refuses one left out). */
 export const WIRE_REQUIRED = {
   Dashboard: ["id", "name", "path", "position", "revision", "adminOnly", "tabs"],

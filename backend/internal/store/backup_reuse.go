@@ -1,0 +1,174 @@
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// MakeUnlessCurrent is Make for the safety backup before an upgrade. When the newest backup of that reason and
+// release already holds the data as it is now (every table a backup keeps whole: the dashboards, the pictures'
+// entries, the settings), no new backup is made and that one is returned (reused). Without this, a start that
+// stops after the backup and before the upgrade is recorded would make another pinned backup, never cleaned up,
+// at every restart until the disk was full. Any trouble reading the earlier backup means "not the same": a new
+// one is made, never skipped.
+func (s *BackupService) MakeUnlessCurrent(ctx context.Context, reason, upgradeTo string) (made *Made, reused bool, err error) {
+	if b := s.newestHoldingCurrentData(ctx, reason, upgradeTo); b != nil {
+		s.noteMade(reason, nil)
+		return &Made{Backup: *b}, true, nil
+	}
+	made, err = s.Make(ctx, reason, upgradeTo)
+	return made, false, err
+}
+
+func (s *BackupService) newestHoldingCurrentData(ctx context.Context, reason, upgradeTo string) *Backup {
+	s.makeMu.Lock() // as Make does for every backup but the one before a save (which never comes here)
+	defer s.makeMu.Unlock()
+	list, err := ListBackups(ctx, s.db) // newest first
+	if err != nil {
+		slog.Warn("couldn't look for an earlier safety backup; a new one is made", "component", "backup", "error", err)
+		return nil
+	}
+	for i := range list {
+		b := &list[i]
+		if b.Reason != reason || b.UpgradeTo != upgradeTo {
+			continue
+		}
+		if b.DamagedAt != 0 {
+			return nil
+		}
+		same, err := s.holdsCurrentData(ctx, b.FileName)
+		if err != nil {
+			slog.Warn("couldn't compare the earlier safety backup with the data; a new one is made", "component", "backup",
+				"name", b.FileName, "error", err)
+			return nil
+		}
+		if !same {
+			return nil
+		}
+		return b
+	}
+	return nil
+}
+
+// holdsCurrentData: the backup's kept tables hold exactly what the database's do now.
+func (s *BackupService) holdsCurrentData(ctx context.Context, name string) (bool, error) {
+	tmp := filepath.Join(s.Dir(), backupTempPrefix+"compare-"+name+".tmp")
+	defer func() {
+		for _, p := range []string{tmp, tmp + "-journal"} {
+			_ = os.Remove(p) // a leftover is swept and said at the next start (SweepBackupTemps)
+		}
+	}()
+	_ = os.Remove(tmp) // a stopped earlier try's file
+	if err := gunzipTo(filepath.Join(s.Dir(), name), tmp, 0); err != nil {
+		return false, err
+	}
+	copyDB, err := openCopyReadOnly(tmp)
+	if err != nil {
+		return false, err
+	}
+	defer copyDB.Close()
+	live, err := keptDataPrint(ctx, s.db)
+	if err != nil {
+		return false, fmt.Errorf("reading the data: %w", err)
+	}
+	kept, err := keptDataPrint(ctx, copyDB)
+	if err != nil {
+		return false, fmt.Errorf("reading the backup: %w", err)
+	}
+	return live == kept, nil
+}
+
+// keptDataPrint is a fingerprint of every table a backup keeps whole (scrubKeep), row by row; nothing is held
+// in memory but one row.
+func keptDataPrint(ctx context.Context, db *sql.DB) (string, error) {
+	var tables []string
+	for t, rule := range scrubRules {
+		if rule == scrubKeep {
+			tables = append(tables, t)
+		}
+	}
+	sort.Strings(tables)
+	h := sha256.New()
+	for _, t := range tables {
+		rows, err := db.QueryContext(ctx, `SELECT * FROM "`+t+`"`)
+		if err != nil {
+			return "", err
+		}
+		cols, err := rows.Columns()
+		if err != nil {
+			rows.Close()
+			return "", err
+		}
+		rows.Close()
+		order := make([]string, len(cols))
+		for i := range cols {
+			order[i] = fmt.Sprint(i + 1)
+		}
+		rows, err = db.QueryContext(ctx, `SELECT * FROM "`+t+`" ORDER BY `+strings.Join(order, ", "))
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(h, "table %s %s\n", t, strings.Join(cols, ","))
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		for rows.Next() {
+			if err := rows.Scan(ptrs...); err != nil {
+				rows.Close()
+				return "", err
+			}
+			for _, v := range vals {
+				fmt.Fprintf(h, "%T:%q\x00", v, fmt.Sprint(v))
+			}
+			h.Write([]byte{'\n'})
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// PicturesOnlyFor is how many picture files only these backups need, and their size together: the files the
+// sweep deletes once these backups are deleted (Clean up now's preview says so before anything is deleted).
+func (s *BackupService) PicturesOnlyFor(ctx context.Context, backups []Backup) (files int, bytes int64, err error) {
+	if len(backups) == 0 {
+		return 0, 0, nil
+	}
+	refs, err := referencesTo("picture_files(sha256)")
+	if err != nil {
+		return 0, 0, failure(cleanupPicturesFailed, "reading what points at picture files", err)
+	}
+	ids := make([]string, len(backups))
+	for i, b := range backups {
+		ids[i] = fmt.Sprint(b.ID)
+	}
+	in := strings.Join(ids, ",")
+	var others []reference
+	for _, r := range refs {
+		if r.table != "backup_pictures" {
+			others = append(others, r)
+		}
+	}
+	err = s.db.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(bytes), 0) FROM picture_files pf WHERE `+unusedWhereSha(others)+`
+		AND EXISTS (SELECT 1 FROM backup_pictures x WHERE x.picture_sha256 = pf.sha256 AND x.backup_id IN (`+in+`))
+		AND NOT EXISTS (SELECT 1 FROM backup_pictures x WHERE x.picture_sha256 = pf.sha256 AND x.backup_id NOT IN (`+in+`))`).Scan(&files, &bytes)
+	if err != nil {
+		return 0, 0, failure(cleanupPicturesFailed, "counting the pictures only these backups need", err)
+	}
+	return files, bytes, nil
+}
+
+const cleanupPicturesFailed = "couldn't work out which pictures only these backups use"

@@ -1,0 +1,372 @@
+package api
+
+import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
+)
+
+// Settings › Backups on the backups table (phase 3.6a).
+
+func backupsListed(t *testing.T, h http.Handler, session string) map[string]any {
+	t.Helper()
+	code, body, _ := getJSON(t, h, "/api/backups", session)
+	if code != http.StatusOK {
+		t.Fatalf("the list: %d %v", code, body)
+	}
+	return body
+}
+
+func listOf(body map[string]any, key string) []map[string]any {
+	var out []map[string]any
+	list, _ := body[key].([]any)
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		out = append(out, m)
+	}
+	return out
+}
+
+// backupRows are the listed backups, the install's own upgrade backup aside.
+func backupRows(body map[string]any) []map[string]any {
+	var out []map[string]any
+	for _, b := range listOf(body, "backups") {
+		if !strings.Contains(fmt_(b["kind"]), "pre-upgrade-to-") {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func problemOf(body map[string]any, kind string) map[string]any {
+	for _, p := range listOf(body, "problems") {
+		if p["kind"] == kind {
+			return p
+		}
+	}
+	return nil
+}
+
+// Create backup, pin, unpin and Delete: the row and its file come and go together.
+func TestBackupsTablesCreatePinDelete(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	code, made := send(t, h, http.MethodPost, "/api/backups", map[string]any{"reason": "manual"}, session, csrf)
+	name, _ := made["name"].(string)
+	if code != http.StatusOK || !strings.HasSuffix(name, "_manual.db.gz") {
+		t.Fatalf("create: %d %v", code, made)
+	}
+	file := filepath.Join(r.config.DataDir, "backups", name)
+	if _, err := os.Stat(file); err != nil {
+		t.Fatal(err)
+	}
+	rows := backupRows(backupsListed(t, h, session))
+	if len(rows) != 1 || rows[0]["name"] != name || rows[0]["kind"] != "manual" || rows[0]["pinned"] != true ||
+		!strings.HasSuffix(rows[0]["createdAt"].(string), "Z") || rows[0]["fileMissing"] != nil {
+		t.Fatalf("listed: %v", rows)
+	}
+	// A backup you make starts pinned, as it always has.
+	for _, pinned := range []bool{false, true} {
+		if code, b := send(t, h, http.MethodPatch, "/api/backups/"+name, map[string]any{"pinned": pinned}, session, csrf); code != http.StatusOK {
+			t.Fatalf("pin %v: %d %v", pinned, code, b)
+		}
+		if rows := backupRows(backupsListed(t, h, session)); rows[0]["pinned"] != pinned {
+			t.Fatalf("pinned %v: %v", pinned, rows)
+		}
+	}
+	// A reason of the caller's own is refused (the page only ever sends "manual").
+	if code, _ := send(t, h, http.MethodPost, "/api/backups", map[string]any{"reason": "mine"}, session, csrf); code != http.StatusBadRequest {
+		t.Fatalf("another reason: %d", code)
+	}
+	if code, b := send(t, h, http.MethodDelete, "/api/backups/"+name, nil, session, csrf); code != http.StatusOK || b["warning"] != nil {
+		t.Fatalf("delete: %d %v", code, b)
+	}
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the file after Delete: %v", err)
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != 0 {
+		t.Fatalf("%d rows after Delete", n)
+	}
+	// Deleting it again, or a name no backup has, is said; never a silent success.
+	if code, _ := send(t, h, http.MethodDelete, "/api/backups/"+name, nil, session, csrf); code != http.StatusNotFound {
+		t.Fatalf("delete again: %d", code)
+	}
+	if code, _ := send(t, h, http.MethodPatch, "/api/backups/not-a-backup", map[string]any{"pinned": true}, session, csrf); code != http.StatusBadRequest {
+		t.Fatalf("pin of no backup: %d", code)
+	}
+}
+
+// A backup that can't be made is said, in plain words, and the list never shows it; the page's problems name it.
+func TestBackupsTablesCreateFailureIsSaid(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	r.backups.SetHooks(store.BackupHooks{BeforeRecord: func() error { return errors.New("disk I/O error") }})
+	code, body := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
+	text := fmt_(body["error"]) + fmt_(body["detail"])
+	if code != http.StatusInternalServerError || !strings.Contains(text, "Couldn't create the backup: ") {
+		t.Fatalf("create: %d %v", code, body)
+	}
+	list := backupsListed(t, h, session)
+	if rows := backupRows(list); len(rows) != 0 {
+		t.Fatalf("a failed backup is listed: %v", rows)
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != 0 {
+		t.Fatalf("%d rows", n)
+	}
+	if left, _ := filepath.Glob(filepath.Join(r.config.DataDir, "backups", "*manual*")); len(left) != 0 {
+		t.Fatalf("files left by a failed backup: %v", left)
+	}
+	if p := problemOf(list, "backup-failed"); p == nil || p["trigger"] != "manual" || !strings.HasSuffix(fmt_(p["at"]), "Z") {
+		t.Fatalf("problems: %v", list["problems"])
+	}
+	// The next backup that works clears it.
+	r.backups.SetHooks(store.BackupHooks{})
+	if code, b := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf); code != http.StatusOK {
+		t.Fatalf("create: %d %v", code, b)
+	}
+	if p := problemOf(backupsListed(t, h, session), "backup-failed"); p != nil {
+		t.Fatalf("still said: %v", p)
+	}
+}
+
+// A backup file with no row and a row with no file are both listed, each with a Delete that works; so is a
+// picture file nothing uses.
+func TestBackupsTablesLeftovers(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
+	name := made["name"].(string)
+	dir := filepath.Join(r.config.DataDir, "backups")
+	stray := "hops-backup-2026-01-02_03-04-05Z_manual.db.gz"
+	if err := os.WriteFile(filepath.Join(dir, stray), []byte("left behind"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, name)); err != nil {
+		t.Fatal(err)
+	}
+	picture := strings.Repeat("ab", 32) + ".png"
+	if err := os.MkdirAll(filepath.Join(r.config.DataDir, "pictures"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.config.DataDir, "pictures", picture), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list := backupsListed(t, h, session)
+	rows := backupRows(list)
+	if len(rows) != 1 || rows[0]["name"] != name || rows[0]["fileMissing"] != true {
+		t.Fatalf("the row with no file: %v", rows)
+	}
+	left, _ := list["leftovers"].(map[string]any)
+	files, pics := listOf(left, "backupFiles"), listOf(left, "pictureFiles")
+	if len(files) != 1 || files[0]["name"] != stray || files[0]["size"] != float64(11) {
+		t.Fatalf("the file with no row: %v", left)
+	}
+	found := false
+	for _, p := range pics {
+		found = found || p["name"] == picture
+	}
+	if !found {
+		t.Fatalf("the picture file nothing uses: %v", pics)
+	}
+	// A row with no file can't be downloaded: said, never an empty file.
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest(http.MethodGet, "/api/backups/"+name, nil, session, csrf))
+	if w.Code == http.StatusOK {
+		t.Fatalf("downloaded a backup with no file: %d", w.Code)
+	}
+	// Delete of each.
+	for _, del := range []map[string]any{{"kind": "backup-file", "name": stray}, {"kind": "picture-file", "name": picture}} {
+		if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", del, session, csrf); code != http.StatusOK {
+			t.Fatalf("delete %v: %d %v", del, code, b)
+		}
+		if code, _ := send(t, h, http.MethodDelete, "/api/backups/leftover", del, session, csrf); code != http.StatusNotFound {
+			t.Fatalf("delete %v again: %d", del, code)
+		}
+	}
+	// Never a backup HOPS has a row for, a picture in use, or a path out of the folder.
+	for _, del := range []map[string]any{{"kind": "backup-file", "name": name}, {"kind": "backup-file", "name": "../hops.db"},
+		{"kind": "picture-file", "name": "../hops.db"}, {"kind": "other", "name": stray}} {
+		if code, _ := send(t, h, http.MethodDelete, "/api/backups/leftover", del, session, csrf); code != http.StatusNotFound && code != http.StatusBadRequest {
+			t.Fatalf("delete %v: %d", del, code)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(r.config.DataDir, "hops.db")); err != nil {
+		t.Fatal(err)
+	}
+	if code, b := send(t, h, http.MethodDelete, "/api/backups/"+name, nil, session, csrf); code != http.StatusOK {
+		t.Fatalf("delete of the row with no file: %d %v", code, b)
+	}
+	list = backupsListed(t, h, session)
+	left, _ = list["leftovers"].(map[string]any)
+	if len(backupRows(list)) != 0 || len(listOf(left, "backupFiles")) != 0 || tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`) != 0 {
+		t.Fatalf("after the deletes: %v", list)
+	}
+}
+
+// An old backup the clean-up can't delete is said (which, and why) and stays listed with its Delete.
+func TestBackupsTablesCleanupFailureIsSaid(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	r.backups.SetKeep(func() store.BackupKeep { return store.BackupKeep{Count: 1} })
+	r.backups.SetHooks(store.BackupHooks{Remove: func(string) error { return errors.New("permission denied") }})
+	var names []string
+	for range 2 {
+		made, err := r.backups.Make(t.Context(), store.BackupBeforeSave, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, made.Backup.FileName)
+	}
+	list := backupsListed(t, h, session)
+	p := problemOf(list, "rotation-failed")
+	if p == nil || !strings.Contains(fmt_(p["reason"]), names[0]) || !strings.Contains(fmt_(p["reason"]), "couldn't be deleted") {
+		t.Fatalf("problems: %v", list["problems"])
+	}
+	if rows := backupRows(list); len(rows) != 2 {
+		t.Fatalf("listed: %v", rows)
+	}
+	// Clean up now says the same, and what it did delete.
+	code, plan, _ := getJSON(t, h, "/api/backups/cleanup", session)
+	if dels := listOf(plan, "deletions"); code != http.StatusOK || len(dels) != 1 || dels[0]["name"] != names[0] {
+		t.Fatalf("the plan: %d %v", code, plan)
+	}
+	code, done := send(t, h, http.MethodPost, "/api/backups/cleanup", map[string]any{"names": []string{names[0]}}, session, csrf)
+	if code != http.StatusOK || fmt_(done["error"]) == "" || len(done["deleted"].([]any)) != 0 {
+		t.Fatalf("clean up now with a file that can't be deleted: %d %v", code, done)
+	}
+	r.backups.SetHooks(store.BackupHooks{})
+	code, done = send(t, h, http.MethodPost, "/api/backups/cleanup", map[string]any{"names": []string{names[0]}}, session, csrf)
+	if code != http.StatusOK || fmt_(done["error"]) != "" || len(done["deleted"].([]any)) != 1 {
+		t.Fatalf("clean up now: %d %v", code, done)
+	}
+	if rows := backupRows(backupsListed(t, h, session)); len(rows) != 1 || rows[0]["name"] != names[1] {
+		t.Fatalf("listed after the clean-up: %v", rows)
+	}
+}
+
+// Download gives one file holding the database with no password or secret in it; adding that file back lists it
+// with its own made-at time, pinned. A file that isn't a HOPS backup is refused, saying so, and nothing is stored.
+func TestBackupsTablesDownloadAndAddFromAFile(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
+	name := made["name"].(string)
+	madeAt := backupRows(backupsListed(t, h, session))[0]["createdAt"]
+	code, plan, _ := getJSON(t, h, "/api/backups/"+name+"?images=1", session)
+	if code != http.StatusOK || plan["missing"] == nil {
+		t.Fatalf("the pictures check: %d %v", code, plan)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest(http.MethodGet, "/api/backups/"+name, nil, session, csrf))
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/zip" ||
+		!strings.Contains(w.Header().Get("Content-Disposition"), strings.TrimSuffix(name, ".db.gz")) {
+		t.Fatalf("download: %d %v", w.Code, w.Header())
+	}
+	archive := w.Body.Bytes()
+	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := map[string]bool{}
+	for _, f := range zr.File {
+		has[f.Name] = true
+	}
+	if !has["hops.db"] || !has["manifest.json"] {
+		t.Fatalf("in the archive: %v", has)
+	}
+	if left, _ := filepath.Glob(filepath.Join(r.config.DataDir, "backups", ".download-*")); len(left) != 0 {
+		t.Fatalf("the download's working files were left: %v", left)
+	}
+	// Not a HOPS backup: refused, saying which, and nothing is stored.
+	code, body := uploadTo(t, h, "/api/backups/upload", "notes.db", "application/octet-stream", []byte("just some words, not a database at all"), nil, session, csrf)
+	if code != http.StatusUnprocessableEntity || !strings.Contains(fmt_(body["error"])+fmt_(body["detail"]), "this file is not a HOPS backup") {
+		t.Fatalf("a file that isn't a backup: %d %v", code, body)
+	}
+	// A damaged one too.
+	code, body = uploadTo(t, h, "/api/backups/upload", "cut.zip", "application/zip", archive[:len(archive)/2], nil, session, csrf)
+	if code != http.StatusUnprocessableEntity {
+		t.Fatalf("a damaged file: %d %v", code, body)
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != 1 {
+		t.Fatalf("%d rows after two refused files", n)
+	}
+	if left, _ := filepath.Glob(filepath.Join(r.config.DataDir, "backups", ".upload-*")); len(left) != 0 {
+		t.Fatalf("a refused file's working files were left: %v", left)
+	}
+	code, body = uploadTo(t, h, "/api/backups/upload", "mine.zip", "application/zip", archive, nil, session, csrf)
+	added, _ := body["name"].(string)
+	if code != http.StatusOK || !strings.HasSuffix(added, "_uploaded.db.gz") || body["count"] == nil {
+		t.Fatalf("add from a file: %d %v", code, body)
+	}
+	var row map[string]any
+	for _, b := range backupRows(backupsListed(t, h, session)) {
+		if b["name"] == added {
+			row = b
+		}
+	}
+	if row == nil || row["kind"] != "uploaded" || row["pinned"] != true || row["createdAt"] != madeAt || fmt_(row["addedAt"]) == "" {
+		t.Fatalf("the added backup (made %v): %v", madeAt, row)
+	}
+}
+
+// A visitor gets none of the backups' routes, and restoring a backup is refused until its own part.
+func TestBackupsTablesVisitorsAndRestore(t *testing.T) {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
+	name := made["name"].(string)
+	for _, c := range [][2]string{{http.MethodGet, "/api/backups"}, {http.MethodPost, "/api/backups"},
+		{http.MethodGet, "/api/backups/" + name}, {http.MethodGet, "/api/backups/" + name + "?images=1"},
+		{http.MethodPatch, "/api/backups/" + name}, {http.MethodDelete, "/api/backups/" + name},
+		{http.MethodPost, "/api/backups/upload"}, {http.MethodGet, "/api/backups/cleanup"},
+		{http.MethodPost, "/api/backups/cleanup"}, {http.MethodDelete, "/api/backups/leftover"}} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(c[0], c[1], strings.NewReader("{}")))
+		if w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), name) {
+			t.Fatalf("visitor %s %s: %d %s", c[0], c[1], w.Code, w.Body.String())
+		}
+	}
+	// Signed in without the CSRF token: refused, nothing changed.
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest(http.MethodDelete, "/api/backups/"+name, nil, session, ""))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("no CSRF token: %d", w.Code)
+	}
+	if code, body := send(t, h, http.MethodPost, "/api/backups/"+name, map[string]any{"password": "a-new-password-1"}, session, csrf); code != http.StatusConflict {
+		t.Fatalf("restore: %d %v", code, body)
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != 1 {
+		t.Fatalf("%d rows", n)
+	}
+}
+
+// Every change to the tables is backed up first: one backup for the change, listed; a second change made at once
+// has its own.
+func TestBackupsTablesBackupBeforeEachChange(t *testing.T) {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	index, _ := store.Index(t.Context(), db)
+	d := wireOf(t, h, session, index[0].ID)
+	code, body := send(t, h, http.MethodPut, "/api/dashboards/"+index[0].ID, saveBody(d, d["revision"]), session, csrf)
+	if code != http.StatusOK || fmt_(body["warning"]) != "" {
+		t.Fatalf("save: %d %v", code, body)
+	}
+	rows := backupRows(backupsListed(t, h, session))
+	if len(rows) != 1 || rows[0]["kind"] != "pre-config-update" || rows[0]["pinned"] != false {
+		t.Fatalf("listed: %v", rows)
+	}
+	// Reading, and the backups' own buttons, make none.
+	backupsListed(t, h, session)
+	send(t, h, http.MethodPatch, "/api/backups/"+rows[0]["name"].(string), map[string]any{"pinned": true}, session, csrf)
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != 1 {
+		t.Fatalf("%d backups", n)
+	}
+}

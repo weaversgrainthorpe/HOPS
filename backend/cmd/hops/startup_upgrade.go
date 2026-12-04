@@ -29,7 +29,7 @@ func upgradeAtStart(ctx context.Context, db *sql.DB, dir, running string, backup
 			return failedOutcome(err)
 		}
 		if form == store.FormNew {
-			if out, stop := newFormVersionCheck(ctx, db, running); stop {
+			if out, stop := newFormVersionCheck(ctx, db, dir, running); stop {
 				return out
 			}
 		}
@@ -80,39 +80,56 @@ const (
 		"has room."
 	versionNotRecordedText = "HOPS couldn't note that version %s now uses this data (%s). Check that the disk HOPS " +
 		"keeps its data on has room."
-	// noNewFormBackupText (controller, 2026-11-30, Q2): phase 3.6 builds the new form's safety backup and removes
-	// this refusal. The old backup maker is never used on new-form data: its copy would keep the admin's
-	// password (R17).
-	noNewFormBackupText = "This HOPS (%s) is newer than the HOPS that last used this data (%s), so it must make a " +
-		"safety backup before using it, but this build of HOPS can't yet take a safety backup of data in its new " +
-		"form. HOPS didn't change your data. Start the HOPS that last used this data again"
+	// safetyBackupFailedText: the safety backup before a release change on data in the new form couldn't be made,
+	// so this HOPS doesn't use the data (tenet 9: "if that backup fails, the conversion is refused rather than
+	// attempted").
+	safetyBackupFailedText = "This HOPS (%s) is newer than the HOPS that last used this data (%s), so it makes a " +
+		"safety backup before using it, and that backup couldn't be made (%s). HOPS didn't change your data. Check " +
+		"that the disk HOPS keeps its data on has room and that HOPS may write to its backups folder, then start " +
+		"HOPS again"
 	// unknownRecordText: the value recorded is in Details only (review 1, finding 16b).
-	unknownRecordText = "HOPS couldn't tell which HOPS last used this data, so it would make a safety backup first, " +
-		"but this build of HOPS can't yet take a safety backup of data in its new form. HOPS didn't change your " +
-		"data. Start the HOPS that last used this data again"
+	unknownRecordText = "HOPS couldn't tell which HOPS last used this data, so it makes a safety backup before using " +
+		"it, and that backup couldn't be made (%s). HOPS didn't change your data. Check that the disk HOPS keeps " +
+		"its data on has room and that HOPS may write to its backups folder, then start HOPS again"
 	newerDataText = "This data was last used by a newer HOPS%s, so this HOPS (%s) didn't change it. Start the newer " +
 		"HOPS again"
 )
 
 // newFormVersionCheck is Task 199's version check on the new form, from data_facts: the same release again
-// goes ahead; a newer HOPS's data is refused, nothing touched; a release change would need the safety backup
-// of new-form data, which this build can't take yet, so it is refused too (Q2). stop: refused, out says why.
-func newFormVersionCheck(ctx context.Context, db *sql.DB, running string) (api.UpgradeOutcome, bool) {
+// goes ahead; a newer HOPS's data is refused, nothing touched; a release change (or a record HOPS can't read)
+// first takes the safety backup, "Before the upgrade", pinned, with the backup service on the new tables, and
+// goes ahead only when it was made. stop: refused, out says why.
+func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (api.UpgradeOutcome, bool) {
 	f, err := store.ReadDataFacts(ctx, db)
 	if err != nil {
 		return failedOutcome(err), true
 	}
-	c, err := version.CompareRelease(running, f.LastRunVersion)
+	safety := func() error {
+		made, reused, err := store.SharedBackups(db, dir).MakeUnlessCurrent(ctx, store.BackupBeforeUpgrade, version.Release(running))
+		switch {
+		case err != nil:
+		case reused:
+			slog.Info("the safety backup an earlier start made still holds the data: no second one", "component", "upgrade", "backup", made.Backup.FileName)
+		default:
+			slog.Info("made the safety backup before the upgrade", "component", "upgrade", "backup", made.Backup.FileName)
+		}
+		return err
+	}
+	c, cerr := version.CompareRelease(running, f.LastRunVersion)
 	switch {
-	case err != nil:
-		return api.UpgradeOutcome{Failed: true, Plain: unknownRecordText,
-			Detail: "data_facts.last_run_version " + f.LastRunVersion + ": " + err.Error()}, true
+	case cerr != nil:
+		if err := safety(); err != nil {
+			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(unknownRecordText, plainerr.Reason(err)),
+				Detail: "data_facts.last_run_version " + f.LastRunVersion + ": " + cerr.Error() + "; the safety backup: " + err.Error()}, true
+		}
 	case c < 0:
 		return newerDataOutcome(running, f.LastRunVersion, "data_facts.last_run_version "+f.LastRunVersion), true
 	case c > 0:
-		return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(noNewFormBackupText, version.Release(running),
-			version.Release(f.LastRunVersion)), Detail: "data_facts.last_run_version " + f.LastRunVersion + ", this HOPS " +
-			running + ": a release change on the new form needs its safety backup (phase 3.6)"}, true
+		if err := safety(); err != nil {
+			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(safetyBackupFailedText, version.Release(running),
+				version.Release(f.LastRunVersion), plainerr.Reason(err)), Detail: "data_facts.last_run_version " + f.LastRunVersion +
+				", this HOPS " + running + "; the safety backup: " + err.Error()}, true
+		}
 	}
 	return api.UpgradeOutcome{}, false
 }

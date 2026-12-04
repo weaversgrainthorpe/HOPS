@@ -13,9 +13,9 @@
   import Icon from '@iconify/svelte';
   import {
     EditLeaseError, listBackups, createBackup, restoreBackup, deleteBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, pinBackup,
-    backupDownloadUrl, backupArchiveName, checkBackupImages, discardPendingRestore, restartHops,
-    previewUnknownCleanup, confirmUnknownCleanup, type UnknownImage, downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, type DamagedCopy,
-    type BackupInfo, type BackupProblem, type BackupRetention, type CleanupPreview
+    backupDownloadUrl, backupArchiveName, checkBackupImages, discardPendingRestore, restartHops, deleteBackupLeftover,
+    downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, type DamagedCopy,
+    type BackupRow, type BackupProblem, type BackupRetention, type BackupCleanupPlan, type BackupLeftover
   } from '$lib/utils/api';
   import RestoreBackupDialog from './RestoreBackupDialog.svelte';
   import { refreshServerNotices } from '$lib/stores/config';
@@ -43,7 +43,7 @@
   let listPage = $state(1);
   let listSize = $state(readPageSize(LIST_KEY));
 
-  let backups = $state<BackupInfo[]>([]);
+  let backups = $state<BackupRow[]>([]);
   let problems = $state<BackupProblem[]>([]);
   let retention = $state<BackupRetention | null>(null);
   let pendingRestore = $state(false);
@@ -74,24 +74,27 @@
   let restartBusy = $derived(restart.phase === 'restoring' || restart.phase === 'restarting');
   // The waiting restore's Restart HOPS panel: not while a restore's own restart is being waited for.
   let waitingShown = $derived(pendingRestore && restart.phase !== 'restoring');
-  let atticError = $state('');
-  let atticUnknownError = $state('');
-  let atticUnknown = $state(0);
+  // Leftover files (never hidden): backup files HOPS has no details of, things in the backups folder that aren't
+  // files, and picture files nothing uses. Each kind HOPS couldn't look for is said, never shown as none.
+  let leftoverBackups = $state<BackupLeftover[]>([]);
+  let notBackupFiles = $state<string[]>([]);
+  let leftoverPictures = $state<BackupLeftover[]>([]);
+  let leftoverPicturesError = $state('');
   // Copies of a damaged database kept aside before a restore (Task 169): listed, never hidden.
   let damagedCopies = $state<DamagedCopy[]>([]);
   let damagedCopiesError = $state('');
   // "Delete leftover pictures": the preview, shown before anything is deleted.
-  let unknownPreview = $state<{ items: UnknownImage[]; warnings: string[] } | null>(null);
+  let unknownPreview = $state<BackupLeftover[] | null>(null);
   let unknownBusy = $state(false);
   // A warning from the last upload or download (e.g. images it is missing): shown until the next action.
   let actionWarning = $state('');
   let uploading = $state(false);
   // "Clean up now": the preview (exactly what would be deleted, and why) shown before anything is deleted.
-  let cleanupPreview = $state<CleanupPreview | null>(null);
+  let cleanupPreview = $state<BackupCleanupPlan | null>(null);
   // How many backups Clean up now would delete (Task 187: the button shows only then); null: HOPS couldn't tell.
   let cleanupDeletes = $state<number | null>(null);
   // The backup the Restore dialog is open for (Task 187: it asks for the new admin password).
-  let restoreTarget = $state<BackupInfo | null>(null);
+  let restoreTarget = $state<BackupRow | null>(null);
   let cleaning = $state(false);
   let loading = $state(true);
   let error = $state('');
@@ -130,18 +133,19 @@
     error = '';
     try {
       const result = await listBackups();
-      runtime = result.runtime ?? {};
+      runtime = result.runtime;
       backups = result.backups;
       problems = result.problems;
-      retention = result.retention ?? null;
-      pendingRestore = result.pendingRestore === true;
-      startupPending = result.startupPending === true;
+      retention = result.retention;
+      pendingRestore = result.pendingRestore;
+      startupPending = result.startupPending;
       startupPendingSince = result.startupPendingSince ?? '';
       startupPendingLate = result.startupPendingLate === true;
       cleanupDeletes = typeof result.cleanupDeletes === 'number' ? result.cleanupDeletes : null;
-      atticError = result.atticError ?? '';
-      atticUnknown = result.atticUnknown ?? 0;
-      atticUnknownError = result.atticUnknownError ?? '';
+      leftoverBackups = result.leftovers.backupFiles;
+      notBackupFiles = result.leftovers.notBackupFiles ?? [];
+      leftoverPictures = result.leftovers.pictureFiles;
+      leftoverPicturesError = result.leftovers.pictureFilesError ?? '';
       damagedCopies = result.damagedCopies ?? [];
       damagedCopiesError = result.damagedCopiesError ?? '';
       // "HOPS didn't restart…" (or a failed Restart HOPS) is about a waiting restore: once HOPS says
@@ -177,8 +181,7 @@
     // Read the list first, so the new backup is named as its row names it: by its date (review F2).
     await loadBackups();
     creating = false;
-    const madeName = made.path?.split(/[\\/]/).pop();
-    const row = backups.find((x) => x.name === madeName);
+    const row = backups.find((x) => x.name === made.name);
     const done = row ? `Created ${backupLabel(row)}` : 'Created the backup';
     if (made.unchecked === true) {
       // Made while HOPS couldn't check its database file (Task 169, S2): said plainly, kept on screen.
@@ -200,12 +203,12 @@
   }
 
   /** Restore: the dialog asks for the new admin password first (Task 187); refused while a dashboard is being edited. */
-  function handleRestore(backup: BackupInfo) {
+  function handleRestore(backup: BackupRow) {
     if (restoreRefused()) return;
     restoreTarget = backup;
   }
 
-  async function runRestore(backup: BackupInfo, password: string) {
+  async function runRestore(backup: BackupRow, password: string) {
     restoreTarget = null;
     if (restoreRefused()) return;
 
@@ -297,7 +300,7 @@
    * A backup as the page names it (Task 187): "the backup from 26 Nov 2026, 18:40", in the HOPS time zone (the one
    * formatter), with seconds when another backup shares that minute.
    */
-  function backupLabel(b: BackupInfo): string {
+  function backupLabel(b: BackupRow): string {
     const t = twins.get(when(b.createdAt));
     return `the backup from ${backupWhen(b)}${t && t.total > 1 ? ` (${backupKindWords(b.kind)})` : ''}`;
   }
@@ -320,7 +323,7 @@
   });
 
   /** When a backup was made: to the minute, or with seconds when another backup of its kind shares that minute. */
-  function backupWhen(b: BackupInfo): string {
+  function backupWhen(b: BackupRow): string {
     const at = when(b.createdAt);
     const sameKind = twins.get(at)?.kinds.get(b.kind ?? '') ?? 0;
     return sameKind > 1 ? formatDate(b.createdAt, 'dateTimeSeconds', $dateStyle) : at;
@@ -334,7 +337,7 @@
   }
 
   /** Pin or unpin (Task 187): pinned ones are kept until you delete them and don't count towards the number. */
-  async function handlePin(backup: BackupInfo) {
+  async function handlePin(backup: BackupRow) {
     const label = backupLabel(backup);
     const pin = !backup.pinned;
     actionError = '';
@@ -357,7 +360,7 @@
     await loadBackups({ quiet: true });
   }
 
-  async function handleDelete(backup: BackupInfo) {
+  async function handleDelete(backup: BackupRow) {
     const label = backupLabel(backup);
     const confirmed = await confirm({
       title: `Delete ${label}?`,
@@ -372,8 +375,13 @@
     actionType = 'delete';
     actionError = '';
     try {
-      await deleteBackup(backup.name);
+      const done = await deleteBackup(backup.name);
       toast.success(`Deleted ${label}`);
+      if (done.warning) {
+        // Deleted, but a picture file only it used couldn't be: said, and kept on screen.
+        actionWarning = done.warning;
+        toast.warning(actionWarning);
+      }
     } catch (err) {
       actionError = led("Couldn't delete the backup", err);
       toast.error(actionError);
@@ -466,24 +474,17 @@
 
   // The download itself is the link (the browser saves the .zip); alongside it, the images the
   // archive can't include are checked and said, so a download never silently lacks images.
-  async function handleDownload(backup: BackupInfo) {
+  async function handleDownload(backup: BackupRow) {
     actionError = '';
     actionWarning = '';
     const archive = backupArchiveName(backup.name);
     const missing = new Set<string>();
-    const ambiguous = new Set<string>();
     const check = async () => {
       const r = await checkBackupImages(backup.name);
       r.missing.forEach((m) => missing.add(m));
-      r.ambiguous.forEach((m) => ambiguous.add(m));
-      const parts: string[] = [];
-      if (missing.size > 0) {
-        parts.push(`${archive} is missing ${missing.size === 1 ? '1 image' : `${missing.size} images`} it uses (they couldn't be found, so they will show as broken after a restore): ${[...missing].join(', ')}.`);
-      }
-      if (ambiguous.size > 0) {
-        parts.push(`HOPS can't tell which version of these images this backup used, so ${archive} leaves them out: ${[...ambiguous].join(', ')}.`);
-      }
-      actionWarning = parts.join(' ');
+      actionWarning = missing.size > 0
+        ? `${archive} is missing ${countWords(missing.size, 'picture')} it uses (${missing.size === 1 ? "its file couldn't be found, so it" : "their files couldn't be found, so they"} will show as missing after a restore).`
+        : '';
     };
     try {
       await check();
@@ -502,27 +503,50 @@
     }
   }
 
-  async function handleUnknownPreview() {
-    unknownBusy = true;
+  /** Delete of one backup file HOPS has no details of: asked first, as a backup's Delete is. */
+  async function handleDeleteLeftover(f: BackupLeftover) {
+    const confirmed = await confirm({
+      title: `Delete the file ${f.name}?`,
+      message: "This file is removed from HOPS's backups folder. This can't be undone.",
+      confirmText: 'Delete',
+      confirmStyle: 'danger',
+    });
+    if (!confirmed) return;
+    actionInProgress = f.name;
+    actionType = 'delete';
     actionError = '';
     try {
-      unknownPreview = await previewUnknownCleanup();
+      await deleteBackupLeftover('backup-file', f);
+      toast.success(`Deleted the file ${f.name}`);
     } catch (err) {
-      actionError = led("Couldn't work out which leftover pictures can be deleted", err);
+      actionError = led("Couldn't delete the file", err);
+      toast.error(actionError);
     } finally {
-      unknownBusy = false;
+      actionInProgress = null;
+      actionType = null;
     }
+    await loadBackups();
+  }
+
+  function handleUnknownPreview() {
+    actionError = '';
+    unknownPreview = leftoverPictures;
   }
 
   async function handleUnknownConfirm() {
     if (!unknownPreview) return;
     unknownBusy = true;
     actionError = '';
+    // One at a time; the first that can't be deleted stops it and is said, with how many went.
+    let deleted = 0;
     try {
-      const deleted = await confirmUnknownCleanup(unknownPreview.items.map((i) => i.id));
-      toast.success(`Deleted ${countWords(deleted.length, 'leftover picture')}`);
+      for (const f of unknownPreview) {
+        await deleteBackupLeftover('picture-file', f);
+        deleted++;
+      }
+      toast.success(`Deleted ${countWords(deleted, 'leftover picture')}`);
     } catch (err) {
-      actionError = led("Clean up didn't finish", err);
+      actionError = `${led("Clean up didn't finish", err)} (${formatCount(deleted)} deleted)`;
       toast.error(actionError);
     } finally {
       unknownPreview = null;
@@ -599,6 +623,8 @@
     if (p.kind === BACKUP_PROBLEMS.atticBlocked) return `Deleted pictures couldn't be cleaned up, so none were deleted (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;
     if (p.kind === BACKUP_PROBLEMS.atticDeleteFailed) return `Deleted pictures couldn't be cleaned up (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, shows where it is).`;
     if (p.kind === BACKUP_PROBLEMS.atticLarge || p.kind === BACKUP_PROBLEMS.atticIndexRebuilt) return `${p.reason} (${at}).`;
+    // A picture file HOPS no longer needs and couldn't delete: HOPS's own sentence; the file is counted below.
+    if (p.kind === BACKUP_PROBLEMS.pictureSweep) return `${p.reason} (${at}).`;
     // What the listing found (Task 162, L1/L2): whole sentences, with what to do; no moment (it is now).
     if (p.kind === BACKUP_PROBLEMS.backupsUnreadable || p.kind === BACKUP_PROBLEMS.noBackups) return p.reason;
     // What HOPS couldn't read or record about the HOPS that last ran (Task 199): HOPS's own sentence.
@@ -739,21 +765,27 @@
       </div>
     {/if}
 
-    {#if atticError}
-      <div data-testid="backup-attic">
-        <LoadError what="the deleted pictures kept for older backups" error={atticError} whole retryLabel="Retry the deleted pictures" onretry={() => loadBackups({ quiet: true })} />
+    {#if notBackupFiles.length > 0}
+      <div class="problem status-banner boxed" role="alert" data-testid="not-backup-files">
+        <Icon icon="mdi:alert-outline" width="18" />
+        <span>
+          HOPS's backups folder holds {notBackupFiles.length === 1 ? 'something' : `${formatCount(notBackupFiles.length)} things`} named like a backup
+          that {notBackupFiles.length === 1 ? "isn't a file" : "aren't files"}: {notBackupFiles.join(', ')}. HOPS leaves
+          {notBackupFiles.length === 1 ? 'it' : 'them'} alone; remove {notBackupFiles.length === 1 ? 'it' : 'them'} from that folder yourself
+          (About HOPS, the ⓘ in the top bar, shows where it is).
+        </span>
       </div>
     {/if}
 
-    {#if atticUnknownError}
-      <div data-testid="backup-attic-unknown-error">
-        <LoadError what="the leftover pictures" error={atticUnknownError} whole retryLabel="Retry the leftover pictures" onretry={() => loadBackups({ quiet: true })} />
+    {#if leftoverPicturesError}
+      <div data-testid="leftover-pictures-error">
+        <LoadError what="the leftover pictures" error={leftoverPicturesError} whole retryLabel="Retry the leftover pictures" onretry={() => loadBackups({ quiet: true })} />
       </div>
     {/if}
-    {#if atticUnknown > 0 && !unknownPreview}
+    {#if leftoverPictures.length > 0 && !unknownPreview}
       <div class="intro-line unknown-row">
         <span>
-          {countWords(atticUnknown, 'leftover picture')}: pictures in HOPS's folder that no dashboard or backup uses.
+          {countWords(leftoverPictures.length, 'leftover picture')}: pictures in HOPS's folder that no dashboard or backup uses.
           HOPS keeps them until you delete them.
         </span>
         <Button variant="secondary" loading={unknownBusy} onclick={handleUnknownPreview}>Delete leftover pictures</Button>
@@ -762,27 +794,19 @@
 
     {#if unknownPreview}
       <div class="cleanup-preview" role="region" aria-label="Leftover pictures preview">
-        {#if unknownPreview.items.length === 0}
+        {#if unknownPreview.length === 0}
           <PanelClose onclick={() => (unknownPreview = null)} />
           <p>Nothing to delete: no leftover pictures.</p>
         {:else}
-          <p><strong>{unknownPreview.items.length === 1 ? 'This leftover picture' : `These ${countWords(unknownPreview.items.length, 'leftover picture')}`} would be deleted for good:</strong></p>
+          <p><strong>{unknownPreview.length === 1 ? 'This leftover picture' : `These ${countWords(unknownPreview.length, 'leftover picture')}`} would be deleted for good:</strong></p>
           <ul>
-            {#each unknownPreview.items as it (it.id)}
-              <li>{it.kind === 'icons' ? 'An icon' : 'A background'}, {sizeText(it.size)}, deleted {when(it.modifiedAt)}</li>
+            {#each unknownPreview as it (it.name)}
+              <li>A picture file, {sizeText(it.size)}</li>
             {/each}
           </ul>
-          {#if unknownPreview.warnings.length > 0}
-            <p class="why">HOPS kept them because:</p>
-            <ul>
-              {#each unknownPreview.warnings as w (w)}
-                <li class="why">{w}</li>
-              {/each}
-            </ul>
-          {/if}
           <div class="preview-actions">
             <ActionButton action="cancel" onclick={() => (unknownPreview = null)} disabled={unknownBusy} />
-            <ActionButton action="delete" label={`Delete ${unknownPreview.items.length === 1 ? 'it' : `these ${formatCount(unknownPreview.items.length)}`}`}
+            <ActionButton action="delete" label={`Delete ${unknownPreview.length === 1 ? 'it' : `these ${formatCount(unknownPreview.length)}`}`}
               onclick={handleUnknownConfirm} disabled={unknownBusy} />
           </div>
         {/if}
@@ -792,6 +816,7 @@
     {#if cleanupPreview}
       {@const dels = cleanupPreview.deletions}
       {@const pics = cleanupPreview.pictures}
+      {@const picsError = cleanupPreview.picturesError ?? ''}
       <div class="cleanup-preview" role="region" aria-label="Clean up preview">
         {#if dels.length === 0}
           <PanelClose onclick={() => (cleanupPreview = null)} />
@@ -804,18 +829,16 @@
               <li><span class="backup-name">{b ? backupWhen(b) : when(d.createdAt)} · {backupKindWords(b?.kind)} · {sizeText(d.size)}</span></li>
             {/each}
           </ul>
-          {#if pics === null}
-            <p class="freed-unknown" role="alert">{cleanupPreview.picturesError}. Some pictures you deleted may go with {dels.length === 1 ? 'it' : 'them'}.</p>
-          {:else if pics.length > 0}
-            <p>{pics.length === 1 ? 'This picture' : 'These pictures'} you deleted would go with {dels.length === 1 ? 'it' : 'them'}, because no other backup uses {pics.length === 1 ? 'it' : 'them'}:</p>
-            <ul>
-              {#each pics as pic, i (i)}
-                <li>{pic.kind === 'icons' ? 'The icon' : 'The background'} {pic.names.length ? pic.names.map((n) => `"${n}"`).join(' or ') : '(its name is unknown)'} ({sizeText(pic.size)})</li>
-              {/each}
-            </ul>
+          {#if picsError}
+            <p class="freed-unknown" role="alert">{picsError} Some pictures you deleted may go with {dels.length === 1 ? 'it' : 'them'}.</p>
+          {:else if pics > 0}
+            <p>
+              {countWords(pics, 'picture')} you deleted ({sizeText(cleanupPreview.picturesBytes)}) would go with {dels.length === 1 ? 'it' : 'them'}, because no other
+              backup uses {pics === 1 ? 'it' : 'them'}.
+            </p>
           {/if}
           <p class="why">
-            When you delete an icon or a background that a backup uses, HOPS keeps a copy, so restoring that backup brings it back. Pinned
+            When you delete an icon or a background that a backup uses, HOPS keeps its picture, so restoring that backup brings it back. Pinned
             backups are never deleted.
           </p>
           <div class="preview-actions">
@@ -855,6 +878,27 @@
       </div>
     {/if}
 
+    {#if leftoverBackups.length > 0}
+      <!-- THE backup row, for a backup file HOPS has no details of: Delete only (HOPS can't restore or clean it up). -->
+      <div class="backup-list" data-testid="leftover-backups">
+        {#each leftoverBackups as f (f.name)}
+          {@const busy = actionInProgress === f.name}
+          <div class="backup-item" class:busy data-leftover-backup={f.name}>
+            <div class="backup-info">
+              <span class="backup-name" title={f.name}>{f.name}</span>
+              <span class="backup-meta">
+                {sizeText(f.size)} &middot; <span class="kept">a file in HOPS's backups folder that isn't one of its backups, so HOPS can't restore it and never deletes it.
+                To use it, copy it from that folder and add it with Add a backup from a file; then delete it here.</span>
+              </span>
+            </div>
+            <div class="backup-actions">
+              <ActionButton action="delete" iconOnly ariaLabel={`Delete the file ${f.name}`} busy={busy && actionType === 'delete'} disabled={!!actionInProgress} onclick={() => handleDeleteLeftover(f)} />
+            </div>
+          </div>
+        {/each}
+      </div>
+    {/if}
+
     {#if loading}
       <p class="muted">Loading…</p>
     {:else if error}
@@ -878,14 +922,13 @@
               {#if backup.unchecked}
                 <span class="unchecked-note" data-testid="backup-unchecked">Made while HOPS couldn't check its database, so it may hold the same damage.</span>
               {/if}
-              {#if backup.pinUnreadable}
-                <!-- Review F10: kept as pinned (never deleted by HOPS), and said, never only logged. -->
-                <span class="unchecked-note" data-testid="backup-pin-unreadable">HOPS couldn't read this backup's pin, so it keeps it as pinned and never deletes it. Click the pin to set it again.</span>
+              {#if backup.fileMissing}
+                <span class="backup-problem" data-testid="backup-file-missing"><Icon icon="mdi:alert-circle-outline" width="16" /> This backup's file is missing from HOPS's backups folder, so it can't be restored or downloaded. Delete it from this list.</span>
               {/if}
             </div>
             <div class="backup-actions">
-              {#if backup.damaged}
-                <Button variant="secondary" class="btn-icon" icon="mdi:download" disabled title="This backup is damaged, so it can't be downloaded." ariaLabel={`Download ${label}`} />
+              {#if backup.damaged || backup.fileMissing}
+                <Button variant="secondary" class="btn-icon" icon="mdi:download" disabled title={backup.fileMissing ? "This backup's file is missing, so it can't be downloaded." : "This backup is damaged, so it can't be downloaded."} ariaLabel={`Download ${label}`} />
               {:else}
                 <a
                   class="btn btn-secondary btn-icon"
@@ -902,9 +945,9 @@
                 action="restore"
                 iconOnly
                 ariaLabel={`Restore ${label}`}
-                title={backup.damaged ? "This backup is damaged and can't be restored." : undefined}
+                title={backup.fileMissing ? "This backup's file is missing, so it can't be restored." : backup.damaged ? "This backup is damaged and can't be restored." : undefined}
                 busy={busy && actionType === 'restore'}
-                disabled={!!actionInProgress || !!backup.damaged}
+                disabled={!!actionInProgress || !!backup.damaged || !!backup.fileMissing}
                 onclick={() => handleRestore(backup)}
               />
               <ActionButton

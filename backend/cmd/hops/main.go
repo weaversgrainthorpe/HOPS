@@ -173,6 +173,13 @@ func run() bool {
 		slog.Warn("startup sweep", "component", "backup", "error", err)
 		backupManager.RecordTempFilesLeft(err) // said on Settings › Backups and as a notice, never only logged
 	}
+	if api.LookOnly(cfg) {
+		// The same for the working files of the new storage's backups (before the start-up backup makes its own).
+		if err := store.SharedBackups(storeDB, cfg.DataDir).SweepBackupTemps(); err != nil {
+			slog.Warn("startup sweep of the backups folder", "component", "backup", "error", err)
+			backupManager.RecordTempFilesLeft(err)
+		}
+	}
 	// The restore's revision floor also covers writes made after it was
 	// staged: read from the outgoing database before it is replaced.
 	database.RaiseFloorFromOutgoing(dbPath)
@@ -425,7 +432,25 @@ func run() bool {
 	// upgrade took the safety backup before the upgrade; its clean-ups wait too (api.NewRouter), so it deletes
 	// no backup. The banner on Settings says changes are switched off.
 	if api.LookOnly(cfg) {
-		slog.Info("look-only preview: no start-up backup", "component", "backup")
+		// The preview's data is in the new tables: its start-up backup is the backup service's (phase 3.6a), made
+		// in the background like the old one, and shown on Settings › Backups if it fails.
+		backups := store.SharedBackups(storeDB, cfg.DataDir)
+		switch {
+		case fromSettings:
+			// Restart HOPS changes no data: no start-up backup (logged above).
+		case backups.MadeSinceStart(store.BackupBeforeUpgrade):
+			slog.Info("the safety backup before the upgrade is this start's backup", "component", "backup")
+		default:
+			backups.MarkStartupPending()
+			go func() {
+				made, err := backups.Make(context.Background(), store.BackupStartup, "")
+				if err != nil {
+					slog.Warn("failed to create startup backup", "component", "backup", "error", err)
+					return
+				}
+				slog.Info("startup backup created", "component", "backup", "name", made.Backup.FileName)
+			}()
+		}
 	} else if !(upgrade.Made || (backedUp && upgrade.Reason == "")) && !fromSettings {
 		backupManager.MarkStartupBackupPending() // the Backups page says a backup is being made now
 		go func() {
