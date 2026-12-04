@@ -189,10 +189,10 @@ func TestLargeUploadSpillsToDiskNotMemory(t *testing.T) {
 	}
 }
 
-// A stored choice that isn't one of an enum's, an empty one included, is
-// replaced by the default AND reported (an empty value must not vanish
-// through omitempty: the admin would never be told).
-func TestSettingsListReportsUnknownChoicesEvenEmpty(t *testing.T) {
+// A stored choice that isn't one of an enum's is replaced by the default AND
+// reported. (An empty stored choice is "nothing saved", the default, and is
+// no longer a case of its own.)
+func TestSettingsListReportsUnknownChoices(t *testing.T) {
 	router, _ := setupTestRouterWithSettingsRows(t, "", nil, map[string]string{
 		rawSettingPrefix + "animations": "sometimes",
 	})

@@ -4,6 +4,8 @@ import (
 	"os"
 	goruntime "runtime"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // serviceUnit is the systemd service HOPS runs as.
@@ -88,13 +90,10 @@ func validUnitName(s string) bool {
 
 // restartRuntime says how this HOPS runs, for the pages that tell the admin how to restart it by hand:
 // its operating system, in a container, and the systemd service's name when it is one.
-func restartRuntime() map[string]any {
-	rt := map[string]any{"container": inContainer(), "os": goruntime.GOOS}
+func restartRuntime() store.RestartRuntime {
+	rt := store.RestartRuntime{Container: inContainer(), Os: goruntime.GOOS}
 	if u := systemdUnit(); u.Name != "" {
-		rt["systemdUnit"] = u.Name
-		if u.User {
-			rt["systemdUser"] = true
-		}
+		rt.SystemdUnit, rt.SystemdUser = u.Name, u.User
 	}
 	return rt
 }

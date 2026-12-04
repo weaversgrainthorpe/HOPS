@@ -16,7 +16,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
-	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // notice is a one-time message for the user, shown while it applies to the
@@ -53,18 +52,6 @@ func (n notice) withMoment(at time.Time, atText string) notice {
 type noticeLink struct {
 	Href  string `json:"href"`
 	Label string `json:"label"`
-}
-
-// knownNotices is every notice id this build can show; dismissing any other
-// id is a 404.
-var knownNotices = map[string]bool{}
-
-// uploadLimitLabels names each moved setting as the settings page does.
-var uploadLimitLabels = map[string]string{
-	settings.KeyUploadMaxBytesImport:     "Largest import file",
-	settings.KeyUploadMaxBytesBackground: "Largest background",
-	settings.KeyUploadMaxBytesIcon:       "Largest icon",
-	settings.KeyUploadMaxBytesBackup:     "Largest backup you can upload",
 }
 
 // noticeGoneText is the refusal for a notice that is already gone (or never
@@ -433,7 +420,7 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "This notice stays until the backup problem is fixed: see Settings › Backups.", http.StatusConflict)
 		return
 	}
-	known := knownNotices[id] || r.isRemovedNotice(id) || r.isPictureNote(id) || r.sizeNotes.isCurrent(id) || r.v2Notes.isCurrent(id) || r.grownNotes.isCurrent(id) || r.keyNotes.isCurrent(id)
+	known := r.isRemovedNotice(id) || r.isPictureNote(id) || r.sizeNotes.isCurrent(id) || r.v2Notes.isCurrent(id) || r.grownNotes.isCurrent(id) || r.keyNotes.isCurrent(id)
 	armed, armedErr := r.isArmed(id)
 	if armedErr != nil {
 		if !known {

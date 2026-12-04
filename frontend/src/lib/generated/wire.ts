@@ -417,12 +417,16 @@ export interface SettingListEntry {
   expiresAt?: string;
 }
 
-/** Go: store.SettingsRuntime */
-export interface SettingsRuntime {
+/** Go: store.RestartRuntime */
+export interface RestartRuntime {
   container: boolean;
   os: string;
   systemdUnit?: string;
   systemdUser?: boolean;
+}
+
+/** Go: store.SettingsRuntime */
+export interface SettingsRuntime extends RestartRuntime {
   port: number;
   listen: string;
   hostOverride?: string;

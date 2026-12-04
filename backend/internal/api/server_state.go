@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -88,8 +87,8 @@ func (r *Router) inUseValue(key string) (string, bool) {
 }
 
 // sameSettingValue compares two stored values of a setting as values: "8080"
-// and "08080" are the same port, and two lists of proxy addresses that differ
-// only in spacing are the same list.
+// and "08080" are the same port. (The trusted proxies are a list, compared as
+// one where it is read.)
 func sameSettingValue(def settings.Definition, a, b string) bool {
 	if a == b {
 		return true
@@ -99,20 +98,6 @@ func sameSettingValue(def settings.Definition, a, b string) bool {
 		x, errA := strconv.Atoi(a)
 		y, errB := strconv.Atoi(b)
 		return errA == nil && errB == nil && x == y
-	case "cidr_list":
-		var x, y []string
-		if json.Unmarshal([]byte(a), &x) != nil || json.Unmarshal([]byte(b), &y) != nil {
-			return false
-		}
-		if len(x) != len(y) {
-			return false
-		}
-		for i := range x {
-			if x[i] != y[i] {
-				return false
-			}
-		}
-		return true
 	}
 	return false
 }

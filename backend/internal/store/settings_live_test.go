@@ -368,3 +368,18 @@ func TestLiveSettings_CertificatesTooLongTogetherSaySo(t *testing.T) {
 		t.Error("a refused list was partly kept")
 	}
 }
+
+// The settings package's own account of which settings hold a value (what the test reader of the packages
+// that can't use this service goes by) is the store's: a value is a column, and only a value or a list can
+// be followed.
+func TestSettingsWithAValueAreTheOnesWithAColumn(t *testing.T) {
+	for _, d := range settings.Definitions {
+		_, col := settingColumns[d.Key]
+		if settings.HasValue(d.Key) != col {
+			t.Errorf("%s: settings.HasValue says %v, but it has a column: %v", d.Key, settings.HasValue(d.Key), col)
+		}
+		if want := settings.HasValue(d.Key) || settings.IsList(d.Key); subscribable(d.Key) != want {
+			t.Errorf("%s: can be followed: %v, but the settings package says %v", d.Key, subscribable(d.Key), want)
+		}
+	}
+}

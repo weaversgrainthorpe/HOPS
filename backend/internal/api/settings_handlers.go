@@ -118,12 +118,7 @@ func (r *Router) handleSettingsList(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	serving := r.servingNow()
-	rt := restartRuntime()
-	runtime := store.SettingsRuntime{Port: serving.Port, Listen: serving.Listen, HostOverride: serving.HostOverride}
-	runtime.Container, _ = rt["container"].(bool)
-	runtime.Os, _ = rt["os"].(string)
-	runtime.SystemdUnit, _ = rt["systemdUnit"].(string)
-	runtime.SystemdUser, _ = rt["systemdUser"].(bool)
+	runtime := store.SettingsRuntime{RestartRuntime: restartRuntime(), Port: serving.Port, Listen: serving.Listen, HostOverride: serving.HostOverride}
 	if serving.Fallback != nil {
 		runtime.Fallback = serving.Fallback
 		runtime.FallbackText = listenFallbackText(serving.Fallback)

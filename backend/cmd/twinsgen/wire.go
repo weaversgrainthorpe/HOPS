@@ -93,7 +93,7 @@ func wireRoots() []any {
 		store.PictureUsage{}, store.EntryUses{}, store.UsePlace{}, store.EntryEdit{}, store.PictureAdded{}, store.PictureDeleted{},
 		store.PictureInUse{}, store.CategoryList{}, store.CategoryChange{}, store.CategoryAddedAnswer{}, store.CategoryDeleted{}, store.PictureChanged{},
 		// The Settings pages (phase 3.5): what GET /api/settings answers and what a save sends.
-		store.SettingsAnswer{}, store.SettingRow{}, store.SettingListEntry{}, store.SettingsRuntime{}, store.ListenFallback{},
+		store.SettingsAnswer{}, store.SettingRow{}, store.SettingListEntry{}, store.RestartRuntime{}, store.SettingsRuntime{}, store.ListenFallback{},
 		store.SettingSave{}, store.SettingSaved{}}
 }
 

@@ -1,6 +1,8 @@
 // Package settingstest is a settings.Reader for tests of the packages that can't use the real one
 // (store.LiveSettings: the store imports configdoc and discovery). It is as strict as the real one: a
-// key with no definition, or read as the wrong kind, panics. Only test files import it.
+// key that isn't a setting with a value of its own (no such setting, one of the two lists, syslog's old
+// On/Off), or one read as the wrong kind, panics; and only a setting with a value or a list can be
+// followed. Only test files import it.
 package settingstest
 
 import (
@@ -47,6 +49,9 @@ func (r *Reader) textLocked(key string) string {
 	if !ok {
 		panic("settingstest: no setting " + key)
 	}
+	if !settings.HasValue(key) {
+		panic("settingstest: setting " + key + " has no value of its own to read (a list, or syslog's old On/Off)")
+	}
 	if v, ok := r.values[key]; ok {
 		return v
 	}
@@ -76,8 +81,8 @@ func (r *Reader) Bool(key string) bool {
 }
 
 func (r *Reader) Subscribe(key string, fn func()) {
-	if _, ok := settings.Lookup(key); !ok {
-		panic("settingstest: no setting " + key)
+	if !settings.HasValue(key) && !settings.IsList(key) {
+		panic("settingstest: setting " + key + " can't be followed: it is neither a setting with a value nor a list")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()

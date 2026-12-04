@@ -69,8 +69,9 @@ type ListenFallback struct {
 	Reason       string `json:"reason"`
 }
 
-// SettingsRuntime is what the running HOPS actually uses, beside the settings.
-type SettingsRuntime struct {
+// RestartRuntime is how this HOPS runs, for the pages that tell the admin how to restart it by hand
+// (Settings › Global settings and Settings › Backups send this one shape).
+type RestartRuntime struct {
 	// Container: HOPS runs in a Docker or Podman container (the port mapping decides its port).
 	Container bool `json:"container"`
 	// Os is the server's operating system ("linux", "windows", "darwin").
@@ -79,6 +80,11 @@ type SettingsRuntime struct {
 	// per-user service.
 	SystemdUnit string `json:"systemdUnit,omitempty"`
 	SystemdUser bool   `json:"systemdUser,omitempty"`
+}
+
+// SettingsRuntime is what the running HOPS actually uses, beside the settings.
+type SettingsRuntime struct {
+	RestartRuntime
 	// Port and Listen are what HOPS listens on now.
 	Port   int    `json:"port"`
 	Listen string `json:"listen"`

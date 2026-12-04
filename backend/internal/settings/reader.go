@@ -25,3 +25,16 @@ func Lookup(key string) (Definition, bool) {
 	d, ok := defByKey[key]
 	return d, ok
 }
+
+// IsList: key is one of the two settings kept as a list of its own (the trusted proxy addresses, the
+// certificates for syslog), not as one value. A Reader can follow one (Subscribe), never read it as a value.
+func IsList(key string) bool {
+	return key == KeyProxyTrustedCIDRs || key == KeySyslogCertificate
+}
+
+// HasValue: key is a setting a Reader answers with Text, Int or Bool: every setting except the two lists
+// and syslog's old On/Off (sending is On exactly while a server is saved, so it holds no value of its own).
+func HasValue(key string) bool {
+	_, ok := defByKey[key]
+	return ok && !IsList(key) && key != KeySyslogEnabled
+}
