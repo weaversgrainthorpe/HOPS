@@ -1,0 +1,344 @@
+package store
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+)
+
+// The download archive and Add a backup from a file (plan phase 3.6a).
+
+var testLimits = UploadLimits{Total: 64 << 20, Icon: 1 << 20, Background: 8 << 20}
+
+func buildArchive(t *testing.T, f *backupFixture, name string) []byte {
+	t.Helper()
+	path, done, err := f.s.BuildArchive(context.Background(), name)
+	if err != nil {
+		t.Fatalf("BuildArchive: %v", err)
+	}
+	defer done()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func zipEntries(t *testing.T, raw []byte) map[string][]byte {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string][]byte{}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(rc)
+		_ = rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[f.Name] = b
+	}
+	return out
+}
+
+// rezip writes the entries as a new archive, after change has had its way with them.
+func rezip(t *testing.T, entries map[string][]byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, b := range entries {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func wantNotUsable(t *testing.T, err error, words string) {
+	t.Helper()
+	var nu *NotUsableBackup
+	if !errors.As(err, &nu) || !strings.Contains(nu.Why, words) {
+		t.Fatalf("got %v; want a refusal saying %q", err, words)
+	}
+}
+
+func TestABackupDownloadsWithItsPicturesAndComesBackWithItsOwnTime(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, backupByYou)
+	raw := buildArchive(t, f, b.FileName)
+	if got := backupFilesIn(t, f.s.Dir()); !slices.Equal(got, []string{b.FileName}) {
+		t.Fatalf("the download left files behind: %v", got)
+	}
+	entries := zipEntries(t, raw)
+	pic := "pictures/" + f.sha + ".png"
+	if len(entries) != 3 || entries["hops.db"] == nil || entries["manifest.json"] == nil || !bytes.Equal(entries[pic], pngBytes("router")) {
+		t.Fatalf("archive entries: %v", keysOf(entries))
+	}
+	var man ArchiveManifest
+	if err := json.Unmarshal(entries["manifest.json"], &man); err != nil {
+		t.Fatal(err)
+	}
+	if man.Format != "hops-backup-archive" || man.FormatVersion != 2 || man.Backup != b.FileName ||
+		man.BackupCreatedAt != hopstime.MillisText(b.MadeAt) || len(man.Files) != 2 || len(man.Missing) != 0 || man.HOPSVersion == "" {
+		t.Fatalf("manifest: %+v", man)
+	}
+	// HOPS forgets the picture entirely: the icon, the backup, then the sweep.
+	mustExec(t, f.db, `DELETE FROM icons`)
+	if _, err := f.s.Delete(ctx, b.FileName); err != nil {
+		t.Fatal(err)
+	}
+	if got := pictureFiles(t, f.p.Dir()); len(got) != 0 {
+		t.Fatalf("the picture should be gone: %v", got)
+	}
+	added, err := f.s.AddFromFile(ctx, bytes.NewReader(raw), testLimits)
+	if err != nil {
+		t.Fatalf("AddFromFile: %v", err)
+	}
+	a := added.Backup
+	if a.Reason != backupAdded || !a.Pinned || a.MadeAt != b.MadeAt || a.AddedAt <= b.MadeAt || added.NoPictures ||
+		added.Pictures != 1 || len(added.Missing) != 0 || len(added.Skipped) != 0 || added.OldForm != "" {
+		t.Fatalf("added: %+v (the made-at time must be the backup's own: %d)", added, b.MadeAt)
+	}
+	if !strings.HasSuffix(a.FileName, "_uploaded.db.gz") {
+		t.Fatalf("name %q", a.FileName)
+	}
+	if got := pictureFiles(t, f.p.Dir()); !slices.Equal(got, []string{f.sha + ".png"}) {
+		t.Fatalf("the picture didn't come back: %v", got)
+	}
+	pics, err := BackupPictures(ctx, f.db, a.ID)
+	if err != nil || !slices.Equal(pics, []string{f.sha}) {
+		t.Fatalf("backup_pictures of the added backup: %v, %v", pics, err)
+	}
+	if got := backupFilesIn(t, f.s.Dir()); !slices.Equal(got, []string{a.FileName}) {
+		t.Fatalf("the upload left files behind: %v", got)
+	}
+}
+
+func keysOf(m map[string][]byte) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestAFileThatIsntAUsableBackupIsRefusedSayingWhich(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, backupByYou)
+	raw := buildArchive(t, f, b.FileName)
+	entries := func() map[string][]byte { return zipEntries(t, raw) }
+	before := count(t, f.db, `SELECT count(*) FROM backups`)
+
+	// Not a database at all.
+	_, err := f.s.AddFromFile(ctx, strings.NewReader("these are my notes, not a database"), testLimits)
+	wantNotUsable(t, err, "this file is not a HOPS backup")
+
+	// A SQLite database that isn't HOPS's.
+	other := filepath.Join(t.TempDir(), "other.db")
+	odb, err := sql.Open("sqlite", "file:"+other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, odb, `CREATE TABLE recipes (id INTEGER PRIMARY KEY, name TEXT)`)
+	_ = odb.Close()
+	otherRaw, _ := os.ReadFile(other)
+	_, err = f.s.AddFromFile(ctx, bytes.NewReader(otherRaw), testLimits)
+	wantNotUsable(t, err, "this file is not a HOPS backup")
+
+	// Damaged: a compressed file cut short.
+	gz, _ := os.ReadFile(filepath.Join(f.s.Dir(), b.FileName))
+	_, err = f.s.AddFromFile(ctx, bytes.NewReader(gz[:len(gz)/2]), testLimits)
+	wantNotUsable(t, err, "this compressed file is damaged")
+
+	// A picture changed after the manifest was written.
+	e := entries()
+	pic := "pictures/" + f.sha + ".png"
+	e[pic] = append([]byte{}, e[pic]...)
+	e[pic][len(e[pic])-1] ^= 0xff
+	_, err = f.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
+	wantNotUsable(t, err, "doesn't match its SHA-256 in the manifest")
+
+	// A path that leaves its folder.
+	e = entries()
+	e["../../evil.png"] = []byte("x")
+	_, err = f.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
+	wantNotUsable(t, err, "leaves its folder")
+
+	// An archive from a newer HOPS.
+	e = entries()
+	var man map[string]any
+	if err := json.Unmarshal(e["manifest.json"], &man); err != nil {
+		t.Fatal(err)
+	}
+	man["formatVersion"] = 3
+	e["manifest.json"], _ = json.Marshal(man)
+	_, err = f.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
+	wantNotUsable(t, err, "made by a newer HOPS (format 3); update HOPS to use it")
+
+	// Larger than the limit.
+	small := testLimits
+	small.Total = 100
+	_, err = f.s.AddFromFile(ctx, bytes.NewReader(raw), small)
+	wantNotUsable(t, err, "larger than")
+
+	// Nothing was stored by any of them, and nothing left behind.
+	if n := count(t, f.db, `SELECT count(*) FROM backups`); n != before {
+		t.Fatalf("%d backups after the refusals, want %d", n, before)
+	}
+	if got := backupFilesIn(t, f.s.Dir()); !slices.Equal(got, []string{b.FileName}) {
+		t.Fatalf("files left behind: %v", got)
+	}
+}
+
+func TestABackupFromANewerHOPSIsRefused(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	mustExec(t, f.db, `UPDATE data_facts SET last_run_version = '99.0.0'`)
+	b := f.make(t, backupByYou)
+	raw := buildArchive(t, f, b.FileName)
+	_, err := f.s.AddFromFile(ctx, bytes.NewReader(raw), testLimits)
+	wantNotUsable(t, err, "made by a newer HOPS (99.0.0); update HOPS to use it")
+}
+
+func TestABareDatabaseIsAddedAndSaidToHaveNoPictures(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, backupByYou)
+	gz, err := os.ReadFile(filepath.Join(f.s.Dir(), b.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	added, err := f.s.AddFromFile(ctx, bytes.NewReader(gz), testLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !added.NoPictures || added.Backup.Reason != backupAdded || added.Backup.AddedAt != added.Backup.MadeAt {
+		t.Fatalf("added: %+v", added)
+	}
+	// The picture it needs is still in HOPS, so it is recorded as needed (and kept while this backup is).
+	pics, err := BackupPictures(ctx, f.db, added.Backup.ID)
+	if err != nil || !slices.Equal(pics, []string{f.sha}) {
+		t.Fatalf("backup_pictures: %v, %v", pics, err)
+	}
+}
+
+func TestABackupWhoseFileIsDamagedIsMarkedWhenDownloaded(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, backupByYou)
+	path := filepath.Join(f.s.Dir(), b.FileName)
+	gz, _ := os.ReadFile(path)
+	if err := os.WriteFile(path, gz[:len(gz)/2], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := f.s.BuildArchive(ctx, b.FileName)
+	var dmg *DamagedBackup
+	if !errors.As(err, &dmg) {
+		t.Fatalf("BuildArchive = %v; want DamagedBackup", err)
+	}
+	got, err := f.s.ByName(ctx, b.FileName)
+	if err != nil || got.DamagedAt == 0 || got.DamageDetail == "" {
+		t.Fatalf("the backup isn't marked damaged: %+v, %v", got, err)
+	}
+	if left := backupFilesIn(t, f.s.Dir()); !slices.Equal(left, []string{b.FileName}) {
+		t.Fatalf("the failed download left files behind: %v", left)
+	}
+}
+
+func TestAnOldBackupIsAddedScrubbedWithItsPictureNamesKept(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	// A 3.1-form database, as its backups held it, still with a password and a sign-in.
+	old := filepath.Join(t.TempDir(), "old.db")
+	odb, err := sql.Open("sqlite", "file:"+old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`CREATE TABLE config (id INTEGER PRIMARY KEY, data TEXT NOT NULL)`,
+		`INSERT INTO config VALUES (1, '{"schemaVersion":3,"layoutVersion":2,"dashboards":[]}')`,
+		`CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT, password_hash TEXT, must_change_password INTEGER)`,
+		`INSERT INTO users VALUES (1, 'admin', 'old-secret-hash', 1)`,
+		`CREATE TABLE sessions (token TEXT PRIMARY KEY)`,
+		`INSERT INTO sessions VALUES ('signed-in')`,
+		`CREATE TABLE server_secrets (name TEXT PRIMARY KEY, value BLOB)`,
+		`INSERT INTO server_secrets VALUES ('csrf', x'00')`,
+		`CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+	} {
+		mustExec(t, odb, q)
+	}
+	_ = odb.Close()
+	dbRaw, _ := os.ReadFile(old)
+	icon := pngBytes("old-icon")
+	man := ArchiveManifest{Format: archiveFormat, FormatVersion: 1, HOPSVersion: "3.1.0", CreatedAt: "2026-10-01T10:00:00Z",
+		Backup: "hops-backup-2026-10-01_09-00-00Z_manual.db", BackupCreatedAt: "2026-10-01T09:00:00Z", Missing: []string{},
+		Files: []ArchiveFile{{Path: "hops.db", Size: int64(len(dbRaw)), SHA256: fingerprint(dbRaw)},
+			{Path: "icons/router.png", Size: int64(len(icon)), SHA256: fingerprint(icon)}}}
+	manRaw, _ := json.Marshal(man)
+	raw := rezip(t, map[string][]byte{"hops.db": dbRaw, "icons/router.png": icon, "manifest.json": manRaw})
+
+	added, err := f.s.AddFromFile(ctx, bytes.NewReader(raw), testLimits)
+	if err != nil {
+		t.Fatalf("AddFromFile: %v", err)
+	}
+	if added.OldForm != string(OldHOPS3) || added.Pictures != 1 || added.NoPictures {
+		t.Fatalf("added: %+v", added)
+	}
+	if want, _ := hopstime.ParseMillisText("2026-10-01T09:00:00.000Z"); added.Backup.MadeAt != want {
+		t.Fatalf("made at %d, want the archive's own time %d", added.Backup.MadeAt, want)
+	}
+	pics, err := BackupPictures(ctx, f.db, added.Backup.ID)
+	if err != nil || !slices.Equal(pics, []string{fingerprint(icon)}) {
+		t.Fatalf("backup_pictures: %v, %v", pics, err)
+	}
+	plain := filepath.Join(t.TempDir(), "plain.db")
+	if err := gunzipTo(filepath.Join(f.s.Dir(), added.Backup.FileName), plain, 0); err != nil {
+		t.Fatal(err)
+	}
+	c, err := openCopyReadOnly(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	for q, want := range map[string]int{
+		`SELECT count(*) FROM sessions`:                        0,
+		`SELECT count(*) FROM server_secrets`:                  0,
+		`SELECT count(*) FROM users WHERE password_hash != ''`: 0,
+		`SELECT count(*) FROM users`:                           1,
+		`SELECT count(*) FROM hops_backup_picture_names WHERE path = 'icons/router.png' AND sha256 = '` + fingerprint(icon) + `'`: 1,
+	} {
+		if n := count(t, c, q); n != want {
+			t.Errorf("%s = %d, want %d", q, n, want)
+		}
+	}
+	stored, _ := os.ReadFile(plain)
+	if bytes.Contains(stored, []byte("old-secret-hash")) || bytes.Contains(stored, []byte("signed-in")) {
+		t.Fatal("the stored backup still holds the password or a sign-in")
+	}
+}

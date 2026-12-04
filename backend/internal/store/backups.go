@@ -79,7 +79,24 @@ func RecordBackup(ctx context.Context, db *sql.DB, b NewBackup, pictures []strin
 		return 0, failure(backupRecordFailed, "recording "+trunc(b.FileName), errors.New("no time it was made"))
 	}
 	var id int64
-	err := inTxAs(ctx, db, backupRecordFailed, func(q querier) error {
+	err := inTxAs(ctx, db, backupRecordFailed, func(q querier) (err error) {
+		id, err = recordBackupIn(ctx, q, b, pictures)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+// recordBackupIn is RecordBackup inside the caller's transaction (Add a backup from a file: its pictures
+// arrive in the same one).
+func recordBackupIn(ctx context.Context, q querier, b NewBackup, pictures []string) (int64, error) {
+	if b.MadeAt <= 0 {
+		return 0, failure(backupRecordFailed, "recording "+trunc(b.FileName), errors.New("no time it was made"))
+	}
+	var id int64
+	err := func() error {
 		r, err := q.ExecContext(ctx, `INSERT INTO backups (file_name, made_at, added_at, reason, upgrade_to, pinned,
   made_without_check, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 			b.FileName, b.MadeAt, nullMoment(b.AddedAt), b.Reason, nullText(b.UpgradeTo), boolInt(StartsPinned(b.Reason)),
@@ -96,7 +113,7 @@ func RecordBackup(ctx context.Context, db *sql.DB, b NewBackup, pictures []strin
 			}
 		}
 		return nil
-	})
+	}()
 	if err != nil {
 		return 0, err
 	}

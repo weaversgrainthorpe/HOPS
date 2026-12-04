@@ -1,0 +1,974 @@
+package store
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/version"
+)
+
+// The download archive and Add a backup from a file (design §4.5; plan phase 3.6a).
+//
+// A backup downloads as one .zip: hops.db (the backup's database), the pictures it needs under pictures/
+// (each named by its fingerprint, as in HOPS's pictures folder) and manifest.json. The archive is built
+// whole in a temporary file in the backups folder before a byte is sent, so a download is the whole
+// archive or a failed download, never a short file; nothing is held in memory but one picture at a time.
+//
+// Add from a file takes such an archive, an archive an earlier HOPS made (format 1: icons/ and
+// backgrounds/), or a bare backup database (.db or .db.gz). The backup keeps its own made-at time (the
+// archive's manifest) and gets added_at now; its pictures come in through the one door (Adder.Kept) in the
+// same transaction as its row. A backup in an older form is added as it is: restoring it converts it
+// (phase 3.6b), and for that an old archive's picture names are kept inside its own database copy
+// (oldPictureNamesTable).
+
+const (
+	archiveFormat      = "hops-backup-archive"
+	archiveFormatNow   = 2 // pictures/<sha256>.<ext>
+	archiveFormatOld   = 1 // icons/<file>, backgrounds/<file> (HOPS 3.0 and 3.1)
+	archiveDBName      = "hops.db"
+	archiveManifest    = "manifest.json"
+	archivePictures    = "pictures/"
+	maxArchiveEntries  = 20000
+	maxManifestBytes   = 4 << 20
+	maxListedInAnswers = 200
+	// oldPictureNamesTable is written into an OLD-form backup's own database copy when it is added from a
+	// format-1 archive: which picture (by fingerprint, now in HOPS's pictures folder) each old address named.
+	// The one-off conversion at restore reads it (phase 3.6b); nothing else does.
+	oldPictureNamesTable = "hops_backup_picture_names"
+)
+
+// ArchiveManifest is manifest.json.
+type ArchiveManifest struct {
+	Format        string `json:"format"`
+	FormatVersion int    `json:"formatVersion"`
+	HOPSVersion   string `json:"hopsVersion"`
+	CreatedAt     string `json:"createdAt"` // UTC, ending in Z
+	Backup        string `json:"backup"`
+	// BackupCreatedAt: when the backup was made (made_at), UTC ending in Z.
+	BackupCreatedAt  string        `json:"backupCreatedAt"`
+	Files            []ArchiveFile `json:"files"`
+	Missing          []string      `json:"missing"`
+	Ambiguous        []string      `json:"ambiguous,omitempty"` // format 1 only
+	MadeWithoutCheck bool          `json:"madeWithoutCheck,omitempty"`
+}
+
+// ArchiveFile is one file of an archive, as its manifest lists it.
+type ArchiveFile struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+// NotUsableBackup: the file can't be used as a backup; Why says which way, in plain words. Nothing was stored.
+type NotUsableBackup struct {
+	Why string
+	Err error
+}
+
+func (e *NotUsableBackup) Error() string {
+	if e.Err != nil {
+		return e.Why + ": " + e.Err.Error()
+	}
+	return e.Why
+}
+func (e *NotUsableBackup) Unwrap() error { return e.Err }
+
+func notUsable(format string, a ...any) error {
+	return &NotUsableBackup{Why: fmt.Sprintf(format, a...)}
+}
+
+// DamagedBackup: the backup's file is damaged (it is marked so on Settings › Backups).
+type DamagedBackup struct {
+	FileName string
+	Err      error
+}
+
+func (e *DamagedBackup) Error() string { return "this backup is damaged: " + e.Err.Error() }
+func (e *DamagedBackup) Unwrap() error { return e.Err }
+
+const archiveFailed = "couldn't make the download, so nothing was downloaded. Check that the disk HOPS keeps its " +
+	"data on has room, then try again"
+
+// ArchiveName is the download's file name for a backup.
+func ArchiveName(backupName string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(backupName, ".gz"), ".db") + ".zip"
+}
+
+// MissingPictures are the pictures the backup needs whose files aren't in the pictures folder now (the
+// warning shown before a download: the archive would be without them).
+func (s *BackupService) MissingPictures(ctx context.Context, name string) ([]string, error) {
+	b, err := s.ByName(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	pics, err := s.backupPictureFiles(ctx, b.ID)
+	if err != nil {
+		return nil, err
+	}
+	var missing []string
+	for _, p := range pics {
+		if info, err := os.Lstat(filepath.Join(s.pictures.Dir(), p.file)); err != nil || !info.Mode().IsRegular() {
+			missing = append(missing, p.file)
+		}
+	}
+	return missing, nil
+}
+
+type backupPictureFile struct{ sha, file string }
+
+func (s *BackupService) backupPictureFiles(ctx context.Context, id int64) ([]backupPictureFile, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT f.sha256, f.media_type FROM backup_pictures b JOIN picture_files f
+  ON f.sha256 = b.picture_sha256 WHERE b.backup_id = ? ORDER BY f.sha256`, id)
+	if err != nil {
+		return nil, failure(backupReadFailed, "reading the backup's pictures", err)
+	}
+	defer rows.Close()
+	var out []backupPictureFile
+	for rows.Next() {
+		var sha, media string
+		if err := rows.Scan(&sha, &media); err != nil {
+			return nil, failure(backupReadFailed, "reading the backup's pictures", err)
+		}
+		out = append(out, backupPictureFile{sha: sha, file: fileName(sha, media)})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, failure(backupReadFailed, "reading the backup's pictures", err)
+	}
+	return out, nil
+}
+
+// BuildArchive builds the backup's download archive in a temporary file and answers its path; the caller
+// sends it and then calls done, which removes it. A backup whose compressed bytes are damaged is marked
+// damaged and refused (DamagedBackup).
+func (s *BackupService) BuildArchive(ctx context.Context, name string) (path string, done func(), err error) {
+	b, err := s.ByName(ctx, name)
+	if err != nil {
+		return "", nil, err
+	}
+	dir := s.Dir()
+	work, err := os.MkdirTemp(dir, archiveTempPrefix+"*.tmp")
+	if err != nil {
+		return "", nil, failure(archiveFailed, "making room for the archive", err)
+	}
+	cleanup := func() { _ = os.RemoveAll(work) } // a leftover is swept and said at the next start (SweepBackupTemps)
+	defer func() {
+		if err != nil {
+			cleanup()
+		}
+	}()
+	plain := filepath.Join(work, archiveDBName)
+	src := filepath.Join(dir, b.FileName)
+	if strings.HasSuffix(b.FileName, ".gz") {
+		err = gunzipTo(src, plain, 0)
+	} else {
+		err = copyTo(src, plain)
+	}
+	var dmg *damagedFile
+	if errors.As(err, &dmg) {
+		detail := trunc(dmg.Error())
+		if merr := MarkBackupDamaged(ctx, s.db, b.ID, s.now(), detail); merr != nil {
+			return "", nil, merr
+		}
+		return "", nil, &DamagedBackup{FileName: b.FileName, Err: dmg.err}
+	}
+	if err != nil {
+		return "", nil, failure(archiveFailed, "unpacking "+b.FileName, err)
+	}
+	// Every copy HOPS gives out is scrubbed (R17): a backup an old release made may still hold the password.
+	if _, err := scrubAnyForm(ctx, plain); err != nil {
+		return "", nil, err
+	}
+	pics, err := s.backupPictureFiles(ctx, b.ID)
+	if err != nil {
+		return "", nil, err
+	}
+	out := filepath.Join(work, "archive.zip")
+	if err := s.writeArchive(out, plain, b, pics); err != nil {
+		return "", nil, err
+	}
+	return out, cleanup, nil
+}
+
+func (s *BackupService) writeArchive(out, plain string, b *Backup, pics []backupPictureFile) (err error) {
+	f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return failure(archiveFailed, "making the archive file", err)
+	}
+	defer func() {
+		if cerr := f.Close(); cerr != nil && err == nil {
+			err = failure(archiveFailed, "finishing the archive file", cerr)
+		}
+	}()
+	zw := zip.NewWriter(f)
+	man := ArchiveManifest{Format: archiveFormat, FormatVersion: archiveFormatNow, HOPSVersion: version.String(),
+		CreatedAt: hopstime.MillisText(s.now()), Backup: b.FileName, BackupCreatedAt: hopstime.MillisText(b.MadeAt),
+		Files: []ArchiveFile{}, Missing: []string{}, MadeWithoutCheck: b.MadeWithoutCheck}
+	add := func(entry, src, wantSHA string) (bool, error) {
+		in, err := os.Open(src)
+		if errors.Is(err, fs.ErrNotExist) && wantSHA != "" {
+			return false, nil
+		}
+		if err != nil {
+			return false, failure(archiveFailed, "reading "+entry, err)
+		}
+		defer func() { _ = in.Close() }() // read only
+		w, err := zw.Create(entry)
+		if err != nil {
+			return false, failure(archiveFailed, "adding "+entry, err)
+		}
+		h := sha256.New()
+		n, err := io.Copy(io.MultiWriter(w, h), in)
+		if err != nil {
+			return false, failure(archiveFailed, "adding "+entry, err)
+		}
+		sum := hex.EncodeToString(h.Sum(nil))
+		if wantSHA != "" && sum != wantSHA {
+			return false, failure("couldn't make the download: the picture "+entry+" isn't the picture HOPS recorded "+
+				"(its file was changed). Nothing was downloaded. Run Check database on Settings › Database", "adding "+entry,
+				errors.New("fingerprint "+sum))
+		}
+		man.Files = append(man.Files, ArchiveFile{Path: entry, Size: n, SHA256: sum})
+		return true, nil
+	}
+	if _, err := add(archiveDBName, plain, ""); err != nil {
+		return err
+	}
+	for _, p := range pics {
+		ok, err := add(archivePictures+p.file, filepath.Join(s.pictures.Dir(), p.file), p.sha)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			man.Missing = append(man.Missing, archivePictures+p.file)
+		}
+	}
+	raw, err := json.MarshalIndent(man, "", "  ")
+	if err != nil {
+		return failure(archiveFailed, "writing the manifest", err)
+	}
+	w, err := zw.Create(archiveManifest)
+	if err == nil {
+		_, err = w.Write(raw)
+	}
+	if err == nil {
+		err = zw.Close()
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if err != nil {
+		return failure(archiveFailed, "finishing the archive", err)
+	}
+	return nil
+}
+
+func copyTo(src, dst string) (err error) {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }() // read only
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := out.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+	}()
+	if _, err = io.Copy(out, in); err != nil {
+		return err
+	}
+	return out.Sync()
+}
+
+// ---- scrubbing a copy of either form ---------------------------------------------------------------------
+
+// scrubAnyForm scrubs the database copy at path whatever its form, and answers the form: the new form by
+// Scrub; an old form (a backup an earlier release made) by scrubOldForm, as those releases scrubbed it.
+func scrubAnyForm(ctx context.Context, path string) (string, error) {
+	db, err := openCopyReadOnly(path)
+	if err != nil {
+		return "", failure(scrubFailed, "opening the copy", err)
+	}
+	form, ferr := FindForm(ctx, db)
+	if cerr := db.Close(); cerr != nil && ferr == nil {
+		ferr = cerr
+	}
+	if ferr != nil {
+		return "", failure(scrubFailed, "reading the copy's form", ferr)
+	}
+	switch form {
+	case FormNew:
+		return form, Scrub(ctx, path)
+	case FormEmpty:
+		return "", failure(scrubFailed, "reading the copy's form", errors.New("an empty database"))
+	}
+	return form, scrubOldForm(ctx, path)
+}
+
+// scrubOldForm removes from an OLD-form database copy what a backup never holds (R17), as releases 3.0 and
+// 3.1 did and more: the sign-ins, the server's secrets, the admin's password, and the addresses from a file
+// that may name public sites. Then it compacts the copy and checks they are gone.
+func scrubOldForm(ctx context.Context, path string) error {
+	uri, err := database.SQLiteFileURI(path, "mode=rw")
+	if err != nil {
+		return failure(scrubFailed, "naming the copy", err)
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return failure(scrubFailed, "opening the copy", err)
+	}
+	defer func() { _ = db.Close() }() // the success path closes it and checks the error
+	db.SetMaxOpenConns(1)
+	for _, p := range []string{`PRAGMA journal_mode=MEMORY`, `PRAGMA secure_delete=ON`} {
+		var got any
+		if err := db.QueryRowContext(ctx, p).Scan(&got); err != nil {
+			return failure(scrubFailed, "opening the copy", err)
+		}
+	}
+	has := func(table string) (bool, error) {
+		var n int
+		err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&n)
+		return n == 1, err
+	}
+	steps := []struct{ table, change, left string }{
+		{"sessions", `DELETE FROM sessions`, `SELECT count(*) FROM sessions`},
+		{"server_secrets", `DELETE FROM server_secrets`, `SELECT count(*) FROM server_secrets`},
+		{"users", `UPDATE users SET password_hash = '', must_change_password = 0`, `SELECT count(*) FROM users WHERE password_hash != ''`},
+		{"scan_file_entries", `DELETE FROM scan_file_entries WHERE ` + privateEntries, `SELECT count(*) FROM scan_file_entries WHERE ` + privateEntries},
+		{"helper_codes", `DELETE FROM helper_codes`, `SELECT count(*) FROM helper_codes`},
+	}
+	var present []int
+	for i, st := range steps {
+		ok, err := has(st.table)
+		if err != nil {
+			return failure(scrubFailed, "looking for "+st.table, err)
+		}
+		if !ok {
+			continue
+		}
+		if _, err := db.ExecContext(ctx, st.change); err != nil {
+			return failure(scrubFailed, "scrubbing "+st.table, err)
+		}
+		present = append(present, i)
+	}
+	if _, err := db.ExecContext(ctx, `VACUUM`); err != nil {
+		return failure(scrubFailed, "compacting the copy", err)
+	}
+	for _, i := range present {
+		var n int
+		if err := db.QueryRowContext(ctx, steps[i].left).Scan(&n); err != nil {
+			return failure(scrubFailed, "checking "+steps[i].table, err)
+		}
+		if n != 0 {
+			return failure(scrubFailed, "checking "+steps[i].table, fmt.Errorf("%d rows still there", n))
+		}
+	}
+	if err := db.Close(); err != nil {
+		return failure(scrubFailed, "finishing the copy", err)
+	}
+	return nil
+}
+
+// ---- Add a backup from a file ----------------------------------------------------------------------------
+
+// UploadLimits are the size limits of Add a backup from a file (Settings › Global settings › Uploads).
+type UploadLimits struct {
+	Total      int64 // the whole file, and what it unpacks to; 0: adding backups is switched off
+	Icon       int64 // one picture of an icon (format 1)
+	Background int64 // one picture of a background (format 1)
+	// SizeWords says a size in words ("25 MB"), as the Settings page says it.
+	SizeWords func(int64) string
+}
+
+// AddedBackup is what Add a backup from a file did.
+type AddedBackup struct {
+	Backup Backup
+	// NoPictures: the file was a bare database, with no pictures in it.
+	NoPictures bool
+	// Pictures: how many pictures came with it.
+	Pictures int
+	// Missing: pictures the backup needs that didn't come with it and HOPS doesn't have (at most 200 named).
+	Missing []string
+	// Skipped: pictures in the file that weren't taken, each with why (too large, not a usable picture).
+	Skipped []string
+	// OldForm: the backup is from an earlier HOPS ("" when it is in this HOPS's form); a restore converts it.
+	OldForm string
+}
+
+const (
+	addFromFileFailed = "couldn't add the backup, and nothing was stored. Check that the disk HOPS keeps its data on " +
+		"has room, then try again"
+	notAHOPSBackup = "this file is not a HOPS backup"
+)
+
+var (
+	zipMagic    = []byte("PK\x03\x04")
+	gzipMagic   = []byte{0x1f, 0x8b}
+	sqliteMagic = []byte("SQLite format 3\x00")
+)
+
+// AddFromFile stores the uploaded file r as a backup (reason "added", pinned). A file that can't be used is
+// refused with a *NotUsableBackup saying which way; nothing is stored then.
+func (s *BackupService) AddFromFile(ctx context.Context, r io.Reader, lim UploadLimits) (added *AddedBackup, err error) {
+	words := lim.SizeWords
+	if words == nil {
+		words = func(n int64) string { return fmt.Sprintf("%d bytes", n) }
+	}
+	if lim.Total <= 0 {
+		return nil, notUsable("adding backups from a file is switched off (Largest backup you can upload is 0, in Settings › Global settings › Uploads)")
+	}
+	dir := s.Dir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, failure(addFromFileFailed, "making the backups folder", err)
+	}
+	work, err := os.MkdirTemp(dir, uploadTempPrefix+"*.tmp")
+	if err != nil {
+		return nil, failure(addFromFileFailed, "making room for the upload", err)
+	}
+	defer func() { _ = os.RemoveAll(work) }() // a leftover is swept and said at the next start (SweepBackupTemps)
+	raw := filepath.Join(work, "upload")
+	n, err := writeLimited(raw, r, lim.Total)
+	if err != nil {
+		return nil, failure(addFromFileFailed, "receiving the file", err)
+	}
+	if n > lim.Total {
+		return nil, notUsable("this file is larger than %s, the most HOPS accepts (Largest backup you can upload, in Settings › Global settings › Uploads)", words(lim.Total))
+	}
+	head, err := readHead(raw, 16)
+	if err != nil {
+		return nil, failure(addFromFileFailed, "reading the file", err)
+	}
+	plain := filepath.Join(work, archiveDBName)
+	in := &addInput{plain: plain, madeAt: 0}
+	switch {
+	case bytes.HasPrefix(head, zipMagic):
+		zr, err := zip.OpenReader(raw)
+		if err != nil {
+			return nil, &NotUsableBackup{Why: "this is not a readable .zip archive", Err: err}
+		}
+		defer func() { _ = zr.Close() }() // read only
+		if err := s.readArchive(&zr.Reader, in, lim, words); err != nil {
+			return nil, err
+		}
+	case bytes.HasPrefix(head, gzipMagic):
+		switch err := gunzipTo(raw, plain, lim.Total); {
+		case errors.Is(err, errTooLarge):
+			return nil, notUsable("this file unpacks to more than %s, the most HOPS accepts (Largest backup you can upload, in Settings › Global settings › Uploads)", words(lim.Total))
+		case err != nil:
+			var dmg *damagedFile
+			if errors.As(err, &dmg) {
+				return nil, &NotUsableBackup{Why: "this compressed file is damaged", Err: err}
+			}
+			return nil, failure(addFromFileFailed, "unpacking the file", err)
+		}
+		in.bare = true
+	case bytes.HasPrefix(head, sqliteMagic):
+		if err := os.Rename(raw, plain); err != nil {
+			return nil, failure(addFromFileFailed, "moving the file", err)
+		}
+		in.bare = true
+	default:
+		return nil, notUsable(notAHOPSBackup)
+	}
+	return s.addDatabase(ctx, in, work)
+}
+
+// addInput is what the uploaded file gave: the plain database, and (from an archive) its facts and pictures.
+type addInput struct {
+	plain   string
+	bare    bool  // a bare database: no manifest, no pictures
+	madeAt  int64 // from the manifest; 0: not known
+	without bool  // made without a check
+	format  int   // the archive's format (0 for a bare database)
+	// pictures: the archive's picture entries, with the fingerprint its manifest gives each.
+	pictures []archivePicture
+	missing  []string
+	skipped  []string
+	zr       *zip.Reader
+}
+
+type archivePicture struct {
+	entry *zip.File
+	sha   string
+	limit int64
+}
+
+// addDatabase checks, scrubs, compresses and records the plain database in, with its pictures.
+func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work string) (*AddedBackup, error) {
+	form, err := checkUploadedDatabase(ctx, in.plain)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := scrubAnyForm(ctx, in.plain); err != nil {
+		return nil, err
+	}
+	out := &AddedBackup{NoPictures: in.bare, Skipped: in.skipped}
+	if form != FormNew {
+		out.OldForm = form
+	}
+	// Which pictures the backup needs. The new form says so itself; an old archive's are the ones it brought.
+	var needs []string
+	if form == FormNew {
+		db, err := openCopyReadOnly(in.plain)
+		if err != nil {
+			return nil, failure(addFromFileFailed, "opening the backup", err)
+		}
+		needs, err = NeededPictures(ctx, db)
+		if cerr := db.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return nil, failure(addFromFileFailed, "reading which pictures the backup needs", err)
+		}
+	} else if len(in.pictures) > 0 {
+		if err := writeOldPictureNames(ctx, in.plain, in.pictures); err != nil {
+			return nil, err
+		}
+	}
+	now := s.now()
+	madeAt := in.madeAt
+	if madeAt <= 0 || madeAt > now {
+		madeAt = now // a bare database carries no time of its own: the moment it was added
+	}
+	s.makeMu.Lock()
+	defer s.makeMu.Unlock()
+	name, err := s.newName(ctx, madeAt, backupAdded, "")
+	if err != nil {
+		return nil, err
+	}
+	gz := filepath.Join(work, name)
+	if err := gzipTo(in.plain, gz); err != nil {
+		return nil, failure(addFromFileFailed, "compressing the backup", err)
+	}
+	info, err := os.Stat(gz)
+	if err != nil {
+		return nil, failure(addFromFileFailed, "reading the backup's size", err)
+	}
+	final := filepath.Join(s.Dir(), name)
+	if err := os.Rename(gz, final); err != nil {
+		return nil, failure(addFromFileFailed, "putting the backup in place", err)
+	}
+	var id int64
+	err = s.pictures.withPicturesAs(ctx, s.db, addFromFileFailed, "adding the backup's pictures", func(tx *sql.Tx, add *Adder) error {
+		have := map[string]bool{}
+		for _, p := range in.pictures {
+			b, why, err := readArchivePicture(p)
+			if err != nil {
+				return err
+			}
+			if why == "" {
+				if _, kerr := add.Kept(b); kerr != nil {
+					var refused *Refused
+					if !errors.As(kerr, &refused) { // a failure of HOPS's own, not a refusal of the picture itself
+						return kerr
+					}
+					why = "isn't a usable picture"
+				}
+			}
+			if why != "" {
+				out.Skipped = append(out.Skipped, p.entry.Name+" ("+why+")")
+				continue
+			}
+			have[p.sha] = true
+			out.Pictures++
+		}
+		var record []string
+		if form == FormNew {
+			for _, sha := range needs {
+				var n int
+				if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM picture_files WHERE sha256 = ?`, sha).Scan(&n); err != nil {
+					return failure(addFromFileFailed, "checking the backup's pictures", err)
+				}
+				if n == 1 {
+					record = append(record, sha)
+				} else if len(out.Missing) < maxListedInAnswers {
+					out.Missing = append(out.Missing, sha)
+				}
+			}
+		} else {
+			for sha := range have {
+				record = append(record, sha)
+			}
+			out.Missing = in.missing
+		}
+		var rerr error
+		id, rerr = recordBackupIn(ctx, tx, NewBackup{FileName: name, MadeAt: madeAt, AddedAt: now, Reason: backupAdded,
+			MadeWithoutCheck: in.without, Bytes: info.Size()}, record)
+		return rerr
+	})
+	if err != nil {
+		if rmErr := s.remove(final); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+			return nil, failure("couldn't add the backup, and couldn't delete the file it had stored. It is listed on Settings › "+
+				"Backups as a file HOPS has no details of: delete it there", "deleting "+name, rmErr)
+		}
+		return nil, err
+	}
+	b, err := GetBackup(ctx, s.db, id)
+	if err != nil {
+		return nil, err
+	}
+	out.Backup = *b
+	slices.Sort(out.Skipped)
+	return out, nil
+}
+
+// checkUploadedDatabase checks the plain database is a sound HOPS backup this HOPS can use, and answers its form.
+func checkUploadedDatabase(ctx context.Context, path string) (string, error) {
+	db, err := openCopyReadOnly(path)
+	if err != nil {
+		return "", failure(addFromFileFailed, "opening the file", err)
+	}
+	defer func() { _ = db.Close() }() // read only
+	problems, err := quickCheck(ctx, db)
+	if err != nil {
+		return "", &NotUsableBackup{Why: "this file is not a HOPS backup, or it is damaged", Err: err}
+	}
+	if len(problems) > 0 {
+		return "", &NotUsableBackup{Why: "this backup is damaged", Err: errors.New(strings.Join(problems, "; "))}
+	}
+	form, err := FindForm(ctx, db)
+	var uf *UpgradeFailure
+	switch {
+	case errors.As(err, &uf) && uf.Kind == UpgradeFailNewer:
+		return "", &NotUsableBackup{Why: "this backup was made by a newer HOPS; update HOPS to use it", Err: err}
+	case err != nil, form == FormEmpty:
+		return "", &NotUsableBackup{Why: notAHOPSBackup, Err: err}
+	}
+	if form != FormNew {
+		return form, nil
+	}
+	f, err := ReadDataFacts(ctx, db)
+	if err != nil {
+		return "", &NotUsableBackup{Why: "this backup is damaged", Err: err}
+	}
+	if c, err := version.CompareRelease(f.LastRunVersion, version.String()); err == nil && c > 0 {
+		return "", notUsable("this backup was made by a newer HOPS (%s); update HOPS to use it", trunc(f.LastRunVersion))
+	}
+	rows, err := db.QueryContext(ctx, `PRAGMA foreign_key_check`)
+	if err != nil {
+		return "", &NotUsableBackup{Why: "this backup is damaged", Err: err}
+	}
+	broken := rows.Next()
+	if err := rows.Close(); err != nil {
+		return "", &NotUsableBackup{Why: "this backup is damaged", Err: err}
+	}
+	if broken {
+		return "", notUsable("this backup is damaged: parts of it point at things that aren't in it")
+	}
+	return form, nil
+}
+
+// writeOldPictureNames writes, into the old-form copy at path, which fingerprint each old picture address had.
+func writeOldPictureNames(ctx context.Context, path string, pics []archivePicture) error {
+	uri, err := database.SQLiteFileURI(path, "mode=rw")
+	if err != nil {
+		return failure(addFromFileFailed, "naming the backup", err)
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return failure(addFromFileFailed, "opening the backup", err)
+	}
+	defer func() { _ = db.Close() }() // the success path closes it and checks the error
+	db.SetMaxOpenConns(1)
+	err = inTxAs(ctx, db, addFromFileFailed, func(q querier) error {
+		if _, err := q.ExecContext(ctx, `DROP TABLE IF EXISTS `+oldPictureNamesTable); err != nil {
+			return failure(addFromFileFailed, "noting the backup's pictures", err)
+		}
+		if _, err := q.ExecContext(ctx, `CREATE TABLE `+oldPictureNamesTable+` (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL) STRICT`); err != nil {
+			return failure(addFromFileFailed, "noting the backup's pictures", err)
+		}
+		for _, p := range pics {
+			if _, err := q.ExecContext(ctx, `INSERT INTO `+oldPictureNamesTable+` (path, sha256) VALUES (?, ?)`, p.entry.Name, p.sha); err != nil {
+				return failure(addFromFileFailed, "noting the backup's pictures", err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if err := db.Close(); err != nil {
+		return failure(addFromFileFailed, "finishing the backup", err)
+	}
+	return nil
+}
+
+// readArchive checks every entry and the manifest of an archive, unpacks its database to in.plain, and lists
+// its pictures (read later, one at a time).
+func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimits, words func(int64) string) error {
+	if len(zr.File) > maxArchiveEntries {
+		return notUsable("the archive has %d entries (at most %d are allowed)", len(zr.File), maxArchiveEntries)
+	}
+	entries := map[string]*zip.File{}
+	var total uint64
+	for _, f := range zr.File {
+		kind, err := archiveEntryKind(f)
+		if err != nil {
+			return err
+		}
+		if kind == "dir" {
+			continue
+		}
+		if entries[f.Name] != nil {
+			return notUsable("the archive has %q twice", f.Name)
+		}
+		entries[f.Name] = f
+		total += f.UncompressedSize64
+	}
+	if total > uint64(lim.Total) {
+		return notUsable("the archive's contents are larger than %s, the most HOPS accepts (Largest backup you can upload, in Settings › Global settings › Uploads)", words(lim.Total))
+	}
+	mf := entries[archiveManifest]
+	if mf == nil {
+		return notUsable("the archive has no manifest.json, so it isn't a HOPS backup archive")
+	}
+	if entries[archiveDBName] == nil {
+		return notUsable("the archive has no hops.db")
+	}
+	man, err := readManifest(mf)
+	if err != nil {
+		return err
+	}
+	in.format, in.without = man.FormatVersion, man.MadeWithoutCheck
+	if at, ok := hopstime.ParseMillisText(man.BackupCreatedAt); ok {
+		in.madeAt = at
+	} else if t, ok := hopstime.Parse(man.BackupCreatedAt); ok {
+		in.madeAt = t.UnixMilli() // format 1 wrote the time with its zone
+	}
+	listed := map[string]ArchiveFile{}
+	for _, f := range man.Files {
+		if len(f.SHA256) != 64 || strings.ContainsFunc(f.SHA256, func(r rune) bool { return !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') }) {
+			return notUsable("the manifest has no valid SHA-256 for %q", f.Path)
+		}
+		if _, dup := listed[f.Path]; dup {
+			return notUsable("the manifest lists %q twice", f.Path)
+		}
+		if entries[f.Path] == nil {
+			return notUsable("the manifest lists %q but the archive doesn't have it", f.Path)
+		}
+		listed[f.Path] = f
+	}
+	for name := range entries {
+		if _, ok := listed[name]; !ok && name != archiveManifest {
+			return notUsable("the archive has %q, which its manifest doesn't list", name)
+		}
+	}
+	for i, m := range man.Missing {
+		if i >= maxListedInAnswers {
+			break
+		}
+		in.missing = append(in.missing, trunc(m))
+	}
+	if err := extractChecked(entries[archiveDBName], listed[archiveDBName], in.plain, lim.Total, words); err != nil {
+		return err
+	}
+	names := make([]string, 0, len(entries))
+	for name := range entries {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		if name == archiveDBName || name == archiveManifest {
+			continue
+		}
+		limit := max(lim.Icon, lim.Background)
+		if strings.HasPrefix(name, "icons/") {
+			limit = lim.Icon
+		} else if strings.HasPrefix(name, "backgrounds/") {
+			limit = lim.Background
+		}
+		if man.FormatVersion == archiveFormatNow {
+			// The name says the fingerprint; it must be the one the manifest gives.
+			if sha, _, _ := strings.Cut(strings.TrimPrefix(name, archivePictures), "."); sha != listed[name].SHA256 {
+				return notUsable("the archive's picture %q isn't named by its fingerprint (the archive was changed or damaged)", name)
+			}
+		}
+		f := entries[name]
+		if limit <= 0 || f.UncompressedSize64 > uint64(limit) {
+			in.skipped = append(in.skipped, name+" (larger than the "+words(limit)+" allowed for a picture)")
+			continue
+		}
+		if int64(f.UncompressedSize64) != listed[name].Size {
+			return notUsable("%s is %d bytes but the manifest says %d (the archive was changed or damaged)", name, f.UncompressedSize64, listed[name].Size)
+		}
+		in.pictures = append(in.pictures, archivePicture{entry: f, sha: listed[name].SHA256, limit: limit})
+	}
+	return nil
+}
+
+// archiveEntryKind checks an entry's path and says what it is: "db", "manifest", "dir" or "picture".
+func archiveEntryKind(f *zip.File) (string, error) {
+	name := f.Name
+	switch {
+	case name == "":
+		return "", notUsable("the archive has an entry with no name")
+	case strings.ContainsAny(name, "\\\x00"):
+		return "", notUsable("the archive has an unsafe path %q", name)
+	case strings.HasPrefix(name, "/") || (len(name) > 1 && name[1] == ':'):
+		return "", notUsable("the archive has an absolute path %q", name)
+	}
+	for _, seg := range strings.Split(strings.TrimSuffix(name, "/"), "/") {
+		if seg == ".." || seg == "." || seg == "" {
+			return "", notUsable("the archive has a path that leaves its folder (%q)", name)
+		}
+	}
+	mode := f.Mode()
+	if strings.HasSuffix(name, "/") || mode.IsDir() {
+		if name == "icons/" || name == "backgrounds/" || name == archivePictures {
+			return "dir", nil
+		}
+		return "", notUsable("the archive has an unexpected folder %q", name)
+	}
+	if mode&fs.ModeSymlink != 0 {
+		return "", notUsable("the archive has a link (%q); links are not allowed", name)
+	}
+	if mode&fs.ModeType != 0 {
+		return "", notUsable("the archive has %q, which is not a plain file", name)
+	}
+	switch name {
+	case archiveDBName:
+		return "db", nil
+	case archiveManifest:
+		return "manifest", nil
+	}
+	folder, file, ok := strings.Cut(name, "/")
+	if !ok || strings.Contains(file, "/") || (folder != "icons" && folder != "backgrounds" && folder+"/" != archivePictures) {
+		return "", notUsable("the archive has an unexpected file %q (only hops.db, manifest.json and picture files are allowed)", name)
+	}
+	if strings.HasPrefix(file, ".") || strings.ContainsFunc(file, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return "", notUsable("the archive has a picture with an unsafe name (%q)", name)
+	}
+	return "picture", nil
+}
+
+func readManifest(f *zip.File) (*ArchiveManifest, error) {
+	if f.UncompressedSize64 > maxManifestBytes {
+		return nil, notUsable("the archive's manifest is too large")
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return nil, &NotUsableBackup{Why: "the archive's manifest can't be read", Err: err}
+	}
+	defer func() { _ = rc.Close() }() // read only
+	raw, err := io.ReadAll(io.LimitReader(rc, maxManifestBytes+1))
+	if err != nil || len(raw) > maxManifestBytes {
+		return nil, &NotUsableBackup{Why: "the archive's manifest can't be read", Err: err}
+	}
+	var man ArchiveManifest
+	if err := json.Unmarshal(raw, &man); err != nil {
+		return nil, &NotUsableBackup{Why: "the archive's manifest is damaged", Err: err}
+	}
+	switch {
+	case man.Format != archiveFormat:
+		return nil, notUsable("the archive's manifest isn't a HOPS backup manifest")
+	case man.FormatVersion > archiveFormatNow:
+		return nil, notUsable("the archive was made by a newer HOPS (format %d); update HOPS to use it", man.FormatVersion)
+	case man.FormatVersion < archiveFormatOld:
+		return nil, notUsable("the archive's manifest has no valid format version")
+	}
+	return &man, nil
+}
+
+// extractChecked unpacks one entry to dst, checking its size and fingerprint against the manifest.
+func extractChecked(f *zip.File, want ArchiveFile, dst string, limit int64, words func(int64) string) (err error) {
+	if f.UncompressedSize64 > uint64(limit) {
+		return notUsable("%s is larger than the %s allowed", f.Name, words(limit))
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return &NotUsableBackup{Why: f.Name + " can't be read from the archive", Err: err}
+	}
+	defer func() { _ = rc.Close() }() // read only
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return failure(addFromFileFailed, "unpacking "+f.Name, err)
+	}
+	defer func() {
+		if cerr := out.Close(); cerr != nil && err == nil {
+			err = failure(addFromFileFailed, "unpacking "+f.Name, cerr)
+		}
+	}()
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(rc, limit+1))
+	if err != nil {
+		return &NotUsableBackup{Why: f.Name + " is damaged in the archive", Err: err}
+	}
+	if n > limit {
+		return notUsable("%s is larger than the %s allowed", f.Name, words(limit))
+	}
+	if n != want.Size {
+		return notUsable("%s is %d bytes but the manifest says %d (the archive was changed or damaged)", f.Name, n, want.Size)
+	}
+	if hex.EncodeToString(h.Sum(nil)) != want.SHA256 {
+		return notUsable("%s doesn't match its SHA-256 in the manifest (the archive was changed or damaged)", f.Name)
+	}
+	return nil
+}
+
+// readArchivePicture reads one picture of an archive into memory (at most its limit) and checks it against
+// the manifest. why: it is skipped, with the reason; err: the archive can't be used at all.
+func readArchivePicture(p archivePicture) (b []byte, why string, err error) {
+	rc, err := p.entry.Open()
+	if err != nil {
+		return nil, "", &NotUsableBackup{Why: p.entry.Name + " can't be read from the archive", Err: err}
+	}
+	defer func() { _ = rc.Close() }() // read only
+	b, err = io.ReadAll(io.LimitReader(rc, p.limit+1))
+	if err != nil {
+		return nil, "", &NotUsableBackup{Why: p.entry.Name + " is damaged in the archive", Err: err}
+	}
+	if int64(len(b)) > p.limit {
+		return nil, "larger than is allowed for a picture", nil
+	}
+	sum := sha256.Sum256(b)
+	if hex.EncodeToString(sum[:]) != p.sha {
+		return nil, "", notUsable("%s doesn't match its SHA-256 in the manifest (the archive was changed or damaged)", p.entry.Name)
+	}
+	return b, "", nil
+}
+
+// writeLimited writes at most limit+1 bytes of r to a new file at path and answers how many it wrote.
+func writeLimited(path string, r io.Reader, limit int64) (n int64, err error) {
+	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return 0, err
+	}
+	defer func() {
+		if cerr := out.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+	}()
+	return io.Copy(out, io.LimitReader(r, limit+1))
+}
+
+func readHead(path string, n int) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }() // read only
+	head := make([]byte, n)
+	got, err := io.ReadFull(f, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	return head[:got], nil
+}
