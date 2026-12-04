@@ -12,11 +12,11 @@ import (
 )
 
 // openBackupManager is the one backup manager for dbPath (shared with the
-// router), with every clean-up held until the settings have been read
-// (Number of backups kept, and the day's wait after the move to it, Task
-// 172): the backups taken before an upgrade's conversion come before
-// settings.New, and a clean-up then would plan with the built-in 100, not
-// the admin's number. api.NewRouter sets the real wait.
+// router), with every automatic clean-up held until the settings have been
+// read (Number of backups kept): the backups taken before an upgrade's
+// conversion come before the settings are opened, and a clean-up then would
+// plan with the built-in 100, not the admin's number. api.NewRouter releases
+// the hold on a normal start (the look-only preview keeps its own).
 func openBackupManager(dbPath string) *database.BackupManager {
 	bm := database.SharedBackupManager(dbPath)
 	bm.SetCleanupWait(time.Now().AddDate(100, 0, 0))

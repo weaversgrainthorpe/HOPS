@@ -375,6 +375,10 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	if LookOnly(cfg) {
 		// The look-only preview deletes no backup (lookonly_dev.go): its clean-ups wait for good.
 		backupManager.SetCleanupWait(time.Now().AddDate(100, 0, 0))
+	} else {
+		// A normal start: the settings are read, so start-up's hold on the automatic clean-ups
+		// (cmd/hops openBackupManager) is released. Nothing waits on a new install.
+		backupManager.SetCleanupWait(time.Time{})
 	}
 
 	// The attic sweep reads what the running app references.

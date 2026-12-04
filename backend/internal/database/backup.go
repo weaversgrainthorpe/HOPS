@@ -273,9 +273,9 @@ type BackupManager struct {
 	damagedKept *BackupProblem // a damaged database kept aside (dismissible, kept across restarts)
 	overNumber  *BackupProblem // the backups couldn't be counted, so the clean-up deleted none
 	// cleanupWait: the automatic clean-ups (after a backup, daily) delete
-	// nothing before this moment (the day after the upgrade to one number,
-	// Task 172; until the settings are read at start). Clean up now is the
-	// admin's own choice and doesn't wait. Guarded by mu.
+	// nothing before this moment (until the settings are read at start; for
+	// good in the look-only preview). Clean up now is the admin's own choice
+	// and doesn't wait. Guarded by mu.
 	cleanupWait time.Time
 	markErr     *BackupProblem // a "made without a check" mark couldn't be written (dismissible)
 	createMu    sync.Mutex     // one backup at a time, check to clean-up (lock order: before mu and atticMu)
@@ -2053,9 +2053,9 @@ func (bm *BackupManager) CleanupOldBackups() error {
 
 // SetCleanupWait makes the automatic clean-ups (after a backup, daily) delete
 // nothing before until (zero: no wait). Start-up sets it to "until the
-// settings are read" before its first backups, and the router then to the
-// day after the upgrade to one number (Task 172), so no backup is deleted by
-// the new rule before its notice has been shown.
+// settings are read" before its first backups, and the router then lets the
+// clean-ups go (a normal start) or holds them for good (the look-only
+// preview).
 func (bm *BackupManager) SetCleanupWait(until time.Time) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
@@ -2082,7 +2082,7 @@ func (bm *BackupManager) cleanupOldBackups() error {
 		return nil
 	}
 	if w := bm.CleanupWait(); !w.IsZero() {
-		slog.Info("old backups not cleaned up yet: the automatic clean-ups wait (for the settings at start, or the day after the move to Number of backups kept)", "component", "backup", "until", hopstime.Stamp(w))
+		slog.Info("old backups not cleaned up yet: the automatic clean-ups wait (until the settings are read at start, or for good in the look-only preview)", "component", "backup", "until", hopstime.Stamp(w))
 		return nil
 	}
 	plan, err := bm.PlanCleanup()
@@ -2122,7 +2122,7 @@ type BackupCount struct {
 	// Held: HOPS's database is damaged, so no clean-up deletes anything.
 	Held bool `json:"held,omitempty"`
 	// FirstCleanupFrom: the automatic clean-ups wait until this moment (UTC,
-	// with a Z; the day after the upgrade to one number, Task 172).
+	// with a Z). "" when they don't wait.
 	FirstCleanupFrom string `json:"firstCleanupFrom,omitempty"`
 }
 

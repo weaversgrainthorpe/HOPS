@@ -67,8 +67,8 @@ type RetentionPolicy struct {
 	// (said on Settings › Backups and as a notice, never silently).
 	Unreadable bool `json:"unreadable,omitempty"`
 	// CleanupWaitUntil: the automatic clean-ups wait until this moment (UTC,
-	// RFC 3339 with Z; the day after the upgrade to one number), so the
-	// Backups page says so (Task 172 review #7). "" when they don't wait.
+	// RFC 3339 with Z), so the Backups page says so (Task 172 review #7).
+	// "" when they don't wait.
 	CleanupWaitUntil string `json:"cleanupWaitUntil,omitempty"`
 }
 
