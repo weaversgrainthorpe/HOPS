@@ -447,6 +447,10 @@
 <style>
   .zone-map {
     padding: 0.5rem 1rem 0.25rem;
+    /* On a wide window the map stops growing (owner 2026-12-04: at full width it was too large): about two thirds of
+       a 1920 px window's row. Its hours line up with it, as the box itself is what is measured. */
+    max-width: 60rem;
+    box-sizing: border-box;
   }
   .hour-probe {
     position: relative;
