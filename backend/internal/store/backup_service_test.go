@@ -611,3 +611,21 @@ func TestABackupMadeWithoutItsCheckSaysWhy(t *testing.T) {
 		t.Fatalf("still said after a checked backup: %+v", u)
 	}
 }
+
+// A safety backup before an upgrade that the admin has unpinned since is never reused: it may be cleaned up, and
+// the safety backup must never be (tenet 9), so a new, pinned one is made.
+func TestAnUnpinnedUpgradeBackupIsNeverReused(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	first, _, err := f.s.MakeUnlessCurrent(ctx, backupBeforeUpgrade, "3.3.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.SetPinned(ctx, first.Backup.FileName, false); err != nil {
+		t.Fatal(err)
+	}
+	again, reused, err := f.s.MakeUnlessCurrent(ctx, backupBeforeUpgrade, "3.3.0")
+	if err != nil || reused || again.Backup.FileName == first.Backup.FileName || !again.Backup.Pinned {
+		t.Fatalf("after unpinning: %v reused=%v %+v", err, reused, again)
+	}
+}

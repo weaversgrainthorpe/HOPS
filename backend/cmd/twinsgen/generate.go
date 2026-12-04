@@ -120,6 +120,8 @@ func lists(f *file) error {
 	f.line("/** The icon sets HOPS includes, in the order the icon lists show them. (Go: iconsets.Prefixes) */")
 	f.line("export const ICON_NAME_SETS = %s as const;", js(iconsets.Prefixes))
 
+	// The word in an old backup file's name, which Check database still names its backups by until it reads
+	// HOPS's list of backups (Settings › Backups itself uses BACKUP_REASONS, the stored reasons).
 	keys := make([]string, 0, len(database.BackupReasons))
 	for k := range database.BackupReasons {
 		keys = append(keys, k)
@@ -127,10 +129,10 @@ func lists(f *file) error {
 	sort.Strings(keys)
 	f.line("")
 	f.line("/**")
-	f.line(" * The reasons HOPS itself puts in a backup's name; upgradePrefix and a version is the safety backup")
-	f.line(" * before a later upgrade. (Go: database.BackupReasons)")
+	f.line(" * The word in a backup file's name, as Check database names the backups it couldn't check; upgradePrefix")
+	f.line(" * and a version is the safety backup before a later upgrade. (Go: database.BackupReasons)")
 	f.line(" */")
-	f.line("export const BACKUP_REASONS = {")
+	f.line("export const BACKUP_FILE_WORDS = {")
 	for _, k := range keys {
 		f.line("  %s: %s,", k, js(database.BackupReasons[k]))
 	}
@@ -503,5 +505,7 @@ func choiceLists() []choice {
 		{"store.DomainChecks", "What trying a result's link on Your domain found.", "DOMAIN_CHECKS", "DomainCheckOutcome", store.DomainChecks},
 		{"store.GatewayStates", "What the scan did with this computer's gateway.", "GATEWAY_STATES", "DiscoveryGatewayState", store.GatewayStates},
 		{"store.DetectorRuleKinds", "The kinds of signature a detector matches with.", "DETECTOR_RULE_KINDS", "DetectorRuleKind", store.DetectorRuleKinds},
+		// Settings › Backups (phase 3.6a): why a backup was made, as stored and as sent (one set of words).
+		{"store.BackupReasons", "Why a backup was made, as stored and sent: HOPS started, before a change, you made it, added from a file, before a restore, before a factory reset, before an upgrade.", "BACKUP_REASONS", "BackupReason", store.BackupReasons},
 	}
 }

@@ -132,6 +132,10 @@ export const GATEWAY_STATES: readonly DiscoveryGatewayState[] = ["checked", "not
 export type DetectorRuleKind = "path" | "body-contains" | "title-contains" | "header-key" | "body-pattern" | "title-pattern" | "header-pattern" | "cert-name" | "cert-pattern";
 export const DETECTOR_RULE_KINDS: readonly DetectorRuleKind[] = ["path", "body-contains", "title-contains", "header-key", "body-pattern", "title-pattern", "header-pattern", "cert-name", "cert-pattern"];
 
+/** Why a backup was made, as stored and sent: HOPS started, before a change, you made it, added from a file, before a restore, before a factory reset, before an upgrade. (Go: store.BackupReasons) */
+export type BackupReason = "startup" | "before-save" | "by-you" | "added" | "before-restore" | "before-factory-reset" | "before-upgrade";
+export const BACKUP_REASONS: readonly BackupReason[] = ["startup", "before-save", "by-you", "added", "before-restore", "before-factory-reset", "before-upgrade"];
+
 /** The folder shapes that draw a tab, so only these have a tab position (decision 4). (Go: store.FolderShapesWithTab) */
 export const FOLDER_SHAPES_WITH_TAB: readonly FolderShape[] = ["simple-tab","folder-flat","folder-paper","folder-outline","folder-cartoon","folder-open"];
 
@@ -145,10 +149,10 @@ export const TILE_SAFE_SCHEMES: readonly string[] = ["http://","https://","ftp:/
 export const ICON_NAME_SETS = ["mdi","simple-icons","fa6-solid","fa6-regular","fa6-brands"] as const;
 
 /**
- * The reasons HOPS itself puts in a backup's name; upgradePrefix and a version is the safety backup
- * before a later upgrade. (Go: database.BackupReasons)
+ * The word in a backup file's name, as Check database names the backups it couldn't check; upgradePrefix
+ * and a version is the safety backup before a later upgrade. (Go: database.BackupReasons)
  */
-export const BACKUP_REASONS = {
+export const BACKUP_FILE_WORDS = {
   before32: "pre-3.2-upgrade",
   beforeChange: "pre-config-update",
   beforeReset: "pre-factory-reset",

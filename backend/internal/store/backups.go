@@ -52,7 +52,9 @@ type NewBackup struct {
 	UpgradeTo string // a before-upgrade backup only: the release it was for
 	// MadeWithoutCheck: the database couldn't be checked before this backup (the backup still went ahead).
 	MadeWithoutCheck bool
-	Bytes            int64
+	// MadeAtUnknown: an added backup whose file didn't say when it was made (MadeAt is then AddedAt).
+	MadeAtUnknown bool
+	Bytes         int64
 }
 
 // Backup is one backup's facts.
@@ -65,6 +67,7 @@ type Backup struct {
 	UpgradeTo        string
 	Pinned           bool
 	MadeWithoutCheck bool
+	MadeAtUnknown    bool  // an added backup whose file didn't say when it was made: counted as the oldest
 	DamagedAt        int64 // 0: not found damaged
 	DamageDetail     string
 	Bytes            int64
@@ -98,9 +101,9 @@ func recordBackupIn(ctx context.Context, q querier, b NewBackup, pictures []stri
 	var id int64
 	err := func() error {
 		r, err := q.ExecContext(ctx, `INSERT INTO backups (file_name, made_at, added_at, reason, upgrade_to, pinned,
-  made_without_check, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  made_without_check, made_at_unknown, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			b.FileName, b.MadeAt, nullMoment(b.AddedAt), b.Reason, nullText(b.UpgradeTo), boolInt(StartsPinned(b.Reason)),
-			boolInt(b.MadeWithoutCheck), b.Bytes)
+			boolInt(b.MadeWithoutCheck), boolInt(b.MadeAtUnknown), b.Bytes)
 		if err != nil {
 			return failure(backupRecordFailed, "adding the row of "+trunc(b.FileName), err)
 		}
@@ -133,15 +136,15 @@ func GetBackup(ctx context.Context, db *sql.DB, id int64) (*Backup, error) {
 }
 
 // ListBackups is every backup, newest first (then the later file name first, so the order is the same
-// every time).
+// every time); an added backup whose made-at time isn't known comes after all the others, as the oldest.
 func ListBackups(ctx context.Context, db *sql.DB) ([]Backup, error) {
 	return readBackups(ctx, db, ``)
 }
 
 func readBackups(ctx context.Context, q querier, where string, args ...any) ([]Backup, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, file_name, made_at, coalesce(added_at, 0), reason, coalesce(upgrade_to, ''),
-  pinned, made_without_check, coalesce(damaged_at, 0), coalesce(damage_detail, ''), bytes FROM backups `+where+`
-  ORDER BY made_at DESC, file_name DESC`, args...)
+  pinned, made_without_check, made_at_unknown, coalesce(damaged_at, 0), coalesce(damage_detail, ''), bytes FROM backups `+where+`
+  ORDER BY made_at_unknown, made_at DESC, file_name DESC`, args...)
 	if err != nil {
 		return nil, failure(backupReadFailed, "reading the backups", err)
 	}
@@ -149,12 +152,12 @@ func readBackups(ctx context.Context, q querier, where string, args ...any) ([]B
 	var out []Backup
 	for rows.Next() {
 		var b Backup
-		var pinned, without int
-		if err := rows.Scan(&b.ID, &b.FileName, &b.MadeAt, &b.AddedAt, &b.Reason, &b.UpgradeTo, &pinned, &without,
+		var pinned, without, unknown int
+		if err := rows.Scan(&b.ID, &b.FileName, &b.MadeAt, &b.AddedAt, &b.Reason, &b.UpgradeTo, &pinned, &without, &unknown,
 			&b.DamagedAt, &b.DamageDetail, &b.Bytes); err != nil {
 			return nil, failure(backupReadFailed, "reading a backup's row", err)
 		}
-		b.Pinned, b.MadeWithoutCheck = pinned == 1, without == 1
+		b.Pinned, b.MadeWithoutCheck, b.MadeAtUnknown = pinned == 1, without == 1, unknown == 1
 		out = append(out, b)
 	}
 	if err := rows.Err(); err != nil {

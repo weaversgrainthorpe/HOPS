@@ -25,16 +25,17 @@ import BackupsPanel from './BackupsPanel.svelte';
 import { listBackups, createBackup, previewBackupCleanup, pinBackup, checkBackupImages, withHttpStatus, type BackupRow, type BackupsAnswer } from '$lib/utils/api';
 import { toast } from '$lib/stores/toast';
 import { formatDate } from '$lib/utils/dateTime';
+import type { BackupReason } from '$lib/generated/lists';
 
 // Task 187, review 1: the fixes, each named by its finding.
 
 const at = (iso: string) => formatDate(iso, 'dateTime');
-const b = (iso: string, kind: string, over: Partial<BackupRow> = {}): BackupRow => ({
-  name: `hops-backup-${iso.slice(0, 19).replace('T', '_').replace(/:/g, '-')}Z_${kind}.db.gz`,
+const b = (iso: string, reason: BackupReason, over: Partial<BackupRow> = {}): BackupRow => ({
+  name: `hops-backup-${iso.slice(0, 19).replace('T', '_').replace(/:/g, '-')}Z_${reason}.db.gz`,
   size: 2048,
   createdAt: iso,
-  kind,
-  pinned: kind !== 'startup' && kind !== 'pre-config-update',
+  reason,
+  pinned: reason !== 'startup' && reason !== 'before-save',
   ...over
 });
 
@@ -64,7 +65,7 @@ describe('BackupsPanel, review 1', () => {
   });
 
   it('F2: Create backup names the new backup by its date, and the unchecked warning says where Check database is', async () => {
-    const made = b('2026-11-25T06:00:00Z', 'manual');
+    const made = b('2026-11-25T06:00:00Z', 'by-you');
     const ok = vi.spyOn(toast, 'success');
     const warn = vi.spyOn(toast, 'warning');
     listed({ backups: [made], problems: [] });
@@ -84,9 +85,9 @@ describe('BackupsPanel, review 1', () => {
   });
 
   it('F3: Clean up now says the approved keep sentence, true for a backup you made and unpinned', async () => {
-    const mine = b('2026-01-01T00:00:00Z', 'manual', { pinned: false });
+    const mine = b('2026-01-01T00:00:00Z', 'by-you', { pinned: false });
     listed({ backups: [mine], problems: [], retention: { count: 3 }, cleanupDeletes: 1 });
-    vi.mocked(previewBackupCleanup).mockResolvedValue({ deletions: [{ name: mine.name, createdAt: mine.createdAt, size: 1, reason: 'older', kind: mine.kind }], retention: { count: 3 }, pictures: 0, picturesBytes: 0 });
+    vi.mocked(previewBackupCleanup).mockResolvedValue({ deletions: [{ name: mine.name, createdAt: mine.createdAt, size: 1, why: 'older', reason: mine.reason }], retention: { count: 3 }, pictures: 0, picturesBytes: 0 });
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: /Clean up now/ }));
     const region = await screen.findByRole('region', { name: 'Clean up preview' });
@@ -96,8 +97,8 @@ describe('BackupsPanel, review 1', () => {
 
   it('F7: two rows in one minute add what made them; the same kind too adds the seconds', async () => {
     const list = [
-      b('2026-11-26T18:40:30Z', 'pre-config-update'),
-      b('2026-11-26T18:40:10Z', 'manual'),
+      b('2026-11-26T18:40:30Z', 'before-save'),
+      b('2026-11-26T18:40:10Z', 'by-you'),
       b('2026-11-26T18:30:20Z', 'startup'),
       b('2026-11-26T18:30:05Z', 'startup')
     ];
@@ -119,7 +120,7 @@ describe('BackupsPanel, review 1', () => {
   });
 
   it('F13: the pin keeps one name, with pressed or not', async () => {
-    const one = b('2026-11-26T18:40:30Z', 'manual');
+    const one = b('2026-11-26T18:40:30Z', 'by-you');
     const two = b('2026-11-25T18:40:30Z', 'startup');
     listed({ backups: [one, two], problems: [] });
     render(BackupsPanel);
@@ -133,7 +134,7 @@ describe('BackupsPanel, review 1', () => {
 
   it('F21: unpinning names the number HOPS keeps (it is always in the list\'s answer)', async () => {
     const ok = vi.spyOn(toast, 'success');
-    const one = b('2026-11-26T18:40:30Z', 'manual');
+    const one = b('2026-11-26T18:40:30Z', 'by-you');
     listed({ backups: [one], problems: [] });
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: /^Pin the backup from / }));
@@ -154,7 +155,7 @@ describe('BackupsPanel, review 1', () => {
 
   it('F19: leftover temporary files HOPS couldn\'t remove are said', async () => {
     listed({
-      backups: [b('2026-11-26T18:40:30Z', 'manual')],
+      backups: [b('2026-11-26T18:40:30Z', 'by-you')],
       problems: [{ kind: 'temp-files-left', at: '2026-11-26T18:00:00Z', reason: "HOPS couldn't remove the temporary files" }]
     });
     render(BackupsPanel);
@@ -163,7 +164,7 @@ describe('BackupsPanel, review 1', () => {
     expect(within(p.closest('[role="alert"]') as HTMLElement).queryByText(/couldn't make/)).toBeNull();
   });
   it('R2-2: a Download refused as damaged says why, and the list is read again so the row shows it', async () => {
-    const one = b('2026-11-26T18:40:30Z', 'manual');
+    const one = b('2026-11-26T18:40:30Z', 'by-you');
     const why = "This backup is damaged and can't be downloaded. It is marked in the list on Settings › Backups; delete it there.";
     listed({ backups: [one], problems: [] });
     vi.mocked(checkBackupImages).mockRejectedValueOnce(withHttpStatus(new Error(why), 422));

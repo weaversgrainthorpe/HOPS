@@ -93,6 +93,20 @@ func notUsable(format string, a ...any) error {
 	return &NotUsableBackup{Why: fmt.Sprintf(format, a...)}
 }
 
+// archiveChanged is the one plain sentence for an archive HOPS made that has been changed or damaged since; what
+// exactly is wrong is technical, kept in the error (the log) only (R4).
+const archiveChanged = "it was changed or damaged after HOPS made it. Download the backup again from the HOPS that made it"
+
+// changedArchive refuses an archive that was changed or damaged; format and a say what exactly, for the log.
+func changedArchive(format string, a ...any) error {
+	return &NotUsableBackup{Why: archiveChanged, Err: fmt.Errorf(format, a...)}
+}
+
+// changedArchiveErr is changedArchive with the error that found it.
+func changedArchiveErr(what string, err error) error {
+	return &NotUsableBackup{Why: archiveChanged, Err: fmt.Errorf("%s: %w", what, err)}
+}
+
 // DamagedBackup: the backup's file is damaged (it is marked so on Settings › Backups).
 type DamagedBackup struct {
 	FileName string
@@ -425,6 +439,9 @@ type AddedBackup struct {
 	Skipped []string
 	// OldForm: the backup is from an earlier HOPS ("" when it is in this HOPS's form); a restore converts it.
 	OldForm string
+	// MadeAtUnknown: the file didn't say when the backup was made (or said a time still to come): it is listed as
+	// made when it was added, and counted as the oldest.
+	MadeAtUnknown bool
 }
 
 const (
@@ -563,7 +580,9 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 	now := s.now()
 	madeAt := in.madeAt
 	if madeAt <= 0 || madeAt > now {
-		madeAt = now // a bare database carries no time of its own: the moment it was added
+		// A bare database carries no time of its own, and a manifest's time may be missing, unreadable or in the
+		// future: listed as made when it was added, said so on its row, and counted as the oldest.
+		madeAt, out.MadeAtUnknown = now, true
 	}
 	s.makeMu.Lock()
 	defer s.makeMu.Unlock()
@@ -630,7 +649,7 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 		}
 		var rerr error
 		id, rerr = recordBackupIn(ctx, tx, NewBackup{FileName: name, MadeAt: madeAt, AddedAt: now, Reason: backupAdded,
-			MadeWithoutCheck: in.without, Bytes: info.Size()}, record)
+			MadeWithoutCheck: in.without, MadeAtUnknown: out.MadeAtUnknown, Bytes: info.Size()}, record)
 		return rerr
 	})
 	if err != nil {
@@ -667,7 +686,7 @@ func checkUploadedDatabase(ctx context.Context, path string) (string, error) {
 	var uf *UpgradeFailure
 	switch {
 	case errors.As(err, &uf) && uf.Kind == UpgradeFailNewer:
-		return "", &NotUsableBackup{Why: "this backup was made by a newer HOPS; update HOPS to use it", Err: err}
+		return "", &NotUsableBackup{Why: "it was made by a newer HOPS; update this HOPS first", Err: err}
 	case err != nil, form == FormEmpty:
 		return "", &NotUsableBackup{Why: notAHOPSBackup, Err: err}
 	}
@@ -679,7 +698,7 @@ func checkUploadedDatabase(ctx context.Context, path string) (string, error) {
 		return "", &NotUsableBackup{Why: "this backup is damaged", Err: err}
 	}
 	if c, err := version.CompareRelease(f.LastRunVersion, version.String()); err == nil && c > 0 {
-		return "", notUsable("this backup was made by a newer HOPS (%s); update HOPS to use it", trunc(f.LastRunVersion))
+		return "", &NotUsableBackup{Why: "it was made by a newer HOPS (" + trunc(f.LastRunVersion) + "); update this HOPS first"}
 	}
 	rows, err := db.QueryContext(ctx, `PRAGMA foreign_key_check`)
 	if err != nil {
@@ -734,7 +753,7 @@ func writeOldPictureNames(ctx context.Context, path string, pics []archivePictur
 // its pictures (read later, one at a time).
 func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimits, words func(int64) string) error {
 	if len(zr.File) > maxArchiveEntries {
-		return notUsable("the archive has %d entries (at most %d are allowed)", len(zr.File), maxArchiveEntries)
+		return changedArchive("the archive has %d entries (at most %d are allowed)", len(zr.File), maxArchiveEntries)
 	}
 	entries := map[string]*zip.File{}
 	var total uint64
@@ -747,7 +766,7 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 			continue
 		}
 		if entries[f.Name] != nil {
-			return notUsable("the archive has %q twice", f.Name)
+			return changedArchive("the archive has %q twice", f.Name)
 		}
 		entries[f.Name] = f
 		total += f.UncompressedSize64
@@ -757,10 +776,10 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 	}
 	mf := entries[archiveManifest]
 	if mf == nil {
-		return notUsable("the archive has no manifest.json, so it isn't a HOPS backup archive")
+		return &NotUsableBackup{Why: notAHOPSBackup, Err: errors.New("no manifest.json")}
 	}
 	if entries[archiveDBName] == nil {
-		return notUsable("the archive has no hops.db")
+		return changedArchive("the archive has no hops.db")
 	}
 	man, err := readManifest(mf)
 	if err != nil {
@@ -775,19 +794,19 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 	listed := map[string]ArchiveFile{}
 	for _, f := range man.Files {
 		if len(f.SHA256) != 64 || strings.ContainsFunc(f.SHA256, func(r rune) bool { return !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') }) {
-			return notUsable("the manifest has no valid SHA-256 for %q", f.Path)
+			return changedArchive("the manifest has no valid SHA-256 for %q", f.Path)
 		}
 		if _, dup := listed[f.Path]; dup {
-			return notUsable("the manifest lists %q twice", f.Path)
+			return changedArchive("the manifest lists %q twice", f.Path)
 		}
 		if entries[f.Path] == nil {
-			return notUsable("the manifest lists %q but the archive doesn't have it", f.Path)
+			return changedArchive("the manifest lists %q but the archive doesn't have it", f.Path)
 		}
 		listed[f.Path] = f
 	}
 	for name := range entries {
 		if _, ok := listed[name]; !ok && name != archiveManifest {
-			return notUsable("the archive has %q, which its manifest doesn't list", name)
+			return changedArchive("the archive has %q, which its manifest doesn't list", name)
 		}
 	}
 	for i, m := range man.Missing {
@@ -817,7 +836,7 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 		if man.FormatVersion == archiveFormatNow {
 			// The name says the fingerprint; it must be the one the manifest gives.
 			if sha, _, _ := strings.Cut(strings.TrimPrefix(name, archivePictures), "."); sha != listed[name].SHA256 {
-				return notUsable("the archive's picture %q isn't named by its fingerprint (the archive was changed or damaged)", name)
+				return changedArchive("the archive's picture %q isn't named by its fingerprint (the archive was changed or damaged)", name)
 			}
 		}
 		f := entries[name]
@@ -826,7 +845,7 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 			continue
 		}
 		if int64(f.UncompressedSize64) != listed[name].Size {
-			return notUsable("%s is %d bytes but the manifest says %d (the archive was changed or damaged)", name, f.UncompressedSize64, listed[name].Size)
+			return changedArchive("%s is %d bytes but the manifest says %d (the archive was changed or damaged)", name, f.UncompressedSize64, listed[name].Size)
 		}
 		in.pictures = append(in.pictures, archivePicture{entry: f, sha: listed[name].SHA256, limit: limit})
 	}
@@ -838,15 +857,15 @@ func archiveEntryKind(f *zip.File) (string, error) {
 	name := f.Name
 	switch {
 	case name == "":
-		return "", notUsable("the archive has an entry with no name")
+		return "", changedArchive("the archive has an entry with no name")
 	case strings.ContainsAny(name, "\\\x00"):
-		return "", notUsable("the archive has an unsafe path %q", name)
+		return "", changedArchive("the archive has an unsafe path %q", name)
 	case strings.HasPrefix(name, "/") || (len(name) > 1 && name[1] == ':'):
-		return "", notUsable("the archive has an absolute path %q", name)
+		return "", changedArchive("the archive has an absolute path %q", name)
 	}
 	for _, seg := range strings.Split(strings.TrimSuffix(name, "/"), "/") {
 		if seg == ".." || seg == "." || seg == "" {
-			return "", notUsable("the archive has a path that leaves its folder (%q)", name)
+			return "", changedArchive("the archive has a path that leaves its folder (%q)", name)
 		}
 	}
 	mode := f.Mode()
@@ -854,13 +873,13 @@ func archiveEntryKind(f *zip.File) (string, error) {
 		if name == "icons/" || name == "backgrounds/" || name == archivePictures {
 			return "dir", nil
 		}
-		return "", notUsable("the archive has an unexpected folder %q", name)
+		return "", changedArchive("the archive has an unexpected folder %q", name)
 	}
 	if mode&fs.ModeSymlink != 0 {
-		return "", notUsable("the archive has a link (%q); links are not allowed", name)
+		return "", changedArchive("the archive has a link (%q); links are not allowed", name)
 	}
 	if mode&fs.ModeType != 0 {
-		return "", notUsable("the archive has %q, which is not a plain file", name)
+		return "", changedArchive("the archive has %q, which is not a plain file", name)
 	}
 	switch name {
 	case archiveDBName:
@@ -870,38 +889,38 @@ func archiveEntryKind(f *zip.File) (string, error) {
 	}
 	folder, file, ok := strings.Cut(name, "/")
 	if !ok || strings.Contains(file, "/") || (folder != "icons" && folder != "backgrounds" && folder+"/" != archivePictures) {
-		return "", notUsable("the archive has an unexpected file %q (only hops.db, manifest.json and picture files are allowed)", name)
+		return "", changedArchive("the archive has an unexpected file %q (only hops.db, manifest.json and picture files are allowed)", name)
 	}
 	if strings.HasPrefix(file, ".") || strings.ContainsFunc(file, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		return "", notUsable("the archive has a picture with an unsafe name (%q)", name)
+		return "", changedArchive("the archive has a picture with an unsafe name (%q)", name)
 	}
 	return "picture", nil
 }
 
 func readManifest(f *zip.File) (*ArchiveManifest, error) {
 	if f.UncompressedSize64 > maxManifestBytes {
-		return nil, notUsable("the archive's manifest is too large")
+		return nil, changedArchive("the archive's manifest is too large")
 	}
 	rc, err := f.Open()
 	if err != nil {
-		return nil, &NotUsableBackup{Why: "the archive's manifest can't be read", Err: err}
+		return nil, changedArchiveErr("the archive's manifest can't be read", err)
 	}
 	defer func() { _ = rc.Close() }() // read only
 	raw, err := io.ReadAll(io.LimitReader(rc, maxManifestBytes+1))
 	if err != nil || len(raw) > maxManifestBytes {
-		return nil, &NotUsableBackup{Why: "the archive's manifest can't be read", Err: err}
+		return nil, changedArchiveErr("the archive's manifest can't be read", err)
 	}
 	var man ArchiveManifest
 	if err := json.Unmarshal(raw, &man); err != nil {
-		return nil, &NotUsableBackup{Why: "the archive's manifest is damaged", Err: err}
+		return nil, changedArchiveErr("the archive's manifest is damaged", err)
 	}
 	switch {
 	case man.Format != archiveFormat:
-		return nil, notUsable("the archive's manifest isn't a HOPS backup manifest")
+		return nil, &NotUsableBackup{Why: notAHOPSBackup, Err: errors.New("the manifest isn't a HOPS backup manifest")}
 	case man.FormatVersion > archiveFormatNow:
-		return nil, notUsable("the archive was made by a newer HOPS (format %d); update HOPS to use it", man.FormatVersion)
+		return nil, &NotUsableBackup{Why: "it was made by a newer HOPS; update this HOPS first", Err: fmt.Errorf("archive format %d", man.FormatVersion)}
 	case man.FormatVersion < archiveFormatOld:
-		return nil, notUsable("the archive's manifest has no valid format version")
+		return nil, changedArchive("the archive's manifest has no valid format version")
 	}
 	return &man, nil
 }
@@ -909,11 +928,11 @@ func readManifest(f *zip.File) (*ArchiveManifest, error) {
 // extractChecked unpacks one entry to dst, checking its size and fingerprint against the manifest.
 func extractChecked(f *zip.File, want ArchiveFile, dst string, limit int64, words func(int64) string) (err error) {
 	if f.UncompressedSize64 > uint64(limit) {
-		return notUsable("%s is larger than the %s allowed", f.Name, words(limit))
+		return &NotUsableBackup{Why: "its backup is larger than " + words(limit) + ", the most HOPS accepts (Largest backup you can upload, in Settings › Global settings › Uploads)", Err: errors.New(f.Name)}
 	}
 	rc, err := f.Open()
 	if err != nil {
-		return &NotUsableBackup{Why: f.Name + " can't be read from the archive", Err: err}
+		return changedArchiveErr(f.Name+" can't be read from the archive", err)
 	}
 	defer func() { _ = rc.Close() }() // read only
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -928,16 +947,16 @@ func extractChecked(f *zip.File, want ArchiveFile, dst string, limit int64, word
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(rc, limit+1))
 	if err != nil {
-		return &NotUsableBackup{Why: f.Name + " is damaged in the archive", Err: err}
+		return changedArchiveErr(f.Name+" is damaged in the archive", err)
 	}
 	if n > limit {
-		return notUsable("%s is larger than the %s allowed", f.Name, words(limit))
+		return &NotUsableBackup{Why: "its backup is larger than " + words(limit) + ", the most HOPS accepts (Largest backup you can upload, in Settings › Global settings › Uploads)", Err: errors.New(f.Name)}
 	}
 	if n != want.Size {
-		return notUsable("%s is %d bytes but the manifest says %d (the archive was changed or damaged)", f.Name, n, want.Size)
+		return changedArchive("%s is %d bytes but the manifest says %d (the archive was changed or damaged)", f.Name, n, want.Size)
 	}
 	if hex.EncodeToString(h.Sum(nil)) != want.SHA256 {
-		return notUsable("%s doesn't match its SHA-256 in the manifest (the archive was changed or damaged)", f.Name)
+		return changedArchive("%s doesn't match its SHA-256 in the manifest (the archive was changed or damaged)", f.Name)
 	}
 	return nil
 }
@@ -949,7 +968,7 @@ func extractChecked(f *zip.File, want ArchiveFile, dst string, limit int64, word
 func unpackArchivePicture(p archivePicture, work string) (path string, size int64, why string, err error) {
 	rc, err := p.entry.Open()
 	if err != nil {
-		return "", 0, "", &NotUsableBackup{Why: p.entry.Name + " can't be read from the archive", Err: err}
+		return "", 0, "", changedArchiveErr(p.entry.Name+" can't be read from the archive", err)
 	}
 	defer func() { _ = rc.Close() }() // read only
 	out, err := os.CreateTemp(work, "picture-*")
@@ -969,7 +988,7 @@ func unpackArchivePicture(p archivePicture, work string) (path string, size int6
 		if errors.As(err, &pe) {
 			return fail(failure(addFromFileFailed, "unpacking "+p.entry.Name, err))
 		}
-		return fail(&NotUsableBackup{Why: p.entry.Name + " is damaged in the archive", Err: err})
+		return fail(changedArchiveErr(p.entry.Name+" is damaged in the archive", err))
 	}
 	if err := out.Close(); err != nil {
 		_ = os.Remove(path) // the work folder goes too, when the add ends
@@ -981,7 +1000,7 @@ func unpackArchivePicture(p archivePicture, work string) (path string, size int6
 	}
 	if hex.EncodeToString(h.Sum(nil)) != p.sha {
 		_ = os.Remove(path) // refused; the work folder goes too, when the add ends
-		return "", 0, "", notUsable("%s doesn't match its SHA-256 in the manifest (the archive was changed or damaged)", p.entry.Name)
+		return "", 0, "", changedArchive("%s doesn't match its SHA-256 in the manifest (the archive was changed or damaged)", p.entry.Name)
 	}
 	return path, n, "", nil
 }

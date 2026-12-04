@@ -77,6 +77,19 @@ func rezip(t *testing.T, entries map[string][]byte) []byte {
 	return buf.Bytes()
 }
 
+// wantChanged: refused in the one plain sentence for a changed or damaged archive, with what exactly in the
+// technical part (the log) only.
+func wantChanged(t *testing.T, err error, technical string) {
+	t.Helper()
+	var nu *NotUsableBackup
+	if !errors.As(err, &nu) || nu.Why != archiveChanged || nu.Err == nil || !strings.Contains(nu.Err.Error(), technical) {
+		t.Fatalf("got %v; want the changed-or-damaged refusal, its technical part saying %q", err, technical)
+	}
+	if strings.Contains(nu.Why, "SHA-256") || strings.Contains(nu.Why, "manifest") || strings.Contains(nu.Why, "fingerprint") {
+		t.Fatalf("jargon in the plain words: %q", nu.Why)
+	}
+}
+
 func wantNotUsable(t *testing.T, err error, words string) {
 	t.Helper()
 	var nu *NotUsableBackup
@@ -182,13 +195,13 @@ func TestAFileThatIsntAUsableBackupIsRefusedSayingWhich(t *testing.T) {
 	e[pic] = append([]byte{}, e[pic]...)
 	e[pic][len(e[pic])-1] ^= 0xff
 	_, err = f.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
-	wantNotUsable(t, err, "doesn't match its SHA-256 in the manifest")
+	wantChanged(t, err, "doesn't match its SHA-256 in the manifest")
 
 	// A path that leaves its folder.
 	e = entries()
 	e["../../evil.png"] = []byte("x")
 	_, err = f.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
-	wantNotUsable(t, err, "leaves its folder")
+	wantChanged(t, err, "leaves its folder")
 
 	// An archive from a newer HOPS.
 	e = entries()
@@ -199,7 +212,7 @@ func TestAFileThatIsntAUsableBackupIsRefusedSayingWhich(t *testing.T) {
 	man["formatVersion"] = 3
 	e["manifest.json"], _ = json.Marshal(man)
 	_, err = f.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
-	wantNotUsable(t, err, "made by a newer HOPS (format 3); update HOPS to use it")
+	wantNotUsable(t, err, "it was made by a newer HOPS; update this HOPS first")
 
 	// Larger than the limit.
 	small := testLimits
@@ -223,7 +236,7 @@ func TestABackupFromANewerHOPSIsRefused(t *testing.T) {
 	b := f.make(t, backupByYou)
 	raw := buildArchive(t, f, b.FileName)
 	_, err := f.s.AddFromFile(ctx, bytes.NewReader(raw), testLimits)
-	wantNotUsable(t, err, "made by a newer HOPS (99.0.0); update HOPS to use it")
+	wantNotUsable(t, err, "it was made by a newer HOPS (99.0.0); update this HOPS first")
 }
 
 func TestABareDatabaseIsAddedAndSaidToHaveNoPictures(t *testing.T) {
@@ -383,5 +396,62 @@ func TestADownloadOfABackupWhoseFileIsGoneSaysSo(t *testing.T) {
 	var fl *Failure
 	if !errors.As(err, &fl) || !strings.Contains(fl.What, "isn't in HOPS's backups folder any more") || strings.Contains(fl.What, "room") {
 		t.Fatalf("got %v; want the file-gone words", err)
+	}
+}
+
+// An added backup whose file doesn't say when it was made (a bare database; a manifest time missing, unreadable
+// or still to come) is listed as made when it was added, says so, and is counted as the oldest: unpinned, it is
+// the first the clean-up deletes, never a newer backup in its stead.
+func TestAnAddedBackupWithNoKnownTimeIsSaidAndCountedOldest(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, backupByYou)
+	raw := buildArchive(t, f, b.FileName)
+	entries := zipEntries(t, raw)
+	for _, when := range []string{"not a time", "2099-01-01T00:00:00Z", ""} {
+		var man ArchiveManifest
+		if err := json.Unmarshal(entries["manifest.json"], &man); err != nil {
+			t.Fatal(err)
+		}
+		man.BackupCreatedAt = when
+		e := map[string][]byte{}
+		for k, v := range entries {
+			e[k] = v
+		}
+		e["manifest.json"], _ = json.Marshal(man)
+		added, err := f.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
+		if err != nil {
+			t.Fatalf("%q: %v", when, err)
+		}
+		if !added.MadeAtUnknown || !added.Backup.MadeAtUnknown || added.Backup.MadeAt != added.Backup.AddedAt {
+			t.Fatalf("%q: added %+v", when, added)
+		}
+		if err := f.s.SetPinned(ctx, added.Backup.FileName, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Three unknown-time backups, unpinned, then newer automatic ones: with three kept, the unknown ones go first.
+	f.keep = 3
+	var auto []string
+	for range 3 {
+		auto = append(auto, f.make(t, backupStartup).FileName)
+	}
+	list, err := ListBackups(ctx, f.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range list {
+		if x.MadeAtUnknown {
+			t.Fatalf("an unknown-time backup was kept over a newer one: %+v", list)
+		}
+	}
+	names := map[string]bool{}
+	for _, x := range list {
+		names[x.FileName] = true
+	}
+	for _, n := range auto {
+		if !names[n] {
+			t.Fatalf("the newer backup %s was deleted: %+v", n, list)
+		}
 	}
 }

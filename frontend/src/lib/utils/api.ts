@@ -8,7 +8,7 @@ import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVAL
 import type { Config, DashboardSettings } from '$lib/types';
 import type { TreeConfig, TreeDashboard } from '$lib/types/layout';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
-import { BACKUP_REASONS } from '$lib/generated/lists';
+import type { BackupReason } from '$lib/generated/lists';
 import { FILE_SITES_MAX_BYTES, STATUS_BATCH_MAX } from '$lib/generated/limits';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
 import { toast } from '$lib/stores/toast';
@@ -1487,11 +1487,11 @@ export async function getHelperActions(id: string): Promise<ActionsView> {
 // Settings › Backups. The shapes are the server's own (generated), used as they are sent.
 import type {
   BackupsAnswer, BackupRow, BackupProblem, BackupRetention, BackupCount, DamagedCopy, BackupMade, BackupPicturesPlan,
-  BackupCleanupPlan, BackupLeftover
+  BackupCleanupPlan, BackupLeftover, BackupCleanupDone, LeftoversDeleted
 } from '$lib/generated/wire';
 export type {
   BackupsAnswer, BackupRow, BackupProblem, BackupRetention, BackupCount, DamagedCopy, BackupLeftovers, BackupLeftover,
-  BackupCleanupPlan, BackupDeletion
+  BackupCleanupPlan, BackupDeletion, BackupCleanupDone, LeftoversDeleted
 } from '$lib/generated/wire';
 
 /** The count in an add's answer, or null when HOPS couldn't count (or sent one this page can't read). */
@@ -1559,8 +1559,22 @@ export async function listBackups(): Promise<BackupsAnswer> {
 export type LeftoverKind = 'backup-file' | 'picture-file';
 
 /** Delete one leftover file: a backup file HOPS has no details of, or a picture file nothing uses. */
-export async function deleteBackupLeftover(kind: LeftoverKind, file: BackupLeftover): Promise<void> {
+export async function deleteBackupLeftover(file: BackupLeftover): Promise<void> {
+  const kind: LeftoverKind = 'backup-file';
   await fetchAPI('/backups/leftover', { method: 'DELETE', body: JSON.stringify({ kind, name: file.name }) });
+}
+
+/**
+ * Delete leftover pictures: every named picture file nothing uses, in one request (hundreds on a Pi Zero must not
+ * take hundreds of requests). HOPS answers how many went, how many were already gone, and each it couldn't delete.
+ */
+export async function deleteLeftoverPictures(files: BackupLeftover[]): Promise<LeftoversDeleted> {
+  const kind: LeftoverKind = 'picture-file';
+  const resp = await fetchAPI('/backups/leftover', { method: 'DELETE', body: JSON.stringify({ kind, names: files.map((f) => f.name) }) });
+  if (!resp || typeof resp.deleted !== 'number' || typeof resp.gone !== 'number' || !Array.isArray(resp.failed)) {
+    throw new Error("HOPS didn't say which leftover pictures it deleted. Reload the page to check.");
+  }
+  return resp as LeftoversDeleted;
 }
 
 /** The pictures a backup uses whose files can't be found: its download would be without them. */
@@ -1595,13 +1609,14 @@ export async function previewBackupCleanup(): Promise<BackupCleanupPlan> {
  * Delete the confirmed backups (the server deletes only those its rules still delete). A partial
  * failure is thrown with the server's reason, never reported as done.
  */
-export async function confirmBackupCleanup(names: string[]): Promise<string[]> {
+export async function confirmBackupCleanup(names: string[]): Promise<BackupCleanupDone> {
   const resp = await fetchAPI('/backups/cleanup', { method: 'POST', body: JSON.stringify({ names }) });
   if (!resp || !Array.isArray(resp.deleted)) throw new Error("HOPS didn't confirm what was deleted. Reload the page to check.");
   if (typeof resp.error === 'string' && resp.error) {
     throw new Error(`${resp.error} (${formatCount(resp.deleted.length)} deleted)`);
   }
-  return resp.deleted;
+  if (typeof resp.pictures !== 'number') throw new Error("HOPS didn't say how many pictures went with the backups. Reload the page to check.");
+  return resp as BackupCleanupDone;
 }
 
 /** The archive name a backup downloads as ("…_manual.db" or "…_manual.db.gz" → "…_manual.zip"). */
@@ -1615,7 +1630,7 @@ export function backupArchiveName(name: string): string {
  * restored automatically. Refused before sending when over its size limit. `count` is HOPS's count
  * after the add (null: it couldn't count, Task 174).
  */
-export async function uploadBackup(file: File): Promise<{ name: string; message: string; warning?: string; count: BackupCount | null }> {
+export async function uploadBackup(file: File): Promise<{ name: string; message: string; warning?: string; madeAtUnknown?: boolean; count: BackupCount | null }> {
   const refusal = await checkUploadSize('backup', file);
   if (refusal) throw new Error(refusal);
   const formData = new FormData();
@@ -1635,14 +1650,17 @@ export async function uploadBackup(file: File): Promise<{ name: string; message:
     name: resp.name,
     message: typeof resp.message === 'string' ? resp.message : 'Backup uploaded',
     ...(typeof resp.warning === 'string' && resp.warning ? { warning: resp.warning } : {}),
+    ...(resp.madeAtUnknown === true ? { madeAtUnknown: true } : {}),
     count: parseBackupCount(resp.count)
   };
 }
 
-export async function createBackup(reason?: string): Promise<BackupMade> {
+/** Create backup: a backup you make (the one reason the page sends, as HOPS stores it). */
+export async function createBackup(): Promise<BackupMade> {
+  const reason: BackupReason = 'by-you';
   return fetchAPI('/backups', {
     method: 'POST',
-    body: JSON.stringify({ reason: reason || BACKUP_REASONS.manual }),
+    body: JSON.stringify({ reason }),
   });
 }
 

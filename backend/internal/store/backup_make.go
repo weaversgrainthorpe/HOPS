@@ -96,11 +96,21 @@ func (e *DatabaseDamaged) Error() string {
 
 // The plain words of a backup that couldn't be made.
 const (
-	backupMakeFailed = "couldn't make the backup, and none was kept. Check that the disk HOPS keeps its data on has " +
-		"room and that HOPS may write to its backups folder, then try again"
+	backupMakeAdvice  = "Check that the disk HOPS keeps its data on has room and that HOPS may write to its backups folder"
+	backupMakeFailed  = "couldn't make the backup, and none was kept. " + backupMakeAdvice + ", then try again"
 	backupCheckFailed = "couldn't make the backup: the new copy failed its check, so it wasn't kept. Try again; if it " +
 		"keeps happening, run Check database on Settings › Database"
 )
+
+// BackupMakeAdvice is what to do about a backup that couldn't be made for want of room or of leave to write
+// (ok false for any other failure, whose own plain words say it).
+func BackupMakeAdvice(err error) (advice string, ok bool) {
+	var f *Failure
+	if errors.As(err, &f) && f.What == backupMakeFailed {
+		return backupMakeAdvice, true
+	}
+	return "", false
+}
 
 // BackupHooks are test seams: each does nothing unless a test sets it (tenet 2's named exception for a seam
 // other packages' tests need).

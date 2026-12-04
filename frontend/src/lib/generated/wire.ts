@@ -2,7 +2,7 @@
 // Change the Go list named beside each value, then run `npm run twins` in frontend/ and commit both.
 // The twins-generated guard fails when this file differs from what the Go lists make.
 
-import type { BackgroundFit, BackgroundKind, FolderMinimisedIcon, FolderShape, HeaderLeft, HeaderTitle, ItemKind, ItemSize, ItemSizing, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, OpenMode, PinMetal, TabPosition, TextColorMode, TransitionName, WhenClicked } from './lists';
+import type { BackgroundFit, BackgroundKind, BackupReason, FolderMinimisedIcon, FolderShape, HeaderLeft, HeaderTitle, ItemKind, ItemSize, ItemSizing, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, OpenMode, PinMetal, TabPosition, TextColorMode, TransitionName, WhenClicked } from './lists';
 
 /** The format number GET /api/config's answer carries for this wire form (Go: store.ReadFormat). */
 export const READ_FORMAT = 1;
@@ -477,7 +477,9 @@ export interface BackupRow {
   size: number;
   createdAt: string;
   addedAt?: string;
-  kind: string;
+  madeAtUnknown?: boolean;
+  reason: BackupReason;
+  upgradeTo?: string;
   pinned: boolean;
   damaged?: boolean;
   unchecked?: boolean;
@@ -513,6 +515,7 @@ export interface BackupLeftovers {
 export interface BackupLeftover {
   name: string;
   size: number;
+  sizeUnknown?: boolean;
 }
 
 /** Go: store.DamagedCopy */
@@ -550,6 +553,7 @@ export interface BackupAdded {
   skipped?: string[];
   message: string;
   warning?: string;
+  madeAtUnknown?: boolean;
   count?: BackupCount;
   countError?: string;
 }
@@ -562,8 +566,9 @@ export interface BackupPicturesPlan {
 /** Go: store.BackupDeletion */
 export interface BackupDeletion {
   name: string;
-  reason: string;
-  kind: string;
+  why: string;
+  reason: BackupReason;
+  upgradeTo?: string;
   createdAt: string;
   size: number;
 }
@@ -582,6 +587,20 @@ export interface BackupCleanupDone {
   deleted: string[];
   pictures: number;
   error?: string;
+  warning?: string;
+}
+
+/** Go: store.LeftoversDeleted */
+export interface LeftoversDeleted {
+  deleted: number;
+  gone: number;
+  failed: LeftoverNotDeleted[];
+}
+
+/** Go: store.LeftoverNotDeleted */
+export interface LeftoverNotDeleted {
+  name: string;
+  why: string;
 }
 
 /** Each saved type's fields a save must carry (Go: the `wire:"required"` tags; store.MissingField refuses one left out). */

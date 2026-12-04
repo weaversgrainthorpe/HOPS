@@ -10,7 +10,7 @@ import { formatCount, countWords } from './formatCount';
 import { NO_REASON_SHORT } from './errors';
 import { tilesWords } from './importResult';
 import { formatDate, type DateStyle } from './dateTime';
-import { backupKindWords } from './backupRetention';
+import { BACKUP_FILE_WORDS } from '$lib/generated/lists';
 import {
 	BACKUPS_PART, CHECK_OUTCOME, CHECK_PARTS, CHECK_TRIGGERS, OUTSIDE_PART, PART_STATE, PART_STATES,
 	PHYSICAL_STATE, type CheckOutcome, type CheckPartName, type FindingKind, type PhysicalState
@@ -203,6 +203,41 @@ function parsePart(raw: unknown): CheckPart | null {
 }
 
 /**
+ * What made a backup Check database names, from the word in its file's name (Check database lists the backups
+ * folder, not HOPS's list of backups): the same words as the backup rows on Settings › Backups, and "Other" for a
+ * word HOPS doesn't recognise (never the raw word).
+ */
+export function backupFileWords(word: string | undefined): string {
+	switch (word) {
+		case BACKUP_FILE_WORDS.startup:
+			return 'When HOPS started';
+		case BACKUP_FILE_WORDS.beforeChange:
+			return 'Before a change';
+		case BACKUP_FILE_WORDS.uploaded:
+			return 'Added from a file';
+		case BACKUP_FILE_WORDS.beforeRestore:
+			return 'Before a restore';
+		case BACKUP_FILE_WORDS.beforeReset:
+			return 'Before a factory reset';
+		case BACKUP_FILE_WORDS.beforeV3:
+			return 'Before the upgrade to HOPS 3';
+		case BACKUP_FILE_WORDS.before32:
+			return 'Before the upgrade to 3.2';
+		case '':
+		case undefined:
+			return 'Other';
+		default: {
+			if (word.startsWith(BACKUP_FILE_WORDS.upgradePrefix)) {
+				const version = word.slice(BACKUP_FILE_WORDS.upgradePrefix.length);
+				return version ? `Before the upgrade to ${version}` : 'Other';
+			}
+			// "manual", or a reason typed when the backup was asked for: either way, you made it.
+			return 'You made it';
+		}
+	}
+}
+
+/**
  * The backups Check database couldn't check, in words (review 2, R2-1): "the backup from <date>" with THE date
  * formatter in the page's Date and time style, as the backup rows name them; two in one minute add what made them,
  * and the same kind too adds the seconds.
@@ -216,7 +251,7 @@ function uncheckedWords(list: UncheckedBackup[], style?: DateStyle): string {
 		const same = list.filter((o) => o.createdAt && minute(o) === at);
 		const sameKind = same.filter((o) => (o.kind ?? '') === (u.kind ?? '')).length;
 		const when = sameKind > 1 ? formatDate(u.createdAt, 'dateTimeSeconds', style) : at;
-		return `the backup from ${when}${same.length > 1 ? ` (${backupKindWords(u.kind)})` : ''} (${u.why})`;
+		return `the backup from ${when}${same.length > 1 ? ` (${backupFileWords(u.kind)})` : ''} (${u.why})`;
 	});
 	if (words.length <= 1) return words.join('');
 	return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;

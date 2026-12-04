@@ -10,6 +10,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Backup problems (database.BackupManager.Problems) reach the admin as
@@ -26,23 +27,25 @@ const noticeBackupPrefix = "backup-"
 // every kind HOPS makes (Task 187), and plain words for any other.
 func backupFailedWhat(trigger string) string {
 	switch trigger {
-	case database.StartupReason:
+	case database.StartupReason: // the same word as store.BackupStartup
 		return "The automatic backup taken when HOPS started failed"
-	case database.ConfigUpdateReason:
+	case database.ConfigUpdateReason, store.BackupBeforeSave:
 		return "The safety backup before a save failed (the change was saved anyway)"
-	case database.RestoreReason:
+	case database.RestoreReason, store.BackupBeforeRestore:
 		return "The safety backup before a restore failed, so nothing was restored"
-	case database.FactoryResetReason:
+	case database.FactoryResetReason, store.BackupBeforeReset:
 		return "The safety backup before a factory reset failed, so nothing was reset"
-	case database.ManualReason:
+	case database.ManualReason, store.BackupByYou:
 		return "The backup you asked for (Create backup) failed"
-	case database.UploadedReason:
+	case database.UploadedReason, store.BackupFromFile:
 		return "Adding a backup from a file failed"
 	// Every upgrade backup has one name (owner, 2026-11-28): older names on disk read the same way.
 	case database.PreV3MigrationReason:
 		return "The safety backup before the upgrade to HOPS 3 failed"
 	case database.PreLayoutUpgradeReason:
 		return "The safety backup before the upgrade to 3.2 failed"
+	case store.BackupBeforeUpgrade:
+		return "The safety backup before the upgrade failed"
 	default:
 		if v, ok := strings.CutPrefix(trigger, database.UpgradeReasonPrefix); ok && v != "" {
 			return "The safety backup before the upgrade to " + v + " failed"
@@ -74,20 +77,22 @@ func damagedBackupText(e *database.DamagedError) string {
 // backupRefusedWhat names the backup that wasn't made.
 func backupRefusedWhat(trigger string) string {
 	switch trigger {
-	case database.StartupReason:
+	case database.StartupReason: // the same word as store.BackupStartup
 		return "The automatic backup HOPS takes when it starts"
-	case database.ConfigUpdateReason:
+	case database.ConfigUpdateReason, store.BackupBeforeSave:
 		return "The backup HOPS takes before each save (the change was saved)"
-	case database.ManualReason:
+	case database.ManualReason, store.BackupByYou:
 		return "The backup you asked for"
-	case database.RestoreReason:
+	case database.RestoreReason, store.BackupBeforeRestore:
 		return "The safety backup before a restore"
-	case database.FactoryResetReason:
+	case database.FactoryResetReason, store.BackupBeforeReset:
 		return "The safety backup before a factory reset"
 	case database.PreV3MigrationReason:
 		return "The safety backup before the upgrade to HOPS 3"
 	case database.PreLayoutUpgradeReason:
 		return "The safety backup before the upgrade to 3.2"
+	case store.BackupBeforeUpgrade:
+		return "The safety backup before the upgrade"
 	}
 	if v, ok := strings.CutPrefix(trigger, database.UpgradeReasonPrefix); ok && v != "" {
 		return "The safety backup before the upgrade to " + v
@@ -111,8 +116,10 @@ func backupProblemWords(p database.BackupProblem) notice {
 	case database.ProblemUpgradeBackupFailed:
 		text = upgradeFailedText(p, at, false)
 	case database.ProblemBackupFailed:
-		text = fmt.Sprintf("%s at %s: %s. There is no fresh backup until one succeeds. Check the free disk space and that HOPS "+
-			"can write to its backups folder, then take one with Create Backup in Settings › Backups.", backupFailedWhat(p.Trigger), at, p.Reason)
+		// The reason already says what to do about the failure (S14: never said twice); the notice adds only what it
+		// means, and where a backup is made by hand.
+		text = fmt.Sprintf("%s at %s: %s. There is no fresh backup until one succeeds: Create backup, on Settings › Backups, "+
+			"makes one.", backupFailedWhat(p.Trigger), at, p.Reason)
 	case database.ProblemRotationFailed:
 		text = fmt.Sprintf("HOPS couldn't delete old backups at %s: %s. Old backups will keep piling up and may fill the disk. "+
 			"Delete them in Settings › Backups, or check that HOPS can write to its backups folder.", at, p.Reason)

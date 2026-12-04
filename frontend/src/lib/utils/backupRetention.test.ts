@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { retentionSentence, addedBackupMessage, backupKindWords } from './backupRetention';
+import { backupFileWords } from './databaseCheck';
+import type { BackupReason } from '$lib/generated/lists';
 
 const when = (iso: string) => `<${iso}>`;
 
@@ -33,19 +35,33 @@ describe('addedBackupMessage', () => {
 });
 
 describe('backupKindWords', () => {
-	it('words every kind, and never shows a raw reason', () => {
+	it('words every reason HOPS stores, and never shows a raw word', () => {
+		const reasons: (BackupReason | undefined)[] = ['startup', 'before-save', 'by-you', 'added', 'before-restore', 'before-factory-reset', 'before-upgrade', undefined];
+		expect(reasons.map((r) => backupKindWords(r))).toEqual([
+			'When HOPS started', 'Before a change', 'You made it', 'Added from a file', 'Before a restore', 'Before a factory reset',
+			'Before an upgrade', 'Other'
+		]);
+		// A reason a newer HOPS might send: "Other", never the word itself.
+		expect(backupKindWords('later-reason' as BackupReason)).toBe('Other');
+	});
+	it('names the release a safety backup before an upgrade came before', () => {
+		expect(backupKindWords('before-upgrade', '3.2.1')).toBe('Before the upgrade to 3.2.1');
+		expect(backupKindWords('before-upgrade', '3.2.0-dev.12.0a1b2c3d')).toBe('Before the upgrade to 3.2.0-dev.12.0a1b2c3d');
+	});
+});
+
+describe('backupFileWords (Check database names backups by the word in their file name)', () => {
+	it('words every word, and never shows a raw one', () => {
 		expect(
-			['startup', 'pre-config-update', 'manual', 'uploaded', 'pre-restore', 'pre-factory-reset', 'pre-v3-migration', 'pre-3.2-upgrade', 'my-typed-reason', '', undefined].map(backupKindWords)
+			['startup', 'pre-config-update', 'manual', 'uploaded', 'pre-restore', 'pre-factory-reset', 'pre-v3-migration', 'pre-3.2-upgrade', 'my-typed-reason', '', undefined].map((w) => backupFileWords(w))
 		).toEqual([
 			'When HOPS started', 'Before a change', 'You made it', 'Added from a file', 'Before a restore', 'Before a factory reset',
-			// One name (owner, 2026-11-28): the older names on disk read as the upgrade they came before.
 			'Before the upgrade to HOPS 3', 'Before the upgrade to 3.2', 'You made it', 'Other', 'Other'
 		]);
 	});
-	// Task 199: the safety backup at every upgrade names the version it came before.
 	it('names the upgrade a safety backup came before', () => {
-		expect(backupKindWords('pre-upgrade-to-3.2.1')).toBe('Before the upgrade to 3.2.1');
-		expect(backupKindWords('pre-upgrade-to-3.2.0-dev.12.0a1b2c3d')).toBe('Before the upgrade to 3.2.0-dev.12.0a1b2c3d');
-		expect(backupKindWords('pre-upgrade-to-')).toBe('Other');
+		expect(backupFileWords('pre-upgrade-to-3.2.1')).toBe('Before the upgrade to 3.2.1');
+		expect(backupFileWords('pre-upgrade-to-3.2.0-dev.12.0a1b2c3d')).toBe('Before the upgrade to 3.2.0-dev.12.0a1b2c3d');
+		expect(backupFileWords('pre-upgrade-to-')).toBe('Other');
 	});
 });

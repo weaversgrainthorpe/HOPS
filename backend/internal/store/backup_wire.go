@@ -3,16 +3,6 @@ package store
 // The answers of Settings › Backups' routes (phase 3.6a), sent as they are; the browser's types are generated
 // from these (cmd/twinsgen).
 
-// BackupKindWord is the word a backup's reason has on the wire (and in its file name): "startup",
-// "pre-config-update", "manual", "uploaded", "pre-restore", "pre-factory-reset", "pre-upgrade-to-<release>",
-// as every release has named them.
-func BackupKindWord(reason, upgradeTo string) string {
-	if reason == backupBeforeUpgrade && upgradeTo == "" {
-		return "pre-upgrade-to-"
-	}
-	return backupNameWord(reason, upgradeTo)
-}
-
 // The reasons other packages give Make.
 const (
 	BackupStartup       = backupStartup
@@ -21,6 +11,7 @@ const (
 	BackupBeforeRestore = backupBeforeRestore
 	BackupBeforeReset   = backupBeforeReset
 	BackupBeforeUpgrade = backupBeforeUpgrade
+	BackupFromFile      = backupAdded // added from a file (Add a backup from a file)
 )
 
 // The kinds of leftover file Delete takes.
@@ -37,8 +28,13 @@ type BackupRow struct {
 	CreatedAt string `json:"createdAt"`
 	// AddedAt: set only for a backup added from a file: when it was added.
 	AddedAt string `json:"addedAt,omitempty"`
-	// Kind: what made it (BackupKindWord).
-	Kind      string `json:"kind"`
+	// MadeAtUnknown: an added backup whose file didn't say when it was made: CreatedAt is when it was added, and
+	// it is counted as the oldest.
+	MadeAtUnknown bool `json:"madeAtUnknown,omitempty"`
+	// Reason: why it was made (one of BackupReasons, as stored); UpgradeTo: the release a before-upgrade backup
+	// was for ("" when not known).
+	Reason    string `json:"reason" ts:"BackupReason"`
+	UpgradeTo string `json:"upgradeTo,omitempty"`
 	Pinned    bool   `json:"pinned"`
 	Damaged   bool   `json:"damaged,omitempty"`
 	Unchecked bool   `json:"unchecked,omitempty"`
@@ -50,6 +46,8 @@ type BackupRow struct {
 type BackupLeftover struct {
 	Name string `json:"name"`
 	Size int64  `json:"size"`
+	// SizeUnknown: HOPS couldn't read the file's size (Size is then 0).
+	SizeUnknown bool `json:"sizeUnknown,omitempty"`
 }
 
 // BackupLeftovers are the leftover files Settings › Backups lists with Delete.
@@ -93,7 +91,8 @@ type BackupsAnswer struct {
 // each; phase 3.6c words them as notices from the typed facts).
 type BackupProblem struct {
 	Kind string `json:"kind"`
-	// Trigger: what the backup was for (BackupKindWord), when the problem is one backup's.
+	// Trigger: why the backup was made (one of BackupReasons), when the problem is one backup's; when a database
+	// check ran (database.CheckTriggers), when it is a check's.
 	Trigger string `json:"trigger,omitempty"`
 	// At: when it happened (UTC, ending in Z).
 	At     string `json:"at"`
@@ -132,15 +131,17 @@ type BackupCount struct {
 
 // BackupAdded is POST /api/backups/upload.
 type BackupAdded struct {
-	Success    bool         `json:"success"`
-	Name       string       `json:"name"`
-	Images     int          `json:"images"`
-	Missing    []string     `json:"missing,omitempty"`
-	Skipped    []string     `json:"skipped,omitempty"`
-	Message    string       `json:"message"`
-	Warning    string       `json:"warning,omitempty"`
-	Count      *BackupCount `json:"count,omitempty"`
-	CountError string       `json:"countError,omitempty"`
+	Success bool     `json:"success"`
+	Name    string   `json:"name"`
+	Images  int      `json:"images"`
+	Missing []string `json:"missing,omitempty"`
+	Skipped []string `json:"skipped,omitempty"`
+	Message string   `json:"message"`
+	Warning string   `json:"warning,omitempty"`
+	// MadeAtUnknown: the file didn't say when the backup was made (said on its row; counted as the oldest).
+	MadeAtUnknown bool         `json:"madeAtUnknown,omitempty"`
+	Count         *BackupCount `json:"count,omitempty"`
+	CountError    string       `json:"countError,omitempty"`
 }
 
 // BackupPicturesPlan is GET /api/backups/{name}?images=1: the pictures the download would be without.
@@ -150,9 +151,11 @@ type BackupPicturesPlan struct {
 
 // BackupDeletion is one backup Clean up now would delete, and why.
 type BackupDeletion struct {
-	Name      string `json:"name"`
-	Reason    string `json:"reason"`
-	Kind      string `json:"kind"`
+	Name string `json:"name"`
+	// Why: why the clean-up would delete it, in plain words.
+	Why       string `json:"why"`
+	Reason    string `json:"reason" ts:"BackupReason"`
+	UpgradeTo string `json:"upgradeTo,omitempty"`
 	CreatedAt string `json:"createdAt"`
 	Size      int64  `json:"size"`
 }
@@ -174,4 +177,20 @@ type BackupCleanupDone struct {
 	// Pictures: how many picture files only those backups needed were deleted with them.
 	Pictures int    `json:"pictures"`
 	Error    string `json:"error,omitempty"`
+	// Warning: what the picture sweep after them couldn't do (plain words), "" when it finished.
+	Warning string `json:"warning,omitempty"`
+}
+
+// LeftoverNotDeleted is a picture file nothing uses that couldn't be deleted, and why (plain words).
+type LeftoverNotDeleted struct {
+	Name string `json:"name"`
+	Why  string `json:"why"`
+}
+
+// LeftoversDeleted is DELETE /api/backups/leftover for picture files: how many went, how many were already gone
+// (or are used now), and each one that couldn't be deleted.
+type LeftoversDeleted struct {
+	Deleted int                  `json:"deleted"`
+	Gone    int                  `json:"gone"`
+	Failed  []LeftoverNotDeleted `json:"failed"`
 }

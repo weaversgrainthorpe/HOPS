@@ -1,6 +1,6 @@
 import type { BackupRetention } from './api';
 import { formatCount } from './formatCount';
-import { BACKUP_REASONS } from '$lib/generated/lists';
+import type { BackupReason } from '$lib/generated/lists';
 
 /** The words for Number of backups kept, as Settings › Global settings › Backups names it. */
 export const BACKUP_COUNT_LABEL = 'Number of backups kept';
@@ -27,42 +27,28 @@ export function addedBackupMessage(fileName: string): string {
 	return `Added "${fileName}". It's pinned, so HOPS keeps it until you delete it.`;
 }
 
-/** What starts the kind of the safety backup taken before an upgrade (the server's UpgradeReasonPrefix). */
-export const UPGRADE_KIND_PREFIX = BACKUP_REASONS.upgradePrefix;
-
 /**
- * What made a backup, in plain words (Task 187, the owner-approved page): one for every kind HOPS makes
- * (the server's names, generated: $lib/generated/lists.ts BACKUP_REASONS),
- * and "Other" for a name HOPS doesn't recognise (never the raw reason).
+ * What made a backup, in plain words (Task 187, the owner-approved page): one for every reason HOPS stores and
+ * sends (generated: $lib/generated/lists.ts BACKUP_REASONS), with the release a safety backup before an upgrade
+ * was for when HOPS knows it, and "Other" for a reason this page doesn't know (never the raw word).
  */
-export function backupKindWords(kind: string | undefined): string {
-	switch (kind) {
-		case BACKUP_REASONS.startup:
+export function backupKindWords(reason: BackupReason | undefined, upgradeTo?: string): string {
+	switch (reason) {
+		case 'startup':
 			return 'When HOPS started';
-		case BACKUP_REASONS.beforeChange:
+		case 'before-save':
 			return 'Before a change';
-		case BACKUP_REASONS.uploaded:
-			return 'Added from a file';
-		case BACKUP_REASONS.beforeRestore:
-			return 'Before a restore';
-		case BACKUP_REASONS.beforeReset:
-			return 'Before a factory reset';
-		// Every upgrade backup has one name (owner, 2026-11-28: "One name"); these older names, still on
-		// disk, read as the upgrade they came before.
-		case BACKUP_REASONS.beforeV3:
-			return 'Before the upgrade to HOPS 3';
-		case BACKUP_REASONS.before32:
-			return 'Before the upgrade to 3.2';
-		case '':
-		case undefined:
-			return 'Other';
-		default:
-			// The safety backup at the first start of a newer HOPS (Task 199): "pre-upgrade-to-3.2.1".
-			if (kind.startsWith(UPGRADE_KIND_PREFIX)) {
-				const version = kind.slice(UPGRADE_KIND_PREFIX.length);
-				return version ? `Before the upgrade to ${version}` : 'Other';
-			}
-			// "manual", or a reason typed when the backup was asked for: either way, you made it.
+		case 'by-you':
 			return 'You made it';
+		case 'added':
+			return 'Added from a file';
+		case 'before-restore':
+			return 'Before a restore';
+		case 'before-factory-reset':
+			return 'Before a factory reset';
+		case 'before-upgrade':
+			return upgradeTo ? `Before the upgrade to ${upgradeTo}` : 'Before an upgrade';
+		default:
+			return 'Other';
 	}
 }

@@ -14,8 +14,10 @@ import (
 )
 
 // MakeUnlessCurrent is Make for the safety backup before an upgrade. When the newest backup of that reason and
-// release already holds the data as it is now (every table a backup keeps whole: the dashboards, the pictures'
-// entries, the settings), no new backup is made and that one is returned (reused). Without this, a start that
+// release is still pinned and already holds the data as it is now (every table a backup keeps whole: the
+// dashboards, the pictures' entries, the settings), no new backup is made and that one is returned (reused).
+// What a backup doesn't keep whole (the notices, the upgrade's list of changes, Discovery's file entries) isn't
+// compared: they don't change what a restore of the safety backup gives back. Without this, a start that
 // stops after the backup and before the upgrade is recorded would make another pinned backup, never cleaned up,
 // at every restart until the disk was full. Any trouble reading the earlier backup means "not the same": a new
 // one is made, never skipped.
@@ -41,8 +43,8 @@ func (s *BackupService) newestHoldingCurrentData(ctx context.Context, reason, up
 		if b.Reason != reason || b.UpgradeTo != upgradeTo {
 			continue
 		}
-		if b.DamagedAt != 0 {
-			return nil
+		if b.DamagedAt != 0 || !b.Pinned {
+			return nil // unpinned since: the clean-up may delete it, so it can't stand as the safety backup
 		}
 		same, err := s.holdsCurrentData(ctx, b.FileName)
 		if err != nil {

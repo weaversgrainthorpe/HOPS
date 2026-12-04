@@ -63,15 +63,23 @@ func (r *Router) withBackupBefore(req *http.Request) (*http.Request, func(ctx co
 	if err != nil {
 		var damaged *store.DatabaseDamaged
 		var busy *store.BackupBusy
+		// The warning rides only on a change that went ahead (a refused one answers its refusal), so each says the
+		// change was made, and what to do (B8).
+		const lead = "Your change was made, but HOPS couldn't make the backup it takes before each change"
 		switch {
 		case errors.As(err, &damaged):
-			warning = "HOPS made no backup before this change: its database is damaged (" + damaged.Detail + "). " +
-				"Restore a recent backup in Settings › Backups (the red notice there says which)."
+			warning = lead + ": its database is damaged (" + damaged.Detail + "). " +
+				"Restore a recent backup on Settings › Backups (the red notice there says which)."
 		case errors.As(err, &busy):
-			warning = "HOPS didn't make a backup before this change: " + busy.Error() + ", so the change went ahead without one. The next change makes one."
+			warning = "Your change was made, but HOPS didn't make the backup it takes before each change: " + busy.Error() +
+				". The next change makes one."
 		default:
 			slog.Warn("the backup before a change failed", "component", "backup", "error", err)
-			warning = "The backup HOPS takes before each change failed: " + storePlain(err)
+			if advice, ok := store.BackupMakeAdvice(err); ok {
+				warning = lead + ". " + advice + "; the next change makes one."
+			} else {
+				warning = lead + ": " + storePlain(err)
+			}
 		}
 	}
 	done := func(ctx context.Context, status int) {
@@ -94,13 +102,10 @@ func storePlain(err error) string {
 	return sentence(plainFailure("HOPS couldn't finish", err))
 }
 
-// backupKind is the word a backup's reason has on the wire and in its file name (BACKUP_REASONS in the
-// browser; the notices' triggers): as every release has named them.
-func backupKind(b store.Backup) string { return store.BackupKindWord(b.Reason, b.UpgradeTo) }
-
 func backupRow(b store.ListedBackup) store.BackupRow {
-	row := store.BackupRow{Name: b.FileName, Size: b.Bytes, CreatedAt: hopstime.MillisText(b.MadeAt), Kind: backupKind(b.Backup),
-		Pinned: b.Pinned, Damaged: b.DamagedAt != 0, Unchecked: b.MadeWithoutCheck, FileMissing: b.FileMissing}
+	row := store.BackupRow{Name: b.FileName, Size: b.Bytes, CreatedAt: hopstime.MillisText(b.MadeAt), Reason: b.Reason,
+		UpgradeTo: b.UpgradeTo, MadeAtUnknown: b.MadeAtUnknown, Pinned: b.Pinned, Damaged: b.DamagedAt != 0,
+		Unchecked: b.MadeWithoutCheck, FileMissing: b.FileMissing}
 	if b.AddedAt != 0 {
 		row.AddedAt = hopstime.MillisText(b.AddedAt)
 	}
@@ -118,7 +123,7 @@ func backupFactProblems(f store.BackupFacts) []database.BackupProblem {
 		if kind == "" {
 			kind = b.Kind
 		}
-		out = append(out, database.BackupProblem{Kind: kind, Trigger: store.BackupKindWord(b.Reason, ""), At: time.UnixMilli(b.At),
+		out = append(out, database.BackupProblem{Kind: kind, Trigger: b.Reason, At: time.UnixMilli(b.At),
 			Reason: strings.TrimSuffix(b.Why, ".")})
 	}
 	one(f.Backup, "")
@@ -145,13 +150,16 @@ func backupFactProblems(f store.BackupFacts) []database.BackupProblem {
 		out = append(out, database.BackupProblem{Kind: database.ProblemRotationFailed, At: time.UnixMilli(rf.At), Reason: reason})
 	}
 	if sw := f.Sweep; sw != nil {
-		reason := sw.Failed
-		if reason == "" {
-			reason = fmt.Sprintf("HOPS couldn't delete %s it no longer needs (%s). Delete leftover pictures, on Settings › Backups, removes %s",
-				countOf(len(sw.NotRemoved), "picture file", "picture files"), sw.NotRemoved[0].Why,
-				map[bool]string{true: "it", false: "them"}[len(sw.NotRemoved) == 1])
+		// Count: how many picture files it couldn't delete (0: the sweep couldn't run at all). The page leads
+		// with the moment and the count; the reason is why, and what to do.
+		p := database.BackupProblem{Kind: ProblemPictureSweep, At: time.UnixMilli(sw.At)}
+		if sw.Failed != "" {
+			p.Reason = "HOPS couldn't read or change its list of pictures. It tries again at the next clean-up, and at the latest within a day"
+		} else {
+			p.Count = len(sw.NotRemoved)
+			p.Reason = sweepAdvice(sw.NotRemoved[0].Why)
 		}
-		out = append(out, database.BackupProblem{Kind: ProblemPictureSweep, At: time.UnixMilli(sw.At), Reason: reason})
+		out = append(out, p)
 	}
 	return out
 }
@@ -169,8 +177,8 @@ func (r *Router) handleBackupsTables(w http.ResponseWriter, req *http.Request) {
 			Reason string `json:"reason"`
 		}
 		_ = json.NewDecoder(http.MaxBytesReader(w, req.Body, maxSmallBodyBytes)).Decode(&body) // an empty body is a plain backup
-		if body.Reason != "" && body.Reason != database.ManualReason {
-			writeDevRefusal(w, "A backup you make has no other reason than \"manual\".", http.StatusBadRequest)
+		if body.Reason != "" && body.Reason != store.BackupByYou {
+			writeDevRefusal(w, "A backup you make has no other reason than \""+store.BackupByYou+"\".", http.StatusBadRequest)
 			return
 		}
 		made, err := r.backups.Make(req.Context(), store.BackupByYou, "")
@@ -207,10 +215,10 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 		out.Backups = append(out.Backups, backupRow(b))
 	}
 	for _, f := range list.FilesWithNoRow {
-		out.Leftovers.BackupFiles = append(out.Leftovers.BackupFiles, store.BackupLeftover{Name: f.Name, Size: f.Bytes})
+		out.Leftovers.BackupFiles = append(out.Leftovers.BackupFiles, store.BackupLeftover{Name: f.Name, Size: f.Bytes, SizeUnknown: f.SizeUnknown})
 	}
 	for _, f := range list.PictureFiles {
-		out.Leftovers.PictureFiles = append(out.Leftovers.PictureFiles, store.BackupLeftover{Name: f.Name, Size: f.Bytes})
+		out.Leftovers.PictureFiles = append(out.Leftovers.PictureFiles, store.BackupLeftover{Name: f.Name, Size: f.Bytes, SizeUnknown: f.SizeUnknown})
 	}
 	keep := r.backups.Keep()
 	out.Retention = store.BackupRetention{Count: keep.Count, Unreadable: keep.Unusable}
@@ -233,10 +241,28 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 		out.StartupPendingSince = hopstime.Stamp(since)
 		out.StartupPendingLate = startupBackupLate(since, now) // the server's own clock both times (tenet 13)
 	}
-	if len(list.Backups) == 0 && len(list.FilesWithNoRow) == 0 && !pending && facts.Backup == nil {
+	// A backup that can be restored is one whose file is there; a file with no details and a row whose file is
+	// gone can't be, so a list of only those still says there are no backups (S5).
+	usable := 0
+	for _, b := range list.Backups {
+		if !b.FileMissing {
+			usable++
+		}
+	}
+	switch {
+	case list.FolderMissing && len(list.Backups) > 0:
+		// Said whenever the folder is gone, rows or not: every row's file is then missing (B2).
+		problems = append(problems, database.BackupProblem{Kind: ProblemNoBackups, At: now, Reason: "HOPS's backups folder " +
+			"isn't in its data folder, so none of the backups listed below can be restored or downloaded (" + dataFolderHow +
+			"). If it was moved, or the disk it is on isn't connected, put it back and reload this page. If it is gone for " +
+			"good, Create backup, above, makes the folder again with a new backup."})
+	case usable == 0 && !pending && facts.Backup == nil:
 		reason := "There are no backups, though HOPS takes one every time it starts and before every save. If you didn't delete them all, check that its backups folder is still in its data folder (" + dataFolderHow + "). Create backup, above, makes one now."
 		if list.FolderMissing {
 			reason = "HOPS's backups folder is missing from its data folder, so there are no backups (" + dataFolderHow + "). Create backup, above, makes the folder again with a new backup."
+		} else if len(list.Backups) > 0 || len(list.FilesWithNoRow) > 0 {
+			reason = "There are no backups HOPS can restore: the ones listed are files HOPS has no details of, or backups whose " +
+				"file is gone, though HOPS takes one every time it starts and before every save. Create backup, above, makes one now."
 		}
 		problems = append(problems, database.BackupProblem{Kind: ProblemNoBackups, At: now, Reason: reason})
 	}
@@ -356,7 +382,7 @@ func (r *Router) handleBackupActionsTables(w http.ResponseWriter, req *http.Requ
 			return
 		}
 		out := map[string]interface{}{"success": true, "message": "Backup deleted successfully"}
-		if w := sweepWarning(sw); w != "" {
+		if w := sweepWarning(sw, "The backup was deleted", "it"); w != "" {
 			out["warning"] = w
 		}
 		writeJSON(w, out)
@@ -365,56 +391,90 @@ func (r *Router) handleBackupActionsTables(w http.ResponseWriter, req *http.Requ
 	}
 }
 
-// sweepWarning says what the picture sweep after a delete couldn't do ("" when it finished).
-func sweepWarning(sw *store.Swept) string {
+// sweepAdvice is why the sweep couldn't delete a picture file, and what to do (the page shows it on Settings ›
+// Backups, where Delete leftover pictures is).
+func sweepAdvice(why string) string {
+	return why + ". Once that is put right, click Delete leftover pictures below"
+}
+
+// sweepWarning says what the picture sweep after deleting backups couldn't do ("" when it finished). lead is
+// what was done ("The backup was deleted", "The 3 backups were deleted"); only is "it" or "they".
+func sweepWarning(sw *store.Swept, lead, only string) string {
 	switch {
 	case sw == nil:
 		return ""
 	case sw.Failed != nil:
-		return "The backup was deleted, but HOPS couldn't then remove the pictures only it needed: " + sentence(sw.Failed.What)
+		return lead + ", but HOPS couldn't then remove the pictures only " + only + " needed: it couldn't read or change its " +
+			"list of pictures. It tries again at the next clean-up, and at the latest within a day."
 	case len(sw.NotRemoved) > 0:
-		return fmt.Sprintf("The backup was deleted, but HOPS couldn't delete %s only it needed (%s). Delete leftover pictures, on this page, removes %s.",
-			countOf(len(sw.NotRemoved), "picture file", "picture files"), sw.NotRemoved[0].Why,
-			map[bool]string{true: "it", false: "them"}[len(sw.NotRemoved) == 1])
+		return fmt.Sprintf("%s, but HOPS couldn't delete %s only %s needed: %s.", lead,
+			countOf(len(sw.NotRemoved), "picture file", "picture files"), only, sweepAdvice(sw.NotRemoved[0].Why))
 	}
 	return ""
 }
 
-// handleBackupLeftover deletes a leftover file: DELETE /api/backups/leftover {"kind": "backup-file" |
-// "picture-file", "name": "..."}. Only a file HOPS has no row for; anything else is refused.
+// handleBackupLeftover deletes leftover files: DELETE /api/backups/leftover {"kind": "backup-file", "name":
+// "..."} for one backup file, or {"kind": "picture-file", "names": [...]} for picture files, in one request (a Pi
+// Zero with hundreds of them must not take hundreds of requests). Only files HOPS has no row for; anything else is
+// refused, or (for pictures) counted as already gone.
 func (r *Router) handleBackupLeftover(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodDelete {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	var body struct {
-		Kind string `json:"kind"`
-		Name string `json:"name"`
+		Kind  string   `json:"kind"`
+		Name  string   `json:"name"`
+		Names []string `json:"names"`
 	}
-	if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
+	if ae := decodeBody(w, req, maxLeftoverBodyBytes, &body); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
-	var err error
 	switch body.Kind {
 	case store.LeftoverBackupFile:
-		err = r.backups.DeleteBackupFileWithNoRow(req.Context(), body.Name)
+		err := r.backups.DeleteBackupFileWithNoRow(req.Context(), body.Name)
+		switch {
+		case errors.Is(err, store.ErrNoLeftover), errors.Is(err, store.ErrNotABackupName):
+			writeJSONError(w, leftoverGoneText, http.StatusNotFound)
+		case err != nil:
+			logRaw("backups: couldn't delete a leftover file", err)
+			writeJSONError(w, "Couldn't delete the file: "+storePlain(err), http.StatusInternalServerError)
+		default:
+			writeJSON(w, map[string]interface{}{"success": true})
+		}
 	case store.LeftoverPictureFile:
-		err = r.backups.DeletePictureFileWithNoRow(req.Context(), body.Name)
+		if len(body.Names) == 0 || len(body.Names) > maxLeftoverNames {
+			writeDevRefusal(w, fmt.Sprintf("Name the picture files to delete: {\"names\": [...]}, at most %d.", maxLeftoverNames), http.StatusBadRequest)
+			return
+		}
+		out := store.LeftoversDeleted{Failed: []store.LeftoverNotDeleted{}}
+		for _, name := range body.Names {
+			err := r.backups.DeletePictureFileWithNoRow(req.Context(), name)
+			switch {
+			case err == nil:
+				out.Deleted++
+			case errors.Is(err, store.ErrNoLeftover):
+				out.Gone++
+			default:
+				logRaw("backups: couldn't delete a leftover picture file", err)
+				out.Failed = append(out.Failed, store.LeftoverNotDeleted{Name: name, Why: store.LeftoverWhy(err)})
+			}
+		}
+		writeJSON(w, out)
 	default:
 		writeDevRefusal(w, "Say which kind of leftover file to delete: \"backup-file\" or \"picture-file\".", http.StatusBadRequest)
-		return
-	}
-	switch {
-	case errors.Is(err, store.ErrNoLeftover), errors.Is(err, store.ErrNotABackupName):
-		writeJSONError(w, "That file is no longer a leftover (it is gone, or HOPS uses it now). Reload the page.", http.StatusNotFound)
-	case err != nil:
-		logRaw("backups: couldn't delete a leftover file", err)
-		writeJSONError(w, "Couldn't delete the file: "+storePlain(err), http.StatusInternalServerError)
-	default:
-		writeJSON(w, map[string]interface{}{"success": true})
 	}
 }
+
+// leftoverGoneText: the leftover file to delete is already gone, or HOPS uses it now (the page reads the list again).
+const leftoverGoneText = "That file is already gone, or HOPS uses it now, so nothing was deleted. The list below is up to date."
+
+// The bounds of one request deleting picture files nothing uses.
+const (
+	maxLeftoverNames     = 100000
+	maxLeftoverBodyBytes = 8 << 20
+)
 
 func (r *Router) handleDownloadBackupTables(w http.ResponseWriter, req *http.Request, name string) {
 	damagedText := "This backup is damaged and can't be downloaded. It is marked in the list on Settings › Backups; delete it there."
@@ -495,7 +555,7 @@ func (r *Router) handleUploadBackupTables(w http.ResponseWriter, req *http.Reque
 		return
 	}
 	out := store.BackupAdded{Success: true, Name: res.Backup.FileName, Images: res.Pictures, Missing: res.Missing, Skipped: res.Skipped,
-		Message: "Backup uploaded. It is listed with the others; restore it from there when you want to."}
+		MadeAtUnknown: res.MadeAtUnknown, Message: "Backup uploaded. It is listed with the others; restore it from there when you want to."}
 	if cnt, cerr := r.backupCount(req.Context()); cerr != nil {
 		logRaw("backups: couldn't count the backups after an add", cerr)
 		out.CountError = "Couldn't count the backups: " + storePlain(cerr)
@@ -555,8 +615,8 @@ func (r *Router) handleBackupCleanupTables(w http.ResponseWriter, req *http.Requ
 		out := store.BackupCleanupPlan{Deletions: []store.BackupDeletion{}, Retention: store.BackupRetention{Count: keep.Count, Unreadable: keep.Unusable}}
 		why := fmt.Sprintf("older than your newest %s backups that aren't pinned", formatThousands(keep.Count))
 		for _, b := range plan.Delete {
-			out.Deletions = append(out.Deletions, store.BackupDeletion{Name: b.FileName, Reason: why, Kind: backupKind(b),
-				CreatedAt: hopstime.MillisText(b.MadeAt), Size: b.Bytes})
+			out.Deletions = append(out.Deletions, store.BackupDeletion{Name: b.FileName, Why: why, Reason: b.Reason,
+				UpgradeTo: b.UpgradeTo, CreatedAt: hopstime.MillisText(b.MadeAt), Size: b.Bytes})
 		}
 		if n, size, perr := r.backups.PicturesOnlyFor(req.Context(), plan.Delete); perr != nil {
 			logRaw("backups: couldn't count the pictures a clean-up would delete", perr)
@@ -587,6 +647,12 @@ func (r *Router) handleBackupCleanupTables(w http.ResponseWriter, req *http.Requ
 				out.Deleted = done.Deleted
 			}
 			out.Pictures = len(done.PicturesRemoved)
+			lead := "The backup was deleted"
+			only := "it"
+			if len(done.Deleted) != 1 {
+				lead, only = "The "+formatThousands(len(done.Deleted))+" backups were deleted", "they"
+			}
+			out.Warning = sweepWarning(done.Swept, lead, only)
 		}
 		if err != nil {
 			logRaw("backups: some old backups couldn't be deleted", err)

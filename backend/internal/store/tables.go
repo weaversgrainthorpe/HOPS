@@ -398,6 +398,9 @@ func backupsTable() Table {
 		notEmpty("upgrade_to", "TEXT"), // the release a before-upgrade backup was for
 		yesNo("pinned", "INTEGER NOT NULL"),
 		yesNo("made_without_check", "INTEGER NOT NULL DEFAULT 0"),
+		// made_at_unknown: an added backup whose file didn't say when it was made; made_at is then when it was
+		// added, and the list and the clean-up count it as the oldest (never among the newest).
+		yesNo("made_at_unknown", "INTEGER NOT NULL DEFAULT 0"),
 		col("damaged_at", "INTEGER"), // empty = not found damaged
 		col("damage_detail", "TEXT"),
 		atLeast("bytes", "INTEGER NOT NULL", 1),
@@ -405,6 +408,7 @@ func backupsTable() Table {
 		Checks: []Check{
 			{"upgrade_to only on a before-upgrade backup", "upgrade_to IS NULL OR reason = 'before-upgrade'"},
 			{"added_at set exactly for an added backup", "(reason = 'added') = (added_at IS NOT NULL)"},
+			{"made_at_unknown only on an added backup", "made_at_unknown = 0 OR reason = 'added'"},
 			{"damaged_at and damage_detail set together", "(damaged_at IS NULL) = (damage_detail IS NULL)"},
 		}}
 }

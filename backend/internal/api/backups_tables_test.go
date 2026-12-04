@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -39,7 +41,7 @@ func listOf(body map[string]any, key string) []map[string]any {
 func backupRows(body map[string]any) []map[string]any {
 	var out []map[string]any
 	for _, b := range listOf(body, "backups") {
-		if !strings.Contains(fmt_(b["kind"]), "pre-upgrade-to-") {
+		if b["reason"] != "before-upgrade" {
 			out = append(out, b)
 		}
 	}
@@ -59,7 +61,7 @@ func problemOf(body map[string]any, kind string) map[string]any {
 func TestBackupsTablesCreatePinDelete(t *testing.T) {
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
-	code, made := send(t, h, http.MethodPost, "/api/backups", map[string]any{"reason": "manual"}, session, csrf)
+	code, made := send(t, h, http.MethodPost, "/api/backups", map[string]any{"reason": "by-you"}, session, csrf)
 	name, _ := made["name"].(string)
 	if code != http.StatusOK || !strings.HasSuffix(name, "_manual.db.gz") {
 		t.Fatalf("create: %d %v", code, made)
@@ -69,7 +71,7 @@ func TestBackupsTablesCreatePinDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := backupRows(backupsListed(t, h, session))
-	if len(rows) != 1 || rows[0]["name"] != name || rows[0]["kind"] != "manual" || rows[0]["pinned"] != true ||
+	if len(rows) != 1 || rows[0]["name"] != name || rows[0]["reason"] != "by-you" || rows[0]["pinned"] != true ||
 		!strings.HasSuffix(rows[0]["createdAt"].(string), "Z") || rows[0]["fileMissing"] != nil {
 		t.Fatalf("listed: %v", rows)
 	}
@@ -82,9 +84,11 @@ func TestBackupsTablesCreatePinDelete(t *testing.T) {
 			t.Fatalf("pinned %v: %v", pinned, rows)
 		}
 	}
-	// A reason of the caller's own is refused (the page only ever sends "manual").
-	if code, _ := send(t, h, http.MethodPost, "/api/backups", map[string]any{"reason": "mine"}, session, csrf); code != http.StatusBadRequest {
-		t.Fatalf("another reason: %d", code)
+	// A reason of the caller's own is refused (the page only ever sends "by-you"), and so is a release's old word.
+	for _, other := range []string{"mine", "manual"} {
+		if code, _ := send(t, h, http.MethodPost, "/api/backups", map[string]any{"reason": other}, session, csrf); code != http.StatusBadRequest {
+			t.Fatalf("the reason %q: %d", other, code)
+		}
 	}
 	if code, b := send(t, h, http.MethodDelete, "/api/backups/"+name, nil, session, csrf); code != http.StatusOK || b["warning"] != nil {
 		t.Fatalf("delete: %d %v", code, b)
@@ -124,7 +128,7 @@ func TestBackupsTablesCreateFailureIsSaid(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(r.config.DataDir, "backups", "*manual*")); len(left) != 0 {
 		t.Fatalf("files left by a failed backup: %v", left)
 	}
-	if p := problemOf(list, "backup-failed"); p == nil || p["trigger"] != "manual" || !strings.HasSuffix(fmt_(p["at"]), "Z") {
+	if p := problemOf(list, "backup-failed"); p == nil || p["trigger"] != "by-you" || !strings.HasSuffix(fmt_(p["at"]), "Z") {
 		t.Fatalf("problems: %v", list["problems"])
 	}
 	// The next backup that works clears it.
@@ -182,21 +186,31 @@ func TestBackupsTablesLeftovers(t *testing.T) {
 	if w.Code == http.StatusOK {
 		t.Fatalf("downloaded a backup with no file: %d", w.Code)
 	}
-	// Delete of each.
-	for _, del := range []map[string]any{{"kind": "backup-file", "name": stray}, {"kind": "picture-file", "name": picture}} {
-		if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", del, session, csrf); code != http.StatusOK {
-			t.Fatalf("delete %v: %d %v", del, code, b)
-		}
-		if code, _ := send(t, h, http.MethodDelete, "/api/backups/leftover", del, session, csrf); code != http.StatusNotFound {
-			t.Fatalf("delete %v again: %d", del, code)
-		}
+	// Delete of the backup file: once, then it is gone.
+	del := map[string]any{"kind": "backup-file", "name": stray}
+	if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", del, session, csrf); code != http.StatusOK {
+		t.Fatalf("delete %v: %d %v", del, code, b)
 	}
-	// Never a backup HOPS has a row for, a picture in use, or a path out of the folder.
+	if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", del, session, csrf); code != http.StatusNotFound || b["error"] != leftoverGoneText {
+		t.Fatalf("delete %v again: %d %v", del, code, b)
+	}
+	// Delete of the picture files, in one request: what went, and one already gone counted as gone (B6).
+	pics2 := map[string]any{"kind": "picture-file", "names": []string{picture}}
+	if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", pics2, session, csrf); code != http.StatusOK || b["deleted"] != float64(1) || b["gone"] != float64(0) {
+		t.Fatalf("delete %v: %d %v", pics2, code, b)
+	}
+	if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", pics2, session, csrf); code != http.StatusOK || b["deleted"] != float64(0) || b["gone"] != float64(1) {
+		t.Fatalf("delete %v again: %d %v", pics2, code, b)
+	}
+	// Never a backup HOPS has a row for, or a path out of the folder.
 	for _, del := range []map[string]any{{"kind": "backup-file", "name": name}, {"kind": "backup-file", "name": "../hops.db"},
-		{"kind": "picture-file", "name": "../hops.db"}, {"kind": "other", "name": stray}} {
+		{"kind": "other", "name": stray}, {"kind": "picture-file", "names": []string{}}} {
 		if code, _ := send(t, h, http.MethodDelete, "/api/backups/leftover", del, session, csrf); code != http.StatusNotFound && code != http.StatusBadRequest {
 			t.Fatalf("delete %v: %d", del, code)
 		}
+	}
+	if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", map[string]any{"kind": "picture-file", "names": []string{"../hops.db"}}, session, csrf); code != http.StatusOK || b["deleted"] != float64(0) {
+		t.Fatalf("delete of a path out of the pictures folder: %d %v", code, b)
 	}
 	if _, err := os.Stat(filepath.Join(r.config.DataDir, "hops.db")); err != nil {
 		t.Fatal(err)
@@ -312,7 +326,7 @@ func TestBackupsTablesDownloadAndAddFromAFile(t *testing.T) {
 			row = b
 		}
 	}
-	if row == nil || row["kind"] != "uploaded" || row["pinned"] != true || row["createdAt"] != madeAt || fmt_(row["addedAt"]) == "" {
+	if row == nil || row["reason"] != "added" || row["pinned"] != true || row["createdAt"] != madeAt || fmt_(row["addedAt"]) == "" {
 		t.Fatalf("the added backup (made %v): %v", madeAt, row)
 	}
 }
@@ -360,7 +374,7 @@ func TestBackupsTablesBackupBeforeEachChange(t *testing.T) {
 		t.Fatalf("save: %d %v", code, body)
 	}
 	rows := backupRows(backupsListed(t, h, session))
-	if len(rows) != 1 || rows[0]["kind"] != "pre-config-update" || rows[0]["pinned"] != false {
+	if len(rows) != 1 || rows[0]["reason"] != "before-save" || rows[0]["pinned"] != false {
 		t.Fatalf("listed: %v", rows)
 	}
 	// Reading, and the backups' own buttons, make none.
@@ -485,5 +499,33 @@ func TestBackupsTablesUncheckedBackupIsSaid(t *testing.T) {
 	p := problemOf(backupsListed(t, h, session), "database-unchecked")
 	if p == nil || p["trigger"] != "backup" || p["fileUnchecked"] != true || !strings.Contains(fmt_(p["reason"]), "couldn't run") {
 		t.Fatalf("problems: %v", p)
+	}
+}
+
+// The daily clean-up is the tables' alone: the old code's clean-up (which knows no pin of the tables and works in
+// the same backups folder) never runs beside it, even once it is free to: with the old number at 1 and the
+// tables' at 100, every backup and its file are still there afterwards.
+func TestBackupsTablesDailyCleanupNeverRunsTheOldOne(t *testing.T) {
+	r, _, db := tablesInstall(t, "v2_basic.v31.json")
+	r.backups.SetKeep(func() store.BackupKeep { return store.BackupKeep{Count: 100} })
+	var names []string
+	for range 4 {
+		made, err := r.backups.Make(t.Context(), store.BackupStartup, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, made.Backup.FileName)
+	}
+	r.backupManager.SetRetention(func() database.RetentionPolicy { return database.RetentionPolicy{Count: 1} })
+	r.backupManager.SetCleanupWait(time.Time{})
+	r.backupCleanupOnce()
+	dir := filepath.Join(r.config.DataDir, "backups")
+	for _, n := range names {
+		if _, err := os.Stat(filepath.Join(dir, n)); err != nil {
+			t.Fatalf("the daily clean-up deleted %s, which the tables keep: %v", n, err)
+		}
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason = 'startup'`); n < 4 {
+		t.Fatalf("%d start-up backups listed", n)
 	}
 }

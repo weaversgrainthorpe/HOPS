@@ -76,6 +76,8 @@ type RotationDone struct {
 	Failed  []RotationFailure
 	// PicturesRemoved: picture files no backup needs any more, deleted by the sweep that followed.
 	PicturesRemoved []string
+	// Swept: what that sweep did, with what it couldn't do (nil when nothing was deleted, so none ran).
+	Swept *Swept
 }
 
 // RotationFact is the latest clean-up that couldn't finish: it couldn't be planned (Why), or some old backups
@@ -246,6 +248,20 @@ type ListedBackup struct {
 type LeftoverFile struct {
 	Name  string
 	Bytes int64
+	// SizeUnknown: its size couldn't be read (Bytes is then 0); it is still listed, with Delete.
+	SizeUnknown bool
+}
+
+// leftoverFile is the leftover at path, with its size (or that the size couldn't be read).
+func leftoverFile(path string) LeftoverFile {
+	f := LeftoverFile{Name: filepath.Base(path)}
+	info, err := os.Lstat(path)
+	if err != nil {
+		f.SizeUnknown = true
+		return f
+	}
+	f.Bytes = info.Size()
+	return f
 }
 
 // List is the backups and the leftovers. A folder or table that can't be read is an error (couldn't check),
@@ -268,7 +284,7 @@ func (s *BackupService) List(ctx context.Context) (*BackupList, error) {
 		out.Backups = append(out.Backups, ListedBackup{Backup: b, FileMissing: missing[b.ID]})
 	}
 	for _, n := range cmp.FilesWithNoRow {
-		out.FilesWithNoRow = append(out.FilesWithNoRow, LeftoverFile{Name: n, Bytes: fileBytes(filepath.Join(s.Dir(), n))})
+		out.FilesWithNoRow = append(out.FilesWithNoRow, leftoverFile(filepath.Join(s.Dir(), n)))
 	}
 	pics, err := s.pictureLeftovers(ctx)
 	if err != nil {
@@ -278,17 +294,8 @@ func (s *BackupService) List(ctx context.Context) (*BackupList, error) {
 	return out, nil
 }
 
-// fileBytes is a file's size, 0 when it can't be read (the row still lists the file).
-func fileBytes(path string) int64 {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return 0
-	}
-	return info.Size()
-}
-
 const pictureLeftoversFailed = "couldn't look in the pictures folder for files nothing uses. Check that HOPS may " +
-	"read its data folder, then reload the page"
+	"read its data folder, then click Retry"
 
 // pictureLeftovers are the plain files in the pictures folder with no picture_files row. A file an add is
 // still writing (a temporary name) is left out.
@@ -320,7 +327,7 @@ func (s *BackupService) pictureLeftovers(ctx context.Context) ([]LeftoverFile, e
 		if sha, _, _ := strings.Cut(name, "."); has[sha] {
 			continue
 		}
-		out = append(out, LeftoverFile{Name: name, Bytes: fileBytes(filepath.Join(s.pictures.Dir(), name))})
+		out = append(out, leftoverFile(filepath.Join(s.pictures.Dir(), name)))
 	}
 	return out, nil
 }
@@ -465,6 +472,14 @@ func (s *BackupService) DeletePictureFileWithNoRow(ctx context.Context, name str
 	return nil
 }
 
+// LeftoverWhy is why a leftover file couldn't be deleted, in plain words.
+func LeftoverWhy(err error) string {
+	if errors.Is(err, os.ErrPermission) {
+		return "HOPS isn't allowed to change its data folder"
+	}
+	return "the disk wouldn't let HOPS delete it"
+}
+
 func (s *BackupService) removeLeftover(path string) error {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) || (err == nil && !info.Mode().IsRegular()) {
@@ -576,7 +591,8 @@ func (s *BackupService) deletePlanned(ctx context.Context, plan []Backup, only [
 		done.Deleted = append(done.Deleted, b.FileName)
 	}
 	if len(done.Deleted) > 0 {
-		done.PicturesRemoved = s.sweep(ctx).Removed
+		done.Swept = s.sweep(ctx)
+		done.PicturesRemoved = done.Swept.Removed
 	}
 	s.noteRotation(done, nil)
 	if len(done.Failed) > 0 {

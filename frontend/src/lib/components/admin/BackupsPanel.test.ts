@@ -17,6 +17,7 @@ vi.mock('$lib/utils/api', async (orig) => ({
   backupArchiveName: (n: string) => n.replace(/\.db$/, '.zip'),
   checkBackupImages: vi.fn(async () => ({ missing: [] })),
   deleteBackupLeftover: vi.fn(async () => {}),
+  deleteLeftoverPictures: vi.fn(async () => ({ deleted: 0, gone: 0, failed: [] })),
   restartHops: vi.fn(async () => ({ restarting: true, bootId: 'b2', message: '' })),
   getAlsoAffected: vi.fn(async () => ({ otherSignIns: [], editing: [] })),
   // Check database is on Settings › Database (Task 172): the Backups page never asks for it.
@@ -45,14 +46,15 @@ vi.mock('$lib/stores/editSession', async (orig) => ({ ...(await orig<typeof impo
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
 import BackupsPanel from './BackupsPanel.svelte';
-import { getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, type BackupsAnswer } from '$lib/utils/api';
+import { getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, type BackupsAnswer, type BackupRow } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { anyBeingEditedRefusal } from '$lib/stores/editSession';
 import { downloadDamagedCopy, withHttpStatus } from '$lib/utils/api';
 import { downloadBlob } from '$lib/utils/download';
+import { formatDate } from '$lib/utils/dateTime';
 
-const backup = { name: 'hops-backup-2026-10-25_10-00-00_manual.db', size: 2048, createdAt: '2026-10-25T10:00:00Z', kind: '', pinned: false };
+const backup: BackupRow = { name: 'hops-backup-2026-10-25_10-00-00_manual.db', size: 2048, createdAt: '2026-10-25T10:00:00Z', reason: 'by-you', pinned: false };
 
 /** HOPS's answer to the list (GET /api/backups), with what a test sets over an empty one. */
 const answer = (over: Partial<BackupsAnswer> = {}): BackupsAnswer => ({
@@ -78,6 +80,8 @@ async function chooseRestore(password = 'restored-pass', row: RegExp = ROW_RESTO
 describe('BackupsPanel', () => {
   beforeEach(() => {
     listed({ backups: [backup], problems: [] });
+    vi.restoreAllMocks();
+    vi.spyOn(toast, 'success');
   });
 
   it('shows the server\'s reason in the dialog when a restore is refused', async () => {
@@ -165,13 +169,13 @@ describe('BackupsPanel', () => {
     listed({
       backups: [backup],
       problems: [
-        { kind: 'upgrade-backup-failed', trigger: 'pre-upgrade-to-3.2.1', at: '2026-11-27T09:00:00Z', reason: 'the disk is full' },
+        { kind: 'upgrade-backup-failed', trigger: 'before-upgrade', at: '2026-11-27T09:00:00Z', reason: 'the disk is full' },
         { kind: 'version-note', at: '2026-11-27T09:00:00Z', reason: note }
       ]
     });
     render(BackupsPanel);
     expect(
-      await screen.findByText(/HOPS couldn't make the safety backup before the upgrade to 3\.2\.1 \(.*\): the disk is full\. HOPS tries again each time it starts\./)
+      await screen.findByText(/HOPS couldn't make the safety backup before the upgrade \(.*\): the disk is full\. HOPS tries again each time it starts\./)
     ).toBeTruthy();
     expect(screen.getByText((t) => t.startsWith(`${note} (`) && t.endsWith(').'))).toBeTruthy();
   });
@@ -238,8 +242,8 @@ describe('BackupsPanel', () => {
   it('each row: its date, what made it, its size, and a pin that says what it does', async () => {
     listed({
       backups: [
-        { ...backup, kind: 'manual', pinned: true },
-        { ...backup, name: 'hops-backup-2026-10-24_09-00-00Z_startup.db.gz', createdAt: '2026-10-24T09:00:00Z', kind: 'startup', pinned: false, size: 1536 }
+        { ...backup, reason: 'by-you', pinned: true },
+        { ...backup, name: 'hops-backup-2026-10-24_09-00-00Z_startup.db.gz', createdAt: '2026-10-24T09:00:00Z', reason: 'startup', pinned: false, size: 1536 }
       ],
       problems: [],
       retention: { count: 7 }
@@ -260,28 +264,28 @@ describe('BackupsPanel', () => {
   it('pinning and unpinning say what it means, and the list is read again', async () => {
     const { pinBackup } = await import('$lib/utils/api');
     const ok = vi.spyOn(toast, 'success');
-    listed({ backups: [{ ...backup, kind: 'startup', pinned: false }], problems: [], retention: { count: 7 } });
+    listed({ backups: [{ ...backup, reason: 'startup', pinned: false }], problems: [], retention: { count: 7 } });
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: /^Pin the backup from / }));
     await vi.waitFor(() => expect(pinBackup).toHaveBeenCalledWith(backup.name, true));
     await vi.waitFor(() => expect(ok).toHaveBeenCalledWith(expect.stringMatching(/^Pinned the backup from .+\. HOPS keeps it until you delete it\.$/)));
-    listed({ backups: [{ ...backup, kind: 'manual', pinned: true }], problems: [], retention: { count: 7 } });
+    listed({ backups: [{ ...backup, reason: 'by-you', pinned: true }], problems: [], retention: { count: 7 } });
     await fireEvent.click(await screen.findByRole('button', { name: /^Pin the backup from / }));
-    listed({ backups: [{ ...backup, kind: 'manual', pinned: true }], problems: [], retention: { count: 7 } });
+    listed({ backups: [{ ...backup, reason: 'by-you', pinned: true }], problems: [], retention: { count: 7 } });
     ok.mockRestore();
   });
 
   it('a pin that fails says so, never shown as done', async () => {
     const { pinBackup } = await import('$lib/utils/api');
     vi.mocked(pinBackup).mockRejectedValueOnce(new Error('the disk is full'));
-    listed({ backups: [{ ...backup, kind: 'startup', pinned: false }], problems: [] });
+    listed({ backups: [{ ...backup, reason: 'startup', pinned: false }], problems: [] });
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: /^Pin the backup from / }));
     expect(await screen.findByText("Couldn't pin the backup: the disk is full", { selector: '.alert-error' })).toBeTruthy();
   });
 
   it('a damaged backup says so on its row; Restore and Download are dimmed, Delete still works', async () => {
-    listed({ backups: [{ ...backup, kind: 'startup', damaged: true }], problems: [] });
+    listed({ backups: [{ ...backup, reason: 'startup', damaged: true }], problems: [] });
     render(BackupsPanel);
     expect((await screen.findByTestId('backup-damaged')).textContent).toContain("This backup is damaged and can't be restored.");
     expect(screen.getByRole('button', { name: ROW_RESTORE })).toBeDisabled();
@@ -303,26 +307,43 @@ describe('BackupsPanel', () => {
   it('Clean up now previews what would be deleted, the pictures that go with it, and deletes only after confirming', async () => {
     listed({ backups: [backup], problems: [], retention: { count: 3 }, cleanupDeletes: 1 });
     vi.mocked(previewBackupCleanup).mockResolvedValue({
-      deletions: [{ name: 'hops-backup-2026-01-01_00-00-00_startup.db', createdAt: '2026-01-01T00:00:00Z', size: 1, reason: 'older', kind: '' }],
+      deletions: [{ name: 'hops-backup-2026-01-01_00-00-00_startup.db', createdAt: '2026-01-01T00:00:00Z', size: 1, why: 'older', reason: 'startup' }],
       retention: { count: 3 }, pictures: 2, picturesBytes: 1782579 + 2048
     });
-    vi.mocked(confirmBackupCleanup).mockResolvedValue(['hops-backup-2026-01-01_00-00-00_startup.db']);
+    vi.mocked(confirmBackupCleanup).mockResolvedValue({ deleted: ['hops-backup-2026-01-01_00-00-00_startup.db'], pictures: 2 });
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: /Clean up now/ }));
     const region = await screen.findByRole('region', { name: 'Clean up preview' });
     expect(region.querySelector('strong')?.textContent).toBe('This backup would be deleted, because HOPS keeps every backup you pin, plus your newest 3 others:');
-    expect(region).toHaveTextContent(/· Other · 1 bytes/);
+    expect(region).toHaveTextContent(/· When HOPS started · 1 bytes/);
     expect(region).toHaveTextContent('2 pictures you deleted (1.7 MB) would go with it, because no other backup uses them.');
-    expect(region).toHaveTextContent('When you delete an icon or a background that a backup uses, HOPS keeps its picture, so restoring that backup brings it back. Pinned backups are never deleted.');
+    expect(region).toHaveTextContent('When you delete an icon or a background that a backup uses, HOPS keeps its file, so restoring that backup brings it back. Pinned backups are never deleted.');
     expect(confirmBackupCleanup).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('button', { name: 'Delete it' }));
     expect(confirmBackupCleanup).toHaveBeenCalledWith(['hops-backup-2026-01-01_00-00-00_startup.db']);
+    // B13: the done toast says the pictures that went with them too.
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Deleted 1 backup and 2 pictures only they used'));
+  });
+
+  it("Clean up now says when the picture clean-up after it couldn't finish (S13), and keeps it on screen", async () => {
+    listed({ backups: [backup], problems: [], retention: { count: 3 }, cleanupDeletes: 1 });
+    vi.mocked(previewBackupCleanup).mockResolvedValue({
+      deletions: [{ name: 'hops-backup-2026-01-01_00-00-00_startup.db', createdAt: '2026-01-01T00:00:00Z', size: 1, why: 'older', reason: 'startup' }],
+      retention: { count: 3 }, pictures: 0, picturesBytes: 0
+    });
+    const warning = "The 1 backups were deleted, but HOPS couldn't delete 1 picture file only they needed.";
+    vi.mocked(confirmBackupCleanup).mockResolvedValue({ deleted: ['hops-backup-2026-01-01_00-00-00_startup.db'], pictures: 0, warning });
+    render(BackupsPanel);
+    await fireEvent.click(await screen.findByRole('button', { name: /Clean up now/ }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Delete it' }));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Deleted 1 backup'));
+    expect((await screen.findByText(warning)).closest('[role="alert"]')).toBeTruthy();
   });
 
   it("Clean up now's preview says when HOPS couldn't tell which pictures go, never shown as none", async () => {
     listed({ backups: [backup], problems: [], retention: { count: 3 }, cleanupDeletes: 1 });
     vi.mocked(previewBackupCleanup).mockResolvedValue({
-      deletions: [{ name: 'hops-backup-2026-01-01_00-00-00_startup.db', createdAt: '2026-01-01T00:00:00Z', size: 1, reason: 'older', kind: '' }],
+      deletions: [{ name: 'hops-backup-2026-01-01_00-00-00_startup.db', createdAt: '2026-01-01T00:00:00Z', size: 1, why: 'older', reason: 'startup' }],
       retention: { count: 3 }, pictures: 0, picturesBytes: 0,
       picturesError: "Couldn't work out which pictures only these backups use."
     });
@@ -337,7 +358,7 @@ describe('BackupsPanel', () => {
     it(`Clean up now's preview of ${n}: "${words}"`, async () => {
       listed({ backups: [backup], problems: [], retention: { count: 3 } });
       vi.mocked(previewBackupCleanup).mockResolvedValue({
-        deletions: Array.from({ length: n }, (_, i) => ({ name: `hops-backup-2026-01-01_00-00-${String(i % 60).padStart(2, '0')}_startup${i}.db`, createdAt: '2026-01-01T00:00:00Z', size: 1, reason: 'older', kind: '' })),
+        deletions: Array.from({ length: n }, (_, i) => ({ name: `hops-backup-2026-01-01_00-00-${String(i % 60).padStart(2, '0')}_startup${i}.db`, createdAt: '2026-01-01T00:00:00Z', size: 1, why: 'older', reason: 'startup' })),
         retention: { count: 3 }, pictures: 0, picturesBytes: 0
       });
       render(BackupsPanel);
@@ -347,13 +368,15 @@ describe('BackupsPanel', () => {
       expect(region.textContent).not.toMatch(/you deleted .*would go/);
     });
   }
-  for (const [n, words] of [[1, 'This leftover picture would be deleted for good:'], [1234, 'These 1,234 leftover pictures would be deleted for good:']] as const) {
+  // B6: one line, never one line per file.
+  for (const [n, words] of [[1, '1 picture file nothing uses, 2 KB, would be deleted for good.'], [1234, '1,234 picture files nothing uses, 2.4 MB in all, would be deleted for good.']] as const) {
     it(`the leftover pictures' preview of ${n}: "${words}"`, async () => {
       listed({ backups: [backup], leftovers: { backupFiles: [], pictureFiles: Array.from({ length: n }, (_, i) => pictureFile(i)) } });
       render(BackupsPanel);
       await fireEvent.click(await screen.findByRole('button', { name: 'Delete leftover pictures' }));
       const region = await screen.findByRole('region', { name: 'Leftover pictures preview' });
       expect(region.querySelector('strong')?.textContent).toBe(words);
+      expect(region.querySelectorAll('li')).toHaveLength(0);
     });
   }
 
@@ -575,7 +598,7 @@ describe('BackupsPanel', () => {
     expect(link.getAttribute('download')).toBe('hops-backup-2026-10-25_10-00-00_manual.zip');
     link.addEventListener('click', (e) => e.preventDefault()); // jsdom can't navigate
     await fireEvent.click(link);
-    const warn = await screen.findByText("hops-backup-2026-10-25_10-00-00_manual.zip is missing 1 picture it uses (its file couldn't be found, so it will show as missing after a restore).");
+    const warn = await screen.findByText(`The download of the backup from ${formatDate(backup.createdAt, 'dateTime')} lacks 1 picture it uses: HOPS couldn't find its file, so after a restore HOPS shows its placeholder there.`);
     expect(warn.closest('[role="alert"]')).toBeTruthy();
     expect(document.body.textContent).not.toContain('a'.repeat(64)); // readable, no raw file names
   });
@@ -617,10 +640,26 @@ describe('BackupsPanel', () => {
   it("what the picture clean-up couldn't do is said, in HOPS's own words", async () => {
     listed({
       backups: [backup],
-      problems: [{ kind: 'picture-sweep', at: '2026-10-25T10:00:00Z', reason: "HOPS couldn't delete 1 picture file it no longer needs (the disk wouldn't let HOPS delete it)" }]
+      problems: [
+        { kind: 'picture-sweep', at: '2026-10-25T10:00:00Z', count: 2, reason: "the disk wouldn't let HOPS delete it. Once that is put right, click Delete leftover pictures below" }
+      ]
     });
     render(BackupsPanel);
-    expect(await screen.findByText(/HOPS couldn't delete 1 picture file it no longer needs \(the disk wouldn't let HOPS delete it\) \(/)).toBeTruthy();
+    // B5: the moment first, then why and what to do.
+    expect(await screen.findByText(
+      `2 picture files HOPS no longer needs couldn't be deleted (${formatDate('2026-10-25T10:00:00Z', 'dateTime')}): the disk wouldn't let HOPS delete it. Once that is put right, click Delete leftover pictures below.`
+    )).toBeTruthy();
+  });
+
+  it("the picture clean-up that couldn't run at all is said as such", async () => {
+    listed({
+      backups: [backup],
+      problems: [{ kind: 'picture-sweep', at: '2026-10-25T10:00:00Z', reason: "HOPS couldn't read or change its list of pictures. It tries again at the next clean-up, and at the latest within a day" }]
+    });
+    render(BackupsPanel);
+    expect(await screen.findByText(
+      `HOPS couldn't clear out the picture files it no longer needs (${formatDate('2026-10-25T10:00:00Z', 'dateTime')}): HOPS couldn't read or change its list of pictures. It tries again at the next clean-up, and at the latest within a day.`
+    )).toBeTruthy();
   });
 
   it('leftover pictures that could not be looked for are shown as an error, never as none', async () => {
@@ -639,14 +678,28 @@ describe('BackupsPanel', () => {
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: 'Delete leftover pictures' }));
     const region = await screen.findByRole('region', { name: 'Leftover pictures preview' });
-    expect(region.textContent).toContain('A picture file, 2 KB');
+    expect(region.textContent).toContain('2 picture files nothing uses, 4 KB in all, would be deleted for good.');
     expect(region.textContent).not.toContain('a'.repeat(60)); // readable, no raw file names
-    expect(deleteBackupLeftover).not.toHaveBeenCalled();
-    vi.mocked(deleteBackupLeftover).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Couldn't delete the file: the disk wouldn't let HOPS delete it."));
+    expect(deleteLeftoverPictures).not.toHaveBeenCalled();
+    vi.mocked(deleteLeftoverPictures).mockResolvedValueOnce({ deleted: 1, gone: 0, failed: [{ name: files[1].name, why: "the disk wouldn't let HOPS delete it" }] });
     await fireEvent.click(screen.getByRole('button', { name: 'Delete these 2' }));
-    await vi.waitFor(() => expect(deleteBackupLeftover).toHaveBeenCalledTimes(2));
-    expect(deleteBackupLeftover).toHaveBeenNthCalledWith(1, 'picture-file', files[0]);
-    expect(await screen.findByText("Clean up didn't finish: Couldn't delete the file: the disk wouldn't let HOPS delete it. (1 deleted)")).toBeTruthy();
+    // B6: one request for them all.
+    await vi.waitFor(() => expect(deleteLeftoverPictures).toHaveBeenCalledTimes(1));
+    expect(deleteLeftoverPictures).toHaveBeenCalledWith(files);
+    // B7: how many went, why the other didn't, and what to do.
+    expect(await screen.findByText(
+      "Deleted 1 of 2 leftover pictures. Couldn't delete the other: the disk wouldn't let HOPS delete it. Check that HOPS may change its data folder, then click Delete leftover pictures again."
+    )).toBeTruthy();
+  });
+
+  it('Delete leftover pictures that all go says how many', async () => {
+    const files = [pictureFile(1), pictureFile(2)];
+    listed({ backups: [backup], leftovers: { backupFiles: [], pictureFiles: files } });
+    vi.mocked(deleteLeftoverPictures).mockResolvedValueOnce({ deleted: 2, gone: 0, failed: [] });
+    render(BackupsPanel);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Delete leftover pictures' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Delete these 2' }));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Deleted 2 leftover pictures'));
   });
 
   it('a backup file HOPS has no details of is listed with Delete, asked first', async () => {
@@ -656,18 +709,36 @@ describe('BackupsPanel', () => {
     render(BackupsPanel);
     const row = (await screen.findByTestId('leftover-backups')).querySelector(`[data-leftover-backup="${f.name}"]`) as HTMLElement;
     expect(row.textContent).toContain(f.name);
-    expect(row.textContent).toContain("a file in HOPS's backups folder that isn't one of its backups, so HOPS can't restore it and never deletes it.");
+    // B3: a short note on the row, and one line above the group says what they are.
+    expect(row.textContent?.replace(/\s+/g, ' ')).toContain("2 KB · not in HOPS's list of backups");
+    expect(screen.getByTestId('leftover-backups-intro').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      "Files in the backups folder that aren't in the list above. HOPS can't restore them and never deletes them by itself. To use one, copy it from the backups folder in HOPS's data folder (About HOPS, the ⓘ in the top bar, shows where) and add it with Add a backup from a file."
+    );
+    // B4: below the backups.
+    const list = document.querySelector('[data-backup-name]') as HTMLElement;
+    expect(list.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(row).queryByRole('button', { name: /Restore/ })).toBeNull();
-    await fireEvent.click(within(row).getByRole('button', { name: `Delete the file ${f.name}` }));
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: `Delete the file ${f.name}?` }));
-    await vi.waitFor(() => expect(deleteBackupLeftover).toHaveBeenCalledWith('backup-file', f));
+    // B10: the name in quotes.
+    await fireEvent.click(within(row).getByRole('button', { name: `Delete "${f.name}"` }));
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: `Delete "${f.name}"?` }));
+    await vi.waitFor(() => expect(deleteBackupLeftover).toHaveBeenCalledWith(f));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith(`Deleted "${f.name}"`));
+  });
+
+  it("a backup file whose size HOPS couldn't read says so (S10), never 0 bytes", async () => {
+    const f = { name: 'hops-backup-2026-01-02_03-04-05Z_manual.db.gz', size: 0, sizeUnknown: true };
+    listed({ backups: [backup], leftovers: { backupFiles: [f], pictureFiles: [] } });
+    render(BackupsPanel);
+    const row = (await screen.findByTestId('leftover-backups')).querySelector(`[data-leftover-backup="${f.name}"]`) as HTMLElement;
+    expect(row.textContent).toContain("Size unknown (HOPS couldn't read it)");
+    expect(row.textContent).not.toContain('0 bytes');
   });
 
   it('things in the backups folder that are not files are said, never hidden', async () => {
     listed({ backups: [backup], leftovers: { backupFiles: [], pictureFiles: [], notBackupFiles: ['hops-backup-2026-01-02_03-04-05Z_manual.db.gz'] } });
     render(BackupsPanel);
     expect((await screen.findByTestId('not-backup-files')).textContent?.replace(/\s+/g, ' ')).toContain(
-      "HOPS's backups folder holds something named like a backup that isn't a file: hops-backup-2026-01-02_03-04-05Z_manual.db.gz. HOPS leaves it alone; remove it from that folder yourself"
+      "HOPS's backups folder holds a folder or link named like a backup: hops-backup-2026-01-02_03-04-05Z_manual.db.gz. HOPS leaves it alone. Remove it yourself from the backups folder inside HOPS's data folder (About HOPS, the ⓘ in the top bar, shows where that is)."
     );
   });
 
@@ -675,11 +746,48 @@ describe('BackupsPanel', () => {
     listed({ backups: [{ ...backup, fileMissing: true }] });
     render(BackupsPanel);
     expect((await screen.findByTestId('backup-file-missing')).textContent).toContain(
-      "This backup's file is missing from HOPS's backups folder, so it can't be restored or downloaded. Delete it from this list."
+      "This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back there (About HOPS, the ⓘ in the top bar, shows where the data folder is) and reload this page. If it is gone for good, Delete takes it off the list."
     );
     expect(screen.queryByRole('link', { name: /^Download the backup from / })).toBeNull();
     expect(screen.getByRole('button', { name: ROW_RESTORE })).toBeDisabled();
+    // B2: the pin is dimmed as Restore and Download are, and Delete's question says only the line goes.
+    expect(screen.getByRole('button', { name: /^Pin the backup from / })).toBeDisabled();
     expect(screen.getByRole('button', { name: /^Delete the backup from / })).toBeEnabled();
+    await fireEvent.click(screen.getByRole('button', { name: /^Delete the backup from / }));
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: "Its file is already gone from HOPS's backups folder; this only takes it off the list." }));
+  });
+
+  it('an added backup says it was made at that time and when it was added (B12)', async () => {
+    listed({ backups: [{ ...backup, reason: 'added', addedAt: '2026-12-04T09:00:00Z' }] });
+    render(BackupsPanel);
+    await screen.findByRole('button', { name: ROW_RESTORE });
+    expect(document.body.textContent?.replace(/\s+/g, ' ')).toContain(`Made at this time, added from a file on ${formatDate('2026-12-04T09:00:00Z', 'dateTime')} · 2 KB`);
+  });
+
+  it("an added backup whose made-at time HOPS couldn't tell says so (S7)", async () => {
+    listed({ backups: [{ ...backup, reason: 'added', addedAt: '2026-12-04T09:00:00Z', madeAtUnknown: true }] });
+    render(BackupsPanel);
+    expect((await screen.findByTestId('backup-made-at-unknown')).textContent).toBe(
+      "HOPS couldn't tell when this backup was made, so it shows when you added it, and the clean-up counts it as the oldest."
+    );
+    expect(document.body.textContent).toContain('Added from a file · 2 KB');
+  });
+
+  it('a failed read leaves nothing from the read before on screen (B19)', async () => {
+    listed({
+      backups: [backup],
+      problems: [{ kind: 'version-note', at: '2026-11-27T09:00:00Z', reason: 'An old note' }],
+      leftovers: { backupFiles: [{ name: 'hops-backup-2026-01-02_03-04-05Z_manual.db.gz', size: 2048 }], pictureFiles: [pictureFile(1)], notBackupFiles: ['x.db.gz'] }
+    });
+    render(BackupsPanel);
+    await screen.findByTestId('leftover-backups');
+    vi.mocked(listBackups).mockRejectedValueOnce(new Error('HOPS hit an error'));
+    await fireEvent.click(screen.getByRole('button', { name: /^Pin the backup from / }));
+    expect(await screen.findByText(/Couldn't load the backups: HOPS hit an error/)).toBeTruthy();
+    expect(screen.queryByTestId('leftover-backups')).toBeNull();
+    expect(screen.queryByTestId('not-backup-files')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete leftover pictures' })).toBeNull();
+    expect(document.body.textContent).not.toContain('An old note');
   });
 
   it("Delete says when a picture file only that backup used couldn't be deleted", async () => {
