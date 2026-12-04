@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { setSetting } from '../helpers';
+import { getCsrfToken, setSetting } from '../helpers';
 
 // Settings page round-trip. The bug class is "changing a setting on
 // the UI saves something different to what's persisted (or doesn't
@@ -60,4 +60,69 @@ test('updating a setting via API is reflected on the settings page', async ({ pa
   // And the Settings page shows it.
   await page.goto('/settings/global');
   await expect(page.locator(`[id="setting-${KEY}"]`)).toHaveValue(String(newValue));
+});
+
+// The owner's own check, on a real HOPS: a setting nothing is saved for says "Default (…)"; change it and
+// Save; Reset to default, then Save, and it says "Default (…)" again: stored as nothing saved, not as a copy
+// of the default, and still so after a reload.
+test.describe('Default (…) and Reset to default', () => {
+  const COUNT = 'backup.count';
+
+  // Nothing saved for the setting, before and after (Reset is the one call that stores that), whatever
+  // the test did: later specs share this server.
+  async function nothingSaved(page: import('@playwright/test').Page) {
+    const r = await page.request.delete(`/api/settings/${COUNT}`, {
+      headers: { 'X-CSRF-Token': await getCsrfToken(page.context()) },
+    });
+    expect(r.ok(), `reset ${COUNT}: ${r.status()} ${await r.text()}`).toBeTruthy();
+  }
+  async function stored(page: import('@playwright/test').Page): Promise<{ value: string; chosen: boolean }> {
+    const list = await (await page.request.get('/api/settings')).json();
+    const item = (list.settings || []).find((s: { key: string }) => s.key === COUNT);
+    expect(item, `setting ${COUNT} exists`).toBeDefined();
+    return { value: String(item.value), chosen: item.chosen === true };
+  }
+  test.beforeEach(async ({ page }) => nothingSaved(page));
+  test.afterEach(async ({ page }) => nothingSaved(page));
+
+  test('Default (…) → change → Save → Reset to default → Save → Default (…) again, and after a reload', async ({ page }) => {
+    await page.goto('/settings/global#backups');
+    const row = page.locator(`[data-setting="${COUNT}"]`);
+    const tag = page.getByTestId(`default-${COUNT}`);
+    const box = row.getByLabel('Number of backups kept', { exact: true });
+    const save = row.getByRole('button', { name: 'Save', exact: true });
+    const resetToDefault = row.getByRole('button', { name: 'Reset to default', exact: true });
+
+    // Nothing saved: "Default (…)", the default in the box, and nothing to reset (dimmed, not removed).
+    await expect(tag).toHaveText('Default (100 backups)');
+    await expect(box).toHaveValue('100');
+    await expect(resetToDefault).toBeDisabled();
+    expect(await stored(page)).toEqual({ value: '100', chosen: false });
+
+    // Change it and Save: the value is stored as the admin's own, and the tag goes.
+    await box.fill('250');
+    await expect(tag).toHaveCount(0);
+    await save.click();
+    await expect(save).toBeDisabled();
+    expect(await stored(page)).toEqual({ value: '250', chosen: true });
+    await page.reload();
+    await expect(box).toHaveValue('250');
+    await expect(tag).toHaveCount(0);
+
+    // Reset to default: the default shows in the row, and the row says it is not saved yet. Nothing is stored.
+    await resetToDefault.click();
+    await expect(box).toHaveValue('100');
+    await expect(page.getByTestId(`reset-pending-${COUNT}`)).toHaveText('Not saved yet. Click Save to go back to the default.');
+    await expect(resetToDefault).toBeDisabled();
+    expect(await stored(page)).toEqual({ value: '250', chosen: true });
+
+    // Save: nothing is saved for the setting any more (not a copy of the default), and it says "Default (…)".
+    await save.click();
+    await expect(tag).toHaveText('Default (100 backups)');
+    await expect(page.getByTestId(`reset-pending-${COUNT}`)).toHaveCount(0);
+    expect(await stored(page)).toEqual({ value: '100', chosen: false });
+    await page.reload();
+    await expect(tag).toHaveText('Default (100 backups)');
+    await expect(box).toHaveValue('100');
+  });
 });
