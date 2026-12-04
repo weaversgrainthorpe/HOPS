@@ -46,7 +46,7 @@ func TestEverySettingReadHasAColumn(t *testing.T) {
 		}
 	}
 
-	calls, tablesUsed := 0, map[string]bool{}
+	calls, tablesUsed, otherNames := 0, map[string]bool{}, map[string]int{}
 	root := filepath.Join("..", "..")
 	fset := token.NewFileSet()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -57,11 +57,14 @@ func TestEverySettingReadHasAColumn(t *testing.T) {
 			return nil
 		}
 		rel := filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))
-		// The settings' own code (the definitions, the old service, the store's reader, the test reader)
-		// passes keys along; it reads none of its own accord.
-		if strings.HasPrefix(rel, "internal/settings/") || strings.HasPrefix(rel, "internal/store/settings_") {
+		// The settings package's own code (the definitions, the old service, the test reader) names its
+		// keys without "settings.", and reads none of its own accord. The store's settings files pass a
+		// caller's key along (a key worked out while HOPS runs), so there only a call that names its key
+		// is asked.
+		if strings.HasPrefix(rel, "internal/settings/") {
 			return nil
 		}
+		passesKeysAlong := strings.HasPrefix(rel, "internal/store/settings_")
 		f, err := parser.ParseFile(fset, path, nil, 0)
 		if err != nil {
 			return err
@@ -72,7 +75,7 @@ func TestEverySettingReadHasAColumn(t *testing.T) {
 				return true
 			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || !settingsReceiver(sel.X) {
+			if !ok {
 				return true
 			}
 			method := sel.Sel.Name
@@ -80,8 +83,13 @@ func TestEverySettingReadHasAColumn(t *testing.T) {
 				return true
 			}
 			where := fmt.Sprintf("%s:%d", rel, fset.Position(call.Pos()).Line)
-			calls++
+			// A call that names its key (settings.KeyXxx) is a settings read whatever the code calls its
+			// reader (r.settings, svc, s, live, …): the call is what is matched, never the name.
 			if name, constant := settingKeyName(call.Args[0]); constant {
+				calls++
+				if !settingsReceiver(sel.X) {
+					otherNames[rel]++
+				}
 				key, known := keyOf[name]
 				if !known {
 					t.Errorf("%s: settings.%s is no setting key", where, name)
@@ -90,6 +98,12 @@ func TestEverySettingReadHasAColumn(t *testing.T) {
 				ask(where, method, key)
 				return true
 			}
+			// A key worked out while HOPS runs can only be told from any other Text/Int/Bool call by
+			// what the code calls its reader.
+			if passesKeysAlong || !settingsReceiver(sel.X) {
+				return true
+			}
+			calls++
 			arg := exprText(call.Args[0])
 			table, listed := settingKeyTables[filepath.ToSlash(filepath.Dir(rel))+" "+arg]
 			if !listed {
@@ -115,6 +129,13 @@ func TestEverySettingReadHasAColumn(t *testing.T) {
 	// Zero found is a failed search, not a pass.
 	if calls < 40 {
 		t.Fatalf("found only %d settings reads in HOPS's code: the search no longer sees them", calls)
+	}
+	// Two readers the search once passed over, because their code calls its settings "s": the recovery
+	// page's sign-in limit and the port kept for the recovery page. Seeing them proves the call is matched.
+	for _, file := range []string{"cmd/hops/main.go", "internal/store/settings_service.go"} {
+		if otherNames[file] == 0 {
+			t.Errorf("no settings read under another name found in %s: the search no longer sees a reader by its call", file)
+		}
 	}
 	for name := range settingKeyTables {
 		if !tablesUsed[name] {
@@ -153,7 +174,8 @@ func uploadKindKeys(string) []string {
 	return []string{uploadBackground.key, uploadIcon.key, uploadImport.key, uploadBackup.key}
 }
 
-// settingsReceiver: x is what HOPS's code calls its settings (r.settings, o.settings, svc, settingsSvc).
+// settingsReceiver: x is what HOPS's code calls its settings where the key is worked out while HOPS runs
+// (r.settings, o.settings, svc, settingsSvc). A call that names its key is matched whatever x is.
 func settingsReceiver(x ast.Expr) bool {
 	name := ""
 	switch v := x.(type) {
