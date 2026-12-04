@@ -36,8 +36,6 @@ export function pictureList(rows: PictureRow[], extra: Partial<PictureList> = {}
 			{ key: 'yours', label: 'Yours', count: rows.filter((r) => !r.builtIn).length }
 		],
 		categories: [listCategory('uploads', 'Uploads')],
-		setOnly: 0,
-		overlap: 0,
 		...extra
 	};
 }

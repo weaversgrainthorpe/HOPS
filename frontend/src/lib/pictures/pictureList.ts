@@ -48,9 +48,6 @@ export const UNCHECKED_TAG = "Couldn't check the file";
 /** A set's category of the icons it doesn't categorise (Go: store.OtherSetCategory): listed last (ruling b). */
 export const OTHER_SET_CATEGORY = 'Other';
 
-/** Said under a set's own category drop-down (an icon can be in several of its set's categories). */
-export const SET_CATEGORY_NOTE = 'An icon can be in more than one category, so these counts can add up to more than All.';
-
 /** The words of each kind, where they differ. */
 export const PICTURE_WORDS: Record<PictureKind, { one: string; many: string; list: string; places: string }> = {
 	icon: { one: 'icon', many: 'icons', list: 'Icons', places: 'dashboard, tab, folder or tile' },

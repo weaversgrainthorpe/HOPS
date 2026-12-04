@@ -31,7 +31,6 @@
   } from '$lib/utils/api';
   import type { ListCategory, PictureAdded, PictureList, PictureRow, PictureUsage, UsePlace } from '$lib/generated/wire';
   import { errorReason } from '$lib/utils/errors';
-  import { formatCount } from '$lib/utils/formatCount';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
@@ -58,7 +57,7 @@
   import { BACKGROUND_PREVIEW_SIZE, BACKGROUND_UPLOAD_TYPES, afterDeleteText, backgroundTypeProblem, usedByLine as backgroundUsedByLine } from '$lib/backgrounds/backgroundManage';
   import { iconPlace, pictureBackgroundPlace, backgroundPlaceLabel } from '$lib/usage/places';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
-  import { FIRST_CATEGORIES, OTHER_SET_CATEGORY, PICTURE_WORDS, SET_CATEGORY_NOTE, addedText, placesOf, rowFacts, rowParts, setNameOf } from '$lib/pictures/pictureList';
+  import { FIRST_CATEGORIES, OTHER_SET_CATEGORY, PICTURE_WORDS, addedText, placesOf, rowFacts, rowParts, setNameOf } from '$lib/pictures/pictureList';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
@@ -253,10 +252,13 @@
     if (lastPage && key !== lastPage) untrack(() => void loadList());
     lastPage = key;
   });
-  // Another Source: a set category of the old one means nothing there.
+  // Another Source: the Category list now lists other categories (a set's own, or HOPS's), so it starts on All.
   $effect(() => {
     void source;
-    untrack(() => (setCategory = ''));
+    untrack(() => {
+      category = '';
+      setCategory = '';
+    });
   });
 
   const rows = $derived(list?.rows ?? []);
@@ -270,6 +272,18 @@
   const setChoices = $derived((list?.setCategories ?? []).map((c) => ({ id: c.name, name: c.name })));
   const setCounts = $derived(new Map((list?.setCategories ?? []).map((c) => [c.name, c.count])));
   const sourceName = $derived(list?.sources.find((s) => s.key === source)?.label ?? '');
+  // THE one Category list (owner ruling 2026-12-04, R3.4 checkpoint): a set chosen as Source that has categories of
+  // its own lists those ("Other" last); any other Source lists HOPS's categories. A category with nothing in it for
+  // this Source is left out (a list of (0)s told nothing), except the one chosen, and Uploads and Discovered while
+  // the Source is Both or Yours (where a new picture goes). No notes about the counts: each count is just how many.
+  const setMode = $derived(setChoices.length > 0);
+  const keepEmpty = (id: string) =>
+    setMode ? id === setCategory : id === category || ((source === '' || source === 'yours') && FIRST_CATEGORIES[kind].includes(id));
+  const shownCategories = $derived(
+    setMode
+      ? setChoices.filter((c) => (setCounts.get(c.id) ?? 0) > 0 || keepEmpty(c.id))
+      : categoryChoices.filter((c) => (categoryCounts.get(c.id) ?? 0) > 0 || keepEmpty(c.id))
+  );
   // A row's words: a built-in names its set as the Source list does ("Built-in · Dashboard Icons": ruling c); a
   // background row's details line says its sizes, as before the one list.
   const wordsOf = (row: PictureRow) => ({ setName: setNameOf(row, list?.sources), sizes: !isIcon });
@@ -620,24 +634,10 @@
     </div>
     <div class="field">
       <label for={`${listId}-category`}>Category</label>
-      <CategorySelect id={`${listId}-category`} categories={categoryChoices} firstIds={FIRST_CATEGORIES[kind]} counts={categoryCounts} allLabel="All categories" allCount={list?.all} bind:value={category} />
-      <!-- The counts add up (R3.4 review B13): the built-ins only in their set's own categories, and the overlap. While a
-           set is the Source its own categories are listed beside this (with the overlap note there). -->
-      {#if list && setChoices.length === 0 && list.setOnly > 0}
-        <p class="muted small set-note" data-testid="set-only-count">In a set's own categories — {formatCount(list.setOnly)} (choose the set as Source to see them)</p>
-      {/if}
-      {#if list && setChoices.length === 0 && list.overlap > 0}
-        <p class="muted small set-note" data-testid="category-overlap-note">{SET_CATEGORY_NOTE}</p>
-      {/if}
+      <CategorySelect id={`${listId}-category`} categories={shownCategories} firstIds={setMode ? [] : FIRST_CATEGORIES[kind]}
+        lastIds={setMode ? [OTHER_SET_CATEGORY] : []} counts={setMode ? setCounts : categoryCounts} allLabel="All categories" allCount={list?.all}
+        bind:value={() => (setMode ? setCategory : category), (v) => (setMode ? (setCategory = v) : (category = v))} />
     </div>
-    {#if setChoices.length > 0}
-      <div class="field">
-        <label for={`${listId}-set-category`}>{sourceName} category</label>
-        <CategorySelect id={`${listId}-set-category`} categories={setChoices} firstIds={[]} lastIds={[OTHER_SET_CATEGORY]} counts={setCounts} allLabel={`All ${sourceName}`} allCount={list?.all} bind:value={setCategory} />
-        <!-- About the counts, so only while they are shown (Task 149 review). -->
-        <p class="muted small set-note">{SET_CATEGORY_NOTE}</p>
-      </div>
-    {/if}
     <SortBy bind:value={sort} options={SORTS} />
   </div>
   {#if belowToolbar}{@render belowToolbar()}{/if}
@@ -813,10 +813,6 @@
   }
   .last-note {
     margin-bottom: 1rem;
-  }
-  .set-note {
-    margin: 0;
-    max-width: 18rem;
   }
   .elsewhere {
     display: flex;

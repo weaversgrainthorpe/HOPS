@@ -239,8 +239,6 @@ export interface PictureList {
   setCategories?: ListSetCategory[];
   problem?: string;
   at?: ListAt;
-  setOnly: number;
-  overlap: number;
 }
 
 /** Go: store.PictureRow */

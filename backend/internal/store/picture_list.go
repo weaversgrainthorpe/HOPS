@@ -104,12 +104,6 @@ type PictureList struct {
 	Problem string `json:"problem,omitempty"`
 	// At: where the entry the query's At named is (absent when none was named).
 	At *ListAt `json:"at,omitempty"`
-	// SetOnly: how many of the chosen Source's built-ins are in none of the Category list's categories, only in their
-	// set's own (choosing the set as Source lists them by those). Overlap: how many more the Category list's counts
-	// hold than there are rows, as an icon can be in more than one category. So the counts add up: the Category
-	// counts + SetOnly − Overlap = All (R3.4 review B13).
-	SetOnly int `json:"setOnly"`
-	Overlap int `json:"overlap"`
 }
 
 // ListSource is one choice of the Source list.
@@ -205,11 +199,9 @@ type catalogueEntry struct {
 
 // listCounts are the counts one Source's rows give the toolbar.
 type listCounts struct {
-	all     int
-	perCat  map[string]int // by category ref (each row in each of its categories)
-	perSet  map[string]int // by set category name
-	setOnly int            // built-ins in none of HOPS's categories (found by their set's own categories)
-	overlap int            // how many more the category counts hold than there are rows (a row in two categories)
+	all    int
+	perCat map[string]int // by category ref (each row in each of its categories)
+	perSet map[string]int // by set category name
 }
 
 func newListCounts() *listCounts {
@@ -217,7 +209,7 @@ func newListCounts() *listCounts {
 }
 
 func (c *listCounts) clone() *listCounts {
-	out := &listCounts{all: c.all, setOnly: c.setOnly, overlap: c.overlap, perCat: make(map[string]int, len(c.perCat)),
+	out := &listCounts{all: c.all, perCat: make(map[string]int, len(c.perCat)),
 		perSet: make(map[string]int, len(c.perSet))}
 	for k, v := range c.perCat {
 		out.perCat[k] = v
@@ -229,16 +221,10 @@ func (c *listCounts) clone() *listCounts {
 }
 
 // add counts one row (sign 1) or takes it away again (sign -1).
-func (c *listCounts) add(cats, setCats []string, builtIn bool, sign int) {
+func (c *listCounts) add(cats, setCats []string, sign int) {
 	c.all += sign
 	for _, k := range cats {
 		c.perCat[k] += sign
-	}
-	if len(cats) > 1 {
-		c.overlap += sign * (len(cats) - 1)
-	}
-	if len(cats) == 0 && builtIn {
-		c.setOnly += sign
 	}
 	for _, s := range setCats {
 		c.perSet[s] += sign
@@ -286,11 +272,11 @@ func (c *catalogue) finish() {
 		e := &c.entries[i]
 		e.lower, e.lowerKey = strings.ToLower(e.name), strings.ToLower(e.key)
 		c.byKey[e.key] = i
-		c.counts[SourceBuiltIn].add(e.cats, e.setCats, true, 1)
+		c.counts[SourceBuiltIn].add(e.cats, e.setCats, 1)
 		if c.counts[e.source] == nil {
 			c.counts[e.source] = newListCounts()
 		}
-		c.counts[e.source].add(e.cats, e.setCats, true, 1)
+		c.counts[e.source].add(e.cats, e.setCats, 1)
 	}
 }
 
@@ -734,16 +720,16 @@ func (p *Pictures) listing(ctx context.Context, db *sql.DB, l pictureList, cat *
 	for at, t := range thin {
 		e := &cat.entries[at]
 		if t.category != "" && inSource(q.Source, lv{e: e}) {
-			counts.add(e.cats, e.setCats, true, -1)
-			counts.add([]string{t.category}, e.setCats, true, 1)
+			counts.add(e.cats, e.setCats, -1)
+			counts.add([]string{t.category}, e.setCats, 1)
 		}
 	}
 	for _, v := range others {
 		if inSource(q.Source, v) {
-			counts.add(v.cats(), v.setCats(), v.builtIn(), 1)
+			counts.add(v.cats(), v.setCats(), 1)
 		}
 	}
-	out.All, out.SetOnly, out.Overlap = counts.all, counts.setOnly, counts.overlap
+	out.All = counts.all
 
 	// The Category list: HOPS's built-in categories, then yours, each counted in the chosen Source.
 	for _, c := range cats.ordered {
