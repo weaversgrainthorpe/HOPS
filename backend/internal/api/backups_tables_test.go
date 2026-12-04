@@ -370,3 +370,41 @@ func TestBackupsTablesBackupBeforeEachChange(t *testing.T) {
 		t.Fatalf("%d backups", n)
 	}
 }
+
+// The daily clean-up is the tables' own: the unpinned backups beyond the number go, row and file together, and
+// a pinned one stays.
+func TestBackupsTablesDailyCleanup(t *testing.T) {
+	r, _, db := tablesInstall(t, "v2_basic.v31.json")
+	pinned, err := r.backups.Make(t.Context(), store.BackupByYou, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.backups.SetKeep(func() store.BackupKeep { return store.BackupKeep{Count: 100} })
+	var names []string
+	for range 3 {
+		made, err := r.backups.Make(t.Context(), store.BackupBeforeSave, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, made.Backup.FileName)
+	}
+	r.backups.SetKeep(func() store.BackupKeep { return store.BackupKeep{Count: 1} })
+	r.backupCleanupOnce()
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason = 'before-save'`); n != 1 {
+		t.Fatalf("%d before-save backups after the daily clean-up", n)
+	}
+	dir := filepath.Join(r.config.DataDir, "backups")
+	for _, gone := range names[:2] {
+		if _, err := os.Stat(filepath.Join(dir, gone)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s: %v", gone, err)
+		}
+	}
+	for _, kept := range []string{names[2], pinned.Backup.FileName} {
+		if _, err := os.Stat(filepath.Join(dir, kept)); err != nil {
+			t.Fatalf("kept: %v", err)
+		}
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE pinned = 1`); n != 2 { // yours, and the install's upgrade backup
+		t.Fatalf("%d pinned backups left", n)
+	}
+}

@@ -228,20 +228,26 @@ func (r *Router) dailyBackupCleanup(interval time.Duration, stop <-chan struct{}
 	for {
 		select {
 		case <-t.C:
-			if err := r.backupManager.CleanupOldBackups(); err != nil {
-				slog.Warn("daily backup cleanup could not delete everything", "component", "backup", "error", err)
-			}
-			if r.backups != nil {
-				// The backups of the tables: the clean-up, then the pictures nothing needs any more. What either
-				// couldn't do is kept as a fact and shown on Settings › Backups (never only logged).
-				if _, err := r.backups.Rotate(context.Background()); err != nil {
-					slog.Warn("daily backup cleanup could not delete everything", "component", "backup", "error", err)
-				}
-				r.backups.Sweep(context.Background())
-			}
+			r.backupCleanupOnce()
 		case <-stop:
 			return
 		}
+	}
+}
+
+// backupCleanupOnce is one round of the daily clean-up.
+func (r *Router) backupCleanupOnce() {
+	if r.backups != nil {
+		// The backups of the tables: the clean-up, then the pictures nothing needs any more. What either
+		// couldn't do is kept as a fact and shown on Settings › Backups (never only logged). The old
+		// manager's clean-up never runs beside it: both work in the one backups folder, and the old one
+		// knows no pin of the tables, so it would delete files the tables still list.
+		if _, err := r.backups.Rotate(context.Background()); err != nil {
+			slog.Warn("daily backup cleanup could not delete everything", "component", "backup", "error", err)
+		}
+		r.backups.Sweep(context.Background())
+	} else if err := r.backupManager.CleanupOldBackups(); err != nil {
+		slog.Warn("daily backup cleanup could not delete everything", "component", "backup", "error", err)
 	}
 }
 
