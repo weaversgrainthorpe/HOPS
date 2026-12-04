@@ -1,0 +1,456 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The backup service on the new tables (plan phase 3.6a): a backup is made with its row and its picture
+// rows; a failure is said and leaves no half backup; nothing is hidden.
+
+// backupFixture is a new-form database in its own data folder, with one icon of the admin's, and the service.
+type backupFixture struct {
+	db   *sql.DB
+	dir  string
+	p    *Pictures
+	s    *BackupService
+	keep int
+	now  int64
+	sha  string
+}
+
+func newBackupFixture(t *testing.T) *backupFixture {
+	t.Helper()
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "hops.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	if err := Create(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `INSERT INTO data_facts (id, last_run_version, status_tracking_since_at) VALUES (1, '3.2.0', 2)`)
+	f := &backupFixture{db: db, dir: dir, p: NewPictures(filepath.Join(dir, "pictures")), keep: 3, now: 1_800_000_000_000}
+	b := pngBytes("router")
+	if _, err := f.p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "Router"}); err != nil {
+		t.Fatal(err)
+	}
+	f.sha = fingerprint(b)
+	f.s = NewBackupService(db, dir, f.p, func() BackupKeep { return BackupKeep{Count: f.keep} })
+	f.s.now = func() int64 { f.now += 1000; return f.now }
+	return f
+}
+
+func (f *backupFixture) make(t *testing.T, reason string) Backup {
+	t.Helper()
+	m, err := f.s.Make(context.Background(), reason, "")
+	if err != nil {
+		t.Fatalf("Make(%s): %v", reason, err)
+	}
+	return m.Backup
+}
+
+func backupFilesIn(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range entries {
+		out = append(out, e.Name())
+	}
+	return out
+}
+
+func TestABackupIsMadeWithItsRowAndItsPictureRows(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	// A sign-in and the admin's password are in the live database, and never in the backup (R17).
+	mustExec(t, f.db, `INSERT INTO admin (id, username, password_hash, must_change_password) VALUES (1, 'admin', 'secret-hash', 0)`)
+	b := f.make(t, backupByYou)
+	if !b.Pinned || b.Reason != backupByYou || b.MadeWithoutCheck || b.Bytes <= 0 {
+		t.Fatalf("the backup's facts: %+v", b)
+	}
+	if want := "hops-backup-2027-01-15_08-00-01Z_manual.db.gz"; b.FileName != want {
+		t.Fatalf("file name %q, want %q (the UTC time it was made, from made_at)", b.FileName, want)
+	}
+	if got := backupFilesIn(t, f.s.Dir()); !slices.Equal(got, []string{b.FileName}) {
+		t.Fatalf("the backups folder holds %v: only the backup, no temporary file", got)
+	}
+	info, err := os.Stat(filepath.Join(f.s.Dir(), b.FileName))
+	if err != nil || info.Size() != b.Bytes || info.Mode().Perm() != 0o600 {
+		t.Fatalf("file: %v size %d (row says %d) mode %v", err, info.Size(), b.Bytes, info.Mode().Perm())
+	}
+	pics, err := BackupPictures(ctx, f.db, b.ID)
+	if err != nil || !slices.Equal(pics, []string{f.sha}) {
+		t.Fatalf("backup_pictures = %v, %v; want the icon's picture", pics, err)
+	}
+	// The file is a sound database in the new form, with no password and none of the carried tables' rows.
+	plain := filepath.Join(t.TempDir(), "plain.db")
+	if err := gunzipTo(filepath.Join(f.s.Dir(), b.FileName), plain, 0); err != nil {
+		t.Fatal(err)
+	}
+	copyDB, err := openCopyReadOnly(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copyDB.Close()
+	for _, q := range []string{`SELECT count(*) FROM admin`, `SELECT count(*) FROM backups`, `SELECT count(*) FROM sessions`} {
+		if n := count(t, copyDB, q); n != 0 {
+			t.Errorf("%s in the backup = %d, want 0", q, n)
+		}
+	}
+	if n := count(t, copyDB, `SELECT count(*) FROM icons WHERE name = 'Router'`); n != 1 {
+		t.Errorf("the backup holds %d Router icons, want 1", n)
+	}
+	// The live database still has its admin: only the copy was scrubbed.
+	if n := count(t, f.db, `SELECT count(*) FROM admin`); n != 1 {
+		t.Fatalf("the live admin row went: %d", n)
+	}
+}
+
+func TestABackupWhoseRowCantBeWrittenLeavesNoFile(t *testing.T) {
+	f := newBackupFixture(t)
+	f.s.SetHooks(BackupHooks{BeforeRecord: func() error { return errors.New("disk full") }})
+	_, err := f.s.Make(context.Background(), backupByYou, "")
+	var fail *Failure
+	if !errors.As(err, &fail) || !strings.Contains(fail.What, "couldn't record the backup's details") {
+		t.Fatalf("Make = %v; want the plain refusal", err)
+	}
+	if got := backupFilesIn(t, f.s.Dir()); len(got) != 0 {
+		t.Fatalf("a file was left with no row: %v", got)
+	}
+	if n := count(t, f.db, `SELECT count(*) FROM backups`); n != 0 {
+		t.Fatalf("%d rows for a backup that failed", n)
+	}
+	fact := f.s.Facts().Backup
+	if fact == nil || fact.Kind != BackupFactFailed || fact.Reason != backupByYou || fact.Why == "" {
+		t.Fatalf("the failure isn't kept as a fact: %+v", fact)
+	}
+	// A backup that works clears it.
+	f.s.SetHooks(BackupHooks{})
+	f.make(t, backupStartup)
+	if f.s.Facts().Backup != nil {
+		t.Fatal("the fact stayed after a backup worked")
+	}
+}
+
+func TestABackupThatCantBeWrittenIsSaidAndNothingIsListed(t *testing.T) {
+	f := newBackupFixture(t)
+	// Something that isn't a folder stands where the backups folder goes, so nothing can be written there.
+	if err := os.WriteFile(f.s.Dir(), []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.s.Make(context.Background(), backupStartup, "")
+	var fail *Failure
+	if !errors.As(err, &fail) || !strings.HasPrefix(fail.What, "couldn't make the backup, and none was kept") {
+		t.Fatalf("Make = %v", err)
+	}
+	if n := count(t, f.db, `SELECT count(*) FROM backups`); n != 0 {
+		t.Fatalf("%d rows for a backup that couldn't be written", n)
+	}
+	// And the list says it couldn't look in the folder: never an empty list passed off as "no backups".
+	if _, err := f.s.List(context.Background()); err == nil {
+		t.Fatal("List of a backups folder that can't be read must fail, not answer empty")
+	}
+}
+
+func TestADamagedDatabaseIsNeverBackedUp(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	if err := RecordDatabaseDamage(ctx, f.db, 5, "full-check", "page 7 is unreadable"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.s.Make(ctx, backupStartup, "")
+	var damaged *DatabaseDamaged
+	if !errors.As(err, &damaged) || damaged.Detail != "page 7 is unreadable" {
+		t.Fatalf("Make = %v; want the damaged refusal", err)
+	}
+	if got := backupFilesIn(t, f.s.Dir()); len(got) != 0 {
+		t.Fatalf("a damaged database was backed up: %v", got)
+	}
+	if fact := f.s.Facts().Backup; fact == nil || fact.Kind != BackupFactDamaged {
+		t.Fatalf("fact = %+v", fact)
+	}
+}
+
+func TestTheBackupBeforeASaveWaitsThenIsSkippedAndSaid(t *testing.T) {
+	f := newBackupFixture(t)
+	old := SaveBackupWait
+	SaveBackupWait = 60 * time.Millisecond
+	t.Cleanup(func() { SaveBackupWait = old })
+	f.s.makeMu.Lock() // another backup is still being made
+	_, err := f.s.Make(context.Background(), backupBeforeSave, "")
+	f.s.makeMu.Unlock()
+	var busy *BackupBusy
+	if !errors.As(err, &busy) {
+		t.Fatalf("Make = %v; want BackupBusy", err)
+	}
+	if fact := f.s.Facts().Backup; fact == nil || fact.Kind != BackupFactBusy {
+		t.Fatalf("fact = %+v", fact)
+	}
+}
+
+func TestAFailedUpgradeBackupStaysSaidUntilOneIsMade(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	f.s.SetHooks(BackupHooks{Create: func(reason string) error {
+		if reason == backupBeforeUpgrade {
+			return errors.New("no room")
+		}
+		return nil
+	}})
+	if _, err := f.s.Make(ctx, backupBeforeUpgrade, "3.2.1"); err == nil {
+		t.Fatal("the upgrade backup should have failed")
+	}
+	f.make(t, backupStartup) // another backup working doesn't hide it
+	if f.s.Facts().UpgradeBackup == nil {
+		t.Fatal("a later start-up backup cleared the failed upgrade backup")
+	}
+	f.s.SetHooks(BackupHooks{})
+	m, err := f.s.Make(ctx, backupBeforeUpgrade, "3.2.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Backup.Pinned || m.Backup.UpgradeTo != "3.2.1" || !strings.HasSuffix(m.Backup.FileName, "_pre-upgrade-to-3.2.1.db.gz") {
+		t.Fatalf("the upgrade backup: %+v", m.Backup)
+	}
+	if f.s.Facts().UpgradeBackup != nil {
+		t.Fatal("the fact stayed after the upgrade backup was made")
+	}
+}
+
+func TestTheCleanupKeepsPinnedAndTheNewestOthersAndSweepsPictures(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	pinned := f.make(t, backupByYou)
+	var auto []Backup
+	for i := 0; i < 3; i++ {
+		auto = append(auto, f.make(t, backupStartup))
+	}
+	// The icon goes from the data; the four backups still need its picture.
+	mustExec(t, f.db, `DELETE FROM icons`)
+	if sw := f.s.Sweep(ctx); len(sw.Removed) != 0 {
+		t.Fatalf("a picture a backup needs was swept: %v", sw.Removed)
+	}
+	f.keep = 3
+	extra := f.make(t, backupStartup) // the fourth unpinned one: the oldest goes
+	list, err := f.s.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, b := range list.Backups {
+		names = append(names, b.FileName)
+	}
+	want := []string{extra.FileName, auto[2].FileName, auto[1].FileName, pinned.FileName}
+	if !slices.Equal(names, want) {
+		t.Fatalf("after the clean-up: %v\nwant %v", names, want)
+	}
+	if _, err := os.Stat(filepath.Join(f.s.Dir(), auto[0].FileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the rotated backup's file is still there: %v", err)
+	}
+	// Delete every backup that needs the picture: the sweep then deletes its file and row.
+	for _, n := range []string{pinned.FileName, auto[1].FileName, auto[2].FileName} {
+		if _, err := f.s.Delete(ctx, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := pictureFiles(t, f.p.Dir()); len(got) != 0 {
+		t.Fatalf("pictures no backup needs are still there: %v", got)
+	}
+}
+
+func TestACleanupThatCantDeleteSaysWhichAndKeepsTheRow(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	f.keep = 1
+	first := f.make(t, backupStartup)
+	f.s.SetHooks(BackupHooks{Remove: func(path string) error {
+		if filepath.Base(path) == first.FileName {
+			return os.ErrPermission
+		}
+		return os.Remove(path)
+	}})
+	m, err := f.s.Make(ctx, backupStartup, "") // the backup is made; its clean-up can't delete the old one
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = m
+	fact := f.s.Facts().Rotation
+	if fact == nil || len(fact.Failed) != 1 || fact.Failed[0].FileName != first.FileName ||
+		fact.Failed[0].Why != "HOPS isn't allowed to change its backups folder" {
+		t.Fatalf("the clean-up's failure isn't kept: %+v", fact)
+	}
+	if _, err := f.s.ByName(ctx, first.FileName); err != nil {
+		t.Fatalf("the backup it couldn't delete must stay listed: %v", err)
+	}
+	// Clean up now, the admin's click, says it too.
+	_, err = f.s.CleanupConfirmed(ctx, []string{first.FileName})
+	var fail *Failure
+	if !errors.As(err, &fail) || !strings.Contains(fail.What, "couldn't delete the old backup "+first.FileName) {
+		t.Fatalf("CleanupConfirmed = %v", err)
+	}
+	// Once it can be deleted the fact goes.
+	f.s.SetHooks(BackupHooks{})
+	if _, err := f.s.Rotate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if f.s.Facts().Rotation != nil {
+		t.Fatal("the fact stayed after the clean-up finished")
+	}
+}
+
+func TestCleanupNowOnlyDeletesWhatIsStillPlannedAndNeverWhileDamaged(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	f.keep = 100
+	a, b := f.make(t, backupStartup), f.make(t, backupStartup)
+	c := f.make(t, backupStartup)
+	f.keep = 1
+	// Pinned since the preview: left alone.
+	if err := f.s.SetPinned(ctx, a.FileName, true); err != nil {
+		t.Fatal(err)
+	}
+	done, err := f.s.CleanupConfirmed(ctx, []string{a.FileName, b.FileName, c.FileName})
+	if err != nil || !slices.Equal(done.Deleted, []string{b.FileName}) {
+		t.Fatalf("CleanupConfirmed = %+v, %v; want only %s", done, err, b.FileName)
+	}
+	// The automatic clean-ups wait when told to; Clean up now doesn't.
+	f.make(t, backupStartup)
+	if err := RecordDatabaseDamage(ctx, f.db, 5, "full-check", "damaged"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.CleanupConfirmed(ctx, nil); !errors.Is(err, ErrCleanupWhileDamaged) {
+		t.Fatalf("CleanupConfirmed while damaged = %v", err)
+	}
+}
+
+func TestAutomaticCleanupsWaitWhenToldTo(t *testing.T) {
+	f := newBackupFixture(t)
+	f.keep = 1
+	f.s.SetCleanupWait(f.now + 24*3600*1000)
+	f.make(t, backupStartup)
+	f.make(t, backupStartup)
+	if n := count(t, f.db, `SELECT count(*) FROM backups`); n != 2 {
+		t.Fatalf("a waiting clean-up deleted: %d backups left", n)
+	}
+	f.s.SetCleanupWait(0)
+	if _, err := f.s.Rotate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, f.db, `SELECT count(*) FROM backups`); n != 1 {
+		t.Fatalf("after the wait: %d backups, want 1", n)
+	}
+}
+
+func TestLeftoversAreListedAndDeleted(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, backupByYou)
+	// A backup file with no row, a row with no file, and a picture file nothing has a row for.
+	stray := "hops-backup-2020-01-01_00-00-00Z_manual.db.gz"
+	if err := os.WriteFile(filepath.Join(f.s.Dir(), stray), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gone := f.make(t, backupStartup)
+	if err := os.Remove(filepath.Join(f.s.Dir(), gone.FileName)); err != nil {
+		t.Fatal(err)
+	}
+	pic := strings.Repeat("ab", 32) + ".png"
+	if err := os.WriteFile(filepath.Join(f.p.Dir(), pic), []byte("left"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.s.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.FilesWithNoRow) != 1 || list.FilesWithNoRow[0].Name != stray || list.FilesWithNoRow[0].Bytes != 1 {
+		t.Fatalf("files with no row: %+v", list.FilesWithNoRow)
+	}
+	if len(list.PictureFiles) != 1 || list.PictureFiles[0].Name != pic {
+		t.Fatalf("picture files with no row: %+v", list.PictureFiles)
+	}
+	missing := map[string]bool{}
+	for _, lb := range list.Backups {
+		missing[lb.FileName] = lb.FileMissing
+	}
+	if !missing[gone.FileName] || missing[b.FileName] {
+		t.Fatalf("file-missing marks: %v", missing)
+	}
+	// A real backup, or a picture in use, is never deleted as a leftover.
+	if err := f.s.DeleteBackupFileWithNoRow(ctx, b.FileName); !errors.Is(err, ErrNoLeftover) {
+		t.Fatalf("deleting a real backup as a leftover = %v", err)
+	}
+	if err := f.s.DeletePictureFileWithNoRow(ctx, f.sha+".png"); !errors.Is(err, ErrNoLeftover) {
+		t.Fatalf("deleting a used picture as a leftover = %v", err)
+	}
+	if err := f.s.DeleteBackupFileWithNoRow(ctx, "../hops.db"); !errors.Is(err, ErrNotABackupName) {
+		t.Fatalf("a path that leaves the folder = %v", err)
+	}
+	if err := f.s.DeleteBackupFileWithNoRow(ctx, stray); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.DeletePictureFileWithNoRow(ctx, pic); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Delete(ctx, gone.FileName); err != nil { // a row whose file is gone: Delete removes the row
+		t.Fatal(err)
+	}
+	list, err = f.s.List(ctx)
+	if err != nil || len(list.FilesWithNoRow) != 0 || len(list.PictureFiles) != 0 || len(list.Backups) != 1 {
+		t.Fatalf("after deleting the leftovers: %+v, %v", list, err)
+	}
+}
+
+func TestAPictureTheSweepCantDeleteIsKeptAsAFactAndListed(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, backupByYou)
+	mustExec(t, f.db, `DELETE FROM icons`)
+	f.p.ops.remove = func(string) error { return os.ErrPermission }
+	if _, err := f.s.Delete(ctx, b.FileName); err != nil {
+		t.Fatal(err)
+	}
+	fact := f.s.Facts().Sweep
+	if fact == nil || len(fact.NotRemoved) != 1 || fact.NotRemoved[0].File != f.sha+".png" {
+		t.Fatalf("the sweep's fact: %+v", fact)
+	}
+	list, err := f.s.List(ctx)
+	if err != nil || len(list.PictureFiles) != 1 || list.PictureFiles[0].Name != f.sha+".png" {
+		t.Fatalf("the file isn't listed with Delete: %+v, %v", list, err)
+	}
+	if err := f.s.DeletePictureFileWithNoRow(ctx, f.sha+".png"); err != nil {
+		t.Fatal(err)
+	}
+	if f.s.Facts().Sweep != nil {
+		t.Fatal("the fact stayed after the admin deleted the file")
+	}
+}
+
+func TestBackupTempsOfAStoppedBackupAreSwept(t *testing.T) {
+	f := newBackupFixture(t)
+	b := f.make(t, backupByYou)
+	for _, n := range []string{backupTempPrefix + "x.tmp", archiveTempPrefix + "1.tmp", uploadTempPrefix + "2.tmp"} {
+		if err := os.WriteFile(filepath.Join(f.s.Dir(), n), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.s.SweepBackupTemps(); err != nil {
+		t.Fatal(err)
+	}
+	if got := backupFilesIn(t, f.s.Dir()); !slices.Equal(got, []string{b.FileName}) {
+		t.Fatalf("after the sweep: %v", got)
+	}
+}

@@ -1,0 +1,521 @@
+package store
+
+import (
+	"compress/gzip"
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+)
+
+// Making a backup on the new tables (design §4.5; plan phase 3.6a). A backup is a copy of the database
+// file (VACUUM INTO), scrubbed (scrub.go), checked, compressed, and recorded: its row in backups and its
+// backup_pictures rows are written in the same step as the file is put in place. If the row can't be
+// written the file is deleted and the failure said, so a file never stands without its facts except after
+// a crash, and then Settings › Backups lists it as a file with no row (CompareBackupFiles).
+//
+// Nothing here holds a backup in memory: the copy is made by SQLite on disk and compressed as a stream
+// (Pi Zero, tenet 4).
+
+// BackupsFolder is the backups' folder, in the data folder.
+const BackupsFolder = "backups"
+
+// The names of backup files (decision 13: the file name carries the UTC time the backup was made, written once
+// from made_at and never read back). After the time comes a word for why it was made, as every release has
+// named them, so a backups folder reads the same before and after the upgrade; it is never read back either.
+const (
+	backupNamePrefix = "hops-backup-"
+	backupNameSuffix = ".db.gz"
+	backupTempPrefix = ".making-" // a backup still being made: swept at the next start (SweepBackupTemps)
+)
+
+// backupNameWord is the word a backup's file name carries for its reason (as releases 3.0 to 3.1 named them).
+func backupNameWord(reason, upgradeTo string) string {
+	switch reason {
+	case backupStartup:
+		return "startup"
+	case backupBeforeSave:
+		return "pre-config-update"
+	case backupByYou:
+		return "manual"
+	case backupAdded:
+		return "uploaded"
+	case backupBeforeRestore:
+		return "pre-restore"
+	case backupBeforeReset:
+		return "pre-factory-reset"
+	case backupBeforeUpgrade:
+		return "pre-upgrade-to-" + safeNamePart(upgradeTo)
+	}
+	return "backup"
+}
+
+// safeNamePart keeps only what a backup's file name may hold.
+func safeNamePart(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '-':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('-')
+		}
+	}
+	return b.String()
+}
+
+// SaveBackupWait is how long the backup before a save waits for another backup that is still being made
+// (tenet 9: "when another backup is still being made after a 10-second wait"); then it is skipped, and said.
+var SaveBackupWait = 10 * time.Second
+
+// BackupBusy: another backup was still being made after the wait, so this automatic one was skipped. The
+// change it was for still goes ahead; the caller says so (tenet 9).
+type BackupBusy struct{ Waited time.Duration }
+
+func (e *BackupBusy) Error() string {
+	return "another backup was still being made after " + hopstime.DurationWords(e.Waited)
+}
+
+// DatabaseDamaged: the database is damaged, so no backup was made and no older backup deleted (tenet 9: "A
+// damaged database is never backed up, so a damaged copy never pushes out a sound one").
+type DatabaseDamaged struct{ Detail string }
+
+func (e *DatabaseDamaged) Error() string {
+	return "HOPS's database is damaged (" + e.Detail + "), so no backup was made and no older backup was deleted"
+}
+
+// The plain words of a backup that couldn't be made.
+const (
+	backupMakeFailed = "couldn't make the backup, and none was kept. Check that the disk HOPS keeps its data on has " +
+		"room and that HOPS may write to its backups folder, then try again"
+	backupCheckFailed = "couldn't make the backup: the new copy failed its check, so it wasn't kept. Try again; if it " +
+		"keeps happening, run Check database on Settings › Database"
+)
+
+// BackupHooks are test seams: each does nothing unless a test sets it (tenet 2's named exception for a seam
+// other packages' tests need).
+type BackupHooks struct {
+	// Create, when set, runs before a backup of that reason is made; its error fails the backup.
+	Create func(reason string) error
+	// BeforeRecord, when set, runs after the file is in place and before its row is written.
+	BeforeRecord func() error
+	// Remove, when set, replaces deleting a file.
+	Remove func(path string) error
+}
+
+// BackupService makes, lists and deletes backups of the database it is given, in dataDir's backups folder.
+// One per running HOPS.
+type BackupService struct {
+	db       *sql.DB
+	dataDir  string
+	pictures *Pictures
+	now      func() int64
+
+	makeMu sync.Mutex // one backup at a time
+
+	mu    sync.Mutex // the fields below
+	keep  func() BackupKeep
+	hooks BackupHooks
+	facts backupFacts
+}
+
+// BackupKeep is the Number of backups kept setting as the rotation uses it.
+type BackupKeep struct {
+	Count int
+	// Unusable: the saved number couldn't be used, so Count is the default (said on Settings › Backups).
+	Unusable bool
+}
+
+// NewBackupService is the backup service for db, whose file is in dataDir. keep reads Number of backups kept.
+func NewBackupService(db *sql.DB, dataDir string, pictures *Pictures, keep func() BackupKeep) *BackupService {
+	return &BackupService{db: db, dataDir: filepath.Clean(dataDir), pictures: pictures, keep: keep, now: hopstime.NowMillis}
+}
+
+// Dir is the backups folder.
+func (s *BackupService) Dir() string { return filepath.Join(s.dataDir, BackupsFolder) }
+
+// SetHooks sets the test seams.
+func (s *BackupService) SetHooks(h BackupHooks) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hooks = h
+}
+
+func (s *BackupService) hook() BackupHooks {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hooks
+}
+
+// remove deletes a file (through the test seam when one is set).
+func (s *BackupService) remove(path string) error {
+	if h := s.hook(); h.Remove != nil {
+		return h.Remove(path)
+	}
+	return os.Remove(path)
+}
+
+// Made is a backup that was made.
+type Made struct {
+	Backup Backup
+	// Rotation is what the clean-up after it did (nil when it was held or had nothing to do).
+	Rotation *RotationDone
+}
+
+// Make makes a backup for reason (upgradeTo: the release a before-upgrade backup is for), records it, then
+// runs the clean-up. Every outcome is kept as a fact (Facts), so a backup HOPS made by itself that failed is
+// shown, never only logged.
+func (s *BackupService) Make(ctx context.Context, reason, upgradeTo string) (*Made, error) {
+	b, err := s.make(ctx, reason, upgradeTo)
+	s.noteMade(reason, err)
+	if err != nil {
+		return nil, err
+	}
+	made := &Made{Backup: *b}
+	// The clean-up's failures are kept as facts by Rotate itself (and returned to the admin's own click).
+	made.Rotation, _ = s.Rotate(ctx) // kept as a fact by Rotate, shown on Settings › Backups
+	return made, nil
+}
+
+func (s *BackupService) make(ctx context.Context, reason, upgradeTo string) (*Backup, error) {
+	if h := s.hook(); h.Create != nil {
+		if err := h.Create(reason); err != nil {
+			return nil, failure(backupMakeFailed, "the test seam", err)
+		}
+	}
+	if err := s.lockMake(reason); err != nil {
+		return nil, err
+	}
+	defer s.makeMu.Unlock()
+
+	unchecked, err := s.gate(ctx)
+	if err != nil {
+		return nil, err
+	}
+	dir := s.Dir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, failure(backupMakeFailed, "making the backups folder", err)
+	}
+	madeAt := s.now()
+	name, err := s.newName(ctx, madeAt, reason, upgradeTo)
+	if err != nil {
+		return nil, err
+	}
+	tmp := filepath.Join(dir, backupTempPrefix+name+".tmp")
+	tmpGz := tmp + ".gz"
+	final := filepath.Join(dir, name)
+	cleanTemps := func() {
+		for _, p := range []string{tmp, tmp + "-journal", tmpGz} {
+			_ = os.Remove(p) // a leftover temp is swept and said at the next start (SweepBackupTemps)
+		}
+	}
+	cleanTemps() // a stopped earlier try's files, so VACUUM INTO never finds its target there
+	defer cleanTemps()
+
+	if _, err := s.db.ExecContext(ctx, `VACUUM INTO '`+strings.ReplaceAll(tmp, "'", "''")+`'`); err != nil {
+		return nil, failure(backupMakeFailed, "copying the database", err)
+	}
+	if err := os.Chmod(tmp, 0o600); err != nil {
+		return nil, failure(backupMakeFailed, "restricting the copy to HOPS", err)
+	}
+	if err := Scrub(ctx, tmp); err != nil {
+		return nil, err
+	}
+	pictures, err := checkBackupCopy(ctx, tmp)
+	if err != nil {
+		return nil, err
+	}
+	if err := gzipTo(tmp, tmpGz); err != nil {
+		return nil, failure(backupMakeFailed, "compressing the copy", err)
+	}
+	info, err := os.Stat(tmpGz)
+	if err != nil {
+		return nil, failure(backupMakeFailed, "reading the new backup's size", err)
+	}
+	if err := os.Rename(tmpGz, final); err != nil {
+		return nil, failure(backupMakeFailed, "putting the backup in place", err)
+	}
+	if err := syncDir(dir); err != nil {
+		_ = os.Remove(final) // the failure returned says no backup was kept; a file left is listed as a file with no row
+		return nil, failure(backupMakeFailed, "saving the backups folder", err)
+	}
+	if h := s.hook(); h.BeforeRecord != nil {
+		err = h.BeforeRecord()
+	}
+	var id int64
+	if err == nil {
+		id, err = RecordBackup(ctx, s.db, NewBackup{FileName: name, MadeAt: madeAt, Reason: reason, UpgradeTo: upgradeTo,
+			MadeWithoutCheck: unchecked, Bytes: info.Size()}, pictures)
+	}
+	if err != nil {
+		// No file without its facts (design §4.5): the file goes, and the failure says so. If it can't be deleted
+		// either, that is said too, and Settings › Backups lists it as a file with no row, with Delete.
+		var f *Failure
+		if !errors.As(err, &f) {
+			f = failure(backupRecordFailed, "recording "+name, err)
+		}
+		if rmErr := s.remove(final); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			return nil, failure("couldn't record the backup's details, and couldn't delete its file either. It is listed on "+
+				"Settings › Backups as a file HOPS has no details of: delete it there", f.Technical+"; deleting "+name, rmErr)
+		}
+		return nil, f
+	}
+	b, err := GetBackup(ctx, s.db, id)
+	if err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+// lockMake takes the one-backup-at-a-time lock. The backup before a save waits SaveBackupWait and is then
+// skipped (BackupBusy); every other backup waits its turn.
+func (s *BackupService) lockMake(reason string) error {
+	if reason != backupBeforeSave {
+		s.makeMu.Lock()
+		return nil
+	}
+	deadline := time.Now().Add(SaveBackupWait)
+	for {
+		if s.makeMu.TryLock() {
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			return &BackupBusy{Waited: SaveBackupWait}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// gate checks the database before it is backed up (tenet 9). Damaged (known already, or found now): refused,
+// and the damage recorded. Couldn't be checked: the backup goes ahead, marked "made without check".
+func (s *BackupService) gate(ctx context.Context) (unchecked bool, err error) {
+	h, err := ReadHealth(ctx, s.db)
+	if err != nil {
+		return true, nil // couldn't check: the backup is made and marked (tenet 9), never refused for it
+	}
+	if h.DamagedAt != 0 {
+		return false, &DatabaseDamaged{Detail: h.DamageDetail}
+	}
+	problems, err := quickCheck(ctx, s.db)
+	if err != nil {
+		return true, nil // couldn't check: the backup is made and marked (tenet 9)
+	}
+	if len(problems) > 0 {
+		detail := strings.Join(problems, "; ")
+		if rerr := RecordDatabaseDamage(ctx, s.db, s.now(), "backup-check", detail); rerr != nil {
+			detail += " (and HOPS couldn't record that: " + rerr.Error() + ")"
+		}
+		return false, &DatabaseDamaged{Detail: detail}
+	}
+	return false, nil
+}
+
+// quickCheck is SQLite's quick check of db: its problems (none: sound). An error: it couldn't be checked.
+func quickCheck(ctx context.Context, q querier) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `PRAGMA quick_check(100)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var problems []string
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			return nil, err
+		}
+		if line != "ok" {
+			problems = append(problems, trunc(line))
+		}
+	}
+	return problems, rows.Err()
+}
+
+// newName is a backup file name no file and no row has yet.
+func (s *BackupService) newName(ctx context.Context, madeAt int64, reason, upgradeTo string) (string, error) {
+	stem := backupNamePrefix + hopstime.FileStamp(time.UnixMilli(madeAt))
+	word := backupNameWord(reason, upgradeTo)
+	for n := 1; n < 1000; n++ {
+		name := stem + "_" + word + backupNameSuffix
+		if n > 1 {
+			name = fmt.Sprintf("%s-%d_%s%s", stem, n, word, backupNameSuffix)
+		}
+		var rows int
+		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM backups WHERE file_name IN (?, ?)`, name,
+			strings.TrimSuffix(name, ".gz")).Scan(&rows); err != nil {
+			return "", failure(backupMakeFailed, "checking the new backup's name is free", err)
+		}
+		_, gzErr := os.Lstat(filepath.Join(s.Dir(), name))
+		_, dbErr := os.Lstat(filepath.Join(s.Dir(), strings.TrimSuffix(name, ".gz")))
+		if rows == 0 && errors.Is(gzErr, os.ErrNotExist) && errors.Is(dbErr, os.ErrNotExist) {
+			return name, nil
+		}
+	}
+	return "", failure(backupMakeFailed, "naming the new backup", errors.New("a thousand backups in one second"))
+}
+
+// checkBackupCopy checks the scrubbed copy at path before it is kept: sound, in this HOPS's form, and which
+// pictures it needs (read from the copy itself, so the list is exactly the copy's).
+func checkBackupCopy(ctx context.Context, path string) (pictures []string, err error) {
+	db, err := openCopyReadOnly(path)
+	if err != nil {
+		return nil, failure(backupCheckFailed, "opening the copy", err)
+	}
+	defer func() {
+		if cerr := db.Close(); cerr != nil && err == nil {
+			err = failure(backupCheckFailed, "closing the copy", cerr)
+		}
+	}()
+	problems, err := quickCheck(ctx, db)
+	if err != nil {
+		return nil, failure(backupCheckFailed, "checking the copy", err)
+	}
+	if len(problems) > 0 {
+		return nil, failure(backupCheckFailed, "checking the copy", errors.New(strings.Join(problems, "; ")))
+	}
+	form, err := FindForm(ctx, db)
+	if err != nil {
+		return nil, failure(backupCheckFailed, "reading the copy's form", err)
+	}
+	if form != FormNew {
+		return nil, failure(backupCheckFailed, "reading the copy's form", fmt.Errorf("form %q", form))
+	}
+	return NeededPictures(ctx, db)
+}
+
+// openCopyReadOnly opens a database copy without changing it.
+func openCopyReadOnly(path string) (*sql.DB, error) {
+	if _, err := os.Stat(path); err != nil {
+		return nil, err // never open (and so make) an empty file in its place
+	}
+	uri, err := database.SQLiteFileURI(path, "mode=ro&immutable=1")
+	if err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	return db, nil
+}
+
+// gzipTo compresses src into a new file dst (0600, never over an existing file), as a stream, and saves it to disk.
+func gzipTo(src, dst string) (err error) {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }() // read only
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := out.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+		if err != nil {
+			_ = os.Remove(dst) // the error returned says the backup wasn't kept
+		}
+	}()
+	zw := gzip.NewWriter(out)
+	if _, err = io.Copy(zw, in); err != nil {
+		return err
+	}
+	if err = zw.Close(); err != nil {
+		return err
+	}
+	return out.Sync()
+}
+
+// gunzipTo unpacks the compressed file src into a new file dst (0600), as a stream, writing at most limit bytes
+// (0: no limit). errTooLarge when it holds more.
+func gunzipTo(src, dst string, limit int64) (err error) {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }() // read only
+	zr, err := gzip.NewReader(in)
+	if err != nil {
+		return &damagedFile{err}
+	}
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := out.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+		if err != nil {
+			_ = os.Remove(dst) // the error returned says nothing was unpacked
+		}
+	}()
+	var r io.Reader = zr
+	if limit > 0 {
+		r = io.LimitReader(zr, limit+1)
+	}
+	n, err := io.Copy(out, r)
+	if err != nil {
+		return &damagedFile{err}
+	}
+	if limit > 0 && n > limit {
+		return errTooLarge
+	}
+	if err := zr.Close(); err != nil {
+		return &damagedFile{err}
+	}
+	return out.Sync()
+}
+
+// damagedFile: a compressed file's bytes are damaged (not a disk failure of HOPS's own).
+type damagedFile struct{ err error }
+
+func (e *damagedFile) Error() string { return "the compressed file is damaged: " + e.err.Error() }
+func (e *damagedFile) Unwrap() error { return e.err }
+
+var errTooLarge = errors.New("larger than the limit")
+
+// SweepBackupTemps removes what a stopped backup, download or upload left in the backups folder (the temp
+// files this service makes). What it couldn't remove is returned, for the caller to say.
+func (s *BackupService) SweepBackupTemps() error {
+	entries, err := os.ReadDir(s.Dir())
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return failure("couldn't look for temporary files in the backups folder", "reading the backups folder", err)
+	}
+	var failed []string
+	for _, e := range entries {
+		n := e.Name()
+		if !strings.HasPrefix(n, backupTempPrefix) && !strings.HasPrefix(n, archiveTempPrefix) && !strings.HasPrefix(n, uploadTempPrefix) {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(s.Dir(), n)); err != nil {
+			failed = append(failed, n+": "+err.Error())
+		}
+	}
+	if len(failed) > 0 {
+		return failure("couldn't remove the temporary files an interrupted backup, upload or download left in the backups "+
+			"folder. They take room but change nothing; HOPS tries again when it next starts",
+			"removing temporary files", errors.New(strings.Join(failed, "; ")))
+	}
+	return nil
+}
+
+// The temp-file prefixes of the download archive and Add from a file (backup_archive.go).
+const (
+	archiveTempPrefix = ".download-"
+	uploadTempPrefix  = ".upload-"
+)
