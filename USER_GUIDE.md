@@ -3495,7 +3495,7 @@ The page starts with what a backup holds, when HOPS takes one, what
 a file** does. Then each backup has its own row: when it was made, what made
 it (*When HOPS started*, *Before a change*, *You made it*, *Added from a file*,
 *Before a restore*, *Before a factory reset*, *Before the upgrade to* and the
-release number, or *Other* for a file HOPS doesn't recognise; ones made by
+release number; ones made by
 3.0 or 3.1 read *Before the upgrade to HOPS 3* or *Before the upgrade to 3.2*), and
 its size. On the right are **Download**, **Restore**, **Delete** and the pin.
 
@@ -3550,7 +3550,7 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
 - **Clean up now** shows only when it would delete something: the unpinned
   backups older than your newest **Number of backups kept** (see
   [Retention](#retention)), for example after you lower the number. It shows
-  exactly what it would delete first, with the pictures you deleted that go
+  exactly what it would delete first, and how many pictures you deleted go
   with them. (Clean-up also runs by itself after every backup and once a
   day.) While HOPS's database is damaged, nothing is cleaned up (see
   [Checking the database](#checking-the-database)).
@@ -3560,12 +3560,20 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
   never deletes it by itself, and it doesn't count towards the number.
   Delete it when you no longer want it.
 
-When you delete an icon or a background that a backup uses, HOPS keeps a
-copy, so restoring that backup brings it back. The copy goes once no backup
-uses it; **Clean up now** names those pictures when they go with the backups
-it deletes. Pictures in HOPS's folder that no dashboard or backup uses are
-listed with **Delete leftover pictures**, which also shows what it would
+When you delete an icon or a background that a backup uses, HOPS keeps its
+picture, so restoring that backup brings it back. The picture goes once no
+backup uses it; **Clean up now** says how many such pictures go with the
+backups it deletes. Pictures in HOPS's folder that no dashboard or backup uses
+are counted with **Delete leftover pictures**, which also shows what it would
 delete first.
+
+Nothing in the `backups` folder is hidden. A backup file there that isn't one
+of HOPS's backups (one you copied in by hand, say) is listed under the
+backups by its file name, with **Delete**: HOPS can't restore it and never
+deletes it by itself. To use it, copy it from the folder and add it with
+**Add a backup from a file**. A backup whose file has gone from the folder
+stays in the list and says so; its **Restore** and **Download** are dimmed,
+and **Delete** takes it off the list.
 
 If a backup ever fails, HOPS shows a warning in Settings until one
 succeeds.

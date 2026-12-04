@@ -608,7 +608,7 @@ background picker and message in HOPS look and read the same.
   pinned one doesn't count towards the number. Backups you make or add, and
   the safety backups before an upgrade, a restore or a factory reset, start
   pinned. A new backup is always made; **Clean up now** shows only when it
-  would delete something, and says which deleted pictures go with it.
+  would delete something, and says how many deleted pictures go with it.
 - **A backup never holds the admin password.** **Restore** asks for a new
   one, twice, and the restored HOPS has it from its first moment. A backup
   added from a file loses any password it held.
@@ -631,6 +631,11 @@ background picker and message in HOPS look and read the same.
   backup* was) says plainly that it only adds the backup to the list:
   nothing is restored until you click **Restore** on it. The backup it adds
   is pinned.
+- **Nothing in the backups folder is hidden.** A backup file there that
+  isn't one of HOPS's backups is listed by its file name, with **Delete**; a
+  backup whose file has gone says so on its row; and a picture file HOPS
+  couldn't delete is counted with the leftover pictures, which **Delete
+  leftover pictures** removes.
 - **A new Sample:** the **Sample** dashboard has five tabs (Home, Homelab,
   Tiles, Folders and Look), and a small **Admin tools** dashboard beside it
   is marked Admin only. An upgrade adds both once, beside your own (as
