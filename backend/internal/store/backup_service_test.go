@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -516,6 +517,42 @@ func TestUpgradeBackupIsReusedWhileItHoldsTheData(t *testing.T) {
 	fresh, reused, err := f.s.MakeUnlessCurrent(ctx, backupBeforeUpgrade, "3.4.0")
 	if err != nil || reused || fresh.Backup.FileName == changed.Backup.FileName {
 		t.Fatalf("an unreadable earlier backup: %v reused=%v", err, reused)
+	}
+}
+
+// R3.6b follow-up: the newest "Before the upgrade to <this release>" backup can be in the older form: the one the
+// conversion from 3.0/3.1 made (an old backup, listed at the upgrade). New-form data with an older record then
+// (a backup another 3.x made restored on a HOPS that jumped from 3.1 straight to this release, or a dev build's
+// record set back by hand) is compared with it: an older-form backup never holds the data as it is now, so it
+// is "not the same", said as that, never as "couldn't compare … no such table". A new one is made once, and the
+// next start reuses that one (no new safety backup at every start).
+func TestAnOlderFormUpgradeBackupIsNotTheDataAsItIsNow(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	name := "hops-backup-2027-01-01_00-00-00Z_pre-upgrade-to-3.3.0.db.gz"
+	if err := os.MkdirAll(f.s.Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.s.Dir(), name), anOldBackup(t, "v3.1.0", "before the upgrade", true), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, f.db, `INSERT INTO backups (file_name, made_at, reason, upgrade_to, pinned, bytes, content_sha256)
+VALUES (?, 1, 'before-upgrade', '3.3.0', 1, 10, '2222222222222222222222222222222222222222222222222222222222222222')`, name)
+	var logs strings.Builder
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	made, reused, err := f.s.MakeUnlessCurrent(ctx, backupBeforeUpgrade, "3.3.0")
+	if err != nil || reused || made.Backup.FileName == name {
+		t.Fatalf("with only the older-form backup: %v reused=%v %+v", err, reused, made)
+	}
+	if logs.Len() != 0 {
+		t.Fatalf("an older-form backup was compared as if it were in the new form: %s", logs.String())
+	}
+	again, reused, err := f.s.MakeUnlessCurrent(ctx, backupBeforeUpgrade, "3.3.0")
+	if err != nil || !reused || again.Backup.FileName != made.Backup.FileName {
+		t.Fatalf("the next start made another: %v reused=%v %+v", err, reused, again)
 	}
 }
 

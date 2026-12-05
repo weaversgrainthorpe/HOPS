@@ -23,8 +23,8 @@ import (
 // What a backup doesn't keep whole (the notices, the upgrade's list of changes, Discovery's file entries) isn't
 // compared: they don't change what a restore of the safety backup gives back. Without this, a start that
 // stops after the backup and before the upgrade is recorded would make another pinned backup, never cleaned up,
-// at every restart until the disk was full. Any trouble reading the earlier backup means "not the same": a new
-// one is made, never skipped.
+// at every restart until the disk was full. An earlier backup in an older form (the conversion's own) is "not the
+// same". Any trouble reading the earlier backup means "not the same" too: a new one is made, never skipped.
 func (s *BackupService) MakeUnlessCurrent(ctx context.Context, reason, upgradeTo string) (made *Made, reused bool, err error) {
 	if b := s.newestHoldingCurrentData(ctx, reason, upgradeTo); b != nil {
 		s.noteMade(reason, nil)
@@ -81,6 +81,16 @@ func (s *BackupService) holdsCurrentData(ctx context.Context, name string) (bool
 		return false, err
 	}
 	defer copyDB.Close()
+	// The newest "Before the upgrade" backup can be in an older form (the one a conversion from 3.0/3.1 made,
+	// listed at the upgrade): it never holds the data as it is now, which is in the new form (R3.6b follow-up).
+	switch form, err := FindForm(ctx, copyDB); {
+	case err != nil:
+		return false, fmt.Errorf("reading which form the backup is in: %w", err)
+	case form != FormNew:
+		slog.Info("the earlier safety backup holds the data in an older form, not as it is now; a new one is made",
+			"component", "backup", "name", name)
+		return false, nil
+	}
 	live, err := keptDataPrint(ctx, s.db)
 	if err != nil {
 		return false, fmt.Errorf("reading the data: %w", err)
