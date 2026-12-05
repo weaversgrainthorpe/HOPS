@@ -190,9 +190,8 @@ func TestAFileThatIsntAUsableBackupIsRefusedSayingWhich(t *testing.T) {
 	_, err = f.s.AddFromFile(ctx, bytes.NewReader(gz[:len(gz)/2]), testLimits)
 	wantNotUsable(t, err, "this compressed file is damaged")
 
-	// The archives below hold the same database as b, which is listed: its print is cleared, so each one's own
-	// refusal is what is said (a listed one is refused first as a backup HOPS already has).
-	mustExec(t, f.db, `UPDATE backups SET content_sha256 = '0000000000000000000000000000000000000000000000000000000000000000'`)
+	// The archives below hold the same database as b, which is listed: each one's own refusal is what is said (the
+	// file's checks come before the duplicate check).
 
 	// A picture changed after the manifest was written.
 	e := entries()
@@ -526,4 +525,18 @@ func TestAnAddWhoseContentCantBeReadIsRefusedSayingSo(t *testing.T) {
 	if got := backupFilesIn(t, f.s.Dir()); !slices.Equal(got, before) {
 		t.Fatalf("files: %v", got)
 	}
+}
+
+// A damaged download of a backup HOPS lists is refused as damaged, never as "already has it": the file's own checks
+// come before the duplicate check (the controller's ruling on review N1, 2026-12-05).
+func TestADamagedCopyOfAListedBackupIsRefusedAsDamaged(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, backupByYou)
+	e := zipEntries(t, buildArchive(t, f, b.FileName))
+	pic := "pictures/" + f.sha + ".png"
+	e[pic] = append([]byte{}, e[pic]...)
+	e[pic][len(e[pic])-1] ^= 0xff
+	_, err := f.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
+	wantChanged(t, err, "doesn't match its SHA-256 in the manifest")
 }

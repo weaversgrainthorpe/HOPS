@@ -579,6 +579,13 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 			return nil, err
 		}
 	}
+	// The archive's pictures are checked against its manifest before the duplicate check below, so a damaged copy of
+	// a backup HOPS lists is refused as damaged, never as one HOPS already has (the controller's ruling on review N1).
+	for _, p := range in.pictures {
+		if err := checkArchivePicture(p); err != nil {
+			return nil, err
+		}
+	}
 	// What it holds, for the duplicate check below and its row. A file HOPS can't read through is refused, saying so:
 	// never added unchecked, and never called a duplicate.
 	content, err := s.uploadedContent(ctx, in.plain)
@@ -1071,6 +1078,25 @@ func unpackArchivePicture(p archivePicture, work string) (path string, size int6
 		return "", 0, "", changedArchive("%s doesn't match its SHA-256 in the manifest (the archive was changed or damaged)", p.entry.Name)
 	}
 	return path, n, "", nil
+}
+
+// checkArchivePicture reads one picture of an archive through, without keeping it, and checks it against the
+// manifest; one larger than its limit is left for the unpack to skip, saying so.
+func checkArchivePicture(p archivePicture) error {
+	rc, err := p.entry.Open()
+	if err != nil {
+		return changedArchiveErr(p.entry.Name+" can't be read from the archive", err)
+	}
+	defer func() { _ = rc.Close() }() // read only
+	h := sha256.New()
+	n, err := io.Copy(h, io.LimitReader(rc, p.limit+1))
+	if err != nil {
+		return changedArchiveErr(p.entry.Name+" is damaged in the archive", err)
+	}
+	if n <= p.limit && hex.EncodeToString(h.Sum(nil)) != p.sha {
+		return changedArchive("%s doesn't match its SHA-256 in the manifest (the archive was changed or damaged)", p.entry.Name)
+	}
+	return nil
 }
 
 // writeLimited writes at most limit+1 bytes of r to a new file at path and answers how many it wrote.
