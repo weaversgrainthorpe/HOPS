@@ -395,7 +395,10 @@ background picker and message in HOPS look and read the same.
   icon.**
 - **Categories renamed:** the background category *Uploaded* is now
   **Uploads**, as on Settings › Icons, and *Found on your network* is now
-  **Discovered** (unless you had renamed them).
+  **Discovered** (unless you had renamed them). A category of yours with
+  the same name as a built-in one, or as another of yours in the same list,
+  gets its release's number added (*Other apps 3.1*), and the upgrade's
+  list says so.
 - **Every uploaded icon is in your icons.** Icons that earlier versions
   didn't list are added to **Uploads** when HOPS starts, named after the
   tile that uses them, and the tile dialog names the icon (*Uploaded icon:
