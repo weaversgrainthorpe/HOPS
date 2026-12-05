@@ -221,6 +221,9 @@ func TestOldTablesOfEachReleaseConvert(t *testing.T) {
 			if len(changesOf(out, ChangeSettingsAtDefault)) != 1 {
 				t.Fatalf("the settings at their default aren't counted: %+v", out.Changes)
 			}
+			if c := changesOf(out, ChangeSettingsKept); len(c) != 0 {
+				t.Fatalf("no setting was changed by the admin, yet: %+v", c)
+			}
 			if c := changesOf(out, ChangeScansCleared); len(c) != 1 || !strings.Contains(c[0].Words(), "scan again") {
 				t.Fatalf("scans: %+v", c)
 			}
@@ -254,7 +257,15 @@ UPDATE app_settings SET value = '7' WHERE key = 'status.check_interval_minutes'`
 					t.Fatalf("%v %q", icon, c.Words())
 				}
 				changeFor(t, out, ChangeSettingDefault, "upload.max_bytes_background") // 50 MB → 25 MB
+				// Owner, 2026-12-05: after the settings moved to new defaults, one line says the ones the admin had
+				// changed were left (the check interval, 7 minutes).
+				if c := changesOf(out, ChangeSettingsKept); len(c) != 1 || c[0].Words() != "Settings you had changed yourself were left as they were" {
+					t.Fatalf("the settings kept: %+v", c)
+				}
 				return
+			}
+			if c := changesOf(out, ChangeSettingsKept); len(c) != 0 {
+				t.Fatalf("no setting moved to a new default, yet: %+v", c)
 			}
 			if icon != int64(8388608) {
 				t.Fatalf("8 MB was chosen after 3.0 moved the default: %v", icon)

@@ -238,6 +238,19 @@ func backupProblemWords(p database.BackupProblem) notice {
 		text = fmt.Sprintf("%s wasn't made (%s), because HOPS's database is damaged (%s). HOPS kept every older backup. "+
 			"Restore a recent one: Settings › Backups, pick one, click Restore.", backupRefusedWhat(p.Trigger), at, p.Reason)
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "error", Sticky: true, Link: backupsPageLink}
+	case ProblemPictureSweep:
+		// The sweep's facts (phase 3.6c), as Settings › Backups words them; the files are listed there, with Delete.
+		if p.Count > 0 {
+			what := "A picture file"
+			if p.Count > 1 {
+				what = fmt.Sprintf("%d picture files", p.Count)
+			}
+			text = fmt.Sprintf("%s HOPS no longer needs couldn't be deleted (%s): %s.", what, at, p.Reason)
+		} else {
+			text = fmt.Sprintf("HOPS couldn't clear out the picture files it no longer needs (%s): %s.", at, p.Reason)
+		}
+		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "warning",
+			Sticky: true, Link: backupsPageLink}
 	case database.ProblemNoticesUnsaved:
 		text = fmt.Sprintf("%s (%s). Check that HOPS can write to its backups folder.", capitalize(p.Reason), at)
 	default:
@@ -272,22 +285,9 @@ func (r *Router) backupNotices(signedIn bool) []notice {
 	var out []notice
 	problems := r.backupManager.Problems()
 	if r.backups != nil {
-		// The backups of the tables say their own failures; the old manager's (of its copy of the old data) are
-		// left out (backups_tables.go).
-		kept := problems[:0:0]
-		for _, p := range problems {
-			if !backupServiceKinds[p.Kind] {
-				kept = append(kept, p)
-			}
-		}
-		for _, p := range backupFactProblems(r.backups.Facts()) {
-			// What the picture sweep couldn't do is on Settings › Backups, with Delete; its notice's own words are
-			// phase 3.6c's (from the same typed facts).
-			if p.Kind != ProblemPictureSweep {
-				kept = append(kept, p)
-			}
-		}
-		problems = kept
+		// The backups of the tables say their own facts (the picture sweep's too: phase 3.6c); of the old manager's
+		// (about its copy of the old data) only what the old code still runs (oldManagerStill).
+		problems = append(oldManagerStill(problems), backupFactProblems(r.backups.Facts())...)
 	}
 	for _, p := range problems {
 		n := backupProblemNotice(p)

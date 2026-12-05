@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -83,8 +84,11 @@ func TestARestoreOfAnOlderBackupGivesTheOldCodesCopyItsOldData(t *testing.T) {
 	if sw.Unsafe != nil || sw.Outcome.Failed {
 		t.Fatalf("the next start: %+v %+v", sw.Unsafe, sw.Outcome)
 	}
-	if n := store.CheckRestored(context.Background(), sw.Store, switchNow); n != "" {
-		t.Fatalf("the check at start: %q", n)
+	if err := store.CheckRestored(context.Background(), sw.Store, switchNow); err != nil {
+		t.Fatalf("the check at start: %v", err)
+	}
+	if n := noticeKinds(t, sw.Store); strings.Contains(n, "restored-") {
+		t.Fatalf("the check at start found something: %s", n)
 	}
 }
 
@@ -111,8 +115,9 @@ func TestARestoreOfANewBackupGivesTheOldCodesCopyTheNewPassword(t *testing.T) {
 	if unsafe != nil || r.Err != nil || !r.applied() || r.Applied.Converted != nil {
 		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
 	}
-	if len(r.Notes) != 1 || !strings.Contains(r.Notes[0], "show the data from before the restore") {
-		t.Fatalf("notes: %v", r.Notes)
+	if len(r.Notes) != 1 || r.Notes[0].Kind != "old-copy-restore" || r.Notes[0].Subject != "no-old-data" ||
+		!strings.Contains(store.Shown(r.Notes[0]).Words, "show the data from before the restore") {
+		t.Fatalf("notes: %+v", r.Notes)
 	}
 	if got := oldCopyRow(t, dir, `SELECT password_hash FROM users ORDER BY id LIMIT 1`); got != restoredHash {
 		t.Fatalf("the old copy's admin password: %q", got)
@@ -120,6 +125,20 @@ func TestARestoreOfANewBackupGivesTheOldCodesCopyTheNewPassword(t *testing.T) {
 	if got := oldCopyRow(t, dir, `SELECT count(*) FROM sessions`); got != "0" {
 		t.Fatalf("%s sign-ins left in the old copy", got)
 	}
+}
+
+// noticeKinds is the kinds of db's stored notices, with their subjects, in one line.
+func noticeKinds(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	ns, err := store.ListNotices(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, n := range ns {
+		out = append(out, n.Kind+":"+n.Subject)
+	}
+	return strings.Join(out, ",")
 }
 
 // Nothing staged: nothing happens, and nothing is said.
@@ -152,5 +171,50 @@ func TestUnpackBackupTakesABackupInThisHOPSsForm(t *testing.T) {
 	plain := filepath.Join(s.Dir(), database.UnpackedPrefix+strings.TrimSuffix(m.Backup.FileName, ".gz"))
 	if formOf(t, plain) != store.FormNew {
 		t.Fatal("the unpacked file isn't the backup's database")
+	}
+}
+
+// Phase 3.6c: what the start did with a staged restore is the store's notices, never the old manager's: a restore
+// whose staged file is spoilt is a restore-failed notice kept by its cause, with its unpacked copy's fact and the
+// technical cause behind Details; nothing is left unsaved.
+func TestAFailedRestoreAtStartIsTheStoresNotice(t *testing.T) {
+	dir := switchedInstall(t)
+	stageIn(t, dir, func(s *store.BackupService) string {
+		m, err := s.Make(context.Background(), store.BackupByYou, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.Backup.FileName
+	})
+	if err := os.WriteFile(database.PendingRestorePath(store.LiveDBPath(dir)), []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, unsafe := applyRestoreAtStart(context.Background(), dir, "3.2.0", noFetch)
+	if unsafe != nil || r.Err == nil {
+		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
+	}
+	db, err := database.Open(store.LiveDBPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	unsaved, journal := reportRestore(db, r)
+	if len(unsaved) != 0 || journal != "" {
+		t.Fatalf("unsaved %+v, journal %q", unsaved, journal)
+	}
+	ns, err := store.ListNotices(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failed *store.ShownNotice
+	for i := range ns {
+		if ns[i].Kind == "restore-failed" {
+			failed = &ns[i]
+		}
+	}
+	if failed == nil || failed.Detail == "" || !strings.HasPrefix(failed.Words, "Couldn't restore a backup when HOPS restarted: ") ||
+		!strings.Contains(failed.Words, "HOPS is running on the data it had before") ||
+		!strings.Contains(failed.Words, "as the restore that failed, with Download and Delete") {
+		t.Fatalf("%+v", ns)
 	}
 }

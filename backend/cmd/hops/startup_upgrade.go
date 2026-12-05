@@ -10,6 +10,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
@@ -59,27 +60,19 @@ func outcomeOf(res *store.UpgradeResult, err error, running string) api.UpgradeO
 	}
 	if res.NotRecorded != nil {
 		slog.Error("after the upgrade, what went wrong couldn't be listed", "component", "upgrade", "error", res.NotRecorded)
-		out.Notices = append(out.Notices, api.UpgradeNotice{ID: "upgrade-not-recorded", Text: fmt.Sprintf(notRecordedText,
-			plainerr.Reason(res.NotRecorded))})
+		out.Notices = append(out.Notices, store.NewNotice{Kind: "upgrade-not-recorded", At: hopstime.NowMillis(),
+			Detail: res.NotRecorded.Error()})
 	}
 	if res.TidyNotRecorded != nil {
 		slog.Error("couldn't record that the upgrade's tidy-up is done", "component", "upgrade", "error", res.TidyNotRecorded)
-		out.Notices = append(out.Notices, api.UpgradeNotice{ID: "upgrade-tidy-not-recorded", Text: fmt.Sprintf(tidyNotRecordedText,
-			plainerr.Reason(res.TidyNotRecorded))})
+		out.Notices = append(out.Notices, store.NewNotice{Kind: "upgrade-tidy-not-recorded", At: hopstime.NowMillis(),
+			Detail: res.TidyNotRecorded.Error()})
 	}
 	return out
 }
 
 // The words of the notices and refusals (plain words, R4; what and what to do, R5).
 const (
-	notRecordedText = "HOPS converted your data and it is in use, but it couldn't note what went wrong after the " +
-		"conversion (%s), so some old files may still be in its data folder. Check that the disk HOPS keeps its " +
-		"data on has room."
-	tidyNotRecordedText = "HOPS couldn't note that it finished tidying up after converting your data (%s), so it " +
-		"tidies up again when it next starts; nothing more is removed. Check that the disk HOPS keeps its data on " +
-		"has room."
-	versionNotRecordedText = "HOPS couldn't note that version %s now uses this data (%s). Check that the disk HOPS " +
-		"keeps its data on has room."
 	// safetyBackupFailedText: the safety backup before a release change on data in the new form couldn't be made,
 	// so this HOPS doesn't use the data (tenet 9: "if that backup fails, the conversion is refused rather than
 	// attempted").
@@ -136,7 +129,7 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (
 
 // recordRunning records running as the build that last used the data, when it is another build of the same
 // release (Task 199's record, now in data_facts). ok false: it couldn't, and n says so.
-func recordRunning(ctx context.Context, db *sql.DB, running string) (n api.UpgradeNotice, ok bool) {
+func recordRunning(ctx context.Context, db *sql.DB, running string) (n store.NewNotice, ok bool) {
 	f, err := store.ReadDataFacts(ctx, db)
 	if err == nil && f.LastRunVersion == running {
 		return n, true
@@ -149,8 +142,7 @@ func recordRunning(ctx context.Context, db *sql.DB, running string) (n api.Upgra
 		return n, true
 	}
 	slog.Error("couldn't record which HOPS uses this data", "component", "upgrade", "error", err)
-	return api.UpgradeNotice{ID: "upgrade-version-not-recorded", Text: fmt.Sprintf(versionNotRecordedText, running,
-		plainerr.Reason(err))}, false
+	return store.NewNotice{Kind: "version-not-recorded", Subject: running, At: hopstime.NowMillis(), Detail: err.Error()}, false
 }
 
 func newerDataOutcome(running, last, detail string) api.UpgradeOutcome {

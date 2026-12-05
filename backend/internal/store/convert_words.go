@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -97,6 +98,9 @@ const (
 	// ChangeTextColourCleared: folders with no colour of their own whose text colour had no effect
 	// (configdoc's layout upgrade; a count).
 	ChangeTextColourCleared = "text-colours-cleared"
+	// ChangeAddressHasKey: a tile's address or away address (Field) holds a password or key an older import brought
+	// in (Task 166's one-time check, a line of the upgrade's list since phase 3.6c); kept as it was. Never the key.
+	ChangeAddressHasKey = "address-has-key"
 )
 
 // Place is where a change is, as the names the admin knows (values, not a sentence).
@@ -546,6 +550,15 @@ func WordsFor(c Change) string {
 		return at + "it was removed: its computer wasn't carried; pair the computer again and remake the tile"
 	case ChangeNoAddress:
 		return at + "it is a link with no address, kept as it was; give it an address in Edit tile (Check database lists every such tile)"
+	case ChangeAddressHasKey:
+		which := "address"
+		if c.Field == configdoc.AwayURLKey {
+			which = "away address"
+		}
+		return at + "its " + which + " holds a password or key, which everyone who can see the dashboard can read. HOPS " +
+			"hasn't changed it. To take it out: open the dashboard, click the pencil in the top bar, then the tile's own " +
+			"pencil, remove the password (the name:password@ part) or the key (the part after \"?\" that holds it) from " +
+			"Address or Away address, and click Save"
 	case ChangeOldName:
 		return at + what + " " + quotedText(textOf(c.Old)) + " is an old name; it is now " + quotedText(textOf(c.New)) + ", the same"
 	case ChangeUnknownField:

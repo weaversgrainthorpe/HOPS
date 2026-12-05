@@ -200,11 +200,13 @@ func TestAFailedApplyKeepsTodaysDataAndSetsTheStageAsideWithItsJournal(t *testin
 	// The admin's words: which step's refusal, that nothing changed, and where the file was kept.
 	// The admin's words lead with the step (3.6b review S6), then why, that HOPS runs on its data, and where the
 	// copy is; the technical cause is kept for Details (S5); the backup is named by its time.
-	if w := RestoreFailedWords(err); !strings.HasPrefix(w, "HOPS couldn't bring today's backups, notices and settings into it: "+
-		"the backup's file has no admin account") || !strings.Contains(w, ". HOPS is running on the data it had before. ") ||
-		!strings.HasSuffix(w, "The backup's unpacked copy is listed below as the restore that failed, with Download and Delete") ||
-		strings.Contains(w, "nothing was restored") {
-		t.Fatalf("words: %q", w)
+	// Phase 3.6c (owner's ruling): the notice keeps the cause as a fact worded from code, the raw error behind Details.
+	if n := restoreFailedShown(t, f.db, err, b.MadeAt); n.Subject != causeNoAdmin || !strings.HasPrefix(n.Words,
+		"Couldn't restore a backup when HOPS restarted: the backup's file has no admin account. Restore it again on "+
+			"Settings › Backups, which asks for a new password. HOPS is running on the data it had before. ") ||
+		!strings.HasSuffix(n.Words, "The backup's unpacked copy is listed on Settings › Backups as the restore that failed, with Download and Delete") ||
+		strings.Contains(n.Words, "nothing was restored") || n.AboutAt != b.MadeAt || !strings.HasPrefix(n.Detail, "carry: ") {
+		t.Fatalf("notice: %+v", n)
 	}
 	if d := RestoreFailedDetail(err); !strings.HasPrefix(d, "carry: ") || len(d) <= len("carry: ") {
 		t.Fatalf("detail: %q", d)
@@ -312,13 +314,15 @@ WHERE p.event = 'restore' AND r.address LIKE '%icons/a.png'`); n != 1 {
 	if !strings.Contains(strings.Join(rowsText(t, live, `SELECT kind FROM notices`), ","), "pictures-removed") {
 		t.Fatal("no notice says pictures were removed")
 	}
-	// Said to the admin after the restart (Settings › Backups), never only stored.
-	if w := applied.RestoreNotes(); !strings.Contains(w, "was converted to the form HOPS uses now") || !strings.Contains(w, "/icons/a.png") {
-		t.Fatalf("the restore's notes: %q", w)
+	// Said to the admin after the restart by the restored data's own notices (phase 3.6c): the conversion's list,
+	// which names the picture, and the picture removed.
+	if w := shownLines(t, live, UpgradeNoticeKind); !strings.Contains(w, `the file "a.png" in HOPS's old icons folder`) {
+		t.Fatalf("the conversion's list doesn't name the picture: %q", w)
 	}
-	// A bare database holds no backgrounds list (3.1 kept it beside the database): said, as the release said it.
-	if w := applied.RestoreNotes(); !applied.Converted.NoBackgroundsList || !strings.Contains(w, "made before backups held the backgrounds list") {
-		t.Fatalf("the missing backgrounds list isn't said: %q", w)
+	// A bare database holds no backgrounds list (3.1 kept it beside the database): the fact start-up says
+	// (restore-backgrounds-kept, raised by main's reportRestore).
+	if !applied.Converted.NoBackgroundsList {
+		t.Fatal("the missing backgrounds list isn't a fact")
 	}
 }
 
@@ -348,9 +352,9 @@ func TestARestoreStoppedAfterItsConversionKeepsTheConversionsListAtTheNextStart(
 	if err != nil || !applied.Applied() || applied.Converted == nil || !applied.Converted.Earlier {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
-	// The missing backgrounds list is still said after the stop (3.6b review S8), and its mark goes with the carry.
-	if w := applied.RestoreNotes(); !strings.Contains(w, "made before backups held the backgrounds list") {
-		t.Fatalf("the missing backgrounds list isn't said after the stop: %q", w)
+	// The missing backgrounds list is still a fact after the stop (3.6b review S8), and its mark goes with the carry.
+	if !applied.Converted.NoBackgroundsList {
+		t.Fatal("the missing backgrounds list isn't a fact after the stop")
 	}
 	live := openLiveDB(t, f.dir)
 	if n := count(t, live, `SELECT count(*) FROM once_done WHERE name LIKE 'restore-%'`); n != 0 {
@@ -499,9 +503,9 @@ func TestARestoreWhoseConversionFailsKeepsTodaysDataAndSaysSo(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(f.dir, "hops.db"+database.FailedRestoreSuffix)); err != nil {
 		t.Fatalf("the stage wasn't set aside: %v", err)
 	}
-	w := RestoreFailedWords(err)
-	if !strings.HasPrefix(w, "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now") ||
-		!strings.Contains(w, "HOPS is running on the data it had before. Please report the problem, with the Details below, at github.com/") ||
+	w := RestoreFailedReason(Shown(RestoreFailedNotice(err, 0, 1)))
+	if !strings.HasPrefix(w, "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now. "+
+		"Please report the problem, with the Details, at github.com/") || !strings.Contains(w, ". HOPS is running on the data it had before") ||
 		strings.Contains(w, "nothing was restored") {
 		t.Fatalf("words: %q", w)
 	}
@@ -515,10 +519,10 @@ func TestARestoreWhoseConversionFailsKeepsTodaysDataAndSaysSo(t *testing.T) {
 func TestARestoreWhoseSwapFailsSaysSo(t *testing.T) {
 	err := &database.StagedNotUsable{Err: errors.New("cannot put the restored database in place: rename: permission denied"),
 		KeptAs: "hops.db" + database.FailedRestoreSuffix}
-	w := RestoreFailedWords(err)
-	if w != "HOPS couldn't put it in place of today's data. HOPS is running on the data it had before. Restart HOPS from "+
-		"Settings › Global settings, then click Restore on the backup again. The backup's unpacked copy is listed below as "+
-		"the restore that failed, with Download and Delete" {
+	w := RestoreFailedReason(Shown(RestoreFailedNotice(err, 0, 1)))
+	if w != "HOPS couldn't put it in place of today's data. Restart HOPS from Settings › Global settings, then click "+
+		"Restore on the backup again. HOPS is running on the data it had before. The backup's unpacked copy is listed on "+
+		"Settings › Backups as the restore that failed, with Download and Delete" {
 		t.Fatalf("words: %q", w)
 	}
 	if d := RestoreFailedDetail(err); !strings.HasPrefix(d, "swap: ") || !strings.Contains(d, "cannot put the restored database in place") {
@@ -540,9 +544,64 @@ func TestARestoreThatCouldntReadTodaysBackupsSaysSoTruly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := applied.RestoreNotes()
-	if !strings.Contains(w, "HOPS couldn't read its list of backups from the data it had before, so the files in its backups "+
-		"folder are listed at the bottom of Settings › Backups") || strings.Contains(w, "keeps the backup's own") {
-		t.Fatalf("notes: %q", w)
+	// Said by the restore-facts-lost notice (phase 3.6c: the notes that repeated it are gone), with what to do.
+	_ = applied
+	if w := shownWords(t, openLiveDB(t, f.dir), "restore-facts-lost"); !strings.Contains(w, "Your list of backups, their "+
+		"pins and which pictures they need couldn't be read from the database HOPS had before the restore") ||
+		!strings.Contains(w, "Settings › Backups lists each one as found there, with Add") {
+		t.Fatalf("notice: %q", w)
 	}
+}
+
+// shownWords is the words of db's notices of kind, joined.
+func shownWords(t *testing.T, db *sql.DB, kind string) string {
+	t.Helper()
+	ns, err := ListNotices(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, n := range ns {
+		if n.Kind == kind {
+			out = append(out, n.Words)
+		}
+	}
+	return strings.Join(out, " | ")
+}
+
+// shownLines is the words of the list lines of db's notices of kind, joined.
+func shownLines(t *testing.T, db *sql.DB, kind string) string {
+	t.Helper()
+	ns, err := ListNotices(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, n := range ns {
+		if n.Kind == kind {
+			for _, it := range n.Items {
+				out = append(out, it.Words)
+			}
+		}
+	}
+	return strings.Join(out, " | ")
+}
+
+// restoreFailedShown raises err's restore-failed notice in db and reads it back.
+func restoreFailedShown(t *testing.T, db *sql.DB, err error, madeAt int64) ShownNotice {
+	t.Helper()
+	if e := RaiseRestoreFailed(context.Background(), db, err, madeAt, 1_700_000_000_000); e != nil {
+		t.Fatal(e)
+	}
+	ns, e := ListNotices(context.Background(), db)
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, n := range ns {
+		if n.Kind == "restore-failed" {
+			return n
+		}
+	}
+	t.Fatal("no restore-failed notice")
+	return ShownNotice{}
 }

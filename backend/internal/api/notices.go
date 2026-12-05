@@ -38,6 +38,11 @@ type notice struct {
 	// page puts that moment in the Date and time style in place of AtText.
 	At     string `json:"at,omitempty"`
 	AtText string `json:"atText,omitempty"`
+	// Detail: the technical words, shown behind Details ("" for none; a store notice's).
+	Detail string `json:"detail,omitempty"`
+	// Lines: the notice's list (the upgrade's, a restore's), shown behind "Show the list", each line with its own
+	// Details.
+	Lines []noticeLine `json:"lines,omitempty"`
 }
 
 // withMoment marks the moment the notice's text names as atText.
@@ -403,6 +408,13 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 	}
 	if !noticeIDPattern.MatchString(id) {
 		writeJSONError(w, noticeGoneText, http.StatusBadRequest)
+		return
+	}
+	if r.storeDB != nil {
+		// The new tables (phase 3.6c): a stored notice's row is deleted; the rest are facts, sticky, with no Dismiss.
+		if !r.dismissStored(w, req, id) {
+			writeJSONError(w, noticeGoneText, http.StatusNotFound)
+		}
 		return
 	}
 	// The tile-size notice is one-time: dismissing it clears its list.

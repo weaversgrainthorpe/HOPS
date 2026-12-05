@@ -574,3 +574,24 @@ func TestConvertTabColourAndFolderTransitionAreListed(t *testing.T) {
 		t.Fatalf("the transition change: %+v", c)
 	}
 }
+
+// Task 166's check, now the upgrade's (phase 3.6c; owner, 2026-12-05: the old migration's notices become lines
+// of the upgrade's list): a tile whose address or away address an older import brought in with a password or key
+// is listed, by tile, never with the key, and kept as it was (HOPS can't tell an imported link from one typed).
+func TestConvertListsAnAddressHoldingAKey(t *testing.T) {
+	doc := doc3(t, link("a", "0", `"awayUrl": "https://a.example.com/?token=s3cr3t"`)+", "+
+		link("b", "4", `"url": "https://admin:pw@b.example.com/"`)+", "+link("c", "8", ""), "")
+	got := mustConvert(t, doc, nil)
+	if c := changeOf(t, got, "a", configdoc.AwayURLKey); c.Kind != ChangeAddressHasKey ||
+		!strings.Contains(c.Words(), "its away address holds a password or key") || strings.Contains(c.Words(), "s3cr3t") {
+		t.Fatalf("a: %+v %q", c, c.Words())
+	}
+	if c := changeOf(t, got, "b", "url"); c.Kind != ChangeAddressHasKey || !strings.Contains(c.Words(), "its address holds a password or key") ||
+		strings.Contains(c.Words()+c.Detail(), "pw@") {
+		t.Fatalf("b: %+v %q", c, c.Words())
+	}
+	noChangeFor(t, got, "c")
+	if u := itemOf(t, got, "b").Link.URL; u != "https://admin:pw@b.example.com/" {
+		t.Fatalf("the address was changed: %q", u)
+	}
+}

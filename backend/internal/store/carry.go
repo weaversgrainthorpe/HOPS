@@ -108,9 +108,10 @@ var carryClears = []string{"sessions", "server_secrets", "tile_status"}
 // so an earlier one is never carried (R3).
 var restoreReplaces = []string{"pictures-missing"}
 
-// restoreRefused is a carry that couldn't go on: the staged file is the problem; nothing was changed.
-func restoreRefused(why, detail string) *Refused {
-	return &Refused{What: why, Technical: detail}
+// restoreRefused is a carry that couldn't go on: the staged file is the problem (cause, one of restoreCauses);
+// nothing was changed.
+func restoreRefused(cause, detail string) *Refused {
+	return &Refused{What: restoreCauseWords(cause), Cause: cause, Technical: detail}
 }
 
 // carryFailed: the carry failed for a cause that isn't the staged file's (RestoreFailedWords says what to do).
@@ -122,7 +123,7 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 	res = &CarryResult{}
 	// Never open (and so make) a staged file that isn't there (R27).
 	if _, err := os.Stat(stagedPath); err != nil {
-		return nil, restoreRefused("the backup's file to restore isn't there any more. Restore it again on Settings › Backups",
+		return nil, restoreRefused(causeFileGone,
 			"finding the staged file: "+err.Error())
 	}
 	uri, err := database.SQLiteFileURI(stagedPath, "mode=rw&_pragma=foreign_keys(1)")
@@ -137,7 +138,7 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 	db.SetMaxOpenConns(1)
 	conn, err := db.Conn(ctx)
 	if err != nil {
-		return nil, restoreRefused("the backup's file can't be opened. Choose another backup on Settings › Backups",
+		return nil, restoreRefused(causeFileUnopenable,
 			"opening the staged file: "+err.Error())
 	}
 	defer func() { _ = conn.Close() }() // closing rolls back anything not committed; the error being returned says why
@@ -178,8 +179,7 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 	for i, g := range carryGroups {
 		if data[i] != nil {
 			if err := g.write(ctx, tx, data[i], now); err != nil {
-				return nil, restoreRefused("the backup's file couldn't take HOPS's own records of "+groupWords[g.name]+
-					", so it may come from another release of HOPS. Choose another backup on Settings › Backups",
+				return nil, restoreRefused(causeRecordsRefused,
 					"writing "+g.name+" into the staged file: "+err.Error())
 			}
 		}
@@ -554,15 +554,14 @@ func writeNotices(ctx context.Context, q querier, d groupData, _ int64) error {
 func checkStaged(ctx context.Context, q querier) error {
 	rows, err := q.QueryContext(ctx, `PRAGMA main.quick_check`)
 	if err != nil {
-		return restoreRefused("the backup's file is damaged or isn't a HOPS database. Choose another backup on "+
-			"Settings › Backups", "quick_check: "+err.Error())
+		return restoreRefused(causeNotHOPS, "quick_check: "+err.Error())
 	}
 	var problems []string
 	for rows.Next() {
 		var s string
 		if err := rows.Scan(&s); err != nil {
 			rows.Close()
-			return restoreRefused("the backup's file is damaged. Choose another backup on Settings › Backups", "quick_check: "+err.Error())
+			return restoreRefused(causeDamaged, "quick_check: "+err.Error())
 		}
 		if s != "ok" {
 			problems = append(problems, s)
@@ -570,10 +569,10 @@ func checkStaged(ctx context.Context, q querier) error {
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return restoreRefused("the backup's file is damaged. Choose another backup on Settings › Backups", "quick_check: "+err.Error())
+		return restoreRefused(causeDamaged, "quick_check: "+err.Error())
 	}
 	if len(problems) > 0 {
-		return restoreRefused("the backup's file is damaged. Choose another backup on Settings › Backups",
+		return restoreRefused(causeDamaged,
 			"quick_check: "+strings.Join(problems, "; "))
 	}
 	tables, err := Schema()
@@ -584,23 +583,21 @@ func checkStaged(ctx context.Context, q querier) error {
 	for _, t := range tables {
 		var n int
 		if err := q.QueryRowContext(ctx, `SELECT count(*) FROM main.sqlite_schema WHERE type = 'table' AND name = ?`, t.Name).Scan(&n); err != nil {
-			return restoreRefused("the backup's file can't be read. Choose another backup on Settings › Backups", err.Error())
+			return restoreRefused(causeUnreadable, err.Error())
 		}
 		if n == 0 {
 			missing = append(missing, t.Name)
 		}
 	}
 	if len(missing) > 0 {
-		return restoreRefused("the backup's file isn't in the form this HOPS uses. Choose another backup on "+
-			"Settings › Backups", "tables missing: "+strings.Join(missing, ", "))
+		return restoreRefused(causeWrongForm, "tables missing: "+strings.Join(missing, ", "))
 	}
 	var admins int
 	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM main.admin`).Scan(&admins); err != nil {
-		return restoreRefused("the backup's file can't be read. Choose another backup on Settings › Backups", err.Error())
+		return restoreRefused(causeUnreadable, err.Error())
 	}
 	if admins != 1 {
-		return restoreRefused("the backup's file has no admin account. Restore it again on Settings › Backups, "+
-			"which asks for a new password", fmt.Sprintf("%d admin rows", admins))
+		return restoreRefused(causeNoAdmin, fmt.Sprintf("%d admin rows", admins))
 	}
 	return nil
 }
@@ -660,7 +657,7 @@ func keysHold(ctx context.Context, q querier) error {
 		return failure(carryFailed, "checking the restored data's links", err)
 	}
 	if len(bad) > 0 {
-		return restoreRefused("the backup's data has links that don't hold. Choose another backup on Settings › Backups",
+		return restoreRefused(causeBrokenLinks,
 			"foreign_key_check: "+strings.Join(bad, "; "))
 	}
 	return nil

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -395,22 +396,91 @@ func TestTablesUpgradeFailureAfterAPasswordReset(t *testing.T) {
 
 // What went wrong after a committed conversion: a notice the admin sees after sign-in; never a viewer. It is
 // kept until the admin dismisses it, so a restart before the admin signs in doesn't lose it (review 1, finding
-// 15).
+// 15): since phase 3.6c a row of the store's notices, worded when shown, its cause behind Details; Dismiss
+// deletes the row, and nothing goes to the old code's armed or dismissed notices.
 func TestTablesUpgradeNoticesForTheAdmin(t *testing.T) {
-	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
-	r.SetUpgradeOutcome(UpgradeOutcome{Notices: []UpgradeNotice{{ID: "upgrade-not-recorded", Text: "HOPS converted your data and it is in use, but"}}})
+	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	r.SetUpgradeOutcome(UpgradeOutcome{Notices: []store.NewNotice{{Kind: "upgrade-not-recorded", Detail: "disk I/O error"}}})
 	_, body, _ := getJSON(t, h, "/api/config?dashboard=", "")
 	if body["notices"] != nil {
 		t.Fatalf("a viewer was sent notices: %v", body["notices"])
 	}
-	_, body, _ = getJSON(t, h, "/api/config?dashboard=", loginTestUser(t, h))
-	if !strings.Contains(jsonText(t, body["notices"]), "upgrade-not-recorded") {
-		t.Fatalf("%v", body["notices"])
+	session, csrf := loginTestUserWithCSRF(t, h)
+	_, body, _ = getJSON(t, h, "/api/config?dashboard=", session)
+	n := noticeWithText(t, body, "HOPS converted your data and it is in use, but")
+	if !strings.HasPrefix(fmt.Sprint(n["id"]), storedNoticePrefix) || n["detail"] != "disk I/O error" || n["sticky"] == true {
+		t.Fatalf("%v", n)
 	}
-	again := restartRouter(t, r.db)
-	_, body, _ = getJSON(t, again, "/api/config?dashboard=", loginTestUser(t, again))
-	if !strings.Contains(jsonText(t, body["notices"]), "HOPS converted your data and it is in use, but") {
-		t.Fatalf("lost at a restart: %v", body["notices"])
+	again, h2 := restartRouterInDir(t, r.db, r.config.DataDir)
+	again.SetStore(storeDB)
+	_, body, _ = getJSON(t, h2, "/api/config?dashboard=", session)
+	noticeWithText(t, body, "HOPS converted your data and it is in use, but")
+	w := httptest.NewRecorder()
+	h2.ServeHTTP(w, authedRequest(http.MethodPost, "/api/notices/"+fmt.Sprint(n["id"])+"/dismiss", nil, session, csrf))
+	if w.Code != http.StatusOK {
+		t.Fatalf("dismiss: %d %s", w.Code, w.Body.String())
+	}
+	if c := countRows(t, storeDB, `SELECT count(*) FROM notices WHERE kind = 'upgrade-not-recorded'`); c != 0 {
+		t.Fatalf("the dismissed notice's row is still there (%d)", c)
+	}
+	_, body, _ = getJSON(t, h2, "/api/config?dashboard=", session)
+	if strings.Contains(jsonText(t, body["notices"]), "HOPS converted your data") {
+		t.Fatalf("still shown after Dismiss: %v", body["notices"])
+	}
+	for _, table := range []string{"armed_notices", "dismissed_notices"} {
+		if c := countRows(t, r.db, `SELECT count(*) FROM `+table); c != 0 {
+			t.Fatalf("%d rows written to the old code's %s", c, table)
+		}
+	}
+	w = httptest.NewRecorder()
+	h2.ServeHTTP(w, authedRequest(http.MethodPost, "/api/notices/"+fmt.Sprint(n["id"])+"/dismiss", nil, session, csrf))
+	if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), noticeGoneText) {
+		t.Fatalf("dismissed twice: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// The upgrade's list is on the admin's screen (phase 3.6c; owner, 2026-12-05: in the notice, behind "Show the
+// list"): its lines, each with its technical words behind its own Details; a notices table that can't be read
+// is said, never "no notices".
+func TestTablesUpgradeListIsInItsNotice(t *testing.T) {
+	_, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	session := loginTestUser(t, h)
+	_, body, _ := getJSON(t, h, "/api/config?dashboard=", session)
+	n := noticeWithText(t, body, "changed how it stores your data")
+	lines, _ := n["lines"].([]any)
+	if len(lines) == 0 || n["level"] != nil {
+		t.Fatalf("the upgrade's notice: %v", n)
+	}
+	for _, l := range lines {
+		if text, _ := l.(map[string]any)["text"].(string); text == "" || !strings.HasSuffix(text, ".") {
+			t.Fatalf("a line: %v", l)
+		}
+	}
+	mustExecT(t, storeDB, `ALTER TABLE notices RENAME TO notices_gone`)
+	_, body, _ = getJSON(t, h, "/api/config?dashboard=", session)
+	u := noticeWithText(t, body, "HOPS couldn't read its notices, so some may be missing here.")
+	if u["sticky"] != true || u["level"] != "warning" {
+		t.Fatalf("%v", u)
+	}
+}
+
+// noticeWithText is the one notice of body whose text holds text.
+func noticeWithText(t *testing.T, body map[string]any, text string) map[string]any {
+	t.Helper()
+	list, _ := body["notices"].([]any)
+	for _, raw := range list {
+		if n, ok := raw.(map[string]any); ok && strings.Contains(fmt.Sprint(n["text"]), text) {
+			return n
+		}
+	}
+	t.Fatalf("no notice says %q: %v", text, body["notices"])
+	return nil
+}
+
+func mustExecT(t *testing.T, db *sql.DB, q string) {
+	t.Helper()
+	if _, err := db.Exec(q); err != nil {
+		t.Fatalf("%s: %v", q, err)
 	}
 }
 

@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -66,8 +65,10 @@ func reworkStart(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, r
 	}
 	if restored.applied() {
 		// The restored database is checked at the start that applied it (the 1.6 review).
-		if n := store.CheckRestored(ctx, sw.Store, hopstime.NowMillis()); n != "" {
-			restored.Notes = append(restored.Notes, n)
+		if err := store.CheckRestored(ctx, sw.Store, hopstime.NowMillis()); err != nil {
+			// Its outcome couldn't be recorded: said for this run instead (reportRestore).
+			slog.Error("couldn't record the restored database's check at start", "component", "backup", "error", err)
+			restored.Notes = append(restored.Notes, store.NewNotice{Kind: "restored-unchecked", Detail: err.Error()})
 		}
 	}
 	return sw.Store, sw.Outcome, restored, true
@@ -121,10 +122,6 @@ func slowStepAhead(ctx context.Context, dir, running string) string {
 	return ""
 }
 
-// oldScreens names, in the preview's restore notes, the screens still on the old storage until their phases
-// (3.7 to 3.10; 3.6b review N2).
-const oldScreens = "the screens not moved to the new storage yet (Discovery, Helpers, Import and export, and the status checks)"
-
 // restoredOldSuffix names, beside the old code's copy, the restored backup's own old-form data waiting to become
 // that copy once the restore is in place.
 const restoredOldSuffix = ".restored"
@@ -144,11 +141,10 @@ func applyRestoreAtStart(ctx context.Context, dir, running string, fetch store.F
 	pending := database.PendingRestorePath(store.LiveDBPath(dir))
 	if exists(pending) {
 		if form, err := stagedForm(ctx, pending); err != nil {
-			out.Notes = append(out.Notes, "HOPS couldn't read the backup's form before restoring it ("+plainerr.Reason(err)+")")
+			out.Notes = append(out.Notes, store.NewNotice{Kind: "old-copy-restore", Subject: "form-unread", Detail: err.Error()})
 		} else if form != store.FormNew && form != store.FormEmpty {
 			if err := copyStagedForOldCode(ctx, pending, waiting); err != nil {
-				out.Notes = append(out.Notes, "HOPS couldn't keep the backup's old data for "+oldScreens+" ("+plainerr.Reason(err)+
-					"); they show the data from before the restore")
+				out.Notes = append(out.Notes, store.NewNotice{Kind: "old-copy-restore", Subject: "old-data-not-kept", Detail: err.Error()})
 			}
 		}
 	}
@@ -164,7 +160,7 @@ func applyRestoreAtStart(ctx context.Context, dir, running string, fetch store.F
 		}
 		return out, nil
 	}
-	if n := oldCopyFollows(ctx, dir, old, waiting); n != "" {
+	if n, ok := oldCopyFollows(ctx, dir, old, waiting); ok {
 		out.Notes = append(out.Notes, n)
 	}
 	return out, nil
@@ -205,26 +201,32 @@ func copyStagedForOldCode(ctx context.Context, staged, to string) error {
 	return nil
 }
 
-// oldCopyFollows makes the old code's copy follow an applied restore (see applyRestoreAtStart); the words for the
-// admin when it couldn't, or when the copy keeps its data from before the restore.
-func oldCopyFollows(ctx context.Context, dir, old, waiting string) string {
+// oldCopyFollows makes the old code's copy follow an applied restore (see applyRestoreAtStart); ok: the admin's
+// notice, when it couldn't, or when the copy keeps its data from before the restore.
+func oldCopyFollows(ctx context.Context, dir, old, waiting string) (n store.NewNotice, ok bool) {
+	note := func(which string, err error) (store.NewNotice, bool) {
+		n := store.NewNotice{Kind: "old-copy-restore", Subject: which}
+		if err != nil {
+			n.Detail = err.Error()
+		}
+		return n, true
+	}
 	if exists(waiting) {
 		if err := removeCopy(old); err != nil {
-			return "HOPS couldn't give " + oldScreens + " the restored data (" + plainerr.Reason(err) + ")"
+			return note("not-given", err)
 		}
 		if err := os.Rename(waiting, old); err != nil {
-			return "HOPS couldn't give " + oldScreens + " the restored data (" + plainerr.Reason(err) + ")"
+			return note("not-given", err)
 		}
-		return ""
+		return n, false
 	}
 	if !exists(old) {
-		return ""
+		return n, false
 	}
 	if err := oldCopyTakesAdmin(ctx, dir, old); err != nil {
-		return "HOPS couldn't give " + oldScreens + " the new admin password (" + plainerr.Reason(err) +
-			"): sign in with the password you had before the restore"
+		return note("password-not-given", err)
 	}
-	return "The backup holds no data for " + oldScreens + ", so they show the data from before the restore"
+	return note("no-old-data", nil)
 }
 
 // oldCopyTakesAdmin gives the old code's copy the restored admin password, and ends its sign-ins.

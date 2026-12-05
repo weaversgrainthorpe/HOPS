@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
+	"database/sql"
 	"log/slog"
-	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -13,63 +15,65 @@ import (
 type restoreAtStart struct {
 	// Applied: the apply's own answer (nil when the start ran none, as a build without the dev tag).
 	Applied *store.RestoreApplied
-	// Err: the restore couldn't be applied; HOPS runs on the data it had (store.RestoreFailedWords).
+	// Err: the restore couldn't be applied; HOPS runs on the data it had (store.RaiseRestoreFailed).
 	Err error
-	// Notes: what else the admin must know about this start's restore (the restored database's check at
-	// start, the dev switch's copy for the old code), "" when nothing.
-	Notes []string
+	// Notes: what else the admin must know about this start's restore (the dev switch's copy for the old code),
+	// as notices to raise.
+	Notes []store.NewNotice
 }
 
 // applied: this start put a restored database in place.
 func (r restoreAtStart) applied() bool { return r.Applied != nil && r.Applied.Applied() }
 
-// reportRestore says what the start did with a staged restore: on Settings › Backups and as a notice (the old
-// manager's restore notices, the ones the page has always shown), never only in the log.
-func reportRestore(bm *database.BackupManager, r restoreAtStart) {
+// reportRestore says what the start did with a staged restore, as the store's notices (phase 3.6c: shown at the
+// top of the admin's pages, and the restore that failed on Settings › Backups too), never only in the log. What
+// couldn't be raised is returned, for the router to show this run (saying it couldn't be saved). journalLeft: why
+// the restore's journal couldn't be removed ("" when it was), a condition the router shows while it lasts.
+func reportRestore(db *sql.DB, r restoreAtStart) (unsaved []store.NewNotice, journalLeft string) {
+	ctx := context.Background()
+	now := hopstime.NowMillis()
+	raise := func(n store.NewNotice) {
+		if err := store.RaiseNotice(ctx, db, n); err != nil {
+			slog.Error("couldn't record a notice about the restore; it is shown until HOPS stops", "component", "backup",
+				"notice", n.Kind, "error", err)
+			unsaved = append(unsaved, n)
+		}
+	}
 	if r.Err != nil {
-		detail := store.RestoreFailedDetail(r.Err)
 		slog.Error("the staged restore could not be applied; running on the current data", "component", "backup",
-			"detail", detail, "error", r.Err)
+			"detail", store.RestoreFailedDetail(r.Err), "error", r.Err)
 		var madeAt int64
 		if r.Applied != nil {
 			madeAt = r.Applied.BackupMadeAt
 		}
-		bm.RecordRestoreFailureWords(store.RestoreFailedWords(r.Err), detail, madeAt)
-	}
-	a := r.Applied
-	if a == nil {
-		return
-	}
-	if a.JournalLeft != "" {
-		bm.RecordJournalLeft(a.JournalLeft)
-	}
-	switch a.Outcome {
-	case database.OutcomeApplied:
-		slog.Info("applied the staged restore", "component", "backup")
-	case database.OutcomeRecoveredApplied:
-		slog.Warn("a restore interrupted by a crash or stop was completed at this start", "component", "backup")
-		bm.RecordRestoreRecovery(a.Outcome)
-	case database.OutcomeUndone:
-		slog.Warn("a restore interrupted by a crash or stop was undone; running on the data from before it", "component", "backup")
-		bm.RecordRestoreRecovery(a.Outcome, a.Detail)
-	}
-	notes := a.RestoreNotes()
-	for _, n := range r.Notes {
-		if notes == "" {
-			notes = "After the restore, " + lowerFirst(n)
-		} else {
-			notes += ". " + n
+		if err := store.RaiseRestoreFailed(ctx, db, r.Err, madeAt, now); err != nil {
+			slog.Error("couldn't record that the restore failed; it is shown until HOPS stops", "component", "backup", "error", err)
+			unsaved = append(unsaved, store.RestoreFailedNotice(r.Err, madeAt, now))
 		}
 	}
-	if notes != "" {
-		bm.RecordRestoreNotes(notes)
+	a := r.Applied
+	if a != nil {
+		if a.JournalLeft != "" {
+			slog.Error("the restore journal couldn't be removed", "component", "backup", "error", a.JournalLeft)
+			journalLeft = a.JournalLeft
+		}
+		switch a.Outcome {
+		case database.OutcomeApplied:
+			slog.Info("applied the staged restore", "component", "backup")
+		case database.OutcomeRecoveredApplied:
+			slog.Warn("a restore interrupted by a crash or stop was completed at this start", "component", "backup")
+			raise(store.NewNotice{Kind: "restore-recovered", Subject: "applied", At: now})
+		case database.OutcomeUndone:
+			slog.Warn("a restore interrupted by a crash or stop was undone; running on the data from before it", "component", "backup")
+			raise(store.NewNotice{Kind: "restore-recovered", Subject: "undone", At: now, Detail: a.Detail})
+		}
+		if a.Applied() && a.Converted != nil && a.Converted.NoBackgroundsList {
+			raise(store.NewNotice{Kind: "restore-backgrounds-kept", At: now})
+		}
 	}
-}
-
-// lowerFirst is s with its first letter in lower case, to follow "After the restore, " (a name such as HOPS kept).
-func lowerFirst(s string) string {
-	if len(s) < 2 || strings.ToUpper(s[1:2]) == s[1:2] {
-		return s
+	for _, n := range r.Notes {
+		n.At = now
+		raise(n)
 	}
-	return strings.ToLower(s[:1]) + s[1:]
+	return unsaved, journalLeft
 }

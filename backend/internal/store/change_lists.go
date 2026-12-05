@@ -13,9 +13,9 @@ var ChangeKinds = []string{
 	ChangePictureUnusable, ChangePictureFromData, ChangeOutsideCopied, ChangeOutsideRemoved, ChangeOutsideBuiltIn,
 	ChangeBuiltInMissing, ChangeUnknownValue, ChangeNoAddress, ChangeOldName, ChangeUnknownField, ChangeAddressGiven,
 	ChangeNoDashboards, ChangeRenamed, ChangeSizeSet, ChangeV2Setting, ChangeFolderGrown, ChangeInnerClosed,
-	ChangeTextColourCleared, ChangeScriptNoComputer,
+	ChangeTextColourCleared, ChangeScriptNoComputer, ChangeAddressHasKey,
 	// 2.2, the old tables
-	ChangeSettingDefault, ChangeSettingsAtDefault, ChangeSettingClamped,
+	ChangeSettingDefault, ChangeSettingsAtDefault, ChangeSettingsKept, ChangeSettingClamped,
 	ChangeSettingDropped, ChangeSettingMoved, ChangeBackupNumber, ChangeBuiltInKept, ChangeEntryMerged, ChangeEntryDropped,
 	ChangeEntryFixed, ChangeScansCleared, ChangeNotCarried, ChangeNoticeDropped, ChangeOldTableMissing,
 	ChangeOldTableEmpty, ChangeNoAdmin, ChangeStatusFresh,

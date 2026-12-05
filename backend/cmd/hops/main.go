@@ -187,8 +187,10 @@ func run() bool {
 			backupManager.RecordTempFilesLeft(err)
 		}
 	}
-	// What the start did with a staged restore: on Settings › Backups and as a notice.
-	reportRestore(backupManager, restored)
+	// What the start did with a staged restore: the store's notices (what couldn't be recorded is shown this run).
+	unsavedRestore, journalLeft := reportRestore(storeDB, restored)
+	upgradeOutcome.Notices = append(upgradeOutcome.Notices, unsavedRestore...)
+	upgradeOutcome.RestoreJournalLeft = journalLeft
 
 	// Open the database, changing none of its data yet.
 	db, err := database.Open(dbPath)

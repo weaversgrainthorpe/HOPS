@@ -4,13 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Applying a staged restore at start, before the database is opened (design §4.5 step 2; plan phase 3.6b).
@@ -84,73 +82,129 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 	return out, err
 }
 
-// RestoreFailedWords are the admin's words for a restore the start couldn't apply (ApplyRestore's error that
-// isn't an *database.UnsafeStartError), to follow "Couldn't restore the backup … when HOPS restarted (…): ": which
-// step failed and why, that HOPS runs on the data it had, what to do, and where the backup's unpacked copy is (3.6b
-// reviews S6, browser S6).
-func RestoreFailedWords(err error) string {
-	step := RestoreStepSwap
+// The causes a restore the start couldn't apply is kept by (the restore-failed notice's subject; owner's
+// R3.6c ruling: a fixed list worded from code, the raw error behind Details). A step's own name is the cause when
+// nothing more is known.
+const (
+	causeConvertNoAdmin = "convert-no-admin" // the backup's admin account couldn't be kept by its conversion
+	causeFileGone       = "file-gone"        // the staged file isn't there any more
+	causeFileUnopenable = "file-unopenable"  // the staged file can't be opened
+	causeRecordsRefused = "records-refused"  // the staged file couldn't take HOPS's own records
+	causeNotHOPS        = "not-hops"         // damaged, or not a HOPS database
+	causeDamaged        = "damaged"          // the staged file is damaged
+	causeUnreadable     = "unreadable"       // the staged file can't be read
+	causeWrongForm      = "wrong-form"       // not in the form this HOPS uses
+	causeNoAdmin        = "no-admin"         // the staged file has no admin account
+	causeBrokenLinks    = "broken-links"     // the staged file's links don't hold
+)
+
+// restoreCauseWords are the words for a cause: why, then what to do (unknown: "").
+func restoreCauseWords(cause string) string {
+	const another = ". Choose another backup on Settings › Backups"
+	switch cause {
+	case RestoreStepConvert:
+		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now. Please report the " +
+			"problem, with the Details, at " + reportAt
+	case causeConvertNoAdmin:
+		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now: " + restoreConvertNoAdmin
+	case RestoreStepCarry:
+		return "HOPS couldn't bring today's backups, notices and settings into it. Restart HOPS from Settings › Global " +
+			"settings, then click Restore on the backup again"
+	case RestoreStepSwap:
+		return "HOPS couldn't put it in place of today's data. Restart HOPS from Settings › Global settings, then click " +
+			"Restore on the backup again"
+	case causeFileGone:
+		return "the backup's file to restore isn't there any more. Restore it again on Settings › Backups"
+	case causeFileUnopenable:
+		return "the backup's file can't be opened" + another
+	case causeRecordsRefused:
+		return "the backup's file couldn't take HOPS's own records, so it may come from another release of HOPS" + another
+	case causeNotHOPS:
+		return "the backup's file is damaged or isn't a HOPS database" + another
+	case causeDamaged:
+		return "the backup's file is damaged" + another
+	case causeUnreadable:
+		return "the backup's file can't be read" + another
+	case causeWrongForm:
+		return "the backup's file isn't in the form this HOPS uses" + another
+	case causeNoAdmin:
+		return "the backup's file has no admin account. Restore it again on Settings › Backups, which asks for a new password"
+	case causeBrokenLinks:
+		return "the backup's data has links that don't hold" + another
+	}
+	return ""
+}
+
+// The facts a restore-failed notice's list holds: what became of the backup's unpacked copy.
+const (
+	itemCopyKept        = "copy-kept"          // set aside, listed on Settings › Backups
+	itemCopyNotSetAside = "copy-not-set-aside" // couldn't be set aside (Detail: why)
+)
+
+// restoreFailure is the fact of a restore the start couldn't apply (ApplyRestore's error that isn't an
+// *database.UnsafeStartError): its cause and what became of the backup's unpacked copy.
+func restoreFailure(err error) (cause string, items []NoticeItem) {
+	cause = RestoreStepSwap
 	var sf *RestoreStepFailed
 	if errors.As(err, &sf) {
-		step = sf.Step
+		cause = sf.Step
 	}
-	why, report := restoreWhy(err)
-	if step == RestoreStepConvert && why != restoreConvertNoAdmin {
-		// The conversion's own words are the upgrade's ("The upgrade stopped …"): not this restore's. Its cause is
-		// in the Details; the step says what failed.
-		why, report = "", true
-	} else if step == RestoreStepConvert {
-		report = false
-	}
-	words := map[string]string{
-		RestoreStepConvert: "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now",
-		RestoreStepCarry:   "HOPS couldn't bring today's backups, notices and settings into it",
-		RestoreStepSwap:    "HOPS couldn't put it in place of today's data",
-	}[step]
-	if why != "" {
-		words += ": " + why
-	}
-	words += ". HOPS is running on the data it had before"
+	var refused *Refused
+	var p interface{ Plain() string }
 	switch {
-	case report || (why == "" && step == RestoreStepConvert):
-		words += ". Please report the problem, with the Details below, at " + reportAt
-	case why == "":
-		words += ". Restart HOPS from Settings › Global settings, then click Restore on the backup again"
+	case errors.As(err, &refused) && refused.Cause != "":
+		cause = refused.Cause
+	case cause == RestoreStepConvert && errors.As(err, &p) && p.Plain() == restoreConvertNoAdmin:
+		cause = causeConvertNoAdmin
 	}
 	var nu *database.StagedNotUsable
 	if errors.As(err, &nu) {
 		switch {
 		case nu.KeptAs != "":
-			words += ". The backup's unpacked copy is listed below as the restore that failed, with Download and Delete"
+			items = append(items, NoticeItem{Subject: nu.KeptAs, Kind: itemCopyKept})
 		case nu.SetAsideErr != nil:
-			words += ". HOPS couldn't set the backup's unpacked copy aside (" + plainerr.Reason(nu.SetAsideErr) +
-				"), so it may try this restore again at the next start"
+			items = append(items, NoticeItem{Kind: itemCopyNotSetAside, Detail: nu.SetAsideErr.Error()})
 		}
 	}
-	return words
+	return cause, items
+}
+
+// RaiseRestoreFailed records the restore the start couldn't apply as the one restore-failed notice (an earlier
+// one goes: it is about an earlier try): its cause, when the backup was made (madeAt, 0: not known), and the
+// technical cause behind Details.
+func RaiseRestoreFailed(ctx context.Context, db *sql.DB, err error, madeAt, now int64) error {
+	n := RestoreFailedNotice(err, madeAt, now)
+	return inTxAs(ctx, db, noticeFailed, func(q querier) error {
+		if _, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind = 'restore-failed'`); err != nil {
+			return failure(noticeFailed, "replacing the earlier restore-failed notice", err)
+		}
+		return raiseNotice(ctx, q, n)
+	})
+}
+
+// RestoreFailedNotice is the restore-failed notice for err (RaiseRestoreFailed raises it).
+func RestoreFailedNotice(err error, madeAt, now int64) NewNotice {
+	cause, items := restoreFailure(err)
+	return NewNotice{Kind: "restore-failed", Subject: cause, At: now, AboutAt: madeAt, Detail: RestoreFailedDetail(err), Items: items}
+}
+
+// RestoreFailedReason is a restore-failed notice's words after "Couldn't restore the backup … when HOPS
+// restarted: ": the cause and what to do, that HOPS runs on its data, and what became of the unpacked copy.
+// Settings › Backups frames it with the backup's time and when it happened; the notice with its own lead.
+func RestoreFailedReason(n ShownNotice) string {
+	w := restoreCauseWords(n.Subject)
+	if w == "" {
+		w = "HOPS couldn't apply it, for a reason this HOPS doesn't recognise" + inBrackets(quotedOrNone(n.Subject)) + ". Open Details to see why"
+	}
+	w += ". HOPS is running on the data it had before"
+	for _, it := range n.Items {
+		w += ". " + it.Words
+	}
+	return w
 }
 
 // reportAt is where to report a problem (the address the can't-start page gives).
 const reportAt = "github.com/weaversgrainthorpe/HOPS/issues"
-
-// restoreWhy is the reason inside err's plain words ("" when they only say it failed), and whether they ask for
-// a report.
-func restoreWhy(err error) (why string, report bool) {
-	var p interface{ Plain() string }
-	if !errors.As(err, &p) {
-		return "", false
-	}
-	why = strings.TrimSuffix(strings.TrimSpace(p.Plain()), ".")
-	switch why {
-	case carryFailed, restoreConvertFailed:
-		return "", why == restoreConvertFailed
-	}
-	why = strings.Replace(why, ", so nothing was restored", "", 1)
-	if w, ok := strings.CutSuffix(why, "Please report the problem, with the Details"); ok {
-		why, report = strings.TrimRight(strings.TrimSpace(w), "."), true
-	}
-	return why, report
-}
 
 // RestoreFailedDetail is the technical cause of a restore the start couldn't apply, for the log and the Details
 // the admin sees beside the words (3.6b review S5): the step, then the innermost technical text.
@@ -167,84 +221,22 @@ func RestoreFailedDetail(err error) string {
 	return step + ": " + err.Error()
 }
 
-// maxNamed is how many pictures the restore's words name; the rest are counted.
-const maxNamed = 10
-
-// RestoreNotes are the admin's words for what an applied restore couldn't bring as it was ("" when nothing):
-// an older backup converted, pictures removed or missing, today's facts that couldn't be carried.
-func (r *RestoreApplied) RestoreNotes() string {
-	if r == nil || !r.Applied() {
-		return ""
-	}
-	var parts []string
-	if c := r.Converted; c != nil {
-		parts = append(parts, "the backup, made by an older HOPS, was converted to the form HOPS uses now")
-		if c.NoBackgroundsList {
-			// Today's backgrounds list is kept (owner, 2026-12-05: "Keep them, as 3.1 did"); the carry adds it.
-			parts = append(parts, "It was made before backups held the backgrounds list, so Settings › Backgrounds keeps "+
-				"today's list, and any background the restored dashboards use that wasn't in it is added in the Uploads category")
-		}
-		if len(c.Removed) > 0 {
-			parts = append(parts, fmt.Sprintf("%s the backup used couldn't be found or copied, so %s removed: %s",
-				countOf(len(c.Removed), "picture"), map[bool]string{true: "it was", false: "they were"}[len(c.Removed) == 1],
-				named(c.Removed)))
-		}
-	}
-	if c := r.Carry; c != nil {
-		if len(c.MissingPictures) > 0 {
-			parts = append(parts, fmt.Sprintf("%s the restored data uses %s in HOPS's pictures folder, so %s as missing: %s",
-				countOf(len(c.MissingPictures), "picture"), map[bool]string{true: "isn't", false: "aren't"}[len(c.MissingPictures) == 1],
-				map[bool]string{true: "it shows", false: "they show"}[len(c.MissingPictures) == 1], named(c.MissingPictures)))
-		}
-		if len(c.UncheckedPictures) > 0 {
-			parts = append(parts, fmt.Sprintf("HOPS couldn't look for %s the restored data uses (%s)",
-				countOf(len(c.UncheckedPictures), "picture"), plainerr.SeeLogs))
-		}
-		for _, l := range c.Lost {
-			if l.What == "backups" {
-				// Every backup comes without its list (the scrub empties it), so the list is empty: said truly, with
-				// what to do (3.6b review S3).
-				parts = append(parts, "HOPS couldn't read its list of backups from the data it had before, so the files in "+
-					"its backups folder are listed at the bottom of Settings › Backups as files that aren't in the list. To "+
-					"use one again, click its Download, then add the file with Add a backup from a file")
-				continue
-			}
-			what := groupWords[l.What]
-			if what == "" {
-				what = l.What
-			}
-			parts = append(parts, "HOPS couldn't read "+what+" from the data it had before, so the restored data keeps the backup's own")
-		}
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return "After the restore, " + strings.Join(parts, ". ")
-}
-
-func named(list []string) string {
-	if len(list) <= maxNamed {
-		return strings.Join(list, ", ")
-	}
-	return strings.Join(list[:maxNamed], ", ") + fmt.Sprintf(" and %d more", len(list)-maxNamed)
-}
-
 // CheckRestored checks the restored database at the start that applied it (the 1.6 review; SQLite's quick check):
-// damage found is recorded in its health (found by the check at start), so backups are refused and Settings says
-// so. The words for the admin: "" when it is sound.
-func CheckRestored(ctx context.Context, db *sql.DB, now int64) string {
+// damage found is recorded in its health (found by the check at start), so backups are refused. What it found,
+// or that it couldn't check, is a notice (restored-unchecked, restored-damaged); err: that notice couldn't be
+// recorded either (the caller logs it and says so).
+func CheckRestored(ctx context.Context, db *sql.DB, now int64) error {
 	problems, err := quickCheck(ctx, db)
 	if err != nil {
-		return "HOPS couldn't check the restored database when it started (" + plainerr.Reason(err) +
-			"): run Check database on Settings › Database"
+		return RaiseNotice(ctx, db, NewNotice{Kind: "restored-unchecked", At: now, Detail: err.Error()})
 	}
 	if len(problems) == 0 {
-		return ""
+		return nil
 	}
 	detail := strings.Join(problems, "; ")
+	n := NewNotice{Kind: "restored-damaged", At: now, Detail: detail}
 	if err := RecordDatabaseDamage(ctx, db, now, "start-check", detail); err != nil {
-		return "HOPS found damage in the restored database when it started, and couldn't record it (" +
-			plainerr.Reason(err) + "): restore another backup on Settings › Backups"
+		n.Subject, n.Detail = "unrecorded", detail+"; recording it: "+err.Error()
 	}
-	return "HOPS found damage in the restored database when it started: restore another backup on Settings › Backups"
+	return RaiseNotice(ctx, db, n)
 }

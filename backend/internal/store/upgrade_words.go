@@ -54,6 +54,9 @@ const (
 	filesNotRemovedKind = "files-not-removed"
 )
 
+// UpgradeNoticeKind is the upgrade's listing's notice kind (the admin's notices add its worked-out lines).
+const UpgradeNoticeKind = upgradeNoticeKind
+
 // upgradeWords words this file's kinds; false for a kind that isn't one of them.
 func upgradeWords(c Change) (string, bool) {
 	what := oldFileWords(textOf(c.Old))

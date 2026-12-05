@@ -20,6 +20,9 @@ const (
 	ChangeSettingDefault = "setting-default"
 	// ChangeSettingsAtDefault: how many settings were at a default that hasn't changed, and now follow it.
 	ChangeSettingsAtDefault = "settings-at-default"
+	// ChangeSettingsKept: after settings moved to new defaults (ChangeSettingDefault), the ones the admin had changed
+	// were kept (Count how many; owner, 2026-12-05: one line, only when there was such a setting).
+	ChangeSettingsKept = "settings-kept"
 	// ChangeSettingClamped: a number outside today's limits, brought inside them.
 	ChangeSettingClamped = "setting-clamped"
 	// ChangeSettingDropped: a setting not kept (Reason: why).
@@ -199,6 +202,8 @@ func oldWords(c Change) (string, bool) {
 		return fmt.Sprintf("%s at HOPS's default now %s it, so a later release's better default reaches %s",
 			countOf(c.Count, "setting"), map[bool]string{true: "follows", false: "follow"}[c.Count == 1],
 			map[bool]string{true: "it", false: "them"}[c.Count == 1]), true
+	case ChangeSettingsKept:
+		return "Settings you had changed yourself were left as they were", true
 	case ChangeSettingClamped:
 		return settingLabel(c.Field) + " was " + settingValueWords(c.Field, c.Old) + ", outside what HOPS allows, so it is now " +
 			settingValueWords(c.Field, c.New), true

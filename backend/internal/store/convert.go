@@ -1521,6 +1521,12 @@ func (c *converter) link(x *rd) *Link {
 		l.URL = ""
 		x.c.note(x.change(ChangeNoAddress, "url"))
 	}
+	// Task 166: an older import's password or key, listed (never the key), kept as it was.
+	for field, u := range map[string]string{"url": l.URL, configdoc.AwayURLKey: l.AwayURL} {
+		if _, has := configdoc.StripURLSecrets(u); has {
+			x.c.note(x.change(ChangeAddressHasKey, field))
+		}
+	}
 	sc := x.sub("statusCheck", x.place)
 	if sc == nil {
 		return l

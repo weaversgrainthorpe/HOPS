@@ -1,8 +1,8 @@
 package store
 
 import (
-	"fmt"
 	"encoding/json"
+	"fmt"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -86,6 +86,8 @@ func (c *oldConv) settings() error {
 	}
 	set := map[string]any{} // column → value
 	atDefault := 0
+	// kept: settings the admin had changed, kept; moved: a setting moved to a new default (ChangeSettingsKept).
+	kept, moved := 0, false
 	syslogOn := strings.EqualFold(strings.TrimSpace(old[settings.KeySyslogEnabled]), "true")
 	server := strings.TrimSpace(old[settings.KeySyslogServer])
 	if syslogOn && server != "" {
@@ -118,6 +120,7 @@ func (c *oldConv) settings() error {
 				atDefault++
 			} else {
 				c.note(Change{Kind: ChangeSettingDefault, Field: d.Key, Old: def, New: d.Default})
+				moved = true
 			}
 			continue
 		}
@@ -132,6 +135,7 @@ func (c *oldConv) settings() error {
 		}
 		if arg != nil {
 			set[col] = arg
+			kept++
 		}
 	}
 	if err := c.backupCount(old, set, &atDefault); err != nil {
@@ -139,6 +143,9 @@ func (c *oldConv) settings() error {
 	}
 	if atDefault > 0 {
 		c.note(Change{Kind: ChangeSettingsAtDefault, Count: atDefault})
+	}
+	if kept > 0 && moved {
+		c.note(Change{Kind: ChangeSettingsKept, Count: kept})
 	}
 	for _, k := range order {
 		if _, known := definitionFor(k); known || retiredSettingLabels[k] != "" {

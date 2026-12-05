@@ -7,11 +7,10 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// Number of backups kept (Task 172): the notice when the saved number can't be used. (The one-time notice of
-// the move from 3.0/3.1's three backup settings went with the old settings table: the upgrade to the new
-// storage turns the three into the one number and lists that number. It does not say how many of the oldest
-// backups the first clean-up will delete, and nothing waits a day for the admin to read it: phase 3.6 brings
-// both back.)
+// Number of backups kept (Task 172): the notice when the saved number can't be used. (The move from 3.0/3.1's
+// three backup settings is a line of the upgrade's list (store.ChangeBackupNumber); the first automatic clean-up
+// after it waits a day (store.FirstCleanupWaitUntil), and while it waits the list says until when and how many of
+// the oldest backups it will delete (firstCleanupLines; phase 3.6c).)
 
 // globalBackupsLink is Settings › Global settings › Backups, where the number is set.
 var globalBackupsLink = &noticeLink{Href: "/settings/global#backups", Label: "Settings › Global settings › Backups"}

@@ -69,6 +69,7 @@ type Router struct {
 	backups        *store.BackupService // Settings › Backups on the backups table (backups_tables.go); nil until SetStore
 	upgrade        UpgradeOutcome
 	picturesNotice *notice                   // pictures whose files are missing, checked at SetStore
+	upgradeUnsaved []notice                  // start-up notices the store couldn't record, shown this run (SetUpgradeOutcome)
 	migration      configdoc.MigrationResult // startup v2→v3 outcome; a failure makes config endpoints return 503
 	authService    *auth.Service
 	config         *config.Config
@@ -464,7 +465,12 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		}
 	})
 
-	r.notices.load(db)              // a failure is logged and retried on GET /api/config
+	// The old code's dismissed notices and armed lists: not on the new tables' path (notices_tables.go, phase 3.6c),
+	// whose notices are the store's and whose upgrade lists every change itself.
+	oldNotices := !LookOnly(cfg)
+	if oldNotices {
+		r.notices.load(db) // a failure is logged and retried on GET /api/config
+	}
 	r.checkSample()                 // a bad built-in Sample is a sticky notice (sample_check.go)
 	r.checkIconSets(iconsets.Check) // a damaged built-in icon set is a sticky notice (icon_sets_check.go)
 	r.checkIconSetCategories(iconsets.CheckCategories)
@@ -483,7 +489,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		r.outsidePicturesAtStart()
 		r.storedKeysOnce() // Task 166: addresses older imports brought in with a password or key: one notice
 	}
-	if len(migration.SizeChanges) > 0 {
+	if len(migration.SizeChanges) > 0 && oldNotices {
 		// Name each tile's dashboard from the migrated document; if it cannot
 		// be read the dashboard id stands in (the notice is never dropped).
 		doc, err := configdoc.Load(db)
@@ -497,7 +503,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	// Folders the move to 3.2 made bigger (room for the folders inside them to open): said, never log-only.
 	r.grownNotes.prefix = noticeFoldersGrownPrefix
 	r.grownNotes.lead = "Some folders were made bigger when HOPS moved to 3.2, so the folders inside them have room to open (the tiles and folders next to them moved aside): "
-	if len(migration.LayoutUpgrade.FoldersGrown) > 0 {
+	if len(migration.LayoutUpgrade.FoldersGrown) > 0 && oldNotices {
 		doc, err := configdoc.Load(db)
 		if err != nil {
 			slog.Error("notices: cannot read config to name the folders made bigger", "component", "api", "error", err)

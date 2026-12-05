@@ -175,9 +175,16 @@ func backupFactProblems(f store.BackupFacts) []database.BackupProblem {
 	return out
 }
 
-// ProblemPictureSweep: the picture sweep couldn't run, or couldn't delete a file (the sweep's facts; their
-// notice is phase 3.6c's).
+// ProblemPictureSweep: the picture sweep couldn't run, or couldn't delete a file (the sweep's facts: on Settings ›
+// Backups, and a notice since phase 3.6c).
 const ProblemPictureSweep = "picture-sweep"
+
+func sentenceOrEmpty(s string) string {
+	if s == "" {
+		return ""
+	}
+	return sentence(s)
+}
 
 func (r *Router) handleBackupsTables(w http.ResponseWriter, req *http.Request) {
 	switch req.Method {
@@ -237,15 +244,9 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	if facts.CleanupWaitUntil > now.UnixMilli() {
 		out.Retention.CleanupWaitUntil = hopstime.MillisText(facts.CleanupWaitUntil)
 	}
-	// What the old code still keeps (a restore's outcome and notices, the database's health) and what the backup service
-	// couldn't do, in one list.
-	problems := []database.BackupProblem{}
-	for _, p := range r.backupManager.Problems() {
-		if !backupServiceKinds[p.Kind] {
-			problems = append(problems, p)
-		}
-	}
-	problems = append(problems, backupFactProblems(facts)...)
+	// What the old code still keeps (the database's health, until phase 3.6d) and what the backup service couldn't
+	// do, in one list.
+	problems := append(oldManagerStill(r.backupManager.Problems()), backupFactProblems(facts)...)
 	pending := facts.StartupPendingSince != 0
 	if pending {
 		out.StartupPending = true
@@ -278,7 +279,8 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 		}
 		problems = append(problems, database.BackupProblem{Kind: ProblemNoBackups, At: now, Reason: reason})
 	}
-	out.Problems = make([]store.BackupProblem, 0, len(problems))
+	// The restore's outcome, from the store's notices (phase 3.6c), first.
+	out.Problems = append(make([]store.BackupProblem, 0, len(problems)), r.storedRestoreProblems(req.Context())...)
 	for _, p := range problems {
 		sent := store.BackupProblem{Kind: p.Kind, Trigger: p.Trigger, At: hopstime.Stamp(p.At),
 			Reason: p.Reason, Count: p.Count, FileUnchecked: p.FileUnchecked, Detail: p.Detail, BackupAt: p.BackupAt}
@@ -306,19 +308,6 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	writeJSON(w, out)
-}
-
-// backupServiceKinds are the problems the backup service says itself now: the old manager's own (of its copy of
-// the old data) are left out of the list.
-var backupServiceKinds = map[string]bool{database.ProblemBackupFailed: true, database.ProblemRotationFailed: true,
-	"backup-skipped-busy": true, "backup-refused-damaged": true, "over-number": true, database.ProblemUpgradeBackupFailed: true,
-	"attic-blocked": true, "attic-delete-failed": true, "attic-large": true, "attic-index-rebuilt": true, "mark-unwritten": true}
-
-func sentenceOrEmpty(s string) string {
-	if s == "" {
-		return ""
-	}
-	return sentence(s)
 }
 
 // writeBackupStoreError answers a store error about one backup: a name no backup has (400), a backup that is no

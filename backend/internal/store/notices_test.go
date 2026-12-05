@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
 // Notices are facts (kind + values), never sentences; the words come from code when shown (design
@@ -243,5 +245,67 @@ func TestANoticesListHoldsFactsWordedWhenShown(t *testing.T) {
 	if err := RaiseNotice(ctx, db, NewNotice{Kind: "pictures-missing", Subject: "upgrade", At: 6, Items: []NoticeItem{
 		{Subject: "x.png", Kind: "made-up"}}}); err == nil {
 		t.Fatal("a fact HOPS's code doesn't word was stored")
+	}
+}
+
+// Phase 3.6c (owner's ruling): a restore the start couldn't apply is kept by its cause, one of a fixed list worded
+// from code; a cause this HOPS doesn't know is said plainly, with Details.
+func TestEveryRestoreCauseHasWords(t *testing.T) {
+	for _, c := range []string{RestoreStepConvert, RestoreStepCarry, RestoreStepSwap, causeConvertNoAdmin, causeFileGone,
+		causeFileUnopenable, causeRecordsRefused, causeNotHOPS, causeDamaged, causeUnreadable, causeWrongForm, causeNoAdmin,
+		causeBrokenLinks} {
+		if restoreCauseWords(c) == "" {
+			t.Errorf("%s: no words", c)
+		}
+	}
+	w := RestoreFailedReason(ShownNotice{Kind: "restore-failed", Subject: "newer-cause"})
+	if !strings.Contains(w, `for a reason this HOPS doesn't recognise ("newer-cause"). Open Details to see why. HOPS is running on the data it had before`) {
+		t.Fatalf("unknown cause: %q", w)
+	}
+}
+
+// One restore outcome: a later failure replaces the earlier one's notice; the copy's fact is part of its words.
+func TestARestoreFailedNoticeReplacesTheEarlierOne(t *testing.T) {
+	db := created(t)
+	ctx := context.Background()
+	first := &RestoreStepFailed{Step: RestoreStepCarry, Err: restoreRefused(causeDamaged, "quick_check: page 4")}
+	if err := RaiseRestoreFailed(ctx, db, first, 0, 10); err != nil {
+		t.Fatal(err)
+	}
+	second := &database.StagedNotUsable{Err: &RestoreStepFailed{Step: RestoreStepSwap, Err: errors.New("rename: permission denied")},
+		KeptAs: "hops.db.restore-failed"}
+	if err := RaiseRestoreFailed(ctx, db, second, 5, 20); err != nil {
+		t.Fatal(err)
+	}
+	list, err := ListNotices(ctx, db)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("%d notices: %v", len(list), err)
+	}
+	n := list[0]
+	if n.Subject != RestoreStepSwap || n.AboutAt != 5 || !n.Inline || n.Info || !strings.HasPrefix(n.Detail, "swap: ") ||
+		!strings.HasSuffix(n.Words, "The backup's unpacked copy is listed on Settings › Backups as the restore that failed, with Download and Delete") {
+		t.Fatalf("%+v", n)
+	}
+}
+
+// A sound restored database: the check at start raises nothing.
+func TestCheckRestoredOnASoundDatabaseRaisesNothing(t *testing.T) {
+	db := created(t)
+	if err := CheckRestored(context.Background(), db, 10); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := ListNotices(context.Background(), db); err != nil || len(list) != 0 {
+		t.Fatalf("%+v %v", list, err)
+	}
+}
+
+// A notice that couldn't be recorded is still worded, as it would be shown (Shown), list and all.
+func TestANoticeThatCouldntBeRecordedIsWordedAsShown(t *testing.T) {
+	n := Shown(NewNotice{Kind: "pictures-missing", Subject: "restore", At: 1, Items: []NoticeItem{{Subject: "/a.png", Kind: ItemMissing}}})
+	if !n.Known || !strings.Contains(n.Words, "Some pictures") || len(n.Items) != 1 || n.Items[0].Words == "" || n.Items[0].Detail != "/a.png" {
+		t.Fatalf("%+v", n)
+	}
+	if n := Shown(NewNotice{Kind: "from-a-newer-hops", At: 1}); n.Known || !strings.Contains(n.Words, "doesn't recognise") {
+		t.Fatalf("%+v", n)
 	}
 }

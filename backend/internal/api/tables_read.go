@@ -13,10 +13,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -36,13 +36,13 @@ type UpgradeOutcome struct {
 	Plain, Detail string
 	// Report: what to do is to report the problem, so the page gives the address to report it at.
 	Report bool
-	// Notices: what went wrong after a conversion committed (the data is converted and in use), for the
-	// admin after sign-in.
-	Notices []UpgradeNotice
+	// Notices: what start-up left to say (what went wrong after a conversion committed, a restore's outcome), for
+	// the admin after sign-in: raised in the store's notices (SetUpgradeOutcome); one that can't be is shown for
+	// the run, saying so.
+	Notices []store.NewNotice
+	// RestoreJournalLeft: why a restore's journal couldn't be removed ("" when it was): shown while it lasts.
+	RestoreJournalLeft string
 }
-
-// UpgradeNotice is one such notice, in plain words.
-type UpgradeNotice struct{ ID, Text string }
 
 // UpgradeFailedKind is the start-up page's kind for an upgrade that was refused or failed: its words are the
 // upgrade's own (backupHint).
@@ -96,22 +96,13 @@ func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
 	if o.Failed {
 		r.migration = configdoc.MigrationResult{Failed: true, Kind: UpgradeFailedKind, Detail: o.Detail}
 	}
-	r.upgrade.Notices = r.armUpgradeNotices(o.Notices)
-}
-
-// armUpgradeNotices keeps each upgrade notice until the admin dismisses it, across restarts (review 1, finding
-// 15: a restart before the admin signs in would lose it), in the saved one-time notices (armed_notices, as
-// armList). The new form's own notices are phase 3.6's. What it couldn't save stays for this run, saying so.
-func (r *Router) armUpgradeNotices(ns []UpgradeNotice) []UpgradeNotice {
-	var unsaved []UpgradeNotice
-	for _, n := range ns {
-		if _, err := r.db.Exec(`INSERT OR REPLACE INTO armed_notices (id, text) VALUES (?, ?)`, n.ID, n.Text); err != nil {
-			slog.Error("notices: cannot save an upgrade notice; it is shown until this process stops", "component", "upgrade", "notice", n.ID, "error", err)
-			n.Text += " (This notice could not be saved, so it will not be shown again after a restart: " + plainerr.Reason(err) + ")"
-			unsaved = append(unsaved, n)
+	if r.storeDB != nil {
+		r.upgradeUnsaved = r.raiseStartNotices(o.Notices)
+	} else {
+		for _, n := range o.Notices {
+			r.upgradeUnsaved = append(r.upgradeUnsaved, unsavedNotice(n, errors.New("HOPS has no database for its notices")))
 		}
 	}
-	return unsaved
 }
 
 // migrationHintFor is what will help for kind: the upgrade's own words for a failed upgrade.
@@ -120,15 +111,6 @@ func (r *Router) migrationHintFor(kind string) string {
 		return r.upgrade.Plain
 	}
 	return migrationHint(kind)
-}
-
-// upgradeNotices are the upgrade's notices, as the admin's notices list carries them.
-func (r *Router) upgradeNotices() []notice {
-	out := make([]notice, 0, len(r.upgrade.Notices))
-	for _, n := range r.upgrade.Notices {
-		out = append(out, notice{ID: n.ID, Text: n.Text, Level: "warning", Sticky: true})
-	}
-	return out
 }
 
 // gate is what every request meets first, for the start-up's outcome: while a start-up upgrade has failed,
@@ -399,30 +381,22 @@ type configAnswer struct {
 	adminNoticeParts
 }
 
-// tablesNotices is the admin's notices: today's (noticeParts, which still reads the old data for the notices
-// about it) and the upgrade's own. ok false: it has written the error.
+// tablesNotices is the admin's notices on the tables path (tablesNoticeList; phase 3.6c), with the port a saved
+// change waits to move to. ok false: it has written the error.
 func (r *Router) tablesNotices(w http.ResponseWriter, signedIn bool) (adminNoticeParts, bool) {
+	var out adminNoticeParts
 	if !signedIn {
-		return adminNoticeParts{}, true
+		return out, true
 	}
-	stored, err := configdoc.Load(r.db)
-	if err != nil {
-		writeAPIError(w, loadErr(err))
-		return adminNoticeParts{}, false
-	}
-	parts := r.noticeParts(w, stored, signedIn)
-	ns := r.upgradeNotices()
-	if r.picturesNotice != nil {
-		ns = append(ns, *r.picturesNotice)
-	}
-	if banner, ok := r.lookOnlyNotice(); ok {
-		ns = append([]notice{banner}, ns...)
-	}
-	if len(ns) > 0 {
+	port := r.restartPortWaiting()
+	out.RestartPortWaiting = &port
+	if ns := r.tablesNoticeList(time.Now()); len(ns) > 0 {
+		// Admin-only content: never stored by the service worker (which skips no-store responses).
 		w.Header().Set("Cache-Control", "private, no-store")
-		parts.Notices = append(ns, parts.Notices...)
+		w.Header().Add("Vary", "Authorization")
+		out.Notices = ns
 	}
-	return parts, true
+	return out, true
 }
 
 // tablesReadErr is a failed read from the tables, said visibly: a dashboard that can't be assembled is that

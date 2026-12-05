@@ -20,9 +20,13 @@ func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 	if out.Failed || len(out.Notices) != 2 {
 		t.Fatalf("%+v", out)
 	}
-	if !strings.Contains(out.Notices[0].Text, "couldn't note what went wrong after the conversion") ||
-		!strings.Contains(out.Notices[1].Text, "tidies up again when it next starts") {
-		t.Fatalf("%+v", out.Notices)
+	// Facts, worded when shown (phase 3.6c): the cause behind Details.
+	if w := store.Shown(out.Notices[0]); !strings.Contains(w.Words, "couldn't note what went wrong after the conversion") ||
+		w.Detail != "disk I/O error" {
+		t.Fatalf("%+v", w)
+	}
+	if w := store.Shown(out.Notices[1]); !strings.Contains(w.Words, "tidies up again when it next starts") || w.Detail != "database is locked" {
+		t.Fatalf("%+v", w)
 	}
 	if out := outcomeOf(&store.UpgradeResult{Form: store.FormNew, NewerData: true}, nil, "3.2.0"); !out.Failed ||
 		!strings.Contains(out.Plain, "newer HOPS") {

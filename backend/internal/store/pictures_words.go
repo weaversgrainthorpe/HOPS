@@ -12,7 +12,10 @@ import (
 // Refused is an add, a change or a delete the store refused because of what was asked; nothing was
 // changed. Uses lists where a picture or category is used, when that is why.
 type Refused struct {
-	What      string // plain: what couldn't be done, why, and what to do
+	What string // plain: what couldn't be done, why, and what to do
+	// Cause: for a restore's refusal, which of restoreCauses it is (the restore-failed notice keeps it, worded
+	// when shown); "" for any other refusal.
+	Cause     string
 	Technical string
 	Uses      []Use // for a delete refused because something uses it: where (at most maxUsesListed)
 	MoreUses  int   // how many more uses there are beyond Uses (never dropped silently)

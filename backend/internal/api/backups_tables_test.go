@@ -797,10 +797,52 @@ func TestBackupsTablesFirstCleanUpWaitsADayOnlyAfterTheMove(t *testing.T) {
 	if ret == nil || ret["cleanupWaitUntil"] != hopstime.MillisText(at+store.FirstCleanupWait) {
 		t.Fatalf("Settings › Backups isn't told until when: %v", body["retention"])
 	}
+	// And says so (phase 3.6c): the upgrade's list says until when, and how many the first clean-up deletes.
+	_, cfg, _ := getJSON(t, h2, "/api/config?dashboard=", loginTestUser(t, h2))
+	up := noticeWithText(t, cfg, "changed how it stores your data")
+	var line map[string]any
+	for _, l := range up["lines"].([]any) {
+		if m := l.(map[string]any); strings.HasPrefix(fmt.Sprint(m["text"]), "The first automatic clean-up of your backups waits until ") {
+			line = m
+		}
+	}
+	if line == nil || line["at"] != hopstime.Stamp(time.UnixMilli(at+store.FirstCleanupWait)) ||
+		!strings.Contains(fmt.Sprint(line["text"]), fmt.Sprint(line["atText"])) || !strings.Contains(fmt.Sprint(line["text"]), "As things are now it deletes ") {
+		t.Fatalf("the first clean-up's line: %v", up["lines"])
+	}
 	// A day on, nothing waits.
 	mustExecAPI(t, storeDB, fmt.Sprintf(`UPDATE once_done SET done_at = %d WHERE name = 'first-cleanup-wait'`, at-store.FirstCleanupWait))
 	r2.startBackups()
 	if w := r2.backups.Facts().CleanupWaitUntil; w > hopstime.NowMillis() {
 		t.Fatalf("a day after the move it still waits until %d", w)
+	}
+	_, cfg, _ = getJSON(t, h2, "/api/config?dashboard=", loginTestUser(t, h2))
+	if strings.Contains(jsonText(t, cfg["notices"]), "The first automatic clean-up of your backups waits") {
+		t.Fatal("the line stays once nothing waits")
+	}
+}
+
+// Phase 3.6c: a restore the start couldn't apply is the store's notice; Settings › Backups lists it as it always
+// has (the page frames it with the backup's time), with its technical cause behind Details.
+func TestBackupsTablesListTheStoresRestoreFailed(t *testing.T) {
+	_, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	madeAt := hopstime.NowMillis() - 7200_000
+	err := &database.StagedNotUsable{Err: &store.RestoreStepFailed{Step: store.RestoreStepSwap, Err: errors.New("rename: permission denied")},
+		KeptAs: "hops.db.restore-failed"}
+	if e := store.RaiseRestoreFailed(t.Context(), storeDB, err, madeAt, hopstime.NowMillis()); e != nil {
+		t.Fatal(e)
+	}
+	body := backupsListed(t, h, loginTestUser(t, h))
+	ps, _ := body["problems"].([]any)
+	if len(ps) == 0 {
+		t.Fatalf("no problems: %v", body)
+	}
+	p := ps[0].(map[string]any)
+	if p["kind"] != "restore-failed" || p["backupAt"] != hopstime.Stamp(time.UnixMilli(madeAt)) ||
+		!strings.HasPrefix(fmt.Sprint(p["detail"]), "swap: ") ||
+		fmt.Sprint(p["reason"]) != "HOPS couldn't put it in place of today's data. Restart HOPS from Settings › Global settings, then "+
+			"click Restore on the backup again. HOPS is running on the data it had before. The backup's unpacked copy is listed on "+
+			"Settings › Backups as the restore that failed, with Download and Delete" {
+		t.Fatalf("%v", p)
 	}
 }
