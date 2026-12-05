@@ -455,6 +455,16 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Never two categories with one name: a category of yours carried with a built-in's name, or with another of
+	// yours, is renamed for the release it came from, and listed (R3.6c round 2).
+	var renamed []Change
+	for _, list := range CategoryLists {
+		cs, err := uniqueCategoryNames(ctx, tx, list, releaseLine(u.form))
+		if err != nil {
+			return nil, err
+		}
+		renamed = append(renamed, cs...)
+	}
 	conv, _, err := ConvertAndSave(ctx, tx, add, u.doc, fr.Pictures())
 	if err != nil {
 		return nil, err
@@ -466,7 +476,7 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	if u.plan, err = fr.Finish(event, conv.Changes, u.now); err != nil {
 		return nil, err
 	}
-	changes := append(append(append([]Change(nil), oc.Changes...), fr.Changes...), conv.Changes...)
+	changes := append(append(append(append([]Change(nil), oc.Changes...), fr.Changes...), renamed...), conv.Changes...)
 	if err := upgradeStepIn(stepSaved, tx); err != nil {
 		return nil, err
 	}

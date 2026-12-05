@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"strings"
 )
 
@@ -95,4 +96,105 @@ func (cc catConv) icon(list string, id int64, name, icon string) error {
 		return writeFailed("keeping the category's icon", err)
 	}
 	return nil
+}
+
+// ---- names: never two categories with one name ---------------------------------------------------------
+
+// releaseLine names the release line old data of form came from, as a renamed category of yours carries it (like
+// the Sample's "<name> 3.2"): the last release line of that form.
+func releaseLine(form OldForm) string {
+	switch form {
+	case OldHOPS2:
+		return "2.2"
+	case OldHOPS3:
+		return "3.1"
+	}
+	return "3.2"
+}
+
+// uniqueCategoryNames, after the conversion wrote list's categories (R3.6c round 2; the store refuses such a name
+// for a new category, categories.go nameFree): a category of yours whose name, ignoring case, is a built-in
+// category's (HOPS's name for it, or the name you gave it) or another of yours earlier in the list is renamed
+// "<name> <release>", then "<name> <release> (2)" and so on, to the first name no category has; each is listed.
+func uniqueCategoryNames(ctx context.Context, q querier, list, release string) ([]Change, error) {
+	builtIn := map[string]bool{}
+	for _, b := range BuiltInCategories(list) {
+		builtIn[strings.ToLower(b.Name)] = true
+	}
+	rows, err := q.QueryContext(ctx, `SELECT id, builtin_key IS NOT NULL, coalesce(name, '') FROM `+list+
+		` ORDER BY builtin_key IS NULL, position, id`)
+	if err != nil {
+		return nil, writeFailed("reading the categories to check their names", err)
+	}
+	type yourCat struct {
+		id     int64
+		name   string
+		reason string
+	}
+	var yours []yourCat
+	for rows.Next() {
+		var c yourCat
+		var isBuiltIn bool
+		if err := rows.Scan(&c.id, &isBuiltIn, &c.name); err != nil {
+			_ = rows.Close() // already failing; the error returned says why
+			return nil, writeFailed("reading the categories to check their names", err)
+		}
+		if isBuiltIn {
+			if c.name != "" {
+				builtIn[strings.ToLower(c.name)] = true
+			}
+			continue
+		}
+		yours = append(yours, c)
+	}
+	_ = rows.Close() // read-only; an error reading is returned by rows.Err below
+	if err := rows.Err(); err != nil {
+		return nil, writeFailed("reading the categories to check their names", err)
+	}
+	taken := map[string]bool{}
+	for k := range builtIn {
+		taken[k] = true
+	}
+	var clashing []yourCat
+	for _, c := range yours {
+		k := strings.ToLower(c.name)
+		switch {
+		case builtIn[k]:
+			c.reason = reasonNameBuiltIn
+		case taken[k]:
+			c.reason = reasonNameTwice
+		default:
+			taken[k] = true
+			continue
+		}
+		clashing = append(clashing, c)
+	}
+	var out []Change
+	for _, c := range clashing {
+		name := freeCategoryName(c.name, release, taken)
+		taken[strings.ToLower(name)] = true
+		if _, err := q.ExecContext(ctx, `UPDATE `+list+` SET name = ? WHERE id = ?`, name, c.id); err != nil {
+			return nil, writeFailed("renaming the category "+trunc(c.name), err)
+		}
+		out = append(out, Change{Kind: ChangeCategoryRenamed, Field: list, Old: c.name, New: name, Reason: c.reason})
+	}
+	return out, nil
+}
+
+// freeCategoryName is the first of "<base> <release>", "<base> <release> (2)", … that no category has (taken, in
+// lower case), at most 100 characters (the base is shortened to fit).
+func freeCategoryName(base, release string, taken map[string]bool) string {
+	for n := 1; ; n++ {
+		suffix := " " + release
+		if n > 1 {
+			suffix = fmt.Sprintf(" %s (%d)", release, n)
+		}
+		b := []rune(base)
+		if room := 100 - len([]rune(suffix)); len(b) > room {
+			b = b[:room]
+		}
+		if name := strings.TrimSpace(string(b)) + suffix; !taken[strings.ToLower(name)] {
+			return name
+		}
+	}
 }

@@ -36,6 +36,9 @@ const (
 	// ChangeBuiltInKept: a built-in icon or category the admin had changed, kept with the changes (Field the
 	// old table, Old HOPS's name, New the name it has).
 	ChangeBuiltInKept = "built-in-kept"
+	// ChangeCategoryRenamed: a category of yours renamed because a built-in category or another of yours has its
+	// name (Field the list, Old its name, New the name it has now; Reason: reasonNameBuiltIn or reasonNameTwice).
+	ChangeCategoryRenamed = "category-renamed"
 	// ChangeEntryMerged: a second old entry for the same built-in icon, merged into the first (Old its
 	// name, New the first's).
 	ChangeEntryMerged = "entry-merged"
@@ -83,6 +86,8 @@ const (
 	reasonSyslogUnusable   = "syslog-unusable"
 	reasonTestBuildAddress = "test-build-address"
 	reasonDateUnreadable   = "date-unreadable"
+	reasonNameBuiltIn      = "name-built-in"
+	reasonNameTwice        = "name-twice"
 )
 
 // oldEntryWords names an old table's entry: "the icon", "the detector".
@@ -248,6 +253,14 @@ func oldWords(c Change) (string, bool) {
 			w += " (you named it " + quotedText(n) + ")"
 		}
 		return w, true
+	case ChangeCategoryRenamed:
+		what, where := categoryListWords[c.Field]+" category", categoryPage(c.Field)
+		why := "HOPS has a built-in " + what + " with that name"
+		if c.Reason == reasonNameTwice {
+			why = "another of your " + categoryListWords[c.Field] + " categories has that name"
+		}
+		return "Your " + what + " " + quotedText(textOf(c.Old)) + " is now called " + quotedText(textOf(c.New)) + ", because " + why +
+			". To rename it, click Manage categories on " + where + ", then its Edit…", true
 	case ChangeEntryMerged:
 		return named() + " was a second entry for the same built-in icon as " + quotedText(textOf(c.New)) +
 			", so HOPS keeps that one", true
@@ -317,4 +330,17 @@ func oldWords(c Change) (string, bool) {
 		return "There was no admin account in the old data that HOPS could keep, so HOPS made a new one: " + newAdminWords, true
 	}
 	return "", false
+}
+
+// categoryPage is the Settings page whose Manage categories holds list's categories.
+func categoryPage(list string) string {
+	switch list {
+	case IconCategories:
+		return "Settings › Icons"
+	case BackgroundCategories:
+		return "Settings › Backgrounds"
+	case DiscoveryCategories:
+		return "Settings › Discovery › Detectors"
+	}
+	return "its Settings page"
 }

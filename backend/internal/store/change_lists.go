@@ -16,7 +16,7 @@ var ChangeKinds = []string{
 	ChangeTextColourCleared, ChangeScriptNoComputer, ChangeAddressHasKey,
 	// 2.2, the old tables
 	ChangeSettingDefault, ChangeSettingsAtDefault, ChangeSettingsKept, ChangeSettingClamped,
-	ChangeSettingDropped, ChangeSettingMoved, ChangeBackupNumber, ChangeBuiltInKept, ChangeEntryMerged, ChangeEntryDropped,
+	ChangeSettingDropped, ChangeSettingMoved, ChangeBackupNumber, ChangeBuiltInKept, ChangeCategoryRenamed, ChangeEntryMerged, ChangeEntryDropped,
 	ChangeEntryFixed, ChangeScansCleared, ChangeNotCarried, ChangeNoticeDropped, ChangeOldTableMissing,
 	ChangeOldTableEmpty, ChangeNoAdmin, ChangeStatusFresh,
 	// 2.3, the data folder
@@ -49,7 +49,7 @@ var changeReasonKeys = []string{
 	reasonSyslogUnusable, reasonTestBuildAddress, reasonDateUnreadable, reasonNotAFile, reasonNothingUsed, reasonNoRecord,
 	reasonRecordUnreadable, reasonTimeFromFile, reasonPictureColour, reasonCategoryToUploads, reasonEmptyFile, reasonNotAddress,
 	reasonZoneUnknown, reasonThisStart, reasonEarlierStop, reasonDiskFull, reasonVacuumFailed, reasonCopyMissing, reasonCopyDamaged,
-	reasonOldUnreadable, reasonChangedSince, reasonAppearedSince, reasonUnsure,
+	reasonOldUnreadable, reasonChangedSince, reasonAppearedSince, reasonUnsure, reasonNameBuiltIn, reasonNameTwice,
 }
 
 // ChangeReasons is changeReasonKeys and RemovalReasons, sorted and once each (upgrade_changes.reason).
