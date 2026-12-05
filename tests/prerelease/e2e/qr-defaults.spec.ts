@@ -99,7 +99,10 @@ test.describe('QR code with the HOPS bunny', () => {
 });
 
 // The old defaults can only be found before the server loads its settings, so this starts its own
-// HOPS on its own data directory, seeded with a v2.2.1-shaped settings table.
+// HOPS on its own data directory, seeded as HOPS 2.2.1 left its database: its tables and seeds (the store's own
+// fixtures, copied from the release), its admin (admin/admin, to change at first sign-in, as 2.2.1 made it) and a
+// v2 dashboards document, so the upgrade reads it as 2.2.1 data. A settings table alone would be a fresh install
+// given its port (the dev build's switch), whose defaults are today's.
 test.describe('settings at an old default move to the new default', () => {
 	const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 	const PORT = String(Number(process.env.HOPS_TEST_PORT || '18080') + 8);
@@ -130,10 +133,24 @@ test.describe('settings at an old default move to the new default', () => {
 	test.beforeAll(async () => {
 		dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-defaults-'));
 		// Every v2.2.1 setting at its v2.2.1 default, except the icon limit, which the admin set.
+		const oldTables = path.join(REPO, 'backend/internal/store/testdata/oldtables');
 		execFileSync('python3', ['-c', `
-import sqlite3, sys
+import re, sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
-c.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
+def run(script):
+  # Each statement, as the release ran it: an ALTER adding a column already there is skipped (addColumnIfMissing).
+  for stmt in script.split(";\\n"):
+    s = "\\n".join(l for l in stmt.split("\\n") if not l.strip().startswith("--")).strip()
+    m = re.match(r"ALTER TABLE (\\w+) ADD COLUMN (\\w+)", s)
+    if not s or (m and any(r[1] == m.group(2) for r in c.execute("PRAGMA table_info(" + m.group(1) + ")"))):
+      continue
+    c.execute(s)
+run(open(sys.argv[3]).read())
+run(open(sys.argv[4]).read())
+# bcrypt of "admin" (ADMIN_INITIAL_PASSWORD), as 2.2.1 stored its first admin: to change at first sign-in.
+c.execute("INSERT INTO users (username, password_hash, must_change_password) VALUES ('admin', ?, 1)",
+  ('$2a$10$5RY2Qcri7WuhZ7ysI63KsuhQR/twtX6Xf5CbyR6D7wq0B4EMSWEcS',))
+c.execute("INSERT INTO config (id, data) VALUES (1, ?)", (open(sys.argv[5]).read(),))
 rows = {
   'server.port': sys.argv[2], 'log.level': 'info', 'proxy.trusted_cidrs': '[]',
   'auth.login_rate_limit_per_min': '20', 'auth.session_lifetime_hours': '8760',
@@ -148,7 +165,8 @@ rows = {
 for k, v in rows.items():
   c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES(?, ?)", (k, v))
 c.commit()
-`, path.join(dataDir, 'hops.db'), PORT]);
+`, path.join(dataDir, 'hops.db'), PORT, path.join(oldTables, 'v2.2.1.sql'), path.join(oldTables, 'v2.2.1-seeds.sql'),
+			path.join(REPO, 'backend/internal/configdoc/testdata/v2_basic.json')]);
 		await start();
 	});
 
