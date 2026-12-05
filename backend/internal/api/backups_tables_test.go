@@ -488,7 +488,8 @@ func TestBackupsTablesRestoreIsStagedAndCanBeCancelled(t *testing.T) {
 		t.Fatalf("no such backup: %d %v", code, b)
 	}
 	code, b := send(t, h, http.MethodPost, "/api/backups/"+name, map[string]any{"password": "a-new-password-1"}, session, csrf)
-	if code != http.StatusOK || b["restarting"] != true || !strings.Contains(fmt_(b["message"]), "Everyone is signed out") {
+	if code != http.StatusOK || b["restarting"] != true || !strings.Contains(fmt_(b["message"]), "Everyone is signed out") ||
+		b["olderBackup"] != nil { // this HOPS's own form: nothing to convert at the restart (3.6b review S7)
 		t.Fatalf("restore: %d %v", code, b)
 	}
 	select {

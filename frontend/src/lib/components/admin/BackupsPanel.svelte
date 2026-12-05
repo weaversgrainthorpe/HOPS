@@ -221,6 +221,10 @@
 
   /** The name to sign in with after a restore, when HOPS couldn't read the admin's name ('' as usual). */
   let signInAs = $state('');
+  /** The restore waiting is of a backup an older HOPS made: HOPS converts it at the restart, which takes longer. */
+  let olderRestore = $state(false);
+  /** How long the page waits for the restart of an older backup's restore (its conversion, and fetches of 30 s each). */
+  const OLDER_RESTORE_WAIT_MS = 5 * 60_000;
 
   async function runRestore(backup: BackupRow, password: string) {
     restoreTarget = null;
@@ -237,6 +241,7 @@
       const result = await restoreBackup(backup.name, password);
       bootId = result.bootId || before;
       signInAs = result.signInAs ?? '';
+      olderRestore = result.olderBackup === true;
     } catch (err) {
       // The server's own sentence, e.g. "Couldn't take a safety backup first, so nothing was restored: …".
       actionError = why(err, "Couldn't restore the backup, so nothing was restored.");
@@ -252,7 +257,8 @@
     // whole wait is still waited before anything is read.
     restart = { phase: 'restoring' };
     let outcome: { ok: boolean; reason?: string };
-    if (bootId) outcome = await waitForRestart(bootId);
+    // An older backup is converted first, which can fetch pictures from other addresses: waited longer.
+    if (bootId) outcome = await (olderRestore ? waitForRestart(bootId, { timeoutMs: OLDER_RESTORE_WAIT_MS }) : waitForRestart(bootId));
     else {
       await waitWithoutBootId();
       outcome = { ok: false };
@@ -807,7 +813,8 @@
       <p class="restart-status status-banner boxed tone-info" role="status" data-testid="restore-status">
         <Icon icon="mdi:information-outline" width="18" />
         <span>Restoring… HOPS is restarting to apply the backup. Everyone is signed out: this page asks you to sign in again once HOPS is back.{#if signInAs}
-          HOPS couldn't read the admin's name, so sign in as "{signInAs}" with the new password.{/if}</span>
+          HOPS couldn't read the admin's name, so sign in as "{signInAs}" with the new password.{/if}{#if olderRestore}
+          An older HOPS made this backup, so HOPS converts it first and fetches any pictures it used from other addresses: this can take a few minutes.{/if}</span>
       </p>
     {:else if restart.phase === 'failed' && !waitingShown}
       <div class="alert-error action-error" role="alert" data-testid="restore-status">{restart.text}</div>

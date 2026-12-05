@@ -799,6 +799,11 @@ func (r *Router) handleRestoreBackupTables(w http.ResponseWriter, req *http.Requ
 		"bootId":  r.bootID,
 		"message": "Restoring the backup: the server is restarting to apply it — it should be back in a few seconds. Everyone is signed out: sign in again once HOPS is back.",
 	}
+	if st.OldForm != "" {
+		// Converted at the start, which may fetch the pictures it used from other addresses (3.6b review S7):
+		// the page says it can take longer, and waits longer.
+		answer["olderBackup"] = true
+	}
 	if st.AdminNameReset {
 		// Today's admin row couldn't be read (3.6b review S4): the page says which name to sign in with.
 		answer["signInAs"] = st.AdminName

@@ -597,6 +597,16 @@ describe('BackupsPanel', () => {
       listed({ backups: [backup], problems: [] });
     });
 
+    it('an older backup: says HOPS converts it first and it can take a few minutes, and waits longer (3.6b review S7)', async () => {
+      vi.mocked(restoreBackup).mockResolvedValueOnce({ success: true, message: '', restarting: true, bootId: 'b1', olderBackup: true });
+      vi.mocked(waitForRestart).mockReturnValueOnce(new Promise(() => {}));
+      render(BackupsPanel);
+      await chooseRestore();
+      expect(await screen.findByTestId('restore-status')).toHaveTextContent(
+        'An older HOPS made this backup, so HOPS converts it first and fetches any pictures it used from other addresses: this can take a few minutes.');
+      expect(waitForRestart).toHaveBeenLastCalledWith('b1', { timeoutMs: 300_000 });
+    });
+
     it('no new start within the wait: says so, and shows the waiting restore with Restart HOPS', async () => {
       vi.mocked(waitForRestart).mockResolvedValueOnce({ ok: false, reason: 'timeout' });
       listed({ backups: [backup], problems: [] });
