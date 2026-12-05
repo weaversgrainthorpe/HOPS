@@ -1152,17 +1152,6 @@
     overflow-wrap: anywhere;
   }
 
-  /* A problem's technical cause: DatabaseCheck's .problem-details look. */
-  .problem-details {
-    margin-top: 0.5rem;
-  }
-
-  .problem-details pre {
-    margin: 0.25rem 0 0;
-    white-space: pre-wrap;
-    font-size: var(--font-tiny);
-  }
-
   /* The page's explanation (Task 187): the lede's one look (rulebook 12) for every line, one small gap between. */
   .lede {
     display: flex;

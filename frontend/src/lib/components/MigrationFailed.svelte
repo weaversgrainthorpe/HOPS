@@ -65,7 +65,8 @@
          safety backup holds a copy, and what to do; the technical words are behind Details. -->
     <p>{$migrationFailureHint || 'HOPS stopped before changing your data.'}</p>
     {#if $migrationFailure}
-      <details class="problem-details"><summary>Details</summary><pre class="detail">{$migrationFailure}</pre></details>
+      <!-- The one Details look (app.css .problem-details), as on Settings › Backups and › Database. -->
+      <details class="problem-details"><summary>Details</summary><pre>{$migrationFailure}</pre></details>
     {/if}
   {:else if $migrationFailure}
     <pre class="detail">{$migrationFailure}</pre>
@@ -150,6 +151,11 @@
     font-size: 1.4rem;
     margin: 0.75rem 0;
     color: var(--color-error-text);
+  }
+
+  /* The page is centred; the technical words read from the left. */
+  .problem-details pre {
+    text-align: left;
   }
 
   .detail {

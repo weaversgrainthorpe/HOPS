@@ -129,16 +129,9 @@
     display: flex;
     gap: 0.5rem;
   }
+  /* The fold's look is app.css details.list; here only where it sits: a line of its own. */
   .list {
     flex-basis: 100%;
-    font-size: var(--font-small);
-  }
-  .list ul {
-    margin: 0.4rem 0 0;
-    padding-left: 1.2rem;
-    max-height: 12rem;
-    overflow-y: auto;
-    overflow-wrap: anywhere;
   }
   .why {
     flex-basis: 100%;

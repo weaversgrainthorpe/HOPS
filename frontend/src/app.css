@@ -982,6 +982,34 @@ button[aria-busy="true"]:disabled {
   }
 }
 
+/* THE Details fold (review B7, tenet 12): a problem's or notice's technical words behind
+   <details class="problem-details"><summary>Details</summary><pre>…</pre></details>, one look everywhere
+   (Settings › Backups and › Database, the notices, Discovery › Detectors, the failed-upgrade page): a little
+   space above it; the words in the monospace, small, wrapped, never wider than where they sit. */
+.problem-details {
+  margin-top: 0.5rem;
+}
+.problem-details pre {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--font-tiny);
+}
+
+/* THE list behind a fold in a notice (review B7): <details class="list"><summary>Show …</summary><ul>…</ul>
+   (the unknown-settings notice's "Show which", the notices' "Show the list"): small text, and a long list
+   scrolls inside itself. Where the fold sits is its notice's own layout. */
+details.list {
+  font-size: var(--font-small);
+}
+details.list ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+  max-height: 12rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
 /* THE line under a field (or at the foot of a dialog) saying what is wrong: one look everywhere. */
 .field-error {
   margin: 0.25rem 0 0;

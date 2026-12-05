@@ -168,23 +168,10 @@
     word-break: break-word;
   }
 
-  /* The list's fold: UnknownFieldsNotice's .list; Details: DatabaseCheck's .problem-details. */
+  /* The list's fold and Details look like every other (app.css details.list, .problem-details); here only where
+     the fold sits, under the notice's words. */
   .list {
     margin-top: 0.4rem;
-    font-size: var(--font-small);
-  }
-  .list ul {
-    max-height: 12rem;
-    overflow-y: auto;
-    overflow-wrap: anywhere;
-  }
-  .problem-details {
-    margin-top: 0.5rem;
-  }
-  .problem-details pre {
-    margin: 0.25rem 0 0;
-    white-space: pre-wrap;
-    font-size: var(--font-tiny);
   }
 
   .notice-link {

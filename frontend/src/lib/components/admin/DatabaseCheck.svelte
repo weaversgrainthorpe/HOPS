@@ -405,16 +405,6 @@
     margin: 0;
   }
 
-  .problem-details {
-    margin-top: 0.5rem;
-  }
-
-  .problem-details pre {
-    margin: 0.25rem 0 0;
-    white-space: pre-wrap;
-    font-size: var(--font-tiny);
-  }
-
   /* The problems box; What was checked uses the same box. */
   .check-box {
     padding: 0.75rem 1rem;
