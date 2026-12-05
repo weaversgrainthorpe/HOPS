@@ -21,6 +21,7 @@ import {
 	UNKNOWN_TIME,
 	formatElapsed,
 	fileDateStamp,
+	backupTime,
 	sameDay,
 	daysBetween,
 	hopsTimeZone,
@@ -209,6 +210,15 @@ describe('the one date module: every shape in every style', () => {
 		setHopsTimeZone('Asia/Kolkata');
 		expect(isoStamp('2026-11-18T14:02:33.999Z')).toBe('2026-11-18T19:32:33.999+05:30');
 		expect(nowStamp()).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+	});
+});
+
+describe("a backup's time (owner 2026-12-05: \"Minutes; seconds in logs and backups\")", () => {
+	it('is THE date and time with seconds, in every style, in the HOPS time zone', () => {
+		const at = '2026-12-05T06:23:11Z';
+		for (const style of DATE_STYLES) expect(backupTime(at, style)).toBe(formatDate(at, 'dateTimeSeconds', style));
+		expect(backupTime(at, 'named')).toMatch(/06:23:11$/);
+		expect(backupTime(null)).toBe(UNKNOWN_TIME);
 	});
 });
 

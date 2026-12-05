@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -241,8 +242,19 @@ func TestBackupsTablesCleanupFailureIsSaid(t *testing.T) {
 	}
 	list := backupsListed(t, h, session)
 	p := problemOf(list, "rotation-failed")
-	if p == nil || !strings.Contains(fmt_(p["reason"]), names[0]) || !strings.Contains(fmt_(p["reason"]), "couldn't be deleted") {
+	// Which backup: by when it was made and what made it, as the page names a backup (owner 2026-12-05), never by
+	// its file name; HOPS's own words name its time to the second.
+	first, err := r.backups.ByName(t.Context(), names[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	named, _ := p["backups"].([]any)
+	if p == nil || strings.Contains(fmt_(p["reason"]), names[0]) || !strings.Contains(fmt_(p["reason"]), "couldn't be deleted") ||
+		!strings.Contains(fmt_(p["reason"]), hopstime.Words(time.UnixMilli(first.MadeAt))) || len(named) != 1 {
 		t.Fatalf("problems: %v", list["problems"])
+	}
+	if b := named[0].(map[string]any); b["createdAt"] != hopstime.MillisText(first.MadeAt) || b["reason"] != store.BackupBeforeSave || fmt_(b["why"]) == "" {
+		t.Fatalf("the backup it couldn't delete: %v", b)
 	}
 	if rows := backupRows(list); len(rows) != 2 {
 		t.Fatalf("listed: %v", rows)
@@ -253,7 +265,8 @@ func TestBackupsTablesCleanupFailureIsSaid(t *testing.T) {
 		t.Fatalf("the plan: %d %v", code, plan)
 	}
 	code, done := send(t, h, http.MethodPost, "/api/backups/cleanup", map[string]any{"names": []string{names[0]}}, session, csrf)
-	if code != http.StatusOK || fmt_(done["error"]) == "" || len(done["deleted"].([]any)) != 0 {
+	if failed, _ := done["failed"].([]any); code != http.StatusOK || fmt_(done["error"]) == "" || len(done["deleted"].([]any)) != 0 ||
+		len(failed) != 1 || failed[0].(map[string]any)["createdAt"] != hopstime.MillisText(first.MadeAt) || strings.Contains(fmt_(done["error"]), names[0]) {
 		t.Fatalf("clean up now with a file that can't be deleted: %d %v", code, done)
 	}
 	r.backups.SetHooks(store.BackupHooks{})

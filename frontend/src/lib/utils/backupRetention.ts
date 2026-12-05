@@ -1,6 +1,8 @@
 import type { BackupRetention } from './api';
 import { formatCount } from './formatCount';
 import type { BackupReason } from '$lib/generated/lists';
+import type { BackupNotDeleted } from '$lib/generated/wire';
+import { backupTime, type DateStyle } from './dateTime';
 
 /** The words for Number of backups kept, as Settings › Global settings › Backups names it. */
 export const BACKUP_COUNT_LABEL = 'Number of backups kept';
@@ -51,4 +53,13 @@ export function backupKindWords(reason: BackupReason | undefined, upgradeTo?: st
 		default:
 			return 'Other';
 	}
+}
+
+/**
+ * The backups HOPS couldn't delete, each named as the page names a backup (THE backup time, seconds always; what made
+ * it) with why: "the backup from 5 Dec 2026, 06:23:11 (When HOPS started): HOPS isn't allowed to change its backups
+ * folder". Never by its file name (owner, 2026-12-05).
+ */
+export function notDeletedWords(list: BackupNotDeleted[], style?: DateStyle): string {
+	return list.map((b) => `the backup from ${backupTime(b.createdAt, style)} (${backupKindWords(b.reason, b.upgradeTo)}): ${b.why}`).join('; ');
 }

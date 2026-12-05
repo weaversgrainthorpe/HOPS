@@ -98,7 +98,7 @@ func wireRoots() []any {
 		// Settings › Backups (phase 3.6a): the list with its leftover files, and each button's answer.
 		store.BackupsAnswer{}, store.BackupRow{}, store.BackupProblem{}, store.BackupRetention{}, store.BackupLeftovers{},
 		store.BackupLeftover{}, store.DamagedCopy{}, store.BackupMade{}, store.BackupCount{}, store.BackupAdded{},
-		store.BackupPicturesPlan{}, store.BackupDeletion{}, store.BackupCleanupPlan{}, store.BackupCleanupDone{},
+		store.BackupPicturesPlan{}, store.BackupDeletion{}, store.BackupCleanupPlan{}, store.BackupCleanupDone{}, store.BackupNotDeleted{},
 		store.LeftoversDeleted{}, store.LeftoverNotDeleted{}}
 }
 

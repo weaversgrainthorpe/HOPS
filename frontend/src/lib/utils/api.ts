@@ -24,6 +24,7 @@ import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader
 import { leaseRefusalText } from './editLeaseText';
 import { dateStyleValue, formatDuration, formatTimeOrDateTime, isKnownTime, noteServerDateHeader } from './dateTime';
 import { formatCount } from '$lib/utils/formatCount';
+import { notDeletedWords } from './backupRetention';
 
 const API_BASE = '/api';
 
@@ -1487,7 +1488,7 @@ export async function getHelperActions(id: string): Promise<ActionsView> {
 // Settings › Backups. The shapes are the server's own (generated), used as they are sent.
 import type {
   BackupsAnswer, BackupRow, BackupProblem, BackupRetention, BackupCount, DamagedCopy, BackupMade, BackupPicturesPlan,
-  BackupCleanupPlan, BackupLeftover, BackupCleanupDone, LeftoversDeleted
+  BackupCleanupPlan, BackupLeftover, BackupCleanupDone, LeftoversDeleted, BackupNotDeleted
 } from '$lib/generated/wire';
 export type {
   BackupsAnswer, BackupRow, BackupProblem, BackupRetention, BackupCount, DamagedCopy, BackupLeftovers, BackupLeftover,
@@ -1612,6 +1613,13 @@ export async function previewBackupCleanup(): Promise<BackupCleanupPlan> {
 export async function confirmBackupCleanup(names: string[]): Promise<BackupCleanupDone> {
   const resp = await fetchAPI('/backups/cleanup', { method: 'POST', body: JSON.stringify({ names }) });
   if (!resp || !Array.isArray(resp.deleted)) throw new Error("HOPS didn't confirm what was deleted. Reload the page to check.");
+  if (Array.isArray(resp.failed) && resp.failed.length > 0) {
+    // Each backup named as the page names one (its time to the second, what made it), never by its file name.
+    const failed = resp.failed as BackupNotDeleted[];
+    throw new Error(
+      `Some old backups couldn't be deleted: ${notDeletedWords(failed)}. Delete ${failed.length === 1 ? 'it' : 'them'} on Settings › Backups (${formatCount(resp.deleted.length)} deleted)`
+    );
+  }
   if (typeof resp.error === 'string' && resp.error) {
     throw new Error(`${resp.error} (${formatCount(resp.deleted.length)} deleted)`);
   }

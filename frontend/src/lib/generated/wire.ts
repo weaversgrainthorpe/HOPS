@@ -494,6 +494,7 @@ export interface BackupProblem {
   reason: string;
   count?: number;
   fileUnchecked?: boolean;
+  backups?: BackupNotDeleted[];
 }
 
 /** Go: store.BackupRetention */
@@ -587,7 +588,16 @@ export interface BackupCleanupDone {
   deleted: string[];
   pictures: number;
   error?: string;
+  failed?: BackupNotDeleted[];
   warning?: string;
+}
+
+/** Go: store.BackupNotDeleted */
+export interface BackupNotDeleted {
+  createdAt: string;
+  reason: BackupReason;
+  upgradeTo?: string;
+  why: string;
 }
 
 /** Go: store.LeftoversDeleted */

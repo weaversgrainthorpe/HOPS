@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
@@ -66,8 +67,13 @@ type BackupFact struct {
 // RotationFailure is an old backup the clean-up couldn't delete.
 type RotationFailure struct {
 	FileName string
-	Why      string // plain
-	Detail   string
+	// MadeAt, Reason and UpgradeTo: the backup, as a page names it ("the backup from <its time to the second> (<what
+	// made it>)"; owner 2026-12-05), never by its file name.
+	MadeAt    int64
+	Reason    string
+	UpgradeTo string
+	Why       string // plain
+	Detail    string
 }
 
 // RotationDone is what a clean-up did.
@@ -574,18 +580,18 @@ func (s *BackupService) deletePlanned(ctx context.Context, plan []Backup, only [
 			continue
 		}
 		if err != nil {
-			done.Failed = append(done.Failed, RotationFailure{FileName: p.FileName, Why: plainOf(err), Detail: err.Error()})
+			done.Failed = append(done.Failed, rotationFailure(p, plainOf(err), err))
 			continue
 		}
 		if b.Pinned || b.DamagedAt != 0 {
 			continue
 		}
 		if err := s.remove(filepath.Join(s.Dir(), b.FileName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			done.Failed = append(done.Failed, RotationFailure{FileName: b.FileName, Why: removeBackupWhy(err), Detail: err.Error()})
+			done.Failed = append(done.Failed, rotationFailure(*b, removeBackupWhy(err), err))
 			continue
 		}
 		if err := DeleteBackupRow(ctx, s.db, b.ID); err != nil && !errors.Is(err, ErrNoBackup) {
-			done.Failed = append(done.Failed, RotationFailure{FileName: b.FileName, Why: plainOf(err), Detail: err.Error()})
+			done.Failed = append(done.Failed, rotationFailure(*b, plainOf(err), err))
 			continue
 		}
 		done.Deleted = append(done.Deleted, b.FileName)
@@ -601,6 +607,11 @@ func (s *BackupService) deletePlanned(ctx context.Context, plan []Backup, only [
 	return done, nil
 }
 
+// rotationFailure is a backup the clean-up couldn't delete, and why.
+func rotationFailure(b Backup, why string, err error) RotationFailure {
+	return RotationFailure{FileName: b.FileName, MadeAt: b.MadeAt, Reason: b.Reason, UpgradeTo: b.UpgradeTo, Why: why, Detail: err.Error()}
+}
+
 // removeBackupWhy is why a backup file couldn't be deleted, in plain words.
 func removeBackupWhy(err error) string {
 	if errors.Is(err, os.ErrPermission) {
@@ -609,19 +620,25 @@ func removeBackupWhy(err error) string {
 	return "the disk wouldn't let HOPS delete it"
 }
 
-// rotationFailedWords says which old backups a clean-up couldn't delete.
+// rotationFailedWords says which old backups a clean-up couldn't delete, each named by when it was made, to the
+// second, in the HOPS time zone (owner 2026-12-05: a backup's time always has its seconds); never by its file name.
+// The page words them itself from RotationDone.Failed, in its Date and time style.
 func rotationFailedWords(done *RotationDone) string {
 	if len(done.Failed) == 1 {
 		f := done.Failed[0]
-		return "couldn't delete the old backup " + f.FileName + " (" + f.Why + "). Delete it on Settings › Backups"
+		return "couldn't delete the old backup made at " + backupMadeWords(f.MadeAt) + " (" + f.Why + "). Delete it on Settings › Backups"
 	}
 	parts := make([]string, len(done.Failed))
 	for i, f := range done.Failed {
-		parts[i] = f.FileName + " (" + f.Why + ")"
+		parts[i] = "the one made at " + backupMadeWords(f.MadeAt) + " (" + f.Why + ")"
 	}
 	return "couldn't delete " + strconv.Itoa(len(done.Failed)) + " old backups: " + strings.Join(parts, "; ") +
 		". Delete them on Settings › Backups"
 }
+
+// backupMadeWords is when a backup was made, in a message from HOPS: its date and time to the second in the HOPS
+// time zone (hopstime.Words).
+func backupMadeWords(ms int64) string { return hopstime.Words(time.UnixMilli(ms)) }
 
 func (s *BackupService) noteRotation(done *RotationDone, err error) {
 	var fact *RotationFact

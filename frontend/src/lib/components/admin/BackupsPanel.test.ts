@@ -54,7 +54,7 @@ import { toast } from '$lib/stores/toast';
 import { anyBeingEditedRefusal } from '$lib/stores/editSession';
 import { downloadDamagedCopy, withHttpStatus } from '$lib/utils/api';
 import { downloadBlob } from '$lib/utils/download';
-import { formatDate } from '$lib/utils/dateTime';
+import { formatDate, backupTime } from '$lib/utils/dateTime';
 
 const backup: BackupRow = { name: 'hops-backup-2026-10-25_10-00-00_manual.db', size: 2048, createdAt: '2026-10-25T10:00:00Z', reason: 'by-you', pinned: false };
 
@@ -318,6 +318,65 @@ describe('BackupsPanel', () => {
       expect(screen.queryByTestId('backup-pinned')).toBeNull();
     });
   }
+
+  // Owner 2026-12-05: "Minutes; seconds in logs and backups". Every backup time on the page has its seconds (rows,
+  // an added backup's line, a damaged copy, Clean up now's list); the page's other moments (a problem's) don't.
+  it('every backup time on the page has its seconds, and no other moment on it does', async () => {
+    const hhmmss = /\b\d{2}:\d{2}:\d{2}\b/g;
+    listed({
+      backups: [
+        { ...backup, name: 'hops-backup-2026-10-25_10-00-07Z_by-you.db.gz', createdAt: '2026-10-25T10:00:07Z', pinned: true },
+        { ...backup, name: 'hops-backup-2026-10-24_09-00-05Z_added.db.gz', createdAt: '2026-10-24T09:00:05Z', reason: 'added', addedAt: '2026-12-04T09:00:09Z' },
+        { ...backup, name: 'hops-backup-2026-10-23_09-00-03Z_startup.db.gz', createdAt: '2026-10-23T09:00:03Z', reason: 'startup' }
+      ],
+      damagedCopies: [{ name: 'hops-damaged-1', size: 10, createdAt: '2026-10-22T08:00:04Z' }],
+      problems: [{ kind: 'backup-failed', trigger: 'startup', at: '2026-10-21T07:00:06Z', reason: 'the disk is full' }]
+    });
+    vi.mocked(previewBackupCleanup).mockResolvedValueOnce({
+      deletions: [{ name: 'hops-backup-2026-10-23_09-00-03Z_startup.db.gz', why: 'older', reason: 'startup', createdAt: '2026-10-23T09:00:03Z', size: 2048 }],
+      pictures: 0, picturesBytes: 0
+    } as never);
+    render(BackupsPanel);
+    await screen.findAllByTestId('backup-pinned');
+    const rows = [...document.querySelectorAll('.backup-list')].map((l) => l.textContent ?? '').join(' ');
+    expect(rows.match(hhmmss)).toEqual(['10:00:07', '09:00:05', '09:00:09', '09:00:03', '08:00:04'].sort((a, b) => rows.indexOf(a) - rows.indexOf(b)));
+    expect(rows.replace(hhmmss, '').match(/\b\d{2}:\d{2}\b/g)).toBeNull();
+    // A problem's moment is not a backup's time: to the minute.
+    const problem = document.querySelector('[data-problem-kind="backup-failed"]')!.textContent ?? '';
+    expect(problem).toContain(formatDate('2026-10-21T07:00:06Z', 'dateTime'));
+    expect(problem.match(hhmmss)).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Clean up now' }));
+    const region = await screen.findByRole('region', { name: 'Clean up preview' });
+    expect(region.querySelector('li')?.textContent).toContain(backupTime('2026-10-23T09:00:03Z'));
+  });
+
+  // Owner 2026-12-05: a message about a backup names it by its time to the second (and what made it), never its file.
+  it('old backups a clean-up couldn\'t delete are named by their time to the second and what made them, never by file', async () => {
+    listed({
+      backups: [backup],
+      problems: [{
+        kind: 'rotation-failed', at: '2026-10-26T07:00:06Z', reason: 'the old backup made at 25 Oct 2026 10:00:07 GMT (x) couldn\'t be deleted', count: 2,
+        backups: [{ createdAt: '2026-10-24T09:00:05Z', reason: 'startup', why: "HOPS isn't allowed to change its backups folder" }]
+      }]
+    });
+    render(BackupsPanel);
+    const p = await screen.findByText(/^Old backups couldn't be deleted/);
+    expect(p.textContent).toBe(
+      `Old backups couldn't be deleted (${formatDate('2026-10-26T07:00:06Z', 'dateTime')}): the backup from ${backupTime('2026-10-24T09:00:05Z')} (When HOPS started): HOPS isn't allowed to change its backups folder; the other 2 were deleted`
+    );
+  });
+
+  it('Clean up now that couldn\'t delete a backup names it by its time to the second and what made it', async () => {
+    const { confirmBackupCleanup: real } = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      deleted: ['a'], pictures: 0, error: "Some old backups couldn't be deleted: couldn't delete the old backup made at 24 Oct 2026 09:00:05 GMT (x)",
+      failed: [{ createdAt: '2026-10-24T09:00:05Z', reason: 'before-save', why: 'the disk wouldn\'t let HOPS delete it' }]
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    await expect(real(['b'])).rejects.toThrow(
+      `Some old backups couldn't be deleted: the backup from ${backupTime('2026-10-24T09:00:05Z')} (Before a change): the disk wouldn't let HOPS delete it. Delete it on Settings › Backups (1 deleted)`
+    );
+    fetchMock.mockRestore();
+  });
 
   it('a pin that fails says so, never shown as done', async () => {
     const { pinBackup } = await import('$lib/utils/api');
@@ -642,7 +701,7 @@ describe('BackupsPanel', () => {
     expect(link.getAttribute('download')).toBe('hops-backup-2026-10-25_10-00-00_manual.zip');
     link.addEventListener('click', (e) => e.preventDefault()); // jsdom can't navigate
     await fireEvent.click(link);
-    const warn = await screen.findByText(`The download of the backup from ${formatDate(backup.createdAt, 'dateTime')} lacks 1 picture it uses: HOPS couldn't find its file, so after a restore HOPS shows its placeholder there.`);
+    const warn = await screen.findByText(`The download of the backup from ${backupTime(backup.createdAt)} lacks 1 picture it uses: HOPS couldn't find its file, so after a restore HOPS shows its placeholder there.`);
     expect(warn.closest('[role="alert"]')).toBeTruthy();
     expect(document.body.textContent).not.toContain('a'.repeat(64)); // readable, no raw file names
   });
@@ -805,7 +864,7 @@ describe('BackupsPanel', () => {
     listed({ backups: [{ ...backup, reason: 'added', addedAt: '2026-12-04T09:00:00Z' }] });
     render(BackupsPanel);
     await screen.findByRole('button', { name: ROW_RESTORE });
-    expect(document.body.textContent?.replace(/\s+/g, ' ')).toContain(`Added from a file on ${formatDate('2026-12-04T09:00:00Z', 'dateTime')} (made at the time above) · 2 KB`);
+    expect(document.body.textContent?.replace(/\s+/g, ' ')).toContain(`Added from a file on ${backupTime('2026-12-04T09:00:00Z')} (made at the time above) · 2 KB`);
   });
 
   it("an added backup whose made-at time HOPS couldn't tell says so (S7)", async () => {

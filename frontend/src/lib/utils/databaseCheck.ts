@@ -9,7 +9,7 @@ import { sizeText, isUse, type BackgroundUse } from '$lib/backgrounds/background
 import { formatCount, countWords } from './formatCount';
 import { NO_REASON_SHORT } from './errors';
 import { tilesWords } from './importResult';
-import { formatDate, type DateStyle } from './dateTime';
+import { backupTime, type DateStyle } from './dateTime';
 import { BACKUP_FILE_WORDS } from '$lib/generated/lists';
 import {
 	BACKUPS_PART, CHECK_OUTCOME, CHECK_PARTS, CHECK_TRIGGERS, OUTSIDE_PART, PART_STATE, PART_STATES,
@@ -238,20 +238,17 @@ export function backupFileWords(word: string | undefined): string {
 }
 
 /**
- * The backups Check database couldn't check, in words (review 2, R2-1): "the backup from <date>" with THE date
- * formatter in the page's Date and time style, as the backup rows name them; two in one minute add what made them,
- * and the same kind too adds the seconds.
+ * The backups Check database couldn't check, in words (review 2, R2-1): "the backup from <date>" with THE backup
+ * time (backupTime: seconds, always; owner 2026-12-05), as the backup rows name them; two in the same second add
+ * what made them.
  */
 function uncheckedWords(list: UncheckedBackup[], style?: DateStyle): string {
-	const minute = (u: UncheckedBackup) => (u.createdAt ? formatDate(u.createdAt, 'dateTime', style) : '');
+	const at = (u: UncheckedBackup) => (u.createdAt ? backupTime(u.createdAt, style) : '');
 	const words = list.map((u) => {
 		if (u.rest) return `the rest (${u.why})`;
 		if (!u.createdAt) return `a backup file (${u.why})`;
-		const at = minute(u);
-		const same = list.filter((o) => o.createdAt && minute(o) === at);
-		const sameKind = same.filter((o) => (o.kind ?? '') === (u.kind ?? '')).length;
-		const when = sameKind > 1 ? formatDate(u.createdAt, 'dateTimeSeconds', style) : at;
-		return `the backup from ${when}${same.length > 1 ? ` (${backupFileWords(u.kind)})` : ''} (${u.why})`;
+		const same = list.filter((o) => o.createdAt && at(o) === at(u)).length;
+		return `the backup from ${at(u)}${same > 1 ? ` (${backupFileWords(u.kind)})` : ''} (${u.why})`;
 	});
 	if (words.length <= 1) return words.join('');
 	return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;

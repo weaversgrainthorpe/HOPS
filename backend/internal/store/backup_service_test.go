@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // The backup service on the new tables (plan phase 3.6a): a backup is made with its row and its picture
@@ -299,8 +301,13 @@ func TestACleanupThatCantDeleteSaysWhichAndKeepsTheRow(t *testing.T) {
 	// Clean up now, the admin's click, says it too.
 	_, err = f.s.CleanupConfirmed(ctx, []string{first.FileName})
 	var fail *Failure
-	if !errors.As(err, &fail) || !strings.Contains(fail.What, "couldn't delete the old backup "+first.FileName) {
+	// Named by when it was made, to the second, in the HOPS time zone; never by its file name (owner 2026-12-05).
+	if !errors.As(err, &fail) || !strings.Contains(fail.What, "couldn't delete the old backup made at "+hopstime.Words(time.UnixMilli(first.MadeAt))) ||
+		strings.Contains(fail.What, first.FileName) || !strings.Contains(hopstime.Words(time.UnixMilli(first.MadeAt)), ":") {
 		t.Fatalf("CleanupConfirmed = %v", err)
+	}
+	if got := fact.Failed[0]; got.MadeAt != first.MadeAt || got.Reason != first.Reason {
+		t.Fatalf("the failure doesn't say which backup, as a page names it: %+v", got)
 	}
 	// Once it can be deleted the fact goes.
 	f.s.SetHooks(BackupHooks{})

@@ -7,8 +7,11 @@
  *   date             18 Nov 2026
  *   dateTime         18 Nov 2026, 14:02
  *   time             14:02
- *   timeSeconds      14:02:33              only where seconds matter (log lines, run output)
- *   dateTimeSeconds  18 Nov 2026, 14:02:33 a log line: its date with the time-with-seconds
+ *   timeSeconds      14:02:33              the log viewer only (a line of today)
+ *   dateTimeSeconds  18 Nov 2026, 14:02:33 the log viewer and a backup's time (backupTime)
+ *
+ * Seconds are shown in the log viewer and for backups, always, and nowhere else (owner, 2026-12-05: "Minutes;
+ * seconds in logs and backups"; TENETS.md tenet 12): every other moment is to the minute.
  *
  * Styles (how it looks): the one "Date and time style" setting (display.date_style, Settings ›
  * Global settings › Look & motion). Each fixes the date order, the month's look and the 12/24-hour
@@ -171,6 +174,16 @@ export function toMoment(when: string | number | Date | null | undefined): Date 
 	const d = when instanceof Date ? when : new Date(when);
 	const t = d.getTime();
 	return Number.isNaN(t) || t <= 0 || d.getUTCFullYear() < 2000 ? null : d;
+}
+
+/**
+ * THE look of a backup's time, wherever one is said (its row, the toasts, the questions, Clean up now's list,
+ * Database check's list, a message from HOPS that names a backup): its date and time to the second, always, in the
+ * Date and time style and the HOPS time zone (owner, 2026-12-05: "Minutes; seconds in logs and backups"). No
+ * screen picks a backup's shape itself.
+ */
+export function backupTime(when: string | number | Date | null | undefined, style: DateStyle = get(dateStyle)): string {
+	return formatDate(when, 'dateTimeSeconds', style);
 }
 
 /** Whether `when` is a real moment formatDate can show (not missing, unreadable or zero). */

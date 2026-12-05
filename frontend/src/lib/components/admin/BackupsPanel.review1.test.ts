@@ -24,12 +24,14 @@ import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import BackupsPanel from './BackupsPanel.svelte';
 import { listBackups, createBackup, previewBackupCleanup, pinBackup, checkBackupImages, withHttpStatus, type BackupRow, type BackupsAnswer } from '$lib/utils/api';
 import { toast } from '$lib/stores/toast';
-import { formatDate } from '$lib/utils/dateTime';
+import { formatDate, backupTime } from '$lib/utils/dateTime';
 import type { BackupReason } from '$lib/generated/lists';
 
 // Task 187, review 1: the fixes, each named by its finding.
 
 const at = (iso: string) => formatDate(iso, 'dateTime');
+/** A backup's time: THE backup time, seconds always (owner 2026-12-05: "Minutes; seconds in logs and backups"). */
+const bt = (iso: string) => backupTime(iso);
 const b = (iso: string, reason: BackupReason, over: Partial<BackupRow> = {}): BackupRow => ({
   name: `hops-backup-${iso.slice(0, 19).replace('T', '_').replace(/:/g, '-')}Z_${reason}.db.gz`,
   size: 2048,
@@ -72,12 +74,12 @@ describe('BackupsPanel, review 1', () => {
     vi.mocked(createBackup).mockResolvedValueOnce({ success: true, name: made.name, path: made.name, message: '' });
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: 'Create backup' }));
-    await vi.waitFor(() => expect(ok).toHaveBeenCalledWith(`Created the backup from ${at(made.createdAt)}`));
+    await vi.waitFor(() => expect(ok).toHaveBeenCalledWith(`Created the backup from ${bt(made.createdAt)}`));
     vi.mocked(createBackup).mockResolvedValueOnce({ success: true, name: made.name, path: made.name, message: '', unchecked: true });
     await fireEvent.click(screen.getByRole('button', { name: 'Create backup' }));
     await vi.waitFor(() => expect(warn).toHaveBeenCalled());
     const text = warn.mock.calls[0][0] as string;
-    expect(text).toMatch(new RegExp(`^Created the backup from ${at(made.createdAt)}, but HOPS couldn't check its database first`));
+    expect(text).toMatch(new RegExp(`^Created the backup from ${bt(made.createdAt)}, but HOPS couldn't check its database first`));
     expect(text).toContain('Settings › Database › Check database');
     expect(text).not.toContain('below');
     ok.mockRestore();
@@ -95,28 +97,28 @@ describe('BackupsPanel, review 1', () => {
     expect(region.textContent).not.toContain('automatic');
   });
 
-  it('F7: two rows in one minute add what made them; the same kind too adds the seconds', async () => {
+  it('F7, owner 2026-12-05: every backup time has its seconds, always; two in the same second add what made them', async () => {
     const list = [
       b('2026-11-26T18:40:30Z', 'before-save'),
-      b('2026-11-26T18:40:10Z', 'by-you'),
+      b('2026-11-26T18:40:30Z', 'by-you'),
       b('2026-11-26T18:30:20Z', 'startup'),
       b('2026-11-26T18:30:05Z', 'startup')
     ];
     listed({ backups: list, problems: [] });
     render(BackupsPanel);
-    const minute = at(list[0].createdAt);
-    expect(await screen.findByRole('button', { name: `Restore the backup from ${minute} (Before a change)` })).toBeTruthy();
-    expect(screen.getByRole('button', { name: `Restore the backup from ${minute} (You made it)` })).toBeTruthy();
-    // Different kinds: the row's date stays to the minute (the kind is on its second line).
-    const row = document.querySelector(`[data-backup-name="${list[0].name}"] .backup-when`)!;
-    expect(row.textContent?.trim()).toBe(minute);
-    // The same kind in one minute: seconds, on the row and in its name.
-    const sec = formatDate(list[2].createdAt, 'dateTimeSeconds');
-    expect(document.querySelector(`[data-backup-name="${list[2].name}"] .backup-when`)?.textContent?.trim()).toBe(sec);
-    expect(screen.getByRole('button', { name: `Restore the backup from ${sec} (When HOPS started)` })).toBeTruthy();
+    const same = bt(list[0].createdAt);
+    expect(same).toMatch(/18:40:30$/);
+    expect(await screen.findByRole('button', { name: `Restore the backup from ${same} (Before a change)` })).toBeTruthy();
+    expect(screen.getByRole('button', { name: `Restore the backup from ${same} (You made it)` })).toBeTruthy();
+    // Each row's time has its seconds, whatever else is in the list (no "only when another shares the minute").
+    for (const x of list) {
+      expect(document.querySelector(`[data-backup-name="${x.name}"] .backup-when`)?.textContent?.trim()).toBe(bt(x.createdAt));
+    }
+    // Alone in its second: no kind in its name (the kind is on the row's second line).
+    expect(screen.getByRole('button', { name: `Restore the backup from ${bt(list[2].createdAt)}` })).toBeTruthy();
     // The one Restore title follows.
-    await fireEvent.click(screen.getByRole('button', { name: `Restore the backup from ${minute} (Before a change)` }));
-    expect(await screen.findByRole('dialog')).toHaveTextContent(`Restore the backup from ${minute} (Before a change)?`);
+    await fireEvent.click(screen.getByRole('button', { name: `Restore the backup from ${same} (Before a change)` }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(`Restore the backup from ${same} (Before a change)?`);
   });
 
   it('F13: the pin keeps one name, with pressed or not', async () => {
@@ -124,10 +126,10 @@ describe('BackupsPanel, review 1', () => {
     const two = b('2026-11-25T18:40:30Z', 'startup');
     listed({ backups: [one, two], problems: [] });
     render(BackupsPanel);
-    const pinned = await screen.findByRole('button', { name: `Pin the backup from ${at(one.createdAt)}` });
+    const pinned = await screen.findByRole('button', { name: `Pin the backup from ${bt(one.createdAt)}` });
     expect(pinned).toHaveAttribute('aria-pressed', 'true');
     expect(pinned).toHaveAttribute('title', 'Kept until you delete it. Click to unpin.');
-    const unpinned = screen.getByRole('button', { name: `Pin the backup from ${at(two.createdAt)}` });
+    const unpinned = screen.getByRole('button', { name: `Pin the backup from ${bt(two.createdAt)}` });
     expect(unpinned).toHaveAttribute('aria-pressed', 'false');
     expect(unpinned).toHaveAttribute('title', 'Pin to keep it until you delete it.');
   });
@@ -142,7 +144,7 @@ describe('BackupsPanel, review 1', () => {
     await vi.waitFor(() => expect(ok).toHaveBeenCalled());
     const text = ok.mock.calls[0][0] as string;
     expect(text).not.toMatch(/newest \./);
-    expect(text).toBe(`Unpinned the backup from ${at(one.createdAt)}. It now counts with the others, and HOPS deletes it in turn once it is older than your newest 100.`);
+    expect(text).toBe(`Unpinned the backup from ${bt(one.createdAt)}. It now counts with the others, and HOPS deletes it in turn once it is older than your newest 100.`);
     ok.mockRestore();
   });
 

@@ -2079,9 +2079,12 @@ They never delay your change.
 Every date and time in HOPS looks the same way: on the Backups list, in
 Logs, in Discovery, in About HOPS and in every message. A date reads
 *18 Nov 2026*, a date and time *18 Nov 2026, 14:02*, and a time on its own
-*14:02*. Seconds show only where they matter: each line in **Settings ›
-Logs** shows its time with seconds (*14:02:33*), with its date in front
-when it isn't from today. Lengths of time read in words (*1 minute 5 seconds*, *9 days 2
+*14:02*. Seconds show in two places only, and always there: each line in
+**Settings › Logs** shows its time with seconds (*14:02:33*), with its date
+in front when it isn't from today; and a backup's time always has its
+seconds (*18 Nov 2026, 14:02:33*), wherever it is said: its row on
+**Settings › Backups**, the messages about it, **Clean up now**'s list and
+**Check database**'s list. Everything else is to the minute. Lengths of time read in words (*1 minute 5 seconds*, *9 days 2
 hours*), and a time HOPS doesn't know reads *an unknown time*.
 
 **One time zone.** Every date and time HOPS shows is in the HOPS time

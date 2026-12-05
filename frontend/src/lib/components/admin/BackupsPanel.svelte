@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { formatDate, dateStyle } from '$lib/utils/dateTime';
+  import { formatDate, backupTime, dateStyle } from '$lib/utils/dateTime';
   import { sizeText } from '$lib/backgrounds/backgroundManage';
   import { countWords, formatCount } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
-  import { retentionSentence, addedBackupMessage, backupKindWords } from '$lib/utils/backupRetention';
+  import { retentionSentence, addedBackupMessage, backupKindWords, notDeletedWords } from '$lib/utils/backupRetention';
   import { BACKUP_PROBLEMS, CHECK_TRIGGERS, type BackupReason } from '$lib/generated/lists';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -308,43 +308,26 @@
   }
 
   /**
-   * A backup as the page names it (Task 187): "the backup from 26 Nov 2026, 18:40", in the HOPS time zone (the one
-   * formatter), with seconds when another backup shares that minute.
+   * A backup as the page names it (Task 187): "the backup from 26 Nov 2026, 18:40:05", its time always to the second
+   * (backupTime, owner 2026-12-05). Two made in the same second are told apart by what made them (approved design §4).
    */
   function backupLabel(b: BackupRow): string {
-    const t = twins.get(when(b.createdAt));
-    return `the backup from ${backupWhen(b)}${t && t.total > 1 ? ` (${backupKindWords(b.reason, b.upgradeTo)})` : ''}`;
+    const shared = (sameSecond.get(backupWhen(b)) ?? 0) > 1;
+    return `the backup from ${backupWhen(b)}${shared ? ` (${backupKindWords(b.reason, b.upgradeTo)})` : ''}`;
   }
 
-  /**
-   * How many backups share each minute, and of which kind, worked out once per list (review F12). Two in one
-   * minute are told apart by what made them (approved design §4); only two of the same kind in one minute need
-   * the seconds as well (rulebook 54: seconds where they matter).
-   */
-  let twins = $derived.by(() => {
-    const m = new Map<string, { total: number; kinds: Map<string, number> }>();
-    for (const x of backups) {
-      const k = when(x.createdAt);
-      const e = m.get(k) ?? { total: 0, kinds: new Map<string, number>() };
-      e.total++;
-      e.kinds.set(kindKey(x), (e.kinds.get(kindKey(x)) ?? 0) + 1);
-      m.set(k, e);
-    }
+  /** How many backups share each shown time (to the second), worked out once per list (review F12). */
+  let sameSecond = $derived.by(() => {
+    const m = new Map<string, number>();
+    for (const x of backups) m.set(backupWhen(x), (m.get(backupWhen(x)) ?? 0) + 1);
     return m;
   });
 
   /** The reason of a backup added from a file. */
   const BACKUP_FROM_FILE: BackupReason = 'added';
 
-  /** What made a backup, as one key: its reason, and the release a safety backup before an upgrade was for. */
-  const kindKey = (b: BackupRow) => `${b.reason} ${b.upgradeTo ?? ''}`;
-
-  /** When a backup was made: to the minute, or with seconds when another backup of its kind shares that minute. */
-  function backupWhen(b: BackupRow): string {
-    const at = when(b.createdAt);
-    const sameKind = twins.get(at)?.kinds.get(kindKey(b)) ?? 0;
-    return sameKind > 1 ? formatDate(b.createdAt, 'dateTimeSeconds', $dateStyle) : at;
-  }
+  /** When a backup was made: THE backup time (seconds, always). */
+  const backupWhen = (b: { createdAt: string }) => backupTime(b.createdAt, $dateStyle);
 
   /** The approved keep rule (owner 2026-11-27), with the number when it is known (never "newest ." ). */
   function keepRule(): string {
@@ -413,7 +396,7 @@
   }
 
   /** A damaged copy's row label. */
-  const keptLabel = (c: DamagedCopy) => `Damaged copy kept from ${when(c.createdAt)}`;
+  const keptLabel = (c: DamagedCopy) => `Damaged copy kept from ${backupWhen(c)}`;
 
   /**
    * Download a damaged copy: without its sign-in records and secret keys when the damage allows (the
@@ -666,7 +649,13 @@
 
   function problemText(p: BackupProblem): string {
     const at = when(p.at);
-    if (p.kind === BACKUP_PROBLEMS.rotationFailed) return `Old backups couldn't be deleted (${at}): ${p.reason}`;
+    if (p.kind === BACKUP_PROBLEMS.rotationFailed) {
+      // Each named as the rows name a backup (its time to the second, what made it), never by its file name.
+      if (p.backups?.length) {
+        return `Old backups couldn't be deleted (${at}): ${notDeletedWords(p.backups, $dateStyle)}${p.count ? `; the other ${formatCount(p.count)} were deleted` : ''}`;
+      }
+      return `Old backups couldn't be deleted (${at}): ${p.reason}`;
+    }
     if (p.kind === BACKUP_PROBLEMS.restoreFailed) return `A restore couldn't be applied when HOPS restarted (${at}): ${p.reason}`;
     if (p.kind === BACKUP_PROBLEMS.restoreImages || p.kind === BACKUP_PROBLEMS.restoreBackgrounds) return `${p.reason} (${at}).`;
     if (p.kind === BACKUP_PROBLEMS.atticBlocked) return `Deleted pictures couldn't be cleaned up, so none were deleted (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;
@@ -875,8 +864,7 @@
           <p><strong>{dels.length === 1 ? 'This backup would be deleted' : `These ${countWords(dels.length, 'backup')} would be deleted`}, because {keepRule()}:</strong></p>
           <ul>
             {#each dels as d (d.name)}
-              {@const b = backups.find((x) => x.name === d.name)}
-              <li><span class="backup-name">{b ? backupWhen(b) : when(d.createdAt)} · {backupKindWords(d.reason, d.upgradeTo)} · {sizeText(d.size)}</span></li>
+              <li><span class="backup-name">{backupWhen(d)} · {backupKindWords(d.reason, d.upgradeTo)} · {sizeText(d.size)}</span></li>
             {/each}
           </ul>
           {#if picsError}
@@ -951,7 +939,7 @@
               </span>
               <span class="backup-meta">
                 {#if backup.reason === BACKUP_FROM_FILE && backup.addedAt && !backup.madeAtUnknown}
-                  Added from a file on {when(backup.addedAt)} (made at the time above) &middot; {sizeText(backup.size)}
+                  Added from a file on {backupTime(backup.addedAt, $dateStyle)} (made at the time above) &middot; {sizeText(backup.size)}
                 {:else}
                   {backupKindWords(backup.reason, backup.upgradeTo)} &middot; {sizeText(backup.size)}
                 {/if}

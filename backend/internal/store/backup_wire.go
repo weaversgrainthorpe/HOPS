@@ -100,6 +100,18 @@ type BackupProblem struct {
 	// Count: how many problems (Check database's).
 	Count         int  `json:"count,omitempty"`
 	FileUnchecked bool `json:"fileUnchecked,omitempty"`
+	// Backups: the old backups a clean-up couldn't delete (a rotation-failed problem), each as the page names a
+	// backup; Count is then how many others it did delete.
+	Backups []BackupNotDeleted `json:"backups,omitempty"`
+}
+
+// BackupNotDeleted is a backup HOPS couldn't delete, with what the page names it by (its time, what made it), and
+// why, in plain words (owner 2026-12-05: a backup is named by its time to the second, never its file name).
+type BackupNotDeleted struct {
+	CreatedAt string `json:"createdAt"`
+	Reason    string `json:"reason" ts:"BackupReason"`
+	UpgradeTo string `json:"upgradeTo,omitempty"`
+	Why       string `json:"why"`
 }
 
 // DamagedCopy is a copy of a damaged database HOPS set aside in its data folder.
@@ -177,6 +189,8 @@ type BackupCleanupDone struct {
 	// Pictures: how many picture files only those backups needed were deleted with them.
 	Pictures int    `json:"pictures"`
 	Error    string `json:"error,omitempty"`
+	// Failed: each backup it couldn't delete (Error says it in HOPS's words too).
+	Failed []BackupNotDeleted `json:"failed,omitempty"`
 	// Warning: what the picture sweep after them couldn't do (plain words), "" when it finished.
 	Warning string `json:"warning,omitempty"`
 }

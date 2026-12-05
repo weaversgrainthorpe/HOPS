@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseCheckStatus, runningPartText, checkedLines, checkedHeadingWords, checkView, outsideFound, uncheckedList } from './databaseCheck';
-import { formatDate } from './dateTime';
+import { formatDate, backupTime } from './dateTime';
 
 // Task 178: what HOPS sends about each part of the database check, read strictly: anything this page
 // can't read is said as such, never shown as fine.
@@ -120,20 +120,21 @@ describe('databaseCheck parts', () => {
     expect(runningPartText({ runningPart: 5, runningParts: 5, runningPartName: 'backups' })).toBe('Checking the backups (part 5 of 5)…');
   });
 
-  it('backups HOPS couldn\'t all check are named by their date, in the Date and time style, and keep the damaged count (review F11, R2-1)', () => {
+  it('backups HOPS couldn\'t all check are named by THE backup time (seconds, always), in the Date and time style, and keep the damaged count (review F11, R2-1; owner 2026-12-05)', () => {
     const at = (parts: unknown[], style: 'named' | 'iso' = 'named') =>
       checkedLines(parseCheckStatus({ running: false, last: last({ trigger: 'button', parts }) }).last!, style).find((x) => x.part === 'backups');
     const one = { createdAt: '2026-11-01T08:37:48Z', kind: 'manual', why: 'the disk is full' };
     const l = at([{ part: 'backups', state: 'couldnt', problems: 2, backupsChecked: 5, reason: "HOPS couldn't check 1 of the backups", uncheckedBackups: [one] }]);
     expect(l?.text).toBe(
-      `couldn't check: HOPS couldn't check 1 of the backups: the backup from ${formatDate(one.createdAt, 'dateTime', 'named')} (the disk is full). Of the 5 checked, 2 are damaged: they are marked in the list on Settings › Backups`
+      `couldn't check: HOPS couldn't check 1 of the backups: the backup from ${backupTime(one.createdAt, 'named')} (the disk is full). Of the 5 checked, 2 are damaged: they are marked in the list on Settings › Backups`
     );
-    expect(l?.text).not.toMatch(/GMT|:48/);
+    expect(l?.text).toContain('08:37:48');
+    expect(l?.text).not.toMatch(/GMT/);
     // The style is the page's one Date and time style.
     expect(at([{ part: 'backups', state: 'couldnt', problems: 0, backupsChecked: 5, reason: 'r', uncheckedBackups: [one] }], 'iso')?.text).toContain(
-      `the backup from ${formatDate(one.createdAt, 'dateTime', 'iso')} (the disk is full)`
+      `the backup from ${backupTime(one.createdAt, 'iso')} (the disk is full)`
     );
-    // Two in one minute: what made them; the same kind too: their seconds (as the rows).
+    // Each has its seconds; two in the same second add what made them.
     const two = at([
       {
         part: 'backups',
@@ -144,14 +145,15 @@ describe('databaseCheck parts', () => {
         uncheckedBackups: [
           { createdAt: '2026-11-01T08:37:48Z', kind: 'manual', why: 'a' },
           { createdAt: '2026-11-01T08:37:10Z', kind: 'startup', why: 'b' },
-          { createdAt: '2026-11-01T08:37:05Z', kind: 'startup', why: 'c' },
+          { createdAt: '2026-11-01T08:37:10Z', kind: 'pre-config-update', why: 'c' },
           { why: "its details couldn't be read" },
           { rest: true, why: 'the check was stopped' }
         ]
       }
     ])?.text;
-    expect(two).toContain(`the backup from ${formatDate('2026-11-01T08:37:48Z', 'dateTime', 'named')} (You made it) (a)`);
-    expect(two).toContain(`the backup from ${formatDate('2026-11-01T08:37:10Z', 'dateTimeSeconds', 'named')} (When HOPS started) (b)`);
+    expect(two).toContain(`the backup from ${backupTime('2026-11-01T08:37:48Z', 'named')} (a)`);
+    expect(two).toContain(`the backup from ${backupTime('2026-11-01T08:37:10Z', 'named')} (When HOPS started) (b)`);
+    expect(two).toContain(`the backup from ${backupTime('2026-11-01T08:37:10Z', 'named')} (Before a change) (c)`);
     expect(two).toContain("a backup file (its details couldn't be read) and the rest (the check was stopped)");
     // Sent without the list (or an older HOPS): the reason alone.
     expect(at([{ part: 'backups', state: 'couldnt', problems: 0, backupsChecked: 5, reason: 'x' }])?.text).toBe("couldn't check: x");

@@ -510,7 +510,8 @@ background picker and message in HOPS look and read the same.
   and says so.
 - **Date and time style:** every date and time looks the same way (*18 Nov
   2026, 14:02*), in the HOPS time zone (Settings › Global settings › Time
-  zone). Choose another for everyone in Settings › Global settings › Look &
+  zone). Times are to the minute, except in Settings › Logs and for backups,
+  which always show their seconds (*18 Nov 2026, 14:02:33*). Choose another for everyone in Settings › Global settings › Look &
   motion.
 - **Check for a newer HOPS when you ask.** About HOPS › **Check now** asks
   GitHub (sending nothing about you), says what it found and when, and

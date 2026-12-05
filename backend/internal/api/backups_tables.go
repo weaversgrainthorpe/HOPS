@@ -135,11 +135,14 @@ func backupFactProblems(f store.BackupFacts) []database.BackupProblem {
 	if rf := f.Rotation; rf != nil {
 		reason := rf.Why
 		if len(rf.Failed) > 0 {
+			// The page names each backup by its time and what made it (the problem's Backups, notDeleted); these
+			// words are for anything else that reads the answer: the time to the second, in the HOPS time zone,
+			// never the file name.
 			parts := make([]string, len(rf.Failed))
 			for i, x := range rf.Failed {
-				parts[i] = x.FileName + " (" + x.Why + ")"
+				parts[i] = "the one made at " + hopstime.Words(time.UnixMilli(x.MadeAt)) + " (" + x.Why + ")"
 			}
-			reason = "the old backup " + parts[0] + " couldn't be deleted"
+			reason = "the old backup made at " + hopstime.Words(time.UnixMilli(rf.Failed[0].MadeAt)) + " (" + rf.Failed[0].Why + ") couldn't be deleted"
 			if len(parts) > 1 {
 				reason = fmt.Sprintf("%d old backups couldn't be deleted: %s", len(parts), strings.Join(parts, "; "))
 			}
@@ -147,7 +150,8 @@ func backupFactProblems(f store.BackupFacts) []database.BackupProblem {
 				reason += fmt.Sprintf("; the other %d were deleted", rf.Deleted)
 			}
 		}
-		out = append(out, database.BackupProblem{Kind: database.ProblemRotationFailed, At: time.UnixMilli(rf.At), Reason: reason})
+		out = append(out, database.BackupProblem{Kind: database.ProblemRotationFailed, At: time.UnixMilli(rf.At), Reason: reason,
+			Count: rf.Deleted})
 	}
 	if sw := f.Sweep; sw != nil {
 		// Count: how many picture files it couldn't delete (0: the sweep couldn't run at all). The page leads
@@ -268,8 +272,12 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	}
 	out.Problems = make([]store.BackupProblem, 0, len(problems))
 	for _, p := range problems {
-		out.Problems = append(out.Problems, store.BackupProblem{Kind: p.Kind, Trigger: p.Trigger, At: hopstime.Stamp(p.At),
-			Reason: p.Reason, Count: p.Count, FileUnchecked: p.FileUnchecked})
+		sent := store.BackupProblem{Kind: p.Kind, Trigger: p.Trigger, At: hopstime.Stamp(p.At),
+			Reason: p.Reason, Count: p.Count, FileUnchecked: p.FileUnchecked}
+		if rf := facts.Rotation; p.Kind == database.ProblemRotationFailed && rf != nil && len(rf.Failed) > 0 {
+			sent.Backups = notDeleted(rf.Failed)
+		}
+		out.Problems = append(out.Problems, sent)
 	}
 	// Clean up now shows only when it would delete something; a count that can't be worked out isn't sent, and
 	// the page shows the button (its preview says why).
@@ -657,6 +665,9 @@ func (r *Router) handleBackupCleanupTables(w http.ResponseWriter, req *http.Requ
 		if err != nil {
 			logRaw("backups: some old backups couldn't be deleted", err)
 			out.Error = "Some old backups couldn't be deleted: " + storePlain(err)
+			if done != nil {
+				out.Failed = notDeleted(done.Failed)
+			}
 		}
 		writeJSON(w, out)
 	default:
@@ -671,4 +682,13 @@ func formatThousands(n int) string {
 		s = s[:i] + "," + s[i:]
 	}
 	return s
+}
+
+// notDeleted is each backup a clean-up couldn't delete, as the page names it.
+func notDeleted(failed []store.RotationFailure) []store.BackupNotDeleted {
+	out := make([]store.BackupNotDeleted, len(failed))
+	for i, f := range failed {
+		out[i] = store.BackupNotDeleted{CreatedAt: hopstime.MillisText(f.MadeAt), Reason: f.Reason, UpgradeTo: f.UpgradeTo, Why: f.Why}
+	}
+	return out
 }
