@@ -22,6 +22,10 @@ import (
 // database is copied as it is to hops.db.damaged-<UTC time> beside it (keepDamagedCopy) and the restore goes
 // on. Settings › Backups lists each copy with Download and Delete; HOPS never deletes one by itself. They are
 // never a backup HOPS restores.
+//
+// A restore that couldn't be applied at a start leaves the backup's unpacked file set aside as hops.db.restore-failed
+// (with its journal or write-ahead log, if it had one). It is listed the same way, with Download and Delete (3.6b
+// review S2); the next restore that fails replaces it.
 
 // KeptDamagedCopy is one copy kept aside.
 type KeptDamagedCopy struct {
@@ -31,13 +35,27 @@ type KeptDamagedCopy struct {
 	// KeptAt: when it was kept: its name's time (UTC, ending in Z), or, for a copy an older release named in its
 	// computer's clock (no Z), the file's saved date.
 	KeptAt time.Time
+	// RestoreFailed: the backup's unpacked file a restore that failed at a start set aside, not a damaged database.
+	RestoreFailed bool
 }
 
 // ErrNoDamagedCopy: no damaged copy by that name (or not a damaged copy's name).
 var ErrNoDamagedCopy = errors.New("no such damaged copy")
 
-var damagedCopyName = regexp.MustCompile(`^` + regexp.QuoteMeta(liveDBName+database.DamagedCopyPrefix) +
-	`\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z?(-\d+)?$`)
+var damagedCopyName = regexp.MustCompile(`^(` + regexp.QuoteMeta(liveDBName+database.DamagedCopyPrefix) +
+	`\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z?(-\d+)?|` + regexp.QuoteMeta(restoreFailedName) + `)$`)
+
+// restoreFailedName is the file a restore that failed at a start set aside (database.FailedRestoreSuffix).
+const restoreFailedName = liveDBName + database.FailedRestoreSuffix
+
+// copyCompanions are the files that may sit beside a kept copy: a damaged copy's write-ahead log; the set-aside
+// restore's journal too.
+func copyCompanions(name string) []string {
+	if name == restoreFailedName {
+		return []string{"-journal", "-wal"}
+	}
+	return []string{"-wal"}
+}
 
 // damagedCopyKeptAt is when the copy name (its file fi) was kept, in ms: the UTC time its name carries, else the
 // file's saved date (backupSavedDate).
@@ -69,16 +87,19 @@ func (s *BackupService) DamagedCopies() ([]KeptDamagedCopy, error) {
 			return nil, err
 		}
 		size := fi.Size()
-		if wi, err := os.Lstat(filepath.Join(s.dataDir, e.Name()+"-wal")); err == nil {
-			size += wi.Size()
+		for _, suf := range copyCompanions(e.Name()) {
+			if wi, err := os.Lstat(filepath.Join(s.dataDir, e.Name()+suf)); err == nil {
+				size += wi.Size()
+			}
 		}
-		out = append(out, KeptDamagedCopy{Name: e.Name(), Bytes: size, KeptAt: time.UnixMilli(damagedCopyKeptAt(e.Name(), fi)).UTC()})
+		out = append(out, KeptDamagedCopy{Name: e.Name(), Bytes: size, KeptAt: time.UnixMilli(damagedCopyKeptAt(e.Name(), fi)).UTC(),
+			RestoreFailed: e.Name() == restoreFailedName})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name > out[j].Name })
 	return out, nil
 }
 
-// DamagedCopyFiles are the files of the damaged copy name: the copy, and its write-ahead log when it has one.
+// DamagedCopyFiles are the files of the damaged copy name: the copy, then its companions it has (copyCompanions).
 func (s *BackupService) DamagedCopyFiles(name string) ([]string, error) {
 	if !damagedCopyName.MatchString(name) {
 		return nil, ErrNoDamagedCopy
@@ -89,8 +110,10 @@ func (s *BackupService) DamagedCopyFiles(name string) ([]string, error) {
 		return nil, ErrNoDamagedCopy
 	}
 	files := []string{p}
-	if wi, err := os.Lstat(p + "-wal"); err == nil && wi.Mode().IsRegular() {
-		files = append(files, p+"-wal")
+	for _, suf := range copyCompanions(name) {
+		if wi, err := os.Lstat(p + suf); err == nil && wi.Mode().IsRegular() {
+			files = append(files, p+suf)
+		}
 	}
 	return files, nil
 }
@@ -136,7 +159,7 @@ func (s *BackupService) ScrubbedDamagedCopy(ctx context.Context, name string) (s
 	for i, f := range files {
 		dst := tmp
 		if i > 0 {
-			dst = tmp + "-wal"
+			dst = tmp + strings.TrimPrefix(f, files[0]) // its companion's own ending: -journal or -wal
 		}
 		if err := copyTo(f, dst); err != nil {
 			drop()

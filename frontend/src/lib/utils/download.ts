@@ -42,6 +42,7 @@ export function backupDownloadName(createdAt: string): string {
 }
 
 /** A damaged copy's download (as it is: with what the damage stopped HOPS taking out), named with when it was kept. */
-export function damagedCopyDownloadName(createdAt: string, asItIs: boolean): string {
-  return downloadName(asItIs ? 'damaged copy as it is' : 'damaged copy', 'zip', { time: true, now: toMoment(createdAt) ?? undefined });
+export function damagedCopyDownloadName(createdAt: string, asItIs: boolean, restoreFailed = false): string {
+  const what = restoreFailed ? 'restore that failed' : 'damaged copy';
+  return downloadName(asItIs ? `${what} as it is` : what, 'zip', { time: true, now: toMoment(createdAt) ?? undefined });
 }

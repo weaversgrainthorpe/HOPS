@@ -50,6 +50,7 @@ describe('downloadBlob (rulebook 57, audit D12)', () => {
       expect(backupTime('2026-07-05T06:23:11.480Z', 'named')).toBe('5 Jul 2026, 07:23:11');
       expect(damagedCopyDownloadName('2026-07-05T06:23:11Z', false)).toBe('hops-damaged-copy-2026-07-05-072311.zip');
       expect(damagedCopyDownloadName('2026-07-05T06:23:11Z', true)).toBe('hops-damaged-copy-as-it-is-2026-07-05-072311.zip');
+      expect(damagedCopyDownloadName('2026-07-05T06:23:11Z', false, true)).toBe('hops-restore-that-failed-2026-07-05-072311.zip');
     } finally {
       setHopsTimeZone('UTC');
     }

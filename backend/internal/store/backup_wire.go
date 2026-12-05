@@ -134,6 +134,8 @@ type DamagedCopy struct {
 	Name      string `json:"name"`
 	Size      int64  `json:"size"`
 	CreatedAt string `json:"createdAt"`
+	// RestoreFailed: the backup's unpacked file a restore that failed at a start set aside, not a damaged database.
+	RestoreFailed bool `json:"restoreFailed,omitempty"`
 }
 
 // BackupMade is POST /api/backups.

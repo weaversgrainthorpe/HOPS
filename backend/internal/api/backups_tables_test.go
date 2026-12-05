@@ -547,6 +547,39 @@ func TestBackupsTablesDamagedCopyIsListedDownloadedAndDeleted(t *testing.T) {
 	}
 }
 
+// The backup's unpacked file a restore that failed at a start set aside is listed with the damaged copies, with
+// its journal: a scrubbed Download (named as such) and Delete, which removes the journal too (3.6b review S2).
+func TestBackupsTablesTheSetAsideRestoreIsListedDownloadedAndDeleted(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	const name = "hops.db.restore-failed"
+	kept := filepath.Join(r.config.DataDir, name)
+	if _, err := db.ExecContext(t.Context(), `VACUUM INTO ?`, kept); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(kept+"-journal", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	copies := listOf(backupsListed(t, h, session), "damagedCopies")
+	if len(copies) != 1 || copies[0]["name"] != name || copies[0]["restoreFailed"] != true ||
+		!strings.HasSuffix(fmt_(copies[0]["createdAt"]), "Z") {
+		t.Fatalf("listed: %v", copies)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest(http.MethodGet, "/api/backups/damaged-copy?name="+name, nil, session, csrf))
+	if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Disposition"), "hops-restore-that-failed-") {
+		t.Fatalf("scrubbed download: %d %v %s", w.Code, w.Header(), w.Body.String())
+	}
+	if code, b := send(t, h, http.MethodDelete, "/api/backups/damaged-copy?name="+name, nil, session, csrf); code != http.StatusOK {
+		t.Fatalf("delete: %d %v", code, b)
+	}
+	for _, p := range []string{kept, kept + "-journal"} {
+		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s after Delete: %v", filepath.Base(p), err)
+		}
+	}
+}
+
 // Every change to the tables is backed up first: one backup for the change, listed; a second change made at once
 // has its own.
 func TestBackupsTablesBackupBeforeEachChange(t *testing.T) {

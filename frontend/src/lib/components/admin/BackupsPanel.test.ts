@@ -960,6 +960,18 @@ describe('BackupsPanel: damaged copies', () => {
     expect(row.closest('[data-damaged-copy]')?.textContent).not.toContain(copy.name);
   });
 
+  it('lists the backup a restore that failed at a restart set aside as such, with Download and Delete (3.6b review S2)', async () => {
+    const failed = { name: 'hops.db.restore-failed', size: 4096, createdAt: '2026-11-25T06:00:00Z', restoreFailed: true };
+    listed({ backups: [backup], problems: [], damagedCopies: [failed] });
+    vi.mocked(downloadDamagedCopy).mockResolvedValue(new Blob(['zip']));
+    render(BackupsPanel);
+    const row = (await screen.findByText(/^Restore that failed kept from /)).closest('[data-damaged-copy]');
+    expect(row?.textContent).toContain('kept until you delete it or another restore fails');
+    expect(screen.getByRole('button', { name: /^Delete Restore that failed kept from/ })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: /^Download Restore that failed kept from/ }));
+    await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^hops-restore-that-failed-/)));
+  });
+
   it('scrubbable: downloads the scrubbed copy, no warning', async () => {
     vi.mocked(downloadDamagedCopy).mockResolvedValue(new Blob(['zip']));
     render(BackupsPanel);

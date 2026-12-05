@@ -405,8 +405,8 @@
     await loadBackups();
   }
 
-  /** A damaged copy's row label. */
-  const keptLabel = (c: DamagedCopy) => `Damaged copy kept from ${backupWhen(c)}`;
+  /** A damaged copy's row label; the backup's unpacked file a restore that failed at a restart set aside reads as such. */
+  const keptLabel = (c: DamagedCopy) => `${c.restoreFailed ? 'Restore that failed' : 'Damaged copy'} kept from ${backupWhen(c)}`;
 
   /**
    * Download a damaged copy: without its sign-in records and secret keys when the damage allows (the
@@ -435,12 +435,12 @@
           confirmStyle: 'warning',
         });
         if (!ok) return;
-        downloadBlob(await downloadDamagedCopy(c.name, true), damagedCopyDownloadName(c.createdAt, true));
+        downloadBlob(await downloadDamagedCopy(c.name, true), damagedCopyDownloadName(c.createdAt, true, c.restoreFailed));
         return;
       }
-      downloadBlob(blob, damagedCopyDownloadName(c.createdAt, false));
+      downloadBlob(blob, damagedCopyDownloadName(c.createdAt, false, c.restoreFailed));
     } catch (err) {
-      actionError = led("Couldn't download the damaged copy", err);
+      actionError = led(c.restoreFailed ? "Couldn't download the restore that failed" : "Couldn't download the damaged copy", err);
       toast.error(actionError);
     } finally {
       actionInProgress = null;
@@ -452,7 +452,9 @@
     const label = keptLabel(c);
     const confirmed = await confirm({
       title: `Delete "${label}"?`,
-      message: "This copy of the damaged database is removed from HOPS's data folder. This can't be undone.",
+      message: c.restoreFailed
+        ? "The backup's copy that couldn't be restored is removed from HOPS's data folder. This can't be undone."
+        : "This copy of the damaged database is removed from HOPS's data folder. This can't be undone.",
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });
@@ -464,7 +466,7 @@
       await deleteDamagedCopy(c.name);
       toast.success(`Deleted "${label}"`);
     } catch (err) {
-      actionError = led("Couldn't delete the damaged copy", err);
+      actionError = led(c.restoreFailed ? "Couldn't delete the restore that failed" : "Couldn't delete the damaged copy", err);
       toast.error(actionError);
     } finally {
       actionInProgress = null;
@@ -905,7 +907,7 @@
         <LoadError what="the copies of a damaged database" error={damagedCopiesError} whole retryLabel="Retry the damaged copies" onretry={() => loadBackups({ quiet: true })} />
       </div>
     {:else if damagedCopies.length > 0}
-      <!-- THE backup row, for a damaged database kept aside before a restore: Download and Delete. -->
+      <!-- THE backup row, for a damaged database kept aside before a restore, and for the backup a restore that failed at a restart set aside: Download and Delete. -->
       <div class="backup-list" data-testid="damaged-copies">
         {#each damagedCopies as c (c.name)}
           {@const busy = actionInProgress === c.name}
@@ -914,7 +916,7 @@
             <div class="backup-info">
               <span class="backup-name" title={c.name}>{label}</span>
               <span class="backup-meta">
-                {sizeText(c.size)} &middot; <span class="kept">kept until you delete it; not a backup HOPS can restore</span>
+                {sizeText(c.size)} &middot; <span class="kept">{c.restoreFailed ? 'kept until you delete it or another restore fails' : 'kept until you delete it'}; not a backup HOPS can restore</span>
               </span>
             </div>
             <div class="backup-actions">

@@ -658,8 +658,11 @@ func (r *Router) handleDamagedCopy(w http.ResponseWriter, req *http.Request) {
 // was kept (its file's), as the page lists it: the browser's damagedCopyDownloadName gives the same.
 func damagedCopyDownloadName(file string, asItIs bool) string {
 	what := "damaged copy"
+	if filepath.Base(file) == "hops.db"+database.FailedRestoreSuffix {
+		what = "restore that failed" // the backup's unpacked file a failed restore set aside (3.6b review S2)
+	}
 	if asItIs {
-		what = "damaged copy as it is"
+		what += " as it is"
 	}
 	at := time.Now()
 	if fi, err := os.Stat(file); err == nil {
@@ -671,7 +674,7 @@ func damagedCopyDownloadName(file string, asItIs bool) string {
 }
 
 // sendZip sends files as the .zip archive, the first one named name inside
-// it and the others (its WAL) name-wal.
+// it and the others (its WAL, or a set-aside restore's journal) name with their own ending.
 func sendZip(w http.ResponseWriter, archive string, files []string, name string) {
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+archive+`"`)
@@ -680,7 +683,7 @@ func sendZip(w http.ResponseWriter, archive string, files []string, name string)
 	for i, f := range files {
 		inside := name
 		if i > 0 {
-			inside = name + "-wal"
+			inside = name + strings.TrimPrefix(f, files[0])
 		}
 		if err := addFileToZip(zw, f, inside); err != nil {
 			// The headers are sent: the download is cut short, which the browser shows as failed.

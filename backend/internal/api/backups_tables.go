@@ -293,7 +293,8 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 		out.DamagedCopiesError = plainFailure("Couldn't look for copies of a damaged database kept in HOPS's data folder", err)
 	} else {
 		for _, c := range dc {
-			out.DamagedCopies = append(out.DamagedCopies, store.DamagedCopy{Name: c.Name, Size: c.Bytes, CreatedAt: hopstime.Stamp(c.KeptAt)})
+			out.DamagedCopies = append(out.DamagedCopies, store.DamagedCopy{Name: c.Name, Size: c.Bytes, CreatedAt: hopstime.Stamp(c.KeptAt),
+				RestoreFailed: c.RestoreFailed})
 		}
 	}
 	writeJSON(w, out)

@@ -524,6 +524,7 @@ export interface DamagedCopy {
   name: string;
   size: number;
   createdAt: string;
+  restoreFailed?: boolean;
 }
 
 /** Go: store.BackupMade */
