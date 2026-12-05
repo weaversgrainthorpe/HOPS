@@ -12,7 +12,7 @@ import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../
 // A dashboard's QR code has the HOPS
 // bunny in its centre, in the modal and in the downloaded SVG, and it still decodes.
 // Upload limits still at the old v2.2.1 defaults move to the new defaults at
-// startup with a one-time notice that stays, across restarts, until dismissed.
+// startup, said by a line of the upgrade's list, whose notice stays, across restarts, until dismissed.
 
 /** Render an SVG in the browser onto a white canvas and decode it with jsQR (test-only devDependency;
  *  Playwright's Chromium on Linux has no BarcodeDetector). */
@@ -179,15 +179,25 @@ c.commit()
 	test('moves the untouched background limit, keeps the admin-set icon limit, and says so until dismissed', async ({ browser }) => {
 		const { ctx, page } = await signIn(browser);
 		try {
-			const text =
-				'Upload limits updated to the new defaults: Largest background 50 MB → 25 MB. Limits you had changed yourself were left as they were.';
-			const notice = page.locator('.server-notice').filter({ hasText: 'Upload limits updated to the new defaults' });
-			await expect(notice).toHaveCount(1);
-			await expect(notice).toContainText(text);
+			// Owner, 2026-12-05 ("Lines in the list"): the move is a line of the upgrade's list, in its one notice behind
+			// "Show the list", with the same facts: which limit moved, from what to what, and that the limits the admin
+			// had changed were left (the icon limit has no line of its own).
+			const notice = page.locator('.server-notice').filter({ hasText: 'changed how it stores your data' });
+			const lines = notice.locator('details.list > ul > li');
+			const moved = `"Largest background" was at its old default (50 MB), so it now follows HOPS's default, 25 MB.`;
+			const left = 'Settings you had changed yourself were left as they were.';
+			async function saysTheMove() {
+				await expect(notice).toHaveCount(1);
+				await notice.getByText('Show the list', { exact: true }).click();
+				await expect(lines.filter({ hasText: moved })).toHaveCount(1);
+				await expect(lines.filter({ hasText: left })).toHaveCount(1);
+				await expect(lines.filter({ hasText: '"Largest icon"' })).toHaveCount(0);
+			}
+			await saysTheMove();
 
 			const bg = page.getByLabel('Largest background', { exact: true });
 			await expect(bg).toHaveValue('25');
-			await expect(page.locator('.row').filter({ has: bg })).toContainText('Default 25 MB');
+			await expect(page.locator('.row').filter({ has: bg })).toContainText('Default (25 MB)');
 			await expect(page.getByLabel('Largest icon', { exact: true })).toHaveValue('4');
 			await expect(page.getByLabel('Largest import file', { exact: true })).toHaveValue('50');
 			const list = await (await page.request.get('/api/settings')).json();
@@ -200,8 +210,7 @@ c.commit()
 			await stop();
 			await start();
 			await page.reload();
-			await expect(notice).toHaveCount(1);
-			await expect(notice).toContainText(text);
+			await saysTheMove();
 			await expect(page.getByLabel('Largest background', { exact: true })).toHaveValue('25');
 			await expect(page.getByLabel('Largest icon', { exact: true })).toHaveValue('4');
 

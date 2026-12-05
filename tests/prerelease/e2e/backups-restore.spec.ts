@@ -199,7 +199,8 @@ c.commit()
 		const failed = backupsDialog().locator('.alert-error[data-problem-kind="restore-failed"]');
 		await expect(failed).toContainText(/^Couldn't restore the backup from \d{1,2} \w{3} \d{4}, \d{2}:\d{2}:\d{2} when HOPS restarted \(/);
 		await expect(failed).toContainText('HOPS is running on the data it had before.');
-		await expect(failed).toContainText('listed below as the restore that failed, with Download and Delete');
+		// Phase 3.6c: the store's notice, kept by its cause; its copy's line names where the copy is listed.
+		await expect(failed).toContainText('listed on Settings › Backups as the restore that failed, with Download and Delete');
 		await failed.getByText('Details').click();
 		await expect(failed.locator('pre')).not.toBeEmpty();
 		const kept = backupsDialog().locator('[data-damaged-copy="hops.db.restore-failed"]');
@@ -266,24 +267,19 @@ c.close()
 			expect(names).not.toContain('Still here after a failed restore');
 			expect(names).not.toContain('Kept in the backup');
 
-			// "After the restore, …" says it was converted, and that today's backgrounds list is kept.
+			// Phase 3.6c: the restored data's own notices say what happened, on the screen. The conversion's list, in its
+			// notice behind "Show the list", names the folder made bigger and what it moved down; and today's
+			// backgrounds list is kept, said once.
 			await openBackups();
-			const notes = backupsDialog().locator('[data-problem-kind]', { hasText: 'After the restore, ' });
-			await expect(notes).toContainText('After the restore, the backup, made by an older HOPS, was converted to the form HOPS uses now.');
-			await expect(notes).toContainText("It was made before backups held the backgrounds list, so Settings › Backgrounds keeps today's list");
-
-			// The upgrade's list, kept in the restored data, names the folder made bigger and what it moved down.
-			const listed = JSON.parse(execFileSync('python3', ['-I', '-c', `
-import sqlite3, sys, json
-c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
-rows = c.execute(
-    "SELECT u.place_name, m.name FROM upgrade_changes u"
-    " JOIN notices n ON n.id = u.notice_id AND n.kind = 'upgrade-changes'"
-    " JOIN upgrade_change_moved m ON m.notice_id = u.notice_id AND m.seq = u.seq"
-    " WHERE u.kind = 'folder-grown' ORDER BY u.seq, m.position").fetchall()
-print(json.dumps(rows))
-`, path.join(dataDir, 'hops.db')], { encoding: 'utf8' })) as [string, string][];
-			expect(listed.map(([folder, name]) => `${folder}: ${name}`)).toEqual(expect.arrayContaining(['Tight: Beside', 'Tight: Below']));
+			const upgrade = page.locator('.server-notice').filter({ hasText: 'changed how it stores your data' });
+			await expect(upgrade).toHaveCount(1);
+			await upgrade.getByText('Show the list', { exact: true }).click();
+			const grown = upgrade.locator('details.list > ul > li').filter({ hasText: '"Tight"' }).filter({ hasText: 'so it was made' });
+			await expect(grown).toHaveCount(1);
+			await expect(grown).toContainText('Beside');
+			await expect(grown).toContainText('Below');
+			await expect(page.locator('.server-notice').filter({ hasText:
+				"The backup you restored was made before backups held the backgrounds list, so Settings › Backgrounds keeps today's list" })).toHaveCount(1);
 
 			// Today's backups and their pins stay listed, and the safety backup of how things were is pinned.
 			const after = (await list()).backups;

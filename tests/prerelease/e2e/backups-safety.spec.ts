@@ -123,7 +123,6 @@ c.commit()
 	});
 
 	test('a save still goes through, and its backup warning stays on screen in the editor', async () => {
-		test.skip(true, "its expected warning words are from before 3.6a's reviewed sentence (phase 3.6c)"); // weakened-test: allow owner 2026-12-05: tests 1, 3, 4, 6 on now, this one in 3.6c
 		await createDashboardViaUI(page, 'Backup safety');
 		// Clear any earlier toasts so the one checked is the editor save's.
 		const closers = page.locator('.toast .toast-close');
@@ -138,10 +137,12 @@ c.commit()
 		await toolbar.getByRole('button', { name: /Save/ }).click();
 		const resp = await saved;
 		expect(resp.status(), 'the save is not blocked by the failed backup').toBe(200);
-		expect((await resp.json()).warning).toContain('Saved, but the backup HOPS takes before each change failed');
-		const warn = page.locator('.toast.toast-warning', { hasText: 'Saved, but the backup HOPS takes before each change failed' });
+		// 3.6a's reviewed sentence: the change was made, what HOPS couldn't do, and what to do.
+		const lead = "Your change was made, but HOPS couldn't make the backup it takes before each change";
+		expect((await resp.json()).warning).toContain(lead);
+		const warn = page.locator('.toast.toast-warning', { hasText: lead });
 		await expect(warn).toBeVisible();
-		await expect(warn).toContainText('See Settings › Logs');
+		await expect(warn).toContainText('may write to its backups folder; the next change makes one.');
 		// Not a 4-second flash: still there well after an ordinary toast would have gone.
 		await page.waitForTimeout(6_000);
 		await expect(warn).toBeVisible();
@@ -223,7 +224,6 @@ c.commit()
 	});
 
 	test('a working restore takes its safety backup, restarts, and is applied on the next start', async () => {
-		test.skip(true, 'it uses the dashboard the save test (skipped until 3.6c) makes (phase 3.6c)'); // weakened-test: allow owner 2026-12-05: tests 1, 3, 4, 6 on now, this one in 3.6c
 		// The dashboard made above exists now; the backup just created holds it. Delete it, then
 		// restore that backup: the dashboard comes back.
 		const before = await (await page.request.get('/api/config')).json();
