@@ -431,6 +431,12 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 		if _, err := MarkDoneOnce(ctx, tx, onceRestoreConverted, u.now); err != nil {
 			return nil, err
 		}
+		// Kept with the conversion, so a stop before the carry still says it at the next start (3.6b review S8).
+		if u.df != nil && u.df.bgList == nil {
+			if _, err := MarkDoneOnce(ctx, tx, onceRestoreNoBackgroundsList, u.now); err != nil {
+				return nil, err
+			}
+		}
 		// A restored backup's admin is the one its Restore dialog gave (StageRestore): never "admin"/"admin" (C5).
 		if _, err := ReadAdmin(ctx, tx); err != nil {
 			return nil, failure(restoreConvertNoAdmin, "keeping the restored backup's admin account", err)

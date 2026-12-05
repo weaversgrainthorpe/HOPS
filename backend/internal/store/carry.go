@@ -188,7 +188,7 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 		}
 	}
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM once_done WHERE name = ?`, onceRestoreConverted); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM once_done WHERE name IN (?, ?)`, onceRestoreConverted, onceRestoreNoBackgroundsList); err != nil {
 		return nil, failure(carryFailed, "removing the conversion's mark from the staged file", err)
 	}
 	for _, t := range carryClears {
@@ -373,6 +373,10 @@ func replaceWith(tables ...string) func(ctx context.Context, q querier, d groupD
 // its time is the conversion's list of removed pictures (event "restore"), which the carry keeps beside today's
 // lists. The carry removes the mark, so it never outlives the restore.
 const onceRestoreConverted = "restore-converted"
+
+// onceRestoreNoBackgroundsList marks, beside onceRestoreConverted, a converted backup made before backups held the
+// backgrounds list (RestoreConversion.NoBackgroundsList); the carry removes it with the other.
+const onceRestoreNoBackgroundsList = "restore-no-backgrounds-list"
 
 // writeRemovals: the staged file's lists of removed pictures are replaced with today's, except the list the
 // conversion of this restore wrote (a power cut between the conversion and the carry's commit converts nothing

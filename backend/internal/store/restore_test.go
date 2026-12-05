@@ -348,7 +348,14 @@ func TestARestoreStoppedAfterItsConversionKeepsTheConversionsListAtTheNextStart(
 	if err != nil || !applied.Applied() || applied.Converted == nil || !applied.Converted.Earlier {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
+	// The missing backgrounds list is still said after the stop (3.6b review S8), and its mark goes with the carry.
+	if w := applied.RestoreNotes(); !strings.Contains(w, "made before backups held the backgrounds list") {
+		t.Fatalf("the missing backgrounds list isn't said after the stop: %q", w)
+	}
 	live := openLiveDB(t, f.dir)
+	if n := count(t, live, `SELECT count(*) FROM once_done WHERE name LIKE 'restore-%'`); n != 0 {
+		t.Fatalf("%d restore marks outlived the restore", n)
+	}
 	if n := count(t, live, `SELECT count(*) FROM removed_pictures r JOIN picture_removals p ON p.id = r.removal_id
 WHERE p.event = 'restore' AND p.happened_at = 1700000000000 AND r.address LIKE '%icons/a.png'`); n != 1 {
 		t.Fatal("the conversion's list of removed pictures didn't survive the carry at the next start")

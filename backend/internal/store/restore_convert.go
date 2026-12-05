@@ -79,6 +79,11 @@ func ConvertRestored(ctx context.Context, stagedPath, dataDir, release string, f
 		if err != nil {
 			return nil, err
 		}
+		if out.Earlier {
+			if _, out.NoBackgroundsList, err = DoneOnce(ctx, db, onceRestoreNoBackgroundsList); err != nil {
+				return nil, err
+			}
+		}
 		return out, nil
 	case FormEmpty:
 		return nil, failure(restoreConvertFailed, "reading the staged file", errors.New("an empty database"))
