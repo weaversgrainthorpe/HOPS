@@ -1308,7 +1308,7 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 
 	dashboardId := req.URL.Query().Get("dashboardId")
 	format := req.URL.Query().Get("format")
-	filename := "hops-config"
+	what, fallback := "config", "" // the file's name: the one namer, hopstime.DownloadName (owner 2026-12-05)
 	exportType := "full"
 
 	// scope=dashboards is Export all: every dashboard and nothing else (no
@@ -1321,7 +1321,7 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 		}
 		cfg = configdoc.Obj{"dashboards": list}
 		exportType = "dashboards"
-		filename = "hops-all-dashboards"
+		what = "all dashboards"
 	case scope != "":
 		writeDevRefusal(w, "Unknown export scope "+strconv.Quote(scope)+": use scope=dashboards (without dashboardId) for Export all", http.StatusBadRequest)
 		return
@@ -1336,9 +1336,8 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 		}
 		cfg = configdoc.Obj{"dashboards": []interface{}{target}}
 		exportType = "single-dashboard"
-		if name, _ := target["name"].(string); name != "" {
-			filename = "hops-" + strings.ToLower(strings.ReplaceAll(name, " ", "-"))
-		}
+		name, _ := target["name"].(string)
+		what, fallback = name, "dashboard"
 	}
 
 	// The layout-form marker travels in config.layoutVersion (also for a
@@ -1392,13 +1391,13 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 		}
 		r.setImportWarning(w, yamlBytes)
 		w.Header().Set("Content-Type", "application/x-yaml")
-		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s.yaml", filename))
+		w.Header().Set("Content-Disposition", `attachment; filename="`+hopstime.DownloadName(what, "yaml", time.Now(), false, fallback)+`"`)
 		allowLongTransfer(w, int64(len(yamlBytes)))
 		w.Write(yamlBytes) // #nosec G104 -- response write: a client that hung up cannot be told, nothing to recover
 	} else {
 		w.Header().Set("Content-Type", "application/json")
 		r.setImportWarning(w, exportData)
-		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s.json", filename))
+		w.Header().Set("Content-Disposition", `attachment; filename="`+hopstime.DownloadName(what, "json", time.Now(), false, fallback)+`"`)
 		allowLongTransfer(w, int64(len(exportData)))
 		w.Write(exportData) // #nosec G104 -- response write: a client that hung up cannot be told, nothing to recover
 	}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
@@ -616,7 +617,7 @@ func (r *Router) handleDamagedCopy(w http.ResponseWriter, req *http.Request) {
 				return
 			}
 			slog.Warn("downloading a damaged copy as it is (it holds sign-in records and secret keys)", "component", "backup", "name", name)
-			sendZip(w, name+"-as-it-is.zip", files, name)
+			sendZip(w, damagedCopyDownloadName(files[0], true), files, name)
 			return
 		}
 		if _, err := r.backupManager.DamagedCopyFiles(name); err != nil {
@@ -632,7 +633,12 @@ func (r *Router) handleDamagedCopy(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		defer drop()
-		sendZip(w, name+".zip", []string{scrubbed}, name)
+		copyFiles, err := r.backupManager.DamagedCopyFiles(name)
+		if err != nil {
+			gone()
+			return
+		}
+		sendZip(w, damagedCopyDownloadName(copyFiles[0], false), []string{scrubbed}, name)
 	case http.MethodDelete:
 		if err := r.backupManager.DeleteDamagedCopy(name); err != nil {
 			if errors.Is(err, database.ErrDamagedCopyNotFound) {
@@ -646,6 +652,22 @@ func (r *Router) handleDamagedCopy(w http.ResponseWriter, req *http.Request) {
 	default:
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// damagedCopyDownloadName is a damaged copy's download name (the one namer, hopstime.DownloadName), with the time it
+// was kept (its file's), as the page lists it: the browser's damagedCopyDownloadName gives the same.
+func damagedCopyDownloadName(file string, asItIs bool) string {
+	what := "damaged copy"
+	if asItIs {
+		what = "damaged copy as it is"
+	}
+	at := time.Now()
+	if fi, err := os.Stat(file); err == nil {
+		at = fi.ModTime()
+	} else {
+		logRaw("backups: couldn't read when a damaged copy was kept; its download is named with now", err, "file", filepath.Base(file))
+	}
+	return hopstime.DownloadName(what, "zip", at, true, "")
 }
 
 // sendZip sends files as the .zip archive, the first one named name inside

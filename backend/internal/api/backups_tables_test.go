@@ -293,8 +293,15 @@ func TestBackupsTablesDownloadAndAddFromAFile(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, authedRequest(http.MethodGet, "/api/backups/"+name, nil, session, csrf))
-	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/zip" ||
-		!strings.Contains(w.Header().Get("Content-Disposition"), strings.TrimSuffix(name, ".db.gz")) {
+	// Named by the one namer with its made time to the second, as its row shows it (owner 2026-12-05):
+	// hops-backup-<date>-<hhmmss>.zip in the HOPS time zone, never the backups folder's UTC name.
+	madeTime, ok := hopstime.Parse(fmt_(madeAt))
+	if !ok {
+		t.Fatalf("made at %v", madeAt)
+	}
+	if want := `attachment; filename="` + hopstime.DownloadName("backup", "zip", madeTime, true, "") + `"`; w.Code != http.StatusOK ||
+		w.Header().Get("Content-Type") != "application/zip" || w.Header().Get("Content-Disposition") != want ||
+		!strings.HasPrefix(want, `attachment; filename="hops-backup-`+madeTime.In(hopstime.Zone()).Format("2006-01-02-150405")) {
 		t.Fatalf("download: %d %v", w.Code, w.Header())
 	}
 	archive := w.Body.Bytes()

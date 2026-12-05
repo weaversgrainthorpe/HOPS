@@ -95,7 +95,11 @@ test.describe('backups: retention, download, upload', () => {
 		const download = page.waitForEvent('download');
 		await dlg.locator(`[data-backup-name="${name}"]`).getByRole('link', { name: /^Download the backup from / }).click();
 		const d = await download;
-		expect(d.suggestedFilename()).toBe(name.replace(/\.db(\.gz)?$/, '.zip'));
+		// Named with its made time to the second, in the HOPS time zone, as its row shows it (owner 2026-12-05).
+		const shown = (await dlg.locator(`[data-backup-name="${name}"] .backup-when`).textContent())!.trim();
+		const m = d.suggestedFilename().match(/^hops-backup-\d{4}-\d{2}-\d{2}-(\d{2})(\d{2})(\d{2})\.zip$/);
+		expect(m, d.suggestedFilename()).not.toBeNull();
+		expect(shown.endsWith(`${m![1]}:${m![2]}:${m![3]}`), `${shown} / ${d.suggestedFilename()}`).toBe(true);
 		const file = await d.path();
 		expect(fs.readFileSync(file).subarray(0, 4).toString('latin1')).toBe('PK\u0003\u0004');
 	});
@@ -143,11 +147,33 @@ print(json.dumps({"counts": counts, "dashboards": dashboards, "token": tok in ra
 		try {
 			await openBackups(page);
 			const dlg = backupsDialog(page);
-			// A valid one: a backup downloaded from this HOPS.
-			const name = (await dlg.locator('.backup-item').first().getAttribute('data-backup-name'))!;
+			// A valid one: a backup downloaded from this HOPS. HOPS refuses a backup it already lists (owner checkpoint
+			// 2026-12-05), so this one holds a dashboard no other backup has, and its own row is deleted before it is
+			// added back.
+			const csrf = { 'X-CSRF-Token': await getCsrfToken(page.context()) };
+			const p = `up${Date.now().toString(36)}`;
+			const dash = await page.request.post('/api/dashboards', { headers: csrf, data: { name: `Upload ${p}`, path: `/${p}` } });
+			expect(dash.status(), await dash.text()).toBe(200);
+			const { id: dashId, revision: dashRevision } = await dash.json();
+			const before = new Set((await list(page)).backups.map((b) => b.name));
+			const made = await page.request.post('/api/backups', { headers: csrf, data: { reason: 'by-you' } });
+			expect(made.status(), await made.text()).toBe(200);
+			const name = (await list(page)).backups.find((b) => !before.has(b.name))!.name;
 			const bytes = await (await page.request.get(`/api/backups/${encodeURIComponent(name)}`)).body();
 			const good = path.join(dir, 'my-hops.zip');
 			fs.writeFileSync(good, bytes);
+			// While its backup is listed, adding it is refused, naming that backup to the second; nothing is added.
+			await page.reload();
+			await expect(dlg.locator('.backup-item').first()).toBeVisible();
+			const listed = (await list(page)).backups.length;
+			await dlg.getByLabel('Backup file to upload').setInputFiles(good);
+			await expect(dlg.locator('.action-error')).toHaveText(/^\s*HOPS already has this backup: [^()]*\d\d:\d\d:\d\d \(You made it\)\.\s*$/);
+			expect((await list(page)).backups.length).toBe(listed);
+			// Once that backup is deleted, the same file is added.
+			const gone = await page.request.delete(`/api/backups/${encodeURIComponent(name)}`, { headers: csrf });
+			expect(gone.status(), await gone.text()).toBe(200);
+			await page.reload();
+			await expect(dlg.locator('.backup-item').first()).toBeVisible();
 			const n = (await list(page)).backups.length;
 			// Task 174, then 187: the button says it only adds, with its own line naming it.
 			await expect(dlg.getByRole('button', { name: 'Add a backup from a file' })).toBeVisible();
@@ -178,6 +204,8 @@ print(json.dumps({"counts": counts, "dashboards": dashboards, "token": tok in ra
 			const up = (await list(page)).backups.find((b) => b.name.endsWith('_uploaded.db.gz'))!;
 			const del = await page.request.delete(`/api/backups/${encodeURIComponent(up.name)}`, { headers: { 'X-CSRF-Token': await getCsrfToken(page.context()) } });
 			expect(del.status()).toBe(200);
+			const delDash = await page.request.delete(`/api/dashboards/${dashId}?revision=${dashRevision}`, { headers: csrf });
+			expect(delDash.status(), await delDash.text()).toBe(200);
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
 		}

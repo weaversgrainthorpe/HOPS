@@ -13,7 +13,7 @@
   import Icon from '@iconify/svelte';
   import {
     EditLeaseError, listBackups, createBackup, restoreBackup, deleteBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, pinBackup,
-    backupDownloadUrl, backupArchiveName, checkBackupImages, discardPendingRestore, restartHops, deleteBackupLeftover, deleteLeftoverPictures,
+    backupDownloadUrl, checkBackupImages, discardPendingRestore, restartHops, deleteBackupLeftover, deleteLeftoverPictures,
     downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, type DamagedCopy,
     type BackupRow, type BackupProblem, type BackupRetention, type BackupCleanupPlan, type BackupLeftover
   } from '$lib/utils/api';
@@ -26,7 +26,7 @@
   import Button from '$lib/components/shared/Button.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
-  import { downloadBlob } from '$lib/utils/download';
+  import { downloadBlob, backupDownloadName, damagedCopyDownloadName } from '$lib/utils/download';
   import Pager from '$lib/components/shared/Pager.svelte';
   import { paginate, readPageSize } from '$lib/utils/pager';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
@@ -425,10 +425,10 @@
           confirmStyle: 'warning',
         });
         if (!ok) return;
-        downloadBlob(await downloadDamagedCopy(c.name, true), `${c.name}-as-it-is.zip`);
+        downloadBlob(await downloadDamagedCopy(c.name, true), damagedCopyDownloadName(c.createdAt, true));
         return;
       }
-      downloadBlob(blob, `${c.name}.zip`);
+      downloadBlob(blob, damagedCopyDownloadName(c.createdAt, false));
     } catch (err) {
       actionError = led("Couldn't download the damaged copy", err);
       toast.error(actionError);
@@ -967,7 +967,7 @@
                   title="Download, with the icons and backgrounds you added that it uses"
                   aria-label={`Download ${label}`}
                   href={backupDownloadUrl(backup.name)}
-                  download={backupArchiveName(backup.name)}
+                  download={backupDownloadName(backup.createdAt)}
                   onclick={() => void handleDownload(backup)}
                 >
                   <Icon icon="mdi:download" width="18" />

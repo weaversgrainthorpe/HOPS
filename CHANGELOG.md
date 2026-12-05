@@ -43,6 +43,10 @@ background picker and message in HOPS look and read the same.
 - **Backup names now carry UTC,** marked with a *Z*
   (`hops-backup-2026-11-25_04-20-57Z_startup.db.gz`). Older backups keep their
   names, in the old server's clock, and work as before: nothing is lost.
+- **Downloaded files are named in the HOPS time zone,** as the screen shows
+  times: `hops-log-2026-11-22-054400.txt`, and a downloaded backup carries
+  the time it was made, to the second, as its row shows it
+  (`hops-backup-2026-12-05-062311.zip`).
 
 ### Highlights
 

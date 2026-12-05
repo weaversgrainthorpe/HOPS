@@ -127,11 +127,6 @@ const (
 		"may read its data folder, then try again"
 )
 
-// ArchiveName is the download's file name for a backup.
-func ArchiveName(backupName string) string {
-	return strings.TrimSuffix(strings.TrimSuffix(backupName, ".gz"), ".db") + ".zip"
-}
-
 // MissingPictures are the pictures the backup needs whose files aren't in the pictures folder now (the
 // warning shown before a download: the archive would be without them).
 func (s *BackupService) MissingPictures(ctx context.Context, name string) ([]string, error) {

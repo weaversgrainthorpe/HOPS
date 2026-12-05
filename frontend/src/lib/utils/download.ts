@@ -1,4 +1,4 @@
-import { fileDateStamp } from './dateTime';
+import { fileDateStamp, toMoment } from './dateTime';
 /**
  * THE file download from the browser (UI rulebook 57, same-job audit D12): a Blob saved under a name.
  * The object URL is revoked only well after the click, never straight away: some browsers would
@@ -20,7 +20,10 @@ export function downloadBlob(blob: Blob, name: string): void {
 
 /**
  * THE downloaded file's name: hops-<what>-<date>.<ext> (2026-11-18), with the time after the date
- * (-140305) where several a day are likely (a log). `what` is made safe for a file name.
+ * (-140305) where several a day are likely (a log, a backup), in the HOPS time zone as the screen shows it, with no
+ * zone letter (owner, 2026-12-05). `what` is made safe for a file name. Every download HOPS offers is named by it.
+ * Twin of the server's hopstime.DownloadName (backend/internal/hopstime/download.go), which names the downloads the
+ * server sends; shared cases: backend/internal/hopstime/testdata/download_name_cases.json.
  */
 export function downloadName(what: string, ext: string, opts: { time?: boolean; now?: Date; fallback?: string } = {}): string {
   const now = opts.now ?? new Date();
@@ -28,4 +31,17 @@ export function downloadName(what: string, ext: string, opts: { time?: boolean; 
   // A name with no letters or digits HOPS can use ("Дом") gets the kind of thing instead ("dashboard").
   const safe = slug(what) || slug(opts.fallback ?? '') || 'file';
   return `hops-${safe}-${fileDateStamp(now, opts.time)}.${ext}`;
+}
+
+/**
+ * A backup's download: named with the moment it was made, to the second, so the file matches its row on Settings ›
+ * Backups ("hops-backup-2026-12-05-062311.zip" beside "5 Dec 2026, 06:23:11"). The server names it the same way.
+ */
+export function backupDownloadName(createdAt: string): string {
+  return downloadName('backup', 'zip', { time: true, now: toMoment(createdAt) ?? undefined });
+}
+
+/** A damaged copy's download (as it is: with what the damage stopped HOPS taking out), named with when it was kept. */
+export function damagedCopyDownloadName(createdAt: string, asItIs: boolean): string {
+  return downloadName(asItIs ? 'damaged copy as it is' : 'damaged copy', 'zip', { time: true, now: toMoment(createdAt) ?? undefined });
 }

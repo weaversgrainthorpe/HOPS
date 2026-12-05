@@ -3504,7 +3504,9 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
 
 - **Create backup**: make one now.
 - **Download** gives one file with the backup and the icons and backgrounds
-  you added that it uses (the built-in ones are part of HOPS). It holds any
+  you added that it uses (the built-in ones are part of HOPS), named with
+  the time the backup was made, to the second, as its row shows it
+  (`hops-backup-2026-12-05-062311.zip` beside *5 Dec 2026, 06:23:11*). It holds any
   password or key you typed into a tile's address, and isn't encrypted: keep
   it somewhere private, away from the HOPS computer.
 - **The pin**: a pinned backup says **Pinned** beside its time, and its pin
@@ -3590,8 +3592,10 @@ and the clean-up counts it as the oldest.
 If a backup ever fails, HOPS shows a warning in Settings until one
 succeeds.
 
-Each backup's file name carries the time it was made, in UTC, with a *Z*
-after it: `hops-backup-2026-11-25_04-20-57Z_startup.db.gz`. Backups made by
+Each backup's file name in HOPS's own backups folder carries the time it was
+made, in UTC, with a *Z* after it: `hops-backup-2026-11-25_04-20-57Z_startup.db.gz`.
+A file you download from HOPS is named in the HOPS time zone instead, as
+the screen shows it. Backups made by
 HOPS 3.1 and older have names without the *Z*, in the clock of the
 computer HOPS ran on then, and end in `.db`. HOPS still lists, restores and
 cleans up those in the same way, and nothing in them is lost: the date the
@@ -3965,8 +3969,8 @@ to *Everything* for a while, then back to *Normal*.
 **Download JSON Lines** saves the same lines (the **Lines** and **Level**
 you chose) for a log tool: one JSON object per line, with `time` (the full
 date and time), `level`, `message` and each detail of the line as its own
-field. The file is named like `hops-log-2026-11-22-054400Z.jsonl` (the time
-in its name is UTC, marked with a *Z*). Its first
+field. The file is named like `hops-log-2026-11-22-054400.jsonl` (the date
+and time in its name are in the HOPS time zone, as the screen shows them). Its first
 lines, marked `"hops_note": true`, say what the file holds and what is
 missing from it (lines from before HOPS started, lines dropped, levels not
 recorded), the same as the text file's `#` lines. Passwords, sign-in

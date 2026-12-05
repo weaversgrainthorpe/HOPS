@@ -245,7 +245,7 @@ c.commit()
 		const download = page.waitForEvent('download');
 		await backupsDialog().locator(`[data-backup-name="${beforeDelete}"]`).getByRole('link', { name: /^Download the backup from / }).click();
 		const dl = await download;
-		expect(dl.suggestedFilename()).toBe(beforeDelete.replace(/\.db(\.gz)?$/, '.zip'));
+		expect(dl.suggestedFilename()).toMatch(/^hops-backup-\d{4}-\d{2}-\d{2}-\d{6}\.zip$/); // the one namer (owner 2026-12-05)
 		archivePath = path.join(workDir, dl.suggestedFilename());
 		await dl.saveAs(archivePath);
 		const names = zipNames(archivePath);

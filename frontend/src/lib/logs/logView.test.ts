@@ -140,7 +140,7 @@ describe('logText (Copy / Download)', () => {
 		expect(t.endsWith('\n')).toBe(true);
 	});
 	it('the filename is dated', () => {
-		expect(downloadFilename(new Date('2026-10-25T14:03:05Z'))).toBe('hops-log-2026-10-25-140305Z.txt'); // UTC, with a Z (tenet 13)
+		expect(downloadFilename(new Date('2026-10-25T14:03:05Z'))).toBe('hops-log-2026-10-25-140305.txt'); // the HOPS time zone (UTC here), as on screen, no zone letter
 	});
 });
 
@@ -185,7 +185,7 @@ describe('JSON Lines (Download JSON Lines)', () => {
 		expect(o).toEqual({ time: isoStamp('2026-10-25T09:00:01Z'), level: 'warn', message: 'm', constructor: 'c', toString: 's', 'attr.message': 'inner', 'attr.time': 't', k: '1', 'k#2': '2', 'k#3': '3' });
 	});
 	it('the file name says what it is', () => {
-		expect(jsonlFilename(new Date('2026-11-22T05:44:00Z'))).toBe('hops-log-2026-11-22-054400Z.jsonl');
+		expect(jsonlFilename(new Date('2026-11-22T05:44:00Z'))).toBe('hops-log-2026-11-22-054400.jsonl');
 	});
 });
 

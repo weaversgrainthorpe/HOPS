@@ -1,6 +1,7 @@
 package api
 
 import (
+	"regexp"
 	"bytes"
 	"database/sql"
 	"encoding/json"
@@ -54,7 +55,8 @@ func TestDownloadBackup(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("download: %d %s", w.Code, w.Body.String())
 	}
-	if cd := w.Header().Get("Content-Disposition"); cd != `attachment; filename="`+database.ArchiveName(name)+`"` {
+	// The one namer (hopstime.DownloadName): the backup's time to the second in the HOPS time zone (owner 2026-12-05).
+	if cd := w.Header().Get("Content-Disposition"); !regexp.MustCompile(`^attachment; filename="hops-backup-\d{4}-\d{2}-\d{2}-\d{6}\.zip"$`).MatchString(cd) {
 		t.Fatalf("Content-Disposition %q", cd)
 	}
 	// A download is one archive (the DB, its images, a manifest).

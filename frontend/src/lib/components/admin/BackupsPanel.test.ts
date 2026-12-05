@@ -16,7 +16,6 @@ vi.mock('$lib/utils/api', async (orig) => ({
   pinBackup: vi.fn(async () => {}),
   discardPendingRestore: vi.fn(async () => {}),
   backupDownloadUrl: (n: string) => `/api/backups/${encodeURIComponent(n)}`,
-  backupArchiveName: (n: string) => n.replace(/\.db$/, '.zip'),
   checkBackupImages: vi.fn(async () => ({ missing: [] })),
   deleteBackupLeftover: vi.fn(async () => {}),
   deleteLeftoverPictures: vi.fn(async () => ({ deleted: 0, gone: 0, failed: [] })),
@@ -726,7 +725,9 @@ describe('BackupsPanel', () => {
     vi.mocked(checkBackupImages).mockResolvedValue({ missing: ['a'.repeat(64) + '.png'] });
     render(BackupsPanel);
     const link = await screen.findByRole('link', { name: /^Download the backup from / });
-    expect(link.getAttribute('download')).toBe('hops-backup-2026-10-25_10-00-00_manual.zip');
+    // Named by the one namer with its made time to the second, as its row shows it (owner 2026-12-05).
+    expect(link.getAttribute('download')).toBe('hops-backup-2026-10-25-100000.zip');
+    expect(document.querySelector('.backup-when')?.textContent).toBe(backupTime(backup.createdAt));
     link.addEventListener('click', (e) => e.preventDefault()); // jsdom can't navigate
     await fireEvent.click(link);
     const warn = await screen.findByText(`The download of the backup from ${backupTime(backup.createdAt)} lacks 1 picture it uses: HOPS couldn't find its file, so after a restore HOPS shows its placeholder there.`);
@@ -966,6 +967,7 @@ describe('BackupsPanel: damaged copies', () => {
     await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalled());
     expect(downloadDamagedCopy).toHaveBeenCalledTimes(1);
     expect(downloadDamagedCopy).toHaveBeenCalledWith(copy.name, false);
+    expect(vi.mocked(downloadBlob).mock.calls[0][1]).toBe('hops-damaged-copy-2026-11-25-050000.zip');
     expect(confirm).not.toHaveBeenCalled();
   });
 
@@ -982,6 +984,7 @@ describe('BackupsPanel: damaged copies', () => {
     expect(asked.message).toContain('secret keys');
     expect(asked.message).toContain("don't send it to anyone");
     expect(downloadDamagedCopy).toHaveBeenCalledWith(copy.name, true);
+    expect(vi.mocked(downloadBlob).mock.calls[0][1]).toBe('hops-damaged-copy-as-it-is-2026-11-25-050000.zip');
   });
 });
 

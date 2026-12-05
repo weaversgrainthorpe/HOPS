@@ -418,7 +418,8 @@ func (r *Router) handleDownloadBackup(w http.ResponseWriter, req *http.Request, 
 		writePlainError(w, http.StatusInternalServerError, "Couldn't make the backup file to download", err)
 		return
 	}
-	archive := database.ArchiveName(name)
+	// The one namer, with the backup's time to the second in the HOPS time zone (owner 2026-12-05).
+	archive := hopstime.DownloadName("backup", "zip", man.BackupCreatedAt, true, "")
 	if len(man.Missing) > 0 || len(man.Ambiguous) > 0 {
 		slog.Warn("backup downloaded without some images it refers to", "component", "backup", "name", name,
 			"missing", strings.Join(man.Missing, ", "), "ambiguous", strings.Join(man.Ambiguous, ", "))

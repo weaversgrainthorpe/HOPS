@@ -493,15 +493,13 @@ export function formatElapsed(ms: number): string {
 }
 
 /**
- * The date in a downloaded file's name: a fixed, sortable form whatever the setting ("2026-11-18", the
- * day in the HOPS time zone). With `time` (several a day, a log) the name carries the time too, and
- * then says its zone: UTC, marked with a Z ("2026-11-18-140305Z"), like a backup's name (tenet 13).
+ * The date in a downloaded file's name: a fixed, sortable form whatever the setting ("2026-11-18", the day in the
+ * HOPS time zone). With `time` (several a day: a log, a backup) the name carries the time too ("2026-11-18-140305"),
+ * also in the HOPS time zone, as the screen shows it, with no zone letter (owner, 2026-12-05: "HOPS's time zone, as on
+ * screen"; tenet 13). Part of downloadName (download.ts), whose shared cases its Go twin runs too.
  */
 export function fileDateStamp(now: Date, time = false): string {
-	if (time) {
-		const iso = now.toISOString(); // 2026-11-18T14:03:05.123Z: always UTC
-		return `${iso.slice(0, 10)}-${iso.slice(11, 13)}${iso.slice(14, 16)}${iso.slice(17, 19)}Z`;
-	}
 	const p = partsOf(now);
-	return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
+	const day = `${p.year}-${pad(p.month)}-${pad(p.day)}`;
+	return time ? `${day}-${pad(p.hour)}${pad(p.minute)}${pad(p.second)}` : day;
 }

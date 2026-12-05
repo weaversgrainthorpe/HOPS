@@ -7,7 +7,8 @@
 //   - The HOPS time zone (Settings › Global settings › Time zone; filled in from the computer HOPS
 //     runs on until the admin saves one) is used only when a moment is put into words for a person:
 //     Clock, Words.
-//   - A file name that carries a time carries UTC, with a Z (FileStamp).
+//   - A file HOPS keeps for itself (the backups folder) names its time in UTC, with a Z (FileStamp); a file HOPS
+//     offers for download names it in the HOPS time zone, as the screen shows it (DownloadName).
 //
 // The server's own zone is never used: this package sets Go's local zone to UTC as the program
 // starts, so a moment made anywhere in HOPS (time.Now) is a UTC one, and nothing formats a time in

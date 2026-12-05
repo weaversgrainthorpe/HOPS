@@ -288,15 +288,15 @@ describe('relative times, durations and file names', () => {
 		expect(formatElapsed(723_000)).toBe('12:03');
 		expect(formatElapsed(3_723_000)).toBe('1:02:03');
 	});
-	it('a downloaded file name has a fixed, sortable date whatever the setting; a time in it is UTC with a Z', () => {
+	it('a downloaded file name has a fixed, sortable date whatever the setting; a time in it is the HOPS time zone\'s, as on screen (owner 2026-12-05)', () => {
 		dateStyle.set('us');
 		const d = new Date('2026-03-05T09:04:07Z');
 		expect(fileDateStamp(d)).toBe('2026-03-05');
-		expect(fileDateStamp(d, true)).toBe('2026-03-05-090407Z');
-		// The date is the HOPS zone's day: 04:30 UTC on the 6th is still the 5th in New York.
+		expect(fileDateStamp(d, true)).toBe('2026-03-05-090407');
+		// The HOPS zone's day and clock: 04:30 UTC on the 6th is 23:30 on the 5th in New York.
 		setHopsTimeZone('America/New_York');
 		expect(fileDateStamp(new Date('2026-03-06T04:30:00Z'))).toBe('2026-03-05');
-		expect(fileDateStamp(new Date('2026-03-06T04:30:00Z'), true)).toBe('2026-03-06-043000Z');
+		expect(fileDateStamp(new Date('2026-03-06T04:30:00Z'), true)).toBe('2026-03-05-233000');
 	});
 	it('same day and days between, by the HOPS time zone\'s calendar', () => {
 		const a = new Date('2026-11-18T00:05:00Z');

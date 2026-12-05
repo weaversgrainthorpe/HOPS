@@ -1,0 +1,20 @@
+{
+  "about": "THE name of a file HOPS offers for download: hops-<what>-<date>[-<hhmmss>].<ext>, the date and time in the HOPS time zone as the screen shows them, with no zone letter (owner 2026-12-05: \"HOPS's time zone, as on screen\"). Run by hopstime.DownloadName (Go) and downloadName (frontend/src/lib/utils/download.ts).",
+  "cases": [
+    {"what": "backup", "ext": "zip", "at": "2026-12-05T06:23:11.480Z", "zone": "UTC", "time": true, "name": "hops-backup-2026-12-05-062311.zip"},
+    {"what": "backup", "ext": "zip", "at": "2026-07-05T06:23:11Z", "zone": "Europe/London", "time": true, "name": "hops-backup-2026-07-05-072311.zip"},
+    {"what": "backup", "ext": "zip", "at": "2026-12-31T23:30:00Z", "zone": "Pacific/Auckland", "time": true, "name": "hops-backup-2027-01-01-123000.zip"},
+    {"what": "log", "ext": "txt", "at": "2026-11-18T14:03:05Z", "zone": "America/New_York", "time": true, "name": "hops-log-2026-11-18-090305.txt"},
+    {"what": "damaged copy as it is", "ext": "zip", "at": "2026-03-06T04:30:59.999Z", "zone": "America/New_York", "time": true, "name": "hops-damaged-copy-as-it-is-2026-03-05-233059.zip"},
+    {"what": "all dashboards", "ext": "json", "at": "2026-03-06T04:30:00Z", "zone": "America/New_York", "time": false, "name": "hops-all-dashboards-2026-03-05.json"},
+    {"what": "discovery results", "ext": "csv", "at": "2026-11-18T14:03:05Z", "zone": "UTC", "time": false, "name": "hops-discovery-results-2026-11-18.csv"},
+    {"what": "QR Home!", "ext": "svg", "at": "2026-11-18T14:03:05Z", "zone": "UTC", "time": false, "name": "hops-qr-home-2026-11-18.svg"},
+    {"what": "  My   Lab -- Rack 2 ", "ext": "yaml", "at": "2026-11-18T14:03:05Z", "zone": "UTC", "time": false, "name": "hops-my-lab-rack-2-2026-11-18.yaml"},
+    {"what": "Café Wi Fi\tnet", "ext": "json", "at": "2026-11-18T14:03:05Z", "zone": "UTC", "time": false, "name": "hops-caf-wi-fi-net-2026-11-18.json"},
+    {"what": "a﻿b\u0085c", "ext": "json", "at": "2026-11-18T14:03:05Z", "zone": "UTC", "time": false, "name": "hops-a-bc-2026-11-18.json"},
+    {"what": "İstanbul Kitchen", "ext": "json", "at": "2026-11-18T14:03:05Z", "zone": "UTC", "time": false, "name": "hops-istanbul-kitchen-2026-11-18.json"},
+    {"what": "Дом", "ext": "json", "fallback": "dashboard", "at": "2026-11-18T14:03:05Z", "zone": "UTC", "time": false, "name": "hops-dashboard-2026-11-18.json"},
+    {"what": "", "ext": "json", "at": "2026-11-18T14:03:05Z", "zone": "UTC", "time": false, "name": "hops-file-2026-11-18.json"},
+    {"what": "config", "ext": "json", "at": "2026-11-18T14:03:05Z", "zone": "UTC", "time": false, "name": "hops-config-2026-11-18.json"}
+  ]
+}

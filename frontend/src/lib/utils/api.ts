@@ -1627,11 +1627,6 @@ export async function confirmBackupCleanup(names: string[]): Promise<BackupClean
   return resp as BackupCleanupDone;
 }
 
-/** The archive name a backup downloads as ("…_manual.db" or "…_manual.db.gz" → "…_manual.zip"). */
-export function backupArchiveName(name: string): string {
-  return name.replace(/\.db(\.gz)?$/, '.zip');
-}
-
 /**
  * Add a backup from a file (Settings › Backups): a HOPS backup archive (.zip) or a legacy plain
  * database (.db, with a `warning` that it has no images). Stored as a new "…_uploaded" backup, never

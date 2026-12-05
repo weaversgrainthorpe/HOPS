@@ -13,7 +13,6 @@ vi.mock('$lib/utils/api', async (orig) => ({
   confirmBackupCleanup: vi.fn(),
   pinBackup: vi.fn(async () => {}),
   backupDownloadUrl: (n: string) => `/api/backups/${encodeURIComponent(n)}`,
-  backupArchiveName: (n: string) => n.replace(/\.db(\.gz)?$/, '.zip'),
   checkBackupImages: vi.fn(async () => ({ missing: [] })),
   getAlsoAffected: vi.fn(async () => ({ otherSignIns: [], editing: [] })),
   getDatabaseCheck: vi.fn(async () => ({ running: false, last: null }))

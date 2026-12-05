@@ -17,6 +17,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -355,6 +356,11 @@ func TestDatabaseCheck_DamagedCopyListedDownloadedDeleted(t *testing.T) {
 	h.ServeHTTP(w, authedRequest("GET", "/api/backups/damaged-copy?name="+name+"&raw=1", nil, session, ""))
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/zip" {
 		t.Fatalf("download: %d %s", w.Code, w.Header())
+	}
+	// The one namer, with when the copy was kept (the time the page lists), in the HOPS time zone (owner 2026-12-05).
+	if cd, want := w.Header().Get("Content-Disposition"), `attachment; filename="`+hopstime.DownloadName("damaged copy as it is", "zip",
+		list.DamagedCopies[0].CreatedAt, true, "")+`"`; cd != want {
+		t.Fatalf("Content-Disposition %q, want %q", cd, want)
 	}
 	zr, err := zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
 	if err != nil || len(zr.File) != 2 {

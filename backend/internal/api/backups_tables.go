@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -504,6 +503,14 @@ func (r *Router) handleDownloadBackupTables(w http.ResponseWriter, req *http.Req
 		writeJSON(w, store.BackupPicturesPlan{Missing: missing})
 		return
 	}
+	// Named by the one namer with the backup's made time to the second, in the HOPS time zone, so the file matches
+	// its row (owner 2026-12-05); the page's link names it the same way (backupDownloadName).
+	b, err := r.backups.ByName(req.Context(), name)
+	if err != nil {
+		writeBackupStoreError(w, err, "Couldn't make the backup file to download: ")
+		return
+	}
+	archive := hopstime.DownloadName("backup", "zip", time.UnixMilli(b.MadeAt), true, "")
 	path, done, err := r.backups.BuildArchive(req.Context(), name)
 	if err != nil {
 		var dmg *store.DamagedBackup
@@ -527,11 +534,10 @@ func (r *Router) handleDownloadBackupTables(w http.ResponseWriter, req *http.Req
 		writePlainError(w, http.StatusInternalServerError, "Couldn't make the backup file to download", err)
 		return
 	}
-	archive := store.ArchiveName(name)
 	allowLongTransfer(w, fi.Size()) // a big backup over a slow link must not be cut off by the write timeout
-	slog.Info("backup downloaded", "component", "backup", "name", archive)
+	slog.Info("backup downloaded", "component", "backup", "name", name, "as", archive)
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(archive)+`"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+archive+`"`)
 	w.Header().Set("Cache-Control", "no-store")
 	// The whole archive is on disk and its length is sent: a transfer cut short is a failed download in the
 	// browser, never a short file passed off as whole.
