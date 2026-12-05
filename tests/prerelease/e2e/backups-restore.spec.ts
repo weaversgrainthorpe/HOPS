@@ -1,0 +1,209 @@
+import { test, expect, type Page, type BrowserContext } from './fixtures';
+import { hopsCommand } from '../hops-bin';
+import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
+import { seedDashboard } from '../helpers';
+
+// A restore in a REAL browser and server (3.6b browser review S10): a working restore through the dialog, with its
+// pinned safety backup; one refused because the safety backup can't be made (nothing changes, said in red); and
+// one that fails when HOPS restarts (HOPS goes on with its data, says which backup and which step, with Details,
+// and lists the backup's unpacked copy with Download and Delete). It starts its own HOPS on its own data folder (a
+// restore restarts the server, which the shared test server can't survive). Synthetic data only.
+
+const PORT = String(Number(process.env.HOPS_TEST_PORT || '18080') + 12);
+const BASE = `http://localhost:${PORT}`;
+
+let child: ChildProcess | null = null;
+let dataDir = '';
+
+async function startServer() {
+	child = spawn(...hopsCommand(dataDir), { stdio: 'ignore' });
+	await expect.poll(async () => {
+		try {
+			return (await fetch(`${BASE}/api/health`)).ok;
+		} catch {
+			return false; // not up yet
+		}
+	}, { message: 'the backups-restore HOPS did not start', timeout: 20_000 }).toBe(true);
+}
+
+async function stopServer() {
+	const c = child;
+	child = null;
+	if (!c || c.exitCode !== null) return;
+	const exited = new Promise((r) => c.once('exit', r));
+	c.kill('SIGTERM');
+	await exited;
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test.describe('restoring a backup', () => {
+	let ctx: BrowserContext;
+	let page: Page;
+	const backupsDialog = () => page.locator('#backups');
+	type Listed = { backups: { name: string; reason: string; pinned: boolean }[]; startupPending?: boolean };
+	const list = async () => (await (await page.request.get('/api/backups')).json()) as Listed;
+	const csrf = async () => ({ 'X-CSRF-Token': (await ctx.cookies()).find((c) => c.name === 'hops_csrf')?.value ?? '' });
+	const bootId = async () => (await (await page.request.get('/api/health')).json()).bootId as string;
+
+	async function openBackups() {
+		await page.goto('/settings/backups');
+		await expect(backupsDialog().getByRole('button', { name: 'Create backup' })).toBeEnabled();
+	}
+
+	/** Create backup, as the button does; answers the new backup's name. */
+	async function createBackup(): Promise<string> {
+		const before = new Set((await list()).backups.map((b) => b.name));
+		await openBackups();
+		await backupsDialog().getByRole('button', { name: 'Create backup' }).click();
+		await expect(page.locator('.toast', { hasText: /Created the backup from / })).toBeVisible();
+		const made = (await list()).backups.find((b) => !before.has(b.name) && b.reason === 'by-you');
+		expect(made, 'the new backup is listed').toBeTruthy();
+		return made!.name;
+	}
+
+	/** Restore through the dialog, up to the click on Restore. */
+	async function askRestore(name: string) {
+		await openBackups();
+		await backupsDialog().locator(`[data-backup-name="${name}"]`).getByRole('button', { name: /^Restore the backup from / }).click();
+		const dlg = page.getByRole('dialog', { name: /^Restore the backup from / });
+		await dlg.getByLabel('New admin password', { exact: true }).fill(ADMIN_TEST_PASSWORD);
+		await dlg.getByLabel('Confirm new admin password', { exact: true }).fill(ADMIN_TEST_PASSWORD);
+		await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
+	}
+
+	/** Waits for a new start (a boot id other than before), then signs in again (a restore signs everyone out). */
+	async function backAndSignIn(before: string) {
+		await expect.poll(async () => {
+			try {
+				const id = await bootId();
+				return typeof id === 'string' && id !== '' && id !== before;
+			} catch {
+				return false;
+			}
+		}, { timeout: 30_000 }).toBe(true);
+		const login = await page.request.post('/api/auth/login', { data: { username: ADMIN_USERNAME, password: ADMIN_TEST_PASSWORD } });
+		expect(login.ok(), await login.text()).toBe(true);
+		await expect.poll(async () => (await list()).startupPending, { timeout: 20_000 }).toBe(false);
+	}
+
+	async function dashboardNames() {
+		const cfg = await (await page.request.get('/api/config')).json();
+		return (cfg.dashboards as { name: string }[]).map((d) => d.name);
+	}
+
+	test.beforeAll(async ({ browser }) => {
+		dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-restore-'));
+		execFileSync('python3', ['-I', '-c', `
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
+c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', ?)", (sys.argv[2],))
+c.commit()
+`, path.join(dataDir, 'hops.db'), PORT]);
+		await startServer();
+		ctx = await browser.newContext({ baseURL: BASE, serviceWorkers: 'block', acceptDownloads: true, storageState: { cookies: [], origins: [] } });
+		page = await ctx.newPage();
+		await page.goto('/settings');
+		const signIn = page.getByRole('dialog', { name: 'Sign in' });
+		await signIn.getByLabel('Username').fill(ADMIN_USERNAME);
+		await signIn.getByLabel('Password', { exact: true }).fill(ADMIN_INITIAL_PASSWORD);
+		await signIn.getByLabel('Password', { exact: true }).press('Enter');
+		await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible({ timeout: 10_000 });
+		await page.fill('input#current-password', ADMIN_INITIAL_PASSWORD);
+		await page.fill('input#new-password', ADMIN_TEST_PASSWORD);
+		await page.fill('input#confirm-password', ADMIN_TEST_PASSWORD);
+		await page.click('button:has-text("Set password")');
+		await expect(page.getByRole('heading', { name: 'Set a new password' })).toHaveCount(0, { timeout: 15_000 });
+	});
+
+	test.afterAll(async () => {
+		await ctx?.close();
+		await stopServer();
+		if (dataDir) fs.rmSync(dataDir, { recursive: true });
+	});
+
+	test('a restore through the dialog brings the backup back, after a pinned safety backup', async () => {
+		await seedDashboard(page, ctx, 'Kept in the backup', '/kept', [{ stopsStatusChecks: false, id: 'kept-tab', name: 'Main', items: [] }]);
+		const b1 = await createBackup();
+		await seedDashboard(page, ctx, 'Made after the backup', '/after', [{ stopsStatusChecks: false, id: 'after-tab', name: 'Main', items: [] }]);
+		expect(await dashboardNames()).toContain('Made after the backup');
+		const before = await bootId();
+		await askRestore(b1);
+		await expect(backupsDialog().getByTestId('restore-status')).toContainText('HOPS is restarting to apply the backup');
+		await backAndSignIn(before);
+		const names = await dashboardNames();
+		expect(names).toContain('Kept in the backup');
+		expect(names).not.toContain('Made after the backup');
+		// The list of backups stays, with the safety backup of how things were, pinned.
+		const after = (await list()).backups;
+		expect(after.some((b) => b.name === b1), 'the restored backup is still listed').toBe(true);
+		expect(after.some((b) => b.reason === 'before-restore' && b.pinned), 'a pinned safety backup').toBe(true);
+	});
+
+	test('a restore whose safety backup can\'t be made is refused in red, and nothing changes', async () => {
+		const b1 = (await list()).backups.find((b) => b.reason === 'by-you')!.name;
+		const backups = path.join(dataDir, 'backups');
+		const before = await bootId();
+		fs.chmodSync(backups, 0o555);
+		try {
+			await askRestore(b1);
+			const msg = backupsDialog().locator('.alert-error');
+			await expect(msg).toContainText("Couldn't take a safety backup first, so nothing was restored");
+			await expect(msg).not.toContainText('so nothing was restored: Couldn');
+		} finally {
+			fs.chmodSync(backups, 0o755);
+		}
+		expect(await bootId(), 'HOPS didn\'t restart').toBe(before);
+		expect((await list()).backups.some((b) => b.reason === 'before-restore' && b.pinned)).toBe(true);
+		expect(fs.existsSync(path.join(dataDir, 'hops.db.restore-pending')), 'nothing staged').toBe(false);
+	});
+
+	test('a restore that fails when HOPS restarts keeps the data, says which backup and step, and lists its copy', async () => {
+		const b1 = (await list()).backups.find((b) => b.reason === 'by-you')!.name;
+		await seedDashboard(page, ctx, 'Still here after a failed restore', '/still', [{ stopsStatusChecks: false, id: 'still-tab', name: 'Main', items: [] }]);
+		const before = await bootId();
+		// Staged as the dialog stages it; HOPS restarts about a second later. It is paused at once, and the staged
+		// file is spoilt before it goes on, so the restart can't apply it.
+		const staged = await page.request.post(`/api/backups/${encodeURIComponent(b1)}`, { headers: await csrf(), data: { password: ADMIN_TEST_PASSWORD } });
+		child!.kill('SIGSTOP');
+		try {
+			expect(staged.status(), await staged.text()).toBe(200);
+			fs.writeFileSync(path.join(dataDir, 'hops.db.restore-pending'), 'not a database');
+		} finally {
+			child!.kill('SIGCONT');
+		}
+		// Nobody was signed out: the restore didn't happen, so the sign-in from before still works (or signs in again).
+		await expect.poll(async () => {
+			try {
+				return (await bootId()) !== before;
+			} catch {
+				return false;
+			}
+		}, { timeout: 30_000 }).toBe(true);
+		const check = await (await page.request.get('/api/auth/check')).json();
+		if (!check.authenticated) {
+			const login = await page.request.post('/api/auth/login', { data: { username: ADMIN_USERNAME, password: ADMIN_TEST_PASSWORD } });
+			expect(login.ok(), await login.text()).toBe(true);
+		}
+		expect(await dashboardNames(), 'HOPS goes on with the data it had').toContain('Still here after a failed restore');
+		await openBackups();
+		const failed = backupsDialog().locator('.alert-error[data-problem-kind="restore-failed"]');
+		await expect(failed).toContainText(/^Couldn't restore the backup from \d{1,2} \w{3} \d{4}, \d{2}:\d{2}:\d{2} when HOPS restarted \(/);
+		await expect(failed).toContainText('HOPS is running on the data it had before.');
+		await expect(failed).toContainText('listed below as the restore that failed, with Download and Delete');
+		await failed.getByText('Details').click();
+		await expect(failed.locator('pre')).not.toBeEmpty();
+		const kept = backupsDialog().locator('[data-damaged-copy="hops.db.restore-failed"]');
+		await expect(kept).toContainText(/^Restore that failed kept from /);
+		await expect(kept.getByRole('button', { name: /^Download Restore that failed kept from/ })).toBeVisible();
+		await kept.getByRole('button', { name: /^Delete Restore that failed kept from/ }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+		await expect(kept).toHaveCount(0);
+		expect(fs.existsSync(path.join(dataDir, 'hops.db.restore-failed'))).toBe(false);
+	});
+});
