@@ -285,7 +285,14 @@ func (s *BackupService) make(ctx context.Context, reason, upgradeTo string) (*Ba
 			_ = os.Remove(p) // a leftover temp is swept and said at the next start (SweepBackupTemps)
 		}
 	}
-	cleanTemps() // a stopped earlier try's files, so VACUUM INTO never finds its target there
+	// A stopped earlier try's files (a start stopped while its backup was being made, in the same second), so VACUUM
+	// INTO never finds its target there. One that can't be removed fails the backup with its own cause (HOPS may not
+	// write to the folder): left there, VACUUM INTO's words for it name no cause (backups-safety, R3.6c round 2).
+	for _, p := range []string{tmp, tmp + "-journal", tmpGz} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, makeFailed("removing an earlier try's leftover "+filepath.Base(p), err)
+		}
+	}
 	defer cleanTemps()
 
 	if _, err := s.db.ExecContext(ctx, `VACUUM INTO '`+strings.ReplaceAll(tmp, "'", "''")+`'`); err != nil {

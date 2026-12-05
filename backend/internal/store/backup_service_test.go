@@ -171,6 +171,35 @@ func TestABackupThatCantBeWrittenIsSaidAndNothingIsListed(t *testing.T) {
 	}
 }
 
+// backups-safety test 1 (R3.6c fix round 2): a start stopped while its backup was being made leaves that backup's
+// working file; the next start's backup in the same second has the same name. In a backups folder HOPS may not
+// write to, the leftover can't be removed, and the backup failed with no cause ("file is not a database" isn't one
+// HOPS can name). The cause is that HOPS may not delete in the folder: said, never only the lead.
+func TestABackupBlockedByALeftoverItCantRemoveSaysWhy(t *testing.T) {
+	f := newBackupFixture(t)
+	f.make(t, backupStartup)
+	next := f.now + 1000 // the fixture's clock: the next backup's moment
+	name := backupNamePrefix + hopstime.FileStamp(time.UnixMilli(next)) + "_" + backupNameWord(backupStartup, "") + backupNameSuffix
+	if err := os.WriteFile(filepath.Join(f.s.Dir(), backupTempPrefix+name+".tmp"), []byte("half a copy"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(f.s.Dir(), 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(f.s.Dir(), 0o755) })
+	_, err := f.s.Make(context.Background(), backupStartup, "")
+	var fail *Failure
+	if !errors.As(err, &fail) || !strings.HasPrefix(fail.What, "couldn't make the backup, and none was kept: HOPS isn't allowed to use a file in its data folder. ") {
+		t.Fatalf("Make = %v", err)
+	}
+	if !strings.Contains(fail.Technical, backupTempPrefix+name+".tmp") {
+		t.Fatalf("Details don't name the leftover: %q", fail.Technical)
+	}
+	if fact := f.s.Facts().Backup; fact == nil || fact.Why != fail.What {
+		t.Fatalf("the start-up backup's fact = %+v", fact)
+	}
+}
+
 // A backup that couldn't be made for a cause HOPS can name (here the disk is full): the words say why, then what
 // to check.
 func TestABackupThatCantBeMadeSaysWhy(t *testing.T) {
