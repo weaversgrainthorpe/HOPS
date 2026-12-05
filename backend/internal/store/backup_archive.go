@@ -736,6 +736,25 @@ func CheckBackupFile(ctx context.Context, path string) error {
 	return err
 }
 
+// BackupUnchecked: HOPS couldn't check a backup's database (SQLite's check couldn't run: busy, a time limit, the
+// disk), which is never "damaged" (R2; 3.6b review S11). Nothing was stored or changed.
+type BackupUnchecked struct{ Err error }
+
+func (e *BackupUnchecked) Error() string { return "the backup couldn't be checked: " + e.Err.Error() }
+func (e *BackupUnchecked) Unwrap() error { return e.Err }
+
+// Plain is the admin's words (adding it from a file).
+func (e *BackupUnchecked) Plain() string {
+	return "HOPS couldn't check the file, so nothing was stored. Try again; if it keeps happening, restart HOPS from " +
+		"Settings › Global settings"
+}
+
+// Technical is the cause, for Details and the log.
+func (e *BackupUnchecked) Technical() string { return e.Err.Error() }
+
+// uploadedCheckFails, when set (tests), is the error SQLite's check of a backup's database answers.
+var uploadedCheckFails func() error
+
 // checkUploadedDatabase checks the plain database is a sound HOPS backup this HOPS can use, and answers its form.
 func checkUploadedDatabase(ctx context.Context, path string) (string, error) {
 	db, err := openCopyReadOnly(path)
@@ -744,8 +763,15 @@ func checkUploadedDatabase(ctx context.Context, path string) (string, error) {
 	}
 	defer func() { _ = db.Close() }() // read only
 	problems, err := quickCheck(ctx, db)
+	if err == nil && uploadedCheckFails != nil {
+		err = uploadedCheckFails()
+	}
 	if err != nil {
-		return "", &NotUsableBackup{Why: "this file is not a HOPS backup, or it is damaged", Err: err}
+		if database.MeansDamage(err) {
+			return "", &NotUsableBackup{Why: "this file is not a HOPS backup, or it is damaged", Err: err}
+		}
+		// The check couldn't run (busy, the disk): couldn't check, never "damaged" (R2; 3.6b review S11).
+		return "", &BackupUnchecked{Err: err}
 	}
 	if len(problems) > 0 {
 		return "", &NotUsableBackup{Why: "this backup is damaged", Err: errors.New(strings.Join(problems, "; "))}

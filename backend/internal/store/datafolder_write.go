@@ -656,6 +656,9 @@ func (r *FolderConverted) backups() error {
 		if b.damaged != "" {
 			r.note(Change{Kind: ChangeBackupUnreadable, Old: b.name, Cause: b.damaged})
 		}
+		if b.unchecked != "" {
+			r.note(Change{Kind: ChangeBackupUnchecked, Old: b.name, Cause: b.unchecked})
+		}
 		if b.record == nil {
 			if b.recordWhy != "" {
 				r.note(Change{Kind: ChangeBackupPicturesUnknown, Old: b.name, Reason: b.recordWhy})

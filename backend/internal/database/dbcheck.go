@@ -433,6 +433,13 @@ const (
 	failDamaged
 )
 
+// MeansDamage: err, from reading or checking a database, says the file is damaged or not a database at all
+// (SQLite's own "corrupt" or "not a database"); any other error (busy, a time limit, the disk) means HOPS couldn't
+// check it, never that it is damaged (R2; 3.6b review S11).
+func MeansDamage(err error) bool {
+	return err != nil && classifyCheckErr(context.Background(), err) == failDamaged
+}
+
 // classifyCheckErr says what an error from the check means. A database that
 // is busy or took too long is "couldn't check", never "damaged".
 func classifyCheckErr(ctx context.Context, err error) failure {

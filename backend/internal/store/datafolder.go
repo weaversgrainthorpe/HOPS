@@ -130,6 +130,7 @@ type oldBackup struct {
 	content   string
 	damaged   string
 	damagedAt int64
+	unchecked string // why HOPS couldn't check it ("" checked)
 }
 
 // DataFolder is what an old data folder holds, read into memory (no picture's bytes: those are read again,

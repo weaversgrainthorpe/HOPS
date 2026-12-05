@@ -41,6 +41,10 @@ const upgradePrintWork = backupTempPrefix + "upgrade-print.db"
 // ChangeBackupUnreadable: a backup (Old) that couldn't be read at the upgrade (Cause why): recorded as damaged.
 const ChangeBackupUnreadable = "backup-unreadable"
 
+// ChangeBackupUnchecked: a backup (Old) HOPS couldn't check at the upgrade (Cause why): listed as usual, never
+// marked damaged; it is checked again when it is restored (3.6b review S11).
+const ChangeBackupUnchecked = "backup-unchecked"
+
 // prepareBackups reads each old backup of df (in the data folder dir) (see above), filling its print and its
 // damage (at now).
 func prepareBackups(ctx context.Context, dir string, df *DataFolder, now int64) error {
@@ -81,8 +85,16 @@ func (u *backupPrep) backup(plain string, b *oldBackup) error {
 		return failure(upgradeWriteFailed, "copying the backup "+trunc(b.name), err)
 	}
 	var notUsable *NotUsableBackup
+	var unchecked *BackupUnchecked
 	if _, err := checkUploadedDatabase(u.ctx, plain); errors.As(err, &notUsable) {
 		return u.unreadableBackup(b, src, err)
+	} else if errors.As(err, &unchecked) {
+		// Couldn't check is not damaged (3.6b review S11): listed as it is, checked again when it is restored.
+		if err := u.filePrint(b, src); err != nil {
+			return err
+		}
+		b.unchecked = trunc(unchecked.Err.Error())
+		return nil
 	} else if err != nil {
 		return failure(upgradeWriteFailed, "reading the backup "+trunc(b.name), err)
 	}
@@ -107,6 +119,15 @@ func (u *backupPrep) backup(plain string, b *oldBackup) error {
 // unreadableBackup records b as damaged (why), its print the fingerprint of its file's bytes: it can be listed,
 // downloaded and deleted, never restored.
 func (u *backupPrep) unreadableBackup(b *oldBackup, src string, why error) error {
+	if err := u.filePrint(b, src); err != nil {
+		return err
+	}
+	b.damaged, b.damagedAt = trunc(why.Error()), u.now
+	return nil
+}
+
+// filePrint gives b, which couldn't be read or checked, the fingerprint of its file's bytes as its print.
+func (u *backupPrep) filePrint(b *oldBackup, src string) error {
 	f, err := os.Open(src)
 	if err != nil {
 		return failure(upgradeWriteFailed, "reading the backup "+trunc(b.name), err)
@@ -117,7 +138,6 @@ func (u *backupPrep) unreadableBackup(b *oldBackup, src string, why error) error
 		return failure(upgradeWriteFailed, "reading the backup "+trunc(b.name), err)
 	}
 	b.content = hex.EncodeToString(h.Sum(nil))
-	b.damaged, b.damagedAt = trunc(why.Error()), u.now
 	return nil
 }
 

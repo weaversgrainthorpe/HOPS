@@ -42,6 +42,9 @@ const (
 	restoreStageFailed = "couldn't get the backup ready to restore, so nothing was restored. Check that the disk HOPS " +
 		"keeps its data on has room, then try again"
 	restoreNotUsable = "this backup can't be restored"
+	// restoreUnchecked: SQLite's check of the unpacked backup couldn't run (never "damaged": 3.6b review S11).
+	restoreUnchecked = "HOPS couldn't check the backup before restoring it, so nothing was restored. Try again; if it " +
+		"keeps happening, restart HOPS from Settings › Global settings"
 )
 
 // ErrRestoreNeedsPassword: a restore was asked for without a new admin password (Task 187); nothing changed.
@@ -219,13 +222,21 @@ func (s *BackupService) checkStage(ctx context.Context, b *Backup, path string) 
 	if qerr == nil && len(problems) > 0 {
 		return "", s.markDamaged(ctx, b, strings.Join(problems, "; "))
 	}
-	if qerr != nil {
+	if qerr != nil && database.MeansDamage(qerr) {
 		return "", s.markDamaged(ctx, b, qerr.Error())
+	}
+	if qerr != nil {
+		// Couldn't check is not damaged (3.6b review S11): refused, never marked.
+		return "", failure(restoreUnchecked, "checking the unpacked backup", qerr)
 	}
 	form, err := checkUploadedDatabase(ctx, path)
 	var nu *NotUsableBackup
-	if errors.As(err, &nu) && strings.HasPrefix(nu.Why, "this backup is damaged") {
+	var unchecked *BackupUnchecked
+	switch {
+	case errors.As(err, &nu) && strings.HasPrefix(nu.Why, "this backup is damaged"):
 		return "", s.markDamaged(ctx, b, nu.Error())
+	case errors.As(err, &unchecked):
+		return "", failure(restoreUnchecked, "checking the unpacked backup", unchecked.Err)
 	}
 	return form, err
 }

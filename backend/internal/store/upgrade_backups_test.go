@@ -159,3 +159,40 @@ func pictureNamesInOrNone(t *testing.T, path string) []string {
 	}
 	return rowsText(t, db, `SELECT path FROM `+oldPictureNamesTable)
 }
+
+// "Couldn't check" is not "damaged" (3.6b review S11): a backup whose check couldn't run at the upgrade is listed
+// as usual, said in the listing, and never marked damaged; a restore whose check couldn't run is refused without
+// marking the backup either.
+func TestABackupHOPSCouldntCheckIsNeverMarkedDamaged(t *testing.T) {
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v3_showcase_export.json")
+	in.put("backups/"+oldStartup, anOldBackup(t, "v3.1.0", "startup", false, oldIconRow))
+	busy := errors.New("database is locked")
+	uploadedCheckFails = func() error { return busy }
+	in.mustUpgrade()
+	uploadedCheckFails = nil
+	wantRows(t, in.db, `SELECT (damaged_at IS NULL) || ' ' || length(content_sha256) FROM backups WHERE file_name = '`+oldStartup+`'`, "1 64")
+	var said bool
+	for _, l := range listing(t, in.db) {
+		if strings.Contains(l, oldStartup) && strings.Contains(l, "couldn't check") && strings.Contains(l, "not marked damaged") {
+			said = true
+		}
+	}
+	if !said {
+		t.Fatalf("the unchecked backup isn't said: %q", listing(t, in.db))
+	}
+
+	// Its restore: the check can't run again, so it is refused, said, and still not marked.
+	ctx := context.Background()
+	s := NewBackupService(in.db, in.dir, NewPictures(in.path("pictures")), func() BackupKeep { return BackupKeep{Count: 5} })
+	uploadedCheckFails = func() error { return busy }
+	_, err := s.StageRestore(ctx, oldStartup, newHash)
+	uploadedCheckFails = nil
+	var p interface{ Plain() string }
+	if err == nil || !errors.As(err, &p) || !strings.Contains(p.Plain(), "couldn't check the backup") {
+		t.Fatalf("StageRestore: %v", err)
+	}
+	wantRows(t, in.db, `SELECT damaged_at IS NULL FROM backups WHERE file_name = '`+oldStartup+`'`, "1")
+	if s.PendingRestore() {
+		t.Fatal("a restore was staged")
+	}
+}

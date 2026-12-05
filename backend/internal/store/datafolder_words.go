@@ -226,6 +226,9 @@ func folderWords(c Change) (string, bool) {
 	case ChangeBackupUnreadable:
 		return "The backup " + name + " couldn't be read (Details say why), so HOPS lists it as damaged: it can't be " +
 			"restored. Delete it on Settings › Backups when you no longer want it", true
+	case ChangeBackupUnchecked:
+		return "HOPS couldn't check the backup " + name + " when it was updated (Details say why), so it is listed as " +
+			"usual and not marked damaged. HOPS checks it again when you restore it", true
 	case ChangeBackupNotRecorded:
 		w := "The file " + name + " in the backups folder is empty, so it isn't a backup HOPS can list"
 		if c.Count > 0 {
