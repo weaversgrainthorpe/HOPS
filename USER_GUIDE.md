@@ -3489,7 +3489,10 @@ SQLite's quick check, and has the tables HOPS needs). One that fails is not
 kept, and the usual backup-failed notice says so. Backups are stored
 compressed, so each takes about a sixth of the room. Backups made by HOPS
 3.1 and older are stored as they are, and HOPS lists, restores, downloads
-and checks them in the same way.
+and checks them in the same way. When HOPS is updated, it writes into each
+of them which version of each icon and background it used, so restoring it
+brings those back; one it can't read is listed as damaged (it can't be
+restored), and the list of what the update changed says so.
 
 ### Settings › Backups
 
@@ -3545,16 +3548,25 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
   box, with **Restart HOPS** (which restarts HOPS and finishes the restore; it
   isn't offered while a dashboard is being edited, and changes made since you
   clicked Restore aren't included) and **Cancel the restore**. Under them,
-  **Other ways to restart HOPS** lists the commands for your install. Icons
-  you uploaded after that backup was taken are kept: they stay in **Settings ›
-  Icons** under **Uploads**, named after their file, so delete them there if
-  you don't want them. The backgrounds list (your backgrounds and their
-  categories) goes back to the backup's. A backup made by HOPS 3.1 or older
-  doesn't hold that list, so it stays as it was, and a notice says so. On
+  **Other ways to restart HOPS** lists the commands for your install.
+  Everything you made goes back to the backup's: dashboards, settings, your
+  icons and backgrounds, and the backgrounds list with its categories. Icons
+  and backgrounds you added after that backup was made aren't in it; their
+  files stay while a backup uses them, so restoring a later backup brings
+  them back. The list of backups and their pins stay as they are now. A
+  backup made by HOPS 3.1 or older is converted to the form HOPS uses now as
+  it is restored, the way an update converts your data. It doesn't hold the
+  backgrounds list, so the list then holds only the backgrounds its
+  dashboards use, in *Uploaded*, and HOPS's own categories. On
   its first start after a restore, HOPS tries once to copy into HOPS any
   icon or background in the restored data that is at a web address on
   another site, and removes the ones it can't (see [Pictures HOPS
-  removed](#pictures-hops-removed)).
+  removed](#pictures-hops-removed)). Once HOPS is back, **Settings ›
+  Backups** says what the restore converted and names any picture it
+  couldn't bring back. If the restore can't be put in place when HOPS
+  starts, HOPS goes on with the data it had, keeps the backup's unpacked
+  file aside in its data folder as `hops.db.restore-failed`, and **Settings ›
+  Backups** says what failed.
 - **Clean up now** shows only when it would delete something: the unpinned
   backups older than your newest **Number of backups kept** (see
   [Retention](#retention)), for example after you lower the number. It shows

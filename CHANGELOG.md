@@ -33,10 +33,14 @@ background picker and message in HOPS look and read the same.
   notice says how many automatic ones the first clean-up deletes, if any.
   That first clean-up waits a day, so you can change the number first.
 - **Older backups still work.** Backups made by 3.1 and older (plain `.db`
-  files) are listed, restored, downloaded and checked as before. Restoring
-  one asks for a new admin password, as every restore does, and never uses
-  the password inside it. Such a backup doesn't hold the backgrounds list,
-  so restoring it leaves that list as it is, and a notice says so.
+  files) are listed, restored, downloaded and checked as before. The upgrade
+  writes into each one which version of each icon and background it used,
+  so restoring it brings those back; one HOPS can't read is listed as
+  damaged, and the upgrade's list of changes says so. Restoring one
+  converts it to the form HOPS uses now, asks for a new admin password, as
+  every restore does, and never uses the password inside it. Such a backup
+  doesn't hold the backgrounds list, so after restoring it the list holds
+  only the backgrounds its dashboards use, and Settings › Backups says so.
 - **Service logs carry UTC.** Lines in HOPS's own service log (journalctl,
   docker logs) and in the HOPS helper's helper.log carry UTC, marked with a
   *Z*, where they were in the computer's own time zone.
@@ -625,6 +629,11 @@ background picker and message in HOPS look and read the same.
   Installation & Deployment Guide).
 - **Backups carry the backgrounds list** (your backgrounds and their
   categories), and a restore puts it back.
+- **A restore keeps today's list of backups and their pins,** and once HOPS
+  is back, Settings › Backups names any picture the restored data uses that
+  HOPS doesn't have. If the restore can't be put in place when HOPS
+  starts, HOPS goes on with the data it had, keeps the backup's unpacked
+  file aside in its data folder, and says what failed.
 - **Every backup is checked:** right after it is made (one that fails its
   check isn't kept, and the notice says so), and by **Check database**,
   whose **What was checked** list now has a fifth line, **Backups**. A
