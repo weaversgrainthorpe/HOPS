@@ -374,7 +374,7 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 			err = fmt.Errorf("%w (and %v)", err, cerr)
 		}
 		_ = os.RemoveAll(filepath.Join(u.dir, upgradeBackupsWork)) // HOPS's own copies; one left is removed by the next try
-		return u.fail(UpgradeFailConvert, err) // this try's copies stay, each under its own fingerprint: used again
+		return u.fail(UpgradeFailConvert, err)                     // this try's copies stay, each under its own fingerprint: used again
 	}
 	res.Converted, res.Listed = true, len(changes)
 	if stoppedAt(stepCommit) {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Making a backup on the new tables (design §4.5; plan phase 3.6a). A backup is a copy of the database
@@ -97,16 +98,27 @@ func (e *DatabaseDamaged) Error() string {
 // The plain words of a backup that couldn't be made.
 const (
 	backupMakeAdvice  = "Check that the disk HOPS keeps its data on has room and that HOPS may write to its backups folder"
-	backupMakeFailed  = "couldn't make the backup, and none was kept. " + backupMakeAdvice + ", then try again"
+	backupMakeLead    = "couldn't make the backup, and none was kept"
+	backupMakeFailed  = backupMakeLead + ". " + backupMakeAdvice + ", then try again"
 	backupCheckFailed = "couldn't make the backup: the new copy failed its check, so it wasn't kept. Try again; if it " +
 		"keeps happening, run Check database on Settings › Database"
 )
+
+// makeFailed is a backup that couldn't be made at step (err why): its plain words say the cause when it is known
+// (the disk is full, HOPS may not write there), so the admin sees why, never only what to check.
+func makeFailed(step string, err error) *Failure {
+	f := failure(backupMakeFailed, step, err)
+	if c := plainerr.Cause(err); c != "" {
+		f.What = backupMakeLead + ": " + c + ". " + backupMakeAdvice + ", then try again"
+	}
+	return f
+}
 
 // BackupMakeAdvice is what to do about a backup that couldn't be made for want of room or of leave to write
 // (ok false for any other failure, whose own plain words say it).
 func BackupMakeAdvice(err error) (advice string, ok bool) {
 	var f *Failure
-	if errors.As(err, &f) && f.What == backupMakeFailed {
+	if errors.As(err, &f) && strings.HasPrefix(f.What, backupMakeLead) {
 		return backupMakeAdvice, true
 	}
 	return "", false
@@ -242,7 +254,7 @@ func (s *BackupService) ChangeRefused(ctx context.Context, b *Backup) {
 func (s *BackupService) make(ctx context.Context, reason, upgradeTo string) (*Backup, error) {
 	if h := s.hook(); h.Create != nil {
 		if err := h.Create(reason); err != nil {
-			return nil, failure(backupMakeFailed, "the test seam", err)
+			return nil, makeFailed("the test seam", err)
 		}
 	}
 	if err := s.lockMake(reason); err != nil {
@@ -258,7 +270,7 @@ func (s *BackupService) make(ctx context.Context, reason, upgradeTo string) (*Ba
 	unchecked := uncheckedWhy != nil
 	dir := s.Dir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, failure(backupMakeFailed, "making the backups folder", err)
+		return nil, makeFailed("making the backups folder", err)
 	}
 	madeAt := s.now()
 	name, err := s.newName(ctx, madeAt, reason, upgradeTo)
@@ -277,10 +289,10 @@ func (s *BackupService) make(ctx context.Context, reason, upgradeTo string) (*Ba
 	defer cleanTemps()
 
 	if _, err := s.db.ExecContext(ctx, `VACUUM INTO '`+strings.ReplaceAll(tmp, "'", "''")+`'`); err != nil {
-		return nil, failure(backupMakeFailed, "copying the database", err)
+		return nil, makeFailed("copying the database", err)
 	}
 	if err := os.Chmod(tmp, 0o600); err != nil {
-		return nil, failure(backupMakeFailed, "restricting the copy to HOPS", err)
+		return nil, makeFailed("restricting the copy to HOPS", err)
 	}
 	if err := Scrub(ctx, tmp); err != nil {
 		return nil, err
@@ -290,18 +302,18 @@ func (s *BackupService) make(ctx context.Context, reason, upgradeTo string) (*Ba
 		return nil, err
 	}
 	if err := gzipTo(tmp, tmpGz); err != nil {
-		return nil, failure(backupMakeFailed, "compressing the copy", err)
+		return nil, makeFailed("compressing the copy", err)
 	}
 	info, err := os.Stat(tmpGz)
 	if err != nil {
-		return nil, failure(backupMakeFailed, "reading the new backup's size", err)
+		return nil, makeFailed("reading the new backup's size", err)
 	}
 	if err := os.Rename(tmpGz, final); err != nil {
-		return nil, failure(backupMakeFailed, "putting the backup in place", err)
+		return nil, makeFailed("putting the backup in place", err)
 	}
 	if err := syncDir(dir); err != nil {
 		_ = os.Remove(final) // the failure returned says no backup was kept; a file left is listed as a file with no row
-		return nil, failure(backupMakeFailed, "saving the backups folder", err)
+		return nil, makeFailed("saving the backups folder", err)
 	}
 	if h := s.hook(); h.BeforeRecord != nil {
 		err = h.BeforeRecord()
@@ -422,7 +434,7 @@ func (s *BackupService) newName(ctx context.Context, madeAt int64, reason, upgra
 		var rows int
 		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM backups WHERE file_name IN (?, ?)`, name,
 			strings.TrimSuffix(name, ".gz")).Scan(&rows); err != nil {
-			return "", failure(backupMakeFailed, "checking the new backup's name is free", err)
+			return "", makeFailed("checking the new backup's name is free", err)
 		}
 		_, gzErr := os.Lstat(filepath.Join(s.Dir(), name))
 		_, dbErr := os.Lstat(filepath.Join(s.Dir(), strings.TrimSuffix(name, ".gz")))
@@ -431,7 +443,7 @@ func (s *BackupService) newName(ctx context.Context, madeAt int64, reason, upgra
 			return name, nil
 		}
 	}
-	return "", failure(backupMakeFailed, "naming the new backup", errors.New("a thousand backups in one second"))
+	return "", makeFailed("naming the new backup", errors.New("a thousand backups in one second"))
 }
 
 // checkBackupCopy checks the scrubbed copy at path before it is kept: sound, in this HOPS's form, and which

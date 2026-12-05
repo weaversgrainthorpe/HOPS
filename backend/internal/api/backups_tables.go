@@ -735,7 +735,7 @@ func (r *Router) handleRestoreBackupTables(w http.ResponseWriter, req *http.Requ
 		slog.Error("restore refused", "component", "backup", "name", name, "error", err)
 		switch {
 		case errors.As(err, &sbe):
-			writeJSONError(w, plainFailure("Couldn't take a safety backup first, so nothing was restored", sbe.Err), http.StatusInternalServerError)
+			writeJSONError(w, plainFailure("Couldn't take a safety backup first, so nothing was restored", rawCause(sbe.Err)), http.StatusInternalServerError)
 		case errors.Is(err, store.ErrRestoreNeedsPassword):
 			writeJSONError(w, restorePasswordText, http.StatusBadRequest)
 		case errors.As(err, &dmg):
@@ -766,6 +766,18 @@ func (r *Router) handleRestoreBackupTables(w http.ResponseWriter, req *http.Requ
 		slog.Info("triggering shutdown after backup restore", "component", "backup", "name", name)
 		r.RequestShutdown()
 	}()
+}
+
+// rawCause is the innermost error behind err (a store failure's own text is its plain words, so the cause in
+// plain words is read from the error it wraps).
+func rawCause(err error) error {
+	for {
+		next := errors.Unwrap(err)
+		if next == nil {
+			return err
+		}
+		err = next
+	}
 }
 
 // handlePendingRestoreTables: DELETE cancels the restore waiting for HOPS to restart.

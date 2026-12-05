@@ -4,11 +4,13 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -401,6 +403,25 @@ func TestBackupsTablesVisitorsAndRestore(t *testing.T) {
 
 // Phase 3.6b: Restore on the backups table: refused without a new admin password, staged with one (with its
 // pinned safety backup) and the restart asked for; the waiting restore is listed, and Cancel removes it.
+// A restore whose safety backup can't be made is refused, the cause in plain words, and nothing is staged.
+func TestBackupsTablesRestoreIsRefusedWhenTheSafetyBackupFails(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
+	name := made["name"].(string)
+	r.backups.SetHooks(store.BackupHooks{Create: func(string) error {
+		return &fs.PathError{Op: "write", Path: "hops-backup.db", Err: syscall.ENOSPC}
+	}})
+	code, b := send(t, h, http.MethodPost, "/api/backups/"+name, map[string]any{"password": "a-new-password-1"}, session, csrf)
+	if code != http.StatusInternalServerError ||
+		!strings.HasPrefix(fmt_(b["error"]), "Couldn't take a safety backup first, so nothing was restored: the disk is full.") {
+		t.Fatalf("restore: %d %v", code, b)
+	}
+	if _, err := os.Stat(filepath.Join(r.config.DataDir, "hops.db.restore-pending")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a refused restore was staged: %v", err)
+	}
+}
+
 func TestBackupsTablesRestoreIsStagedAndCanBeCancelled(t *testing.T) {
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)

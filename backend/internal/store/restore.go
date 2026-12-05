@@ -51,7 +51,9 @@ var ErrRestoreNeedsPassword = database.ErrRestoreNeedsPassword
 // restored (tenet 9).
 type SafetyBackupFailed struct{ Err error }
 
-func (e *SafetyBackupFailed) Error() string { return "the safety backup before the restore failed: " + e.Err.Error() }
+func (e *SafetyBackupFailed) Error() string {
+	return "the safety backup before the restore failed: " + e.Err.Error()
+}
 func (e *SafetyBackupFailed) Unwrap() error { return e.Err }
 
 // Staged is a restore that waits for the next start.

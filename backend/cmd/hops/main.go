@@ -236,7 +236,6 @@ func run() bool {
 	// the next start tries again).
 	recordVersionRan(backupManager, db, upgrade, version.String())
 
-
 	// HOPS 3.2 adds its sample dashboards once to data that already has a
 	// config (a fresh install was seeded with them): only on data in this
 	// build's form. A failure adds nothing; it is shown as a notice (below)

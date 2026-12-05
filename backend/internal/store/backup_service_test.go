@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -165,6 +167,24 @@ func TestABackupThatCantBeWrittenIsSaidAndNothingIsListed(t *testing.T) {
 	// And the list says it couldn't look in the folder: never an empty list passed off as "no backups".
 	if _, err := f.s.List(context.Background()); err == nil {
 		t.Fatal("List of a backups folder that can't be read must fail, not answer empty")
+	}
+}
+
+// A backup that couldn't be made for a cause HOPS can name (here the disk is full): the words say why, then what
+// to check.
+func TestABackupThatCantBeMadeSaysWhy(t *testing.T) {
+	f := newBackupFixture(t)
+	f.s.SetHooks(BackupHooks{Create: func(string) error {
+		return &fs.PathError{Op: "write", Path: "hops-backup.db", Err: syscall.ENOSPC}
+	}})
+	_, err := f.s.Make(context.Background(), backupByYou, "")
+	var fail *Failure
+	if !errors.As(err, &fail) || !strings.HasPrefix(fail.What, "couldn't make the backup, and none was kept: the disk is full. ") ||
+		!strings.Contains(fail.What, "Check that the disk HOPS keeps its data on has room") {
+		t.Fatalf("Make = %v", err)
+	}
+	if _, ok := BackupMakeAdvice(err); !ok {
+		t.Fatal("the advice isn't found for a failure that says its cause")
 	}
 }
 
