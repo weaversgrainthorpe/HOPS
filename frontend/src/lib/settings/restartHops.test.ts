@@ -20,6 +20,24 @@ describe('waitForRestart', () => {
 		expect(fetchImpl).toHaveBeenCalledTimes(4);
 	});
 
+	it('a start that refused to run (its "can\'t start safely" page answers 503) ends the wait with its own outcome', async () => {
+		const c = clock();
+		const unsafe = { ok: false, status: 503, json: async () => ({ status: 'unavailable' }) } as Response;
+		const fetchImpl = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(unsafe);
+		expect(await waitForRestart('old', { ...c, fetchImpl })).toEqual({ ok: false, reason: 'unsafe' });
+		expect(fetchImpl).toHaveBeenCalledTimes(2);
+		// The signed-in admin's answer carries the reason; the same outcome.
+		const admin = { ok: false, status: 503, json: async () => ({ status: 'unsafe-to-start', reason: 'x' }) } as Response;
+		expect(await waitForRestart('old', { ...clock(), fetchImpl: vi.fn().mockResolvedValue(admin) })).toEqual({ ok: false, reason: 'unsafe' });
+	});
+
+	it('a 503 that isn\'t HOPS (a reverse proxy while HOPS is down) is waited through', async () => {
+		const c = clock();
+		const proxy = { ok: false, status: 503, json: async () => { throw new SyntaxError('not JSON'); } } as unknown as Response;
+		const fetchImpl = vi.fn().mockResolvedValueOnce(proxy).mockResolvedValueOnce(health('new'));
+		expect(await waitForRestart('old', { ...c, fetchImpl })).toEqual({ ok: true });
+	});
+
 	it('gives up after the timeout and says so (never "restarted" without seeing it)', async () => {
 		const c = clock();
 		const fetchImpl = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));

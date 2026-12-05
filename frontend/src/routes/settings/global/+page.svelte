@@ -27,7 +27,7 @@
   } from '$lib/settings/globalGroups';
   import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem, numberWidth } from '$lib/settings/units';
   import { globalNav, holdDeepLink, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
-  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT, notePortAtLoad, policyCoversPort, watchProbeBlocked } from '$lib/settings/restartHops';
+  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT, START_REFUSED_TEXT, notePortAtLoad, policyCoversPort, watchProbeBlocked } from '$lib/settings/restartHops';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import ZoneMap from '$lib/components/settings/ZoneMap.svelte';
@@ -959,6 +959,10 @@
       toast.success('HOPS restarted and answers at its new address');
     } else if (outcome.ok) {
       await afterRestartHere();
+    } else if (!outcome.ok && outcome.reason === 'unsafe') {
+      // HOPS restarted here but refused to run on its data: its own page says why.
+      restart = { phase: 'failed', text: START_REFUSED_TEXT };
+      toast.error(START_REFUSED_TEXT);
     } else if (newAddress && probe?.blocked()) {
       // Refused after HOPS answered here or there: the check couldn't run, so never "not seen".
       restart = { phase: 'started', href: newAddress, oldHref: `${location.origin}/settings/global`, port: savedPort };

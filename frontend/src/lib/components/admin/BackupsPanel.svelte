@@ -30,7 +30,7 @@
   import Pager from '$lib/components/shared/Pager.svelte';
   import { paginate, readPageSize } from '$lib/utils/pager';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
-  import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, type RestartRuntime } from '$lib/settings/restartHops';
+  import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, START_REFUSED_TEXT, type RestartRuntime } from '$lib/settings/restartHops';
 
   /**
    * What Add a backup from a file takes: a HOPS backup (.zip), an older database file (.db), or a compressed
@@ -247,7 +247,7 @@
     // answers (read now, it would still say "waiting"). With no boot id to tell the new start by, the
     // whole wait is still waited before anything is read.
     restart = { phase: 'restoring' };
-    let outcome: { ok: boolean };
+    let outcome: { ok: boolean; reason?: string };
     if (bootId) outcome = await waitForRestart(bootId);
     else {
       await waitWithoutBootId();
@@ -259,6 +259,12 @@
       // Applied. The restore signed everyone out: open this page again, which asks to sign in and then
       // shows the restored backups.
       openAfterRestart('/settings/backups');
+      return;
+    }
+    if (outcome.reason === 'unsafe') {
+      // HOPS did restart, but its start refused to run on its data: never "the restore is still waiting".
+      restart = { phase: 'failed', text: START_REFUSED_TEXT };
+      toast.error(START_REFUSED_TEXT);
       return;
     }
     await stillWaiting(bootId ? "HOPS didn't restart, so the restore is still waiting." : "HOPS didn't say which start it is, so this page can't tell whether it restarted: the restore may still be waiting.");
