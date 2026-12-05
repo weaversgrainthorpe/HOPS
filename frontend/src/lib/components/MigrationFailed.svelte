@@ -153,11 +153,6 @@
     color: var(--color-error-text);
   }
 
-  /* The page is centred; the technical words read from the left. */
-  .problem-details pre {
-    text-align: left;
-  }
-
   .detail {
     text-align: left;
     white-space: pre-wrap;

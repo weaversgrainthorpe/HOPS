@@ -985,15 +985,27 @@ button[aria-busy="true"]:disabled {
 /* THE Details fold (review B7, tenet 12): a problem's or notice's technical words behind
    <details class="problem-details"><summary>Details</summary><pre>…</pre></details>, one look everywhere
    (Settings › Backups and › Database, the notices, Discovery › Detectors, the failed-upgrade page): a little
-   space above it; the words in the monospace, small, wrapped, never wider than where they sit. */
+   space above it, and the words in the UI rulebook's code block (entry 9; owner's ruling 2026-12-05, "The
+   rulebook's box"): a <pre> on --bg-primary that scrolls inside itself, so long words never stretch the page or
+   the notice. Its width never pushes on what holds it (contain: inline-size): the box takes the room it is given,
+   inside a notice's flex row too, and scrolls inside that. */
 .problem-details {
   margin-top: 0.5rem;
+  contain: inline-size;
 }
 .problem-details pre {
   margin: 0.25rem 0 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: var(--font-tiny);
+  text-align: left;
+  white-space: pre;
+  overflow: auto;
+  max-height: 12rem;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  padding: 0.75rem;
+  border-radius: 0.25rem;
+  font-size: var(--font-small);
+  line-height: 1.4;
 }
 
 /* THE list behind a fold in a notice (review B7): <details class="list"><summary>Show …</summary><ul>…</ul>

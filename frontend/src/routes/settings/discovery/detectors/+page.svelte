@@ -461,7 +461,7 @@
           <li>
             {p.name?.trim() ? `"${p.name.trim()}"` : `Unreadable detector ${i + 1}`}
             <ActionButton action="delete" small ariaLabel="Delete {p.name?.trim() ? `the unreadable detector ${p.name.trim()}` : `unreadable detector ${i + 1}`}" onclick={() => handleDeleteProblem(p)} />
-            <details class="problem-details"><summary>Details</summary>{p.reason}</details>
+            <details class="problem-details"><summary>Details</summary><pre>{p.reason}</pre></details>
           </li>
         {/each}
       </ul>
