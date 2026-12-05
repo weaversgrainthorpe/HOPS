@@ -265,3 +265,57 @@ describe('settings that may be out of date after a failed return re-read (AU7)',
     expect(screen.queryByTestId('settings-stale')).toBeNull();
   });
 });
+
+// Phase 3.6c (owner, 2026-12-05): a notice's list is in the notice, behind "Show the list", each line with its own
+// Details; the notice's own technical words behind Details; a line this page can't read is said.
+describe('NoticesBanner: a notice with a list', () => {
+  beforeEach(() => {
+    migrationNoticesDismissed.set(false);
+    dateStyle.set('named');
+  });
+
+  it('shows the list in a fold, each line with its own Details, and the notice\'s Details', async () => {
+    config.set({
+      ...cfg(),
+      notices: [{
+        id: 'stored-7', text: 'HOPS 3.2 changed how it stores your data. Here is everything that changed, and anything it couldn\'t keep.',
+        detail: 'notice detail words',
+        lines: [{ text: 'Largest background was at its old default (50 MB), so it now follows HOPS\'s default, 25 MB.' },
+          { text: 'A picture was removed.', detail: 'https://example.com/a.png: 404' }],
+        linesUnreadable: 1
+      }]
+    });
+    const { container } = render(NoticesBanner);
+    const fold = container.querySelector('details.list')!;
+    expect(fold.querySelector('summary')!.textContent).toBe('Show the list');
+    const items = fold.querySelectorAll(':scope > ul > li');
+    expect(items).toHaveLength(3);
+    expect(items[0].textContent).toContain("Largest background was at its old default (50 MB), so it now follows HOPS's default, 25 MB.");
+    expect(items[0].querySelector('details')).toBeNull();
+    expect(items[1].querySelector('details.problem-details pre')!.textContent).toBe('https://example.com/a.png: 404');
+    expect(items[2].textContent).toContain("1 line of this list couldn't be read by this page.");
+    const own = container.querySelector('.server-notice .text > details.problem-details pre');
+    expect(own!.textContent).toBe('notice detail words');
+    // Dismissible (a stored notice).
+    expect(screen.getByRole('button', { name: /dismiss/i })).toBeInTheDocument();
+  });
+
+  it('shows a moment a line names in the Date and time style', () => {
+    config.set({
+      ...cfg(),
+      notices: [{ id: 'stored-8', text: 'HOPS changed how it stores your data.',
+        lines: [{ text: 'The first automatic clean-up of your backups waits until 6 Dec 2026, 10:00 (UTC).', at: '2026-12-06T10:00:00Z', atText: '6 Dec 2026, 10:00 (UTC)' }] }]
+    });
+    const { container } = render(NoticesBanner);
+    const li = container.querySelector('details.list li')!;
+    expect(li.textContent).toContain('The first automatic clean-up of your backups waits until ');
+    expect(li.textContent).not.toContain('atText');
+  });
+
+  it('has no fold for a notice with no list', () => {
+    config.set({ ...cfg(), notices: [{ id: 'x', text: 'A plain notice.' }] });
+    const { container } = render(NoticesBanner);
+    expect(container.querySelector('details.list')).toBeNull();
+    expect(container.querySelector('details.problem-details')).toBeNull();
+  });
+});

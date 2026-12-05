@@ -52,5 +52,18 @@ export interface ServerNotice {
    */
   at?: string;
   atText?: string;
+  /** The technical words, shown behind Details. */
+  detail?: string;
+  /** The notice's list (the upgrade's, phase 3.6c), shown behind "Show the list": each line's own Details. */
+  lines?: ServerNoticeLine[];
+  /** How many lines of its list this page couldn't read (said, never dropped silently). */
+  linesUnreadable?: number;
+}
+/** One line of a notice's list: its words, its technical words, and a moment it names (as a notice's). */
+export interface ServerNoticeLine {
+  text: string;
+  detail?: string;
+  at?: string;
+  atText?: string;
 }
 export type { TileItem, TileKind } from './views';

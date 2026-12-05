@@ -57,6 +57,33 @@
       {:else if typeof notice.link?.href === 'string' && notice.link.href.startsWith('/settings/')}
         <a class="notice-link" href={notice.link.href}>{notice.link.label}</a>
       {/if}
+      {#if notice.detail}
+        <!-- The technical words, as Settings › Database and › Backups show a problem's (problem-details). -->
+        <details class="problem-details"><summary>Details</summary><pre>{notice.detail}</pre></details>
+      {/if}
+      {#if notice.lines?.length || notice.linesUnreadable}
+        <!-- The notice's list (owner, 2026-12-05: in the notice, behind a fold), as the unknown-fields notice
+             shows its list (UnknownFieldsNotice's details.list), each line with its own Details. -->
+        <details class="list">
+          <summary>Show the list</summary>
+          <ul>
+            {#each notice.lines ?? [] as line, i (i)}
+              <li>
+                {withLocalTime(line.text, line.at, line.atText, 'dateTime', $dateStyle)}
+                {#if line.detail}
+                  <details class="problem-details"><summary>Details</summary><pre>{line.detail}</pre></details>
+                {/if}
+              </li>
+            {/each}
+            {#if notice.linesUnreadable}
+              <li class="unreadable-lines">
+                {notice.linesUnreadable === 1 ? '1 line' : `${notice.linesUnreadable} lines`} of this list couldn't be read by this page.
+                Reload the page; if this stays, see Settings › Logs.
+              </li>
+            {/if}
+          </ul>
+        </details>
+      {/if}
       {#if $noticesStale}
         <em class="stale">This notice may be out of date: it couldn't be refreshed after your last change ({$noticesStale}). Reload the page to update it.</em>
       {/if}
@@ -134,6 +161,25 @@
     margin: 0.4rem 0 0;
     padding-left: 1.2rem;
     word-break: break-word;
+  }
+
+  /* The list's fold: UnknownFieldsNotice's .list; Details: DatabaseCheck's .problem-details. */
+  .list {
+    margin-top: 0.4rem;
+    font-size: var(--font-small);
+  }
+  .list ul {
+    max-height: 20rem;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+  .problem-details {
+    margin-top: 0.25rem;
+  }
+  .problem-details pre {
+    margin: 0.25rem 0 0;
+    white-space: pre-wrap;
+    font-size: var(--font-tiny);
   }
 
   .notice-link {

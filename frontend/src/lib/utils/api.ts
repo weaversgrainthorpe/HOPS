@@ -648,7 +648,21 @@ function readConfigDocument(resp: any, what: string): Config {
         !!n && typeof (n as { id?: unknown }).id === 'string' && typeof (n as { text?: unknown }).text === 'string'
     );
     out.notices = good.map((n) => {
-      const raw = n as { level?: unknown; sticky?: unknown; at?: unknown; atText?: unknown; link?: { href?: unknown; label?: unknown } };
+      const raw = n as { level?: unknown; sticky?: unknown; at?: unknown; atText?: unknown; link?: { href?: unknown; label?: unknown };
+        detail?: unknown; lines?: unknown };
+      // The notice's list (the upgrade's, phase 3.6c): a line this build can't read is counted, never dropped silently.
+      const rawLines: unknown[] = Array.isArray(raw.lines) ? raw.lines : raw.lines === undefined ? [] : [raw.lines];
+      const lines = rawLines.filter(
+        (l): l is { text: string } => !!l && typeof (l as { text?: unknown }).text === 'string'
+      ).map((l) => {
+        const rl = l as { text: string; detail?: unknown; at?: unknown; atText?: unknown };
+        return {
+          text: rl.text,
+          ...(typeof rl.detail === 'string' && rl.detail ? { detail: rl.detail } : {}),
+          ...(typeof rl.at === 'string' && typeof rl.atText === 'string' ? { at: rl.at, atText: rl.atText } : {})
+        };
+      });
+      const linesUnreadable = rawLines.length - lines.length;
       return {
         id: n.id,
         text: n.text,
@@ -657,7 +671,11 @@ function readConfigDocument(resp: any, what: string): Config {
         ...(raw.sticky === true ? { sticky: true } : {}),
         ...(typeof raw.at === 'string' && typeof raw.atText === 'string' ? { at: raw.at, atText: raw.atText } : {}),
         // The settings page the notice can be acted on from (the banner draws only /settings/ links).
-        ...(typeof raw.link?.href === 'string' && typeof raw.link?.label === 'string' ? { link: { href: raw.link.href, label: raw.link.label } } : {})
+        ...(typeof raw.link?.href === 'string' && typeof raw.link?.label === 'string' ? { link: { href: raw.link.href, label: raw.link.label } } : {}),
+        // The technical words, behind Details.
+        ...(typeof raw.detail === 'string' && raw.detail ? { detail: raw.detail } : {}),
+        ...(lines.length > 0 ? { lines } : {}),
+        ...(linesUnreadable > 0 ? { linesUnreadable } : {})
       };
     });
     const bad = list.length - good.length;

@@ -84,6 +84,13 @@ describe('GET /api/config', () => {
     expect(await getConfig()).toEqual({ ...doc, notices: [], noticesUnreadable: 1 });
   });
 
+  it('keeps a notice\'s Details and its list (phase 3.6c); a line it can\'t read is counted, never dropped silently', async () => {
+    respond(200, { ...doc, notices: [{ id: 'stored-1', text: 'Changed.', detail: 'why', lines: [
+      { text: 'One.', detail: 'd1' }, { text: 'Two.', at: '2026-12-06T10:00:00Z', atText: '10:00' }, { detail: 'no text' }, 5] }] });
+    expect(await getConfig()).toEqual({ ...doc, notices: [{ id: 'stored-1', text: 'Changed.', detail: 'why', lines: [
+      { text: 'One.', detail: 'd1' }, { text: 'Two.', at: '2026-12-06T10:00:00Z', atText: '10:00' }], linesUnreadable: 2 }] });
+  });
+
   it('keeps a notice\'s link (the settings page to act from) and its moment; malformed ones are dropped', async () => {
     const link = { href: '/settings/global#status-checks', label: 'Status check settings' };
     respond(200, { ...doc, notices: [
