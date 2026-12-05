@@ -367,6 +367,28 @@ describe('BackupsPanel', () => {
     );
   });
 
+  // Review R1 (round 3): a restore's notice on this page says its moment once, through the one formatter (the
+  // backup's with its seconds), after HOPS's words, which name none.
+  it('a restore that was interrupted or failed says its moment once, in the Date and time style', async () => {
+    listed({
+      backups: [backup],
+      problems: [
+        { kind: 'restore-recovered', at: '2026-12-05T09:00:01Z', reason: 'A restore was interrupted, so HOPS undid it when it started again: your data is as it was before the restore. Try the restore again on Settings › Backups' },
+        { kind: 'restore-failed', at: '2026-12-05T09:30:00Z', backupAt: '2026-12-04T08:00:02Z', reason: 'HOPS couldn\'t put it in place of today\'s data. HOPS is still running on the data it had before' }
+      ]
+    });
+    render(BackupsPanel);
+    const recovered = await screen.findByText(/^A restore was interrupted/);
+    expect(recovered.textContent).toBe(
+      `A restore was interrupted, so HOPS undid it when it started again: your data is as it was before the restore. Try the restore again on Settings › Backups (${formatDate('2026-12-05T09:00:01Z', 'dateTime')}).`);
+    const failed = document.querySelector('[data-problem-kind="restore-failed"]')!.textContent!;
+    expect(failed).toContain(`Couldn't restore the backup from ${backupTime('2026-12-04T08:00:02Z')} when HOPS restarted (${formatDate('2026-12-05T09:30:00Z', 'dateTime')}): `);
+    for (const row of [recovered.textContent!, failed]) {
+      expect(row.match(/\b\d{2}:\d{2}\b/g)?.length ?? 0).toBeLessThanOrEqual(row === failed ? 2 : 1);
+      expect(row).not.toMatch(/UTC|GMT|\{when\}/);
+    }
+  });
+
   it('Clean up now that couldn\'t delete a backup names it by its time to the second and what made it', async () => {
     const { confirmBackupCleanup: real } = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({

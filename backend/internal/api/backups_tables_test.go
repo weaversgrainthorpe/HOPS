@@ -246,14 +246,14 @@ func TestBackupsTablesCleanupFailureIsSaid(t *testing.T) {
 	list := backupsListed(t, h, session)
 	p := problemOf(list, "rotation-failed")
 	// Which backup: by when it was made and what made it, as the page names a backup (owner 2026-12-05), never by
-	// its file name; HOPS's own words name its time to the second.
+	// its file name; HOPS's own words name no time (the page says it, through the one formatter: review R1, round 3).
 	first, err := r.backups.ByName(t.Context(), names[0])
 	if err != nil {
 		t.Fatal(err)
 	}
 	named, _ := p["backups"].([]any)
 	if p == nil || strings.Contains(fmt_(p["reason"]), names[0]) || !strings.Contains(fmt_(p["reason"]), "couldn't be deleted") ||
-		!strings.Contains(fmt_(p["reason"]), hopstime.Words(time.UnixMilli(first.MadeAt))) || len(named) != 1 {
+		strings.Contains(fmt_(p["reason"]), hopstime.Words(time.UnixMilli(first.MadeAt))) || len(named) != 1 {
 		t.Fatalf("problems: %v", list["problems"])
 	}
 	if b := named[0].(map[string]any); b["createdAt"] != hopstime.MillisText(first.MadeAt) || b["reason"] != store.BackupBeforeSave || fmt_(b["why"]) == "" {
@@ -844,5 +844,32 @@ func TestBackupsTablesListTheStoresRestoreFailed(t *testing.T) {
 			"Restart HOPS from Settings › Global settings, then click Restore on the backup again. The backup's unpacked copy is "+
 			"kept in the list on Settings › Backups as \"Restore that failed\", with Download and Delete" {
 		t.Fatalf("%v", p)
+	}
+}
+
+// Review R1 (round 3): Settings › Backups frames a stored notice's words with its own moment, so the words it is
+// sent name no moment: the moment is said once, by the page, through the one formatter. And nothing the browser shows
+// carries a time HOPS wrote in words itself: the answer names moments only as stamps.
+func TestBackupsTablesSayAStoredNoticesMomentOnce(t *testing.T) {
+	_, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	raised := time.Date(2026, 12, 5, 9, 0, 1, 0, time.UTC)
+	if err := store.RaiseNotice(t.Context(), storeDB, store.NewNotice{Kind: "restore-recovered", Subject: "undone",
+		At: raised.UnixMilli()}); err != nil {
+		t.Fatal(err)
+	}
+	body := backupsListed(t, h, loginTestUser(t, h))
+	var got map[string]any
+	for _, p := range listOf(body, "problems") {
+		if p["kind"] == "restore-recovered" {
+			got = p
+		}
+	}
+	want := "A restore was interrupted, so HOPS undid it when it started again: your data is as it was before the " +
+		"restore. Try the restore again on Settings › Backups"
+	if got == nil || got["reason"] != want || got["at"] != hopstime.Stamp(raised) {
+		t.Fatalf("the page's row: %v\nwant reason %q", got, want)
+	}
+	if all := jsonText(t, body); strings.Contains(all, hopstime.Words(raised)) || strings.Contains(all, store.MomentMark) {
+		t.Fatalf("a moment in words in the answer: %s", all)
 	}
 }

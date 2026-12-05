@@ -8,9 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Notices and one-time records (design §2.9; plan phase 1.6). A notice is a fact: its kind and values
@@ -46,7 +44,7 @@ type NoticeKind struct {
 	About string
 	// Words are the notice's plain words for the admin (R4, R5): what happened, when, and what to do. They
 	// never include the detail (shown behind Details); a moment is named only as ShownNotice.When or BackupWhen
-	// (the HOPS time zone's words), which the page shows through the one formatter (tenet 13).
+	// (marks), where the page puts it through the one formatter (tenet 13).
 	Words func(n ShownNotice) string
 	// Items words each fact the notice's list can hold (NoticeItem.Kind), by its kind (batch-2 review C7: a
 	// list holds facts, worded when shown). A kind with no Items holds no list.
@@ -453,8 +451,9 @@ type ShownNotice struct {
 	About  string // AboutInstall or AboutData; "" for an unknown kind
 	Info   bool   // NoticeKind.Info
 	Inline bool   // NoticeKind.Inline
-	// When is RaisedAt in words (the HOPS time zone, hopstime.Words), and BackupWhen AboutAt ("" for none): the words
-	// name them (a stored notice never reads as new: review S4), and the page shows each in the Date and time style.
+	// When marks where RaisedAt goes in the words (MomentMark), and BackupWhen where AboutAt goes (BackupMomentMark);
+	// "" for none. The words name them (a stored notice never reads as new: review S4), and the page puts each moment
+	// there in the Date and time style (HOPS never writes the time itself: review R1, round 3).
 	When       string
 	BackupWhen string
 	Words      string
@@ -568,7 +567,7 @@ func ListNotices(ctx context.Context, q querier) ([]ShownNotice, error) {
 		}
 	}
 	for i := range out {
-		out[i].When, out[i].BackupWhen = momentWords(out[i].RaisedAt), momentWords(out[i].AboutAt)
+		out[i].When, out[i].BackupWhen = momentMark(out[i].RaisedAt, MomentMark), momentMark(out[i].AboutAt, BackupMomentMark)
 		// The list first: a notice's words may name its lines (restore-failed).
 		k, ok := noticeKinds[out[i].Kind]
 		for j, it := range out[i].Items {
@@ -590,7 +589,7 @@ func ListNotices(ctx context.Context, q querier) ([]ShownNotice, error) {
 // for the run instead (never dropped).
 func Shown(n NewNotice) ShownNotice {
 	out := ShownNotice{Kind: n.Kind, Subject: n.Subject, RaisedAt: n.At, Count: 1, AboutAt: n.AboutAt, Detail: n.Detail,
-		When: momentWords(n.At), BackupWhen: momentWords(n.AboutAt)}
+		When: momentMark(n.At, MomentMark), BackupWhen: momentMark(n.AboutAt, BackupMomentMark)}
 	k, ok := noticeKinds[n.Kind]
 	for _, it := range n.Items {
 		out.Items = append(out.Items, itemWords(k.Items, it))
@@ -604,13 +603,13 @@ func Shown(n NewNotice) ShownNotice {
 	return out
 }
 
-// momentWords is a moment (ms) in words in the HOPS time zone (hopstime.Words: the page swaps it for the Date and
-// time style); "" for none.
-func momentWords(ms int64) string {
+// momentMark is where a moment (ms) goes in a notice's words: mark, which the page replaces with the moment in the
+// Date and time style (never a time HOPS writes itself: review R1, round 3); "" for none.
+func momentMark(ms int64, mark string) string {
 	if ms <= 0 {
 		return ""
 	}
-	return hopstime.Words(time.UnixMilli(ms))
+	return mark
 }
 
 // itemWords words a stored fact of a notice's list with its kind's words; the name it is about goes behind
@@ -711,4 +710,14 @@ func FirstCleanupWaitUntil(ctx context.Context, q querier) (int64, error) {
 		return 0, err
 	}
 	return at + FirstCleanupWait, nil
+}
+
+// WordsWithoutMoment are n's words for a page that gives the moment itself (Settings › Backups frames a restore's
+// notice with it): no moment and no mark, so the page says it once, through the one formatter (review R1, round 3).
+func (n ShownNotice) WordsWithoutMoment() string {
+	n.When, n.BackupWhen = "", ""
+	if k, ok := noticeKinds[n.Kind]; ok {
+		return k.Words(n)
+	}
+	return unknownKindWords(n.Kind, "")
 }

@@ -21,7 +21,7 @@ import (
 func TestThePictureSweepsFactsAreANotice(t *testing.T) {
 	when := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
 	at := when.UnixMilli()
-	words := hopstime.Words(when)
+	words := store.MomentMark // where the page puts the moment (review R1, round 3)
 	why := "HOPS isn't allowed to change its pictures folder"
 	files := func(n int) []store.NotRemoved {
 		out := make([]store.NotRemoved, n)
@@ -89,12 +89,13 @@ func TestAStoredNoticeSaysWhenItWasRaised(t *testing.T) {
 	if failed == nil || recovered == nil {
 		t.Fatalf("%+v", ns)
 	}
+	// The words mark where each moment goes; the page puts it there (HOPS writes no time itself: review R1, round 3).
 	for _, n := range []*notice{failed, recovered} {
-		if n.At != hopstime.Stamp(raised) || n.AtText != hopstime.Words(raised) || !strings.Contains(n.Text, "("+n.AtText+")") {
+		if n.At != hopstime.Stamp(raised) || n.AtText != store.MomentMark || !strings.Contains(n.Text, "("+n.AtText+")") {
 			t.Fatalf("the moment it was raised: %+v", n)
 		}
 	}
-	if failed.BackupAt != hopstime.Stamp(made) || failed.BackupAtText != hopstime.Words(made) ||
+	if failed.BackupAt != hopstime.Stamp(made) || failed.BackupAtText != store.BackupMomentMark ||
 		!strings.HasPrefix(failed.Text, "Couldn't restore the backup from "+failed.BackupAtText+" when HOPS restarted ("+failed.AtText+"): ") {
 		t.Fatalf("the backup's moment: %+v", failed)
 	}

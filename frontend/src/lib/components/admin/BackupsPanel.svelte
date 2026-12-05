@@ -699,7 +699,7 @@
     // One sentence pattern (3.6b browser review S6): which backup, when, then HOPS's words (the step, why, what to do).
     if (p.kind === BACKUP_PROBLEMS.restoreFailed) {
       const reason = p.reason.endsWith('.') ? p.reason : `${p.reason}.`;
-      return `Couldn't restore the backup${p.backupAt ? ` from ${backupTime(p.backupAt)}` : ''} when HOPS restarted (${at}): ${reason}`;
+      return `Couldn't restore the backup${p.backupAt ? ` from ${backupTime(p.backupAt, $dateStyle)}` : ''} when HOPS restarted (${at}): ${reason}`;
     }
     if (p.kind === BACKUP_PROBLEMS.restoreImages || p.kind === BACKUP_PROBLEMS.restoreBackgrounds) return `${p.reason} (${at}).`;
     if (p.kind === BACKUP_PROBLEMS.atticBlocked) return `Deleted pictures couldn't be cleaned up, so none were deleted (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;

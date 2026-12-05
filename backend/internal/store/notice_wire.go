@@ -4,6 +4,18 @@ package store
 // (cmd/twinsgen, frontend/src/lib/generated/wire.ts; R28, review B13): the server words each one (store notices from
 // their facts, api's worked-out ones from theirs); the browser shows them as sent.
 
+// HOPS never writes a time in the words it sends (tenet 13; review R1, round 3): a notice's words, and a line's,
+// carry a mark where its moment goes, sent as AtText (BackupAtText) beside the moment itself, and the page puts the
+// moment there through the one formatter, in the Date and time style. So no screen shows a moment in the server's
+// own form, or shows one twice; a page that gives the moment itself takes words with none (WordsWithoutMoment).
+const (
+	// MomentMark is where a notice's (or a line's) moment goes in its words.
+	MomentMark = "{when}"
+	// BackupMomentMark is where a backup's made-at goes (a restore that failed names its backup), shown with its
+	// seconds as every backup's time is.
+	BackupMomentMark = "{backup made}"
+)
+
 // Notice is one notice for the signed-in admin.
 type Notice struct {
 	ID   string `json:"id"`
@@ -16,8 +28,8 @@ type Notice struct {
 	Link *NoticeLink `json:"link,omitempty"`
 	// Links: when a notice points at several pages (Link is the first of them).
 	Links []NoticeLink `json:"links,omitempty"`
-	// At is the moment the text names (RFC 3339, UTC) and AtText how the text says it in the HOPS time zone
-	// (hopstime.Words): the page puts that moment in the Date and time style in place of AtText.
+	// At is the moment the text names (RFC 3339, UTC) and AtText its mark in the text (MomentMark): the page puts
+	// that moment there in the Date and time style.
 	At     string `json:"at,omitempty"`
 	AtText string `json:"atText,omitempty"`
 	// BackupAt and BackupAtText: a backup's made-at the text names as well (a restore that failed), shown as every
@@ -37,7 +49,7 @@ type NoticeLink struct {
 }
 
 // NoticeLine is one line of a notice's list: its plain words, its technical words behind its own Details, and a
-// moment it names (as a notice's At and AtText).
+// moment it names (as a notice's At and AtText: MomentMark).
 type NoticeLine struct {
 	Text   string `json:"text"`
 	Detail string `json:"detail,omitempty"`

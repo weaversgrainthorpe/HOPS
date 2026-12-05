@@ -30,10 +30,11 @@ type noticeLink = store.NoticeLink
 // noticeLine is one line of a notice's list.
 type noticeLine = store.NoticeLine
 
-// withMoment marks the moment n's text names as atText.
-func withMoment(n notice, at time.Time, atText string) notice {
+// withMoment gives n the moment its text names where it says store.MomentMark: the page puts the moment there in
+// the Date and time style. HOPS never writes the time in the words itself (review R1, round 3).
+func withMoment(n notice, at time.Time) notice {
 	n.At = hopstime.Stamp(at)
-	n.AtText = atText
+	n.AtText = store.MomentMark
 	return n
 }
 

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -145,19 +146,21 @@ func backupFactProblems(f store.BackupFacts) []database.BackupProblem {
 	if rf := f.Rotation; rf != nil {
 		reason := rf.Why
 		if len(rf.Failed) > 0 {
-			// The page names each backup by its time and what made it (the problem's Backups, notDeleted); these
-			// words are for anything else that reads the answer: the time to the second, in the HOPS time zone,
-			// never the file name.
-			parts := make([]string, len(rf.Failed))
-			for i, x := range rf.Failed {
-				parts[i] = "the one made at " + hopstime.Words(time.UnixMilli(x.MadeAt)) + " (" + x.Why + ")"
+			// The page names each backup by its time and what made it (the problem's Backups, notDeleted), through the
+			// one formatter; these words are for the notice, which points there: no backup's time (HOPS never writes
+			// a time in words itself: review R1, round 3), never a file name.
+			var whys []string
+			for _, x := range rf.Failed {
+				if !slices.Contains(whys, x.Why) {
+					whys = append(whys, x.Why)
+				}
 			}
-			reason = "the old backup made at " + hopstime.Words(time.UnixMilli(rf.Failed[0].MadeAt)) + " (" + rf.Failed[0].Why + ") couldn't be deleted"
-			if len(parts) > 1 {
-				reason = fmt.Sprintf("%d old backups couldn't be deleted: %s", len(parts), strings.Join(parts, "; "))
+			reason = "an old backup couldn't be deleted (" + strings.Join(whys, "; ") + ")"
+			if len(rf.Failed) > 1 {
+				reason = formatThousands(len(rf.Failed)) + " old backups couldn't be deleted (" + strings.Join(whys, "; ") + ")"
 			}
 			if rf.Deleted > 0 {
-				reason += fmt.Sprintf("; the other %d were deleted", rf.Deleted)
+				reason += "; the other " + formatThousands(rf.Deleted) + " were deleted"
 			}
 		}
 		out = append(out, database.BackupProblem{Kind: database.ProblemRotationFailed, At: time.UnixMilli(rf.At), Reason: reason,
@@ -429,7 +432,7 @@ func sweepFactNotice(f store.BackupFacts) (notice, bool) {
 		return notice{}, false
 	}
 	at := time.UnixMilli(sw.At)
-	words := hopstime.Words(at)
+	words := store.MomentMark // the page puts the moment there
 	n := notice{ID: noticeBackupPrefix + ProblemPictureSweep, Level: "warning", Sticky: true, Link: backupsPageLink}
 	switch {
 	case sw.Failed != "":
@@ -445,7 +448,7 @@ func sweepFactNotice(f store.BackupFacts) (notice, bool) {
 		n.Text = what + " HOPS no longer needs couldn't be deleted (" + words + "): " + sw.NotRemoved[0].Why +
 			". Once that is put right, delete " + it + " on Settings › Backups: click Delete leftover pictures."
 	}
-	return withMoment(n, at, words), true
+	return withMoment(n, at), true
 }
 
 // sweepAdvice is why the sweep couldn't delete a picture file, and what to do (the page shows it on Settings ›

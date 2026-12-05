@@ -45,7 +45,7 @@ func storedNotice(n store.ShownNotice) notice {
 		out.Level = "warning"
 	}
 	if n.When != "" && strings.Contains(out.Text, n.When) {
-		out = withMoment(out, time.UnixMilli(n.RaisedAt), n.When)
+		out = withMoment(out, time.UnixMilli(n.RaisedAt))
 	}
 	if n.BackupWhen != "" && strings.Contains(out.Text, n.BackupWhen) {
 		out.BackupAt, out.BackupAtText = hopstime.Stamp(time.UnixMilli(n.AboutAt)), n.BackupWhen
@@ -190,11 +190,11 @@ func (r *Router) cleanupWaitUnreadNotice(now time.Time) (notice, bool) {
 		return notice{}, false
 	}
 	at := time.UnixMilli(until)
-	words := hopstime.Words(at)
+	words := store.MomentMark // the page puts the moment there
 	return withMoment(notice{ID: "backup-cleanup-wait-unread", Level: "warning", Sticky: true, Link: logsPageLink,
 		Detail: r.cleanupWaitUnread,
 		Text: "HOPS couldn't read whether an upgrade's one-day wait before the first automatic clean-up of your backups " +
-			"applies, so its automatic clean-ups wait until " + words + " to be safe. The details are in Settings › Logs."}, at, words), true
+			"applies, so its automatic clean-ups wait until " + words + " to be safe. The details are in Settings › Logs."}, at), true
 }
 
 // storePlainDetail is the technical words of a store failure, for Details.
@@ -218,7 +218,7 @@ func (r *Router) firstCleanupLines(now time.Time) []noticeLine {
 		return nil
 	}
 	at := time.UnixMilli(until)
-	atText := hopstime.Words(at)
+	atText := store.MomentMark // the page puts the moment there
 	text := "The first automatic clean-up of your backups waits until " + atText + ", so you can pin any backup you " +
 		"want to keep first (Settings › Backups)"
 	plan, err := r.backups.Plan(context.Background())
@@ -256,6 +256,7 @@ func oldManagerStill(ps []database.BackupProblem) []database.BackupProblem {
 
 // storedRestoreProblems are the store's restore notices as Settings › Backups lists them (as it always has): the
 // restore that failed (framed by the page with the backup's time), and an interrupted one HOPS finished or undid.
+// The page says each one's moment itself, through the one formatter, so their words here name none.
 // A read failure is said by the notices at the top of the page.
 func (r *Router) storedRestoreProblems(ctx context.Context) []store.BackupProblem {
 	stored, err := store.ListNotices(ctx, r.storeDB)
@@ -273,7 +274,8 @@ func (r *Router) storedRestoreProblems(ctx context.Context) []store.BackupProble
 				p.BackupAt = hopstime.Stamp(time.UnixMilli(n.AboutAt))
 			}
 		case database.ProblemRestoreRecovered:
-			p.Reason = strings.TrimSuffix(n.Words, ".")
+			// The page gives the moment after the words (as it always has), so the words name none (review R1, round 3).
+			p.Reason = strings.TrimSuffix(n.WordsWithoutMoment(), ".")
 		default:
 			continue
 		}

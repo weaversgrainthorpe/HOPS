@@ -48,8 +48,9 @@
     <Icon icon={notice.level === 'error' ? 'mdi:alert-circle-outline' : notice.level === 'warning' ? 'mdi:alert-outline' : 'mdi:information-outline'} width="20" />
     <!-- Rendered as text: the server's notice text is never markup. -->
     <div class="text">
-      <!-- A moment the server names (in the HOPS time zone) is shown in the Date and time style; a backup's time (a
-           restore that failed names its backup's) with its seconds, as every backup's time is. -->
+      <!-- HOPS writes no time in its words, only a mark where the moment goes (atText): the moment is put there in
+           the Date and time style; a backup's time (a restore that failed names its backup's) with its seconds, as
+           every backup's time is. -->
       {withLocalTime(withBackupTime(notice.text, notice.backupAt, notice.backupAtText, $dateStyle), notice.at, notice.atText, 'dateTime', $dateStyle)}
       <!-- Server data: a link is shown only when its href is a string inside /settings/. -->
       {#if Array.isArray(notice.links) && notice.links.length > 1}

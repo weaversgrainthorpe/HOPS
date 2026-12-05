@@ -9,7 +9,6 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -105,12 +104,12 @@ func backupRefusedWhat(trigger string) string {
 // (RFC 3339), so the page shows it in the Date and time style.
 func backupProblemNotice(p database.BackupProblem) notice {
 	n := backupProblemWords(p)
-	return withMoment(n, p.At, hopstime.Words(p.At))
+	return withMoment(n, p.At)
 }
 
-// backupProblemWords is the notice for one problem, its moment in the HOPS time zone.
+// backupProblemWords is the notice for one problem, marking where its moment goes (store.MomentMark).
 func backupProblemWords(p database.BackupProblem) notice {
-	at := hopstime.Words(p.At)
+	at := store.MomentMark
 	var text string
 	switch p.Kind {
 	case database.ProblemUpgradeBackupFailed:
@@ -290,7 +289,7 @@ func (r *Router) backupNotices(signedIn bool) []notice {
 	for _, p := range problems {
 		n := backupProblemNotice(p)
 		if p.Kind == database.ProblemUpgradeBackupFailed && r.outsideHeld {
-			n.Text = upgradeFailedText(p, hopstime.Words(p.At), true)
+			n.Text = upgradeFailedText(p, store.MomentMark, true)
 		}
 		out = append(out, n)
 	}

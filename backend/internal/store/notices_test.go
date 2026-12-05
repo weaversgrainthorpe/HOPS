@@ -5,11 +5,15 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Notices are facts (kind + values), never sentences; the words come from code when shown (design
@@ -451,5 +455,34 @@ func TestCheckRestoredGivesBackTheDamageItCouldntRecord(t *testing.T) {
 	}
 	if w := Shown(*n).Words; !strings.HasPrefix(w, "HOPS found damage in the restored database when it started") {
 		t.Fatalf("%q", w)
+	}
+}
+
+// Review R1 (round 3): HOPS never writes a time in a notice's words itself. A notice's words mark where its moment
+// goes (MomentMark, BackupMomentMark), and the page puts the moment there through the one formatter (tenet 13), so
+// no screen can show a moment HOPS wrote, or show one twice. Words made for a page that frames them with the moment
+// itself (WordsWithoutMoment) carry neither the moment nor a mark.
+func TestNoNoticeWritesATimeInItsWords(t *testing.T) {
+	raised := time.Date(2026, 12, 5, 9, 0, 1, 0, time.UTC).UnixMilli()
+	made := time.Date(2026, 12, 4, 8, 0, 2, 0, time.UTC).UnixMilli()
+	written := []string{hopstime.Words(time.UnixMilli(raised)), hopstime.Words(time.UnixMilli(made)), "09:00", "08:00"}
+	kinds := append(slices.Sorted(maps.Keys(noticeKinds)), "a-kind-from-a-newer-hops")
+	for _, kind := range kinds {
+		for _, s := range []string{"", "undone", "applied", "older-hops", "backups", "unrecorded", "S"} {
+			n := Shown(NewNotice{Kind: kind, Subject: s, At: raised, AboutAt: made, Detail: "d",
+				Items: []NoticeItem{{Subject: "A", Kind: itemSampleDashboard}}})
+			for _, w := range written {
+				if strings.Contains(n.Words, w) {
+					t.Errorf("%s (%q): %q writes the time %q", kind, s, n.Words, w)
+				}
+			}
+			if !strings.Contains(n.Words, MomentMark) {
+				t.Errorf("%s (%q): %q doesn't say when it was raised", kind, s, n.Words)
+			}
+			plain := n.WordsWithoutMoment()
+			if strings.Contains(plain, MomentMark) || strings.Contains(plain, BackupMomentMark) || strings.Contains(plain, "()") {
+				t.Errorf("%s (%q): words for a page that gives the moment itself: %q", kind, s, plain)
+			}
+		}
 	}
 }

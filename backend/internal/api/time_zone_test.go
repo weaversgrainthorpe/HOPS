@@ -10,6 +10,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Tenet 13: one HOPS time zone. Run with TZ=Australia/Sydney: the HOPS zone used here
@@ -146,13 +147,13 @@ func TestTimeZone_SettingsRowAndSave(t *testing.T) {
 	}
 }
 
-// A notice that names a moment says it in the HOPS time zone (not the server's, not UTC), and carries
-// the moment itself as UTC with a Z.
+// A notice that names a moment carries the moment itself as UTC with a Z, whatever the HOPS time zone, and marks
+// where it goes: the page says it in the HOPS time zone (dateTime.ts), never the server's words (review R1, round 3).
 func TestTimeZone_NoticeMomentsInHOPSZone(t *testing.T) {
 	applyZone(t, "America/New_York", "Australia/Sydney")
 	at := time.Date(2026, 11, 25, 4, 20, 57, 0, time.UTC)
-	n := withMoment(notice{ID: "x", Text: "since " + hopstime.Clock(at)}, at, hopstime.Clock(at))
-	if n.At != "2026-11-25T04:20:57Z" || n.AtText != "23:20" || n.Text != "since 23:20" {
+	n := withMoment(notice{ID: "x", Text: "since " + store.MomentMark}, at)
+	if n.At != "2026-11-25T04:20:57Z" || n.AtText != store.MomentMark || n.Text != "since "+store.MomentMark {
 		t.Fatalf("notice moment: %+v", n)
 	}
 	if got := leaseClock(at); got != "23:20" {

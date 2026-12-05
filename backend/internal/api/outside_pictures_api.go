@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Task 195: the list of pictures HOPS removed (Settings › Database › Removed pictures), the admin notice
@@ -154,7 +155,7 @@ func (r *Router) removedNotices() []notice {
 			continue
 		}
 		at, _ := hopstime.Parse(rec.At)
-		words := hopstime.Words(at)
+		words := store.MomentMark // the page puts the moment there
 		var parts []string
 		var links []noticeLink
 		if n := rec.CopiedIcons + rec.CopiedBackgrounds; n > 0 {
@@ -188,7 +189,7 @@ func (r *Router) removedNotices() []notice {
 		}
 		// The links follow the words (the notice's own links, shown after its text).
 		n.Link, n.Links = &links[0], links
-		out = append(out, withMoment(n, at, words))
+		out = append(out, withMoment(n, at))
 	}
 	return out
 }

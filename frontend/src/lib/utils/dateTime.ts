@@ -422,8 +422,8 @@ export function daysBetween(a: Date, b: Date): number {
 }
 
 /**
- * A server message that names a moment in words (`atText`, e.g. "14:02", in the HOPS time zone) with
- * the moment itself (`at`, RFC 3339): the message with that moment in the setting's style instead.
+ * A server message that marks where a moment goes (`atText`, the mark HOPS sends in place of a time: it writes
+ * none itself) with the moment itself (`at`, RFC 3339): the message with that moment there, in the setting's style.
  * Unreadable or missing parts: the message as it came.
  */
 export function withLocalTime(text: string, at: unknown, atText: unknown, shape: DateShape = 'dateTime', style?: DateStyle): string {

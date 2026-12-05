@@ -109,7 +109,7 @@ func (r *Router) syslogNotice(now time.Time) (notice, bool) {
 	if !st.Failing() || now.Sub(st.FailingSince) < syslogNoticeGrace {
 		return notice{}, false
 	}
-	since := hopstime.Clock(st.FailingSince)
+	since := store.MomentMark // the page puts the moment there
 	text := fmt.Sprintf("HOPS can't send its log to your syslog server %s (since %s: %s). %s",
 		st.Target, since, st.Reason, waitingText(st))
 	if st.MaybeLost > 0 {
@@ -121,7 +121,7 @@ func (r *Router) syslogNotice(now time.Time) (notice, bool) {
 		Level:  "warning",
 		Sticky: true,
 		Link:   logsPageLink,
-	}, st.FailingSince, since), true
+	}, st.FailingSince), true
 }
 
 // waitingText: "120 lines waiting, 35 dropped."

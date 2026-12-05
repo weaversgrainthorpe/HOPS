@@ -350,6 +350,25 @@ describe('NoticesBanner: a notice with a list', () => {
     expect(container.textContent).not.toContain('UTC');
   });
 
+  // Review R1 (round 3): HOPS writes no time in a notice's words, only a mark where the moment goes; the page puts
+  // each moment there through the one formatter, once (a backup's with its seconds), and never shows the mark.
+  it('puts each moment where the words mark it, in the Date and time style, and never shows the mark', () => {
+    const at = '2026-12-05T09:00:01Z';
+    const backupAt = '2026-12-04T08:00:02Z';
+    config.set({ ...cfg(), notices: [{ id: 'stored-4', level: 'warning',
+      text: "Couldn't restore the backup from {backup made} when HOPS restarted ({when}): it failed.",
+      at, atText: '{when}', backupAt, backupAtText: '{backup made}',
+      lines: [{ text: 'The first automatic clean-up of your backups waits until {when}.', at, atText: '{when}' }] }] });
+    const { container } = render(NoticesBanner);
+    const text = container.querySelector('.server-notice .text')!.textContent!;
+    expect(text).toContain(
+      `Couldn't restore the backup from ${backupTime(backupAt, 'named')} when HOPS restarted (${formatDate(at, 'dateTime', 'named')}): it failed.`);
+    expect(container.querySelector('details.list li')!.textContent!.trim()).toBe(
+      `The first automatic clean-up of your backups waits until ${formatDate(at, 'dateTime', 'named')}.`);
+    expect(text.split(formatDate(at, 'dateTime', 'named')).length - 1).toBe(2); // once in the words, once in the line
+    expect(text).not.toMatch(/\{when\}|\{backup made\}/);
+  });
+
   it('has no fold for a notice with no list', () => {
     config.set({ ...cfg(), notices: [{ id: 'x', text: 'A plain notice.' }] });
     const { container } = render(NoticesBanner);
