@@ -118,43 +118,81 @@ func AddSampleDashboards(doc configdoc.Obj) ([]string, error) {
 }
 
 // addSampleDashboards appends a copy of every dashboard of sample to doc, after its own, and
-// returns their names. Nothing in doc is changed but its dashboards list growing:
-//   - a name or path already used (any case) becomes "<name> 3.2" and "<path>-3-2" (then
-//     "<name> 3.2 (2)" and "<path>-3-2-2", and so on);
-//   - ids already used in doc get a "-2" (then "-3" ...) on every id of that dashboard;
-//   - their order follows doc's highest and their revisions are raised past doc's highest.
+// returns their names. Nothing in doc is changed but its dashboards list growing; the names, addresses and
+// ids are placed by PlaceSample (the one rule, which the new storage's one-time add uses too), and their
+// revisions are raised past doc's highest.
 //
 // The result is verified as a save is (ids unique across the document, each dashboard well-formed).
 func addSampleDashboards(doc, sample configdoc.Obj) ([]string, error) {
 	have, _ := doc["dashboards"].([]any)
-	names, paths, ids := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	order := -1.0
+	taken := NewSampleTaken()
 	for _, x := range have {
 		d, _ := x.(configdoc.Obj)
-		if n, ok := d["name"].(string); ok {
-			names[strings.ToLower(strings.TrimSpace(n))] = true
-		}
-		if p, ok := d["path"].(string); ok {
-			paths[pathKey(p)] = true
-		}
-		if o, ok := d["order"].(float64); ok && o > order {
-			order = o
+		n, _ := d["name"].(string)
+		p, _ := d["path"].(string)
+		taken.AddDashboard(n, p)
+		if o, ok := d["order"].(float64); ok && o > taken.Order {
+			taken.Order = o
 		}
 	}
-	collectIDs(configdoc.Obj{"dashboards": have}, ids)
+	collectIDs(configdoc.Obj{"dashboards": have}, taken.IDs)
 	floor := configdoc.HighestRevision(doc)
+	added, out, err := PlaceSample(sample, taken)
+	if err != nil {
+		return nil, err
+	}
+	configdoc.RaiseRevisions(configdoc.Obj{"dashboards": added}, floor)
+	doc["dashboards"] = append(have, added...)
+	if err := configdoc.VerifyIDs(doc); err != nil {
+		return nil, fmt.Errorf("the dashboards would not fit: %w", err)
+	}
+	for _, x := range added {
+		if err := configdoc.VerifyDashboard(x.(configdoc.Obj)); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// SampleTaken is what the data already has that the sample's dashboards must not repeat: names (any case),
+// addresses, ids (dashboards', tabs' and items', one set) and the highest dashboard order.
+type SampleTaken struct {
+	names, paths map[string]bool
+	IDs          map[string]bool
+	Order        float64
+}
+
+// NewSampleTaken is an empty SampleTaken (Order -1: the sample's first dashboard is order 0).
+func NewSampleTaken() *SampleTaken {
+	return &SampleTaken{names: map[string]bool{}, paths: map[string]bool{}, IDs: map[string]bool{}, Order: -1}
+}
+
+// AddDashboard records a dashboard's name and address as taken.
+func (t *SampleTaken) AddDashboard(name, path string) {
+	t.names[strings.ToLower(strings.TrimSpace(name))] = true
+	t.paths[pathKey(path)] = true
+}
+
+// PlaceSample places every dashboard of sample beside what taken holds (changing sample's dashboards in place)
+// and returns them, with their names (the one rule for the 3.2 sample's one-time add, owner 2026-11-20):
+//   - a name or address already used (any case) becomes "<name> 3.2" and "<path>-3-2" (then
+//     "<name> 3.2 (2)" and "<path>-3-2-2", and so on);
+//   - ids already used get a "-2" (then "-3" ...) on every id of that dashboard;
+//   - their order follows taken's highest.
+func PlaceSample(sample configdoc.Obj, taken *SampleTaken) ([]any, []string, error) {
+	names, paths, ids := taken.names, taken.paths, taken.IDs
 	var added []any
 	var out []string
 	for _, x := range sample["dashboards"].([]any) {
 		d, ok := x.(configdoc.Obj)
 		if !ok {
-			return nil, errors.New("the built-in sample has a dashboard that is not an object")
+			return nil, nil, errors.New("the built-in sample has a dashboard that is not an object")
 		}
 		name, _ := d["name"].(string)
 		path, _ := d["path"].(string)
 		for i := 1; names[strings.ToLower(name)] || paths[pathKey(path)]; i++ {
 			if i > 50 {
-				return nil, fmt.Errorf("every name like %q is taken", d["name"])
+				return nil, nil, fmt.Errorf("every name like %q is taken", d["name"])
 			}
 			base, _ := d["name"].(string)
 			bp, _ := d["path"].(string)
@@ -170,7 +208,7 @@ func addSampleDashboards(doc, sample configdoc.Obj) ([]string, error) {
 		suffix := ""
 		for i := 2; clashes(own, ids, suffix); i++ {
 			if i > 50 {
-				return nil, fmt.Errorf("the ids of the dashboard %q are all taken", name)
+				return nil, nil, fmt.Errorf("the ids of the dashboard %q are all taken", name)
 			}
 			suffix = fmt.Sprintf("-%d", i)
 		}
@@ -178,22 +216,12 @@ func addSampleDashboards(doc, sample configdoc.Obj) ([]string, error) {
 			reID(d, suffix)
 		}
 		collectIDs(configdoc.Obj{"dashboards": []any{d}}, ids)
-		order++
-		d["order"] = order
+		taken.Order++
+		d["order"] = taken.Order
 		added = append(added, d)
 		out = append(out, name)
 	}
-	configdoc.RaiseRevisions(configdoc.Obj{"dashboards": added}, floor)
-	doc["dashboards"] = append(have, added...)
-	if err := configdoc.VerifyIDs(doc); err != nil {
-		return nil, fmt.Errorf("the dashboards would not fit: %w", err)
-	}
-	for _, x := range added {
-		if err := configdoc.VerifyDashboard(x.(configdoc.Obj)); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
+	return added, out, nil
 }
 
 func pathKey(p string) string {

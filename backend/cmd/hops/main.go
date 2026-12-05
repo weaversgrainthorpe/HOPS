@@ -362,6 +362,9 @@ func run() bool {
 	apiRouter, router := api.NewRouter(db, authService, cfg, settingsSvc, startTime, discoveryStore, discoveryOrch, migration)
 	apiRouter.SetStore(storeDB)
 	apiRouter.SetUpgradeOutcome(upgradeOutcome)
+	if upgradeOutcome.SampleAddProblem != nil { // the store's add (the old add above doesn't run beside it)
+		sampleAddErr = upgradeOutcome.SampleAddProblem
+	}
 	apiRouter.SetSampleAddProblem(sampleAddErr)
 	apiRouter.SetStatusHealth(statusChecker.Health)
 	apiRouter.SetSyslog(syslogSender)

@@ -42,6 +42,9 @@ type UpgradeOutcome struct {
 	Notices []store.NewNotice
 	// RestoreJournalLeft: why a restore's journal couldn't be removed ("" when it was): shown while it lasts.
 	RestoreJournalLeft string
+	// SampleAddProblem: why the 3.2 Sample, due after an upgrade, couldn't be added (nil: added, or none was due).
+	// Shown for the run as the sample-add notice; the next start tries again.
+	SampleAddProblem error
 }
 
 // UpgradeFailedKind is the start-up page's kind for an upgrade that was refused or failed: its words are the

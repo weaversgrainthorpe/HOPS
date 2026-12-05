@@ -42,7 +42,32 @@ func upgradeAtStart(ctx context.Context, db *sql.DB, dir, running string, backup
 			out.Notices = append(out.Notices, n)
 		}
 	}
+	if !out.Failed {
+		out.SampleAddProblem = addSampleAtStart(ctx, db, dir, now)
+	}
 	return out
+}
+
+// addSampleAtStart adds the 3.2 Sample when an upgrade made it due and it isn't added yet (store.AddSampleIfDue: in
+// a transaction of its own, after the upgrade's, so a Sample that can't be added never stops HOPS from using the
+// converted data). A failure is answered, to be shown for the run (the sample-add notice), and the next start
+// tries again.
+func addSampleAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
+	added, err := store.AddSampleIfDue(ctx, db, dir, now)
+	var f *store.Failure
+	if errors.As(err, &f) {
+		// The failure's technical words, not only its plain What: the log says what went wrong, and the page's
+		// plain cause (plainerr.Cause, which reads SQLite's words) can find it. Still unwraps to the cause.
+		err = fmt.Errorf("%s: %w", f.Detail(), err)
+	}
+	switch {
+	case err != nil:
+		slog.Error("could not add the 3.2 sample dashboards; the next start tries again", "component", "upgrade", "error", err)
+		return err
+	case len(added) > 0:
+		slog.Info("added the 3.2 sample dashboards (once)", "component", "upgrade", "dashboards", added)
+	}
+	return nil
 }
 
 // outcomeOf is what the upgrade's answer means for the admin: a failure on the start-up page; what went

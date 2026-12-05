@@ -434,6 +434,10 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 			return nil, err
 		}
 	}
+	// The 3.2 Sample is due for data a released HOPS made: added at once after this transaction (sample_add.go).
+	if err := markSampleDue(ctx, tx, u.form, u.now); err != nil {
+		return nil, err
+	}
 	if u.restore {
 		if _, err := MarkDoneOnce(ctx, tx, onceRestoreConverted, u.now); err != nil {
 			return nil, err

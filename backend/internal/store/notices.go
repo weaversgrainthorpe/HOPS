@@ -211,9 +211,11 @@ var noticeKinds = map[string]NoticeKind{
 	filesNotRemovedKind: {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS couldn't finish tidying up some old files" + inBrackets(n.When) + ". Each one is listed, with what to do"
 	}},
-	"sample-added": {About: AboutData, Words: func(n ShownNotice) string {
-		return "HOPS added the sample dashboard" + space(quotedOrNone(n.Subject)) + inBrackets(n.When) + ". Change it or delete it as you like"
-	}, Info: true},
+	// The 3.2 Sample's one-time add (sample_add.go); its list is the dashboards added, named in its words.
+	"sample-added": {About: AboutData, Words: sampleAddedWords, Items: map[string]func(NoticeItem) string{
+		itemSampleDashboard: func(it NoticeItem) string { return "The dashboard " + quoted(it.Subject) },
+		itemSampleRenamed:   func(it NoticeItem) string { return "The dashboard " + quoted(it.Subject) },
+	}, Info: true, Inline: true},
 }
 
 // lostWords names a group of facts the carry couldn't read (carry.go's carryGroups).

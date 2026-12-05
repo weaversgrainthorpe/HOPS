@@ -601,3 +601,72 @@ func realPNG(t *testing.T) []byte {
 	}
 	return b.Bytes()
 }
+
+// R3.6c fix round 2 (S9): older data's first start on the new tables adds the 3.2 Sample once, beside the
+// admin's dashboards; the next start adds nothing again. A fresh install is seeded with the Sample, so nothing
+// is added beside it.
+func TestSwitchAddsTheSampleOnce(t *testing.T) {
+	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
+	names := func(db *sql.DB) []string {
+		t.Helper()
+		index, err := store.Index(context.Background(), db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, d := range index {
+			out = append(out, d.Name)
+		}
+		return out
+	}
+	sw := runSwitch(t, dir, "3.2.0")
+	if sw.Unsafe != nil || sw.Outcome.Failed || sw.Outcome.SampleAddProblem != nil {
+		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
+	}
+	first := names(sw.Store)
+	if len(first) < 3 || strings.Join(first[len(first)-2:], "|") != "Sample|Admin tools" {
+		t.Fatalf("dashboards after the first start: %q", first)
+	}
+	_ = sw.Store.Close()
+	again := runSwitch(t, dir, "3.2.0")
+	if again.Outcome.Failed || again.Outcome.SampleAddProblem != nil || len(names(again.Store)) != len(first) {
+		t.Fatalf("the second start: %+v %q", again.Outcome, names(again.Store))
+	}
+
+	fresh := runSwitch(t, t.TempDir(), "3.2.0")
+	for _, n := range names(fresh.Store) {
+		if strings.HasSuffix(n, " 3.2") {
+			t.Fatalf("a fresh install got a second Sample: %q", names(fresh.Store))
+		}
+	}
+}
+
+// A Sample that can't be added is carried to the page (SetSampleAddProblem's notice), never only logged, and HOPS
+// still starts on the converted data; the next start tries again.
+func TestSwitchSaysWhenTheSampleCantBeAdded(t *testing.T) {
+	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
+	sw := runSwitch(t, dir, "3.2.0")
+	// As if the first start's add had failed: not added yet, and adding a dashboard fails.
+	for _, q := range []string{
+		`DELETE FROM dashboards WHERE name IN ('Sample', 'Admin tools')`,
+		`DELETE FROM once_done WHERE name = 'sample-3.2-added'`,
+		`CREATE TRIGGER refuse_dashboards BEFORE INSERT ON dashboards BEGIN SELECT RAISE(ABORT, 'disk on fire'); END`,
+	} {
+		if _, err := sw.Store.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = sw.Store.Close()
+	again := runSwitch(t, dir, "3.2.0")
+	if again.Outcome.Failed || again.Outcome.SampleAddProblem == nil ||
+		!strings.Contains(again.Outcome.SampleAddProblem.Error(), "disk on fire") || dashboardsIn(t, again.Store) != 1 {
+		t.Fatalf("%+v", again.Outcome)
+	}
+	if _, err := again.Store.Exec(`DROP TRIGGER refuse_dashboards`); err != nil {
+		t.Fatal(err)
+	}
+	_ = again.Store.Close()
+	if third := runSwitch(t, dir, "3.2.0"); third.Outcome.SampleAddProblem != nil || dashboardsIn(t, third.Store) != 3 {
+		t.Fatalf("the next start: %+v", third.Outcome)
+	}
+}
