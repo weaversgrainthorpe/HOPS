@@ -188,7 +188,7 @@ func (r *Router) removedNotices() []notice {
 		}
 		// The links follow the words (the notice's own links, shown after its text).
 		n.Link, n.Links = &links[0], links
-		out = append(out, n.withMoment(at, words))
+		out = append(out, withMoment(n, at, words))
 	}
 	return out
 }

@@ -36,11 +36,14 @@ func (r *Router) startBackups() {
 	// Start-up held the clean-ups until the number could be read (cmd/hops): it can now. After an upgrade that
 	// moved 3.0/3.1's three backup settings to one number, the first automatic clean-up waits a day after it
 	// (Task 172), so the upgrade's list says what it will delete first; a new install's don't wait. A record that
-	// can't be read waits a day from now (never deletes on a guess), and Settings › Backups says until when.
+	// can't be read waits a day from now (never deletes on a guess), and a notice and Settings › Backups say so and
+	// until when (review S5).
 	until, err := store.FirstCleanupWaitUntil(context.Background(), r.storeDB)
+	r.cleanupWaitUnread = ""
 	if err != nil {
 		logRaw("backups: couldn't read when the backup settings became one number; the first clean-up waits a day", err)
 		until = hopstime.NowMillis() + store.FirstCleanupWait
+		r.cleanupWaitUnread = storePlainDetail(err)
 	}
 	r.backups.SetCleanupWait(until)
 }
@@ -165,7 +168,8 @@ func backupFactProblems(f store.BackupFacts) []database.BackupProblem {
 		// with the moment and the count; the reason is why, and what to do.
 		p := database.BackupProblem{Kind: ProblemPictureSweep, At: time.UnixMilli(sw.At)}
 		if sw.Failed != "" {
-			p.Reason = "HOPS couldn't read or change its list of pictures. It tries again at the next clean-up, and at the latest within a day"
+			// The lead ("HOPS couldn't clear out …") is the page's; the cause is behind Details (review S7).
+			p.Reason, p.Detail = sweepFailedWhy, sweepFailedDetail(sw)
 		} else {
 			p.Count = len(sw.NotRemoved)
 			p.Reason = sweepAdvice(sw.NotRemoved[0].Why)
@@ -243,6 +247,7 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	out.Retention = store.BackupRetention{Count: keep.Count, Unreadable: keep.Unusable}
 	if facts.CleanupWaitUntil > now.UnixMilli() {
 		out.Retention.CleanupWaitUntil = hopstime.MillisText(facts.CleanupWaitUntil)
+		out.Retention.CleanupWaitUnread = r.cleanupWaitUnread != ""
 	}
 	// What the old code still keeps (the database's health, until phase 3.6d) and what the backup service couldn't
 	// do, in one list.
@@ -403,8 +408,48 @@ func (r *Router) handleBackupActionsTables(w http.ResponseWriter, req *http.Requ
 	}
 }
 
+// sweepFailedWhy is why the sweep couldn't run, and what HOPS does next, after "HOPS couldn't clear out the picture
+// files it no longer needs (<when>): ".
+const sweepFailedWhy = "it couldn't read or change its list of pictures. It tries again at the next clean-up, and at the latest within a day"
+
+// sweepFailedDetail is the technical words of a sweep that couldn't run, for Details.
+func sweepFailedDetail(sw *store.SweepFact) string {
+	if sw.Detail == "" {
+		return sw.Failed
+	}
+	return sw.Failed + ": " + sw.Detail
+}
+
+// sweepFactNotice is the admin's notice for what the picture sweep couldn't do (phase 3.6c): sticky, it goes when a
+// sweep works. It shows on every Settings page, so it says where to go and what to click, never "below" (review S6,
+// B10); the count is in the page's number style.
+func sweepFactNotice(f store.BackupFacts) (notice, bool) {
+	sw := f.Sweep
+	if sw == nil {
+		return notice{}, false
+	}
+	at := time.UnixMilli(sw.At)
+	words := hopstime.Words(at)
+	n := notice{ID: noticeBackupPrefix + ProblemPictureSweep, Level: "warning", Sticky: true, Link: backupsPageLink}
+	switch {
+	case sw.Failed != "":
+		n.Text = "HOPS couldn't clear out the picture files it no longer needs (" + words + "): " + sweepFailedWhy + "."
+		n.Detail = sweepFailedDetail(sw)
+	case len(sw.NotRemoved) == 0:
+		return notice{}, false
+	default:
+		what, it := "A picture file", "it"
+		if c := len(sw.NotRemoved); c > 1 {
+			what, it = formatThousands(c)+" picture files", "them"
+		}
+		n.Text = what + " HOPS no longer needs couldn't be deleted (" + words + "): " + sw.NotRemoved[0].Why +
+			". Once that is put right, delete " + it + " on Settings › Backups: click Delete leftover pictures."
+	}
+	return withMoment(n, at, words), true
+}
+
 // sweepAdvice is why the sweep couldn't delete a picture file, and what to do (the page shows it on Settings ›
-// Backups, where Delete leftover pictures is).
+// Backups, above the leftover pictures and their Delete leftover pictures).
 func sweepAdvice(why string) string {
 	return why + ". Once that is put right, click Delete leftover pictures below"
 }

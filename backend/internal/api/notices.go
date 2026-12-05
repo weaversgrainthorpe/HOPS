@@ -16,47 +16,25 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// notice is a one-time message for the user, shown while it applies to the
-// current config until dismissed. GET /api/config carries the current ones as
-// `notices` (never stored in the document: a write drops the key,
-// transientDashboardKeys).
-type notice struct {
-	ID   string `json:"id"`
-	Text string `json:"text"`
-	// Level is "warning" for a problem (shown as one); empty is information.
-	Level string `json:"level,omitempty"`
-	// Sticky notices cannot be dismissed: they go when their cause is fixed.
-	Sticky bool `json:"sticky,omitempty"`
-	// Link points at the settings page where the notice can be acted on.
-	Link *noticeLink `json:"link,omitempty"`
-	// Links: when a notice points at several pages (Link is the first of them).
-	Links []noticeLink `json:"links,omitempty"`
-	// At is the moment the text names (RFC 3339, UTC) and AtText how the
-	// text says it in the HOPS time zone (hopstime.Clock, hopstime.Words): the
-	// page puts that moment in the Date and time style in place of AtText.
-	At     string `json:"at,omitempty"`
-	AtText string `json:"atText,omitempty"`
-	// Detail: the technical words, shown behind Details ("" for none; a store notice's).
-	Detail string `json:"detail,omitempty"`
-	// Lines: the notice's list (the upgrade's, a restore's), shown behind "Show the list", each line with its own
-	// Details.
-	Lines []noticeLine `json:"lines,omitempty"`
-}
+// notice is a one-time message for the admin (store.Notice, the wire form generated to the browser: review B13),
+// shown while it applies until dismissed. GET /api/config carries the current ones as `notices` (never stored in
+// the document: a write drops the key, transientDashboardKeys).
+type notice = store.Notice
 
-// withMoment marks the moment the notice's text names as atText.
-func (n notice) withMoment(at time.Time, atText string) notice {
+// noticeLink is a labelled in-app link (the page renders it as text + <a>, never from markup in the notice text).
+type noticeLink = store.NoticeLink
+
+// noticeLine is one line of a notice's list.
+type noticeLine = store.NoticeLine
+
+// withMoment marks the moment n's text names as atText.
+func withMoment(n notice, at time.Time, atText string) notice {
 	n.At = hopstime.Stamp(at)
 	n.AtText = atText
 	return n
-}
-
-// noticeLink is a labelled in-app link (the page renders it as text + <a>,
-// never from markup in the notice text).
-type noticeLink struct {
-	Href  string `json:"href"`
-	Label string `json:"label"`
 }
 
 // noticeGoneText is the refusal for a notice that is already gone (or never

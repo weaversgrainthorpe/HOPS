@@ -407,14 +407,14 @@ func TestTablesUpgradeNoticesForTheAdmin(t *testing.T) {
 	}
 	session, csrf := loginTestUserWithCSRF(t, h)
 	_, body, _ = getJSON(t, h, "/api/config?dashboard=", session)
-	n := noticeWithText(t, body, "HOPS converted your data and it is in use, but")
+	n := noticeWithText(t, body, "and it is in use, but it couldn't note what went wrong")
 	if !strings.HasPrefix(fmt.Sprint(n["id"]), storedNoticePrefix) || n["detail"] != "disk I/O error" || n["sticky"] == true {
 		t.Fatalf("%v", n)
 	}
 	again, h2 := restartRouterInDir(t, r.db, r.config.DataDir)
 	again.SetStore(storeDB)
 	_, body, _ = getJSON(t, h2, "/api/config?dashboard=", session)
-	noticeWithText(t, body, "HOPS converted your data and it is in use, but")
+	noticeWithText(t, body, "and it is in use, but it couldn't note what went wrong")
 	w := httptest.NewRecorder()
 	h2.ServeHTTP(w, authedRequest(http.MethodPost, "/api/notices/"+fmt.Sprint(n["id"])+"/dismiss", nil, session, csrf))
 	if w.Code != http.StatusOK {

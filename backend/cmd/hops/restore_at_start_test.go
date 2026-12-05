@@ -37,7 +37,9 @@ func TestARestoreOutcomeThatCouldntBeRecordedIsShownUnderItsOwnKind(t *testing.T
 	if len(unsaved) != 2 {
 		t.Fatalf("%+v", unsaved)
 	}
-	if w := kinds["restore-failed"].Words; !strings.HasPrefix(w, "Couldn't restore a backup when HOPS restarted: HOPS couldn't put it in place") {
+	if f := kinds["restore-failed"]; f.When == "" ||
+		!strings.HasPrefix(f.Words, "Couldn't restore a backup when HOPS restarted ("+f.When+"): HOPS couldn't put it in place") {
+		w := f.Words
 		t.Errorf("restore-failed: %q", w)
 	}
 	d := kinds["restored-damaged"]

@@ -69,6 +69,9 @@ type BackupRetention struct {
 	Count            int    `json:"count"`
 	Unreadable       bool   `json:"unreadable,omitempty"`
 	CleanupWaitUntil string `json:"cleanupWaitUntil,omitempty"`
+	// CleanupWaitUnread: HOPS couldn't read whether an upgrade's wait applies, so CleanupWaitUntil is a day's wait to be
+	// safe (not the upgrade's).
+	CleanupWaitUnread bool `json:"cleanupWaitUnread,omitempty"`
 }
 
 // BackupsAnswer is GET /api/backups.

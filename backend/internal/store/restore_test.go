@@ -202,8 +202,9 @@ func TestAFailedApplyKeepsTodaysDataAndSetsTheStageAsideWithItsJournal(t *testin
 	// copy is; the technical cause is kept for Details (S5); the backup is named by its time.
 	// Phase 3.6c (owner's ruling): the notice keeps the cause as a fact worded from code, the raw error behind Details.
 	if n := restoreFailedShown(t, f.db, err, b.MadeAt); n.Subject != causeNoAdmin || !strings.HasPrefix(n.Words,
-		"Couldn't restore a backup when HOPS restarted: the backup's file has no admin account. HOPS is still running on "+
-			"the data it had before. Restore it again on Settings › Backups, which asks for a new password. ") ||
+		"Couldn't restore the backup from "+n.BackupWhen+" when HOPS restarted ("+n.When+"): the backup's file has no admin "+
+			"account. HOPS is still running on the data it had before. Restore it again on Settings › Backups, which asks for "+
+			"a new password. ") || n.BackupWhen == "" || n.When == "" ||
 		!strings.HasSuffix(n.Words, "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with Download and Delete") ||
 		strings.Contains(n.Words, "nothing was restored") || n.AboutAt != b.MadeAt || !strings.HasPrefix(n.Detail, "carry: ") {
 		t.Fatalf("notice: %+v", n)

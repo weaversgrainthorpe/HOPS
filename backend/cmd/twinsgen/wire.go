@@ -99,7 +99,9 @@ func wireRoots() []any {
 		store.BackupsAnswer{}, store.BackupRow{}, store.BackupProblem{}, store.BackupRetention{}, store.BackupLeftovers{},
 		store.BackupLeftover{}, store.DamagedCopy{}, store.BackupMade{}, store.BackupCount{}, store.BackupAdded{},
 		store.BackupPicturesPlan{}, store.BackupDeletion{}, store.BackupCleanupPlan{}, store.BackupCleanupDone{}, store.BackupNotDeleted{}, store.BackupAlreadyHad{}, store.BackupNamed{},
-		store.LeftoversDeleted{}, store.LeftoverNotDeleted{}}
+		store.LeftoversDeleted{}, store.LeftoverNotDeleted{},
+		// The admin's notices (GET /api/config's `notices`, review 3.6c B13).
+		store.Notice{}, store.NoticeLink{}, store.NoticeLine{}}
 }
 
 func wireNamed() map[reflect.Type]bool {

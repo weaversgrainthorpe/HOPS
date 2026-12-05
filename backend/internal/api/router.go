@@ -104,6 +104,9 @@ type Router struct {
 	outsideHeld      bool            // the one-time copy waited: this start's upgrade backup failed (Task 199 review 1, I1)
 	picNotes         pictureNotes    // the pass's leftover notices (outside_pictures_api.go)
 	bgRenameProblem  string          // why the Uploaded → Uploads background category rename failed, or "" (backgrounds_rename.go)
+	// cleanupWaitUnread: why HOPS couldn't read whether an upgrade's wait before the first backup clean-up applies
+	// ("" when it could): it waits a day to be safe, and says so (backups_tables.go startBackups).
+	cleanupWaitUnread string
 	cleanupStop      chan struct{}   // stops the daily backup cleanup
 	sizeNotes        sizeNoteState   // tiles whose unknown size became Medium (notices.go)
 	grownNotes       sizeNoteState   // folders the move to 3.2 made bigger (notices.go, ruling E)
@@ -467,20 +470,24 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 
 	// The old code's dismissed notices and armed lists: not on the new tables' path (notices_tables.go, phase 3.6c),
 	// whose notices are the store's and whose upgrade lists every change itself.
-	oldNotices := !LookOnly(cfg)
+	oldNotices := !tablesHoldData(cfg)
 	if oldNotices {
 		r.notices.load(db) // a failure is logged and retried on GET /api/config
 	}
 	r.checkSample()                 // a bad built-in Sample is a sticky notice (sample_check.go)
 	r.checkIconSets(iconsets.Check) // a damaged built-in icon set is a sticky notice (icon_sets_check.go)
 	r.checkIconSetCategories(iconsets.CheckCategories)
-	// 3.2: the background category "Uploaded" becomes "Uploads"; a failure is a notice (backgrounds_rename.go).
-	if err := r.renameUploadedBackgroundCategory(); err != nil {
-		slog.Error("could not rename the Uploaded background category", "component", "backgrounds", "error", err)
-		r.bgRenameProblem = err.Error()
+	// The old code's passes over its own icons folder and backgrounds list: not while the new tables hold the data
+	// (the upgrade removed those files, and the pictures are the store's: review S10).
+	if oldNotices {
+		// 3.2: the background category "Uploaded" becomes "Uploads"; a failure is a notice (backgrounds_rename.go).
+		if err := r.renameUploadedBackgroundCategory(); err != nil {
+			slog.Error("could not rename the Uploaded background category", "component", "backgrounds", "error", err)
+			r.bgRenameProblem = err.Error()
+		}
+		r.sweepIconLeftovers() // interrupted icon deletes; failures become an admin notice
+		r.adoptOrphanIcons()   // icon files without a library row (3.1 and earlier, restores); failures become an admin notice
 	}
-	r.sweepIconLeftovers() // interrupted icon deletes; failures become an admin notice
-	r.adoptOrphanIcons()   // icon files without a library row (3.1 and earlier, restores); failures become an admin notice
 	// Task 195: when old data has arrived (an upgrade, a restore), each picture at an outside address is
 	// copied in once or removed, before HOPS serves a page (bounded: outsideBgBudget, outsideIconBudget);
 	// never again by itself. What was removed is listed, and the admin's notice links to the list.

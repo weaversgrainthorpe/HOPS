@@ -8,6 +8,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Notices and one-time records (design §2.9; plan phase 1.6). A notice is a fact: its kind and values
@@ -41,9 +44,9 @@ const (
 // A NoticeKind is a kind HOPS's code names: what it is about, and its words.
 type NoticeKind struct {
 	About string
-	// Words are the notice's plain words for the admin (R4, R5): what happened and what to do. They
-	// never include the detail (shown behind Details) and never a time (the page shows AboutAt and
-	// RaisedAt through the one formatter, tenet 13).
+	// Words are the notice's plain words for the admin (R4, R5): what happened, when, and what to do. They
+	// never include the detail (shown behind Details); a moment is named only as ShownNotice.When or BackupWhen
+	// (the HOPS time zone's words), which the page shows through the one formatter (tenet 13).
 	Words func(n ShownNotice) string
 	// Items words each fact the notice's list can hold (NoticeItem.Kind), by its kind (batch-2 review C7: a
 	// list holds facts, worded when shown). A kind with no Items holds no list.
@@ -96,7 +99,11 @@ func capitalised(s string) string {
 var noticeKinds = map[string]NoticeKind{
 	// Subject: the cause (restoreCauses); AboutAt: when the backup was made (0: not known).
 	"restore-failed": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return "Couldn't restore a backup when HOPS restarted: " + RestoreFailedReason(n)
+		which := "a backup"
+		if n.BackupWhen != "" {
+			which = "the backup from " + n.BackupWhen
+		}
+		return "Couldn't restore " + which + " when HOPS restarted" + inBrackets(n.When) + ": " + RestoreFailedReason(n)
 	}, Items: map[string]func(NoticeItem) string{
 		itemCopyKept: func(NoticeItem) string {
 			return "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with " +
@@ -106,50 +113,53 @@ var noticeKinds = map[string]NoticeKind{
 			return "HOPS couldn't set the backup's unpacked copy aside, so it may try this restore again at the next start"
 		},
 	}, Inline: true},
-	"restored-unchecked": {About: AboutInstall, Words: func(ShownNotice) string {
-		return "HOPS couldn't check the restored database when it started. Open Details to see why, then run Check " +
+	"restored-unchecked": {About: AboutInstall, Words: func(n ShownNotice) string {
+		return "HOPS couldn't check the restored database when it started" + inBrackets(n.When) + ". Open Details to see why, then run Check " +
 			"database on Settings › Database"
 	}},
 	"restored-damaged": {About: AboutInstall, Words: func(n ShownNotice) string {
 		if n.Subject == "unrecorded" {
-			return "HOPS found damage in the restored database when it started, and couldn't record it. Restore another " +
+			return "HOPS found damage in the restored database when it started" + inBrackets(n.When) + ", and couldn't " +
+				"record it. Restore another " +
 				"backup on Settings › Backups"
 		}
-		return "HOPS found damage in the restored database when it started. Restore another backup on Settings › Backups"
+		return "HOPS found damage in the restored database when it started" + inBrackets(n.When) + ". Restore another " +
+			"backup on Settings › Backups"
 	}},
-	"restore-backgrounds-kept": {About: AboutInstall, Words: func(ShownNotice) string {
-		return "The backup you restored was made before backups held the backgrounds list, so Settings › Backgrounds " +
+	"restore-backgrounds-kept": {About: AboutInstall, Words: func(n ShownNotice) string {
+		return "The backup you restored" + inBrackets(n.When) + " was made before backups held the backgrounds list, so Settings › Backgrounds " +
 			"keeps today's list, and any background the restored dashboards use that wasn't in it is added in the " +
 			"Uploads category"
 	}, Info: true},
 	// The dev build's switch (REMOVED AT PHASE 3.12): what a restore couldn't do for the old code's copy. Subject:
 	// which; Detail: why.
 	"old-copy-restore": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return oldCopyRestoreWords(n.Subject)
+		return oldCopyRestoreWords(n.Subject, n.When)
 	}},
 	// Start-up's records after a committed upgrade (Detail: why; Subject of version-not-recorded: the release).
-	"upgrade-not-recorded": {About: AboutInstall, Words: func(ShownNotice) string {
-		return "HOPS converted your data and it is in use, but it couldn't note what went wrong after the conversion, " +
+	"upgrade-not-recorded": {About: AboutInstall, Words: func(n ShownNotice) string {
+		return "HOPS converted your data" + inBrackets(n.When) + " and it is in use, but it couldn't note what went wrong after the conversion, " +
 			"so some old files may still be in its data folder. Check that the disk HOPS keeps its data on has room"
 	}},
-	"upgrade-tidy-not-recorded": {About: AboutInstall, Words: func(ShownNotice) string {
-		return "HOPS couldn't note that it finished tidying up after converting your data, so it tidies up again when " +
+	"upgrade-tidy-not-recorded": {About: AboutInstall, Words: func(n ShownNotice) string {
+		return "HOPS couldn't note that it finished tidying up after converting your data" + inBrackets(n.When) + ", so it tidies up again when " +
 			"it next starts; nothing more is removed. Check that the disk HOPS keeps its data on has room"
 	}},
 	"version-not-recorded": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return "HOPS couldn't note that version" + space(n.Subject) + " now uses this data. Check that the disk HOPS " +
+		return "HOPS couldn't note that version" + space(n.Subject) + " now uses this data" + inBrackets(n.When) + ". Check that the disk HOPS " +
 			"keeps its data on has room"
 	}},
 	// Subject: "undone" or "applied"; Detail: what the undo found.
 	"restore-recovered": {About: AboutInstall, Words: func(n ShownNotice) string {
 		if n.Subject == "undone" {
-			return "A restore was interrupted, so HOPS undid it when it started again: your data is as it was before " +
+			return "A restore was interrupted, so HOPS undid it when it started again" + inBrackets(n.When) + ": your data is as it was before " +
 				"the restore. Try the restore again on Settings › Backups"
 		}
-		return "A restore was interrupted, and HOPS finished it when it started again: the restored data is in use"
+		return "A restore was interrupted, and HOPS finished it when it started again" + inBrackets(n.When) + ": the " +
+			"restored data is in use"
 	}},
 	"backup-failed": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return "HOPS couldn't make a backup" + inBrackets(reasonWords(n.Subject)) + ". Your data is unchanged. Open " +
+		return "HOPS couldn't make a backup" + inBrackets(joined(reasonWords(n.Subject), n.When)) + ". Your data is unchanged. Open " +
 			"Details to see why; Create backup, on Settings › Backups, tries again"
 	}},
 	"upgrade-backup-failed": {About: AboutInstall, Words: func(n ShownNotice) string {
@@ -157,35 +167,35 @@ var noticeKinds = map[string]NoticeKind{
 		if n.Subject != "" {
 			to = " to " + n.Subject
 		}
-		return "HOPS couldn't make the backup before the upgrade" + to + ", so it didn't change your data. " +
+		return "HOPS couldn't make the backup before the upgrade" + to + inBrackets(n.When) + ", so it didn't change your data. " +
 			"Open Details to see why, then restart HOPS from Settings › Global settings to try again"
 	}},
-	"rotation-failed": {About: AboutInstall, Words: func(ShownNotice) string {
-		return "HOPS couldn't delete older backups it no longer keeps, so they are still in the backups folder. " +
+	"rotation-failed": {About: AboutInstall, Words: func(n ShownNotice) string {
+		return "HOPS couldn't delete older backups it no longer keeps" + inBrackets(n.When) + ", so they are still in the backups folder. " +
 			"Open Details to see why; Clean up now on Settings › Backups tries again"
 	}},
 	"damaged-copy-kept": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return "HOPS kept a copy of the damaged database" + as(n.Subject) + ". Download or delete it on Settings › Backups"
+		return "HOPS kept a copy of the damaged database" + as(n.Subject) + inBrackets(n.When) + ". Download or delete it on Settings › Backups"
 	}},
 	"damaged-before-restore": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "The database HOPS had before the restore was damaged" + inBrackets(foundByWords(n.Subject)) + ". The " +
-			"restore replaced it; HOPS checks the restored database when it starts. Open Details to see what was found"
+			"restore" + inBrackets(n.When) + " replaced it; HOPS checks the restored database when it starts. Open Details to see what was found"
 	}},
 	"pictures-removed": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return "Some pictures couldn't be kept" + removalEventWords(n.Subject) + ". See which, and where they were used, " +
+		return "Some pictures couldn't be kept" + removalEventWords(n.Subject) + inBrackets(n.When) + ". See which, and where they were used, " +
 			"on Settings › Database › Removed pictures"
 	}},
 	"picture-not-removed": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return "HOPS couldn't delete a picture file" + inBrackets(n.Subject) + " that nothing uses any more. Delete it on " +
+		return "HOPS couldn't delete a picture file" + inBrackets(joined(n.Subject, n.When)) + " that nothing uses any more. Delete it on " +
 			"Settings › Backups"
 	}},
 	"restore-facts-lost": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return lostWords(n.Subject) + " couldn't be read from the database HOPS had before the restore (it may be " +
-			"damaged), so " + lostOutcome(n.Subject) + ". The restore itself went ahead"
+		return lostWords(n.Subject) + " couldn't be read from the database HOPS had before the restore" + inBrackets(n.When) +
+			", which may be damaged, so " + lostOutcome(n.Subject) + ". The restore itself went ahead"
 	}},
 	"pictures-missing": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "Some pictures your icons or backgrounds use aren't in HOPS's data folder" + removalEventWords(n.Subject) +
-			", so they show as missing. Settings › Database › Check database lists each one, where it is used, and " +
+			inBrackets(n.When) + ", so they show as missing. Settings › Database › Check database lists each one, where it is used, and " +
 			"offers to remove it"
 	}, Items: map[string]func(NoticeItem) string{
 		ItemIconMissing:         missingPictureWords("icon"),
@@ -196,13 +206,13 @@ var noticeKinds = map[string]NoticeKind{
 	// About the data (decision 10; controller, review 1, #4): the listing travels with the data it describes, so a
 	// restore brings the restored data's listing and drops the replaced one.
 	upgradeNoticeKind: {About: AboutData, Words: func(n ShownNotice) string {
-		return UpgradeNoticeWords(n.Subject, len(n.Items))
+		return UpgradeNoticeWords(n.Subject, n.When, len(n.Items))
 	}, Info: true},
 	filesNotRemovedKind: {About: AboutInstall, Words: func(n ShownNotice) string {
-		return "HOPS couldn't finish tidying up some old files. Each one is listed, with what to do"
+		return "HOPS couldn't finish tidying up some old files" + inBrackets(n.When) + ". Each one is listed, with what to do"
 	}},
 	"sample-added": {About: AboutData, Words: func(n ShownNotice) string {
-		return "HOPS added the sample dashboard" + space(quotedOrNone(n.Subject)) + ". Change it or delete it as you like"
+		return "HOPS added the sample dashboard" + space(quotedOrNone(n.Subject)) + inBrackets(n.When) + ". Change it or delete it as you like"
 	}, Info: true},
 }
 
@@ -249,12 +259,13 @@ func lostOutcome(group string) string {
 	return "they are as the restored backup had them"
 }
 
-// UpgradeNoticeWords are the upgrade's one notice (design §5.3): what changed, and how long its list is (lines: the
-// lines it shows, the worked-out ones included), as the unknown-fields notice says its count (review B15).
-func UpgradeNoticeWords(release string, lines int) string {
-	w := "HOPS " + release + " changed how it stores your data"
+// UpgradeNoticeWords are the upgrade's one notice (design §5.3): what changed, when (in the HOPS time zone, as
+// ShownNotice.When), and how long its list is (lines: the lines it shows, the worked-out ones included), as the
+// unknown-fields notice says its count (review B15).
+func UpgradeNoticeWords(release, when string, lines int) string {
+	w := "HOPS " + release + " changed how it stores your data" + inBrackets(when)
 	if release == "" {
-		w = "HOPS changed how it stores your data"
+		w = "HOPS changed how it stores your data" + inBrackets(when)
 	}
 	switch {
 	case lines == 1:
@@ -269,28 +280,29 @@ func UpgradeNoticeWords(release string, lines int) string {
 const oldScreens = "the screens not moved to the new storage yet (Discovery, Helpers, Import and export, and the status checks)"
 
 // oldCopyRestoreWords: what a restore couldn't do for the dev build's copy of the old data (REMOVED AT 3.12).
-func oldCopyRestoreWords(which string) string {
+func oldCopyRestoreWords(which, when string) string {
+	at := inBrackets(when)
 	switch which {
 	case "form-unread":
-		return "HOPS couldn't read the restored backup's form before restoring it, so " + oldScreens + " may show the " +
+		return "HOPS couldn't read the restored backup's form before restoring it" + at + ", so " + oldScreens + " may show the " +
 			"data from before the restore. Open Details to see why"
 	case "old-data-not-kept":
-		return "HOPS couldn't keep the restored backup's old data for " + oldScreens + ", so they show the data from " +
+		return "HOPS couldn't keep the restored backup's old data for " + oldScreens + at + ", so they show the data from " +
 			"before the restore. Open Details to see why"
 	case "not-given":
-		return "HOPS couldn't give " + oldScreens + " the restored data. Open Details to see why"
+		return "HOPS couldn't give " + oldScreens + " the restored data" + at + ". Open Details to see why"
 	case "password-not-given":
-		return "HOPS couldn't give " + oldScreens + " the new admin password: sign in with the password you had " +
+		return "HOPS couldn't give " + oldScreens + " the new admin password" + at + ": sign in with the password you had " +
 			"before the restore. Open Details to see why"
 	case "no-old-data":
-		return "The backup you restored holds no data for " + oldScreens + ", so they show the data from before the restore"
+		return "The backup you restored" + at + " holds no data for " + oldScreens + ", so they show the data from before the restore"
 	}
-	return "A restore couldn't do something for " + oldScreens + inBrackets(quotedOrNone(which)) + ". Open Details to see why"
+	return "A restore couldn't do something for " + oldScreens + inBrackets(joined(quotedOrNone(which), when)) + ". Open Details to see why"
 }
 
 // unknownKindWords: a kind this HOPS doesn't know (decision 12).
-func unknownKindWords(kind string) string {
-	return "This is a notice this HOPS doesn't recognise (its kind is " + quoted(kind) + "); it may come from a newer " +
+func unknownKindWords(kind, when string) string {
+	return "This is a notice this HOPS doesn't recognise (its kind is " + quoted(kind) + prefixed(", raised ", when) + "); it may come from a newer " +
 		"release of HOPS. Its details are below. Dismiss it once you have read them"
 }
 
@@ -320,6 +332,17 @@ func prefixed(p, s string) string {
 		return ""
 	}
 	return p + s
+}
+
+// joined is the non-empty parts, with ", " between them.
+func joined(parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 func inBrackets(s string) string {
@@ -428,7 +451,11 @@ type ShownNotice struct {
 	About  string // AboutInstall or AboutData; "" for an unknown kind
 	Info   bool   // NoticeKind.Info
 	Inline bool   // NoticeKind.Inline
-	Words  string
+	// When is RaisedAt in words (the HOPS time zone, hopstime.Words), and BackupWhen AboutAt ("" for none): the words
+	// name them (a stored notice never reads as new: review S4), and the page shows each in the Date and time style.
+	When       string
+	BackupWhen string
+	Words      string
 }
 
 // RaiseNotice records a notice, in a transaction of its own (raiseNotice inside a caller's).
@@ -539,6 +566,7 @@ func ListNotices(ctx context.Context, q querier) ([]ShownNotice, error) {
 		}
 	}
 	for i := range out {
+		out[i].When, out[i].BackupWhen = momentWords(out[i].RaisedAt), momentWords(out[i].AboutAt)
 		// The list first: a notice's words may name its lines (restore-failed).
 		k, ok := noticeKinds[out[i].Kind]
 		for j, it := range out[i].Items {
@@ -550,7 +578,7 @@ func ListNotices(ctx context.Context, q querier) ([]ShownNotice, error) {
 			out[i].Known, out[i].About, out[i].Info, out[i].Inline = true, k.About, k.Info, k.Inline
 			out[i].Words = k.Words(out[i])
 		} else {
-			out[i].Words = unknownKindWords(out[i].Kind)
+			out[i].Words = unknownKindWords(out[i].Kind, out[i].When)
 		}
 	}
 	return out, nil
@@ -559,7 +587,8 @@ func ListNotices(ctx context.Context, q querier) ([]ShownNotice, error) {
 // Shown is n as ListNotices would show it once raised (id 0): for a notice that couldn't be recorded, shown
 // for the run instead (never dropped).
 func Shown(n NewNotice) ShownNotice {
-	out := ShownNotice{Kind: n.Kind, Subject: n.Subject, RaisedAt: n.At, Count: 1, AboutAt: n.AboutAt, Detail: n.Detail}
+	out := ShownNotice{Kind: n.Kind, Subject: n.Subject, RaisedAt: n.At, Count: 1, AboutAt: n.AboutAt, Detail: n.Detail,
+		When: momentWords(n.At), BackupWhen: momentWords(n.AboutAt)}
 	k, ok := noticeKinds[n.Kind]
 	for _, it := range n.Items {
 		out.Items = append(out.Items, itemWords(k.Items, it))
@@ -568,9 +597,18 @@ func Shown(n NewNotice) ShownNotice {
 		out.Known, out.About, out.Info, out.Inline = true, k.About, k.Info, k.Inline
 		out.Words = k.Words(out)
 	} else {
-		out.Words = unknownKindWords(n.Kind)
+		out.Words = unknownKindWords(n.Kind, out.When)
 	}
 	return out
+}
+
+// momentWords is a moment (ms) in words in the HOPS time zone (hopstime.Words: the page swaps it for the Date and
+// time style); "" for none.
+func momentWords(ms int64) string {
+	if ms <= 0 {
+		return ""
+	}
+	return hopstime.Words(time.UnixMilli(ms))
 }
 
 // itemWords words a stored fact of a notice's list with its kind's words; the name it is about goes behind

@@ -14,6 +14,9 @@ import (
 // LookOnly is never true here.
 func LookOnly(*config.Config) bool { return false }
 
+// tablesHoldData is never true here: a release build has no switch to the new tables yet (phase 3.12).
+func tablesHoldData(*config.Config) bool { return false }
+
 func (r *Router) lookOnlyRefusal(*http.Request) *apiError { return nil }
 
 func (r *Router) lookOnlyNotice() (notice, bool) { return notice{}, false }

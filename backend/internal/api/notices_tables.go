@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -34,20 +36,19 @@ import (
 // storedNoticePrefix starts the id of a notice that is a row of the store's notices (its number follows).
 const storedNoticePrefix = "stored-"
 
-// noticeLine is one line of a notice's list: its plain words, and its technical words behind its own Details.
-// At/AtText: a moment the line names, as a notice's (the page shows it in the Date and time style).
-type noticeLine struct {
-	Text   string `json:"text"`
-	Detail string `json:"detail,omitempty"`
-	At     string `json:"at,omitempty"`
-	AtText string `json:"atText,omitempty"`
-}
-
-// storedNotice is the wire notice for a stored one.
+// storedNotice is the wire notice for a stored one: its words name when it was raised (and a restore that failed,
+// when its backup was made), and it carries those moments, so the page shows each in the Date and time style and a
+// notice that has waited months never reads as new (review S4, B1).
 func storedNotice(n store.ShownNotice) notice {
 	out := notice{ID: storedNoticePrefix + strconv.FormatInt(n.ID, 10), Text: sentence(n.Words), Detail: n.Detail}
 	if !n.Info {
 		out.Level = "warning"
+	}
+	if n.When != "" && strings.Contains(out.Text, n.When) {
+		out = withMoment(out, time.UnixMilli(n.RaisedAt), n.When)
+	}
+	if n.BackupWhen != "" && strings.Contains(out.Text, n.BackupWhen) {
+		out.BackupAt, out.BackupAtText = hopstime.Stamp(time.UnixMilli(n.AboutAt)), n.BackupWhen
 	}
 	if !n.Inline {
 		for _, it := range n.Items {
@@ -57,10 +58,11 @@ func storedNotice(n store.ShownNotice) notice {
 	return out
 }
 
-// unsavedNotice is a notice the store couldn't record, shown for this run, saying so (never dropped).
-func unsavedNotice(n store.NewNotice, why error) notice {
+// unsavedNotice is a notice the store couldn't record, shown for this run, saying so (never dropped). i numbers it
+// among this run's, so two of one kind keep ids of their own (review S8).
+func unsavedNotice(n store.NewNotice, why error, i int) notice {
 	out := storedNotice(store.Shown(n))
-	out.ID = "unsaved-" + n.Kind
+	out.ID = "unsaved-" + strconv.Itoa(i) + "-" + n.Kind
 	out.Sticky = true
 	out.Level = "warning"
 	out.Text += " (HOPS couldn't save this notice, so it is shown only until HOPS stops: " + plainOr(why, "the details are in Settings › Logs") + ".)"
@@ -77,7 +79,7 @@ func (r *Router) raiseStartNotices(ns []store.NewNotice) []notice {
 		if err := store.RaiseNotice(context.Background(), r.storeDB, n); err != nil {
 			slog.Error("notices: couldn't record a start-up notice; it is shown until HOPS stops", "component", "upgrade",
 				"notice", n.Kind, "error", err)
-			unsaved = append(unsaved, unsavedNotice(n, err))
+			unsaved = append(unsaved, unsavedNotice(n, err, len(unsaved)))
 		}
 	}
 	return unsaved
@@ -101,8 +103,15 @@ func (r *Router) tablesNoticeList(now time.Time) []notice {
 	}
 	for _, n := range stored {
 		w := storedNotice(n)
-		if n.Kind == store.UpgradeNoticeKind {
-			w.Lines = append(w.Lines, r.firstCleanupLines(now)...)
+		switch n.Kind {
+		case store.UpgradeNoticeKind:
+			// The worked-out line is a line of the list like the others, so the notice's count includes it (review B15).
+			if more := r.firstCleanupLines(now); len(more) > 0 {
+				w.Lines = append(w.Lines, more...)
+				w.Text = sentence(store.UpgradeNoticeWords(n.Subject, n.When, len(w.Lines)))
+			}
+		case restoredDamagedKind:
+			r.restoredDamaged(&w, n)
 		}
 		out = append(out, w)
 	}
@@ -110,14 +119,16 @@ func (r *Router) tablesNoticeList(now time.Time) []notice {
 	if r.picturesNotice != nil {
 		out = append(out, *r.picturesNotice)
 	}
-	if r.upgrade.RestoreJournalLeft != "" {
-		out = append(out, notice{ID: "restore-journal-left", Level: "warning", Sticky: true, Link: logsPageLink,
-			Text: "HOPS couldn't tidy up after the last restore. A new restore may be refused until it can; HOPS tries " +
-				"again before the next restore and at each start. The details are in Settings › Logs."})
+	if n, ok := r.journalLeftNotice(); ok {
+		out = append(out, n)
 	}
 	out = append(out, r.backupNotices(true)...)
-	for _, f := range []func() (notice, bool){r.iconLeftoverNotice, r.trustedListNotice, r.iconAdoptNotice,
-		r.timeZoneNotice, r.settingsUnusableNotice} {
+	if n, ok := r.cleanupWaitUnreadNotice(now); ok {
+		out = append(out, n)
+	}
+	// Not the old code's passes over its own icons folder and backgrounds list (icon leftovers, icons with no row,
+	// the Uploads name clash): the upgrade removed those files, and the pictures are the store's (review S10).
+	for _, f := range []func() (notice, bool){r.trustedListNotice, r.timeZoneNotice, r.settingsUnusableNotice} {
 		if n, ok := f(); ok {
 			out = append(out, n)
 		}
@@ -127,12 +138,63 @@ func (r *Router) tablesNoticeList(now time.Time) []notice {
 		out = append(out, n)
 	}
 	for _, f := range []func() (notice, bool){r.sampleNotice, r.sampleAddNotice, r.iconSetsNotice,
-		r.iconSetCategoriesNotice, r.bgUploadsClashNotice, r.listenFallbackNotice} {
+		r.iconSetCategoriesNotice, r.listenFallbackNotice} {
 		if n, ok := f(); ok {
 			out = append(out, n)
 		}
 	}
 	return out
+}
+
+// restoredDamagedKind: the check at start found damage in the restored database (store.CheckRestored).
+const restoredDamagedKind = "restored-damaged"
+
+// restoredDamaged makes a restored-damaged notice what it is, a failure: red, and it can't be dismissed while the
+// database's health says it is damaged, or the health can't be read, or HOPS couldn't record the damage at all
+// (review S14). Phase 3.6d's red notice from the database's health replaces it.
+func (r *Router) restoredDamaged(w *notice, n store.ShownNotice) {
+	w.Level = "error"
+	if n.Subject == "unrecorded" {
+		w.Sticky = true
+		return
+	}
+	h, err := store.ReadHealth(context.Background(), r.storeDB)
+	if err != nil {
+		logRaw("notices: couldn't read the database's health for the restored database's damage", err)
+	}
+	w.Sticky = err != nil || h.DamagedAt != 0
+}
+
+// journalLeftNotice: the journal a restore's apply writes couldn't be removed at start, and is still there (worked
+// out each time: once the retry before the next restore removes it, the notice goes; review S17 c).
+func (r *Router) journalLeftNotice() (notice, bool) {
+	if r.upgrade.RestoreJournalLeft == "" {
+		return notice{}, false
+	}
+	if _, err := os.Lstat(database.RestoreJournalPath(store.LiveDBPath(r.config.DataDir))); errors.Is(err, fs.ErrNotExist) {
+		return notice{}, false
+	}
+	return notice{ID: "restore-journal-left", Level: "warning", Sticky: true, Link: logsPageLink, Detail: r.upgrade.RestoreJournalLeft,
+		Text: "HOPS couldn't tidy up after the last restore. A new restore may be refused until it can; HOPS tries " +
+			"again before the next restore and at each start. The details are in Settings › Logs."}, true
+}
+
+// cleanupWaitUnreadNotice: HOPS couldn't read whether an upgrade's one-day wait applies, so the automatic clean-ups
+// wait a day to be safe; said until the wait is over (review S5).
+func (r *Router) cleanupWaitUnreadNotice(now time.Time) (notice, bool) {
+	if r.cleanupWaitUnread == "" || r.backups == nil {
+		return notice{}, false
+	}
+	until := r.backups.Facts().CleanupWaitUntil
+	if until <= now.UnixMilli() {
+		return notice{}, false
+	}
+	at := time.UnixMilli(until)
+	words := hopstime.Words(at)
+	return withMoment(notice{ID: "backup-cleanup-wait-unread", Level: "warning", Sticky: true, Link: logsPageLink,
+		Detail: r.cleanupWaitUnread,
+		Text: "HOPS couldn't read whether an upgrade's one-day wait before the first automatic clean-up of your backups " +
+			"applies, so its automatic clean-ups wait until " + words + " to be safe. The details are in Settings › Logs."}, at, words), true
 }
 
 // storePlainDetail is the technical words of a store failure, for Details.
@@ -148,8 +210,8 @@ func storePlainDetail(err error) string {
 // the upgrade's list says until when, and how many of the oldest backups the first one will delete (worked out
 // now: the list's own lines are the upgrade's facts).
 func (r *Router) firstCleanupLines(now time.Time) []noticeLine {
-	if r.backups == nil {
-		return nil
+	if r.backups == nil || r.cleanupWaitUnread != "" {
+		return nil // a wait HOPS couldn't read is its own notice (cleanupWaitUnreadNotice), never the upgrade's
 	}
 	until := r.backups.Facts().CleanupWaitUntil
 	if until <= now.UnixMilli() {
@@ -242,3 +304,4 @@ func (r *Router) dismissStored(w http.ResponseWriter, req *http.Request, id stri
 	}
 	return true
 }
+

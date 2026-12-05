@@ -504,6 +504,7 @@ export interface BackupRetention {
   count: number;
   unreadable?: boolean;
   cleanupWaitUntil?: string;
+  cleanupWaitUnread?: boolean;
 }
 
 /** Go: store.BackupLeftovers */
@@ -629,6 +630,36 @@ export interface LeftoversDeleted {
 export interface LeftoverNotDeleted {
   name: string;
   why: string;
+}
+
+/** Go: store.Notice */
+export interface Notice {
+  id: string;
+  text: string;
+  level?: string;
+  sticky?: boolean;
+  link?: NoticeLink;
+  links?: NoticeLink[];
+  at?: string;
+  atText?: string;
+  backupAt?: string;
+  backupAtText?: string;
+  detail?: string;
+  lines?: NoticeLine[];
+}
+
+/** Go: store.NoticeLink */
+export interface NoticeLink {
+  href: string;
+  label: string;
+}
+
+/** Go: store.NoticeLine */
+export interface NoticeLine {
+  text: string;
+  detail?: string;
+  at?: string;
+  atText?: string;
 }
 
 /** Each saved type's fields a save must carry (Go: the `wire:"required"` tags; store.MissingField refuses one left out). */

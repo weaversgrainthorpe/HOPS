@@ -99,8 +99,11 @@ func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
 	if r.storeDB != nil {
 		r.upgradeUnsaved = r.raiseStartNotices(o.Notices)
 	} else {
-		for _, n := range o.Notices {
-			r.upgradeUnsaved = append(r.upgradeUnsaved, unsavedNotice(n, errors.New("HOPS has no database for its notices")))
+		for i, n := range o.Notices {
+			if n.At == 0 {
+				n.At = hopstime.NowMillis()
+			}
+			r.upgradeUnsaved = append(r.upgradeUnsaved, unsavedNotice(n, errors.New("HOPS has no database for its notices"), i))
 		}
 	}
 }

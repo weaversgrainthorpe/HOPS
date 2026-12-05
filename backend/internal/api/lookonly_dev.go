@@ -22,6 +22,11 @@ import (
 // run (tenet 10: the store's upgrade made the one try).
 func LookOnly(cfg *config.Config) bool { return cfg != nil && cfg.DBName == store.SwitchCopy }
 
+// tablesHoldData: the new tables hold the data, and the old code runs on the switch's copy (cfg.DBName), so its
+// own start-up passes and stored notices are not this HOPS's (review S17 a: said apart from LookOnly, which a later
+// phase lifts while the tables still hold the data).
+func tablesHoldData(cfg *config.Config) bool { return cfg != nil && cfg.DBName == store.SwitchCopy }
+
 // lookOnlyOpen are the changes the preview allows, by route (a route ending in / covers the routes under it):
 // signing in and out, changing the password, Restart HOPS (it changes no data; owner, 2026-11-30) and
 // Dismiss on a notice (owner, 2026-11-30). Each later phase adds its own area's routes here, and only those

@@ -1462,6 +1462,10 @@ var dbFileSuffixes = []string{"", "-wal", "-shm"}
 // anything, so an interrupted apply can be resolved with certainty.
 const restoreJournalSuffix = ".restore-journal"
 
+// RestoreJournalPath is the journal a restore's apply writes beside the database at dbPath (gone once the restore
+// is finished and tidied up).
+func RestoreJournalPath(dbPath string) string { return dbPath + restoreJournalSuffix }
+
 type restoreJournal struct {
 	StageSHA256 string `json:"stageSha256"` // the staged file: proves hops.db IS the restored file
 	State       string `json:"state"`       // "moving" until the stage is in place, then "applied"

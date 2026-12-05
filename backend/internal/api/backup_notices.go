@@ -105,7 +105,7 @@ func backupRefusedWhat(trigger string) string {
 // (RFC 3339), so the page shows it in the Date and time style.
 func backupProblemNotice(p database.BackupProblem) notice {
 	n := backupProblemWords(p)
-	return n.withMoment(p.At, hopstime.Words(p.At))
+	return withMoment(n, p.At, hopstime.Words(p.At))
 }
 
 // backupProblemWords is the notice for one problem, its moment in the HOPS time zone.
@@ -238,19 +238,6 @@ func backupProblemWords(p database.BackupProblem) notice {
 		text = fmt.Sprintf("%s wasn't made (%s), because HOPS's database is damaged (%s). HOPS kept every older backup. "+
 			"Restore a recent one: Settings › Backups, pick one, click Restore.", backupRefusedWhat(p.Trigger), at, p.Reason)
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "error", Sticky: true, Link: backupsPageLink}
-	case ProblemPictureSweep:
-		// The sweep's facts (phase 3.6c), as Settings › Backups words them; the files are listed there, with Delete.
-		if p.Count > 0 {
-			what := "A picture file"
-			if p.Count > 1 {
-				what = fmt.Sprintf("%d picture files", p.Count)
-			}
-			text = fmt.Sprintf("%s HOPS no longer needs couldn't be deleted (%s): %s.", what, at, p.Reason)
-		} else {
-			text = fmt.Sprintf("HOPS couldn't clear out the picture files it no longer needs (%s): %s.", at, p.Reason)
-		}
-		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "warning",
-			Sticky: true, Link: backupsPageLink}
 	case database.ProblemNoticesUnsaved:
 		text = fmt.Sprintf("%s (%s). Check that HOPS can write to its backups folder.", capitalize(p.Reason), at)
 	default:
@@ -284,10 +271,21 @@ func (r *Router) backupNotices(signedIn bool) []notice {
 	}
 	var out []notice
 	problems := r.backupManager.Problems()
+	var sweep *notice
 	if r.backups != nil {
-		// The backups of the tables say their own facts (the picture sweep's too: phase 3.6c); of the old manager's
-		// (about its copy of the old data) only what the old code still runs (oldManagerStill).
-		problems = append(oldManagerStill(problems), backupFactProblems(r.backups.Facts())...)
+		// The backups of the tables say their own facts; of the old manager's (about its copy of the old data) only
+		// what the old code still runs (oldManagerStill). The picture sweep's is worded for the banner
+		// (sweepFactNotice), not as the page's row.
+		facts := r.backups.Facts()
+		problems = oldManagerStill(problems)
+		for _, p := range backupFactProblems(facts) {
+			if p.Kind != ProblemPictureSweep {
+				problems = append(problems, p)
+			}
+		}
+		if n, ok := sweepFactNotice(facts); ok {
+			sweep = &n
+		}
 	}
 	for _, p := range problems {
 		n := backupProblemNotice(p)
@@ -295,6 +293,9 @@ func (r *Router) backupNotices(signedIn bool) []notice {
 			n.Text = upgradeFailedText(p, hopstime.Words(p.At), true)
 		}
 		out = append(out, n)
+	}
+	if sweep != nil {
+		out = append(out, *sweep)
 	}
 	// One backup number (Task 172): the saved number can't be read (sticky).
 	if r.settings != nil {

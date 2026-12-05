@@ -1,40 +1,277 @@
 package api
 
 import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Phase 3.6c: the picture sweep's facts (Swept.Failed, NotRemoved) are a notice too, worded as Settings › Backups
-// words them, with the link to where the files are listed with Delete; sticky (it goes when a sweep works).
+// Phase 3.6c: the picture sweep's facts (Swept.Failed, NotRemoved) are a notice too, with the link to where the files
+// are listed with Delete; sticky (it goes when a sweep works). The banner shows on every page, so it never says
+// "below", and it says what to do (review S6, B10); a sweep that couldn't run says its lead once and keeps the raw
+// cause behind Details (S7).
 func TestThePictureSweepsFactsAreANotice(t *testing.T) {
-	at := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC).UnixMilli()
+	when := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	at := when.UnixMilli()
+	words := hopstime.Words(when)
+	why := "HOPS isn't allowed to change its pictures folder"
+	files := func(n int) []store.NotRemoved {
+		out := make([]store.NotRemoved, n)
+		for i := range out {
+			out[i] = store.NotRemoved{File: fmt.Sprintf("%d.png", i), Why: why}
+		}
+		return out
+	}
 	for _, c := range []struct {
-		fact store.SweepFact
-		want string
+		fact         store.SweepFact
+		want, detail string
 	}{
-		{store.SweepFact{At: at, NotRemoved: []store.NotRemoved{{File: "a.png", Why: "HOPS isn't allowed to change its pictures folder"},
-			{File: "b.png", Why: "HOPS isn't allowed to change its pictures folder"}}}, "2 picture files HOPS no longer needs couldn't be deleted ("},
-		{store.SweepFact{At: at, Failed: "x"}, "HOPS couldn't clear out the picture files it no longer needs ("},
+		{store.SweepFact{At: at, NotRemoved: files(1)}, "A picture file HOPS no longer needs couldn't be deleted (" + words + "): " + why +
+			". Once that is put right, delete it on Settings › Backups: click Delete leftover pictures.", ""},
+		{store.SweepFact{At: at, NotRemoved: files(1234)}, "1,234 picture files HOPS no longer needs couldn't be deleted (" + words + "): " +
+			why + ". Once that is put right, delete them on Settings › Backups: click Delete leftover pictures.", ""},
+		{store.SweepFact{At: at, Failed: "couldn't read the pictures table", Detail: "SQL logic error"},
+			"HOPS couldn't clear out the picture files it no longer needs (" + words + "): it couldn't read or change its list " +
+				"of pictures. It tries again at the next clean-up, and at the latest within a day.",
+			"couldn't read the pictures table: SQL logic error"},
 	} {
-		var sweep *database.BackupProblem
+		n, ok := sweepFactNotice(store.BackupFacts{Sweep: &c.fact})
+		if !ok || n.Text != c.want || n.Detail != c.detail || !n.Sticky || n.Level != "warning" || n.Link != backupsPageLink ||
+			n.At != hopstime.Stamp(when) || n.AtText != words {
+			t.Fatalf("got %+v\nwant %q (detail %q)", n, c.want, c.detail)
+		}
+		// Settings › Backups words its own row, above the list it points at: the raw cause is behind its Details too.
 		for _, p := range backupFactProblems(store.BackupFacts{Sweep: &c.fact}) {
-			if p.Kind == ProblemPictureSweep {
-				sweep = &p
+			if p.Kind == ProblemPictureSweep && c.fact.Failed != "" &&
+				(p.Detail != c.detail || strings.Contains(p.Reason, "HOPS couldn't read")) {
+				t.Fatalf("the page's row: %+v", p)
 			}
 		}
-		if sweep == nil {
-			t.Fatal("no sweep problem")
-		}
-		n := backupProblemNotice(*sweep)
-		if !strings.HasPrefix(n.Text, c.want) || !n.Sticky || n.Level != "warning" || n.Link != backupsPageLink {
-			t.Fatalf("%+v", n)
+	}
+	if _, ok := sweepFactNotice(store.BackupFacts{}); ok {
+		t.Fatal("a notice with no sweep fact")
+	}
+}
+
+// A stored notice says when it was raised, in its words and as its moment, so a months-old one never reads as new;
+// a restore that failed also names the backup's own made-at, sent as its own moment (review S4, B1).
+func TestAStoredNoticeSaysWhenItWasRaised(t *testing.T) {
+	r, _, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	raised := time.Date(2026, 12, 5, 9, 0, 1, 0, time.UTC)
+	made := time.Date(2026, 12, 4, 8, 0, 2, 0, time.UTC)
+	ctx := context.Background()
+	for _, n := range []store.NewNotice{
+		{Kind: "restore-failed", Subject: "older-hops", At: raised.UnixMilli(), AboutAt: made.UnixMilli(), Detail: "x"},
+		{Kind: "restore-recovered", Subject: "applied", At: raised.UnixMilli()},
+	} {
+		if err := store.RaiseNotice(ctx, storeDB, n); err != nil {
+			t.Fatal(err)
 		}
 	}
+	var failed, recovered *notice
+	ns := r.tablesNoticeList(time.Now())
+	for i, n := range ns {
+		switch {
+		case strings.HasPrefix(n.Text, "Couldn't restore "):
+			failed = &ns[i]
+		case strings.HasPrefix(n.Text, "A restore was interrupted"):
+			recovered = &ns[i]
+		}
+	}
+	if failed == nil || recovered == nil {
+		t.Fatalf("%+v", ns)
+	}
+	for _, n := range []*notice{failed, recovered} {
+		if n.At != hopstime.Stamp(raised) || n.AtText != hopstime.Words(raised) || !strings.Contains(n.Text, "("+n.AtText+")") {
+			t.Fatalf("the moment it was raised: %+v", n)
+		}
+	}
+	if failed.BackupAt != hopstime.Stamp(made) || failed.BackupAtText != hopstime.Words(made) ||
+		!strings.HasPrefix(failed.Text, "Couldn't restore the backup from "+failed.BackupAtText+" when HOPS restarted ("+failed.AtText+"): ") {
+		t.Fatalf("the backup's moment: %+v", failed)
+	}
+	if recovered.BackupAt != "" {
+		t.Fatalf("a moment the words don't name: %+v", recovered)
+	}
+}
+
+// Two notices of one kind that couldn't be saved are each shown, under ids of their own (review S8), saying they
+// couldn't be saved (S13 b), with their moment.
+func TestNoticesThatCouldntBeSavedAreEachShown(t *testing.T) {
+	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	mustExecT(t, storeDB, `CREATE TRIGGER no_notices BEFORE INSERT ON notices BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	now := hopstime.NowMillis()
+	r.SetUpgradeOutcome(UpgradeOutcome{Notices: []store.NewNotice{{Kind: "old-copy-restore", Subject: "form-unread", At: now},
+		{Kind: "old-copy-restore", Subject: "old-data-not-kept", At: now}}})
+	session := loginTestUser(t, h)
+	_, body, _ := getJSON(t, h, "/api/config?dashboard=", session)
+	ids := map[string]bool{}
+	for _, raw := range body["notices"].([]any) {
+		n := raw.(map[string]any)
+		if text := fmt.Sprint(n["text"]); strings.Contains(text, "HOPS couldn't save this notice") {
+			if n["sticky"] != true || n["at"] == nil || !strings.Contains(text, fmt.Sprint(n["atText"])) {
+				t.Fatalf("%v", n)
+			}
+			ids[fmt.Sprint(n["id"])] = true
+		}
+	}
+	if len(ids) != 2 {
+		t.Fatalf("%d ids: %v", len(ids), body["notices"])
+	}
+}
+
+// The old code's passes over its own icons folder and backgrounds list don't run, and say nothing, while the new
+// tables hold the data (review S10): the upgrade removed those files; the pictures are the store's.
+func TestTheOldPicturePassesSayNothingOnTheTablesPath(t *testing.T) {
+	r, _, _ := tablesInstall(t, "v2_basic.v31.json")
+	// An icons "folder" HOPS can't look in, and a backgrounds list with a category of yours named like the built-in.
+	if err := os.WriteFile(filepath.Join(r.config.DataDir, "icons"), []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bg := `{"categories":[{"id":"mine","name":"Uploads","icon":""}],"images":[]}`
+	if err := os.WriteFile(filepath.Join(r.config.DataDir, "backgrounds.json"), []byte(bg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.sweepIconLeftovers()
+	r.adoptOrphanIcons()
+	for _, n := range r.tablesNoticeList(time.Now()) {
+		if strings.HasPrefix(n.ID, "icon-") || n.ID == noticeBgUploadsTaken || n.ID == noticeBgRename {
+			t.Fatalf("an old pass's notice on the tables path: %+v", n)
+		}
+	}
+}
+
+// When HOPS can't read whether an upgrade's one-day wait applies, it waits a day to be safe and says so: a sticky
+// notice with the cause behind Details, and Settings › Backups says it too, never the upgrade's words (review S5,
+// B14); the upgrade's list doesn't claim the wait either.
+func TestAnUnreadableCleanupWaitIsSaid(t *testing.T) {
+	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	mustExecT(t, storeDB, `ALTER TABLE once_done RENAME TO once_gone`)
+	r.startBackups()
+	now := time.Now()
+	ns := r.tablesNoticeList(now)
+	var wait *notice
+	for i, n := range ns {
+		if strings.Contains(n.Text, "The first automatic clean-up of your backups waits until") {
+			t.Fatalf("the upgrade's list claims the wait: %+v", n)
+		}
+		for _, l := range n.Lines {
+			if strings.Contains(l.Text, "The first automatic clean-up of your backups waits until") {
+				t.Fatalf("the upgrade's list claims the wait: %+v", l)
+			}
+		}
+		if n.ID == "backup-cleanup-wait-unread" {
+			wait = &ns[i]
+		}
+	}
+	if wait == nil || !wait.Sticky || wait.Level != "warning" || wait.Detail == "" || wait.AtText == "" ||
+		wait.Text != "HOPS couldn't read whether an upgrade's one-day wait before the first automatic clean-up of your backups "+
+			"applies, so its automatic clean-ups wait until "+wait.AtText+" to be safe. The details are in Settings › Logs." {
+		t.Fatalf("%+v", wait)
+	}
+	session := loginTestUser(t, h)
+	_, body, _ := getJSON(t, h, "/api/backups", session)
+	ret, _ := body["retention"].(map[string]any)
+	if ret["cleanupWaitUnread"] != true || ret["cleanupWaitUntil"] == nil {
+		t.Fatalf("%v", body["retention"])
+	}
+}
+
+// A restored-damaged notice is a failure (red) and can't be dismissed while the damage lasts, or while HOPS couldn't
+// record it; once the database's health says it is sound again it can be (review S14).
+func TestARestoredDamagedNoticeIsAFailureWhileTheDamageLasts(t *testing.T) {
+	r, _, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	ctx := context.Background()
+	if err := store.RaiseNotice(ctx, storeDB, store.NewNotice{Kind: "restored-damaged", At: hopstime.NowMillis(), Detail: "page 7"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordDatabaseDamage(ctx, storeDB, hopstime.NowMillis(), "full-check", "page 7"); err != nil {
+		t.Fatal(err)
+	}
+	damaged := func() notice {
+		for _, n := range r.tablesNoticeList(time.Now()) {
+			if strings.HasPrefix(n.Text, "HOPS found damage in the restored database") {
+				return n
+			}
+		}
+		t.Fatal("no restored-damaged notice")
+		return notice{}
+	}
+	if n := damaged(); n.Level != "error" || !n.Sticky {
+		t.Fatalf("while damaged: %+v", n)
+	}
+	if err := store.ClearDatabaseDamage(ctx, storeDB); err != nil {
+		t.Fatal(err)
+	}
+	if n := damaged(); n.Level != "error" || n.Sticky {
+		t.Fatalf("once sound: %+v", n)
+	}
+	if err := store.RaiseNotice(ctx, storeDB, store.NewNotice{Kind: "restored-damaged", Subject: "unrecorded", At: hopstime.NowMillis()}); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range r.tablesNoticeList(time.Now()) {
+		if strings.Contains(n.Text, "couldn't record it") && !n.Sticky {
+			t.Fatalf("damage HOPS couldn't record: %+v", n)
+		}
+	}
+}
+
+// The notice that a restore's journal was left is worked out from the file each time: once the retry before the next
+// restore removes it, the notice goes without a restart (review S17 c).
+func TestTheJournalLeftNoticeGoesWithTheFile(t *testing.T) {
+	r, _, _ := tablesInstall(t, "v2_basic.v31.json")
+	r.SetUpgradeOutcome(UpgradeOutcome{RestoreJournalLeft: "permission denied"})
+	journal := database.RestoreJournalPath(store.LiveDBPath(r.config.DataDir))
+	has := func() bool {
+		for _, n := range r.tablesNoticeList(time.Now()) {
+			if n.ID == "restore-journal-left" {
+				return true
+			}
+		}
+		return false
+	}
+	if err := os.WriteFile(journal, []byte(`{"state":"applied"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !has() {
+		t.Fatal("the journal is there: no notice")
+	}
+	if err := os.Remove(journal); err != nil {
+		t.Fatal(err)
+	}
+	if has() {
+		t.Fatal("the journal has gone: the notice stays")
+	}
+}
+
+// The upgrade's notice counts the lines its list shows, the worked-out one included (review B15): here the upgrade
+// moved the backup settings to one number, so the list says when the first clean-up runs.
+func TestTheUpgradeNoticeCountsEveryLineItShows(t *testing.T) {
+	r, _, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	if _, err := store.MarkDoneOnce(context.Background(), storeDB, "first-cleanup-wait", hopstime.NowMillis()); err != nil {
+		t.Fatal(err)
+	}
+	r.startBackups()
+	for _, n := range r.tablesNoticeList(time.Now()) {
+		if strings.Contains(n.Text, "changed how it stores your data") {
+			if last := n.Lines[len(n.Lines)-1]; !strings.HasPrefix(last.Text, "The first automatic clean-up of your backups waits until") {
+				t.Fatalf("no worked-out line: %+v", n.Lines)
+			}
+			if want := fmt.Sprintf(": %d changes, including", len(n.Lines)); !strings.Contains(n.Text, want) {
+				t.Fatalf("%q doesn't say %q", n.Text, want)
+			}
+			return
+		}
+	}
+	t.Fatal("no upgrade notice")
 }
 
 // Only the old manager's facts about what the old code still runs reach the tables path: its health (until 3.6d)

@@ -151,7 +151,7 @@ func TestTimeZone_SettingsRowAndSave(t *testing.T) {
 func TestTimeZone_NoticeMomentsInHOPSZone(t *testing.T) {
 	applyZone(t, "America/New_York", "Australia/Sydney")
 	at := time.Date(2026, 11, 25, 4, 20, 57, 0, time.UTC)
-	n := notice{ID: "x", Text: "since " + hopstime.Clock(at)}.withMoment(at, hopstime.Clock(at))
+	n := withMoment(notice{ID: "x", Text: "since " + hopstime.Clock(at)}, at, hopstime.Clock(at))
 	if n.At != "2026-11-25T04:20:57Z" || n.AtText != "23:20" || n.Text != "since 23:20" {
 		t.Fatalf("notice moment: %+v", n)
 	}

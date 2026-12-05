@@ -115,13 +115,13 @@ func (r *Router) syslogNotice(now time.Time) (notice, bool) {
 	if st.MaybeLost > 0 {
 		text += fmt.Sprintf(" %d line%s sent over UDP while it refused may not have arrived.", st.MaybeLost, plural(int(st.MaybeLost)))
 	}
-	return notice{
+	return withMoment(notice{
 		ID:     "syslog-failing",
 		Text:   text + " HOPS keeps trying. Details are in Settings › Logs.",
 		Level:  "warning",
 		Sticky: true,
 		Link:   logsPageLink,
-	}.withMoment(st.FailingSince, since), true
+	}, st.FailingSince, since), true
 }
 
 // waitingText: "120 lines waiting, 35 dropped."

@@ -395,15 +395,15 @@ func TestAMissingPictureLineNamesItsIconOrBackground(t *testing.T) {
 
 // Review B15: the upgrade's one notice says how long its list is, as the unknown-fields notice does.
 func TestTheUpgradeNoticeSaysHowManyChanges(t *testing.T) {
-	if w := UpgradeNoticeWords("3.2.0", 12); w != "HOPS 3.2.0 changed how it stores your data: 12 changes, including anything it "+
+	if w := UpgradeNoticeWords("3.2.0", "", 12); w != "HOPS 3.2.0 changed how it stores your data: 12 changes, including anything it "+
 		"couldn't keep. Click Show the list to see each one" {
 		t.Fatalf("%q", w)
 	}
-	if w := UpgradeNoticeWords("", 1); w != "HOPS changed how it stores your data: 1 change, including anything it couldn't "+
+	if w := UpgradeNoticeWords("", "", 1); w != "HOPS changed how it stores your data: 1 change, including anything it couldn't "+
 		"keep. Click Show the list to see it" {
 		t.Fatalf("%q", w)
 	}
-	if w := UpgradeNoticeWords("3.2.0", 0); w != "HOPS 3.2.0 changed how it stores your data" {
+	if w := UpgradeNoticeWords("3.2.0", "", 0); w != "HOPS 3.2.0 changed how it stores your data" {
 		t.Fatalf("%q", w)
 	}
 }
