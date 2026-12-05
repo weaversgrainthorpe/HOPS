@@ -28,7 +28,9 @@ const (
 	updatingTitle    = "HOPS is updating"
 	updatingLeadText = "It will be ready shortly. This page reloads by itself until then."
 	updatingLongText = "This is taking longer than usual. If you run this HOPS, its log says what it is doing."
-	// updatingLong is when the page starts to say where to look.
+	// updatingLong is when the page starts to say where to look. The panels waiting for a restart say the same line
+	// after the same time: Twin of the browser's UPDATING_LONG_SECONDS and UPDATING_LONG_TEXT (restartHops.ts);
+	// shared cases: backend/internal/safemode/testdata/updating_words.json.
 	updatingLong = 10 * time.Minute
 	// updatingReloadSeconds is how often the page reloads itself.
 	updatingReloadSeconds = "5"
@@ -51,23 +53,30 @@ var updatingPage = template.Must(template.New("updating").Parse(`<!doctype html>
 </main></body></html>
 `))
 
-// UpdatingHandler answers every request with the updating page (503), and /api/ with {"status":"updating"}, which a
-// page waiting for a restart tells from the "can't start safely" page's answer (restartHops.ts). started is when
-// the step began; now is HOPS's clock.
+// UpdatingHandler answers every request with the updating page (503), and /api/ with {"status":"updating",
+// "seconds":N}, which a page waiting for a restart tells from the "can't start safely" page's answer and words as
+// this page does (restartHops.ts updatingText; testdata/updating_words.json). started is when the step began; now
+// is HOPS's clock.
 func UpdatingHandler(started time.Time, now func() time.Time) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Retry-After", updatingReloadSeconds)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		running := now().Sub(started)
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusServiceUnavailable)
-			if err := json.NewEncoder(w).Encode(map[string]string{"status": "updating"}); err != nil {
+			// seconds: how long it has been updating, on HOPS's own clock (one clock, tenet 13), for a waiting page
+			// to word as this page does.
+			body := struct {
+				Status  string `json:"status"`
+				Seconds int64  `json:"seconds"`
+			}{"updating", int64(max(running, 0) / time.Second)}
+			if err := json.NewEncoder(w).Encode(body); err != nil {
 				slog.Warn("updating page: cannot write the JSON response", "component", "safemode", "error", err)
 			}
 			return
 		}
-		running := now().Sub(started)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
 		w.WriteHeader(http.StatusServiceUnavailable)

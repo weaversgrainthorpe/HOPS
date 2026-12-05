@@ -30,7 +30,7 @@
   import Pager from '$lib/components/shared/Pager.svelte';
   import { paginate, readPageSize } from '$lib/utils/pager';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
-  import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, START_REFUSED_TEXT, type RestartRuntime } from '$lib/settings/restartHops';
+  import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, updatingText, START_REFUSED_TEXT, type RestartRuntime } from '$lib/settings/restartHops';
 
   /**
    * What Add a backup from a file takes: a HOPS backup (.zip), an older database file (.db), or a compressed
@@ -65,8 +65,10 @@
   // "a restore is waiting" is never shown: it would be read before the restart and be stale (Task 62).
   type RestartState =
     | { phase: 'idle' }
-    | { phase: 'restoring' }
-    | { phase: 'restarting' }
+    // updating: what HOPS says while it updates before it serves (restartHops.ts updatingText), so the wait
+    // never looks frozen.
+    | { phase: 'restoring'; updating?: string }
+    | { phase: 'restarting'; updating?: string }
     | { phase: 'failed'; text: string }
     // A failure above is over: the restore no longer waits (read from HOPS afterwards).
     | { phase: 'over'; text: string };
@@ -74,6 +76,10 @@
   let restartBusy = $derived(restart.phase === 'restoring' || restart.phase === 'restarting');
   // The waiting restore's Restart HOPS panel: not while a restore's own restart is being waited for.
   let waitingShown = $derived(pendingRestore && restart.phase !== 'restoring');
+  /** While HOPS answers that it is updating, say so where the wait says it is waiting (restoring or restarting). */
+  function sayUpdating(seconds: number | null) {
+    if (restart.phase === 'restoring' || restart.phase === 'restarting') restart = { phase: restart.phase, updating: updatingText(seconds) };
+  }
   // Leftover files (never hidden): backup files HOPS has no details of, things in the backups folder that aren't
   // files, and picture files nothing uses. Each kind HOPS couldn't look for is said, never shown as none.
   let leftoverBackups = $state<BackupLeftover[]>([]);
@@ -258,7 +264,7 @@
     restart = { phase: 'restoring' };
     let outcome: { ok: boolean; reason?: string };
     // An older backup is converted first, which can fetch pictures from other addresses: waited longer.
-    if (bootId) outcome = await (olderRestore ? waitForRestart(bootId, { timeoutMs: OLDER_RESTORE_WAIT_MS }) : waitForRestart(bootId));
+    if (bootId) outcome = await (olderRestore ? waitForRestart(bootId, { timeoutMs: OLDER_RESTORE_WAIT_MS, onUpdating: sayUpdating }) : waitForRestart(bootId, { onUpdating: sayUpdating }));
     else {
       await waitWithoutBootId();
       outcome = { ok: false };
@@ -313,7 +319,7 @@
     if (!ok || restartRefused()) return;
     actionError = '';
     restart = { phase: 'restarting' };
-    const outcome = await restartAndWait(restartHops);
+    const outcome = await restartAndWait(restartHops, { onUpdating: sayUpdating });
     if (outcome.ok) {
       openAfterRestart('/settings/backups');
       return;
@@ -814,7 +820,8 @@
         <Icon icon="mdi:information-outline" width="18" />
         <span>Restoring… HOPS is restarting to apply the backup. Everyone is signed out: this page asks you to sign in again once HOPS is back.{#if signInAs}
           HOPS couldn't read the admin's name, so sign in as "{signInAs}" with the new password.{/if}{#if olderRestore}
-          An older HOPS made this backup, so HOPS converts it first and fetches any pictures it used from other addresses: this can take a few minutes.{/if}</span>
+          An older HOPS made this backup, so HOPS converts it first and fetches any pictures it used from other addresses: this can take a few minutes.{/if}{#if restart.updating}
+          {restart.updating}{/if}</span>
       </p>
     {:else if restart.phase === 'failed' && !waitingShown}
       <div class="alert-error action-error" role="alert" data-testid="restore-status">{restart.text}</div>
@@ -841,6 +848,11 @@
         {/snippet}
         {#snippet actions()}
           <ActionButton action="cancel" label="Cancel the restore" disabled={restart.phase === 'restarting'} onclick={handleDiscardPending} />
+        {/snippet}
+        {#snippet result()}
+          {#if restart.phase === 'restarting' && restart.updating}
+            <p role="status" data-testid="restore-status">{restart.updating}</p>
+          {/if}
         {/snippet}
       </RestartPanel>
     {/if}

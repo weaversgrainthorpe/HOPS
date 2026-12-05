@@ -3545,7 +3545,9 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
   page says **Restoring…**; for a backup an older HOPS made, it also says
   that HOPS converts it first and fetches any pictures it used from other
   addresses, which can take a few minutes. The page waits as long as HOPS
-  says it is updating, and up to five minutes with no answer from HOPS. A
+  says it is updating, and says so with how long so far (for example
+  "HOPS is updating (3 minutes so far)."), and up to five minutes with no
+  answer from HOPS. A
   browser that opens HOPS meanwhile sees **HOPS is updating**, which reloads
   by itself until HOPS is ready. If
   HOPS can't read the admin's name from today's data, the page says which
@@ -3889,7 +3891,9 @@ uses until then. Click **Restart HOPS**, then **Restart HOPS** again in the
 question (its last line, *Also affected*, says who else is signed in, any
 dashboard being edited whose unsaved changes would be lost, and that anyone
 viewing a dashboard sees it reload): HOPS stops and starts again in a few
-seconds, and the page says when it is back. A restart from this button takes no start-up backup (it
+seconds, and the page says when it is back. While HOPS finishes a step as it
+starts (such as applying a waiting restore), the page says "HOPS is updating"
+and for how long so far, and waits until it is done. A restart from this button takes no start-up backup (it
 changes no data), so it never pushes older automatic backups out. If you changed the port, the page gives you the new
 address instead. **Other ways to restart HOPS** under the button lists the
 commands for the system HOPS runs on. It names the service HOPS really runs

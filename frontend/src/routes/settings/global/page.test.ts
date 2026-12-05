@@ -731,6 +731,23 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect(await screen.findByTestId('restart-banner-empty')).toBeTruthy();
 	});
 
+	it('while the new start says HOPS is updating, Restart HOPS says so and for how long (R3.6b follow-up)', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }] });
+		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
+		let onUpdating!: (s: number | null) => void;
+		vi.mocked(waitForRestart).mockImplementationOnce((_b, opts) => ((onUpdating = opts!.onUpdating!), new Promise(() => {})));
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(onUpdating).toBeTypeOf('function'));
+		onUpdating(200);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toBe('HOPS is updating (3 minutes 20 seconds so far).'));
+		expect(screen.getByTestId('restart-status').getAttribute('role')).toBe('status');
+		onUpdating(601);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain('This is taking longer than usual.'));
+	});
+
 	it('a restart that never comes back is said, with what to do (never silent)', async () => {
 		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }] });
 		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });

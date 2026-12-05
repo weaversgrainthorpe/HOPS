@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -59,7 +60,8 @@ func TestUpdatingPageAnswersEveryPath(t *testing.T) {
 			t.Errorf("after 11 minutes the page lacks %q", want)
 		}
 	}
-	// /api/: 503 JSON, "updating", nothing else.
+	// /api/: 503 JSON, "updating" and for how long in whole seconds on HOPS's clock (a waiting page words it with
+	// the shared duration words: restartHops.ts updatingText), nothing else.
 	for _, p := range []string{"/api/health", "/api/config"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
@@ -67,9 +69,28 @@ func TestUpdatingPageAnswersEveryPath(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatalf("%s: %v", p, err)
 		}
-		if rec.Code != 503 || len(body) != 1 || body["status"] != "updating" || rec.Header().Get("Content-Type") != "application/json" {
+		if rec.Code != 503 || len(body) != 2 || body["status"] != "updating" || body["seconds"] != float64(660) || rec.Header().Get("Content-Type") != "application/json" {
 			t.Fatalf("%s: %d %v", p, rec.Code, body)
 		}
+	}
+}
+
+// The panels waiting for a restart say the page's "taking longer" line after the same time (restartHops.ts): both
+// pass testdata/updating_words.json.
+func TestUpdatingWordsShared(t *testing.T) {
+	raw, err := os.ReadFile("testdata/updating_words.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w struct {
+		LongAfterSeconds int    `json:"longAfterSeconds"`
+		LongText         string `json:"longText"`
+	}
+	if err := json.Unmarshal(raw, &w); err != nil {
+		t.Fatal(err)
+	}
+	if time.Duration(w.LongAfterSeconds)*time.Second != updatingLong || w.LongText != updatingLongText {
+		t.Fatalf("the page says %q after %s; the shared words say %q after %d s", updatingLongText, updatingLong, w.LongText, w.LongAfterSeconds)
 	}
 }
 

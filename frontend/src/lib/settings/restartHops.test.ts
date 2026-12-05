@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { waitForRestart, waitForAddress, addressAfterRestart, originAt, LOAD_TIMEOUT_MS, restartAndWait, otherRestartWays, requestRestart, currentBootId, NOT_ANSWERED_TEXT } from './restartHops';
+import { waitForRestart, waitForAddress, addressAfterRestart, originAt, LOAD_TIMEOUT_MS, restartAndWait, otherRestartWays, requestRestart, currentBootId, NOT_ANSWERED_TEXT, updatingText, UPDATING_LONG_SECONDS, UPDATING_LONG_TEXT } from './restartHops';
+import updatingWords from '../../../../backend/internal/safemode/testdata/updating_words.json';
 
 function clock() {
 	let t = 0;
@@ -61,6 +62,15 @@ describe('waitForRestart', () => {
 		silent.mockRejectedValue(new TypeError('Failed to fetch'));
 		expect(await waitForRestart('old', { ...c, fetchImpl: silent, timeoutMs: 3000, intervalMs: 1000 })).toEqual({ ok: false, reason: 'timeout' });
 		expect(silent).toHaveBeenCalledTimes(8);
+	});
+
+	it('says for how long HOPS has been updating, as HOPS answers it, at each answer', async () => {
+		const updating = (seconds: unknown) => ({ ok: false, status: 503, json: async () => ({ status: 'updating', seconds }) }) as Response;
+		const fetchImpl = vi.fn().mockResolvedValueOnce(updating(180)).mockResolvedValueOnce(updating(181)).mockResolvedValueOnce(updating('x')).mockResolvedValueOnce(health('new'));
+		const seen: (number | null)[] = [];
+		expect(await waitForRestart('old', { ...clock(), fetchImpl, onUpdating: (s) => seen.push(s) })).toEqual({ ok: true });
+		// An answer without a readable time still says HOPS is updating, never a made-up time.
+		expect(seen).toEqual([180, 181, null]);
 	});
 
 	it('gives up after the timeout and says so (never "restarted" without seeing it)', async () => {
@@ -205,5 +215,19 @@ describe('the port the page can check', () => {
 		document.dispatchEvent(Object.assign(new Event('securitypolicyviolation'), { blockedURI: 'http://localhost:9090/api/restart-probe.png?not=a' }));
 		expect(w.blocked()).toBe(true);
 		w.stop();
+	});
+});
+
+describe('updatingText', () => {
+	it('says HOPS is updating and for how long, in the shared duration words', () => {
+		expect(updatingText(185)).toBe('HOPS is updating (3 minutes 5 seconds so far).');
+		expect(updatingText(40)).toBe('HOPS is updating (40 seconds so far).');
+		expect(updatingText(null)).toBe('HOPS is updating.');
+	});
+	it("past 10 minutes, the updating page's own \"taking longer\" line (testdata/updating_words.json, which the page passes too)", () => {
+		expect(UPDATING_LONG_SECONDS).toBe(updatingWords.longAfterSeconds);
+		expect(UPDATING_LONG_TEXT).toBe(updatingWords.longText);
+		expect(updatingText(599)).toBe('HOPS is updating (9 minutes 59 seconds so far).');
+		expect(updatingText(660)).toBe(`HOPS is updating (11 minutes so far). ${updatingWords.longText}`);
 	});
 });

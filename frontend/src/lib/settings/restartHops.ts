@@ -7,6 +7,7 @@
  */
 export type RestartOutcome = { ok: true } | { ok: false; reason: 'timeout' | 'unsafe' };
 import { errorReason, errorReasonInline } from '$lib/utils/errors';
+import { formatDuration } from '$lib/utils/dateTime';
 
 export interface WaitOptions {
 	/** How long to wait in all (default 60 s). */
@@ -18,6 +19,11 @@ export interface WaitOptions {
 	now?: () => number;
 	/** Stop early (HOPS answered at its new address first). */
 	stopped?: () => boolean;
+	/**
+	 * Each time HOPS answers that it is updating: for how long, in seconds on HOPS's clock (null when its answer
+	 * doesn't say). The page shows updatingText of it where it says it is waiting, so the wait never looks frozen.
+	 */
+	onUpdating?: (seconds: number | null) => void;
 }
 
 /** Wait until HOPS answers again as a new start (a boot id other than `oldBootId`). */
@@ -36,11 +42,15 @@ export async function waitForRestart(oldBootId: string, opts: WaitOptions = {}):
 				const body = (await res.json()) as { bootId?: string };
 				if (body.bootId && body.bootId !== oldBootId) return { ok: true };
 			} else if (res.status === 503) {
-				const state = await startState(res);
+				const { state, seconds } = await startState(res);
 				// HOPS started again but refused to run on its data: its "can't start safely" page says why.
 				if (state === 'refused') return { ok: false, reason: 'unsafe' };
-				// The new start is updating before it serves: the timeout counts again from this answer.
-				if (state === 'updating') until = now() + timeout;
+				// The new start is updating before it serves: the timeout counts again from this answer, and the
+				// page says for how long it has been updating.
+				if (state === 'updating') {
+					until = now() + timeout;
+					opts.onUpdating?.(seconds);
+				}
 			}
 		} catch {
 			// nsf: allow HOPS not answering yet is what a restart looks like, so it tries again.
@@ -51,16 +61,38 @@ export async function waitForRestart(oldBootId: string, opts: WaitOptions = {}):
 
 /**
  * What a 503 from /api/health is: HOPS's own "can't start safely" page ('refused'), its "HOPS is updating"
- * page ('updating'), or neither (a reverse proxy's 503 while HOPS is down: the wait goes on).
+ * page ('updating', with how many seconds it has been updating), or neither (a reverse proxy's 503 while HOPS is
+ * down: the wait goes on).
  */
-async function startState(res: Response): Promise<'refused' | 'updating' | 'other'> {
+async function startState(res: Response): Promise<{ state: 'refused' | 'updating' | 'other'; seconds: number | null }> {
 	try {
-		const body = (await res.json()) as { status?: unknown };
-		if (body.status === 'unavailable' || body.status === 'unsafe-to-start') return 'refused';
-		return body.status === 'updating' ? 'updating' : 'other';
+		const body = (await res.json()) as { status?: unknown; seconds?: unknown };
+		if (body.status === 'unavailable' || body.status === 'unsafe-to-start') return { state: 'refused', seconds: null };
+		if (body.status !== 'updating') return { state: 'other', seconds: null };
+		const s = body.seconds;
+		return { state: 'updating', seconds: typeof s === 'number' && Number.isFinite(s) && s >= 0 ? s : null };
 	} catch {
-		return 'other'; // not HOPS's answer: a proxy's page while HOPS restarts, so the wait goes on
+		return { state: 'other', seconds: null }; // not HOPS's answer: a proxy's page while HOPS restarts, so the wait goes on
 	}
+}
+
+/**
+ * When the "HOPS is updating" page starts to say where to look, and what it says. Twin of the server's
+ * safemode updatingLong and updatingLongText (backend/internal/safemode/updating.go); shared cases:
+ * backend/internal/safemode/testdata/updating_words.json.
+ */
+export const UPDATING_LONG_SECONDS = 600;
+export const UPDATING_LONG_TEXT = 'This is taking longer than usual. If you run this HOPS, its log says what it is doing.';
+
+/**
+ * What a page waiting for a restart says while HOPS answers that it is updating (an upgrade, or a restore of an
+ * older backup, before it serves): "HOPS is updating (3 minutes so far).", in the shared duration words, and past
+ * 10 minutes the updating page's own "taking longer" line. Without a time from HOPS, only that it is updating.
+ */
+export function updatingText(seconds: number | null): string {
+	if (seconds === null) return 'HOPS is updating.';
+	const text = `HOPS is updating (${formatDuration(seconds * 1000)} so far).`;
+	return seconds >= UPDATING_LONG_SECONDS ? `${text} ${UPDATING_LONG_TEXT}` : text;
 }
 
 /** What a page says when HOPS restarted but its start refused to run on its data. */

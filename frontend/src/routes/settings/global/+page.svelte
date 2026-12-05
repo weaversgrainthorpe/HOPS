@@ -27,7 +27,7 @@
   } from '$lib/settings/globalGroups';
   import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem, numberWidth } from '$lib/settings/units';
   import { globalNav, holdDeepLink, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
-  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT, START_REFUSED_TEXT, notePortAtLoad, policyCoversPort, watchProbeBlocked } from '$lib/settings/restartHops';
+  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, updatingText, NOT_ANSWERED_TEXT, START_REFUSED_TEXT, notePortAtLoad, policyCoversPort, watchProbeBlocked } from '$lib/settings/restartHops';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import ZoneMap from '$lib/components/settings/ZoneMap.svelte';
@@ -883,7 +883,9 @@
 
   type RestartState =
     | { phase: 'idle' }
-    | { phase: 'restarting' }
+    // updating: what HOPS says while it updates before it serves (restartHops.ts updatingText), so the wait never
+    // looks frozen.
+    | { phase: 'restarting'; updating?: string }
     | { phase: 'done'; text: string }
     | { phase: 'moved'; href: string }
     | { phase: 'unseen'; href: string; oldHref: string; port: number }
@@ -916,6 +918,11 @@
     untrack(() => notePortAtLoad(portMoves && Number.isFinite(savedPort) ? savedPort : null));
   });
 
+  /** While HOPS answers that it is updating, Restart HOPS says so and for how long (never only the busy button). */
+  function sayUpdating(seconds: number | null) {
+    if (restart.phase === 'restarting') restart = { phase: 'restarting', updating: updatingText(seconds) };
+  }
+
   async function runRestart(newAddress: string) {
     restart = { phase: 'restarting' };
     const asked = await requestRestart(restartHops);
@@ -940,7 +947,7 @@
     let seenAtNew = false;
     let doneHere = false;
     const probe = newAddress ? watchProbeBlocked(originAt(location, savedPort)) : null;
-    const here = waitForRestart(bootId, { stopped: () => seenAtNew }).then((o) => ((doneHere = o.ok), o));
+    const here = waitForRestart(bootId, { stopped: () => seenAtNew, onUpdating: sayUpdating }).then((o) => ((doneHere = o.ok), o));
     if (newAddress) {
       await waitForAddress(originAt(location, savedPort), bootId, { stopped: () => doneHere || probe!.blocked() }).then((ok) => (seenAtNew = ok));
     }
@@ -1136,6 +1143,8 @@
     {#snippet result()}
       {#if restart.phase === 'done'}
         <p role="status" class="ok" data-testid="restart-status">{restart.text}</p>
+      {:else if restart.phase === 'restarting' && restart.updating}
+        <p role="status" data-testid="restart-status">{restart.updating}</p>
       {:else if restart.phase === 'moved'}
         <p role="status" class="ok" data-testid="restart-status">
           HOPS restarted and now answers at its new address: <a href={restart.href}>{restart.href}</a>. Open it, and update your

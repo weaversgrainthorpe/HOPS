@@ -46,7 +46,7 @@ vi.mock('$lib/stores/confirmModal', async () => {
 vi.mock('$lib/stores/config', async (orig) => ({ ...(await orig<typeof import('$lib/stores/config')>()), refreshServerNotices: vi.fn(async () => {}) }));
 vi.mock('$lib/stores/editSession', async (orig) => ({ ...(await orig<typeof import('$lib/stores/editSession')>()), anyBeingEditedRefusal: vi.fn(() => '') }));
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
-import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
+import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT, UPDATING_LONG_TEXT } from '$lib/settings/restartHops';
 import BackupsPanel from './BackupsPanel.svelte';
 import { downloadBackupLeftover, getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, type BackupsAnswer, type BackupRow } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
@@ -582,7 +582,7 @@ describe('BackupsPanel', () => {
       render(BackupsPanel);
       await chooseRestore();
       expect(await screen.findByTestId('restore-status')).toHaveTextContent('Restoring… HOPS is restarting to apply the backup.');
-      expect(waitForRestart).toHaveBeenLastCalledWith('b1');
+      expect(waitForRestart).toHaveBeenLastCalledWith('b1', { onUpdating: expect.any(Function) });
       // Read straight after the request, the list would still say "waiting": it isn't read, or shown.
       const reads = vi.mocked(listBackups).mock.calls.length;
       listed({ backups: [backup], problems: [], pendingRestore: true });
@@ -604,7 +604,23 @@ describe('BackupsPanel', () => {
       await chooseRestore();
       expect(await screen.findByTestId('restore-status')).toHaveTextContent(
         'An older HOPS made this backup, so HOPS converts it first and fetches any pictures it used from other addresses: this can take a few minutes.');
-      expect(waitForRestart).toHaveBeenLastCalledWith('b1', { timeoutMs: 300_000 });
+      expect(waitForRestart).toHaveBeenLastCalledWith('b1', { timeoutMs: 300_000, onUpdating: expect.any(Function) });
+    });
+
+    it('while HOPS says it is updating, the status says so and for how long, never only "Restoring…" (R3.6b follow-up)', async () => {
+      let onUpdating!: (s: number | null) => void;
+      vi.mocked(waitForRestart).mockImplementationOnce((_b, opts) => ((onUpdating = opts!.onUpdating!), new Promise(() => {})));
+      render(BackupsPanel);
+      await chooseRestore();
+      const status = await screen.findByTestId('restore-status');
+      expect(status).not.toHaveTextContent('HOPS is updating');
+      onUpdating(185);
+      await vi.waitFor(() => expect(screen.getByTestId('restore-status')).toHaveTextContent('Restoring… HOPS is restarting to apply the backup.'));
+      expect(screen.getByTestId('restore-status')).toHaveTextContent('HOPS is updating (3 minutes 5 seconds so far).');
+      onUpdating(660);
+      await vi.waitFor(() =>
+        expect(screen.getByTestId('restore-status')).toHaveTextContent(`HOPS is updating (11 minutes so far). ${UPDATING_LONG_TEXT}`)
+      );
     });
 
     it('no new start within the wait: says so, and shows the waiting restore with Restart HOPS', async () => {
@@ -631,13 +647,28 @@ describe('BackupsPanel', () => {
       vi.mocked(restartAndWait).mockResolvedValueOnce({ ok: false, reason: 'timeout', text: NOT_ANSWERED_TEXT });
       render(BackupsPanel);
       await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
-      await vi.waitFor(() => expect(restartAndWait).toHaveBeenCalledWith(restartHops));
+      await vi.waitFor(() => expect(restartAndWait).toHaveBeenCalledWith(restartHops, { onUpdating: expect.any(Function) }));
       await vi.waitFor(() => expect(screen.getByTestId('restore-status')).toHaveTextContent(NOT_ANSWERED_TEXT));
       expect(screen.getByTestId('restore-waiting')).toBeTruthy();
       // Back: Backups opens afresh (sign in).
       vi.mocked(restartAndWait).mockResolvedValueOnce({ ok: true });
       await fireEvent.click(screen.getByRole('button', { name: 'Restart HOPS' }));
       await vi.waitFor(() => expect(openAfterRestart).toHaveBeenCalledWith('/settings/backups'));
+      listed({ backups: [backup], problems: [] });
+    });
+
+    it('Restart HOPS on a waiting restore: while HOPS says it is updating, the panel says so and for how long (R3.6b follow-up)', async () => {
+      listed({ backups: [backup], problems: [], pendingRestore: true });
+      let onUpdating!: (s: number | null) => void;
+      vi.mocked(restartAndWait).mockImplementationOnce((_r, opts) => ((onUpdating = opts!.onUpdating!), new Promise(() => {})));
+      render(BackupsPanel);
+      await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
+      await vi.waitFor(() => expect(onUpdating).toBeTypeOf('function'));
+      onUpdating(65);
+      const status = await screen.findByTestId('restore-status');
+      expect(status).toHaveTextContent('HOPS is updating (1 minute 5 seconds so far).');
+      expect(status.getAttribute('role')).toBe('status');
+      expect(screen.getByTestId('restore-waiting')).toContainElement(status);
       listed({ backups: [backup], problems: [] });
     });
 
@@ -675,7 +706,7 @@ describe('BackupsPanel', () => {
       vi.mocked(waitForRestart).mockResolvedValueOnce({ ok: true });
       render(BackupsPanel);
       await chooseRestore();
-      await vi.waitFor(() => expect(waitForRestart).toHaveBeenLastCalledWith('b0'));
+      await vi.waitFor(() => expect(waitForRestart).toHaveBeenLastCalledWith('b0', { onUpdating: expect.any(Function) }));
 
       vi.mocked(currentBootId).mockResolvedValueOnce('');
       let done!: () => void;
