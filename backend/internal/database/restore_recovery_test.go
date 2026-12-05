@@ -471,3 +471,30 @@ func TestClearLeftoverJournalSaysHowToRestart(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// Phase 3.6b: a staged file the prepare step refuses is set aside WITH its -journal (a power cut's hot journal
+// belongs to the file it was written for: moved apart, the half-written change could never be rolled back), and
+// the error says where it was kept.
+func TestAStagedFileSetAsideTakesItsJournalWithIt(t *testing.T) {
+	dbPath := restoreFixture(t)
+	pending := PendingRestorePath(dbPath)
+	if err := os.WriteFile(pending+"-journal", []byte("a hot journal"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := RecoverAndApplyRestoreWith(dbPath, func(string) error { return errors.New("not usable") })
+	var nu *StagedNotUsable
+	if !errors.As(err, &nu) || nu.KeptAs != filepath.Base(dbPath+FailedRestoreSuffix) || nu.SetAsideErr != nil {
+		t.Fatalf("want the staged file set aside, got %v", err)
+	}
+	for _, p := range []string{pending, pending + "-journal"} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("%s is still there", p)
+		}
+	}
+	if b, err := os.ReadFile(dbPath + FailedRestoreSuffix + "-journal"); err != nil || string(b) != "a hot journal" {
+		t.Fatalf("the journal didn't move with its file: %q, %v", b, err)
+	}
+	if v := configValue(t, dbPath); !strings.Contains(v, "current-in-wal") {
+		t.Fatalf("data lost: %q", v)
+	}
+}

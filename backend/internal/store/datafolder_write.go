@@ -569,7 +569,9 @@ func (r *FolderConverted) Finish(event string, docChanges []Change, now int64) (
 	if err := r.backups(); err != nil {
 		return nil, err
 	}
-	r.unusedFiles()
+	if !r.df.restored {
+		r.unusedFiles() // a restored backup's pictures are HOPS's own files, not an old folder left behind
+	}
 	if err := r.removals(event, docChanges, now); err != nil {
 		return nil, err
 	}

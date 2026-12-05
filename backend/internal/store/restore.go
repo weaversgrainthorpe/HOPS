@@ -1,0 +1,302 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+)
+
+// Restoring a backup (design §4.5; plan phase 3.6b). A restore is staged now and applied at the next start,
+// before the database is opened (never under an open connection):
+//
+//  1. Stage (StageRestore): the backup's file is unpacked beside the database as hops.db.restore-pending.tmp,
+//     checked (a HOPS backup in a form this HOPS reads, not damaged, not from a newer HOPS), scrubbed, and given
+//     the new admin password (R17: a backup never holds one; the new form's admin row, with today's admin name;
+//     an older form's users row, so its conversion keeps it and never makes "admin"/"admin", C5). Then the pinned
+//     safety backup "before a restore" of today's data; if it can't be made, nothing is restored. Then the stage
+//     is renamed into place. The backup's file was unpacked first, so the safety backup's clean-up can never
+//     delete the backup being restored.
+//  2. Apply (ApplyRestore, at the next start): an older form is converted in the staged file by the upgrade's
+//     own converter (ConvertRestored); today's facts are carried into it (Carry); then today's journal swap
+//     (database.RecoverAndApplyRestoreWith). If any of it fails, HOPS keeps running on its data, the staged file
+//     is set aside with everything SQLite keeps beside it, and the admin is told which step failed.
+
+// liveDBName is HOPS's database in its data folder.
+const liveDBName = "hops.db"
+
+// LiveDBPath is HOPS's database in the data folder dataDir.
+func LiveDBPath(dataDir string) string { return filepath.Join(filepath.Clean(dataDir), liveDBName) }
+
+// The plain words of a restore that didn't happen at Restore (nothing changed).
+const (
+	restoreStageFailed = "couldn't get the backup ready to restore, so nothing was restored. Check that the disk HOPS " +
+		"keeps its data on has room, then try again"
+	restoreNotUsable = "this backup can't be restored"
+)
+
+// ErrRestoreNeedsPassword: a restore was asked for without a new admin password (Task 187); nothing changed.
+var ErrRestoreNeedsPassword = database.ErrRestoreNeedsPassword
+
+// SafetyBackupFailed: the safety backup of today's data before a restore couldn't be made, so nothing was
+// restored (tenet 9).
+type SafetyBackupFailed struct{ Err error }
+
+func (e *SafetyBackupFailed) Error() string { return "the safety backup before the restore failed: " + e.Err.Error() }
+func (e *SafetyBackupFailed) Unwrap() error { return e.Err }
+
+// Staged is a restore that waits for the next start.
+type Staged struct {
+	Backup Backup
+	// OldForm is the backup's older form (converted at the next start), "" for this HOPS's own.
+	OldForm string
+	// SafetyBackup is the safety backup's file name; "" when today's database was damaged and a copy of it was
+	// kept aside instead (DamagedCopy).
+	SafetyBackup string
+	DamagedCopy  string
+}
+
+// PendingRestorePath is where a staged restore waits, beside the database.
+func (s *BackupService) PendingRestorePath() string {
+	return database.PendingRestorePath(LiveDBPath(s.dataDir))
+}
+
+// PendingRestore: a restore is staged, waiting for the next start.
+func (s *BackupService) PendingRestore() bool {
+	_, err := os.Lstat(s.PendingRestorePath())
+	return err == nil
+}
+
+// DiscardPendingRestore cancels the waiting restore (fs.ErrNotExist when none waits): the staged file and
+// anything SQLite kept beside it go.
+func (s *BackupService) DiscardPendingRestore() error {
+	p := s.PendingRestorePath()
+	if _, err := os.Lstat(p); err != nil {
+		return err
+	}
+	for _, suf := range []string{"-journal", "-wal", "-shm", ""} {
+		if err := os.Remove(p + suf); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	slog.Info("staged restore cancelled", "component", "backup")
+	return nil
+}
+
+// StageRestore stages the restore of the backup name with the new admin password's hash (see the top of this
+// file). Refusals change nothing: ErrNotABackupName, ErrNoBackup, ErrRestoreNeedsPassword, *DamagedBackup (it is
+// then marked damaged), *NotUsableBackup, *SafetyBackupFailed, or a *Failure.
+func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string) (*Staged, error) {
+	b, err := s.ByName(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.HasPrefix(adminHash, "$2") {
+		return nil, ErrRestoreNeedsPassword
+	}
+	if b.DamagedAt != 0 {
+		return nil, &DamagedBackup{FileName: b.FileName, Err: errors.New(b.DamageDetail)}
+	}
+	live := LiveDBPath(s.dataDir)
+	if err := database.ClearLeftoverJournal(live); err != nil {
+		return nil, failure("an earlier restore isn't finished, so nothing was restored. Restart HOPS from Settings › "+
+			"Global settings, then try again", "the restore journal", err)
+	}
+	pending := s.PendingRestorePath()
+	tmp := pending + ".tmp"
+	clean := func() {
+		for _, suf := range []string{"", "-journal", "-wal", "-shm"} {
+			_ = os.Remove(tmp + suf) // a leftover is swept at the next start (database.SweepStaleTempFiles)
+		}
+	}
+	clean()
+	staged := false
+	defer func() {
+		if !staged {
+			clean()
+		}
+	}()
+	src := filepath.Join(s.Dir(), b.FileName)
+	if strings.HasSuffix(b.FileName, ".gz") {
+		err = gunzipTo(src, tmp, 0)
+	} else {
+		err = copyTo(src, tmp)
+	}
+	var dmg *damagedFile
+	switch {
+	case errors.As(err, &dmg):
+		return nil, s.markDamaged(ctx, b, err.Error())
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, &NotUsableBackup{Why: "this backup's file isn't in HOPS's backups folder any more. If you moved it, put " +
+			"it back there and try again; if it is gone for good, Delete takes it off the list", Err: err}
+	case err != nil:
+		return nil, failure(restoreStageFailed, "unpacking "+b.FileName, err)
+	}
+	form, err := s.checkStage(ctx, b, tmp)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := scrubAnyForm(ctx, tmp); err != nil {
+		return nil, err
+	}
+	if err := s.giveStagePassword(ctx, tmp, form, adminHash); err != nil {
+		return nil, err
+	}
+	out := &Staged{Backup: *b}
+	if form != FormNew {
+		out.OldForm = form
+	}
+	made, err := s.Make(ctx, backupBeforeRestore, "")
+	var damaged *DatabaseDamaged
+	switch {
+	case errors.As(err, &damaged):
+		// A damaged database can't be backed up (tenet 9): it is copied aside as it is, so the data being
+		// replaced is never lost, and the restore goes on (owner 2026-11-28: "Restore anyway, say what was lost").
+		copyName, cerr := keepDamagedCopy(live)
+		if cerr != nil {
+			return nil, &SafetyBackupFailed{Err: fmt.Errorf("%w; and keeping a copy of the damaged database failed: %v", err, cerr)}
+		}
+		out.DamagedCopy = copyName
+	case err != nil:
+		return nil, &SafetyBackupFailed{Err: err}
+	default:
+		out.SafetyBackup = made.Backup.FileName
+	}
+	if err := os.Rename(tmp, pending); err != nil {
+		return nil, failure(restoreStageFailed, "putting the staged restore in place", err)
+	}
+	if err := syncDir(s.dataDir); err != nil {
+		slog.Warn("could not sync the data folder after staging a restore", "component", "backup", "error", err)
+	}
+	staged = true
+	slog.Info("restore staged; applied on the next start", "component", "backup", "name", b.FileName, "form", form)
+	return out, nil
+}
+
+// markDamaged marks b damaged (it can't be restored or downloaded) and answers the refusal.
+func (s *BackupService) markDamaged(ctx context.Context, b *Backup, detail string) error {
+	if err := MarkBackupDamaged(ctx, s.db, b.ID, s.now(), detail); err != nil {
+		slog.Warn("couldn't mark a damaged backup in the list", "component", "backup", "name", b.FileName, "error", err)
+	}
+	return &DamagedBackup{FileName: b.FileName, Err: errors.New(detail)}
+}
+
+// checkStage checks the unpacked copy: sound (else the backup is marked damaged), a HOPS backup in a form this
+// HOPS reads, not from a newer HOPS. It answers the form.
+func (s *BackupService) checkStage(ctx context.Context, b *Backup, path string) (string, error) {
+	db, err := openCopyReadOnly(path)
+	if err != nil {
+		return "", failure(restoreStageFailed, "opening the unpacked backup", err)
+	}
+	problems, qerr := quickCheck(ctx, db)
+	if cerr := db.Close(); cerr != nil && qerr == nil {
+		qerr = cerr
+	}
+	if qerr == nil && len(problems) > 0 {
+		return "", s.markDamaged(ctx, b, strings.Join(problems, "; "))
+	}
+	if qerr != nil {
+		return "", s.markDamaged(ctx, b, qerr.Error())
+	}
+	form, err := checkUploadedDatabase(ctx, path)
+	var nu *NotUsableBackup
+	if errors.As(err, &nu) && strings.HasPrefix(nu.Why, "this backup is damaged") {
+		return "", s.markDamaged(ctx, b, nu.Error())
+	}
+	return form, err
+}
+
+// giveStagePassword gives the staged copy the new admin password: the new form's admin row (today's admin name,
+// "admin" when HOPS has none), or an older form's first user (the one its conversion keeps as the admin), a new
+// "admin" user when it has none. Must-change is off: the admin chose this password in the Restore dialog.
+func (s *BackupService) giveStagePassword(ctx context.Context, path, form, hash string) error {
+	username := database.FreshAdminName
+	if form == FormNew {
+		if a, err := ReadAdmin(ctx, s.db); err == nil {
+			username = a.Username
+		} else if !errors.Is(err, ErrNoAdmin) {
+			return err
+		}
+	}
+	uri, err := database.SQLiteFileURI(path, "mode=rw")
+	if err != nil {
+		return failure(restoreStageFailed, "naming the staged copy", err)
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return failure(restoreStageFailed, "opening the staged copy", err)
+	}
+	defer func() { _ = db.Close() }() // the success path closes it and checks the error
+	db.SetMaxOpenConns(1)
+	err = inTxAs(ctx, db, restoreStageFailed, func(q querier) error {
+		if form == FormNew {
+			return SetAdmin(ctx, q, Admin{Username: username, PasswordHash: hash})
+		}
+		var id sql.NullInt64
+		if err := q.QueryRowContext(ctx, `SELECT min(id) FROM users`).Scan(&id); err != nil {
+			return failure(restoreStageFailed, "reading the backup's admin account", err)
+		}
+		if !id.Valid {
+			_, err := q.ExecContext(ctx, `INSERT INTO users (username, password_hash) VALUES (?, ?)`, username, hash)
+			return wrapStage("adding the admin account", err)
+		}
+		_, err := q.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, id.Int64)
+		if err == nil {
+			// A HOPS 2 users table may have no must-change column: only set where it is there.
+			var n int
+			if err = q.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('users') WHERE name = 'must_change_password'`).Scan(&n); err == nil && n == 1 {
+				_, err = q.ExecContext(ctx, `UPDATE users SET must_change_password = 0 WHERE id = ?`, id.Int64)
+			}
+		}
+		return wrapStage("setting the new admin password", err)
+	})
+	if err != nil {
+		return err
+	}
+	if err := db.Close(); err != nil {
+		return failure(restoreStageFailed, "finishing the staged copy", err)
+	}
+	return nil
+}
+
+func wrapStage(step string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return failure(restoreStageFailed, step, err)
+}
+
+// keepDamagedCopy copies the damaged database at live (and its WAL) as it is to hops.db.damaged-<UTC time> beside
+// it, and answers that name. It is never a backup HOPS restores; Settings › Backups lists it.
+func keepDamagedCopy(live string) (string, error) {
+	base := live + database.DamagedCopyPrefix + hopstime.FileStamp(time.UnixMilli(hopstime.NowMillis()))
+	dst := base
+	for n := 2; ; n++ {
+		if _, err := os.Lstat(dst); errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		dst = fmt.Sprintf("%s-%d", base, n)
+	}
+	if err := copyTo(live, dst); err != nil {
+		_ = os.Remove(dst) // a part-made copy is never kept
+		return "", err
+	}
+	if _, err := os.Lstat(live + "-wal"); err == nil {
+		if err := copyTo(live+"-wal", dst+"-wal"); err != nil {
+			_ = os.Remove(dst + "-wal") // a part-made copy is never kept
+			_ = os.Remove(dst)
+			return "", err
+		}
+	}
+	slog.Warn("kept a copy of the damaged database aside instead of a safety backup", "component", "backup", "file", dst)
+	return filepath.Base(dst), nil
+}

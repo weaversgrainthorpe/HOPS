@@ -1557,6 +1557,14 @@ func ApplyPendingRestore(dbPath string) (bool, error) {
 // moving back fails, or the state is ambiguous, an *UnsafeStartError is
 // returned: the caller must exit without opening the database.
 func RecoverAndApplyRestore(dbPath string) (RestoreResult, error) {
+	return RecoverAndApplyRestoreWith(dbPath, ValidateHOPSDatabase)
+}
+
+// RecoverAndApplyRestoreWith is RecoverAndApplyRestore with prepare in place of the check of the staged file:
+// it runs on the staged file before the journal is written (the new storage converts an older backup there and
+// carries today's facts into it, phase 3.6b), and a failure sets the staged file aside, with everything SQLite
+// keeps beside it, and HOPS runs on its data.
+func RecoverAndApplyRestoreWith(dbPath string, prepare func(pending string) error) (RestoreResult, error) {
 	if r, done, err := recoverInterrupted(dbPath); done || err != nil {
 		return r, err
 	}
@@ -1568,13 +1576,13 @@ func RecoverAndApplyRestore(dbPath string) (RestoreResult, error) {
 		return RestoreResult{}, fmt.Errorf("cannot read the staged restore: %w", err)
 	}
 	setAside := func(err error) error {
-		if rerr := renameFile(pending, dbPath+FailedRestoreSuffix); rerr != nil {
-			return fmt.Errorf("%w (and the staged file could not be set aside: %v)", err, rerr)
+		if rerr := MoveWithCompanions(pending, dbPath+FailedRestoreSuffix); rerr != nil {
+			return &StagedNotUsable{Err: err, SetAsideErr: rerr}
 		}
-		return fmt.Errorf("%w; the staged file was kept as %s", err, filepath.Base(dbPath+FailedRestoreSuffix))
+		return &StagedNotUsable{Err: err, KeptAs: filepath.Base(dbPath + FailedRestoreSuffix)}
 	}
-	if err := ValidateHOPSDatabase(pending); err != nil {
-		return RestoreResult{}, setAside(fmt.Errorf("the staged restore is not usable: %w", err))
+	if err := prepare(pending); err != nil {
+		return RestoreResult{}, setAside(err)
 	}
 	sum, err := fileSHA256(pending)
 	if err != nil {
@@ -1656,6 +1664,39 @@ func finishApplied(dbPath, sum string) (string, error) {
 	}
 	return "", nil
 }
+
+// sqliteCompanions are the files SQLite keeps beside a database file: its rollback journal (a hot one holds
+// what an interrupted transaction must undo), its WAL and the WAL's index. They move with the file, never apart
+// (the 1.6 review: a staged restore moved apart from its -journal would keep a half-written transaction).
+var sqliteCompanions = []string{"-journal", "-wal", "-shm"}
+
+// MoveWithCompanions renames the database file from to to, with each SQLite file beside it (the companions
+// first, so the file never stands at its new name without them). A companion that isn't there is fine.
+func MoveWithCompanions(from, to string) error {
+	for _, suf := range sqliteCompanions {
+		if err := renameFile(from+suf, to+suf); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return renameFile(from, to)
+}
+
+// StagedNotUsable: the staged restore couldn't be made ready (its check, or the new storage's conversion or
+// carry, failed), so nothing was swapped and HOPS runs on its data. KeptAs is the name the staged file was set
+// aside as ("" when even that failed: SetAsideErr says why).
+type StagedNotUsable struct {
+	Err         error
+	KeptAs      string
+	SetAsideErr error
+}
+
+func (e *StagedNotUsable) Error() string {
+	if e.SetAsideErr != nil {
+		return fmt.Sprintf("the staged restore is not usable: %v (and the staged file could not be set aside: %v)", e.Err, e.SetAsideErr)
+	}
+	return fmt.Sprintf("the staged restore is not usable: %v; the staged file was kept as %s", e.Err, e.KeptAs)
+}
+func (e *StagedNotUsable) Unwrap() error { return e.Err }
 
 // removeJournal deletes the restore journal (fine if absent).
 func removeJournal(dbPath string) error {
@@ -1811,7 +1852,7 @@ func recoverInterrupted(dbPath string) (RestoreResult, bool, error) {
 		if err := removeJournal(dbPath); err != nil {
 			res.JournalLeft = err.Error()
 		}
-		if err := renameFile(pending, dbPath+FailedRestoreSuffix); err != nil {
+		if err := MoveWithCompanions(pending, dbPath+FailedRestoreSuffix); err != nil {
 			slog.Error("could not set the undone restore aside", "component", "backup", "error", err)
 			if rerr := os.Remove(pending); rerr != nil { // never retried silently
 				slog.Error("could not remove the undone restore either", "component", "backup", "file", pending, "error", rerr)

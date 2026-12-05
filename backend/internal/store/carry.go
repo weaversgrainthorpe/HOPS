@@ -94,8 +94,7 @@ var carryGroups = []carryGroup{
 	// its history notice among them.
 	{"notices", readNotices, writeNotices},
 	{"health", readTables(nil, "db_health"), writeHealth},
-	{"removed-pictures", readTables(nil, "picture_removals", "removed_pictures", "removed_picture_uses"),
-		replaceWith("picture_removals", "removed_pictures", "removed_picture_uses")},
+	{"removed-pictures", readTables(nil, "picture_removals", "removed_pictures", "removed_picture_uses"), writeRemovals},
 	{"version-check", readTables(nil, "version_check"), replaceWith("version_check")},
 }
 
@@ -188,6 +187,9 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 		}
 	}
 
+	if _, err := tx.ExecContext(ctx, `DELETE FROM once_done WHERE name = ?`, onceRestoreConverted); err != nil {
+		return nil, failure(carryFailed, "removing the conversion's mark from the staged file", err)
+	}
 	for _, t := range carryClears {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+t); err != nil {
 			return nil, failure(carryFailed, "emptying "+t+" in the staged file", err)
@@ -363,6 +365,55 @@ func replaceWith(tables ...string) func(ctx context.Context, q querier, d groupD
 		}
 		return nil
 	}
+}
+
+// onceRestoreConverted marks, in a staged file, the conversion of an older backup at its restore (phase 3.6b):
+// its time is the conversion's list of removed pictures (event "restore"), which the carry keeps beside today's
+// lists. The carry removes the mark, so it never outlives the restore.
+const onceRestoreConverted = "restore-converted"
+
+// writeRemovals: the staged file's lists of removed pictures are replaced with today's, except the list the
+// conversion of this restore wrote (a power cut between the conversion and the carry's commit converts nothing
+// again, so the list kept by the mark is the only record of those pictures): it is kept, after today's, with its
+// notice.
+func writeRemovals(ctx context.Context, q querier, d groupData, now int64) error {
+	at, converted, err := DoneOnce(ctx, q, onceRestoreConverted)
+	if err != nil {
+		return err
+	}
+	var keep []Removal
+	if converted {
+		all, err := ListRemovals(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, r := range all {
+			if r.Event == "restore" && r.At == at {
+				keep = append(keep, r)
+			}
+		}
+	}
+	if err := replaceWith("picture_removals", "removed_pictures", "removed_picture_uses")(ctx, q, d, now); err != nil {
+		return err
+	}
+	for _, r := range keep {
+		r.ID = 0
+		if _, err := RecordRemoval(ctx, q, r); err != nil {
+			return err
+		}
+	}
+	if len(keep) == 0 {
+		return nil
+	}
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM notices WHERE kind = 'pictures-removed' AND subject = 'restore'
+  AND raised_at = ?`, at).Scan(&n); err != nil {
+		return fmt.Errorf("looking for the restore's removed-pictures notice: %w", err)
+	}
+	if n > 0 {
+		return nil // the notices weren't replaced (they couldn't be read), so the conversion's own is still there
+	}
+	return raiseNotice(ctx, q, NewNotice{Kind: "pictures-removed", Subject: "restore", At: at})
 }
 
 // writeBackups: the backups list and its pictures. picture_files becomes every live row plus any staged row

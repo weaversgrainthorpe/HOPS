@@ -151,6 +151,9 @@ type DataFolder struct {
 	backups       []*oldBackup
 	notices       *oldNotices
 	changes       []Change
+	// restored: the folder stands for an older backup being restored (restore_convert.go), its pictures named by
+	// the copy's own names table and found in HOPS's pictures folder.
+	restored bool
 }
 
 // ReadDataFolder reads the old data folder dir. It writes nothing.

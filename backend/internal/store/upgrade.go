@@ -257,6 +257,9 @@ type upgrade struct {
 	plan     []PlannedCopy
 	noticeID int64
 	after    []Change // what went wrong after the commit, for the listing
+	// restore: an older backup converted in its staged file at a restore (restore_convert.go): its pictures are
+	// already HOPS's own (df comes from the names inside the copy), and its admin is the Restore dialog's.
+	restore bool
 }
 
 // fail is the failure of a step: its words, and whether the safety backup holds a copy.
@@ -420,7 +423,15 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := freshAdminIfNone(ctx, tx); err != nil {
+	if u.restore {
+		if _, err := MarkDoneOnce(ctx, tx, onceRestoreConverted, u.now); err != nil {
+			return nil, err
+		}
+		// A restored backup's admin is the one its Restore dialog gave (StageRestore): never "admin"/"admin" (C5).
+		if _, err := ReadAdmin(ctx, tx); err != nil {
+			return nil, failure(restoreConvertNoAdmin, "keeping the restored backup's admin account", err)
+		}
+	} else if err := freshAdminIfNone(ctx, tx); err != nil {
 		return nil, err
 	}
 	fr, err := u.df.Write(ctx, tx, add, oc, u.outside)
@@ -431,7 +442,11 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	if u.plan, err = fr.Finish("upgrade", conv.Changes, u.now); err != nil {
+	event := "upgrade"
+	if u.restore {
+		event = "restore"
+	}
+	if u.plan, err = fr.Finish(event, conv.Changes, u.now); err != nil {
 		return nil, err
 	}
 	changes := append(append(append([]Change(nil), oc.Changes...), fr.Changes...), conv.Changes...)
