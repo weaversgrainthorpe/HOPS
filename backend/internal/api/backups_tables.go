@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"log/slog"
 	"net/http"
 	"os"
@@ -735,16 +736,20 @@ func (r *Router) handleRestoreBackupTables(w http.ResponseWriter, req *http.Requ
 		slog.Error("restore refused", "component", "backup", "name", name, "error", err)
 		switch {
 		case errors.As(err, &sbe):
-			writeJSONError(w, plainFailure("Couldn't take a safety backup first, so nothing was restored", rawCause(sbe.Err)), http.StatusInternalServerError)
+			writeJSONError(w, safetyBackupRefusal(sbe.Err), http.StatusInternalServerError)
 		case errors.Is(err, store.ErrRestoreNeedsPassword):
 			writeJSONError(w, restorePasswordText, http.StatusBadRequest)
 		case errors.As(err, &dmg):
 			writeJSONError(w, "This backup is damaged and can't be restored, so nothing was restored. It is marked in the list "+
 				"on Settings › Backups; delete it there.", http.StatusUnprocessableEntity)
 		case errors.As(err, &nu):
-			writeJSONError(w, "This backup can't be restored ("+nu.Why+"), so nothing was restored.", http.StatusUnprocessableEntity)
+			writeJSONError(w, "This backup can't be restored: "+sentence(nu.Why)+" Nothing was restored.", http.StatusUnprocessableEntity)
+		case errors.Is(err, store.ErrNotABackupName), errors.Is(err, store.ErrNoBackup):
+			writeBackupStoreError(w, err, "")
 		default:
-			writeBackupStoreError(w, err, "Couldn't restore the backup, so nothing was restored: ")
+			// One lead, then the store's reason as its own sentence (3.6b browser review S4).
+			logRaw("Couldn't restore the backup", err)
+			writeJSONError(w, "Couldn't restore the backup: "+storePlain(err)+" Nothing was restored.", http.StatusInternalServerError)
 		}
 		return
 	}
@@ -773,16 +778,17 @@ func (r *Router) handleRestoreBackupTables(w http.ResponseWriter, req *http.Requ
 	}()
 }
 
-// rawCause is the innermost error behind err (a store failure's own text is its plain words, so the cause in
-// plain words is read from the error it wraps).
-func rawCause(err error) error {
-	for {
-		next := errors.Unwrap(err)
-		if next == nil {
-			return err
+// safetyBackupRefusal words a restore refused because its safety backup couldn't be made, with the backup's own
+// cause and what to do (3.6b browser review S5).
+func safetyBackupRefusal(err error) string {
+	const lead = "Couldn't take a safety backup first, so nothing was restored"
+	if advice, ok := store.BackupMakeAdvice(err); ok {
+		if c := plainerr.Cause(err); c != "" {
+			return lead + ": " + c + ". " + advice + ", then try again."
 		}
-		err = next
+		return lead + ". " + advice + ", then try again."
 	}
+	return lead + ". " + storePlain(err)
 }
 
 // handlePendingRestoreTables: DELETE cancels the restore waiting for HOPS to restart.

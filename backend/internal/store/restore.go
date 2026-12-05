@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -39,12 +40,14 @@ func LiveDBPath(dataDir string) string { return filepath.Join(filepath.Clean(dat
 
 // The plain words of a restore that didn't happen at Restore (nothing changed).
 const (
-	restoreStageFailed = "couldn't get the backup ready to restore, so nothing was restored. Check that the disk HOPS " +
-		"keeps its data on has room, then try again"
-	restoreNotUsable = "this backup can't be restored"
+	// restoreStageFailed: getting the backup ready failed for a cause HOPS can't name (stageFailed says the disk
+	// only when the disk is the cause: 3.6b review S12). The API leads it with "Couldn't restore the backup: ".
+	restoreStageLead   = "HOPS couldn't get the backup ready to restore"
+	restoreStageFailed = restoreStageLead + ". Try again; if it keeps happening, restart HOPS from Settings › Global settings"
+	restoreNotUsable   = "this backup can't be restored"
 	// restoreUnchecked: SQLite's check of the unpacked backup couldn't run (never "damaged": 3.6b review S11).
-	restoreUnchecked = "HOPS couldn't check the backup before restoring it, so nothing was restored. Try again; if it " +
-		"keeps happening, restart HOPS from Settings › Global settings"
+	restoreUnchecked = "HOPS couldn't check the backup before restoring it. Try again; if it keeps happening, restart " +
+		"HOPS from Settings › Global settings"
 )
 
 // ErrRestoreNeedsPassword: a restore was asked for without a new admin password (Task 187); nothing changed.
@@ -120,8 +123,8 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 	}
 	live := LiveDBPath(s.dataDir)
 	if err := database.ClearLeftoverJournal(live); err != nil {
-		return nil, failure("an earlier restore isn't finished, so nothing was restored. Restart HOPS from Settings › "+
-			"Global settings, then try again", "the restore journal", err)
+		return nil, failure("an earlier restore isn't finished. Restart HOPS from Settings › Global settings, then try "+
+			"again", "the restore journal", err)
 	}
 	pending := s.PendingRestorePath()
 	tmp := pending + ".tmp"
@@ -151,7 +154,7 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 		return nil, &NotUsableBackup{Why: "this backup's file isn't in HOPS's backups folder any more. If you moved it, put " +
 			"it back there and try again; if it is gone for good, Delete takes it off the list", Err: err}
 	case err != nil:
-		return nil, failure(restoreStageFailed, "unpacking "+b.FileName, err)
+		return nil, stageFailed("unpacking "+b.FileName, err)
 	}
 	form, err := s.checkStage(ctx, b, tmp)
 	if err != nil {
@@ -194,11 +197,11 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 	// review S1; SQLite would roll the new file back with another file's pages when it is first opened).
 	for _, suf := range []string{"-journal", "-wal", "-shm"} {
 		if err := os.Remove(pending + suf); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, failure(restoreStageFailed, "clearing what an earlier restore left beside the staged file", err)
+			return nil, stageFailed("clearing what an earlier restore left beside the staged file", err)
 		}
 	}
 	if err := os.Rename(tmp, pending); err != nil {
-		return nil, failure(restoreStageFailed, "putting the staged restore in place", err)
+		return nil, stageFailed("putting the staged restore in place", err)
 	}
 	if err := syncDir(s.dataDir); err != nil {
 		slog.Warn("could not sync the data folder after staging a restore", "component", "backup", "error", err)
@@ -221,7 +224,7 @@ func (s *BackupService) markDamaged(ctx context.Context, b *Backup, detail strin
 func (s *BackupService) checkStage(ctx context.Context, b *Backup, path string) (string, error) {
 	db, err := openCopyReadOnly(path)
 	if err != nil {
-		return "", failure(restoreStageFailed, "opening the unpacked backup", err)
+		return "", stageFailed("opening the unpacked backup", err)
 	}
 	problems, qerr := quickCheck(ctx, db)
 	if cerr := db.Close(); cerr != nil && qerr == nil {
@@ -267,11 +270,11 @@ func (s *BackupService) giveStagePassword(ctx context.Context, path, form, hash 
 	}
 	uri, err := database.SQLiteFileURI(path, "mode=rw")
 	if err != nil {
-		return false, failure(restoreStageFailed, "naming the staged copy", err)
+		return false, stageFailed("naming the staged copy", err)
 	}
 	db, err := sql.Open("sqlite", uri)
 	if err != nil {
-		return false, failure(restoreStageFailed, "opening the staged copy", err)
+		return false, stageFailed("opening the staged copy", err)
 	}
 	defer func() { _ = db.Close() }() // the success path closes it and checks the error
 	db.SetMaxOpenConns(1)
@@ -281,7 +284,7 @@ func (s *BackupService) giveStagePassword(ctx context.Context, path, form, hash 
 		}
 		var id sql.NullInt64
 		if err := q.QueryRowContext(ctx, `SELECT min(id) FROM users`).Scan(&id); err != nil {
-			return failure(restoreStageFailed, "reading the backup's admin account", err)
+			return stageFailed("reading the backup's admin account", err)
 		}
 		if !id.Valid {
 			_, err := q.ExecContext(ctx, `INSERT INTO users (username, password_hash) VALUES (?, ?)`, username, hash)
@@ -301,7 +304,7 @@ func (s *BackupService) giveStagePassword(ctx context.Context, path, form, hash 
 		return false, err
 	}
 	if err := db.Close(); err != nil {
-		return false, failure(restoreStageFailed, "finishing the staged copy", err)
+		return false, stageFailed("finishing the staged copy", err)
 	}
 	return nameReset, nil
 }
@@ -310,7 +313,17 @@ func wrapStage(step string, err error) error {
 	if err == nil {
 		return nil
 	}
-	return failure(restoreStageFailed, step, err)
+	return stageFailed(step, err)
+}
+
+// stageFailed is a restore that couldn't be got ready: its words name the disk, or HOPS's leave to write, only when
+// that is the cause (plainerr.Cause, as makeFailed does).
+func stageFailed(step string, err error) *Failure {
+	f := failure(restoreStageFailed, step, err)
+	if c := plainerr.Cause(err); c != "" {
+		f.What = restoreStageLead + ": " + c + ". " + backupMakeAdvice + ", then try again"
+	}
+	return f
 }
 
 // keepDamagedCopy copies the damaged database at live (and its write-ahead log) as it is to

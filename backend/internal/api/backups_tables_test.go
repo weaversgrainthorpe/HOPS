@@ -422,6 +422,48 @@ func TestBackupsTablesRestoreIsRefusedWhenTheSafetyBackupFails(t *testing.T) {
 	}
 }
 
+// A refused restore reads one lead, then the reason as its own sentence, and says once that nothing was restored
+// (3.6b browser review S4); a restore that couldn't be got ready names the disk only when the disk is the cause
+// (server review S12).
+func TestBackupsTablesRestoreRefusalsSayNothingWasRestoredOnce(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
+	name := made["name"].(string)
+	once := func(what, msg string) {
+		t.Helper()
+		if n := strings.Count(strings.ToLower(msg), "nothing was restored"); n != 1 || strings.Contains(msg, "(") {
+			t.Fatalf("%s: %q", what, msg)
+		}
+	}
+	// Getting it ready fails (something sits where the staged file goes) for a cause that isn't the disk.
+	pending := filepath.Join(r.config.DataDir, "hops.db.restore-pending")
+	if err := os.MkdirAll(filepath.Join(pending, "in-the-way"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	code, b := send(t, h, http.MethodPost, "/api/backups/"+name, map[string]any{"password": "a-new-password-1"}, session, csrf)
+	msg := fmt_(b["error"])
+	if code != http.StatusInternalServerError || !strings.HasPrefix(msg, "Couldn't restore the backup: HOPS couldn't get the backup ready to restore. ") ||
+		!strings.HasSuffix(msg, " Nothing was restored.") || strings.Contains(msg, "disk") {
+		t.Fatalf("not got ready: %d %q", code, msg)
+	}
+	once("not got ready", msg)
+	if err := os.RemoveAll(pending); err != nil {
+		t.Fatal(err)
+	}
+	// The backup's file is gone from the backups folder.
+	if err := os.Remove(filepath.Join(r.config.DataDir, "backups", name)); err != nil {
+		t.Fatal(err)
+	}
+	code, b = send(t, h, http.MethodPost, "/api/backups/"+name, map[string]any{"password": "a-new-password-1"}, session, csrf)
+	msg = fmt_(b["error"])
+	if code != http.StatusUnprocessableEntity || !strings.HasPrefix(msg, "This backup can't be restored: This backup's file isn't") ||
+		!strings.HasSuffix(msg, " Nothing was restored.") {
+		t.Fatalf("file gone: %d %q", code, msg)
+	}
+	once("file gone", msg)
+}
+
 func TestBackupsTablesRestoreIsStagedAndCanBeCancelled(t *testing.T) {
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)

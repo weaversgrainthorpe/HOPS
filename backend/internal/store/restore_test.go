@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
@@ -430,5 +432,17 @@ func TestARestoreGoesAheadWhenTodaysAdminCantBeRead(t *testing.T) {
 	defer func() { _ = pdb.Close() }()
 	if n := count(t, pdb, `SELECT count(*) FROM admin WHERE username = ? AND password_hash = ?`, database.FreshAdminName, newHash); n != 1 {
 		t.Fatalf("the staged admin: %d rows with the first admin name and the new password", n)
+	}
+}
+
+// A restore that couldn't be got ready names the disk only when the disk is the cause (3.6b review S12).
+func TestARestoreThatCouldntBeGotReadyNamesTheDiskOnlyWhenItIsTheCause(t *testing.T) {
+	full := stageFailed("unpacking", &fs.PathError{Op: "write", Path: "x", Err: syscall.ENOSPC})
+	if !strings.HasPrefix(full.Plain(), "HOPS couldn't get the backup ready to restore: the disk is full. Check that the disk") {
+		t.Fatalf("disk full: %q", full.Plain())
+	}
+	other := stageFailed("unpacking", errors.New("something else"))
+	if strings.Contains(other.Plain(), "disk") || other.Plain() != restoreStageFailed {
+		t.Fatalf("not the disk: %q", other.Plain())
 	}
 }

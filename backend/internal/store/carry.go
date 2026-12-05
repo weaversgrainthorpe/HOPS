@@ -246,7 +246,7 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 
 // groupWords names each group in a refusal.
 var groupWords = map[string]string{"backups": "your backups", "pictures": "your icons and backgrounds added since the backup",
-	"health": "the database's health",
+	"health":           "the database's health",
 	"removed-pictures": "removed pictures", "notices": "its notices", "version-check": "the version check"}
 
 func crashedAt(step string) bool { return carryCrashAfter != nil && carryCrashAfter(step) }
