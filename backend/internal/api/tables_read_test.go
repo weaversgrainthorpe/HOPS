@@ -456,6 +456,14 @@ func TestServePictures(t *testing.T) {
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		return w
 	}
+	// A file nothing of yours uses (kept on disk only for a backup) answers not found, as 3.1's deleted pictures did
+	// (owner, 2026-12-05: "No, 'not found', as 3.1"); never kept by the browser, as a restore may bring it back.
+	if w := get("/pictures/" + sha + ".svg"); w.Code != http.StatusNotFound || strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("a picture no icon or background uses: %d %v", w.Code, w.Header())
+	}
+	mustExecAPI(t, r.storeDB, `INSERT INTO picture_files (sha256, media_type, bytes, added_at) VALUES ('`+sha+`', 'image/svg+xml', 41, 1);
+INSERT INTO icon_categories (id, name, position) VALUES (900, 'Served', 900);
+INSERT INTO icons (picture_sha256, name, category_id, added_by, added_at) VALUES ('`+sha+`', 'Served', 900, 'upload', 1);`)
 	w := get("/pictures/" + sha + ".svg")
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/svg+xml" ||
 		!strings.Contains(w.Header().Get("Content-Security-Policy"), "sandbox") ||
@@ -471,6 +479,41 @@ func TestServePictures(t *testing.T) {
 		if w := get(bad); w.Code == http.StatusOK {
 			t.Fatalf("%s: %d", bad, w.Code)
 		}
+	}
+}
+
+// A background of yours is served too; deleting it leaves its file for the backup that uses it, and its address
+// answers not found again.
+func TestServePicturesOnlyWhileAnIconOrBackgroundUsesIt(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	sha := strings.Repeat("ef", 32)
+	if err := os.MkdirAll(filepath.Join(r.config.DataDir, "pictures"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.config.DataDir, "pictures", sha+".png"), []byte("png bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	get := func() int {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/pictures/"+sha+".png", nil))
+		return w.Code
+	}
+	mustExecAPI(t, r.storeDB, `INSERT INTO picture_files (sha256, media_type, bytes, added_at) VALUES ('`+sha+`', 'image/png', 9, 1);
+INSERT INTO background_categories (id, name, position) VALUES (900, 'Served', 900);
+INSERT INTO backgrounds (id, picture_sha256, name, category_id, added_by, added_at) VALUES (900, '`+sha+`', 'Served', 900, 'upload', 1);`)
+	if c := get(); c != http.StatusOK {
+		t.Fatalf("a background of yours: %d", c)
+	}
+	mustExecAPI(t, r.storeDB, `DELETE FROM backgrounds WHERE id = 900`)
+	if c := get(); c != http.StatusNotFound {
+		t.Fatalf("a deleted background's address: %d", c)
+	}
+}
+
+func mustExecAPI(t *testing.T, db *sql.DB, stmts string) {
+	t.Helper()
+	if _, err := db.Exec(stmts); err != nil {
+		t.Fatalf("%v\n%s", err, stmts)
 	}
 }
 

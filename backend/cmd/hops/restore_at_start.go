@@ -2,6 +2,7 @@ package main
 
 import (
 	"log/slog"
+	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -49,7 +50,7 @@ func reportRestore(bm *database.BackupManager, r restoreAtStart) {
 	notes := a.RestoreNotes()
 	for _, n := range r.Notes {
 		if notes == "" {
-			notes = "After the restore: " + n
+			notes = "After the restore, " + lowerFirst(n)
 		} else {
 			notes += ". " + n
 		}
@@ -57,4 +58,12 @@ func reportRestore(bm *database.BackupManager, r restoreAtStart) {
 	if notes != "" {
 		bm.RecordRestoreNotes(notes)
 	}
+}
+
+// lowerFirst is s with its first letter in lower case, to follow "After the restore, " (a name such as HOPS kept).
+func lowerFirst(s string) string {
+	if len(s) < 2 || strings.ToUpper(s[1:2]) == s[1:2] {
+		return s
+	}
+	return strings.ToLower(s[:1]) + s[1:]
 }

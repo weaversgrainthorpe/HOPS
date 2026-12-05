@@ -42,7 +42,7 @@ import (
 // and before the swap, the next start simply carries again. Unwired until 3.6.
 
 // CarrySteps are the carry's steps, in order: a crash test stops after each.
-var CarrySteps = []string{"checked", "read", "backups", "notices", "health", "removed-pictures", "version-check",
+var CarrySteps = []string{"checked", "read", "backups", "pictures", "notices", "health", "removed-pictures", "version-check",
 	"cleared", "lost-said", "revisions", "missing-pictures", "keys"}
 
 // Test seams, nil in HOPS: carryCrashAfter stops the carry dead after the named step, as a power cut would;
@@ -90,6 +90,8 @@ type carryGroup struct {
 
 var carryGroups = []carryGroup{
 	{"backups", readTables(nil, "picture_files", "backups", "backup_pictures", "backup_picture_names"), writeBackups},
+	// Today's icons and backgrounds the backup doesn't have, kept in their lists (owner, 2026-12-05; carry_pictures.go).
+	{"pictures", readPictureLists, writePictureLists},
 	// Notices before health: the notices step replaces the backup's install notices, and health then raises
 	// its history notice among them.
 	{"notices", readNotices, writeNotices},
@@ -243,7 +245,8 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 }
 
 // groupWords names each group in a refusal.
-var groupWords = map[string]string{"backups": "your backups", "health": "the database's health",
+var groupWords = map[string]string{"backups": "your backups", "pictures": "your icons and backgrounds added since the backup",
+	"health": "the database's health",
 	"removed-pictures": "removed pictures", "notices": "its notices", "version-check": "the version check"}
 
 func crashedAt(step string) bool { return carryCrashAfter != nil && carryCrashAfter(step) }

@@ -55,8 +55,9 @@
 <Modal id="restore-backup" {title} titleIcon="mdi:alert-outline" size="small" onClose={oncancel} contentClass="confirm-dialog confirm-warning" initialFocus="#restore-new-password">
   <form id="restore-backup-form" class="dialog-form" onsubmit={submit}>
     <p>
-      Every dashboard and setting goes back to how it was in this backup. HOPS first makes a safety backup of how things are now, then
-      restarts. Everyone is signed out.
+      Every dashboard and setting goes back to how it was in this backup. Icons and backgrounds you added since stay in your lists on
+      Settings › Icons and Settings › Backgrounds, and the list of backups and their pins stays as it is. HOPS first makes a safety backup
+      of how things are now, then restarts. Everyone is signed out.
     </p>
     {#if unchecked}
       <p>

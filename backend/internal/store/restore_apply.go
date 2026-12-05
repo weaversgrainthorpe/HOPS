@@ -117,10 +117,11 @@ func (r *RestoreApplied) RestoreNotes() string {
 	}
 	var parts []string
 	if c := r.Converted; c != nil {
-		parts = append(parts, "The backup was made by an older HOPS, so HOPS converted it to the form it uses now")
+		parts = append(parts, "the backup, made by an older HOPS, was converted to the form HOPS uses now")
 		if c.NoBackgroundsList {
-			parts = append(parts, "It was made before backups held the backgrounds list, so the list on Settings › Backgrounds "+
-				"now holds only the backgrounds the backup's dashboards use, in Uploaded, and HOPS's own categories")
+			// Today's backgrounds list is kept (owner, 2026-12-05: "Keep them, as 3.1 did"); the carry adds it.
+			parts = append(parts, "It was made before backups held the backgrounds list, so Settings › Backgrounds keeps "+
+				"today's list, and any background the restored dashboards use that wasn't in it is added in the Uploads category")
 		}
 		if len(c.Removed) > 0 {
 			parts = append(parts, fmt.Sprintf("%s the backup used couldn't be found or copied, so %s removed: %s",
@@ -149,7 +150,7 @@ func (r *RestoreApplied) RestoreNotes() string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return "After the restore: " + strings.Join(parts, ". ")
+	return "After the restore, " + strings.Join(parts, ". ")
 }
 
 func named(list []string) string {

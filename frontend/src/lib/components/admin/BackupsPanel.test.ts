@@ -128,7 +128,7 @@ describe('BackupsPanel', () => {
     await fireEvent.click(await screen.findByRole('button', { name: ROW_RESTORE }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent(/^Restore the backup from .+\?/);
-    expect(dialog).toHaveTextContent('Every dashboard and setting goes back to how it was in this backup. HOPS first makes a safety backup of how things are now, then restarts. Everyone is signed out.');
+    expect(dialog).toHaveTextContent('Every dashboard and setting goes back to how it was in this backup. Icons and backgrounds you added since stay in your lists on Settings › Icons and Settings › Backgrounds, and the list of backups and their pins stays as it is. HOPS first makes a safety backup of how things are now, then restarts. Everyone is signed out.');
     expect(dialog).toHaveTextContent('A backup never holds the admin password, so choose the password to sign in with afterwards.');
     const restore = within(dialog).getByRole('button', { name: 'Restore' });
     // Dimmed until both boxes are filled and match, with the shared password rules.

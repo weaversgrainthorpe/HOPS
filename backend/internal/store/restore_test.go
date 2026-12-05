@@ -301,7 +301,7 @@ WHERE p.event = 'restore' AND r.address LIKE '%icons/a.png'`); n != 1 {
 		t.Fatal("no notice says pictures were removed")
 	}
 	// Said to the admin after the restart (Settings › Backups), never only stored.
-	if w := applied.RestoreNotes(); !strings.Contains(w, "converted it to the form it uses now") || !strings.Contains(w, "/icons/a.png") {
+	if w := applied.RestoreNotes(); !strings.Contains(w, "was converted to the form HOPS uses now") || !strings.Contains(w, "/icons/a.png") {
 		t.Fatalf("the restore's notes: %q", w)
 	}
 	// A bare database holds no backgrounds list (3.1 kept it beside the database): said, as the release said it.
@@ -369,4 +369,38 @@ func TestAStageNeverPairsWithAnOrphanLeftAtItsName(t *testing.T) {
 			t.Fatalf("%s is still beside the new stage: %v", pending+suf, err)
 		}
 	}
+}
+
+// A restore keeps today's icons and backgrounds of yours that the backup doesn't have, each in its category, so
+// they are still listed; the backup's own come back as they were (owner, 2026-12-05: "Keep them, as 3.1 did").
+func TestARestoreKeepsTodaysIconsAndBackgroundsTheBackupDoesntHave(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, BackupByYou) // holds the fixture's icon "Router" only
+	// After the backup: an icon in a category of yours (with that category's own icon), and a background.
+	mustExec(t, f.db, `INSERT INTO icon_categories (id, name, position) VALUES (50, 'Mine', 5)`)
+	later, err := f.p.AddIcon(ctx, f.db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("switch"), Name: "Switch", Category: "yours:50"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, f.db, `UPDATE icon_categories SET icon_choice = 'icon', icon_id = ? WHERE id = 50`, later.ID)
+	if _, err := f.p.AddBackground(ctx, f.db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("wall"), Name: "Wall"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.StageRestore(ctx, b.FileName, newHash); err != nil {
+		t.Fatalf("StageRestore: %v", err)
+	}
+	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	if err != nil || !applied.Applied() {
+		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
+	}
+	if applied.Carry == nil || len(applied.Carry.Lost) != 0 || len(applied.Carry.MissingPictures) != 0 {
+		t.Fatalf("the carry: %+v", applied.Carry)
+	}
+	live := openLiveDB(t, f.dir)
+	wantRows(t, live, `SELECT i.name || ' in ' || c.name FROM icons i JOIN icon_categories c ON c.id = i.category_id
+WHERE i.name = 'Switch'`, "Switch in Mine")
+	wantRows(t, live, `SELECT count(*) FROM icon_categories c JOIN icons i ON i.id = c.icon_id WHERE c.name = 'Mine' AND i.name = 'Switch'`, "1")
+	wantRows(t, live, `SELECT count(*) FROM icons WHERE name = 'Router'`, "1")
+	wantRows(t, live, `SELECT count(*) FROM backgrounds WHERE name = 'Wall' AND picture_sha256 = '`+fingerprint(pngBytes("wall"))+`'`, "1")
 }

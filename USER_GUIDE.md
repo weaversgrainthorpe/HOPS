@@ -3551,15 +3551,18 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
   isn't offered while a dashboard is being edited, and changes made since you
   clicked Restore aren't included) and **Cancel the restore**. Under them,
   **Other ways to restart HOPS** lists the commands for your install.
-  Everything you made goes back to the backup's: dashboards, settings, your
-  icons and backgrounds, and the backgrounds list with its categories. Icons
-  and backgrounds you added after that backup was made aren't in it; their
-  files stay while a backup uses them, so restoring a later backup brings
-  them back. The list of backups and their pins stay as they are now. A
-  backup made by HOPS 3.1 or older is converted to the form HOPS uses now as
-  it is restored, the way an update converts your data. It doesn't hold the
-  backgrounds list, so the list then holds only the backgrounds its
-  dashboards use, in *Uploaded*, and HOPS's own categories. On
+  Everything you made goes back to the backup's: dashboards, settings, and
+  the icons and backgrounds the backup holds, with their categories. Icons
+  and backgrounds you added after that backup was made stay on **Settings ›
+  Icons** and **Settings › Backgrounds**, in their categories; the restored
+  dashboards just don't use them. One you deleted after the backup comes
+  back. Until then its address answers "not found", although HOPS keeps its
+  file while a backup uses it. The list of backups and their pins stay as
+  they are now. A backup made by HOPS 3.1 or older is converted to the form
+  HOPS uses now as it is restored, the way an update converts your data. It
+  doesn't hold the backgrounds list, so **Settings › Backgrounds** keeps
+  today's list, and any background its dashboards use that isn't in it is
+  added in the **Uploads** category. On
   its first start after a restore, HOPS tries once to copy into HOPS any
   icon or background in the restored data that is at a web address on
   another site, and removes the ones it can't (see [Pictures HOPS

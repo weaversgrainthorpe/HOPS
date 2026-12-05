@@ -41,8 +41,9 @@ background picker and message in HOPS look and read the same.
   damaged, and the upgrade's list of changes says so too. Restoring one
   converts it to the form HOPS uses now, asks for a new admin password, as
   every restore does, and never uses the password inside it. Such a backup
-  doesn't hold the backgrounds list, so after restoring it the list holds
-  only the backgrounds its dashboards use, and Settings › Backups says so.
+  doesn't hold the backgrounds list, so after restoring it Settings ›
+  Backgrounds keeps today's list, with any background its dashboards use
+  added in the Uploads category, and Settings › Backups says so.
 - **Service logs carry UTC.** Lines in HOPS's own service log (journalctl,
   docker logs) and in the HOPS helper's helper.log carry UTC, marked with a
   *Z*, where they were in the computer's own time zone.
@@ -631,9 +632,14 @@ background picker and message in HOPS look and read the same.
   Installation & Deployment Guide).
 - **Backups carry the backgrounds list** (your backgrounds and their
   categories), and a restore puts it back.
-- **A restore keeps today's list of backups and their pins,** and once HOPS
-  is back, Settings › Backups names any picture the restored data uses that
-  HOPS doesn't have. If the restore can't be put in place when HOPS
+- **A restore keeps today's list of backups and their pins,** and the icons
+  and backgrounds you added since the backup: they stay on Settings › Icons
+  and Settings › Backgrounds, in their categories. Ones you deleted since
+  come back. Once HOPS is back, Settings › Backups names any picture the
+  restored data uses that HOPS doesn't have.
+- **A deleted icon's or background's address answers "not found",** as in
+  3.1, although HOPS keeps its file while a backup uses it; a restore that
+  brings it back serves it again. If the restore can't be put in place when HOPS
   starts, HOPS goes on with the data it had, keeps the backup's unpacked
   file aside in its data folder, and says what failed.
 - **Every backup is checked:** right after it is made (one that fails its

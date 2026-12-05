@@ -660,3 +660,15 @@ func orNone(s string) string {
 	}
 	return s
 }
+
+// PictureServed: an icon or background of yours uses the picture sha (what /pictures/ serves; a picture kept only for
+// a backup isn't served, owner 2026-12-05).
+func PictureServed(ctx context.Context, q querier, sha string) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM icons WHERE picture_sha256 = ?) OR
+  EXISTS (SELECT 1 FROM backgrounds WHERE picture_sha256 = ?)`, sha, sha).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("looking up whether a picture is in use: %w", err)
+	}
+	return n == 1, nil
+}

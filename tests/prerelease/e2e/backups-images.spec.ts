@@ -241,6 +241,8 @@ c.commit()
 		// Gone from your icons, but its file is kept, not destroyed: the backup from before the delete still uses it.
 		expect(await iconListed(iconUrl)).toBe(false);
 		expect(fs.existsSync(liveFile()), 'the deleted icon is kept while a backup uses it').toBe(true);
+		// Kept only for the backup: its address answers not found, as 3.1's did (owner, 2026-12-05).
+		expect((await page.request.get(iconUrl)).status(), "the deleted icon's address").toBe(404);
 		// Task 187: nothing about kept pictures is shown on a line of its own: a picture a backup uses is no leftover.
 		expect((await list()).leftovers.pictureFiles).toEqual([]);
 		await openBackups();
@@ -250,6 +252,7 @@ c.commit()
 		expect(await dashboard(), 'the restored data is live').toBeTruthy();
 		expect(await iconListed(iconUrl), 'the icon is back among yours').toBe(true);
 		expect(fs.existsSync(liveFile())).toBe(true);
+		expect((await page.request.get(iconUrl)).status(), "the restored icon's address").toBe(200);
 		await expectTileImageShows();
 	});
 

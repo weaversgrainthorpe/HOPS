@@ -451,7 +451,7 @@ const picturesPrefix = "/pictures/"
 var pictureExtTypes = map[string]string{"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif",
 	"webp": "image/webp", "svg": "image/svg+xml", "mp4": "video/mp4", "webm": "video/webm"}
 
-// servePictures serves /pictures/<sha256>.<ext> from the data folder's pictures/, with today's asset headers
+// servePictures serves /pictures/<sha256>.<ext> of a picture an icon or background uses from the data folder's pictures/, with today's asset headers
 // (the sandbox CSP; nosniff on every answer, csp.go), so an SVG can never run as a page. Anything not named as
 // HOPS names its pictures is a 404, as is a file that is missing: the page then shows the generic icon (or
 // what's behind), as for a missing uploaded icon today, and the admin's start-up notice names it (SetStore;
@@ -462,6 +462,23 @@ func (r *Router) servePictures(w http.ResponseWriter, req *http.Request) {
 	ctype, known := pictureExtTypes[ext]
 	if !ok || !known || !isFingerprint(sha) {
 		http.NotFound(w, req)
+		return
+	}
+	// Only a picture an icon or background of yours uses: a deleted one's file is kept on disk for the backups that
+	// use it, but nothing serves it until a restore brings its icon or background back (owner, 2026-12-05: "No,
+	// 'not found', as 3.1"). A read that fails is a 500, never served as if it were in use.
+	if r.storeDB == nil {
+		http.NotFound(w, req) // no new tables: nothing of yours to serve
+		return
+	}
+	used, err := store.PictureServed(req.Context(), r.storeDB, sha)
+	if err != nil {
+		slog.Error("couldn't look up whether a picture is in use", "component", "pictures", "error", err)
+		http.Error(w, "HOPS couldn't read its list of pictures. Reload the page.", http.StatusInternalServerError)
+		return
+	}
+	if !used {
+		http.NotFound(w, req) // never kept by a cache: a restore may bring it back
 		return
 	}
 	file := filepath.Join(r.config.DataDir, "pictures", sha+"."+ext)
