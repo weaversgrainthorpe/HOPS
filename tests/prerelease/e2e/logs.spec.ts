@@ -37,19 +37,19 @@ test.describe('Settings › Logs', () => {
 	});
 
 	test('lists real lines after an action, newest last, with the since line', async ({ page }) => {
-		// An action that logs: changing a setting logs "setting updated" with its key.
+		// An action that logs: changing a setting logs "setting saved" with its key.
 		const before = await setSetting(page, 'discovery.max_parallel_probes', '63');
 		await setSetting(page, 'discovery.max_parallel_probes', before);
 		await openLogs(page);
 		await expect(page.getByText(/^Showing lines since HOPS started at \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2}\.$/)).toBeVisible();
-		const line = logList(page).locator('li', { hasText: 'setting updated' }).filter({ hasText: 'key=discovery.max_parallel_probes' });
+		const line = logList(page).locator('li', { hasText: 'setting saved' }).filter({ hasText: 'key=discovery.max_parallel_probes' });
 		await expect(line.first()).toBeVisible();
 		await expect(line.first()).toHaveClass(/lvl-info/);
 		// On screen a line from today shows its time with seconds ("14:02:33"); another day's adds its date.
 		await expect(line.first().locator('.t')).toHaveText(/^(\d{1,2} [A-Z][a-z]{2} \d{4}, )?\d{2}:\d{2}:\d{2}$/);
 		// The newest line is at the bottom: the request for this page is logged after the setting change.
 		const texts = await logList(page).locator('li').allTextContents();
-		const lastSetting = texts.map((t) => t.includes('setting updated')).lastIndexOf(true);
+		const lastSetting = texts.map((t) => t.includes('setting saved')).lastIndexOf(true);
 		expect(lastSetting).toBeGreaterThanOrEqual(0);
 		expect(texts.slice(lastSetting + 1).some((t) => t.includes('path=/api/settings'))).toBe(true);
 	});
