@@ -669,7 +669,11 @@
       }
       return `Old backups couldn't be deleted (${at}): ${p.reason}`;
     }
-    if (p.kind === BACKUP_PROBLEMS.restoreFailed) return `A restore couldn't be applied when HOPS restarted (${at}): ${p.reason}`;
+    // One sentence pattern (3.6b browser review S6): which backup, when, then HOPS's words (the step, why, what to do).
+    if (p.kind === BACKUP_PROBLEMS.restoreFailed) {
+      const reason = p.reason.endsWith('.') ? p.reason : `${p.reason}.`;
+      return `Couldn't restore the backup${p.backupAt ? ` from ${backupTime(p.backupAt)}` : ''} when HOPS restarted (${at}): ${reason}`;
+    }
     if (p.kind === BACKUP_PROBLEMS.restoreImages || p.kind === BACKUP_PROBLEMS.restoreBackgrounds) return `${p.reason} (${at}).`;
     if (p.kind === BACKUP_PROBLEMS.atticBlocked) return `Deleted pictures couldn't be cleaned up, so none were deleted (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;
     if (p.kind === BACKUP_PROBLEMS.atticDeleteFailed) return `Deleted pictures couldn't be cleaned up (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, shows where it is).`;
@@ -767,9 +771,15 @@
 <div class="backup-content">
     <!-- Warnings: app.css .status-banner (boxed, warning), the theme's colours. -->
     {#each problems as p (p.kind + p.at)}
-      {#if p.kind === BACKUP_PROBLEMS.databaseDamaged || p.kind === BACKUP_PROBLEMS.backupRefused}
-        <!-- A damaged database is a failure, not a warning: the shared .alert-error. -->
-        <div class="alert-error action-error" role="alert" data-problem-kind={p.kind}>{problemText(p)}</div>
+      {#if p.kind === BACKUP_PROBLEMS.databaseDamaged || p.kind === BACKUP_PROBLEMS.backupRefused || p.kind === BACKUP_PROBLEMS.restoreFailed}
+        <!-- A damaged database, or a restore that failed, is a failure, not a warning: the shared .alert-error. -->
+        <div class="alert-error action-error" role="alert" data-problem-kind={p.kind}>
+          {problemText(p)}
+          {#if p.detail}
+            <!-- The technical cause, as Settings › Database shows a problem's (DatabaseCheck's problem-details). -->
+            <details class="problem-details"><summary>Details</summary><pre>{p.detail}</pre></details>
+          {/if}
+        </div>
       {:else}
         <div class="problem status-banner boxed" role="alert" data-problem-kind={p.kind}>
           <Icon icon="mdi:alert-outline" width="18" />
@@ -1092,6 +1102,17 @@
 
   .alert-error {
     overflow-wrap: anywhere;
+  }
+
+  /* A failed restore's technical cause: DatabaseCheck's .problem-details look. */
+  .problem-details {
+    margin-top: 0.5rem;
+  }
+
+  .problem-details pre {
+    margin: 0.25rem 0 0;
+    white-space: pre-wrap;
+    font-size: var(--font-tiny);
   }
 
   /* The page's explanation (Task 187): the lede's one look (rulebook 12) for every line, one small gap between. */

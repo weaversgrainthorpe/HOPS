@@ -362,7 +362,7 @@ func TestADamagedStagedFileIsRefusedAndNothingChanges(t *testing.T) {
 			live, staged := fileSum(t, f.live), fileSum(t, f.staged)
 			_, err := Carry(context.Background(), f.staged, f.live, f.pictures)
 			var r *Refused
-			if !errors.As(err, &r) || !strings.Contains(r.Plain(), "restore didn't happen") {
+			if !errors.As(err, &r) || !strings.Contains(r.Plain(), "the backup's file") {
 				t.Fatalf("want a plain refusal, got %v", err)
 			}
 			if fileSum(t, f.live) != live || fileSum(t, f.staged) != staged {

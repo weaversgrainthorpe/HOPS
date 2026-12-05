@@ -273,7 +273,7 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	out.Problems = make([]store.BackupProblem, 0, len(problems))
 	for _, p := range problems {
 		sent := store.BackupProblem{Kind: p.Kind, Trigger: p.Trigger, At: hopstime.Stamp(p.At),
-			Reason: p.Reason, Count: p.Count, FileUnchecked: p.FileUnchecked}
+			Reason: p.Reason, Count: p.Count, FileUnchecked: p.FileUnchecked, Detail: p.Detail, BackupAt: p.BackupAt}
 		if rf := facts.Rotation; p.Kind == database.ProblemRotationFailed && rf != nil && len(rf.Failed) > 0 {
 			sent.Backups = notDeleted(rf.Failed)
 		}

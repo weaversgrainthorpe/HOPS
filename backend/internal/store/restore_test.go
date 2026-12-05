@@ -198,9 +198,19 @@ func TestAFailedApplyKeepsTodaysDataAndSetsTheStageAsideWithItsJournal(t *testin
 		t.Error("the staged file's journal was left behind, apart from it")
 	}
 	// The admin's words: which step's refusal, that nothing changed, and where the file was kept.
-	if w := RestoreFailedWords(err); !strings.Contains(w, "The restore didn't happen, and HOPS is still using the data it had before") ||
-		!strings.Contains(w, "kept aside in HOPS's data folder as hops.db"+database.FailedRestoreSuffix) {
+	// The admin's words lead with the step (3.6b review S6), then why, that HOPS runs on its data, and where the
+	// copy is; the technical cause is kept for Details (S5); the backup is named by its time.
+	if w := RestoreFailedWords(err); !strings.HasPrefix(w, "HOPS couldn't bring today's backups, notices and settings into it: "+
+		"the backup's file has no admin account") || !strings.Contains(w, ". HOPS is running on the data it had before. ") ||
+		!strings.HasSuffix(w, "The backup's unpacked copy is listed below as the restore that failed, with Download and Delete") ||
+		strings.Contains(w, "nothing was restored") {
 		t.Fatalf("words: %q", w)
+	}
+	if d := RestoreFailedDetail(err); !strings.HasPrefix(d, "carry: ") || len(d) <= len("carry: ") {
+		t.Fatalf("detail: %q", d)
+	}
+	if applied.BackupMadeAt != b.MadeAt || b.MadeAt == 0 {
+		t.Fatalf("the backup restored was made at %d, said %d", b.MadeAt, applied.BackupMadeAt)
 	}
 }
 
@@ -444,5 +454,67 @@ func TestARestoreThatCouldntBeGotReadyNamesTheDiskOnlyWhenItIsTheCause(t *testin
 	other := stageFailed("unpacking", errors.New("something else"))
 	if strings.Contains(other.Plain(), "disk") || other.Plain() != restoreStageFailed {
 		t.Fatalf("not the disk: %q", other.Plain())
+	}
+}
+
+// An older backup whose conversion fails at the start: today's data is kept, the stage is set aside, and the
+// words lead with the conversion and say where to report it, with the technical cause kept for Details (3.6b
+// review S14 (a), S5, S6).
+func TestARestoreWhoseConversionFailsKeepsTodaysDataAndSaysSo(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v3_showcase_export.json")
+	_ = in.db.Close()
+	raw, err := os.ReadFile(in.path("hops.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	added, err := f.s.AddFromFile(ctx, bytes.NewReader(raw), testLimits)
+	if err != nil {
+		t.Fatalf("AddFromFile: %v", err)
+	}
+	if _, err := f.s.StageRestore(ctx, added.Backup.FileName, newHash); err != nil {
+		t.Fatal(err)
+	}
+	pdb := openRW(t, f.s.PendingRestorePath())
+	mustExec(t, pdb, `UPDATE config SET data = '{"dashboards": "not a list"}'`)
+	_ = pdb.Close()
+	before := fileSum(t, filepath.Join(f.dir, "hops.db"))
+	_, err = ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	var step *RestoreStepFailed
+	var nu *database.StagedNotUsable
+	if !errors.As(err, &step) || step.Step != RestoreStepConvert || !errors.As(err, &nu) || nu.KeptAs == "" {
+		t.Fatalf("err = %v", err)
+	}
+	if fileSum(t, filepath.Join(f.dir, "hops.db")) != before {
+		t.Fatal("today's database changed")
+	}
+	if _, err := os.Lstat(filepath.Join(f.dir, "hops.db"+database.FailedRestoreSuffix)); err != nil {
+		t.Fatalf("the stage wasn't set aside: %v", err)
+	}
+	w := RestoreFailedWords(err)
+	if !strings.HasPrefix(w, "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now") ||
+		!strings.Contains(w, "HOPS is running on the data it had before. Please report the problem, with the Details below, at github.com/") ||
+		strings.Contains(w, "nothing was restored") {
+		t.Fatalf("words: %q", w)
+	}
+	if d := RestoreFailedDetail(err); !strings.HasPrefix(d, "convert: ") || len(d) < len("convert: ")+5 {
+		t.Fatalf("detail: %q", d)
+	}
+}
+
+// A restore whose swap fails after its file was set aside (the database package's own tests make the rename
+// fail; its error is not a step's): the words lead with the swap and say what to do (3.6b review S14 (c)).
+func TestARestoreWhoseSwapFailsSaysSo(t *testing.T) {
+	err := &database.StagedNotUsable{Err: errors.New("cannot put the restored database in place: rename: permission denied"),
+		KeptAs: "hops.db" + database.FailedRestoreSuffix}
+	w := RestoreFailedWords(err)
+	if w != "HOPS couldn't put it in place of today's data. HOPS is running on the data it had before. Restart HOPS from "+
+		"Settings › Global settings, then click Restore on the backup again. The backup's unpacked copy is listed below as "+
+		"the restore that failed, with Download and Delete" {
+		t.Fatalf("words: %q", w)
+	}
+	if d := RestoreFailedDetail(err); !strings.HasPrefix(d, "swap: ") || !strings.Contains(d, "cannot put the restored database in place") {
+		t.Fatalf("detail: %q", d)
 	}
 }

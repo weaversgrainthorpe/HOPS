@@ -945,6 +945,23 @@ describe('BackupsPanel', () => {
 
 // Task 169 review M2: a damaged copy downloads scrubbed when the damage allows; otherwise only
 // after a plain warning that it holds sign-in records and secret keys.
+// 3.6b browser review S6, N6, server S5: a restore that failed at a restart names the backup by its time, leads
+// with what failed, shows the technical cause under Details, in the failure look.
+describe('BackupsPanel: a restore that failed at a restart', () => {
+  it('reads "Couldn\'t restore the backup from <time> when HOPS restarted (<at>): …", with Details, as a failure', async () => {
+    listed({ backups: [backup], problems: [{ kind: 'restore-failed', at: '2026-12-05T10:00:00Z', backupAt: '2026-12-04T09:30:15Z',
+      reason: "HOPS couldn't put it in place of today's data. HOPS is running on the data it had before",
+      detail: 'swap: cannot put the restored database in place: permission denied' }] });
+    render(BackupsPanel);
+    const box = await screen.findByText(/^Couldn't restore the backup from /);
+    const alert = box.closest('[data-problem-kind="restore-failed"]');
+    expect(alert?.classList.contains('alert-error')).toBe(true);
+    expect(alert?.textContent).toContain(`Couldn't restore the backup from ${backupTime('2026-12-04T09:30:15Z')} when HOPS restarted`);
+    expect(alert?.textContent).toContain("HOPS is running on the data it had before.");
+    expect(alert?.querySelector('details.problem-details pre')?.textContent).toBe('swap: cannot put the restored database in place: permission denied');
+  });
+});
+
 describe('BackupsPanel: damaged copies', () => {
   const copy = { name: 'hops.db.damaged-2026-11-25_05-00-00', size: 4096, createdAt: '2026-11-25T05:00:00Z' };
   beforeEach(() => {

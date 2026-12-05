@@ -495,6 +495,8 @@ export interface BackupProblem {
   count?: number;
   fileUnchecked?: boolean;
   backups?: BackupNotDeleted[];
+  detail?: string;
+  backupAt?: string;
 }
 
 /** Go: store.BackupRetention */

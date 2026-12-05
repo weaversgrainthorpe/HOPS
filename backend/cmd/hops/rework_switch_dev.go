@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -72,6 +73,10 @@ func reworkStart(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, r
 	return sw.Store, sw.Outcome, restored, true
 }
 
+// oldScreens names, in the preview's restore notes, the screens still on the old storage until their phases
+// (3.7 to 3.10; 3.6b review N2).
+const oldScreens = "the screens not moved to the new storage yet (Discovery, Helpers, Import and export, and the status checks)"
+
 // restoredOldSuffix names, beside the old code's copy, the restored backup's own old-form data waiting to become
 // that copy once the restore is in place.
 const restoredOldSuffix = ".restored"
@@ -91,11 +96,11 @@ func applyRestoreAtStart(ctx context.Context, dir, running string, fetch store.F
 	pending := database.PendingRestorePath(store.LiveDBPath(dir))
 	if exists(pending) {
 		if form, err := stagedForm(ctx, pending); err != nil {
-			out.Notes = append(out.Notes, "HOPS couldn't read the backup's form before restoring it ("+err.Error()+")")
+			out.Notes = append(out.Notes, "HOPS couldn't read the backup's form before restoring it ("+plainerr.Reason(err)+")")
 		} else if form != store.FormNew && form != store.FormEmpty {
 			if err := copyStagedForOldCode(ctx, pending, waiting); err != nil {
-				out.Notes = append(out.Notes, "HOPS couldn't keep the backup's old data for its screens still on the old storage ("+
-					err.Error()+"); they show the data from before the restore")
+				out.Notes = append(out.Notes, "HOPS couldn't keep the backup's old data for "+oldScreens+" ("+plainerr.Reason(err)+
+					"); they show the data from before the restore")
 			}
 		}
 	}
@@ -157,10 +162,10 @@ func copyStagedForOldCode(ctx context.Context, staged, to string) error {
 func oldCopyFollows(ctx context.Context, dir, old, waiting string) string {
 	if exists(waiting) {
 		if err := removeCopy(old); err != nil {
-			return "HOPS couldn't give its screens still on the old storage the restored data (" + err.Error() + ")"
+			return "HOPS couldn't give " + oldScreens + " the restored data (" + plainerr.Reason(err) + ")"
 		}
 		if err := os.Rename(waiting, old); err != nil {
-			return "HOPS couldn't give its screens still on the old storage the restored data (" + err.Error() + ")"
+			return "HOPS couldn't give " + oldScreens + " the restored data (" + plainerr.Reason(err) + ")"
 		}
 		return ""
 	}
@@ -168,10 +173,10 @@ func oldCopyFollows(ctx context.Context, dir, old, waiting string) string {
 		return ""
 	}
 	if err := oldCopyTakesAdmin(ctx, dir, old); err != nil {
-		return "HOPS couldn't give its screens still on the old storage the new admin password (" + err.Error() +
+		return "HOPS couldn't give " + oldScreens + " the new admin password (" + plainerr.Reason(err) +
 			"): sign in with the password you had before the restore"
 	}
-	return "The backup holds no data for HOPS's screens still on the old storage, so they show the data from before the restore"
+	return "The backup holds no data for " + oldScreens + ", so they show the data from before the restore"
 }
 
 // oldCopyTakesAdmin gives the old code's copy the restored admin password, and ends its sign-ins.

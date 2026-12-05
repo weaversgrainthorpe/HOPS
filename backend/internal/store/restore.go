@@ -103,6 +103,10 @@ func (s *BackupService) DiscardPendingRestore() error {
 			return err
 		}
 	}
+	if _, err := s.db.Exec(`DELETE FROM once_done WHERE name = ?`, onceRestoreStaged); err != nil {
+		// Only the note of which backup was staged: read only while a restore is staged, replaced at the next one.
+		slog.Warn("couldn't clear the note of the backup staged", "component", "backup", "error", err)
+	}
 	slog.Info("staged restore cancelled", "component", "backup")
 	return nil
 }
@@ -207,8 +211,50 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 		slog.Warn("could not sync the data folder after staging a restore", "component", "backup", "error", err)
 	}
 	staged = true
+	s.noteStagedBackup(ctx, b)
 	slog.Info("restore staged; applied on the next start", "component", "backup", "name", b.FileName, "form", form)
 	return out, nil
+}
+
+// onceRestoreStaged notes, in today's database, when the backup now staged was made (its done_at), so a restore
+// that fails at the next start names that backup by its time (3.6b browser review S6). It is read only while a
+// restore is staged; each staging replaces it and Cancel removes it.
+const onceRestoreStaged = "restore-staged"
+
+// noteStagedBackup notes b as the backup staged (onceRestoreStaged); a backup whose time isn't known clears it.
+// One that can't be written only leaves the failed restore's words without the backup's time: logged.
+func (s *BackupService) noteStagedBackup(ctx context.Context, b *Backup) {
+	var err error
+	if b.MadeAtUnknown || b.MadeAt == 0 {
+		_, err = s.db.ExecContext(ctx, `DELETE FROM once_done WHERE name = ?`, onceRestoreStaged)
+	} else {
+		_, err = s.db.ExecContext(ctx, `INSERT INTO once_done (name, done_at) VALUES (?, ?)
+  ON CONFLICT (name) DO UPDATE SET done_at = excluded.done_at`, onceRestoreStaged, b.MadeAt)
+	}
+	if err != nil {
+		slog.Warn("couldn't note which backup is staged; a restore that fails names it without its time", "component", "backup",
+			"name", b.FileName, "error", err)
+	}
+}
+
+// StagedBackupMadeAt is when the backup staged in the database at livePath was made (ms), 0 when not known.
+func StagedBackupMadeAt(ctx context.Context, livePath string) int64 {
+	uri, err := database.SQLiteFileURI(livePath, "mode=ro")
+	if err != nil {
+		return 0
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = db.Close() }() // only read
+	at, _, err := DoneOnce(ctx, db, onceRestoreStaged)
+	if err != nil {
+		slog.Warn("couldn't read which backup was staged; the failed restore's words name it without its time", "component", "backup",
+			"error", err)
+		return 0
+	}
+	return at
 }
 
 // markDamaged marks b damaged (it can't be restored or downloaded) and answers the refusal.

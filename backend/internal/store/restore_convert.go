@@ -32,8 +32,8 @@ import (
 // hops_backup_backgrounds table); a backup from before it had none keeps only what the dashboards name.
 
 // restoreConvertNoAdmin: the restored backup's admin account couldn't be kept (StageRestore writes it).
-const restoreConvertNoAdmin = "the backup's admin account couldn't be kept, so nothing was restored. Restore it " +
-	"again on Settings › Backups, which asks for a new password"
+const restoreConvertNoAdmin = "the backup's admin account couldn't be kept. Restore it again " +
+	"on Settings › Backups, which asks for a new password"
 
 // RestoreConversion is what the conversion of a restored older backup did.
 type RestoreConversion struct {

@@ -173,6 +173,10 @@ type BackupProblem struct {
 	// only the links or data). Backups and their clean-up go on as usual
 	// (owner, Task 172: "Same rule, always"); the backup is marked.
 	FileUnchecked bool `json:"fileUnchecked,omitempty"`
+	// Detail: the technical cause, shown to the admin under Details (a restore that failed at a start).
+	Detail string `json:"detail,omitempty"`
+	// BackupAt: when the backup a failed restore was of was made (UTC, ending in Z), "" when not known.
+	BackupAt string `json:"backupAt,omitempty"`
 }
 
 // SafetyBackupError means the backup taken before a destructive action
@@ -616,11 +620,16 @@ func (bm *BackupManager) RecordSignInScrubFailure(err error) {
 }
 
 // RecordRestoreFailureWords records a restore the start couldn't apply, in the words given (the store's restore,
-// phase 3.6b: store.RestoreFailedWords), as the same notice.
-func (bm *BackupManager) RecordRestoreFailureWords(words string) {
+// phase 3.6b: store.RestoreFailedWords), with its technical detail and when its backup was made (ms, 0 when not
+// known), as the same notice.
+func (bm *BackupManager) RecordRestoreFailureWords(words, detail string, backupMadeAt int64) {
+	p := &BackupProblem{Kind: ProblemRestoreFailed, At: time.Now().UTC(), Reason: words, Detail: detail}
+	if backupMadeAt > 0 {
+		p.BackupAt = hopstime.Stamp(time.UnixMilli(backupMadeAt))
+	}
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	bm.restore = &BackupProblem{Kind: ProblemRestoreFailed, At: time.Now(), Reason: words}
+	bm.restore = p
 	bm.saveNoticesLocked()
 }
 

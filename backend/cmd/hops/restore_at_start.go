@@ -27,8 +27,14 @@ func (r restoreAtStart) applied() bool { return r.Applied != nil && r.Applied.Ap
 // manager's restore notices, the ones the page has always shown), never only in the log.
 func reportRestore(bm *database.BackupManager, r restoreAtStart) {
 	if r.Err != nil {
-		slog.Error("the staged restore could not be applied; running on the current data", "component", "backup", "error", r.Err)
-		bm.RecordRestoreFailureWords(store.RestoreFailedWords(r.Err))
+		detail := store.RestoreFailedDetail(r.Err)
+		slog.Error("the staged restore could not be applied; running on the current data", "component", "backup",
+			"detail", detail, "error", r.Err)
+		var madeAt int64
+		if r.Applied != nil {
+			madeAt = r.Applied.BackupMadeAt
+		}
+		bm.RecordRestoreFailureWords(store.RestoreFailedWords(r.Err), detail, madeAt)
 	}
 	a := r.Applied
 	if a == nil {

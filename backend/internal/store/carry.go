@@ -110,12 +110,11 @@ var restoreReplaces = []string{"pictures-missing"}
 
 // restoreRefused is a carry that couldn't go on: the staged file is the problem; nothing was changed.
 func restoreRefused(why, detail string) *Refused {
-	return &Refused{What: "The restore didn't happen, and HOPS is still using the data it had before, unchanged: " + why,
-		Technical: detail}
+	return &Refused{What: why, Technical: detail}
 }
 
-const carryFailed = "The restore didn't happen, and HOPS is still using the data it had before, unchanged. " +
-	"Restart HOPS from Settings › Global settings, then try the restore again on Settings › Backups"
+// carryFailed: the carry failed for a cause that isn't the staged file's (RestoreFailedWords says what to do).
+const carryFailed = "HOPS couldn't carry today's backups and settings into the restored data"
 
 // Carry carries today's facts into the staged file (see above). It never writes to livePath. picturesDir is
 // the data folder's pictures/ folder, where restored pictures are looked for.

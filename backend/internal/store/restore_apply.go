@@ -40,6 +40,8 @@ type RestoreApplied struct {
 	Carry *CarryResult
 	// At is when it was applied (HOPS's clock, ms).
 	At int64
+	// BackupMadeAt is when the backup restored was made (ms), 0 when not known: a failure's words name it by it.
+	BackupMadeAt int64
 }
 
 // Applied: the restored data is in place.
@@ -55,6 +57,7 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 	live := LiveDBPath(dataDir)
 	out := &RestoreApplied{At: hopstime.NowMillis()}
 	prepare := func(pending string) error {
+		out.BackupMadeAt = StagedBackupMadeAt(ctx, live)
 		conv, err := ConvertRestored(ctx, pending, dataDir, release, fetch, out.At)
 		if err != nil {
 			return &RestoreStepFailed{Step: RestoreStepConvert, Err: err}
@@ -82,28 +85,86 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 }
 
 // RestoreFailedWords are the admin's words for a restore the start couldn't apply (ApplyRestore's error that
-// isn't an *database.UnsafeStartError): what failed, that HOPS runs on the data it had, and where the backup's
-// unpacked file was kept.
+// isn't an *database.UnsafeStartError), to follow "Couldn't restore the backup … when HOPS restarted (…): ": which
+// step failed and why, that HOPS runs on the data it had, what to do, and where the backup's unpacked copy is (3.6b
+// reviews S6, browser S6).
 func RestoreFailedWords(err error) string {
-	var p interface{ Plain() string }
-	words := ""
-	if errors.As(err, &p) {
-		words = strings.TrimSuffix(p.Plain(), ".")
+	step := RestoreStepSwap
+	var sf *RestoreStepFailed
+	if errors.As(err, &sf) {
+		step = sf.Step
 	}
-	if words == "" {
-		words = "the restore couldn't be put in place (" + plainerr.Reason(err) + "), so HOPS is running on the data it had before, unchanged"
+	why, report := restoreWhy(err)
+	if step == RestoreStepConvert && why != restoreConvertNoAdmin {
+		// The conversion's own words are the upgrade's ("The upgrade stopped …"): not this restore's. Its cause is
+		// in the Details; the step says what failed.
+		why, report = "", true
+	} else if step == RestoreStepConvert {
+		report = false
+	}
+	words := map[string]string{
+		RestoreStepConvert: "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now",
+		RestoreStepCarry:   "HOPS couldn't bring today's backups, notices and settings into it",
+		RestoreStepSwap:    "HOPS couldn't put it in place of today's data",
+	}[step]
+	if why != "" {
+		words += ": " + why
+	}
+	words += ". HOPS is running on the data it had before"
+	switch {
+	case report || (why == "" && step == RestoreStepConvert):
+		words += ". Please report the problem, with the Details below, at " + reportAt
+	case why == "":
+		words += ". Restart HOPS from Settings › Global settings, then click Restore on the backup again"
 	}
 	var nu *database.StagedNotUsable
 	if errors.As(err, &nu) {
 		switch {
 		case nu.KeptAs != "":
-			words += ". The backup's unpacked file was kept aside in HOPS's data folder as " + nu.KeptAs
+			words += ". The backup's unpacked copy is listed below as the restore that failed, with Download and Delete"
 		case nu.SetAsideErr != nil:
-			words += ". HOPS couldn't set the backup's unpacked file aside (" + plainerr.Reason(nu.SetAsideErr) +
-				"): it may try to restore it again at the next start"
+			words += ". HOPS couldn't set the backup's unpacked copy aside (" + plainerr.Reason(nu.SetAsideErr) +
+				"), so it may try this restore again at the next start"
 		}
 	}
 	return words
+}
+
+// reportAt is where to report a problem (the address the can't-start page gives).
+const reportAt = "github.com/weaversgrainthorpe/HOPS/issues"
+
+// restoreWhy is the reason inside err's plain words ("" when they only say it failed), and whether they ask for
+// a report.
+func restoreWhy(err error) (why string, report bool) {
+	var p interface{ Plain() string }
+	if !errors.As(err, &p) {
+		return "", false
+	}
+	why = strings.TrimSuffix(strings.TrimSpace(p.Plain()), ".")
+	switch why {
+	case carryFailed, restoreConvertFailed:
+		return "", why == restoreConvertFailed
+	}
+	why = strings.Replace(why, ", so nothing was restored", "", 1)
+	if w, ok := strings.CutSuffix(why, "Please report the problem, with the Details"); ok {
+		why, report = strings.TrimRight(strings.TrimSpace(w), "."), true
+	}
+	return why, report
+}
+
+// RestoreFailedDetail is the technical cause of a restore the start couldn't apply, for the log and the Details
+// the admin sees beside the words (3.6b review S5): the step, then the innermost technical text.
+func RestoreFailedDetail(err error) string {
+	step := RestoreStepSwap
+	var sf *RestoreStepFailed
+	if errors.As(err, &sf) {
+		step = sf.Step
+	}
+	var d interface{ Detail() string }
+	if errors.As(err, &d) {
+		return step + ": " + d.Detail()
+	}
+	return step + ": " + err.Error()
 }
 
 // maxNamed is how many pictures the restore's words name; the rest are counted.
