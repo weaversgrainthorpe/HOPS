@@ -219,6 +219,9 @@
     restoreTarget = backup;
   }
 
+  /** The name to sign in with after a restore, when HOPS couldn't read the admin's name ('' as usual). */
+  let signInAs = $state('');
+
   async function runRestore(backup: BackupRow, password: string) {
     restoreTarget = null;
     if (restoreRefused()) return;
@@ -233,6 +236,7 @@
     try {
       const result = await restoreBackup(backup.name, password);
       bootId = result.bootId || before;
+      signInAs = result.signInAs ?? '';
     } catch (err) {
       // The server's own sentence, e.g. "Couldn't take a safety backup first, so nothing was restored: …".
       actionError = why(err, "Couldn't restore the backup, so nothing was restored.");
@@ -775,7 +779,8 @@
     {#if restart.phase === 'restoring'}
       <p class="restart-status status-banner boxed tone-info" role="status" data-testid="restore-status">
         <Icon icon="mdi:information-outline" width="18" />
-        <span>Restoring… HOPS is restarting to apply the backup. Everyone is signed out: this page asks you to sign in again once HOPS is back.</span>
+        <span>Restoring… HOPS is restarting to apply the backup. Everyone is signed out: this page asks you to sign in again once HOPS is back.{#if signInAs}
+          HOPS couldn't read the admin's name, so sign in as "{signInAs}" with the new password.{/if}</span>
       </p>
     {:else if restart.phase === 'failed' && !waitingShown}
       <div class="alert-error action-error" role="alert" data-testid="restore-status">{restart.text}</div>

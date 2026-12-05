@@ -404,3 +404,31 @@ WHERE i.name = 'Switch'`, "Switch in Mine")
 	wantRows(t, live, `SELECT count(*) FROM icons WHERE name = 'Router'`, "1")
 	wantRows(t, live, `SELECT count(*) FROM backgrounds WHERE name = 'Wall' AND picture_sha256 = '`+fingerprint(pngBytes("wall"))+`'`, "1")
 }
+
+// Today's admin row that can't be read never blocks a restore (3.6b review S4): the backup's admin gets the new
+// password under HOPS's first admin name, and the answer says so.
+func TestARestoreGoesAheadWhenTodaysAdminCantBeRead(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, BackupByYou)
+	// The database is damaged (the case a restore mends): the admin table among what can't be read.
+	if err := RecordDatabaseDamage(ctx, f.db, f.now, "start-check", "page 3: the admin table"); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, f.db, `ALTER TABLE admin RENAME TO admin_unreadable`)
+	st, err := f.s.StageRestore(ctx, b.FileName, newHash)
+	if err != nil {
+		t.Fatalf("StageRestore: %v", err)
+	}
+	if !st.AdminNameReset || st.AdminName != database.FreshAdminName {
+		t.Fatalf("staged %+v: the admin name reset isn't said", st)
+	}
+	pdb, err := openCopyReadOnly(f.s.PendingRestorePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pdb.Close() }()
+	if n := count(t, pdb, `SELECT count(*) FROM admin WHERE username = ? AND password_hash = ?`, database.FreshAdminName, newHash); n != 1 {
+		t.Fatalf("the staged admin: %d rows with the first admin name and the new password", n)
+	}
+}

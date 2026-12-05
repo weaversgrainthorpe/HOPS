@@ -752,13 +752,18 @@ func (r *Router) handleRestoreBackupTables(w http.ResponseWriter, req *http.Requ
 		// Its own notice, the one the old code's restore raised: the copy is listed on Settings › Backups.
 		r.backupManager.NoteDamagedCopyKept(database.RestoreReason, st.DamagedCopyWhole)
 	}
-	writeJSON(w, map[string]interface{}{
+	answer := map[string]interface{}{
 		"success":    true,
 		"restarting": true,
 		// This start's boot id: the page waits for /api/health to answer with another (the restart that applies it).
 		"bootId":  r.bootID,
 		"message": "Restoring the backup: the server is restarting to apply it — it should be back in a few seconds. Everyone is signed out: sign in again once HOPS is back.",
-	})
+	}
+	if st.AdminNameReset {
+		// Today's admin row couldn't be read (3.6b review S4): the page says which name to sign in with.
+		answer["signInAs"] = st.AdminName
+	}
+	writeJSON(w, answer)
 	// Applied at the next start, before the database is opened. Shut down 1 s after the answer is sent; HOPS
 	// starts itself again (main.go), or the service manager does.
 	go func() {
