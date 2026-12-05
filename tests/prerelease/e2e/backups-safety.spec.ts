@@ -54,7 +54,6 @@ const RESTORED_PASSWORD = 'restored-pass-187';
 test.describe.configure({ mode: 'serial' });
 
 test.describe('backups never fail silently', () => {
-	test.skip(true, 'the look-only preview takes no backups and refuses restore and the database check until backups and database health move over (phase 3.6)'); // weakened-test: allow refused by the look-only preview until phase 3.6
 	let ctx: BrowserContext;
 	let page: Page;
 	/** Restore from the backup's row: the dialog asks for the new admin password twice (Task 187). */
@@ -124,6 +123,7 @@ c.commit()
 	});
 
 	test('a save still goes through, and its backup warning stays on screen in the editor', async () => {
+		test.skip(true, "its expected warning words are from before 3.6a's reviewed sentence (phase 3.6c)"); // weakened-test: allow owner 2026-12-05: tests 1, 3, 4, 6 on now, this one in 3.6c
 		await createDashboardViaUI(page, 'Backup safety');
 		// Clear any earlier toasts so the one checked is the editor save's.
 		const closers = page.locator('.toast .toast-close');
@@ -177,6 +177,7 @@ c.commit()
 	// Task 169: Check database runs the full check in the real server, and says the result with when.
 	// Task 172: it is on Settings › Database. Task 187: it checks every backup too, as a fifth part.
 	test('Check database is on Settings › Database, runs the full check, checks the backups and says No problems found, with when', async ({}, testInfo) => {
+		test.skip(true, 'Check database moves to the new tables in 3.6c (phase 3.6c)'); // weakened-test: allow owner 2026-12-05: tests 1, 3, 4, 6 on now, this one in 3.6c
 		await page.goto('/settings/backups');
 		await expect(page.locator('#backups').getByRole('button', { name: 'Check database' })).toHaveCount(0);
 		await page.goto('/settings/database');
@@ -222,6 +223,7 @@ c.commit()
 	});
 
 	test('a working restore takes its safety backup, restarts, and is applied on the next start', async () => {
+		test.skip(true, 'it uses the dashboard the save test (skipped until 3.6c) makes (phase 3.6c)'); // weakened-test: allow owner 2026-12-05: tests 1, 3, 4, 6 on now, this one in 3.6c
 		// The dashboard made above exists now; the backup just created holds it. Delete it, then
 		// restore that backup: the dashboard comes back.
 		const before = await (await page.request.get('/api/config')).json();
