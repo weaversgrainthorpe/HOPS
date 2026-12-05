@@ -7,11 +7,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -170,7 +172,7 @@ func tablesPrint(ctx context.Context, db *sql.DB, tables []string) (string, erro
 				return "", err
 			}
 			for _, v := range vals {
-				fmt.Fprintf(h, "%T:%q\x00", v, fmt.Sprint(v))
+				printValue(h, v)
 			}
 			h.Write([]byte{'\n'})
 		}
@@ -181,6 +183,29 @@ func tablesPrint(ctx context.Context, db *sql.DB, tables []string) (string, erro
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// printValue writes v into the print h: its kind and length, then its bytes as they are (never a formatted copy,
+// so a large value costs no more than reading it: 3.6b review S10, Pi Zero).
+func printValue(h io.Writer, v any) {
+	switch x := v.(type) {
+	case nil:
+		_, _ = io.WriteString(h, "n\x00")
+	case []byte:
+		_, _ = io.WriteString(h, "b"+strconv.Itoa(len(x))+":")
+		_, _ = h.Write(x)
+		_, _ = io.WriteString(h, "\x00")
+	case string:
+		_, _ = io.WriteString(h, "s"+strconv.Itoa(len(x))+":")
+		_, _ = io.WriteString(h, x)
+		_, _ = io.WriteString(h, "\x00")
+	case int64:
+		_, _ = io.WriteString(h, "i"+strconv.FormatInt(x, 10)+"\x00")
+	case float64:
+		_, _ = io.WriteString(h, "f"+strconv.FormatFloat(x, 'g', -1, 64)+"\x00")
+	default:
+		_, _ = fmt.Fprintf(h, "%T:%v\x00", v, v)
+	}
 }
 
 // PicturesOnlyFor is how many picture files only these backups need, and their size together: the files the
