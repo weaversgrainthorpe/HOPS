@@ -376,6 +376,24 @@ func TestDataFolderFileChangedAfterReading(t *testing.T) {
 	}
 }
 
+// The built-in background category every release named "Uploaded" (3.2 names it "Uploads") converts to no stored
+// name, so it shows HOPS's own name, Uploads: the old start-up rename of backgrounds.json, and its "couldn't rename"
+// notice, have nothing to do on the new tables (phase 3.6c). A name the admin had chosen is kept, as any change.
+func TestDataFolderUploadedCategoryIsUploadsWithNoRename(t *testing.T) {
+	o := newOldFolder(t)
+	o.putJSON("backgrounds.json", map[string]any{
+		"categories": []any{map[string]any{"id": "uploaded", "name": "Uploaded", "icon": "mdi:folder-image"}},
+		"images":     []any{},
+	})
+	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
+	if n := count(t, run.db, `SELECT count(*) FROM background_categories WHERE builtin_key = 'uploaded' AND name IS NOT NULL`); n != 0 {
+		t.Fatal("the old name \"Uploaded\" was stored, so the category wouldn't show as Uploads")
+	}
+	if b, ok := BuiltInCategory(BackgroundCategories, "uploaded"); !ok || b.Name != "Uploads" {
+		t.Fatalf("the built-in shows as %q", b.Name)
+	}
+}
+
 // The released backgrounds list: your categories and built-in ones you changed; the files in the backgrounds
 // folder a release showed though the list didn't name them keep the names it showed; a file nothing used is
 // listed as not kept.
