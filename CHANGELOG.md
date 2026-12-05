@@ -605,7 +605,8 @@ background picker and message in HOPS look and read the same.
 - **Pin a backup to keep it.** "HOPS keeps every backup you pin, plus your
   newest N others", where N is **Number of backups kept** (100 by default).
   The pin on the right of each row keeps a backup until you delete it, and a
-  pinned one doesn't count towards the number. Backups you make or add, and
+  pinned one doesn't count towards the number. A pinned backup says
+  **Pinned** beside its time, and its pin button is filled in. Backups you make or add, and
   the safety backups before an upgrade, a restore or a factory reset, start
   pinned. A new backup is always made; **Clean up now** shows only when it
   would delete something, and says how many deleted pictures go with it.

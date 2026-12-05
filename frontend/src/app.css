@@ -443,12 +443,16 @@ a:focus-visible {
 }
 .filter-toggles button:hover { background: var(--bg-tertiary); }
 .filter-toggles button:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
-.filter-toggles button[aria-pressed='true'] {
+/* The same pressed look for a toggle button on a list row: Settings › Backups' pin (owner, 2026-12-05: a filled
+   icon alone didn't show it was pressed). */
+.filter-toggles button[aria-pressed='true'],
+.btn-icon.pin[aria-pressed='true'] {
   background: var(--accent-solid);
   border-color: var(--accent-solid);
   color: var(--on-accent);
 }
-.filter-toggles button[aria-pressed='true']:hover { background: var(--accent-solid-hover); border-color: var(--accent-solid-hover); }
+.filter-toggles button[aria-pressed='true']:hover,
+.btn-icon.pin[aria-pressed='true']:hover:not(:disabled) { background: var(--accent-solid-hover); border-color: var(--accent-solid-hover); }
 /* THE one chip look for a short fixed filter (Task 54, audit L2): Discovery results,
    Detectors, Duplicates' Show, and the dashboard search's What to show. A filter over many categories
    is a drop-down instead (shared/CategorySelect). A chip can carry how many it shows: <span class="count">. */

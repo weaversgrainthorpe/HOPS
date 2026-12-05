@@ -943,7 +943,12 @@
           {@const label = backupLabel(backup)}
           <div class="backup-item" class:busy data-backup-name={backup.name} data-pinned={backup.pinned ? 'true' : 'false'}>
             <div class="backup-info">
-              <span class="backup-when" title={backup.name}>{backupWhen(backup)}</span>
+              <span class="backup-title">
+                <span class="backup-when" title={backup.name}>{backupWhen(backup)}</span>
+                <!-- The state in words beside the name (owner, 2026-12-05): the tag Settings › Global settings' "Default (…)"
+                     and the detectors' "Off" use. -->
+                {#if backup.pinned}<span class="badge badge--info badge--pill" data-testid="backup-pinned" title="HOPS keeps this backup until you delete it">Pinned</span>{/if}
+              </span>
               <span class="backup-meta">
                 {#if backup.reason === BACKUP_FROM_FILE && backup.addedAt && !backup.madeAtUnknown}
                   Added from a file on {when(backup.addedAt)} (made at the time above) &middot; {sizeText(backup.size)}
@@ -996,7 +1001,8 @@
                 disabled={!!actionInProgress}
                 onclick={() => handleDelete(backup)}
               />
-              <!-- The pin (Task 187): filled and in the accent colour when pinned, an outline when not (shape and colour, R10). -->
+              <!-- The pin (Task 187): pressed (the shared pressed look, app.css) and filled when pinned, an outline when not;
+                   the row's "Pinned" tag says it in words (R10: never colour alone). -->
               <Button
                 variant="secondary"
                 class="btn-icon pin"
@@ -1118,9 +1124,11 @@
     color: var(--color-error-text);
   }
 
-  /* The pin: in the accent colour when pinned (its filled shape says it too). */
-  .backup-actions :global(.pin[aria-pressed='true']) {
-    color: var(--accent-text);
+  .backup-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
   }
 
   .unchecked-note {

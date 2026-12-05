@@ -3504,9 +3504,10 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
   you added that it uses (the built-in ones are part of HOPS). It holds any
   password or key you typed into a tile's address, and isn't encrypted: keep
   it somewhere private, away from the HOPS computer.
-- **The pin**: a pinned backup (the filled pin) is kept until you delete it,
-  and doesn't count towards **Number of backups kept**. Click the pin to pin
-  or unpin a backup. Backups you make or add from a file, and the safety
+- **The pin**: a pinned backup says **Pinned** beside its time, and its pin
+  button is filled in (pressed). It is kept until you delete it, and doesn't
+  count towards **Number of backups kept**. Click the pin to pin or unpin a
+  backup. Backups you make or add from a file, and the safety
   backups before an upgrade, a restore or a factory reset, start pinned; the
   automatic ones (when HOPS starts, before a change) start unpinned. An
   unpinned backup of any kind takes its turn with the others (see
@@ -4834,7 +4835,8 @@ restore and before a factory reset.
 2. Click **Create backup** to make one now.
 3. Click **Download** on it and keep the file somewhere other than the HOPS
    machine. It includes the icons and backgrounds you added that it uses.
-4. Click the pin on its right: a pinned backup is kept until you delete it.
+4. Click the pin on its right: the row then says **Pinned**, and a pinned
+   backup is kept until you delete it.
 
 **Restore** puts a backup back, after taking a safety backup of what you
 have now. Unlike an export, a backup holds the whole app: dashboards,

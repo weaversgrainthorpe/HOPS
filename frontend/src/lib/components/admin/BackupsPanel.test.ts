@@ -1,4 +1,6 @@
 import { sizeText } from '$lib/backgrounds/backgroundManage';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('$lib/utils/api', async (orig) => ({
@@ -274,6 +276,48 @@ describe('BackupsPanel', () => {
     listed({ backups: [{ ...backup, reason: 'by-you', pinned: true }], problems: [], retention: { count: 7 } });
     ok.mockRestore();
   });
+
+  // Owner checkpoint 2026-12-05: "they are not pinned" / "pin icon does not change". A pinned backup says so in
+  // words on its row (the tag beside the name, as Settings › Global settings' "Default (…)" and the detectors' "Off"),
+  // and the pin's pressed look is the shared pressed chip's.
+  it('a pinned backup says "Pinned" on its row; an unpinned one says nothing of the kind', async () => {
+    listed({
+      backups: [
+        { ...backup, reason: 'by-you', pinned: true },
+        { ...backup, name: 'hops-backup-2026-10-24_09-00-00Z_startup.db.gz', createdAt: '2026-10-24T09:00:00Z', reason: 'startup', pinned: false }
+      ]
+    });
+    render(BackupsPanel);
+    const tags = await screen.findAllByTestId('backup-pinned');
+    expect(tags).toHaveLength(1);
+    expect(tags[0]).toHaveTextContent(/^Pinned$/);
+    expect(tags[0]).toHaveClass('badge', 'badge--info', 'badge--pill');
+    expect(tags[0].closest('[data-backup-name]')).toHaveAttribute('data-backup-name', backup.name);
+    expect(document.querySelector('[data-backup-name="hops-backup-2026-10-24_09-00-00Z_startup.db.gz"] [data-testid="backup-pinned"]')).toBeNull();
+  });
+
+  it("the pin's pressed look is the shared pressed chip's (app.css), not only a filled icon", () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/app.css'), 'utf8');
+    const rule = css.match(/([^{}]*)\{\s*background: var\(--accent-solid\);\s*border-color: var\(--accent-solid\);\s*color: var\(--on-accent\);\s*\}/);
+    expect(rule?.[1]).toContain(".filter-toggles button[aria-pressed='true']");
+    expect(rule?.[1]).toContain(".btn-icon.pin[aria-pressed='true']");
+  });
+
+  for (const fails of [false, true]) {
+    it(`after a pin that ${fails ? 'fails' : 'HOPS did not keep'}, the row shows the state HOPS reloaded, never the hoped-for one`, async () => {
+      const { pinBackup } = await import('$lib/utils/api');
+      if (fails) vi.mocked(pinBackup).mockRejectedValueOnce(new Error('the disk is full'));
+      listed({ backups: [{ ...backup, reason: 'startup', pinned: false }] });
+      render(BackupsPanel);
+      const button = await screen.findByRole('button', { name: /^Pin the backup from /, pressed: false });
+      const reads = vi.mocked(listBackups).mock.calls.length;
+      await fireEvent.click(button);
+      await vi.waitFor(() => expect(pinBackup).toHaveBeenCalled());
+      await vi.waitFor(() => expect(vi.mocked(listBackups).mock.calls.length).toBe(reads + 1));
+      expect(await screen.findByRole('button', { name: /^Pin the backup from /, pressed: false })).toBeTruthy();
+      expect(screen.queryByTestId('backup-pinned')).toBeNull();
+    });
+  }
 
   it('a pin that fails says so, never shown as done', async () => {
     const { pinBackup } = await import('$lib/utils/api');
