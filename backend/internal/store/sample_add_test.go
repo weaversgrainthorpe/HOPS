@@ -1,8 +1,10 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -121,5 +123,52 @@ func TestASampleThatCantBeAddedIsTriedAgain(t *testing.T) {
 	}
 	if names, err := AddSampleIfDue(ctx, in.db, in.dir, oldNow+2); err != nil || len(names) != 2 {
 		t.Fatalf("the next start: %q %v", names, err)
+	}
+}
+
+// Review R3 (round 3; USER_GUIDE "Upgrading to 3.2": "If you delete them, they don't come back, unless you restore a
+// backup made before 3.2: the first start on that data adds them again"). Today's data had the Sample added and
+// deleted; a restore of a 3.1 backup converts it, so the first start on the restored data adds both once, and says so.
+func TestRestoringABackupFromBefore32AddsTheSampleAgain(t *testing.T) {
+	shortBudget(t)
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	// Today's data: the Sample was added once, then deleted by the admin.
+	if _, err := MarkDoneOnce(ctx, f.db, onceSampleDue, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MarkDoneOnce(ctx, f.db, onceSampleAdded, 2); err != nil {
+		t.Fatal(err)
+	}
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	_ = in.db.Close()
+	raw, err := os.ReadFile(in.path("hops.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	added, err := f.s.AddFromFile(ctx, bytes.NewReader(raw), testLimits)
+	if err != nil {
+		t.Fatalf("AddFromFile: %v", err)
+	}
+	if _, err := f.s.StageRestore(ctx, added.Backup.FileName, newHash); err != nil {
+		t.Fatal(err)
+	}
+	if applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached); err != nil || !applied.Applied() {
+		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
+	}
+	live := openLiveDB(t, f.dir)
+	names, err := AddSampleIfDue(ctx, live, f.dir, f.now)
+	if err != nil || strings.Join(names, "|") != "Sample|Admin tools" {
+		t.Fatalf("the first start on the restored data added %q (%v)", names, err)
+	}
+	if n := count(t, live, `SELECT count(*) FROM dashboards WHERE name IN ('Sample', 'Admin tools')`); n != 2 {
+		t.Fatalf("%d of the two dashboards", n)
+	}
+	if n := count(t, live, `SELECT count(*) FROM notices WHERE kind = 'sample-added'`); n != 1 {
+		t.Fatalf("%d sample-added notices", n)
+	}
+	// The next start adds nothing more.
+	if again, err := AddSampleIfDue(ctx, live, f.dir, f.now+1); err != nil || len(again) != 0 {
+		t.Fatalf("the next start: %q %v", again, err)
 	}
 }
