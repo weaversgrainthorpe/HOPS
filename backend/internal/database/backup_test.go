@@ -3,6 +3,7 @@ package database
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -571,5 +572,18 @@ func TestSanitizeManualReason_RefusesUpgradeNames(t *testing.T) {
 	}
 	if !IsProtectedBackup(name) {
 		t.Error("the safety backup before an upgrade doesn't start pinned")
+	}
+}
+
+// R3.6c: the preview's log said "until=2126-12-05", read as a real moment: a hold with no end is said in words.
+func TestCleanupWaitLogSaysAHoldInWords(t *testing.T) {
+	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	msg, args := cleanupWaitLog(now.AddDate(100, 0, 0), now)
+	if got := fmt.Sprint(args...); strings.Contains(got, "2126") || !strings.Contains(got, "never (held)") ||
+		!strings.Contains(msg, "never run in the look-only preview") {
+		t.Fatalf("%s %v", msg, args)
+	}
+	if _, args := cleanupWaitLog(now.Add(24*time.Hour), now); !strings.Contains(fmt.Sprint(args...), "2026-12-06T10:00:00Z") {
+		t.Fatalf("a real wait: %v", args)
 	}
 }

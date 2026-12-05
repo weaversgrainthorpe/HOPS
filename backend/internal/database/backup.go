@@ -2140,6 +2140,20 @@ func (bm *BackupManager) SetCleanupWait(until time.Time) {
 	bm.cleanupWait = until
 }
 
+// waitsForGood: a wait this far off is a hold with no end (start-up's until the settings are read, the look-only
+// preview's for good), never a real moment.
+const waitsForGood = 50 * 365 * 24 * time.Hour
+
+// cleanupWaitLog is the log line for clean-ups that wait until w: a hold with no end is said in words, never as a
+// far-off date (R3.6c: "until=2126-…" read as a real moment).
+func cleanupWaitLog(w, now time.Time) (string, []any) {
+	if w.Sub(now) > waitsForGood {
+		return "old backups not cleaned up: the automatic clean-ups are held until HOPS has read its settings at start, " +
+			"and never run in the look-only preview", []any{"component", "backup", "until", "never (held)"}
+	}
+	return "old backups not cleaned up yet: the automatic clean-ups wait", []any{"component", "backup", "until", hopstime.Stamp(w)}
+}
+
 // CleanupWait is the moment the automatic clean-ups wait for (zero: none, or past).
 func (bm *BackupManager) CleanupWait() time.Time {
 	bm.mu.Lock()
@@ -2160,7 +2174,8 @@ func (bm *BackupManager) cleanupOldBackups() error {
 		return nil
 	}
 	if w := bm.CleanupWait(); !w.IsZero() {
-		slog.Info("old backups not cleaned up yet: the automatic clean-ups wait (until the settings are read at start, or for good in the look-only preview)", "component", "backup", "until", hopstime.Stamp(w))
+		msg, args := cleanupWaitLog(w, time.Now())
+		slog.Info(msg, args...)
 		return nil
 	}
 	plan, err := bm.PlanCleanup()
