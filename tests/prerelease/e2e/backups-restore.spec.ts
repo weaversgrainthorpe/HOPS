@@ -4,14 +4,18 @@ import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 import { seedDashboard } from '../helpers';
 
 // A restore in a REAL browser and server (3.6b browser review S10): a working restore through the dialog, with its
 // pinned safety backup; one refused because the safety backup can't be made (nothing changes, said in red); and
 // one that fails when HOPS restarts (HOPS goes on with its data, says which backup and which step, with Details,
-// and lists the backup's unpacked copy with Download and Delete). It starts its own HOPS on its own data folder (a
+// and lists the backup's unpacked copy with Download and Delete); and a backup HOPS 3.1 made, added from a file and
+// converted as it is restored (Task 199). It starts its own HOPS on its own data folder (a
 // restore restarts the server, which the shared test server can't survive). Synthetic data only.
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
 const PORT = String(Number(process.env.HOPS_TEST_PORT || '18080') + 12);
 const BASE = `http://localhost:${PORT}`;
@@ -205,5 +209,94 @@ c.commit()
 		await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
 		await expect(kept).toHaveCount(0);
 		expect(fs.existsSync(path.join(dataDir, 'hops.db.restore-failed'))).toBe(false);
+	});
+
+	test('a backup HOPS 3.1 made is added from a file and restored through the dialog, converted first (Task 199)', async () => {
+		// The 3.1 backup, as the Go upgrade tests make one (store's anOldBackup): HOPS 3.1.0's own tables and what it
+		// seeds by itself, then the upgrade proof's 3.1 dashboards. Its "Nested minimum" tab holds the folder "Tight",
+		// holding a folder, smaller than 3.2 can draw it, so the conversion makes it bigger and moves "Beside" and
+		// "Below" down to make room (the placement fix, 2cdc9215).
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-restore-31-'));
+		try {
+			const old = path.join(dir, 'hops-3.1-backup.db');
+			execFileSync('python3', ['-I', '-c', `
+import sqlite3, sys, json, re
+c = sqlite3.connect(sys.argv[1])
+# Each statement as the Go tests' execScript runs it: comment lines left out, and an ALTER TABLE … ADD COLUMN
+# skipped when the column is already there (3.1.0's addColumnIfMissing).
+for f in sys.argv[2:4]:
+    for stmt in open(f, encoding="utf-8").read().split(";\\n"):
+        s = "\\n".join(l for l in stmt.split("\\n") if not l.strip().startswith("--")).strip()
+        if not s:
+            continue
+        m = re.match(r"ALTER TABLE (\\w+) ADD COLUMN (\\w+) ", s, re.S)
+        if m and c.execute("SELECT count(*) FROM pragma_table_info(?) WHERE name = ?", m.groups()).fetchone()[0]:
+            continue
+        c.execute(s)
+exp = json.load(open(sys.argv[4], encoding="utf-8"))
+doc = exp["config"]
+doc.setdefault("schemaVersion", exp["schemaVersion"])
+c.execute("INSERT INTO config (id, data) VALUES (1, ?)", (json.dumps(doc),))
+c.commit()
+c.close()
+`, old,
+				path.join(REPO, 'backend/internal/store/testdata/oldtables/v3.1.0.sql'),
+				path.join(REPO, 'backend/internal/store/testdata/oldtables/v3.1.0-seeds.sql'),
+				path.join(REPO, 'tests/prerelease/upgrade/fixtures/v3-layouts.json')]);
+
+			const today = (await list()).backups;
+			expect(today.length, 'backups from the earlier tests').toBeGreaterThan(0);
+			await openBackups();
+			await backupsDialog().getByLabel('Backup file to upload').setInputFiles(old);
+			await expect(page.locator('.toast', { hasText: `Added "hops-3.1-backup.db". It's pinned, so HOPS keeps it until you delete it.` })).toBeVisible();
+			const added = (await list()).backups.find((b) => !today.some((t) => t.name === b.name));
+			expect(added, 'the 3.1 backup is listed').toBeTruthy();
+			expect(added!.pinned, 'an added backup starts pinned').toBe(true);
+
+			const before = await bootId();
+			await askRestore(added!.name);
+			// The restart page says the older backup is converted first.
+			await expect(backupsDialog().getByTestId('restore-status')).toContainText(
+				'An older HOPS made this backup, so HOPS converts it first and fetches any pictures it used from other addresses: this can take a few minutes.');
+			await backAndSignIn(before);
+
+			// The backup's dashboards are back; today's are gone.
+			const names = await dashboardNames();
+			expect(names).toEqual(expect.arrayContaining(['Upgrade grid', 'Upgrade quiet']));
+			expect(names).not.toContain('Still here after a failed restore');
+			expect(names).not.toContain('Kept in the backup');
+
+			// "After the restore, …" says it was converted, and that today's backgrounds list is kept.
+			await openBackups();
+			const notes = backupsDialog().locator('[data-problem-kind]', { hasText: 'After the restore, ' });
+			await expect(notes).toContainText('After the restore, the backup, made by an older HOPS, was converted to the form HOPS uses now.');
+			await expect(notes).toContainText("It was made before backups held the backgrounds list, so Settings › Backgrounds keeps today's list");
+
+			// The upgrade's list, kept in the restored data, names the folder made bigger and what it moved down.
+			const listed = JSON.parse(execFileSync('python3', ['-I', '-c', `
+import sqlite3, sys, json
+c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+rows = c.execute(
+    "SELECT u.place_name, m.name FROM upgrade_changes u"
+    " JOIN notices n ON n.id = u.notice_id AND n.kind = 'upgrade-changes'"
+    " JOIN upgrade_change_moved m ON m.notice_id = u.notice_id AND m.seq = u.seq"
+    " WHERE u.kind = 'folder-grown' ORDER BY u.seq, m.position").fetchall()
+print(json.dumps(rows))
+`, path.join(dataDir, 'hops.db')], { encoding: 'utf8' })) as [string, string][];
+			expect(listed.map(([folder, name]) => `${folder}: ${name}`)).toEqual(expect.arrayContaining(['Tight: Beside', 'Tight: Below']));
+
+			// Today's backups and their pins stay listed, and the safety backup of how things were is pinned.
+			const after = (await list()).backups;
+			for (const b of [...today, added!]) {
+				const now = after.find((a) => a.name === b.name);
+				expect(now, `${b.name} is still listed`).toBeTruthy();
+				expect(now!.pinned, `${b.name} keeps its pin`).toBe(b.pinned);
+			}
+			const safety = after.filter((b) => b.reason === 'before-restore' && !today.some((t) => t.name === b.name));
+			expect(safety.length, 'one new safety backup').toBe(1);
+			expect(safety[0].pinned, 'the safety backup is pinned').toBe(true);
+		} finally {
+			fs.rmSync(dir, { recursive: true });
+		}
 	});
 });
