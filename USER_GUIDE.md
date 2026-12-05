@@ -3575,15 +3575,16 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
   its first start after a restore, HOPS tries once to copy into HOPS any
   icon or background in the restored data that is at a web address on
   another site, and removes the ones it can't (see [Pictures HOPS
-  removed](#pictures-hops-removed)). Once HOPS is back, **Settings ›
-  Backups** says what the restore converted and names any picture it
-  couldn't bring back. If HOPS couldn't read its list of backups from the
-  data it had, it says so, and the backup files are listed at the bottom as
-  files that aren't in the list (see below). If the restore can't be put in
-  place when HOPS starts, HOPS goes on with the data it had, and **Settings ›
-  Backups** says *Couldn't restore the backup from* (its time) *when HOPS
-  restarted*, which step failed and what to do, with the technical cause
-  under **Details**. The backup's unpacked copy is listed with the damaged
+  removed](#pictures-hops-removed)). Once HOPS is back, notices at the top of
+  the page say what the restore did: a converted backup brings its own
+  upgrade notice (**Show the list** names each change), and any picture it
+  couldn't bring back is named. If HOPS couldn't read its list of backups
+  from the data it had, a notice says so, and the backup files are listed at
+  the bottom as files that aren't in the list (see below). If the restore
+  can't be put in place when HOPS starts, HOPS goes on with the data it had;
+  a notice says so, and **Settings › Backups** says *Couldn't restore the
+  backup from* (its time) *when HOPS restarted*, why and what to do, with the
+  technical cause under **Details**. The backup's unpacked copy is listed with the damaged
   copies as **Restore that failed kept from** (its time), with **Download**
   and **Delete**; the next restore that fails replaces it.
 - **Clean up now** shows only when it would delete something: the unpinned
@@ -3791,15 +3792,15 @@ keep more than*), which only counted automatic backups. HOPS now uses your
 *Never keep more than* as **Number of backups kept** if you had changed it,
 and 100 otherwise, so on the old defaults nothing is lost unless you keep
 more than 90 automatic backups. (Since 3.2, backups you pin don't count:
-see [Retention](#retention).) A one-time notice says what changed; if your
-unpinned backups are more than the number, it also says how many of the
-oldest automatic ones the first clean-up will delete, and that each backup
-made before then adds one more.
-That first clean-up waits a day after the upgrade, so you can raise the
-number, or download those backups, first. Until then the Backups page says
-the first clean-up is waiting, and until when. **Clean up now** works at any
-time. If HOPS couldn't read your old setting, it uses 100 and the notice
-says so.
+see [Retention](#retention).) The upgrade's list (in its notice, under **Show
+the list**) says the three became one, and the number. That first clean-up
+waits a day after the upgrade, so you can raise the number, pin backups, or
+download them, first. Until then the list says until when the first clean-up
+waits and how many of the oldest backups that aren't pinned it would delete
+as things are now (each backup made before then can add one more), and the
+Backups page says the first clean-up is waiting, and until when. **Clean up
+now** works at any time. If HOPS couldn't read your old setting, it uses 100
+and the list says so.
 
 A save never waits long for a backup: if another backup is still running
 after about 10 seconds, the save goes ahead without its own backup, and its
@@ -4378,13 +4379,20 @@ brings your dashboards to the finer grid on its first start. Your
 dashboards look as they did: every folder and tile is in the same place at
 the same size, and your folders keep showing their tiles and folders all at the same
 size. The folders that were open inside other folders are closed (in 3.1
-they always showed as their folder tile anyway). A few things do change:
+they always showed as their folder tile anyway). A few things do change, and
+**one notice lists everything the upgrade changed**, at the top of the page
+once you sign in: click **Show the list** in it to see each change, and
+**Details** beside a line for the technical words. It stays until you
+dismiss it, across restarts.
 
 - **A folder that holds folders may be made bigger, once.** It needs room
   for a folder to open inside it (see [Size and pages](#size-and-pages)).
   Any that were smaller, minimised ones included, are enlarged, the tiles and folders
-  next to them move down as when you resize in edit mode, and a notice
-  lists each one, until you dismiss it.
+  next to them move down as when you resize in edit mode, and the upgrade's
+  list names each one.
+- **Settings still at an older release's default** follow HOPS's default now,
+  and the list names each one whose default changed, with the old and the new
+  value. Settings you had changed yourself are kept, and the list says so.
 - **The page navigator** of a folder that pages has the new look
   (« ‹ 1 2 3 › »).
 - **Settings left over from HOPS 2** that nothing uses any more (an old

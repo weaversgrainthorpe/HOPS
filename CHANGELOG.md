@@ -22,6 +22,11 @@ background picker and message in HOPS look and read the same.
   (see the [Installation & Deployment Guide](DEPLOY.md#upgrading-from-30-or-31)).
 - **Everyone is signed out once,** so sign-ins kept in older backups can't
   be used.
+- **Everything the upgrade changed is in one notice,** dismissed once: click
+  **Show the list** in it to see each change, with **Details** for the
+  technical words. Settings still at an older default follow HOPS's new one
+  (each listed, old value and new); settings you had changed yourself are
+  kept, and the list says so.
 - **While HOPS upgrades, or applies a restore, as it starts,** a browser
   sees *HOPS is updating* and how long it has been updating, instead of a
   page that can't connect. It reloads by itself and opens HOPS once it is
@@ -34,9 +39,10 @@ background picker and message in HOPS look and read the same.
 - **Backups keep one number.** The three backup settings become one,
   **Number of backups kept**: your *Never keep more than* if you had changed
   it, otherwise 100. Backups you made, added or that HOPS took before an
-  upgrade, a restore or a factory reset start pinned and don't count; the
-  notice says how many automatic ones the first clean-up deletes, if any.
-  That first clean-up waits a day, so you can change the number first.
+  upgrade, a restore or a factory reset start pinned and don't count. The
+  first clean-up waits a day, so you can change the number first; until
+  then the upgrade's list says until when, and how many backups that aren't
+  pinned it would delete.
 - **Older backups still work.** Backups made by 3.1 and older (plain `.db`
   files) are listed, restored, downloaded and checked as before, and their
   files are never changed. For each one that has a record of its pictures
@@ -48,7 +54,7 @@ background picker and message in HOPS look and read the same.
   every restore does, and never uses the password inside it. Such a backup
   doesn't hold the backgrounds list, so after restoring it Settings ›
   Backgrounds keeps today's list, with any background its dashboards use
-  added in the Uploads category, and Settings › Backups says so.
+  added in the Uploads category, and a notice says so.
 - **Service logs carry UTC.** Lines in HOPS's own service log (journalctl,
   docker logs) and in the HOPS helper's helper.log carry UTC, marked with a
   *Z*, where they were in the computer's own time zone.

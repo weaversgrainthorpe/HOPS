@@ -857,8 +857,10 @@ counted. The pin on the right of each row changes it, either way.
 
 Upgrading from 3.0 or 3.1, which had three backup settings: a changed
 *Never keep more than* becomes the number, and anything else becomes 100.
-The notice says how many automatic backups the first clean-up deletes, if
-any. That first clean-up waits a day after the upgrade.
+The upgrade's list of changes (in its notice, under **Show the list**) says
+so. The first automatic clean-up waits a day after the upgrade, and until
+then the list also says until when, and how many backups that aren't pinned
+it would delete.
 
 HOPS checks its database before every backup and never backs up a damaged
 one; **Settings › Database** shows the last check and has **Check database**.
@@ -880,8 +882,8 @@ On **Settings › Backups** you can:
   takes a safety backup of the current data first, then restarts and
   applies the restore before it opens the database. Changes made in the few seconds before the restart are not
   included. If the restore can't be applied, HOPS keeps running on its
-  current data and says on **Settings › Backups** which step failed, with
-  **Details**; the backup's unpacked copy (`hops.db.restore-failed`) is
+  current data and says so in a notice and on **Settings › Backups**, with
+  why, what to do, and **Details**; the backup's unpacked copy (`hops.db.restore-failed`) is
   listed there as **Restore that failed kept from …**, with **Download** and
   **Delete**. A restore that is waiting for a restart can be undone with
   **Cancel the restore**.
