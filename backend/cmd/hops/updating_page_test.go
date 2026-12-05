@@ -1,0 +1,200 @@
+package main
+
+import (
+	"context"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/config"
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+)
+
+// The "HOPS is updating" page in the start sequence (owner, 2026-12-05: "Yes, show an 'updating' page"): shown on
+// the address HOPS last listened on while a long start-up step runs; HOPS's own server, or the "can't start
+// safely" page when the step failed, takes its listener over, so a browser asking all the while never sees
+// "can't connect".
+
+// pageAt is a data folder whose last address was 127.0.0.1 (This computer only) on a free port, with no --host.
+func pageAt(t *testing.T) (*config.Config, int) {
+	t.Helper()
+	dir := t.TempDir()
+	port := freePort(t)
+	if err := safemode.RememberAddr(dir, port, settings.ListenLocal); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stopUpdatingPage)
+	return &config.Config{DataDir: dir}, port
+}
+
+func answer(url string) (string, error) {
+	c := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: 5 * time.Second}
+	r, err := c.Get(url)
+	if err != nil {
+		return "", err
+	}
+	defer r.Body.Close()
+	b, err := io.ReadAll(r.Body)
+	return string(b), err
+}
+
+// mustAnswer asks url once: its answer has want.
+func mustAnswer(t *testing.T, url, want string) {
+	t.Helper()
+	body, err := answer(url)
+	if err != nil || !strings.Contains(body, want) {
+		t.Fatalf("%s: %v, answer lacks %q", url, err, want)
+	}
+}
+
+// asking asks for url without a pause, recording every answer and every error: started is closed once it has 5
+// answers; it stops once it has had until 5 times (or after 10 s), and wait gives what it saw.
+func asking(url, until string) (started <-chan struct{}, wait func() ([]string, []error)) {
+	var answers []string
+	var errs []error
+	first, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		deadline := time.Now().Add(10 * time.Second)
+		seen := 0
+		for seen < 5 && time.Now().Before(deadline) {
+			body, err := answer(url)
+			if err != nil {
+				errs = append(errs, err)
+			} else {
+				answers = append(answers, body)
+				if strings.Contains(body, until) {
+					seen++
+				}
+			}
+			if len(answers) == 5 {
+				close(first)
+			}
+		}
+		if len(answers) < 5 {
+			close(first)
+		}
+	}()
+	return first, func() ([]string, []error) {
+		<-done
+		return answers, errs
+	}
+}
+
+// HOPS's own server on the same address takes the page's listener over: no "can't connect" in between, and the
+// page never answers again.
+func TestTheServerTakesOverTheUpdatingPage(t *testing.T) {
+	cfg, port := pageAt(t)
+	showUpdatingPage(cfg, "a test step")
+	if updatingPage == nil {
+		t.Fatal("the updating page isn't shown")
+	}
+	url := "http://127.0.0.1:" + strconv.Itoa(port) + "/"
+	mustAnswer(t, url, "HOPS is updating")
+	started, wait := asking(url, "HOPS itself")
+	<-started
+	ln, serving, err := openListener(cfg.DataDir, "", port, settings.ListenLocal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if serving.Fallback != nil || serving.Port != port {
+		t.Fatalf("serving %+v", serving)
+	}
+	if updatingPage != nil {
+		t.Fatal("the updating page is still there after HOPS took its listener")
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "HOPS itself") })}
+	go func() { _ = srv.Serve(ln) }()
+	defer srv.Close()
+	answers, errs := wait()
+	if len(errs) > 0 {
+		t.Fatalf("%d requests failed while HOPS took over, first: %v", len(errs), errs[0])
+	}
+	if len(answers) == 0 || !strings.Contains(answers[len(answers)-1], "HOPS itself") {
+		t.Fatal("HOPS never answered")
+	}
+	seen := false
+	for _, a := range answers {
+		seen = seen || strings.Contains(a, "HOPS itself")
+		if seen && strings.Contains(a, "HOPS is updating") {
+			t.Fatal("the updating page answered after HOPS had")
+		}
+	}
+}
+
+// HOPS serving on another address (a port saved since): the page is stopped first and its address freed.
+func TestTheServerOnAnotherAddressStopsTheUpdatingPage(t *testing.T) {
+	cfg, port := pageAt(t)
+	showUpdatingPage(cfg, "a test step")
+	other := freePort(t)
+	ln, serving, err := openListener(cfg.DataDir, "", other, settings.ListenLocal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	if serving.Port != other || updatingPage != nil {
+		t.Fatalf("serving %+v, page %v", serving, updatingPage)
+	}
+	freed, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
+	if err != nil {
+		t.Fatalf("the page's address is still taken: %v", err)
+	}
+	freed.Close()
+}
+
+// The step failed: the "can't start safely" page takes the updating page's listener over, as it would serve
+// without it; a browser asking sees updating, then that page, never "can't connect", and never updating again.
+func TestTheCantStartPageTakesOverTheUpdatingPage(t *testing.T) {
+	cfg, port := pageAt(t)
+	showUpdatingPage(cfg, "a test step")
+	url := "http://127.0.0.1:" + strconv.Itoa(port) + "/"
+	mustAnswer(t, url, "HOPS is updating")
+	started, wait := asking(url, "HOPS isn't available right now.")
+	<-started
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		serveSafeMode(ctx, cfg, &database.UnsafeStartError{Msg: "the step failed", Lead: "The step failed."})
+	}()
+	answers, errs := wait()
+	cancel()
+	<-served
+	if updatingPage != nil {
+		t.Fatal("the updating page is still there under the can't-start page")
+	}
+	if len(errs) > 0 {
+		t.Fatalf("%d requests failed while the can't-start page took over, first: %v", len(errs), errs[0])
+	}
+	if len(answers) == 0 || !strings.Contains(answers[len(answers)-1], "HOPS isn't available right now.") {
+		t.Fatal("the can't-start page never answered")
+	}
+	seen := false
+	for _, a := range answers {
+		seen = seen || strings.Contains(a, "HOPS isn't available right now.")
+		if seen && strings.Contains(a, "HOPS is updating") {
+			t.Fatal("the updating page answered over the failure")
+		}
+	}
+}
+
+// An address the page can't have: logged, no page, and the start goes on (never a failed start for want of it).
+func TestNoUpdatingPageWhenItsAddressIsTaken(t *testing.T) {
+	cfg, port := pageAt(t)
+	taken, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	showUpdatingPage(cfg, "a test step")
+	if updatingPage != nil {
+		t.Fatal("a page was shown on a taken address")
+	}
+	stopUpdatingPage() // nothing to stop: no harm
+}

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"log/slog"
 	"os"
@@ -23,6 +24,11 @@ func reworkStart(cfg *config.Config) (*sql.DB, api.UpgradeOutcome, restoreAtStar
 	runSafeMode(cfg, unsafe)
 	return nil, api.UpgradeOutcome{}, restoreAtStart{}, false
 }
+
+// slowStepAhead, in a build without the dev tag, is "": such a build runs no start-up step before it serves (it
+// shows the can't-run-yet page at once), so it never shows the "HOPS is updating" page. Removed at phase 3.12 with
+// reworkStart, when every build runs the dev build's.
+func slowStepAhead(context.Context, string, string) string { return "" }
 
 // resetPasswordDB is the database `hops reset-password` changes: hops.db (a build without the dev tag has no
 // switch).

@@ -8,7 +8,6 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -153,6 +152,14 @@ func run() bool {
 	if err := os.MkdirAll(cfg.DataDir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds); HOPS is the only service user, accepted in triage
 		slog.Error("failed to create data directory", "error", err)
 		os.Exit(1)
+	}
+
+	// A start-up step ahead that can take noticeable time (an upgrade, or a restore staged on Settings › Backups):
+	// HOPS answers with the "HOPS is updating" page meanwhile, never a silent "can't connect" (owner, 2026-12-05).
+	// Its listener is handed to HOPS's own server (openListener) or to the "can't start safely" page.
+	defer stopUpdatingPage()
+	if step := slowStepAhead(context.Background(), cfg.DataDir, version.String()); step != "" {
+		showUpdatingPage(cfg, step)
 	}
 
 	// The data rework (phase 3.1): in a dev build, the batch-3 switch converts hops.db to the new tables
@@ -481,17 +488,23 @@ func run() bool {
 func runSafeMode(cfg *config.Config, unsafe *database.UnsafeStartError) {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	host := cfg.BindHost
-	if _, listen, ok := safemode.LastAddr(cfg.DataDir); ok && host == "" {
-		host = settings.ListenHost(listen)
-	}
-	addr := net.JoinHostPort(host, strconv.Itoa(safemode.Port(cfg.DataDir)))
+	serveSafeMode(ctx, cfg, unsafe)
+}
+
+// serveSafeMode serves the "HOPS can't start safely" page until ctx is done, taking the "HOPS is updating" page's
+// listener over when it is shown (the step it covered failed).
+func serveSafeMode(ctx context.Context, cfg *config.Config, unsafe *database.UnsafeStartError) {
+	addr := startPageAddr(cfg)
 	// The admin signs in against the data folder's database, through a private copy (owner, 2026-11-30,
 	// "Read-only sign-in"); with none there, no one can, and the page says the log says why.
 	if db := filepath.Join(cfg.DataDir, "hops.db"); unsafe.DB == "" && exists(db) {
 		unsafe.DB = db
 	}
-	if err := safemode.Serve(ctx, addr, unsafe, safeModeSignIn(unsafe.DB)); err != nil {
+	ln, err := listenTakingOver("tcp", addr)
+	if err == nil {
+		err = safemode.ServeListener(ctx, ln, unsafe, safeModeSignIn(unsafe.DB))
+	}
+	if err != nil {
 		slog.Error("could not serve the recovery page; HOPS stays stopped until you fix the files (see the error above)", "addr", addr, "error", err)
 		<-ctx.Done()
 	}

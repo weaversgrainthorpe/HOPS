@@ -11,8 +11,9 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// netListen is net.Listen; a variable so tests can make an address unusable.
-var netListen = net.Listen
+// netListen is net.Listen, taking the "HOPS is updating" page's listener over when it holds the address
+// (listenTakingOver); a variable so tests can make an address unusable.
+var netListen = listenTakingOver
 
 // openListener binds the address saved in Settings › Global settings ›
 // Server (Port and Listen on; --host, when given, decides the host). If HOPS

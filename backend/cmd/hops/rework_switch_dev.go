@@ -73,6 +73,54 @@ func reworkStart(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, r
 	return sw.Store, sw.Outcome, restored, true
 }
 
+// The start-up steps slowStepAhead names, for the log while the "HOPS is updating" page is shown.
+const (
+	stepRestore       = "applying the restore waiting on Settings › Backups"
+	stepConvert       = "converting data an older HOPS left"
+	stepReleaseChange = "the safety backup before the upgrade to this release"
+)
+
+// slowStepAhead names the start-up step ahead that can take noticeable time, "" when none (a normal start never
+// shows the "HOPS is updating" page): a restore staged on Settings › Backups (an older backup is converted first,
+// and fetches its pictures from other addresses), data in an older form (converted, with the same fetches), or
+// data a different release last ran (its safety backup first; Task 199). Read only, changing nothing: data it
+// can't read is "" (the start then refuses at once, on the "can't start safely" page).
+func slowStepAhead(ctx context.Context, dir, running string) string {
+	live := store.LiveDBPath(dir)
+	if exists(database.PendingRestorePath(live)) {
+		return stepRestore
+	}
+	if !exists(live) {
+		return ""
+	}
+	uri, err := database.SQLiteFileURI(live, "mode=ro")
+	if err != nil {
+		return ""
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = db.Close() }() // only read
+	form, err := store.FindForm(ctx, db)
+	switch {
+	case err != nil || form == store.FormEmpty:
+		return ""
+	case form != store.FormNew:
+		return stepConvert
+	case version.Release(running) == "":
+		return "" // a build with no release number takes no safety backup (upgradeAtStart)
+	}
+	f, err := store.ReadDataFacts(ctx, db)
+	if err != nil {
+		return ""
+	}
+	if c, err := version.CompareRelease(running, f.LastRunVersion); err != nil || c > 0 {
+		return stepReleaseChange
+	}
+	return ""
+}
+
 // oldScreens names, in the preview's restore notes, the screens still on the old storage until their phases
 // (3.7 to 3.10; 3.6b review N2).
 const oldScreens = "the screens not moved to the new storage yet (Discovery, Helpers, Import and export, and the status checks)"
