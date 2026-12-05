@@ -123,7 +123,7 @@
   <div class="migration-notices unreadable status-banner boxed" role="alert">
     <Icon icon="mdi:alert-outline" width="20" />
     <div class="text">
-      {unreadable === 1 ? '1 notice' : `${unreadable} notices`} from HOPS couldn't be read by this page, so
+      {countWords(unreadable, 'notice')} from HOPS couldn't be read by this page, so
       {unreadable === 1 ? 'it is' : 'they are'} not shown. Reload the page; if this stays, see Settings › Logs.
     </div>
   </div>

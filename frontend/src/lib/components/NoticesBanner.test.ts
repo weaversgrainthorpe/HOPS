@@ -310,6 +310,13 @@ describe('NoticesBanner: a notice with a list', () => {
     expect(container.querySelector('.unreadable-lines')!.textContent!.replace(/\s+/g, ' ')).toContain("1,234 lines of this notice's list couldn't be read by this page, so they aren't shown.");
   });
 
+  it('counts notices it couldn\'t read in the one number style', () => {
+    config.set({ ...cfg(), notices: [], noticesUnreadable: 1234 });
+    const { container } = render(NoticesBanner);
+    expect(container.querySelector('.migration-notices.unreadable[role="alert"]')!.textContent!.replace(/\s+/g, ' '))
+      .toContain("1,234 notices from HOPS couldn't be read by this page, so they are not shown.");
+  });
+
   // Tenet 13 on a line (review B3): the moment shows in the HOPS time zone and the chosen style, never the server's
   // words; a moment this page can't read says so.
   it('shows a moment a line names in the HOPS time zone and the Date and time style; one it can\'t read says so', () => {
