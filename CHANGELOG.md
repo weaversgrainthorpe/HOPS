@@ -632,7 +632,8 @@ background picker and message in HOPS look and read the same.
 - **Add a backup from a file** (on **Settings › Backups**, where *Upload a
   backup* was) says plainly that it only adds the backup to the list:
   nothing is restored until you click **Restore** on it. The backup it adds
-  is pinned.
+  is pinned. A file holding the same data as a backup already in the list,
+  whatever its name, is refused, naming that backup, and nothing is added.
 - **Nothing in the backups folder is hidden.** A backup file there that
   isn't in HOPS's list of backups is listed below the backups by its file
   name, with **Delete**; a backup whose file isn't there says so on its row,

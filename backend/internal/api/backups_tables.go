@@ -552,6 +552,16 @@ func (r *Router) handleUploadBackupTables(w http.ResponseWriter, req *http.Reque
 		SizeWords:  formatMB,
 	})
 	if err != nil {
+		var dup *store.DuplicateBackup
+		if errors.As(err, &dup) {
+			slog.Warn("uploaded backup refused: HOPS already has it", "component", "backup", "existing", dup.Existing.FileName)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			b := dup.Existing
+			writeJSONBody(w, store.BackupAlreadyHad{Error: dup.Error() + ".", Status: http.StatusConflict,
+				Existing: store.BackupNamed{CreatedAt: hopstime.MillisText(b.MadeAt), Reason: b.Reason, UpgradeTo: b.UpgradeTo}})
+			return
+		}
 		var nu *store.NotUsableBackup
 		if errors.As(err, &nu) {
 			slog.Warn("uploaded backup refused", "component", "backup", "error", err)

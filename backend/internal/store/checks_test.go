@@ -42,7 +42,7 @@ var fixture = []string{
 	`INSERT INTO tile_status VALUES ('l1', 1, 20, 'code', 503, 'Service Unavailable', 1)`,
 	`INSERT INTO trusted_proxies VALUES ('192.168.1.0/24')`,
 	`INSERT INTO syslog_certificates VALUES (0, '-----BEGIN CERTIFICATE-----x')`,
-	`INSERT INTO backups VALUES (1, 'hops-backup-2026-11-28_14-02-00Z.db.gz', 1, NULL, 'before-upgrade', '3.2.0', 1, 0, 0, NULL, NULL, 100)`,
+	`INSERT INTO backups VALUES (1, 'hops-backup-2026-11-28_14-02-00Z.db.gz', 1, NULL, 'before-upgrade', '3.2.0', 1, 0, 0, NULL, NULL, 100, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef')`,
 	`INSERT INTO backup_pictures VALUES (1, '` + shaA + `')`,
 	`INSERT INTO db_health VALUES (1, 1, 'sound', NULL, NULL, NULL)`,
 	`INSERT INTO notices VALUES (1, 'backup-failed', 'hops-backup-x', 1, 1, 1, 'disk full')`,
@@ -234,6 +234,7 @@ var tableCases = []badCase{
 	{"backups: added_at set exactly for an added backup", "backups", "", "reason = 'added', upgrade_to = NULL"},
 	{"backups: made_at_unknown only on an added backup", "backups", "", "made_at_unknown = 1"},
 	{"backups: damaged_at and damage_detail set together", "backups", "", "damaged_at = 1"},
+	{"backups.content_sha256: 64 lower-case hex digits", "backups", "", "content_sha256 = 'ABC'"},
 	{"db_health: last_full_check_at and last_full_check set together", "db_health", "", "last_full_check = NULL"},
 	{"db_health: when, how and what damage was found set together", "db_health", "", "damaged_at = 1"},
 	{"db_health: when, how and what damage was found set together", "db_health", "", "damaged_at = 1, damaged_found_by = 'full-check'"},
@@ -424,9 +425,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 396: and shortened, and each value kind held to its form (review 1, #8), four for each of old_ and new_;
 	// 397: shows_now, what shows in place of a removed picture (batch-2 review, W4);
 	// 399: the header's left side choice and its rule with the left text (owner, 2026-11-30: "Keep it");
-	// 401: an added backup whose made-at time isn't known, 0 or 1, and only on an added backup (R3.6a review, S7).
-	if len(names) != 401 {
-		t.Errorf("the schema has %d named rules, the design 401", len(names))
+	// 401: an added backup whose made-at time isn't known, 0 or 1, and only on an added backup (R3.6a review, S7);
+	// 402: a backup's content print, 64 lower-case hex digits (owner checkpoint 2026-12-05: no duplicate backups).
+	if len(names) != 402 {
+		t.Errorf("the schema has %d named rules, the design 402", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

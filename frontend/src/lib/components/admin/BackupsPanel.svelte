@@ -4,7 +4,7 @@
   import { countWords, formatCount } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
-  import { retentionSentence, addedBackupMessage, backupKindWords, notDeletedWords } from '$lib/utils/backupRetention';
+  import { retentionSentence, addedBackupMessage, backupKindWords, notDeletedWords, BackupAlreadyHadError } from '$lib/utils/backupRetention';
   import { BACKUP_PROBLEMS, CHECK_TRIGGERS, type BackupReason } from '$lib/generated/lists';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -598,7 +598,8 @@
         toast.warning(actionWarning);
       }
     } catch (err) {
-      actionError = led("Couldn't upload the backup", err);
+      // A backup HOPS already has: the owner's sentence alone, naming it (nothing was added).
+      actionError = err instanceof BackupAlreadyHadError ? err.message : led("Couldn't upload the backup", err);
       toast.error(actionError);
     } finally {
       uploading = false;

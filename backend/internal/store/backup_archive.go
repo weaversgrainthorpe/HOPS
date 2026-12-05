@@ -577,6 +577,12 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 			return nil, err
 		}
 	}
+	// What it holds, for the duplicate check below and its row. A file HOPS can't read through is refused, saying so:
+	// never added unchecked, and never called a duplicate.
+	content, err := s.uploadedContent(ctx, in.plain)
+	if err != nil {
+		return nil, err
+	}
 	now := s.now()
 	madeAt := in.madeAt
 	if madeAt <= 0 || madeAt > now {
@@ -586,6 +592,13 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 	}
 	s.makeMu.Lock()
 	defer s.makeMu.Unlock()
+	// The same database contents as a backup HOPS lists, whatever the file's name: refused, naming that one (owner
+	// 2026-12-05: "Refuse, name the existing one"). A backup whose row was deleted is not listed, so not a match.
+	if same, err := backupHolding(ctx, s.db, content); err != nil {
+		return nil, err
+	} else if same != nil {
+		return nil, &DuplicateBackup{Existing: *same}
+	}
 	name, err := s.newName(ctx, madeAt, backupAdded, "")
 	if err != nil {
 		return nil, err
@@ -649,7 +662,7 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 		}
 		var rerr error
 		id, rerr = recordBackupIn(ctx, tx, NewBackup{FileName: name, MadeAt: madeAt, AddedAt: now, Reason: backupAdded,
-			MadeWithoutCheck: in.without, MadeAtUnknown: out.MadeAtUnknown, Bytes: info.Size()}, record)
+			MadeWithoutCheck: in.without, MadeAtUnknown: out.MadeAtUnknown, Bytes: info.Size(), ContentSHA256: content}, record)
 		return rerr
 	})
 	if err != nil {
@@ -666,6 +679,52 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 	out.Backup = *b
 	slices.Sort(out.Skipped)
 	return out, nil
+}
+
+// DuplicateBackup: Add a backup from a file was given a database HOPS already has as a backup (Existing, the newest
+// one holding it). Nothing was added.
+type DuplicateBackup struct{ Existing Backup }
+
+func (e *DuplicateBackup) Error() string {
+	return "HOPS already has this backup, made at " + backupMadeWords(e.Existing.MadeAt) + ". Nothing was added"
+}
+
+// uploadedContentFailed: HOPS couldn't read through the uploaded database to compare it with its backups.
+const uploadedContentFailed = "couldn't read everything in this backup, so HOPS can't tell whether it already has it, and " +
+	"nothing was added. Try again; if it keeps happening, the file may be damaged"
+
+// uploadedContent is the content print of the uploaded (scrubbed) database at path.
+func (s *BackupService) uploadedContent(ctx context.Context, path string) (content string, err error) {
+	if h := s.hook(); h.ReadContent != nil {
+		if err := h.ReadContent(); err != nil {
+			return "", failure(uploadedContentFailed, "reading what the backup holds", err)
+		}
+	}
+	db, err := openCopyReadOnly(path)
+	if err != nil {
+		return "", failure(uploadedContentFailed, "opening the backup", err)
+	}
+	defer func() {
+		if cerr := db.Close(); cerr != nil && err == nil {
+			err = failure(uploadedContentFailed, "closing the backup", cerr)
+		}
+	}()
+	if content, err = ContentPrint(ctx, db); err != nil {
+		return "", failure(uploadedContentFailed, "reading what the backup holds", err)
+	}
+	return content, nil
+}
+
+// backupHolding is the newest listed backup whose content print is content; nil when there is none.
+func backupHolding(ctx context.Context, db *sql.DB, content string) (*Backup, error) {
+	list, err := readBackups(ctx, db, `WHERE content_sha256 = ?`, content)
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, nil
+	}
+	return &list[0], nil
 }
 
 // checkUploadedDatabase checks the plain database is a sound HOPS backup this HOPS can use, and answers its form.

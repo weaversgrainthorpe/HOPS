@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
@@ -189,6 +190,10 @@ func TestAFileThatIsntAUsableBackupIsRefusedSayingWhich(t *testing.T) {
 	_, err = f.s.AddFromFile(ctx, bytes.NewReader(gz[:len(gz)/2]), testLimits)
 	wantNotUsable(t, err, "this compressed file is damaged")
 
+	// The archives below hold the same database as b, which is listed: its print is cleared, so each one's own
+	// refusal is what is said (a listed one is refused first as a backup HOPS already has).
+	mustExec(t, f.db, `UPDATE backups SET content_sha256 = NULL`)
+
 	// A picture changed after the manifest was written.
 	e := entries()
 	pic := "pictures/" + f.sha + ".png"
@@ -247,6 +252,7 @@ func TestABareDatabaseIsAddedAndSaidToHaveNoPictures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	mustExec(t, f.db, `UPDATE backups SET content_sha256 = NULL`) // else refused as a backup HOPS already has
 	added, err := f.s.AddFromFile(ctx, bytes.NewReader(gz), testLimits)
 	if err != nil {
 		t.Fatal(err)
@@ -419,6 +425,7 @@ func TestAnAddedBackupWithNoKnownTimeIsSaidAndCountedOldest(t *testing.T) {
 			e[k] = v
 		}
 		e["manifest.json"], _ = json.Marshal(man)
+		mustExec(t, f.db, `UPDATE backups SET content_sha256 = NULL`) // the same database each time: else refused as one HOPS has
 		added, err := f.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
 		if err != nil {
 			t.Fatalf("%q: %v", when, err)
@@ -453,5 +460,70 @@ func TestAnAddedBackupWithNoKnownTimeIsSaidAndCountedOldest(t *testing.T) {
 		if !names[n] {
 			t.Fatalf("the newer backup %s was deleted: %+v", n, list)
 		}
+	}
+}
+
+// Owner 2026-12-05: "Refuse, name the existing one". A file whose database a listed backup holds is refused,
+// naming that backup, whatever the file's name or form (the download, or the backups folder's own .db.gz), and
+// nothing is stored. The print is kept on the row when the backup is made (no backup is unpacked to compare).
+func TestAddingABackupHOPSAlreadyHasIsRefusedNamingIt(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, backupByYou)
+	if len(b.ContentSHA256) != 64 {
+		t.Fatalf("a backup made has no content print: %q", b.ContentSHA256)
+	}
+	other := f.make(t, backupStartup) // the same data: the newest one holding it is named
+	raw := buildArchive(t, f, b.FileName)
+	gz, err := os.ReadFile(filepath.Join(f.s.Dir(), b.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := count(t, f.db, `SELECT count(*) FROM backups`)
+	files := backupFilesIn(t, f.s.Dir())
+	for what, file := range map[string][]byte{"the download": raw, "the .db.gz, under any name": gz} {
+		_, err := f.s.AddFromFile(ctx, bytes.NewReader(file), testLimits)
+		var dup *DuplicateBackup
+		if !errors.As(err, &dup) || dup.Existing.FileName != other.FileName || dup.Existing.Reason != backupStartup {
+			t.Fatalf("%s: got %v; want refused as a backup HOPS already has (%s)", what, err, other.FileName)
+		}
+		if !strings.Contains(err.Error(), hopstime.Words(time.UnixMilli(other.MadeAt))) {
+			t.Fatalf("%s: the refusal doesn't name its time to the second: %v", what, err)
+		}
+	}
+	if n := count(t, f.db, `SELECT count(*) FROM backups`); n != before {
+		t.Fatalf("%d backups after the refusals, want %d", n, before)
+	}
+	if got := backupFilesIn(t, f.s.Dir()); !slices.Equal(got, files) {
+		t.Fatalf("files after the refusals: %v, want %v", got, files)
+	}
+	// Different data is not a match.
+	mustExec(t, f.db, `UPDATE settings SET date_style = 'iso'`)
+	c := f.make(t, backupByYou)
+	if c.ContentSHA256 == b.ContentSHA256 {
+		t.Fatal("different data, same print")
+	}
+}
+
+// A file HOPS can't read through to compare is refused, saying so: never added unchecked, never called a duplicate.
+func TestAnAddWhoseContentCantBeReadIsRefusedSayingSo(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, backupByYou)
+	raw := buildArchive(t, f, b.FileName)
+	mustExec(t, f.db, `DELETE FROM backups`)
+	before := backupFilesIn(t, f.s.Dir())
+	f.s.SetHooks(BackupHooks{ReadContent: func() error { return errors.New("disk I/O error") }})
+	_, err := f.s.AddFromFile(ctx, bytes.NewReader(raw), testLimits)
+	var fail *Failure
+	var dup *DuplicateBackup
+	if !errors.As(err, &fail) || errors.As(err, &dup) || !strings.Contains(fail.What, "can't tell whether it already has it, and nothing was added") {
+		t.Fatalf("got %v", err)
+	}
+	if n := count(t, f.db, `SELECT count(*) FROM backups`); n != 0 {
+		t.Fatalf("%d backups added", n)
+	}
+	if got := backupFilesIn(t, f.s.Dir()); !slices.Equal(got, before) {
+		t.Fatalf("files: %v", got)
 	}
 }

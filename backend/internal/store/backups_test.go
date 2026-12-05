@@ -38,7 +38,7 @@ func TestABackupStartsPinnedByWhyItWasMade(t *testing.T) {
 	db := withPictureRows(t)
 	ctx := context.Background()
 	for i, r := range BackupReasons {
-		b := NewBackup{FileName: "hops-backup-" + r + ".db.gz", MadeAt: int64(1000 + i), Reason: r, Bytes: 5}
+		b := NewBackup{FileName: "hops-backup-" + r + ".db.gz", MadeAt: int64(1000 + i), Reason: r, Bytes: 5, ContentSHA256: testContent}
 		if r == "added" {
 			b.AddedAt = 2000
 		}
@@ -62,7 +62,7 @@ func TestABackupStartsPinnedByWhyItWasMade(t *testing.T) {
 func TestABackupsRowAndPicturesAreWrittenTogether(t *testing.T) {
 	db := withPictureRows(t)
 	ctx := context.Background()
-	id, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-a.db.gz", MadeAt: 5, Reason: "by-you", Bytes: 9},
+	id, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-a.db.gz", MadeAt: 5, Reason: "by-you", Bytes: 9, ContentSHA256: testContent},
 		[]string{sha2, sha1, sha1})
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +76,7 @@ func TestABackupsRowAndPicturesAreWrittenTogether(t *testing.T) {
 	}
 
 	// A picture with no row: refused, and nothing is written (no row without its pictures).
-	_, err = RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-b.db.gz", MadeAt: 6, Reason: "by-you", Bytes: 9},
+	_, err = RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-b.db.gz", MadeAt: 6, Reason: "by-you", Bytes: 9, ContentSHA256: testContent},
 		[]string{sha1, "4444444444444444444444444444444444444444444444444444444444444444"})
 	var f *Failure
 	if !errors.As(err, &f) {
@@ -94,12 +94,14 @@ func TestABackupThatBreaksARuleIsRefusedInPlainWords(t *testing.T) {
 	db := withPictureRows(t)
 	ctx := context.Background()
 	for name, b := range map[string]NewBackup{
-		"bad name":          {FileName: "backup.db.gz", MadeAt: 1, Reason: "by-you", Bytes: 1},
-		"bad reason":        {FileName: "hops-backup-x.db.gz", MadeAt: 1, Reason: "manual", Bytes: 1},
-		"added, no time":    {FileName: "hops-backup-y.db.gz", MadeAt: 1, Reason: "added", Bytes: 1},
-		"upgrade_to wrong":  {FileName: "hops-backup-z.db.gz", MadeAt: 1, Reason: "startup", UpgradeTo: "3.3.0", Bytes: 1},
-		"empty file":        {FileName: "hops-backup-w.db.gz", MadeAt: 1, Reason: "startup", Bytes: 0},
-		"no time it's made": {FileName: "hops-backup-v.db.gz", MadeAt: 0, Reason: "startup", Bytes: 1},
+		"bad name":          {FileName: "backup.db.gz", MadeAt: 1, Reason: "by-you", Bytes: 1, ContentSHA256: testContent},
+		"bad reason":        {FileName: "hops-backup-x.db.gz", MadeAt: 1, Reason: "manual", Bytes: 1, ContentSHA256: testContent},
+		"added, no time":    {FileName: "hops-backup-y.db.gz", MadeAt: 1, Reason: "added", Bytes: 1, ContentSHA256: testContent},
+		"upgrade_to wrong":  {FileName: "hops-backup-z.db.gz", MadeAt: 1, Reason: "startup", UpgradeTo: "3.3.0", Bytes: 1, ContentSHA256: testContent},
+		"empty file":        {FileName: "hops-backup-w.db.gz", MadeAt: 1, Reason: "startup", Bytes: 0, ContentSHA256: testContent},
+		"no time it's made": {FileName: "hops-backup-v.db.gz", MadeAt: 0, Reason: "startup", Bytes: 1, ContentSHA256: testContent},
+		"no content print":  {FileName: "hops-backup-u.db.gz", MadeAt: 1, Reason: "startup", Bytes: 1},
+		"bad content print": {FileName: "hops-backup-t.db.gz", MadeAt: 1, Reason: "startup", Bytes: 1, ContentSHA256: "ABC"},
 	} {
 		if _, err := RecordBackup(ctx, db, b, nil); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -113,7 +115,7 @@ func TestABackupThatBreaksARuleIsRefusedInPlainWords(t *testing.T) {
 func TestThePinIsOneValueTheButtonChanges(t *testing.T) {
 	db := withPictureRows(t)
 	ctx := context.Background()
-	id, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-a.db.gz", MadeAt: 5, Reason: "startup", Bytes: 9}, nil)
+	id, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-a.db.gz", MadeAt: 5, Reason: "startup", Bytes: 9, ContentSHA256: testContent}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +139,7 @@ func TestThePinIsOneValueTheButtonChanges(t *testing.T) {
 func TestADamagedBackupIsMarkedAndAFreshOneIsNot(t *testing.T) {
 	db := withPictureRows(t)
 	ctx := context.Background()
-	id, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-a.db.gz", MadeAt: 5, Reason: "startup", Bytes: 9,
+	id, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-a.db.gz", MadeAt: 5, Reason: "startup", Bytes: 9, ContentSHA256: testContent,
 		MadeWithoutCheck: true}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -165,7 +167,7 @@ func TestBackupsListNewestFirst(t *testing.T) {
 	ctx := context.Background()
 	for i, made := range []int64{30, 10, 20, 20} {
 		name := "hops-backup-" + string(rune('a'+i)) + ".db.gz"
-		if _, err := RecordBackup(ctx, db, NewBackup{FileName: name, MadeAt: made, Reason: "startup", Bytes: 1}, nil); err != nil {
+		if _, err := RecordBackup(ctx, db, NewBackup{FileName: name, MadeAt: made, Reason: "startup", Bytes: 1, ContentSHA256: testContent}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -187,7 +189,7 @@ func TestRotationKeepsPinnedDamagedAndTheNewestOthers(t *testing.T) {
 	db := withPictureRows(t)
 	ctx := context.Background()
 	add := func(name string, made int64, reason string) int64 {
-		id, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-" + name + ".db.gz", MadeAt: made, Reason: reason, Bytes: 1}, nil)
+		id, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-" + name + ".db.gz", MadeAt: made, Reason: reason, Bytes: 1, ContentSHA256: testContent}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -233,7 +235,7 @@ func TestRotationKeepsPinnedDamagedAndTheNewestOthers(t *testing.T) {
 func TestDeletingABackupsRowLetsItsPicturesGo(t *testing.T) {
 	db := withPictureRows(t)
 	ctx := context.Background()
-	id, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-a.db.gz", MadeAt: 5, Reason: "by-you", Bytes: 9}, []string{sha1})
+	id, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-a.db.gz", MadeAt: 5, Reason: "by-you", Bytes: 9, ContentSHA256: testContent}, []string{sha1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +279,7 @@ func TestFilesAndRowsAreComparedNeitherHidden(t *testing.T) {
 		}
 	}
 	for _, n := range []string{"both", "row-only"} {
-		if _, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-" + n + ".db.gz", MadeAt: 5, Reason: "startup", Bytes: 1}, nil); err != nil {
+		if _, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-" + n + ".db.gz", MadeAt: 5, Reason: "startup", Bytes: 1, ContentSHA256: testContent}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -329,7 +331,7 @@ func TestAThingNamedLikeABackupThatIsntAFileIsSaid(t *testing.T) {
 	if err := os.Symlink(filepath.Join(dir, "..", "nowhere"), filepath.Join(dir, "hops-backup-link.db.gz")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-link.db.gz", MadeAt: 5, Reason: "startup", Bytes: 1}, nil); err != nil {
+	if _, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-link.db.gz", MadeAt: 5, Reason: "startup", Bytes: 1, ContentSHA256: testContent}, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := CompareBackupFiles(ctx, db, dir)
@@ -352,3 +354,6 @@ func TestANegativeOrZeroKeepIsAFaultNotClamped(t *testing.T) {
 		}
 	}
 }
+
+// testContent is a content print (backups.content_sha256) for a row a test records by hand.
+const testContent = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

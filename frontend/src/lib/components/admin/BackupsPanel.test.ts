@@ -55,6 +55,7 @@ import { anyBeingEditedRefusal } from '$lib/stores/editSession';
 import { downloadDamagedCopy, withHttpStatus } from '$lib/utils/api';
 import { downloadBlob } from '$lib/utils/download';
 import { formatDate, backupTime } from '$lib/utils/dateTime';
+import { BackupAlreadyHadError } from '$lib/utils/backupRetention';
 
 const backup: BackupRow = { name: 'hops-backup-2026-10-25_10-00-00_manual.db', size: 2048, createdAt: '2026-10-25T10:00:00Z', reason: 'by-you', pinned: false };
 
@@ -376,6 +377,33 @@ describe('BackupsPanel', () => {
       `Some old backups couldn't be deleted: the backup from ${backupTime('2026-10-24T09:00:05Z')} (Before a change): the disk wouldn't let HOPS delete it. Delete it on Settings › Backups (1 deleted)`
     );
     fetchMock.mockRestore();
+  });
+
+  // Owner 2026-12-05: "Refuse, name the existing one". The page names it as it names a backup (its time to the
+  // second, what made it), in the one sentence, with nothing before it.
+  it('Add a backup from a file of a backup HOPS already has says so, naming that backup', async () => {
+    const real = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
+      String(url).includes('upload-limits')
+        ? new Response(JSON.stringify({ backup: 1e9 }), { status: 200 })
+        : new Response(JSON.stringify({
+            error: 'HOPS already has this backup, made at 5 Dec 2026 06:23:11 GMT. Nothing was added.', status: 409,
+            existing: { createdAt: '2026-12-05T06:23:11Z', reason: 'by-you' }
+          }), { status: 409, headers: { 'Content-Type': 'application/json' } })
+    );
+    const words = `HOPS already has this backup: ${backupTime('2026-12-05T06:23:11Z')} (You made it).`;
+    expect(words).toMatch(/06:23:11 \(You made it\)\.$/);
+    const err = await real.uploadBackup(new File(['x'], 'renamed.zip')).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BackupAlreadyHadError);
+    expect((err as Error).message).toBe(words);
+    fetchMock.mockRestore();
+    vi.mocked(uploadBackup).mockRejectedValueOnce(new BackupAlreadyHadError(words));
+    const bad = vi.spyOn(toast, 'error');
+    render(BackupsPanel);
+    const input = await screen.findByLabelText('Backup file to upload');
+    await fireEvent.change(input, { target: { files: [new File(['x'], 'renamed.zip')] } });
+    expect(await screen.findByText(words, { selector: '.alert-error' })).toBeTruthy();
+    expect(bad).toHaveBeenCalledWith(words);
   });
 
   it('a pin that fails says so, never shown as done', async () => {

@@ -600,6 +600,20 @@ export interface BackupNotDeleted {
   why: string;
 }
 
+/** Go: store.BackupAlreadyHad */
+export interface BackupAlreadyHad {
+  error: string;
+  status: number;
+  existing: BackupNamed;
+}
+
+/** Go: store.BackupNamed */
+export interface BackupNamed {
+  createdAt: string;
+  reason: BackupReason;
+  upgradeTo?: string;
+}
+
 /** Go: store.LeftoversDeleted */
 export interface LeftoversDeleted {
   deleted: number;

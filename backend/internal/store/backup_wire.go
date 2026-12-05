@@ -105,6 +105,21 @@ type BackupProblem struct {
 	Backups []BackupNotDeleted `json:"backups,omitempty"`
 }
 
+// BackupAlreadyHad is Add a backup from a file's refusal (409) of a file whose database a listed backup holds
+// (owner 2026-12-05: "Refuse, name the existing one"); the page names Existing as it names a backup.
+type BackupAlreadyHad struct {
+	Error    string      `json:"error"`
+	Status   int         `json:"status"`
+	Existing BackupNamed `json:"existing"`
+}
+
+// BackupNamed is what the page names a backup by: when it was made (UTC, ending in Z) and what made it.
+type BackupNamed struct {
+	CreatedAt string `json:"createdAt"`
+	Reason    string `json:"reason" ts:"BackupReason"`
+	UpgradeTo string `json:"upgradeTo,omitempty"`
+}
+
 // BackupNotDeleted is a backup HOPS couldn't delete, with what the page names it by (its time, what made it), and
 // why, in plain words (owner 2026-12-05: a backup is named by its time to the second, never its file name).
 type BackupNotDeleted struct {

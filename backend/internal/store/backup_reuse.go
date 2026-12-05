@@ -5,10 +5,12 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -97,10 +99,48 @@ func keptDataPrint(ctx context.Context, db *sql.DB) (string, error) {
 			tables = append(tables, t)
 		}
 	}
+	return tablesPrint(ctx, db, tables)
+}
+
+// ContentPrint is a backup's content fingerprint (backups.content_sha256): every table of the scrubbed database
+// copy, with its columns and rows, row by row, whatever the file's name, its compression or the bytes SQLite laid
+// them out in (a copy scrubbed again, or compacted, prints the same). Two backups with the same print hold the
+// same data: Add a backup from a file refuses a file whose print a listed backup has (owner 2026-12-05). Works on
+// either form (an old-form backup's own tables).
+func ContentPrint(ctx context.Context, db *sql.DB) (string, error) {
+	rows, err := db.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\' ORDER BY name`)
+	if err != nil {
+		return "", err
+	}
+	var tables []string
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			rows.Close()
+			return "", err
+		}
+		tables = append(tables, t)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return "", err
+	}
+	if len(tables) == 0 {
+		return "", errors.New("the database has no tables")
+	}
+	return tablesPrint(ctx, db, tables)
+}
+
+// tablesPrint fingerprints the named tables (sorted), each with its columns and its rows in the order of every
+// column; nothing is held in memory but one row.
+func tablesPrint(ctx context.Context, db *sql.DB, tables []string) (string, error) {
+	tables = slices.Clone(tables)
 	sort.Strings(tables)
 	h := sha256.New()
 	for _, t := range tables {
-		rows, err := db.QueryContext(ctx, `SELECT * FROM "`+t+`"`)
+		quoted := `"` + strings.ReplaceAll(t, `"`, `""`) + `"`
+		rows, err := db.QueryContext(ctx, `SELECT * FROM `+quoted)
 		if err != nil {
 			return "", err
 		}
@@ -114,7 +154,7 @@ func keptDataPrint(ctx context.Context, db *sql.DB) (string, error) {
 		for i := range cols {
 			order[i] = fmt.Sprint(i + 1)
 		}
-		rows, err = db.QueryContext(ctx, `SELECT * FROM "`+t+`" ORDER BY `+strings.Join(order, ", "))
+		rows, err = db.QueryContext(ctx, `SELECT * FROM `+quoted+` ORDER BY `+strings.Join(order, ", "))
 		if err != nil {
 			return "", err
 		}

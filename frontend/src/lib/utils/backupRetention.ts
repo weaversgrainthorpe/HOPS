@@ -1,7 +1,7 @@
 import type { BackupRetention } from './api';
 import { formatCount } from './formatCount';
 import type { BackupReason } from '$lib/generated/lists';
-import type { BackupNotDeleted } from '$lib/generated/wire';
+import type { BackupNotDeleted, BackupNamed } from '$lib/generated/wire';
 import { backupTime, type DateStyle } from './dateTime';
 
 /** The words for Number of backups kept, as Settings › Global settings › Backups names it. */
@@ -63,3 +63,14 @@ export function backupKindWords(reason: BackupReason | undefined, upgradeTo?: st
 export function notDeletedWords(list: BackupNotDeleted[], style?: DateStyle): string {
 	return list.map((b) => `the backup from ${backupTime(b.createdAt, style)} (${backupKindWords(b.reason, b.upgradeTo)}): ${b.why}`).join('; ');
 }
+
+/**
+ * Add a backup from a file refused a file whose database HOPS already has as a backup (owner, 2026-12-05: "Refuse,
+ * name the existing one"): "HOPS already has this backup: 5 Dec 2026, 06:23:11 (You made it)."
+ */
+export function alreadyHadWords(b: BackupNamed, style?: DateStyle): string {
+	return `HOPS already has this backup: ${backupTime(b.createdAt, style)} (${backupKindWords(b.reason, b.upgradeTo)}).`;
+}
+
+/** Add a backup from a file's refusal of a backup HOPS already has: its message is the whole sentence to show. */
+export class BackupAlreadyHadError extends Error {}

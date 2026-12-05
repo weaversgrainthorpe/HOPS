@@ -96,7 +96,7 @@ var wantTables = map[string]string{
 	"syslog_certificates": "position INTEGER, pem TEXT",
 	// §2.8
 	"backups": "id INTEGER, file_name TEXT, made_at INTEGER, added_at INTEGER, reason TEXT, upgrade_to TEXT, " +
-		"pinned INTEGER, made_without_check INTEGER, made_at_unknown INTEGER, damaged_at INTEGER, damage_detail TEXT, bytes INTEGER",
+		"pinned INTEGER, made_without_check INTEGER, made_at_unknown INTEGER, damaged_at INTEGER, damage_detail TEXT, bytes INTEGER, content_sha256 TEXT",
 	"backup_pictures": "backup_id INTEGER, picture_sha256 TEXT",
 	"db_health": "id INTEGER, last_full_check_at INTEGER, last_full_check TEXT, damaged_at INTEGER, " +
 		"damaged_found_by TEXT, damage_detail TEXT",

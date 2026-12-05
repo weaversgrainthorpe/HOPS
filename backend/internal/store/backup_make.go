@@ -124,6 +124,9 @@ type BackupHooks struct {
 	// Check, when set, runs before the check of the database before a backup; its error stands for the check
 	// failing to run.
 	Check func() error
+	// ReadContent, when set, runs before Add a backup from a file reads what the file holds; its error stands for
+	// that read failing.
+	ReadContent func() error
 }
 
 // BackupService makes, lists and deletes backups of the database it is given, in dataDir's backups folder.
@@ -282,7 +285,7 @@ func (s *BackupService) make(ctx context.Context, reason, upgradeTo string) (*Ba
 	if err := Scrub(ctx, tmp); err != nil {
 		return nil, err
 	}
-	pictures, err := checkBackupCopy(ctx, tmp)
+	pictures, content, err := checkBackupCopy(ctx, tmp)
 	if err != nil {
 		return nil, err
 	}
@@ -306,7 +309,7 @@ func (s *BackupService) make(ctx context.Context, reason, upgradeTo string) (*Ba
 	var id int64
 	if err == nil {
 		id, err = RecordBackup(ctx, s.db, NewBackup{FileName: name, MadeAt: madeAt, Reason: reason, UpgradeTo: upgradeTo,
-			MadeWithoutCheck: unchecked, Bytes: info.Size()}, pictures)
+			MadeWithoutCheck: unchecked, Bytes: info.Size(), ContentSHA256: content}, pictures)
 	}
 	if err != nil {
 		// No file without its facts (design §4.5): the file goes, and the failure says so. If it can't be deleted
@@ -433,10 +436,10 @@ func (s *BackupService) newName(ctx context.Context, madeAt int64, reason, upgra
 
 // checkBackupCopy checks the scrubbed copy at path before it is kept: sound, in this HOPS's form, and which
 // pictures it needs (read from the copy itself, so the list is exactly the copy's).
-func checkBackupCopy(ctx context.Context, path string) (pictures []string, err error) {
+func checkBackupCopy(ctx context.Context, path string) (pictures []string, content string, err error) {
 	db, err := openCopyReadOnly(path)
 	if err != nil {
-		return nil, failure(backupCheckFailed, "opening the copy", err)
+		return nil, "", failure(backupCheckFailed, "opening the copy", err)
 	}
 	defer func() {
 		if cerr := db.Close(); cerr != nil && err == nil {
@@ -445,19 +448,26 @@ func checkBackupCopy(ctx context.Context, path string) (pictures []string, err e
 	}()
 	problems, err := quickCheck(ctx, db)
 	if err != nil {
-		return nil, failure(backupCheckFailed, "checking the copy", err)
+		return nil, "", failure(backupCheckFailed, "checking the copy", err)
 	}
 	if len(problems) > 0 {
-		return nil, failure(backupCheckFailed, "checking the copy", errors.New(strings.Join(problems, "; ")))
+		return nil, "", failure(backupCheckFailed, "checking the copy", errors.New(strings.Join(problems, "; ")))
 	}
 	form, err := FindForm(ctx, db)
 	if err != nil {
-		return nil, failure(backupCheckFailed, "reading the copy's form", err)
+		return nil, "", failure(backupCheckFailed, "reading the copy's form", err)
 	}
 	if form != FormNew {
-		return nil, failure(backupCheckFailed, "reading the copy's form", fmt.Errorf("form %q", form))
+		return nil, "", failure(backupCheckFailed, "reading the copy's form", fmt.Errorf("form %q", form))
 	}
-	return NeededPictures(ctx, db)
+	pictures, err = NeededPictures(ctx, db)
+	if err != nil {
+		return nil, "", err
+	}
+	if content, err = ContentPrint(ctx, db); err != nil {
+		return nil, "", failure(backupCheckFailed, "reading what the copy holds", err)
+	}
+	return pictures, content, nil
 }
 
 // openCopyReadOnly opens a database copy without changing it.

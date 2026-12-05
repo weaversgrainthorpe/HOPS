@@ -328,6 +328,20 @@ func TestBackupsTablesDownloadAndAddFromAFile(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(r.config.DataDir, "backups", ".upload-*")); len(left) != 0 {
 		t.Fatalf("a refused file's working files were left: %v", left)
 	}
+	// The same backup, while HOPS still lists it: refused, naming it (owner 2026-12-05), and nothing is stored.
+	code, body = uploadTo(t, h, "/api/backups/upload", "renamed.zip", "application/zip", archive, nil, session, csrf)
+	existing, _ := body["existing"].(map[string]any)
+	if code != http.StatusConflict || existing["createdAt"] != madeAt || existing["reason"] != "by-you" ||
+		!strings.HasPrefix(fmt_(body["error"]), "HOPS already has this backup") {
+		t.Fatalf("a backup HOPS already has: %d %v", code, body)
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != 1 {
+		t.Fatalf("%d rows after a refused copy", n)
+	}
+	// Once its row is deleted it is no longer a match: added.
+	if code, _ := send(t, h, http.MethodDelete, "/api/backups/"+name, nil, session, csrf); code != http.StatusOK {
+		t.Fatalf("delete: %d", code)
+	}
 	code, body = uploadTo(t, h, "/api/backups/upload", "mine.zip", "application/zip", archive, nil, session, csrf)
 	added, _ := body["name"].(string)
 	if code != http.StatusOK || !strings.HasSuffix(added, "_uploaded.db.gz") || body["count"] == nil {

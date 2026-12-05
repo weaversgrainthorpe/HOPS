@@ -24,7 +24,7 @@ import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader
 import { leaseRefusalText } from './editLeaseText';
 import { dateStyleValue, formatDuration, formatTimeOrDateTime, isKnownTime, noteServerDateHeader } from './dateTime';
 import { formatCount } from '$lib/utils/formatCount';
-import { notDeletedWords } from './backupRetention';
+import { notDeletedWords, alreadyHadWords, BackupAlreadyHadError } from './backupRetention';
 
 const API_BASE = '/api';
 
@@ -1488,7 +1488,7 @@ export async function getHelperActions(id: string): Promise<ActionsView> {
 // Settings › Backups. The shapes are the server's own (generated), used as they are sent.
 import type {
   BackupsAnswer, BackupRow, BackupProblem, BackupRetention, BackupCount, DamagedCopy, BackupMade, BackupPicturesPlan,
-  BackupCleanupPlan, BackupLeftover, BackupCleanupDone, LeftoversDeleted, BackupNotDeleted
+  BackupCleanupPlan, BackupLeftover, BackupCleanupDone, LeftoversDeleted, BackupNotDeleted, BackupNamed, BackupAlreadyHad
 } from '$lib/generated/wire';
 export type {
   BackupsAnswer, BackupRow, BackupProblem, BackupRetention, BackupCount, DamagedCopy, BackupLeftovers, BackupLeftover,
@@ -1650,6 +1650,11 @@ export async function uploadBackup(file: File): Promise<{ name: string; message:
     body: formData,
   });
   if (!response.ok) {
+    // A backup HOPS already has (409): named as the page names a backup. Any other answer: HOPS's own words.
+    if (response.status === 409) {
+      const existing = await alreadyHadIn(response.clone());
+      if (existing) throw new BackupAlreadyHadError(alreadyHadWords(existing));
+    }
     throw new Error(await uploadErrorMessage(response, "Couldn't upload the file"));
   }
   const resp = await response.json();
@@ -1661,6 +1666,19 @@ export async function uploadBackup(file: File): Promise<{ name: string; message:
     ...(resp.madeAtUnknown === true ? { madeAtUnknown: true } : {}),
     count: parseBackupCount(resp.count)
   };
+}
+
+/** The backup a 409 from Add a backup from a file names; null when the answer isn't that refusal (its words are then shown as sent). */
+async function alreadyHadIn(response: Response): Promise<BackupNamed | null> {
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch (err) {
+    console.error("HOPS refused the backup with an answer this page can't read; its own words are shown", err);
+    return null;
+  }
+  const e = (body as BackupAlreadyHad | null)?.existing;
+  return e && typeof e.createdAt === 'string' && typeof e.reason === 'string' ? e : null;
 }
 
 /** Create backup: a backup you make (the one reason the page sends, as HOPS stores it). */

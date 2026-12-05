@@ -562,7 +562,7 @@ func TestALeftoverDeleteNeverTakesAFileStillBeingAdded(t *testing.T) {
 		t.Fatalf("the delete didn't wait for the add: %v", err)
 	case <-time.After(200 * time.Millisecond):
 	}
-	if _, err := RecordBackup(ctx, f.db, NewBackup{FileName: name, MadeAt: f.now, AddedAt: f.now, Reason: backupAdded, Bytes: 1}, nil); err != nil {
+	if _, err := RecordBackup(ctx, f.db, NewBackup{FileName: name, MadeAt: f.now, AddedAt: f.now, Reason: backupAdded, Bytes: 1, ContentSHA256: testContent}, nil); err != nil {
 		f.s.makeMu.Unlock()
 		t.Fatal(err)
 	}
