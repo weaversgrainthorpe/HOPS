@@ -33,9 +33,16 @@ func (r *Router) startBackups() {
 	r.backups.SetKeep(func() store.BackupKeep {
 		return store.BackupKeep{Count: r.settings.Int(settings.KeyBackupCount), Unusable: settingUnusable(r.settings, settings.KeyBackupCount)}
 	})
-	// Start-up held the clean-ups until the number could be read (cmd/hops): it can now. (The one-day wait after
-	// an upgrade is phase 3.6c's.)
-	r.backups.SetCleanupWait(0)
+	// Start-up held the clean-ups until the number could be read (cmd/hops): it can now. After an upgrade that
+	// moved 3.0/3.1's three backup settings to one number, the first automatic clean-up waits a day after it
+	// (Task 172), so the upgrade's list says what it will delete first; a new install's don't wait. A record that
+	// can't be read waits a day from now (never deletes on a guess), and Settings › Backups says until when.
+	until, err := store.FirstCleanupWaitUntil(context.Background(), r.storeDB)
+	if err != nil {
+		logRaw("backups: couldn't read when the backup settings became one number; the first clean-up waits a day", err)
+		until = hopstime.NowMillis() + store.FirstCleanupWait
+	}
+	r.backups.SetCleanupWait(until)
 }
 
 type backupWarningKey struct{}

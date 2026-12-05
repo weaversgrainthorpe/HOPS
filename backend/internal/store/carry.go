@@ -632,10 +632,10 @@ func listMissingPictures(ctx context.Context, q querier, dir string, now int64, 
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				res.MissingPictures = append(res.MissingPictures, name)
-				items = append(items, NoticeItem{Subject: name})
+				items = append(items, NoticeItem{Subject: name, Kind: ItemMissing})
 			} else {
 				res.UncheckedPictures = append(res.UncheckedPictures, LostFact{name, err.Error()})
-				items = append(items, NoticeItem{Subject: name, Detail: "couldn't look for it: " + err.Error()})
+				items = append(items, NoticeItem{Subject: name, Kind: ItemUnchecked, Detail: err.Error()})
 			}
 		}
 	}

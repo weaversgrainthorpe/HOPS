@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"encoding/json"
 	"net/netip"
 	"strconv"
@@ -204,6 +205,26 @@ func oldNumber(d settings.Definition, v string) (int, bool) {
 // backupCount: 3.0 and 3.1's three backup settings → Number of backups kept (the 3.2 rule, Task 172:
 // "if the old "Never keep more than" was changed from its default, use that value; otherwise 100").
 func (c *oldConv) backupCount(old map[string]string, set map[string]any, atDefault *int) error {
+	moved := false
+	for _, k := range []string{oldKeyBackupKeepCount, oldKeyBackupKeepDays, oldKeyBackupMaxCount} {
+		if _, ok := old[k]; ok {
+			moved = true
+		}
+	}
+	if moved {
+		// The line saying the move, with the number in effect, after the lines about the old settings (Task 172).
+		defer func() {
+			d, _ := definitionFor(settings.KeyBackupCount)
+			n := fmt.Sprint(d.Default)
+			if v, ok := set[settingColumns[settings.KeyBackupCount]]; ok {
+				n = fmt.Sprint(v)
+			} else if v, ok := old[settings.KeyBackupCount]; ok {
+				n = strings.TrimSpace(v)
+			}
+			c.note(Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: n})
+			c.out.BackupSettingsMoved = true
+		}()
+	}
 	raw, had := old[oldKeyBackupMaxCount]
 	for _, k := range []string{oldKeyBackupKeepCount, oldKeyBackupKeepDays} {
 		v, ok := old[k]

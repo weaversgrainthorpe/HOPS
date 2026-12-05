@@ -16,7 +16,7 @@ var ChangeKinds = []string{
 	ChangeTextColourCleared, ChangeScriptNoComputer,
 	// 2.2, the old tables
 	ChangeSettingDefault, ChangeSettingsAtDefault, ChangeSettingClamped,
-	ChangeSettingDropped, ChangeSettingMoved, ChangeBuiltInKept, ChangeEntryMerged, ChangeEntryDropped,
+	ChangeSettingDropped, ChangeSettingMoved, ChangeBackupNumber, ChangeBuiltInKept, ChangeEntryMerged, ChangeEntryDropped,
 	ChangeEntryFixed, ChangeScansCleared, ChangeNotCarried, ChangeNoticeDropped, ChangeOldTableMissing,
 	ChangeOldTableEmpty, ChangeNoAdmin, ChangeStatusFresh,
 	// 2.3, the data folder

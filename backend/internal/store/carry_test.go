@@ -65,7 +65,7 @@ INSERT INTO removed_picture_uses (removal_id, position, use_no, dashboard, place
 INSERT INTO notices (id, kind, subject, raised_at, count) VALUES
   (1, 'restore-failed', 'hops-backup-live-1.db.gz', 70, 1), (2, 'sample-added', 'Live dashboard', 71, 1),
   (3, 'from-the-future', 'x', 72, 1), (4, 'older-unknown', 'same', 73, 1), (5, 'pictures-missing', 'restore', 74, 1);
-INSERT INTO notice_items (notice_id, position, subject) VALUES (1, 0, 'live item'), (3, 0, 'future item'), (5, 0, 'stale.png');
+INSERT INTO notice_items (notice_id, position, subject, kind) VALUES (1, 0, 'live item', 'missing'), (3, 0, 'future item', 'from-the-future'), (5, 0, 'stale.png', 'missing');
 INSERT INTO version_check (id, last_try_at, last_try, latest_version, latest_url, latest_known_at) VALUES
   (1, 80, 'ok', '3.3.0', 'https://example.com/r', 80);
 INSERT INTO admin (id, username, password_hash, must_change_password) VALUES (1, 'live-admin', 'live-hash', 0);
@@ -90,7 +90,7 @@ INSERT INTO tile_status (item_id, checked_at, outcome) VALUES ('l1', 5, 'ok');
 INSERT INTO notices (id, kind, subject, raised_at, count) VALUES
   (1, 'restore-failed', 'stale', 5, 1), (2, 'sample-added', 'Old dashboard', 6, 1), (3, 'older-unknown', 'same', 7, 1),
   (4, 'older-unknown', 'staged only', 8, 1);
-INSERT INTO notice_items (notice_id, position, subject) VALUES (3, 0, 'staged item');
+INSERT INTO notice_items (notice_id, position, subject, kind) VALUES (3, 0, 'staged item', 'missing');
 INSERT INTO data_facts (id, last_run_version, status_tracking_since_at) VALUES (1, '3.2.0', 2);
 INSERT INTO admin (id, username, password_hash, must_change_password) VALUES (1, 'admin', 'new-hash', 0);
 INSERT INTO sessions (token_hash, created_at, last_used_at, expires_at) VALUES (x'02', 1, 1, 9999999999999);

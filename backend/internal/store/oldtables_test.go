@@ -370,6 +370,44 @@ UPDATE app_settings SET value = '20' WHERE key = 'backup.keep_count'`)
 	}
 }
 
+// The move to one backup number is a line of the upgrade's list (owner, 2026-12-05: "Lines in the list"), with
+// the number in effect; it marks the first clean-up's wait (Task 172, R3.5 MUST). Data with no older backup
+// settings (HOPS 2, a fresh install) has neither.
+func TestTheMoveToOneBackupNumberIsALineAndWaitsTheFirstCleanUp(t *testing.T) {
+	for _, tc := range []struct {
+		release   string
+		form      OldForm
+		set, want string
+	}{
+		{"v3.1.0", OldHOPS3, `UPDATE app_settings SET value = '250' WHERE key = 'backup.max_count'`, "(250)"},
+		{"v3.0.1", OldHOPS3, ``, "(100)"},
+	} {
+		db := oldDB(t, tc.release, adminRow, tc.set)
+		out := mustUpgradeOld(t, db, tc.form)
+		c := changeFor(t, out, ChangeBackupNumber, settings.KeyBackupCount)
+		w := c.Words()
+		for _, part := range []string{`"Number of backups kept" ` + tc.want, "instead of the three backup settings",
+			"every backup you pin", "Settings › Global settings › Backups"} {
+			if !strings.Contains(w, part) {
+				t.Errorf("%s: %q lacks %q", tc.release, w, part)
+			}
+		}
+		if !out.BackupSettingsMoved {
+			t.Errorf("%s: the move isn't marked for the first clean-up's wait", tc.release)
+		}
+	}
+	none := oldDB(t, "v3.1.0", adminRow, `DELETE FROM app_settings WHERE key LIKE 'backup.%'`)
+	out := mustUpgradeOld(t, none, OldHOPS3)
+	for _, c := range out.Changes {
+		if c.Kind == ChangeBackupNumber {
+			t.Fatalf("no older backup settings, yet %+v", c)
+		}
+	}
+	if out.BackupSettingsMoved {
+		t.Fatal("no older backup settings, yet the first clean-up waits")
+	}
+}
+
 // An old table that is there but can't be read is a failure naming it, never "nothing there" (R2), and
 // nothing is written.
 func TestOldTableUnreadableIsAFailure(t *testing.T) {

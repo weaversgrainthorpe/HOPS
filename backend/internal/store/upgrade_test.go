@@ -356,7 +356,7 @@ func listing(t *testing.T, db *sql.DB) []string {
 	t.Helper()
 	var out []string
 	for _, it := range listingLines(t, db) {
-		out = append(out, it.Subject)
+		out = append(out, it.Words)
 	}
 	return out
 }
@@ -543,6 +543,32 @@ func TestUpgradeEachRelease(t *testing.T) {
 				t.Fatalf("second start: %d backups, %d fetches (was %d)", in.backups, in.fetch.calls.Load(), calls)
 			}
 		})
+	}
+}
+
+// Task 172 (R3.5 MUST): an upgrade that moves 3.0/3.1's three backup settings to one number records when, in the
+// same transaction, so the first automatic clean-up waits a day after it; data with no older backup settings (a
+// new install, HOPS 2) records nothing, so its clean-ups don't wait.
+func TestUpgradeRecordsTheFirstCleanUpsWait(t *testing.T) {
+	shortBudget(t)
+	ctx := context.Background()
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	in.mustUpgrade()
+	until, err := FirstCleanupWaitUntil(ctx, in.db)
+	at, done, derr := DoneOnce(ctx, in.db, onceFirstCleanupWait)
+	if err != nil || derr != nil || !done || until != at+FirstCleanupWait || FirstCleanupWait != 24*3600*1000 {
+		t.Fatalf("until %d, done %v at %d: %v %v", until, done, at, err, derr)
+	}
+	if !listed(t, in.db, "instead of the three backup settings it had") {
+		t.Fatalf("the move isn't a line of the list: %q", listing(t, in.db))
+	}
+	none := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json", `DELETE FROM app_settings WHERE key LIKE 'backup.%'`)
+	none.mustUpgrade()
+	if until, err := FirstCleanupWaitUntil(ctx, none.db); err != nil || until != 0 {
+		t.Fatalf("no older backup settings: waits until %d (%v)", until, err)
+	}
+	if until, err := FirstCleanupWaitUntil(ctx, created(t)); err != nil || until != 0 {
+		t.Fatalf("a new install: waits until %d (%v)", until, err)
 	}
 }
 
@@ -896,7 +922,7 @@ func TestUpgradeNewFormRemovesCopyLeftovers(t *testing.T) {
 	var found bool
 	for _, n := range ns {
 		if n.Kind == filesNotRemovedKind {
-			found = len(n.Items) == 1 && strings.Contains(n.Items[0].Subject, `HOPS couldn't remove a temporary copy of a picture `+
+			found = len(n.Items) == 1 && strings.Contains(n.Items[0].Words, `HOPS couldn't remove a temporary copy of a picture `+
 				`it made when it last stopped while copying pictures in`) && strings.HasPrefix(n.Items[0].Detail, outsideTempPrefix+"456: ") &&
 				strings.Contains(n.Words, "couldn't finish tidying up some old files")
 		}
@@ -1043,7 +1069,7 @@ func TestUpgradeResumeGivesTheSpaceBack(t *testing.T) {
 			said := false
 			for _, n := range ns {
 				for _, it := range n.Items {
-					if n.Kind == filesNotRemovedKind && strings.Contains(it.Subject, "hadn't room for HOPS to give back the space") {
+					if n.Kind == filesNotRemovedKind && strings.Contains(it.Words, "hadn't room for HOPS to give back the space") {
 						said = true
 					}
 				}

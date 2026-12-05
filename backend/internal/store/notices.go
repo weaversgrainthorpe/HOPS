@@ -44,28 +44,39 @@ type NoticeKind struct {
 	// never include the detail (shown behind Details) and never a time (the page shows AboutAt and
 	// RaisedAt through the one formatter, tenet 13).
 	Words func(n ShownNotice) string
+	// Items words each fact the notice's list can hold (NoticeItem.Kind), by its kind (batch-2 review C7: a
+	// list holds facts, worded when shown). A kind with no Items holds no list.
+	Items map[string]func(it NoticeItem) string
 }
+
+// The facts a notice's list holds (NoticeItem.Kind).
+const (
+	// ItemMissing: the file named (Subject) isn't there.
+	ItemMissing = "missing"
+	// ItemUnchecked: HOPS couldn't look for the file named (Subject); Detail says why.
+	ItemUnchecked = "unchecked"
+)
 
 // noticeKinds is every kind this HOPS raises. Phase 1.6 names the kinds the backups, the restore, the
 // database check and the picture passes raise; phase 3.6 adds each other kind as its raiser moves onto
 // this table (today's armed notices and once markers), each with what it is about.
 var noticeKinds = map[string]NoticeKind{
-	"restore-failed": {AboutInstall, func(n ShownNotice) string {
+	"restore-failed": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "The restore" + of(n.Subject) + " didn't happen. HOPS is still using the data it had before, " +
 			"unchanged. Open Details to see why, then try the restore again on Settings › Backups"
 	}},
-	"restore-recovered": {AboutInstall, func(n ShownNotice) string {
+	"restore-recovered": {About: AboutInstall, Words: func(n ShownNotice) string {
 		if n.Subject == "undone" {
 			return "A restore was interrupted, so HOPS undid it when it started again: your data is as it was before " +
 				"the restore. Try the restore again on Settings › Backups"
 		}
 		return "A restore was interrupted, and HOPS finished it when it started again: the restored data is in use"
 	}},
-	"backup-failed": {AboutInstall, func(n ShownNotice) string {
+	"backup-failed": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS couldn't make a backup" + inBrackets(reasonWords(n.Subject)) + ". Your data is unchanged. Open " +
 			"Details to see why; Back up now on Settings › Backups tries again"
 	}},
-	"upgrade-backup-failed": {AboutInstall, func(n ShownNotice) string {
+	"upgrade-backup-failed": {About: AboutInstall, Words: func(n ShownNotice) string {
 		to := ""
 		if n.Subject != "" {
 			to = " to " + n.Subject
@@ -73,37 +84,40 @@ var noticeKinds = map[string]NoticeKind{
 		return "HOPS couldn't make the backup before the upgrade" + to + ", so it didn't change your data. " +
 			"Open Details to see why, then restart HOPS from Settings › Global settings to try again"
 	}},
-	"rotation-failed": {AboutInstall, func(ShownNotice) string {
+	"rotation-failed": {About: AboutInstall, Words: func(ShownNotice) string {
 		return "HOPS couldn't delete older backups it no longer keeps, so they are still in the backups folder. " +
 			"Open Details to see why; Clean up now on Settings › Backups tries again"
 	}},
-	"damaged-copy-kept": {AboutInstall, func(n ShownNotice) string {
+	"damaged-copy-kept": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS kept a copy of the damaged database" + as(n.Subject) + ". Download or delete it on Settings › Backups"
 	}},
-	"damaged-before-restore": {AboutInstall, func(n ShownNotice) string {
+	"damaged-before-restore": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "The database HOPS had before the restore was damaged" + inBrackets(foundByWords(n.Subject)) + ". The " +
 			"restore replaced it; HOPS checks the restored database when it starts. Open Details to see what was found"
 	}},
-	"pictures-removed": {AboutInstall, func(n ShownNotice) string {
+	"pictures-removed": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "Some pictures couldn't be kept" + removalEventWords(n.Subject) + ". See which, and where they were used, " +
 			"on Settings › Database › Removed pictures"
 	}},
-	"picture-not-removed": {AboutInstall, func(n ShownNotice) string {
+	"picture-not-removed": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS couldn't delete a picture file" + inBrackets(n.Subject) + " that nothing uses any more. Delete it on " +
 			"Settings › Backups"
 	}},
-	"restore-facts-lost": {AboutInstall, func(n ShownNotice) string {
+	"restore-facts-lost": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return lostWords(n.Subject) + " couldn't be read from the database HOPS had before the restore (it may be " +
 			"damaged), so " + lostOutcome(n.Subject) + ". The restore itself went ahead"
 	}},
-	"pictures-missing": {AboutInstall, func(n ShownNotice) string {
+	"pictures-missing": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "Some pictures your icons or backgrounds use aren't in HOPS's data folder" + removalEventWords(n.Subject) +
 			", so they show as missing. Settings › Database › Check database lists each one, where it is used, and " +
 			"offers to remove it"
+	}, Items: map[string]func(NoticeItem) string{
+		ItemMissing:   func(NoticeItem) string { return "A picture's file isn't in HOPS's data folder" },
+		ItemUnchecked: func(NoticeItem) string { return "HOPS couldn't look for a picture's file, so it may be missing" },
 	}},
 	// About the data (decision 10; controller, review 1, #4): the listing travels with the data it describes, so a
 	// restore brings the restored data's listing and drops the replaced one.
-	upgradeNoticeKind: {AboutData, func(n ShownNotice) string {
+	upgradeNoticeKind: {About: AboutData, Words: func(n ShownNotice) string {
 		w := "HOPS " + n.Subject + " changed how it stores your data"
 		if n.Subject == "" {
 			w = "HOPS changed how it stores your data"
@@ -113,10 +127,10 @@ var noticeKinds = map[string]NoticeKind{
 		}
 		return w
 	}},
-	filesNotRemovedKind: {AboutInstall, func(n ShownNotice) string {
+	filesNotRemovedKind: {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS couldn't finish tidying up some old files. Each one is listed, with what to do"
 	}},
-	"sample-added": {AboutData, func(n ShownNotice) string {
+	"sample-added": {About: AboutData, Words: func(n ShownNotice) string {
 		return "HOPS added the sample dashboard" + space(quotedOrNone(n.Subject)) + ". Change it or delete it as you like"
 	}},
 }
@@ -277,10 +291,13 @@ type NewNotice struct {
 	Items   []NoticeItem
 }
 
-// NoticeItem is one entry of a notice's list.
+// NoticeItem is one entry of a notice's list: a fact (batch-2 review C7), never a sentence.
 type NoticeItem struct {
-	Subject string
-	Detail  string
+	Subject string // a name the fact is about (a file); shown behind Details
+	Kind    string // what is true of it: a fact the notice's kind words (NoticeKind.Items)
+	Detail  string // raw technical words, shown only behind Details
+	// Words: the line's plain words, made when shown (ListNotices); never stored.
+	Words string
 }
 
 // ShownNotice is a stored notice with its words.
@@ -308,8 +325,14 @@ func RaiseNotice(ctx context.Context, db *sql.DB, n NewNotice) error {
 // count, detail and list). A kind HOPS's code doesn't name is refused: that is a fault in HOPS, never
 // stored quietly.
 func raiseNotice(ctx context.Context, q querier, n NewNotice) error {
-	if _, ok := noticeKinds[n.Kind]; !ok {
+	k, ok := noticeKinds[n.Kind]
+	if !ok {
 		return failure(noticeFailed, "raising a notice", fmt.Errorf("kind %q is not one HOPS names", n.Kind))
+	}
+	for _, it := range n.Items {
+		if k.Items[it.Kind] == nil {
+			return failure(noticeFailed, "raising a "+n.Kind+" notice", fmt.Errorf("its list's fact %q is not one HOPS words", it.Kind))
+		}
 	}
 	if n.At <= 0 {
 		return failure(noticeFailed, "raising a "+n.Kind+" notice", errors.New("no time it was raised"))
@@ -340,8 +363,8 @@ WHERE id = ?`, n.At, nullMoment(n.AboutAt), nullText(n.Detail), id); err != nil 
 		}
 	}
 	for i, it := range n.Items {
-		if _, err := q.ExecContext(ctx, `INSERT INTO notice_items (notice_id, position, subject, detail) VALUES (?, ?, ?, ?)`,
-			id, i, it.Subject, nullText(it.Detail)); err != nil {
+		if _, err := q.ExecContext(ctx, `INSERT INTO notice_items (notice_id, position, subject, kind, detail) VALUES (?, ?, ?, ?, ?)`,
+			id, i, it.Subject, it.Kind, nullText(it.Detail)); err != nil {
 			return failure(noticeFailed, "adding the "+n.Kind+" notice's list", err)
 		}
 	}
@@ -370,7 +393,7 @@ func ListNotices(ctx context.Context, q querier) ([]ShownNotice, error) {
 	if err := rows.Err(); err != nil {
 		return nil, failure(noticeReadFailed, "reading the notices", err)
 	}
-	items, err := q.QueryContext(ctx, `SELECT notice_id, subject, coalesce(detail, '') FROM notice_items ORDER BY notice_id, position`)
+	items, err := q.QueryContext(ctx, `SELECT notice_id, subject, kind, coalesce(detail, '') FROM notice_items ORDER BY notice_id, position`)
 	if err != nil {
 		return nil, failure(noticeReadFailed, "reading the notices' lists", err)
 	}
@@ -378,7 +401,7 @@ func ListNotices(ctx context.Context, q querier) ([]ShownNotice, error) {
 	for items.Next() {
 		var id int64
 		var it NoticeItem
-		if err := items.Scan(&id, &it.Subject, &it.Detail); err != nil {
+		if err := items.Scan(&id, &it.Subject, &it.Kind, &it.Detail); err != nil {
 			return nil, failure(noticeReadFailed, "reading a notice's list", err)
 		}
 		if i, ok := at[id]; ok {
@@ -396,19 +419,41 @@ func ListNotices(ctx context.Context, q querier) ([]ShownNotice, error) {
 	for id, cs := range lines {
 		if i, ok := at[id]; ok {
 			for _, c := range cs {
-				out[i].Items = append(out[i].Items, NoticeItem{Subject: c.Words(), Detail: c.Detail()})
+				out[i].Items = append(out[i].Items, NoticeItem{Words: c.Words(), Detail: c.Detail()})
 			}
 		}
 	}
 	for i := range out {
-		if k, ok := noticeKinds[out[i].Kind]; ok {
+		k, ok := noticeKinds[out[i].Kind]
+		if ok {
 			out[i].Known, out[i].About = true, k.About
 			out[i].Words = k.Words(out[i])
 		} else {
 			out[i].Words = unknownKindWords(out[i].Kind)
 		}
+		for j, it := range out[i].Items {
+			if it.Words == "" {
+				out[i].Items[j] = itemWords(k.Items, it)
+			}
+		}
 	}
 	return out, nil
+}
+
+// itemWords words a stored fact of a notice's list with its kind's words; the name it is about goes behind
+// Details, with the raw words. A fact the kind doesn't word (a newer HOPS's) is said, never dropped.
+func itemWords(words map[string]func(NoticeItem) string, it NoticeItem) NoticeItem {
+	detail := it.Subject
+	if it.Detail != "" {
+		detail = strings.TrimSpace(detail + ": " + it.Detail)
+	}
+	if w := words[it.Kind]; w != nil {
+		it.Words = w(it)
+	} else {
+		it.Words = "A line this HOPS doesn't recognise (" + quoted(it.Kind) + "); it may come from a newer release of HOPS"
+	}
+	it.Detail = detail
+	return it
 }
 
 // DismissNotice deletes the notice (its list goes with it).
@@ -475,4 +520,22 @@ func DoneOnce(ctx context.Context, q querier, name string) (at int64, done bool,
 		return 0, false, failure(noticeReadFailed, "reading the one-time event "+name, err)
 	}
 	return at, true, nil
+}
+
+// onceFirstCleanupWait records when an upgrade moved 3.0 or 3.1's three backup settings to one number (Task 172):
+// the first automatic clean-up waits FirstCleanupWait after it.
+const onceFirstCleanupWait = "first-cleanup-wait"
+
+// FirstCleanupWait is how long the first automatic clean-up after that move waits, so the upgrade's list says what
+// it will delete before it does (Task 172; owner, 2026-12-05).
+const FirstCleanupWait = 24 * 60 * 60 * 1000 // ms
+
+// FirstCleanupWaitUntil is when the automatic clean-ups may delete backups again after the move to one backup
+// number (0: no move, so no wait: a new install's clean-ups don't wait).
+func FirstCleanupWaitUntil(ctx context.Context, q querier) (int64, error) {
+	at, done, err := DoneOnce(ctx, q, onceFirstCleanupWait)
+	if err != nil || !done {
+		return 0, err
+	}
+	return at + FirstCleanupWait, nil
 }

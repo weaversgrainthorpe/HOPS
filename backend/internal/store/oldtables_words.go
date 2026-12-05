@@ -26,6 +26,10 @@ const (
 	ChangeSettingDropped = "setting-dropped"
 	// ChangeSettingMoved: an old setting now kept as another (Field the old key, New the new key).
 	ChangeSettingMoved = "setting-moved"
+	// ChangeBackupNumber: 3.0 and 3.1's three backup settings became one, Number of backups kept (Task 172; owner,
+	// 2026-12-05: a line of the upgrade's list); New the number in effect. The first clean-up after it waits a day
+	// (OldConverted.BackupSettingsMoved).
+	ChangeBackupNumber = "backup-number"
 	// ChangeBuiltInKept: a built-in icon or category the admin had changed, kept with the changes (Field the
 	// old table, Old HOPS's name, New the name it has).
 	ChangeBuiltInKept = "built-in-kept"
@@ -198,6 +202,11 @@ func oldWords(c Change) (string, bool) {
 	case ChangeSettingClamped:
 		return settingLabel(c.Field) + " was " + settingValueWords(c.Field, c.Old) + ", outside what HOPS allows, so it is now " +
 			settingValueWords(c.Field, c.New), true
+	case ChangeBackupNumber:
+		n := settingValueWords(settings.KeyBackupCount, c.New)
+		return "HOPS now keeps one number for backups, " + settingLabel(settings.KeyBackupCount) + " (" + n + "), instead of " +
+			"the three backup settings it had: it keeps every backup you pin, plus your newest " + n + " others. Change it " +
+			"in Settings › Global settings › Backups", true
 	case ChangeSettingMoved:
 		return settingLabel(c.Field) + " (" + settingValueWords(c.Field, c.Old) + ") is now " + settingLabel(textOf(c.New)), true
 	case ChangeSettingDropped:

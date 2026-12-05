@@ -427,6 +427,13 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
+	if oc.BackupSettingsMoved {
+		// The three backup settings became one: the first automatic clean-up waits a day (Task 172), so the
+		// upgrade's list can say what it will delete before it does. A restored 3.0/3.1 backup waits again.
+		if _, err := MarkDoneOnce(ctx, tx, onceFirstCleanupWait, u.now); err != nil {
+			return nil, err
+		}
+	}
 	if u.restore {
 		if _, err := MarkDoneOnce(ctx, tx, onceRestoreConverted, u.now); err != nil {
 			return nil, err

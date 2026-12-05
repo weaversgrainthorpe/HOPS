@@ -104,7 +104,7 @@ var wantTables = map[string]string{
 		"damaged_found_by TEXT, damage_detail TEXT",
 	// §2.9
 	"notices":      "id INTEGER, kind TEXT, subject TEXT, raised_at INTEGER, count INTEGER, about_at INTEGER, detail TEXT",
-	"notice_items": "notice_id INTEGER, position INTEGER, subject TEXT, detail TEXT",
+	"notice_items": "notice_id INTEGER, position INTEGER, subject TEXT, kind TEXT, detail TEXT",
 	// phase 2.4, controller's ruling NC1 (2026-11-29): the listing's lines as typed facts
 	"upgrade_changes": "notice_id INTEGER, seq INTEGER, kind TEXT, place_kind TEXT, place_id TEXT, place_name TEXT, " +
 		"place_dashboard TEXT, place_tab TEXT, place_folder TEXT, place_part TEXT, field TEXT, reason TEXT, shows_now TEXT, " +

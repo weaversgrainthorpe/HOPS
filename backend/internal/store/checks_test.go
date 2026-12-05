@@ -47,7 +47,7 @@ var fixture = []string{
 	`INSERT INTO backup_picture_names VALUES (1, 'icons/a.png', '` + shaA + `')`,
 	`INSERT INTO db_health VALUES (1, 1, 'sound', NULL, NULL, NULL)`,
 	`INSERT INTO notices VALUES (1, 'backup-failed', 'hops-backup-x', 1, 1, 1, 'disk full')`,
-	`INSERT INTO notice_items VALUES (1, 0, 'Plex', NULL)`,
+	`INSERT INTO notice_items VALUES (1, 0, 'Plex', 'missing', NULL)`,
 	`INSERT INTO upgrade_changes VALUES (1, 0, 'clamped', 'link', 'l1', 'Plex', 'Home', 'Main', 'Apps', 'background', 'opacity', 'too-big', 'generic-icon', '1.5', 'number', '1', 'number', 2, 'cause', 0),
 		(1, 1, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'true', 'yes-no', '2,-', 'per-page', NULL, NULL, 0),
 		(1, 2, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '26', 'picture-data', '4,4', 'size', NULL, NULL, 0),
@@ -243,6 +243,8 @@ var tableCases = []badCase{
 	{"db_health: when, how and what damage was found set together", "db_health", "", "damaged_at = 1, damaged_found_by = 'full-check'"},
 	{"notices.kind: a kind HOPS's code names, starting with a lower-case letter", "notices", "", "kind = 'Backup'"},
 	{"notices.kind: a kind HOPS's code names, starting with a lower-case letter", "notices", "", "kind = ''"},
+	{"notice_items.kind: a fact HOPS's code names, starting with a lower-case letter", "notice_items", "", "kind = 'Missing'"},
+	{"notice_items.kind: a fact HOPS's code names, starting with a lower-case letter", "notice_items", "", "kind = ''"},
 	{"version_check: failure_detail set exactly when the last try failed", "version_check", "", "last_try = 'failed'"},
 	{"version_check: failure_detail set exactly when the last try failed", "version_check", "", "failure_detail = 'x'"},
 	{"version_check: latest_version and latest_known_at set together", "version_check", "", "latest_known_at = NULL"},
@@ -432,8 +434,9 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 402: a backup's content print, 64 lower-case hex digits (owner checkpoint 2026-12-05: no duplicate backups);
 	// 405: upgrade_change_moved's position, x and y, each at least 0 (Task R3.6b: what a folder made bigger moved);
 	// 407: backup_picture_names' path not blank and picture_sha256 a fingerprint (Task R3.6b fix round, S9).
-	if len(names) != 407 {
-		t.Errorf("the schema has %d named rules, the design 407", len(names))
+	// 408: notice_items.kind, a fact HOPS's code names (Task R3.6c, batch-2 review C7).
+	if len(names) != 408 {
+		t.Errorf("the schema has %d named rules, the design 408", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

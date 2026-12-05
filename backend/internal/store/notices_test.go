@@ -53,12 +53,12 @@ func TestANoticesListIsKeptInOrderAndReplacedWhenRaisedAgain(t *testing.T) {
 	ctx := context.Background()
 	raise := func(items ...NoticeItem) {
 		t.Helper()
-		if err := RaiseNotice(ctx, db, NewNotice{Kind: "pictures-removed", Subject: "upgrade", At: 5, Items: items}); err != nil {
+		if err := RaiseNotice(ctx, db, NewNotice{Kind: "pictures-missing", Subject: "restore", At: 5, Items: items}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	raise(NoticeItem{Subject: "Plex"}, NoticeItem{Subject: "NAS", Detail: "404"})
-	raise(NoticeItem{Subject: "Router"})
+	raise(NoticeItem{Subject: "a.png", Kind: ItemMissing}, NoticeItem{Subject: "b.png", Kind: ItemUnchecked, Detail: "404"})
+	raise(NoticeItem{Subject: "Router", Kind: ItemMissing})
 	list, err := ListNotices(ctx, db)
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +84,7 @@ func TestAnUnknownKindIsKeptAndShownNeverDropped(t *testing.T) {
 	ctx := context.Background()
 	// As a newer HOPS would have written it.
 	mustExec(t, db, `INSERT INTO notices (id, kind, subject, raised_at, count, detail) VALUES (7, 'from-the-future', 'x', 3, 1, 'raw words')`)
-	mustExec(t, db, `INSERT INTO notice_items (notice_id, position, subject) VALUES (7, 0, 'item')`)
+	mustExec(t, db, `INSERT INTO notice_items (notice_id, position, subject, kind) VALUES (7, 0, 'item', 'whatever')`)
 	list, err := ListNotices(ctx, db)
 	if err != nil {
 		t.Fatal(err)
@@ -191,5 +191,57 @@ func TestEveryBackupReasonHasItsWords(t *testing.T) {
 		if w := reasonWords(r); strings.Contains(w, "doesn't recognise") {
 			t.Errorf("%s: %q", r, w)
 		}
+	}
+}
+
+// Batch-2 review C7: a notice's list holds facts too (a name, what is true of it, the raw detail), never a
+// sentence; the words come from the notice kind's code when shown, and a fact this HOPS doesn't know is said.
+func TestANoticesListHoldsFactsWordedWhenShown(t *testing.T) {
+	db := created(t)
+	ctx := context.Background()
+	if err := RaiseNotice(ctx, db, NewNotice{Kind: "pictures-missing", Subject: "restore", At: 5, Items: []NoticeItem{
+		{Subject: "a.png", Kind: ItemMissing}, {Subject: "b.png", Kind: ItemUnchecked, Detail: "permission denied"}}}); err != nil {
+		t.Fatal(err)
+	}
+	var stored []string
+	rows, err := db.Query(`SELECT subject || '|' || kind || '|' || ifnull(detail, '') FROM notice_items ORDER BY position`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		stored = append(stored, s)
+	}
+	rows.Close()
+	if strings.Join(stored, ";") != "a.png|missing|;b.png|unchecked|permission denied" {
+		t.Fatalf("stored %q: facts only, no sentence", stored)
+	}
+	// A fact a newer HOPS wrote: kept and said, never dropped.
+	mustExec(t, db, `INSERT INTO notice_items (notice_id, position, subject, kind) SELECT id, 2, 'c.png', 'from-the-future' FROM notices`)
+	list, err := ListNotices(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || len(list[0].Items) != 3 {
+		t.Fatalf("%+v", list)
+	}
+	it := list[0].Items
+	if !strings.Contains(it[0].Words, "isn't in HOPS's data folder") || it[0].Detail != "a.png" {
+		t.Errorf("missing: %+v", it[0])
+	}
+	if !strings.Contains(it[1].Words, "couldn't look for") || !strings.Contains(it[1].Detail, "b.png") ||
+		!strings.Contains(it[1].Detail, "permission denied") || strings.Contains(it[1].Words, "permission denied") {
+		t.Errorf("couldn't look: %+v (the raw words only behind Details)", it[1])
+	}
+	if !strings.Contains(it[2].Words, "doesn't recognise") || !strings.Contains(it[2].Detail, "c.png") {
+		t.Errorf("unknown fact: %+v", it[2])
+	}
+	// Only a fact the notice's kind words is stored.
+	if err := RaiseNotice(ctx, db, NewNotice{Kind: "pictures-missing", Subject: "upgrade", At: 6, Items: []NoticeItem{
+		{Subject: "x.png", Kind: "made-up"}}}); err == nil {
+		t.Fatal("a fact HOPS's code doesn't word was stored")
 	}
 }

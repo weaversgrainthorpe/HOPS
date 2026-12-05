@@ -47,8 +47,8 @@ func sameLines(t *testing.T, db *sql.DB, changes []Change) {
 				c.Shortened = true // a cut value: its line says so
 			}
 		}
-		if got[i].Subject != c.Words() {
-			t.Errorf("line %d (%s) reads back as\n  %q\nwas\n  %q", i, c.Kind, got[i].Subject, c.Words())
+		if got[i].Words != c.Words() {
+			t.Errorf("line %d (%s) reads back as\n  %q\nwas\n  %q", i, c.Kind, got[i].Words, c.Words())
 		}
 		if got[i].Detail != c.Detail() {
 			t.Errorf("line %d (%s) Details read back as %q, was %q", i, c.Kind, got[i].Detail, c.Detail())
@@ -190,7 +190,7 @@ func TestARestoreBringsTheRestoredDatasListing(t *testing.T) {
 	mustCarry(t, f)
 	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 	got := listingLines(t, db)
-	if len(got) != 2 || got[0].Subject != lines[0].Words() || got[1].Subject != lines[1].Words() {
+	if len(got) != 2 || got[0].Words != lines[0].Words() || got[1].Words != lines[1].Words() {
 		t.Fatalf("%+v", got)
 	}
 	if n := count(t, db, `SELECT count(*) FROM upgrade_changes`); n != 2 {

@@ -202,7 +202,7 @@ func TestRebuildChecksForeignKeysBeforeItCommits(t *testing.T) {
 	if _, err := db.Exec(`PRAGMA foreign_keys = OFF`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO notice_items VALUES (99, 0, 'orphan', NULL)`); err != nil {
+	if _, err := db.Exec(`INSERT INTO notice_items VALUES (99, 0, 'orphan', 'missing', NULL)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`PRAGMA foreign_keys = ON`); err != nil {

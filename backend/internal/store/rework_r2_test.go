@@ -137,7 +137,7 @@ func TestResumedTidyListsNonPictureFiles(t *testing.T) {
 	var found bool
 	for _, n := range ns {
 		for _, it := range n.Items {
-			found = found || (n.Kind == filesNotRemovedKind && it.Subject == want)
+			found = found || (n.Kind == filesNotRemovedKind && it.Words == want)
 		}
 	}
 	if !found {

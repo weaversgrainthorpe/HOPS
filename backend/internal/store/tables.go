@@ -476,7 +476,10 @@ func noticeItemsTable() Table {
 		col("notice_id", "INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE"),
 		atLeast("position", "INTEGER NOT NULL", 0),
 		col("subject", "TEXT NOT NULL"),
-		col("detail", "TEXT"),
+		// What is true of the subject: a fact the notice's kind words (batch-2 review C7; decision 12, checked by
+		// HOPS's code). The words come from code when shown, never stored.
+		custom("kind", "TEXT NOT NULL", "a fact HOPS's code names, starting with a lower-case letter", "kind GLOB '[a-z]*'"),
+		col("detail", "TEXT"), // raw technical detail, shown only behind Details
 	}, Keys: []string{"PRIMARY KEY (notice_id, position)"}}
 }
 

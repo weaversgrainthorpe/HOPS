@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -774,5 +775,32 @@ func TestBackupsTablesDailyCleanupNeverRunsTheOldOne(t *testing.T) {
 	}
 	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason = 'startup'`); n < 4 {
 		t.Fatalf("%d start-up backups listed", n)
+	}
+}
+
+// Task 172 (R3.5 MUST): a new install's automatic clean-ups don't wait; an upgrade that moved 3.0/3.1's three
+// backup settings to one number makes the first one wait a day after it, and Settings › Backups says until when.
+func TestBackupsTablesFirstCleanUpWaitsADayOnlyAfterTheMove(t *testing.T) {
+	r, _, _ := tablesInstall(t, "v2_basic.v31.json")
+	if w := r.backups.Facts().CleanupWaitUntil; w != 0 {
+		t.Fatalf("no older backup settings, yet the clean-ups wait until %d", w)
+	}
+	r2, h2, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	at := hopstime.NowMillis() - 3600_000 // upgraded an hour ago
+	mustExecAPI(t, storeDB, fmt.Sprintf(`INSERT INTO once_done (name, done_at) VALUES ('first-cleanup-wait', %d)`, at))
+	r2.startBackups()
+	if w := r2.backups.Facts().CleanupWaitUntil; w != at+store.FirstCleanupWait {
+		t.Fatalf("upgraded: waits until %d, want %d", w, at+store.FirstCleanupWait)
+	}
+	body := backupsListed(t, h2, loginTestUser(t, h2))
+	ret, _ := body["retention"].(map[string]any)
+	if ret == nil || ret["cleanupWaitUntil"] != hopstime.MillisText(at+store.FirstCleanupWait) {
+		t.Fatalf("Settings › Backups isn't told until when: %v", body["retention"])
+	}
+	// A day on, nothing waits.
+	mustExecAPI(t, storeDB, fmt.Sprintf(`UPDATE once_done SET done_at = %d WHERE name = 'first-cleanup-wait'`, at-store.FirstCleanupWait))
+	r2.startBackups()
+	if w := r2.backups.Facts().CleanupWaitUntil; w > hopstime.NowMillis() {
+		t.Fatalf("a day after the move it still waits until %d", w)
 	}
 }
