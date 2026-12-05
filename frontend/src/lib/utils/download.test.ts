@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { downloadBlob, downloadName, backupDownloadName, damagedCopyDownloadName, REVOKE_AFTER_MS } from './download';
+import { downloadBlob, downloadName, backupDownloadName, damagedCopyDownloadName, leftoverBackupDownloadName, REVOKE_AFTER_MS } from './download';
 import { setHopsTimeZone, backupTime } from './dateTime';
 import nameCases from '../../../../backend/internal/hopstime/testdata/download_name_cases.json';
 
@@ -51,6 +51,7 @@ describe('downloadBlob (rulebook 57, audit D12)', () => {
       expect(damagedCopyDownloadName('2026-07-05T06:23:11Z', false)).toBe('hops-damaged-copy-2026-07-05-072311.zip');
       expect(damagedCopyDownloadName('2026-07-05T06:23:11Z', true)).toBe('hops-damaged-copy-as-it-is-2026-07-05-072311.zip');
       expect(damagedCopyDownloadName('2026-07-05T06:23:11Z', false, true)).toBe('hops-restore-that-failed-2026-07-05-072311.zip');
+      expect(leftoverBackupDownloadName('hops-backup-2026-07-05_06-23-11Z-by-you.db.gz', '2026-07-05T06:23:11Z')).toBe('hops-backup-file-2026-07-05-072311.db.gz');
     } finally {
       setHopsTimeZone('UTC');
     }

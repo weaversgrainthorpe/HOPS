@@ -42,6 +42,15 @@ export function backupDownloadName(createdAt: string): string {
 }
 
 /** A damaged copy's download (as it is: with what the damage stopped HOPS taking out), named with when it was kept. */
+/**
+ * A backup file HOPS has no details of, downloaded as it is (to add it back with Add a backup from a file): named
+ * with its saved date, keeping its own ending (.db.gz or .db). The server names it the same way.
+ */
+export function leftoverBackupDownloadName(fileName: string, savedAt: string | undefined): string {
+  const dot = fileName.indexOf('.');
+  return downloadName('backup file', dot >= 0 ? fileName.slice(dot + 1) : 'db', { time: true, now: toMoment(savedAt) ?? undefined });
+}
+
 export function damagedCopyDownloadName(createdAt: string, asItIs: boolean, restoreFailed = false): string {
   const what = restoreFailed ? 'restore that failed' : 'damaged copy';
   return downloadName(asItIs ? `${what} as it is` : what, 'zip', { time: true, now: toMoment(createdAt) ?? undefined });

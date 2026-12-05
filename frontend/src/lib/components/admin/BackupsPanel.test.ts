@@ -16,6 +16,7 @@ vi.mock('$lib/utils/api', async (orig) => ({
   pinBackup: vi.fn(async () => {}),
   discardPendingRestore: vi.fn(async () => {}),
   backupDownloadUrl: (n: string) => `/api/backups/${encodeURIComponent(n)}`,
+  downloadBackupLeftover: vi.fn(),
   checkBackupImages: vi.fn(async () => ({ missing: [] })),
   deleteBackupLeftover: vi.fn(async () => {}),
   deleteLeftoverPictures: vi.fn(async () => ({ deleted: 0, gone: 0, failed: [] })),
@@ -47,7 +48,7 @@ vi.mock('$lib/stores/editSession', async (orig) => ({ ...(await orig<typeof impo
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
 import BackupsPanel from './BackupsPanel.svelte';
-import { getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, type BackupsAnswer, type BackupRow } from '$lib/utils/api';
+import { downloadBackupLeftover, getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, type BackupsAnswer, type BackupRow } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { anyBeingEditedRefusal } from '$lib/stores/editSession';
@@ -834,7 +835,7 @@ describe('BackupsPanel', () => {
     await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Deleted 2 leftover pictures'));
   });
 
-  it('a backup file HOPS has no details of is listed with Delete, asked first', async () => {
+  it('a backup file HOPS has no details of is listed with Download (to add it back) and Delete, asked first', async () => {
     const f = { name: 'hops-backup-2026-01-02_03-04-05Z_manual.db.gz', size: 2048 };
     listed({ backups: [backup], leftovers: { backupFiles: [f], pictureFiles: [] } });
     vi.mocked(deleteBackupLeftover).mockClear();
@@ -844,8 +845,13 @@ describe('BackupsPanel', () => {
     // B3: a short note on the row, and one line above the group says what they are.
     expect(row.textContent?.replace(/\s+/g, ' ')).toContain("2 KB · not in HOPS's list of backups");
     expect(screen.getByTestId('leftover-backups-intro').textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      "Files in the backups folder that aren't in the list above. HOPS can't restore them and never deletes them by itself. To use one, copy it from the backups folder in HOPS's data folder (About HOPS, the ⓘ in the top bar, shows where) and add it with Add a backup from a file."
+      "Files in the backups folder that aren't in the list above. HOPS can't restore them as they are and never deletes them by itself. To use one, click its Download, then add the file with Add a backup from a file."
     );
+    // 3.6b review S3: Download gives the file as it is, to add it back, named by the one namer.
+    vi.mocked(downloadBackupLeftover).mockResolvedValue(new Blob(['db']));
+    vi.mocked(downloadBlob).mockClear();
+    await fireEvent.click(within(row).getByRole('button', { name: `Download "${f.name}"` }));
+    await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^hops-backup-file-.*\.db\.gz$/)));
     // B4: below the backups.
     const list = document.querySelector('[data-backup-name]') as HTMLElement;
     expect(list.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

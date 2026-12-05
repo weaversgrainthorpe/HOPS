@@ -219,7 +219,8 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 		out.Backups = append(out.Backups, backupRow(b))
 	}
 	for _, f := range list.FilesWithNoRow {
-		out.Leftovers.BackupFiles = append(out.Leftovers.BackupFiles, store.BackupLeftover{Name: f.Name, Size: f.Bytes, SizeUnknown: f.SizeUnknown})
+		out.Leftovers.BackupFiles = append(out.Leftovers.BackupFiles, store.BackupLeftover{Name: f.Name, Size: f.Bytes, SizeUnknown: f.SizeUnknown,
+			SavedAt: hopstime.Stamp(f.SavedAt)})
 	}
 	for _, f := range list.PictureFiles {
 		out.Leftovers.PictureFiles = append(out.Leftovers.PictureFiles, store.BackupLeftover{Name: f.Name, Size: f.Bytes, SizeUnknown: f.SizeUnknown})
@@ -433,6 +434,10 @@ func sweepWarning(sw *store.Swept, lead, only string) string {
 // Zero with hundreds of them must not take hundreds of requests). Only files HOPS has no row for; anything else is
 // refused, or (for pictures) counted as already gone.
 func (r *Router) handleBackupLeftover(w http.ResponseWriter, req *http.Request) {
+	if req.Method == http.MethodGet {
+		r.downloadBackupLeftover(w, req)
+		return
+	}
 	if req.Method != http.MethodDelete {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -480,6 +485,35 @@ func (r *Router) handleBackupLeftover(w http.ResponseWriter, req *http.Request) 
 	default:
 		writeDevRefusal(w, "Say which kind of leftover file to delete: \"backup-file\" or \"picture-file\".", http.StatusBadRequest)
 	}
+}
+
+// downloadBackupLeftover serves GET /api/backups/leftover?name=…: a backup file HOPS has no row for, as it is in
+// the backups folder (HOPS made it, scrubbed as every backup is), so it can be added back with Add a backup from a
+// file (3.6b review S3).
+func (r *Router) downloadBackupLeftover(w http.ResponseWriter, req *http.Request) {
+	name := req.URL.Query().Get("name")
+	path, saved, err := r.backups.BackupFileWithNoRow(req.Context(), name)
+	switch {
+	case errors.Is(err, store.ErrNoLeftover), errors.Is(err, store.ErrNotABackupName):
+		writeJSONError(w, "That file is no longer in the backups folder, or HOPS lists it now. Reload the page.", http.StatusNotFound)
+		return
+	case err != nil:
+		logRaw("backups: couldn't find a leftover backup file", err)
+		writeJSONError(w, "Couldn't download the file: "+storePlain(err), http.StatusInternalServerError)
+		return
+	}
+	f, err := os.Open(path) // #nosec G304 -- a backup file's name, checked against the backups' pattern, in the backups folder
+	if err != nil {
+		logRaw("backups: couldn't open a leftover backup file", err)
+		writeJSONError(w, plainFailureNext("Couldn't download the file", err, "Reload the page and try again."), http.StatusInternalServerError)
+		return
+	}
+	defer func() { _ = f.Close() }() // only read
+	_, ext, _ := strings.Cut(name, ".")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+hopstime.DownloadName("backup file", ext, saved, true, "")+`"`)
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeContent(w, req, "", saved, f)
 }
 
 // leftoverGoneText: the leftover file to delete is already gone, or HOPS uses it now (the page reads the list again).

@@ -256,6 +256,8 @@ type LeftoverFile struct {
 	Bytes int64
 	// SizeUnknown: its size couldn't be read (Bytes is then 0); it is still listed, with Delete.
 	SizeUnknown bool
+	// SavedAt: the file's saved date, zero when it couldn't be read (a backup file's download is named by it).
+	SavedAt time.Time
 }
 
 // leftoverFile is the leftover at path, with its size (or that the size couldn't be read).
@@ -267,6 +269,7 @@ func leftoverFile(path string) LeftoverFile {
 		return f
 	}
 	f.Bytes = info.Size()
+	f.SavedAt = time.UnixMilli(backupSavedDate(info)).UTC()
 	return f
 }
 
@@ -432,6 +435,28 @@ func (s *BackupService) DeleteBackupFileWithNoRow(ctx context.Context, name stri
 		return err
 	}
 	return s.removeLeftover(filepath.Join(s.Dir(), name))
+}
+
+// BackupFileWithNoRow is the path of the backup file name in the backups folder that HOPS has no row for (so it
+// can be downloaded, then added back with Add a backup from a file: 3.6b review S3), with when it was saved.
+func (s *BackupService) BackupFileWithNoRow(ctx context.Context, name string) (string, time.Time, error) {
+	if !validBackupName(name) {
+		return "", time.Time{}, ErrNotABackupName
+	}
+	if _, err := s.ByName(ctx, name); err == nil {
+		return "", time.Time{}, ErrNoLeftover
+	} else if !errors.Is(err, ErrNoBackup) {
+		return "", time.Time{}, err
+	}
+	p := filepath.Join(s.Dir(), name)
+	fi, err := os.Lstat(p)
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.Mode().IsRegular()) {
+		return "", time.Time{}, ErrNoLeftover
+	}
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	return p, time.UnixMilli(backupSavedDate(fi)).UTC(), nil
 }
 
 // DeletePictureFileWithNoRow deletes a file in the pictures folder nothing has a row for. One that has a row

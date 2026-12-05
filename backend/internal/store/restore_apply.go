@@ -201,6 +201,14 @@ func (r *RestoreApplied) RestoreNotes() string {
 				countOf(len(c.UncheckedPictures), "picture"), plainerr.SeeLogs))
 		}
 		for _, l := range c.Lost {
+			if l.What == "backups" {
+				// Every backup comes without its list (the scrub empties it), so the list is empty: said truly, with
+				// what to do (3.6b review S3).
+				parts = append(parts, "HOPS couldn't read its list of backups from the data it had before, so the files in "+
+					"its backups folder are listed at the bottom of Settings › Backups as files that aren't in the list. To "+
+					"use one again, click its Download, then add the file with Add a backup from a file")
+				continue
+			}
 			what := groupWords[l.What]
 			if what == "" {
 				what = l.What

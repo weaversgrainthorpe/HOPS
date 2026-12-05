@@ -518,3 +518,24 @@ func TestARestoreWhoseSwapFailsSaysSo(t *testing.T) {
 		t.Fatalf("detail: %q", d)
 	}
 }
+
+// A restore while today's list of backups can't be read: the restored data has no list, which the notes say
+// truly, with what to do; the backup files are then listed as files that aren't in the list (3.6b review S3, S14 (d)).
+func TestARestoreThatCouldntReadTodaysBackupsSaysSoTruly(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, BackupByYou)
+	if _, err := f.s.StageRestore(ctx, b.FileName, newHash); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, f.db, `ALTER TABLE backups RENAME TO backups_unreadable`)
+	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := applied.RestoreNotes()
+	if !strings.Contains(w, "HOPS couldn't read its list of backups from the data it had before, so the files in its backups "+
+		"folder are listed at the bottom of Settings › Backups") || strings.Contains(w, "keeps the backup's own") {
+		t.Fatalf("notes: %q", w)
+	}
+}

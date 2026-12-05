@@ -13,7 +13,7 @@
   import Icon from '@iconify/svelte';
   import {
     EditLeaseError, listBackups, createBackup, restoreBackup, deleteBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, pinBackup,
-    backupDownloadUrl, checkBackupImages, discardPendingRestore, restartHops, deleteBackupLeftover, deleteLeftoverPictures,
+    backupDownloadUrl, downloadBackupLeftover, checkBackupImages, discardPendingRestore, restartHops, deleteBackupLeftover, deleteLeftoverPictures,
     downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, type DamagedCopy,
     type BackupRow, type BackupProblem, type BackupRetention, type BackupCleanupPlan, type BackupLeftover
   } from '$lib/utils/api';
@@ -26,7 +26,7 @@
   import Button from '$lib/components/shared/Button.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
-  import { downloadBlob, backupDownloadName, damagedCopyDownloadName } from '$lib/utils/download';
+  import { downloadBlob, backupDownloadName, damagedCopyDownloadName, leftoverBackupDownloadName } from '$lib/utils/download';
   import Pager from '$lib/components/shared/Pager.svelte';
   import { paginate, readPageSize } from '$lib/utils/pager';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
@@ -403,6 +403,21 @@
       actionType = null;
     }
     await loadBackups();
+  }
+
+  /** Download a backup file HOPS has no details of, as it is, to add it back with Add a backup from a file. */
+  async function handleDownloadLeftover(f: BackupLeftover) {
+    actionError = '';
+    actionInProgress = f.name;
+    actionType = null;
+    try {
+      downloadBlob(await downloadBackupLeftover(f.name), leftoverBackupDownloadName(f.name, f.savedAt));
+    } catch (err) {
+      actionError = led(`Couldn't download "${f.name}"`, err);
+      toast.error(actionError);
+    } finally {
+      actionInProgress = null;
+    }
   }
 
   /** A damaged copy's row label; the backup's unpacked file a restore that failed at a restart set aside reads as such. */
@@ -1034,12 +1049,12 @@
     {/if}
 
     {#if leftoverBackups.length > 0}
-      <!-- THE backup row, for a backup file HOPS has no details of: Delete only (HOPS can't restore or clean it up).
+      <!-- THE backup row, for a backup file HOPS has no details of: Download (to add it back) and Delete (HOPS can't
+           restore or clean it up as it is).
            Below the list (B4), with one line saying what they are, not a sentence on every row (B3). -->
       <p class="intro-line" data-testid="leftover-backups-intro">
-        Files in the backups folder that aren't in the list above. HOPS can't restore them and never deletes them by itself.
-        To use one, copy it from the backups folder in HOPS's data folder (About HOPS, the ⓘ in the top bar, shows where) and add it
-        with Add a backup from a file.
+        Files in the backups folder that aren't in the list above. HOPS can't restore them as they are and never deletes them by itself.
+        To use one, click its Download, then add the file with Add a backup from a file.
       </p>
       <div class="backup-list" data-testid="leftover-backups">
         {#each leftoverBackups as f (f.name)}
@@ -1052,6 +1067,9 @@
               </span>
             </div>
             <div class="backup-actions">
+              <!-- A button, as a damaged copy's Download: the file as it is, to add it back. -->
+              <Button variant="secondary" class="btn-icon" icon="mdi:download" title="Download, to add it back with Add a backup from a file"
+                ariaLabel={`Download "${f.name}"`} loading={busy && actionType === null} disabled={!!actionInProgress} onclick={() => handleDownloadLeftover(f)} />
               <ActionButton action="delete" iconOnly ariaLabel={`Delete "${f.name}"`} busy={busy && actionType === 'delete'} disabled={!!actionInProgress} onclick={() => handleDeleteLeftover(f)} />
             </div>
           </div>

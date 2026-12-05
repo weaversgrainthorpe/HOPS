@@ -1593,6 +1593,17 @@ export async function discardPendingRestore(): Promise<void> {
 }
 
 /** Where a backup downloads from (GET, admin session cookie): one .zip with the database and its images. */
+/** A backup file HOPS has no details of, as it is in the backups folder (to add it back with Add a backup from a file). */
+export async function downloadBackupLeftover(name: string): Promise<Blob> {
+  const response = await fetch(`${API_BASE}/backups/leftover?name=${encodeURIComponent(name)}`, { credentials: 'same-origin' });
+  if (response.status === 401) {
+    noteSessionExpired();
+    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
+  }
+  if (!response.ok) throw withHttpStatus(new Error(await failedAnswerText(response)), response.status);
+  return response.blob();
+}
+
 export function backupDownloadUrl(name: string): string {
   return `${API_BASE}/backups/${encodeURIComponent(name)}`;
 }

@@ -519,6 +519,7 @@ export interface BackupLeftover {
   name: string;
   size: number;
   sizeUnknown?: boolean;
+  savedAt?: string;
 }
 
 /** Go: store.DamagedCopy */

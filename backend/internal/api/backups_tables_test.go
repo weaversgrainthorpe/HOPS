@@ -377,7 +377,8 @@ func TestBackupsTablesVisitorsAndRestore(t *testing.T) {
 		{http.MethodGet, "/api/backups/" + name}, {http.MethodGet, "/api/backups/" + name + "?images=1"},
 		{http.MethodPatch, "/api/backups/" + name}, {http.MethodDelete, "/api/backups/" + name},
 		{http.MethodPost, "/api/backups/upload"}, {http.MethodGet, "/api/backups/cleanup"},
-		{http.MethodPost, "/api/backups/cleanup"}, {http.MethodDelete, "/api/backups/leftover"}} {
+		{http.MethodPost, "/api/backups/cleanup"}, {http.MethodDelete, "/api/backups/leftover"},
+		{http.MethodGet, "/api/backups/leftover?name=" + name}} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(c[0], c[1], strings.NewReader("{}")))
 		if w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), name) {
@@ -576,6 +577,33 @@ func TestBackupsTablesTheSetAsideRestoreIsListedDownloadedAndDeleted(t *testing.
 	for _, p := range []string{kept, kept + "-journal"} {
 		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("%s after Delete: %v", filepath.Base(p), err)
+		}
+	}
+}
+
+// A backup file HOPS has no row for downloads as it is (so it can be added back with Add a backup from a file),
+// named by the one namer; a name HOPS lists, or no such file, is refused (3.6b review S3).
+func TestBackupsTablesALeftoverBackupFileDownloads(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
+	listedName := made["name"].(string)
+	const name = "hops-backup-2026-11-20_10-00-00Z-by-you.db.gz"
+	if err := os.WriteFile(filepath.Join(r.config.DataDir, "backups", name), []byte("the file as it is"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest(http.MethodGet, "/api/backups/leftover?name="+name, nil, session, csrf))
+	if w.Code != http.StatusOK || w.Body.String() != "the file as it is" ||
+		!strings.Contains(w.Header().Get("Content-Disposition"), `filename="hops-backup-file-`) ||
+		!strings.Contains(w.Header().Get("Content-Disposition"), `.db.gz"`) {
+		t.Fatalf("download: %d %v %q", w.Code, w.Header(), w.Body.String())
+	}
+	for _, n := range []string{listedName, "hops-backup-2026-11-21_10-00-00Z-by-you.db.gz", "../hops.db"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, authedRequest(http.MethodGet, "/api/backups/leftover?name="+n, nil, session, csrf))
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("%s: %d", n, w.Code)
 		}
 	}
 }

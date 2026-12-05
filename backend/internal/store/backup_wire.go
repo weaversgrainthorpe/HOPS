@@ -48,6 +48,8 @@ type BackupLeftover struct {
 	Size int64  `json:"size"`
 	// SizeUnknown: HOPS couldn't read the file's size (Size is then 0).
 	SizeUnknown bool `json:"sizeUnknown,omitempty"`
+	// SavedAt: a backup file's saved date (UTC, ending in Z), which names its download; "" when it couldn't be read.
+	SavedAt string `json:"savedAt,omitempty"`
 }
 
 // BackupLeftovers are the leftover files Settings › Backups lists with Delete.
