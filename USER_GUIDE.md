@@ -3576,9 +3576,9 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
   icon or background in the restored data that is at a web address on
   another site, and removes the ones it can't (see [Pictures HOPS
   removed](#pictures-hops-removed)). Once HOPS is back, notices at the top of
-  the page say what the restore did: a converted backup brings its own
-  upgrade notice (**Show the list** names each change), and any picture it
-  couldn't bring back is named. If HOPS couldn't read its list of backups
+  every Settings page say what the restore did: a converted backup brings its own
+  upgrade notice (**Show the list** names each change), and any icon or
+  background whose picture it couldn't bring back is named. If HOPS couldn't read its list of backups
   from the data it had, a notice says so, and the backup files are listed at
   the bottom as files that aren't in the list (see below). If the restore
   can't be put in place when HOPS starts, HOPS goes on with the data it had;
@@ -4380,8 +4380,8 @@ dashboards look as they did: every folder and tile is in the same place at
 the same size, and your folders keep showing their tiles and folders all at the same
 size. The folders that were open inside other folders are closed (in 3.1
 they always showed as their folder tile anyway). A few things do change, and
-**one notice lists everything the upgrade changed**, at the top of the page
-once you sign in: click **Show the list** in it to see each change, and
+**one notice lists everything the upgrade changed**, at the top of every
+Settings page (the gear) once you sign in: click **Show the list** in it to see each change, and
 **Details** beside a line for the technical words. It stays until you
 dismiss it, across restarts.
 
@@ -4482,10 +4482,13 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   setting carries over.
 - **Settings** (port, log level, uploads and so on) carry over. Upload
   limits still at the old HOPS 2 defaults move to the new ones (25 MB for
-  backgrounds, 2 MB for icons), and a notice tells you.
+  backgrounds, 2 MB for icons); limits you had changed are kept. The
+  upgrade's one notice, at the top of every Settings page (the gear) once you
+  sign in, lists each limit it moved, from what to what, and says the ones
+  you had changed were kept: click **Show the list** in it.
 - **Settings with no HOPS 3 equivalent** (a light/dark mode, custom CSS,
   search shortcut or default dashboard you had changed) can't come across.
-  A one-time notice names each one and what to do instead. Importing a
+  The same list names each one and what to do instead. Importing a
   HOPS 2 file lists them too.
 - **The admin pages** moved into **Settings** (the gear). Discovery is at
   **Settings › Discovery**.
