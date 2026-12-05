@@ -88,6 +88,10 @@ func convertFolderIn(t *testing.T, db *sql.DB, df *DataFolder, old *OldConverted
 	}
 	run := &folderRun{db: db, pics: NewPictures(filepath.Join(df.dir, "pictures"))}
 	ctx := context.Background()
+	// The upgrade reads each backup before its transaction (upgrade_backups.go).
+	if err := prepareBackups(ctx, df.dir, df, oldNow); err != nil {
+		return run, err
+	}
 	err := run.pics.WithPictures(ctx, db, func(tx *sql.Tx, add *Adder) (err error) {
 		if run.res, err = df.Write(ctx, tx, add, old, outside); err != nil {
 			return err

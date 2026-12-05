@@ -125,6 +125,12 @@ type oldBackup struct {
 	unresolved []string          // "<kind>/<name>" the release couldn't tell the version of
 	recordWhy  string            // why there is no record: reasonNoRecord or reasonRecordUnreadable
 	staged     map[string]*oldFile
+	// Read by the upgrade before its transaction (upgrade_backups.go): its content print; why it couldn't be
+	// read and when ("" readable); the copy with its picture names, put in its place after the commit.
+	content     string
+	damaged     string
+	damagedAt   int64
+	replacement string
 }
 
 // DataFolder is what an old data folder holds, read into memory (no picture's bytes: those are read again,
@@ -624,7 +630,8 @@ func (df *DataFolder) listUnknown() error {
 	checks := []check{
 		{"", func(e os.DirEntry) bool {
 			// pictures/ is HOPS's own name, read on its own (readNewPictures; review r2, N1).
-			return releasedTopNames[e.Name()] || strings.HasPrefix(e.Name(), outsideTempPrefix) ||
+			// upgradeBackupsWork: an earlier try's copies of the backups, removed by this try (upgrade_backups.go).
+			return releasedTopNames[e.Name()] || strings.HasPrefix(e.Name(), outsideTempPrefix) || e.Name() == upgradeBackupsWork ||
 				(isDir(e) && e.Name() == newPicturesDir)
 		}},
 		{oldAtticDir, func(e os.DirEntry) bool {

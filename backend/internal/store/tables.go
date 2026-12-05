@@ -405,9 +405,9 @@ func backupsTable() Table {
 		col("damage_detail", "TEXT"),
 		atLeast("bytes", "INTEGER NOT NULL", 1),
 		// content_sha256: what the backup holds (ContentPrint), filled when it is made or added; Add a backup from a
-		// file refuses a file whose content a listed backup has (owner 2026-12-05). Empty only on a backup the upgrade
-		// from an older release recorded, until the upgrade's conversion fills it (phase 3.6b).
-		custom("content_sha256", "TEXT", "64 lower-case hex digits", "length(content_sha256) = 64 AND content_sha256 NOT GLOB '*[^0-9a-f]*'"),
+		// file refuses a file whose content a listed backup has (owner 2026-12-05). The upgrade from an older
+		// release takes it for each old backup (phase 3.6b); one it couldn't read has its file's fingerprint, marked damaged.
+		custom("content_sha256", "TEXT NOT NULL", "64 lower-case hex digits", "length(content_sha256) = 64 AND content_sha256 NOT GLOB '*[^0-9a-f]*'"),
 	},
 		Checks: []Check{
 			{"upgrade_to only on a before-upgrade backup", "upgrade_to IS NULL OR reason = 'before-upgrade'"},

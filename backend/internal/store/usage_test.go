@@ -226,7 +226,7 @@ func TestBackupKeepsItsPicture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO backups (id, file_name, made_at, reason, pinned, bytes) VALUES (1, 'hops-backup-2026-11-28_10-00-00Z.db.gz', 1, 'by-you', 1, 10)`); err != nil {
+	if _, err := db.Exec(`INSERT INTO backups (id, file_name, made_at, reason, pinned, bytes, content_sha256) VALUES (1, 'hops-backup-2026-11-28_10-00-00Z.db.gz', 1, 'by-you', 1, 10, '1111111111111111111111111111111111111111111111111111111111111111')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO backup_pictures (backup_id, picture_sha256) VALUES (1, ?)`, fingerprint(b)); err != nil {

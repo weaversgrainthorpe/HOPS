@@ -53,8 +53,8 @@ INSERT INTO picture_files (sha256, media_type, bytes, added_at) VALUES ('`+sha1+
 INSERT INTO icon_categories (id, name, position) VALUES (1, 'Mine', 0);
 INSERT INTO icons (id, picture_sha256, name, category_id, added_by, added_at) VALUES (1, '`+sha1+`', 'Live icon', 1, 'upload', 1);
 INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 10), ('d9', 'Live only', '/l', 1, 4);
-INSERT INTO backups (id, file_name, made_at, reason, pinned, bytes) VALUES
-  (1, 'hops-backup-live-1.db.gz', 100, 'startup', 1, 5), (2, 'hops-backup-live-2.db.gz', 200, 'by-you', 0, 6);
+INSERT INTO backups (id, file_name, made_at, reason, pinned, bytes, content_sha256) VALUES
+  (1, 'hops-backup-live-1.db.gz', 100, 'startup', 1, 5, '1111111111111111111111111111111111111111111111111111111111111111'), (2, 'hops-backup-live-2.db.gz', 200, 'by-you', 0, 6, '2222222222222222222222222222222222222222222222222222222222222222');
 INSERT INTO backup_pictures (backup_id, picture_sha256) VALUES (1, '`+sha2+`'), (2, '`+sha1+`');
 INSERT INTO db_health (id, last_full_check_at, last_full_check, damaged_at, damaged_found_by, damage_detail)
   VALUES (1, 50, 'damaged', 55, 'full-check', 'page 7');

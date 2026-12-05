@@ -223,6 +223,12 @@ func folderWords(c Change) (string, bool) {
 	case ChangeBackupPictureGone:
 		return "The backup " + name + " uses a picture" + file + " that wasn't in HOPS's data folder; restoring that " +
 			"backup lists it as missing", true
+	case ChangeBackupUnreadable:
+		return "The backup " + name + " couldn't be read (Details say why), so HOPS lists it as damaged: it can't be " +
+			"restored. Delete it on Settings › Backups when you no longer want it", true
+	case ChangeBackupNamesNotKept:
+		return "HOPS couldn't write into the backup " + name + " which picture each of its picture names is (Details say " +
+			"why), so restoring that backup lists its pictures as missing", true
 	case ChangeBackupNotRecorded:
 		w := "The file " + name + " in the backups folder is empty, so it isn't a backup HOPS can list"
 		if c.Count > 0 {

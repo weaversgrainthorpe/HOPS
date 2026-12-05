@@ -1,6 +1,8 @@
 package store
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -133,10 +135,10 @@ VALUES ('upload-2', 'Outside', '', 'containers', '', 'https://ok.example.com/o.p
 	in.put("attic/icons/"+fingerprint(oldVer), oldVer)
 	in.putJSON("attic/index.json", map[string]any{"version": 1, "names": map[string]any{
 		"icons/a.png": []string{fingerprint(oldVer), fingerprint(mineIcon)}}})
-	in.put("backups/"+oldStartup, []byte("SQLite format 3\x00startup"))
+	in.put("backups/"+oldStartup, anOldBackup(t, release, "startup", false))
 	in.putJSON("backups/"+oldStartup+".images.json", map[string]any{"version": 1, "images": map[string]string{
 		"icons/a.png": fingerprint(oldVer)}})
-	in.put("backups/"+oldAdded, []byte("SQLite format 3\x00added"))
+	in.put("backups/"+oldAdded, anOldBackup(t, release, "added", false))
 	in.putJSON("backups/"+oldAdded+".images.json", map[string]any{"version": 1, "images": map[string]string{
 		"icons/u.png": fingerprint(addedPic)}})
 	in.put("backups/.images/"+oldAdded+"/icons/u.png", addedPic)
@@ -146,10 +148,53 @@ VALUES ('upload-2', 'Outside', '', 'containers', '', 'https://ok.example.com/o.p
 	return in
 }
 
+// anOldBackup is a real backup file as release made one: its tables, a dashboards document, a note (so two
+// differ) and extra rows, compressed when gz (the upgrade's own safety backup).
+func anOldBackup(t *testing.T, release, note string, gz bool, extra ...string) []byte {
+	t.Helper()
+	dir := t.TempDir()
+	db := openIn(t, dir)
+	execScript(t, db, fixtureText(t, release+".sql"))
+	execScript(t, db, fixtureText(t, release+"-seeds.sql"))
+	doc, err := json.Marshal(rawFixture(t, "configdoc/testdata/v2_basic.v31.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO config (id, data) VALUES (1, ?)`, string(doc)); err != nil {
+		t.Fatal(err)
+	}
+	execScript(t, db, `CREATE TABLE test_note (note TEXT)`)
+	for _, e := range extra {
+		execScript(t, db, e)
+	}
+	if _, err := db.Exec(`INSERT INTO test_note VALUES (?)`, note); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "hops.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !gz {
+		return raw
+	}
+	var b bytes.Buffer
+	zw := gzip.NewWriter(&b)
+	if _, err := zw.Write(raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
 // safety is the test's safety backup: a file in the backups folder, as Task 199's makes, counted.
 func (in *oldInst) safety(ctx context.Context) (string, error) {
 	in.backups++
-	in.put("backups/"+safetyName, []byte("\x1f\x8bthe data as it was"))
+	in.put("backups/"+safetyName, anOldBackup(in.t, "v3.1.0", "the data as it was", true))
 	return safetyName, nil
 }
 
@@ -872,7 +917,7 @@ func TestUpgradeKeepsAnEarlierSafetyBackup(t *testing.T) {
 	shortBudget(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	const earlier = "hops-backup-2026-11-28_23-00-00Z_pre-upgrade-to-3.2.0.db.gz"
-	in.put("backups/"+earlier, []byte("\x1f\x8ban earlier try"))
+	in.put("backups/"+earlier, anOldBackup(t, "v3.1.0", "an earlier try", true))
 	in.mustUpgrade()
 	wantRows(t, in.db, `SELECT reason || ' ' || upgrade_to || ' ' || pinned || ' ' || made_at FROM backups WHERE file_name = '`+earlier+`'`,
 		fmt.Sprintf("before-upgrade 3.2.0 1 %d", oldNow-3600000))

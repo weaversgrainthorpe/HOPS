@@ -770,37 +770,11 @@ func checkUploadedDatabase(ctx context.Context, path string) (string, error) {
 
 // writeOldPictureNames writes, into the old-form copy at path, which fingerprint each old picture address had.
 func writeOldPictureNames(ctx context.Context, path string, pics []archivePicture) error {
-	uri, err := database.SQLiteFileURI(path, "mode=rw")
-	if err != nil {
-		return failure(addFromFileFailed, "naming the backup", err)
+	names := make([]pictureName, len(pics))
+	for i, p := range pics {
+		names[i] = pictureName{path: p.entry.Name, sha: p.sha}
 	}
-	db, err := sql.Open("sqlite", uri)
-	if err != nil {
-		return failure(addFromFileFailed, "opening the backup", err)
-	}
-	defer func() { _ = db.Close() }() // the success path closes it and checks the error
-	db.SetMaxOpenConns(1)
-	err = inTxAs(ctx, db, addFromFileFailed, func(q querier) error {
-		if _, err := q.ExecContext(ctx, `DROP TABLE IF EXISTS `+oldPictureNamesTable); err != nil {
-			return failure(addFromFileFailed, "noting the backup's pictures", err)
-		}
-		if _, err := q.ExecContext(ctx, `CREATE TABLE `+oldPictureNamesTable+` (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL) STRICT`); err != nil {
-			return failure(addFromFileFailed, "noting the backup's pictures", err)
-		}
-		for _, p := range pics {
-			if _, err := q.ExecContext(ctx, `INSERT INTO `+oldPictureNamesTable+` (path, sha256) VALUES (?, ?)`, p.entry.Name, p.sha); err != nil {
-				return failure(addFromFileFailed, "noting the backup's pictures", err)
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	if err := db.Close(); err != nil {
-		return failure(addFromFileFailed, "finishing the backup", err)
-	}
-	return nil
+	return writePictureNames(ctx, path, addFromFileFailed, names)
 }
 
 // readArchive checks every entry and the manifest of an archive, unpacks its database to in.plain, and lists

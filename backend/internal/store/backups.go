@@ -73,7 +73,7 @@ type Backup struct {
 	DamagedAt        int64 // 0: not found damaged
 	DamageDetail     string
 	Bytes            int64
-	ContentSHA256    string // "" only on a backup the upgrade recorded, until phase 3.6b fills it
+	ContentSHA256    string // what it holds (ContentPrint); a backup the upgrade couldn't read: its file's fingerprint
 }
 
 // RecordBackup writes a backup's row and its backup_pictures rows in one transaction, so a backup is
@@ -149,7 +149,7 @@ func ListBackups(ctx context.Context, db *sql.DB) ([]Backup, error) {
 
 func readBackups(ctx context.Context, q querier, where string, args ...any) ([]Backup, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, file_name, made_at, coalesce(added_at, 0), reason, coalesce(upgrade_to, ''),
-  pinned, made_without_check, made_at_unknown, coalesce(damaged_at, 0), coalesce(damage_detail, ''), bytes, coalesce(content_sha256, '')
+  pinned, made_without_check, made_at_unknown, coalesce(damaged_at, 0), coalesce(damage_detail, ''), bytes, content_sha256
   FROM backups `+where+`
   ORDER BY made_at_unknown, made_at DESC, file_name DESC`, args...)
 	if err != nil {

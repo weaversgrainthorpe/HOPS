@@ -192,7 +192,7 @@ func TestAFileThatIsntAUsableBackupIsRefusedSayingWhich(t *testing.T) {
 
 	// The archives below hold the same database as b, which is listed: its print is cleared, so each one's own
 	// refusal is what is said (a listed one is refused first as a backup HOPS already has).
-	mustExec(t, f.db, `UPDATE backups SET content_sha256 = NULL`)
+	mustExec(t, f.db, `UPDATE backups SET content_sha256 = '0000000000000000000000000000000000000000000000000000000000000000'`)
 
 	// A picture changed after the manifest was written.
 	e := entries()
@@ -252,7 +252,7 @@ func TestABareDatabaseIsAddedAndSaidToHaveNoPictures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustExec(t, f.db, `UPDATE backups SET content_sha256 = NULL`) // else refused as a backup HOPS already has
+	mustExec(t, f.db, `UPDATE backups SET content_sha256 = '0000000000000000000000000000000000000000000000000000000000000000'`) // else refused as a backup HOPS already has
 	added, err := f.s.AddFromFile(ctx, bytes.NewReader(gz), testLimits)
 	if err != nil {
 		t.Fatal(err)
@@ -425,7 +425,7 @@ func TestAnAddedBackupWithNoKnownTimeIsSaidAndCountedOldest(t *testing.T) {
 			e[k] = v
 		}
 		e["manifest.json"], _ = json.Marshal(man)
-		mustExec(t, f.db, `UPDATE backups SET content_sha256 = NULL`) // the same database each time: else refused as one HOPS has
+		mustExec(t, f.db, `UPDATE backups SET content_sha256 = '0000000000000000000000000000000000000000000000000000000000000000'`) // the same database each time: else refused as one HOPS has
 		added, err := f.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
 		if err != nil {
 			t.Fatalf("%q: %v", when, err)

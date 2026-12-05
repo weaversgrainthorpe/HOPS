@@ -636,9 +636,13 @@ func (r *FolderConverted) backups() error {
 			r.note(Change{Kind: ChangeBackupNotRecorded, Old: b.name, Reason: reasonEmptyFile, Count: len(b.staged)})
 			continue
 		}
+		if b.content == "" && !r.df.restored {
+			return writeFailed("recording the backup "+trunc(b.name), errors.New("its content wasn't read before the upgrade"))
+		}
 		res, err := r.tx.ExecContext(r.ctx, `INSERT INTO backups (file_name, made_at, added_at, reason, upgrade_to, pinned,
-  made_without_check, bytes) VALUES (?, ?, ?, ?, ?, ?, 0, ?)`, b.name, b.madeAt, nullMoment(b.addedAt), b.reason,
-			nullText(b.upgradeTo), boolInt(b.pinned), b.size)
+  made_without_check, bytes, content_sha256, damaged_at, damage_detail) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`, b.name,
+			b.madeAt, nullMoment(b.addedAt), b.reason, nullText(b.upgradeTo), boolInt(b.pinned), b.size, b.content,
+			nullMoment(b.damagedAt), nullText(b.damaged))
 		if err != nil {
 			return writeFailed("recording the backup "+trunc(b.name), err)
 		}
@@ -648,6 +652,9 @@ func (r *FolderConverted) backups() error {
 		}
 		if b.timeFrom != "" {
 			r.note(Change{Kind: ChangeBackupTime, Old: b.name, Reason: b.timeFrom})
+		}
+		if b.damaged != "" {
+			r.note(Change{Kind: ChangeBackupUnreadable, Old: b.name, Cause: b.damaged})
 		}
 		if b.record == nil {
 			if b.recordWhy != "" {
