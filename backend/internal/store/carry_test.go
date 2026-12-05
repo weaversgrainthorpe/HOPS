@@ -610,3 +610,32 @@ func TestAnEarlierRestoredCheckNoticeNeverSurvivesARestore(t *testing.T) {
 	db := openFile(t, f.staged, "")
 	wantRows(t, db, `SELECT count(*) FROM notices WHERE kind IN ('restored-damaged', 'restored-unchecked')`, "0")
 }
+
+// Review R4 (round 3): the carry finds today's category in the backup ignoring case, as the converter and the
+// Manage categories dialog compare names, so today's pictures join the backup's category of that name and no two
+// categories are left whose names differ only by case. A backup's built-in category the admin gave today's name
+// (ignoring case) is that category too.
+func TestTheCarryMatchesACategoryIgnoringCase(t *testing.T) {
+	f := newCarryFiles(t)
+	live := openFile(t, f.live, "_pragma=foreign_keys(1)")
+	mustExec(t, live, `
+INSERT INTO icon_categories (id, name, position) VALUES (2, 'trips', 1);
+INSERT INTO icons (id, picture_sha256, name, category_id, added_by, added_at) VALUES (2, '`+sha4+`', 'Tent', 2, 'upload', 1);
+INSERT INTO background_categories (id, name, position) VALUES (5, 'holiday', 0);
+INSERT INTO backgrounds (id, picture_sha256, name, category_id, added_by, added_at) VALUES (5, '`+sha2+`', 'Beach', 5, 'upload', 1);`)
+	closeDB(t, live)
+	staged := openFile(t, f.staged, "_pragma=foreign_keys(1)")
+	mustExec(t, staged, `
+INSERT INTO icon_categories (id, name, position) VALUES (2, 'Trips', 1);
+INSERT INTO background_categories (id, builtin_key, name) VALUES (9, 'homelab', 'Holiday');`)
+	closeDB(t, staged)
+	mustCarry(t, f)
+	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
+	wantRows(t, db, `SELECT coalesce(c.builtin_key, ''), c.name, i.name FROM icons i JOIN icon_categories c ON c.id = i.category_id
+WHERE i.name = 'Tent'`, "|Trips|Tent")
+	wantRows(t, db, `SELECT coalesce(c.builtin_key, ''), c.name, b.name FROM backgrounds b JOIN background_categories c ON c.id = b.category_id
+WHERE b.name = 'Beach'`, "homelab|Holiday|Beach")
+	for _, list := range []string{"icon_categories", "background_categories"} {
+		wantRows(t, db, `SELECT count(*) FROM (SELECT lower(name) FROM `+list+` WHERE name IS NOT NULL GROUP BY lower(name) HAVING count(*) > 1)`, "0")
+	}
+}

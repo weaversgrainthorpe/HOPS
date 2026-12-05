@@ -148,22 +148,48 @@ type pictureListCarry struct {
 	iconIDs   map[int64]int64 // today's icon id → its id in the staged file
 }
 
-// findCategory finds today's category c in the staged file: a built-in by its key, one of yours by its name.
+// findCategory finds today's category c in the staged file: a built-in by its key; one of yours by its name,
+// ignoring case as the converter and Manage categories compare names (review R4, round 3), first among the backup's
+// categories of yours, then among its built-ins by the name each shows (the admin's, else its own). So today's
+// pictures join the backup's category of that name, and no two categories are left whose names differ only by case.
 func (w *pictureListCarry) findCategory(table string, c map[string]any) (int64, bool, error) {
-	var id int64
-	var err error
 	if key, ok := c["builtin_key"].(string); ok {
-		err = w.q.QueryRowContext(w.ctx, `SELECT id FROM `+table+` WHERE builtin_key = ?`, key).Scan(&id)
-	} else {
-		err = w.q.QueryRowContext(w.ctx, `SELECT id FROM `+table+` WHERE builtin_key IS NULL AND name = ? ORDER BY position LIMIT 1`, c["name"]).Scan(&id)
+		var id int64
+		err := w.q.QueryRowContext(w.ctx, `SELECT id FROM `+table+` WHERE builtin_key = ?`, key).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, false, nil
+		}
+		if err != nil {
+			return 0, false, fmt.Errorf("looking for a category in the backup: %w", err)
+		}
+		return id, true, nil
 	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, nil
-	}
+	name, _ := c["name"].(string)
+	rows, err := w.q.QueryContext(w.ctx, `SELECT id, coalesce(builtin_key, ''), coalesce(name, '') FROM `+table+
+		` ORDER BY builtin_key IS NOT NULL, position, id`)
 	if err != nil {
 		return 0, false, fmt.Errorf("looking for a category in the backup: %w", err)
 	}
-	return id, true, nil
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var key, shown string
+		if err := rows.Scan(&id, &key, &shown); err != nil {
+			return 0, false, fmt.Errorf("looking for a category in the backup: %w", err)
+		}
+		if shown == "" && key != "" {
+			if b, ok := BuiltInCategory(table, key); ok {
+				shown = b.Name
+			}
+		}
+		if strings.EqualFold(shown, name) {
+			return id, true, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, false, fmt.Errorf("looking for a category in the backup: %w", err)
+	}
+	return 0, false, nil
 }
 
 // addCategory brings today's category c into the staged file: one of yours after the backup's own; its icon is

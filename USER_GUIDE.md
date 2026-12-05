@@ -3563,8 +3563,9 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
   Everything you made goes back to the backup's: dashboards, settings, and
   the icons and backgrounds the backup holds, with their categories. Icons
   and backgrounds you added after that backup was made stay on **Settings ›
-  Icons** and **Settings › Backgrounds**, in their categories; the restored
-  dashboards just don't use them. One you deleted after the backup comes
+  Icons** and **Settings › Backgrounds**, in their categories (where the
+  backup has a category of the same name, capitals aside, they go into that
+  one); the restored dashboards just don't use them. One you deleted after the backup comes
   back. Until then its address answers "not found", although HOPS keeps its
   file while a backup uses it. The list of backups and their pins stay as
   they are now. A backup made by HOPS 3.1 or older is converted to the form
