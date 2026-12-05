@@ -16,7 +16,9 @@ import type { PictureList, Tab as WireTab } from '../../../frontend/src/lib/gene
 // - delete an icon, restore a backup from before the delete, and the image displays again;
 // - a backup downloads as a .zip that holds the image and a manifest;
 // - an uploaded archive, restored, brings its images back even when HOPS no longer has them;
-// - a tampered archive is refused with a visible reason; a legacy .db upload shows its warning.
+// - a tampered archive is refused with a visible reason; a legacy .db upload shows its warning;
+// - a restore gives back the exact version of a picture; a picture file nothing knows is cleared only after a preview.
+// On the new tables since rework 3.6b: one pictures folder named by fingerprint, no attic.
 // Synthetic data only: a fresh data directory and a generated 1×1 PNG.
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -76,11 +78,11 @@ test.describe('backups keep their images', () => {
 
 	const csrf = async () => ({ 'X-CSRF-Token': (await ctx.cookies()).find((c) => c.name === 'hops_csrf')?.value ?? '' });
 	const backupsDialog = () => page.locator('#backups');
-	const list = async () => (await (await page.request.get('/api/backups')).json()) as { backups: { name: string }[]; attic?: { files: number } };
-	// The attic is keyed by content: attic/icons/<sha256>.
-	let iconSha = '';
-	const atticFile = () => path.join(dataDir, 'attic', 'icons', iconSha);
-	const liveFile = () => path.join(dataDir, 'icons', iconFile);
+	type Listed = { backups: { name: string }[]; leftovers: { pictureFiles: { name: string }[]; pictureFilesError?: string } };
+	const list = async () => (await (await page.request.get('/api/backups')).json()) as Listed;
+	// HOPS's pictures folder holds each picture once, named by its fingerprint (rework 3.4): pictures/<sha256>.<ext>.
+	const pictureFile = (name: string) => path.join(dataDir, 'pictures', name);
+	const liveFile = () => pictureFile(iconFile);
 
 	async function openBackups(waitForItems = true) {
 		await page.goto('/settings/backups');
@@ -130,25 +132,44 @@ test.describe('backups keep their images', () => {
 		return cfg.dashboards.find((d: { name: string }) => d.name === dashName) as { id: string; revision: number } | undefined;
 	}
 
-	/** Deletes the uploaded icon although a tile uses it (the one list, rework 3.4: found among yours by its address,
-	 *  deleted by its pointer; ?clear=1 is "Delete anyway", which leaves the tile with no icon). */
-	async function deleteUploadedIcon() {
+	/** Uploads an icon (the one door, rework 3.4): its pointer ("yours:<id>") and its address. */
+	async function uploadIcon(name: string, file: string, bytes: Buffer) {
+		const up = await page.request.post('/api/icons/upload', {
+			headers: await csrf(),
+			multipart: { name, file: { name: file, mimeType: 'image/png', buffer: bytes } }
+		});
+		expect(up.status(), await up.text()).toBe(200);
+		const added = (await up.json()) as { entry: { ref: string; address: string } };
+		return { ref: added.entry.ref, url: added.entry.address };
+	}
+
+	/** Deletes the uploaded icon at url although a tile uses it (the one list, rework 3.4: found among yours by its
+	 *  address, deleted by its pointer; ?clear=1 is "Delete anyway", which leaves the tile with no icon). */
+	async function deleteIcon(url: string) {
 		const r = await page.request.get('/api/icons?source=yours&size=200');
 		expect(r.status(), await r.text()).toBe(200);
-		const icon = ((await r.json()) as PictureList).rows.find((i) => i.entry.address === iconUrl);
+		const icon = ((await r.json()) as PictureList).rows.find((i) => i.entry.address === url);
 		expect(icon, 'the uploaded icon is listed').toBeTruthy();
 		const del = await page.request.delete(`/api/icons/${encodeURIComponent(icon!.entry.ref)}?clear=1`, { headers: await csrf() });
 		expect(del.status(), await del.text()).toBe(200);
 	}
+	const deleteUploadedIcon = () => deleteIcon(iconUrl);
 
-	async function expectTileImageShows() {
-		await page.goto(dashPath);
-		const img = page.locator(`img[src="${iconUrl}"]`).first();
+	/** The icon is among yours (by its address). */
+	async function iconListed(url: string) {
+		const r = await page.request.get('/api/icons?source=yours&size=200');
+		expect(r.status(), await r.text()).toBe(200);
+		return ((await r.json()) as PictureList).rows.some((i) => i.entry.address === url);
+	}
+
+	/** The tile's image on the dashboard at urlPath shows; answers its address. */
+	async function expectTileImageShows(urlPath = dashPath, src = iconUrl) {
+		await page.goto(urlPath);
+		const img = page.locator(`img[src="${src}"]`).first();
 		await expect(img).toBeVisible();
 		await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
 	}
 
-	test.skip(true, 'every test here makes a backup, which the look-only preview refuses until backups and restore move over (phase 3.6)'); // weakened-test: allow refused by the look-only preview until phase 3.6
 	test.beforeAll(async ({ browser }) => {
 		dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-images-'));
 		workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-images-work-'));
@@ -174,30 +195,23 @@ c.commit()
 		await page.click('button:has-text("Set password")');
 		await expect(page.getByRole('heading', { name: 'Set a new password' })).toHaveCount(0, { timeout: 15_000 });
 
-		// A fresh install has no attic yet: that is an empty attic, never the false
-		// "the attic index can't be read" error (pentest 2026-10-27 Info).
-		const fresh = await (await page.request.get('/api/backups')).json();
-		expect(fresh.atticUnknownError, 'no false attic error on a fresh install').toBeUndefined();
-		expect(fresh.atticError).toBeUndefined();
-		expect(fresh.atticUnknown).toBe(0);
+		// A fresh install's pictures folder reads fine and holds nothing left over: never a false "couldn't look"
+		// error (pentest 2026-10-27 Info, for what was the attic then).
+		const fresh = await list();
+		expect(fresh.leftovers.pictureFilesError, 'no false leftover-pictures error on a fresh install').toBeUndefined();
+		expect(fresh.leftovers.pictureFiles).toEqual([]);
 		await openBackups(false);
-		await expect(backupsDialog().getByTestId('backup-attic-unknown-error')).toHaveCount(0);
+		await expect(backupsDialog().getByTestId('leftover-pictures-error')).toHaveCount(0);
 
 		// An uploaded icon, used by a tile on a dashboard.
-		const up = await page.request.post('/api/icons/upload', {
-			headers: await csrf(),
-			multipart: { name: 'Synthetic router', file: { name: 'router.png', mimeType: 'image/png', buffer: PNG } }
-		});
-		expect(up.status(), await up.text()).toBe(200);
-		const added = (await up.json()) as { entry: { ref: string; address: string } };
-		const uploaded = { id: added.entry.ref.replace(/^yours:/, ''), url: added.entry.address };
+		const uploaded = await uploadIcon('Synthetic router', 'router.png', PNG);
 		iconUrl = uploaded.url;
-		iconFile = iconUrl.replace(/^\/(icons|pictures)\//, '');
-		iconSha = createHash('sha256').update(fs.readFileSync(path.join(dataDir, iconUrl.split('/')[1], iconFile))).digest('hex');
+		iconFile = iconUrl.replace(/^\/pictures\//, '');
+		expect(fs.existsSync(liveFile()), 'the icon is in the pictures folder').toBe(true);
 		// The dashboard, seeded in the wire form: the tile points at the uploaded icon ("yours:<id>").
 		const p = 'imgs';
 		const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-tab`, name: 'Main', items: [
-			{ id: `${p}-t1`, kind: 'link', name: 'Router', icon: `yours:${uploaded.id}`, size: 'small', placement: { x: 0, y: 0 },
+			{ id: `${p}-t1`, kind: 'link', name: 'Router', icon: uploaded.ref, size: 'small', placement: { x: 0, y: 0 },
 				link: { statusCheck: false, url: 'https://router.example.lan/', openMode: 'newtab' } }
 		] }];
 		await seedDashboard(page, ctx!, dashName, dashPath, tabs);
@@ -224,19 +238,18 @@ c.commit()
 		const dd = await page.request.delete(`/api/dashboards/${d.id}?revision=${d.revision}`, { headers: await csrf() });
 		expect(dd.status(), await dd.text()).toBe(200);
 
-		// Moved to the attic, not destroyed: that save's backup cleanup swept the attic and kept it,
-		// because the backup from before the delete still refers to it.
-		expect(fs.existsSync(liveFile())).toBe(false);
-		expect(fs.existsSync(atticFile()), 'the deleted image is kept in the attic').toBe(true);
-		expect((await page.request.get(iconUrl)).status()).toBe(404);
-		// Task 187: the page no longer counts kept pictures on a line of its own (Clean up now names
-		// them when they go); nothing about the attic is shown while it reads fine.
+		// Gone from your icons, but its file is kept, not destroyed: the backup from before the delete still uses it.
+		expect(await iconListed(iconUrl)).toBe(false);
+		expect(fs.existsSync(liveFile()), 'the deleted icon is kept while a backup uses it').toBe(true);
+		// Task 187: nothing about kept pictures is shown on a line of its own: a picture a backup uses is no leftover.
+		expect((await list()).leftovers.pictureFiles).toEqual([]);
 		await openBackups();
-		await expect(backupsDialog().getByTestId('backup-attic')).toHaveCount(0);
+		await expect(backupsDialog().getByRole('button', { name: 'Delete leftover pictures' })).toHaveCount(0);
 
 		await restoreViaUI(beforeDelete);
 		expect(await dashboard(), 'the restored data is live').toBeTruthy();
-		expect(fs.existsSync(liveFile()), 'the image came back from the attic').toBe(true);
+		expect(await iconListed(iconUrl), 'the icon is back among yours').toBe(true);
+		expect(fs.existsSync(liveFile())).toBe(true);
 		await expectTileImageShows();
 	});
 
@@ -249,19 +262,19 @@ c.commit()
 		archivePath = path.join(workDir, dl.suggestedFilename());
 		await dl.saveAs(archivePath);
 		const names = zipNames(archivePath);
-		expect(names.sort()).toEqual(['hops.db', 'icons/' + iconFile, 'manifest.json'].sort());
+		expect(names.sort()).toEqual(['hops.db', 'pictures/' + iconFile, 'manifest.json'].sort());
 		const man = JSON.parse(py('import sys,zipfile; print(zipfile.ZipFile(sys.argv[1]).read("manifest.json").decode())', archivePath));
 		expect(man.format).toBe('hops-backup-archive');
 		expect(man.hopsVersion).toBeTruthy();
 		expect(man.missing).toEqual([]);
-		expect(man.files.map((f: { path: string }) => f.path).sort()).toEqual(['hops.db', 'icons/' + iconFile].sort());
+		expect(man.files.map((f: { path: string }) => f.path).sort()).toEqual(['hops.db', 'pictures/' + iconFile].sort());
 		// Nothing missing: no warning in the dialog.
 		await expect(backupsDialog().locator('.action-warning')).toHaveCount(0);
 	});
 
 	test('an uploaded archive, restored, brings its images back', async () => {
-		// Make HOPS forget the image entirely: delete the icon and dashboard again, then every
-		// backup, so the attic sweep removes it (nothing refers to it any more).
+		// Make HOPS forget the image entirely: delete the icon and dashboard again, then every backup, so the
+		// picture sweep removes its file (nothing uses it any more).
 		await deleteUploadedIcon();
 		const d = (await dashboard())!;
 		expect((await page.request.delete(`/api/dashboards/${d.id}?revision=${d.revision}`, { headers: await csrf() })).status()).toBe(200);
@@ -269,8 +282,7 @@ c.commit()
 			const r = await page.request.delete(`/api/backups/${encodeURIComponent(b.name)}`, { headers: await csrf() });
 			expect(r.status(), await r.text()).toBe(200);
 		}
-		expect(fs.existsSync(atticFile()), 'swept once no backup refers to it').toBe(false);
-		expect(fs.existsSync(liveFile())).toBe(false);
+		expect(fs.existsSync(liveFile()), 'swept once no backup uses it').toBe(false);
 
 		// Upload the archive through the dialog.
 		await openBackups(false);
@@ -279,16 +291,23 @@ c.commit()
 		await expect(page.locator('.toast', { hasText: `Added "${path.basename(archivePath)}". It's pinned, so HOPS keeps it until you delete it.` })).toBeVisible();
 		await expect(backupsDialog().locator('.action-warning')).toHaveCount(0);
 		const uploaded = (await list()).backups.find((b) => b.name.endsWith('_uploaded.db.gz'))!.name;
-		expect(fs.existsSync(liveFile()), 'not installed until it is restored').toBe(false);
+		// The picture comes in with the backup it belongs to, kept for it; your icons don't show it until it is restored.
+		expect(fs.existsSync(liveFile()), 'the image came in with the archive').toBe(true);
+		expect(await iconListed(iconUrl), 'not among your icons until it is restored').toBe(false);
 
 		await restoreViaUI(uploaded);
 		expect(await dashboard()).toBeTruthy();
-		// Installed from the archive (as an icon upload would store it: decoded and re-encoded).
-		expect(fs.existsSync(liveFile()), 'the image came from the archive').toBe(true);
+		expect(await iconListed(iconUrl)).toBe(true);
 		await expectTileImageShows();
 	});
 
 	test('a tampered archive is refused with a message; a legacy .db shows its warning', async () => {
+		// HOPS refuses a file holding a backup it already lists (owner checkpoint 2026-12-05), whatever else is wrong
+		// with it, and the backups made since the restore hold this archive's data: delete them first.
+		for (const b of (await list()).backups) {
+			const r = await page.request.delete(`/api/backups/${encodeURIComponent(b.name)}`, { headers: await csrf() });
+			expect(r.status(), await r.text()).toBe(200);
+		}
 		// One byte of the image changed after the manifest was written.
 		const tampered = path.join(workDir, 'tampered.zip');
 		py(`
@@ -297,16 +316,17 @@ src, dst = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
     for n in zin.namelist():
         b = zin.read(n)
-        if n.startswith("icons/"):
+        if n.startswith("pictures/"):
             b = b[:-1] + bytes([b[-1] ^ 0xFF])
         zout.writestr(n, b)
 `, archivePath, tampered);
 		const before = (await list()).backups.length;
-		await openBackups();
+		await openBackups(false);
 		await backupsDialog().getByLabel('Backup file to upload').setInputFiles(tampered);
 		const err = backupsDialog().locator('.action-error');
 		await expect(err).toContainText("This file can't be used as a backup:");
-		await expect(err).toContainText("doesn't match its SHA-256 in the manifest");
+		// One plain sentence for an archive changed since HOPS made it; what exactly is in the log (R4).
+		await expect(err).toContainText('it was changed or damaged after HOPS made it');
 		await expect(err).toContainText('Nothing was stored');
 		expect((await list()).backups.length).toBe(before);
 
@@ -321,7 +341,7 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
     zout.writestr("../../evil.png", b"x")
 `, archivePath, escape);
 		await backupsDialog().getByLabel('Backup file to upload').setInputFiles(escape);
-		await expect(err).toContainText('leaves its folder');
+		await expect(err).toContainText('it was changed or damaged after HOPS made it');
 		expect((await list()).backups.length).toBe(before);
 
 		// A legacy plain database: accepted, with the warning on screen.
@@ -333,92 +353,62 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
 	});
 
 	test('a restore gives back the exact version of an image the backup used', async () => {
-		// The scenario: B1 uses verx.png = A; it is deleted, a different verx.png (C) arrives
+		// The scenario: B1's tile uses picture A; it is deleted, a different picture C arrives under the same name
 		// and is deleted too; restoring B1 must give A, never C.
 		const A = PNG;
 		const C = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 		expect(A.equals(C)).toBe(false);
-		const url = '/backgrounds/verx.png';
-		const file = path.join(dataDir, 'backgrounds', 'verx.png');
-		// Deliberate input: the image arrives inside an import document (an export with its assets), as a 3.x export
-		// carries it; the import's form is phase 3.9's, so this one stays an import.
-		const importWith = async (id: string, bytes: Buffer) => {
-			const dash = {
-				id: `${id}-dash`, name: `Version ${id}`, order: 0, path: `/${id}`, revision: 1,
-				settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-				tabs: [{ id: `${id}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
-					{ id: `${id}-t1`, kind: 'tile', type: 'link', name: 'Versioned', url: 'https://versioned.example.lan/', iconUrl: url,
-						openMode: 'newtab', size: 'small', order: 0, placement: { x: 0, y: 0, w: 1, h: 1 } }
-				] } }]
-			};
-			const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-				config: { layoutVersion: 2, dashboards: [dash], assets: { [url]: { contentType: 'image/png', data: bytes.toString('base64') } } } };
-			const r = await page.request.post('/api/config/import', {
-				headers: await csrf(),
-				multipart: { file: { name: `${id}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-			});
-			expect(r.status(), await r.text()).toBe(200);
-			expect(fs.readFileSync(file).equals(bytes), 'the import wrote the image').toBe(true);
-		};
-		await importWith('vera', A);
+		// A is the icon the restore above brought back; a second dashboard's tile uses it too.
+		const a = (((await (await page.request.get('/api/icons?source=yours&size=200')).json()) as PictureList).rows
+			.find((i) => i.entry.address === iconUrl))!;
+		expect(a, 'picture A is among yours').toBeTruthy();
+		const verPath = '/ver';
+		await seedDashboard(page, ctx!, 'Versions e2e', verPath, [{ stopsStatusChecks: false, id: 'ver-tab', name: 'Main', items: [
+			{ id: 'ver-t1', kind: 'link', name: 'Versioned', icon: a.entry.ref, size: 'small', placement: { x: 0, y: 0 },
+				link: { statusCheck: false, url: 'https://versioned.example.lan/', openMode: 'newtab' } }
+		] }]);
+		// An upload is stored decoded and re-encoded: version A is the file HOPS keeps, named by its fingerprint.
+		const storedA = fs.readFileSync(liveFile());
+		expect(createHash('sha256').update(storedA).digest('hex'), 'the file is named by its fingerprint').toBe(iconFile.replace(/\.png$/, ''));
 		const b1 = await page.request.post('/api/backups', { headers: await csrf(), data: { reason: 'by-you' } });
 		expect(b1.status(), await b1.text()).toBe(200);
-		const b1Name = path.basename((await b1.json()).path);
-		const delBg = async () => {
-			const r = await page.request.delete('/api/backgrounds/verx?force=1', { headers: await csrf() });
-			expect(r.status(), await r.text()).toBe(200);
-			expect(fs.existsSync(file)).toBe(false);
-		};
-		await delBg();
-		await importWith('verc', C);
-		await delBg();
+		const b1Name = (await b1.json()).name as string;
+
+		await deleteIcon(iconUrl);
+		const c = await uploadIcon('Synthetic router', 'router.png', C);
+		expect(c.url).not.toBe(iconUrl);
+		await deleteIcon(c.url);
 
 		await restoreViaUI(b1Name);
-		expect(fs.readFileSync(file).equals(A), 'the restored image is version A').toBe(true);
-		const served = await page.request.get(url);
+		await expectTileImageShows(verPath, iconUrl);
+		await expect(page.locator(`img[src="${c.url}"]`)).toHaveCount(0);
+		const served = await page.request.get(iconUrl);
 		expect(served.status()).toBe(200);
-		expect(Buffer.from(await served.body()).equals(A)).toBe(true);
+		expect(Buffer.from(await served.body()).equals(storedA), 'the restored image is version A').toBe(true);
 	});
 
-	test('unknown images after a lost attic index: kept, explained, and cleared only after a confirmed preview', async () => {
-		test.setTimeout(60_000);
-		// A dashboard uses an image that isn't in place, so HOPS can't clear unknowns by itself. Deliberate input, by
-		// import: a save refuses a picture HOPS doesn't have, so only an import (phase 3.9) can bring one.
-		const dash = {
-			id: 'unk-dash', name: 'Unknown e2e', order: 0, path: '/unk', revision: 1,
-			settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-			tabs: [{ id: 'unk-tab', name: 'Main', order: 0, root: { columns: 24, children: [
-				{ id: 'unk-t1', kind: 'tile', type: 'link', name: 'Gone', url: 'https://gone.example.lan/', iconUrl: '/icons/never-there.png',
-					openMode: 'newtab', size: 'small', order: 0, placement: { x: 0, y: 0, w: 1, h: 1 } }
-			] } }]
-		};
-		const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-		const imp = await page.request.post('/api/config/import', { headers: await csrf(), multipart: { file: { name: 'unk.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } } });
-		expect(imp.status(), await imp.text()).toBe(200);
-		// An attic version nothing names, and a lost index.
+	test('a picture file nothing knows is kept, explained, and cleared only after a confirmed preview', async () => {
+		// A picture file in HOPS's pictures folder with no row (a crash, or a sweep that couldn't delete it), named as
+		// HOPS names its pictures.
 		const bytes = Buffer.from('synthetic unknown image');
-		const sha = createHash('sha256').update(bytes).digest('hex');
-		const file = path.join(dataDir, 'attic', 'icons', sha);
-		fs.mkdirSync(path.dirname(file), { recursive: true });
+		const name = createHash('sha256').update(bytes).digest('hex') + '.png';
+		const file = pictureFile(name);
 		fs.writeFileSync(file, bytes);
-		fs.rmSync(path.join(dataDir, 'attic', 'index.json'), { force: true });
 
 		await openBackups();
-		await backupsDialog().getByRole('button', { name: 'Create backup' }).click(); // its cleanup rebuilds the index
-		await expect(page.locator('.toast', { hasText: /Created ("|the backup)/ })).toBeVisible();
-		expect(fs.existsSync(file), 'kept while a dashboard image is missing').toBe(true);
-		const notice = backupsDialog().locator('.problem', { hasText: 'rebuilt it from the backups' });
-		await expect(notice).toBeVisible();
-		await expect(notice).toContainText('Delete leftover pictures');
-		await expect(notice).not.toContainText(sha);
+		expect(fs.existsSync(file), 'kept until you delete it').toBe(true);
+		const notice = backupsDialog().locator('.unknown-row');
+		await expect(notice).toContainText("1 leftover picture: pictures in HOPS's folder that no dashboard or backup uses. HOPS keeps them until you delete them.");
+		await expect(notice).not.toContainText(name);
 
 		await backupsDialog().getByRole('button', { name: 'Delete leftover pictures' }).click();
 		const preview = backupsDialog().getByRole('region', { name: 'Leftover pictures preview' });
-		await expect(preview).toContainText('An icon');
-		await expect(preview).toContainText('icons/never-there.png');
+		await expect(preview).toContainText('1 picture file nothing uses');
+		await expect(preview).toContainText('would be deleted for good');
 		expect(fs.existsSync(file), 'nothing deleted by the preview').toBe(true);
 		await preview.getByRole('button', { name: /^Delete (it|these \d+)$/ }).click();
 		await expect(page.locator('.toast', { hasText: /Deleted \d+ leftover pictures?/ })).toBeVisible();
 		expect(fs.existsSync(file)).toBe(false);
+		expect(fs.existsSync(liveFile()), 'the pictures in use stay').toBe(true);
 	});
 });
