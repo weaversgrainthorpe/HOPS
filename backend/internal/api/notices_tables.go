@@ -65,6 +65,9 @@ func unsavedNotice(n store.NewNotice, why error, i int) notice {
 	out.ID = "unsaved-" + strconv.Itoa(i) + "-" + n.Kind
 	out.Sticky = true
 	out.Level = "warning"
+	if n.Kind == restoredDamagedKind {
+		out.Level = "error" // damage found, and not even recorded: a failure, as the stored one is (review R2, round 3)
+	}
 	out.Text += " (HOPS couldn't save this notice, so it is shown only until HOPS stops: " + plainOr(why, "the details are in Settings › Logs") + ".)"
 	return out
 }
