@@ -1,7 +1,9 @@
 /**
  * Restart HOPS from Settings › Global settings: after the server has answered the restart request
  * (with its boot id), wait for /api/health to answer with a different boot id: the new HOPS. Never
- * says "restarted" without seeing it; never waits for ever.
+ * says "restarted" without seeing it; never waits for ever without an answer: the wait ends when HOPS
+ * hasn't answered for the whole timeout. While the new start says it is updating (an upgrade, or a
+ * restore of an older backup, before it serves), HOPS is answering, so the wait goes on.
  */
 export type RestartOutcome = { ok: true } | { ok: false; reason: 'timeout' | 'unsafe' };
 import { errorReason, errorReasonInline } from '$lib/utils/errors';
@@ -25,7 +27,7 @@ export async function waitForRestart(oldBootId: string, opts: WaitOptions = {}):
 	const doFetch = opts.fetchImpl ?? fetch;
 	const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 	const now = opts.now ?? (() => Date.now());
-	const until = now() + timeout;
+	let until = now() + timeout;
 	while (now() < until && !opts.stopped?.()) {
 		await sleep(interval);
 		try {
@@ -33,9 +35,12 @@ export async function waitForRestart(oldBootId: string, opts: WaitOptions = {}):
 			if (res.ok) {
 				const body = (await res.json()) as { bootId?: string };
 				if (body.bootId && body.bootId !== oldBootId) return { ok: true };
-			} else if (res.status === 503 && (await startRefused(res))) {
+			} else if (res.status === 503) {
+				const state = await startState(res);
 				// HOPS started again but refused to run on its data: its "can't start safely" page says why.
-				return { ok: false, reason: 'unsafe' };
+				if (state === 'refused') return { ok: false, reason: 'unsafe' };
+				// The new start is updating before it serves: the timeout counts again from this answer.
+				if (state === 'updating') until = now() + timeout;
 			}
 		} catch {
 			// nsf: allow HOPS not answering yet is what a restart looks like, so it tries again.
@@ -44,13 +49,17 @@ export async function waitForRestart(oldBootId: string, opts: WaitOptions = {}):
 	return { ok: false, reason: 'timeout' };
 }
 
-/** A 503 from /api/health is HOPS's own "can't start safely" page (never a reverse proxy's 503 while HOPS is down). */
-async function startRefused(res: Response): Promise<boolean> {
+/**
+ * What a 503 from /api/health is: HOPS's own "can't start safely" page ('refused'), its "HOPS is updating"
+ * page ('updating'), or neither (a reverse proxy's 503 while HOPS is down: the wait goes on).
+ */
+async function startState(res: Response): Promise<'refused' | 'updating' | 'other'> {
 	try {
 		const body = (await res.json()) as { status?: unknown };
-		return body.status === 'unavailable' || body.status === 'unsafe-to-start';
+		if (body.status === 'unavailable' || body.status === 'unsafe-to-start') return 'refused';
+		return body.status === 'updating' ? 'updating' : 'other';
 	} catch {
-		return false; // not HOPS's answer: a proxy's page while HOPS restarts, so the wait goes on
+		return 'other'; // not HOPS's answer: a proxy's page while HOPS restarts, so the wait goes on
 	}
 }
 

@@ -38,6 +38,31 @@ describe('waitForRestart', () => {
 		expect(await waitForRestart('old', { ...c, fetchImpl })).toEqual({ ok: true });
 	});
 
+	it('HOPS saying it is updating (an upgrade or a restore of an older backup before it serves) is waited through, past the timeout', async () => {
+		const c = clock();
+		const updating = { ok: false, status: 503, json: async () => ({ status: 'updating' }) } as Response;
+		// 10 updating answers over 10 s, with a 3 s timeout: the wait never ends while HOPS says it is updating.
+		const fetchImpl = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		for (let i = 0; i < 10; i++) fetchImpl.mockResolvedValueOnce(updating);
+		fetchImpl.mockResolvedValueOnce(health('new'));
+		expect(await waitForRestart('old', { ...c, fetchImpl, timeoutMs: 3000, intervalMs: 1000 })).toEqual({ ok: true });
+		expect(fetchImpl).toHaveBeenCalledTimes(12);
+	});
+
+	it('after updating, a start that fails ends the wait as "can\'t start safely"; silence after it times out from the last answer', async () => {
+		const updating = { ok: false, status: 503, json: async () => ({ status: 'updating' }) } as Response;
+		const unsafe = { ok: false, status: 503, json: async () => ({ status: 'unavailable' }) } as Response;
+		const failed = vi.fn().mockResolvedValueOnce(updating).mockResolvedValueOnce(updating).mockResolvedValue(unsafe);
+		expect(await waitForRestart('old', { ...clock(), fetchImpl: failed, timeoutMs: 3000 })).toEqual({ ok: false, reason: 'unsafe' });
+		// Updating for 5 s, then nothing answers: the timeout (3 s) counts from the last "updating".
+		const c = clock();
+		const silent = vi.fn();
+		for (let i = 0; i < 5; i++) silent.mockResolvedValueOnce(updating);
+		silent.mockRejectedValue(new TypeError('Failed to fetch'));
+		expect(await waitForRestart('old', { ...c, fetchImpl: silent, timeoutMs: 3000, intervalMs: 1000 })).toEqual({ ok: false, reason: 'timeout' });
+		expect(silent).toHaveBeenCalledTimes(8);
+	});
+
 	it('gives up after the timeout and says so (never "restarted" without seeing it)', async () => {
 		const c = clock();
 		const fetchImpl = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
