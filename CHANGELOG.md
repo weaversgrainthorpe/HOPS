@@ -22,6 +22,11 @@ background picker and message in HOPS look and read the same.
   (see the [Installation & Deployment Guide](DEPLOY.md#upgrading-from-30-or-31)).
 - **Everyone is signed out once,** so sign-ins kept in older backups can't
   be used.
+- **While HOPS upgrades, or applies a restore, as it starts,** a browser
+  sees *HOPS is updating* and how long it has been updating, instead of a
+  page that can't connect. It reloads by itself and opens HOPS once it is
+  ready. A page waiting for HOPS to restart waits as long as HOPS says it is
+  updating.
 - **A 3.2 export can't be imported into 3.1** (3.1 says it is from a newer
   HOPS).
 - The upgrade clears a few settings left over from HOPS 2 that nothing uses

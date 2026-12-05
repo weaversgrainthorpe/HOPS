@@ -655,6 +655,14 @@ can't be made, a notice says why, nothing is converted, and HOPS tries again
 each time it starts. Settings, dashboards and uploads are kept across
 upgrades.
 
+While an upgrade, or a restore waiting from Settings › Backups, runs at
+start-up, HOPS answers every address with a page saying *HOPS is updating*
+and how long it has been updating. The page reloads by itself and opens HOPS
+once it is ready; if the step fails, the *HOPS can't start safely* page takes
+its place. Past 10 minutes, the page says the HOPS log says what it is doing:
+the log names the step when it starts and every 5 minutes while it runs. A
+normal start shows no such page.
+
 - **install.sh or Proxmox:** run the install.sh command again (for Proxmox,
   inside the container: `pct enter <ID>` first). It keeps the previous
   version and puts it back if the new one does not start properly.

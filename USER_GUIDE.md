@@ -3544,7 +3544,10 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
   made in the next few seconds won't be included. While HOPS restarts, the
   page says **Restoring…**; for a backup an older HOPS made, it also says
   that HOPS converts it first and fetches any pictures it used from other
-  addresses, which can take a few minutes, and waits up to five minutes. If
+  addresses, which can take a few minutes. The page waits as long as HOPS
+  says it is updating, and up to five minutes with no answer from HOPS. A
+  browser that opens HOPS meanwhile sees **HOPS is updating**, which reloads
+  by itself until HOPS is ready. If
   HOPS can't read the admin's name from today's data, the page says which
   name to sign in with. A restore signs everyone out: once HOPS is back,
   the page asks you to sign in (with the new password), then opens
@@ -4404,6 +4407,12 @@ reason, and HOPS 3.1 still opens your data as before. A restart doesn't pile
 up more copies: when the newest such copy already holds the same
 dashboards and settings as your current data, HOPS reuses it. If that copy
 can't be read, HOPS takes a new one and notes it in the log.
+
+While the upgrade runs, a browser that opens HOPS sees **HOPS is updating**
+and how long it has been updating. The page reloads by itself and opens HOPS
+once it is ready. If the upgrade fails, the page that says why takes its
+place. Past 10 minutes, the page says that the HOPS log says what it is
+doing.
 
 To go back to 3.1.0, restore that copy into 3.1.0 (steps in [Rolling back
 from 3.2 to 3.1.0](DEPLOY.md#rolling-back-from-32-to-310)). Changes made
