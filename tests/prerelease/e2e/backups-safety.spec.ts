@@ -24,9 +24,13 @@ const BASE = `http://localhost:${PORT}`;
 let child: ChildProcess | null = null;
 let dataDir = '';
 let backupsDir = '';
+// What the running HOPS has logged (its log goes to stderr): the first start's end is read from it.
+let serverLog = '';
 
 async function startServer() {
-	child = spawn(...hopsCommand(dataDir), { stdio: 'ignore' });
+	serverLog = '';
+	child = spawn(...hopsCommand(dataDir), { stdio: ['ignore', 'ignore', 'pipe'] });
+	child.stderr?.on('data', (b: Buffer) => { serverLog += b.toString(); });
 	const deadline = Date.now() + 20_000;
 	for (;;) {
 		try {
@@ -48,6 +52,15 @@ async function stopServer() {
 
 // The backup files themselves (".db", or ".db.gz" since Task 187), never their marks or image records.
 const backupFiles = () => (fs.existsSync(backupsDir) ? fs.readdirSync(backupsDir).filter((n) => n.startsWith('hops-backup-') && /\.db(\.gz)?$/.test(n)) : []);
+// The first start's start-up backups: "done" when finished and nothing of one in the making is left; a failed
+// start-up backup is never done (the poll shows what it read).
+const firstStartDone = () => {
+	if (/failed to create startup backup/.test(serverLog)) return 'the first start-up backup failed';
+	if (!/startup backup created|the safety backup before the upgrade is this start's backup/.test(serverLog)) return 'not yet';
+	if (backupFiles().length === 0) return 'no backup file';
+	const temps = fs.readdirSync(backupsDir).filter((n) => n.startsWith('.'));
+	return temps.length === 0 ? 'done' : `temporary files left: ${temps.join(', ')}`;
+};
 // The new admin password a restore sets (Task 187): a backup never holds one.
 const RESTORED_PASSWORD = 'restored-pass-187';
 
@@ -76,9 +89,13 @@ c.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value 
 c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', ?)", (sys.argv[2],))
 c.commit()
 `, path.join(dataDir, 'hops.db'), PORT]);
-		// First start: a working startup backup (a real HOPS database to try restoring later).
+		// First start: a working startup backup (a real HOPS database to try restoring later). Stopped only once
+		// its start-up work is over: its start-up backup is made (or it says the safety backup before the upgrade
+		// is this start's backup) and no temporary file of a backup in the making is left in the backups folder.
+		// Stopped any earlier, it can leave one, which the second start can't remove from the read-only folder
+		// (rightly a notice of its own, but not what this spec tests).
 		await startServer();
-		await expect.poll(() => backupFiles().length, { timeout: 10_000 }).toBeGreaterThan(0);
+		await expect.poll(() => firstStartDone(), { timeout: 10_000 }).toBe('done');
 		await stopServer();
 		// Second start with a read-only backups folder: the startup backup fails.
 		fs.chmodSync(backupsDir, 0o555);
