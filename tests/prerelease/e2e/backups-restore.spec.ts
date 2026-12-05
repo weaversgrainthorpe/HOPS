@@ -278,8 +278,9 @@ c.close()
 			await expect(grown).toHaveCount(1);
 			await expect(grown).toContainText('Beside');
 			await expect(grown).toContainText('Below');
+			// Its words name when it was raised, in the Date and time style (review S4).
 			await expect(page.locator('.server-notice').filter({ hasText:
-				"The backup you restored was made before backups held the backgrounds list, so Settings › Backgrounds keeps today's list" })).toHaveCount(1);
+				/The backup you restored \(\d{1,2} \w{3} \d{4}, \d{2}:\d{2}\) was made before backups held the backgrounds list, so Settings › Backgrounds keeps today's list/ })).toHaveCount(1);
 
 			// Today's backups and their pins stay listed, and the safety backup of how things were is pinned.
 			const after = (await list()).backups;
