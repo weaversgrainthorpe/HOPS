@@ -97,11 +97,9 @@ func Port(dataDir string) int {
 	return p
 }
 
-var page = template.Must(template.New("safe").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{if .Admin}}HOPS can't start safely{{else}}HOPS isn't available right now{{end}}</title>
-<style>
-body{margin:0;background:#0f172a;color:#e2e8f0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+// pageStyle is the look of the pages HOPS serves before it can serve itself: this one and the updating page
+// (updating.go). They load nothing (no script, no outside source).
+const pageStyle = `body{margin:0;background:#0f172a;color:#e2e8f0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 main{max-width:46rem;margin:0 auto;padding:2rem 1rem}
 h1{color:#fde68a;font-size:1.6rem;margin:0 0 1rem}
 .ok{background:#14532d;color:#dcfce7;border:1px solid #22c55e;border-radius:.5rem;padding:.6rem .9rem}
@@ -111,7 +109,13 @@ li{margin:.35rem 0}
 label{display:block;margin:.6rem 0 .2rem}
 input{font:inherit;padding:.4rem;border-radius:.25rem;border:1px solid #64748b;background:#1e293b;color:#e2e8f0;min-width:16rem}
 button{font:inherit;margin-top:.8rem;padding:.45rem 1rem;border-radius:.25rem;border:1px solid #fde68a;background:#fde68a;color:#0f172a;cursor:pointer}
-pre{white-space:pre-wrap;word-break:break-word;background:#1e293b;padding:.6rem;border-radius:.25rem}
+pre{white-space:pre-wrap;word-break:break-word;background:#1e293b;padding:.6rem;border-radius:.25rem}`
+
+var page = template.Must(template.New("safe").Parse(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Admin}}HOPS can't start safely{{else}}HOPS isn't available right now{{end}}</title>
+<style>
+` + pageStyle + `
 </style></head>
 <body><main>
 {{if .Admin}}
@@ -436,6 +440,12 @@ func Serve(ctx context.Context, addr string, e *database.UnsafeStartError, opts 
 	if err != nil {
 		return err
 	}
+	return ServeListener(ctx, ln, e, opts)
+}
+
+// ServeListener serves the help page on ln (the updating page's, handed over: Updating.Handover) until ctx is
+// done, and closes it then.
+func ServeListener(ctx context.Context, ln net.Listener, e *database.UnsafeStartError, opts Options) error {
 	srv := &http.Server{Handler: Handler(e, opts), ReadHeaderTimeout: 10 * time.Second}
 	go func() { // #nosec G118 -- shutdown goroutine waits on the caller's ctx, which is the lifetime
 		<-ctx.Done()

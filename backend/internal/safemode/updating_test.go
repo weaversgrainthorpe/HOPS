@@ -1,0 +1,243 @@
+package safemode
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The "HOPS is updating" page (owner, 2026-12-05: "Yes, show an 'updating' page"): one page for everyone, every
+// path, 503, no reasons, reloading by itself, with how long it has been updating; /api/ answers JSON a waiting
+// page can tell from "can't start safely".
+func TestUpdatingPageAnswersEveryPath(t *testing.T) {
+	started := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	now := started.Add(65 * time.Second)
+	h := UpdatingHandler(started, func() time.Time { return now })
+	for _, p := range []string{"/", "/settings/backups", "/home", "/_app/immutable/start.js"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
+		page := rec.Body.String()
+		if rec.Code != 503 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
+			t.Fatalf("%s: %d %q", p, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		if csp := rec.Header().Get("Content-Security-Policy"); csp != "default-src 'none'; style-src 'unsafe-inline'" {
+			t.Fatalf("%s: CSP %q", p, csp)
+		}
+		if rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s: may be cached", p)
+		}
+		for _, want := range []string{
+			"<title>HOPS is updating</title>",
+			"<h1>HOPS is updating</h1>",
+			`<meta http-equiv="refresh" content="5">`,
+			updatingLeadText,
+			"It has been updating for 1 minute 5 seconds.",
+		} {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s: page lacks %q", p, want)
+			}
+		}
+		for _, never := range []string{"<script", "<link", "http://", "https://", "<form", "Sign in", updatingLongText} {
+			if strings.Contains(page, never) {
+				t.Errorf("%s: page has %q", p, never)
+			}
+		}
+	}
+	// Past 10 minutes it says where to look, still giving no reason.
+	now = started.Add(11 * time.Minute)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	for _, want := range []string{"It has been updating for 11 minutes.", updatingLongText} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("after 11 minutes the page lacks %q", want)
+		}
+	}
+	// /api/: 503 JSON, "updating", nothing else.
+	for _, p := range []string{"/api/health", "/api/config"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
+		var body map[string]interface{}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		if rec.Code != 503 || len(body) != 1 || body["status"] != "updating" || rec.Header().Get("Content-Type") != "application/json" {
+			t.Fatalf("%s: %d %v", p, rec.Code, body)
+		}
+	}
+}
+
+// fetchOnce is one request on a new connection: the body, or the error (a browser seeing "can't connect").
+func fetchOnce(url string) (string, error) {
+	c := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: 5 * time.Second}
+	r, err := c.Get(url)
+	if err != nil {
+		return "", err
+	}
+	defer r.Body.Close()
+	b, err := io.ReadAll(r.Body)
+	return string(b), err
+}
+
+// asker asks for url without a pause, on a connection of its own each time, recording every answer and every
+// error: started is closed once it has 5 answers; it stops once it has had until 5 times (or after 10 s), and wait
+// gives what it saw.
+func asker(url, until string) (started <-chan struct{}, wait func() ([]string, []error)) {
+	var answers []string
+	var errs []error
+	first, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		deadline := time.Now().Add(10 * time.Second)
+		seen := 0
+		for seen < 5 && time.Now().Before(deadline) {
+			body, err := fetchOnce(url)
+			if err != nil {
+				errs = append(errs, err)
+			} else {
+				answers = append(answers, body)
+				if strings.Contains(body, until) {
+					seen++
+				}
+			}
+			if len(answers) == 5 {
+				close(first)
+			}
+		}
+		if len(answers) < 5 {
+			close(first)
+		}
+	}()
+	return first, func() ([]string, []error) {
+		<-done
+		return answers, errs
+	}
+}
+
+// mustAnswer asks url once: its answer has want.
+func mustAnswer(t *testing.T, url, want string) {
+	t.Helper()
+	body, err := fetchOnce(url)
+	if err != nil || !strings.Contains(body, want) {
+		t.Fatalf("%s: %v, answer lacks %q", url, err, want)
+	}
+}
+
+// The listener is handed over to the next server with no gap: a browser asking all the while sees the updating
+// page, then the next server's answers, and never "can't connect" or the updating page again.
+func TestUpdatingHandsOverItsListenerWithNoGap(t *testing.T) {
+	u, err := StartUpdating("127.0.0.1:0", "test step")
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := "http://" + u.ln.real.Addr().String() + "/"
+	mustAnswer(t, url, "HOPS is updating")
+	started, wait := asker(url, "the real HOPS")
+	<-started
+	ln := u.Handover()
+	if ln == nil {
+		t.Fatal("no listener handed over")
+	}
+	if again := u.Handover(); again != nil {
+		t.Fatal("the listener was handed over twice")
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "the real HOPS") })}
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(ln) }()
+	answers, errs := wait()
+	if err := srv.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-served; !errors.Is(err, http.ErrServerClosed) {
+		t.Fatal(err)
+	}
+	if len(errs) > 0 {
+		t.Fatalf("%d of %d requests failed while the listener was handed over, first: %v", len(errs), len(errs)+len(answers), errs[0])
+	}
+	real := false
+	for _, a := range answers {
+		switch {
+		case strings.Contains(a, "the real HOPS"):
+			real = true
+		case strings.Contains(a, "HOPS is updating"):
+			if real {
+				t.Fatal("the updating page answered after the real server had")
+			}
+		default:
+			t.Fatalf("answer %q", a)
+		}
+	}
+	if !real {
+		t.Fatal("the real server never answered")
+	}
+}
+
+// Stop closes the page and frees its address (a start that serves on another address); nil does nothing.
+func TestUpdatingStopFreesTheAddress(t *testing.T) {
+	u, err := StartUpdating("127.0.0.1:0", "test step")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := u.ln.real.Addr().String()
+	u.Stop()
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatalf("the address is still taken after Stop: %v", err)
+	}
+	ln.Close()
+	if u.Handover() != nil {
+		t.Fatal("a stopped page handed over a listener")
+	}
+	var none *Updating
+	none.Stop()
+	if none.Handover() != nil || none.Holds(addr) {
+		t.Fatal("no page holds nothing")
+	}
+}
+
+// An address that can't be used is an error for the caller (it logs it and goes on with the step).
+func TestUpdatingOnATakenAddressIsAnError(t *testing.T) {
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	if u, err := StartUpdating(taken.Addr().String(), "test step"); err == nil {
+		u.Stop()
+		t.Fatal("the page started on a taken address")
+	}
+}
+
+// The "can't start safely" page takes over the updating page's listener: a browser asking sees updating, then
+// that page, never "can't connect".
+func TestSafeModeTakesOverTheUpdatingPage(t *testing.T) {
+	u, err := StartUpdating("127.0.0.1:0", "test step")
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := "http://" + u.ln.real.Addr().String() + "/"
+	mustAnswer(t, url, "HOPS is updating")
+	started, wait := asker(url, "HOPS isn't available right now.")
+	<-started
+	unsafe, _ := unsafeState(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan error, 1)
+	go func() { served <- ServeListener(ctx, u.Handover(), unsafe, Options{}) }()
+	answers, errs := wait()
+	cancel()
+	if err := <-served; err != nil {
+		t.Fatal(err)
+	}
+	if len(errs) > 0 {
+		t.Fatalf("%d requests failed while the page was handed over, first: %v", len(errs), errs[0])
+	}
+	if len(answers) == 0 || !strings.Contains(answers[len(answers)-1], "HOPS isn't available right now.") {
+		t.Fatal("the can't-start page never answered")
+	}
+}
