@@ -198,9 +198,9 @@ c.commit()
 		await openBackups();
 		const failed = backupsDialog().locator('.alert-error[data-problem-kind="restore-failed"]');
 		await expect(failed).toContainText(/^Couldn't restore the backup from \d{1,2} \w{3} \d{4}, \d{2}:\d{2}:\d{2} when HOPS restarted \(/);
-		await expect(failed).toContainText('HOPS is running on the data it had before.');
+		await expect(failed).toContainText('HOPS is still running on the data it had before.');
 		// Phase 3.6c: the store's notice, kept by its cause; its copy's line names where the copy is listed.
-		await expect(failed).toContainText('listed on Settings › Backups as the restore that failed, with Download and Delete');
+		await expect(failed).toContainText('kept in the list on Settings › Backups as "Restore that failed", with Download and Delete');
 		await failed.getByText('Details').click();
 		await expect(failed.locator('pre')).not.toBeEmpty();
 		const kept = backupsDialog().locator('[data-damaged-copy="hops.db.restore-failed"]');

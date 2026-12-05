@@ -16,7 +16,8 @@ import (
 // was found damaged, and its size; backup_pictures lists the pictures it needs, so a picture stays
 // while any backup needs it (the sweep, usage.go). These tables are carried across a restore (carry.go).
 //
-// Unwired: nothing in HOPS calls this yet; today's backup.go keeps running until phase 3.6.
+// Wired since phase 3.6a: Settings › Backups works from these tables (api/backups_tables.go); the old code's
+// database/backup.go still runs only on its copy of the old data, until phase 3.12 removes it.
 //
 // Keep rule (owner: "Everything stored has a limit"): one row per backup file; the rotation
 // (PlanRotation) deletes the older unpinned ones; backup_pictures rows go with their backup (ON DELETE

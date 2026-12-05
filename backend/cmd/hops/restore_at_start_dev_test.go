@@ -213,8 +213,8 @@ func TestAFailedRestoreAtStartIsTheStoresNotice(t *testing.T) {
 		}
 	}
 	if failed == nil || failed.Detail == "" || !strings.HasPrefix(failed.Words, "Couldn't restore a backup when HOPS restarted: ") ||
-		!strings.Contains(failed.Words, "HOPS is running on the data it had before") ||
-		!strings.Contains(failed.Words, "as the restore that failed, with Download and Delete") {
+		!strings.Contains(failed.Words, "HOPS is still running on the data it had before") ||
+		!strings.Contains(failed.Words, `as "Restore that failed", with Download and Delete`) {
 		t.Fatalf("%+v", ns)
 	}
 }

@@ -840,9 +840,9 @@ func TestBackupsTablesListTheStoresRestoreFailed(t *testing.T) {
 	p := ps[0].(map[string]any)
 	if p["kind"] != "restore-failed" || p["backupAt"] != hopstime.Stamp(time.UnixMilli(madeAt)) ||
 		!strings.HasPrefix(fmt.Sprint(p["detail"]), "swap: ") ||
-		fmt.Sprint(p["reason"]) != "HOPS couldn't put it in place of today's data. Restart HOPS from Settings › Global settings, then "+
-			"click Restore on the backup again. HOPS is running on the data it had before. The backup's unpacked copy is listed on "+
-			"Settings › Backups as the restore that failed, with Download and Delete" {
+		fmt.Sprint(p["reason"]) != "HOPS couldn't put it in place of today's data. HOPS is still running on the data it had before. "+
+			"Restart HOPS from Settings › Global settings, then click Restore on the backup again. The backup's unpacked copy is "+
+			"kept in the list on Settings › Backups as \"Restore that failed\", with Download and Delete" {
 		t.Fatalf("%v", p)
 	}
 }

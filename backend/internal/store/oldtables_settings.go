@@ -222,14 +222,13 @@ func (c *oldConv) backupCount(old map[string]string, set map[string]any, atDefau
 		}
 	}
 	if moved {
-		// The line saying the move, with the number in effect, after the lines about the old settings (Task 172).
+		// The line saying the move, with the number in effect (the value set, else the default: never an older value
+		// that wasn't kept, review S12), after the lines about the old settings (Task 172).
 		defer func() {
 			d, _ := definitionFor(settings.KeyBackupCount)
 			n := fmt.Sprint(d.Default)
 			if v, ok := set[settingColumns[settings.KeyBackupCount]]; ok {
 				n = fmt.Sprint(v)
-			} else if v, ok := old[settings.KeyBackupCount]; ok {
-				n = strings.TrimSpace(v)
 			}
 			c.note(Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: n})
 			c.out.BackupSettingsMoved = true

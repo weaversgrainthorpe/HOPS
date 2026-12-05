@@ -59,8 +59,8 @@ func TestANoticesListIsKeptInOrderAndReplacedWhenRaisedAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	raise(NoticeItem{Subject: "a.png", Kind: ItemMissing}, NoticeItem{Subject: "b.png", Kind: ItemUnchecked, Detail: "404"})
-	raise(NoticeItem{Subject: "Router", Kind: ItemMissing})
+	raise(NoticeItem{Subject: "a.png", Kind: ItemIconMissing}, NoticeItem{Subject: "b.png", Kind: ItemIconUnchecked, Detail: "404"})
+	raise(NoticeItem{Subject: "Router", Kind: ItemIconMissing})
 	list, err := ListNotices(ctx, db)
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +202,7 @@ func TestANoticesListHoldsFactsWordedWhenShown(t *testing.T) {
 	db := created(t)
 	ctx := context.Background()
 	if err := RaiseNotice(ctx, db, NewNotice{Kind: "pictures-missing", Subject: "restore", At: 5, Items: []NoticeItem{
-		{Subject: "a.png", Kind: ItemMissing}, {Subject: "b.png", Kind: ItemUnchecked, Detail: "permission denied"}}}); err != nil {
+		{Subject: "a.png", Kind: ItemIconMissing}, {Subject: "b.png", Kind: ItemIconUnchecked, Detail: "permission denied"}}}); err != nil {
 		t.Fatal(err)
 	}
 	var stored []string
@@ -218,7 +218,7 @@ func TestANoticesListHoldsFactsWordedWhenShown(t *testing.T) {
 		stored = append(stored, s)
 	}
 	rows.Close()
-	if strings.Join(stored, ";") != "a.png|missing|;b.png|unchecked|permission denied" {
+	if strings.Join(stored, ";") != "a.png|icon-missing|;b.png|icon-unchecked|permission denied" {
 		t.Fatalf("stored %q: facts only, no sentence", stored)
 	}
 	// A fact a newer HOPS wrote: kept and said, never dropped.
@@ -231,7 +231,7 @@ func TestANoticesListHoldsFactsWordedWhenShown(t *testing.T) {
 		t.Fatalf("%+v", list)
 	}
 	it := list[0].Items
-	if !strings.Contains(it[0].Words, "isn't in HOPS's data folder") || it[0].Detail != "a.png" {
+	if !strings.Contains(it[0].Words, "has no picture file in HOPS's data folder") || it[0].Detail != "a.png" {
 		t.Errorf("missing: %+v", it[0])
 	}
 	if !strings.Contains(it[1].Words, "couldn't look for") || !strings.Contains(it[1].Detail, "b.png") ||
@@ -253,13 +253,13 @@ func TestANoticesListHoldsFactsWordedWhenShown(t *testing.T) {
 func TestEveryRestoreCauseHasWords(t *testing.T) {
 	for _, c := range []string{RestoreStepConvert, RestoreStepCarry, RestoreStepSwap, causeConvertNoAdmin, causeFileGone,
 		causeFileUnopenable, causeRecordsRefused, causeNotHOPS, causeDamaged, causeUnreadable, causeWrongForm, causeNoAdmin,
-		causeBrokenLinks} {
-		if restoreCauseWords(c) == "" {
+		causeBrokenLinks, causeOlderHOPS} {
+		if why, _ := restoreCauseWords(c); why == "" {
 			t.Errorf("%s: no words", c)
 		}
 	}
 	w := RestoreFailedReason(ShownNotice{Kind: "restore-failed", Subject: "newer-cause"})
-	if !strings.Contains(w, `for a reason this HOPS doesn't recognise ("newer-cause"). Open Details to see why. HOPS is running on the data it had before`) {
+	if !strings.Contains(w, `for a reason this HOPS doesn't recognise ("newer-cause"). HOPS is still running on the data it had before. Open Details to see why`) {
 		t.Fatalf("unknown cause: %q", w)
 	}
 }
@@ -283,7 +283,7 @@ func TestARestoreFailedNoticeReplacesTheEarlierOne(t *testing.T) {
 	}
 	n := list[0]
 	if n.Subject != RestoreStepSwap || n.AboutAt != 5 || !n.Inline || n.Info || !strings.HasPrefix(n.Detail, "swap: ") ||
-		!strings.HasSuffix(n.Words, "The backup's unpacked copy is listed on Settings › Backups as the restore that failed, with Download and Delete") {
+		!strings.HasSuffix(n.Words, "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with Download and Delete") {
 		t.Fatalf("%+v", n)
 	}
 }
@@ -301,11 +301,107 @@ func TestCheckRestoredOnASoundDatabaseRaisesNothing(t *testing.T) {
 
 // A notice that couldn't be recorded is still worded, as it would be shown (Shown), list and all.
 func TestANoticeThatCouldntBeRecordedIsWordedAsShown(t *testing.T) {
-	n := Shown(NewNotice{Kind: "pictures-missing", Subject: "restore", At: 1, Items: []NoticeItem{{Subject: "/a.png", Kind: ItemMissing}}})
+	n := Shown(NewNotice{Kind: "pictures-missing", Subject: "restore", At: 1, Items: []NoticeItem{{Subject: "/a.png", Kind: ItemIconMissing}}})
 	if !n.Known || !strings.Contains(n.Words, "Some pictures") || len(n.Items) != 1 || n.Items[0].Words == "" || n.Items[0].Detail != "/a.png" {
 		t.Fatalf("%+v", n)
 	}
 	if n := Shown(NewNotice{Kind: "from-a-newer-hops", At: 1}); n.Known || !strings.Contains(n.Words, "doesn't recognise") {
 		t.Fatalf("%+v", n)
+	}
+}
+
+// Fix round 1 (review S2, 3.6b S3): what a lost group of facts means now is said truly, and names only buttons that
+// are on the page: the backups list comes back empty, and each file is listed under it with Download and Delete.
+func TestRestoreFactsLostSaysWhatIsTrueAndWhatToClick(t *testing.T) {
+	w := Shown(NewNotice{Kind: "restore-facts-lost", Subject: "backups", At: 1}).Words
+	for _, want := range []string{"the list of backups on Settings › Backups has none of them", "click its Download",
+		"Add a backup from a file", "The restore itself went ahead"} {
+		if !strings.Contains(w, want) {
+			t.Errorf("backups: %q lacks %q", w, want)
+		}
+	}
+	for _, not := range []string{"with Add", "as the restored backup had them"} {
+		if strings.Contains(strings.ReplaceAll(w, "Add a backup from a file", ""), not) {
+			t.Errorf("backups: %q says %q", w, not)
+		}
+	}
+	// A backup holds no health record (the scrub empties it), so the restored database has none.
+	h := Shown(NewNotice{Kind: "restore-facts-lost", Subject: "health", At: 1}).Words
+	if strings.Contains(h, "as the restored backup had it") || !strings.Contains(h, "HOPS has no record of it now") ||
+		!strings.Contains(h, "Check database on Settings › Database") {
+		t.Errorf("health: %q", h)
+	}
+}
+
+// Review S15: a failed restore's words lead with the cause and that HOPS is still running on its data, then what to
+// do.
+func TestARestoreFailedNoticeLeadsWithTheCauseThenThatHOPSRunsOn(t *testing.T) {
+	for _, c := range []string{RestoreStepConvert, RestoreStepCarry, causeDamaged, causeNoAdmin, "newer-cause"} {
+		w := RestoreFailedReason(ShownNotice{Kind: "restore-failed", Subject: c})
+		runs := strings.Index(w, "HOPS is still running on the data it had before")
+		if runs <= 0 {
+			t.Fatalf("%s: %q", c, w)
+		}
+		for _, todo := range []string{"Please report", "Restart HOPS", "Choose another backup", "Restore it again", "Open Details"} {
+			if i := strings.Index(w, todo); i >= 0 && i < runs {
+				t.Errorf("%s: what to do (%q) comes before the state: %q", c, todo, w)
+			}
+		}
+	}
+}
+
+// Review B2 (R5): a notice never names a button that isn't on the page it points at. Settings › Backups has Create
+// backup (never "Back up now"), and its leftover files have Download and Delete (never Add).
+func TestNoNoticeNamesAButtonThatIsntThere(t *testing.T) {
+	for kind, k := range noticeKinds {
+		for _, s := range []string{"", "backups", "health", "S"} {
+			w := k.Words(ShownNotice{Kind: kind, Subject: s, Count: 1})
+			for _, gone := range []string{"Back up now", "with Add"} {
+				if strings.Contains(strings.ReplaceAll(w, "Add a backup from a file", ""), gone) {
+					t.Errorf("%s (%q): %q names %q", kind, s, w, gone)
+				}
+			}
+		}
+	}
+	if w := reasonWords(BackupByYou); w != "Create backup" {
+		t.Errorf("a backup you made: %q", w)
+	}
+}
+
+// Review B4 (R4): a picture a restore found missing is named by its icon or background, never only by a file name
+// behind Details, so two lines never read the same.
+func TestAMissingPictureLineNamesItsIconOrBackground(t *testing.T) {
+	n := Shown(NewNotice{Kind: "pictures-missing", Subject: "restore", At: 1, Items: []NoticeItem{
+		{Subject: "Router", Kind: ItemIconMissing, Detail: "aa.png"},
+		{Subject: "Beach", Kind: ItemBackgroundMissing, Detail: "bb.jpg"},
+		{Subject: "NAS", Kind: ItemIconUnchecked, Detail: "cc.png: permission denied"},
+		{Subject: "", Kind: ItemBackgroundUnchecked, Detail: "dd.png: permission denied"}}})
+	want := []string{`The icon "Router" has no picture file in HOPS's data folder`, `The background "Beach" has no picture file in HOPS's data folder`,
+		`HOPS couldn't look for the picture file of the icon "NAS"`, `HOPS couldn't look for the picture file of a background with no name`}
+	for i, w := range want {
+		if !strings.HasPrefix(n.Items[i].Words, w) {
+			t.Errorf("line %d: %q, want %q", i, n.Items[i].Words, w)
+		}
+		if strings.Contains(n.Items[i].Words, ".png") || strings.Contains(n.Items[i].Words, "permission") {
+			t.Errorf("line %d: the file name or raw words outside Details: %q", i, n.Items[i].Words)
+		}
+	}
+	if !strings.Contains(n.Items[2].Detail, "cc.png") || !strings.Contains(n.Items[2].Detail, "permission denied") {
+		t.Errorf("Details: %q", n.Items[2].Detail)
+	}
+}
+
+// Review B15: the upgrade's one notice says how long its list is, as the unknown-fields notice does.
+func TestTheUpgradeNoticeSaysHowManyChanges(t *testing.T) {
+	if w := UpgradeNoticeWords("3.2.0", 12); w != "HOPS 3.2.0 changed how it stores your data: 12 changes, including anything it "+
+		"couldn't keep. Click Show the list to see each one" {
+		t.Fatalf("%q", w)
+	}
+	if w := UpgradeNoticeWords("", 1); w != "HOPS changed how it stores your data: 1 change, including anything it couldn't "+
+		"keep. Click Show the list to see it" {
+		t.Fatalf("%q", w)
+	}
+	if w := UpgradeNoticeWords("3.2.0", 0); w != "HOPS 3.2.0 changed how it stores your data" {
+		t.Fatalf("%q", w)
 	}
 }

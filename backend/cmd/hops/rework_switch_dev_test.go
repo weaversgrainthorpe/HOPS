@@ -460,7 +460,7 @@ func TestSwitchOnlySettingsFirstIsFresh(t *testing.T) {
 	}
 }
 
-// The upgrade's listing is kept (review 1, finding 6: until phase 3.6 shows it): stored in the new tables at the
+// The upgrade's listing is kept (review 1, finding 6; shown in the upgrade's notice since phase 3.6c): stored in the new tables at the
 // conversion, and still there at a later start.
 func TestSwitchKeepsTheListing(t *testing.T) {
 	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_messy.v31.json")))

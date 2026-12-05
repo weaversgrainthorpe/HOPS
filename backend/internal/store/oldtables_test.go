@@ -828,3 +828,18 @@ func TestOldUnreadableWords(t *testing.T) {
 		t.Fatalf("%+v", err)
 	}
 }
+
+// Review S12: the move to one backup number names the number HOPS uses, never an older value it couldn't keep
+// (3.2-dev data whose own Number of backups kept was out of range).
+func TestTheBackupNumberLineNamesTheNumberInUse(t *testing.T) {
+	db := oldDB(t, "3.2-dev", adminRow, `UPDATE app_settings SET value = '5000' WHERE key = 'backup.count';
+INSERT OR REPLACE INTO app_settings (key, value) VALUES ('backup.keep_count', '7')`)
+	out := mustUpgradeOld(t, db, OldHOPS32Dev)
+	if v := rowSetting(t, db, "backup_count"); v != nil {
+		t.Fatalf("backup count %v", v)
+	}
+	c := changeFor(t, out, ChangeBackupNumber, settings.KeyBackupCount)
+	if w := c.Words(); !strings.Contains(w, `"Number of backups kept" (100)`) || strings.Contains(w, "5000") {
+		t.Fatalf("%q", w)
+	}
+}

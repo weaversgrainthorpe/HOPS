@@ -214,7 +214,7 @@ JOIN removed_picture_uses u ON u.removal_id = r.id`, "upgrade|https://example.co
 	wantRows(t, db, `SELECT n.kind, n.subject, coalesce(group_concat(i.subject), '') FROM notices n
 LEFT JOIN notice_items i ON i.notice_id = n.id WHERE n.kind <> 'damaged-before-restore' GROUP BY n.id ORDER BY n.kind, n.subject`,
 		"from-the-future|x|future item", "older-unknown|same|", "older-unknown|staged only|",
-		"pictures-missing|restore|"+sha3+".png",
+		"pictures-missing|restore|Gone icon",
 		"restore-failed|hops-backup-live-1.db.gz|live item", "sample-added|Old dashboard|")
 	// Rolled back with the data: dashboards, icons, data facts, paired helpers (decision 10); the admin is the
 	// one the restore wrote.

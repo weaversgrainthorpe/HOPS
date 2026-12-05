@@ -54,13 +54,42 @@ type NoticeKind struct {
 	Inline bool
 }
 
-// The facts a notice's list holds (NoticeItem.Kind).
+// The facts a notice's list holds (NoticeItem.Kind): a picture a restore found missing, by the icon or background
+// that uses it (Subject: its name; Detail: the file's name, and why it couldn't be looked for), so no two lines read
+// the same (review B4).
 const (
-	// ItemMissing: the file named (Subject) isn't there.
-	ItemMissing = "missing"
-	// ItemUnchecked: HOPS couldn't look for the file named (Subject); Detail says why.
-	ItemUnchecked = "unchecked"
+	ItemIconMissing         = "icon-missing"         // the icon's picture file isn't there
+	ItemBackgroundMissing   = "background-missing"   // the background's picture file isn't there
+	ItemIconUnchecked       = "icon-unchecked"       // HOPS couldn't look for the icon's picture file
+	ItemBackgroundUnchecked = "background-unchecked" // HOPS couldn't look for the background's picture file
 )
+
+// pictureNamed is "the icon "Router"", or "an icon with no name".
+func pictureNamed(what, name string) string {
+	if name == "" {
+		return "a" + map[bool]string{true: "n", false: ""}[what == "icon"] + " " + what + " with no name"
+	}
+	return "the " + what + " " + quoted(name)
+}
+
+func missingPictureWords(what string) func(NoticeItem) string {
+	return func(it NoticeItem) string {
+		return capitalised(pictureNamed(what, it.Subject)) + " has no picture file in HOPS's data folder, so it shows as missing"
+	}
+}
+
+func uncheckedPictureWords(what string) func(NoticeItem) string {
+	return func(it NoticeItem) string {
+		return "HOPS couldn't look for the picture file of " + pictureNamed(what, it.Subject) + ", so it may be missing"
+	}
+}
+
+func capitalised(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
 
 // noticeKinds is every kind this HOPS raises. Phase 1.6 names the kinds the backups, the restore, the
 // database check and the picture passes raise; phase 3.6c the restore's outcome and start-up's records.
@@ -70,7 +99,8 @@ var noticeKinds = map[string]NoticeKind{
 		return "Couldn't restore a backup when HOPS restarted: " + RestoreFailedReason(n)
 	}, Items: map[string]func(NoticeItem) string{
 		itemCopyKept: func(NoticeItem) string {
-			return "The backup's unpacked copy is listed on Settings › Backups as the restore that failed, with Download and Delete"
+			return "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with " +
+				"Download and Delete"
 		},
 		itemCopyNotSetAside: func(NoticeItem) string {
 			return "HOPS couldn't set the backup's unpacked copy aside, so it may try this restore again at the next start"
@@ -120,7 +150,7 @@ var noticeKinds = map[string]NoticeKind{
 	}},
 	"backup-failed": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS couldn't make a backup" + inBrackets(reasonWords(n.Subject)) + ". Your data is unchanged. Open " +
-			"Details to see why; Back up now on Settings › Backups tries again"
+			"Details to see why; Create backup, on Settings › Backups, tries again"
 	}},
 	"upgrade-backup-failed": {About: AboutInstall, Words: func(n ShownNotice) string {
 		to := ""
@@ -158,20 +188,15 @@ var noticeKinds = map[string]NoticeKind{
 			", so they show as missing. Settings › Database › Check database lists each one, where it is used, and " +
 			"offers to remove it"
 	}, Items: map[string]func(NoticeItem) string{
-		ItemMissing:   func(NoticeItem) string { return "A picture's file isn't in HOPS's data folder" },
-		ItemUnchecked: func(NoticeItem) string { return "HOPS couldn't look for a picture's file, so it may be missing" },
+		ItemIconMissing:         missingPictureWords("icon"),
+		ItemBackgroundMissing:   missingPictureWords("background"),
+		ItemIconUnchecked:       uncheckedPictureWords("icon"),
+		ItemBackgroundUnchecked: uncheckedPictureWords("background"),
 	}},
 	// About the data (decision 10; controller, review 1, #4): the listing travels with the data it describes, so a
 	// restore brings the restored data's listing and drops the replaced one.
 	upgradeNoticeKind: {About: AboutData, Words: func(n ShownNotice) string {
-		w := "HOPS " + n.Subject + " changed how it stores your data"
-		if n.Subject == "" {
-			w = "HOPS changed how it stores your data"
-		}
-		if len(n.Items) > 0 {
-			w += ". Here is everything that changed, and anything it couldn't keep"
-		}
-		return w
+		return UpgradeNoticeWords(n.Subject, len(n.Items))
 	}, Info: true},
 	filesNotRemovedKind: {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS couldn't finish tidying up some old files. Each one is listed, with what to do"
@@ -204,10 +229,13 @@ func lostWords(group string) string {
 func lostOutcome(group string) string {
 	switch group {
 	case "backups":
-		return "they are as the restored backup had them. The backup files are still in the backups folder: " +
-			"Settings › Backups lists each one as found there, with Add"
+		// A backup holds no backups list (the scrub empties it), so the restored list starts with none of them.
+		return "the list of backups on Settings › Backups has none of them. The backup files are still in the backups " +
+			"folder: Settings › Backups lists each one under the list, as a file that isn't in it. To use one again, " +
+			"click its Download, then add the file with Add a backup from a file"
 	case "health":
-		return "it is as the restored backup had it. Run Check database on Settings › Database to check it again"
+		// A backup holds no health record (the scrub empties it).
+		return "HOPS has no record of it now. Run Check database on Settings › Database to check the database again"
 	case "removed-pictures":
 		return "they are lost; the pictures themselves were already removed"
 	case "notices":
@@ -219,6 +247,22 @@ func lostOutcome(group string) string {
 			"before the restore, reload that page before you save"
 	}
 	return "they are as the restored backup had them"
+}
+
+// UpgradeNoticeWords are the upgrade's one notice (design §5.3): what changed, and how long its list is (lines: the
+// lines it shows, the worked-out ones included), as the unknown-fields notice says its count (review B15).
+func UpgradeNoticeWords(release string, lines int) string {
+	w := "HOPS " + release + " changed how it stores your data"
+	if release == "" {
+		w = "HOPS changed how it stores your data"
+	}
+	switch {
+	case lines == 1:
+		w += ": 1 change, including anything it couldn't keep. Click Show the list to see it"
+	case lines > 1:
+		w += ": " + countOf(lines, "change") + ", including anything it couldn't keep. Click Show the list to see each one"
+	}
+	return w
 }
 
 // oldScreens names the screens still on the old storage until their phases (3.7 to 3.10; 3.6b review N2).
@@ -308,7 +352,7 @@ func reasonWords(reason string) string {
 	case "before-save":
 		return "before a save"
 	case "by-you":
-		return "Back up now"
+		return "Create backup"
 	case "added":
 		return "adding a backup from a file"
 	case "":

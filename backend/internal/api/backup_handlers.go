@@ -331,7 +331,7 @@ func restorePasswordHash(w http.ResponseWriter, req *http.Request) (hash string,
 // database or the safety backup of the current data cannot be taken.
 func (r *Router) handleRestoreBackup(w http.ResponseWriter, req *http.Request, backupName string) {
 	if r.oldDocWriteRefused(w) {
-		return // the new tables hold the dashboards: a restore of the old copy is phase 3.6's
+		return // the new tables hold the dashboards: a restore is the store's since phase 3.6b (backups_tables.go)
 	}
 	// It replaces every dashboard: refused while any is being edited.
 	if le := r.anyEditLeaseRefusal("Nothing was restored: ", leaseTokenOf(req)); le != nil {

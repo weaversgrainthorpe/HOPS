@@ -12,8 +12,9 @@ import (
 
 // The scrub (design §4.5; R17; decision 10; plan phase 1.6): what a backup copy never holds. Every
 // whole-database copy HOPS keeps as a backup or gives out goes through Scrub first; an error means the copy
-// may still hold something it mustn't, and the caller must not keep or send it. Unwired: today's
-// database/scrub.go keeps running until phase 3.6. Discovery's tables (phase 1.7) are data and kept, but a
+// may still hold something it mustn't, and the caller must not keep or send it. Wired since phase
+// 3.6a: every backup the store makes or gives out goes through it (database/scrub.go is the old code's, on its
+// copy, until phase 3.12). Discovery's tables (phase 1.7) are data and kept, but a
 // file check's entries in the groups that may name a public site are deleted, as today (Task 142; review 1,
 // ruling 2), and the check is marked so its page says so; TestEveryTableHasItsScrubRule fails for a table with
 // no rule.

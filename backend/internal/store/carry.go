@@ -111,7 +111,7 @@ var restoreReplaces = []string{"pictures-missing"}
 // restoreRefused is a carry that couldn't go on: the staged file is the problem (cause, one of restoreCauses);
 // nothing was changed.
 func restoreRefused(cause, detail string) *Refused {
-	return &Refused{What: restoreCauseWords(cause), Cause: cause, Technical: detail}
+	return &Refused{What: restoreCauseText(cause), Cause: cause, Technical: detail}
 }
 
 // carryFailed: the carry failed for a cause that isn't the staged file's (RestoreFailedWords says what to do).
@@ -623,16 +623,46 @@ func listMissingPictures(ctx context.Context, q querier, dir string, now int64, 
 	}); err != nil {
 		return failure(carryFailed, "reading which pictures the restored data needs", err)
 	}
+	// Each line names the icon or background that uses the file (review B4): the file's name is only behind Details.
+	type user struct {
+		background bool
+		name       string
+	}
+	users := map[string][]user{}
+	if err := eachRow(ctx, q, `SELECT 0, picture_sha256, coalesce(name, builtin_key, '') FROM main.icons WHERE picture_sha256 IS NOT NULL
+UNION ALL SELECT 1, picture_sha256, coalesce(name, builtin_key, '') FROM main.backgrounds WHERE picture_sha256 IS NOT NULL
+ORDER BY 1, 3`, func(s scanner) error {
+		var u user
+		var sha string
+		if err := s.Scan(&u.background, &sha, &u.name); err != nil {
+			return err
+		}
+		users[sha] = append(users[sha], u)
+		return nil
+	}); err != nil {
+		return failure(carryFailed, "reading which icons and backgrounds use each picture", err)
+	}
 	var items []NoticeItem
 	for _, p := range pics {
 		name := fileName(p.sha, p.media)
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
-			if errors.Is(err, os.ErrNotExist) {
+			missing := errors.Is(err, os.ErrNotExist)
+			if missing {
 				res.MissingPictures = append(res.MissingPictures, name)
-				items = append(items, NoticeItem{Subject: name, Kind: ItemMissing})
 			} else {
 				res.UncheckedPictures = append(res.UncheckedPictures, LostFact{name, err.Error()})
-				items = append(items, NoticeItem{Subject: name, Kind: ItemUnchecked, Detail: err.Error()})
+			}
+			for _, u := range users[p.sha] {
+				it := NoticeItem{Subject: u.name, Kind: ItemIconMissing, Detail: name}
+				switch {
+				case missing && u.background:
+					it.Kind = ItemBackgroundMissing
+				case !missing && u.background:
+					it.Kind, it.Detail = ItemBackgroundUnchecked, name+": "+err.Error()
+				case !missing:
+					it.Kind, it.Detail = ItemIconUnchecked, name+": "+err.Error()
+				}
+				items = append(items, it)
 			}
 		}
 	}

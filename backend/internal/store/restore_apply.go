@@ -96,43 +96,58 @@ const (
 	causeWrongForm      = "wrong-form"       // not in the form this HOPS uses
 	causeNoAdmin        = "no-admin"         // the staged file has no admin account
 	causeBrokenLinks    = "broken-links"     // the staged file's links don't hold
+	// causeOlderHOPS: an older HOPS (3.0, 3.1) couldn't apply a restore before this upgrade; its own words are the
+	// Detail (review S3).
+	causeOlderHOPS = "older-hops"
 )
 
-// restoreCauseWords are the words for a cause: why, then what to do (unknown: "").
-func restoreCauseWords(cause string) string {
-	const another = ". Choose another backup on Settings › Backups"
+// restoreCauseWords are the words for a cause: why, and what to do (unknown: "", ""). The notice says why first,
+// then that HOPS is still running on its data, then what to do (review S15).
+func restoreCauseWords(cause string) (why, todo string) {
+	const another = "Choose another backup on Settings › Backups"
+	const again = "Restart HOPS from Settings › Global settings, then click Restore on the backup again"
 	switch cause {
 	case RestoreStepConvert:
-		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now. Please report the " +
-			"problem, with the Details, at " + reportAt
+		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now",
+			"Please report the problem, with the Details, at " + reportAt
 	case causeConvertNoAdmin:
-		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now: " + restoreConvertNoAdmin
+		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now: " + restoreConvertNoAdmin, ""
 	case RestoreStepCarry:
-		return "HOPS couldn't bring today's backups, notices and settings into it. Restart HOPS from Settings › Global " +
-			"settings, then click Restore on the backup again"
+		return "HOPS couldn't bring today's backups, notices and settings into it", again
 	case RestoreStepSwap:
-		return "HOPS couldn't put it in place of today's data. Restart HOPS from Settings › Global settings, then click " +
-			"Restore on the backup again"
+		return "HOPS couldn't put it in place of today's data", again
 	case causeFileGone:
-		return "the backup's file to restore isn't there any more. Restore it again on Settings › Backups"
+		return "the backup's file to restore isn't there any more", "Restore it again on Settings › Backups"
 	case causeFileUnopenable:
-		return "the backup's file can't be opened" + another
+		return "the backup's file can't be opened", another
 	case causeRecordsRefused:
-		return "the backup's file couldn't take HOPS's own records, so it may come from another release of HOPS" + another
+		return "the backup's file couldn't take HOPS's own records, so it may come from another release of HOPS", another
 	case causeNotHOPS:
-		return "the backup's file is damaged or isn't a HOPS database" + another
+		return "the backup's file is damaged or isn't a HOPS database", another
 	case causeDamaged:
-		return "the backup's file is damaged" + another
+		return "the backup's file is damaged", another
 	case causeUnreadable:
-		return "the backup's file can't be read" + another
+		return "the backup's file can't be read", another
 	case causeWrongForm:
-		return "the backup's file isn't in the form this HOPS uses" + another
+		return "the backup's file isn't in the form this HOPS uses", another
 	case causeNoAdmin:
-		return "the backup's file has no admin account. Restore it again on Settings › Backups, which asks for a new password"
+		return "the backup's file has no admin account", "Restore it again on Settings › Backups, which asks for a new password"
 	case causeBrokenLinks:
-		return "the backup's data has links that don't hold" + another
+		return "the backup's data has links that don't hold", another
+	case causeOlderHOPS:
+		return "the HOPS you had before this upgrade couldn't apply it", "Open Details to see what it said; to try again, " +
+			"click Restore on a backup on Settings › Backups"
 	}
-	return ""
+	return "", ""
+}
+
+// restoreCauseText is a cause's words as one sentence: why, then what to do.
+func restoreCauseText(cause string) string {
+	why, todo := restoreCauseWords(cause)
+	if todo == "" {
+		return why
+	}
+	return why + ". " + todo
 }
 
 // The facts a restore-failed notice's list holds: what became of the backup's unpacked copy.
@@ -192,11 +207,14 @@ func RestoreFailedNotice(err error, madeAt, now int64) NewNotice {
 // restarted: ": the cause and what to do, that HOPS runs on its data, and what became of the unpacked copy.
 // Settings › Backups frames it with the backup's time and when it happened; the notice with its own lead.
 func RestoreFailedReason(n ShownNotice) string {
-	w := restoreCauseWords(n.Subject)
-	if w == "" {
-		w = "HOPS couldn't apply it, for a reason this HOPS doesn't recognise" + inBrackets(quotedOrNone(n.Subject)) + ". Open Details to see why"
+	why, todo := restoreCauseWords(n.Subject)
+	if why == "" {
+		why, todo = "HOPS couldn't apply it, for a reason this HOPS doesn't recognise"+inBrackets(quotedOrNone(n.Subject)), "Open Details to see why"
 	}
-	w += ". HOPS is running on the data it had before"
+	w := why + ". HOPS is still running on the data it had before"
+	if todo != "" {
+		w += ". " + todo
+	}
 	for _, it := range n.Items {
 		w += ". " + it.Words
 	}

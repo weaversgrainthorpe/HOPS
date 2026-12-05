@@ -202,9 +202,9 @@ func TestAFailedApplyKeepsTodaysDataAndSetsTheStageAsideWithItsJournal(t *testin
 	// copy is; the technical cause is kept for Details (S5); the backup is named by its time.
 	// Phase 3.6c (owner's ruling): the notice keeps the cause as a fact worded from code, the raw error behind Details.
 	if n := restoreFailedShown(t, f.db, err, b.MadeAt); n.Subject != causeNoAdmin || !strings.HasPrefix(n.Words,
-		"Couldn't restore a backup when HOPS restarted: the backup's file has no admin account. Restore it again on "+
-			"Settings › Backups, which asks for a new password. HOPS is running on the data it had before. ") ||
-		!strings.HasSuffix(n.Words, "The backup's unpacked copy is listed on Settings › Backups as the restore that failed, with Download and Delete") ||
+		"Couldn't restore a backup when HOPS restarted: the backup's file has no admin account. HOPS is still running on "+
+			"the data it had before. Restore it again on Settings › Backups, which asks for a new password. ") ||
+		!strings.HasSuffix(n.Words, "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with Download and Delete") ||
 		strings.Contains(n.Words, "nothing was restored") || n.AboutAt != b.MadeAt || !strings.HasPrefix(n.Detail, "carry: ") {
 		t.Fatalf("notice: %+v", n)
 	}
@@ -505,7 +505,7 @@ func TestARestoreWhoseConversionFailsKeepsTodaysDataAndSaysSo(t *testing.T) {
 	}
 	w := RestoreFailedReason(Shown(RestoreFailedNotice(err, 0, 1)))
 	if !strings.HasPrefix(w, "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now. "+
-		"Please report the problem, with the Details, at github.com/") || !strings.Contains(w, ". HOPS is running on the data it had before") ||
+		"HOPS is still running on the data it had before. Please report the problem, with the Details, at github.com/") ||
 		strings.Contains(w, "nothing was restored") {
 		t.Fatalf("words: %q", w)
 	}
@@ -520,9 +520,9 @@ func TestARestoreWhoseSwapFailsSaysSo(t *testing.T) {
 	err := &database.StagedNotUsable{Err: errors.New("cannot put the restored database in place: rename: permission denied"),
 		KeptAs: "hops.db" + database.FailedRestoreSuffix}
 	w := RestoreFailedReason(Shown(RestoreFailedNotice(err, 0, 1)))
-	if w != "HOPS couldn't put it in place of today's data. Restart HOPS from Settings › Global settings, then click "+
-		"Restore on the backup again. HOPS is running on the data it had before. The backup's unpacked copy is listed on "+
-		"Settings › Backups as the restore that failed, with Download and Delete" {
+	if w != "HOPS couldn't put it in place of today's data. HOPS is still running on the data it had before. Restart HOPS "+
+		"from Settings › Global settings, then click Restore on the backup again. The backup's unpacked copy is kept in the "+
+		"list on Settings › Backups as \"Restore that failed\", with Download and Delete" {
 		t.Fatalf("words: %q", w)
 	}
 	if d := RestoreFailedDetail(err); !strings.HasPrefix(d, "swap: ") || !strings.Contains(d, "cannot put the restored database in place") {
@@ -548,7 +548,8 @@ func TestARestoreThatCouldntReadTodaysBackupsSaysSoTruly(t *testing.T) {
 	_ = applied
 	if w := shownWords(t, openLiveDB(t, f.dir), "restore-facts-lost"); !strings.Contains(w, "Your list of backups, their "+
 		"pins and which pictures they need couldn't be read from the database HOPS had before the restore") ||
-		!strings.Contains(w, "Settings › Backups lists each one as found there, with Add") {
+		!strings.Contains(w, "Settings › Backups lists each one under the list, as a file that isn't in it. To use one again, "+
+			"click its Download, then add the file with Add a backup from a file") {
 		t.Fatalf("notice: %q", w)
 	}
 }

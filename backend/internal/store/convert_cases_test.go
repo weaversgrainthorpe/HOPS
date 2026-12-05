@@ -595,3 +595,21 @@ func TestConvertListsAnAddressHoldingAKey(t *testing.T) {
 		t.Fatalf("the address was changed: %q", u)
 	}
 }
+
+// Review S11: one tile's address and away address lines come out in one order every time (address first), never
+// in the order a Go map happens to give.
+func TestAnAddressAndAwayAddressWithKeysAreListedInOneOrder(t *testing.T) {
+	for i := 0; i < 20; i++ {
+		doc := doc3(t, link("a", "0", `"url": "https://admin:pw@a.example.com/", "awayUrl": "https://a.example.com/?token=s3cr3t"`), "")
+		got := mustConvert(t, doc, nil)
+		var fields []string
+		for _, c := range got.conv.Changes {
+			if c.ID == "a" && c.Kind == ChangeAddressHasKey {
+				fields = append(fields, c.Field)
+			}
+		}
+		if strings.Join(fields, ",") != "url,"+configdoc.AwayURLKey {
+			t.Fatalf("run %d: %v", i, fields)
+		}
+	}
+}

@@ -1522,9 +1522,10 @@ func (c *converter) link(x *rd) *Link {
 		x.c.note(x.change(ChangeNoAddress, "url"))
 	}
 	// Task 166: an older import's password or key, listed (never the key), kept as it was.
-	for field, u := range map[string]string{"url": l.URL, configdoc.AwayURLKey: l.AwayURL} {
-		if _, has := configdoc.StripURLSecrets(u); has {
-			x.c.note(x.change(ChangeAddressHasKey, field))
+	// In one order (the address, then the away address), so the list reads the same every time (review S11).
+	for _, a := range []struct{ field, u string }{{"url", l.URL}, {configdoc.AwayURLKey, l.AwayURL}} {
+		if _, has := configdoc.StripURLSecrets(a.u); has {
+			x.c.note(x.change(ChangeAddressHasKey, a.field))
 		}
 	}
 	sc := x.sub("statusCheck", x.place)
