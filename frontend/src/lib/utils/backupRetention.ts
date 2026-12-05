@@ -16,7 +16,11 @@ export const BACKUP_COUNT_LABEL = 'Number of backups kept';
 export function retentionSentence(r: BackupRetention, when: (iso: string) => string): string {
 	let kept = `HOPS keeps every backup you pin, plus your newest ${formatCount(r.count)} others.`;
 	// The day's wait after the upgrade (Task 172 review #7): said, so more backups than the number isn't a mystery.
-	if (r.cleanupWaitUntil) kept += ` The first clean-up after the upgrade waits until ${when(r.cleanupWaitUntil)}.`;
+	// A wait HOPS couldn't read is a day's wait to be safe: said as such, never as the upgrade's (review S5, B14).
+	if (r.cleanupWaitUntil && r.cleanupWaitUnread) {
+		kept += " HOPS couldn't read whether an upgrade's one-day wait before the first automatic clean-up applies, so its " +
+			`automatic clean-ups wait until ${when(r.cleanupWaitUntil)} to be safe; the details are in Settings › Logs.`;
+	} else if (r.cleanupWaitUntil) kept += ` The first clean-up after the upgrade waits until ${when(r.cleanupWaitUntil)}.`;
 	if (r.unreadable) return `Couldn't read ${BACKUP_COUNT_LABEL}, so HOPS uses ${formatCount(r.count)}. ${kept}`;
 	return kept;
 }

@@ -5,7 +5,8 @@
   import { logError, errorReason } from '$lib/utils/errors';
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import { withLocalTime, dateStyle } from '$lib/utils/dateTime';
+  import { withLocalTime, withBackupTime, dateStyle } from '$lib/utils/dateTime';
+  import { countWords } from '$lib/utils/formatCount';
 
   // Two kinds of notice:
   // - the startup migration's id renames (`migrationNotices`): dismissed for this session only;
@@ -47,8 +48,9 @@
     <Icon icon={notice.level === 'error' ? 'mdi:alert-circle-outline' : notice.level === 'warning' ? 'mdi:alert-outline' : 'mdi:information-outline'} width="20" />
     <!-- Rendered as text: the server's notice text is never markup. -->
     <div class="text">
-      <!-- A moment the server names (in the HOPS time zone) is shown in the Date and time style. -->
-      {withLocalTime(notice.text, notice.at, notice.atText, 'dateTime', $dateStyle)}
+      <!-- A moment the server names (in the HOPS time zone) is shown in the Date and time style; a backup's time (a
+           restore that failed names its backup's) with its seconds, as every backup's time is. -->
+      {withLocalTime(withBackupTime(notice.text, notice.backupAt, notice.backupAtText, $dateStyle), notice.at, notice.atText, 'dateTime', $dateStyle)}
       <!-- Server data: a link is shown only when its href is a string inside /settings/. -->
       {#if Array.isArray(notice.links) && notice.links.length > 1}
         {#each notice.links.filter((l) => typeof l?.href === 'string' && l.href.startsWith('/settings/')) as l, i (i)}
@@ -61,7 +63,15 @@
         <!-- The technical words, as Settings › Database and › Backups show a problem's (problem-details). -->
         <details class="problem-details"><summary>Details</summary><pre>{notice.detail}</pre></details>
       {/if}
-      {#if notice.lines?.length || notice.linesUnreadable}
+      {#if notice.linesUnreadable}
+        <!-- Said outside the fold, so it is seen with the fold closed (review B5). -->
+        <span class="unreadable-lines">
+          {countWords(notice.linesUnreadable, 'line')} of this notice's list couldn't be read by this page, so
+          {notice.linesUnreadable === 1 ? "it isn't" : "they aren't"} shown. Reload the page. If this stays, this page may be from
+          another version of HOPS: reload without the saved copy, Ctrl+Shift+R (Cmd+Shift+R on a Mac).
+        </span>
+      {/if}
+      {#if notice.lines?.length}
         <!-- The notice's list (owner, 2026-12-05: in the notice, behind a fold), as the unknown-fields notice
              shows its list (UnknownFieldsNotice's details.list), each line with its own Details. -->
         <details class="list">
@@ -75,12 +85,6 @@
                 {/if}
               </li>
             {/each}
-            {#if notice.linesUnreadable}
-              <li class="unreadable-lines">
-                {notice.linesUnreadable === 1 ? '1 line' : `${notice.linesUnreadable} lines`} of this list couldn't be read by this page.
-                Reload the page; if this stays, see Settings › Logs.
-              </li>
-            {/if}
           </ul>
         </details>
       {/if}
@@ -169,12 +173,12 @@
     font-size: var(--font-small);
   }
   .list ul {
-    max-height: 20rem;
+    max-height: 12rem;
     overflow-y: auto;
     overflow-wrap: anywhere;
   }
   .problem-details {
-    margin-top: 0.25rem;
+    margin-top: 0.5rem;
   }
   .problem-details pre {
     margin: 0.25rem 0 0;
@@ -185,6 +189,11 @@
   .notice-link {
     font-weight: 600;
     white-space: nowrap;
+  }
+
+  .unreadable-lines {
+    display: block;
+    margin-top: 0.3rem;
   }
 
   .stale {

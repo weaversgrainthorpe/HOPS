@@ -1,6 +1,6 @@
 import type { ItemSize, TreeConfig, TileKind, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from './layout';
 import type { BackgroundFit, TextColorMode, TransitionName } from '$lib/generated/lists';
-import type { Link, Note, Script } from '$lib/generated/wire';
+import type { Link, Note, Script, Notice, NoticeLine } from '$lib/generated/wire';
 // Type definitions matching the backend models. Dashboards themselves are the
 // v3 tree (types/layout.ts); the types here are the shared leaf shapes.
 
@@ -35,35 +35,16 @@ export interface Config extends TreeConfig {
   noticesUnreadable?: number;
 }
 
-export interface ServerNotice {
-  id: string;
-  text: string;
-  /** 'warning' for a problem (e.g. a failed backup), 'error' for a failure (a damaged database: red); absent = information. */
+/**
+ * A notice from HOPS as the page holds it: the server's wire form (Go: store.Notice, generated: review B13), with
+ * `level` narrowed to the two the page draws ('warning' for a problem, 'error' for a failure shown red; absent:
+ * information; api.ts drops any other) and how many lines of its list this page couldn't read (said, never dropped
+ * silently).
+ */
+export type ServerNotice = Omit<Notice, 'level'> & {
   level?: 'warning' | 'error';
-  /** Cannot be dismissed: it goes when its cause is fixed (e.g. the next backup that works). */
-  sticky?: boolean;
-  /** An in-app page the notice can be acted on from; the banner only renders hrefs under /settings/. */
-  link?: { href: string; label: string };
-  /** Several pages (Task 156: the one notice about pictures copied in links Settings › Backgrounds and › Icons); `link` is the first. */
-  links?: { href: string; label: string }[];
-  /**
-   * The moment the text names (RFC 3339, UTC) and how the text says it in the HOPS time zone (`atText`):
-   * the banner shows that moment in the Date and time style instead (still in the HOPS time zone).
-   */
-  at?: string;
-  atText?: string;
-  /** The technical words, shown behind Details. */
-  detail?: string;
-  /** The notice's list (the upgrade's, phase 3.6c), shown behind "Show the list": each line's own Details. */
-  lines?: ServerNoticeLine[];
-  /** How many lines of its list this page couldn't read (said, never dropped silently). */
   linesUnreadable?: number;
-}
-/** One line of a notice's list: its words, its technical words, and a moment it names (as a notice's). */
-export interface ServerNoticeLine {
-  text: string;
-  detail?: string;
-  at?: string;
-  atText?: string;
-}
+};
+/** One line of a notice's list (Go: store.NoticeLine, generated). */
+export type ServerNoticeLine = NoticeLine;
 export type { TileItem, TileKind } from './views';

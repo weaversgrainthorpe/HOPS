@@ -20,6 +20,12 @@ describe('retentionSentence', () => {
 		expect(retentionSentence({ count: 20, cleanupWaitUntil: '2026-11-26T09:00:00Z' }, when)).toBe(
 			'HOPS keeps every backup you pin, plus your newest 20 others. The first clean-up after the upgrade waits until <2026-11-26T09:00:00Z>.'
 		);
+		// HOPS couldn't read whether the upgrade's wait applies: said as such, never the upgrade's words (review S5, B14).
+		expect(retentionSentence({ count: 20, cleanupWaitUntil: '2026-11-26T09:00:00Z', cleanupWaitUnread: true }, when)).toBe(
+			"HOPS keeps every backup you pin, plus your newest 20 others. HOPS couldn't read whether an upgrade's one-day wait " +
+				'before the first automatic clean-up applies, so its automatic clean-ups wait until <2026-11-26T09:00:00Z> to be ' +
+				'safe; the details are in Settings › Logs.'
+		);
 	});
 	it('never says "kept until you delete it" as a label, nor the old settings', () => {
 		for (const r of [{ count: 3 }, { count: 1000, unreadable: true }]) {

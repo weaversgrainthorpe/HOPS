@@ -433,6 +433,14 @@ export function withLocalTime(text: string, at: unknown, atText: unknown, shape:
 	return text.split(atText).join(formatDate(at, shape, style));
 }
 
+/**
+ * withLocalTime for a backup's time a text names (a restore that failed names its backup's): with its seconds, as
+ * backupTime shows every backup's time, so no screen picks a backup's shape itself.
+ */
+export function withBackupTime(text: string, at: unknown, atText: unknown, style?: DateStyle): string {
+	return withLocalTime(text, at, atText, 'dateTimeSeconds', style);
+}
+
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /**

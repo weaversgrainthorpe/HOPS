@@ -810,7 +810,13 @@
       {:else}
         <div class="problem status-banner boxed" role="alert" data-problem-kind={p.kind}>
           <Icon icon="mdi:alert-outline" width="18" />
-          <span>{problemText(p)}</span>
+          <div class="problem-text">
+            <span>{problemText(p)}</span>
+            {#if p.detail}
+              <!-- The technical cause behind Details, as on a failure (review S7). -->
+              <details class="problem-details"><summary>Details</summary><pre>{p.detail}</pre></details>
+            {/if}
+          </div>
         </div>
       {/if}
     {/each}
@@ -1137,11 +1143,16 @@
     margin-top: 1px;
   }
 
+  .problem-text {
+    flex: 1;
+    min-width: 0;
+  }
+
   .alert-error {
     overflow-wrap: anywhere;
   }
 
-  /* A failed restore's technical cause: DatabaseCheck's .problem-details look. */
+  /* A problem's technical cause: DatabaseCheck's .problem-details look. */
   .problem-details {
     margin-top: 0.5rem;
   }

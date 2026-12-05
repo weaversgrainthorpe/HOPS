@@ -648,8 +648,8 @@ function readConfigDocument(resp: any, what: string): Config {
         !!n && typeof (n as { id?: unknown }).id === 'string' && typeof (n as { text?: unknown }).text === 'string'
     );
     out.notices = good.map((n) => {
-      const raw = n as { level?: unknown; sticky?: unknown; at?: unknown; atText?: unknown; link?: { href?: unknown; label?: unknown };
-        detail?: unknown; lines?: unknown };
+      const raw = n as { level?: unknown; sticky?: unknown; at?: unknown; atText?: unknown; backupAt?: unknown; backupAtText?: unknown;
+        link?: { href?: unknown; label?: unknown }; links?: unknown; detail?: unknown; lines?: unknown };
       // The notice's list (the upgrade's, phase 3.6c): a line this build can't read is counted, never dropped silently.
       const rawLines: unknown[] = Array.isArray(raw.lines) ? raw.lines : raw.lines === undefined ? [] : [raw.lines];
       const lines = rawLines.filter(
@@ -663,6 +663,15 @@ function readConfigDocument(resp: any, what: string): Config {
         };
       });
       const linesUnreadable = rawLines.length - lines.length;
+      // Said in the notice, and written here for whoever looks into it, as an unreadable notice is (review B5).
+      if (linesUnreadable > 0) {
+        console.error(`${what}: unreadable notice lines`, rawLines.filter((l) => !(!!l && typeof (l as { text?: unknown }).text === 'string')));
+      }
+      // Several pages a notice points at (Task 156): each a string href and label; the banner draws only /settings/ ones.
+      const links = (Array.isArray(raw.links) ? raw.links : []).filter(
+        (l): l is { href: string; label: string } =>
+          !!l && typeof (l as { href?: unknown }).href === 'string' && typeof (l as { label?: unknown }).label === 'string'
+      ).map((l) => ({ href: l.href, label: l.label }));
       return {
         id: n.id,
         text: n.text,
@@ -670,8 +679,11 @@ function readConfigDocument(resp: any, what: string): Config {
         ...(raw.level === 'warning' || raw.level === 'error' ? { level: raw.level } : {}),
         ...(raw.sticky === true ? { sticky: true } : {}),
         ...(typeof raw.at === 'string' && typeof raw.atText === 'string' ? { at: raw.at, atText: raw.atText } : {}),
+        // A restore that failed: when its backup was made, shown as a backup's time is (with its seconds).
+        ...(typeof raw.backupAt === 'string' && typeof raw.backupAtText === 'string' ? { backupAt: raw.backupAt, backupAtText: raw.backupAtText } : {}),
         // The settings page the notice can be acted on from (the banner draws only /settings/ links).
         ...(typeof raw.link?.href === 'string' && typeof raw.link?.label === 'string' ? { link: { href: raw.link.href, label: raw.link.label } } : {}),
+        ...(links.length > 0 ? { links } : {}),
         // The technical words, behind Details.
         ...(typeof raw.detail === 'string' && raw.detail ? { detail: raw.detail } : {}),
         ...(lines.length > 0 ? { lines } : {}),

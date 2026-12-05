@@ -85,10 +85,28 @@ describe('GET /api/config', () => {
   });
 
   it('keeps a notice\'s Details and its list (phase 3.6c); a line it can\'t read is counted, never dropped silently', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     respond(200, { ...doc, notices: [{ id: 'stored-1', text: 'Changed.', detail: 'why', lines: [
       { text: 'One.', detail: 'd1' }, { text: 'Two.', at: '2026-12-06T10:00:00Z', atText: '10:00' }, { detail: 'no text' }, 5] }] });
     expect(await getConfig()).toEqual({ ...doc, notices: [{ id: 'stored-1', text: 'Changed.', detail: 'why', lines: [
       { text: 'One.', detail: 'd1' }, { text: 'Two.', at: '2026-12-06T10:00:00Z', atText: '10:00' }], linesUnreadable: 2 }] });
+    // Written to the console as well, as an unreadable notice is (review B5).
+    expect(err).toHaveBeenCalledWith(expect.stringContaining(': unreadable notice lines'), [{ detail: 'no text' }, 5]);
+    err.mockRestore();
+  });
+
+  it('keeps a failed restore\'s backup moment and a notice\'s several links (review S4; Task 156)', async () => {
+    const links = [{ href: '/settings/backgrounds', label: 'Settings › Backgrounds' }, { href: '/settings/icons', label: 'Settings › Icons' }];
+    respond(200, { ...doc, notices: [
+      { id: 'stored-2', text: 'x', at: '2026-12-05T09:00:01Z', atText: 'a', backupAt: '2026-12-04T08:00:02Z', backupAtText: 'b' },
+      { id: 'pictures', text: 'y', link: links[0], links: [...links, { href: 4 }] },
+      { id: 'bad', text: 'z', backupAt: 5, backupAtText: 'b' }
+    ] });
+    expect(await getConfig()).toEqual({ ...doc, notices: [
+      { id: 'stored-2', text: 'x', at: '2026-12-05T09:00:01Z', atText: 'a', backupAt: '2026-12-04T08:00:02Z', backupAtText: 'b' },
+      { id: 'pictures', text: 'y', link: links[0], links },
+      { id: 'bad', text: 'z' }
+    ] });
   });
 
   it('keeps a notice\'s link (the settings page to act from) and its moment; malformed ones are dropped', async () => {

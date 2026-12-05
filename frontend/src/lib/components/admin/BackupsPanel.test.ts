@@ -825,15 +825,20 @@ describe('BackupsPanel', () => {
     )).toBeTruthy();
   });
 
-  it("the picture clean-up that couldn't run at all is said as such", async () => {
+  // The lead is said once, and the technical cause is behind Details, on a warning as on a failure (review S7).
+  it("the picture clean-up that couldn't run at all is said as such, with its cause behind Details", async () => {
     listed({
       backups: [backup],
-      problems: [{ kind: 'picture-sweep', at: '2026-10-25T10:00:00Z', reason: "HOPS couldn't read or change its list of pictures. It tries again at the next clean-up, and at the latest within a day" }]
+      problems: [{ kind: 'picture-sweep', at: '2026-10-25T10:00:00Z', reason: "it couldn't read or change its list of pictures. It tries again at the next clean-up, and at the latest within a day",
+        detail: "couldn't read the pictures table: SQL logic error" }]
     });
     render(BackupsPanel);
-    expect(await screen.findByText(
-      `HOPS couldn't clear out the picture files it no longer needs (${formatDate('2026-10-25T10:00:00Z', 'dateTime')}): HOPS couldn't read or change its list of pictures. It tries again at the next clean-up, and at the latest within a day.`
-    )).toBeTruthy();
+    const text = await screen.findByText(
+      `HOPS couldn't clear out the picture files it no longer needs (${formatDate('2026-10-25T10:00:00Z', 'dateTime')}): it couldn't read or change its list of pictures. It tries again at the next clean-up, and at the latest within a day.`
+    );
+    const row = text.closest('[data-problem-kind="picture-sweep"]')!;
+    expect(row.querySelector('details.problem-details summary')!.textContent).toBe('Details');
+    expect(row.querySelector('details.problem-details pre')!.textContent).toBe("couldn't read the pictures table: SQL logic error");
   });
 
   it('leftover pictures that could not be looked for are shown as an error, never as none', async () => {

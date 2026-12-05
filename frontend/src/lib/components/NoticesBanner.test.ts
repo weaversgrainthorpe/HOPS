@@ -7,7 +7,7 @@ import { tick } from 'svelte';
 import { get } from 'svelte/store';
 import NoticesBanner from './NoticesBanner.svelte';
 import { config, configError, migrationNoticesDismissed, noticesStale, settingsStale } from '$lib/stores/config';
-import { dateStyle } from '$lib/utils/dateTime';
+import { dateStyle, formatDate, backupTime, setHopsTimeZone, UNKNOWN_TIME } from '$lib/utils/dateTime';
 import type { Config } from '$lib/types';
 import { dismissNotice } from '$lib/utils/api';
 import { toast } from '$lib/stores/toast';
@@ -289,27 +289,65 @@ describe('NoticesBanner: a notice with a list', () => {
     const fold = container.querySelector('details.list')!;
     expect(fold.querySelector('summary')!.textContent).toBe('Show the list');
     const items = fold.querySelectorAll(':scope > ul > li');
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(2);
     expect(items[0].textContent).toContain("Largest background was at its old default (50 MB), so it now follows HOPS's default, 25 MB.");
     expect(items[0].querySelector('details')).toBeNull();
     expect(items[1].querySelector('details.problem-details pre')!.textContent).toBe('https://example.com/a.png: 404');
-    expect(items[2].textContent).toContain("1 line of this list couldn't be read by this page.");
+    // A line this page couldn't read is said outside the fold, so it is seen with the fold closed (review B5).
+    const unread = container.querySelector('.server-notice .text > .unreadable-lines')!;
+    expect(unread.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      "1 line of this notice's list couldn't be read by this page, so it isn't shown. Reload the page. If this stays, " +
+      'this page may be from another version of HOPS: reload without the saved copy, Ctrl+Shift+R (Cmd+Shift+R on a Mac).');
     const own = container.querySelector('.server-notice .text > details.problem-details pre');
     expect(own!.textContent).toBe('notice detail words');
     // Dismissible (a stored notice).
     expect(screen.getByRole('button', { name: /dismiss/i })).toBeInTheDocument();
   });
 
-  it('shows a moment a line names in the Date and time style', () => {
-    config.set({
-      ...cfg(),
-      notices: [{ id: 'stored-8', text: 'HOPS changed how it stores your data.',
-        lines: [{ text: 'The first automatic clean-up of your backups waits until 6 Dec 2026, 10:00 (UTC).', at: '2026-12-06T10:00:00Z', atText: '6 Dec 2026, 10:00 (UTC)' }] }]
-    });
+  it('counts unreadable lines in the one number style (review B6)', () => {
+    config.set({ ...cfg(), notices: [{ id: 'stored-9', text: 'Changed.', lines: [{ text: 'One.' }], linesUnreadable: 1234 }] });
     const { container } = render(NoticesBanner);
-    const li = container.querySelector('details.list li')!;
-    expect(li.textContent).toContain('The first automatic clean-up of your backups waits until ');
-    expect(li.textContent).not.toContain('atText');
+    expect(container.querySelector('.unreadable-lines')!.textContent!.replace(/\s+/g, ' ')).toContain("1,234 lines of this notice's list couldn't be read by this page, so they aren't shown.");
+  });
+
+  // Tenet 13 on a line (review B3): the moment shows in the HOPS time zone and the chosen style, never the server's
+  // words; a moment this page can't read says so.
+  it('shows a moment a line names in the HOPS time zone and the Date and time style; one it can\'t read says so', () => {
+    setHopsTimeZone('America/New_York');
+    dateStyle.set('us');
+    try {
+      const at = '2026-12-06T10:00:00Z';
+      const atText = '6 Dec 2026 10:00:00 UTC';
+      config.set({
+        ...cfg(),
+        notices: [{ id: 'stored-8', text: 'HOPS changed how it stores your data.',
+          lines: [{ text: `The first automatic clean-up of your backups waits until ${atText}.`, at, atText },
+            { text: `Something happened (${atText}).`, at: 'not a moment', atText }] }]
+      });
+      const { container } = render(NoticesBanner);
+      const items = container.querySelectorAll('details.list li');
+      const shown = formatDate(at, 'dateTime', 'us');
+      expect(shown).toContain('5:00'); // 10:00 UTC is 05:00 in New York, in the US style
+      expect(items[0].textContent!.trim()).toBe(`The first automatic clean-up of your backups waits until ${shown}.`);
+      expect(items[1].textContent!.trim()).toBe(`Something happened (${UNKNOWN_TIME}).`);
+      expect(container.textContent).not.toContain(atText);
+    } finally {
+      setHopsTimeZone('UTC');
+    }
+  });
+
+  // A restore that failed names when it was raised and when its backup was made: the backup's time with its seconds,
+  // as every backup's time is shown (review S4, B1).
+  it('shows a failed restore\'s backup time with its seconds, and when the notice was raised', () => {
+    const at = '2026-12-05T09:00:01Z';
+    const backupAt = '2026-12-04T08:00:02Z';
+    config.set({ ...cfg(), notices: [{ id: 'stored-3', level: 'warning',
+      text: "Couldn't restore the backup from 4 Dec 2026 08:00:02 UTC when HOPS restarted (5 Dec 2026 09:00:01 UTC): it failed.",
+      at, atText: '5 Dec 2026 09:00:01 UTC', backupAt, backupAtText: '4 Dec 2026 08:00:02 UTC' }] });
+    const { container } = render(NoticesBanner);
+    expect(container.querySelector('.server-notice .text')!.textContent).toContain(
+      `Couldn't restore the backup from ${backupTime(backupAt, 'named')} when HOPS restarted (${formatDate(at, 'dateTime', 'named')}): it failed.`);
+    expect(container.textContent).not.toContain('UTC');
   });
 
   it('has no fold for a notice with no list', () => {
