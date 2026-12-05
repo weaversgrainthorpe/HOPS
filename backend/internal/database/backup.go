@@ -1593,6 +1593,19 @@ func RecoverAndApplyRestoreWith(dbPath string, prepare func(pending string) erro
 	if err := prepare(pending); err != nil {
 		return RestoreResult{}, setAside(err)
 	}
+	// Made ready, the staged file stands alone: a journal or write-ahead log still beside it holds changes that
+	// belong to it, and the swap moves only the file, so it is never put in place apart from them (3.6b review
+	// S1: the orphan would sit at the name the next restore is staged under). The file is set aside with them.
+	for _, suf := range []string{"-journal", "-wal"} {
+		if _, err := os.Lstat(pending + suf); err == nil {
+			return RestoreResult{}, setAside(fmt.Errorf("the staged restore still had its %s beside it after it was made ready", strings.TrimPrefix(suf, "-")))
+		} else if !os.IsNotExist(err) {
+			return RestoreResult{}, setAside(fmt.Errorf("cannot check beside the staged restore: %w", err))
+		}
+	}
+	if err := os.Remove(pending + "-shm"); err != nil && !os.IsNotExist(err) {
+		return RestoreResult{}, setAside(fmt.Errorf("cannot remove the staged restore's shared-memory file: %w", err))
+	}
 	sum, err := fileSHA256(pending)
 	if err != nil {
 		return RestoreResult{}, setAside(fmt.Errorf("cannot read the staged restore: %w", err))
@@ -1680,10 +1693,16 @@ func finishApplied(dbPath, sum string) (string, error) {
 var sqliteCompanions = []string{"-journal", "-wal", "-shm"}
 
 // MoveWithCompanions renames the database file from to to, with each SQLite file beside it (the companions
-// first, so the file never stands at its new name without them). A companion that isn't there is fine.
+// first, so the file never stands at its new name without them). A companion that isn't there is fine; one
+// already at the new name that the file doesn't have (an older file's, set aside there before) is removed, so the
+// file never pairs with another file's journal (3.6b review S1).
 func MoveWithCompanions(from, to string) error {
 	for _, suf := range sqliteCompanions {
-		if err := renameFile(from+suf, to+suf); err != nil && !os.IsNotExist(err) {
+		err := renameFile(from+suf, to+suf)
+		if os.IsNotExist(err) {
+			err = os.Remove(to + suf)
+		}
+		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
 	}

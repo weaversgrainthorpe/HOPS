@@ -348,3 +348,25 @@ WHERE p.event = 'restore' AND p.happened_at = 1700000000000 AND r.address LIKE '
 		t.Fatal("the conversion's mark outlived the restore")
 	}
 }
+
+// A journal, log or index left at the staged name (by anything earlier) never pairs with a new stage: SQLite
+// would "roll back" the new file with another file's pages when it is first opened (3.6b review S1).
+func TestAStageNeverPairsWithAnOrphanLeftAtItsName(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, BackupByYou)
+	pending := f.s.PendingRestorePath()
+	for _, suf := range []string{"-journal", "-wal", "-shm"} {
+		if err := os.WriteFile(pending+suf, []byte("an orphan"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.s.StageRestore(ctx, b.FileName, newHash); err != nil {
+		t.Fatalf("StageRestore: %v", err)
+	}
+	for _, suf := range []string{"-journal", "-wal", "-shm"} {
+		if _, err := os.Stat(pending + suf); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s is still beside the new stage: %v", pending+suf, err)
+		}
+	}
+}

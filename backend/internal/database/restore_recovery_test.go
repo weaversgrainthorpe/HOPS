@@ -498,3 +498,55 @@ func TestAStagedFileSetAsideTakesItsJournalWithIt(t *testing.T) {
 		t.Fatalf("data lost: %q", v)
 	}
 }
+
+// The 1.6 review's rule holds for the swap too (3.6b review S1): a staged file that still has a journal or
+// write-ahead log beside it after it was made ready is never put in place apart from it. It is set aside with
+// them, nothing is left at the staged name for a later restore to pick up, and HOPS runs on its data.
+func TestASwapNeverLeavesTheStagedFilesJournalBehind(t *testing.T) {
+	for _, suf := range []string{"-journal", "-wal"} {
+		t.Run(suf, func(t *testing.T) {
+			dbPath := restoreFixture(t)
+			pending := PendingRestorePath(dbPath)
+			if err := os.WriteFile(pending+suf, []byte("left beside it"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			r, err := RecoverAndApplyRestoreWith(dbPath, func(string) error { return nil })
+			var nu *StagedNotUsable
+			if !errors.As(err, &nu) || r.Outcome != OutcomeNone {
+				t.Fatalf("want the swap refused and the staged file set aside, got %v (outcome %v)", err, r.Outcome)
+			}
+			for _, p := range []string{pending, pending + suf} {
+				if _, err := os.Stat(p); !os.IsNotExist(err) {
+					t.Fatalf("%s is still there (an orphan a later restore would pick up)", p)
+				}
+			}
+			if b, err := os.ReadFile(dbPath + FailedRestoreSuffix + suf); err != nil || string(b) != "left beside it" {
+				t.Fatalf("the companion didn't move with its file: %q, %v", b, err)
+			}
+			if v := configValue(t, dbPath); !strings.Contains(v, "current-in-wal") {
+				t.Fatalf("data lost: %q", v)
+			}
+		})
+	}
+}
+
+// A file set aside never pairs with an older failure's companion at the new name (3.6b review S1).
+func TestMoveWithCompanionsDropsAStaleCompanionAtTheTarget(t *testing.T) {
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	if err := os.WriteFile(from, []byte("file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(to+"-journal", []byte("an older failure's journal"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := MoveWithCompanions(from, to); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(to + "-journal"); !os.IsNotExist(err) {
+		t.Fatalf("the stale journal is still beside the moved file: %v", err)
+	}
+	if b, err := os.ReadFile(to); err != nil || string(b) != "file" {
+		t.Fatalf("the file didn't move: %q, %v", b, err)
+	}
+}

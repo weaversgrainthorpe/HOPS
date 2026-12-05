@@ -176,6 +176,13 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 	default:
 		out.SafetyBackup = made.Backup.FileName
 	}
+	// Anything SQLite left at the staged name belongs to an earlier file: never paired with this one (3.6b
+	// review S1; SQLite would roll the new file back with another file's pages when it is first opened).
+	for _, suf := range []string{"-journal", "-wal", "-shm"} {
+		if err := os.Remove(pending + suf); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, failure(restoreStageFailed, "clearing what an earlier restore left beside the staged file", err)
+		}
+	}
 	if err := os.Rename(tmp, pending); err != nil {
 		return nil, failure(restoreStageFailed, "putting the staged restore in place", err)
 	}
