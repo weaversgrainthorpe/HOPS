@@ -111,6 +111,13 @@ describe('dates and times: one module', () => {
 		expect(bad).toEqual([]);
 	});
 
+	// Owner 2026-12-05: "Minutes; seconds in logs and backups" (tenet 12). Every other moment is to the minute; a
+	// backup's time goes through backupTime in the date module, so no screen picks a backup's shape itself.
+	it('seconds only in the log viewer (lib/logs/logView.ts) and through backupTime (the date module)', () => {
+		const bad = offenders(/['"`](dateTimeSeconds|timeSeconds)['"`]|\bformatTimeOrDateTime\([^)]*,\s*true\s*\)/, [DATE_MODULE, join('lib', 'logs', 'logView.ts')]);
+		expect(bad, `a moment is shown to the minute; a backup's time is backupTime from $lib/utils/dateTime:\n${bad.join('\n')}`).toEqual([]);
+	});
+
 	it('humanDate (the old browser-language helper) is gone', () => {
 		const bad = offenders(/utils\/humanDate|\bhumanDay(Time)?\(/, []);
 		expect(bad).toEqual([]);
