@@ -823,7 +823,11 @@ func (r *Router) handleRestoreBackupTables(w http.ResponseWriter, req *http.Requ
 func safetyBackupRefusal(err error) string {
 	const lead = "Couldn't take a safety backup first, so nothing was restored"
 	if advice, ok := store.BackupMakeAdvice(err); ok {
-		if c := plainerr.Cause(err); c != "" {
+		inner := err // the store's failure says only its plain words: the cause is read from the error it wraps
+		for next := errors.Unwrap(inner); next != nil; next = errors.Unwrap(inner) {
+			inner = next
+		}
+		if c := plainerr.Cause(inner); c != "" {
 			return lead + ": " + c + ". " + advice + ", then try again."
 		}
 		return lead + ". " + advice + ", then try again."
