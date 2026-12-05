@@ -44,6 +44,20 @@ async function stopServer() {
 	await exited;
 }
 
+// The port saved in HOPS's settings row (phase 3.5), as Settings › Global settings saves it: the data is in the
+// new form after the first start.
+function setSavedPort(port: string) {
+	execFileSync('python3', ['-I', '-c', `
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+n = c.execute("UPDATE settings SET server_port = ?", (int(sys.argv[2]),)).rowcount
+c.commit()
+sys.exit(0 if n == 1 else "no settings row to save the port in")
+`, path.join(dataDir, 'hops.db'), port]);
+}
+
+// Before the first start: the port in the older form's settings table, which the first start brings over (as
+// the test harness does).
 function setStoredPort(port: string) {
 	execFileSync('python3', ['-I', '-c', `
 import sqlite3, sys
@@ -165,7 +179,7 @@ test.describe('Restart HOPS and the port', () => {
 
 	test('a start that can\'t use the saved port goes back to the last one that worked, and says so', async () => {
 		await stopServer();
-		setStoredPort(String(BUSY_PORT)); // as if saved, then taken by another program before the restart
+		setSavedPort(String(BUSY_PORT)); // as if saved, then taken by another program before the restart
 		await startServer(); // answers on PORT: the last port that worked
 		await page.goto('/settings/global');
 		const banner = page.getByTestId('listen-fallback');
