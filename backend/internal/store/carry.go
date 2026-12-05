@@ -89,7 +89,7 @@ type carryGroup struct {
 }
 
 var carryGroups = []carryGroup{
-	{"backups", readTables(nil, "picture_files", "backups", "backup_pictures"), writeBackups},
+	{"backups", readTables(nil, "picture_files", "backups", "backup_pictures", "backup_picture_names"), writeBackups},
 	// Notices before health: the notices step replaces the backup's install notices, and health then raises
 	// its history notice among them.
 	{"notices", readNotices, writeNotices},
@@ -422,6 +422,7 @@ func writeRemovals(ctx context.Context, q querier, d groupData, now int64) error
 // nothing needs is carried too: the picture sweep decides what goes, not the carry.
 func writeBackups(ctx context.Context, q querier, d groupData, _ int64) error {
 	for _, s := range []string{
+		`DELETE FROM backup_picture_names`,
 		`DELETE FROM backup_pictures`,
 		`DELETE FROM backups`,
 		`DELETE FROM picture_files WHERE sha256 NOT IN (SELECT picture_sha256 FROM icons WHERE picture_sha256 IS NOT NULL
@@ -438,7 +439,10 @@ func writeBackups(ctx context.Context, q querier, d groupData, _ int64) error {
 	if err := insertRows(ctx, q, d["backups"], ``); err != nil {
 		return err
 	}
-	return insertRows(ctx, q, d["backup_pictures"], ``)
+	if err := insertRows(ctx, q, d["backup_pictures"], ``); err != nil {
+		return err
+	}
+	return insertRows(ctx, q, d["backup_picture_names"], ``)
 }
 
 // writeHealth: the health record was the replaced database's, so the restored one starts with none — never

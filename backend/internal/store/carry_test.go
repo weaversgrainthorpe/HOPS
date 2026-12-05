@@ -56,6 +56,7 @@ INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home'
 INSERT INTO backups (id, file_name, made_at, reason, pinned, bytes, content_sha256) VALUES
   (1, 'hops-backup-live-1.db.gz', 100, 'startup', 1, 5, '1111111111111111111111111111111111111111111111111111111111111111'), (2, 'hops-backup-live-2.db.gz', 200, 'by-you', 0, 6, '2222222222222222222222222222222222222222222222222222222222222222');
 INSERT INTO backup_pictures (backup_id, picture_sha256) VALUES (1, '`+sha2+`'), (2, '`+sha1+`');
+INSERT INTO backup_picture_names (backup_id, path, picture_sha256) VALUES (1, 'icons/router.png', '`+sha2+`');
 INSERT INTO db_health (id, last_full_check_at, last_full_check, damaged_at, damaged_found_by, damage_detail)
   VALUES (1, 50, 'damaged', 55, 'full-check', 'page 7');
 INSERT INTO picture_removals (id, happened_at, event, copied_icons, copied_backgrounds) VALUES (1, 60, 'upgrade', 1, 0);
@@ -196,6 +197,7 @@ func TestTheCarryKeepsTodaysFactsAndRollsTheDataBack(t *testing.T) {
 	wantRows(t, db, `SELECT id, file_name, pinned, substr(content_sha256, 1, 4) FROM backups ORDER BY id`,
 		"1|hops-backup-live-1.db.gz|1|1111", "2|hops-backup-live-2.db.gz|0|2222")
 	wantRows(t, db, `SELECT backup_id, picture_sha256 FROM backup_pictures ORDER BY 1`, "1|"+sha2, "2|"+sha1)
+	wantRows(t, db, `SELECT backup_id, path, picture_sha256 FROM backup_picture_names`, "1|icons/router.png|"+sha2)
 	// Pictures: every live row (sha4: nothing needs it, the sweep decides that, not the carry), plus the one the
 	// restored data needs that live doesn't have.
 	wantRows(t, db, `SELECT sha256 FROM picture_files ORDER BY 1`, sha1, sha2, sha3, sha4)

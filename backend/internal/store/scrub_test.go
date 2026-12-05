@@ -44,7 +44,7 @@ func TestEveryTableHasItsScrubRule(t *testing.T) {
 	}
 	sort.Strings(emptied)
 	// helper_codes: backups hold no pairing codes (R17; controller, 2026-11-28).
-	want := []string{"admin", "backup_pictures", "backups", "db_health", "helper_codes", "picture_removals",
+	want := []string{"admin", "backup_picture_names", "backup_pictures", "backups", "db_health", "helper_codes", "picture_removals",
 		"removed_picture_uses", "removed_pictures", "server_secrets", "sessions", "tile_status", "version_check"}
 	if !slices.Equal(emptied, want) {
 		t.Errorf("emptied %v\nwant    %v", emptied, want)

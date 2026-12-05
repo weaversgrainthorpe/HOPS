@@ -20,7 +20,7 @@ func Schema() ([]Table, error) {
 	tables = append(tables, categoryTables()...)
 	tables = append(tables, backgroundChoicesTable(), slideshowPicturesTable(), tileStatusTable(),
 		st, trustedProxiesTable(), syslogCertificatesTable(),
-		backupsTable(), backupPicturesTable(), dbHealthTable(),
+		backupsTable(), backupPicturesTable(), backupPictureNamesTable(), dbHealthTable(),
 		noticesTable(), noticeItemsTable(), upgradeChangesTable(), upgradeChangeMovedTable(), onceDoneTable(),
 		dataFactsTable(), adminTable(), sessionsTable(), serverSecretsTable(), versionCheckTable(),
 		helpersTable(), helperCodesTable(), helperMoveKeysTable(),
@@ -422,6 +422,20 @@ func backupPicturesTable() Table {
 		col("backup_id", "INTEGER NOT NULL REFERENCES backups(id) ON DELETE CASCADE"),
 		col("picture_sha256", "TEXT NOT NULL REFERENCES picture_files(sha256) ON DELETE RESTRICT"),
 	}, Keys: []string{"PRIMARY KEY (backup_id, picture_sha256)"}}
+}
+
+// backupPictureNamesTable: for a backup an older HOPS made, which of its pictures each old picture address named
+// ("icons/router.png" → the picture it used), from that release's record, written at the upgrade (Task R3.6b, the
+// controller's ruling on S9: the user's backup files are never rewritten). Restoring it, or downloading it, writes
+// these into HOPS's own unpacked copy for the one-off conversion to read.
+func backupPictureNamesTable() Table {
+	return Table{Name: "backup_picture_names", Cols: []Col{
+		col("backup_id", "INTEGER NOT NULL REFERENCES backups(id) ON DELETE CASCADE"),
+		notBlank("path", "TEXT NOT NULL"),
+		// The picture's fingerprint as the record named it; it may not be in HOPS's pictures folder (restoring the
+		// backup then lists it as missing, as the upgrade's listing already says).
+		custom("picture_sha256", "TEXT NOT NULL", "64 lower-case hex digits", "length(picture_sha256) = 64 AND picture_sha256 NOT GLOB '*[^0-9a-f]*'"),
+	}, Keys: []string{"PRIMARY KEY (backup_id, path)"}}
 }
 
 func dbHealthTable() Table {

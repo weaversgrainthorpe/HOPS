@@ -3489,10 +3489,12 @@ SQLite's quick check, and has the tables HOPS needs). One that fails is not
 kept, and the usual backup-failed notice says so. Backups are stored
 compressed, so each takes about a sixth of the room. Backups made by HOPS
 3.1 and older are stored as they are, and HOPS lists, restores, downloads
-and checks them in the same way. When HOPS is updated, it writes into each
-of them which version of each icon and background it used, so restoring it
-brings those back; one it can't read is listed as damaged (it can't be
-restored), and the list of what the update changed says so.
+and checks them in the same way, and never changes their files. When HOPS
+is updated, it notes, for each one that has a record of its pictures (3.1
+kept one), which version of each icon and background it used, so restoring
+it brings those back; for one without, the list of what the update changed
+says so. One it can't read is listed as damaged (it can't be restored), and
+that list says so too.
 
 ### Settings › Backups
 

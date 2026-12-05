@@ -49,7 +49,9 @@ const (
 	// oldPictureNamesTable is written into an OLD-form backup's own database copy when it is added from a
 	// format-1 archive: which picture (by fingerprint, now in HOPS's pictures folder) each old address named.
 	// It travels inside the copy: a download of that backup (format 2) carries it, and adding the download back
-	// keeps it as it is. The one-off conversion at restore reads it (phase 3.6b); nothing else does.
+	// keeps it as it is. A backup HOPS had at the upgrade gets it only in HOPS's own unpacked copies, from
+	// backup_picture_names (nameOldPictures: its download and its restore). The one-off conversion at restore
+	// reads it (phase 3.6b); nothing else does.
 	oldPictureNamesTable = "hops_backup_picture_names"
 )
 
@@ -213,7 +215,12 @@ func (s *BackupService) BuildArchive(ctx context.Context, name string) (path str
 		return "", nil, failure(archiveFailed, "unpacking "+b.FileName, err)
 	}
 	// Every copy HOPS gives out is scrubbed (R17): a backup an old release made may still hold the password.
-	if _, err := scrubAnyForm(ctx, plain); err != nil {
+	form, err := scrubAnyForm(ctx, plain)
+	if err != nil {
+		return "", nil, err
+	}
+	// An older backup HOPS had at the upgrade: which picture each of its names was travels in the download.
+	if err := nameOldPictures(ctx, s.db, b, plain, form, archiveFailed); err != nil {
 		return "", nil, err
 	}
 	pics, err := s.backupPictureFiles(ctx, b.ID)

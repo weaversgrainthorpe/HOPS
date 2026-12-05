@@ -26,7 +26,7 @@ var ChangeKinds = []string{
 	ChangeBackupPicturesUnknown, ChangeBackupPictureGone, ChangeBackupNotRecorded, ChangeBackupTime,
 	ChangeFileNotCarried, ChangeNoticeFieldNotCarried, ChangeAtticListDamaged, ChangeNoticesDamaged,
 	ChangeBackupPictureUnsure, ChangeCategoryMerged, ChangeOldNoticeEnded, ChangeBackgroundsListDamaged,
-	ChangeBackupUnreadable, ChangeBackupNamesNotKept,
+	ChangeBackupUnreadable,
 	// 2.4, the upgrade
 	ChangeOldFileNotRemoved, ChangeCopyUnchecked, ChangeCopyNotRemoved, ChangeSpaceNotGivenBack,
 }

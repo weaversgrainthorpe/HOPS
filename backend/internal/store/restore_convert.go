@@ -21,8 +21,9 @@ import (
 // each address was is in the backup's own copy (oldPictureNamesTable: "icons/router.png" → its fingerprint), whose
 // file is in HOPS's pictures folder:
 //   - a backup added from an old archive got the table from the archive's pictures (phase 3.6a);
-//   - a backup HOPS already had at the upgrade got it from that release's record of the picture versions it
-//     uses (OldBackupNames, at the upgrade).
+//   - a backup HOPS already had at the upgrade: HOPS kept that release's record of the picture versions it uses
+//     in its own database (backup_picture_names, at the upgrade), and StageRestore writes it into the staged copy
+//     (nameOldPictures); the user's backup file is never written (the controller's ruling on S9).
 //
 // An address the table doesn't name (a backup whose record couldn't tell which version a name had, or had no
 // record), or whose picture isn't in the pictures folder, is a picture the converter can't find: removed and

@@ -33,10 +33,12 @@ background picker and message in HOPS look and read the same.
   notice says how many automatic ones the first clean-up deletes, if any.
   That first clean-up waits a day, so you can change the number first.
 - **Older backups still work.** Backups made by 3.1 and older (plain `.db`
-  files) are listed, restored, downloaded and checked as before. The upgrade
-  writes into each one which version of each icon and background it used,
-  so restoring it brings those back; one HOPS can't read is listed as
-  damaged, and the upgrade's list of changes says so. Restoring one
+  files) are listed, restored, downloaded and checked as before, and their
+  files are never changed. For each one that has a record of its pictures
+  (3.1 kept one), the upgrade notes which version of each icon and
+  background it used, so restoring it brings those back; for one without,
+  the upgrade's list of changes says so. One HOPS can't read is listed as
+  damaged, and the upgrade's list of changes says so too. Restoring one
   converts it to the form HOPS uses now, asks for a new admin password, as
   every restore does, and never uses the password inside it. Such a backup
   doesn't hold the backgrounds list, so after restoring it the list holds

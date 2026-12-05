@@ -6,9 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,49 +16,36 @@ import (
 )
 
 // The upgrade's backups (plan phase 3.6b): before its one transaction, each old backup is read once, one at a
-// time, in a work folder of its own (upgradeBackupsWork):
+// time, from a work copy in the backups folder (upgradePrintWork), never from the user's file itself, which is
+// never written (the controller's ruling on S9, 2026-12-05):
 //
 //  1. unpacked (a released HOPS's .db, or the upgrade's own .db.gz safety backup) and checked;
-//  2. when its release's record says which version each picture name it uses had (its .images.json), that is
-//     written into the copy as its picture-names table (oldPictureNamesTable), as Add a backup from a file
-//     writes it for an old archive: the restore's conversion places its pictures by it, and it travels in the
-//     backup's download. A name whose version the record couldn't tell isn't named: restoring that backup lists
-//     its picture as missing (the upgrade's listing says so already, ChangeBackupPictureUnsure);
-//  3. its content print (ContentPrint) taken on a scrubbed copy, as Add a backup from a file takes it, so a
-//     download of it added back is refused as already listed;
+//  2. its content print (ContentPrint) taken on the work copy, with its picture names written in and scrubbed, as
+//     its download is made, so a download of it added back is refused as already listed;
+//  3. the work copy deleted.
+//
+// Which picture each of its picture names was (its release's .images.json record) is written into HOPS's own
+// database, beside the pictures it needs (backup_picture_names, in the transaction): restoring the backup, or
+// downloading it, writes those names into HOPS's own unpacked copy for the one-off conversion. A name whose
+// version the record couldn't tell isn't named: restoring that backup lists its picture as missing (the upgrade's
+// listing says so already, ChangeBackupPictureUnsure).
 //
 // A backup that can't be read (damaged, or not a HOPS database) is recorded marked damaged, its print the
 // fingerprint of its file's bytes, and listed (ChangeBackupUnreadable); it can't be restored. A failure of HOPS's
 // own (the disk) stops the upgrade, which changed nothing.
-//
-// The copies with their names table replace the backup files only after the commit (a failed upgrade changes
-// no file); one HOPS couldn't put in place is listed (ChangeBackupNamesNotKept). A stop between the commit and
-// that (a power cut) is finished at the next start (tidyAtStart), as the old files' tidy is.
 
-// upgradeBackupsWork is the work folder in the data folder: the copies, each named as its backup.
-const upgradeBackupsWork = ".upgrade-backups"
-
-// upgradeBackupPlain is the unpacked copy being read, in the work folder.
-const upgradeBackupPlain = ".plain.db"
+// upgradePrintWork is the work copy of the backup being read, in the backups folder; one a stopped try left is
+// removed by the next try, and by the clean-up of the backups folder's temporary files (SweepBackupTemps).
+const upgradePrintWork = backupTempPrefix + "upgrade-print.db"
 
 // ChangeBackupUnreadable: a backup (Old) that couldn't be read at the upgrade (Cause why): recorded as damaged.
 const ChangeBackupUnreadable = "backup-unreadable"
 
-// ChangeBackupNamesNotKept: a backup (Old) whose copy with the names of its pictures HOPS couldn't put in place
-// (Cause why): restoring it lists its pictures as missing.
-const ChangeBackupNamesNotKept = "backup-names-not-kept"
-
-// prepareBackups reads each old backup of df (in the data folder dir) (see above), filling its print, its
-// damage (at now) and its copy.
+// prepareBackups reads each old backup of df (in the data folder dir) (see above), filling its print and its
+// damage (at now).
 func prepareBackups(ctx context.Context, dir string, df *DataFolder, now int64) error {
-	work := filepath.Join(dir, upgradeBackupsWork)
-	// An earlier try's work folder (a stop before its commit): nothing in it was used.
-	if err := os.RemoveAll(work); err != nil {
-		return failure(upgradeWriteFailed, "removing an earlier try's copies of the backups", err)
-	}
-	if err := os.Mkdir(work, 0o700); err != nil {
-		return failure(upgradeWriteFailed, "making a folder for copies of the backups", err)
-	}
+	work := filepath.Join(dir, oldBackupsDir, upgradePrintWork)
+	removeCopy(work) // an earlier try's: nothing in it was used
 	p := &backupPrep{ctx: ctx, dir: dir, now: now}
 	for _, b := range df.backups {
 		if b.size == 0 {
@@ -79,13 +64,11 @@ type backupPrep struct {
 	now int64
 }
 
-func (u *backupPrep) backup(work string, b *oldBackup) error {
+func (u *backupPrep) backup(plain string, b *oldBackup) error {
 	src := filepath.Join(u.dir, oldBackupsDir, b.name)
-	plain := filepath.Join(work, upgradeBackupPlain)
-	defer removeCopy(plain) // the work copy; the folder goes after the commit, or at the next try
-	compressed := strings.HasSuffix(b.name, ".gz")
+	defer removeCopy(plain) // the work copy; one left is removed by the next try
 	var err error
-	if compressed {
+	if strings.HasSuffix(b.name, ".gz") {
 		err = gunzipTo(src, plain, 0)
 	} else {
 		err = copyTo(src, plain)
@@ -103,25 +86,12 @@ func (u *backupPrep) backup(work string, b *oldBackup) error {
 	} else if err != nil {
 		return failure(upgradeWriteFailed, "reading the backup "+trunc(b.name), err)
 	}
+	// Its names, as restoring or downloading it writes them into HOPS's unpacked copy (nameOldPictures), so a
+	// download of it added back is found already listed.
 	if names := recordNames(b.record); len(names) > 0 {
 		if err := writePictureNames(u.ctx, plain, upgradeWriteFailed, names); err != nil {
 			return err
 		}
-		repl := filepath.Join(work, b.name)
-		if compressed {
-			err = gzipTo(plain, repl)
-		} else {
-			err = copyTo(plain, repl)
-		}
-		if err != nil {
-			removeCopy(repl)
-			return failure(upgradeWriteFailed, "writing the names of the pictures into a copy of the backup "+trunc(b.name), err)
-		}
-		info, err := os.Stat(repl)
-		if err != nil {
-			return failure(upgradeWriteFailed, "reading the copy of the backup "+trunc(b.name), err)
-		}
-		b.replacement, b.size = repl, info.Size()
 	}
 	if _, err := scrubAnyForm(u.ctx, plain); err != nil {
 		return err
@@ -161,6 +131,49 @@ func recordNames(record map[string]string) []pictureName {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
 	return out
+}
+
+// nameOldPictures writes into HOPS's own unpacked copy at path of the backup b (in the form form, as scrubAnyForm
+// or the check answered it) which picture each of its old picture names was, as HOPS recorded them at the upgrade
+// (backup_picture_names), so the one-off conversion at its restore finds them, and a download of it carries them.
+// Only an older form, and only when the copy holds no names of its own (one added from an old archive has them
+// inside it). plain is the words of a failure.
+func nameOldPictures(ctx context.Context, q querier, b *Backup, path, form, plain string) error {
+	if form == FormNew || form == FormEmpty {
+		return nil
+	}
+	var names []pictureName
+	err := eachRow(ctx, q, `SELECT path, picture_sha256 FROM backup_picture_names WHERE backup_id = ? ORDER BY path`,
+		func(s scanner) error {
+			var n pictureName
+			if err := s.Scan(&n.path, &n.sha); err != nil {
+				return err
+			}
+			names = append(names, n)
+			return nil
+		}, b.ID)
+	if err != nil {
+		return failure(plain, "reading which picture each of the backup's picture names was", err)
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	db, err := openCopyReadOnly(path)
+	if err != nil {
+		return failure(plain, "opening the unpacked backup", err)
+	}
+	var n int
+	err = db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, oldPictureNamesTable).Scan(&n)
+	if cerr := db.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return failure(plain, "looking for the backup's own picture names", err)
+	}
+	if n > 0 {
+		return nil
+	}
+	return writePictureNames(ctx, path, plain, names)
 }
 
 // printOf is the ContentPrint of the database copy at path.
@@ -213,48 +226,4 @@ func writePictureNames(ctx context.Context, path, plain string, names []pictureN
 		return failure(plain, "finishing the backup", err)
 	}
 	return nil
-}
-
-// placeBackupCopies puts each copy left in the work folder in place of its backup, then removes the folder:
-// after the upgrade's commit, and at a start that finds the folder (a stop between the commit and this). A
-// copy whose backup isn't there any more is dropped; one HOPS couldn't put in place is listed.
-func placeBackupCopies(dir string) []Change {
-	work := filepath.Join(dir, upgradeBackupsWork)
-	entries, err := os.ReadDir(work)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return []Change{{Kind: ChangeBackupNamesNotKept, Old: upgradeBackupsWork, Cause: err.Error()}}
-	}
-	var out []Change
-	backups := filepath.Join(dir, oldBackupsDir)
-	placed := false
-	for _, e := range entries {
-		n := e.Name()
-		if !e.Type().IsRegular() || !strings.HasPrefix(n, backupNamePrefix) {
-			continue // the work copy (".plain.db") or its journal: removed with the folder
-		}
-		target := filepath.Join(backups, n)
-		if _, err := os.Stat(target); errors.Is(err, fs.ErrNotExist) {
-			continue // its backup was deleted since: the copy goes with the folder
-		} else if err != nil {
-			out = append(out, Change{Kind: ChangeBackupNamesNotKept, Old: n, Cause: err.Error()})
-			continue
-		}
-		if err := os.Rename(filepath.Join(work, n), target); err != nil {
-			out = append(out, Change{Kind: ChangeBackupNamesNotKept, Old: n, Cause: err.Error()})
-			continue
-		}
-		placed = true
-	}
-	if placed {
-		if err := syncDir(backups); err != nil {
-			out = append(out, Change{Kind: ChangeBackupNamesNotKept, Old: oldBackupsDir, Cause: fmt.Sprintf("saving the backups folder: %v", err)})
-		}
-	}
-	if err := os.RemoveAll(work); err != nil {
-		out = append(out, Change{Kind: ChangeCopyNotRemoved, Old: upgradeBackupsWork, Reason: reasonThisStart, Cause: err.Error()})
-	}
-	return out
 }

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -10,8 +11,9 @@ import (
 	"testing"
 )
 
-// Phase 3.6b: the upgrade reads each old backup once: the names of its pictures written into it (from its
-// release's record), its content print taken; one it can't read is listed and marked damaged, never silently.
+// Phase 3.6b: the upgrade reads each old backup once, from a work copy: which picture each of its names was (its
+// release's record) kept in HOPS's own record, its content print taken; the user's file is never written. One it
+// can't read is listed and marked damaged, never silently.
 
 const oldIconRow = `INSERT INTO icons (id, name, icon, category_id, color, image_url, is_preset)
 VALUES ('upload-1', 'Mine', '', 'containers', '', '/icons/a.png', 0)`
@@ -43,25 +45,53 @@ func pictureNamesIn(t *testing.T, path string) []string {
 	return rowsText(t, db, `SELECT path || ' ' || sha256 FROM `+oldPictureNamesTable+` ORDER BY path`)
 }
 
-func TestTheUpgradeNamesEachOldBackupsPicturesInsideItAndTakesItsPrint(t *testing.T) {
+func TestTheUpgradeNeverRewritesAnOldBackupAndKeepsWhichPictureEachNameWasInItsOwnRecord(t *testing.T) {
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v3_showcase_export.json")
 	in.put("backups/"+oldStartup, anOldBackup(t, "v3.1.0", "startup", false, oldIconRow))
 	const broken = "hops-backup-2026-01-03_03-04-05_startup.db"
 	in.put("backups/"+broken, []byte("SQLite format 3\x00not really a database"))
-	in.mustUpgrade()
-
-	// The startup backup's record named icons/a.png's older version: written inside the backup itself.
-	file := in.path("backups/" + oldStartup)
-	if got := pictureNamesIn(t, file); len(got) != 1 || got[0] != "icons/a.png "+fingerprint(oldVer) {
-		t.Fatalf("the names inside the backup: %v", got)
-	}
-	info, err := os.Stat(file)
+	before, err := os.ReadFile(in.path("backups/" + oldStartup))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Its print is the one its download, added back, would have; its size is the file's now.
+	in.mustUpgrade()
+
+	// The user's file is exactly as it was (the controller's ruling on S9): no names written into it.
+	file := in.path("backups/" + oldStartup)
+	after, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("the upgrade rewrote the user's backup file")
+	}
+	if got := pictureNamesInOrNone(t, file); got != nil {
+		t.Fatalf("names were written into the user's backup file: %v", got)
+	}
+	// The startup backup's record named icons/a.png's older version: kept in HOPS's own record of the backup.
+	wantRows(t, in.db, `SELECT n.path || ' ' || n.picture_sha256 FROM backup_picture_names n JOIN backups b ON b.id = n.backup_id
+WHERE b.file_name = '`+oldStartup+`'`, "icons/a.png "+fingerprint(oldVer))
+	// Its size is its file's; its print is the one its download, added back, has.
+	ctx := context.Background()
+	s := NewBackupService(in.db, in.dir, NewPictures(in.path("pictures")), func() BackupKeep { return BackupKeep{Count: 5} })
+	path, done, err := s.BuildArchive(ctx, oldStartup)
+	if err != nil {
+		t.Fatalf("BuildArchive: %v", err)
+	}
+	raw, err := os.ReadFile(path)
+	done()
+	if err != nil {
+		t.Fatal(err)
+	}
+	downloaded := filepath.Join(t.TempDir(), "hops.db")
+	if err := os.WriteFile(downloaded, zipEntries(t, raw)[archiveDBName], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := pictureNamesIn(t, downloaded); len(got) != 1 || got[0] != "icons/a.png "+fingerprint(oldVer) {
+		t.Fatalf("the names in the download: %v", got)
+	}
 	wantRows(t, in.db, `SELECT content_sha256 || ' ' || bytes || ' ' || (damaged_at IS NULL) FROM backups WHERE file_name = '`+oldStartup+`'`,
-		printOfFile(t, file)+" "+strconv.FormatInt(info.Size(), 10)+" 1")
+		printOfFile(t, downloaded)+" "+strconv.Itoa(len(before))+" 1")
 	// The added backup's record named its own picture; the safety backup has no record: no names, still a print.
 	if n := count(t, in.db, `SELECT count(*) FROM backups WHERE length(content_sha256) = 64`); n != 4 {
 		t.Fatalf("%d of 4 backups have a print", n)
@@ -77,13 +107,11 @@ func TestTheUpgradeNamesEachOldBackupsPicturesInsideItAndTakesItsPrint(t *testin
 	if !said {
 		t.Fatalf("the unreadable backup isn't said: %q", listing(t, in.db))
 	}
-	if _, err := os.Stat(in.path(upgradeBackupsWork)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("the work folder is left: %v", err)
+	if _, err := os.Stat(in.path("backups/" + upgradePrintWork)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the work copy is left: %v", err)
 	}
 
-	// Restoring that backup: its icon is the version it used, found by the name inside it.
-	ctx := context.Background()
-	s := NewBackupService(in.db, in.dir, NewPictures(in.path("pictures")), func() BackupKeep { return BackupKeep{Count: 5} })
+	// Restoring that backup: its icon is the version it used, found by the name HOPS kept for it.
 	if _, err := s.StageRestore(ctx, oldStartup, newHash); err != nil {
 		t.Fatalf("StageRestore: %v", err)
 	}
@@ -98,37 +126,23 @@ func TestTheUpgradeNamesEachOldBackupsPicturesInsideItAndTakesItsPrint(t *testin
 	if n := count(t, live, `SELECT count(*) FROM removed_pictures WHERE address LIKE '%icons/a.png'`); n != 0 {
 		t.Fatal("the icon the backup named is listed as removed")
 	}
+	if !bytes.Equal(before, mustRead(t, in.dir, "backups/"+oldStartup)) {
+		t.Fatal("the restore rewrote the user's backup file")
+	}
 }
 
-// A stop after the commit, before the copies with their names are put in place: the next start puts them in place.
-func TestTheNextStartPutsInPlaceTheBackupCopiesAStoppedUpgradeLeft(t *testing.T) {
+// A work copy a stopped try left in the backups folder is removed by the next try, never listed as a stray file.
+func TestTheUpgradeRemovesTheWorkCopyAStoppedTryLeft(t *testing.T) {
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v3_showcase_export.json")
-	upgradeStepForTest = func(s string, _ querier) error {
-		if s == stepCommit {
-			return errors.New("stopped")
+	in.put("backups/"+upgradePrintWork, []byte("an earlier try's copy"))
+	in.mustUpgrade()
+	if _, err := os.Stat(in.path("backups/" + upgradePrintWork)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the earlier try's work copy is left: %v", err)
+	}
+	for _, l := range listing(t, in.db) {
+		if strings.Contains(l, "upgrade-print") {
+			t.Fatalf("the work copy is listed: %q", l)
 		}
-		return nil
-	}
-	_, err := in.upgrade()
-	upgradeStepForTest = nil
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := pictureNamesInOrNone(t, in.path("backups/"+oldStartup)); got != nil {
-		t.Fatalf("the copy was put in place before the stop: %v", got)
-	}
-	if _, err := os.Stat(in.path(upgradeBackupsWork + "/" + oldStartup)); err != nil {
-		t.Fatalf("no copy waiting: %v", err)
-	}
-	if _, err := in.upgrade(); err != nil {
-		t.Fatalf("the next start: %v", err)
-	}
-	if got := pictureNamesIn(t, in.path("backups/"+oldStartup)); len(got) != 1 {
-		t.Fatalf("the names inside the backup after the next start: %v", got)
-	}
-	wantRows(t, in.db, `SELECT content_sha256 FROM backups WHERE file_name = '`+oldStartup+`'`, printOfFile(t, in.path("backups/"+oldStartup)))
-	if _, err := os.Stat(in.path(upgradeBackupsWork)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("the work folder is left: %v", err)
 	}
 }
 

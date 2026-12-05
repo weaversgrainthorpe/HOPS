@@ -663,6 +663,14 @@ func (r *FolderConverted) backups() error {
 			unknown = append(unknown, idBackup{id, b})
 			continue
 		}
+		// Which picture each name was, for restoring or downloading this backup (its file is never rewritten; S9):
+		// the same names its content print was taken with (upgrade_backups.go).
+		for _, n := range recordNames(b.record) {
+			if _, err := r.tx.ExecContext(r.ctx, `INSERT INTO backup_picture_names (backup_id, path, picture_sha256) VALUES (?, ?, ?)`,
+				id, n.path, n.sha); err != nil {
+				return writeFailed("recording which picture each name of a backup was", err)
+			}
+		}
 		for _, key := range sortedKeys(b.record) {
 			h := b.record[key]
 			ok, err := r.needs(id, h, r.df.versionFor(b, key, h))

@@ -153,6 +153,9 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 	if _, err := scrubAnyForm(ctx, tmp); err != nil {
 		return nil, err
 	}
+	if err := nameOldPictures(ctx, s.db, b, tmp, form, restoreStageFailed); err != nil {
+		return nil, err
+	}
 	if err := s.giveStagePassword(ctx, tmp, form, adminHash); err != nil {
 		return nil, err
 	}

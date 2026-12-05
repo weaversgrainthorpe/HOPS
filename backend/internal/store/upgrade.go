@@ -355,9 +355,8 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	if err := upgradeStep(stepCopied); err != nil {
 		return u.fail(UpgradeFailConvert, err)
 	}
-	// The backups: each read once, its print taken and its picture names written into a copy (upgrade_backups.go).
+	// The backups: each read once from a work copy, its print taken (upgrade_backups.go); the files are never written.
 	if err := prepareBackups(u.ctx, u.dir, u.df, u.now); err != nil {
-		_ = os.RemoveAll(filepath.Join(u.dir, upgradeBackupsWork)) // HOPS's own copies; one left is removed by the next try
 		return u.fail(UpgradeFailConvert, err)
 	}
 
@@ -373,16 +372,14 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 		if cerr := closeCopies(); cerr != nil {
 			err = fmt.Errorf("%w (and %v)", err, cerr)
 		}
-		_ = os.RemoveAll(filepath.Join(u.dir, upgradeBackupsWork)) // HOPS's own copies; one left is removed by the next try
-		return u.fail(UpgradeFailConvert, err)                     // this try's copies stay, each under its own fingerprint: used again
+		return u.fail(UpgradeFailConvert, err) // this try's copies stay, each under its own fingerprint: used again
 	}
 	res.Converted, res.Listed = true, len(changes)
 	if stoppedAt(stepCommit) {
 		return nil // a test's stop after the commit: the data is converted (the test sees what is left)
 	}
 
-	// 7. After the commit. The backups' copies with their picture names first, in place of the backups.
-	u.after = append(u.after, placeBackupCopies(u.dir)...)
+	// 7. After the commit.
 	if cerr := closeCopies(); cerr != nil {
 		for _, n := range copyLeftovers(u.dir) {
 			u.after = append(u.after, Change{Kind: ChangeCopyNotRemoved, Old: n, Reason: reasonThisStart, Cause: cerr.Error()})
@@ -1140,8 +1137,7 @@ const onceOldFilesTidied = "upgrade-old-files-tidied"
 // can't remove or check is said in a notice, each file with what to do. It answers an error only when that
 // notice, or HOPS's record that the old files' tidy is done, can't be read or written.
 func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
-	// The backups' copies an upgrade stopped before putting in place (upgrade_backups.go).
-	changes := placeBackupCopies(dir)
+	var changes []Change
 	for _, n := range copyLeftovers(dir) {
 		if err := os.Remove(filepath.Join(dir, n)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			changes = append(changes, Change{Kind: ChangeCopyNotRemoved, Old: n, Reason: reasonEarlierStop, Cause: err.Error()})

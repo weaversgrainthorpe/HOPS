@@ -98,6 +98,8 @@ var wantTables = map[string]string{
 	"backups": "id INTEGER, file_name TEXT, made_at INTEGER, added_at INTEGER, reason TEXT, upgrade_to TEXT, " +
 		"pinned INTEGER, made_without_check INTEGER, made_at_unknown INTEGER, damaged_at INTEGER, damage_detail TEXT, bytes INTEGER, content_sha256 TEXT",
 	"backup_pictures": "backup_id INTEGER, picture_sha256 TEXT",
+	// Task R3.6b (S9): which picture each name of an older backup was, from its release's record.
+	"backup_picture_names": "backup_id INTEGER, path TEXT, picture_sha256 TEXT",
 	"db_health": "id INTEGER, last_full_check_at INTEGER, last_full_check TEXT, damaged_at INTEGER, " +
 		"damaged_found_by TEXT, damage_detail TEXT",
 	// §2.9
@@ -236,9 +238,10 @@ func TestFreshDatabaseHasExactlyTheDesignsTables(t *testing.T) {
 			t.Errorf("table %s columns:\n got: %s\nwant: %s", name, got, want)
 		}
 	}
-	// 54: upgrade_changes (phase 2.4, controller's ruling NC1, 2026-11-29); 55: upgrade_change_moved (Task R3.6b).
-	if len(wantTables) != 55 {
-		t.Errorf("the design's tables (phases 1.1, 1.7 and 2.4, and R3.6b) are 55, the list here has %d", len(wantTables))
+	// 54: upgrade_changes (phase 2.4, controller's ruling NC1, 2026-11-29); 55: upgrade_change_moved (Task R3.6b);
+	// 56: backup_picture_names (Task R3.6b, the controller's ruling on S9: an old backup's file is never rewritten).
+	if len(wantTables) != 56 {
+		t.Errorf("the design's tables (phases 1.1, 1.7 and 2.4, and R3.6b) are 56, the list here has %d", len(wantTables))
 	}
 }
 
