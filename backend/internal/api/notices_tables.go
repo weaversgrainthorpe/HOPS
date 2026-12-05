@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -229,14 +228,21 @@ func (r *Router) firstCleanupLines(now time.Time) []noticeLine {
 	case err != nil:
 		logRaw("backups: couldn't work out what the first clean-up would delete", err)
 		text += ". HOPS couldn't work out how many it will delete; Clean up now on Settings › Backups shows which"
-	case len(plan.Delete) == 0:
-		text += ". As things are now it deletes none"
-	case len(plan.Delete) == 1:
-		text += ". As things are now it deletes 1 backup, the oldest one not pinned"
 	default:
-		text += fmt.Sprintf(". As things are now it deletes %d backups, the oldest ones not pinned", len(plan.Delete))
+		text += firstCleanupDeletes(len(plan.Delete))
 	}
 	return []noticeLine{{Text: text + ".", At: hopstime.Stamp(at), AtText: atText}}
+}
+
+// firstCleanupDeletes says how many backups the first clean-up would delete, in the one number style (review R5).
+func firstCleanupDeletes(n int) string {
+	switch n {
+	case 0:
+		return ". As things are now it deletes none"
+	case 1:
+		return ". As things are now it deletes 1 backup, the oldest one not pinned"
+	}
+	return ". As things are now it deletes " + formatThousands(n) + " backups, the oldest ones not pinned"
 }
 
 // oldManagerStillKinds are the old manager's facts still shown on the tables path, each about what the old code

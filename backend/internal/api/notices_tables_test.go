@@ -311,3 +311,14 @@ func TestOnlyTheOldManagersStillFactsReachTheTablesPath(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// Review R5 (round 3): the first clean-up line counts the backups it would delete in the one number style.
+func TestTheFirstCleanUpLineCountsInTheOneNumberStyle(t *testing.T) {
+	for n, want := range map[int]string{0: ". As things are now it deletes none",
+		1:    ". As things are now it deletes 1 backup, the oldest one not pinned",
+		1234: ". As things are now it deletes 1,234 backups, the oldest ones not pinned"} {
+		if got := firstCleanupDeletes(n); got != want {
+			t.Errorf("%d: %q, want %q", n, got, want)
+		}
+	}
+}
