@@ -52,6 +52,7 @@ var fixture = []string{
 		(1, 2, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '26', 'picture-data', '4,4', 'size', NULL, NULL, 0),
 		(1, 3, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '26', 'picture-data', 'false', 'yes-no', NULL, NULL, 0),
 		(1, 4, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '1,2', 'size', '7', 'number', NULL, NULL, 0)`,
+	`INSERT INTO upgrade_change_moved VALUES (1, 0, 0, 'l1', 'Plex', 6, 9)`,
 	`INSERT INTO once_done VALUES ('first-start', 1)`,
 	`INSERT INTO data_facts VALUES (1, '3.2.0', 1)`,
 	`INSERT INTO admin VALUES (1, 'admin', 'hash', 0)`,
@@ -426,9 +427,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 397: shows_now, what shows in place of a removed picture (batch-2 review, W4);
 	// 399: the header's left side choice and its rule with the left text (owner, 2026-11-30: "Keep it");
 	// 401: an added backup whose made-at time isn't known, 0 or 1, and only on an added backup (R3.6a review, S7);
-	// 402: a backup's content print, 64 lower-case hex digits (owner checkpoint 2026-12-05: no duplicate backups).
-	if len(names) != 402 {
-		t.Errorf("the schema has %d named rules, the design 402", len(names))
+	// 402: a backup's content print, 64 lower-case hex digits (owner checkpoint 2026-12-05: no duplicate backups);
+	// 405: upgrade_change_moved's position, x and y, each at least 0 (Task R3.6b: what a folder made bigger moved).
+	if len(names) != 405 {
+		t.Errorf("the schema has %d named rules, the design 405", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }
@@ -516,6 +518,7 @@ var fkCases = []fkCase{
 	{"backup_pictures", "picture_sha256", "picture_files", []string{`UPDATE items SET icon_choice = NULL, icon_id = NULL WHERE id = 'l1'`, `DELETE FROM icons WHERE id = 2`}, `DELETE FROM picture_files WHERE sha256 = '` + shaA + `'`, true, `SELECT count(*) FROM backup_pictures`},
 	{"notice_items", "notice_id", "notices", nil, `DELETE FROM notices WHERE id = 1`, false, `SELECT count(*) FROM notice_items`},
 	{"upgrade_changes", "notice_id", "notices", nil, `DELETE FROM notices WHERE id = 1`, false, `SELECT count(*) FROM upgrade_changes`},
+	{"upgrade_change_moved", "notice_id, seq", "upgrade_changes", nil, `DELETE FROM upgrade_changes WHERE notice_id = 1 AND seq = 0`, false, `SELECT count(*) FROM upgrade_change_moved`},
 	{"helper_move_keys", "helper_id", "helpers", []string{`DELETE FROM items WHERE id = 's1'`}, `DELETE FROM helpers WHERE id = 'h1'`, false, `SELECT count(*) FROM helper_move_keys`},
 	{"removed_pictures", "removal_id", "picture_removals", nil, `DELETE FROM picture_removals WHERE id = 1`, false, `SELECT count(*) FROM removed_pictures`},
 	{"removed_picture_uses", "removal_id, position", "removed_pictures", nil, `DELETE FROM removed_pictures WHERE removal_id = 1`, false, `SELECT count(*) FROM removed_picture_uses`},
@@ -623,9 +626,10 @@ func TestEveryForeignKeyDeletesAsDesigned(t *testing.T) {
 			t.Errorf("no case deletes the parent of %s → %s (ON DELETE %s)", id, k.parent, k.onDelete)
 		}
 	}
-	// 47: upgrade_changes → notices (phase 2.4, controller's ruling NC1).
-	if len(have) != 47 {
-		t.Errorf("the design's foreign keys (phases 1.1, 1.7 and 2.4) are 47; the schema has %d", len(have))
+	// 47: upgrade_changes → notices (phase 2.4, controller's ruling NC1); 48: upgrade_change_moved →
+	// upgrade_changes (Task R3.6b).
+	if len(have) != 48 {
+		t.Errorf("the design's foreign keys (phases 1.1, 1.7 and 2.4, and R3.6b) are 48; the schema has %d", len(have))
 	}
 }
 

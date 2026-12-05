@@ -178,6 +178,12 @@ func writeChanges(ctx context.Context, q querier, id int64, seq int, changes []C
 			ov, ok, nv, nk, nullCount(c.Count), nullText(c.Cause), boolInt(c.Shortened || oCut || nCut)); err != nil {
 			return failure(noticeFailed, "adding the upgrade's list", err)
 		}
+		for j, m := range c.Moved {
+			if _, err := q.ExecContext(ctx, `INSERT INTO upgrade_change_moved (notice_id, seq, position, item_id, name, x, y)
+  VALUES (?, ?, ?, ?, ?, ?, ?)`, id, seq+i, j, nullText(m.ID), m.Name, m.X, m.Y); err != nil {
+				return failure(noticeFailed, "adding the upgrade's list", err)
+			}
+		}
 	}
 	return nil
 }
@@ -206,7 +212,11 @@ func raiseListing(ctx context.Context, q querier, kind, subject string, at int64
 // readChanges is every stored listing line, by notice, in order. A line HOPS can't read back is a failure,
 // never a gap (R2).
 func readChanges(ctx context.Context, q querier) (map[int64][]Change, error) {
-	rows, err := q.QueryContext(ctx, `SELECT notice_id, kind, coalesce(place_kind, ''), coalesce(place_id, ''),
+	moved, err := readMoved(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT notice_id, seq, kind, coalesce(place_kind, ''), coalesce(place_id, ''),
   coalesce(place_name, ''), coalesce(place_dashboard, ''), coalesce(place_tab, ''), coalesce(place_folder, ''),
   coalesce(place_part, ''), coalesce(field, ''), coalesce(reason, ''), coalesce(shows_now, ''), old_value, old_kind, new_value, new_kind,
   coalesce(count, 0), coalesce(detail, ''), shortened FROM upgrade_changes ORDER BY notice_id, seq`)
@@ -216,11 +226,11 @@ func readChanges(ctx context.Context, q querier) (map[int64][]Change, error) {
 	defer func() { _ = rows.Close() }() // read-only; an error reading is returned by rows.Err below
 	out := map[int64][]Change{}
 	for rows.Next() {
-		var id int64
+		var id, seq int64
 		var c Change
 		var short int
 		var ov, ok, nv, nk sql.NullString
-		if err := rows.Scan(&id, &c.Kind, &c.Place.Kind, &c.ID, &c.Place.Name, &c.Place.Dashboard, &c.Place.Tab,
+		if err := rows.Scan(&id, &seq, &c.Kind, &c.Place.Kind, &c.ID, &c.Place.Name, &c.Place.Dashboard, &c.Place.Tab,
 			&c.Place.Folder, &c.Place.Part, &c.Field, &c.Reason, &c.ShowsNow, &ov, &ok, &nv, &nk, &c.Count, &c.Cause, &short); err != nil {
 			return nil, failure(noticeReadFailed, "reading a line of the upgrade's list", err)
 		}
@@ -231,7 +241,31 @@ func readChanges(ctx context.Context, q querier) (map[int64][]Change, error) {
 		if c.New, err = readValue(nv, nk); err != nil {
 			return nil, failure(noticeReadFailed, "reading a line of the upgrade's list", err)
 		}
+		c.Moved = moved[[2]int64{id, seq}]
 		out[id] = append(out[id], c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, failure(noticeReadFailed, "reading the upgrade's lists", err)
+	}
+	return out, nil
+}
+
+// readMoved is what each listing line says was moved to make room (upgrade_change_moved), by notice and line.
+func readMoved(ctx context.Context, q querier) (map[[2]int64][]MovedItem, error) {
+	rows, err := q.QueryContext(ctx, `SELECT notice_id, seq, coalesce(item_id, ''), name, x, y FROM upgrade_change_moved
+  ORDER BY notice_id, seq, position`)
+	if err != nil {
+		return nil, failure(noticeReadFailed, "reading the upgrade's lists", err)
+	}
+	defer func() { _ = rows.Close() }() // read-only; an error reading is returned by rows.Err below
+	out := map[[2]int64][]MovedItem{}
+	for rows.Next() {
+		var id, seq int64
+		var m MovedItem
+		if err := rows.Scan(&id, &seq, &m.ID, &m.Name, &m.X, &m.Y); err != nil {
+			return nil, failure(noticeReadFailed, "reading a line of the upgrade's list", err)
+		}
+		out[[2]int64{id, seq}] = append(out[[2]int64{id, seq}], m)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, failure(noticeReadFailed, "reading the upgrade's lists", err)

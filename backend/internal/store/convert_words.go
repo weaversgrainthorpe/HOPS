@@ -156,6 +156,18 @@ type Change struct {
 	ShowsNow string `json:"showsNow,omitempty"`
 	// Shortened: a value was too long to keep whole, so HOPS kept its start (read back from a stored listing).
 	Shortened bool `json:"shortened,omitempty"`
+	// Moved is what a folder's growth pushed down to make room (ChangeFolderGrown), each at its new place:
+	// named on the folder's line, never moved without being listed (upgrade_change_moved).
+	Moved []MovedItem `json:"moved,omitempty"`
+}
+
+// MovedItem is an item on the same tab moved down to make room for a folder made bigger: its inner
+// reference (Details), its name as it was, and its new place (Details).
+type MovedItem struct {
+	ID   string `json:"id,omitempty"`
+	Name string `json:"name"`
+	X    int    `json:"x"`
+	Y    int    `json:"y"`
 }
 
 // Words is the change in plain words for the admin.
@@ -186,6 +198,9 @@ func (c Change) Detail() string {
 	}
 	if c.Cause != "" {
 		parts = append(parts, c.Cause)
+	}
+	for _, m := range c.Moved {
+		parts = append(parts, fmt.Sprintf("moved %s to x %d, y %d", trunc(m.ID), m.X, m.Y))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -566,7 +581,15 @@ func WordsFor(c Change) string {
 		}
 		return w + " isn't used by HOPS 3, so it was removed"
 	case ChangeFolderGrown:
-		return at + "it was smaller than it can be drawn (" + textOf(c.Old) + "), so it was made " + textOf(c.New)
+		w := at + "it was smaller than it can be drawn (" + textOf(c.Old) + "), so it was made " + textOf(c.New)
+		if len(c.Moved) > 0 {
+			names := make([]string, len(c.Moved))
+			for i, m := range c.Moved {
+				names[i] = quotedText(nameOr(m.Name))
+			}
+			w += "; to make room, moved down: " + strings.Join(names, ", ")
+		}
+		return w
 	case ChangeInnerClosed:
 		return fmt.Sprintf("%s inside folders %s closed, as HOPS 3.2 opens them in place", countOf(c.Count, "folder"), wasWere(c.Count))
 	case ChangeTextColourCleared:

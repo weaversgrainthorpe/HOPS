@@ -16,6 +16,15 @@ type FolderGrowth struct {
 	FolderName  string
 	OldW, OldH  int
 	NewW, NewH  int
+	// Moved is each neighbour pushed down to make room for the folder, at its new place: never moved
+	// without being listed.
+	Moved []MovedItem
+}
+
+// MovedItem is a tab-level item a folder's growth pushed down, with its new x and y.
+type MovedItem struct {
+	ID, Name string
+	X, Y     int
 }
 
 // String is the import result's line for g.
@@ -58,12 +67,19 @@ func GrowFolderMinimums(d Obj) []FolderGrowth {
 			nw, nh := max(w, mw), max(h, mh)
 			nx := min(x, RootColumns-nw)
 			setRect(f, nx, y, nw, nh)
-			pushAside(kids, fi, [4]int{nx, y, nw, nh})
+			var moved []MovedItem
+			for _, i := range pushAside(kids, fi, [4]int{nx, y, nw, nh}) {
+				n := kids[i].(Obj)
+				id, _ := n["id"].(string)
+				nm, _ := n["name"].(string)
+				mx, my, _, _, _ := intRect(n["placement"])
+				moved = append(moved, MovedItem{ID: id, Name: nm, X: mx, Y: my})
+			}
 			tabID, _ := tm["id"].(string)
 			fid, _ := f["id"].(string)
 			name, _ := f["name"].(string)
 			out = append(out, FolderGrowth{DashboardID: dashID, TabID: tabID, FolderID: fid, FolderName: name,
-				OldW: w, OldH: h, NewW: nw, NewH: nh})
+				OldW: w, OldH: h, NewW: nw, NewH: nh, Moved: moved})
 		}
 	}
 	return out
@@ -107,8 +123,9 @@ func rectsOverlap(a, b [4]int) bool {
 // size), and whatever it then overlaps is pushed down below it, and so on
 // (cascade). Items settle top-down, ties in reading order (y, x, index); a
 // settled item never moves again and a pushed one only moves down, so the
-// result never overlaps and the reading order is kept.
-func pushAside(kids []any, mover int, target [4]int) {
+// result never overlaps and the reading order is kept. It answers the index of each sibling it moved, in
+// the tab's order.
+func pushAside(kids []any, mover int, target [4]int) []int {
 	boxes := make([][4]int, len(kids))
 	placed := make([]bool, len(kids))
 	for i, k := range kids {
@@ -120,12 +137,15 @@ func pushAside(kids []any, mover int, target [4]int) {
 		boxes[i], placed[i] = [4]int{x, y, w, h}, ok
 	}
 	after := PushBelow(boxes, placed, mover, target)
+	var moved []int
 	for i, k := range kids {
 		if placed[i] && i != mover && after[i] != boxes[i] {
 			p := after[i]
 			setRect(k.(Obj), p[0], p[1], p[2], p[3])
+			moved = append(moved, i)
 		}
 	}
+	return moved
 }
 
 // PushBelow is THE tab push rule (pushAside) on plain boxes, for callers that hold the tab's items in another form

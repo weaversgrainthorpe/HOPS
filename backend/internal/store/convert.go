@@ -260,7 +260,9 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 			out = append(out, Change{Kind: ChangeSizeSet, ID: s.TileID, Old: s.OldSize, New: "medium", Field: "size"})
 		}
 		out = append(out, layoutChanges(lu)...) // the HOPS 2 converter's closing layout upgrade (NC3)
-		doc = v3
+		if doc, err = configdoc.JSONForm(v3); err != nil {
+			return nil, nil, convertRefusal("the HOPS 2 data", "HOPS couldn't convert it (Details say why)", err.Error())
+		}
 	}
 	v, ok := configdoc.LayoutVersionOf(doc)
 	switch {
@@ -270,6 +272,11 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 		up, lu, err := configdoc.UpgradeLayout(doc)
 		if err == nil {
 			err = configdoc.VerifyLayoutUpgrade(doc, up)
+		}
+		if err == nil {
+			// The converter reads the one form stored data has: a step that wrote Go numbers in memory
+			// (a folder grown, what it pushed aside, the columns) is read like any stored number.
+			up, err = configdoc.JSONForm(up)
 		}
 		if err != nil {
 			return nil, nil, convertRefusal("the HOPS 3.0 or 3.1 data", "HOPS couldn't convert it (Details say why)", err.Error())
@@ -289,8 +296,12 @@ var v2LayoutForTest func(configdoc.LayoutUpgrade) configdoc.LayoutUpgrade
 func layoutChanges(lu configdoc.LayoutUpgrade) []Change {
 	var out []Change
 	for _, g := range lu.FoldersGrown {
-		out = append(out, Change{Kind: ChangeFolderGrown, ID: g.FolderID, Field: "placement",
-			Old: fmt.Sprintf("%d×%d", g.OldW, g.OldH), New: fmt.Sprintf("%d×%d", g.NewW, g.NewH)})
+		ch := Change{Kind: ChangeFolderGrown, ID: g.FolderID, Field: "placement",
+			Old: fmt.Sprintf("%d×%d", g.OldW, g.OldH), New: fmt.Sprintf("%d×%d", g.NewW, g.NewH)}
+		for _, m := range g.Moved {
+			ch.Moved = append(ch.Moved, MovedItem{ID: m.ID, Name: m.Name, X: m.X, Y: m.Y})
+		}
+		out = append(out, ch)
 	}
 	if lu.InnerFoldersClosed > 0 {
 		out = append(out, Change{Kind: ChangeInnerClosed, Count: lu.InnerFoldersClosed})
@@ -610,7 +621,7 @@ func (x *rd) number(k, table, column string, whole bool) *float64 {
 	if v == nil {
 		return nil
 	}
-	f, ok := v.(float64)
+	f, ok := configdoc.Number(v) // the one reader rule: a Go whole number an in-memory step wrote counts
 	if !ok || math.IsNaN(f) || math.IsInf(f, 0) {
 		x.unknown(k, "", v)
 		return nil
@@ -695,11 +706,11 @@ func (c *converter) dashboard(o configdoc.Obj, paths map[string]bool) (*Dashboar
 	// so the new revision is one past the old one: a page that read the dashboard before the upgrade holds an
 	// older revision, and its save is refused as a conflict, never stored over the converted dashboard. An old
 	// revision that isn't a whole number of at least 1 counts as none (the new one is 1).
-	if f, ok := x.take("revision").(float64); ok && f >= 1 && f < 1<<53 && f == math.Trunc(f) {
+	if f, ok := configdoc.Number(x.take("revision")); ok && f >= 1 && f < 1<<53 && f == math.Trunc(f) {
 		d.Revision = int64(f) + 1
 	}
 	order := math.Inf(1)
-	if f, ok := x.take("order").(float64); ok && !math.IsNaN(f) && !math.IsInf(f, 0) {
+	if f, ok := configdoc.Number(x.take("order")); ok && !math.IsNaN(f) && !math.IsInf(f, 0) {
 		order = f // its place in the list (today's sort key), now its position
 	}
 	if pth := strings.TrimLeft(x.text("path"), "/"); pth != "" {
@@ -775,7 +786,7 @@ func (c *converter) dashSettings(d *Dashboard, s *rd) {
 		if v == nil {
 			return nil
 		}
-		f, ok := v.(float64)
+		f, ok := configdoc.Number(v)
 		cl, _ := schemaCol("dashboards", column)
 		if !ok || f != math.Trunc(f) || f < cl.lo || f > cl.hi {
 			s.unknown(k, reasonReadGlobal, v)
@@ -894,6 +905,20 @@ func (c *converter) item(raw configdoc.Obj, tab *Tab, folder *Item) (*Item, erro
 	var w0, h0 *int
 	if pl := x.sub("placement", p); pl != nil {
 		if tabLevel {
+			// A place that is there but isn't a number is refused saying so, its value in Details; "no place"
+			// is only for one that is missing.
+			for _, k := range []string{"x", "y"} {
+				if v := pl.o[k]; v != nil {
+					if f, ok := configdoc.Number(v); !ok || math.IsNaN(f) || math.IsInf(f, 0) {
+						shown := trunc(plainValue(v))
+						if str, isText := v.(string); isText {
+							shown = quotedText(str)
+						}
+						return nil, convertRefusal(where, "its place on its tab isn't a whole number HOPS can use",
+							"placement "+k+" "+shown)
+					}
+				}
+			}
 			px, py := pl.int("x", "items", "x"), pl.int("y", "items", "y")
 			if px == nil || py == nil {
 				return nil, convertRefusal(where, "it has no place on its tab", "placement x/y")
@@ -1527,7 +1552,7 @@ func (c *converter) link(x *rd) *Link {
 	// A rule HOPS couldn't use was ignored by the checker (configdoc.TileRules), so it is removed, never
 	// clamped.
 	if v, has := rules["timeoutSeconds"]; has {
-		f, ok := v.(float64)
+		f, ok := configdoc.Number(v)
 		if !ok || f != math.Trunc(f) || f < 1 || f > float64(configdoc.MaxTileTimeoutSeconds) {
 			sc.unknown("timeoutSeconds", reasonReadGlobal, v)
 		} else {

@@ -21,7 +21,7 @@ func Schema() ([]Table, error) {
 	tables = append(tables, backgroundChoicesTable(), slideshowPicturesTable(), tileStatusTable(),
 		st, trustedProxiesTable(), syslogCertificatesTable(),
 		backupsTable(), backupPicturesTable(), dbHealthTable(),
-		noticesTable(), noticeItemsTable(), upgradeChangesTable(), onceDoneTable(),
+		noticesTable(), noticeItemsTable(), upgradeChangesTable(), upgradeChangeMovedTable(), onceDoneTable(),
 		dataFactsTable(), adminTable(), sessionsTable(), serverSecretsTable(), versionCheckTable(),
 		helpersTable(), helperCodesTable(), helperMoveKeysTable(),
 		pictureRemovalsTable(), removedPicturesTable(), removedPictureUsesTable())
@@ -501,6 +501,24 @@ func upgradeChangesTable() Table {
 		yesNo("shortened", "INTEGER NOT NULL DEFAULT 0")) // a value too long to keep whole kept its start
 	return Table{Name: "upgrade_changes", Cols: cols, Keys: []string{"PRIMARY KEY (notice_id, seq)"},
 		Checks: append(valueChecks("old"), valueChecks("new")...)}
+}
+
+// upgradeChangeMovedTable: what a folder made bigger pushed down to make room (a folder-grown line's Moved), each
+// named on that line, never moved without being listed (Task R3.6b). Its name as it was at the upgrade; its new
+// place and inner reference for Details.
+func upgradeChangeMovedTable() Table {
+	return Table{Name: "upgrade_change_moved", Cols: []Col{
+		col("notice_id", "INTEGER NOT NULL"),
+		col("seq", "INTEGER NOT NULL"),
+		atLeast("position", "INTEGER NOT NULL", 0),
+		col("item_id", "TEXT"),
+		col("name", "TEXT NOT NULL"),
+		atLeast("x", "INTEGER NOT NULL", 0),
+		atLeast("y", "INTEGER NOT NULL", 0),
+	}, Keys: []string{
+		"FOREIGN KEY (notice_id, seq) REFERENCES upgrade_changes(notice_id, seq) ON DELETE CASCADE",
+		"PRIMARY KEY (notice_id, seq, position)",
+	}}
 }
 
 func onceDoneTable() Table {

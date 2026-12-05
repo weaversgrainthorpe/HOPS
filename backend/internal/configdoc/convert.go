@@ -6,6 +6,11 @@ import (
 	"strings"
 )
 
+// JSONForm is o as stored data has it: a deep copy through JSON, so every number is a float64 and every
+// object an Obj, whatever an in-memory step wrote. A step that hands its result on to another reader
+// (the store's converter) passes it through this first.
+func JSONForm(o Obj) (Obj, error) { return deepCopy(o) }
+
 func deepCopy(o Obj) (Obj, error) {
 	b, err := json.Marshal(o)
 	if err != nil {

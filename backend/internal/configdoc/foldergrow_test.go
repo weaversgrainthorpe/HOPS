@@ -37,10 +37,35 @@ func TestGrowFolderMinimums_NestedAndPush(t *testing.T) {
 	if rectsOverlap([4]int{fx, fy, fw, fh}, [4]int{nx, ny, nw, nh}) {
 		t.Errorf("neighbour %d,%d still overlaps", nx, ny)
 	}
+	if len(g[0].Moved) != 0 {
+		t.Errorf("moved %+v, want nothing (n1 was clear of the grown box)", g[0].Moved)
+	}
 	if p := kids[2].(Obj)["placement"].(Obj); p["w"] != 4 || p["h"] != 6 {
 		t.Errorf("a big-enough folder changed: %v", p)
 	}
 	if g[0].String() == "" {
 		t.Error("empty report line")
+	}
+}
+
+// Each neighbour a growth pushes down is reported with its name and new place, in the tab's order, so the
+// upgrade names it (never moved without being listed); one left where it was is not.
+func TestGrowFolderMinimums_ReportsWhatMoved(t *testing.T) {
+	kids := []any{
+		Obj{"id": "f", "kind": "folder", "name": "Tight", "contentSize": "medium", "placement": Obj{"x": 0.0, "y": 0.0, "w": 6.0, "h": 8.0},
+			"content": Obj{"children": []any{
+				Obj{"id": "sub", "kind": "folder", "name": "Sub", "contentSize": "medium", "content": Obj{"children": []any{}}},
+			}}},
+		Obj{"id": "beside", "kind": "tile", "name": "Beside", "placement": Obj{"x": 6.0, "y": 0.0, "w": 4.0, "h": 4.0}},
+		Obj{"id": "below", "kind": "tile", "name": "Below", "placement": Obj{"x": 0.0, "y": 8.0, "w": 4.0, "h": 4.0}},
+		Obj{"id": "far", "kind": "tile", "name": "Far", "placement": Obj{"x": 40.0, "y": 0.0, "w": 4.0, "h": 4.0}},
+	}
+	g := GrowFolderMinimums(Obj{"id": "d", "tabs": []any{Obj{"id": "t", "root": Obj{"columns": RootColumns, "children": kids}}}})
+	if len(g) != 1 {
+		t.Fatalf("growth %+v, want one", g)
+	}
+	want := []MovedItem{{ID: "beside", Name: "Beside", X: 6, Y: g[0].NewH}, {ID: "below", Name: "Below", X: 0, Y: g[0].NewH}}
+	if len(g[0].Moved) != len(want) || g[0].Moved[0] != want[0] || g[0].Moved[1] != want[1] {
+		t.Fatalf("moved %+v, want %+v", g[0].Moved, want)
 	}
 }

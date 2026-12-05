@@ -478,7 +478,9 @@ func readNotices(ctx context.Context, q querier) (groupData, error) {
 		"notices":         `WHERE ` + noticeFilter() + ` ORDER BY id`,
 		"notice_items":    `WHERE notice_id IN (SELECT id FROM notices WHERE ` + noticeFilter() + `) ORDER BY notice_id, position`,
 		"upgrade_changes": `WHERE notice_id IN (SELECT id FROM notices WHERE ` + noticeFilter() + `) ORDER BY notice_id, seq`,
-	}, "notices", "notice_items", "upgrade_changes")(ctx, q)
+		"upgrade_change_moved": `WHERE notice_id IN (SELECT id FROM notices WHERE ` + noticeFilter() +
+			`) ORDER BY notice_id, seq, position`,
+	}, "notices", "notice_items", "upgrade_changes", "upgrade_change_moved")(ctx, q)
 }
 
 // writeNotices: the staged file's notices about the install go; the live ones read come in, with their
@@ -520,7 +522,7 @@ func writeNotices(ctx context.Context, q querier, d groupData, _ int64) error {
 			return fmt.Errorf("copying notice %v: %w", r[nID], err)
 		}
 	}
-	for _, list := range []*tableData{items, d["upgrade_changes"]} {
+	for _, list := range []*tableData{items, d["upgrade_changes"], d["upgrade_change_moved"]} { // a line before what it moved
 		iList := col(list, "notice_id")
 		for _, r := range list.rows {
 			id, ok := newID[r[iList]]

@@ -138,6 +138,11 @@ func (v *verifier) checkBackground(where string, o Obj) {
 	}
 }
 
+// Number is THE rule for reading a number from a document: x as a float64 when it is a JSON number or a
+// Go whole number an in-memory step wrote (int, int64). Every reader of a document's numbers uses it, so
+// no step's way of writing a number makes it "not a number" to another.
+func Number(x any) (float64, bool) { return numberValue(x) }
+
 // numberValue returns x as a float64 if it is a JSON number (or a Go int).
 func numberValue(x any) (float64, bool) {
 	switch n := x.(type) {
