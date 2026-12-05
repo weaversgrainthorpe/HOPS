@@ -104,9 +104,10 @@ var carryGroups = []carryGroup{
 // can't bring them (R17: sign-ins, secrets; R3: status results). The admin row is the one the restore wrote.
 var carryClears = []string{"sessions", "server_secrets", "tile_status"}
 
-// restoreReplaces are install notices about the restored data's own state: this restore raises its own,
-// so an earlier one is never carried (R3).
-var restoreReplaces = []string{"pictures-missing"}
+// restoreReplaces are install notices about the restored data's own state: this restore raises its own (the
+// missing pictures here; the check at the start that applies it, CheckRestored), so an earlier one is never carried
+// (R3; review S14).
+var restoreReplaces = []string{"pictures-missing", "restored-damaged", "restored-unchecked"}
 
 // restoreRefused is a carry that couldn't go on: the staged file is the problem (cause, one of restoreCauses);
 // nothing was changed.
@@ -606,7 +607,8 @@ func checkStaged(ctx context.Context, q querier) error {
 // as missing (never cleared, never a failed restore), one that can't be looked for as unchecked; both in a
 // notice in the staged file.
 func listMissingPictures(ctx context.Context, q querier, dir string, now int64, res *CarryResult) error {
-	// An earlier notice of missing pictures was about other data (R3): this restore says its own.
+	// An earlier notice of missing pictures, or of the restored data's check, was about other data (R3): this
+	// restore says its own.
 	if _, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind IN (`+sqlList(restoreReplaces)+`)`); err != nil {
 		return failure(carryFailed, "clearing an earlier notice of missing pictures", err)
 	}

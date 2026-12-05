@@ -241,20 +241,23 @@ func RestoreFailedDetail(err error) string {
 
 // CheckRestored checks the restored database at the start that applied it (the 1.6 review; SQLite's quick check):
 // damage found is recorded in its health (found by the check at start), so backups are refused. What it found,
-// or that it couldn't check, is a notice (restored-unchecked, restored-damaged); err: that notice couldn't be
-// recorded either (the caller logs it and says so).
-func CheckRestored(ctx context.Context, db *sql.DB, now int64) error {
+// or that it couldn't check, is a notice (restored-unchecked, restored-damaged), given back (nil: the database is
+// sound). err: that notice couldn't be recorded either: the caller shows the notice given back for this run, under
+// its own kind (review S1: damage found is never said as "couldn't check").
+func CheckRestored(ctx context.Context, db *sql.DB, now int64) (*NewNotice, error) {
+	var n NewNotice
 	problems, err := quickCheck(ctx, db)
-	if err != nil {
-		return RaiseNotice(ctx, db, NewNotice{Kind: "restored-unchecked", At: now, Detail: err.Error()})
+	switch {
+	case err != nil:
+		n = NewNotice{Kind: "restored-unchecked", At: now, Detail: err.Error()}
+	case len(problems) == 0:
+		return nil, nil
+	default:
+		detail := strings.Join(problems, "; ")
+		n = NewNotice{Kind: "restored-damaged", At: now, Detail: detail}
+		if err := RecordDatabaseDamage(ctx, db, now, "start-check", detail); err != nil {
+			n.Subject, n.Detail = "unrecorded", detail+"; recording it: "+err.Error()
+		}
 	}
-	if len(problems) == 0 {
-		return nil
-	}
-	detail := strings.Join(problems, "; ")
-	n := NewNotice{Kind: "restored-damaged", At: now, Detail: detail}
-	if err := RecordDatabaseDamage(ctx, db, now, "start-check", detail); err != nil {
-		n.Subject, n.Detail = "unrecorded", detail+"; recording it: "+err.Error()
-	}
-	return RaiseNotice(ctx, db, n)
+	return &n, RaiseNotice(ctx, db, n)
 }

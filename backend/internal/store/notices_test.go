@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -291,8 +293,8 @@ func TestARestoreFailedNoticeReplacesTheEarlierOne(t *testing.T) {
 // A sound restored database: the check at start raises nothing.
 func TestCheckRestoredOnASoundDatabaseRaisesNothing(t *testing.T) {
 	db := created(t)
-	if err := CheckRestored(context.Background(), db, 10); err != nil {
-		t.Fatal(err)
+	if n, err := CheckRestored(context.Background(), db, 10); err != nil || n != nil {
+		t.Fatal(n, err)
 	}
 	if list, err := ListNotices(context.Background(), db); err != nil || len(list) != 0 {
 		t.Fatalf("%+v %v", list, err)
@@ -402,6 +404,52 @@ func TestTheUpgradeNoticeSaysHowManyChanges(t *testing.T) {
 		t.Fatalf("%q", w)
 	}
 	if w := UpgradeNoticeWords("3.2.0", 0); w != "HOPS 3.2.0 changed how it stores your data" {
+		t.Fatalf("%q", w)
+	}
+}
+
+// damageForQuickCheck makes db fail SQLite's quick check (a NULL in a column marked NOT NULL), the way damage found at
+// start looks, while every other table still takes writes.
+func damageForQuickCheck(t *testing.T, db *sql.DB) {
+	t.Helper()
+	var v int
+	if err := db.QueryRow(`PRAGMA schema_version`).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `CREATE TABLE zz_damaged (a TEXT)`)
+	mustExec(t, db, `INSERT INTO zz_damaged VALUES (NULL)`)
+	mustExec(t, db, `PRAGMA writable_schema = ON`)
+	mustExec(t, db, `UPDATE sqlite_schema SET sql = 'CREATE TABLE zz_damaged (a TEXT NOT NULL)' WHERE name = 'zz_damaged'`)
+	mustExec(t, db, fmt.Sprintf(`PRAGMA schema_version = %d`, v+2))
+	mustExec(t, db, `PRAGMA writable_schema = OFF`)
+	if p, err := quickCheck(context.Background(), db); err != nil || len(p) == 0 {
+		t.Fatalf("not damaged: %v %v", p, err)
+	}
+}
+
+// Review S1: damage found at the start that applied a restore, when even its notice can't be recorded, comes back
+// to the caller as THAT notice (damaged, with the check's findings and why it couldn't be recorded), never turned
+// into "HOPS couldn't check".
+func TestCheckRestoredGivesBackTheDamageItCouldntRecord(t *testing.T) {
+	db := created(t)
+	damageForQuickCheck(t, db)
+	// Found and recorded: the notice is stored.
+	n, err := CheckRestored(context.Background(), db, 10)
+	if err != nil || n == nil || n.Kind != "restored-damaged" || !strings.Contains(n.Detail, "zz_damaged") {
+		t.Fatalf("%+v %v", n, err)
+	}
+	h, err := ReadHealth(context.Background(), db)
+	if err != nil || h.DamagedAt != 10 || h.DamagedFoundBy != "start-check" {
+		t.Fatalf("health %+v %v", h, err)
+	}
+	// Found, and the notice can't be recorded: given back, damaged, not "couldn't check".
+	mustExec(t, db, `DELETE FROM notices`)
+	mustExec(t, db, `CREATE TRIGGER zz_refuse BEFORE INSERT ON notices BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`)
+	n, err = CheckRestored(context.Background(), db, 20)
+	if err == nil || n == nil || n.Kind != "restored-damaged" || !strings.Contains(n.Detail, "zz_damaged") {
+		t.Fatalf("%+v %v", n, err)
+	}
+	if w := Shown(*n).Words; !strings.HasPrefix(w, "HOPS found damage in the restored database when it started") {
 		t.Fatalf("%q", w)
 	}
 }

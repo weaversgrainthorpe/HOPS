@@ -497,17 +497,19 @@ func (r *FolderConverted) notices() error {
 		return nil
 	}
 	now := hopstime.NowMillis()
+	// Each keeps the moment it happened (not the upgrade's: review S3), and no other moment (an older HOPS didn't
+	// keep when the backup it restored was made); its old sentence is the Detail.
 	raise := func(p *oldProblem, kind, subject string) error {
 		if p == nil {
 			return nil
 		}
-		var about int64
-		if !p.At.IsZero() {
-			about = p.At.UnixMilli()
+		at := now
+		if !p.At.IsZero() && p.At.UnixMilli() > 0 {
+			at = p.At.UnixMilli()
 		}
-		return raiseNotice(r.ctx, r.tx, NewNotice{Kind: kind, Subject: subject, At: now, AboutAt: about, Detail: p.Reason})
+		return raiseNotice(r.ctx, r.tx, NewNotice{Kind: kind, Subject: subject, At: at, Detail: p.Reason})
 	}
-	if err := raise(n.Restore, "restore-failed", ""); err != nil {
+	if err := raise(n.Restore, "restore-failed", causeOlderHOPS); err != nil {
 		return err
 	}
 	if n.Recovered != nil {

@@ -65,10 +65,12 @@ func reworkStart(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, r
 	}
 	if restored.applied() {
 		// The restored database is checked at the start that applied it (the 1.6 review).
-		if err := store.CheckRestored(ctx, sw.Store, hopstime.NowMillis()); err != nil {
-			// Its outcome couldn't be recorded: said for this run instead (reportRestore).
-			slog.Error("couldn't record the restored database's check at start", "component", "backup", "error", err)
-			restored.Notes = append(restored.Notes, store.NewNotice{Kind: "restored-unchecked", Detail: err.Error()})
+		if n, err := store.CheckRestored(ctx, sw.Store, hopstime.NowMillis()); err != nil && n != nil {
+			// Its outcome couldn't be recorded: said for this run instead, under its own kind (reportRestore; review
+			// S1), with why it couldn't be recorded behind Details.
+			slog.Error("couldn't record the restored database's check at start", "component", "backup", "notice", n.Kind, "error", err)
+			n.Detail = strings.TrimPrefix(n.Detail+"; recording this notice: "+err.Error(), "; ")
+			restored.Notes = append(restored.Notes, *n)
 		}
 	}
 	return sw.Store, sw.Outcome, restored, true

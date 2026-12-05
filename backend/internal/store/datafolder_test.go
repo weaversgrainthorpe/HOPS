@@ -547,8 +547,22 @@ func TestDataFolderBackupNotices(t *testing.T) {
 		"ceiling":   map[string]any{"kind": "ceiling-deleted", "at": "2026-01-02T03:04:05Z", "reason": "2 backups were deleted"},
 	})
 	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
-	wantRows(t, run.db, `SELECT kind || ' ' || coalesce(subject, '-') || ' ' || about_at || ' ' || detail FROM notices ORDER BY kind`,
-		"restore-failed - 1767319445000 the file was damaged", "restore-recovered undone 1767323045000 An interrupted restore was undone: …")
+	// Review S3: an older HOPS's restore that failed is kept by a cause of its own (worded as an older HOPS's, never
+	// as one this HOPS doesn't recognise), at the moment it happened (never the upgrade's), with no backup moment (not
+	// known); an interrupted restore keeps its own moment too.
+	wantRows(t, run.db, `SELECT kind || ' ' || coalesce(subject, '-') || ' ' || raised_at || ' ' || coalesce(about_at, '-') || ' ' || detail
+FROM notices ORDER BY kind`,
+		"restore-failed older-hops 1767319445000 - the file was damaged", "restore-recovered undone 1767323045000 - An interrupted restore was undone: …")
+	shown, err := ListNotices(context.Background(), run.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range shown {
+		if n.Kind == "restore-failed" && (strings.Contains(n.Words, "doesn't recognise") ||
+			!strings.Contains(n.Words, "the HOPS you had before this upgrade couldn't apply it. HOPS is still running on the data it had before")) {
+			t.Errorf("an older HOPS's restore that failed: %q", n.Words)
+		}
+	}
 	got := run.of(ChangeOldNoticeEnded)
 	if len(got) != 2 || !strings.Contains(got[0].Words(), "HOPS no longer has that limit, so the notice no longer applies") ||
 		!strings.Contains(got[1].Words(), "that list is now part of HOPS's database, so the notice no longer applies") {
