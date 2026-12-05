@@ -44,6 +44,7 @@ var fixture = []string{
 	`INSERT INTO syslog_certificates VALUES (0, '-----BEGIN CERTIFICATE-----x')`,
 	`INSERT INTO backups VALUES (1, 'hops-backup-2026-11-28_14-02-00Z.db.gz', 1, NULL, 'before-upgrade', '3.2.0', 1, 0, 0, NULL, NULL, 100, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef')`,
 	`INSERT INTO backup_pictures VALUES (1, '` + shaA + `')`,
+	`INSERT INTO backup_picture_names VALUES (1, 'icons/a.png', '` + shaA + `')`,
 	`INSERT INTO db_health VALUES (1, 1, 'sound', NULL, NULL, NULL)`,
 	`INSERT INTO notices VALUES (1, 'backup-failed', 'hops-backup-x', 1, 1, 1, 'disk full')`,
 	`INSERT INTO notice_items VALUES (1, 0, 'Plex', NULL)`,
@@ -236,6 +237,7 @@ var tableCases = []badCase{
 	{"backups: made_at_unknown only on an added backup", "backups", "", "made_at_unknown = 1"},
 	{"backups: damaged_at and damage_detail set together", "backups", "", "damaged_at = 1"},
 	{"backups.content_sha256: 64 lower-case hex digits", "backups", "", "content_sha256 = 'ABC'"},
+	{"backup_picture_names.picture_sha256: 64 lower-case hex digits", "backup_picture_names", "", "picture_sha256 = 'ABC'"},
 	{"db_health: last_full_check_at and last_full_check set together", "db_health", "", "last_full_check = NULL"},
 	{"db_health: when, how and what damage was found set together", "db_health", "", "damaged_at = 1"},
 	{"db_health: when, how and what damage was found set together", "db_health", "", "damaged_at = 1, damaged_found_by = 'full-check'"},
@@ -428,9 +430,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 399: the header's left side choice and its rule with the left text (owner, 2026-11-30: "Keep it");
 	// 401: an added backup whose made-at time isn't known, 0 or 1, and only on an added backup (R3.6a review, S7);
 	// 402: a backup's content print, 64 lower-case hex digits (owner checkpoint 2026-12-05: no duplicate backups);
-	// 405: upgrade_change_moved's position, x and y, each at least 0 (Task R3.6b: what a folder made bigger moved).
-	if len(names) != 405 {
-		t.Errorf("the schema has %d named rules, the design 405", len(names))
+	// 405: upgrade_change_moved's position, x and y, each at least 0 (Task R3.6b: what a folder made bigger moved);
+	// 407: backup_picture_names' path not blank and picture_sha256 a fingerprint (Task R3.6b fix round, S9).
+	if len(names) != 407 {
+		t.Errorf("the schema has %d named rules, the design 407", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }
@@ -515,6 +518,7 @@ var fkCases = []fkCase{
 		`DELETE FROM backgrounds WHERE id = 9`, true, `SELECT count(*) FROM slideshow_pictures WHERE picture_id = 9`},
 	{"tile_status", "item_id", "link_tiles", nil, `DELETE FROM link_tiles WHERE item_id = 'l1'`, false, `SELECT count(*) FROM tile_status`},
 	{"backup_pictures", "backup_id", "backups", nil, `DELETE FROM backups WHERE id = 1`, false, `SELECT count(*) FROM backup_pictures`},
+	{"backup_picture_names", "backup_id", "backups", nil, `DELETE FROM backups WHERE id = 1`, false, `SELECT count(*) FROM backup_picture_names`},
 	{"backup_pictures", "picture_sha256", "picture_files", []string{`UPDATE items SET icon_choice = NULL, icon_id = NULL WHERE id = 'l1'`, `DELETE FROM icons WHERE id = 2`}, `DELETE FROM picture_files WHERE sha256 = '` + shaA + `'`, true, `SELECT count(*) FROM backup_pictures`},
 	{"notice_items", "notice_id", "notices", nil, `DELETE FROM notices WHERE id = 1`, false, `SELECT count(*) FROM notice_items`},
 	{"upgrade_changes", "notice_id", "notices", nil, `DELETE FROM notices WHERE id = 1`, false, `SELECT count(*) FROM upgrade_changes`},
@@ -627,9 +631,9 @@ func TestEveryForeignKeyDeletesAsDesigned(t *testing.T) {
 		}
 	}
 	// 47: upgrade_changes → notices (phase 2.4, controller's ruling NC1); 48: upgrade_change_moved →
-	// upgrade_changes (Task R3.6b).
-	if len(have) != 48 {
-		t.Errorf("the design's foreign keys (phases 1.1, 1.7 and 2.4, and R3.6b) are 48; the schema has %d", len(have))
+	// upgrade_changes (Task R3.6b); 49: backup_picture_names → backups (Task R3.6b fix round, S9).
+	if len(have) != 49 {
+		t.Errorf("the design's foreign keys (phases 1.1, 1.7 and 2.4, and R3.6b) are 49; the schema has %d", len(have))
 	}
 }
 
