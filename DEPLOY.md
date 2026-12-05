@@ -859,7 +859,7 @@ one; **Settings › Database** shows the last check and has **Check database**.
 
 On **Settings › Backups** you can:
 
-- **Create Backup** at any time.
+- **Create backup** at any time.
 - **Download** a backup: a `.zip` holding the database, the uploaded
   images it uses, and a manifest with each file's SHA-256. Keep a copy
   somewhere other than the HOPS machine.
@@ -872,9 +872,11 @@ On **Settings › Backups** you can:
   takes a safety backup of the current data first, then restarts and
   applies the restore before it opens the database. Changes made in the few seconds before the restart are not
   included. If the restore can't be applied, HOPS keeps running on its
-  current data, keeps the staged file as `hops.db.restore-failed`, and says
-  so in Settings. A restore that is waiting for a restart can be undone with
-  **Discard staged restore**.
+  current data and says on **Settings › Backups** which step failed, with
+  **Details**; the backup's unpacked copy (`hops.db.restore-failed`) is
+  listed there as **Restore that failed kept from …**, with **Download** and
+  **Delete**. A restore that is waiting for a restart can be undone with
+  **Cancel the restore**.
 - **Delete** backups you no longer need.
 
 Images: when you delete an uploaded icon or background, HOPS keeps the file

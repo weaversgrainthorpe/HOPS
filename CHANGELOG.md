@@ -639,9 +639,15 @@ background picker and message in HOPS look and read the same.
   restored data uses that HOPS doesn't have.
 - **A deleted icon's or background's address answers "not found",** as in
   3.1, although HOPS keeps its file while a backup uses it; a restore that
-  brings it back serves it again. If the restore can't be put in place when HOPS
-  starts, HOPS goes on with the data it had, keeps the backup's unpacked
-  file aside in its data folder, and says what failed.
+  brings it back serves it again.
+- **A restore that fails when HOPS restarts says which backup and which
+  step,** what to do, and the technical cause under **Details**, and HOPS
+  goes on with the data it had. The backup's unpacked copy is listed on
+  Settings › Backups as *Restore that failed kept from …*, with **Download**
+  and **Delete**. Restoring a backup an older HOPS made says, while HOPS
+  restarts, that converting it can take a few minutes. A restore goes ahead
+  even when HOPS can't read today's admin name or list of backups, and says
+  so.
 - **Every backup is checked:** right after it is made (one that fails its
   check isn't kept, and the notice says so), and by **Check database**,
   whose **What was checked** list now has a fifth line, **Backups**. A
@@ -657,7 +663,8 @@ background picker and message in HOPS look and read the same.
   whatever its name, is refused, naming that backup, and nothing is added.
 - **Nothing in the backups folder is hidden.** A backup file there that
   isn't in HOPS's list of backups is listed below the backups by its file
-  name, with **Delete**; a backup whose file isn't there says so on its row,
+  name, with **Download** (to add it back with **Add a backup from a file**)
+  and **Delete**; a backup whose file isn't there says so on its row,
   and what to do if you only moved it; a missing backups folder is a notice
   at the top of the page; and a picture file HOPS couldn't delete is counted
   with the leftover pictures, which **Delete leftover pictures** removes in

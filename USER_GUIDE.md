@@ -3542,7 +3542,11 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
   edited, here or in another browser, Restore refuses and says so (see [While
   a dashboard is being edited](#while-a-dashboard-is-being-edited)). Changes
   made in the next few seconds won't be included. While HOPS restarts, the
-  page says **Restoring…**. A restore signs everyone out: once HOPS is back,
+  page says **Restoring…**; for a backup an older HOPS made, it also says
+  that HOPS converts it first and fetches any pictures it used from other
+  addresses, which can take a few minutes, and waits up to five minutes. If
+  HOPS can't read the admin's name from today's data, the page says which
+  name to sign in with. A restore signs everyone out: once HOPS is back,
   the page asks you to sign in (with the new password), then opens
   **Settings › Backups** again with the restored backups. If HOPS doesn't
   restart within a minute, the page says "HOPS didn't restart, so the restore
@@ -3568,10 +3572,15 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
   another site, and removes the ones it can't (see [Pictures HOPS
   removed](#pictures-hops-removed)). Once HOPS is back, **Settings ›
   Backups** says what the restore converted and names any picture it
-  couldn't bring back. If the restore can't be put in place when HOPS
-  starts, HOPS goes on with the data it had, keeps the backup's unpacked
-  file aside in its data folder as `hops.db.restore-failed`, and **Settings ›
-  Backups** says what failed.
+  couldn't bring back. If HOPS couldn't read its list of backups from the
+  data it had, it says so, and the backup files are listed at the bottom as
+  files that aren't in the list (see below). If the restore can't be put in
+  place when HOPS starts, HOPS goes on with the data it had, and **Settings ›
+  Backups** says *Couldn't restore the backup from* (its time) *when HOPS
+  restarted*, which step failed and what to do, with the technical cause
+  under **Details**. The backup's unpacked copy is listed with the damaged
+  copies as **Restore that failed kept from** (its time), with **Download**
+  and **Delete**; the next restore that fails replaces it.
 - **Clean up now** shows only when it would delete something: the unpinned
   backups older than your newest **Number of backups kept** (see
   [Retention](#retention)), for example after you lower the number. It shows
@@ -3595,9 +3604,9 @@ couldn't, and why.
 
 Nothing in the `backups` folder is hidden. A backup file there that isn't in
 HOPS's list of backups (one you copied in by hand, say) is listed below the
-backups by its file name, with **Delete**: HOPS can't restore it and never
-deletes it by itself. To use it, copy it from the folder and add it with
-**Add a backup from a file**. A backup whose file isn't in the folder stays
+backups by its file name, with **Download** and **Delete**: HOPS can't
+restore it as it is and never deletes it by itself. To use it, click its
+**Download**, then add the file with **Add a backup from a file**. A backup whose file isn't in the folder stays
 in the list and says so; its **Restore**, **Download** and pin are dimmed.
 If you moved the file, put it back and reload the page; if it is gone for
 good, **Delete** takes it off the list. If the whole `backups` folder is
