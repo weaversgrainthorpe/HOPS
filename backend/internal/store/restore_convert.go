@@ -43,6 +43,11 @@ type RestoreConversion struct {
 	// Earlier: the staged file was converted at an earlier try (a stop before the swap); its form and listing
 	// are in the file's own notices.
 	Earlier bool
+	// Removed: the pictures the conversion couldn't find or copy, removed (their addresses as the backup had them).
+	Removed []string
+	// NoBackgroundsList: the backup was made before backups held the backgrounds list, so the restored list holds
+	// only the backgrounds its picture names name.
+	NoBackgroundsList bool
 }
 
 // ConvertRestored converts the staged file at stagedPath, when it is in an older form, in place: one
@@ -86,6 +91,7 @@ func ConvertRestored(ctx context.Context, stagedPath, dataDir, release string, f
 	if u.df, err = restoredFolder(ctx, db, dir); err != nil {
 		return nil, err
 	}
+	out.NoBackgroundsList = u.df.bgList == nil
 	oc, err := u.dryRunOld()
 	if err != nil {
 		return nil, err
@@ -109,6 +115,27 @@ func ConvertRestored(ctx context.Context, stagedPath, dataDir, release string, f
 		return nil, err
 	}
 	out.Listed = len(changes)
+	if out.Removed, err = removedAt(ctx, db, now); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// removedAt are the addresses of the pictures the restore's list made at now removed.
+func removedAt(ctx context.Context, db *sql.DB, now int64) ([]string, error) {
+	var out []string
+	err := eachRow(ctx, db, `SELECT r.address FROM removed_pictures r JOIN picture_removals p ON p.id = r.removal_id
+WHERE p.event = 'restore' AND p.happened_at = ? ORDER BY r.position`, func(s scanner) error {
+		var a string
+		if err := s.Scan(&a); err != nil {
+			return err
+		}
+		out = append(out, a)
+		return nil
+	}, now)
+	if err != nil {
+		return nil, failure(restoreConvertFailed, "reading the pictures the conversion removed", err)
+	}
 	return out, nil
 }
 

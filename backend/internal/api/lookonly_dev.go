@@ -81,13 +81,13 @@ func lookOnlyBanner() string {
 		list = strings.Join(words[:n-1], ", ") + " and " + words[n-1]
 	}
 	return "Look-only preview: while HOPS moves to its new storage, only " + list + " " + verb +
-		"; everything else is switched off, and a backup can't be restored yet."
+		"; everything else is switched off."
 }
 
-// lookOnlyOpenBackups: method and path are one of the backups' changes phase 3.6a moved to the backups table
-// (backups_tables.go), and only those: Create backup, pin and unpin, Delete, Add a backup from a file, Clean up
-// now, and Delete of a leftover file. Restoring a backup (POST /api/backups/{name}), cancelling a waiting restore,
-// Check database and a damaged copy's Delete stay refused until their own parts (3.6b, 3.6c).
+// lookOnlyOpenBackups: method and path are one of the backups' changes phases 3.6a and 3.6b moved to the backups
+// table (backups_tables.go), and only those: Create backup, pin and unpin, Delete, Add a backup from a file, Clean
+// up now, Delete of a leftover file; restoring a backup (POST /api/backups/{name}), cancelling a waiting restore,
+// and a damaged copy's Delete. Check database stays refused until its own part (3.6c).
 func lookOnlyOpenBackups(method, path string) bool { return backupsChange(method, path) }
 
 // lookOnlyOpenSettings: method and path are one of the settings' changes phase 3.5 moved to the one settings row

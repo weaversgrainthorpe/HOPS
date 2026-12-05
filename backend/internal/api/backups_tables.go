@@ -211,7 +211,7 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	}
 	facts := r.backups.Facts()
 	now := time.Now()
-	out := store.BackupsAnswer{Backups: []store.BackupRow{}, Runtime: restartRuntime(), PendingRestore: r.backupManager.PendingRestore(),
+	out := store.BackupsAnswer{Backups: []store.BackupRow{}, Runtime: restartRuntime(), PendingRestore: r.backups.PendingRestore(),
 		Leftovers: store.BackupLeftovers{BackupFiles: []store.BackupLeftover{}, PictureFiles: []store.BackupLeftover{},
 			NotBackupFiles: list.NotBackupFiles, PictureFilesError: sentenceOrEmpty(list.PictureFilesError)}}
 	for _, b := range list.Backups {
@@ -228,7 +228,7 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	if facts.CleanupWaitUntil > now.UnixMilli() {
 		out.Retention.CleanupWaitUntil = hopstime.MillisText(facts.CleanupWaitUntil)
 	}
-	// What the old code still keeps (a restore's outcome, the database's health) and what the backup service
+	// What the old code still keeps (a restore's outcome and notices, the database's health) and what the backup service
 	// couldn't do, in one list.
 	problems := []database.BackupProblem{}
 	for _, p := range r.backupManager.Problems() {
@@ -286,13 +286,13 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	} else {
 		logRaw("backups: couldn't work out what Clean up now would delete", perr)
 	}
-	// Copies of a damaged database kept aside before a restore: still the old code's (phase 3.6c).
-	if dc, err := r.backupManager.ListDamagedCopies(); err != nil {
+	// Copies of a damaged database kept aside before a restore (beside hops.db).
+	if dc, err := r.backups.DamagedCopies(); err != nil {
 		logRaw("backups: can't list the damaged copies", err)
 		out.DamagedCopiesError = plainFailure("Couldn't look for copies of a damaged database kept in HOPS's data folder", err)
 	} else {
 		for _, c := range dc {
-			out.DamagedCopies = append(out.DamagedCopies, store.DamagedCopy{Name: c.Name, Size: c.Size, CreatedAt: hopstime.Stamp(c.CreatedAt)})
+			out.DamagedCopies = append(out.DamagedCopies, store.DamagedCopy{Name: c.Name, Size: c.Bytes, CreatedAt: hopstime.Stamp(c.KeptAt)})
 		}
 	}
 	writeJSON(w, out)
@@ -325,8 +325,8 @@ func writeBackupStoreError(w http.ResponseWriter, err error, lead string) {
 	}
 }
 
-// handleBackupActionsTables serves /api/backups/{name} and its sentinels from the backups table; restoring,
-// the waiting restore, Check database and the damaged copies go to the old code's handler.
+// handleBackupActionsTables serves /api/backups/{name} and its sentinels from the backups table; Check database
+// goes to the old code's handler (phase 3.6c).
 func (r *Router) handleBackupActionsTables(w http.ResponseWriter, req *http.Request) {
 	name, ok := backupNameFromPath(req.URL.Path)
 	if !ok {
@@ -334,8 +334,14 @@ func (r *Router) handleBackupActionsTables(w http.ResponseWriter, req *http.Requ
 		return
 	}
 	switch name {
-	case "pending-restore", "check", "damaged-copy":
-		r.handleBackupActions(w, req)
+	case "check":
+		r.handleBackupActions(w, req) // Check database: still the old code's (phase 3.6c)
+		return
+	case "pending-restore":
+		r.handlePendingRestoreTables(w, req)
+		return
+	case "damaged-copy":
+		r.handleDamagedCopyTables(w, req)
 		return
 	case "attic-unknown":
 		// The folder of deleted pictures is gone (every picture is kept once, in the pictures folder): a file
@@ -360,7 +366,7 @@ func (r *Router) handleBackupActionsTables(w http.ResponseWriter, req *http.Requ
 	case http.MethodGet:
 		r.handleDownloadBackupTables(w, req, name)
 	case http.MethodPost:
-		r.handleRestoreBackup(w, req, name) // refused until phase 3.6b (oldDocWriteRefused)
+		r.handleRestoreBackupTables(w, req, name)
 	case http.MethodPatch:
 		var body struct {
 			Pinned *bool `json:"pinned"`
@@ -707,4 +713,121 @@ func notDeleted(failed []store.RotationFailure) []store.BackupNotDeleted {
 		out[i] = store.BackupNotDeleted{CreatedAt: hopstime.MillisText(f.MadeAt), Reason: f.Reason, UpgradeTo: f.UpgradeTo, Why: f.Why}
 	}
 	return out
+}
+
+// handleRestoreBackupTables stages the restore of the backup name (store.BackupService.StageRestore) and restarts
+// HOPS, which applies it before it opens its database (cmd/hops, store.ApplyRestore). It replaces every
+// dashboard, so it is refused while any is being edited; refused, nothing changes and the answer says why.
+func (r *Router) handleRestoreBackupTables(w http.ResponseWriter, req *http.Request, name string) {
+	if le := r.anyEditLeaseRefusal("Nothing was restored: ", leaseTokenOf(req)); le != nil {
+		writeAPIError(w, le)
+		return
+	}
+	hash, ok := restorePasswordHash(w, req)
+	if !ok {
+		return
+	}
+	st, err := r.backups.StageRestore(req.Context(), name, hash)
+	if err != nil {
+		var sbe *store.SafetyBackupFailed
+		var dmg *store.DamagedBackup
+		var nu *store.NotUsableBackup
+		slog.Error("restore refused", "component", "backup", "name", name, "error", err)
+		switch {
+		case errors.As(err, &sbe):
+			writeJSONError(w, plainFailure("Couldn't take a safety backup first, so nothing was restored", sbe.Err), http.StatusInternalServerError)
+		case errors.Is(err, store.ErrRestoreNeedsPassword):
+			writeJSONError(w, restorePasswordText, http.StatusBadRequest)
+		case errors.As(err, &dmg):
+			writeJSONError(w, "This backup is damaged and can't be restored, so nothing was restored. It is marked in the list "+
+				"on Settings › Backups; delete it there.", http.StatusUnprocessableEntity)
+		case errors.As(err, &nu):
+			writeJSONError(w, "This backup can't be restored ("+nu.Why+"), so nothing was restored.", http.StatusUnprocessableEntity)
+		default:
+			writeBackupStoreError(w, err, "Couldn't restore the backup, so nothing was restored: ")
+		}
+		return
+	}
+	if st.DamagedCopy != "" {
+		// Its own notice, the one the old code's restore raised: the copy is listed on Settings › Backups.
+		r.backupManager.NoteDamagedCopyKept(database.RestoreReason, st.DamagedCopyWhole)
+	}
+	writeJSON(w, map[string]interface{}{
+		"success":    true,
+		"restarting": true,
+		// This start's boot id: the page waits for /api/health to answer with another (the restart that applies it).
+		"bootId":  r.bootID,
+		"message": "Restoring the backup: the server is restarting to apply it — it should be back in a few seconds. Everyone is signed out: sign in again once HOPS is back.",
+	})
+	// Applied at the next start, before the database is opened. Shut down 1 s after the answer is sent; HOPS
+	// starts itself again (main.go), or the service manager does.
+	go func() {
+		time.Sleep(1 * time.Second)
+		slog.Info("triggering shutdown after backup restore", "component", "backup", "name", name)
+		r.RequestShutdown()
+	}()
+}
+
+// handlePendingRestoreTables: DELETE cancels the restore waiting for HOPS to restart.
+func (r *Router) handlePendingRestoreTables(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodDelete {
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if err := r.backups.DiscardPendingRestore(); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			writeJSONError(w, "No restore is waiting for HOPS to restart. Reload the page.", http.StatusNotFound)
+			return
+		}
+		writePlainError(w, http.StatusInternalServerError, "Couldn't cancel the restore", err)
+		return
+	}
+	writeJSON(w, map[string]interface{}{"success": true, "message": "The staged restore was discarded; nothing will be restored."})
+}
+
+// handleDamagedCopyTables serves a copy of a damaged database kept aside (?name=): GET downloads it scrubbed (or,
+// with raw=1, as it is, after the page has said what it holds), DELETE deletes it.
+func (r *Router) handleDamagedCopyTables(w http.ResponseWriter, req *http.Request) {
+	name := req.URL.Query().Get("name")
+	gone := func() {
+		writeJSONError(w, "That damaged copy is no longer there. Reload the page.", http.StatusNotFound)
+	}
+	switch req.Method {
+	case http.MethodGet:
+		files, err := r.backups.DamagedCopyFiles(name)
+		if err != nil {
+			gone()
+			return
+		}
+		if req.URL.Query().Get("raw") == "1" {
+			slog.Warn("downloading a damaged copy as it is (it holds sign-in records and secret keys)", "component", "backup", "name", name)
+			sendZip(w, damagedCopyDownloadName(files[0], true), files, name)
+			return
+		}
+		// One scrub per download: its 409 is the page's "can't scrub" answer, which then asks before ?raw=1.
+		scrubbed, drop, err := r.backups.ScrubbedDamagedCopy(req.Context(), name)
+		if errors.Is(err, store.ErrNoDamagedCopy) {
+			gone()
+			return
+		}
+		if err != nil {
+			slog.Warn("a damaged copy can't be scrubbed for download", "component", "backup", "name", name, "error", err)
+			writeJSONError(w, "The damage stops HOPS from taking the sign-ins and secret keys out of this copy, so it wasn't downloaded. Reload the page and click Download again to get it as it is.", http.StatusConflict)
+			return
+		}
+		defer drop()
+		sendZip(w, damagedCopyDownloadName(files[0], false), []string{scrubbed}, name)
+	case http.MethodDelete:
+		if err := r.backups.DeleteDamagedCopy(name); err != nil {
+			if errors.Is(err, store.ErrNoDamagedCopy) {
+				gone()
+				return
+			}
+			writePlainError(w, http.StatusInternalServerError, "Couldn't delete the damaged copy", err)
+			return
+		}
+		writeJSON(w, map[string]interface{}{"success": true})
+	default:
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+	}
 }

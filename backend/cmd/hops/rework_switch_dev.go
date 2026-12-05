@@ -40,9 +40,17 @@ const oldDBName = store.SwitchCopy
 // reworkStart runs the switch for cfg's data folder and points the old code at its copy (cfg.DBName): the new
 // tables' connection, and what the upgrade left to say. ok false: HOPS can't start safely and has served the
 // page that says why until it was stopped.
-func reworkStart(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, ok bool) {
+func reworkStart(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, restored restoreAtStart, ok bool) {
+	ctx := context.Background()
+	// A restore staged on Settings › Backups first, before hops.db is opened (plan phase 3.6b).
+	restored, unsafe := applyRestoreAtStart(ctx, cfg.DataDir, version.String(), fetchOutsidePicture)
+	if unsafe != nil {
+		slog.Error("refusing to start", "component", "backup", "error", unsafe.Msg)
+		runSafeMode(cfg, unsafe)
+		return nil, out, restored, false
+	}
 	bm := openBackupManager(filepath.Join(cfg.DataDir, oldDBName))
-	sw, err := switchFor(context.Background(), cfg, version.String(), hopstime.NowMillis(), bm, fetchOutsidePicture)
+	sw, err := switchFor(ctx, cfg, version.String(), hopstime.NowMillis(), bm, fetchOutsidePicture)
 	if err != nil {
 		slog.Error("failed to initialize database", "error", err)
 		os.Exit(1)
@@ -53,9 +61,141 @@ func reworkStart(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, o
 			_ = sw.Store.Close() // read only so far; HOPS stops here
 		}
 		runSafeMode(cfg, sw.Unsafe)
-		return nil, out, false
+		return nil, out, restored, false
 	}
-	return sw.Store, sw.Outcome, true
+	if restored.applied() {
+		// The restored database is checked at the start that applied it (the 1.6 review).
+		if n := store.CheckRestored(ctx, sw.Store, hopstime.NowMillis()); n != "" {
+			restored.Notes = append(restored.Notes, n)
+		}
+	}
+	return sw.Store, sw.Outcome, restored, true
+}
+
+// restoredOldSuffix names, beside the old code's copy, the restored backup's own old-form data waiting to become
+// that copy once the restore is in place.
+const restoredOldSuffix = ".restored"
+
+// applyRestoreAtStart applies a restore staged in dir (store.ApplyRestore). The switch's copy for the old code
+// (hops-old.db) follows it, so its screens (and signing in, until phase 3.12) don't go on with the data from before:
+//   - a backup in an older form is that old data itself: copied before its conversion, it becomes the copy once
+//     the restore is in place;
+//   - a backup in this HOPS's form holds no old-form data: the copy keeps its data from before the restore, takes
+//     the restored admin password, and loses its sign-ins (said in the restore's notes).
+//
+// unsafe: HOPS must not start (the files can't be resolved with certainty).
+func applyRestoreAtStart(ctx context.Context, dir, running string, fetch store.Fetch) (restoreAtStart, *database.UnsafeStartError) {
+	var out restoreAtStart
+	old := filepath.Join(dir, oldDBName)
+	waiting := old + restoredOldSuffix
+	pending := database.PendingRestorePath(store.LiveDBPath(dir))
+	if exists(pending) {
+		if form, err := stagedForm(ctx, pending); err != nil {
+			out.Notes = append(out.Notes, "HOPS couldn't read the backup's form before restoring it ("+err.Error()+")")
+		} else if form != store.FormNew && form != store.FormEmpty {
+			if err := copyStagedForOldCode(ctx, pending, waiting); err != nil {
+				out.Notes = append(out.Notes, "HOPS couldn't keep the backup's old data for its screens still on the old storage ("+
+					err.Error()+"); they show the data from before the restore")
+			}
+		}
+	}
+	a, err := store.ApplyRestore(ctx, dir, running, fetch)
+	var unsafe *database.UnsafeStartError
+	if errors.As(err, &unsafe) {
+		return out, unsafe
+	}
+	out.Applied, out.Err = a, err
+	if !out.applied() {
+		if err := removeCopy(waiting); err != nil {
+			slog.Warn("couldn't remove the restored backup's old data kept for the old code", "component", "backup", "error", err)
+		}
+		return out, nil
+	}
+	if n := oldCopyFollows(ctx, dir, old, waiting); n != "" {
+		out.Notes = append(out.Notes, n)
+	}
+	return out, nil
+}
+
+// stagedForm is the form of the staged file at path.
+func stagedForm(ctx context.Context, path string) (string, error) {
+	uri, err := database.SQLiteFileURI(path, "mode=ro")
+	if err != nil {
+		return "", err
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = db.Close() }() // only read
+	return store.FindForm(ctx, db)
+}
+
+// copyStagedForOldCode copies the staged old-form file to to (a fresh copy; an earlier one removed first).
+func copyStagedForOldCode(ctx context.Context, staged, to string) error {
+	if err := removeCopy(to); err != nil {
+		return err
+	}
+	uri, err := database.SQLiteFileURI(staged, "mode=ro")
+	if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }() // only read
+	if _, err := db.ExecContext(ctx, `VACUUM INTO '`+strings.ReplaceAll(to, "'", "''")+`'`); err != nil {
+		_ = removeCopy(to) // a part-made copy is never used
+		return fmt.Errorf("making the copy: %w", err)
+	}
+	return nil
+}
+
+// oldCopyFollows makes the old code's copy follow an applied restore (see applyRestoreAtStart); the words for the
+// admin when it couldn't, or when the copy keeps its data from before the restore.
+func oldCopyFollows(ctx context.Context, dir, old, waiting string) string {
+	if exists(waiting) {
+		if err := removeCopy(old); err != nil {
+			return "HOPS couldn't give its screens still on the old storage the restored data (" + err.Error() + ")"
+		}
+		if err := os.Rename(waiting, old); err != nil {
+			return "HOPS couldn't give its screens still on the old storage the restored data (" + err.Error() + ")"
+		}
+		return ""
+	}
+	if !exists(old) {
+		return ""
+	}
+	if err := oldCopyTakesAdmin(ctx, dir, old); err != nil {
+		return "HOPS couldn't give its screens still on the old storage the new admin password (" + err.Error() +
+			"): sign in with the password you had before the restore"
+	}
+	return "The backup holds no data for HOPS's screens still on the old storage, so they show the data from before the restore"
+}
+
+// oldCopyTakesAdmin gives the old code's copy the restored admin password, and ends its sign-ins.
+func oldCopyTakesAdmin(ctx context.Context, dir, old string) error {
+	live, err := database.Open(store.LiveDBPath(dir))
+	if err != nil {
+		return err
+	}
+	a, err := store.ReadAdmin(ctx, live)
+	_ = live.Close() // only read
+	if err != nil {
+		return err
+	}
+	odb, err := database.Open(old)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = odb.Close() }() // the writes below say whether they took
+	if _, err := odb.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = (SELECT min(id) FROM users)`,
+		a.PasswordHash); err != nil {
+		return err
+	}
+	_, err = odb.ExecContext(ctx, `DELETE FROM sessions`)
+	return err
 }
 
 // switchFor runs the switch for cfg's data folder and, when HOPS can start, points the old code at its copy

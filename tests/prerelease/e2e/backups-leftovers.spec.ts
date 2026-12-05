@@ -101,10 +101,10 @@ test.describe('backups: files with no details and backups whose file is gone', (
 });
 
 // The look-only preview (a -tags dev build: the shared test server is one) says at the top of Settings › Backups that
-// backups work but a backup can't be restored yet (owner checkpoint 2026-12-05: proved in a real browser). A release
+// backups work, restoring one too since phase 3.6b (owner checkpoint 2026-12-05: proved in a real browser). A release
 // build has no look-only preview, so there the banner must not be shown at all.
 test.describe('backups: the look-only banner', () => {
-	test('the banner at the top of Settings › Backups says backups work and a backup can\'t be restored yet', async ({ page }) => {
+	test('the banner at the top of Settings › Backups says backups work', async ({ page }) => {
 		await page.goto('/settings/backups');
 		const panel = page.locator('#backups');
 		await expect(panel).toBeVisible();
@@ -115,7 +115,7 @@ test.describe('backups: the look-only banner', () => {
 		}
 		await expect(banner).toBeVisible();
 		await expect(banner).toContainText('Look-only preview: while HOPS moves to its new storage, only ');
-		await expect(banner).toContainText("settings and backups work; everything else is switched off, and a backup can't be restored yet.");
+		await expect(banner).toContainText('settings and backups work; everything else is switched off.');
 		// At the top: above the backups panel, and on screen without scrolling.
 		const b = (await banner.boundingBox())!;
 		const p = (await panel.boundingBox())!;

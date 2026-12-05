@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // unpackBackupCommand is `hops unpack-backup <file.db.gz>` (Task 187): backups
@@ -22,7 +24,9 @@ func runUnpackBackup(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "Usage: hops %s <backup file ending in .db.gz>\n", unpackBackupCommand)
 		return 2
 	}
-	out, err := database.UnpackBackupFile(args[0])
+	out, err := database.UnpackBackupFile(args[0], func(path string) error {
+		return store.CheckBackupFile(context.Background(), path)
+	})
 	if err != nil {
 		var ue *database.UnpackError
 		if asUnpack(err, &ue) {

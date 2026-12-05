@@ -1149,6 +1149,14 @@ func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
 		}
 	}
 	slog.Warn("kept a copy of the damaged database aside instead of a safety backup", "component", "backup", "trigger", reason, "file", dst)
+	bm.NoteDamagedCopyKept(reason, held)
+	return dst, nil
+}
+
+// NoteDamagedCopyKept records the notice that a copy of the damaged database was kept aside before reason (a
+// restore or a factory reset), held: whether it was held still while copied. The store's restore keeps its copy
+// itself (phase 3.6b) and says it here, the one notice for it.
+func (bm *BackupManager) NoteDamagedCopyKept(reason string, held bool) {
 	what := "the restore"
 	after := " The sign-ins and secret keys it holds stop working once the restore is applied (the restored HOPS makes new ones); if you cancel the restore instead, they still work, so don't share the copy."
 	if reason == FactoryResetReason {
@@ -1165,7 +1173,6 @@ func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
 			"It is listed in Settings › Backups as \"%s\" the time at the end of this notice, with Download and Delete. HOPS never deletes it by itself: delete it there "+
 			"once you no longer need it.%s%s", what, why, label, after, notHeld(held))}
 	bm.saveNoticesLocked()
-	return dst, nil
 }
 
 // notHeld is the kept-copy notice's words when the WAL couldn't be held still

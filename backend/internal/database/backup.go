@@ -615,6 +615,15 @@ func (bm *BackupManager) RecordSignInScrubFailure(err error) {
 	bm.saveNoticesLocked()
 }
 
+// RecordRestoreFailureWords records a restore the start couldn't apply, in the words given (the store's restore,
+// phase 3.6b: store.RestoreFailedWords), as the same notice.
+func (bm *BackupManager) RecordRestoreFailureWords(words string) {
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	bm.restore = &BackupProblem{Kind: ProblemRestoreFailed, At: time.Now(), Reason: words}
+	bm.saveNoticesLocked()
+}
+
 // RecordRestoreFailure records that a staged restore could not be applied
 // at startup (main calls it with ApplyPendingRestore's error).
 func (bm *BackupManager) RecordRestoreFailure(err error) {

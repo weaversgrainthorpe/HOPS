@@ -192,9 +192,9 @@ func TestTheCarryKeepsTodaysFactsAndRollsTheDataBack(t *testing.T) {
 	}
 	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 
-	// Carried: the backups list, its pins and pictures.
-	wantRows(t, db, `SELECT id, file_name, pinned FROM backups ORDER BY id`,
-		"1|hops-backup-live-1.db.gz|1", "2|hops-backup-live-2.db.gz|0")
+	// Carried: the backups list, its pins, prints and pictures.
+	wantRows(t, db, `SELECT id, file_name, pinned, substr(content_sha256, 1, 4) FROM backups ORDER BY id`,
+		"1|hops-backup-live-1.db.gz|1|1111", "2|hops-backup-live-2.db.gz|0|2222")
 	wantRows(t, db, `SELECT backup_id, picture_sha256 FROM backup_pictures ORDER BY 1`, "1|"+sha2, "2|"+sha1)
 	// Pictures: every live row (sha4: nothing needs it, the sweep decides that, not the carry), plus the one the
 	// restored data needs that live doesn't have.

@@ -123,9 +123,11 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		// Phase 3.5: settings (save and Reset of one setting), and syslog's Send a test line (it changes nothing).
 		"PUT /api/settings/{key}": true, "DELETE /api/settings/{key}": true, "POST /api/syslog/test": true,
 		// Phase 3.6a: backups (Create backup, Add from a file, Clean up now, a leftover's Delete, pin, unpin and
-		// Delete). Restoring one (POST /api/backups/{name}) stays refused, above, with Check database and the rest.
+		// Delete). Phase 3.6b: restoring one (POST /api/backups/{name}), cancelling the waiting restore, and a
+		// damaged copy's Delete. Check database stays refused, above (phase 3.6c).
 		"POST /api/backups": true, "POST /api/backups/upload": true, "POST /api/backups/cleanup": true,
 		"DELETE /api/backups/leftover": true, "PATCH /api/backups/{name}": true, "DELETE /api/backups/{name}": true,
+		"POST /api/backups/{name}": true, "DELETE /api/backups/pending-restore": true, "DELETE /api/backups/damaged-copy": true,
 	}
 	if fmt.Sprint(opened) != fmt.Sprint(want) {
 		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
@@ -221,9 +223,9 @@ func TestLookOnlyBannerForTheAdmin(t *testing.T) {
 		t.Fatal("no banner")
 	}
 	first, _ := notices[0].(map[string]any)
-	// The banner names what works, from the one list (lookOnlyAreas), and that a backup can't be restored yet.
+	// The banner names what works, from the one list (lookOnlyAreas); restoring a backup is part of backups (phase 3.6b).
 	const want = "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying to another " +
-		"dashboard, pictures, settings and backups work; everything else is switched off, and a backup can't be restored yet."
+		"dashboard, pictures, settings and backups work; everything else is switched off."
 	if first["id"] != "look-only-preview" || first["text"] != want || first["sticky"] != true {
 		t.Fatalf("%v", first)
 	}
@@ -280,7 +282,7 @@ func TestLookOnlyBannerFollowsTheList(t *testing.T) {
 	lookOnlyAreas = append(append(lookOnlyAreas[:0:0], saved...), saved[0])
 	lookOnlyAreas[len(lookOnlyAreas)-1].words = "discovery"
 	if got := lookOnlyBanner(); got != "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying "+
-		"to another dashboard, pictures, settings, backups and discovery work; everything else is switched off, and a backup can't be restored yet." {
+		"to another dashboard, pictures, settings, backups and discovery work; everything else is switched off." {
 		t.Fatal(got)
 	}
 }

@@ -722,6 +722,13 @@ func backupHolding(ctx context.Context, db *sql.DB, content string) (*Backup, er
 	return &list[0], nil
 }
 
+// CheckBackupFile checks the plain database at path is a sound HOPS backup this HOPS can use, in either form (a
+// *NotUsableBackup says which way it isn't): for `hops unpack-backup`, which puts a backup back by hand.
+func CheckBackupFile(ctx context.Context, path string) error {
+	_, err := checkUploadedDatabase(ctx, path)
+	return err
+}
+
 // checkUploadedDatabase checks the plain database is a sound HOPS backup this HOPS can use, and answers its form.
 func checkUploadedDatabase(ctx context.Context, path string) (string, error) {
 	db, err := openCopyReadOnly(path)

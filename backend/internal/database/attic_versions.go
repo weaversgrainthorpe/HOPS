@@ -1448,6 +1448,10 @@ func (bm *BackupManager) AfterRestore(applied bool) RestoredImages {
 	return res
 }
 
+// RecordRestoreNotes records what an applied restore couldn't bring as it was (the store's restore, phase 3.6b),
+// as the restore's pictures notice: dismissible, kept across restarts.
+func (bm *BackupManager) RecordRestoreNotes(reason string) { bm.recordRestoreImages(reason) }
+
 func (bm *BackupManager) recordRestoreImages(reason string) {
 	slog.Warn("restore: images missing, ambiguous or not installed", "component", "backup", "reason", reason)
 	bm.mu.Lock()

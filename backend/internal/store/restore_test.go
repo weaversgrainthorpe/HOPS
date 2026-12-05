@@ -195,6 +195,11 @@ func TestAFailedApplyKeepsTodaysDataAndSetsTheStageAsideWithItsJournal(t *testin
 	if _, err := os.Lstat(pending + "-journal"); !errors.Is(err, os.ErrNotExist) {
 		t.Error("the staged file's journal was left behind, apart from it")
 	}
+	// The admin's words: which step's refusal, that nothing changed, and where the file was kept.
+	if w := RestoreFailedWords(err); !strings.Contains(w, "The restore didn't happen, and HOPS is still using the data it had before") ||
+		!strings.Contains(w, "kept aside in HOPS's data folder as hops.db"+database.FailedRestoreSuffix) {
+		t.Fatalf("words: %q", w)
+	}
 }
 
 func openRW(t *testing.T, path string) *sql.DB {
@@ -283,7 +288,8 @@ func TestAnOldBackupWithNoPictureNamesListsItsPicturesAsRemoved(t *testing.T) {
 	if _, err := f.s.StageRestore(ctx, added.Backup.FileName, newHash); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached); err != nil {
+	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
+	if err != nil {
 		t.Fatal(err)
 	}
 	live := openLiveDB(t, f.dir)
@@ -293,6 +299,14 @@ WHERE p.event = 'restore' AND r.address LIKE '%icons/a.png'`); n != 1 {
 	}
 	if !strings.Contains(strings.Join(rowsText(t, live, `SELECT kind FROM notices`), ","), "pictures-removed") {
 		t.Fatal("no notice says pictures were removed")
+	}
+	// Said to the admin after the restart (Settings › Backups), never only stored.
+	if w := applied.RestoreNotes(); !strings.Contains(w, "converted it to the form it uses now") || !strings.Contains(w, "/icons/a.png") {
+		t.Fatalf("the restore's notes: %q", w)
+	}
+	// A bare database holds no backgrounds list (3.1 kept it beside the database): said, as the release said it.
+	if w := applied.RestoreNotes(); !applied.Converted.NoBackgroundsList || !strings.Contains(w, "made before backups held the backgrounds list") {
+		t.Fatalf("the missing backgrounds list isn't said: %q", w)
 	}
 }
 

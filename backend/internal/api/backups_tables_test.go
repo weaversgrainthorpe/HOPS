@@ -388,11 +388,99 @@ func TestBackupsTablesVisitorsAndRestore(t *testing.T) {
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("no CSRF token: %d", w.Code)
 	}
-	if code, body := send(t, h, http.MethodPost, "/api/backups/"+name, map[string]any{"password": "a-new-password-1"}, session, csrf); code != http.StatusConflict {
-		t.Fatalf("restore: %d %v", code, body)
+	// A visitor's restore is refused like every change (above, with the rest): nothing staged.
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/backups/"+name, strings.NewReader(`{"password":"a-new-password-1"}`)))
+	if w.Code != http.StatusUnauthorized || backupsListed(t, h, session)["pendingRestore"] == true {
+		t.Fatalf("visitor restore: %d %s", w.Code, w.Body.String())
 	}
 	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != 1 {
 		t.Fatalf("%d rows", n)
+	}
+}
+
+// Phase 3.6b: Restore on the backups table: refused without a new admin password, staged with one (with its
+// pinned safety backup) and the restart asked for; the waiting restore is listed, and Cancel removes it.
+func TestBackupsTablesRestoreIsStagedAndCanBeCancelled(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
+	name := made["name"].(string)
+	for _, pw := range []any{nil, "short"} {
+		body := map[string]any{}
+		if pw != nil {
+			body["password"] = pw
+		}
+		code, b := send(t, h, http.MethodPost, "/api/backups/"+name, body, session, csrf)
+		if code != http.StatusBadRequest || !strings.Contains(fmt_(b["error"]), "Choose a new admin password") ||
+			!strings.Contains(fmt_(b["error"]), "Nothing was restored") {
+			t.Fatalf("password %v: %d %v", pw, code, b)
+		}
+	}
+	if backupsListed(t, h, session)["pendingRestore"] == true {
+		t.Fatal("a refused restore was staged")
+	}
+	if code, b := send(t, h, http.MethodPost, "/api/backups/not-a-backup", map[string]any{"password": "a-new-password-1"}, session, csrf); code != http.StatusBadRequest {
+		t.Fatalf("no such backup: %d %v", code, b)
+	}
+	code, b := send(t, h, http.MethodPost, "/api/backups/"+name, map[string]any{"password": "a-new-password-1"}, session, csrf)
+	if code != http.StatusOK || b["restarting"] != true || !strings.Contains(fmt_(b["message"]), "Everyone is signed out") {
+		t.Fatalf("restore: %d %v", code, b)
+	}
+	select {
+	case <-r.ShutdownRequested():
+	case <-time.After(5 * time.Second):
+		t.Fatal("no restart was asked for")
+	}
+	listed := backupsListed(t, h, session)
+	if listed["pendingRestore"] != true {
+		t.Fatalf("not waiting: %v", listed["pendingRestore"])
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason = 'before-restore' AND pinned = 1`); n != 1 {
+		t.Fatalf("%d pinned safety backups", n)
+	}
+	if code, b := send(t, h, http.MethodDelete, "/api/backups/pending-restore", nil, session, csrf); code != http.StatusOK {
+		t.Fatalf("cancel: %d %v", code, b)
+	}
+	if backupsListed(t, h, session)["pendingRestore"] == true {
+		t.Fatal("still waiting after Cancel")
+	}
+	if code, _ := send(t, h, http.MethodDelete, "/api/backups/pending-restore", nil, session, csrf); code != http.StatusNotFound {
+		t.Fatalf("cancel again: %d", code)
+	}
+}
+
+// Phase 3.6b: a copy of a damaged database kept beside hops.db is listed, downloads as it is only when asked
+// (junk can't be scrubbed: 409 first), and Delete removes it.
+func TestBackupsTablesDamagedCopyIsListedDownloadedAndDeleted(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	const name = "hops.db.damaged-2026-11-25_05-00-00"
+	if err := os.WriteFile(filepath.Join(r.config.DataDir, name), []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	copies := listOf(backupsListed(t, h, session), "damagedCopies")
+	if len(copies) != 1 || copies[0]["name"] != name || !strings.HasSuffix(fmt_(copies[0]["createdAt"]), "Z") {
+		t.Fatalf("listed: %v", copies)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest(http.MethodGet, "/api/backups/damaged-copy?name="+name, nil, session, csrf))
+	if w.Code != http.StatusConflict {
+		t.Fatalf("scrubbed download of junk: %d %s", w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest(http.MethodGet, "/api/backups/damaged-copy?name="+name+"&raw=1", nil, session, csrf))
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/zip" {
+		t.Fatalf("download as it is: %d %s", w.Code, w.Header())
+	}
+	if code, b := send(t, h, http.MethodDelete, "/api/backups/damaged-copy?name="+name, nil, session, csrf); code != http.StatusOK {
+		t.Fatalf("delete: %d %v", code, b)
+	}
+	if _, err := os.Stat(filepath.Join(r.config.DataDir, name)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the copy after Delete: %v", err)
+	}
+	if code, _ := send(t, h, http.MethodDelete, "/api/backups/damaged-copy?name="+name, nil, session, csrf); code != http.StatusNotFound {
+		t.Fatalf("delete again: %d", code)
 	}
 }
 

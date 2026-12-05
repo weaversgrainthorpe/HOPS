@@ -297,6 +297,34 @@ func damagedRefusal(verb string, e *database.DamagedBackupError) string {
 var restorePasswordText = fmt.Sprintf("Choose a new admin password of %d to %d characters (fewer if it has accents or emoji) in the Restore dialog. Nothing was restored.",
 	auth.MinPasswordLength, auth.MaxPasswordBytes)
 
+// restorePasswordHash is the hash of the new admin password the Restore dialog gave (Task 187: a backup never
+// holds one, so the restored HOPS takes this one); "" when none was given (the restore then refuses, saying so).
+// ok false: the answer is written.
+func restorePasswordHash(w http.ResponseWriter, req *http.Request) (hash string, ok bool) {
+	var body struct {
+		Password string `json:"password"`
+	}
+	if req.ContentLength != 0 {
+		if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
+			writeAPIError(w, ae)
+			return "", false
+		}
+	}
+	if body.Password == "" {
+		return "", true
+	}
+	h, herr := auth.HashNewPassword(body.Password)
+	if errors.Is(herr, auth.ErrPasswordTooShort) || errors.Is(herr, auth.ErrPasswordTooLong) {
+		writeJSONError(w, restorePasswordText, http.StatusBadRequest)
+		return "", false
+	}
+	if herr != nil {
+		writePlainError(w, http.StatusInternalServerError, "Couldn't set the new admin password, so nothing was restored", herr)
+		return "", false
+	}
+	return h, true
+}
+
 // handleRestoreBackup stages a restore (database.BackupManager.RestoreBackup)
 // and restarts the server so it is applied before the database is opened.
 // It is refused, with nothing changed, when the backup is not a HOPS
@@ -310,29 +338,9 @@ func (r *Router) handleRestoreBackup(w http.ResponseWriter, req *http.Request, b
 		writeAPIError(w, le)
 		return
 	}
-	// The new admin password (Task 187): a backup never holds one, so the
-	// restored HOPS takes the one given in the Restore dialog.
-	var body struct {
-		Password string `json:"password"`
-	}
-	if req.ContentLength != 0 {
-		if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
-			writeAPIError(w, ae)
-			return
-		}
-	}
-	hash := ""
-	if body.Password != "" {
-		h, herr := auth.HashNewPassword(body.Password)
-		if errors.Is(herr, auth.ErrPasswordTooShort) || errors.Is(herr, auth.ErrPasswordTooLong) {
-			writeJSONError(w, restorePasswordText, http.StatusBadRequest)
-			return
-		}
-		if herr != nil {
-			writePlainError(w, http.StatusInternalServerError, "Couldn't set the new admin password, so nothing was restored", herr)
-			return
-		}
-		hash = h
+	hash, ok := restorePasswordHash(w, req)
+	if !ok {
+		return
 	}
 	err := r.backupManager.RestoreBackup(r.db, backupName, hash)
 	if errors.Is(err, database.ErrRestoreNeedsPassword) {

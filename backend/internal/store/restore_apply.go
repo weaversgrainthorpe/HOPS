@@ -2,11 +2,15 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Applying a staged restore at start, before the database is opened (design §4.5 step 2; plan phase 3.6b).
@@ -75,4 +79,102 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 		}
 	}
 	return out, err
+}
+
+// RestoreFailedWords are the admin's words for a restore the start couldn't apply (ApplyRestore's error that
+// isn't an *database.UnsafeStartError): what failed, that HOPS runs on the data it had, and where the backup's
+// unpacked file was kept.
+func RestoreFailedWords(err error) string {
+	var p interface{ Plain() string }
+	words := ""
+	if errors.As(err, &p) {
+		words = strings.TrimSuffix(p.Plain(), ".")
+	}
+	if words == "" {
+		words = "the restore couldn't be put in place (" + plainerr.Reason(err) + "), so HOPS is running on the data it had before, unchanged"
+	}
+	var nu *database.StagedNotUsable
+	if errors.As(err, &nu) {
+		switch {
+		case nu.KeptAs != "":
+			words += ". The backup's unpacked file was kept aside in HOPS's data folder as " + nu.KeptAs
+		case nu.SetAsideErr != nil:
+			words += ". HOPS couldn't set the backup's unpacked file aside (" + plainerr.Reason(nu.SetAsideErr) +
+				"): it may try to restore it again at the next start"
+		}
+	}
+	return words
+}
+
+// maxNamed is how many pictures the restore's words name; the rest are counted.
+const maxNamed = 10
+
+// RestoreNotes are the admin's words for what an applied restore couldn't bring as it was ("" when nothing):
+// an older backup converted, pictures removed or missing, today's facts that couldn't be carried.
+func (r *RestoreApplied) RestoreNotes() string {
+	if r == nil || !r.Applied() {
+		return ""
+	}
+	var parts []string
+	if c := r.Converted; c != nil {
+		parts = append(parts, "The backup was made by an older HOPS, so HOPS converted it to the form it uses now")
+		if c.NoBackgroundsList {
+			parts = append(parts, "It was made before backups held the backgrounds list, so the list on Settings › Backgrounds "+
+				"now holds only the backgrounds the backup's dashboards use, in Uploaded, and HOPS's own categories")
+		}
+		if len(c.Removed) > 0 {
+			parts = append(parts, fmt.Sprintf("%s the backup used couldn't be found or copied, so %s removed: %s",
+				countOf(len(c.Removed), "picture"), map[bool]string{true: "it was", false: "they were"}[len(c.Removed) == 1],
+				named(c.Removed)))
+		}
+	}
+	if c := r.Carry; c != nil {
+		if len(c.MissingPictures) > 0 {
+			parts = append(parts, fmt.Sprintf("%s the restored data uses %s in HOPS's pictures folder, so %s as missing: %s",
+				countOf(len(c.MissingPictures), "picture"), map[bool]string{true: "isn't", false: "aren't"}[len(c.MissingPictures) == 1],
+				map[bool]string{true: "it shows", false: "they show"}[len(c.MissingPictures) == 1], named(c.MissingPictures)))
+		}
+		if len(c.UncheckedPictures) > 0 {
+			parts = append(parts, fmt.Sprintf("HOPS couldn't look for %s the restored data uses (%s)",
+				countOf(len(c.UncheckedPictures), "picture"), plainerr.SeeLogs))
+		}
+		for _, l := range c.Lost {
+			what := groupWords[l.What]
+			if what == "" {
+				what = l.What
+			}
+			parts = append(parts, "HOPS couldn't read "+what+" from the data it had before, so the restored data keeps the backup's own")
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "After the restore: " + strings.Join(parts, ". ")
+}
+
+func named(list []string) string {
+	if len(list) <= maxNamed {
+		return strings.Join(list, ", ")
+	}
+	return strings.Join(list[:maxNamed], ", ") + fmt.Sprintf(" and %d more", len(list)-maxNamed)
+}
+
+// CheckRestored checks the restored database at the start that applied it (the 1.6 review; SQLite's quick check):
+// damage found is recorded in its health (found by the check at start), so backups are refused and Settings says
+// so. The words for the admin: "" when it is sound.
+func CheckRestored(ctx context.Context, db *sql.DB, now int64) string {
+	problems, err := quickCheck(ctx, db)
+	if err != nil {
+		return "HOPS couldn't check the restored database when it started (" + plainerr.Reason(err) +
+			"): run Check database on Settings › Database"
+	}
+	if len(problems) == 0 {
+		return ""
+	}
+	detail := strings.Join(problems, "; ")
+	if err := RecordDatabaseDamage(ctx, db, now, "start-check", detail); err != nil {
+		return "HOPS found damage in the restored database when it started, and couldn't record it (" +
+			plainerr.Reason(err) + "): restore another backup on Settings › Backups"
+	}
+	return "HOPS found damage in the restored database when it started: restore another backup on Settings › Backups"
 }

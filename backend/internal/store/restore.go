@@ -63,6 +63,9 @@ type Staged struct {
 	// kept aside instead (DamagedCopy).
 	SafetyBackup string
 	DamagedCopy  string
+	// DamagedCopyWhole: the copy was made while a read held the database still, so it is whole; false: the
+	// damage stopped that read, and the copy was made without it (said in its notice).
+	DamagedCopyWhole bool
 }
 
 // PendingRestorePath is where a staged restore waits, beside the database.
@@ -161,11 +164,11 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 	case errors.As(err, &damaged):
 		// A damaged database can't be backed up (tenet 9): it is copied aside as it is, so the data being
 		// replaced is never lost, and the restore goes on (owner 2026-11-28: "Restore anyway, say what was lost").
-		copyName, cerr := keepDamagedCopy(live)
+		copyName, held, cerr := keepDamagedCopy(ctx, s.db, live)
 		if cerr != nil {
 			return nil, &SafetyBackupFailed{Err: fmt.Errorf("%w; and keeping a copy of the damaged database failed: %v", err, cerr)}
 		}
-		out.DamagedCopy = copyName
+		out.DamagedCopy, out.DamagedCopyWhole = copyName, held
 	case err != nil:
 		return nil, &SafetyBackupFailed{Err: err}
 	default:
@@ -275,9 +278,21 @@ func wrapStage(step string, err error) error {
 	return failure(restoreStageFailed, step, err)
 }
 
-// keepDamagedCopy copies the damaged database at live (and its WAL) as it is to hops.db.damaged-<UTC time> beside
-// it, and answers that name. It is never a backup HOPS restores; Settings › Backups lists it.
-func keepDamagedCopy(live string) (string, error) {
+// keepDamagedCopy copies the damaged database at live (and its write-ahead log) as it is to
+// hops.db.damaged-<UTC time> beside it, and answers that name. The files are copied while a read transaction is
+// held on db (as the old code's copy did, its review M4): while a reader holds its snapshot SQLite never resets
+// the log, so every page a checkpoint writes into the file meanwhile is still in the copied log, and the copy is
+// whole (held). If the damage stops even that read, the copy is made without it. It is never a backup HOPS
+// restores; Settings › Backups lists it (DamagedCopies).
+func keepDamagedCopy(ctx context.Context, db *sql.DB, live string) (name string, held bool, err error) {
+	if conn, cerr := db.Conn(ctx); cerr == nil {
+		defer func() { _ = conn.Close() }() // only read
+		if tx, terr := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true}); terr == nil {
+			defer func() { _ = tx.Rollback() }() // only read
+			var n int
+			held = tx.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master`).Scan(&n) == nil
+		}
+	}
 	base := live + database.DamagedCopyPrefix + hopstime.FileStamp(time.UnixMilli(hopstime.NowMillis()))
 	dst := base
 	for n := 2; ; n++ {
@@ -288,15 +303,15 @@ func keepDamagedCopy(live string) (string, error) {
 	}
 	if err := copyTo(live, dst); err != nil {
 		_ = os.Remove(dst) // a part-made copy is never kept
-		return "", err
+		return "", false, err
 	}
 	if _, err := os.Lstat(live + "-wal"); err == nil {
 		if err := copyTo(live+"-wal", dst+"-wal"); err != nil {
 			_ = os.Remove(dst + "-wal") // a part-made copy is never kept
 			_ = os.Remove(dst)
-			return "", err
+			return "", false, err
 		}
 	}
-	slog.Warn("kept a copy of the damaged database aside instead of a safety backup", "component", "backup", "file", dst)
-	return filepath.Base(dst), nil
+	slog.Warn("kept a copy of the damaged database aside instead of a safety backup", "component", "backup", "file", dst, "whole", held)
+	return filepath.Base(dst), held, nil
 }

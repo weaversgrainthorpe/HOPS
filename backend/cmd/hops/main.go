@@ -155,13 +155,13 @@ func run() bool {
 		os.Exit(1)
 	}
 
-	// A restore staged by the Backups page is applied now, before the
-	// database is opened (never under an open WAL connection). A failure
-	// leaves the current data in place and is shown to the admin as a notice.
 	// The data rework (phase 3.1): in a dev build, the batch-3 switch converts hops.db to the new tables
 	// (dashboards are read from them) and hands the areas not yet switched a copy of the old database; any
-	// other build shows the page saying it can't run yet, until phase 3.12 (rework_switch_*.go).
-	storeDB, upgradeOutcome, started := reworkStart(cfg)
+	// other build shows the page saying it can't run yet, until phase 3.12 (rework_switch_*.go). Before it, a
+	// restore staged by the Backups page is applied (store.ApplyRestore, phase 3.6b), before the database is
+	// opened (never under an open connection); a failure leaves the current data in place and is shown to the
+	// admin (reportRestore, below).
+	storeDB, upgradeOutcome, restored, started := reworkStart(cfg)
 	if !started {
 		return false
 	}
@@ -180,43 +180,8 @@ func run() bool {
 			backupManager.RecordTempFilesLeft(err)
 		}
 	}
-	// The restore's revision floor also covers writes made after it was
-	// staged: read from the outgoing database before it is replaced.
-	database.RaiseFloorFromOutgoing(dbPath)
-	res, err := database.RecoverAndApplyRestore(dbPath)
-	var unsafe *database.UnsafeStartError
-	switch {
-	case errors.As(err, &unsafe):
-		// Never open the database here: that would create an empty one and
-		// serve it as real data. Serve the help page instead (every route
-		// 503), and stay up so the service manager doesn't restart-loop.
-		slog.Error("refusing to start", "component", "backup", "error", err)
-		fmt.Fprintln(os.Stderr, err.Error())
-		runSafeMode(cfg, unsafe)
-		return false
-	case err != nil:
-		slog.Error("the staged restore could not be applied; running on the current data", "component", "backup", "error", err)
-		backupManager.RecordRestoreFailure(err)
-	}
-	if res.JournalLeft != "" {
-		backupManager.RecordJournalLeft(res.JournalLeft)
-	}
-	switch res.Outcome {
-	case database.OutcomeApplied:
-		slog.Info("applied the staged restore", "component", "backup")
-	case database.OutcomeRecoveredApplied:
-		slog.Warn("a restore interrupted by a crash or stop was completed at this start", "component", "backup")
-		backupManager.RecordRestoreRecovery(res.Outcome)
-	case database.OutcomeUndone:
-		slog.Warn("a restore interrupted by a crash or stop was undone; running on the data from before it", "component", "backup")
-		backupManager.RecordRestoreRecovery(res.Outcome, res.Detail)
-	}
-
-	// After a restore: install the uploaded backup's own images and bring
-	// back from the attic what the restored data uses; anything
-	// still missing is a visible notice. Without a restore this only clears
-	// the restore's marker. Before the database is opened (read-only here).
-	backupManager.AfterRestore(res.Outcome == database.OutcomeApplied || res.Outcome == database.OutcomeRecoveredApplied)
+	// What the start did with a staged restore: on Settings › Backups and as a notice.
+	reportRestore(backupManager, restored)
 
 	// Open the database, changing none of its data yet.
 	db, err := database.Open(dbPath)
@@ -237,11 +202,6 @@ func run() bool {
 	if err := database.Migrate(db, dbPath); err != nil {
 		slog.Error("failed to initialize database", "error", err)
 		os.Exit(1)
-	}
-	// After a restore: no sign-in comes back with it, the restored data goes through the one-time copy
-	// of outside pictures, and the backup's backgrounds list goes back.
-	if res.Outcome == database.OutcomeApplied || res.Outcome == database.OutcomeRecoveredApplied {
-		backupManager.FinishRestoreAtStart(db)
 	}
 
 	// Create automatic backup on startup. Run async (once the router is up,
@@ -276,18 +236,6 @@ func run() bool {
 	// the next start tries again).
 	recordVersionRan(backupManager, db, upgrade, version.String())
 
-	// After a restore: raise the restored dashboards' revisions past the
-	// highest one before it, so an editor left open elsewhere can't save over
-	// the restore (database/revision_floor.go). Only on data in this build's
-	// form; otherwise the floor waits for a start where the conversion works.
-	if !migration.Failed {
-		if n, ferr := database.ApplyRevisionFloor(db, dbPath); ferr != nil {
-			slog.Error("restore: could not raise the restored dashboards' revisions", "component", "backup", "error", ferr)
-			backupManager.RecordRevisionFloorFailure(ferr)
-		} else if n > 0 {
-			slog.Info("restore: raised the restored dashboards' revisions past the ones before it", "component", "backup", "dashboards", n)
-		}
-	}
 
 	// HOPS 3.2 adds its sample dashboards once to data that already has a
 	// config (a fresh install was seeded with them): only on data in this
@@ -418,7 +366,7 @@ func run() bool {
 	// so clicking it never pushes older automatic backups out by rotation.
 	fromSettings := safemode.TakeRestartMark(cfg.DataDir, time.Now())
 	if fromSettings {
-		if res.Outcome == database.OutcomeApplied || res.Outcome == database.OutcomeRecoveredApplied {
+		if restored.applied() {
 			// The waiting restore was applied by this restart (its safety backup was taken when it was staged).
 			slog.Info("restarted from Settings (Restart HOPS): applied the waiting restore; no start-up backup", "component", "backup")
 		} else {

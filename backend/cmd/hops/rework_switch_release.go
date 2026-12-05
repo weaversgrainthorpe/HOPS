@@ -17,11 +17,11 @@ import (
 // rework's batch 3 is unfinished (until phase 3.12), such a build shows the start-up page saying it can't run
 // yet, and serves nothing else. It never opens the database. Removed at phase 3.12, when start-up runs the
 // upgrade in every build.
-func reworkStart(cfg *config.Config) (*sql.DB, api.UpgradeOutcome, bool) {
+func reworkStart(cfg *config.Config) (*sql.DB, api.UpgradeOutcome, restoreAtStart, bool) {
 	unsafe := reworkNotFinished(cfg.DataDir)
 	slog.Error("refusing to start", "component", "upgrade", "error", unsafe.Msg)
 	runSafeMode(cfg, unsafe)
-	return nil, api.UpgradeOutcome{}, false
+	return nil, api.UpgradeOutcome{}, restoreAtStart{}, false
 }
 
 // resetPasswordDB is the database `hops reset-password` changes: hops.db (a build without the dev tag has no

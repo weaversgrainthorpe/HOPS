@@ -1,0 +1,156 @@
+//go:build dev
+
+package main
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
+)
+
+// Phase 3.6b: a restore staged on Settings › Backups is applied at the next start, before the switch opens
+// hops.db, and the old code's copy follows it (sign-in still reads it until phase 3.12).
+
+const restoredHash = "$2a$10$restoredrestoredrestoredrestoredrestoredrestored12"
+
+// switchedInstall is a data folder the switch has converted, with its store closed again (as at a stop).
+func switchedInstall(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
+	sw := runSwitch(t, dir, "3.2.0")
+	if sw.Unsafe != nil || sw.Outcome.Failed {
+		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
+	}
+	return dir
+}
+
+// stageIn stages the restore of the backup chosen by pick, on the store of dir, and closes it again.
+func stageIn(t *testing.T, dir string, pick func(s *store.BackupService) string) {
+	t.Helper()
+	db, err := database.Open(store.LiveDBPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s := store.NewBackupService(db, dir, store.NewPictures(filepath.Join(dir, "pictures")), nil)
+	if _, err := s.StageRestore(context.Background(), pick(s), restoredHash); err != nil {
+		t.Fatalf("StageRestore: %v", err)
+	}
+}
+
+func oldCopyRow(t *testing.T, dir, q string) string {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, oldDBName)+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var v sql.NullString
+	if err := db.QueryRow(q).Scan(&v); err != nil {
+		t.Fatalf("%s: %v", q, err)
+	}
+	return v.String
+}
+
+// An older backup (the upgrade's own safety backup, old form): converted into hops.db; the old code's copy
+// becomes that backup's own old data, with the new admin password and no sign-ins; the next start goes on.
+func TestARestoreOfAnOlderBackupGivesTheOldCodesCopyItsOldData(t *testing.T) {
+	dir := switchedInstall(t)
+	stageIn(t, dir, func(*store.BackupService) string { return filepath.Base(safetyBackups(t, dir)[0]) })
+	r, unsafe := applyRestoreAtStart(context.Background(), dir, "3.2.0", noFetch)
+	if unsafe != nil || r.Err != nil || !r.applied() || r.Applied.Converted == nil {
+		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
+	}
+	if len(r.Notes) != 0 {
+		t.Fatalf("notes: %v", r.Notes)
+	}
+	if got := oldCopyRow(t, dir, `SELECT password_hash FROM users ORDER BY id LIMIT 1`); got != restoredHash {
+		t.Fatalf("the old copy's admin password: %q", got)
+	}
+	if exists(filepath.Join(dir, oldDBName+restoredOldSuffix)) {
+		t.Fatal("the waiting copy is left")
+	}
+	if formOf(t, filepath.Join(dir, oldDBName)) == store.FormNew || formOf(t, store.LiveDBPath(dir)) != store.FormNew {
+		t.Fatal("the forms are wrong after the restore")
+	}
+	// The next start: the switch finds the new form and the old code's copy, and goes on.
+	sw := runSwitch(t, dir, "3.2.0")
+	if sw.Unsafe != nil || sw.Outcome.Failed {
+		t.Fatalf("the next start: %+v %+v", sw.Unsafe, sw.Outcome)
+	}
+	if n := store.CheckRestored(context.Background(), sw.Store, switchNow); n != "" {
+		t.Fatalf("the check at start: %q", n)
+	}
+}
+
+// A backup in this HOPS's form: the old code's copy keeps its data (said), takes the new admin password, and
+// loses its sign-ins.
+func TestARestoreOfANewBackupGivesTheOldCodesCopyTheNewPassword(t *testing.T) {
+	dir := switchedInstall(t)
+	odb, err := database.Open(filepath.Join(dir, oldDBName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := odb.Exec(`INSERT INTO sessions (id, user_id, expires_at) VALUES ('t1', (SELECT min(id) FROM users), '2999-01-01')`); err != nil {
+		t.Fatal(err)
+	}
+	odb.Close()
+	stageIn(t, dir, func(s *store.BackupService) string {
+		m, err := s.Make(context.Background(), store.BackupByYou, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.Backup.FileName
+	})
+	r, unsafe := applyRestoreAtStart(context.Background(), dir, "3.2.0", noFetch)
+	if unsafe != nil || r.Err != nil || !r.applied() || r.Applied.Converted != nil {
+		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
+	}
+	if len(r.Notes) != 1 || !strings.Contains(r.Notes[0], "show the data from before the restore") {
+		t.Fatalf("notes: %v", r.Notes)
+	}
+	if got := oldCopyRow(t, dir, `SELECT password_hash FROM users ORDER BY id LIMIT 1`); got != restoredHash {
+		t.Fatalf("the old copy's admin password: %q", got)
+	}
+	if got := oldCopyRow(t, dir, `SELECT count(*) FROM sessions`); got != "0" {
+		t.Fatalf("%s sign-ins left in the old copy", got)
+	}
+}
+
+// Nothing staged: nothing happens, and nothing is said.
+func TestAStartWithNoRestoreStagedDoesNothing(t *testing.T) {
+	dir := switchedInstall(t)
+	r, unsafe := applyRestoreAtStart(context.Background(), dir, "3.2.0", noFetch)
+	if unsafe != nil || r.Err != nil || r.applied() || len(r.Notes) != 0 {
+		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
+	}
+}
+
+// `hops unpack-backup` (putting a backup back by hand) unpacks a backup in this HOPS's form: it is checked as Settings ›
+// Backups checks one, never refused for lacking the old form's tables.
+func TestUnpackBackupTakesABackupInThisHOPSsForm(t *testing.T) {
+	dir := switchedInstall(t)
+	db, err := database.Open(store.LiveDBPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := store.NewBackupService(db, dir, store.NewPictures(filepath.Join(dir, "pictures")), nil)
+	m, err := s.Make(context.Background(), store.BackupByYou, "")
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut strings.Builder
+	if code := runUnpackBackup([]string{filepath.Join(s.Dir(), m.Backup.FileName)}, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	plain := filepath.Join(s.Dir(), database.UnpackedPrefix+strings.TrimSuffix(m.Backup.FileName, ".gz"))
+	if formOf(t, plain) != store.FormNew {
+		t.Fatal("the unpacked file isn't the backup's database")
+	}
+}

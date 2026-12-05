@@ -88,17 +88,18 @@ var backupsSentinels = map[string]bool{"pending-restore": true, "cleanup": true,
 
 // backupsChange: the request is one of the backups' changes that work on the backups table (phase 3.6a): Create
 // backup, Add a backup from a file, Clean up now, Delete of a leftover file, and pin, unpin and Delete of one
-// backup. Restoring one (POST /api/backups/{name}) is not among them.
+// backup; and since phase 3.6b restoring one (POST /api/backups/{name}), cancelling the restore waiting for a
+// restart, and Delete of a copy of a damaged database kept aside. Check database is not among them (phase 3.6c).
 func backupsChange(method, path string) bool {
 	switch path {
 	case "/api/backups", "/api/backups/upload", "/api/backups/cleanup":
 		return method == http.MethodPost
-	case "/api/backups/leftover":
+	case "/api/backups/leftover", "/api/backups/pending-restore", "/api/backups/damaged-copy":
 		return method == http.MethodDelete
 	}
 	name, ok := strings.CutPrefix(path, "/api/backups/")
 	if !ok || name == "" || strings.Contains(name, "/") || backupsSentinels[name] {
 		return false
 	}
-	return method == http.MethodPatch || method == http.MethodDelete
+	return method == http.MethodPatch || method == http.MethodDelete || method == http.MethodPost
 }
