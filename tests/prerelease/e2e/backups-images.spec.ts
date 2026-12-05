@@ -365,8 +365,17 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
 		const a = (((await (await page.request.get('/api/icons?source=yours&size=200')).json()) as PictureList).rows
 			.find((i) => i.entry.address === iconUrl))!;
 		expect(a, 'picture A is among yours').toBeTruthy();
+		// A background too (3.6b browser review S3): the tab's background, uploaded, deleted after B1, back after the restore.
+		const B = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGPgOiH3HwADwAHwzye1qAAAAABJRU5ErkJggg==', 'base64');
+		const bgUp = await page.request.post('/api/backgrounds', {
+			headers: await csrf(),
+			multipart: { name: 'Synthetic wall', file: { name: 'wall.png', mimeType: 'image/png', buffer: B } }
+		});
+		expect(bgUp.status(), await bgUp.text()).toBe(200);
+		const bg = ((await bgUp.json()) as { entry: { ref: string; address: string } }).entry;
 		const verPath = '/ver';
-		await seedDashboard(page, ctx!, 'Versions e2e', verPath, [{ stopsStatusChecks: false, id: 'ver-tab', name: 'Main', items: [
+		await seedDashboard(page, ctx!, 'Versions e2e', verPath, [{ stopsStatusChecks: false, id: 'ver-tab', name: 'Main',
+			background: { kind: 'picture', picture: bg.ref }, items: [
 			{ id: 'ver-t1', kind: 'link', name: 'Versioned', icon: a.entry.ref, size: 'small', placement: { x: 0, y: 0 },
 				link: { statusCheck: false, url: 'https://versioned.example.lan/', openMode: 'newtab' } }
 		] }]);
@@ -378,6 +387,9 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
 		const b1Name = (await b1.json()).name as string;
 
 		await deleteIcon(iconUrl);
+		const delBg = await page.request.delete(`/api/backgrounds/${encodeURIComponent(bg.ref)}?clear=1`, { headers: await csrf() });
+		expect(delBg.status(), await delBg.text()).toBe(200);
+		expect((await page.request.get(bg.address)).status(), "a deleted background's address answers not found").toBe(404);
 		const c = await uploadIcon('Synthetic router', 'router.png', C);
 		expect(c.url).not.toBe(iconUrl);
 		await deleteIcon(c.url);
@@ -388,6 +400,12 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
 		const served = await page.request.get(iconUrl);
 		expect(served.status()).toBe(200);
 		expect(Buffer.from(await served.body()).equals(storedA), 'the restored image is version A').toBe(true);
+		// The background is back: listed among yours, served, and shown behind the restored dashboard's tab.
+		const bgs = (await (await page.request.get('/api/backgrounds?source=yours&size=200')).json()) as PictureList;
+		expect(bgs.rows.some((r) => r.entry.address === bg.address), 'the background is among yours again').toBe(true);
+		expect((await page.request.get(bg.address)).status()).toBe(200);
+		await expect.poll(() => page.evaluate((addr) => [...document.querySelectorAll('*')]
+			.some((e) => getComputedStyle(e).backgroundImage.includes(addr)), bg.address)).toBe(true);
 	});
 
 	test('a picture file nothing knows is kept, explained, and cleared only after a confirmed preview', async () => {
@@ -399,6 +417,9 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
 		fs.writeFileSync(file, bytes);
 
 		await openBackups();
+		// A backup's clean-up runs with Create backup: the file is still kept after it (3.6b browser review S1).
+		await backupsDialog().getByRole('button', { name: 'Create backup' }).click();
+		await expect(page.locator('.toast', { hasText: /Created the backup from / })).toBeVisible();
 		expect(fs.existsSync(file), 'kept until you delete it').toBe(true);
 		const notice = backupsDialog().locator('.unknown-row');
 		await expect(notice).toContainText("1 leftover picture: pictures in HOPS's folder that no dashboard or backup uses. HOPS keeps them until you delete them.");
