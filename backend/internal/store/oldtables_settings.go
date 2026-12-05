@@ -86,7 +86,8 @@ func (c *oldConv) settings() error {
 	}
 	set := map[string]any{} // column → value
 	atDefault := 0
-	// kept: settings the admin had changed, kept; moved: a setting moved to a new default (ChangeSettingsKept).
+	// kept: settings the admin had changed, left as they were (a value brought inside today's limits wasn't, and
+	// has its own line); moved: a setting moved to a new default (ChangeSettingsKept).
 	kept, moved := 0, false
 	syslogOn := strings.EqualFold(strings.TrimSpace(old[settings.KeySyslogEnabled]), "true")
 	server := strings.TrimSpace(old[settings.KeySyslogServer])
@@ -124,7 +125,7 @@ func (c *oldConv) settings() error {
 			}
 			continue
 		}
-		v, ok := c.settingValue(d, raw)
+		v, ok, clamped := c.settingValue(d, raw)
 		if !ok {
 			continue
 		}
@@ -135,7 +136,9 @@ func (c *oldConv) settings() error {
 		}
 		if arg != nil {
 			set[col] = arg
-			kept++
+			if !clamped {
+				kept++
+			}
 		}
 	}
 	if err := c.backupCount(old, set, &atDefault); err != nil {
@@ -175,28 +178,28 @@ func (c *oldConv) settings() error {
 }
 
 // settingValue is raw as today's check takes it: brought inside its limits when it is a number outside
-// them (listed), or false when HOPS can't use it (listed).
-func (c *oldConv) settingValue(d settings.Definition, raw string) (string, bool) {
-	v := strings.TrimSpace(raw)
+// them (listed; clamped), or false when HOPS can't use it (listed).
+func (c *oldConv) settingValue(d settings.Definition, raw string) (v string, ok, clamped bool) {
+	v = strings.TrimSpace(raw)
 	if d.Type == "log_level" {
 		v = strings.ToLower(v) // the owner's answer: the log level in small letters
 	}
 	if checked, err := settings.CheckValue(d.Key, v); err == nil {
-		return checked, true
+		return checked, true, false
 	}
 	// A number outside the limits; anything else HOPS can't use (said below, as "couldn't be read").
 	if n, isNumber := oldNumber(d, v); isNumber {
 		if d.Key == settings.KeyBackupCount {
 			// Today's rule (Task 172): outside its range it follows the default, and that is said.
 			c.note(Change{Kind: ChangeSettingDropped, Field: d.Key, Old: raw, Reason: reasonOutOfRange})
-			return "", false
+			return "", false, false
 		}
 		to := min(max(n, d.Min), d.Max)
 		c.note(Change{Kind: ChangeSettingClamped, Field: d.Key, Old: raw, New: strconv.Itoa(to)})
-		return strconv.Itoa(to), true
+		return strconv.Itoa(to), true, true
 	}
 	c.note(Change{Kind: ChangeSettingDropped, Field: d.Key, Old: raw, Reason: reasonUnreadable})
-	return "", false
+	return "", false, false
 }
 
 // oldNumber is v as a whole number, when d is a number setting and v reads as one.

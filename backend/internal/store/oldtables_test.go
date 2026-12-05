@@ -274,6 +274,25 @@ UPDATE app_settings SET value = '7' WHERE key = 'status.check_interval_minutes'`
 	}
 }
 
+// "Settings you had changed yourself were left as they were" must be true (controller, 2026-12-05): a value brought
+// inside today's limits was not left as it was (it has its own line), so when it is the only setting the admin had
+// changed, there is no such line; one admin-set setting truly left as it was brings the line back.
+func TestSettingsKeptLineCountsOnlySettingsLeftAsTheyWere(t *testing.T) {
+	clamp := `UPDATE app_settings SET value = '99999' WHERE key = 'status.check_interval_minutes'`
+	db := oldDB(t, "v2.2.1", adminRow, clamp)
+	out := mustUpgradeOld(t, db, OldHOPS2)
+	changeFor(t, out, ChangeSettingDefault, "upload.max_bytes_background") // a setting moved to a new default
+	changeFor(t, out, ChangeSettingClamped, "status.check_interval_minutes")
+	if c := changesOf(out, ChangeSettingsKept); len(c) != 0 {
+		t.Fatalf("the only setting the admin had changed was brought inside its limits, yet: %q", c[0].Words())
+	}
+	db = oldDB(t, "v2.2.1", adminRow, clamp, `UPDATE app_settings SET value = '7' WHERE key = 'status.check_timeout_seconds'`)
+	out = mustUpgradeOld(t, db, OldHOPS2)
+	if c := changesOf(out, ChangeSettingsKept); len(c) != 1 || c[0].Words() != "Settings you had changed yourself were left as they were" {
+		t.Fatalf("a setting left as it was (7 seconds): %+v", c)
+	}
+}
+
 // A value HOPS can't use is never kept quietly: a number outside today's limits is brought inside them, the
 // number of backups outside its range follows the default (today's rule), an unreadable value and a setting
 // HOPS doesn't know are dropped, each listed; the log level is kept in small letters.
