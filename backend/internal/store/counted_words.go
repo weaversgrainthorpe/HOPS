@@ -265,9 +265,10 @@ func slideshowWords(c Change, s some) (string, bool) {
 		if c.ShowsNow == reasonSlideshowEmpty {
 			return lineAt(c.Place, blank+strings.Replace(gone, " removed", " left out", 1)+". "+another), true
 		}
-		// The old slideshow skipped it: what the admin sees is unchanged (review 3.6c list r3, P3).
-		return lineAt(c.Place, blank+", which it skipped; "+s.pick("it was", "they were")+" removed, and the slideshow "+
-			"looks as before. "+nothingToDo), true
+		// The old slideshow skipped it: what the admin sees is unchanged (review 3.6c list r3, P3); one "it" for one thing
+		// (review 3.6c list r4, R4-10).
+		return lineAt(c.Place, blank+", which the slideshow already skipped, so "+s.pick("it was", "they were")+" removed; "+
+			"the slideshow looks as before. "+nothingToDo), true
 	}
 	return "", false
 }

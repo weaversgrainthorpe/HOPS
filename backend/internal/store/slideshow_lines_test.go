@@ -40,9 +40,10 @@ func TestASlideshowsRepeatedPicturesAreOneLineSayingHowMany(t *testing.T) {
 			`slideshow looks the same and keeps them even when the websites are down. Nothing to do`,
 		slideshowWhere + `had 2 built-in backgrounds that HOPS 3.2 doesn't have, so they were removed and the slideshow ` +
 			`goes on without them. ` + chooseOthers,
-		// Review 3.6c list r3, P3: what the admin sees (the old slideshow skipped a blank picture).
-		slideshowWhere + `had 2 pictures left blank, which it skipped; they were removed, and the slideshow looks as ` +
-			`before. Nothing to do`,
+		// Review 3.6c list r3, P3: what the admin sees (the old slideshow skipped a blank picture); r4, R4-10: one "it"
+		// for one thing.
+		slideshowWhere + `had 2 pictures left blank, which the slideshow already skipped, so they were removed; the ` +
+			`slideshow looks as before. Nothing to do`,
 	} {
 		if !listed(t, in.db, want) {
 			t.Errorf("not listed:\n%s\nlisting: %q", want, listing(t, in.db))
@@ -102,8 +103,8 @@ func TestBackupsWithNoTimeAreCountedInOneLine(t *testing.T) {
 // left does.
 func TestASlideshowPictureLeftBlankSaysWhatShows(t *testing.T) {
 	in := slideshowTab(t, "", "https://pics.example.com/ok-a.png")
-	want := slideshowWhere + `had a picture left blank, which it skipped; it was removed, and the slideshow looks as before. ` +
-		`Nothing to do`
+	want := slideshowWhere + `had a picture left blank, which the slideshow already skipped, so it was removed; the slideshow ` +
+		`looks as before. Nothing to do`
 	var found *NoticeItem
 	for _, l := range listingLines(t, in.db) {
 		if l.Words == want {

@@ -929,8 +929,8 @@ func v2ImportedDefaultView(old, dashboard string, now *ImportedDashboard) string
 	w := inFile + "the dashboard " + quotedText(dashboard)
 	switch {
 	case now == nil:
-		return w + "." + order + "If you import it, to open it first: on Settings › Dashboards, click To the top on its " +
-			"row, then click Save"
+		return w + "." + order + "If you import " + quotedText(dashboard) + ", to open it first: on Settings › Dashboards, " +
+			"click To the top on its row, then click Save"
 	case now.Name == "":
 		return w + ", which wasn't imported. " + nothingToDo
 	case now.Name != dashboard:

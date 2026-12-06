@@ -92,7 +92,8 @@ func TestAnImportsDefaultViewLineNamesTheDashboardAsItIsNow(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("preview: %d %v", code, preview)
 	}
-	want := `Settings: HOPS 2's "Default view" in the file opened the dashboard "Work".` + instead + ` If you import it, ` +
+	// Review 3.6c list r4, R4-11: the dashboard by its name, so "it" is said once.
+	want := `Settings: HOPS 2's "Default view" in the file opened the dashboard "Work".` + instead + ` If you import "Work", ` +
 		`to open it first: on Settings › Dashboards, click To the top on its row, then click Save.`
 	if got := defaultView(t, preview); got != want {
 		t.Errorf("preview:\ngot  %q\nwant %q", got, want)
