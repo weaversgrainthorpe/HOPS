@@ -188,8 +188,8 @@ func folderWords(c Change) (string, bool) {
 	}
 	switch c.Kind {
 	case ChangeListPictureMissing:
-		return area + ": your " + one + " " + name + " had no picture file in HOPS's data folder, so it was removed, and " +
-			lost + ". To add it again: " + upload, true
+		return area + ": your " + one + " " + name + " had lost its picture, so it was removed, and " + lost + ". To add it " +
+			"again: " + upload, true
 	case ChangeListPictureMerged:
 		return area + ": your " + one + "s " + name + " and " + quotedText(textOf(c.New)) + " were exactly the same picture, so " +
 			"they are now one, " + quotedText(textOf(c.New)) + ", and anything that used " + name + " uses it. " + nothingToDo, true
@@ -247,28 +247,30 @@ func folderWords(c Change) (string, bool) {
 			"has changed. %s", countOf(c.Count, "older version"), map[bool]string{true: "wasn't", false: "weren't"}[c.Count == 1],
 			map[bool]string{true: "it", false: "them"}[c.Count == 1], nothingToDo), true
 	case ChangeBackupPicturesUnknown:
-		why := "HOPS has no record of which pictures one of your backups uses"
+		why := "HOPS has no record of which pictures " + yourBackup(c) + " uses"
 		if c.Reason == reasonRecordUnreadable {
-			why = "HOPS's record of which pictures one of your backups uses was damaged"
+			why = "HOPS's record of which pictures " + yourBackup(c) + " uses was damaged"
 		}
-		return "Backups: " + why + " (Details name it), so HOPS keeps every picture it might need while that backup is " +
-			"kept; this only takes some disk space. " + nothingToDo, true
+		return "Backups: " + why + named(c, " (Details name it)") + ", so HOPS keeps every picture it might need while that " +
+			"backup is kept; this only takes some disk space. " + nothingToDo, true
 	case ChangeBackupPictureGone:
-		return "Backups: one of your backups uses a picture that wasn't in HOPS's data folder (Details name both), so " +
-			"restoring that backup would show the picture as missing. Nothing to do now", true
+		return "Backups: " + yourBackup(c) + " uses the picture " + quotedText(nameOr(textOf(c.New))) + ", which HOPS " +
+			"couldn't find" + named(c, " (Details name the backup)") + ", so restoring that backup would show it as missing. " +
+			"Nothing to do now", true
 	case ChangeBackupUnreadable:
-		return "Backups: one of your backups couldn't be read (Details say which and why), so it is marked damaged and " +
-			"can't be restored. To delete it: Settings › Backups, click its Delete", true
+		return "Backups: " + yourBackup(c) + " couldn't be read (Details say " + whichAnd(c) + "why), so it is marked " +
+			"damaged and can't be restored. To delete it: Settings › Backups, click its Delete", true
 	case ChangeBackupUnchecked:
-		return "Backups: HOPS couldn't check one of your backups during the upgrade (Details say which and why), so it is " +
-			"listed as usual, not marked damaged; HOPS checks it again if you restore it. " + nothingToDo, true
+		return "Backups: HOPS couldn't check " + yourBackup(c) + " during the upgrade (Details say " + whichAnd(c) +
+			"why), so it is listed as usual, not marked damaged; HOPS checks it again if you restore it. " + nothingToDo, true
 	case ChangeBackupNotRecorded:
 		w := "Backups: a file in the backups folder is empty, so it isn't a backup (Details name it)"
 		if c.Count > 0 {
 			w += fmt.Sprintf(", and the %s that came with it %s kept", countOf(c.Count, "picture"),
 				map[bool]string{true: "wasn't", false: "weren't"}[c.Count == 1])
 		}
-		return w + ". To delete it: Settings › Backups lists it under the backups, with Delete", true
+		return w + ". To delete it: Settings › Backups lists it below your backups, as a file that isn't in the list, with " +
+			"Delete", true
 	case ChangeFileNotCarried:
 		where, fate := notCarriedWhere(c.Field)
 		if c.Count > 1 {
@@ -296,8 +298,9 @@ func folderWords(c Change) (string, bool) {
 		if c.Count != 1 {
 			versions = "all " + CountText(c.Count) + " versions it has of it"
 		}
-		return "Backups: one of your backups uses a picture whose version HOPS couldn't tell when it made the backup " +
-			"(Details name both), so HOPS keeps " + versions + "; this only takes some disk space. " + nothingToDo, true
+		return "Backups: " + yourBackup(c) + " uses the picture " + quotedText(nameOr(textOf(c.New))) + ", whose version " +
+			"HOPS couldn't tell when it made the backup" + named(c, " (Details name the backup)") + ", so HOPS keeps " +
+			versions + "; this only takes some disk space. " + nothingToDo, true
 	case ChangeCategoryMerged:
 		return "Backgrounds: the background category " + name + " was a second copy of " + quotedText(textOf(c.New)) + ", so all its backgrounds are now in " +
 			quotedText(textOf(c.New)) + ". " + nothingToDo, true
@@ -309,12 +312,43 @@ func folderWords(c Change) (string, bool) {
 		return "Backups: an earlier notice said HOPS had rebuilt its list of deleted pictures kept for your backups; that " +
 			"list is now part of HOPS's database, so the notice no longer applies. " + nothingToDo, true
 	case ChangeBackupTime:
+		saved := backupSavedDateWords
+		if c.At != 0 {
+			saved += ", " + BackupMomentMark
+		}
 		if c.Reason == reasonZoneUnknown {
 			return "Backups: HOPS doesn't know which time zone this computer was in when the older HOPS named one of your " +
-				"backups (Details name it), " + backupSavedDateWords + ". " + nothingToDo, true
+				"backups" + named(c, " (Details name it)") + ", " + saved + ". " + nothingToDo, true
 		}
-		return "Backups: HOPS couldn't read the time in the name of one of your backups (Details name it), " +
-			backupSavedDateWords + ". " + nothingToDo, true
+		return "Backups: HOPS couldn't read the time in the name of one of your backups" + named(c, " (Details name it)") +
+			", " + saved + ". " + nothingToDo, true
 	}
 	return "", false
+}
+
+// yourBackup names one backup as Settings › Backups shows it (review L16): by when it was made, the page putting that
+// time at the mark with its seconds, as every backup's time is; "one of your backups" when the line has no time (its
+// file's name is in Details either way).
+func yourBackup(c Change) string {
+	if c.At != 0 {
+		return "your backup from " + BackupMomentMark
+	}
+	return "one of your backups"
+}
+
+// named is what a line about a backup with no time adds to say where its name is (Details); nothing when the line
+// names it by its time.
+func named(c Change, words string) string {
+	if c.At != 0 {
+		return ""
+	}
+	return words
+}
+
+// whichAnd is "which and " when a line about a backup doesn't name it by its time (Details then say which).
+func whichAnd(c Change) string {
+	if c.At != 0 {
+		return ""
+	}
+	return "which and "
 }

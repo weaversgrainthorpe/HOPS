@@ -36,16 +36,8 @@ func TestReaderLineBackups(t *testing.T) {
 		"Backups: HOPS 3.2 has one setting for how many backups it keeps, instead of three. Yours is now 10: HOPS keeps "+
 			"your newest 10 backups, plus every one you pin. That is what it kept before. Nothing to do. To keep more or "+
 			"fewer: "+how)
-	// Brought up to today's least (3).
-	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "1", New: "3"},
-		"Backups: HOPS 3.2 has one setting for how many backups it keeps, instead of three. Yours is now 3: HOPS keeps "+
-			"your newest 3 backups, plus every one you pin. Before, it kept your newest 1. To keep fewer: "+how)
-	// Keeping by age has gone.
-	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "10", New: "10", Count: 30},
-		"Backups: HOPS 3.2 has one setting for how many backups it keeps, instead of three. Yours is now 10: HOPS keeps "+
-			"your newest 10 backups, plus every one you pin. Before, it kept your newest 10 and also every backup newer "+
-			"than 30 days; HOPS 3.2 doesn't keep backups by age, so older ones beyond your newest 10 will be deleted. To "+
-			"keep a backup: Settings › Backups, click its pin. To keep more: "+how)
+	// Brought up to today's least (3), and keeping by age gone: TestReaderLineBackupsAtTheLeast, TestReaderLineBackupsByAge
+	// (review L11, L12).
 }
 
 // Line 2, settings: one line, information only.
@@ -86,9 +78,9 @@ func TestReaderLineSignedOut(t *testing.T) {
 func TestReaderLineFolderGrown(t *testing.T) {
 	p := Place{Kind: KindFolder, Name: "Media", Dashboard: "Home", Tab: "Apps"}
 	wantLine(t, Change{Kind: ChangeFolderGrown, Place: p, Field: "placement", Old: "8×6", New: "8×8",
-		Moved: []MovedItem{{Name: "Router"}, {Name: "Printers"}}},
+		Moved: []MovedItem{{Name: "Router", Kind: KindLink}, {Name: "Printers", Kind: KindFolder}}},
 		`Dashboard "Home", tab "Apps": the folder "Media" was slightly too short for HOPS 3.2, so it is now a little `+
-			`taller, and "Router" and "Printers" moved down to make room. Nothing was lost. Nothing to do, but you may `+
+			`taller, and the tile "Router" and the folder "Printers" moved down to make room. Nothing was lost. Nothing to do, but you may `+
 			`want to look at the tab and tidy it.`)
 	wantLine(t, Change{Kind: ChangeFolderGrown, Place: p, Field: "placement", Old: "8×6", New: "8×8"},
 		`Dashboard "Home", tab "Apps": the folder "Media" was slightly too short for HOPS 3.2, so it is now a little `+
@@ -97,7 +89,7 @@ func TestReaderLineFolderGrown(t *testing.T) {
 
 // Line 8, text colours that had no effect.
 func TestReaderLineTextColours(t *testing.T) {
-	wantLine(t, Change{Kind: ChangeTextColourCleared, Count: 5},
+	wantLine(t, Change{Kind: ChangeTextColourCleared, Count: 5, Old: "3.1"}, // the owner's data: 3.1 (review L14)
 		"Folders: 5 of your folders had a text colour saved that HOPS 3.1 never used, because they have no colour of "+
 			"their own. HOPS 3.2 would use it, so it was removed, and these folders look exactly as before. Nothing to do. "+
 			"To give a folder's text a colour, open the folder's pencil and choose Text colour.")

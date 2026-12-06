@@ -100,16 +100,14 @@ func (cc catConv) icon(list string, id int64, name, icon string) error {
 
 // ---- names: never two categories with one name ---------------------------------------------------------
 
-// releaseLine names the release line old data of form came from, as a renamed category of yours carries it (like
-// the Sample's "<name> 3.2"): the last release line of that form.
-func releaseLine(form OldForm) string {
-	switch form {
-	case OldHOPS2:
-		return "2.2"
-	case OldHOPS3:
-		return "3.1"
+// releaseSuffix is what a renamed category of yours carries after its name (like the Sample's "<name> 3.2"): the
+// release line its data came from (OldConverted.Release), or "(older HOPS)" when HOPS can't tell which (controller,
+// 2026-12-06, review L14).
+func releaseSuffix(release string) string {
+	if release == "" {
+		return " (older HOPS)"
 	}
-	return "3.2"
+	return " " + release
 }
 
 // uniqueCategoryNames, after the conversion wrote list's categories (R3.6c round 2; the store refuses such a name
@@ -185,9 +183,9 @@ func uniqueCategoryNames(ctx context.Context, q querier, list, release string) (
 // lower case), at most 100 characters (the base is shortened to fit).
 func freeCategoryName(base, release string, taken map[string]bool) string {
 	for n := 1; ; n++ {
-		suffix := " " + release
+		suffix := releaseSuffix(release)
 		if n > 1 {
-			suffix = fmt.Sprintf(" %s (%d)", release, n)
+			suffix = fmt.Sprintf("%s (%d)", releaseSuffix(release), n)
 		}
 		b := []rune(base)
 		if room := 100 - len([]rune(suffix)); len(b) > room {

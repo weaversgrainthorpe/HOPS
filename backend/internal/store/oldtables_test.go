@@ -532,13 +532,15 @@ func TestOldMissingTables(t *testing.T) {
 		}
 	}
 	// F7(d), controller 2026-11-29: phase 2.4 makes the admin "admin"/"admin" as a fresh install does; the words
-	// say so and what to do.
-	newAdmin := "use the user name admin and the password admin; HOPS then asks you to choose a new password"
-	if c := changesOf(out, ChangeNoAdmin); len(c) != 1 || c[0].Words() != "Signing in: your old data had no admin account HOPS could keep, so HOPS made a new one. To sign in: "+newAdmin {
+	// say so and what to do. The reader sees the list only once signed in, so it says how to sign in from now on
+	// (review 3.6c list, L8).
+	newAdmin := "so HOPS made a new one, named admin, and asked you to choose its password when you first signed in. " +
+		"To sign in from now on: use the user name admin, with the password you chose"
+	if c := changesOf(out, ChangeNoAdmin); len(c) != 1 || c[0].Words() != "Signing in: your old data had no admin account HOPS could keep, "+newAdmin {
 		t.Fatalf("%+v", c)
 	}
 	noUsers := mustUpgradeOld(t, oldDB(t, "v3.1.0", `DROP TABLE users`), OldHOPS3)
-	if c := changeFor(t, noUsers, ChangeOldTableMissing, "users"); c.Words() != "Signing in: your old data had no admin account, so HOPS made a new one. To sign in: "+newAdmin ||
+	if c := changeFor(t, noUsers, ChangeOldTableMissing, "users"); c.Words() != "Signing in: your old data had no admin account, "+newAdmin ||
 		strings.Contains(c.Words(), "users") {
 		t.Fatalf("%q", c.Words())
 	}
@@ -662,7 +664,7 @@ VALUES ('user/nas', 'My NAS', 'mdi:nas', 'media', '[5000, 99999, 5000, 5001]', '
 	if err := old.QueryRow(`SELECT based_on_fingerprint FROM detectors WHERE builtin_key = 'core/not-in-310'`).Scan(&unknown); err != nil || unknown.Valid {
 		t.Fatalf("%v %v", unknown, err)
 	}
-	if c := changeFor(t, out, ChangeEntryFixed, "user_detectors"); c.Reason != reasonBaseUnknown || !strings.Contains(c.Words(), "doesn't say which version of the built-in you changed, so it is marked out of date. To compare it") {
+	if c := changeFor(t, out, ChangeEntryFixed, "user_detectors"); c.Reason != reasonBaseUnknown || !strings.Contains(c.Words(), "doesn't say which version of the built-in you changed, so it is marked out of date. To check it: Settings › Discovery › Detectors") {
 		t.Fatalf("%+v %q", c, c.Words())
 	}
 	ds, err = ReadDetectors(context.Background(), old)
@@ -791,8 +793,8 @@ func TestOldAdminSecretsAndDates(t *testing.T) {
 		`UPDATE app_settings SET value = '24' WHERE key = 'auth.session_lifetime_hours'`)
 	out := mustUpgradeOld(t, db, OldHOPS3)
 	wantRows(t, db, `SELECT username || ' ' || must_change_password FROM admin`, "admin 1")
-	if c := changeFor(t, out, ChangeEntryDropped, "users"); c.Words() != `Signing in: your old data had a second user name, "bob", but HOPS has one admin, so it wasn't kept. `+
-		`To sign in: use the first user name, with its password` {
+	if c := changeFor(t, out, ChangeEntryDropped, "users"); c.Words() != `Signing in: your old data had a second user name, "bob", but HOPS has one admin, "admin", so "bob" wasn't kept. `+
+		`To sign in: use the user name "admin", with its password` {
 		t.Fatalf("%q", c.Words())
 	}
 	wantRows(t, db, `SELECT name || ' ' || hex(value) || ' ' || created_at FROM server_secrets ORDER BY name`,

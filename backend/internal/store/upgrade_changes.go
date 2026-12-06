@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -171,16 +172,16 @@ func writeChanges(ctx context.Context, q querier, id int64, seq int, changes []C
 		nv, nk, nCut := storedValue(c.New)
 		if _, err := q.ExecContext(ctx, `INSERT INTO upgrade_changes (notice_id, seq, kind, place_kind, place_id, place_name,
   place_dashboard, place_tab, place_folder, place_part, field, reason, shows_now, old_value, old_kind, new_value, new_kind,
-  count, detail, shortened) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, seq+i, c.Kind,
+  count, detail, shortened, about_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, seq+i, c.Kind,
 			nullText(c.Place.Kind), nullText(c.ID), nullText(c.Place.Name), nullText(c.Place.Dashboard),
 			nullText(c.Place.Tab), nullText(c.Place.Folder), nullText(c.Place.Part), nullText(c.Field), nullText(c.Reason),
 			nullText(c.ShowsNow),
-			ov, ok, nv, nk, nullCount(c.Count), nullText(c.Cause), boolInt(c.Shortened || oCut || nCut)); err != nil {
+			ov, ok, nv, nk, nullCount(c.Count), nullText(c.Cause), boolInt(c.Shortened || oCut || nCut), nullMoment(c.At)); err != nil {
 			return failure(noticeFailed, "adding the upgrade's list", err)
 		}
 		for j, m := range c.Moved {
-			if _, err := q.ExecContext(ctx, `INSERT INTO upgrade_change_moved (notice_id, seq, position, item_id, name, x, y)
-  VALUES (?, ?, ?, ?, ?, ?, ?)`, id, seq+i, j, nullText(m.ID), m.Name, m.X, m.Y); err != nil {
+			if _, err := q.ExecContext(ctx, `INSERT INTO upgrade_change_moved (notice_id, seq, position, item_id, name, kind, x, y)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, seq+i, j, nullText(m.ID), m.Name, movedKind(m.Kind), m.X, m.Y); err != nil {
 				return failure(noticeFailed, "adding the upgrade's list", err)
 			}
 		}
@@ -219,7 +220,7 @@ func readChanges(ctx context.Context, q querier) (map[int64][]Change, error) {
 	rows, err := q.QueryContext(ctx, `SELECT notice_id, seq, kind, coalesce(place_kind, ''), coalesce(place_id, ''),
   coalesce(place_name, ''), coalesce(place_dashboard, ''), coalesce(place_tab, ''), coalesce(place_folder, ''),
   coalesce(place_part, ''), coalesce(field, ''), coalesce(reason, ''), coalesce(shows_now, ''), old_value, old_kind, new_value, new_kind,
-  coalesce(count, 0), coalesce(detail, ''), shortened FROM upgrade_changes ORDER BY notice_id, seq`)
+  coalesce(count, 0), coalesce(detail, ''), shortened, coalesce(about_at, 0) FROM upgrade_changes ORDER BY notice_id, seq`)
 	if err != nil {
 		return nil, failure(noticeReadFailed, "reading the upgrade's lists", err)
 	}
@@ -231,7 +232,7 @@ func readChanges(ctx context.Context, q querier) (map[int64][]Change, error) {
 		var short int
 		var ov, ok, nv, nk sql.NullString
 		if err := rows.Scan(&id, &seq, &c.Kind, &c.Place.Kind, &c.ID, &c.Place.Name, &c.Place.Dashboard, &c.Place.Tab,
-			&c.Place.Folder, &c.Place.Part, &c.Field, &c.Reason, &c.ShowsNow, &ov, &ok, &nv, &nk, &c.Count, &c.Cause, &short); err != nil {
+			&c.Place.Folder, &c.Place.Part, &c.Field, &c.Reason, &c.ShowsNow, &ov, &ok, &nv, &nk, &c.Count, &c.Cause, &short, &c.At); err != nil {
 			return nil, failure(noticeReadFailed, "reading a line of the upgrade's list", err)
 		}
 		c.Shortened = short == 1
@@ -252,7 +253,7 @@ func readChanges(ctx context.Context, q querier) (map[int64][]Change, error) {
 
 // readMoved is what each listing line says was moved to make room (upgrade_change_moved), by notice and line.
 func readMoved(ctx context.Context, q querier) (map[[2]int64][]MovedItem, error) {
-	rows, err := q.QueryContext(ctx, `SELECT notice_id, seq, coalesce(item_id, ''), name, x, y FROM upgrade_change_moved
+	rows, err := q.QueryContext(ctx, `SELECT notice_id, seq, coalesce(item_id, ''), name, kind, x, y FROM upgrade_change_moved
   ORDER BY notice_id, seq, position`)
 	if err != nil {
 		return nil, failure(noticeReadFailed, "reading the upgrade's lists", err)
@@ -262,7 +263,7 @@ func readMoved(ctx context.Context, q querier) (map[[2]int64][]MovedItem, error)
 	for rows.Next() {
 		var id, seq int64
 		var m MovedItem
-		if err := rows.Scan(&id, &seq, &m.ID, &m.Name, &m.X, &m.Y); err != nil {
+		if err := rows.Scan(&id, &seq, &m.ID, &m.Name, &m.Kind, &m.X, &m.Y); err != nil {
 			return nil, failure(noticeReadFailed, "reading a line of the upgrade's list", err)
 		}
 		out[[2]int64{id, seq}] = append(out[[2]int64{id, seq}], m)
@@ -280,4 +281,12 @@ func upgradeDetail(c Change) (string, bool) {
 		return strings.Trim(textOf(c.Old)+": "+c.Cause, ": "), true
 	}
 	return "", false
+}
+
+// movedKind is a moved thing's kind as stored: one of ItemKinds, a tile ("link") when the layout step didn't say.
+func movedKind(k string) string {
+	if slices.Contains(ItemKinds, k) {
+		return k
+	}
+	return KindLink
 }

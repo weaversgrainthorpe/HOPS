@@ -164,13 +164,18 @@ type Change struct {
 	// Moved is what a folder's growth pushed down to make room (ChangeFolderGrown), each at its new place:
 	// named on the folder's line, never moved without being listed (upgrade_change_moved).
 	Moved []MovedItem `json:"moved,omitempty"`
+	// At is a moment the line names (ms UTC; 0 for none): a backup's made-at, so the line names the backup as
+	// Settings › Backups shows it (review L16). Its words carry BackupMomentMark where the page puts it.
+	At int64 `json:"at,omitempty"`
 }
 
 // MovedItem is an item on the same tab moved down to make room for a folder made bigger: its inner
-// reference (Details), its name as it was, and its new place (Details).
+// reference (Details), its name as it was, its kind (one of ItemKinds: the line says "the tile", "the folder"; review
+// L9) and its new place (Details).
 type MovedItem struct {
 	ID   string `json:"id,omitempty"`
 	Name string `json:"name"`
+	Kind string `json:"kind"`
 	X    int    `json:"x"`
 	Y    int    `json:"y"`
 }
@@ -586,8 +591,12 @@ func WordsFor(c Change) string {
 		return fmt.Sprintf("Tidy-up: %s left over from HOPS 2, which HOPS 3 never used, %s removed from your dashboards. "+
 			"Nothing you see has changed. %s", countOf(c.Count, "setting"), wasWere(c.Count), nothingToDo)
 	case ChangeClamped:
+		looks := ", and may look a little different" // what shows; a length of time says no more than its new value (L13)
+		if secondsFields[c.Field] || minutesFields[c.Field] {
+			looks = ""
+		}
 		return lineAt(c.Place, thing+" had "+what+" set to "+valueWords(c.Field, c.Old)+", outside what HOPS allows, so it is now "+
-			valueWords(c.Field, c.New)+", and may look a little different. "+changeIt(c))
+			valueWords(c.Field, c.New)+looks+". "+changeIt(c))
 	case ChangeRounded:
 		return lineAt(c.Place, thing+" had "+what+" set to "+valueWords(c.Field, c.Old)+", which must be a whole number, so it is now "+
 			valueWords(c.Field, c.New)+". "+nothingToDo)
@@ -621,8 +630,8 @@ func WordsFor(c Change) string {
 		return lineAt(c.Place, pic+" used a picture that is the same as "+quotedText(textOf(c.New))+" in "+yoursList(c)+
 			", so HOPS keeps one copy and uses it here too. "+looksTheSame(c)+". "+nothingToDo)
 	case ChangePictureMissing:
-		return lineAt(c.Place, pic+" used a picture as "+pictureWhat(c.Field)+" that wasn't in HOPS's data folder, so it was "+
-			"removed and "+showsNow(c)+". "+chooseAnother(c))
+		return lineAt(c.Place, pic+" used a picture as "+pictureWhat(c.Field)+" that HOPS couldn't find among its files, so it "+
+			"was removed and "+showsNow(c)+". "+chooseAnother(c))
 	case ChangePictureUnusable:
 		why := "wasn't a picture HOPS can use"
 		switch c.Reason {
@@ -713,10 +722,10 @@ func WordsFor(c Change) string {
 			textOf(c.New)+". Your bookmarks still work. "+nothingToDo)
 	case ChangeNoDashboards:
 		return "Your dashboards: there were no dashboards in your old data, so HOPS starts with none of yours. If you " +
-			"expected some, to restore an earlier backup: Settings › Backups, click Restore beside it"
+			"expected some, to restore an earlier backup: Settings › Backups, click Restore beside the backup you want"
 	case ChangeRenamed:
-		return lineAt(c.Place, thing+" and another were stored under the same inner name in your old data; HOPS now keeps "+
-			"them apart. Nothing you see has changed. "+nothingToDo)
+		return lineAt(c.Place, thing+" and something else on your dashboards were saved in a way that let HOPS mix them up; "+
+			"HOPS now tells them apart. Nothing you see has changed. "+nothingToDo)
 	case ChangeSizeSet:
 		w := thing + " had a size HOPS doesn't know"
 		if v := scalarWords("size", c.Old); v != "" {
@@ -724,46 +733,98 @@ func WordsFor(c Change) string {
 		}
 		return lineAt(c.Place, w+", so it is now Medium. To change it: "+editWords(c.Place)+", and choose a size")
 	case ChangeV2Setting:
-		w := "Settings: HOPS 2's setting " + v2SettingWords[c.Field]
-		if c.Field != v2CustomCSSKey {
-			w += " (" + quotedText(textOf(c.Old))
-			if d := textOf(c.New); d != "" {
-				w += fmt.Sprintf(", the dashboard %q", trunc(d))
-			}
-			w += ")"
-		} else {
-			w += " (your own style sheet)"
-		}
-		return w + " isn't one HOPS 3 has, so it was removed. " + nothingToDo
+		return v2SettingLine(c)
 	case ChangeFolderGrown:
 		// Owner, 2026-12-05 (line 7, "yes"); no grid units.
 		short, bigger := grownWords(textOf(c.Old), textOf(c.New))
 		w := thing + " was slightly too " + short + " for HOPS 3.2, so it is now a little " + bigger
 		if len(c.Moved) > 0 {
-			names := make([]string, len(c.Moved))
-			for i, m := range c.Moved {
-				names[i] = quotedText(nameOr(m.Name))
-			}
-			w += ", and " + andList(names) + " moved down to make room"
+			w += ", and " + movedWords(c.Moved) + " moved down to make room"
 		}
 		return lineAt(c.Place, w+". Nothing was lost. Nothing to do, but you may want to look at the tab and tidy it")
 	case ChangeInnerClosed:
 		return fmt.Sprintf("Your dashboards: %s inside other folders %s closed, because HOPS 3.2 opens a folder inside a "+
-			"folder in place when you click it (HOPS 3.1 showed it as its folder tile anyway). %s", countOf(c.Count, "folder"),
-			wasWere(c.Count), nothingToDo)
+			"folder in place when you click it (%s showed it as its folder tile anyway). %s", countOf(c.Count, "folder"),
+			wasWere(c.Count), olderHOPS(c), nothingToDo)
 	case ChangeTextColourCleared:
 		// Owner, 2026-12-05 (line 8, "ok").
 		if c.Count == 1 {
-			return "Folders: 1 of your folders had a text colour saved that HOPS 3.1 never used, because it has no colour of " +
+			return "Folders: 1 of your folders had a text colour saved that " + olderHOPS(c) + " never used, because it has no colour of " +
 				"its own. HOPS 3.2 would use it, so it was removed, and this folder looks exactly as before. Nothing to do. " +
 				"To give a folder's text a colour, open the folder's pencil and choose Text colour"
 		}
-		return "Folders: " + CountText(c.Count) + " of your folders had a text colour saved that HOPS 3.1 never used, because " +
+		return "Folders: " + CountText(c.Count) + " of your folders had a text colour saved that " + olderHOPS(c) + " never used, because " +
 			"they have no colour of their own. HOPS 3.2 would use it, so it was removed, and these folders look exactly as " +
 			"before. Nothing to do. To give a folder's text a colour, open the folder's pencil and choose Text colour"
 	}
 	// A kind with no words is a bug; it is still said, never dropped.
 	return lineAt(c.Place, "HOPS changed something it has no words for here; Details say what. "+nothingToDo)
+}
+
+// olderHOPS names the release the old data came from (Old; controller, 2026-12-06, review L14): "HOPS 3.0"; "your
+// older HOPS" when HOPS couldn't tell which (OldConverted.Release).
+func olderHOPS(c Change) string {
+	if r := textOf(c.Old); r != "" {
+		return "HOPS " + r
+	}
+	return "your older HOPS"
+}
+
+// movedWords names what a folder made bigger pushed down, each by its kind (owner, 2026-12-05, line 7: "the
+// folders/tiles "<a>" and "<b>""; review L9): `the tiles "a" and "b"` when all are one kind, else `the tile "a" and
+// the folder "b"`.
+func movedWords(moved []MovedItem) string {
+	same := true
+	for _, m := range moved {
+		same = same && kindWord(m.Kind) == kindWord(moved[0].Kind)
+	}
+	names := make([]string, len(moved))
+	for i, m := range moved {
+		names[i] = quotedText(nameOr(m.Name))
+		if !same {
+			names[i] = "the " + kindWord(m.Kind) + " " + names[i]
+		}
+	}
+	if !same {
+		return andList(names)
+	}
+	kind := "the " + kindWord(moved[0].Kind)
+	if len(moved) > 1 {
+		kind += "s"
+	}
+	return kind + " " + andList(names)
+}
+
+// v2SettingLine is a HOPS 2 setting HOPS 3 doesn't have: what that changed for the reader and HOPS 3's way, with the
+// real labels (review L5; USER_GUIDE: "The same list names each one and what to do instead").
+func v2SettingLine(c Change) string {
+	const theme = "click Theme settings in the top bar"
+	label, old := v2SettingWords[c.Field], textOf(c.Old)
+	w := "Settings: HOPS 2's " + label
+	switch c.Field {
+	case v2CustomCSSKey:
+		return w + " (your own style sheet) can't be used by HOPS 3, so your dashboards no longer use it and may look " +
+			"different. To change the colours: " + theme + ", choose a Theme preset, and click Save"
+	case configdoc.V2ThemeMode:
+		w += " was " + quotedText(old) + ". HOPS 3 keeps the brightness in each browser instead, starting at Dark, so HOPS " +
+			"now shows dark. "
+		if mode := map[string]string{"light": "Light", "auto": "Auto"}[strings.ToLower(strings.TrimSpace(old))]; mode != "" {
+			return w + "To choose it again: " + theme + ", choose " + mode + " under Brightness mode, and click Save"
+		}
+		return w + "To choose another: " + theme + ", choose a Brightness mode, and click Save"
+	case configdoc.V2SearchHotkey:
+		return w + " was " + quotedText(old) + ". HOPS 3 always opens Search with the / key, so " + quotedText(old) +
+			" no longer does. " + nothingToDo
+	case configdoc.V2DefaultView:
+		const order = "HOPS 3 opens the top dashboard on Settings › Dashboards instead. "
+		if d := textOf(c.New); d != "" {
+			return w + " made HOPS's address open the dashboard " + quotedText(d) + ". " + order + "To change which: on " +
+				"Settings › Dashboards, click To the top on the row of " + quotedText(d) + ", then click Save"
+		}
+		return w + " made HOPS's address open " + quotedText(old) + ". " + order + "To choose which: on Settings › " +
+			"Dashboards, click To the top on that dashboard's row, then click Save"
+	}
+	return w + " (" + quotedText(old) + ") isn't one HOPS 3 has, so it was removed. " + nothingToDo
 }
 
 // yoursList is the list a picture of the line's field is in: "your uploaded icons (Settings › Icons)".

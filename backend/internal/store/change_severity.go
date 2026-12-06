@@ -1,5 +1,7 @@
 package store
 
+import "github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+
 // How much each line of the upgrade's list matters to the reader (Ruling R29; owner, 2026-12-05, "Header + order":
 // lines to look at first, then the information-only ones, each ending "Nothing to do."). Two classes, one per kind
 // (and, where a kind's line differs by its reason, per reason): "look at" (the line asks something of the reader, a
@@ -10,7 +12,7 @@ package store
 var infoKinds = map[string]bool{
 	ChangeHidden: true, ChangeLeftovers: true, ChangeRounded: true, ChangeColourWritten: true, ChangeFolderColour: true,
 	ChangePictureMerged: true, ChangePictureFromData: true, ChangeOutsideCopied: true, ChangeOutsideBuiltIn: true,
-	ChangeOldName: true, ChangeUnknownField: true, ChangeRenamed: true, ChangeV2Setting: true, ChangeInnerClosed: true,
+	ChangeOldName: true, ChangeUnknownField: true, ChangeRenamed: true, ChangeInnerClosed: true,
 	ChangeTextColourCleared: true, ChangeSettingsAtDefault: true, ChangeBuiltInKept: true, ChangeEntryMerged: true,
 	ChangeNotCarried: true, ChangeNoticeDropped: true, ChangeStatusFresh: true, ChangeListPictureMerged: true,
 	ChangeListOutsideCopied: true, ChangeListOutsideBuiltIn: true, ChangeListPictureFromData: true, ChangeFileNotKept: true,
@@ -34,7 +36,10 @@ func (c Change) LookAt() bool {
 	case ChangeAddressGiven:
 		return c.Reason == reasonAddressTakenAgain
 	case ChangeBackupNumber:
-		return c.Reason == reasonUnreadable || c.Count > 0 || numberOf(c.Old) != numberOf(c.New)
+		// Brought up to the least (Old < New) asks nothing (review L11).
+		return c.Reason == reasonUnreadable || c.Count > 0 || numberOf(c.Old) > numberOf(c.New)
+	case ChangeV2Setting:
+		return c.Field != configdoc.V2SearchHotkey // the others changed what the reader sees, and say how (review L5)
 	case ChangeSettingDropped:
 		switch c.Reason {
 		case reasonTestBuildAddress, reasonSyslogOff, reasonUnknownSetting, reasonSameNetwork:
@@ -42,6 +47,9 @@ func (c Change) LookAt() bool {
 		}
 		return true
 	case ChangeEntryDropped:
+		if c.Reason == reasonBuiltInGone || (c.Field == "icons" && c.Reason == reasonIconUnknown) {
+			return false // what used it has its own line (reviews L3, L17)
+		}
 		return c.Field != "server_secrets" && !(c.Reason == reasonUnreadable && !detectorOrCategory(c.Field))
 	case ChangeEntryFixed:
 		switch c.Reason {

@@ -463,7 +463,7 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	// yours, is renamed for the release it came from, and listed (R3.6c round 2).
 	var renamed []Change
 	for _, list := range CategoryLists {
-		cs, err := uniqueCategoryNames(ctx, tx, list, releaseLine(u.form))
+		cs, err := uniqueCategoryNames(ctx, tx, list, oc.Release)
 		if err != nil {
 			return nil, err
 		}
@@ -481,6 +481,7 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 		return nil, err
 	}
 	changes := append(append(append(append([]Change(nil), oc.Changes...), fr.Changes...), renamed...), conv.Changes...)
+	changes = markOtherSettingLines(namedRelease(changes, oc.Release))
 	if err := upgradeStepIn(stepSaved, tx); err != nil {
 		return nil, err
 	}
@@ -1232,4 +1233,38 @@ func fileSHA256(path string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// namedRelease gives the lines that name the release the old data came from (folders closed, text colours cleared)
+// that release (OldConverted.Release; "" when HOPS can't tell: "your older HOPS"; review L14).
+func namedRelease(changes []Change, release string) []Change {
+	for i, c := range changes {
+		switch c.Kind {
+		case ChangeInnerClosed, ChangeTextColourCleared:
+			if c.Old == nil && release != "" {
+				changes[i].Old = release
+			}
+		}
+	}
+	return changes
+}
+
+// settingLineKinds are the lines that name a setting (each starts "Settings:" and says what became of it).
+var settingLineKinds = map[string]bool{ChangeSettingDefault: true, ChangeSettingClamped: true, ChangeSettingDropped: true,
+	ChangeV2Setting: true}
+
+// markOtherSettingLines: the one settings line says "apart from the settings named in other lines of this list" only
+// when the list has another setting line (owner, 2026-12-06, "ok": review L10), wherever that line came from (the old
+// tables, or HOPS 2's own settings in the document).
+func markOtherSettingLines(changes []Change) []Change {
+	others := false
+	for _, c := range changes {
+		others = others || settingLineKinds[c.Kind]
+	}
+	for i, c := range changes {
+		if c.Kind == ChangeSettingsAtDefault {
+			changes[i].Old = others
+		}
+	}
+	return changes
 }

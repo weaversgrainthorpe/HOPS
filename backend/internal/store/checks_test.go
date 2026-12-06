@@ -48,12 +48,12 @@ var fixture = []string{
 	`INSERT INTO db_health VALUES (1, 1, 'sound', NULL, NULL, NULL)`,
 	`INSERT INTO notices VALUES (1, 'backup-failed', 'hops-backup-x', 1, 1, 1, 'disk full')`,
 	`INSERT INTO notice_items VALUES (1, 0, 'Plex', 'missing', NULL)`,
-	`INSERT INTO upgrade_changes VALUES (1, 0, 'clamped', 'link', 'l1', 'Plex', 'Home', 'Main', 'Apps', 'background', 'opacity', 'too-big', 'generic-icon', '1.5', 'number', '1', 'number', 2, 'cause', 0),
-		(1, 1, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'true', 'yes-no', '2,-', 'per-page', NULL, NULL, 0),
-		(1, 2, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '26', 'picture-data', '4,4', 'size', NULL, NULL, 0),
-		(1, 3, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '26', 'picture-data', 'false', 'yes-no', NULL, NULL, 0),
-		(1, 4, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '1,2', 'size', '7', 'number', NULL, NULL, 0)`,
-	`INSERT INTO upgrade_change_moved VALUES (1, 0, 0, 'l1', 'Plex', 6, 9)`,
+	`INSERT INTO upgrade_changes VALUES (1, 0, 'clamped', 'link', 'l1', 'Plex', 'Home', 'Main', 'Apps', 'background', 'opacity', 'too-big', 'generic-icon', '1.5', 'number', '1', 'number', 2, 'cause', 0, 1764482400000),
+		(1, 1, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'true', 'yes-no', '2,-', 'per-page', NULL, NULL, 0, NULL),
+		(1, 2, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '26', 'picture-data', '4,4', 'size', NULL, NULL, 0, NULL),
+		(1, 3, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '26', 'picture-data', 'false', 'yes-no', NULL, NULL, 0, NULL),
+		(1, 4, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '1,2', 'size', '7', 'number', NULL, NULL, 0, NULL)`,
+	`INSERT INTO upgrade_change_moved VALUES (1, 0, 0, 'l1', 'Plex', 'link', 6, 9)`,
 	`INSERT INTO once_done VALUES ('first-start', 1)`,
 	`INSERT INTO data_facts VALUES (1, '3.2.0', 1)`,
 	`INSERT INTO admin VALUES (1, 'admin', 'hash', 0)`,
@@ -434,9 +434,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 402: a backup's content print, 64 lower-case hex digits (owner checkpoint 2026-12-05: no duplicate backups);
 	// 405: upgrade_change_moved's position, x and y, each at least 0 (Task R3.6b: what a folder made bigger moved);
 	// 407: backup_picture_names' path not blank and picture_sha256 a fingerprint (Task R3.6b fix round, S9).
-	// 408: notice_items.kind, a fact HOPS's code names (Task R3.6c, batch-2 review C7).
-	if len(names) != 408 {
-		t.Errorf("the schema has %d named rules, the design 408", len(names))
+	// 408: notice_items.kind, a fact HOPS's code names (Task R3.6c, batch-2 review C7);
+	// 409: upgrade_change_moved.kind, what a folder made bigger moved, named by its kind (Task R3.6c, review L9).
+	if len(names) != 409 {
+		t.Errorf("the schema has %d named rules, the design 409", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

@@ -307,6 +307,9 @@ type OldConverted struct {
 	// BackupSettingsMoved: the old data held 3.0 or 3.1's backup settings, now one number (ChangeBackupNumber), so the
 	// first automatic clean-up waits a day (Task 172): the upgrade records when (once_done, onceFirstCleanupWait).
 	BackupSettingsMoved bool
+	// Release is the release line the old data came from, as the upgrade's list names it ("3.0", "3.1", "3.2"), or ""
+	// when HOPS can't tell (any HOPS 2 release; 3.x data with no settings) (controller, 2026-12-06, review L14).
+	Release string
 }
 
 // OldIconPicture is one icon of yours whose picture is a file.
@@ -351,6 +354,7 @@ func (d *OldTables) Write(ctx context.Context, q querier, now int64) (*OldConver
 	c := &oldConv{ctx: ctx, q: q, d: d, now: now, iconRows: map[string]string{},
 		catPointers: map[string]string{}, out: &OldConverted{StatusTrackingSince: now}}
 	c.tablesThere()
+	c.out.Release = oldRelease(d)
 	steps := []func() error{c.admin, c.secrets, c.settings, c.iconCategories, c.icons, c.detectors, c.onceRecords}
 	for _, step := range steps {
 		if err := step(); err != nil {
@@ -360,6 +364,31 @@ func (d *OldTables) Write(ctx context.Context, q querier, now int64) (*OldConver
 	c.notices()
 	c.notCarried()
 	return c.out, nil
+}
+
+// release31Key is a setting HOPS 3.1 added and seeds at every start, so 3.1's data always holds it and 3.0's never does.
+const release31Key = "display.signed_out_buttons"
+
+// oldRelease tells which release line old data came from (review L14): a 3.2 build's form is 3.2; 3.0 and 3.1 share
+// one form, told apart by release31Key, when the settings are there to tell; HOPS 2's releases share one form and can't
+// be told apart ("").
+func oldRelease(d *OldTables) string {
+	switch d.Form {
+	case OldHOPS32Dev:
+		return "3.2"
+	case OldHOPS3:
+		rows := d.rows["app_settings"]
+		if len(rows) == 0 {
+			return ""
+		}
+		for _, r := range rows {
+			if strings.TrimSpace(r.text("key")) == release31Key {
+				return "3.1"
+			}
+		}
+		return "3.0"
+	}
+	return ""
 }
 
 // tablesThere lists an expected table that isn't there, and a normally filled one that is empty.
@@ -388,9 +417,16 @@ func (c *oldConv) admin() error {
 		b, _ := users[j].integer("id")
 		return a < b
 	})
+	admin := "admin" // the admin HOPS makes when the first user can't be kept (ChangeNoAdmin)
+	if len(users) > 0 {
+		if n := strings.TrimSpace(users[0].text("username")); n != "" && users[0].text("password_hash") != "" {
+			admin = n
+		}
+	}
 	for i, u := range users {
 		if i > 0 {
-			c.note(Change{Kind: ChangeEntryDropped, Field: "users", Old: u.text("username"), Reason: reasonSecondAdmin})
+			// The line names the admin that was kept (review L8).
+			c.note(Change{Kind: ChangeEntryDropped, Field: "users", Old: u.text("username"), New: admin, Reason: reasonSecondAdmin})
 			continue
 		}
 		name, hash := strings.TrimSpace(u.text("username")), u.text("password_hash")

@@ -167,12 +167,14 @@ func settingValueWords(key string, v any) string {
 
 // newAdminWords: with no admin account kept, the start-up upgrade (phase 2.4) makes one as a fresh install does
 // today (database.go's runMigrations: admin/admin, a new password asked for at the first sign-in; controller,
-// 2026-11-29, F7(d)). Phase 2.2 only says so; 2.4 makes the row in the same transaction.
-const newAdminWords = "use the user name admin and the password admin; HOPS then asks you to choose a new password"
+// 2026-11-29, F7(d)). Phase 2.2 only says so; 2.4 makes the row in the same transaction. The reader sees the list
+// only once signed in, so it says what HOPS did and how to sign in from now on (review L8).
+const newAdminWords = "so HOPS made a new one, named admin, and asked you to choose its password when you first signed " +
+	"in. To sign in from now on: use the user name admin, with the password you chose"
 
 // missingTableWords: what a missing table that its release always has means now, for the reader (F1; R29).
 var missingTableWords = map[string]string{
-	"users": "Signing in: your old data had no admin account, so HOPS made a new one. To sign in: " + newAdminWords,
+	"users": "Signing in: your old data had no admin account, " + newAdminWords,
 	"app_settings": "Settings: your old data had no settings, so every setting has HOPS's default. To set yours: " +
 		"Settings › Global settings",
 	"icon_categories": "Icons: your old data had no icon categories, so none of yours were carried. To make them " +
@@ -244,14 +246,23 @@ func backupNumberWords(c Change) string {
 	w += "Yours is now " + CountText(n) + ": HOPS keeps your newest " + CountText(n) + " backups, plus every one you pin. "
 	switch {
 	case c.Count > 0:
+		// Review L12: when the deleting starts (the first clean-up waits a day: once_done first-cleanup-wait), and
+		// that pinned ones are kept.
 		return w + "Before, it kept your newest " + CountText(before) + " and also every backup newer than " +
-			hopstime.DurationWords(time.Duration(c.Count)*24*time.Hour) + "; HOPS 3.2 doesn't keep backups by age, so older " +
-			"ones beyond your newest " + CountText(n) + " will be deleted. To keep a backup: Settings › Backups, click its " +
-			"pin. To keep more: " + backupNumberHow
+			hopstime.DurationWords(time.Duration(c.Count)*24*time.Hour) + "; HOPS 3.2 doesn't keep backups by age, so from " +
+			"a day after the upgrade its automatic clean-ups delete the older ones that aren't pinned, beyond your newest " +
+			CountText(n) + ". To keep a backup: Settings › Backups, click its pin. To keep more: " + backupNumberHow
 	case before > n:
+		// Only from data no released HOPS wrote: 3.0 and 3.1 kept at most 100 by number.
 		return w + "Before, it kept your newest " + CountText(before) + ". To keep more: " + backupNumberHow
-	case before < n && before > 0:
-		return w + "Before, it kept your newest " + CountText(before) + ". To keep fewer: " + backupNumberHow
+	case before < n:
+		// Brought up to the setting's least (review L11): "To keep fewer" can't be done, so the line asks nothing.
+		was := "your newest " + CountText(before)
+		if before == 0 {
+			was = "none by number"
+		}
+		return w + "Before, it kept " + was + "; HOPS keeps at least " + CountText(n) + ". " + nothingToDo + ". To keep more: " +
+			backupNumberHow
 	}
 	return w + "That is what it kept before. " + nothingToDo + ". To keep more or fewer: " + backupNumberHow
 }
@@ -421,8 +432,7 @@ func oldWords(c Change) (string, bool) {
 		return "Status checks: HOPS 3.2 starts its status checks afresh, so each tile shows its state again after its first " +
 			"check, and Dead links counts from the upgrade. " + nothingToDo, true
 	case ChangeNoAdmin:
-		return "Signing in: your old data had no admin account HOPS could keep, so HOPS made a new one. To sign in: " +
-			newAdminWords, true
+		return "Signing in: your old data had no admin account HOPS could keep, " + newAdminWords, true
 	}
 	return "", false
 }
@@ -436,8 +446,15 @@ var emptyTableNext = map[string]string{
 func entryDroppedWords(c Change, area, name string, named func() string) string {
 	switch {
 	case c.Reason == reasonSecondAdmin:
+		// Review L8: names the admin that was kept (New); an older stored line without it says "the first user name".
+		admin := "the first user name"
+		if a := textOf(c.New); a != "" {
+			admin = "the user name " + quotedText(a)
+			return "Signing in: your old data had a second user name, " + name + ", but HOPS has one admin, " + quotedText(a) +
+				", so " + name + " wasn't kept. To sign in: use " + admin + ", with its password"
+		}
 		return "Signing in: your old data had a second user name, " + name + ", but HOPS has one admin, so it wasn't kept. " +
-			"To sign in: use the first user name, with its password"
+			"To sign in: use " + admin + ", with its password"
 	case c.Field == "server_secrets":
 		return "Signing in: HOPS couldn't read one of its own security keys from your old data, so it made a new one. " +
 			"You may have to sign in again. Nothing else to do"
@@ -452,17 +469,24 @@ func entryDroppedWords(c Change, area, name string, named func() string) string 
 			"Discovery › Detectors, click Add detector"
 	case c.Field == "icons" && c.Reason == reasonBuiltInGone:
 		return "Icons: your changed copy of the built-in icon " + name + " is of one HOPS 3.2 no longer has, so it wasn't " +
-			"kept; anything that used it now shows its plain icon. To choose another for them: open each one's pencil " +
-			"in edit mode, and pick an icon"
+			"kept. " + iconUsesWords
 	case c.Field == "icons" && c.Reason == reasonIconUnknown:
-		return "Icons: your icon " + name + " was a copy of an icon HOPS 3.2 doesn't have, so it wasn't kept; anything " +
-			"that used it now shows its plain icon. To choose another for them: open each one's pencil in edit mode, and " +
-			"pick an icon"
+		return "Icons: your icon " + name + " was a copy of an icon HOPS 3.2 doesn't have, so it wasn't kept. " + iconUsesWords
+	case c.Field == "backgrounds" && c.Reason == reasonBuiltInGone:
+		// Review L3: an entry of the old backgrounds list that was a built-in HOPS 3.2 doesn't have.
+		return "Backgrounds: the built-in background " + name + " is one HOPS 3.2 no longer has, so it was removed from " +
+			"your backgrounds. Anything that used it has its own line in this list. " + nothingToDo
 	case c.Reason == reasonNoName:
 		return area + ": " + entry(named()) + " with no name couldn't be kept. To make it again: " + manageCategories(listOf(c.Field))
 	}
 	return area + ": " + named() + " couldn't be read, so it wasn't kept. " + nothingToDo
 }
+
+// iconUsesWords: an icon that wasn't kept. Each tile, folder or tab that used it has its own line in this list,
+// saying where it is and how to choose another (the document's conversion lists every built-in HOPS doesn't have,
+// convert.go), so this line points there (review L17).
+const iconUsesWords = "Anything that used it now shows its plain icon, and has its own line in this list saying where " +
+	"it is. Nothing to do here"
 
 // entry is "an icon category" for "the icon category".
 func entry(w string) string { return "an " + strings.TrimPrefix(w, "the ") }
@@ -510,7 +534,7 @@ func entryFixedWords(c Change, area, name string, named func() string) string {
 				"is kept, marked out of date, and still finds what it found. " + nothingToDo
 		case reasonBaseUnknown:
 			return "Discovery: your changed copy of the built-in detector " + name + " doesn't say which version of the " +
-				"built-in you changed, so it is marked out of date. To compare it with HOPS's own: " + edit
+				"built-in you changed, so it is marked out of date. To check it: " + edit
 		}
 	}
 	list := listOf(c.Field)

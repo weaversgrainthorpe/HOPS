@@ -108,9 +108,9 @@ var wantTables = map[string]string{
 	// phase 2.4, controller's ruling NC1 (2026-11-29): the listing's lines as typed facts
 	"upgrade_changes": "notice_id INTEGER, seq INTEGER, kind TEXT, place_kind TEXT, place_id TEXT, place_name TEXT, " +
 		"place_dashboard TEXT, place_tab TEXT, place_folder TEXT, place_part TEXT, field TEXT, reason TEXT, shows_now TEXT, " +
-		"old_value TEXT, old_kind TEXT, new_value TEXT, new_kind TEXT, count INTEGER, detail TEXT, shortened INTEGER",
+		"old_value TEXT, old_kind TEXT, new_value TEXT, new_kind TEXT, count INTEGER, detail TEXT, shortened INTEGER, about_at INTEGER",
 	// Task R3.6b: what a folder made bigger pushed down, named on its line
-	"upgrade_change_moved": "notice_id INTEGER, seq INTEGER, position INTEGER, item_id TEXT, name TEXT, x INTEGER, y INTEGER",
+	"upgrade_change_moved": "notice_id INTEGER, seq INTEGER, position INTEGER, item_id TEXT, name TEXT, kind TEXT, x INTEGER, y INTEGER",
 	"once_done":            "name TEXT, done_at INTEGER",
 	// §2.10
 	"data_facts":     "id INTEGER, last_run_version TEXT, status_tracking_since_at INTEGER",

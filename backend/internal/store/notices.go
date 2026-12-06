@@ -269,7 +269,7 @@ func UpgradeNoticeWords(release, when string, lines, lookAt int) string {
 	}
 	switch {
 	case lines == 0:
-		return w
+		return w + "; none of it needs anything from you" // still says how much it matters (review L18)
 	case lookAt == 0 && lines == 1:
 		return w + ": 1 change, which needs nothing from you"
 	case lookAt == 0:
@@ -443,6 +443,8 @@ type NoticeItem struct {
 	Words string
 	// LookAt: a line of the upgrade's list the reader may want to look at (Change.LookAt); never stored.
 	LookAt bool
+	// BackupAt: the backup's made-at the line's words name at BackupMomentMark (Change.At; 0 for none).
+	BackupAt int64
 }
 
 // ShownNotice is a stored notice with its words.
@@ -576,7 +578,7 @@ func ListNotices(ctx context.Context, q querier) ([]ShownNotice, error) {
 			ordered, lookAt := orderLines(cs)
 			out[i].LookAt = lookAt
 			for _, c := range ordered {
-				out[i].Items = append(out[i].Items, NoticeItem{Words: c.Words(), Detail: c.Detail(), LookAt: c.LookAt()})
+				out[i].Items = append(out[i].Items, NoticeItem{Words: c.Words(), Detail: c.Detail(), LookAt: c.LookAt(), BackupAt: c.At})
 			}
 		}
 	}

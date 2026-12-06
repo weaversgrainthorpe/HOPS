@@ -64,7 +64,7 @@ func TestGrowFolderMinimums_ReportsWhatMoved(t *testing.T) {
 	if len(g) != 1 {
 		t.Fatalf("growth %+v, want one", g)
 	}
-	want := []MovedItem{{ID: "beside", Name: "Beside", X: 6, Y: g[0].NewH}, {ID: "below", Name: "Below", X: 0, Y: g[0].NewH}}
+	want := []MovedItem{{ID: "beside", Name: "Beside", Kind: "tile", X: 6, Y: g[0].NewH}, {ID: "below", Name: "Below", Kind: "tile", X: 0, Y: g[0].NewH}}
 	if len(g[0].Moved) != len(want) || g[0].Moved[0] != want[0] || g[0].Moved[1] != want[1] {
 		t.Fatalf("moved %+v, want %+v", g[0].Moved, want)
 	}

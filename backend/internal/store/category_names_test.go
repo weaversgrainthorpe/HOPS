@@ -52,12 +52,13 @@ func TestNoTwoCategoriesShareANameAfterTheUpgrade(t *testing.T) {
 	}
 }
 
-// The release a renamed category came from is the old data's: HOPS 2's are "<name> 2.2".
+// The release a renamed category came from is the old data's. HOPS 2's releases can't be told apart from its data,
+// so a HOPS 2 category is "<name> (older HOPS)", never a release it may not have been (review 3.6c list, L14).
 func TestACategoryFromHOPS2IsRenamedForItsRelease(t *testing.T) {
 	shortBudget(t)
 	in := oldInstall(t, "v2.2.1", "configdoc/testdata/v2_basic.json")
 	in.putJSON("backgrounds.json", map[string]any{
 		"categories": []any{map[string]any{"id": "mine", "name": "Network"}}, "images": []any{}})
 	in.mustUpgrade()
-	wantRows(t, in.db, `SELECT name FROM background_categories WHERE builtin_key IS NULL`, "Network 2.2")
+	wantRows(t, in.db, `SELECT name FROM background_categories WHERE builtin_key IS NULL`, "Network (older HOPS)")
 }

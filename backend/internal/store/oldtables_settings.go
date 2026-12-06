@@ -174,10 +174,7 @@ func (c *oldConv) settings() error {
 	if atDefault > 0 || kept > 0 {
 		others := false
 		for _, ch := range c.out.Changes {
-			switch ch.Kind {
-			case ChangeSettingDefault, ChangeSettingClamped, ChangeSettingDropped:
-				others = true
-			}
+			others = others || settingLineKinds[ch.Kind] // the upgrade adds any from the document (markOtherSettingLines)
 		}
 		c.note(Change{Kind: ChangeSettingsAtDefault, Count: atDefault, New: kept, Old: others})
 	}

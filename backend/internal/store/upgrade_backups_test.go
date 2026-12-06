@@ -100,7 +100,7 @@ WHERE b.file_name = '`+oldStartup+`'`, "icons/a.png "+fingerprint(oldVer))
 	wantRows(t, in.db, `SELECT (damaged_at IS NOT NULL) || ' ' || (damage_detail <> '') FROM backups WHERE file_name = '`+broken+`'`, "1 1")
 	var said bool
 	for _, l := range listingLines(t, in.db) {
-		if strings.Contains(l.Detail, broken) && strings.Contains(l.Words, "Backups: one of your backups couldn't be read") &&
+		if strings.Contains(l.Detail, broken) && strings.Contains(l.Words, "Backups: your backup from {backup made} couldn't be read") &&
 			strings.Contains(l.Words, "can't be restored") {
 			said = true
 		}
@@ -174,7 +174,7 @@ func TestABackupHOPSCouldntCheckIsNeverMarkedDamaged(t *testing.T) {
 	wantRows(t, in.db, `SELECT (damaged_at IS NULL) || ' ' || length(content_sha256) FROM backups WHERE file_name = '`+oldStartup+`'`, "1 64")
 	var said bool
 	for _, l := range listingLines(t, in.db) {
-		if strings.Contains(l.Detail, oldStartup) && strings.Contains(l.Words, "HOPS couldn't check one of your backups") &&
+		if strings.Contains(l.Detail, oldStartup) && strings.Contains(l.Words, "HOPS couldn't check your backup from {backup made}") &&
 			strings.Contains(l.Words, "not marked damaged") {
 			said = true
 		}

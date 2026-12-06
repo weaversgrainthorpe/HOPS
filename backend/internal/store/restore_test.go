@@ -317,7 +317,7 @@ WHERE p.event = 'restore' AND r.address LIKE '%icons/a.png'`); n != 1 {
 	}
 	// Said to the admin after the restart by the restored data's own notices (phase 3.6c): the conversion's list,
 	// which says the reader's icon lost its picture (R29: the file's name is in Details only), and the picture removed.
-	if w := shownLines(t, live, UpgradeNoticeKind); !strings.Contains(w, `Icons: your icon "Mine" had no picture file in HOPS's data folder, so it was removed`) ||
+	if w := shownLines(t, live, UpgradeNoticeKind); !strings.Contains(w, `Icons: your icon "Mine" had lost its picture, so it was removed`) ||
 		strings.Contains(w, "a.png") {
 		t.Fatalf("the conversion's list doesn't name the picture: %q", w)
 	}

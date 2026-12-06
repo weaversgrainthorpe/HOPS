@@ -57,10 +57,18 @@ const (
 // UpgradeNoticeKind is the upgrade's listing's notice kind (the admin's notices add its worked-out lines).
 const UpgradeNoticeKind = upgradeNoticeKind
 
+// OldFilesHeading is the heading Settings › Backups lists an old file under that HOPS couldn't remove after an
+// upgrade, each with Delete (controller, 2026-12-06, review L2: the lines below name this exact place; phase 3.6e
+// builds that list and must use this heading, with a test that every place a list line names exists).
+const OldFilesHeading = "Old files HOPS no longer uses"
+
+// oldFilesPlace is where an old file HOPS couldn't remove is listed, with Delete.
+const oldFilesPlace = `Settings › Backups lists it under "` + OldFilesHeading + `", with Delete`
+
 // upgradeWords words this file's kinds; false for a kind that isn't one of them.
 func upgradeWords(c Change) (string, bool) {
 	what := oldFileWords(textOf(c.Old))
-	const del = "To delete it: Settings › Backups lists it, with Delete"
+	const del = "To delete it: " + oldFilesPlace
 	switch c.Kind {
 	case ChangeOldFileNotRemoved:
 		return "HOPS's data folder: HOPS couldn't delete " + what + " after the upgrade (Details say where it is and why). " +
@@ -69,20 +77,18 @@ func upgradeWords(c Change) (string, bool) {
 		switch c.Reason {
 		case reasonOldUnreadable:
 			return "HOPS's data folder: HOPS couldn't read " + what + " to check its own copy, so it left the file where it " +
-				"was and doesn't use it (Details say where). Once your pictures show as before, to delete it: Settings › " +
-				"Backups lists it, with Delete", true
+				"was and doesn't use it (Details say where). Once your pictures show as before, to delete it: " + oldFilesPlace, true
 		case reasonChangedSince, reasonAppearedSince:
 			how := " changed after HOPS read it for the upgrade"
 			if c.Reason == reasonAppearedSince {
 				how = " appeared after HOPS read the folder for the upgrade"
 			}
 			return "HOPS's data folder: " + what + how + ", so HOPS left it where it was and doesn't use it (Details say " +
-				"where). To use it: " + uploadWords(textOf(c.Old)) + "; otherwise, to delete it: Settings › Backups lists " +
-				"it, with Delete", true
+				"where). To use it: " + uploadWords(textOf(c.Old)) + "; otherwise, to delete it: " + oldFilesPlace, true
 		case reasonUnsure:
 			return "HOPS's data folder: " + what + " was still there after an upgrade that stopped partway, and HOPS can't " +
 				"tell whether it chose not to keep it, so it left it where it was; HOPS doesn't use it. If you don't need " +
-				"it, to delete it: Settings › Backups lists it, with Delete", true
+				"it, to delete it: " + oldFilesPlace, true
 		}
 		state := "is missing"
 		if c.Reason == reasonCopyDamaged {
@@ -96,8 +102,8 @@ func upgradeWords(c Change) (string, bool) {
 			when = "when it last stopped while copying in pictures from websites"
 		}
 		return "HOPS's data folder: HOPS couldn't remove a temporary copy of a picture it made " + when + " (Details name " +
-			"it). HOPS doesn't use it and tries again each time it starts. Nothing to do; if it is still listed on " +
-			"Settings › Backups after the next start, delete it there", true
+			"it). HOPS doesn't use it and tries again each time it starts. Nothing to do; if Settings › Backups still lists " +
+			"it under \"" + OldFilesHeading + "\" after the next start, click its Delete there", true
 	case ChangeSpaceNotGivenBack:
 		if c.Reason == reasonDiskFull {
 			return "HOPS's data folder: the disk HOPS keeps its data on hadn't room for HOPS to give back the space its old " +
@@ -162,5 +168,5 @@ func copyLostWords(rel string) string {
 		return "Anything using that background shows what's behind it. To get it back: " + uploadWords(rel)
 	}
 	return "It is only needed to restore an older backup, which would then show the picture as missing. Nothing to do " +
-		"now; once you no longer need that backup, Settings › Backups lists the old file, with Delete"
+		"now; once you no longer need that backup, to delete the old file: " + oldFilesPlace
 }

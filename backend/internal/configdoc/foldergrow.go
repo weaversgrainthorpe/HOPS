@@ -24,6 +24,7 @@ type FolderGrowth struct {
 // MovedItem is a tab-level item a folder's growth pushed down, with its new x and y.
 type MovedItem struct {
 	ID, Name string
+	Kind     string // the item's kind ("link", "folder", "note", "script")
 	X, Y     int
 }
 
@@ -72,8 +73,9 @@ func GrowFolderMinimums(d Obj) []FolderGrowth {
 				n := kids[i].(Obj)
 				id, _ := n["id"].(string)
 				nm, _ := n["name"].(string)
+				kind, _ := n["kind"].(string)
 				mx, my, _, _, _ := intRect(n["placement"])
-				moved = append(moved, MovedItem{ID: id, Name: nm, X: mx, Y: my})
+				moved = append(moved, MovedItem{ID: id, Name: nm, Kind: kind, X: mx, Y: my})
 			}
 			tabID, _ := tm["id"].(string)
 			fid, _ := f["id"].(string)

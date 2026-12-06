@@ -411,8 +411,19 @@ func TestTheUpgradeNoticeSaysHowManyChanges(t *testing.T) {
 	if w := UpgradeNoticeWords("", "", 1, 0); w != "HOPS changed how it stores your data: 1 change, which needs nothing from you" {
 		t.Fatalf("%q", w)
 	}
-	if w := UpgradeNoticeWords("3.2.0", "", 0, 0); w != "HOPS 3.2.0 changed how it stores your data" {
+	// No lines at all: the lead still says nothing needs the reader (review 3.6c list, L18).
+	if w := UpgradeNoticeWords("3.2.0", "", 0, 0); w != "HOPS 3.2.0 changed how it stores your data; none of it needs anything from you" {
 		t.Fatalf("%q", w)
+	}
+	if w := UpgradeNoticeWords("3.2.0", "", 1, 1); w != "HOPS 3.2.0 changed how it stores your data: 1 change, which you may want to look at" {
+		t.Fatalf("%q", w)
+	}
+	if w := UpgradeNoticeWords("3.2.0", "", 5, 5); w != "HOPS 3.2.0 changed how it stores your data: 5 changes. You may want to look at each of them" {
+		t.Fatalf("%q", w)
+	}
+	// Each form as the reader sees it (steps-3.6c.md "Every line, as the reader sees it").
+	for _, c := range [][2]int{{11, 4}, {6, 0}, {1, 0}, {1, 1}, {5, 5}, {0, 0}} {
+		t.Logf("LEAD %d changes, %d to look at: %s.", c[0], c[1], UpgradeNoticeWords("3.2.0", MomentMark, c[0], c[1]))
 	}
 }
 

@@ -48,11 +48,11 @@ func TestOldBackupTimeIsTheFilesSavedDate(t *testing.T) {
 		name, zone, want string
 	}{
 		{"hops-backup-odd.db", "Europe/London",
-			`Backups: HOPS couldn't read the time in the name of one of your backups (Details name it), so Settings › ` +
-				`Backups shows it at the time its file was last saved. Nothing to do`},
+			`Backups: HOPS couldn't read the time in the name of one of your backups, so Settings › ` +
+				`Backups shows it at the time its file was last saved, {backup made}. Nothing to do`},
 		{"hops-backup-2026-01-02_03-04-05_startup.db", "",
 			`Backups: HOPS doesn't know which time zone this computer was in when the older HOPS named one of your ` +
-				`backups (Details name it), so Settings › Backups shows it at the time its file was last saved. Nothing to do`},
+				`backups, so Settings › Backups shows it at the time its file was last saved, {backup made}. Nothing to do`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			zoneForTest = func() string { return tc.zone }
@@ -124,9 +124,9 @@ func TestConvertPictureLinesNameTheOldFile(t *testing.T) {
 	const plain = ", so it was removed and HOPS now shows its plain icon. To choose another: open the dashboard, click " +
 		"the pencil in the top bar, then the tile's pencil, and pick an icon"
 	for id, want := range map[string]string{
-		"c": `the tile "C" used a picture as its icon that wasn't in HOPS's data folder` + plain,
+		"c": `the tile "C" used a picture as its icon that HOPS couldn't find among its files` + plain,
 		"e": `the tile "E" used a picture as its icon that wasn't a picture HOPS can use` + plain,
-		"g": `the tile "G" used a picture as its icon that wasn't in HOPS's data folder` + plain,
+		"g": `the tile "G" used a picture as its icon that HOPS couldn't find among its files` + plain,
 	} {
 		c := changeOf(t, got, id, "iconUrl")
 		if w := c.Words(); !strings.HasSuffix(w, want) || strings.Contains(w, "/icons/") || strings.Contains(w, ".png") ||
@@ -143,7 +143,7 @@ func TestConvertPictureLinesNameTheOldFile(t *testing.T) {
 			bg = c.Words()
 		}
 	}
-	if bg != `Dashboard "Home": the dashboard used a picture as its background picture that wasn't in HOPS's data folder, `+
+	if bg != `Dashboard "Home": the dashboard used a picture as its background picture that HOPS couldn't find among its files, `+
 		`so it was removed and it now shows what's behind it. To choose another: open the dashboard, click the pencil in `+
 		`the top bar, then Dashboard in the bar at the bottom, and choose a background` {
 		t.Errorf("background: %q", bg)

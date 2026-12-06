@@ -287,9 +287,9 @@ func TestDataFolderListedFileMissing(t *testing.T) {
 	if n := count(t, run.db, `SELECT count(*) FROM backgrounds`) + count(t, run.db, `SELECT count(*) FROM icons`); n != 0 {
 		t.Fatalf("%d rows for pictures that aren't there", n)
 	}
-	if w := run.words(ChangeListPictureMissing); w != `Icons: your icon "Lost" had no picture file in HOPS's data folder, so it was removed, and anything that used it `+
+	if w := run.words(ChangeListPictureMissing); w != `Icons: your icon "Lost" had lost its picture, so it was removed, and anything that used it `+
 		`now shows its plain icon. To add it again: Settings › Icons, click Upload icons | Backgrounds: your background "Gone" `+
-		`had no picture file in HOPS's data folder, so it was removed, and anything that used it now shows what's behind it. `+
+		`had lost its picture, so it was removed, and anything that used it now shows what's behind it. `+
 		`To add it again: Settings › Backgrounds, click Upload backgrounds` {
 		t.Fatalf("%q", w)
 	}
@@ -508,13 +508,13 @@ func TestDataFolderBackups(t *testing.T) {
 	every := sorted(fingerprint(live), fingerprint(oldVer), fingerprint(spare), fingerprint(staged))
 	same(needs(upgrade), every, "the backup whose record can't be read")
 	same(needs(odd), every, "the backup with no record")
-	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, "Backups: one of your backups uses a picture that wasn't in HOPS's data folder (Details name both)") ||
+	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, `Backups: your backup from {backup made} uses the picture "gone.png", which HOPS couldn't find, so restoring that backup would show it as missing. Nothing to do now`) ||
 		!strings.Contains(run.details(ChangeBackupPictureGone), startup) || !strings.Contains(run.details(ChangeBackupPictureGone), "gone.png") {
 		t.Fatalf("%q", w)
 	}
 	w := run.words(ChangeBackupPicturesUnknown)
-	if d := run.details(ChangeBackupPicturesUnknown); !strings.Contains(w, "HOPS's record of which pictures one of your backups uses was damaged (Details name it)") ||
-		!strings.Contains(w, "HOPS has no record of which pictures one of your backups uses (Details name it)") ||
+	if d := run.details(ChangeBackupPicturesUnknown); !strings.Contains(w, "HOPS's record of which pictures your backup from {backup made} uses was damaged") ||
+		!strings.Contains(w, "HOPS has no record of which pictures your backup from {backup made} uses") ||
 		!strings.Contains(d, upgrade) || !strings.Contains(d, odd) || strings.Contains(w, upgrade) {
 		t.Fatalf("%q", w)
 	}
@@ -1105,11 +1105,11 @@ func TestDataFolderBackupsReview1(t *testing.T) {
 	wantRows(t, run.db, `SELECT file_name || ' ' || reason || ' ' || pinned || ' ' || made_at FROM backups ORDER BY file_name`,
 		reset+" before-factory-reset 0 1767323045000", mine+" by-you 1 1767409445000",
 		added+" added 1 1767495845000", restore+" before-restore 0 1782903600000")
-	if w := run.words(ChangeBackupPictureUnsure); !strings.Contains(w, `Backups: one of your backups uses a picture whose version HOPS couldn't tell when it made the backup (Details name both), so HOPS keeps all 2 versions it has of it`) ||
+	if w := run.words(ChangeBackupPictureUnsure); !strings.Contains(w, `Backups: your backup from {backup made} uses the picture "p.png", whose version HOPS couldn't tell when it made the backup, so HOPS keeps all 2 versions it has of it`) ||
 		!strings.Contains(run.details(ChangeBackupPictureUnsure), restore) {
 		t.Fatalf("%q", w)
 	}
-	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, "one of your backups uses a picture that wasn't in HOPS's data folder") ||
+	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, `uses the picture "none.png", which HOPS couldn't find`) ||
 		!strings.Contains(run.details(ChangeBackupPictureGone), restore) || !strings.Contains(run.details(ChangeBackupPictureGone), "none.png") {
 		t.Fatalf("%q", w)
 	}

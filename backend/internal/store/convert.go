@@ -299,7 +299,7 @@ func layoutChanges(lu configdoc.LayoutUpgrade) []Change {
 		ch := Change{Kind: ChangeFolderGrown, ID: g.FolderID, Field: "placement",
 			Old: fmt.Sprintf("%d×%d", g.OldW, g.OldH), New: fmt.Sprintf("%d×%d", g.NewW, g.NewH)}
 		for _, m := range g.Moved {
-			ch.Moved = append(ch.Moved, MovedItem{ID: m.ID, Name: m.Name, X: m.X, Y: m.Y})
+			ch.Moved = append(ch.Moved, MovedItem{ID: m.ID, Name: m.Name, Kind: m.Kind, X: m.X, Y: m.Y})
 		}
 		out = append(out, ch)
 	}

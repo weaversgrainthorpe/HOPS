@@ -65,7 +65,7 @@ func TestUpgradeEarlierCopyNotRemovedIsListed(t *testing.T) {
 		t.Fatal("removed anyway")
 	}
 	want := "HOPS's data folder: HOPS couldn't delete an unused earlier copy of a picture in HOPS's pictures folder after " +
-		"the upgrade (Details say where it is and why). HOPS never uses it again. To delete it: Settings › Backups lists it, with Delete"
+		"the upgrade (Details say where it is and why). HOPS never uses it again. To delete it: Settings › Backups lists it under \"Old files HOPS no longer uses\", with Delete"
 	if !listedWith(t, in.db, want, name) {
 		t.Fatalf("not listed: %q", listing(t, in.db))
 	}
@@ -133,7 +133,7 @@ func TestResumedTidyListsNonPictureFiles(t *testing.T) {
 	}
 	want := `HOPS's data folder: a file in HOPS's old icons folder was still there after an upgrade that stopped partway, ` +
 		`and HOPS can't tell whether it chose not to keep it, so it left it where it was; HOPS doesn't use it. If you ` +
-		`don't need it, to delete it: Settings › Backups lists it, with Delete`
+		`don't need it, to delete it: Settings › Backups lists it under "Old files HOPS no longer uses", with Delete`
 	var found bool
 	for _, n := range ns {
 		for _, it := range n.Items {
@@ -162,7 +162,7 @@ func TestUpgradeFileAppearedSinceReading(t *testing.T) {
 	in.mustUpgrade()
 	want := `HOPS's data folder: a file in HOPS's old icons folder appeared after HOPS read the folder for the upgrade, so ` +
 		`HOPS left it where it was and doesn't use it (Details say where). To use it: Settings › Icons, click Upload icons, ` +
-		`and choose it; otherwise, to delete it: Settings › Backups lists it, with Delete`
+		`and choose it; otherwise, to delete it: Settings › Backups lists it under "Old files HOPS no longer uses", with Delete`
 	if !listedWith(t, in.db, want, "new.png") {
 		t.Fatalf("%q", listing(t, in.db))
 	}

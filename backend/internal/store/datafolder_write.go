@@ -688,17 +688,17 @@ func (r *FolderConverted) backups() error {
 			return writeFailed("reading the new backup's number", err)
 		}
 		if b.timeFrom != "" {
-			r.note(Change{Kind: ChangeBackupTime, Old: b.name, Reason: b.timeFrom})
+			r.note(Change{Kind: ChangeBackupTime, Old: b.name, Reason: b.timeFrom, At: b.madeAt})
 		}
 		if b.damaged != "" {
-			r.note(Change{Kind: ChangeBackupUnreadable, Old: b.name, Cause: b.damaged})
+			r.note(Change{Kind: ChangeBackupUnreadable, Old: b.name, Cause: b.damaged, At: b.madeAt})
 		}
 		if b.unchecked != "" {
-			r.note(Change{Kind: ChangeBackupUnchecked, Old: b.name, Cause: b.unchecked})
+			r.note(Change{Kind: ChangeBackupUnchecked, Old: b.name, Cause: b.unchecked, At: b.madeAt})
 		}
 		if b.record == nil {
 			if b.recordWhy != "" {
-				r.note(Change{Kind: ChangeBackupPicturesUnknown, Old: b.name, Reason: b.recordWhy})
+				r.note(Change{Kind: ChangeBackupPicturesUnknown, Old: b.name, Reason: b.recordWhy, At: b.madeAt})
 			}
 			unknown = append(unknown, idBackup{id, b})
 			continue
@@ -719,7 +719,7 @@ func (r *FolderConverted) backups() error {
 			}
 			if !ok {
 				_, name, _ := strings.Cut(key, "/")
-				r.note(Change{Kind: ChangeBackupPictureGone, Old: b.name, New: name})
+				r.note(Change{Kind: ChangeBackupPictureGone, Old: b.name, New: name, At: b.madeAt})
 				continue
 			}
 			versionsKept[h] = true
@@ -738,10 +738,10 @@ func (r *FolderConverted) backups() error {
 			}
 			_, name, _ := strings.Cut(key, "/")
 			if kept == 0 {
-				r.note(Change{Kind: ChangeBackupPictureGone, Old: b.name, New: name})
+				r.note(Change{Kind: ChangeBackupPictureGone, Old: b.name, New: name, At: b.madeAt})
 				continue
 			}
-			r.note(Change{Kind: ChangeBackupPictureUnsure, Old: b.name, New: name, Count: kept})
+			r.note(Change{Kind: ChangeBackupPictureUnsure, Old: b.name, New: name, Count: kept, At: b.madeAt})
 		}
 	}
 	if len(unknown) > 0 {
