@@ -841,7 +841,7 @@ func TestBackupsTablesListTheStoresRestoreFailed(t *testing.T) {
 	if p["kind"] != "restore-failed" || p["backupAt"] != hopstime.Stamp(time.UnixMilli(madeAt)) ||
 		!strings.HasPrefix(fmt.Sprint(p["detail"]), "swap: ") ||
 		fmt.Sprint(p["reason"]) != "HOPS couldn't put it in place of today's data. HOPS is still running on the data it had before. "+
-			"Restart HOPS from Settings › Global settings, then click Restore on the backup again. The backup's unpacked copy is "+
+			"Restart HOPS from Settings › Global settings, then on Settings › Backups click the circular-arrow button (Restore) on the backup's row again. The backup's unpacked copy is "+
 			"kept in the list on Settings › Backups as \"Restore that failed\", with Download and Delete" {
 		t.Fatalf("%v", p)
 	}

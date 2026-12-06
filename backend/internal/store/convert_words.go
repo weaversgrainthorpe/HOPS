@@ -12,6 +12,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -738,7 +739,7 @@ func WordsFor(c Change) string {
 			textOf(c.New)+". Your bookmarks still work. "+nothingToDo)
 	case ChangeNoDashboards:
 		return "Your dashboards: there were no dashboards in your old data, so HOPS starts with none of yours. If you " +
-			"expected some, to restore an earlier backup: Settings › Backups, click Restore beside the backup you want"
+			"expected some, to restore an earlier backup: on Settings › Backups, click " + database.RestoreButton + " on the row of the backup you want"
 	case ChangeSizeSet:
 		w := thing + " had a size HOPS doesn't know"
 		if v := scalarWords("size", c.Old); v != "" {

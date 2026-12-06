@@ -937,6 +937,12 @@ func foreignKeyCheck(ctx context.Context, q CheckQuerier, emit func(CheckFinding
 	return nil
 }
 
+// RestoreButton is THE name of the Restore button on a backup's row on Settings › Backups in an instruction. The
+// button shows only its icon (a circular arrow; "Restore" is its tooltip), so it is named the way HOPS names the
+// pencil: by its look, with its name in brackets (review 3.6c list r7, R7-7). The page's own words use the same
+// phrase (frontend/src/lib/utils/backupRetention.ts RESTORE_BUTTON).
+const RestoreButton = "the circular-arrow button (Restore)"
+
 // linkText says n records of table point at missing records of parent, in the admin's words and the one number style;
 // for lists the admin never sees by name, HOPS's own names for them go only under Details (review 3.6c list r5, R5-5b).
 func linkText(table, parent string, n int) (text, detail string) {
@@ -955,7 +961,7 @@ func linkText(table, parent string, n int) (text, detail string) {
 	// What it does to the admin's things and what to do (review 3.6c list r6, R6-5): this covers every list without
 	// words of its own, the dashboards' included.
 	const next = " Nothing was changed. If something you made is missing or wrong, restore a backup made before this " +
-		"check: Settings › Backups, click Restore beside it. Otherwise there is nothing to do."
+		"check: on Settings › Backups, click " + RestoreButton + " on its row. Otherwise there is nothing to do."
 	if n == 1 {
 		return "1 record HOPS keeps is linked to one that isn't there, so it may be missing from what HOPS shows." + next, detail
 	}

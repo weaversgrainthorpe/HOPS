@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { retentionSentence, addedBackupMessage, backupKindWords } from './backupRetention';
+import { retentionSentence, addedBackupMessage, backupKindWords, RESTORE_BUTTON } from './backupRetention';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { backupFileWords } from './databaseCheck';
 import type { BackupReason } from '$lib/generated/lists';
 
@@ -69,5 +71,20 @@ describe('backupFileWords (Check database names backups by the word in their fil
 		expect(backupFileWords('pre-upgrade-to-3.2.1')).toBe('Before the upgrade to 3.2.1');
 		expect(backupFileWords('pre-upgrade-to-3.2.0-dev.12.0a1b2c3d')).toBe('Before the upgrade to 3.2.0-dev.12.0a1b2c3d');
 		expect(backupFileWords('pre-upgrade-to-')).toBe('Other');
+	});
+});
+
+// Review 3.6c list r7, R7-7: the Restore button on a backup's row shows only its icon, so every instruction to restore
+// names it the way HOPS names the pencil, by its look with its name in brackets, from one constant.
+describe('RESTORE_BUTTON', () => {
+	it('is the icon-only Restore button named by its look', () => {
+		expect(RESTORE_BUTTON).toBe('the circular-arrow button (Restore)');
+	});
+	it('is what every restore instruction on Settings › Backups and Settings › Database uses', () => {
+		for (const file of ['../components/admin/BackupsPanel.svelte', '../components/admin/DatabaseCheck.svelte']) {
+			const src = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
+			expect(src, file).not.toMatch(/click Restore\b/);
+			expect(src, file).toContain('RESTORE_BUTTON');
+		}
 	});
 });

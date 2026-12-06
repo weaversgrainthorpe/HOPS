@@ -105,7 +105,8 @@ const (
 // then that HOPS is still running on its data, then what to do (review S15).
 func restoreCauseWords(cause string) (why, todo string) {
 	const another = "Choose another backup on Settings › Backups"
-	const again = "Restart HOPS from Settings › Global settings, then click Restore on the backup again"
+	const again = "Restart HOPS from Settings › Global settings, then on Settings › Backups click " + database.RestoreButton +
+		" on the backup's row again"
 	switch cause {
 	case RestoreStepConvert:
 		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now",
@@ -136,7 +137,7 @@ func restoreCauseWords(cause string) (why, todo string) {
 		return "the backup's data has links that don't hold", another
 	case causeOlderHOPS:
 		return "the HOPS you had before this upgrade couldn't apply it", "Open Details to see what it said; to try again, " +
-			"click Restore on a backup on Settings › Backups"
+			"on Settings › Backups click " + database.RestoreButton + " on a backup's row"
 	}
 	return "", ""
 }

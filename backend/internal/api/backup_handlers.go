@@ -143,7 +143,7 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 // the database is damaged (the only hold since Task 172).
 func cleanupHeldText(error) string {
 	return "Nothing was deleted: HOPS's database is damaged, so it keeps every older backup (one of them may be the copy you need). " +
-		"Restore a recent backup first: pick one in the list below and click Restore."
+		"Restore a recent backup first: in the list below, click " + database.RestoreButton + " on the row of the one you want."
 }
 
 // backupNameFromPath takes the {name} of /api/backups/{name}. A name with

@@ -32,6 +32,7 @@
   import { formatDate, formatDuration, dateStyle } from '$lib/utils/dateTime';
   import { errorReason } from '$lib/utils/errors';
   import { formatCount } from '$lib/utils/formatCount';
+  import { RESTORE_BUTTON } from '$lib/utils/backupRetention';
   import { getDatabaseCheck, startDatabaseCheck, removeOutsidePictures } from '$lib/utils/api';
   import {
     checkView,
@@ -213,7 +214,7 @@
       <div class="alert-error" role="alert" data-testid="database-check-damaged">
         <p>
           HOPS's database is damaged ({damaged?.reason ?? last?.damagedReason ?? 'part of the file can\'t be read'}). Restore a recent
-          backup: on <a href="/settings/backups">Settings › Backups</a>, pick one made before {damaged ? when(damaged.since) : 'the damage was found'}, and click Restore.
+          backup: on <a href="/settings/backups">Settings › Backups</a>, click {RESTORE_BUTTON} on the row of one made before {damaged ? when(damaged.since) : 'the damage was found'}.
           Until then HOPS keeps running, makes no new backups and deletes no old ones. Nothing was changed.
           {#if damaged?.byFull && last && last.physical === PHYSICAL_STATE.sound}
             The last check was a quicker one, which can't see this damage; only Check database (the full check) can clear it.

@@ -557,7 +557,7 @@ describe('BackupsPanel', () => {
       render(BackupsPanel);
       const b = await screen.findByRole('button', { name: 'Add a backup from a file' });
       const line = screen.getByTestId('backup-add-hint');
-      expect(line.textContent?.trim().replace(/\s+/g, ' ')).toBe('Add a backup from a file puts a backup you downloaded earlier into the list. Nothing is restored until you click Restore on it.');
+      expect(line.textContent?.trim().replace(/\s+/g, ' ')).toBe('Add a backup from a file puts a backup you downloaded earlier into the list. Nothing is restored until you click the circular-arrow button (Restore) on its row.');
       expect(line.closest('.lede')).toBeTruthy();
       expect(b.getAttribute('aria-describedby')).toBe(line.id);
     });
@@ -1117,6 +1117,8 @@ describe('BackupsPanel: the database check lives on Settings › Database', () =
     render(BackupsPanel);
     const damaged = await screen.findByText(/^HOPS's database is damaged/);
     expect(damaged.textContent).toContain('What the check found is on Settings › Database.');
+    // Review 3.6c list r7, R7-7: the icon-only Restore button is named by its look, with its name in brackets.
+    expect(damaged.textContent).toContain('Restore a recent backup: in the list below, click the circular-arrow button (Restore) on the row of one from before ');
     const unchecked = screen.getByText(/^HOPS couldn't check its database before a backup/);
     expect(unchecked.textContent).toContain('HOPS made the backup anyway');
     expect(unchecked.textContent).toContain('click Check database on Settings › Database');

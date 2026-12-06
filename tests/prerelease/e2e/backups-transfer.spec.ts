@@ -177,7 +177,7 @@ print(json.dumps({"counts": counts, "dashboards": dashboards, "token": tok in ra
 			const n = (await list(page)).backups.length;
 			// Task 174, then 187: the button says it only adds, with its own line naming it.
 			await expect(dlg.getByRole('button', { name: 'Add a backup from a file' })).toBeVisible();
-			await expect(dlg.getByTestId('backup-add-hint')).toHaveText(/^\s*Add a backup from a file puts a backup you downloaded earlier into the list\. Nothing is restored until you click Restore on it\.\s*$/);
+			await expect(dlg.getByTestId('backup-add-hint')).toHaveText(/^\s*Add a backup from a file puts a backup you downloaded earlier into the list\. Nothing is restored until you click the circular-arrow button \(Restore\) on its row\.\s*$/);
 			await dlg.getByLabel('Backup file to upload').setInputFiles(good);
 			// An added backup starts pinned (Task 187): kept until you delete it, and not counted.
 			await expect(page.locator('.toast', { hasText: `Added "my-hops.zip". It's pinned, so HOPS keeps it until you delete it.` })).toBeVisible();

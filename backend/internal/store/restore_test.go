@@ -523,7 +523,7 @@ func TestARestoreWhoseSwapFailsSaysSo(t *testing.T) {
 		KeptAs: "hops.db" + database.FailedRestoreSuffix}
 	w := RestoreFailedReason(Shown(RestoreFailedNotice(err, 0, 1)))
 	if w != "HOPS couldn't put it in place of today's data. HOPS is still running on the data it had before. Restart HOPS "+
-		"from Settings › Global settings, then click Restore on the backup again. The backup's unpacked copy is kept in the "+
+		"from Settings › Global settings, then on Settings › Backups click the circular-arrow button (Restore) on the backup's row again. The backup's unpacked copy is kept in the "+
 		"list on Settings › Backups as \"Restore that failed\", with Download and Delete" {
 		t.Fatalf("words: %q", w)
 	}
@@ -607,4 +607,18 @@ func restoreFailedShown(t *testing.T, db *sql.DB, err error, madeAt int64) Shown
 	}
 	t.Fatal("no restore-failed notice")
 	return ShownNotice{}
+}
+
+// Review 3.6c list r7, R7-7: every restore instruction names the row's icon-only Restore button the way HOPS names
+// the pencil: by its look, with its name in brackets.
+func TestRestoreInstructionsNameTheRestoreButton(t *testing.T) {
+	for _, cause := range []string{RestoreStepCarry, RestoreStepSwap, causeOlderHOPS} {
+		_, todo := restoreCauseWords(cause)
+		if !strings.Contains(todo, "the circular-arrow button (Restore)") || strings.Contains(todo, "click Restore") {
+			t.Errorf("%s: %q", cause, todo)
+		}
+	}
+	if w := shownLine(Change{Kind: ChangeNoDashboards}); !strings.Contains(w, "click the circular-arrow button (Restore) on the row of the backup you want") {
+		t.Errorf("no dashboards: %q", w)
+	}
 }

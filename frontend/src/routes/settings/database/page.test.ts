@@ -50,7 +50,7 @@ describe('/settings/database', () => {
 		} as never);
 		render(Page);
 		const box = await screen.findByTestId('database-check-damaged');
-		expect(box.textContent?.replace(/\s+/g, ' ')).toContain('Restore a recent backup: on Settings › Backups, pick one made before');
+		expect(box.textContent?.replace(/\s+/g, ' ')).toContain('Restore a recent backup: on Settings › Backups, click the circular-arrow button (Restore) on the row of one made before');
 		expect(screen.getByRole('link', { name: 'Settings › Backups' })).toHaveAttribute('href', '/settings/backups');
 		expect(box.textContent).not.toContain('list below');
 	});

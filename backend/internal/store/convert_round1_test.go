@@ -137,7 +137,7 @@ func TestRound1NoOrWrongDashboards(t *testing.T) {
 		}
 		got := mustConvert(t, doc, nil)
 		if w := allWords(got); w != "Your dashboards: there were no dashboards in your old data, so HOPS starts with none of yours. If you "+
-			"expected some, to restore an earlier backup: Settings › Backups, click Restore beside the backup you want" {
+			"expected some, to restore an earlier backup: on Settings › Backups, click the circular-arrow button (Restore) on the row of the backup you want" {
 			t.Fatalf("%s: %q", src, w)
 		}
 	}

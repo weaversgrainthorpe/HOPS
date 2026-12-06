@@ -374,8 +374,8 @@ func TestReaderLeadWithNoLines(t *testing.T) {
 // L20: the restore step names which backup.
 func TestReaderLineNoDashboards(t *testing.T) {
 	wantLine(t, Change{Kind: ChangeNoDashboards}, "Your dashboards: there were no dashboards in your old data, so HOPS "+
-		"starts with none of yours. If you expected some, to restore an earlier backup: Settings › Backups, click Restore "+
-		"beside the backup you want.")
+		"starts with none of yours. If you expected some, to restore an earlier backup: on Settings › Backups, click the "+
+		"circular-arrow button (Restore) on the row of the backup you want.")
 }
 
 // Review 3.6c list r3, P8: the old backgrounds list holding one built-in HOPS 3.2 doesn't have twice (3.1's list could:

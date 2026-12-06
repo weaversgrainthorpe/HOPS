@@ -130,7 +130,7 @@ describe('DatabaseCheck', () => {
           findings: [
             {
               kind: 'link',
-              text: "1 record HOPS keeps is linked to one that isn't there, so it may be missing from what HOPS shows. Nothing was changed. If something you made is missing or wrong, restore a backup made before this check: Settings › Backups, click Restore beside it. Otherwise there is nothing to do.",
+              text: "1 record HOPS keeps is linked to one that isn't there, so it may be missing from what HOPS shows. Nothing was changed. If something you made is missing or wrong, restore a backup made before this check: on Settings › Backups, click the circular-arrow button (Restore) on its row. Otherwise there is nothing to do.",
               detail: 'HOPS\'s "edit_leases" list, linked to its "dashboards" list'
             }
           ]
@@ -139,7 +139,7 @@ describe('DatabaseCheck', () => {
     );
     render(DatabaseCheck);
     const list = await screen.findByTestId('database-check-problems');
-    expect(list.querySelector('.finding-text')!.textContent).toBe("1 record HOPS keeps is linked to one that isn't there, so it may be missing from what HOPS shows. Nothing was changed. If something you made is missing or wrong, restore a backup made before this check: Settings › Backups, click Restore beside it. Otherwise there is nothing to do.");
+    expect(list.querySelector('.finding-text')!.textContent).toBe("1 record HOPS keeps is linked to one that isn't there, so it may be missing from what HOPS shows. Nothing was changed. If something you made is missing or wrong, restore a backup made before this check: on Settings › Backups, click the circular-arrow button (Restore) on its row. Otherwise there is nothing to do.");
     const details = list.querySelector('details.problem-details')!;
     expect(details.querySelector('summary')!.textContent).toBe('Details');
     expect(details.querySelector('pre')!.textContent).toContain('edit_leases');
@@ -173,7 +173,7 @@ describe('DatabaseCheck', () => {
     });
     render(DatabaseCheck);
     const box = await screen.findByTestId('database-check-damaged');
-    expect(box.textContent).toMatch(/pick one made before .*2026/);
+    expect(box.textContent).toMatch(/click the circular-arrow button \(Restore\) on the row of one made before .*2026/);
     expect(box.textContent).toContain('only Check database (the full check) can clear it');
     expect(screen.queryByTestId('database-check-ok')).toBeNull();
   });

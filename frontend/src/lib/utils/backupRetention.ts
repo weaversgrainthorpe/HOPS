@@ -4,6 +4,14 @@ import type { BackupReason } from '$lib/generated/lists';
 import type { BackupNotDeleted, BackupNamed } from '$lib/generated/wire';
 import { backupTime, type DateStyle } from './dateTime';
 
+/**
+ * THE name of the Restore button on a backup's row on Settings › Backups in an instruction. The button shows only
+ * its icon (a circular arrow; "Restore" is its tooltip), so it is named the way HOPS names the pencil: by its look,
+ * with its name in brackets (review 3.6c list r7, R7-7). The server's words use the same phrase
+ * (backend database.RestoreButton).
+ */
+export const RESTORE_BUTTON = 'the circular-arrow button (Restore)';
+
 /** The words for Number of backups kept, as Settings › Global settings › Backups names it. */
 export const BACKUP_COUNT_LABEL = 'Number of backups kept';
 

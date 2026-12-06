@@ -4,7 +4,7 @@
   import { countWords, formatCount } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
-  import { retentionSentence, addedBackupMessage, backupKindWords, notDeletedWords, BackupAlreadyHadError } from '$lib/utils/backupRetention';
+  import { retentionSentence, addedBackupMessage, backupKindWords, notDeletedWords, BackupAlreadyHadError, RESTORE_BUTTON } from '$lib/utils/backupRetention';
   import { BACKUP_PROBLEMS, CHECK_TRIGGERS, type BackupReason } from '$lib/generated/lists';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -720,7 +720,7 @@
     if (p.kind === BACKUP_PROBLEMS.upgradeBackupFailed) return `HOPS couldn't make the safety backup before the upgrade (${at}): ${p.reason}. HOPS tries again each time it starts. Check the free disk space and that HOPS can write to its backups folder, then restart HOPS (Settings › Global settings › Restart HOPS).`;
     if (p.kind === BACKUP_PROBLEMS.restoreRecovered || p.kind === BACKUP_PROBLEMS.noticesUnreadable || p.kind === BACKUP_PROBLEMS.noticesUnsaved || p.kind === BACKUP_PROBLEMS.journalLeft || p.kind === BACKUP_PROBLEMS.tempFilesLeft) return `${p.reason} (${at}).`;
     // The database check (Task 169): the same words as the notices.
-    if (p.kind === BACKUP_PROBLEMS.databaseDamaged) return `HOPS's database is damaged (${p.reason}). Restore a recent backup: pick one from before ${at} in the list below and click Restore. Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.`;
+    if (p.kind === BACKUP_PROBLEMS.databaseDamaged) return `HOPS's database is damaged (${p.reason}). Restore a recent backup: in the list below, click ${RESTORE_BUTTON} on the row of one from before ${at}. Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.`;
     if (p.kind === BACKUP_PROBLEMS.databaseProblems) return `HOPS found ${p.reason} in its saved data when it checked its database (${at}). Settings › Database lists them. Nothing was changed, and backups are still made.`;
     if (p.kind === BACKUP_PROBLEMS.databaseUnchecked) return `HOPS couldn't check its database ${p.trigger === CHECK_TRIGGERS.beforeBackup ? 'before a backup' : p.trigger === CHECK_TRIGGERS.byButton ? 'with Check database' : p.trigger === CHECK_TRIGGERS.afterSave ? 'after a save' : 'when it started'} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === CHECK_TRIGGERS.beforeBackup ? " HOPS made the backup anyway, and marked it in the list below as made while it couldn't check." : ''}${p.fileUnchecked ? '' : ' The database file itself was checked and is sound.'} To check again, click Check database on Settings › Database.`;
     if (p.kind === BACKUP_PROBLEMS.damagedCopyKept) return `${p.reason} (${at})`;
@@ -791,7 +791,7 @@
   {/if}
   <!-- Add a backup from a file's own line (Task 174's hint, now tied to the button by its name and describedby). -->
   <p id="backup-add-hint" data-testid="backup-add-hint">
-    Add a backup from a file puts a backup you downloaded earlier into the list. Nothing is restored until you click Restore on it.
+    Add a backup from a file puts a backup you downloaded earlier into the list. Nothing is restored until you click {RESTORE_BUTTON} on its row.
   </p>
 </div>
 
