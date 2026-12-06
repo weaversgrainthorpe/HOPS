@@ -424,7 +424,9 @@ func run() bool {
 	// server has already bound by the time a setting change would arrive).
 	// --host, when given, overrides Listen on. If the saved address can't be
 	// used, HOPS goes back to the last one that worked and says so.
-	ln, serving, err := openListener(cfg.DataDir, cfg.BindHost, settingsSvc.Int(settings.KeyServerPort), settingsSvc.Text(settings.KeyServerListen))
+	// The pages shown before HOPS serves itself read the same settings, the same way (startListenAddr).
+	port, listen := store.ListenOf(settingsSvc.Snapshot())
+	ln, serving, err := openListener(cfg.DataDir, cfg.BindHost, port, listen)
 	if err != nil {
 		slog.Error("server failed to start", "error", err)
 		os.Exit(1)

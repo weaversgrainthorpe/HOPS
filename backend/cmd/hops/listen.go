@@ -23,13 +23,7 @@ var netListen = listenTakingOver
 // fallback) only once it is bound, so a port that couldn't be used is never
 // remembered as one that worked.
 func openListener(dataDir, hostOverride string, port int, listen string) (net.Listener, api.Serving, error) {
-	hostFor := func(choice string) string {
-		if hostOverride != "" {
-			return hostOverride
-		}
-		return settings.ListenHost(choice)
-	}
-	addr := func(choice string, p int) string { return net.JoinHostPort(hostFor(choice), strconv.Itoa(p)) }
+	addr := func(choice string, p int) string { return listenAddr(hostOverride, choice, p) }
 
 	serving := api.Serving{Port: port, Listen: listen, HostOverride: hostOverride}
 	ln, err := netListen("tcp", addr(listen, port))
@@ -75,6 +69,16 @@ func openListener(dataDir, hostOverride string, port int, listen string) (net.Li
 		slog.Warn("could not remember the address for the recovery page and the next start", "error", err)
 	}
 	return ln, serving, nil
+}
+
+// listenAddr is the address for a port and Listen on choice, --host (hostOverride) deciding the host when given:
+// HOPS's own server (openListener) and the pages it serves before it can serve itself (startListenAddr) alike.
+func listenAddr(hostOverride, listen string, port int) string {
+	host := hostOverride
+	if host == "" {
+		host = settings.ListenHost(listen)
+	}
+	return net.JoinHostPort(host, strconv.Itoa(port))
 }
 
 func containsAddr(list []string, a string) bool {

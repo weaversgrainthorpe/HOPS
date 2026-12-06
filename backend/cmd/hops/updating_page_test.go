@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"os"
+	"path/filepath"
 	"io"
 	"net"
 	"net/http"
@@ -197,4 +200,78 @@ func TestNoUpdatingPageWhenItsAddressIsTaken(t *testing.T) {
 		t.Fatal("a page was shown on a taken address")
 	}
 	stopUpdatingPage() // nothing to stop: no harm
+}
+
+// Controller, 2026-12-06: the pages HOPS shows before it can serve itself listen on the port HOPS will use, the one
+// saved in the data being started (an older release's settings as the upgrade carries them, or today's row),
+// never a remembered port that may be stale or missing, nor 8080 by default. Only when the data can't be read do
+// they go by the last address HOPS listened on, and the log says why.
+func TestTheStartPagesListenWhereHOPSWill(t *testing.T) {
+	dbPath := olderData(t, "")
+	dir := filepath.Dir(dbPath)
+	saved, stale := freePort(t), freePort(t)
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT OR REPLACE INTO app_settings (key, value) VALUES ('server.port', ?)`, strconv.Itoa(saved)); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	cfg := &config.Config{DataDir: dir, BindHost: "127.0.0.1"}
+	want := "127.0.0.1:" + strconv.Itoa(saved)
+	// No remembered address (a HOPS 2 data folder, or one an older HOPS never started in).
+	if a, why := startListenAddr(cfg); a != want || why != "" {
+		t.Fatalf("no remembered address: %s (%q), want %s", a, why, want)
+	}
+	// A remembered address that isn't the saved one (the port was changed and HOPS not yet restarted).
+	if err := safemode.RememberAddr(dir, stale, settings.ListenAll); err != nil {
+		t.Fatal(err)
+	}
+	if a, why := startListenAddr(cfg); a != want || why != "" {
+		t.Fatalf("a stale remembered address: %s (%q), want %s", a, why, want)
+	}
+	// The updating page answers there.
+	t.Cleanup(stopUpdatingPage)
+	showUpdatingPage(cfg, "a step")
+	mustAnswer(t, "http://"+want+"/", "HOPS is updating")
+	stopUpdatingPage()
+	// A restore staged on Settings › Backups: HOPS starts on the restored backup, so its saved port.
+	restored := freePort(t)
+	pending := database.PendingRestorePath(dbPath)
+	raw, err := os.ReadFile(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pending, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pdb, err := sql.Open("sqlite", pending)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pdb.Exec(`UPDATE app_settings SET value = ? WHERE key = 'server.port'`, strconv.Itoa(restored)); err != nil {
+		t.Fatal(err)
+	}
+	pdb.Close()
+	if a, why := startListenAddr(cfg); a != "127.0.0.1:"+strconv.Itoa(restored) || why != "" {
+		t.Fatalf("a staged restore: %s (%q), want the restored backup's port %d", a, why, restored)
+	}
+	if err := os.Remove(pending); err != nil {
+		t.Fatal(err)
+	}
+	// Data HOPS can't read: the last address it listened on, and why.
+	if err := os.WriteFile(dbPath, []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if a, why := startListenAddr(cfg); a != "127.0.0.1:"+strconv.Itoa(stale) || why == "" {
+		t.Fatalf("unreadable data: %s (%q), want the last address and why", a, why)
+	}
+	// Nothing remembered either: HOPS's default port, and why.
+	if err := os.Remove(filepath.Join(dir, safemode.LastPortFile)); err != nil {
+		t.Fatal(err)
+	}
+	if a, why := startListenAddr(cfg); a != "127.0.0.1:8080" || why == "" {
+		t.Fatalf("unreadable data, nothing remembered: %s (%q), want the default port and why", a, why)
+	}
 }

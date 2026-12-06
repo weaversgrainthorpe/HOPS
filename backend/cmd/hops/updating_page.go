@@ -1,13 +1,17 @@
 package main
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"log/slog"
 	"net"
-	"strconv"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The "HOPS is updating" page in the start sequence (owner, 2026-12-05: "Yes, show an 'updating' page"). Before a
@@ -20,14 +24,46 @@ import (
 // updatingPage is the page while it is shown (nil: none). Only the start sequence uses it, on one goroutine.
 var updatingPage *safemode.Updating
 
-// startPageAddr is where the pages HOPS serves before it can serve itself listen: the last port HOPS listened on
-// (else 8080) with its "Listen on" choice, --host deciding the host when given.
+// startPageAddr is where the pages HOPS serves before it can serve itself listen (the "HOPS is updating" page and
+// the "can't start safely" page): where HOPS itself will (startListenAddr). When that can't be read from the data,
+// the log says why and what the pages use instead.
 func startPageAddr(cfg *config.Config) string {
-	host := cfg.BindHost
-	if _, listen, ok := safemode.LastAddr(cfg.DataDir); ok && host == "" {
-		host = settings.ListenHost(listen)
+	addr, why := startListenAddr(cfg)
+	if why != "" {
+		slog.Warn("couldn't read where HOPS will listen from its data, so the page HOPS shows while it starts uses "+addr,
+			"component", "safemode", "addr", addr, "why", why)
 	}
-	return net.JoinHostPort(host, strconv.Itoa(safemode.Port(cfg.DataDir)))
+	return addr
+}
+
+// startListenAddr is where HOPS will listen on this start: the port and Listen on saved in the data it starts on
+// (store.SavedListen, by the rule HOPS's own server reads them with; the restored backup's when a restore is
+// staged, as HOPS then starts on it), --host deciding the host when given (listenAddr, as openListener). Read
+// through a private copy, changing nothing in the data folder. When the data can't be read, the last address HOPS
+// listened on, else HOPS's default port, and why (never silent; owner's controller, 2026-12-06).
+func startListenAddr(cfg *config.Config) (addr, why string) {
+	data := store.LiveDBPath(cfg.DataDir)
+	if pending := database.PendingRestorePath(data); exists(pending) {
+		data = pending
+	}
+	var port int
+	var listen string
+	err := errors.New("there is no database yet")
+	if exists(data) {
+		err = safemode.WithPrivateCopy(data, func(db *sql.DB) error {
+			var e error
+			port, listen, e = store.SavedListen(context.Background(), db)
+			return e
+		})
+	}
+	if err == nil {
+		return listenAddr(cfg.BindHost, listen, port), ""
+	}
+	if p, l, ok := safemode.LastAddr(cfg.DataDir); ok {
+		return listenAddr(cfg.BindHost, l, p), err.Error() + "; using the last address HOPS listened on"
+	}
+	return listenAddr(cfg.BindHost, settings.ListenAll, safemode.DefaultPort), err.Error() +
+		"; and HOPS hasn't listened here before, so using its default port"
 }
 
 // showUpdatingPage shows the updating page while step (its words for the log) runs. An address it can't have is

@@ -116,17 +116,24 @@ func (c *oldConv) settings() error {
 			}
 			continue
 		}
-		if def, ok := oldDefault(c.d.Form, d.Key); ok && sameSetting(d, raw, def) {
-			if sameSetting(d, def, d.Default) {
+		v, how := carrySetting(c.d.Form, d, raw)
+		switch how {
+		case carriedOldDefault:
+			if def, _ := oldDefault(c.d.Form, d.Key); sameSetting(d, def, d.Default) {
 				atDefault++
 			} else {
 				c.note(Change{Kind: ChangeSettingDefault, Field: d.Key, Old: def, New: d.Default})
 			}
 			continue
-		}
-		v, ok, clamped := c.settingValue(d, raw)
-		if !ok {
+		case carriedOutOfRange:
+			// Today's rule (Task 172): outside its range it follows the default, and that is said.
+			c.note(Change{Kind: ChangeSettingDropped, Field: d.Key, Old: raw, Reason: reasonOutOfRange})
 			continue
+		case carriedUnreadable:
+			c.note(Change{Kind: ChangeSettingDropped, Field: d.Key, Old: raw, Reason: reasonUnreadable})
+			continue
+		case carriedClamped:
+			c.note(Change{Kind: ChangeSettingClamped, Field: d.Key, Old: raw, New: v})
 		}
 		arg, err := settingArg(d, v)
 		if err != nil {
@@ -135,7 +142,7 @@ func (c *oldConv) settings() error {
 		}
 		if arg != nil {
 			set[col] = arg
-			if !clamped {
+			if how == carriedKept {
 				kept++
 			}
 		}
@@ -181,29 +188,39 @@ func (c *oldConv) settings() error {
 	return nil
 }
 
-// settingValue is raw as today's check takes it: brought inside its limits when it is a number outside
-// them (listed; clamped), or false when HOPS can't use it (listed).
-func (c *oldConv) settingValue(d settings.Definition, raw string) (v string, ok, clamped bool) {
-	v = strings.TrimSpace(raw)
+// carried is what the upgrade makes of an old release's stored setting (carrySetting).
+type carried int
+
+const (
+	carriedKept       carried = iota // today's check takes it as it is
+	carriedOldDefault                // at its release's default: today's default (listed when that changed)
+	carriedClamped                   // a number outside today's limits, brought inside them (listed)
+	carriedOutOfRange                // a number outside its range that follows the default instead (listed)
+	carriedUnreadable                // a value HOPS can't use: the default (listed)
+)
+
+// carrySetting is the one rule by which the upgrade carries an old release's stored value raw of d into today's
+// settings: the value HOPS uses from then on, and how it got there. The upgrade's settings step (above) and
+// SavedListen (where HOPS will listen, read before the upgrade) both go by it.
+func carrySetting(form OldForm, d settings.Definition, raw string) (string, carried) {
+	if def, ok := oldDefault(form, d.Key); ok && sameSetting(d, raw, def) {
+		return d.Default, carriedOldDefault
+	}
+	v := strings.TrimSpace(raw)
 	if d.Type == "log_level" {
 		v = strings.ToLower(v) // the owner's answer: the log level in small letters
 	}
 	if checked, err := settings.CheckValue(d.Key, v); err == nil {
-		return checked, true, false
+		return checked, carriedKept
 	}
-	// A number outside the limits; anything else HOPS can't use (said below, as "couldn't be read").
+	// A number outside the limits; anything else HOPS can't use.
 	if n, isNumber := oldNumber(d, v); isNumber {
 		if d.Key == settings.KeyBackupCount {
-			// Today's rule (Task 172): outside its range it follows the default, and that is said.
-			c.note(Change{Kind: ChangeSettingDropped, Field: d.Key, Old: raw, Reason: reasonOutOfRange})
-			return "", false, false
+			return d.Default, carriedOutOfRange
 		}
-		to := min(max(n, d.Min), d.Max)
-		c.note(Change{Kind: ChangeSettingClamped, Field: d.Key, Old: raw, New: strconv.Itoa(to)})
-		return strconv.Itoa(to), true, true
+		return strconv.Itoa(min(max(n, d.Min), d.Max)), carriedClamped
 	}
-	c.note(Change{Kind: ChangeSettingDropped, Field: d.Key, Old: raw, Reason: reasonUnreadable})
-	return "", false, false
+	return d.Default, carriedUnreadable
 }
 
 // oldNumber is v as a whole number, when d is a number setting and v reads as one.

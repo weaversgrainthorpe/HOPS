@@ -244,7 +244,7 @@ data/
 ├── backups/         # automatic and manual backups
 ├── backgrounds/     # uploaded backgrounds
 ├── icons/           # uploaded icons
-└── .last-port       # the port HOPS last used (for install.sh and the recovery page)
+└── .last-port       # the port HOPS last used (for install.sh, and for the recovery page when the settings can't be read)
 ```
 
 To run HOPS permanently, see [Running as a system service](#running-as-a-system-service).
@@ -661,7 +661,9 @@ and how long it has been updating. The page reloads by itself and opens HOPS
 once it is ready; if the step fails, the *HOPS can't start safely* page takes
 its place. Past 10 minutes, the page says the HOPS log says what it is doing:
 the log names the step when it starts and every 5 minutes while it runs. A
-normal start shows no such page.
+normal start shows no such page. Both pages answer on the port HOPS itself
+is about to use: the one saved in your settings (for a restore, the restored
+backup's), even before HOPS has run on this data folder.
 
 - **install.sh or Proxmox:** run the install.sh command again (for Proxmox,
   inside the container: `pct enter <ID>` first). It keeps the previous
