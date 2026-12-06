@@ -3789,19 +3789,22 @@ Save it again in **Settings › Global settings › Backups**.
 
 **Upgrading from HOPS 3.0 or 3.1.** Those had three backup settings
 (*Always keep the newest*, *Also keep every backup newer than* and *Never
-keep more than*), which only counted automatic backups. HOPS now uses your
-*Never keep more than* as **Number of backups kept** if you had changed it,
-and 100 otherwise, so on the old defaults nothing is lost unless you keep
-more than 90 automatic backups. (Since 3.2, backups you pin don't count:
-see [Retention](#retention).) The upgrade's list (in its notice, under **Show
-the list**) says the three became one, and the number. That first clean-up
+keep more than*), which only counted automatic backups. HOPS now keeps what
+your old install actually kept: **Number of backups kept** is your *Always
+keep the newest* (10 unless you changed it), no more than your *Never keep
+more than*. HOPS 3.2 doesn't keep backups by age, so if *Also keep every
+backup newer than* was on, older backups beyond that number will be deleted;
+pin any you want to keep. (Since 3.2, backups you pin don't count: see
+[Retention](#retention).) The upgrade's list (in its notice, under **Show
+the list**) says the three became one, the number, and that keeping by age
+has gone when it was on. That first clean-up
 waits a day after the upgrade, so you can raise the number, pin backups, or
 download them, first. Until then the list says until when the first clean-up
 waits and how many of the oldest backups that aren't pinned it would delete
 as things are now (each backup made before then can add one more), and the
 Backups page says the first clean-up is waiting, and until when. **Clean up
-now** works at any time. If HOPS couldn't read your old setting, it uses 100
-and the list says so.
+now** works at any time. If HOPS couldn't read your old *Always keep the
+newest*, it uses the old default, 10, and the list says so.
 
 A save never waits long for a backup: if another backup is still running
 after about 10 seconds, the save goes ahead without its own backup, and its
@@ -4382,9 +4385,16 @@ the same size, and your folders keep showing their tiles and folders all at the 
 size. The folders that were open inside other folders are closed (in 3.1
 they always showed as their folder tile anyway). A few things do change, and
 **one notice lists everything the upgrade changed**, at the top of every
-Settings page (the gear) once you sign in: click **Show the list** in it to see each change, and
-**Details** beside a line for the technical words. It stays until you
-dismiss it, across restarts.
+Settings page (the gear) once you sign in. It starts with how many changes
+there are and how many you may want to look at, for example *HOPS 3.2.0
+changed how it stores your data (…): 11 changes. 4 you may want to look at;
+the rest need nothing from you.*, with the upgrade's date and time in the
+brackets. Click **Show the list** in it to see each change: the ones you
+may want to look at come first. Each line starts with where (*Dashboard "Home", tab "Apps"*,
+*Settings*, *Discovery*, *Backups*), says what happened to your things, and
+then says exactly where to click to change it, or *Nothing to do.*
+**Details** beside a line has the technical words, for the few lines where
+they help. The notice stays until you dismiss it, across restarts.
 
 - **A folder that holds folders may be made bigger, once.** It needs room
   for a folder to open inside it (see [Size and pages](#size-and-pages)).
@@ -4393,7 +4403,14 @@ dismiss it, across restarts.
   list names each one.
 - **Settings still at an older release's default** follow HOPS's default now,
   and the list names each one whose default changed, with the old and the new
-  value. Settings you had changed yourself are kept, and the list says so.
+  value. Settings you had changed yourself are kept. One line of the list
+  says so for all your settings, and needs nothing from you.
+- **A detector of yours with its own picture keeps it.** The picture is
+  added to your uploaded icons (**Settings › Icons**), and the detector still
+  uses it. If HOPS can't read the picture, the detector shows the plain icon
+  and the list says how to pick another.
+- **The three backup settings become one**, keeping what your old install
+  kept (see [Retention](#retention)).
 - **The page navigator** of a folder that pages has the new look
   (« ‹ 1 2 3 › »).
 - **Settings left over from HOPS 2** that nothing uses any more (an old
@@ -4487,8 +4504,9 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   limits still at the old HOPS 2 defaults move to the new ones (25 MB for
   backgrounds, 2 MB for icons); limits you had changed are kept. The
   upgrade's one notice, at the top of every Settings page (the gear) once you
-  sign in, lists each limit it moved, from what to what, and says the ones
-  you had changed were kept: click **Show the list** in it.
+  sign in, lists each limit it moved, from what to what, and one line says
+  the settings you had changed are kept as you set them: click **Show the
+  list** in it.
 - **Settings with no HOPS 3 equivalent** (a light/dark mode, custom CSS,
   search shortcut or default dashboard you had changed) can't come across.
   The same list names each one and what to do instead. Importing a

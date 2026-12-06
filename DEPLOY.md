@@ -855,12 +855,14 @@ the release, **pre-upgrade-to-<version>** in the file name; made by 3.0 or
 3.1: **pre-v3-migration** or **pre-3.2-upgrade**) start pinned: never deleted automatically, and not
 counted. The pin on the right of each row changes it, either way.
 
-Upgrading from 3.0 or 3.1, which had three backup settings: a changed
-*Never keep more than* becomes the number, and anything else becomes 100.
-The upgrade's list of changes (in its notice, under **Show the list**) says
-so. The first automatic clean-up waits a day after the upgrade, and until
-then the list also says until when, and how many backups that aren't pinned
-it would delete.
+Upgrading from 3.0 or 3.1, which had three backup settings: the number
+becomes what the old install actually kept, its *Always keep the newest*
+(10 unless you changed it), no more than its *Never keep more than*. If
+*Also keep every backup newer than* was on, keeping by age has gone, and
+the upgrade's list of changes (in its notice, under **Show the list**)
+says so; it names the number either way. The first automatic clean-up
+waits a day after the upgrade, and until then the list also says until
+when, and how many backups that aren't pinned it would delete.
 
 HOPS checks its database before every backup and never backs up a damaged
 one; **Settings › Database** shows the last check and has **Check database**.

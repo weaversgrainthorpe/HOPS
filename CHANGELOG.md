@@ -22,11 +22,15 @@ background picker and message in HOPS look and read the same.
   (see the [Installation & Deployment Guide](DEPLOY.md#upgrading-from-30-or-31)).
 - **Everyone is signed out once,** so sign-ins kept in older backups can't
   be used.
-- **Everything the upgrade changed is in one notice,** dismissed once: click
-  **Show the list** in it to see each change, with **Details** for the
-  technical words. Settings still at an older default follow HOPS's new one
-  (each listed, old value and new); settings you had changed yourself are
-  kept, and the list says so.
+- **Everything the upgrade changed is in one notice,** dismissed once. It
+  says how many changes there are and how many you may want to look at;
+  click **Show the list** to see each change, those first. Each line says
+  where (your dashboard and tab, or the Settings page), what happened to your
+  things, and exactly where to click to change it, or *Nothing to do*.
+  Settings still at an older default follow HOPS's new one (each listed, old
+  value and new); settings you had changed yourself are kept, and one line
+  says so. A detector of yours with its own picture keeps it, in your
+  uploaded icons.
 - **While HOPS upgrades, or applies a restore, as it starts,** a browser
   sees *HOPS is updating* and how long it has been updating, instead of a
   page that can't connect. It reloads by itself and opens HOPS once it is
@@ -37,9 +41,12 @@ background picker and message in HOPS look and read the same.
 - The upgrade clears a few settings left over from HOPS 2 that nothing uses
   any more, so edit mode no longer lists them as unrecognised.
 - **Backups keep one number.** The three backup settings become one,
-  **Number of backups kept**: your *Never keep more than* if you had changed
-  it, otherwise 100. Backups you made, added or that HOPS took before an
-  upgrade, a restore or a factory reset start pinned and don't count. The
+  **Number of backups kept**: what your old install actually kept, its
+  *Always keep the newest* (10 unless you changed it), no more than its
+  *Never keep more than*. Keeping by age (*Also keep every backup newer
+  than*) has gone, and the upgrade's list says so when it was on. Backups
+  you made, added or that HOPS took before an upgrade, a restore or a
+  factory reset start pinned and don't count. The
   first clean-up waits a day, so you can change the number first; until
   then the upgrade's list says until when, and how many backups that aren't
   pinned it would delete.

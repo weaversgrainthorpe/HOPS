@@ -199,11 +199,12 @@ c.commit()
 		try {
 			// Owner, 2026-12-05 ("Lines in the list"): the move is a line of the upgrade's list, in its one notice behind
 			// "Show the list", with the same facts: which limit moved, from what to what, and that the limits the admin
-			// had changed were left (the icon limit has no line of its own).
+			// had changed were left (the icon limit has no line of its own). R3.6c (Ruling R29): the reader's words,
+			// where first, then what to do; the one settings line says the admin's own were kept.
 			const notice = page.locator('.server-notice').filter({ hasText: 'changed how it stores your data' });
 			const lines = notice.locator('details.list > ul > li');
-			const moved = `"Largest background" was at its old default (50 MB), so it now follows HOPS's default, 25 MB.`;
-			const left = 'Settings you had changed yourself were left as they were.';
+			const moved = `Settings: "Largest background" was at the old default, 50 MB, so it now has HOPS 3.2's default, 25 MB. To change it:`;
+			const left = 'The settings you had changed are kept as you set them. Nothing to do.';
 			async function saysTheMove() {
 				await expect(notice).toHaveCount(1);
 				await notice.getByText('Show the list', { exact: true }).click();
