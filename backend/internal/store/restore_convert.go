@@ -32,8 +32,15 @@ import (
 // hops_backup_backgrounds table); a backup from before it had none keeps only what the dashboards name.
 
 // restoreConvertNoAdmin: the restored backup's admin account couldn't be kept (StageRestore writes it).
-const restoreConvertNoAdmin = "the backup's admin account couldn't be kept. Restore it again " +
-	"on Settings › Backups, which asks for a new password"
+const restoreConvertNoAdmin = "the backup's admin account couldn't be kept. " + restoreAgainAsks
+
+// restoreAgain and restoreAgainAsks are a failed restore's "try again", naming the row's icon-only Restore button the
+// one way (database.RestoreButton; round 9 of the 3.6c list fixes, item 3): restoring again asks for a new password
+// when the backup's admin account is what failed.
+const (
+	restoreAgain     = "To try again: on Settings › Backups, click " + database.RestoreButton + " on the backup's row"
+	restoreAgainAsks = restoreAgain + "; HOPS then asks for a new password"
+)
 
 // RestoreConversion is what the conversion of a restored older backup did.
 type RestoreConversion struct {

@@ -348,7 +348,7 @@ func TestARestoreFailedNoticeLeadsWithTheCauseThenThatHOPSRunsOn(t *testing.T) {
 		if runs <= 0 {
 			t.Fatalf("%s: %q", c, w)
 		}
-		for _, todo := range []string{"Please report", "Restart HOPS", "Choose another backup", "Restore it again", "Open Details"} {
+		for _, todo := range []string{"Please report", "Restart HOPS", "Choose another backup", "To try again", "Open Details"} {
 			if i := strings.Index(w, todo); i >= 0 && i < runs {
 				t.Errorf("%s: what to do (%q) comes before the state: %q", c, todo, w)
 			}

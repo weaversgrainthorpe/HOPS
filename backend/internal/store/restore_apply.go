@@ -118,7 +118,7 @@ func restoreCauseWords(cause string) (why, todo string) {
 	case RestoreStepSwap:
 		return "HOPS couldn't put it in place of today's data", again
 	case causeFileGone:
-		return "the backup's file to restore isn't there any more", "Restore it again on Settings › Backups"
+		return "the backup's file to restore isn't there any more", restoreAgain
 	case causeFileUnopenable:
 		return "the backup's file can't be opened", another
 	case causeRecordsRefused:
@@ -132,7 +132,7 @@ func restoreCauseWords(cause string) (why, todo string) {
 	case causeWrongForm:
 		return "the backup's file isn't in the form this HOPS uses", another
 	case causeNoAdmin:
-		return "the backup's file has no admin account", "Restore it again on Settings › Backups, which asks for a new password"
+		return "the backup's file has no admin account", restoreAgainAsks
 	case causeBrokenLinks:
 		return "the backup's data has links that don't hold", another
 	case causeOlderHOPS:

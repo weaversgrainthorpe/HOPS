@@ -203,8 +203,8 @@ func TestAFailedApplyKeepsTodaysDataAndSetsTheStageAsideWithItsJournal(t *testin
 	// Phase 3.6c (owner's ruling): the notice keeps the cause as a fact worded from code, the raw error behind Details.
 	if n := restoreFailedShown(t, f.db, err, b.MadeAt); n.Subject != causeNoAdmin || !strings.HasPrefix(n.Words,
 		"Couldn't restore the backup from "+n.BackupWhen+" when HOPS restarted ("+n.When+"): the backup's file has no admin "+
-			"account. HOPS is still running on the data it had before. Restore it again on Settings › Backups, which asks for "+
-			"a new password. ") || n.BackupWhen == "" || n.When == "" ||
+			"account. HOPS is still running on the data it had before. To try again: on Settings › Backups, click the "+
+			"circular-arrow button (Restore) on the backup's row; HOPS then asks for a new password. ") || n.BackupWhen == "" || n.When == "" ||
 		!strings.HasSuffix(n.Words, "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with Download and Delete") ||
 		strings.Contains(n.Words, "nothing was restored") || n.AboutAt != b.MadeAt || !strings.HasPrefix(n.Detail, "carry: ") {
 		t.Fatalf("notice: %+v", n)
@@ -612,10 +612,13 @@ func restoreFailedShown(t *testing.T, db *sql.DB, err error, madeAt int64) Shown
 // Review 3.6c list r7, R7-7: every restore instruction names the row's icon-only Restore button the way HOPS names
 // the pencil: by its look, with its name in brackets.
 func TestRestoreInstructionsNameTheRestoreButton(t *testing.T) {
-	for _, cause := range []string{RestoreStepCarry, RestoreStepSwap, causeOlderHOPS} {
-		_, todo := restoreCauseWords(cause)
-		if !strings.Contains(todo, "the circular-arrow button (Restore)") || strings.Contains(todo, "click Restore") {
-			t.Errorf("%s: %q", cause, todo)
+	// Round 9, item 3: the two causes that said "Restore it again on Settings › Backups" (the file gone, no admin
+	// account), and the converted backup with no admin account, name the button the same way.
+	for _, cause := range []string{RestoreStepCarry, RestoreStepSwap, causeOlderHOPS, causeFileGone, causeNoAdmin, causeConvertNoAdmin} {
+		why, todo := restoreCauseWords(cause)
+		if all := why + " " + todo; !strings.Contains(all, "the circular-arrow button (Restore)") || strings.Contains(all, "click Restore") ||
+			strings.Contains(all, "Restore it again") {
+			t.Errorf("%s: %q", cause, all)
 		}
 	}
 	if w := shownLine(Change{Kind: ChangeNoDashboards}); !strings.Contains(w, "click the circular-arrow button (Restore) on the row of the backup you want") {
