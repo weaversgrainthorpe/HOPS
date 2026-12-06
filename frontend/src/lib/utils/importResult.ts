@@ -213,3 +213,12 @@ export function importProblems(r: ImportResult): string[] {
   }
   return out;
 }
+
+/** The line above the import's rows: how many dashboards the file has, how many have a name already in use, and what
+ * to do. Its own function so its counts over 999 are tested without drawing that many rows (review 3.6c list r3, P13). */
+export function importFileDescription(dashboards: readonly { clash: unknown }[]): string {
+  const clashes = dashboards.filter((d) => d.clash).length;
+  const clash = clashes === 0 ? '' :
+    `${clashes === 1 ? 'One has' : `${formatCount(clashes)} have`} the same name as a dashboard you already have. Choose what to do with ${clashes === 1 ? 'it' : 'each'}. `;
+  return `${countWords(dashboards.length, 'dashboard')} in this file. ${clash}Choose Skip for any you don't want. Nothing changes until you click Import.`;
+}

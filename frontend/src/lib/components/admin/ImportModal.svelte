@@ -1,6 +1,6 @@
 <script lang="ts">
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
-  import { countWords, formatCount } from '$lib/utils/formatCount';
+  import { countWords } from '$lib/utils/formatCount';
   import { errorReason } from '$lib/utils/errors';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
@@ -8,7 +8,7 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import { importConfig, previewImport, httpStatusOf } from '$lib/utils/api';
   import {
-    importProblems, initialChoices, choicesReady, allSkipped, summaryLines, previewReading, importingText, copyInFor, copyInLine,
+    importProblems, initialChoices, choicesReady, allSkipped, summaryLines, previewReading, importingText, copyInFor, copyInLine, importFileDescription,
     type ImportChoice, type ImportPreview
   } from '$lib/utils/importResult';
   import { sizeText } from '$lib/backgrounds/backgroundManage';
@@ -47,7 +47,6 @@
   const emptyReading = $derived(!!preview?.counts && preview.counts.tiles === 0);
   const ready = $derived(preview ? !emptyReading && choicesReady(preview.dashboards, choices) : !!previewFailed && !!selectedFile);
   const nothing = $derived(allSkipped(choices));
-  const clashes = $derived(preview ? preview.dashboards.filter((d) => d.clash).length : 0);
   const reading = $derived(preview ? previewReading(preview, autoMatchIcons) : null);
   // The pictures it will copy in from other sites, for the dashboards not skipped (fix round 2, M8).
   const copyIn = $derived(preview ? copyInFor(preview, choices) : { backgrounds: 0, icons: 0 });
@@ -270,13 +269,7 @@
         {/if}
       </div>
 
-      <p class="description">
-        {countWords(preview.dashboards.length, 'dashboard')} in this file.
-        {#if clashes > 0}
-          {clashes === 1 ? 'One has' : `${formatCount(clashes)} have`} the same name as a dashboard you already have. Choose what to do with {clashes === 1 ? 'it' : 'each'}.
-        {/if}
-        Choose Skip for any you don't want. Nothing changes until you click Import.
-      </p>
+      <p class="description">{importFileDescription(preview.dashboards)}</p>
       <ul class="import-rows" data-testid="import-rows">
         {#each preview.dashboards as row, i (row.index)}
           <li class="import-row" data-testid="import-row" data-name={row.name}>

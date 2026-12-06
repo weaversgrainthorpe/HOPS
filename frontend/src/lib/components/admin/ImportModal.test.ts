@@ -13,6 +13,7 @@ vi.mock('$lib/stores/toast', () => ({
 import * as api from '$lib/utils/api';
 import { toast } from '$lib/stores/toast';
 import ImportModal from './ImportModal.svelte';
+import { importFileDescription } from '$lib/utils/importResult';
 
 function pickFile() {
   const input = document.querySelector('input[type="file"]') as HTMLInputElement;
@@ -48,16 +49,21 @@ beforeEach(() => {
 });
 
 describe('ImportModal', () => {
+  // The counts over 999 in the description are checked on importFileDescription without drawing 1,500 rows
+  // (review 3.6c list r3, P13); here a few rows show that the dialog uses it and draws a row's count in the one style.
   it('over 999 dashboards and clashes: every count in the description and the rows uses the one number style', async () => {
-    const dashboards = Array.from({ length: 1500 }, (_, i) => ({
-      index: i, name: `D${i}`, path: `/d${i}`, tabs: i === 0 ? 1200 : 1, clash: i < 1200 ? { id: `x${i}`, name: `D${i}`, path: `/d${i}` } : null
+    const many = Array.from({ length: 1500 }, (_, i) => ({ clash: i < 1200 ? { id: `x${i}` } : null }));
+    expect(importFileDescription(many)).toContain('1,500 dashboards in this file. 1,200 have the same name as a dashboard you already have.');
+    const dashboards = Array.from({ length: 3 }, (_, i) => ({
+      index: i, name: `D${i}`, path: `/d${i}`, tabs: i === 0 ? 1200 : 1, clash: i < 2 ? { id: `x${i}`, name: `D${i}`, path: `/d${i}` } : null
     }));
     vi.mocked(api.previewImport).mockResolvedValue({ ...preview, dashboards });
     render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
     await pickFile();
     await screen.findByTestId('import-rows');
     const text = [...document.querySelectorAll('p.description')].at(-1)!.textContent!.replace(/\s+/g, ' ');
-    expect(text).toContain('1,500 dashboards in this file. 1,200 have the same name as a dashboard you already have.');
+    expect(text).toBe(importFileDescription(dashboards));
+    expect(text).toContain('3 dashboards in this file. 2 have the same name as a dashboard you already have.');
     expect(screen.getAllByTestId('import-row')[0].querySelector('.row-meta')).toHaveTextContent('/d0 · 1,200 tabs');
   });
 
