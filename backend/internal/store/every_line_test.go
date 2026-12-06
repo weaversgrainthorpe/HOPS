@@ -478,6 +478,7 @@ func TestTheStartPageNoticeAsTheReaderSeesIt(t *testing.T) {
 		{"the page for this computer only, HOPS for every device", StartPageWhere{9000, "local"}, StartPageWhere{9000, "all"}},
 		{"the page for every device, HOPS for this computer only", StartPageWhere{9000, "all"}, StartPageWhere{9000, "local"}},
 		{"the page on another port and Listen on", StartPageWhere{8080, "all"}, StartPageWhere{9000, "local"}},
+		{"the page on another port and Listen on, the page for this computer only", StartPageWhere{8080, "local"}, StartPageWhere{9000, "all"}},
 	} {
 		n := Shown(NewNotice{Kind: StartPagePortKind, Subject: StartPagePortSubject(f.page, f.hops), At: 1764568800000, Detail: "why"})
 		if !n.Known || !n.Info {
@@ -485,4 +486,10 @@ func TestTheStartPageNoticeAsTheReaderSeesIt(t *testing.T) {
 		}
 		t.Logf("NOTICE start-page-port (%s) [information]: %s", f.name, strings.ReplaceAll(sentenceOf(n.Words), MomentMark, "1 Dec 2025, 06:00"))
 	}
+	// Review 3.6c list r4, R4-2/R4-8: the form for a subject it can't read (a damaged row) is in the list too.
+	n := Shown(NewNotice{Kind: StartPagePortKind, Subject: "9000", At: 1764568800000, Detail: "why"})
+	if !n.Known || !n.Info {
+		t.Fatalf("%+v", n)
+	}
+	t.Logf("NOTICE start-page-port (a subject it can't read) [information]: %s", strings.ReplaceAll(sentenceOf(n.Words), MomentMark, "1 Dec 2025, 06:00"))
 }

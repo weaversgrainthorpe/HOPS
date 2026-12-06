@@ -1,7 +1,6 @@
 package store
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -34,18 +33,24 @@ func TestTheStartPageNoticeSaysWhatEachAddressMeant(t *testing.T) {
 		{"same port, --host", host(9000), host(9000), sameWords},
 		{"another port", all(8080), all(9000), portWords},
 		{"another port, --host", host(8080), host(9000), portWords},
-		{"same port, the page for this computer only", local(9000), all(9000), start + `9000 only for this computer, ` +
-			`while HOPS answers on it for every device that can reach this computer (Settings › Global settings › Server › ` +
-			`Listen on: "Every network connection"). Until HOPS was ready, a browser on another device that opened HOPS ` +
-			`found nothing there. Nothing to do now` + again},
+		// Review 3.6c list r4, R4-3: the notice is read in a browser, often on another device, so "this computer" would
+		// be the reader's own; it names the computer HOPS runs on, and says the port again rather than "on it".
+		{"same port, the page for this computer only", local(9000), all(9000), start + `9000 only for the computer HOPS ` +
+			`runs on, while HOPS answers on port 9000 for every device that can reach that computer (Settings › Global ` +
+			`settings › Server › Listen on: "Every network connection"). Until HOPS was ready, a browser on any other device ` +
+			`that opened HOPS found nothing there. Nothing to do now` + again},
 		{"same port, the page for every device", all(9000), local(9000), start + `9000 for every device that can reach ` +
-			`this computer, while HOPS answers on it only for this computer (Settings › Global settings › Server › Listen on: ` +
-			`"This computer only"). Until HOPS was ready, other devices could open that page, which says only that HOPS is ` +
-			`updating. Nothing to do now` + again},
-		{"another port and Listen on", all(8080), local(9000), start + `8080 for every device that can reach this ` +
-			`computer, instead of port 9000 only for this computer, where HOPS answers (Settings › Global settings › Server ` +
-			`› Port HOPS answers on and Listen on). Until HOPS was ready, a browser that opened HOPS on port 9000 found ` +
-			`nothing there. Nothing to do now` + again},
+			`the computer HOPS runs on, while HOPS answers on port 9000 only for that computer (Settings › Global settings › ` +
+			`Server › Listen on: "This computer only"). Until HOPS was ready, other devices could open that page, which says ` +
+			`only that HOPS is updating. Nothing to do now` + again},
+		{"another port and Listen on", all(8080), local(9000), start + `8080 for every device that can reach the ` +
+			`computer HOPS runs on, instead of port 9000 only for that computer, where HOPS answers (Settings › Global ` +
+			`settings › Server › Port HOPS answers on and Listen on). Until HOPS was ready, a browser that opened HOPS on ` +
+			`port 9000 found nothing there. Nothing to do now` + again},
+		{"another port and Listen on, the page for this computer only", local(8080), all(9000), start + `8080 only for ` +
+			`the computer HOPS runs on, instead of port 9000 for every device that can reach that computer, where HOPS ` +
+			`answers (Settings › Global settings › Server › Port HOPS answers on and Listen on). Until HOPS was ready, a ` +
+			`browser that opened HOPS on port 9000 found nothing there. Nothing to do now` + again},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			n := Shown(NewNotice{Kind: StartPagePortKind, Subject: StartPagePortSubject(c.page, c.hops), At: 1764568800000, Detail: "why"})
@@ -58,11 +63,15 @@ func TestTheStartPageNoticeSaysWhatEachAddressMeant(t *testing.T) {
 		})
 	}
 	// A subject that can't be read (only a damaged row could hold one; one producer writes it): said without an
-	// address, never a wrong one.
+	// address, never a wrong one. Review 3.6c list r4, R4-2: in plain words, the settings by their labels after
+	// "under", and nothing about what "this notice" could keep.
+	unreadable := `While HOPS was starting (` + MomentMark + `), it couldn't read the port saved in its settings, so its ` +
+		`"HOPS is updating" page may have answered somewhere other than HOPS does now, until HOPS was ready. Where HOPS ` +
+		`answers is set on Settings › Global settings › Server, under Port HOPS answers on and Listen on. Nothing to do` + again
 	for _, subject := range []string{"", "9000", "8080 all 9000 elsewhere", "8080 host 9000 all"} {
 		n := Shown(NewNotice{Kind: StartPagePortKind, Subject: subject, At: 1764568800000})
-		if strings.Contains(n.Words, "8080") || strings.Contains(n.Words, "9000") || !strings.Contains(n.Words, "Nothing to do") {
-			t.Fatalf("%q: %q", subject, n.Words)
+		if n.Words != unreadable {
+			t.Fatalf("%q:\ngot\n%s\nwant\n%s", subject, n.Words, unreadable)
 		}
 	}
 }

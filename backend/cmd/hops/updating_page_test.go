@@ -304,7 +304,7 @@ func TestAStartPageThatCouldntReadThePortTellsTheAdmin(t *testing.T) {
 			strconv.Itoa(port) + " instead of " + strconv.Itoa(port+1) + ", the port HOPS answers on"},
 		// Review 3.6c list r3, P7: the whole address, not only the port.
 		{"HOPS on the page's port for every device", "", api.Serving{Port: port, Listen: settings.ListenAll}, store.StartPageWhere{Port: port, Listen: settings.ListenAll},
-			strconv.Itoa(port) + " only for this computer, while HOPS answers on it for every device"},
+			strconv.Itoa(port) + " only for the computer HOPS runs on, while HOPS answers on port " + strconv.Itoa(port) + " for every device"},
 	} {
 		ns := startPageNotices(c.host, c.hops)
 		if len(ns) != 1 {

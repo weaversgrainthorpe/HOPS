@@ -3,7 +3,6 @@ package store
 import (
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -85,9 +84,14 @@ func StartPagePortSubject(page, hops StartPageWhere) string {
 	return fmt.Sprintf("%d %s %d %s", page.Port, page.Listen, hops.Port, hops.Listen)
 }
 
-// startPageFor is how the notice says a Listen on choice: who could reach that address.
-var startPageFor = map[string]string{settings.ListenAll: "for every device that can reach this computer",
-	settings.ListenLocal: "only for this computer"}
+// startPageFor is how the notice says a Listen on choice: who could reach that address. The reader often reads it in a
+// browser on another device, so it names the computer HOPS runs on, never "this computer" (review 3.6c list r4, R4-3);
+// startPageForThat is the second mention, once that computer is named.
+var startPageFor = map[string]string{settings.ListenAll: "for every device that can reach the computer HOPS runs on",
+	settings.ListenLocal: "only for the computer HOPS runs on"}
+
+var startPageForThat = map[string]string{settings.ListenAll: "for every device that can reach that computer",
+	settings.ListenLocal: "only for that computer"}
 
 // startPagePortWords: what the page's address meant for the reader's browsers, and that there is nothing to do. A
 // subject it can't read (only a damaged row could hold one) is said without an address, never a wrong one.
@@ -102,9 +106,8 @@ func startPagePortWords(n ShownNotice) string {
 	k, err := fmt.Sscanf(n.Subject, "%d %s %d %s", &page.Port, &page.Listen, &hops.Port, &hops.Listen)
 	sameListen := page.Listen == hops.Listen && (page.Listen == StartPageHostGiven || startPageFor[page.Listen] != "")
 	if err != nil || k != 4 || !sameListen && (startPageFor[page.Listen] == "" || startPageFor[hops.Listen] == "") {
-		return w + "answered on an address this notice couldn't keep, until HOPS was ready. HOPS answers on the " +
-			strings.ToLower(portLabel[:1]) + portLabel[1:] + " and " + listenLabel + " in Settings › Global settings › Server. " +
-			"Nothing to do" + again
+		return w + "may have answered somewhere other than HOPS does now, until HOPS was ready. Where HOPS answers is set " +
+			"on Settings › Global settings › Server, under " + portLabel + " and " + listenLabel + ". Nothing to do" + again
 	}
 	pp, hp := strconv.Itoa(page.Port), strconv.Itoa(hops.Port)
 	switch {
@@ -116,16 +119,16 @@ func startPagePortWords(n ShownNotice) string {
 			"was ready, a browser that opened HOPS on port " + hp + " found nothing there. Nothing to do now" + again
 	case page.Port != hops.Port:
 		return w + "answered on port " + pp + " " + startPageFor[page.Listen] + ", instead of port " + hp + " " +
-			startPageFor[hops.Listen] + ", where HOPS answers (" + server + portLabel + " and " + listenLabel + "). " +
+			startPageForThat[hops.Listen] + ", where HOPS answers (" + server + portLabel + " and " + listenLabel + "). " +
 			"Until HOPS was ready, a browser that opened HOPS on port " + hp + " found nothing there. Nothing to do now" + again
 	case page.Listen == settings.ListenLocal:
-		return w + "answered on port " + pp + " only for this computer, while HOPS answers on it for every device that " +
-			"can reach this computer (" + server + listenLabel + ": \"" + choice(settings.ListenAll) + "\"). Until HOPS was ready, a " +
-			"browser on another device that opened HOPS found nothing there. Nothing to do now" + again
+		return w + "answered on port " + pp + " " + startPageFor[settings.ListenLocal] + ", while HOPS answers on port " + hp +
+			" " + startPageForThat[settings.ListenAll] + " (" + server + listenLabel + ": \"" + choice(settings.ListenAll) + "\"). " +
+			"Until HOPS was ready, a browser on any other device that opened HOPS found nothing there. Nothing to do now" + again
 	default:
-		return w + "answered on port " + pp + " for every device that can reach this computer, while HOPS answers on it " +
-			"only for this computer (" + server + listenLabel + ": \"" + choice(settings.ListenLocal) + "\"). Until HOPS was ready, " +
-			"other devices could open that page, which says only that HOPS is updating. Nothing to do now" + again
+		return w + "answered on port " + pp + " " + startPageFor[settings.ListenAll] + ", while HOPS answers on port " + hp +
+			" " + startPageForThat[settings.ListenLocal] + " (" + server + listenLabel + ": \"" + choice(settings.ListenLocal) + "\"). " +
+			"Until HOPS was ready, other devices could open that page, which says only that HOPS is updating. Nothing to do now" + again
 	}
 }
 
