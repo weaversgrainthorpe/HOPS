@@ -509,7 +509,8 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	r.v2Notes.set(v2GlobalLines(migration.V2Globals, v2FromUpgrade()))
 	// Folders the move to 3.2 made bigger (room for the folders inside them to open): said, never log-only.
 	r.grownNotes.prefix = noticeFoldersGrownPrefix
-	r.grownNotes.lead = "Some folders were made bigger when HOPS moved to 3.2, so the folders inside them have room to open (the tiles and folders next to them moved aside): "
+	r.grownNotes.lead = "Some folders were slightly too small for HOPS 3.2, so HOPS made them a little bigger when it moved to 3.2 " +
+		"(the tiles and folders next to them moved aside). Nothing was lost; you may want to look at their tabs and tidy them: "
 	if len(migration.LayoutUpgrade.FoldersGrown) > 0 && oldNotices {
 		doc, err := configdoc.Load(db)
 		if err != nil {

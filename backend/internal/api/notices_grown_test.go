@@ -24,8 +24,14 @@ func TestGrownFoldersNotice(t *testing.T) {
 	}
 	s.add(items...)
 	n, ok := s.notice()
-	if !ok || !strings.HasPrefix(n.ID, noticeFoldersGrownPrefix) || !strings.Contains(n.Text, `"Media" in dashboard "Home" (6×8 to 7×9)`) {
+	// Review 3.6c list r5, R5-4: the upgrade list's words, no grid numbers, never the dashboard's id.
+	if !ok || !strings.HasPrefix(n.ID, noticeFoldersGrownPrefix) || !strings.Contains(n.Text, `the folder "Media" on dashboard "Home", now a little bigger`) ||
+		strings.Contains(n.Text, "×") {
 		t.Fatalf("notice %+v", n)
+	}
+	unnamed := grownNoteItems([]configdoc.FolderGrowth{{DashboardID: "gone-id", FolderName: "Media", OldW: 6, OldH: 8, NewW: 7, NewH: 8}}, doc)
+	if len(unnamed) != 1 || strings.Contains(unnamed[0], "gone-id") || !strings.Contains(unnamed[0], "now a little wider") {
+		t.Fatalf("unnamed dashboard: %q", unnamed)
 	}
 	s.clearIf(n.ID)
 	if _, ok := s.notice(); ok {

@@ -250,9 +250,9 @@ async function importOk(api: Api, file: string, candidate = false): Promise<any>
 	// folder below the 3.2 minimum (B3), said in the import result: each such line is kept (b3Enlarged)
 	// and must match a folder b3Restore finds made bigger; nothing else may be enlarged.
 	const enlarged: string[] = body.foldersEnlarged ?? [];
-	const b3 = candidate ? enlarged.filter((l) => /^Folder ".*" was smaller than it can be drawn \(\d+×\d+\); it was enlarged to \d+×\d+/.test(l)) : [];
+	const b3 = candidate ? enlarged.filter((l) => /^Dashboard ".*": the folder ".*" was slightly too (small|narrow|short) for HOPS 3\.2, so it is now a little (bigger|wider|taller)\. Nothing was lost\./.test(l)) : [];
 	expect(enlarged.filter((l) => !b3.includes(l)), 'no folder enlarged on import (but B3, by the candidate)').toEqual([]);
-	body.b3Enlarged = b3.map((l) => /^Folder "(.*)" was smaller/.exec(l)![1]);
+	body.b3Enlarged = b3.map((l) => /: the folder "(.*)" was slightly too (?:small|narrow|short) for HOPS 3\.2/.exec(l)![1]);
 	for (const l of b3) result(`B3 import: ${l}`);
 	return body;
 }

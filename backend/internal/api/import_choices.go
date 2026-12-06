@@ -250,7 +250,7 @@ func parseImportTargets(raw string, n int) ([]string, *apiError) {
 // changed page sends such a list).
 func choicesDontMatch(n int) string {
 	return "Not imported: the choices on this page don't match the file, which has " + counted.Words(n, "dashboard", "dashboards") +
-		". Nothing was imported. Click Cancel, click Import again, choose the file and make your choices again."
+		". Nothing was imported. Click Cancel, then on Settings › Dashboards click Import, choose the file and make your choices again."
 }
 
 // parseImportChoices reads the choices form field: a JSON list with one
@@ -495,7 +495,7 @@ func unknownFieldsText(fs []configdoc.UnknownField, done bool) string {
 	if len(fs) == 0 {
 		return ""
 	}
-	what, verb := fmt.Sprintf("%d fields HOPS doesn't recognise", len(fs)), "were kept but are not used"
+	what, verb := counted.Text(len(fs))+" fields HOPS doesn't recognise", "were kept but are not used"
 	if len(fs) == 1 {
 		what, verb = "1 field HOPS doesn't recognise", "was kept but is not used"
 	}
@@ -508,7 +508,7 @@ func unknownFieldsText(fs []configdoc.UnknownField, done bool) string {
 	}
 	list := strings.Join(places, "; ")
 	if more := len(fs) - len(places); more > 0 {
-		list += fmt.Sprintf("; and %d more", more)
+		list += "; and " + counted.Text(more) + " more"
 	}
 	return fmt.Sprintf("%s %s: %s", what, verb, list)
 }

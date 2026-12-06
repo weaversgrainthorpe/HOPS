@@ -8,7 +8,7 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import { importConfig, previewImport, httpStatusOf } from '$lib/utils/api';
   import {
-    importProblems, initialChoices, choicesReady, allSkipped, summaryLines, previewReading, importingText, copyInFor, copyInLine, importFileDescription,
+    importProblems, importNotes, initialChoices, choicesReady, allSkipped, summaryLines, previewReading, importingText, copyInFor, copyInLine, importFileDescription,
     type ImportChoice, type ImportPreview
   } from '$lib/utils/importResult';
   import { sizeText } from '$lib/backgrounds/backgroundManage';
@@ -34,7 +34,7 @@
   let previewFailed = $state<string | null>(null);
   let choices = $state<(ImportChoice | null)[]>([]);
   // What the import did, shown until the dialog is closed.
-  let done = $state<{ message: string; lines: string[] } | null>(null);
+  let done = $state<{ message: string; lines: string[]; notes: string[] } | null>(null);
   // Set when the import was saved but part of it failed: shown as a warning
   // that stays until the user closes the dialog.
   let partial = $state<{ message: string; lines: string[]; problems: string[] } | null>(null);
@@ -125,12 +125,15 @@
       const lines = result.summary ? summaryLines(result.summary) : [];
       const message = result.message || 'Import finished.';
       const problems = importProblems(result);
+      // What changed that needs nothing from the admin (a folder made bigger): shown with a success, and with the
+      // problems when there are any (review 3.6c list r5, R5-4).
+      const notes = importNotes(result);
       if (problems.length > 0) {
         // Saved, but not completely: never a plain green box.
-        partial = { message, lines, problems };
+        partial = { message, lines, problems: [...problems, ...notes] };
         toast.warning('Imported with problems \u2014 see the import dialog');
       } else {
-        done = { message, lines };
+        done = { message, lines, notes };
         toast.success('Import finished');
       }
       preview = null;
@@ -167,6 +170,13 @@
           <ul data-testid="import-summary">
             {#each done.lines as line, i (i)}
               <li>{line}</li>
+            {/each}
+          </ul>
+        {/if}
+        {#if done.notes.length}
+          <ul data-testid="import-notes">
+            {#each done.notes as note, i (i)}
+              <li>{note}</li>
             {/each}
           </ul>
         {/if}

@@ -49,10 +49,14 @@ func sizeNotice(t *testing.T, c *apiClient) map[string]interface{} {
 
 func assertSizeNoticeText(t *testing.T, text string) {
 	t.Helper()
-	for _, want := range []string{`"A"`, `"D"`, `"custom"`, `3`, "Medium", `"Home"`} {
+	for _, want := range []string{`"A"`, `"D"`, `"custom"`, "Medium", `"Home"`, "doesn't know"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("notice %q does not mention %s", text, want)
 		}
+	}
+	// Review 3.6c list r5, R5-7: never a stored value the admin never saw ("(was 3)").
+	if strings.Contains(text, "(was 3)") || strings.Contains(text, "does not recognise") {
+		t.Errorf("notice %q", text)
 	}
 }
 

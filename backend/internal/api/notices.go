@@ -2,7 +2,6 @@ package api
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -79,7 +78,7 @@ func (s *sizeNoteState) notice() (notice, bool) {
 	}
 	lead, prefix := s.lead, s.prefix
 	if prefix == "" {
-		lead, prefix = "Some tiles had a size HOPS does not recognise, so they are now Medium (change them in the editor if needed): ", noticeTileSizesPrefix
+		lead, prefix = "Some tiles had a size HOPS doesn't know, so they are now Medium (change them in the editor if needed): ", noticeTileSizesPrefix
 	}
 	text := lead + strings.Join(s.items, "; ") + "."
 	h := fnv.New32a()
@@ -115,26 +114,58 @@ func (s *sizeNoteState) clearIf(id string) {
 // move to 3.2 made bigger (ruling E): a hash of its text follows.
 const noticeFoldersGrownPrefix = "folders-made-bigger-"
 
-// grownNoteItems describes each folder the layout upgrade made bigger, naming
-// its dashboard from doc (by id; the id itself when it is not found).
+// grownNoteItems describes each folder the layout upgrade made bigger, with its dashboard and tab from doc, in the
+// upgrade list's words (store.GrownWords): never grid numbers or a dashboard's id (review 3.6c list r5, R5-4).
 func grownNoteItems(grown []configdoc.FolderGrowth, doc configdoc.Obj) []string {
-	names := map[string]string{}
-	for id, d := range storedDashboards(doc) {
-		names[id] = dashboardLabel(d)
-	}
+	dashes := storedDashboards(doc)
 	out := make([]string, 0, len(grown))
 	for _, g := range grown {
-		dash := names[g.DashboardID]
-		if dash == "" {
-			dash = g.DashboardID
+		_, bigger := store.GrownWords(g.OldW, g.OldH, g.NewW, g.NewH)
+		w := "the folder " + quotedName(g.FolderName)
+		if d, ok := dashes[g.DashboardID]; ok {
+			w += " on dashboard " + quotedName(dashboardLabel(d))
+			if tab := tabNameOf(d, g.TabID); tab != "" {
+				w += ", tab " + quotedName(tab)
+			}
 		}
-		name := g.FolderName
-		if name == "" {
-			name = "Untitled"
-		}
-		out = append(out, fmt.Sprintf("%q in dashboard %q (%d×%d to %d×%d)", name, dash, g.OldW, g.OldH, g.NewW, g.NewH))
+		out = append(out, w+", now a little "+bigger)
 	}
 	return out
+}
+
+// grownFolderLine is an import's line for a folder it made bigger, in the upgrade list's words
+// (store.GrownWords; review 3.6c list r5, R5-4): where it is, what changed, and that there is nothing to do.
+func grownFolderLine(dash configdoc.Obj, g configdoc.FolderGrowth) string {
+	short, bigger := store.GrownWords(g.OldW, g.OldH, g.NewW, g.NewH)
+	where := "Dashboard " + quotedName(dashboardLabel(dash))
+	if tab := tabNameOf(dash, g.TabID); tab != "" {
+		where += ", tab " + quotedName(tab)
+	}
+	return where + ": the folder " + quotedName(g.FolderName) + " was slightly too " + short + " for HOPS 3.2, so it is now a " +
+		"little " + bigger + ". Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it."
+}
+
+// tabNameOf is the name of dashboard d's tab with id ("" when there is none).
+func tabNameOf(d configdoc.Obj, id string) string {
+	tabs, _ := d["tabs"].([]any)
+	for _, t := range tabs {
+		if tm, _ := t.(configdoc.Obj); tm != nil && tm["id"] == id {
+			name, _ := tm["name"].(string)
+			if name == "" {
+				return "Untitled"
+			}
+			return name
+		}
+	}
+	return ""
+}
+
+// quotedName is a name in double quotes, "Untitled" when it has none.
+func quotedName(name string) string {
+	if name == "" {
+		name = "Untitled"
+	}
+	return fmt.Sprintf("%q", name)
 }
 
 // armList stores list s's current notice in armed_notices (kept until it is
@@ -218,16 +249,16 @@ func sizeNoteItems(changes []configdoc.SizeChange, doc configdoc.Obj) []string {
 	}
 	out := make([]string, 0, len(changes))
 	for _, sc := range changes {
-		dash := names[sc.DashboardID]
-		if dash == "" {
-			dash = sc.DashboardID
+		// Named as the admin sees it (never an id); the old size only when it is one they could have seen, a word
+		// ("custom"), never a stored number (review 3.6c list r5, R5-7).
+		w := quotedName(sc.TileName)
+		if dash, ok := names[sc.DashboardID]; ok {
+			w += " on dashboard " + quotedName(dash)
 		}
-		tile := sc.TileName
-		if tile == "" {
-			tile = sc.TileID
+		if old, ok := sc.OldSize.(string); ok && strings.TrimSpace(old) != "" {
+			w += fmt.Sprintf(" (was %q)", old)
 		}
-		old, _ := json.Marshal(sc.OldSize)
-		out = append(out, fmt.Sprintf("%q in dashboard %q (was %s)", tile, dash, old))
+		out = append(out, w)
 	}
 	return out
 }

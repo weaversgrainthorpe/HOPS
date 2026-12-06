@@ -274,8 +274,8 @@ func TestImport_ChoicesMustMatchTheClashes(t *testing.T) {
 		{map[string]string{"choices": `["keep"]`}, 400, "targets"}, // the clash ids the admin saw are required
 		// Review 3.6c list r4, R4-4: counted words from the reader's side, and what to do (never "target(s) were sent").
 		{map[string]string{"choices": `["keep"]`, "targets": `[]`}, 400, "Not imported: the choices on this page don't " +
-			"match the file, which has 1 dashboard. Nothing was imported. Click Cancel, click Import again, choose the file " +
-			"and make your choices again."},
+			"match the file, which has 1 dashboard. Nothing was imported. Click Cancel, then on Settings › Dashboards click " +
+			"Import, choose the file and make your choices again."},
 		{map[string]string{"choices": `["keep"]`, "targets": `["someone-else"]`}, 409, "check the file again"},
 	}
 	for _, tc := range cases {

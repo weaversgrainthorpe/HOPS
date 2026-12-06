@@ -460,12 +460,19 @@ func TestImport_IconMatchingFailureIsSurfaced(t *testing.T) {
 	}
 	homer := []byte("title: X\nservices:\n  - name: A\n    items:\n      - name: B\n        url: https://b.example\n")
 	code, resp := c.importFileWith(homer, map[string]string{"autoMatchIcons": "true"})
-	if code != 200 || !strings.Contains(fmt.Sprint(resp["message"]), "Icon auto-matching skipped") {
+	if code != 200 {
 		t.Fatalf("got %d %v", code, resp)
 	}
-	// Structured too, so the UI can show a warning state without parsing text.
-	if e, _ := resp["iconMatchError"].(string); e == "" {
-		t.Fatalf("iconMatchError missing: %v", resp)
+	// Review 3.6c list r5, R5-1: said once, plainly, under Check these (the page words the line from this flag); the
+	// raw error is only in the log, never in the message or any field.
+	if f, _ := resp["iconMatchFailed"].(bool); !f {
+		t.Fatalf("iconMatchFailed missing: %v", resp)
+	}
+	all, _ := json.Marshal(resp)
+	for _, raw := range []string{"no such table", "Icon auto-matching skipped", "iconMatchError", "sql:"} {
+		if strings.Contains(string(all), raw) {
+			t.Errorf("the answer holds %q: %s", raw, all)
+		}
 	}
 }
 

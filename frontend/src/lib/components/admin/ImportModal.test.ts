@@ -121,6 +121,46 @@ describe('ImportModal', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  // Controller, 2026-12-06 (review 3.6c list r5, R5-4; R29 severity): an import whose only notes need nothing from the
+  // admin (a folder made bigger) is a success, with its notes, never the amber "not everything succeeded" box.
+  it('a folder made bigger is a note with the success, not a warning', async () => {
+    const line = 'Dashboard "Garage", tab "Main": the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
+    vi.mocked(api.importConfig).mockResolvedValue({
+      success: true,
+      message: 'Imported from HOPS v3 export format. Added "Garage". 1 folder was made bigger to fit what is in it; it is listed below',
+      assetsFailed: [],
+      foldersEnlarged: [line],
+      summary: { added: ['Garage'], replaced: [], renamed: [], skipped: ['Home'] }
+    });
+    render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
+    await toChoices();
+    await fireEvent.click(within(screen.getAllByTestId('import-row')[0]).getByRole('radio', { name: /^Skip/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    const box = await screen.findByTestId('import-success');
+    expect(within(box).getByTestId('import-notes')).toHaveTextContent(line);
+    expect(screen.queryByTestId('import-warning')).not.toBeInTheDocument();
+    expect(toast.success).toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('a folder made bigger beside a real problem is listed under Check these too', async () => {
+    const line = 'Dashboard "Garage", tab "Main": the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
+    vi.mocked(api.importConfig).mockResolvedValue({
+      success: true,
+      message: 'Imported from HOPS v3 export format.',
+      assetsFailed: ['/icons/a.png: bad base64'],
+      foldersEnlarged: [line],
+      summary: { added: ['Garage'], replaced: [], renamed: [], skipped: ['Home'] }
+    });
+    render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
+    await toChoices();
+    await fireEvent.click(within(screen.getAllByTestId('import-row')[0]).getByRole('radio', { name: /^Skip/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    const box = await screen.findByTestId('import-warning');
+    expect(box).toHaveTextContent('a.png');
+    expect(box).toHaveTextContent(line);
+  });
+
   it('fields HOPS does not recognise are named before and after the import, never a plain success', async () => {
     const note = "1 field HOPS doesn't recognise will be kept but not used: tab \"Main\" › mood";
     vi.mocked(api.previewImport).mockResolvedValue({

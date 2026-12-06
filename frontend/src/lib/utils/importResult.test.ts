@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { importProblems, initialChoices, choicesReady, allSkipped, summaryLines, copyInLine, importingText, copyInFor, type ImportPreviewRow } from './importResult';
+import { importProblems, importNotes, ICON_MATCH_FAILED, initialChoices, choicesReady, allSkipped, summaryLines, copyInLine, importingText, copyInFor, type ImportPreviewRow } from './importResult';
 
 describe('importProblems', () => {
   it('is empty for a clean import', () => {
@@ -11,20 +11,30 @@ describe('importProblems', () => {
       success: true,
       message: 'Imported 1',
       assetsFailed: ['/icons/a.png: bad base64', '/icons/b.png: empty'],
-      iconMatchError: 'no such table: icons',
+      iconMatchFailed: true,
       skipped: ['dashboards[2] is not an object'],
       warning: 'Pre-update backup failed: disk full. Config saved anyway.'
     });
     expect(p).toHaveLength(4);
     expect(p[0]).toMatch(/2 pictures from the file couldn.t be added.*a\.png.*b\.png/);
-    expect(p[1]).toMatch(/HOPS didn't match icons to the new tiles: no such table: icons/);
+    // Review 3.6c list r5, R5-1: once, in plain words, with what to do; never the raw error.
+    expect(p[1]).toBe(
+      "Auto-match icons didn't run, because HOPS couldn't read its own icons, so the new tiles keep the icons the file gave " +
+        "them. To give a tile a better icon: open its dashboard, click the pencil in the top bar, then the tile's pencil, and " +
+        "click Edit icon. Settings › Logs says why HOPS couldn't read them."
+    );
+    expect(p[1]).toBe(ICON_MATCH_FAILED);
     expect(p[2]).toMatch(/Left out 1 thing from the file: dashboards\[2\]/);
     expect(p[3]).toBe('Pre-update backup failed: disk full. Config saved anyway.');
   });
 
-  it('lists every folder enlarged on import', () => {
-    const line = 'Folder "Media" was smaller than it can be drawn (2×4); it was enlarged to 3×6 (dashboard "Home")';
-    expect(importProblems({ success: true, message: 'ok', foldersEnlarged: [line] })).toEqual([line]);
+  // Controller, 2026-12-06 (review 3.6c list r5, R5-4): a folder made bigger needs nothing from the admin, so it is a
+  // note shown with the success, never a problem that turns the import amber.
+  it('lists every folder made bigger on import as a note, not a problem', () => {
+    const line = 'Dashboard "Home", tab "Apps": the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
+    expect(importProblems({ success: true, message: 'ok', foldersEnlarged: [line] })).toEqual([]);
+    expect(importNotes({ success: true, message: 'ok', foldersEnlarged: [line] })).toEqual([line]);
+    expect(importNotes({ success: true, message: 'ok', foldersEnlarged: null })).toEqual([]);
   });
 
   it('lists what another dashboard\'s file had that could not be carried over', () => {

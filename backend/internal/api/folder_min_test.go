@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -63,12 +64,21 @@ func TestImport_V3UndersizedFolderEnlargedAndListed(t *testing.T) {
 		t.Fatalf("import: %d %v", code, resp)
 	}
 	msg, _ := resp["message"].(string)
-	if !strings.Contains(msg, `Folder "Media" was smaller than it can be drawn (4×8); it was enlarged to 6×8`) {
-		t.Errorf("message does not say the folder was enlarged: %q", msg)
+	// Review 3.6c list r5, R5-4: said once as a count in the message, once as its line (the upgrade list's words), no
+	// grid numbers.
+	if !strings.Contains(msg, "1 folder was made bigger to fit what is in it; it is listed below") || strings.Contains(msg, `"Media"`) {
+		t.Errorf("message does not count the folder made bigger once: %q", msg)
 	}
 	list, _ := resp["foldersEnlarged"].([]interface{})
 	if len(list) != 1 {
 		t.Fatalf("foldersEnlarged %v, want one entry", resp["foldersEnlarged"])
+	}
+	if l := fmt.Sprint(list[0]); !strings.HasSuffix(l, `: the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little `+
+		`wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.`) || !strings.HasPrefix(l, `Dashboard "`) {
+		t.Errorf("the folder's line: %q", l)
+	}
+	if all, _ := json.Marshal(resp); strings.Contains(string(all), "×") {
+		t.Errorf("grid numbers in the answer: %s", all)
 	}
 	ds := dashList(storedDoc(t, db))
 	imp := ds[len(ds)-1]

@@ -5,11 +5,11 @@ export interface ImportResult {
   message: string;
   /** Embedded assets (icons/backgrounds) that could not be written. */
   assetsFailed?: string[];
-  /** Why icon auto-matching was skipped, when it was. */
-  iconMatchError?: string;
+  /** Auto-match icons was ticked but couldn't run (the cause is in Settings › Logs, never in the answer). */
+  iconMatchFailed?: boolean;
   /** Items in the file that were not dashboards and were left out. */
   skipped?: string[] | null;
-  /** Folders stored below their smallest open box, enlarged on import (one line each). */
+  /** Folders stored below their smallest open box, made bigger on import (one line each; nothing to do). */
   foldersEnlarged?: string[] | null;
   /** The pre-import backup failed (the import went through anyway). */
   warning?: string;
@@ -186,6 +186,20 @@ export function summaryLines(s: ImportSummary): string[] {
   return out;
 }
 
+/** The Check these line when Auto-match icons couldn't run (review 3.6c list r5, R5-1): once, in plain words. */
+export const ICON_MATCH_FAILED =
+  "Auto-match icons didn't run, because HOPS couldn't read its own icons, so the new tiles keep the icons the file gave " +
+  'them. To give a tile a better icon: open its dashboard, click the pencil in the top bar, then the tile\'s pencil, and ' +
+  "click Edit icon. Settings › Logs says why HOPS couldn't read them.";
+
+/**
+ * What an import changed that needs nothing from the admin (a folder made bigger to fit what is in it): shown with the
+ * import's success, never as a problem (controller, 2026-12-06, review 3.6c list r5, R5-4: R29 severity).
+ */
+export function importNotes(r: ImportResult): string[] {
+  return [...(r.foldersEnlarged ?? [])];
+}
+
 /**
  * The parts of an import that did not fully succeed. Non-empty means the
  * import must be shown as a warning (never as a plain success), so a
@@ -197,15 +211,14 @@ export function importProblems(r: ImportResult): string[] {
   if (failed.length > 0) {
     out.push(`${countWords(failed.length, 'picture')} from the file couldn't be added: ${failed.join('; ')}`);
   }
-  if (r.iconMatchError) {
-    out.push(`HOPS didn't match icons to the new tiles: ${r.iconMatchError}`);
+  if (r.iconMatchFailed) {
+    out.push(ICON_MATCH_FAILED);
   }
   const skipped = r.skipped ?? [];
   if (skipped.length > 0) {
     out.push(`Left out ${countWords(skipped.length, 'thing')} from the file: ${skipped.join('; ')}`);
   }
   // Changed from the file, so shown (never a self-closing success).
-  for (const line of r.foldersEnlarged ?? []) out.push(line);
   for (const line of r.notCarried ?? []) out.push(line);
   for (const line of r.unknownFields ?? []) out.push(line);
   if (r.warning) {

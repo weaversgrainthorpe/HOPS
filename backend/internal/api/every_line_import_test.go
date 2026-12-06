@@ -35,7 +35,10 @@ func TestEveryImportResultLine(t *testing.T) {
 		{"several HOPS 2 settings", customGlobals(),
 			"4 of HOPS 2's settings in the file have no place in HOPS 3, so they weren't imported; each is listed below"},
 		{"another dashboard's file, with Font Awesome icons", homer, "parts of the file couldn't come across as they were; each is listed below"},
-		{"tiles with a size HOPS does not recognise", unknownSizeV2(t), "tiles had a size HOPS does not recognise and are now Medium: "},
+		// Review 3.6c list r5, R5-7: "doesn't", no stored value the admin never saw ("(was 3)"), and what to do.
+		{"tiles with a size HOPS doesn't know", unknownSizeV2(t), `2 tiles had a size HOPS doesn't know and are now Medium: ` +
+			`"A" on dashboard "Home" (was "custom"); "D" on dashboard "Home". To change one: open its dashboard, click the ` +
+			`pencil in the top bar, then the tile's pencil, and choose a size`},
 	} {
 		msg := importOf(t, c.data)
 		t.Logf("IMPORT result (%s): %s", c.name, msg)
@@ -72,8 +75,12 @@ func TestEveryImportResultLine(t *testing.T) {
 	}
 	msg := resp["message"].(string)
 	t.Logf("IMPORT result (a folder smaller than it can be drawn): %s", msg)
-	if !strings.Contains(msg, "1 folder was enlarged: ") {
-		t.Errorf("the enlarged folder isn't counted as one: %q", msg)
+	// Review 3.6c list r5, R5-4: counted once in the message; the folder's own line is under Check these.
+	if !strings.Contains(msg, "1 folder was made bigger to fit what is in it; it is listed below") || strings.Contains(msg, "×") {
+		t.Errorf("the folder made bigger isn't counted once: %q", msg)
+	}
+	for _, l := range resp["foldersEnlarged"].([]interface{}) {
+		t.Logf("IMPORT line (a folder made bigger, under the result): %s", l)
 	}
 
 	// HOPS 2 settings and other parts together: no sample file has both, so the sentence is worked out from the
@@ -95,7 +102,7 @@ func TestEveryImportResultLine(t *testing.T) {
 		}
 		w := choicesDontMatch(n)
 		t.Logf("IMPORT refusal (the choices don't match %s): %s", file, w)
-		if strings.Contains(w, "(s)") {
+		if strings.Contains(w, "(s)") || !strings.Contains(w, "Click Cancel, then on Settings › Dashboards click Import, choose the file") {
 			t.Errorf("refusal: %q", w)
 		}
 	}

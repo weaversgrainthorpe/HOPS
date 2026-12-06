@@ -2580,17 +2580,23 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			sizeItems = append(sizeItems, sizeNoteItems(withDashID(ic.changes, ic.dash), configdoc.Obj{"dashboards": []any{ic.dash}})...)
 		}
 		if len(sizeItems) > 0 {
-			message += ". " + counted.Words(len(sizeItems), "tile had a size HOPS does not recognise and is now Medium: ",
-				"tiles had a size HOPS does not recognise and are now Medium: ") + strings.Join(sizeItems, "; ")
+			// The upgrade list's words (review 3.6c list r5, R5-7): "doesn't", and what to do.
+			message += ". " + counted.Words(len(sizeItems), "tile had a size HOPS doesn't know and is now Medium: ",
+				"tiles had a size HOPS doesn't know and are now Medium: ") + strings.Join(sizeItems, "; ") + ". " +
+				map[bool]string{true: "To change it", false: "To change one"}[len(sizeItems) == 1] + ": open its dashboard, " +
+				"click the pencil in the top bar, then the tile's pencil, and choose a size"
 		}
+		// Each folder made bigger is said once: counted here, and its own line in the upgrade list's words under the result
+		// (review 3.6c list r5, R5-4); named after the merge, so a renamed dashboard is named as stored.
 		enlarged := []string{}
 		for _, ig := range grownFolders {
 			for _, g := range ig.grown {
-				enlarged = append(enlarged, fmt.Sprintf("%s (dashboard %q)", g, dashboardLabel(ig.dash)))
+				enlarged = append(enlarged, grownFolderLine(ig.dash, g))
 			}
 		}
 		if len(enlarged) > 0 {
-			message += ". " + counted.Words(len(enlarged), "folder was enlarged: ", "folders were enlarged: ") + strings.Join(enlarged, "; ")
+			message += ". " + counted.Words(len(enlarged), "folder was made bigger to fit what is in it; it is listed below",
+				"folders were made bigger to fit what is in them; each is listed below")
 		}
 		allRenames := append([]string{}, renames...)
 		if idRenames > 0 {
@@ -2629,9 +2635,6 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		if assetsRestored > 0 {
 			message += ", added " + counted.Words(assetsRestored, "picture", "pictures") + " from the file"
 		}
-		if iconErr != nil {
-			message += ". Icon auto-matching skipped: " + iconErr.Error()
-		}
 		if len(assetsFailed) > 0 {
 			message += ". " + counted.Words(len(assetsFailed), "picture", "pictures") + " from the file couldn't be added: " + strings.Join(assetsFailed, "; ")
 		}
@@ -2656,7 +2659,9 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			"summary":         summary,
 		}
 		if iconErr != nil {
-			resp["iconMatchError"] = iconErr.Error()
+			// Said once, under Check these, in the page's plain words; the cause is in the log (applyIconMatching), never
+			// in the answer (review 3.6c list r5, R5-1).
+			resp["iconMatchFailed"] = true
 		}
 		if warning != "" {
 			resp["warning"] = warning
@@ -2695,12 +2700,9 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		if importResp != nil {
 			importResp["iconsAdded"] = added
 			if added > 0 {
-				// The same place words as the UI (frontend iconManage UPLOADS_PLACE = picturePlace), with a proper plural.
-				noun := "icons"
-				if added == 1 {
-					noun = "icon"
-				}
-				importResp["message"] = fmt.Sprintf("%v. Added %d %s to Uploads in Settings › Icons", importResp["message"], added, noun)
+				// The same place words as the UI (frontend iconManage UPLOADS_PLACE = picturePlace), counted in the one style.
+				importResp["message"] = fmt.Sprintf("%v. Added %s to Uploads in Settings › Icons", importResp["message"],
+					counted.Words(added, "icon", "icons"))
 			}
 			if r.iconAdopt.any() {
 				importResp["message"] = fmt.Sprintf("%v. Some icon files couldn't be added to Settings › Icons (see the notice)", importResp["message"])
