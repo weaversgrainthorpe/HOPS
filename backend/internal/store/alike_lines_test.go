@@ -53,11 +53,12 @@ func TestLinesThatReadTheSameAreOne(t *testing.T) {
 	}
 }
 
-// A line that names no tile or folder says how many it stands for.
+// A line that names no tile or folder says how many it stands for, in the line itself (review 3.6c list fixes, M2).
 func TestLinesThatReadTheSameWithNoThingNamed(t *testing.T) {
 	c := Change{Kind: ChangeFileNotCarried, Field: "backups", Old: "x.txt"}
 	items := alikeAsOne([]Change{c, {Kind: ChangeFileNotCarried, Field: "backups", Old: "y.txt"}})
-	if len(items) != 1 || !strings.HasSuffix(items[0].Words, ". This happened 2 times here; Details name each") ||
+	if len(items) != 1 || items[0].Words != "HOPS's data folder: 2 files in the backups folder aren't ones HOPS knows, so "+
+		"HOPS doesn't use them; HOPS left them where they are (Details name them). Nothing to do" ||
 		!strings.Contains(items[0].Detail, "x.txt") || !strings.Contains(items[0].Detail, "y.txt") {
 		t.Fatalf("%+v", items)
 	}

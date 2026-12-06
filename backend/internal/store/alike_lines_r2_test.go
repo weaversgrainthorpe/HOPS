@@ -121,3 +121,37 @@ func TestLinesAboutTwoTilesNamedAlike(t *testing.T) {
 		t.Errorf("%d lines about the two tiles: %v", len(got), got)
 	}
 }
+
+// M2: lines that repeat with no thing named (one per file) say how many in the line itself, from the real producer:
+// two files that aren't pictures in the old icons folder.
+func TestRepeatedFileLinesSayHowMany(t *testing.T) {
+	shortBudget(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	in.put("icons/readme.txt", []byte("a note"))
+	in.put("icons/list.txt", []byte("another note"))
+	in.mustUpgrade()
+	const want = "HOPS's data folder: 2 files that aren't pictures in HOPS's old icons folder weren't kept (Details name " +
+		"them). Nothing you see has changed. Nothing to do"
+	l := lineWith(t, in, "that aren't pictures in HOPS's old icons folder")
+	if l.Words != want {
+		t.Fatalf("got\n%s\nwant\n%s", l.Words, want)
+	}
+	if !strings.Contains(l.Detail, "readme.txt") || !strings.Contains(l.Detail, "list.txt") {
+		t.Errorf("Details don't name each: %q", l.Detail)
+	}
+}
+
+// M2: the last-resort form (a kind with no words for several) says the count before the line's step, never after
+// "Nothing to do", and never "it" beside "each".
+func TestTheLastResortCountComesBeforeTheStep(t *testing.T) {
+	c := Change{Kind: ChangeBackupUnchecked, Old: "a.db"}
+	items := alikeAsOne([]Change{c, {Kind: ChangeBackupUnchecked, Old: "b.db"}})
+	if len(items) != 1 {
+		t.Fatalf("%+v", items)
+	}
+	w := items[0].Words
+	if strings.Contains(w, "(Details say which and why)") || strings.HasSuffix(w, "Details name each") ||
+		!strings.Contains(w, "This happened 2 times; Details name each. Nothing to do") {
+		t.Fatalf("%q", w)
+	}
+}
