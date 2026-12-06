@@ -4511,8 +4511,10 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   list** in it.
 - **Settings with no HOPS 3 equivalent** (a light/dark mode, custom CSS,
   search shortcut or default dashboard you had changed) can't come across.
-  The same list names each one and what to do instead. Importing a
-  HOPS 2 file lists them too.
+  The same list names each one and what to do instead: the light/dark mode
+  and colours are chosen in each browser, in **Theme settings** (the sun,
+  moon or half-and-half button in the top bar), and your custom CSS is still
+  in the protected backup above. Importing a HOPS 2 file lists them too.
 - **The admin pages** moved into **Settings** (the gear). Discovery is at
   **Settings › Discovery**.
 

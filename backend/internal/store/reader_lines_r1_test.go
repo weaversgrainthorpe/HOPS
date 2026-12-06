@@ -54,9 +54,11 @@ func TestReaderLineBuiltInBackgroundGone(t *testing.T) {
 	}
 }
 
-// L5: HOPS 2's settings with no HOPS 3 equivalent say the effect and HOPS 3's way.
+// L5, M4: HOPS 2's settings with no HOPS 3 equivalent say the effect and HOPS 3's way: the top bar's icon-only
+// Theme settings button as HOPS describes it, that the choice is this browser's, and where the style sheet still is.
 func TestReaderLineV2Settings(t *testing.T) {
-	const theme = "click Theme settings in the top bar"
+	const theme = "click Theme settings (the sun, moon or half-and-half button in the top bar)"
+	const own = ", and click Save; each browser keeps its own choice."
 	for _, tc := range []struct {
 		c      Change
 		want   string
@@ -64,14 +66,20 @@ func TestReaderLineV2Settings(t *testing.T) {
 	}{
 		{Change{Kind: ChangeV2Setting, Field: configdoc.V2ThemeMode, Old: "light"},
 			`Settings: HOPS 2's "Theme" was "light". HOPS 3 keeps the brightness in each browser instead, starting at ` +
-				`Dark, so HOPS now shows dark. To choose it again: ` + theme + `, choose Light under Brightness mode, and ` +
-				`click Save.`, true},
+				`Dark, so HOPS now shows dark. To go back to light in this browser: ` + theme + `, choose Light under ` +
+				`Brightness mode` + own, true},
 		{Change{Kind: ChangeV2Setting, Field: configdoc.V2ThemeMode, Old: "sepia"},
 			`Settings: HOPS 2's "Theme" was "sepia". HOPS 3 keeps the brightness in each browser instead, starting at ` +
-				`Dark, so HOPS now shows dark. To choose another: ` + theme + `, choose a Brightness mode, and click Save.`, true},
+				`Dark, so HOPS now shows dark. To choose another in this browser: ` + theme + `, choose a Brightness mode` + own, true},
+		{Change{Kind: ChangeV2Setting, Field: configdoc.V2CustomCSS, Old: "body{}", New: "3.2.0"},
+			`Settings: HOPS 2's "Custom CSS" (your own style sheet) can't be used by HOPS 3, so your dashboards no longer ` +
+				`use it and may look different. Your style sheet is still in the backup HOPS made before the upgrade, ` +
+				`"Before the upgrade to 3.2.0" on Settings › Backups. To change the colours in this browser: ` + theme +
+				`, choose a Theme preset` + own, true},
 		{Change{Kind: ChangeV2Setting, Field: configdoc.V2CustomCSS, Old: "body{}"},
 			`Settings: HOPS 2's "Custom CSS" (your own style sheet) can't be used by HOPS 3, so your dashboards no longer ` +
-				`use it and may look different. To change the colours: ` + theme + `, choose a Theme preset, and click Save.`, true},
+				`use it and may look different. Your style sheet is still in the backup you restored, on Settings › ` +
+				`Backups. To change the colours in this browser: ` + theme + `, choose a Theme preset` + own, true},
 		{Change{Kind: ChangeV2Setting, Field: configdoc.V2SearchHotkey, Old: "k"},
 			`Settings: HOPS 2's "Search hotkey" was "k". HOPS 3 always opens Search with the / key, so "k" no longer ` +
 				`does. Nothing to do.`, false},

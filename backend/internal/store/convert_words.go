@@ -804,23 +804,34 @@ func movedWords(moved []MovedItem) string {
 	return kind + " " + andList(names)
 }
 
+// themeSettings is how HOPS names the top bar's Theme settings button, which shows only an icon (HelpModal's words;
+// review 3.6c list fixes, M4).
+const themeSettings = "click Theme settings (the sun, moon or half-and-half button in the top bar)"
+
 // v2SettingLine is a HOPS 2 setting HOPS 3 doesn't have: what that changed for the reader and HOPS 3's way, with the
-// real labels (review L5; USER_GUIDE: "The same list names each one and what to do instead").
+// real labels (review L5, M4; USER_GUIDE: "The same list names each one and what to do instead"). The look is chosen
+// in each browser (Theme settings: "Your theme is saved in this browser, so each device can have its own").
 func v2SettingLine(c Change) string {
-	const theme = "click Theme settings in the top bar"
 	label, old := v2SettingWords[c.Field], textOf(c.Old)
 	w := "Settings: HOPS 2's " + label
+	const eachBrowser = ", and click Save; each browser keeps its own choice"
 	switch c.Field {
 	case v2CustomCSSKey:
+		kept := "Your style sheet is still in the backup you restored, on Settings › Backups"
+		if r := textOf(c.New); r != "" {
+			kept = "Your style sheet is still in the backup HOPS made before the upgrade, " + backupPlace(r)
+		}
 		return w + " (your own style sheet) can't be used by HOPS 3, so your dashboards no longer use it and may look " +
-			"different. To change the colours: " + theme + ", choose a Theme preset, and click Save"
+			"different. " + kept + ". To change the colours in this browser: " + themeSettings + ", choose a Theme preset" +
+			eachBrowser
 	case configdoc.V2ThemeMode:
 		w += " was " + quotedText(old) + ". HOPS 3 keeps the brightness in each browser instead, starting at Dark, so HOPS " +
 			"now shows dark. "
 		if mode := map[string]string{"light": "Light", "auto": "Auto"}[strings.ToLower(strings.TrimSpace(old))]; mode != "" {
-			return w + "To choose it again: " + theme + ", choose " + mode + " under Brightness mode, and click Save"
+			return w + "To go back to " + strings.ToLower(mode) + " in this browser: " + themeSettings + ", choose " + mode +
+				" under Brightness mode" + eachBrowser
 		}
-		return w + "To choose another: " + theme + ", choose a Brightness mode, and click Save"
+		return w + "To choose another in this browser: " + themeSettings + ", choose a Brightness mode" + eachBrowser
 	case configdoc.V2SearchHotkey:
 		return w + " was " + quotedText(old) + ". HOPS 3 always opens Search with the / key, so " + quotedText(old) +
 			" no longer does. " + nothingToDo

@@ -155,3 +155,25 @@ func TestTheLastResortCountComesBeforeTheStep(t *testing.T) {
 		t.Fatalf("%q", w)
 	}
 }
+
+// M4: through a real HOPS 2 upgrade, the Custom CSS line says where the style sheet still is: the upgrade's own
+// safety backup, as Settings › Backups names it.
+func TestTheStyleSheetLineSaysWhereItIs(t *testing.T) {
+	shortBudget(t)
+	doc := rawFixture(t, "configdoc/testdata/v2_basic.json")
+	doc["theme"].(configdoc.Obj)["customCss"] = "body { color: red }"
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := oldInstall(t, "v2.2.1", "")
+	if _, err := in.db.Exec(`INSERT INTO config (id, data) VALUES (1, ?)`, string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	in.mustUpgrade()
+	l := lineWith(t, in, `"Custom CSS"`)
+	if !strings.Contains(l.Words, `Your style sheet is still in the backup HOPS made before the upgrade, "Before the upgrade `+
+		`to 3.2.0" on Settings › Backups.`) || strings.Contains(l.Words, "color: red") {
+		t.Fatalf("%q", l.Words)
+	}
+}

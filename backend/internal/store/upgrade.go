@@ -482,6 +482,9 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	}
 	changes := append(append(append(append([]Change(nil), oc.Changes...), fr.Changes...), renamed...), conv.Changes...)
 	changes = markOtherSettingLines(namedRelease(changes, oc.Release))
+	if !u.restore {
+		changes = styleSheetKept(changes, releaseOf(u.release))
+	}
 	if err := upgradeStepIn(stepSaved, tx); err != nil {
 		return nil, err
 	}
@@ -1244,6 +1247,17 @@ func namedRelease(changes []Change, release string) []Change {
 			if c.Old == nil && release != "" {
 				changes[i].Old = release
 			}
+		}
+	}
+	return changes
+}
+
+// styleSheetKept gives HOPS 2's Custom CSS line the release whose "Before the upgrade to" backup still holds the style
+// sheet (New), so the line says where it is (review 3.6c list fixes, M4; a restore's line says the restored backup).
+func styleSheetKept(changes []Change, release string) []Change {
+	for i, c := range changes {
+		if c.Kind == ChangeV2Setting && c.Field == v2CustomCSSKey && c.New == nil {
+			changes[i].New = release
 		}
 	}
 	return changes
