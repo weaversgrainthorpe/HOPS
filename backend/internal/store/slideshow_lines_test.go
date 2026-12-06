@@ -40,8 +40,9 @@ func TestASlideshowsRepeatedPicturesAreOneLineSayingHowMany(t *testing.T) {
 			`slideshow looks the same and keeps them even when the websites are down. Nothing to do`,
 		slideshowWhere + `had 2 built-in backgrounds that HOPS 3.2 doesn't have, so they were removed and the slideshow ` +
 			`goes on without them. ` + chooseOthers,
-		slideshowWhere + `had 2 pictures left blank, so they were left out. To check the slideshow: open the ` +
-			`dashboard, click the pencil in the top bar, then the pencil next to the tab's name, and choose a background`,
+		// Review 3.6c list r3, P3: what the admin sees (the old slideshow skipped a blank picture).
+		slideshowWhere + `had 2 pictures left blank, which it skipped, so they were left out; the slideshow looks as ` +
+			`before. Nothing to do`,
 	} {
 		if !listed(t, in.db, want) {
 			t.Errorf("not listed:\n%s\nlisting: %q", want, listing(t, in.db))
@@ -91,6 +92,54 @@ func TestBackupsWithNoTimeAreCountedInOneLine(t *testing.T) {
 		items := alikeAsOne([]Change{{Kind: c.kind, Reason: c.reason, Old: "a.db"}, {Kind: c.kind, Reason: c.reason, Old: "b.db"}})
 		if len(items) != 1 || items[0].Words != c.want {
 			t.Errorf("%s:\ngot  %+v\nwant %s", c.kind, items, c.want)
+		}
+	}
+}
+
+// Review 3.6c list r3, P3: a slideshow picture left blank says what the admin sees. The old slideshow skipped it, so
+// with other pictures left the slideshow looks as before (nothing to do, not a line to look at); with none left, what's
+// behind shows now (the old page showed a plain colour then), so it asks for others, as every slideshow line with none
+// left does.
+func TestASlideshowPictureLeftBlankSaysWhatShows(t *testing.T) {
+	in := slideshowTab(t, "", "https://pics.example.com/ok-a.png")
+	want := slideshowWhere + `had a picture left blank, which it skipped, so it was left out; the slideshow looks as before. ` +
+		`Nothing to do`
+	var found *NoticeItem
+	for _, l := range listingLines(t, in.db) {
+		if l.Words == want {
+			found = &l
+		}
+	}
+	if found == nil {
+		t.Fatalf("not listed:\n%s\nlisting: %q", want, listing(t, in.db))
+	}
+	if found.LookAt {
+		t.Error("a blank picture the slideshow skipped asks nothing, but is a line to look at")
+	}
+	in = slideshowTab(t, "", " ")
+	want = slideshowWhere + `had 2 pictures left blank, so they were left out; with no pictures left in it, the tab now ` +
+		`shows what's behind it. ` + chooseOthers
+	if !listed(t, in.db, want) {
+		t.Errorf("not listed:\n%s\nlisting: %q", want, listing(t, in.db))
+	}
+}
+
+// Review 3.6c list r3, P3: single lines N5's words functions make, read from the admin's chair: a slideshow file that
+// isn't a picture is "a file", never "a picture that wasn't a picture"; a folder inside HOPS's old icons folder is "a
+// folder or link", never "a file that isn't a picture".
+func TestSingleLinesSayWhatTheThingIs(t *testing.T) {
+	for _, f := range []struct {
+		c    Change
+		want string
+	}{
+		{Change{Kind: ChangePictureUnusable, Place: tabBackground, ID: "t1", Field: "images", Reason: reasonNotAPicture, ShowsNow: reasonSlideGone},
+			`Dashboard "Home", tab "Apps": the tab's slideshow used a file that wasn't a picture HOPS can use, so it was ` +
+				`removed and the slideshow goes on without it.`},
+		{Change{Kind: ChangeFileNotKept, Field: oldIconsDir, Old: "notes", Reason: reasonNotAFile},
+			`HOPS's data folder: a folder or link in HOPS's old icons folder wasn't kept (Details name it).`},
+	} {
+		if w := WordsFor(f.c); !strings.HasPrefix(w, f.want) {
+			t.Errorf("got  %q\nwant %q…", w, f.want)
 		}
 	}
 }

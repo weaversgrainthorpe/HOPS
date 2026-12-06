@@ -190,6 +190,34 @@ var everyLine = []struct {
 	{"copy-not-removed (earlier stop)", Change{Kind: ChangeCopyNotRemoved, Old: "pictures/.tmp-1", Reason: reasonEarlierStop}},
 	{"space-not-given-back", Change{Kind: ChangeSpaceNotGivenBack, Reason: reasonDiskFull}},
 	{"space-not-given-back (other)", Change{Kind: ChangeSpaceNotGivenBack, Reason: reasonVacuumFailed}},
+	// Review 3.6c list r3, P3: every single form N5's one words function per kind makes, so the list shows each.
+	{"picture-missing (a tab's slideshow)", Change{Kind: ChangePictureMissing, Place: tabBackground, ID: "t1", Field: "images", ShowsNow: reasonSlideGone, Old: "/backgrounds/a.jpg"}},
+	{"picture-missing (a tab's slideshow, none left)", Change{Kind: ChangePictureMissing, Place: tabBackground, ID: "t1", Field: "images", ShowsNow: reasonSlideshowEmpty, Old: "/backgrounds/a.jpg"}},
+	{"picture-missing (a folder's slideshow)", Change{Kind: ChangePictureMissing, Place: folderBackground, ID: "f1", Field: "images", ShowsNow: reasonSlideGone, Old: "/backgrounds/a.jpg"}},
+	{"picture-missing (a dashboard's slideshow)", Change{Kind: ChangePictureMissing, Place: dashBackground, ID: "d1", Field: "images", ShowsNow: reasonSlideGone, Old: "/backgrounds/a.jpg"}},
+	{"picture-unusable (a tab's slideshow, too big)", Change{Kind: ChangePictureUnusable, Place: tabBackground, ID: "t1", Field: "images", Reason: reasonTooBig, ShowsNow: reasonSlideGone}},
+	{"picture-unusable (a tab's slideshow, unreadable)", Change{Kind: ChangePictureUnusable, Place: tabBackground, ID: "t1", Field: "images", Reason: reasonUnreadable, ShowsNow: reasonSlideGone}},
+	{"picture-unusable (a tab's slideshow, not a picture)", Change{Kind: ChangePictureUnusable, Place: tabBackground, ID: "t1", Field: "images", Reason: reasonNotAPicture, ShowsNow: reasonSlideGone}},
+	{"picture-unusable (a tab's slideshow, not at an address)", Change{Kind: ChangePictureUnusable, Place: tabBackground, ID: "t1", Field: "images", Reason: reasonNotAddress, ShowsNow: reasonSlideGone}},
+	{"picture-unusable (a tab's slideshow, empty file, none left)", Change{Kind: ChangePictureUnusable, Place: tabBackground, ID: "t1", Field: "images", Reason: reasonEmptyFile, ShowsNow: reasonSlideshowEmpty}},
+	{"outside-removed (a tab's slideshow)", Change{Kind: ChangeOutsideRemoved, Place: tabBackground, ID: "t1", Field: "images", Reason: removalUnreached, ShowsNow: reasonSlideGone}},
+	{"outside-copied (a tab's slideshow)", Change{Kind: ChangeOutsideCopied, Place: tabBackground, ID: "t1", Field: "images", New: "a"}},
+	{"built-in-missing (a tab's slideshow)", Change{Kind: ChangeBuiltInMissing, Place: tabBackground, ID: "t1", Field: "images", Old: "/presets/a.jpg", ShowsNow: reasonSlideGone}},
+	{"unknown-value (a tab's slideshow, a picture left blank)", Change{Kind: ChangeUnknownValue, Place: tabBackground, ID: "t1", Field: "images", Old: "", ShowsNow: reasonSlideGone}},
+	{"unknown-value (a tab's slideshow, a picture left blank, none left)", Change{Kind: ChangeUnknownValue, Place: tabBackground, ID: "t1", Field: "images", Old: "", ShowsNow: reasonSlideshowEmpty}},
+	{"backup-unreadable (no time)", Change{Kind: ChangeBackupUnreadable, Old: "hops-backup-a.db"}},
+	{"backup-unchecked (no time)", Change{Kind: ChangeBackupUnchecked, Old: "hops-backup-a.db"}},
+	{"backup-time (name unreadable, no time)", Change{Kind: ChangeBackupTime, Old: "hops-backup-a.db", Reason: reasonTimeFromFile}},
+	{"backup-time (zone unknown, no time)", Change{Kind: ChangeBackupTime, Old: "hops-backup-a.db", Reason: reasonZoneUnknown}},
+	{"backup-pictures-unknown (no time)", Change{Kind: ChangeBackupPicturesUnknown, Old: "hops-backup-a.db", Reason: reasonNoRecord}},
+	{"backup-picture-gone (no time)", Change{Kind: ChangeBackupPictureGone, Old: "hops-backup-a.db", New: "router"}},
+	{"backup-picture-unsure (one version, no time)", Change{Kind: ChangeBackupPictureUnsure, Old: "hops-backup-a.db", New: "router", Count: 1}},
+	{"backup-picture-unsure (3 versions)", Change{Kind: ChangeBackupPictureUnsure, Old: "hops-backup-a.db", New: "router", Count: 3, At: everyLineBackupAt}},
+	{"file-not-kept (not a file)", Change{Kind: ChangeFileNotKept, Field: oldIconsDir, Old: "notes", Reason: reasonNotAFile}},
+	{"copy-unchecked (appeared since)", Change{Kind: ChangeCopyUnchecked, Old: "icons/router.png", Reason: reasonAppearedSince}},
+	{"copy-unchecked (changed since, a background)", Change{Kind: ChangeCopyUnchecked, Old: "backgrounds/beach.jpg", Reason: reasonChangedSince}},
+	{"copy-unchecked (copy missing, a background)", Change{Kind: ChangeCopyUnchecked, Old: "backgrounds/beach.jpg", Reason: reasonCopyMissing}},
+	{"old-file-not-removed (a background)", Change{Kind: ChangeOldFileNotRemoved, Old: "backgrounds/beach.jpg"}},
 }
 
 // everyLineBackupAt is a made-up backup time (2025-11-30 06:00 UTC); pageLine shows it as the page would.
@@ -375,8 +403,8 @@ var everyMergedLine = []struct {
 		{Kind: ChangeBuiltInMissing, Place: tabBackground, ID: "t1", Field: "images", Old: "/presets/a.jpg", ShowsNow: reasonSlideGone},
 		{Kind: ChangeBuiltInMissing, Place: tabBackground, ID: "t1", Field: "images", Old: "/presets/b.jpg", ShowsNow: reasonSlideGone}}},
 	{"unknown-value (one slideshow, 2 pictures left blank)", []Change{
-		{Kind: ChangeUnknownValue, Place: tabBackground, ID: "t1", Field: "images", Old: ""},
-		{Kind: ChangeUnknownValue, Place: tabBackground, ID: "t1", Field: "images", Old: ""}}},
+		{Kind: ChangeUnknownValue, Place: tabBackground, ID: "t1", Field: "images", Old: "", ShowsNow: reasonSlideGone},
+		{Kind: ChangeUnknownValue, Place: tabBackground, ID: "t1", Field: "images", Old: "", ShowsNow: reasonSlideGone}}},
 	{"picture-missing (2 tabs named alike)", []Change{
 		{Kind: ChangePictureMissing, Place: tabPlace, ID: "t1", Field: "value", ShowsNow: reasonBehind},
 		{Kind: ChangePictureMissing, Place: tabPlace, ID: "t2", Field: "value", ShowsNow: reasonBehind}}},
@@ -405,7 +433,11 @@ var everyMergedLine = []struct {
 		{Kind: ChangeFileNotCarried, Field: oldBackupsDir, Count: 5, Old: "b.txt"}}},
 }
 
-var tabBackground = Place{Kind: PlaceTab, Name: "Apps", Dashboard: "Home", Tab: "Apps", Part: PartBackground}
+var (
+	tabBackground    = Place{Kind: PlaceTab, Name: "Apps", Dashboard: "Home", Tab: "Apps", Part: PartBackground}
+	folderBackground = Place{Kind: KindFolder, Name: "Tools", Dashboard: "Home", Tab: "Apps", Part: PartBackground}
+	dashBackground   = Place{Kind: PlaceDashboard, Name: "Home", Dashboard: "Home", Part: PartBackground}
+)
 
 func TestEveryMergedLineAsTheReaderSeesIt(t *testing.T) {
 	for _, l := range everyMergedLine {

@@ -1422,7 +1422,11 @@ func (c *converter) background(x *rd, folder bool) *Background {
 		for _, im := range imgs {
 			s, ok := im.(string)
 			if !ok || strings.TrimSpace(s) == "" {
-				b.unknown("images", "", im)
+				// Left blank (configdoc refuses any other kind of entry): the old slideshow skipped it, so it goes on
+				// without it, or, with none left, shows what's behind (below) (review 3.6c list r3, P3).
+				ch := b.change(ChangeUnknownValue, "images")
+				ch.Old, ch.ShowsNow = fact(im), reasonSlideGone
+				c.note(ch)
 				continue
 			}
 			if ref := c.picture(b, "images", "backgrounds", s, reasonSlideGone); ref != "" {

@@ -30,6 +30,9 @@ func (c Change) LookAt() bool {
 	case ChangeFolderGrown, ChangeBuiltInMissing, ChangeScansCleared:
 		return true // the owner named these (2026-12-05)
 	case ChangeUnknownValue:
+		if c.Field == "images" && c.Place.Kind != "" && c.ShowsNow != reasonSlideshowEmpty {
+			return false // a slideshow picture left blank, which it skipped: it looks as before (review 3.6c list r3, P3)
+		}
 		return c.Reason == "" || changeReasonWords[c.Reason] == "" // removed: "To check it"; still read as it was: nothing to do
 	case ChangeFolderColourDropped:
 		return true

@@ -51,8 +51,10 @@ func countedWords(c Change, n int) (string, bool) {
 	case ChangeFileNotKept:
 		what := s.of("a", "picture file that nothing used", "picture files that nothing used")
 		switch c.Reason {
-		case reasonNotAFile, reasonNotAPicture:
+		case reasonNotAPicture:
 			what = s.of("a", "file that isn't a picture", "files that aren't pictures")
+		case reasonNotAFile: // a folder (or a link) inside it: never "a file" (review 3.6c list r3, P3)
+			what = s.of("a", "folder or link", "folders or links")
 		}
 		folder := "icons"
 		if c.Field == oldBackgroundsDir {
@@ -231,6 +233,7 @@ func slideshowWords(c Change, s some) (string, bool) {
 		return lineAt(c.Place, show+" used "+pictures+" that HOPS couldn't find among its files"+gone+". "+another), true
 	case ChangePictureUnusable:
 		why := s.pick("wasn't a picture", "weren't pictures") + " HOPS can use"
+		used := pictures
 		switch c.Reason {
 		case reasonUnreadable:
 			why = "couldn't be read"
@@ -241,7 +244,10 @@ func slideshowWords(c Change, s some) (string, bool) {
 		case reasonEmptyFile:
 			why = s.pick(emptyFileWords, "were empty files")
 		}
-		return lineAt(c.Place, show+" used "+pictures+" that "+why+gone+". "+another), true
+		if why == s.pick("wasn't a picture", "weren't pictures")+" HOPS can use" {
+			used = s.of("a", "file", "files") // never "a picture that wasn't a picture" (review 3.6c list r3, P3)
+		}
+		return lineAt(c.Place, show+" used "+used+" that "+why+gone+". "+another), true
 	case ChangeOutsideRemoved:
 		return lineAt(c.Place, show+" used "+s.of("a", "picture from a website", "pictures from websites")+", and HOPS "+
 			"couldn't copy "+s.it()+removalWhyBracketsOf(c.Reason, s)+gone+". "+another), true
@@ -253,9 +259,13 @@ func slideshowWords(c Change, s some) (string, bool) {
 		return lineAt(c.Place, show+" had "+s.of("a", "built-in background", "built-in backgrounds")+" that HOPS 3.2 "+
 			"doesn't have"+gone+". "+another), true
 	case ChangeUnknownValue: // a picture of the slideshow left blank (the document's check refuses any other)
-		return lineAt(c.Place, show+" had "+s.of("a", "picture left blank", "pictures left blank")+", so "+
-			s.pick("it was", "they were")+" left out. To check the slideshow: "+editWords(c.Place)+", and choose a "+
-			"background"), true
+		blank := show + " had " + s.of("a", "picture left blank", "pictures left blank")
+		if c.ShowsNow == reasonSlideshowEmpty {
+			return lineAt(c.Place, blank+strings.Replace(gone, " removed", " left out", 1)+". "+another), true
+		}
+		// The old slideshow skipped it: what the admin sees is unchanged (review 3.6c list r3, P3).
+		return lineAt(c.Place, blank+", which it skipped, so "+s.pick("it was", "they were")+" left out; the slideshow "+
+			"looks as before. "+nothingToDo), true
 	}
 	return "", false
 }
