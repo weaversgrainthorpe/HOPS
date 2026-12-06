@@ -118,7 +118,7 @@
               {/if}
             {/each}
             {#if ungrouped.length}
-              <!-- A line whose group this page couldn't read is still shown, after the groups. -->
+              <!-- A line with no group at all (a group the page doesn't know goes under "You may want to look at") is still shown, after the groups. -->
               <ul>
                 {#each ungrouped as line, i (i)}{@render listLine(line)}{/each}
               </ul>

@@ -486,16 +486,20 @@ describe('BackgroundConfigModal at every level', () => {
       expect(onSave.mock.calls[0][0]).toEqual({ kind: 'slideshow', images: imgs, interval: 5, transitionDuration: 5 });
     });
 
-    it('a typed interval outside the bounds is refused with the range, never clamped (rulebook 21)', async () => {
+    // One case per typed value (review 3.6c list r2, N6: five inputs and five Saves in one case passed 5 s under the
+    // full run's load); each still checks the same things.
+    it.each(['0.1', '99999', '-5', '4'])('a typed interval outside the bounds (%s) is refused with the range, never clamped (rulebook 21)', async (typed) => {
       const { onSave } = open('tab', { kind: 'slideshow', images: imgs, interval: 30 });
-      for (const typed of ['0.1', '99999', '-5', '4']) {
-        await fireEvent.input(interval(), { target: { value: typed } });
-        expect(interval().value).toBe(typed);
-        expect(interval().getAttribute('aria-invalid')).toBe('true');
-        expect(screen.getAllByText('Enter a whole number of seconds from 5 to 3600.').length).toBeGreaterThan(0);
-        await save();
-        expect(onSave).not.toHaveBeenCalled();
-      }
+      await fireEvent.input(interval(), { target: { value: typed } });
+      expect(interval().value).toBe(typed);
+      expect(interval().getAttribute('aria-invalid')).toBe('true');
+      expect(screen.getAllByText('Enter a whole number of seconds from 5 to 3600.').length).toBeGreaterThan(0);
+      await save();
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('a typed interval at the top of the bounds is saved (rulebook 21)', async () => {
+      const { onSave } = open('tab', { kind: 'slideshow', images: imgs, interval: 30 });
       await fireEvent.input(interval(), { target: { value: '3600' } });
       await save();
       expect(onSave.mock.calls[0][0]).toEqual({ kind: 'slideshow', images: imgs, interval: 3600 });
