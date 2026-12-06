@@ -68,7 +68,14 @@ const choose = async (name: string) => {
   await fireEvent.input(await screen.findByRole('searchbox', { name: 'Search' }), { target: { value: name } });
   await fireEvent.click(await screen.findByRole('button', { name: `Choose ${name}` }));
 };
-const save = () => fireEvent.click(within(screen.getByRole('dialog', { name: /background$/i })).getByRole('button', { name: 'Save' }));
+/** Save in the dialog's own footer. Finding the button by role skips the per-element hidden-style check (`hidden: true`),
+ * which dominated these cases' time over the modal's large list (review 3.6c list r2, N6); toBeVisible keeps that the
+ * admin can see the button. */
+const save = () => {
+  const button = within(screen.getByRole('dialog', { name: /background$/i })).getByRole('button', { name: 'Save', hidden: true });
+  expect(button).toBeVisible();
+  return fireEvent.click(button);
+};
 // Plain wording per level: the dashboard has an on/off checkbox "Show background"
 // (on = not inherit); tab and folder have a two-choice radio group.
 const sameOption = () => screen.getByRole('radio', { name: /^Same as / }) as HTMLInputElement;
@@ -486,13 +493,14 @@ describe('BackgroundConfigModal at every level', () => {
       expect(onSave.mock.calls[0][0]).toEqual({ kind: 'slideshow', images: imgs, interval: 5, transitionDuration: 5 });
     });
 
-    // One case per typed value (review 3.6c list r2, N6: five inputs and five Saves in one case passed 5 s under the
-    // full run's load); each still checks the same things.
+    // One case per typed value, the field found once (review 3.6c list r2, N6: each label and role lookup walks the
+    // modal's large list, and five of each in one case passed 5 s under the full run's load); each checks the same things.
     it.each(['0.1', '99999', '-5', '4'])('a typed interval outside the bounds (%s) is refused with the range, never clamped (rulebook 21)', async (typed) => {
       const { onSave } = open('tab', { kind: 'slideshow', images: imgs, interval: 30 });
-      await fireEvent.input(interval(), { target: { value: typed } });
-      expect(interval().value).toBe(typed);
-      expect(interval().getAttribute('aria-invalid')).toBe('true');
+      const field = interval();
+      await fireEvent.input(field, { target: { value: typed } });
+      expect(field.value).toBe(typed);
+      expect(field).toHaveAttribute('aria-invalid', 'true');
       expect(screen.getAllByText('Enter a whole number of seconds from 5 to 3600.').length).toBeGreaterThan(0);
       await save();
       expect(onSave).not.toHaveBeenCalled();
