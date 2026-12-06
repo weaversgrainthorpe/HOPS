@@ -206,8 +206,10 @@ func TestImport_V2FileWithChoices(t *testing.T) {
 	if !strings.HasPrefix(msg, wantMsg) {
 		t.Errorf("message:\n got %q\nwant prefix %q", msg, wantMsg)
 	}
-	if !strings.Contains(msg, "1 tile, folder or tab was given new internal names") {
-		t.Errorf("message does not say the shared id was renamed: %q", msg)
+	// The shared id's renaming changes nothing the admin sees (checked above), so it isn't said (review 3.6c list r3,
+	// P12; R29).
+	if strings.Contains(msg, "internal names") {
+		t.Errorf("message speaks of internal names: %q", msg)
 	}
 	sum := resp["summary"].(map[string]interface{})
 	for k, v := range map[string]string{"added": "[Media]", "replaced": "[first]", "skipped": "[Third]"} {

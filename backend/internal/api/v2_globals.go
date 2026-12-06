@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"hash/fnv"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -19,31 +20,47 @@ import (
 // the rest is a hash of its text.
 const noticeV2SettingsPrefix = "v2-settings-not-carried-"
 
-// v2GlobalSource says where the HOPS 2 settings came from, which decides what HOPS did with them and where the
-// user's custom CSS can still be found.
-type v2GlobalSource int
-
-const (
-	v2FromUpgrade v2GlobalSource = iota // the start-up v2→v3 migration
-	v2FromImport                        // an imported file
-)
-
 // v2GlobalLines is one sentence per setting not carried over, in the upgrade list's words (store.V2SettingWords:
-// one wording for HOPS 2's settings and the Theme settings button; review 3.6c list r2, N4).
-func v2GlobalLines(globals []configdoc.V2Global, from v2GlobalSource) []string {
-	release := version.Release(version.String()) // as upgradeBackupPlace names the safety backup
-	if release == "" {
-		release = version.String()
-	}
-	src := store.V2SettingsFrom{UpgradeTo: release}
-	if from == v2FromImport {
-		src = store.V2SettingsFrom{Imported: true}
-	}
+// one wording for HOPS 2's settings and the Theme settings button; review 3.6c list r2, N4), from where they came.
+func v2GlobalLines(globals []configdoc.V2Global, from store.V2SettingsFrom) []string {
 	out := make([]string, 0, len(globals))
 	for _, g := range globals {
-		out = append(out, store.V2SettingWords(g, src)+".")
+		out = append(out, store.V2SettingWords(g, from)+".")
 	}
 	return out
+}
+
+// v2FromUpgrade: HOPS 2's settings met by the start-up v2→v3 migration: its safety backup "Before the upgrade to
+// <release>" holds the style sheet (the release by store.ReleaseOf, the store's one rule: review 3.6c list r3, P10).
+func v2FromUpgrade() store.V2SettingsFrom {
+	return store.V2SettingsFrom{UpgradeTo: store.ReleaseOf(version.String())}
+}
+
+// v2DefaultViewAt is the index in imported of the dashboard HOPS 2's "Default view" opened (the first at that path,
+// as configdoc names it), or -1 when the file has no such setting or no such dashboard was read. Found before the
+// merge changes any path.
+func v2DefaultViewAt(globals []configdoc.V2Global, imported []configdoc.Obj) int {
+	for _, g := range globals {
+		if g.Setting != configdoc.V2DefaultView {
+			continue
+		}
+		for i, d := range imported {
+			if p, _ := d["path"].(string); configdoc.V2SameView(g.Value, p) {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// v2ImportedLines are an import's HOPS 2 settings lines once the choices are made: the Default view's dashboard
+// named as it is in HOPS now (after Keep both, its copy's name), or said not to be imported (review 3.6c list r3, P4).
+func v2ImportedLines(globals []configdoc.V2Global, imported []configdoc.Obj, viewAt int, skipped func(int) bool) []string {
+	now := &store.ImportedDashboard{}
+	if viewAt >= 0 && !skipped(viewAt) {
+		now.Name = dashboardLabel(imported[viewAt])
+	}
+	return v2GlobalLines(globals, store.V2SettingsFrom{Imported: true, DefaultView: now})
 }
 
 // v2NoteState holds, for this process, the upgrade's not-carried notice text
@@ -83,4 +100,31 @@ func (s *v2NoteState) clearIf(id string) {
 		s.text = ""
 		s.mu.Unlock()
 	}
+}
+
+// listedBelow ends an import result's count of lines the dialog lists under its "Check these" heading.
+func listedBelow(n int) string {
+	if n == 1 {
+		return "it is listed below, under Check these"
+	}
+	return "each is listed below, under Check these"
+}
+
+// notCarriedWords is the import result's sentence for what the file had that couldn't come across (n lines, v2 of
+// them HOPS 2's settings), each line below saying what HOPS did and what to do, if anything: counted plain words, never
+// "thing(s)" (review 3.6c list r3, P12, R29). "" for none.
+func notCarriedWords(n, v2 int) string {
+	switch {
+	case n == 0:
+		return ""
+	case v2 == n:
+		return ". " + countOf(n, "of HOPS 2's settings in the file has no place in HOPS 3, so it wasn't imported",
+			"of HOPS 2's settings in the file have no place in HOPS 3, so they weren't imported") + "; " + listedBelow(n) +
+			", with what to do instead"
+	case v2 > 0: // n > v2 ≥ 1
+		return ". " + strconv.Itoa(n) + " things in the file couldn't come across as they were (" +
+			countOf(v2, "of them a HOPS 2 setting", "of them HOPS 2 settings") + "); " + listedBelow(n)
+	}
+	return ". " + countOf(n, "thing in the file couldn't come across as it was", "things in the file couldn't come across as they were") +
+		"; " + listedBelow(n)
 }

@@ -39,6 +39,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	statuspkg "github.com/weaversgrainthorpe/HOPS/internal/status"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -2038,7 +2039,9 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 
 	// HOPS 2's app-wide settings have no HOPS 3 equivalent: each one that is
 	// not at its default is listed with the things not carried over.
-	notCarried = append(notCarried, v2GlobalLines(configdoc.V2GlobalsNotCarried(importedConfig), v2FromImport)...)
+	// The preview words them before any choice; the import words them again once the choices are made (v2Lines).
+	v2Globals := configdoc.V2GlobalsNotCarried(importedConfig)
+	notCarried = append(notCarried, v2GlobalLines(v2Globals, store.V2SettingsFrom{Imported: true})...)
 
 	rawDashboards, ok := importedConfig["dashboards"].([]interface{})
 	if !ok {
@@ -2384,6 +2387,8 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	var renames []string
 	var idRenames int
 	var summary importSummary
+	viewAt := v2DefaultViewAt(v2Globals, imported) // before the merge changes any path
+	var carried []string                           // notCarried, with HOPS 2's settings worded after the choices
 	r.updateDocTx(w, func(err error) *apiError {
 		renames = nil // the merge callback may run again; start clean
 		idRenames = 0
@@ -2567,7 +2572,10 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		}
 		assetsRestored, assetsFailed = r.restoreAssetsTracked(assetSource, &assetsWritten)
 
-		message := fmt.Sprintf("Imported %d dashboard(s) from %s format: %s", len(names), importFormat, strings.Join(names, ", "))
+		carried = append(v2ImportedLines(v2Globals, imported, viewAt, func(i int) bool {
+			return choices != nil && choices[i] == importSkip
+		}), notCarried[len(v2Globals):]...)
+		message := fmt.Sprintf("Imported %s from %s format: %s", countOf(len(names), "dashboard", "dashboards"), importFormat, strings.Join(names, ", "))
 		if choices != nil {
 			message = fmt.Sprintf("Imported from %s format. %s", importFormat, summary.line())
 		}
@@ -2577,7 +2585,8 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			sizeItems = append(sizeItems, sizeNoteItems(withDashID(ic.changes, ic.dash), configdoc.Obj{"dashboards": []any{ic.dash}})...)
 		}
 		if len(sizeItems) > 0 {
-			message += fmt.Sprintf(". %d tile(s) had a size HOPS does not recognise and are now Medium: %s", len(sizeItems), strings.Join(sizeItems, "; "))
+			message += ". " + countOf(len(sizeItems), "tile had a size HOPS does not recognise and is now Medium: ",
+				"tiles had a size HOPS does not recognise and are now Medium: ") + strings.Join(sizeItems, "; ")
 		}
 		enlarged := []string{}
 		for _, ig := range grownFolders {
@@ -2586,11 +2595,12 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 		if len(enlarged) > 0 {
-			message += fmt.Sprintf(". %d folder(s) were enlarged: %s", len(enlarged), strings.Join(enlarged, "; "))
+			message += ". " + countOf(len(enlarged), "folder was enlarged: ", "folders were enlarged: ") + strings.Join(enlarged, "; ")
 		}
 		allRenames := append([]string{}, renames...)
 		if idRenames > 0 {
-			allRenames = append(allRenames, countOf(idRenames, "tile, folder or tab was", "tiles, folders or tabs were")+" given new internal names so they don't clash with your existing dashboards (nothing else changed)")
+			// Nothing the admin sees changed, so nothing is said (R29: nothing about internals the reader never had).
+			slog.Info("import: gave items new ids so they don't clash with the stored ones", "component", "import", "count", idRenames)
 		}
 		for _, rn := range allRenames {
 			message += ". " + rn
@@ -2598,9 +2608,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		if len(skipped) > 0 {
 			message += ". Left out " + countOf(len(skipped), "thing", "things") + " from the file: " + strings.Join(skipped, "; ")
 		}
-		if len(notCarried) > 0 {
-			message += fmt.Sprintf(". %d thing(s) couldn't be carried over (listed separately)", len(notCarried))
-		}
+		checkThese := notCarriedWords(len(carried), len(v2Globals)) // said last: each line is under Check these
 		// Named after the merge, so a Keep both copy is named as stored; a
 		// skipped dashboard was not imported, so its fields are not listed.
 		unknownLines := []string{}
@@ -2613,13 +2621,14 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 		if len(unknownLines) > 0 {
-			message += fmt.Sprintf(". %d dashboard(s) have fields HOPS doesn't recognise (listed separately)", len(unknownLines))
+			checkThese += ". " + countOf(len(unknownLines), "dashboard has fields HOPS doesn't recognise",
+				"dashboards have fields HOPS doesn't recognise") + "; " + listedBelow(len(unknownLines))
 		}
 		if counts.FontAwesome > 0 {
 			message += ", brought in " + countOf(counts.FontAwesome, "Font Awesome icon", "Font Awesome icons") + " (built into HOPS: they show with no internet)"
 		}
 		if iconMatchCount > 0 {
-			message += fmt.Sprintf(", matched %d icon(s)", iconMatchCount)
+			message += ", matched " + countOf(iconMatchCount, "icon", "icons")
 		}
 		if assetsRestored > 0 {
 			message += ", added " + countOf(assetsRestored, "picture", "pictures") + " from the file"
@@ -2630,6 +2639,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		if len(assetsFailed) > 0 {
 			message += ". " + countOf(len(assetsFailed), "picture", "pictures") + " from the file couldn't be added: " + strings.Join(assetsFailed, "; ")
 		}
+		message += checkThese
 		if assetsFailed == nil {
 			assetsFailed = []string{}
 		}
@@ -2645,7 +2655,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			"counts":          counts,
 			"assetsRestored":  assetsRestored,
 			"renamed":         allRenames,
-			"notCarried":      notCarried,
+			"notCarried":      carried,
 			"unknownFields":   unknownLines,
 			"summary":         summary,
 		}

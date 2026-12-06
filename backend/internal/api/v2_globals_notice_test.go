@@ -154,7 +154,12 @@ func TestImport_V2GlobalsNotCarried(t *testing.T) {
 		`HOPS 2's "Custom CSS"`, "file you imported",
 		`HOPS 2's "Search hotkey" was "k"`, "with the / key",
 		`the dashboard "Work"`, "Settings › Dashboards")
-	assertMentions(t, "message", resp["message"].(string), "4 thing(s) couldn't be carried over")
+	// Counted plain words from the reader's side, naming what didn't come across (review 3.6c list r3, P12).
+	assertMentions(t, "message", resp["message"].(string), "4 of HOPS 2's settings in the file have no place in HOPS 3, "+
+		"so they weren't imported; each is listed below, under Check these, with what to do instead")
+	if m := resp["message"].(string); strings.Contains(m, "(s)") || strings.Contains(m, "internal names") {
+		t.Errorf("message: %q", m)
+	}
 }
 
 func TestImport_V2GlobalsAtDefaultsNotListed(t *testing.T) {

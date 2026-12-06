@@ -830,6 +830,15 @@ type V2SettingsFrom struct {
 	UpgradeTo string
 	// Imported: a HOPS 2 file you imported (nothing changed in this HOPS's own look; the file holds the style sheet).
 	Imported bool
+	// DefaultView, for an import once the admin's choices are made: what became of the dashboard HOPS 2's "Default
+	// view" opened (nil: the preview, before any choice).
+	DefaultView *ImportedDashboard
+}
+
+// ImportedDashboard is what an import did with one of the file's dashboards: its name in HOPS now ("" when it wasn't
+// imported: Skip, or left out).
+type ImportedDashboard struct {
+	Name string
 }
 
 // V2SettingWords is a HOPS 2 setting HOPS 3 doesn't have, as the reader sees it: in the upgrade's list, and in what an
@@ -892,6 +901,9 @@ func v2SettingWords(setting, old, dashboard string, from V2SettingsFrom) string 
 			" no longer does. " + nothingToDo
 	case configdoc.V2DefaultView:
 		const order = "HOPS 3 opens the top dashboard on Settings › Dashboards instead. "
+		if from.Imported {
+			return w + v2ImportedDefaultView(old, dashboard, from.DefaultView)
+		}
 		if dashboard != "" {
 			return w + " made HOPS's address open the dashboard " + quotedText(dashboard) + ". " + order + "To change " +
 				"which: on Settings › Dashboards, click To the top on the row of " + quotedText(dashboard) + ", then click Save"
@@ -900,6 +912,31 @@ func v2SettingWords(setting, old, dashboard string, from V2SettingsFrom) string 
 			"Dashboards, click To the top on that dashboard's row, then click Save"
 	}
 	return w + " (" + quotedText(old) + ") isn't one HOPS 3 has, so it was removed. " + nothingToDo
+}
+
+// v2ImportedDefaultView: an imported file's HOPS 2 "Default view", from the file's side (it opened a dashboard of the
+// file, not of this HOPS), naming the dashboard as it is in HOPS after the admin's choice (review 3.6c list r3, P4).
+func v2ImportedDefaultView(old, dashboard string, now *ImportedDashboard) string {
+	const order = " HOPS 3 opens the top dashboard on Settings › Dashboards instead. "
+	inFile := " in the file you imported opened "
+	if now == nil {
+		inFile = " in the file opened "
+	}
+	if dashboard == "" {
+		return inFile + quotedText(old) + ", which isn't one of the file's dashboards." + order + nothingToDo
+	}
+	w := inFile + "the dashboard " + quotedText(dashboard)
+	switch {
+	case now == nil:
+		return w + "." + order + "If you import it, to open it first: on Settings › Dashboards, click To the top on its " +
+			"row, then click Save"
+	case now.Name == "":
+		return w + ", which wasn't imported. " + nothingToDo
+	case now.Name != dashboard:
+		w += ", imported as " + quotedText(now.Name)
+	}
+	return w + "." + order + "To open " + quotedText(now.Name) + " first: on Settings › Dashboards, click To the top on " +
+		"the row of " + quotedText(now.Name) + ", then click Save"
 }
 
 // yoursList is the list a picture of the line's field is in: "your uploaded icons (Settings › Icons)".

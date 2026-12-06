@@ -84,7 +84,7 @@ func TestImport_UnknownFieldsAreKeptAndNamed(t *testing.T) {
 	if len(lines) != 1 || lines[0] != wantLine {
 		t.Errorf("result unknownFields:\n got %q\nwant [%q] (the skipped Second is not listed)", lines, wantLine)
 	}
-	if msg, _ := resp["message"].(string); !strings.Contains(msg, "1 dashboard(s) have fields HOPS doesn't recognise (listed separately)") {
+	if msg, _ := resp["message"].(string); !strings.Contains(msg, "1 dashboard has fields HOPS doesn't recognise; it is listed below, under Check these") {
 		t.Errorf("message does not mention them: %q", msg)
 	}
 	// Kept as they were, not dropped.

@@ -124,7 +124,7 @@ describe('ImportModal', () => {
     const line = "Dashboard \"Garage\": 1 field HOPS doesn't recognise was kept but is not used: tab \"Main\" › mood";
     vi.mocked(api.importConfig).mockResolvedValue({
       success: true,
-      message: "Imported from HOPS v3 export format. Added \"Garage\"; skipped \"Home\". 1 dashboard(s) have fields HOPS doesn't recognise (listed separately)",
+      message: "Imported from HOPS v3 export format. Added \"Garage\"; skipped \"Home\". 1 dashboard has fields HOPS doesn't recognise; it is listed below, under Check these",
       assetsFailed: [],
       unknownFields: [line],
       summary: { added: ['Garage'], replaced: [], renamed: [], skipped: ['Home'] }
@@ -208,7 +208,7 @@ describe('ImportModal', () => {
 
   it("a preview that couldn't be made is said, never shown as nothing to import, and Import stays on", async () => {
     vi.mocked(api.previewImport).mockRejectedValue(new Error('Failed to fetch'));
-    vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'Imported 1 dashboard(s)', assetsFailed: [] });
+    vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'Imported 1 dashboard from HOPS v3 export format: Home', assetsFailed: [] });
     render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
     await pickFile();
     const box = await screen.findByTestId('import-preview-failed');

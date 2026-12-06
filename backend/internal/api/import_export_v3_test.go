@@ -950,18 +950,20 @@ func TestImport_ReportsRenamesAndUnrestoredImages(t *testing.T) {
 	}
 	msg, _ := resp["message"].(string)
 	renamed, _ := resp["renamed"].([]interface{})
-	var sawMove, sawIDs bool
+	var sawMove bool
 	for _, r := range renamed {
 		s, _ := r.(string)
 		if strings.Contains(s, "moved to") && strings.Contains(s, "already taken") {
 			sawMove = true
 		}
-		if strings.Contains(s, "given new internal names") {
-			sawIDs = true
-		}
 	}
-	if !sawMove || !sawIDs || !strings.Contains(msg, "given new internal names") || !strings.Contains(msg, "already taken") {
+	if !sawMove || !strings.Contains(msg, "already taken") {
 		t.Errorf("renames not reported: renamed=%v message=%q", renamed, msg)
+	}
+	// New ids for items whose ids clashed change nothing the admin sees, so nothing is said of them (review 3.6c
+	// list r3, P12; R29: nothing about internals the reader never had).
+	if strings.Contains(fmt.Sprint(renamed), "internal names") || strings.Contains(msg, "internal names") {
+		t.Errorf("the new ids were reported: renamed=%v message=%q", renamed, msg)
 	}
 	failed, _ := resp["assetsFailed"].([]interface{})
 	if len(failed) != 1 || !strings.Contains(msg, "couldn't be added") || !strings.Contains(msg, "/weird/x.png") || !strings.Contains(msg, "not an icon or background") {
@@ -1017,7 +1019,7 @@ func TestImport_OtherDashboardSamples(t *testing.T) {
 		if !strings.Contains(joined, want) {
 			t.Errorf("%s: notCarried lacks %q: %s", f, want, joined)
 		}
-		if !strings.Contains(resp["message"].(string), "couldn't be carried over") {
+		if !strings.Contains(resp["message"].(string), "in the file couldn't come across as") {
 			t.Errorf("%s: message doesn't mention it: %v", f, resp["message"])
 		}
 		// Font Awesome icons came across as the built-in ones, and the result says how many.

@@ -68,17 +68,23 @@ func v2Text(v any) (string, bool) {
 	return s, s != ""
 }
 
+// V2SameView says whether a dashboard routed at path is the one HOPS 2's
+// "Default view" view opens ("x" and "/x" alike, case ignored): the one rule
+// for V2Global.Dashboard and for finding that dashboard in an import (api).
+func V2SameView(view, path string) bool {
+	return strings.EqualFold(strings.Trim(view, "/"), strings.Trim(path, "/"))
+}
+
 // dashboardAtPath is the name of doc's first dashboard routed at path
-// ("x" and "/x" alike, case ignored), or "".
+// (V2SameView), or "".
 func dashboardAtPath(doc Obj, path string) string {
-	want := strings.ToLower(strings.Trim(path, "/"))
 	list, _ := doc["dashboards"].([]any)
 	for _, d := range list {
 		dm, ok := d.(Obj)
 		if !ok {
 			continue
 		}
-		if p, _ := dm["path"].(string); strings.ToLower(strings.Trim(p, "/")) == want {
+		if p, _ := dm["path"].(string); V2SameView(path, p) {
 			name, _ := dm["name"].(string)
 			return name
 		}

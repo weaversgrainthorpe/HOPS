@@ -133,8 +133,9 @@ func backupPlace(release string) string {
 	return `"Before the upgrade to ` + release + `" on Settings › Backups`
 }
 
-// releaseOf is a version's release number ("3.2.0" for 3.2.0-dev.12.…), or the version as it is.
-func releaseOf(v string) string {
+// ReleaseOf is a version's release number ("3.2.0" for 3.2.0-dev.12.…), or the version as it is: the one rule, here
+// and for the HOPS 2 settings an upgrade lists (api; review 3.6c list r3, P10).
+func ReleaseOf(v string) string {
 	if r := version.Release(v); r != "" {
 		return r
 	}
@@ -268,7 +269,7 @@ func (u *upgrade) fail(kind string, err error) *UpgradeFailure {
 	if errors.As(err, &uf) {
 		return uf
 	}
-	f := &UpgradeFailure{Kind: kind, BackupHolds: u.backedUp, Release: releaseOf(u.release), Err: err, What: plainOf(err),
+	f := &UpgradeFailure{Kind: kind, BackupHolds: u.backedUp, Release: ReleaseOf(u.release), Err: err, What: plainOf(err),
 		Technical: technicalOf(err)}
 	switch kind {
 	case UpgradeFailBackup:
@@ -320,7 +321,7 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	if !u.df.holdsBackup(file) {
 		// Said as it is: no copy is claimed (review 1, #3).
 		return &UpgradeFailure{Kind: UpgradeFailBackup, What: upgradeBackupGone, ToDo: upgradeBackupGoneToDo,
-			Release: releaseOf(u.release), Technical: fmt.Sprintf("%q isn't a backup in %s, or is empty", file, oldBackupsDir)}
+			Release: ReleaseOf(u.release), Technical: fmt.Sprintf("%q isn't a backup in %s, or is empty", file, oldBackupsDir)}
 	}
 	u.backedUp = true // only now: the backup is there, so the words may say it holds a copy
 	if err := upgradeStep(stepRead); err != nil {
@@ -483,7 +484,7 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	changes := append(append(append(append([]Change(nil), oc.Changes...), fr.Changes...), renamed...), conv.Changes...)
 	changes = markOtherSettingLines(namedRelease(changes, oc.Release))
 	if !u.restore {
-		changes = styleSheetKept(changes, releaseOf(u.release))
+		changes = styleSheetKept(changes, ReleaseOf(u.release))
 	}
 	if err := upgradeStepIn(stepSaved, tx); err != nil {
 		return nil, err
@@ -494,7 +495,7 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	if err := WriteDataFacts(ctx, tx, DataFacts{LastRunVersion: u.release, StatusTrackingSinceAt: oc.StatusTrackingSince}); err != nil {
 		return nil, err
 	}
-	if u.noticeID, err = raiseListing(ctx, tx, upgradeNoticeKind, releaseOf(u.release), u.now, changes); err != nil {
+	if u.noticeID, err = raiseListing(ctx, tx, upgradeNoticeKind, ReleaseOf(u.release), u.now, changes); err != nil {
 		return nil, err
 	}
 	if err := keysSound(ctx, tx); err != nil {
