@@ -54,7 +54,7 @@ var everyLine = []struct {
 	{"built-in-missing (an icon of a set HOPS has)", Change{Kind: ChangeBuiltInMissing, Place: tilePlace, Field: "icon", Old: "mdi:not-an-icon", ShowsNow: reasonGenericIcon}},
 	{"built-in-missing (background)", Change{Kind: ChangeBuiltInMissing, Place: dashPlace, Field: "value", Old: "/presets/old-sky.jpg", ShowsNow: reasonBehind}},
 	{"unknown-value", Change{Kind: ChangeUnknownValue, Place: tilePlace, Field: "openMode", Old: "sideways"}},
-	{"unknown-value (read as before)", Change{Kind: ChangeUnknownValue, Place: tilePlace, Field: "openMode", Old: "sideways", Reason: reasonReadOpen}},
+	{"unknown-value (read as before)", Change{Kind: ChangeUnknownValue, Place: folderPlace, Field: "display", Old: "sideways", Reason: reasonReadOpen}},
 	{"script-no-computer (3.2-dev only)", Change{Kind: ChangeScriptNoComputer, Place: Place{Kind: KindScript, Name: "Back up", Dashboard: "Home", Tab: "Apps"}}},
 	{"no-address", Change{Kind: ChangeNoAddress, Place: tilePlace, Field: "url"}},
 	{"address-has-key", Change{Kind: ChangeAddressHasKey, Place: tilePlace, Field: "url"}},
@@ -293,4 +293,102 @@ func TestDevOnlyLinesNeverOnReleasedData(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Review 3.6c list fixes, M1, M2, M7: lines that read the same, as the reader sees them once alikeAsOne makes them one
+// (each form the code makes): about one thing, about several things named alike, and about several things with no
+// name of their own (each kind's own words for several, then the last resort). Printed with the list above.
+var everyMergedLine = []struct {
+	name string
+	cs   []Change
+}{
+	{"unknown-field (one tile, 2 settings)", []Change{
+		{Kind: ChangeUnknownField, Place: tilePlace, ID: "t1", Field: "sparkle"},
+		{Kind: ChangeUnknownField, Place: tilePlace, ID: "t1", Field: "glow"}}},
+	{"no-address (2 tiles named alike)", []Change{
+		{Kind: ChangeNoAddress, Place: tilePlace, ID: "t1", Field: "url"},
+		{Kind: ChangeNoAddress, Place: tilePlace, ID: "t2", Field: "url"}}},
+	{"unknown-field (2 tiles named alike, one setting each)", []Change{
+		{Kind: ChangeUnknownField, Place: tilePlace, ID: "t1", Field: "sparkle"},
+		{Kind: ChangeUnknownField, Place: tilePlace, ID: "t2", Field: "sparkle"}}},
+	{"picture-missing (one background, 2 slideshow pictures: the last resort for one thing)", []Change{
+		{Kind: ChangePictureMissing, Place: Place{Kind: PlaceDashboard, Dashboard: "Home", Part: PartBackground}, ID: "d1", Field: "images", ShowsNow: reasonSlideGone, Old: "/backgrounds/a.jpg"},
+		{Kind: ChangePictureMissing, Place: Place{Kind: PlaceDashboard, Dashboard: "Home", Part: PartBackground}, ID: "d1", Field: "images", ShowsNow: reasonSlideGone, Old: "/backgrounds/b.jpg"}}},
+	{"file-not-kept (2 files)", []Change{
+		{Kind: ChangeFileNotKept, Field: oldIconsDir, Old: "a.txt", Reason: reasonNotAPicture},
+		{Kind: ChangeFileNotKept, Field: oldIconsDir, Old: "b.txt", Reason: reasonNotAPicture}}},
+	{"file-not-kept (2 unused pictures)", []Change{
+		{Kind: ChangeFileNotKept, Field: oldBackgroundsDir, Old: "a.png", Reason: reasonNothingUsed},
+		{Kind: ChangeFileNotKept, Field: oldBackgroundsDir, Old: "b.png", Reason: reasonNothingUsed}}},
+	{"file-not-carried (2 files)", []Change{
+		{Kind: ChangeFileNotCarried, Field: oldBackupsDir, Old: "a.txt"}, {Kind: ChangeFileNotCarried, Field: oldBackupsDir, Old: "b.txt"}}},
+	{"old-file-not-removed (2 files)", []Change{
+		{Kind: ChangeOldFileNotRemoved, Old: "icons/a.png"}, {Kind: ChangeOldFileNotRemoved, Old: "icons/b.png"}}},
+	{"copy-unchecked (2 copies missing)", []Change{
+		{Kind: ChangeCopyUnchecked, Old: "icons/a.png", Reason: reasonCopyMissing}, {Kind: ChangeCopyUnchecked, Old: "icons/b.png", Reason: reasonCopyMissing}}},
+	{"copy-unchecked (2 copies of kept pictures damaged)", []Change{
+		{Kind: ChangeCopyUnchecked, Old: "attic/a.png", Reason: reasonCopyDamaged}, {Kind: ChangeCopyUnchecked, Old: "attic/b.png", Reason: reasonCopyDamaged}}},
+	{"copy-unchecked (2 unreadable)", []Change{
+		{Kind: ChangeCopyUnchecked, Old: "icons/a.png", Reason: reasonOldUnreadable}, {Kind: ChangeCopyUnchecked, Old: "icons/b.png", Reason: reasonOldUnreadable}}},
+	{"copy-unchecked (2 changed since)", []Change{
+		{Kind: ChangeCopyUnchecked, Old: "backgrounds/a.png", Reason: reasonChangedSince}, {Kind: ChangeCopyUnchecked, Old: "backgrounds/b.png", Reason: reasonChangedSince}}},
+	{"copy-unchecked (2 unsure)", []Change{
+		{Kind: ChangeCopyUnchecked, Old: "icons/a.png", Reason: reasonUnsure}, {Kind: ChangeCopyUnchecked, Old: "icons/b.png", Reason: reasonUnsure}}},
+	{"copy-not-removed (2 copies)", []Change{
+		{Kind: ChangeCopyNotRemoved, Old: "pictures/.tmp-1", Reason: reasonThisStart}, {Kind: ChangeCopyNotRemoved, Old: "pictures/.tmp-2", Reason: reasonThisStart}}},
+	{"old-version-unusable (2)", []Change{
+		{Kind: ChangeOldVersionUnusable, Old: "a"}, {Kind: ChangeOldVersionUnusable, Old: "b"}}},
+	{"notice-field-not-carried (2)", []Change{
+		{Kind: ChangeNoticeFieldNotCarried, Old: "sparkle"}, {Kind: ChangeNoticeFieldNotCarried, Old: "glow"}}},
+	{"backup-not-recorded (2 empty files)", []Change{
+		{Kind: ChangeBackupNotRecorded, Old: "hops-backup-b.db", Reason: reasonEmptyFile, Count: 2},
+		{Kind: ChangeBackupNotRecorded, Old: "hops-backup-c.db", Reason: reasonEmptyFile, Count: 2}}},
+	{"setting-dropped (2 unknown)", []Change{
+		{Kind: ChangeSettingDropped, Field: "sparkle.level", Old: "3", Reason: reasonUnknownSetting},
+		{Kind: ChangeSettingDropped, Field: "glow.level", Old: "1", Reason: reasonUnknownSetting}}},
+	{"entry-dropped (2 secret keys)", []Change{
+		{Kind: ChangeEntryDropped, Field: "server_secrets", Reason: reasonUnreadable, ID: "k1"},
+		{Kind: ChangeEntryDropped, Field: "server_secrets", Reason: reasonUnreadable, ID: "k2"}}},
+	{"entry-dropped (2 detectors, no name)", []Change{
+		{Kind: ChangeEntryDropped, Field: "user_detectors", Reason: reasonNoName, ID: "u1"},
+		{Kind: ChangeEntryDropped, Field: "user_detectors", Reason: reasonNoName, ID: "u2"}}},
+	{"entry-dropped (2 categories, no name)", []Change{
+		{Kind: ChangeEntryDropped, Field: IconCategories, Reason: reasonNoName, ID: "c1"},
+		{Kind: ChangeEntryDropped, Field: IconCategories, Reason: reasonNoName, ID: "c2"}}},
+	{"backup-unchecked (2 with no time: the last resort)", []Change{
+		{Kind: ChangeBackupUnchecked, Old: "a.db"}, {Kind: ChangeBackupUnchecked, Old: "b.db"}}},
+}
+
+func TestEveryMergedLineAsTheReaderSeesIt(t *testing.T) {
+	for _, l := range everyMergedLine {
+		items := alikeAsOne(l.cs)
+		if len(items) != 1 {
+			t.Errorf("%s: %d lines, want one", l.name, len(items))
+			continue
+		}
+		w := sentenceOf(items[0].Words)
+		w = strings.ReplaceAll(strings.ReplaceAll(w, BackupMomentMark, "30 Nov 2025, 06:00:00"), MomentMark, "1 Dec 2025, 06:00")
+		for _, bad := range append(notInALine, "Details name it", " here;", "each of the 2 tiles") {
+			if strings.Contains(w, bad) && !(bad == "each of the 2 tiles" && strings.Contains(l.name, "named alike")) {
+				t.Errorf("%s: %q shows %q", l.name, w, bad)
+			}
+		}
+		if strings.Contains(w, "Nothing to do. This happened") {
+			t.Errorf("%s: the count comes after Nothing to do: %q", l.name, w)
+		}
+		class := "nothing to do"
+		if items[0].LookAt {
+			class = "look at"
+		}
+		t.Logf("LINE %s [%s]: %s", l.name, class, w)
+	}
+}
+
+// Controller, 2026-12-06 (Q1): the admin's notice when the "HOPS is updating" page couldn't read the saved port.
+func TestTheStartPageNoticeAsTheReaderSeesIt(t *testing.T) {
+	n := Shown(NewNotice{Kind: StartPagePortKind, Subject: "9000", At: 1764568800000, Detail: "why"})
+	if !n.Known || !n.Info {
+		t.Fatalf("%+v", n)
+	}
+	t.Logf("NOTICE start-page-port [information]: %s", strings.ReplaceAll(sentenceOf(n.Words), MomentMark, "1 Dec 2025, 06:00"))
 }
