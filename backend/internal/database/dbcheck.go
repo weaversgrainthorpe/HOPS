@@ -952,10 +952,15 @@ func linkText(table, parent string, n int) (text, detail string) {
 		return fmt.Sprintf(w[1], counted.Text(n)) + ". Nothing was changed.", ""
 	}
 	detail = fmt.Sprintf("HOPS's %q list, linked to its %q list", table, parent)
+	// What it does to the admin's things and what to do (review 3.6c list r6, R6-5): this covers every list without
+	// words of its own, the dashboards' included.
+	const next = " Nothing was changed. If something you made is missing or wrong, restore a backup made before this " +
+		"check: Settings › Backups, click Restore beside it. Otherwise there is nothing to do."
 	if n == 1 {
-		return "1 record HOPS keeps is linked to one that isn't there. Nothing was changed.", detail
+		return "1 record HOPS keeps is linked to one that isn't there, so it may be missing from what HOPS shows." + next, detail
 	}
-	return counted.Text(n) + " records HOPS keeps are linked to ones that aren't there. Nothing was changed.", detail
+	return counted.Text(n) + " records HOPS keeps are linked to ones that aren't there, so they may be missing from what " +
+		"HOPS shows." + next, detail
 }
 
 func capitalizeFirst(s string) string {

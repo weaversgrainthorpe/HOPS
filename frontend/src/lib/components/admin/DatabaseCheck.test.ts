@@ -130,7 +130,7 @@ describe('DatabaseCheck', () => {
           findings: [
             {
               kind: 'link',
-              text: "1 record HOPS keeps is linked to one that isn't there. Nothing was changed.",
+              text: "1 record HOPS keeps is linked to one that isn't there, so it may be missing from what HOPS shows. Nothing was changed. If something you made is missing or wrong, restore a backup made before this check: Settings › Backups, click Restore beside it. Otherwise there is nothing to do.",
               detail: 'HOPS\'s "edit_leases" list, linked to its "dashboards" list'
             }
           ]
@@ -139,7 +139,7 @@ describe('DatabaseCheck', () => {
     );
     render(DatabaseCheck);
     const list = await screen.findByTestId('database-check-problems');
-    expect(list.querySelector('.finding-text')!.textContent).toBe("1 record HOPS keeps is linked to one that isn't there. Nothing was changed.");
+    expect(list.querySelector('.finding-text')!.textContent).toBe("1 record HOPS keeps is linked to one that isn't there, so it may be missing from what HOPS shows. Nothing was changed. If something you made is missing or wrong, restore a backup made before this check: Settings › Backups, click Restore beside it. Otherwise there is nothing to do.");
     const details = list.querySelector('details.problem-details')!;
     expect(details.querySelector('summary')!.textContent).toBe('Details');
     expect(details.querySelector('pre')!.textContent).toContain('edit_leases');

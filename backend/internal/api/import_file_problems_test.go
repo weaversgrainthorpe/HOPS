@@ -77,7 +77,13 @@ func TestImport_DamagedJSONNamedAsSuch(t *testing.T) {
 	for name, data := range cases {
 		t.Run(name, func(t *testing.T) {
 			body, ct := importBody(t, data)
-			importRefused(t, body, ct, "damaged or incomplete", "byte")
+			// Review 3.6c list r6, R6-6: plain words; the parser's own words and the byte counts only in the log.
+			importRefused(t, body, ct, "this file looks like JSON but is damaged or incomplete, so HOPS can't read it. It "+
+				"may have been cut off while it was downloaded or copied: export it again, or choose another file.")
+			if p := damagedJSONProblem(data); strings.Contains(p, "byte") || strings.Contains(p, "looking for") ||
+				strings.Contains(p, "invalid character") || strings.Contains(p, "unexpected end") || strings.Contains(p, "(") {
+				t.Errorf("the refusal carries the parser's words: %q", p)
+			}
 		})
 	}
 }

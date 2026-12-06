@@ -25,11 +25,17 @@ func TestTheseCountsAreRightAtOneAndInTheNumberStyle(t *testing.T) {
 	if text, detail := linkText("sessions", "users", 1500); text != "1,500 sign-ins belong to a user that no longer exists. Nothing was changed." || detail != "" {
 		t.Errorf("sign-ins: %q %q", text, detail)
 	}
+	// Review 3.6c list r6, R6-5: what it does to the admin's things, and what to do.
 	text, detail := linkText("edit_leases", "dashboards", 1)
-	if text != "1 record HOPS keeps is linked to one that isn't there. Nothing was changed." || !strings.Contains(detail, `"edit_leases"`) {
+	if text != "1 record HOPS keeps is linked to one that isn't there, so it may be missing from what HOPS shows. Nothing "+
+		"was changed. If something you made is missing or wrong, restore a backup made before this check: Settings › "+
+		"Backups, click Restore beside it. Otherwise there is nothing to do." || !strings.Contains(detail, `"edit_leases"`) {
 		t.Errorf("own list, 1: %q %q", text, detail)
 	}
-	if text, _ := linkText("edit_leases", "dashboards", 1500); text != "1,500 records HOPS keeps are linked to ones that aren't there. Nothing was changed." {
+	if text, _ := linkText("edit_leases", "dashboards", 1500); text != "1,500 records HOPS keeps are linked to ones that "+
+		"aren't there, so they may be missing from what HOPS shows. Nothing was changed. If something you made is missing "+
+		"or wrong, restore a backup made before this check: Settings › Backups, click Restore beside it. Otherwise there "+
+		"is nothing to do." {
 		t.Errorf("own list, 1,500: %q", text)
 	}
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -114,7 +115,8 @@ func exportVersionProblem(data []byte) string {
 }
 
 // damagedJSONProblem names a file that starts like JSON (after any byte
-// order mark and white space) but does not parse, with where it goes wrong.
+// order mark and white space) but does not parse, in plain words; where it goes wrong, in the parser's own words,
+// is for the log only (review 3.6c list r6, R6-6).
 func damagedJSONProblem(data []byte) string {
 	body := bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	body = bytes.TrimLeft(body, " \t\r\n")
@@ -131,8 +133,9 @@ func damagedJSONProblem(data []byte) string {
 		return ""
 	}
 	skipped := int64(len(data) - len(body))
-	return fmt.Sprintf("this file looks like JSON but is damaged or incomplete (%s, at byte %d of %d). It may have been cut off while it was downloaded or copied: export it again, or choose another file.",
-		se.Error(), se.Offset+skipped, len(data))
+	slog.Info("import: damaged JSON", "component", "import", "error", se.Error(), "offset", se.Offset+skipped, "size", len(data))
+	return "this file looks like JSON but is damaged or incomplete, so HOPS can't read it. It may have been cut off " +
+		"while it was downloaded or copied: export it again, or choose another file."
 }
 
 // nameKey is how dashboard names are compared for a clash: case and outer
