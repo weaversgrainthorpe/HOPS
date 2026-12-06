@@ -328,14 +328,14 @@ describe('NoticesBanner: a notice with a list', () => {
       config.set({
         ...cfg(),
         notices: [{ id: 'stored-8', text: 'HOPS changed how it stores your data.',
-          lines: [{ text: `The first automatic clean-up of your backups waits until ${atText}.`, at, atText },
+          lines: [{ text: `Backups: the first automatic clean-up of your backups waits until ${atText}.`, at, atText },
             { text: `Something happened (${atText}).`, at: 'not a moment', atText }] }]
       });
       const { container } = render(NoticesBanner);
       const items = container.querySelectorAll('details.list li');
       const shown = formatDate(at, 'dateTime', 'us');
       expect(shown).toContain('5:00'); // 10:00 UTC is 05:00 in New York, in the US style
-      expect(items[0].textContent!.trim()).toBe(`The first automatic clean-up of your backups waits until ${shown}.`);
+      expect(items[0].textContent!.trim()).toBe(`Backups: the first automatic clean-up of your backups waits until ${shown}.`);
       expect(items[1].textContent!.trim()).toBe(`Something happened (${UNKNOWN_TIME}).`);
       expect(container.textContent).not.toContain(atText);
     } finally {
@@ -365,15 +365,56 @@ describe('NoticesBanner: a notice with a list', () => {
     config.set({ ...cfg(), notices: [{ id: 'stored-4', level: 'warning',
       text: "Couldn't restore the backup from {backup made} when HOPS restarted ({when}): it failed.",
       at, atText: '{when}', backupAt, backupAtText: '{backup made}',
-      lines: [{ text: 'The first automatic clean-up of your backups waits until {when}.', at, atText: '{when}' }] }] });
+      lines: [{ text: 'Backups: the first automatic clean-up of your backups waits until {when}.', at, atText: '{when}' }] }] });
     const { container } = render(NoticesBanner);
     const text = container.querySelector('.server-notice .text')!.textContent!;
     expect(text).toContain(
       `Couldn't restore the backup from ${backupTime(backupAt, 'named')} when HOPS restarted (${formatDate(at, 'dateTime', 'named')}): it failed.`);
     expect(container.querySelector('details.list li')!.textContent!.trim()).toBe(
-      `The first automatic clean-up of your backups waits until ${formatDate(at, 'dateTime', 'named')}.`);
+      `Backups: the first automatic clean-up of your backups waits until ${formatDate(at, 'dateTime', 'named')}.`);
     expect(text.split(formatDate(at, 'dateTime', 'named')).length - 1).toBe(2); // once in the words, once in the line
     expect(text).not.toMatch(/\{when\}|\{backup made\}/);
+  });
+
+  // Owner, 2026-12-06 ("ok to both"): inside Show the list, a small heading "You may want to look at" above the lines
+  // to look at and "Nothing to do" above the rest, each only when its group has lines; a list with no groups (a
+  // restore's) has no headings.
+  it('puts the upgrade\'s lines under their two small headings, each only when its group has lines', () => {
+    const lines = [
+      { text: 'Look one.', group: 'look-at' as const }, { text: 'Look two.', group: 'look-at' as const },
+      { text: 'Fine one.', group: 'nothing-to-do' as const }];
+    config.set({ ...cfg(), notices: [{ id: 'stored-5', text: 'HOPS changed how it stores your data.', lines }] });
+    const { container, unmount } = render(NoticesBanner);
+    const fold = container.querySelector('details.list')!;
+    const groups = [...fold.querySelectorAll('.line-group')].map((g) => ({
+      heading: g.querySelector('.line-group-heading')!.textContent!.trim(),
+      lines: [...g.querySelectorAll('li')].map((li) => li.textContent!.trim())
+    }));
+    expect(groups).toEqual([
+      { heading: 'You may want to look at', lines: ['Look one.', 'Look two.'] },
+      { heading: 'Nothing to do', lines: ['Fine one.'] }]);
+    unmount();
+
+    config.set({ ...cfg(), notices: [{ id: 'stored-6', text: 'HOPS changed how it stores your data.',
+      lines: [{ text: 'Fine one.', group: 'nothing-to-do' as const }] }] });
+    const only = render(NoticesBanner);
+    expect([...only.container.querySelectorAll('.line-group-heading')].map((h) => h.textContent!.trim())).toEqual(['Nothing to do']);
+    only.unmount();
+
+    config.set({ ...cfg(), notices: [{ id: 'stored-7', text: 'The restore kept these.', lines: [{ text: 'One.' }, { text: 'Two.' }] }] });
+    const plain = render(NoticesBanner);
+    expect(plain.container.querySelector('.line-group-heading')).toBeNull();
+    expect([...plain.container.querySelectorAll('details.list li')].map((li) => li.textContent!.trim())).toEqual(['One.', 'Two.']);
+  });
+
+  // Review L16: a line about one backup names it by its time, with its seconds, as Settings › Backups shows it.
+  it('puts a backup\'s time where a line marks it, with its seconds', () => {
+    const backupAt = '2026-12-04T08:00:02Z';
+    config.set({ ...cfg(), notices: [{ id: 'stored-8', text: 'HOPS changed how it stores your data.',
+      lines: [{ text: "Backups: your backup from {backup made} couldn't be read.", group: 'look-at' as const, backupAt, backupAtText: '{backup made}' }] }] });
+    const { container } = render(NoticesBanner);
+    expect(container.querySelector('details.list li')!.textContent!.trim()).toBe(
+      `Backups: your backup from ${backupTime(backupAt, 'named')} couldn't be read.`);
   });
 
   it('has no fold for a notice with no list', () => {

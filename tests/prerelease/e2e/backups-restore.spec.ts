@@ -274,7 +274,7 @@ c.close()
 			const upgrade = page.locator('.server-notice').filter({ hasText: 'changed how it stores your data' });
 			await expect(upgrade).toHaveCount(1);
 			await upgrade.getByText('Show the list', { exact: true }).click();
-			const grown = upgrade.locator('details.list > ul > li').filter({ hasText: '"Tight"' }).filter({ hasText: 'so it is now a little' });
+			const grown = upgrade.locator('details.list li').filter({ hasText: '"Tight"' }).filter({ hasText: 'so it is now a little' });
 			await expect(grown).toHaveCount(1);
 			await expect(grown).toContainText('Beside');
 			await expect(grown).toContainText('Below');

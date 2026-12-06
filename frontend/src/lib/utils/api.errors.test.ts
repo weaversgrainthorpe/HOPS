@@ -95,6 +95,17 @@ describe('GET /api/config', () => {
     err.mockRestore();
   });
 
+  // R3.6c list fix round 1: a line's group (its small heading in the upgrade's list) and the backup time it names; a
+  // group this page doesn't know is left out, so the line still shows, with no heading.
+  it('keeps a line\'s group and the backup time it names; an unknown group is left out', async () => {
+    respond(200, { ...doc, notices: [{ id: 'stored-2', text: 'Changed.', lines: [
+      { text: 'A.', group: 'look-at' }, { text: 'B {backup made}.', group: 'nothing-to-do', backupAt: '2026-12-04T08:00:02Z', backupAtText: '{backup made}' },
+      { text: 'C.', group: 'sideways' }] }] });
+    expect(await getConfig()).toEqual({ ...doc, notices: [{ id: 'stored-2', text: 'Changed.', lines: [
+      { text: 'A.', group: 'look-at' }, { text: 'B {backup made}.', group: 'nothing-to-do', backupAt: '2026-12-04T08:00:02Z', backupAtText: '{backup made}' },
+      { text: 'C.' }] }] });
+  });
+
   it('keeps a failed restore\'s backup moment and a notice\'s several links (review S4; Task 156)', async () => {
     const links = [{ href: '/settings/backgrounds', label: 'Settings › Backgrounds' }, { href: '/settings/icons', label: 'Settings › Icons' }];
     respond(200, { ...doc, notices: [

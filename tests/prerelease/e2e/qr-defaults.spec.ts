@@ -202,7 +202,10 @@ c.commit()
 			// had changed were left (the icon limit has no line of its own). R3.6c (Ruling R29): the reader's words,
 			// where first, then what to do; the one settings line says the admin's own were kept.
 			const notice = page.locator('.server-notice').filter({ hasText: 'changed how it stores your data' });
-			const lines = notice.locator('details.list > ul > li');
+			const lines = notice.locator('details.list li');
+			// Owner, 2026-12-05: the list's two small headings, each over its own lines.
+			const group = (heading: string) =>
+				notice.locator('.line-group').filter({ has: page.locator('.line-group-heading', { hasText: heading }) }).locator('li');
 			const moved = `Settings: "Largest background" was at the old default, 50 MB, so it now has HOPS 3.2's default, 25 MB. To change it:`;
 			const left = 'The settings you had changed are kept as you set them. Nothing to do.';
 			async function saysTheMove() {
@@ -211,6 +214,8 @@ c.commit()
 				await expect(lines.filter({ hasText: moved })).toHaveCount(1);
 				await expect(lines.filter({ hasText: left })).toHaveCount(1);
 				await expect(lines.filter({ hasText: '"Largest icon"' })).toHaveCount(0);
+				await expect(group('You may want to look at').filter({ hasText: moved })).toHaveCount(1);
+				await expect(group('Nothing to do').filter({ hasText: left })).toHaveCount(1);
 			}
 			await saysTheMove();
 

@@ -7,6 +7,11 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { withLocalTime, withBackupTime, dateStyle } from '$lib/utils/dateTime';
   import { countWords } from '$lib/utils/formatCount';
+  import { LINE_GROUPS, type LineGroup } from '$lib/generated/lists';
+  import type { NoticeLine } from '$lib/generated/wire';
+
+  // The two small headings of the upgrade's list (owner, 2026-12-05).
+  const groupHeadings: Record<LineGroup, string> = { 'look-at': 'You may want to look at', 'nothing-to-do': 'Nothing to do' };
 
   // Two kinds of notice:
   // - the startup migration's id renames (`migrationNotices`): dismissed for this session only;
@@ -34,6 +39,15 @@
     }
   }
 </script>
+
+{#snippet listLine(line: NoticeLine)}
+  <li>
+    {withLocalTime(withBackupTime(line.text, line.backupAt, line.backupAtText, $dateStyle), line.at, line.atText, 'dateTime', $dateStyle)}
+    {#if line.detail}
+      <details class="problem-details"><summary>Details</summary><pre>{line.detail}</pre></details>
+    {/if}
+  </li>
+{/snippet}
 
 {#each serverNotices as notice (notice.id)}
   <!-- A warning (e.g. a failed backup) is an alert, and so is an error (a damaged database: red); a sticky
@@ -77,16 +91,35 @@
              shows its list (UnknownFieldsNotice's details.list), each line with its own Details. -->
         <details class="list">
           <summary>Show the list</summary>
-          <ul>
-            {#each notice.lines ?? [] as line, i (i)}
-              <li>
-                {withLocalTime(line.text, line.at, line.atText, 'dateTime', $dateStyle)}
-                {#if line.detail}
-                  <details class="problem-details"><summary>Details</summary><pre>{line.detail}</pre></details>
-                {/if}
-              </li>
+          {#if notice.lines.some((l) => l.group)}
+            {@const ungrouped = notice.lines.filter((l) => !l.group)}
+            <div class="line-groups">
+            <!-- The upgrade's list (owner, 2026-12-05): a small heading over each group that has lines, the lines to
+                 look at first. The heading is the bold line over a banner's list, as the Discovery scan's warnings
+                 show theirs (tenet 12). -->
+            {#each LINE_GROUPS as group (group)}
+              {@const inGroup = notice.lines.filter((l) => l.group === group)}
+              {#if inGroup.length}
+                <div class="line-group">
+                  <strong class="line-group-heading">{groupHeadings[group]}</strong>
+                  <ul>
+                    {#each inGroup as line, i (i)}{@render listLine(line)}{/each}
+                  </ul>
+                </div>
+              {/if}
             {/each}
-          </ul>
+            {#if ungrouped.length}
+              <!-- A line whose group this page couldn't read is still shown, after the groups. -->
+              <ul>
+                {#each ungrouped as line, i (i)}{@render listLine(line)}{/each}
+              </ul>
+            {/if}
+            </div>
+          {:else}
+            <ul>
+              {#each notice.lines ?? [] as line, i (i)}{@render listLine(line)}{/each}
+            </ul>
+          {/if}
         </details>
       {/if}
       {#if $noticesStale}
@@ -172,6 +205,25 @@
      the fold sits, under the notice's words. */
   .list {
     margin-top: 0.4rem;
+  }
+
+  /* The groups scroll as one, as a list fold's one list does (app.css details.list ul): one scroll area, not one
+     per group. Each group's heading sits a little apart from the group above it. */
+  .line-groups {
+    margin-top: 0.4rem;
+    max-height: 12rem;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .line-groups ul {
+    margin-top: 0.2rem;
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  .line-groups > * + * {
+    margin-top: 0.5rem;
   }
 
   .notice-link {

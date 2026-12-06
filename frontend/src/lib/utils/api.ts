@@ -9,6 +9,7 @@ import type { Config, DashboardSettings } from '$lib/types';
 import type { TreeConfig, TreeDashboard } from '$lib/types/layout';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
 import type { BackupReason } from '$lib/generated/lists';
+import { LINE_GROUPS, type LineGroup } from '$lib/generated/lists';
 import { FILE_SITES_MAX_BYTES, STATUS_BATCH_MAX } from '$lib/generated/limits';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
 import { toast } from '$lib/stores/toast';
@@ -655,11 +656,18 @@ function readConfigDocument(resp: any, what: string): Config {
       const lines = rawLines.filter(
         (l): l is { text: string } => !!l && typeof (l as { text?: unknown }).text === 'string'
       ).map((l) => {
-        const rl = l as { text: string; detail?: unknown; at?: unknown; atText?: unknown };
+        const rl = l as { text: string; detail?: unknown; at?: unknown; atText?: unknown; backupAt?: unknown; backupAtText?: unknown; group?: unknown };
+        // The upgrade's two groups (look at / nothing to do, review 3.6c list): a group this build doesn't know
+        // leaves the line ungrouped, still shown, and is written here for whoever looks into it.
+        const group = (LINE_GROUPS as readonly unknown[]).includes(rl.group) ? (rl.group as LineGroup) : undefined;
+        if (rl.group !== undefined && group === undefined) console.error(`${what}: unknown notice line group`, rl.group);
         return {
           text: rl.text,
           ...(typeof rl.detail === 'string' && rl.detail ? { detail: rl.detail } : {}),
-          ...(typeof rl.at === 'string' && typeof rl.atText === 'string' ? { at: rl.at, atText: rl.atText } : {})
+          ...(typeof rl.at === 'string' && typeof rl.atText === 'string' ? { at: rl.at, atText: rl.atText } : {}),
+          // A line about one backup: when it was made, shown as a backup's time is (with its seconds; review L16).
+          ...(typeof rl.backupAt === 'string' && typeof rl.backupAtText === 'string' ? { backupAt: rl.backupAt, backupAtText: rl.backupAtText } : {}),
+          ...(group ? { group } : {})
         };
       });
       const linesUnreadable = rawLines.length - lines.length;
