@@ -384,3 +384,33 @@ func TestReaderLineNoDashboards(t *testing.T) {
 		"starts with none of yours. If you expected some, to restore an earlier backup: Settings › Backups, click Restore "+
 		"beside the backup you want.")
 }
+
+// Review 3.6c list r3, P8: the old backgrounds list holding one built-in HOPS 3.2 doesn't have twice (3.1's list could:
+// its catalogue listed some files under several entries, and its gallery showed each address once) is one fact, so
+// one line: the built-in was removed from your backgrounds, never "This happened 2 times" (the last resort).
+func TestTheSameBuiltInBackgroundGoneTwiceIsOneLine(t *testing.T) {
+	shortBudget(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	in.putJSON("backgrounds.json", map[string]any{
+		"categories": []any{},
+		"images": []any{
+			map[string]any{"id": "p1", "name": "Sunset", "url": "/presets/old-sunset.jpg", "source": "preset"},
+			map[string]any{"id": "p2", "name": "Sunset", "url": "/presets/old-sunset.jpg", "source": "preset"},
+		},
+	})
+	in.mustUpgrade()
+	const want = `Backgrounds: the built-in background "Sunset" is one HOPS 3.2 no longer has, so it was removed from ` +
+		`your backgrounds. Anything that used it has its own line in this list. Nothing to do`
+	n := 0
+	for _, l := range listing(t, in.db) {
+		if strings.Contains(l, `the built-in background "Sunset"`) {
+			n++
+			if l != want {
+				t.Errorf("got  %q\nwant %q", l, want)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d lines for the one built-in: %q", n, listing(t, in.db))
+	}
+}

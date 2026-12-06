@@ -445,10 +445,15 @@ func (r *FolderConverted) backgroundsList() error {
 	if r.df.bgList == nil {
 		return nil
 	}
+	// An older HOPS's list can hold one built-in file in several entries (3.1's catalogue listed some under several
+	// names; its gallery showed each address once): one entry gone with one name is one fact, so one line (review
+	// 3.6c list r3, P8); another name for it is an entry of its own, named on its own line.
+	gone := map[[2]string]bool{}
 	for _, e := range r.df.bgList.Images {
 		addr, name := strings.TrimSpace(e.URL), strings.TrimSpace(e.Name)
 		if f, ok := strings.CutPrefix(addr, "/presets/"); ok {
-			if _, known := BuiltInBackground(presetPrefix + f); !known {
+			if _, known := BuiltInBackground(presetPrefix + f); !known && !gone[[2]string{addr, name}] {
+				gone[[2]string{addr, name}] = true
 				r.note(Change{Kind: ChangeEntryDropped, Field: "backgrounds", Old: name, Reason: reasonBuiltInGone})
 			}
 			continue // a built-in is read from HOPS: nothing to keep
