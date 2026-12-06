@@ -85,7 +85,7 @@ func (r *Router) storedKeysOnce() {
 		return
 	}
 	if items := storedKeyItems(doc); len(items) > 0 {
-		r.keyNotes.prefix, r.keyNotes.lead, r.keyNotes.retried = noticeStoredKeysPrefix, storedKeysLead, true
+		r.keyNotes.prefix, r.keyNotes.lead, r.keyNotes.retried = noticeStoredKeysPrefix, func(int) string { return storedKeysLead }, true
 		r.keyNotes.add(items...)
 		r.armList(&r.keyNotes) // kept until dismissed, across restarts
 		r.keyNotes.mu.Lock()

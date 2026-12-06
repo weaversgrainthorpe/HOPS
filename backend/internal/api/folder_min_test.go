@@ -57,7 +57,8 @@ func TestImport_V3UndersizedFolderEnlargedAndListed(t *testing.T) {
 	if len(kids) == 0 {
 		t.Fatal("seed has no tab-level folder")
 	}
-	kids = append(kids, tileJSON("neighbour", 0, 4))
+	// Beside the folder, where it grows (review 3.6c list r6, R6-1: what it pushes down is named).
+	kids = append(kids, tileJSON("Router", 2, 0))
 	root["children"] = kids
 	code, resp := c.importFile(v3ExportOf(t, cfg))
 	if code != 200 {
@@ -74,7 +75,8 @@ func TestImport_V3UndersizedFolderEnlargedAndListed(t *testing.T) {
 		t.Fatalf("foldersEnlarged %v, want one entry", resp["foldersEnlarged"])
 	}
 	if l := fmt.Sprint(list[0]); !strings.HasSuffix(l, `: the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little `+
-		`wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.`) || !strings.HasPrefix(l, `Dashboard "`) {
+		`wider, and the tile "Router" moved down to make room. Nothing was lost. Nothing to do, but you may want to look at `+
+		`its tab and tidy it.`) || !strings.HasPrefix(l, `Dashboard "First (Imported)", tab "Tab": `) {
 		t.Errorf("the folder's line: %q", l)
 	}
 	if all, _ := json.Marshal(resp); strings.Contains(string(all), "×") {

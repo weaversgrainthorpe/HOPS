@@ -18,7 +18,7 @@ func TestGrownFoldersNotice(t *testing.T) {
 	doc := configdoc.Obj{"dashboards": []any{configdoc.Obj{"id": "d1", "name": "Home", "path": "/home"}}}
 	items := grownNoteItems([]configdoc.FolderGrowth{{DashboardID: "d1", FolderID: "f", FolderName: "Media", OldW: 6, OldH: 8, NewW: 7, NewH: 9}}, doc)
 	var s sizeNoteState
-	s.prefix, s.lead = noticeFoldersGrownPrefix, "Some folders were made bigger: "
+	s.prefix, s.lead = noticeFoldersGrownPrefix, grownLead
 	if _, ok := s.notice(); ok {
 		t.Fatal("a notice with nothing in it")
 	}
@@ -168,4 +168,64 @@ func TestArmedNoticeWriteFailureSaid(t *testing.T) {
 		}
 	}
 	t.Fatal("the unsaved notice is not shown")
+}
+
+// grownNoticeText is the text of the start-up "folders made bigger" notice for a start-up that grew grown, on the
+// seeded dashboard "First" (tab "Tab"), or "" when there is none.
+func grownNoticeText(t *testing.T, grown []configdoc.FolderGrowth) string {
+	t.Helper()
+	_, db := setupTestRouter(t)
+	seed(t, db)
+	h := restartRouterWith(t, db, configdoc.MigrationResult{LayoutUpgraded: true,
+		LayoutUpgrade: configdoc.LayoutUpgrade{FoldersGrown: grown}})
+	for _, n := range noticesOf(t, getView(t, newClient(t, h))) {
+		if strings.HasPrefix(n["id"].(string), noticeFoldersGrownPrefix) {
+			return n["text"].(string)
+		}
+	}
+	return ""
+}
+
+// Review 3.6c list r6, R6-1 and R6-2: the start-up notice is counted and concise, says there is nothing to do, and
+// names what each folder pushed down, in the upgrade list's words; nothing is said moved when nothing was.
+func TestGrownFoldersNoticeIsCountedAndNamesWhatMoved(t *testing.T) {
+	one := grownNoticeText(t, []configdoc.FolderGrowth{{DashboardID: "d1", TabID: "t1", FolderID: "f", FolderName: "Media",
+		OldW: 4, OldH: 8, NewW: 6, NewH: 8, Moved: []configdoc.MovedItem{{ID: "e9", Name: "Router", Kind: "link", X: 0, Y: 8}}}})
+	if want := `HOPS 3.2 made 1 folder a little bigger, as it was slightly too small for it. Nothing was lost. Nothing to do, ` +
+		`but you may want to look at its tab and tidy it: the folder "Media" on dashboard "First", tab "Tab", now a little ` +
+		`wider, and the tile "Router" moved down to make room.`; one != want {
+		t.Errorf("one folder:\n got %q\nwant %q", one, want)
+	}
+	several := grownNoticeText(t, []configdoc.FolderGrowth{
+		{DashboardID: "d1", TabID: "t1", FolderID: "f1", FolderName: "Media", OldW: 4, OldH: 8, NewW: 6, NewH: 8},
+		{DashboardID: "d1", TabID: "t1", FolderID: "f2", FolderName: "Tools", OldW: 6, OldH: 6, NewW: 6, NewH: 8,
+			Moved: []configdoc.MovedItem{{Name: "Router", Kind: "link"}, {Name: "Printers", Kind: "folder"}}},
+		{DashboardID: "d1", TabID: "t1", FolderID: "f3", FolderName: "Games", OldW: 4, OldH: 6, NewW: 6, NewH: 8},
+	})
+	if want := `HOPS 3.2 made 3 folders a little bigger, as they were slightly too small for it. Nothing was lost. Nothing to ` +
+		`do, but you may want to look at their tabs and tidy them: the folder "Media" on dashboard "First", tab "Tab", now ` +
+		`a little wider; the folder "Tools" on dashboard "First", tab "Tab", now a little taller, and the tile "Router" ` +
+		`and the folder "Printers" moved down to make room; the folder "Games" on dashboard "First", tab "Tab", now a ` +
+		`little bigger.`; several != want {
+		t.Errorf("several folders:\n got %q\nwant %q", several, want)
+	}
+}
+
+// Review 3.6c list r6, R6-8: one tile is counted at one.
+func TestTileSizeNoticeForOneTile(t *testing.T) {
+	_, db := setupTestRouter(t)
+	seed(t, db)
+	h := restartRouterWith(t, db, configdoc.MigrationResult{
+		SizeChanges: []configdoc.SizeChange{{DashboardID: "d1", TileID: "e1", TileName: "Plex", OldSize: "huge"}}})
+	for _, n := range noticesOf(t, getView(t, newClient(t, h))) {
+		if strings.HasPrefix(n["id"].(string), noticeTileSizesPrefix) {
+			if want := `1 tile had a size HOPS doesn't know, so it is now Medium. To change it: open its dashboard, click the ` +
+				`pencil in the top bar, then the tile's pencil, and choose a size. The tile: "Plex" on dashboard "First" ` +
+				`(was "huge").`; n["text"] != want {
+				t.Errorf("notice:\n got %q\nwant %q", n["text"], want)
+			}
+			return
+		}
+	}
+	t.Fatal("no tile-size notice")
 }

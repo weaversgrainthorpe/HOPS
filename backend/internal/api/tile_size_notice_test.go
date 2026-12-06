@@ -74,6 +74,12 @@ func TestStartup_UnknownTileSizeIsMediumWithNotice(t *testing.T) {
 		t.Fatal("no tile-size notice after the migration")
 	}
 	assertSizeNoticeText(t, n["text"].(string))
+	// Review 3.6c list r6, R6-8: counted, and the import result's click path, never "in the editor".
+	if want := `2 tiles had a size HOPS doesn't know, so they are now Medium. To change one: open its dashboard, click the ` +
+		`pencil in the top bar, then the tile's pencil, and choose a size. The tiles: "A" on dashboard "Home" (was ` +
+		`"custom"); "D" on dashboard "Home".`; n["text"] != want {
+		t.Errorf("notice:\n got %q\nwant %q", n["text"], want)
+	}
 
 	// One-time: dismissed, it is gone.
 	if code, resp := c.do("POST", "/api/notices/"+n["id"].(string)+"/dismiss", nil); code != 200 {

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -52,9 +53,10 @@ const noticeTileSizesPrefix = "tile-sizes-medium-"
 type sizeNoteState struct {
 	mu    sync.Mutex
 	items []string
-	// prefix and lead, when set, make this list another one-time notice (its id prefix and the words
-	// before the list); unset, it is the tile-size notice.
-	prefix, lead string
+	// prefix and lead, when set, make this list another one-time notice (its id prefix, and the words
+	// before the list for how many it lists); unset, it is the tile-size notice.
+	prefix string
+	lead   func(n int) string
 	// unsaved is why the list could not be saved to armed_notices (empty when
 	// it was, or was never tried): the notice then says so.
 	unsaved string
@@ -78,9 +80,9 @@ func (s *sizeNoteState) notice() (notice, bool) {
 	}
 	lead, prefix := s.lead, s.prefix
 	if prefix == "" {
-		lead, prefix = "Some tiles had a size HOPS doesn't know, so they are now Medium (change them in the editor if needed): ", noticeTileSizesPrefix
+		lead, prefix = tileSizesLead, noticeTileSizesPrefix
 	}
-	text := lead + strings.Join(s.items, "; ") + "."
+	text := lead(len(s.items)) + strings.Join(s.items, "; ") + "."
 	h := fnv.New32a()
 	h.Write([]byte(text)) // #nosec G104 -- hash.Hash.Write never returns an error
 	n := notice{ID: fmt.Sprintf("%s%08x", prefix, h.Sum32()), Text: text}
@@ -93,6 +95,28 @@ func (s *sizeNoteState) notice() (notice, bool) {
 		n.Level = "warning"
 	}
 	return n, true
+}
+
+// tileSizesLead is the start-up tile-size notice's words before its n tiles: counted, with the import result's
+// click path (review 3.6c list r6, R6-8: tenet 12).
+func tileSizesLead(n int) string {
+	if n == 1 {
+		return "1 tile had a size HOPS doesn't know, so it is now Medium. To change it: open its dashboard, click the " +
+			"pencil in the top bar, then the tile's pencil, and choose a size. The tile: "
+	}
+	return counted.Text(n) + " tiles had a size HOPS doesn't know, so they are now Medium. To change one: open its " +
+		"dashboard, click the pencil in the top bar, then the tile's pencil, and choose a size. The tiles: "
+}
+
+// grownLead is the start-up "folders made bigger" notice's words before its n folders: counted, concise, and how
+// much it matters ("Nothing to do"), as the upgrade list's line says it (review 3.6c list r6, R6-2).
+func grownLead(n int) string {
+	if n == 1 {
+		return "HOPS 3.2 made 1 folder a little bigger, as it was slightly too small for it. Nothing was lost. Nothing " +
+			"to do, but you may want to look at its tab and tidy it: "
+	}
+	return "HOPS 3.2 made " + counted.Text(n) + " folders a little bigger, as they were slightly too small for it. " +
+		"Nothing was lost. Nothing to do, but you may want to look at their tabs and tidy them: "
 }
 
 // isCurrent reports whether id is the current tile-size notice.
@@ -128,9 +152,18 @@ func grownNoteItems(grown []configdoc.FolderGrowth, doc configdoc.Obj) []string 
 				w += ", tab " + quotedName(tab)
 			}
 		}
-		out = append(out, w+", now a little "+bigger)
+		out = append(out, w+", now a little "+bigger+movedPart(g.Moved))
 	}
 	return out
+}
+
+// movedPart is what a folder made bigger pushed down, in the upgrade list's words (store.MovedWords; review 3.6c
+// list r6, R6-1): ", and the tile "Router" moved down to make room", or "" when nothing moved.
+func movedPart(moved []configdoc.MovedItem) string {
+	if len(moved) == 0 {
+		return ""
+	}
+	return ", and " + store.MovedWords(moved) + " moved down to make room"
 }
 
 // grownFolderLine is an import's line for a folder it made bigger, in the upgrade list's words
@@ -138,11 +171,15 @@ func grownNoteItems(grown []configdoc.FolderGrowth, doc configdoc.Obj) []string 
 func grownFolderLine(dash configdoc.Obj, g configdoc.FolderGrowth) string {
 	short, bigger := store.GrownWords(g.OldW, g.OldH, g.NewW, g.NewH)
 	where := "Dashboard " + quotedName(dashboardLabel(dash))
-	if tab := tabNameOf(dash, g.TabID); tab != "" {
+	tab := tabNameOf(dash, g.TabID)
+	if tab == "" {
+		tab = g.TabName // the import gave the tab a new id after the folder grew
+	}
+	if tab != "" {
 		where += ", tab " + quotedName(tab)
 	}
 	return where + ": the folder " + quotedName(g.FolderName) + " was slightly too " + short + " for HOPS 3.2, so it is now a " +
-		"little " + bigger + ". Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it."
+		"little " + bigger + movedPart(g.Moved) + ". Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it."
 }
 
 // tabNameOf is the name of dashboard d's tab with id ("" when there is none).
