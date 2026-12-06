@@ -6,7 +6,7 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 import NoticesBanner from './NoticesBanner.svelte';
-import { config, configError, migrationNoticesDismissed, noticesStale, settingsStale } from '$lib/stores/config';
+import { config, configError, noticesStale, settingsStale } from '$lib/stores/config';
 import { dateStyle, formatDate, backupTime, setHopsTimeZone, UNKNOWN_TIME } from '$lib/utils/dateTime';
 import type { Config } from '$lib/types';
 import { dismissNotice } from '$lib/utils/api';
@@ -17,48 +17,24 @@ const notices = [
   'The folder "Services" on the dashboard "Heimdall Import" (it shared its internal name with something on another dashboard)'
 ];
 
-function cfg(migrationNotices?: string[]): Config {
-  return { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], migrationNotices };
+function cfg(): Config {
+  return { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] };
 }
 
-describe('NoticesBanner: rename notices', () => {
+// Review 3.6c list r4, R4-1 (controller ruling; R29 rule 1, a message about nothing of the reader's is not shown):
+// HOPS 2's mixed-up ids, told apart at the upgrade, change nothing a person keeps or shares, so no banner says so; an
+// answer from an older server that still holds such a list shows nothing.
+describe('NoticesBanner: ids HOPS 2 had mixed up', () => {
   beforeEach(() => {
-    migrationNoticesDismissed.set(false);
     config.set(null);
   });
 
-  it('renders nothing without notices', () => {
-    config.set(cfg());
+  it('shows nothing about internal names, even when an answer holds the old list', () => {
+    config.set({ ...cfg(), migrationNotices: notices } as unknown as Config);
     const { container } = render(NoticesBanner);
+    expect(container.textContent ?? '').not.toMatch(/internal name/i);
     expect(container.querySelector('.migration-notices')).toBeNull();
-  });
-
-  it('renders nothing for an empty list', () => {
-    config.set(cfg([]));
-    const { container } = render(NoticesBanner);
-    expect(container.querySelector('.migration-notices')).toBeNull();
-  });
-
-  it('lists every notice', () => {
-    config.set(cfg(notices));
-    render(NoticesBanner);
-    expect(screen.getByRole('status')).toBeInTheDocument();
-    for (const n of notices) {
-      expect(screen.getByText(n)).toBeInTheDocument();
-    }
-  });
-
-  it('dismiss hides the notice for the session and survives a config reload', async () => {
-    config.set(cfg(notices));
-    const { container } = render(NoticesBanner);
-    await fireEvent.click(screen.getByRole('button', { name: /dismiss/i }));
-    await tick();
-    expect(container.querySelector('.migration-notices')).toBeNull();
-    expect(get(migrationNoticesDismissed)).toBe(true);
-
-    config.set(cfg(notices)); // e.g. loadConfig() after a save
-    await tick();
-    expect(container.querySelector('.migration-notices')).toBeNull();
+    expect(screen.queryByRole('button', { name: /dismiss/i })).toBeNull();
   });
 });
 
@@ -67,7 +43,6 @@ describe('NoticesBanner: server notices', () => {
     'Some leftover icons were found and can be tidied up: <b>Home</b>.';
   beforeEach(() => {
     vi.mocked(dismissNotice).mockReset();
-    migrationNoticesDismissed.set(false);
     noticesStale.set(null);
     config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], notices: [{ id: 'example-notice', text }] });
   });
@@ -103,19 +78,11 @@ describe('NoticesBanner: server notices', () => {
     expect(screen.getByText(text)).toBeInTheDocument();
   });
 
-  it('shows both kinds together; each has its own Dismiss', () => {
-    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], migrationNotices: notices, notices: [{ id: 'n', text: 'Hello' }] });
-    render(NoticesBanner);
-    expect(screen.getByText('Hello')).toBeInTheDocument();
-    expect(screen.getByText(notices[0])).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /dismiss/i })).toHaveLength(2);
-  });
 });
 
 describe('NoticesBanner: never presents doubtful notices as fresh', () => {
   beforeEach(() => {
     noticesStale.set(null);
-    migrationNoticesDismissed.set(false);
   });
 
   it('marks the notices "may be out of date" when the last re-read failed', () => {
@@ -270,7 +237,6 @@ describe('settings that may be out of date after a failed return re-read (AU7)',
 // Details; the notice's own technical words behind Details; a line this page can't read is said.
 describe('NoticesBanner: a notice with a list', () => {
   beforeEach(() => {
-    migrationNoticesDismissed.set(false);
     dateStyle.set('named');
   });
 

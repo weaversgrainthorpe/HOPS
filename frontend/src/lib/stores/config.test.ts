@@ -86,10 +86,10 @@ describe('the store is the v3 document', () => {
     expect(get(dashboards).map((d) => d.id)).toEqual(['z', 'x', 'w', 'y']);
   });
 
-  it('migration notices from GET are kept when a write response refreshes the document', () => {
-    config.set({ ...makeConfig(), migrationNotices: ['renamed'] });
+  it("the admin's notices from GET are kept when a write response refreshes the document", () => {
+    config.set({ ...makeConfig(), notices: [{ id: 'n', text: 'Hello' }] });
     applySavedLayout({ layout: doc(dash('a', 4)) });
-    expect(get(config)).toEqual({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('a', 4)], migrationNotices: ['renamed'] });
+    expect(get(config)).toEqual({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('a', 4)], notices: [{ id: 'n', text: 'Hello' }] });
   });
 });
 

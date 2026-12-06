@@ -118,7 +118,7 @@ Mutation methods (POST/PUT/PATCH/DELETE) on protected routes require both:
 |--------|------|-------------|
 | `GET` | `/api/health` | Health check + version + uptime + DB connectivity |
 | `GET` | `/api/version` | Version info |
-| `GET` | `/api/config` | The dashboards (v3 document): `{schemaVersion, dashboards, migrationNotices?}` |
+| `GET` | `/api/config` | The dashboards (v3 document): `{schemaVersion, dashboards, notices?}` |
 | `GET` | `/api/config?dashboard={pathOrId}` | The same document with only that dashboard in full (path first, then id; empty = the first in display order). The others are index entries (`partial: true`, no tabs); adds `configRevision`, and `missing` when nothing matches |
 | `GET` | `/api/config/dashboard/{id}` | One dashboard in full, by id only: `{dashboard, revision, configRevision}`. 404 when unknown |
 | `GET` | `/api/status/{entryId}` | Cached status check result for one tile |

@@ -83,7 +83,7 @@ func restartRouter(t *testing.T, db *sql.DB) http.Handler {
 func noticesOf(t *testing.T, v map[string]interface{}) []map[string]interface{} {
 	t.Helper()
 	if _, has := v["notices"]; !has {
-		return nil // absent when there are none, like migrationNotices
+		return nil // absent when there are none
 	}
 	raw, ok := v["notices"].([]interface{})
 	if !ok || len(raw) == 0 {

@@ -103,7 +103,8 @@ func verifyErr(err error) *apiError {
 // they are never dashboard content and are dropped rather than stored. The
 // last two were keys of the retired legacy view: a cached old client may still
 // echo them. `display`, `signedOutButtons`, `dateStyle`, `timeZone`, `partyCycle` and `allAdminOnly` are computed per GET; `notices`
-// is this process's one-time notices (notices.go). They are spelled in pieces so the retired-names scan
+// is this process's one-time notices (notices.go); `migrationNotices` was the retired banner about HOPS 2's mixed-up ids
+// (review 3.6c list r4, R4-1), which a cached old page may still echo. They are spelled in pieces so the retired-names scan
 // (TestNoLegacyReferencesInBackend) keeps guarding real uses.
 var transientDashboardKeys = map[string]bool{
 	"schemaVersion": true, "layout": true, "migrationNotices": true, "notices": true, "display": true,

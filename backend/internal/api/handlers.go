@@ -163,7 +163,7 @@ func (r *Router) handleConfig(w http.ResponseWriter, req *http.Request) {
 }
 
 // handleGetConfig returns the stored v3 document as {schemaVersion,
-// dashboards, migrationNotices?, notices?}. It is public (dashboards are public,
+// dashboards, notices?}. It is public (dashboards are public,
 // SECURITY.md, except Admin only ones, which only a signed-in admin is sent:
 // admin_only.go), so it carries the dashboards' own content and nothing else
 // from the stored document. Every dashboard's revision must be readable: a
@@ -227,21 +227,19 @@ func (r *Router) loadPublicView(w http.ResponseWriter, req *http.Request) (store
 }
 
 // adminNoticeParts are what an admin's config read carries beside the dashboards: the port a saved change waits
-// to move to, the startup migration's renames and the one-time notices.
+// to move to, and the one-time notices. (No notice says that HOPS 2's mixed-up ids were told apart at the upgrade:
+// nothing a person keeps or shares holds them, so nothing of the admin's changed; the log keeps the line. Review 3.6c
+// list r4, R4-1.)
 type adminNoticeParts struct {
 	RestartPortWaiting *int     `json:"restartPortWaiting,omitempty"`
-	MigrationNotices   []string `json:"migrationNotices,omitempty"`
 	Notices            []notice `json:"notices,omitempty"`
 }
 
-// attachNotices adds migrationNotices and notices to a config view (the old document's read), as noticeParts.
+// attachNotices adds the notices to a config view (the old document's read), as noticeParts.
 func (r *Router) attachNotices(w http.ResponseWriter, stored configdoc.Obj, view map[string]interface{}, signedIn bool) {
 	p := r.noticeParts(w, stored, signedIn)
 	if p.RestartPortWaiting != nil {
 		view["restartPortWaiting"] = *p.RestartPortWaiting
-	}
-	if p.MigrationNotices != nil {
-		view["migrationNotices"] = p.MigrationNotices
 	}
 	if p.Notices != nil {
 		view["notices"] = p.Notices
@@ -260,10 +258,7 @@ func (r *Router) noticeParts(w http.ResponseWriter, stored configdoc.Obj, signed
 	// port that page's picture rule lets Restart HOPS check (csp.go img-src; restartHops.ts).
 	port := r.restartPortWaiting()
 	out.RestartPortWaiting = &port
-	if len(r.migration.Renames) > 0 {
-		out.MigrationNotices = migrationNotices(r.migration.Renames, stored)
-	}
-	// One-time notices (notices.go), like migrationNotices only when any;
+	// One-time notices (notices.go), only when any;
 	// backup problems first, and only for a signed-in admin (backup_notices.go).
 	adminNotices := r.backupNotices(signedIn)
 	if n, ok := r.iconLeftoverNotice(); ok {

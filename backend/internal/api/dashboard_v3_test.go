@@ -432,7 +432,9 @@ func TestReservedIDs_ImportRenames(t *testing.T) {
 	}
 }
 
-func TestReservedIDs_MigrationRenamesWithNotice(t *testing.T) {
+// A HOPS 2 dashboard whose id is one HOPS keeps for itself is told apart, and keeps its address (its path), so a
+// bookmark to it still opens it; nothing of the admin's changed, so no banner says so (review 3.6c list r4, R4-1).
+func TestReservedIDs_MigrationRenamesAndKeepsTheAddress(t *testing.T) {
 	v2 := `{"dashboards":[{"id":"order","name":"Ord","path":"/ord","order":0,"tabs":[]},
 	  {"id":"keep","name":"Keep","path":"/keep","order":1,"tabs":[]}]}`
 	router, db := setupTestRouterSeeded(t, v2)
@@ -441,9 +443,11 @@ func TestReservedIDs_MigrationRenamesWithNotice(t *testing.T) {
 	if all["order"] != nil || all["order-2"] == nil || all["keep"] == nil {
 		t.Fatalf("ids after migration: %v", all)
 	}
-	n := notices(t, getView(t, c))
-	if len(n) != 1 || !strings.Contains(n[0], `"Ord"`) || !strings.Contains(n[0], "one HOPS uses for itself") {
-		t.Fatalf("notices: %q", n)
+	if p := all["order-2"]["path"]; p != "/ord" {
+		t.Fatalf("its address changed: %v", p)
+	}
+	if v := getView(t, c); v["migrationNotices"] != nil {
+		t.Fatalf("a banner about it: %v", v["migrationNotices"])
 	}
 	// And the dashboard is reachable for editing.
 	if code, resp := c.do("GET", "/api/dashboards/order-2/settings", nil); code != 200 {

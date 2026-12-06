@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { config, configError, migrationNoticesDismissed, noticesStale, settingsStale, dismissServerNotice } from '$lib/stores/config';
+  import { config, configError, noticesStale, settingsStale, dismissServerNotice } from '$lib/stores/config';
   import { toast } from '$lib/stores/toast';
   import { isBackendOffline } from '$lib/stores/backendStatus';
   import { logError, errorReason } from '$lib/utils/errors';
@@ -13,11 +13,9 @@
   // The two small headings of the upgrade's list (owner, 2026-12-05).
   const groupHeadings: Record<LineGroup, string> = { 'look-at': 'You may want to look at', 'nothing-to-do': 'Nothing to do' };
 
-  // Two kinds of notice:
-  // - the startup migration's id renames (`migrationNotices`): dismissed for this session only;
-  // - the server's one-time notices (`notices`, e.g. a backup problem):
-  //   Dismiss is stored on the server (POST), so the notice hides only once that succeeded.
-  let renames = $derived($config?.migrationNotices ?? []);
+  // The server's notices (`notices`, e.g. a backup problem): Dismiss is stored on the server (POST), so the notice
+  // hides only once that succeeded. (HOPS 2's mixed-up ids, told apart at the upgrade, change nothing a person keeps or
+  // shares, so no notice says so: review 3.6c list r4, R4-1; the log keeps the line.)
   let serverNotices = $derived($config?.notices ?? []);
   let unreadable = $derived($config?.noticesUnreadable ?? 0);
   // HOPS's settings couldn't be read at all, so dates show in the default style; this says so (the
@@ -168,25 +166,6 @@
       {countWords(unreadable, 'notice')} from HOPS couldn't be read by this page, so
       {unreadable === 1 ? 'it is' : 'they are'} not shown. Reload the page; if this stays, see Settings › Logs.
     </div>
-  </div>
-{/if}
-
-<!-- The startup migration renamed duplicate ids. Nothing was lost, but links or
-     bookmarks to the old ids may need updating, so say exactly what changed (by name: the server
-     words each line, never with an id). -->
-{#if renames.length > 0 && !$migrationNoticesDismissed}
-  <div class="migration-notices status-banner boxed tone-info" role="status">
-    <Icon icon="mdi:information-outline" width="20" />
-    <div class="text">
-      <strong>When HOPS updated your saved dashboards, a few tiles, folders or tabs were given new internal names.</strong>
-      Nothing was removed. Links or bookmarks to these may need updating:
-      <ul>
-        {#each renames as notice (notice)}
-          <li>{notice}</li>
-        {/each}
-      </ul>
-    </div>
-    <ActionButton action="dismiss" small class="dismiss" onclick={() => migrationNoticesDismissed.set(true)} />
   </div>
 {/if}
 

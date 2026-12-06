@@ -220,11 +220,6 @@ export function noteMigrationFailure(error: MigrationFailedError) {
   migrationFailure.set(error.detail);
 }
 
-// The admin dismissed the "ids were renamed during migration" notice. Kept in
-// memory only, so it reappears on the next visit while the server still
-// reports the renames (i.e. until HOPS restarts).
-export const migrationNoticesDismissed = writable(false);
-
 /**
  * Set (to the reason) when the last re-read of the server notices failed: the held notices may
  * no longer match the document, and the banner says so instead of presenting them as fresh.
@@ -732,7 +727,7 @@ export async function fetchDashboard(id: string): Promise<void> {
 
 /**
  * After any successful write: take the response's fresh document into the
- * store (keeping the migration notices, which only GET carries). A response
+ * store (keeping the admin's notices, which only GET carries). A response
  * without one leaves the held document unusable: it is marked stale and
  * reloaded, never presented as current.
  */
@@ -740,13 +735,11 @@ export function applySavedLayout(fresh: FreshLayout | undefined): void {
   const layout = fresh?.layout;
   if (layout && Array.isArray(layout.dashboards)) {
     const held = get(config);
-    const notices = held?.migrationNotices;
     const serverNotices = held?.notices;
     // The write's answer about the dashboards, as sent (its format marker included: a response without it blocks
     // the next save); the admin's notices stay as held.
     config.set({
       ...layout,
-      ...(notices ? { migrationNotices: notices } : {}),
       ...(serverNotices ? { notices: serverNotices } : {}),
       ...(held?.noticesUnreadable ? { noticesUnreadable: held.noticesUnreadable } : {})
     });

@@ -218,8 +218,7 @@ func TestNoticesOnlyForAdmins(t *testing.T) {
 	}
 	v := get(true)
 	ns, _ := v["notices"].([]any)
-	ms, _ := v["migrationNotices"].([]any)
-	if len(ns) == 0 || len(ms) == 0 {
+	if len(ns) == 0 || v["migrationNotices"] != nil { // no banner about HOPS 2's mixed-up ids (review 3.6c list r4, R4-1)
 		t.Errorf("admin: notices %v, migrationNotices %v", v["notices"], v["migrationNotices"])
 	}
 	found := false

@@ -27,9 +27,9 @@ import (
 // oldConfigKeys is the keys the old map code sent: always, then each with when it was added.
 var oldConfigKeys = struct{ always, signedIn, signedOut, onlyWhen []string }{
 	always:    []string{"format", "dashboards", "configRevision", "signedOutButtons", "dateStyle", "timeZone"},
-	signedIn:  []string{"restartPortWaiting"},                                                   // attachNotices: every signed-in answer, 0 included
-	signedOut: []string{"signedOutView"},                                                        // tablesView: every signed-out answer
-	onlyWhen:  []string{"partyCycle", "allAdminOnly", "missing", "migrationNotices", "notices"}, // only when true / set / any
+	signedIn:  []string{"restartPortWaiting"},                               // attachNotices: every signed-in answer, 0 included
+	signedOut: []string{"signedOutView"},                                    // tablesView: every signed-out answer
+	onlyWhen:  []string{"partyCycle", "allAdminOnly", "missing", "notices"}, // only when true / set / any
 }
 
 // oldDashboardKeys is the keys the old single-dashboard map sent: always, and signedOutView only when signed out.
@@ -151,11 +151,11 @@ func TestConfigAnswersRoundTripThroughTheirStructs(t *testing.T) {
 		if got, want := keysOf(t, body), joinedSorted(oldConfigKeys.always, who, set); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: top-level keys %v, the old map sent %v", what, got, want)
 		}
-		var lists struct{ Notices, MigrationNotices []any }
+		var lists struct{ Notices []any }
 		if err := json.Unmarshal(body, &lists); err != nil {
 			t.Fatal(err)
 		}
-		for name, l := range map[string][]any{"notices": lists.Notices, "migrationNotices": lists.MigrationNotices} {
+		for name, l := range map[string][]any{"notices": lists.Notices} {
 			if slices.Contains(c.set, name) && len(l) == 0 {
 				t.Errorf("%s: %s sent empty (the old map sent it only when there were any)", what, name)
 			}

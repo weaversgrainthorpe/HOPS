@@ -23,10 +23,8 @@ export interface DashboardSettings {
  */
 export type { Background } from '$lib/generated/wire';
 
-/** GET /api/config: the stored v3 document, plus this start's migration notices. */
+/** GET /api/config: the stored v3 document, plus the admin's notices. */
 export interface Config extends TreeConfig {
-  /** Ids the startup v2→v3 migration renamed (from GET only; never stored). */
-  migrationNotices?: string[];
   /** Signed-in admin only: the port a saved change waits to move to (0: none), as of this read. */
   restartPortWaiting?: number;
   /** One-time notices the server computes per GET; dismissed via POST. Never stored. */

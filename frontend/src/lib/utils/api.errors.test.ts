@@ -69,9 +69,10 @@ describe('fetchAPI error mapping', () => {
 });
 
 describe('GET /api/config', () => {
-  it('returns the v3 document with its migration notices', async () => {
+  // Review 3.6c list r4, R4-1: the banner about HOPS 2's mixed-up ids is gone; an older server's list is not kept.
+  it('returns the v3 document, without an older server\'s list of renamed ids', async () => {
     respond(200, { ...doc, migrationNotices: ['n'] });
-    expect(await getConfig()).toEqual({ ...doc, migrationNotices: ['n'] });
+    expect(await getConfig()).toEqual(doc);
   });
 
   it('returns the server notices; a malformed notice is dropped visibly, never failing the load', async () => {

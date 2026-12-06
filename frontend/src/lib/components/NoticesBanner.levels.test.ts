@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render } from '@testing-library/svelte';
 import NoticesBanner from './NoticesBanner.svelte';
-import { config, migrationNoticesDismissed, noticesStale } from '$lib/stores/config';
+import { config, noticesStale } from '$lib/stores/config';
 import { getConfig } from '$lib/utils/api';
 
 // Task 169 (review I1): a notice HOPS sends with level "error" (a damaged database) goes through the
@@ -25,7 +25,6 @@ describe('NoticesBanner: levels through the real parser', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     const parsed = await getConfig();
     expect(parsed.notices?.map((n) => n.level)).toEqual(['error', 'warning']);
-    migrationNoticesDismissed.set(false);
     noticesStale.set(null);
     config.set(parsed);
     const { container } = render(NoticesBanner);
