@@ -575,10 +575,13 @@ func ListNotices(ctx context.Context, q querier) ([]ShownNotice, error) {
 	}
 	for id, cs := range lines {
 		if i, ok := at[id]; ok {
-			ordered, lookAt := orderLines(cs)
-			out[i].LookAt = lookAt
-			for _, c := range ordered {
-				out[i].Items = append(out[i].Items, NoticeItem{Words: c.Words(), Detail: c.Detail(), LookAt: c.LookAt(), BackupAt: c.At})
+			ordered, _ := orderLines(cs)
+			items := alikeAsOne(ordered)
+			out[i].Items = append(out[i].Items, items...)
+			for _, it := range items {
+				if it.LookAt {
+					out[i].LookAt++
+				}
 			}
 		}
 	}
@@ -736,4 +739,54 @@ func (n ShownNotice) WordsWithoutMoment() string {
 		return k.Words(n)
 	}
 	return unknownKindWords(n.Kind, "")
+}
+
+// alikeAsOne words the ordered lines, and makes lines that would read exactly the same (two tiles named
+// "Untitled" in one folder, both with no address) one line that says how many, each one's Details kept, so the
+// reader never sees two identical lines (controller, 2026-12-06). The line names them all where it names the one
+// ("each of the 2 tiles named "Untitled""), or, when it names no tile or folder, says how many there are.
+func alikeAsOne(ordered []Change) []NoticeItem {
+	type key struct {
+		words string
+		at    int64 // the same words about two backups read differently on the page, each with its time
+	}
+	var items []NoticeItem
+	var same [][]Change
+	at := map[key]int{}
+	for _, c := range ordered {
+		k := key{c.Words(), c.At}
+		if i, ok := at[k]; ok {
+			same[i] = append(same[i], c)
+			continue
+		}
+		at[k] = len(items)
+		items = append(items, NoticeItem{Words: k.words, Detail: c.Detail(), LookAt: c.LookAt(), BackupAt: c.At})
+		same = append(same, []Change{c})
+	}
+	for i, cs := range same {
+		if len(cs) < 2 {
+			continue
+		}
+		items[i].Words = alikeWords(cs[0], items[i].Words, len(cs))
+		details := make([]string, len(cs))
+		for j, c := range cs {
+			details[j] = c.Detail()
+		}
+		items[i].Detail = strings.Join(details, "\n")
+	}
+	return items
+}
+
+// alikeWords is the words w of c's line, said of n alike.
+func alikeWords(c Change, w string, n int) string {
+	switch c.Place.Kind {
+	case "", PlaceDashboard, PlaceTab:
+	default:
+		one := "the " + kindWord(c.Place.Kind) + " " + quotedText(nameOr(c.Place.Name))
+		all := "each of the " + CountText(n) + " " + kindWord(c.Place.Kind) + "s named " + quotedText(nameOr(c.Place.Name))
+		if strings.Contains(w, one) {
+			return strings.Replace(w, one, all, 1)
+		}
+	}
+	return w + ". This happened " + CountText(n) + " times here; Details name each"
 }

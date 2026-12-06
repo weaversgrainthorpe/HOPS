@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -420,9 +421,31 @@ func checkUpgraded(t *testing.T, in *oldInst) {
 	if n := count(t, in.db, `SELECT count(*) FROM notice_items i JOIN notices n ON n.id = i.notice_id WHERE n.kind = 'upgrade-changes'`); n != 0 {
 		t.Fatalf("%d lines stored as sentences", n)
 	}
+	// Every row is shown: a line of its own, or folded into the one line of those that read the same
+	// (alikeAsOne; controller, 2026-12-06).
+	facts, err := readChanges(context.Background(), in.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all []Change
+	for _, cs := range facts {
+		all = append(all, cs...)
+	}
 	if n := count(t, in.db, `SELECT count(*) FROM upgrade_changes c JOIN notices n ON n.id = c.notice_id
-  WHERE n.kind = 'upgrade-changes'`); n != len(listing(t, in.db)) {
-		t.Fatalf("%d rows for %d lines", n, len(listing(t, in.db)))
+  WHERE n.kind = 'upgrade-changes'`); n != len(all) {
+		t.Fatalf("%d rows for %d facts read back", n, len(all))
+	}
+	ordered, _ := orderLines(all)
+	shown := alikeAsOne(ordered)
+	if got := listing(t, in.db); len(got) != len(shown) {
+		t.Fatalf("%d lines for %d facts, %d once those that read the same are one", len(got), len(all), len(shown))
+	}
+	distinct := map[string]bool{}
+	for _, c := range all {
+		distinct[c.Words()+"|"+strconv.FormatInt(c.At, 10)] = true
+	}
+	if len(distinct) != len(shown) {
+		t.Fatalf("%d lines, %d that read differently", len(shown), len(distinct))
 	}
 	// The pictures: each once, each row with its file, each file with its row.
 	for _, p := range [][]byte{mineIcon, beachBg, oldVer, addedPic, pngBytes("https://ok.example.com/o.png"), strayIcon} {

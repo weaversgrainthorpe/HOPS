@@ -38,23 +38,26 @@ func roundTrip(t *testing.T, db *sql.DB, changes []Change) []NoticeItem {
 func sameLines(t *testing.T, db *sql.DB, changes []Change) {
 	t.Helper()
 	got := roundTrip(t, db, changes)
-	if len(got) != len(changes) {
-		t.Fatalf("%d lines read back for %d", len(got), len(changes))
-	}
 	// R3.6c (owner, 2026-12-05, "Header + order"): the lines to look at are shown first, each group in the order
-	// the upgrade found them.
+	// the upgrade found them; lines that read the same are one (controller, 2026-12-06).
 	changes, _ = orderLines(changes)
-	for i, c := range changes {
-		for _, v := range []any{c.Old, c.New} {
+	for i := range changes {
+		for _, v := range []any{changes[i].Old, changes[i].New} {
 			if s, ok := v.(string); ok && len([]rune(s)) > maxValueRunes {
-				c.Shortened = true // a cut value: its line says so
+				changes[i].Shortened = true // a cut value: its line says so
 			}
 		}
-		if got[i].Words != c.Words() {
-			t.Errorf("line %d (%s) reads back as\n  %q\nwas\n  %q", i, c.Kind, got[i].Words, c.Words())
+	}
+	want := alikeAsOne(changes)
+	if len(got) != len(want) {
+		t.Fatalf("%d lines read back for %d", len(got), len(want))
+	}
+	for i, w := range want {
+		if got[i].Words != w.Words {
+			t.Errorf("line %d reads back as\n  %q\nwas\n  %q", i, got[i].Words, w.Words)
 		}
-		if got[i].Detail != c.Detail() {
-			t.Errorf("line %d (%s) Details read back as %q, was %q", i, c.Kind, got[i].Detail, c.Detail())
+		if got[i].Detail != w.Detail {
+			t.Errorf("line %d Details read back as %q, was %q", i, got[i].Detail, w.Detail)
 		}
 	}
 }
