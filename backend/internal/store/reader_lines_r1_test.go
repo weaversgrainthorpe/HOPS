@@ -314,7 +314,7 @@ func TestReaderLinesNameTheBackupByItsTime(t *testing.T) {
 				`listed as usual, not marked damaged; HOPS checks it again if you restore it. Nothing to do.`},
 		{Change{Kind: ChangeBackupPictureUnsure, Old: "hops-backup-x.db", New: "router", Count: 2, At: at},
 			`Backups: your backup from {backup made} uses the picture "router", whose version HOPS couldn't tell when it ` +
-				`made the backup, so HOPS keeps all 2 versions it has of it; this only takes some disk space. Nothing to do.`},
+				`made the backup, so HOPS keeps both versions it has of it; this only takes some disk space. Nothing to do.`},
 		{Change{Kind: ChangeBackupTime, Old: "hops-backup-x.db", Reason: reasonZoneUnknown, At: at},
 			`Backups: HOPS doesn't know which time zone this computer was in when the older HOPS named one of your ` +
 				`backups, so Settings › Backups shows it at the time its file was last saved, {backup made}. Nothing to do.`},

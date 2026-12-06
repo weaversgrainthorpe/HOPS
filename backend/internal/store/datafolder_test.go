@@ -1105,7 +1105,7 @@ func TestDataFolderBackupsReview1(t *testing.T) {
 	wantRows(t, run.db, `SELECT file_name || ' ' || reason || ' ' || pinned || ' ' || made_at FROM backups ORDER BY file_name`,
 		reset+" before-factory-reset 0 1767323045000", mine+" by-you 1 1767409445000",
 		added+" added 1 1767495845000", restore+" before-restore 0 1782903600000")
-	if w := run.words(ChangeBackupPictureUnsure); !strings.Contains(w, `Backups: your backup from {backup made} uses the picture "p.png", whose version HOPS couldn't tell when it made the backup, so HOPS keeps all 2 versions it has of it`) ||
+	if w := run.words(ChangeBackupPictureUnsure); !strings.Contains(w, `Backups: your backup from {backup made} uses the picture "p.png", whose version HOPS couldn't tell when it made the backup, so HOPS keeps both versions it has of it`) ||
 		!strings.Contains(run.details(ChangeBackupPictureUnsure), restore) {
 		t.Fatalf("%q", w)
 	}
