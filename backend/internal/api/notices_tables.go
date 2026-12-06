@@ -51,7 +51,15 @@ func storedNotice(n store.ShownNotice) notice {
 	}
 	if !n.Inline {
 		for _, it := range n.Items {
-			out.Lines = append(out.Lines, noticeLine{Text: sentence(it.Words), Detail: it.Detail})
+			line := noticeLine{Text: sentence(it.Words), Detail: it.Detail}
+			if n.Kind == store.UpgradeNoticeKind {
+				line.Group = store.LineGroup(it.LookAt) // under its small heading (owner, 2026-12-06)
+			}
+			if it.BackupAt != 0 && strings.Contains(line.Text, store.BackupMomentMark) {
+				// The backup named as Settings › Backups shows it: its time, with its seconds (review L16).
+				line.BackupAt, line.BackupAtText = hopstime.Stamp(time.UnixMilli(it.BackupAt)), store.BackupMomentMark
+			}
+			out.Lines = append(out.Lines, line)
 		}
 	}
 	return out
@@ -243,7 +251,7 @@ func (r *Router) firstCleanupLine(now time.Time) (line noticeLine, lookAt, ok bo
 		text += firstCleanupDeletes(len(plan.Delete)) + ". To keep one: Settings › Backups, click its pin"
 		lookAt = true
 	}
-	return noticeLine{Text: text + ".", At: hopstime.Stamp(at), AtText: atText}, lookAt, true
+	return noticeLine{Text: text + ".", At: hopstime.Stamp(at), AtText: atText, Group: store.LineGroup(lookAt)}, lookAt, true
 }
 
 // firstCleanupDeletes says how many backups the first clean-up would delete, in the one number style (review R5).

@@ -48,11 +48,35 @@ type NoticeLink struct {
 	Label string `json:"label"`
 }
 
-// NoticeLine is one line of a notice's list: its plain words, its technical words behind its own Details, and a
-// moment it names (as a notice's At and AtText: MomentMark).
+// NoticeLine is one line of a notice's list: its plain words, its technical words behind its own Details, a moment
+// it names (as a notice's At and AtText: MomentMark), a backup's made-at it names (as a notice's BackupAt and
+// BackupAtText: BackupMomentMark, shown with its seconds), and, in the upgrade's list, its group (Group).
 type NoticeLine struct {
-	Text   string `json:"text"`
-	Detail string `json:"detail,omitempty"`
-	At     string `json:"at,omitempty"`
-	AtText string `json:"atText,omitempty"`
+	Text         string `json:"text"`
+	Detail       string `json:"detail,omitempty"`
+	At           string `json:"at,omitempty"`
+	AtText       string `json:"atText,omitempty"`
+	BackupAt     string `json:"backupAt,omitempty"`
+	BackupAtText string `json:"backupAtText,omitempty"`
+	// Group: in the upgrade's list, LineGroupLookAt or LineGroupNothingToDo (the page puts each group under its small
+	// heading; owner, 2026-12-06); "" in any other list (no headings).
+	Group string `json:"group,omitempty" ts:"LineGroup"`
+}
+
+// The upgrade's list's two groups (Ruling R29's two classes, Change.LookAt), each under its own small heading inside
+// Show the list (owner, 2026-12-06: "You may want to look at" and "Nothing to do").
+const (
+	LineGroupLookAt      = "look-at"
+	LineGroupNothingToDo = "nothing-to-do"
+)
+
+// LineGroups are the upgrade's list's groups, in the order the page shows them (generated to the browser).
+var LineGroups = []string{LineGroupLookAt, LineGroupNothingToDo}
+
+// LineGroup is the group of a line of the upgrade's list.
+func LineGroup(lookAt bool) string {
+	if lookAt {
+		return LineGroupLookAt
+	}
+	return LineGroupNothingToDo
 }

@@ -306,23 +306,33 @@ func TestTheUpgradeNoticeCountsEveryLineItShows(t *testing.T) {
 // couldn't work out how many), it sits right after the stored lines to look at, before the lines that need nothing,
 // and the lead counts it among them (K + 1).
 func TestTheFirstCleanUpLineJoinsTheLinesToLookAt(t *testing.T) {
-	for _, planFails := range []bool{false, true} {
-		t.Run(fmt.Sprintf("plan fails %v", planFails), func(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		keep      int  // the backup number: 3 of the 5 automatic backups deletes some, 10 deletes none
+		planFails bool // HOPS can't work out what the clean-up would delete
+		lookAt    bool
+		says      string
+	}{
+		{"deletes some", 3, false, true, "As things are now it deletes 2 backups, the oldest ones not pinned"},
+		{"plan fails", 3, true, true, "HOPS couldn't work out how many it will delete"},
+		{"deletes none", 10, false, false, "As things are now it deletes none. Nothing to do"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			r, _, storeDB := tablesInstall(t, "v2_basic.v31.json")
 			ctx := context.Background()
 			if _, err := store.MarkDoneOnce(ctx, storeDB, "first-cleanup-wait", hopstime.NowMillis()); err != nil {
 				t.Fatal(err)
 			}
 			now := hopstime.NowMillis()
-			for i := range 5 { // more automatic backups than the 3 kept
+			for i := range 5 {
 				if _, err := store.RecordBackup(ctx, storeDB, store.NewBackup{FileName: fmt.Sprintf("hops-backup-l4-%02d.db.gz", i),
 					MadeAt: now - int64(i+1)*60_000, Reason: "startup", Bytes: 1, ContentSHA256: strings.Repeat("a", 64)}, nil); err != nil {
 					t.Fatal(err)
 				}
 			}
 			r.startBackups()
-			r.backups.SetKeep(func() store.BackupKeep { return store.BackupKeep{Count: 3} })
-			if planFails {
+			r.backups.SetKeep(func() store.BackupKeep { return store.BackupKeep{Count: tc.keep} })
+			if tc.planFails {
 				mustExecT(t, storeDB, `ALTER TABLE backups RENAME TO backups_gone`)
 			}
 			stored, err := store.ListNotices(ctx, storeDB)
@@ -351,24 +361,83 @@ func TestTheFirstCleanUpLineJoinsTheLinesToLookAt(t *testing.T) {
 						at = i
 					}
 				}
-				if at != k {
-					t.Fatalf("the first clean-up line is line %d, want %d (right after the %d lines to look at): %+v", at, k, k, w.Lines)
+				// With the lines to look at, right after them, when it asks something; else the last line.
+				wantAt, wantK, group := k, k+1, store.LineGroupLookAt
+				if !tc.lookAt {
+					wantAt, wantK, group = n, k, store.LineGroupNothingToDo
 				}
-				want := "HOPS couldn't work out how many it will delete"
-				if !planFails {
-					want = "As things are now it deletes "
+				if at != wantAt {
+					t.Fatalf("the first clean-up line is line %d, want %d (%d lines to look at): %+v", at, wantAt, k, w.Lines)
 				}
-				if !strings.Contains(w.Lines[at].Text, want) {
-					t.Fatalf("%q doesn't say %q", w.Lines[at].Text, want)
+				if !strings.Contains(w.Lines[at].Text, tc.says) || w.Lines[at].Group != group {
+					t.Fatalf("%q (group %q) doesn't say %q in group %q", w.Lines[at].Text, w.Lines[at].Group, tc.says, group)
 				}
-				if lead := fmt.Sprintf(": %d changes. %d you may want to look at; ", n+1, k+1); !strings.Contains(w.Text, lead) {
+				if lead := fmt.Sprintf(": %d changes. %d you may want to look at; ", n+1, wantK); !strings.Contains(w.Text, lead) {
 					t.Fatalf("%q doesn't say %q", w.Text, lead)
 				}
+				// The list as the reader sees it (steps-3.6c.md "Every line, as the reader sees it").
+				t.Logf("LINE first clean-up (%s) [%s]: %s", tc.name, group, w.Lines[at].Text)
+				t.Logf("LEAD (%s): %s", tc.name, w.Text)
 				return
 			}
 			t.Fatal("no upgrade notice")
 		})
 	}
+}
+
+// Owner, 2026-12-06 ("ok to both"): inside Show the list, the lines to look at sit under "You may want to look at" and
+// the rest under "Nothing to do": each line of the upgrade's list says which group it is in (the worked-out first
+// clean-up line too); a line about one backup carries that backup's time for the page to put at its mark (review L16).
+func TestTheUpgradesLinesSayTheirGroup(t *testing.T) {
+	r, _, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	ctx := context.Background()
+	if _, err := store.MarkDoneOnce(ctx, storeDB, "first-cleanup-wait", hopstime.NowMillis()); err != nil {
+		t.Fatal(err)
+	}
+	r.startBackups()
+	stored, err := store.ListNotices(ctx, storeDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := -1
+	for _, s := range stored {
+		if s.Kind == store.UpgradeNoticeKind {
+			k = s.LookAt
+		}
+	}
+	for _, w := range r.tablesNoticeList(time.Now()) {
+		if !strings.Contains(w.Text, "changed how it stores your data") {
+			if strings.HasPrefix(w.ID, "stored-") {
+				for _, l := range w.Lines {
+					if l.Group != "" {
+						t.Fatalf("a list that isn't the upgrade's has groups: %+v", w)
+					}
+				}
+			}
+			continue
+		}
+		backupLine := false
+		for i, l := range w.Lines {
+			want := store.LineGroupNothingToDo
+			if i < k {
+				want = store.LineGroupLookAt
+			}
+			if l.Group != want {
+				t.Fatalf("line %d (%q) is in %q, want %q (%d to look at)", i, l.Text, l.Group, want, k)
+			}
+			if strings.Contains(l.Text, store.BackupMomentMark) {
+				backupLine = true
+				if l.BackupAt == "" || l.BackupAtText != store.BackupMomentMark {
+					t.Fatalf("a backup's line without its time: %+v", l)
+				}
+			}
+		}
+		if !backupLine {
+			t.Fatalf("the fixture's list has no line about one backup: %+v", w.Lines)
+		}
+		return
+	}
+	t.Fatal("no upgrade notice")
 }
 
 // Only the old manager's facts about what the old code still runs reach the tables path: its health (until 3.6d)

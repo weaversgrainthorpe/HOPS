@@ -2,7 +2,7 @@
 // Change the Go list named beside each value, then run `npm run twins` in frontend/ and commit both.
 // The twins-generated guard fails when this file differs from what the Go lists make.
 
-import type { BackgroundFit, BackgroundKind, BackupReason, FolderMinimisedIcon, FolderShape, HeaderLeft, HeaderTitle, ItemKind, ItemSize, ItemSizing, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, OpenMode, PinMetal, TabPosition, TextColorMode, TransitionName, WhenClicked } from './lists';
+import type { BackgroundFit, BackgroundKind, BackupReason, FolderMinimisedIcon, FolderShape, HeaderLeft, HeaderTitle, ItemKind, ItemSize, ItemSizing, LineGroup, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, OpenMode, PinMetal, TabPosition, TextColorMode, TransitionName, WhenClicked } from './lists';
 
 /** The format number GET /api/config's answer carries for this wire form (Go: store.ReadFormat). */
 export const READ_FORMAT = 1;
@@ -660,6 +660,9 @@ export interface NoticeLine {
   detail?: string;
   at?: string;
   atText?: string;
+  backupAt?: string;
+  backupAtText?: string;
+  group?: LineGroup;
 }
 
 /** Each saved type's fields a save must carry (Go: the `wire:"required"` tags; store.MissingField refuses one left out). */

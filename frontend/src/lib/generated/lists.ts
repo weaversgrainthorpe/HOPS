@@ -8,6 +8,10 @@
 export type ItemKind = "folder" | "link" | "note" | "script";
 export const ITEM_KINDS: readonly ItemKind[] = ["folder", "link", "note", "script"];
 
+/** The upgrade's list's two groups, in the order Show the list shows them: the lines you may want to look at, then the ones needing nothing. (Go: store.LineGroups) */
+export type LineGroup = "look-at" | "nothing-to-do";
+export const LINE_GROUPS: readonly LineGroup[] = ["look-at", "nothing-to-do"];
+
 /** The item sizes, smallest first (the size slider's order). (Go: store.Sizes (configdoc.ItemSizes)) */
 export type ItemSize = "small" | "smallplus" | "medium" | "mediumplus" | "large";
 export const ITEM_SIZES: readonly ItemSize[] = ["small", "smallplus", "medium", "mediumplus", "large"];
