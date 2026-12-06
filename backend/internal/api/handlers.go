@@ -2042,7 +2042,9 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	// not at its default is listed with the things not carried over.
 	// The preview words them before any choice; the import words them again once the choices are made (v2Lines).
 	v2Globals := configdoc.V2GlobalsNotCarried(importedConfig)
-	notCarried = append(notCarried, v2GlobalLines(v2Globals, store.V2SettingsFrom{Imported: true})...)
+	// HOPS 2's settings are kept apart by what they are: worded again once the admin's choices are known (review 3.6c
+	// list r4, R4-9).
+	v2Lines := v2GlobalLines(v2Globals, store.V2SettingsFrom{Imported: true})
 
 	rawDashboards, ok := importedConfig["dashboards"].([]interface{})
 	if !ok {
@@ -2244,9 +2246,6 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			writeJSONError(w, importUnreadableMsg, http.StatusInternalServerError)
 			return
 		}
-		if notCarried == nil {
-			notCarried = []string{}
-		}
 		rows := importRows(cur, imported)
 		for i := range rows {
 			rows[i].UnknownFields = unknownFieldsText(unknown[i], false)
@@ -2268,7 +2267,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			"kind":       importKinds[format],
 			"counts":     countImport(imported),
 			"dashboards": rows,
-			"notCarried": notCarried,
+			"notCarried": importLines{v2: v2Lines, other: notCarried}.preview(),
 			"copyIn":     map[string]int{"backgrounds": copyBg, "icons": copyIcons},
 		})
 		return
@@ -2573,9 +2572,9 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		}
 		assetsRestored, assetsFailed = r.restoreAssetsTracked(assetSource, &assetsWritten)
 
-		carried = append(v2ImportedLines(v2Globals, imported, viewAt, func(i int) bool {
+		carried = importLines{v2: v2Lines, other: notCarried}.after(v2ImportedLines(v2Globals, imported, viewAt, func(i int) bool {
 			return choices != nil && choices[i] == importSkip
-		}), notCarried[len(v2Globals):]...)
+		}))
 		message := fmt.Sprintf("Imported %s from %s format: %s", counted.Words(len(names), "dashboard", "dashboards"), importFormat, strings.Join(names, ", "))
 		if choices != nil {
 			message = fmt.Sprintf("Imported from %s format. %s", importFormat, summary.line())

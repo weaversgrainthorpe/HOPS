@@ -110,6 +110,19 @@ func listedBelow(n int) string {
 	return "each is listed below, under Check these"
 }
 
+// importLines is what an import couldn't bring in as it was: HOPS 2's settings (v2), kept apart by what they are
+// because the import words them again once the admin's choices are known, and every other line (a converter's, the
+// addresses', the clean-up's, the pictures'). Never picked by position (review 3.6c list r4, R4-9).
+type importLines struct{ v2, other []string }
+
+// preview is the list the preview shows: HOPS 2's settings first, then the rest; never null.
+func (l importLines) preview() []string { return append(append([]string{}, l.v2...), l.other...) }
+
+// after is the list the import's result shows: HOPS 2's settings as worded after the choices, then the rest.
+func (l importLines) after(v2 []string) []string {
+	return append(append([]string{}, v2...), l.other...)
+}
+
 // notCarriedWords is the import result's sentence for what the file had that couldn't come across (n lines, v2 of
 // them HOPS 2's settings), each line below saying what HOPS did and what to do, if anything: counted plain words in the
 // one number style (review 3.6c list r3, P12, R29; r4, R4-5, R4-7). "" for none.
