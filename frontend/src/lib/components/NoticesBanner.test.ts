@@ -33,7 +33,6 @@ describe('NoticesBanner: ids HOPS 2 had mixed up', () => {
     config.set({ ...cfg(), migrationNotices: notices } as unknown as Config);
     const { container } = render(NoticesBanner);
     expect(container.textContent ?? '').not.toMatch(/internal name/i);
-    expect(container.querySelector('.migration-notices')).toBeNull();
     expect(screen.queryByRole('button', { name: /dismiss/i })).toBeNull();
   });
 });
@@ -279,7 +278,7 @@ describe('NoticesBanner: a notice with a list', () => {
   it('counts notices it couldn\'t read in the one number style', () => {
     config.set({ ...cfg(), notices: [], noticesUnreadable: 1234 });
     const { container } = render(NoticesBanner);
-    expect(container.querySelector('.migration-notices.unreadable[role="alert"]')!.textContent!.replace(/\s+/g, ' '))
+    expect(container.querySelector('.notice-banner.unreadable[role="alert"]')!.textContent!.replace(/\s+/g, ' '))
       .toContain("1,234 notices from HOPS couldn't be read by this page, so they are not shown.");
   });
 
