@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"strconv"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
@@ -26,14 +27,14 @@ var updatingPage *safemode.Updating
 
 // startPageAddr is where the pages HOPS serves before it can serve itself listen (the "HOPS is updating" page and
 // the "can't start safely" page): where HOPS itself will (startListenAddr). When that can't be read from the data,
-// the log says why and what the pages use instead.
-func startPageAddr(cfg *config.Config) string {
-	addr, why := startListenAddr(cfg)
+// the log says why and what the pages use instead, and so does why (empty when it could be read).
+func startPageAddr(cfg *config.Config) (addr, why string) {
+	addr, why = startListenAddr(cfg)
 	if why != "" {
 		slog.Warn("couldn't read where HOPS will listen from its data, so the page HOPS shows while it starts uses "+addr,
 			"component", "safemode", "addr", addr, "why", why)
 	}
-	return addr
+	return addr, why
 }
 
 // startListenAddr is where HOPS will listen on this start: the port and Listen on saved in the data it starts on
@@ -66,17 +67,25 @@ func startListenAddr(cfg *config.Config) (addr, why string) {
 		"; and HOPS hasn't listened here before, so using its default port"
 }
 
-// pageFellBack is the admin's notice about this start's "HOPS is updating" page when it couldn't read the saved port
-// and answered elsewhere (nil: it read it, or no page was shown); raised once HOPS is up (startPageNotices).
-var pageFellBack *store.NewNotice
+// pageFellBack is what the admin is told about this start's "HOPS is updating" page when it couldn't read the saved
+// port (nil: it read it, or no page was shown): the port it answered on, and why; made into a notice once HOPS
+// listens (startPageNotices).
+var pageFellBack *fellBack
 
-// startPageNotices are this start's notices about its "HOPS is updating" page, for the admin once HOPS is up
-// (controller, 2026-12-06, review 3.6c list fixes Q1: never only a log line).
-func startPageNotices() []store.NewNotice {
+type fellBack struct {
+	port int
+	why  string
+}
+
+// startPageNotices are this start's notices about its "HOPS is updating" page, for the admin once HOPS is up and
+// answering on hopsPort (controller, 2026-12-06, review 3.6c list fixes Q1: never only a log line; review 3.6c list
+// r2, N1: with both ports, so the words say whether the page's port was HOPS's own).
+func startPageNotices(hopsPort int) []store.NewNotice {
 	if pageFellBack == nil {
 		return nil
 	}
-	return []store.NewNotice{*pageFellBack}
+	return []store.NewNotice{{Kind: store.StartPagePortKind, Subject: store.StartPagePortSubject(pageFellBack.port, hopsPort),
+		Detail: pageFellBack.why}}
 }
 
 // showUpdatingPage shows the updating page while step (its words for the log) runs. An address it can't have is
@@ -84,11 +93,7 @@ func startPageNotices() []store.NewNotice {
 // page couldn't read the saved port, the admin is told once HOPS is up (startPageNotices).
 func showUpdatingPage(cfg *config.Config, step string) {
 	pageFellBack = nil
-	addr, why := startListenAddr(cfg)
-	if why != "" {
-		slog.Warn("couldn't read where HOPS will listen from its data, so the page HOPS shows while it starts uses "+addr,
-			"component", "safemode", "addr", addr, "why", why)
-	}
+	addr, why := startPageAddr(cfg)
 	u, err := safemode.StartUpdating(addr, step)
 	if err != nil {
 		slog.Warn("couldn't show the 'HOPS is updating' page; HOPS goes on, and browsers can't connect until it is ready",
@@ -97,8 +102,9 @@ func showUpdatingPage(cfg *config.Config, step string) {
 	}
 	updatingPage = u
 	if why != "" {
-		_, port, _ := net.SplitHostPort(addr)
-		pageFellBack = &store.NewNotice{Kind: store.StartPagePortKind, Subject: port, Detail: why + " (the page listened on " + addr + ")"}
+		_, p, _ := net.SplitHostPort(addr)
+		port, _ := strconv.Atoi(p) // the address is listenAddr's own, so its port always reads
+		pageFellBack = &fellBack{port: port, why: why + " (the page listened on " + addr + ")"}
 	}
 }
 

@@ -1,6 +1,10 @@
 package store
 
-import "strings"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
 
 // The start-up upgrade's own listing lines and notices (phase 2.4), as facts like the rest of the listing
 // (convert_words.go): a kind, the old file in Old, the cause in Field (shown only behind Details), a reason key.
@@ -57,9 +61,34 @@ const (
 // UpgradeNoticeKind is the upgrade's listing's notice kind (the admin's notices add its worked-out lines).
 const UpgradeNoticeKind = upgradeNoticeKind
 
-// StartPagePortKind: the "HOPS is updating" page couldn't read the saved port at this start, and answered on another
-// (its Subject); raised once HOPS is up (cmd/hops startPageNotices).
+// StartPagePortKind: the "HOPS is updating" page couldn't read the saved port at this start, so it answered on the
+// port HOPS last listened on, else HOPS's default; raised once HOPS is up (cmd/hops startPageNotices), its Subject
+// both ports (StartPagePortSubject).
 const StartPagePortKind = "start-page-port"
+
+// StartPagePortSubject is a StartPagePortKind notice's subject: the port the page answered on and the port HOPS
+// answers on once up ("8080 9000"), so its words can say whether they were the same.
+func StartPagePortSubject(page, hops int) string { return fmt.Sprintf("%d %d", page, hops) }
+
+// startPagePortWords: what the page's port meant for the reader's browsers, and that there is nothing to do. Ports it
+// can't read (a subject an earlier build stored) are said without a port, never a wrong one.
+func startPagePortWords(n ShownNotice) string {
+	const again = "; if you see this again after an upgrade or a restore, open Details to see why"
+	w := "While HOPS was starting" + inBrackets(n.When) + ", it couldn't read the port saved in its settings, so its " +
+		"\"HOPS is updating\" page "
+	var page, hops int
+	if k, err := fmt.Sscanf(n.Subject, "%d %d", &page, &hops); err != nil || k != 2 {
+		return w + "may have answered on another port until HOPS was ready. HOPS answers on the port in Settings › Global " +
+			"settings › Server › Port HOPS answers on. Nothing to do" + again
+	}
+	if page == hops {
+		return w + "answered on port " + strconv.Itoa(page) + ". That is the port HOPS answers on now, so nothing was different for " +
+			"anyone. Nothing to do" + again
+	}
+	return w + "answered on port " + strconv.Itoa(page) + " instead of " + strconv.Itoa(hops) + ", the port HOPS answers on " +
+		"(Settings › Global settings › Server › Port HOPS answers on). Until HOPS was ready, a browser that opened HOPS " +
+		"on port " + strconv.Itoa(hops) + " found nothing there. Nothing to do now" + again
+}
 
 // OldFilesHeading is the heading Settings › Backups lists an old file under that HOPS couldn't remove after an
 // upgrade, each with Delete (controller, 2026-12-06, review L2: the lines below name this exact place; phase 3.6e

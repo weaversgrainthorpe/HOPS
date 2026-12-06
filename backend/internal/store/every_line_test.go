@@ -386,9 +386,14 @@ func TestEveryMergedLineAsTheReaderSeesIt(t *testing.T) {
 
 // Controller, 2026-12-06 (Q1): the admin's notice when the "HOPS is updating" page couldn't read the saved port.
 func TestTheStartPageNoticeAsTheReaderSeesIt(t *testing.T) {
-	n := Shown(NewNotice{Kind: StartPagePortKind, Subject: "9000", At: 1764568800000, Detail: "why"})
-	if !n.Known || !n.Info {
-		t.Fatalf("%+v", n)
+	for _, f := range []struct {
+		name       string
+		page, hops int
+	}{{"the page on HOPS's own port", 9000, 9000}, {"the page on another port", 8080, 9000}} {
+		n := Shown(NewNotice{Kind: StartPagePortKind, Subject: StartPagePortSubject(f.page, f.hops), At: 1764568800000, Detail: "why"})
+		if !n.Known || !n.Info {
+			t.Fatalf("%+v", n)
+		}
+		t.Logf("NOTICE start-page-port (%s) [information]: %s", f.name, strings.ReplaceAll(sentenceOf(n.Words), MomentMark, "1 Dec 2025, 06:00"))
 	}
-	t.Logf("NOTICE start-page-port [information]: %s", strings.ReplaceAll(sentenceOf(n.Words), MomentMark, "1 Dec 2025, 06:00"))
 }

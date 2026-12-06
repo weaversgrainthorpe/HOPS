@@ -280,6 +280,8 @@ func TestTheStartPagesListenWhereHOPSWill(t *testing.T) {
 // Controller, 2026-12-06 (review 3.6c list fixes, Q1): when the "HOPS is updating" page couldn't read the saved port
 // and answered elsewhere, the admin is told once HOPS is up (R2: never only a log line): what happened, where the
 // page answered, and that there is nothing to do; why is behind Details. A page that read the port raises nothing.
+// Review 3.6c list r2, N1: the notice is made once HOPS listens, with both ports, so its words can say whether the
+// page's port was HOPS's own (nothing different for anyone) or another (what a browser on HOPS's port saw).
 func TestAStartPageThatCouldntReadThePortTellsTheAdmin(t *testing.T) {
 	cfg, port := pageAt(t)
 	if err := os.WriteFile(filepath.Join(cfg.DataDir, "hops.db"), []byte("not a database"), 0o600); err != nil {
@@ -287,20 +289,29 @@ func TestAStartPageThatCouldntReadThePortTellsTheAdmin(t *testing.T) {
 	}
 	showUpdatingPage(cfg, "a step")
 	stopUpdatingPage()
-	ns := startPageNotices()
-	if len(ns) != 1 {
-		t.Fatalf("%d notices, want one: %+v", len(ns), ns)
-	}
-	n := ns[0]
-	if n.Kind != "start-page-port" || n.Subject != strconv.Itoa(port) || n.Detail == "" {
-		t.Fatalf("%+v", n)
-	}
-	n.At = 1700000000000
-	shown := store.Shown(n)
-	want := "While HOPS was starting (" + shown.When + "), it couldn't read the port saved in its settings, so its " +
-		"\"HOPS is updating\" page answered on port " + strconv.Itoa(port) + " instead"
-	if !shown.Known || !strings.HasPrefix(shown.Words, want) || !strings.Contains(shown.Words, "Nothing to do") {
-		t.Fatalf("words %q, want them to start %q and say there is nothing to do", shown.Words, want)
+	for _, c := range []struct {
+		name string
+		hops int
+		want string
+	}{
+		{"HOPS on the page's port", port, strconv.Itoa(port) + ". That is the port HOPS answers on now, so nothing was different for anyone."},
+		{"HOPS on another port", port + 1, strconv.Itoa(port) + " instead of " + strconv.Itoa(port+1) + ", the port HOPS answers on"},
+	} {
+		ns := startPageNotices(c.hops)
+		if len(ns) != 1 {
+			t.Fatalf("%s: %d notices, want one: %+v", c.name, len(ns), ns)
+		}
+		n := ns[0]
+		if n.Kind != "start-page-port" || n.Subject != store.StartPagePortSubject(port, c.hops) || n.Detail == "" {
+			t.Fatalf("%s: %+v", c.name, n)
+		}
+		n.At = 1700000000000
+		shown := store.Shown(n)
+		want := "While HOPS was starting (" + shown.When + "), it couldn't read the port saved in its settings, so its " +
+			"\"HOPS is updating\" page answered on port " + c.want
+		if !shown.Known || !strings.HasPrefix(shown.Words, want) || !strings.Contains(shown.Words, "Nothing to do") {
+			t.Fatalf("%s: words %q, want them to start %q and say there is nothing to do", c.name, shown.Words, want)
+		}
 	}
 
 	// The port read from the data: no notice.
@@ -308,7 +319,7 @@ func TestAStartPageThatCouldntReadThePortTellsTheAdmin(t *testing.T) {
 	cfg = &config.Config{DataDir: filepath.Dir(dbPath), BindHost: "127.0.0.1"}
 	showUpdatingPage(cfg, "a step")
 	stopUpdatingPage()
-	if ns := startPageNotices(); len(ns) != 0 {
+	if ns := startPageNotices(0); len(ns) != 0 {
 		t.Fatalf("a page that read the port raised %+v", ns)
 	}
 }

@@ -361,9 +361,6 @@ func run() bool {
 	startTime := time.Now()
 	apiRouter, router := api.NewRouter(db, authService, cfg, settingsSvc, startTime, discoveryStore, discoveryOrch, migration)
 	apiRouter.SetStore(storeDB)
-	// The "HOPS is updating" page that couldn't read the saved port: told to the admin now HOPS is up (Q1).
-	upgradeOutcome.Notices = append(upgradeOutcome.Notices, startPageNotices()...)
-	apiRouter.SetUpgradeOutcome(upgradeOutcome)
 	if upgradeOutcome.SampleAddProblem != nil { // the store's add (the old add above doesn't run beside it)
 		sampleAddErr = upgradeOutcome.SampleAddProblem
 	}
@@ -434,6 +431,10 @@ func run() bool {
 		os.Exit(1)
 	}
 	apiRouter.SetServing(serving)
+	// What start-up left to say, raised now HOPS listens (nothing is served before srv.Serve below): with the "HOPS is
+	// updating" page that couldn't read the saved port, told to the admin with the port HOPS answers on (Q1, N1).
+	upgradeOutcome.Notices = append(upgradeOutcome.Notices, startPageNotices(serving.Port)...)
+	apiRouter.SetUpgradeOutcome(upgradeOutcome)
 	addr := ln.Addr().String()
 	srv := &http.Server{
 		Handler:           router,
@@ -503,7 +504,7 @@ func runSafeMode(cfg *config.Config, unsafe *database.UnsafeStartError) {
 // serveSafeMode serves the "HOPS can't start safely" page until ctx is done, taking the "HOPS is updating" page's
 // listener over when it is shown (the step it covered failed).
 func serveSafeMode(ctx context.Context, cfg *config.Config, unsafe *database.UnsafeStartError) {
-	addr := startPageAddr(cfg)
+	addr, _ := startPageAddr(cfg) // why is in the log; the page itself is what the admin sees
 	// The admin signs in against the data folder's database, through a private copy (owner, 2026-11-30,
 	// "Read-only sign-in"); with none there, no one can, and the page says the log says why.
 	if db := filepath.Join(cfg.DataDir, "hops.db"); unsafe.DB == "" && exists(db) {
