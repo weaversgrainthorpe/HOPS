@@ -817,7 +817,7 @@ func TestBackupsTablesFirstCleanUpWaitsADayOnlyAfterTheMove(t *testing.T) {
 		t.Fatalf("a day after the move it still waits until %d", w)
 	}
 	_, cfg, _ = getJSON(t, h2, "/api/config?dashboard=", loginTestUser(t, h2))
-	if strings.Contains(jsonText(t, cfg["notices"]), "The first automatic clean-up of your backups waits") {
+	if strings.Contains(jsonText(t, cfg["notices"]), "first automatic clean-up of your backups waits until") {
 		t.Fatal("the line stays once nothing waits")
 	}
 }

@@ -188,11 +188,11 @@ func TestAnUnreadableCleanupWaitIsSaid(t *testing.T) {
 	ns := r.tablesNoticeList(now)
 	var wait *notice
 	for i, n := range ns {
-		if strings.Contains(n.Text, "The first automatic clean-up of your backups waits until") {
+		if strings.Contains(n.Text, "first automatic clean-up of your backups waits until") {
 			t.Fatalf("the upgrade's list claims the wait: %+v", n)
 		}
 		for _, l := range n.Lines {
-			if strings.Contains(l.Text, "The first automatic clean-up of your backups waits until") {
+			if strings.Contains(l.Text, "first automatic clean-up of your backups waits until") {
 				t.Fatalf("the upgrade's list claims the wait: %+v", l)
 			}
 		}
