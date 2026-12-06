@@ -302,6 +302,75 @@ func TestTheUpgradeNoticeCountsEveryLineItShows(t *testing.T) {
 	t.Fatal("no upgrade notice")
 }
 
+// Review L4: when the worked-out first clean-up line asks something of the reader (it will delete backups, or HOPS
+// couldn't work out how many), it sits right after the stored lines to look at, before the lines that need nothing,
+// and the lead counts it among them (K + 1).
+func TestTheFirstCleanUpLineJoinsTheLinesToLookAt(t *testing.T) {
+	for _, planFails := range []bool{false, true} {
+		t.Run(fmt.Sprintf("plan fails %v", planFails), func(t *testing.T) {
+			r, _, storeDB := tablesInstall(t, "v2_basic.v31.json")
+			ctx := context.Background()
+			if _, err := store.MarkDoneOnce(ctx, storeDB, "first-cleanup-wait", hopstime.NowMillis()); err != nil {
+				t.Fatal(err)
+			}
+			now := hopstime.NowMillis()
+			for i := range 5 { // more automatic backups than the 3 kept
+				if _, err := store.RecordBackup(ctx, storeDB, store.NewBackup{FileName: fmt.Sprintf("hops-backup-l4-%02d.db.gz", i),
+					MadeAt: now - int64(i+1)*60_000, Reason: "startup", Bytes: 1, ContentSHA256: strings.Repeat("a", 64)}, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r.startBackups()
+			r.backups.SetKeep(func() store.BackupKeep { return store.BackupKeep{Count: 3} })
+			if planFails {
+				mustExecT(t, storeDB, `ALTER TABLE backups RENAME TO backups_gone`)
+			}
+			stored, err := store.ListNotices(ctx, storeDB)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var k, n int
+			for _, s := range stored {
+				if s.Kind == store.UpgradeNoticeKind {
+					k, n = s.LookAt, len(s.Items)
+				}
+			}
+			if k == 0 || n-k == 0 {
+				t.Fatalf("the fixture's list needs lines of both kinds: %d to look at of %d", k, n)
+			}
+			for _, w := range r.tablesNoticeList(time.Now()) {
+				if !strings.Contains(w.Text, "changed how it stores your data") {
+					continue
+				}
+				if len(w.Lines) != n+1 {
+					t.Fatalf("%d lines, want %d", len(w.Lines), n+1)
+				}
+				at := -1
+				for i, l := range w.Lines {
+					if strings.HasPrefix(l.Text, "Backups: the first automatic clean-up of your backups waits until") {
+						at = i
+					}
+				}
+				if at != k {
+					t.Fatalf("the first clean-up line is line %d, want %d (right after the %d lines to look at): %+v", at, k, k, w.Lines)
+				}
+				want := "HOPS couldn't work out how many it will delete"
+				if !planFails {
+					want = "As things are now it deletes "
+				}
+				if !strings.Contains(w.Lines[at].Text, want) {
+					t.Fatalf("%q doesn't say %q", w.Lines[at].Text, want)
+				}
+				if lead := fmt.Sprintf(": %d changes. %d you may want to look at; ", n+1, k+1); !strings.Contains(w.Text, lead) {
+					t.Fatalf("%q doesn't say %q", w.Text, lead)
+				}
+				return
+			}
+			t.Fatal("no upgrade notice")
+		})
+	}
+}
+
 // Only the old manager's facts about what the old code still runs reach the tables path: its health (until 3.6d)
 // and its own file's start-up facts; never its reports about its copy (a restore, its notices file).
 func TestOnlyTheOldManagersStillFactsReachTheTablesPath(t *testing.T) {
