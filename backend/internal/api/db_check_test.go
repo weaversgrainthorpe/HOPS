@@ -216,7 +216,7 @@ func TestDatabaseCheck_ManualBackupRefusedWhileDamaged(t *testing.T) {
 	var red, refused bool
 	for _, n := range cfg.Notices {
 		if strings.HasPrefix(n.ID, "backup-"+database.ProblemDatabaseDamaged) {
-			red = n.Level == "error" && n.Sticky && strings.Contains(n.Text, "Restore a recent backup: Settings › Backups, pick one from before") &&
+			red = n.Level == "error" && n.Sticky && strings.Contains(n.Text, "Restore a recent backup: on Settings › Backups, click the circular-arrow button (Restore) on the row of one from before") &&
 				n.At != "" && strings.Contains(n.Text, n.AtText) && strings.Contains(n.Text, "Settings › Database") &&
 				len(n.Links) == 2 && n.Links[0].Href == "/settings/backups" && n.Links[1].Href == "/settings/database"
 		}
