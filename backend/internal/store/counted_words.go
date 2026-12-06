@@ -264,7 +264,7 @@ func slideshowWords(c Change, s some) (string, bool) {
 			return lineAt(c.Place, blank+strings.Replace(gone, " removed", " left out", 1)+". "+another), true
 		}
 		// The old slideshow skipped it: what the admin sees is unchanged (review 3.6c list r3, P3).
-		return lineAt(c.Place, blank+", which it skipped, so "+s.pick("it was", "they were")+" left out; the slideshow "+
+		return lineAt(c.Place, blank+", which it skipped; "+s.pick("it was", "they were")+" removed, and the slideshow "+
 			"looks as before. "+nothingToDo), true
 	}
 	return "", false
