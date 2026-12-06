@@ -4425,8 +4425,8 @@ they help. The notice stays until you dismiss it, across restarts.
 - **The icon category *Found on your network* is now *Discovered*** (see
   [Icons](#icons)). A category of yours with the same name as a built-in
   one, or as another of yours in the same list, gets its release's number
-  added (*Other apps 3.1*), or *(older HOPS)* when it came from HOPS 2
-  (*Other apps (older HOPS)*); the upgrade's list says so.
+  added (*Other apps 3.1*), or *(HOPS 2)* when it came from HOPS 2
+  (*Other apps (HOPS 2)*); the upgrade's list says so.
 - **Icons and backgrounds at web addresses on other sites** are copied into
   HOPS once, on that first start, or removed if HOPS can't copy them; a
   notice says how many and links to the list (see [Pictures HOPS

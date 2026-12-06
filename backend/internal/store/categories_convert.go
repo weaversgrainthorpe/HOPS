@@ -101,11 +101,14 @@ func (cc catConv) icon(list string, id int64, name, icon string) error {
 // ---- names: never two categories with one name ---------------------------------------------------------
 
 // releaseSuffix is what a renamed category of yours carries after its name (like the Sample's "<name> 3.2"): the
-// release line its data came from (OldConverted.Release), or "(older HOPS)" when HOPS can't tell which (controller,
-// 2026-12-06, review L14).
+// release line its data came from (OldConverted.Release), "(HOPS 2)" for HOPS 2's data, whose 2.x release can't be
+// told (controller, 2026-12-06, Q2), or "(older HOPS)" when HOPS can't tell which (review L14).
 func releaseSuffix(release string) string {
-	if release == "" {
+	switch release {
+	case "":
 		return " (older HOPS)"
+	case releaseHOPS2:
+		return " (HOPS 2)"
 	}
 	return " " + release
 }

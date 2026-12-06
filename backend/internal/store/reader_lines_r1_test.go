@@ -250,16 +250,22 @@ func TestReaderLineNamesTheOldRelease(t *testing.T) {
 	wantLine(t, Change{Kind: ChangeTextColourCleared, Count: 5, Old: "3.1"}, "Folders: 5 of your folders had a text colour saved that HOPS 3.1"+cleared)
 	wantLine(t, Change{Kind: ChangeTextColourCleared, Count: 5, Old: "3.0"}, "Folders: 5 of your folders had a text colour saved that HOPS 3.0"+cleared)
 	wantLine(t, Change{Kind: ChangeTextColourCleared, Count: 5}, "Folders: 5 of your folders had a text colour saved that your older HOPS"+cleared)
+	// Q2: HOPS 2's data is "your HOPS 2"; M6: a 3.2 development build's is "an earlier build of HOPS 3.2", never "HOPS 3.2
+	// never used … HOPS 3.2 would use it".
+	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Old: "2"}, closed+"your HOPS 2 showed it as its folder tile anyway). Nothing to do.")
+	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Old: "3.2"}, closed+"an earlier build of HOPS 3.2 showed it as its folder tile anyway). Nothing to do.")
+	wantLine(t, Change{Kind: ChangeTextColourCleared, Count: 5, Old: "3.2"}, "Folders: 5 of your folders had a text colour saved that an earlier build of HOPS 3.2"+cleared)
+	wantLine(t, Change{Kind: ChangeTextColourCleared, Count: 5, Old: "2"}, "Folders: 5 of your folders had a text colour saved that your HOPS 2"+cleared)
 }
 
 // L14: which release old data came from: 3.1 seeds "display.signed_out_buttons" at every start, 3.0 doesn't have it;
-// HOPS 2's releases can't be told apart; a 3.2 build's data is 3.2.
+// HOPS 2's releases can't be told apart, but its data is HOPS 2's (Q2); a 3.2 build's data is 3.2.
 func TestTheOldReleaseIsToldApart(t *testing.T) {
 	for _, tc := range []struct {
 		release string
 		form    OldForm
 		want    string
-	}{{"v2.2.1", OldHOPS2, ""}, {"v3.0.1", OldHOPS3, "3.0"}, {"v3.1.0", OldHOPS3, "3.1"}, {"3.2-dev", OldHOPS32Dev, "3.2"}} {
+	}{{"v2.2.1", OldHOPS2, "2"}, {"v3.0.1", OldHOPS3, "3.0"}, {"v3.1.0", OldHOPS3, "3.1"}, {"3.2-dev", OldHOPS32Dev, "3.2"}} {
 		out := mustUpgradeOld(t, oldDB(t, tc.release, adminRow), tc.form)
 		if out.Release != tc.want {
 			t.Errorf("%s: release %q, want %q", tc.release, out.Release, tc.want)
@@ -275,6 +281,10 @@ func TestTheOldReleaseIsToldApart(t *testing.T) {
 // L14: a category of yours renamed for a clash carries the true release, or "(older HOPS)" when it isn't known.
 func TestACategoryRenamedWhenTheReleaseIsUnknown(t *testing.T) {
 	if got := releaseSuffix(""); got != " (older HOPS)" {
+		t.Fatalf("%q", got)
+	}
+	// Q2 (controller, 2026-12-06): HOPS 2's data is HOPS 2's, though its 2.x release can't be told.
+	if got := releaseSuffix("2"); got != " (HOPS 2)" {
 		t.Fatalf("%q", got)
 	}
 	if got := releaseSuffix("3.0"); got != " 3.0" {

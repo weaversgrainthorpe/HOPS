@@ -307,8 +307,8 @@ type OldConverted struct {
 	// BackupSettingsMoved: the old data held 3.0 or 3.1's backup settings, now one number (ChangeBackupNumber), so the
 	// first automatic clean-up waits a day (Task 172): the upgrade records when (once_done, onceFirstCleanupWait).
 	BackupSettingsMoved bool
-	// Release is the release line the old data came from, as the upgrade's list names it ("3.0", "3.1", "3.2"), or ""
-	// when HOPS can't tell (any HOPS 2 release; 3.x data with no settings) (controller, 2026-12-06, review L14).
+	// Release is the release line the old data came from, as the upgrade's list names it ("2" for any HOPS 2 release,
+	// "3.0", "3.1", "3.2"), or "" when HOPS can't tell (3.x data with no settings) (controller, 2026-12-06, L14, Q2).
 	Release string
 }
 
@@ -369,13 +369,21 @@ func (d *OldTables) Write(ctx context.Context, q querier, now int64) (*OldConver
 // release31Key is a setting HOPS 3.1 added and seeds at every start, so 3.1's data always holds it and 3.0's never does.
 const release31Key = "display.signed_out_buttons"
 
-// oldRelease tells which release line old data came from (review L14): a 3.2 build's form is 3.2; 3.0 and 3.1 share
-// one form, told apart by release31Key, when the settings are there to tell; HOPS 2's releases share one form and can't
-// be told apart ("").
+// The release lines oldRelease names that aren't a release number of their own: HOPS 2 (its 2.x releases share one
+// form and can't be told apart, but it is HOPS 2: controller, 2026-12-06, Q2) and a 3.2 development build.
+const (
+	releaseHOPS2     = "2"
+	releaseHOPS32Dev = "3.2"
+)
+
+// oldRelease tells which release line old data came from (review L14): HOPS 2's form is HOPS 2; a 3.2 build's form is
+// 3.2; 3.0 and 3.1 share one form, told apart by release31Key, when the settings are there to tell ("" when not).
 func oldRelease(d *OldTables) string {
 	switch d.Form {
+	case OldHOPS2:
+		return releaseHOPS2
 	case OldHOPS32Dev:
-		return "3.2"
+		return releaseHOPS32Dev
 	case OldHOPS3:
 		rows := d.rows["app_settings"]
 		if len(rows) == 0 {
