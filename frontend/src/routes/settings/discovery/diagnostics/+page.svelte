@@ -357,7 +357,7 @@
         <h3 class="sub-title">Addresses from your file</h3>
         <p class="gateway-line">
           The <a href={`/settings/discovery/${encodeURIComponent(leftOutScan.id)}`}>check's results</a> list every address
-          of your file: the ones that became rows, and the rest in groups that say why.
+          of your file: the ones that became results, and the rest in groups that say why.
         </p>
       </section>
     {/if}

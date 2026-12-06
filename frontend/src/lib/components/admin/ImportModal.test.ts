@@ -121,6 +121,14 @@ describe('ImportModal', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  /** The notes' heading in box: NoticesBanner's "You may want to look at", straight before the notes' list. */
+  function expectNotesHeading(box: HTMLElement) {
+    const notes = within(box).getByTestId('import-notes');
+    const heading = notes.previousElementSibling;
+    expect(heading?.textContent).toBe('You may want to look at');
+    expect(heading?.querySelector('strong')).not.toBeNull();
+  }
+
   // Controller, 2026-12-06 (review 3.6c list r5, R5-4; R29 severity): an import whose only notes need nothing from the
   // admin (a folder made bigger) is a success, with its notes, never the amber "not everything succeeded" box.
   it('a folder made bigger is a note with the success, not a warning', async () => {
@@ -138,12 +146,15 @@ describe('ImportModal', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
     const box = await screen.findByTestId('import-success');
     expect(within(box).getByTestId('import-notes')).toHaveTextContent(line);
+    // Review 3.6c list r6, R6-3: under their own heading, NoticesBanner's words, never as more summary lines.
+    expectNotesHeading(box);
+    expect(within(box).getByTestId('import-summary')).not.toHaveTextContent('slightly too narrow');
     expect(screen.queryByTestId('import-warning')).not.toBeInTheDocument();
     expect(toast.success).toHaveBeenCalled();
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
-  it('a folder made bigger beside a real problem is listed under Check these too', async () => {
+  it('a folder made bigger beside a real problem is listed under its own heading, not under Check these', async () => {
     const line = 'Dashboard "Garage", tab "Main": the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
     vi.mocked(api.importConfig).mockResolvedValue({
       success: true,
@@ -158,7 +169,11 @@ describe('ImportModal', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
     const box = await screen.findByTestId('import-warning');
     expect(box).toHaveTextContent('a.png');
-    expect(box).toHaveTextContent(line);
+    // Review 3.6c list r6, R6-3: a nothing-to-do line is never shown as a problem.
+    expect(within(box).getByTestId('import-problems')).toHaveTextContent('a.png');
+    expect(within(box).getByTestId('import-problems')).not.toHaveTextContent('slightly too narrow');
+    expect(within(box).getByTestId('import-notes')).toHaveTextContent(line);
+    expectNotesHeading(box);
   });
 
   it('fields HOPS does not recognise are named before and after the import, never a plain success', async () => {

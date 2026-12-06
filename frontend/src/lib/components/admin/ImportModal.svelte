@@ -37,7 +37,7 @@
   let done = $state<{ message: string; lines: string[]; notes: string[] } | null>(null);
   // Set when the import was saved but part of it failed: shown as a warning
   // that stays until the user closes the dialog.
-  let partial = $state<{ message: string; lines: string[]; problems: string[] } | null>(null);
+  let partial = $state<{ message: string; lines: string[]; problems: string[]; notes: string[] } | null>(null);
   let selectedFile = $state<File | null>(null);
   let autoMatchIcons = $state(true);
   // Each choice of file is its own check; an older answer that arrives late is dropped.
@@ -125,12 +125,12 @@
       const lines = result.summary ? summaryLines(result.summary) : [];
       const message = result.message || 'Import finished.';
       const problems = importProblems(result);
-      // What changed that needs nothing from the admin (a folder made bigger): shown with a success, and with the
-      // problems when there are any (review 3.6c list r5, R5-4).
+      // What changed that needs nothing from the admin (a folder made bigger): shown with a success, and beside the
+      // problems when there are any, under its own heading, never as a problem (review 3.6c list r5, R5-4; r6, R6-3).
       const notes = importNotes(result);
       if (problems.length > 0) {
         // Saved, but not completely: never a plain green box.
-        partial = { message, lines, problems: [...problems, ...notes] };
+        partial = { message, lines, problems, notes };
         toast.warning('Imported with problems \u2014 see the import dialog');
       } else {
         done = { message, lines, notes };
@@ -174,6 +174,8 @@
           </ul>
         {/if}
         {#if done.notes.length}
+          <!-- NoticesBanner's heading for lines that need little or nothing (tenet 12; review 3.6c list r6, R6-3). -->
+          <p><strong>You may want to look at</strong></p>
           <ul data-testid="import-notes">
             {#each done.notes as note, i (i)}
               <li>{note}</li>
@@ -198,11 +200,19 @@
           </ul>
         {/if}
         <p>Check these:</p>
-        <ul>
+        <ul data-testid="import-problems">
           {#each partial.problems as problem, i (i)}
             <li>{problem}</li>
           {/each}
         </ul>
+        {#if partial.notes.length}
+          <p><strong>You may want to look at</strong></p>
+          <ul data-testid="import-notes">
+            {#each partial.notes as note, i (i)}
+              <li>{note}</li>
+            {/each}
+          </ul>
+        {/if}
       </div>
     </div>
   {/if}
