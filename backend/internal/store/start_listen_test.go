@@ -65,3 +65,35 @@ func TestSavedListenIsWhereHOPSWillListen(t *testing.T) {
 		t.Error("data HOPS can't read gave a port")
 	}
 }
+
+// Review 3.6c list fixes, M5: old data with no settings table at all. The upgrade reads that as "every setting has
+// HOPS's default" (old-table-missing), so HOPS then listens on the default port; the start page must say the same,
+// never an error that sends it to a remembered port.
+func TestSavedListenWithNoSettingsTableIsTheDefault(t *testing.T) {
+	ctx := context.Background()
+	for _, rel := range []string{"v2.2.1", "v3.1.0"} {
+		t.Run(rel, func(t *testing.T) {
+			shortBudget(t)
+			doc := "configdoc/testdata/v2_basic.v31.json"
+			if rel == "v2.2.1" {
+				doc = "configdoc/testdata/v2_basic.json"
+			}
+			in := oldInstall(t, rel, doc, `DROP TABLE app_settings`)
+			port, listen, err := SavedListen(ctx, in.db)
+			if err != nil {
+				t.Fatalf("no settings table: %v", err)
+			}
+			in.mustUpgrade()
+			s, err := ReadSettings(ctx, in.db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := s.Int(settings.KeyServerPort); port != want {
+				t.Errorf("before the upgrade %d, after it HOPS listens on %d", port, want)
+			}
+			if want := s.mustGet(settings.KeyServerListen).Value; listen != want {
+				t.Errorf("Listen on before the upgrade %q, after it %q", listen, want)
+			}
+		})
+	}
+}
