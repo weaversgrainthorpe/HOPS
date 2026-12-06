@@ -269,7 +269,7 @@ func TestLookOnlyMissingPicturesNotice(t *testing.T) {
 	r.SetStore(storeDB)
 	_, body, _ := getJSON(t, h, "/api/config?dashboard=", loginTestUser(t, h))
 	text := jsonText(t, body["notices"])
-	if !strings.Contains(text, fmt.Sprintf("and %d more", len(files)-2)) || !strings.Contains(text, lookOnlyActionsOff) ||
+	if !strings.Contains(text, fmt.Sprintf(". And %d more.", len(files)-2)) || !strings.Contains(text, lookOnlyActionsOff) ||
 		strings.Contains(text, "..") {
 		t.Fatalf("%s", text)
 	}
