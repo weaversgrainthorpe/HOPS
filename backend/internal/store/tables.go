@@ -514,7 +514,7 @@ func upgradeChangesTable() Table {
 	cols = append(cols, value("old")...)
 	cols = append(cols, value("new")...)
 	cols = append(cols, atLeast("count", "INTEGER", 1),
-		col("detail", "TEXT"),                             // the raw technical cause (an error's own words), shown only behind Details
+		col("detail", "TEXT"),                            // the raw technical cause (an error's own words), shown only behind Details
 		yesNo("shortened", "INTEGER NOT NULL DEFAULT 0"), // a value too long to keep whole kept its start
 		col("about_at", "INTEGER"))                       // a moment the line names (a backup's made-at; review L16); empty = none
 	return Table{Name: "upgrade_changes", Cols: cols, Keys: []string{"PRIMARY KEY (notice_id, seq)"},
