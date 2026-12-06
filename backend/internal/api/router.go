@@ -387,10 +387,8 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	// It is on the database the old code opens (cfg.DBPath): one manager, the same one main.go uses.
 	backupManager := database.SharedBackupManager(cfg.DBPath())
 	backupManager.SetRetention(func() database.RetentionPolicy {
-		return database.RetentionPolicy{
-			Count:      settingsSvc.Int(settings.KeyBackupCount),
-			Unreadable: settingUnusable(settingsSvc, settings.KeyBackupCount),
-		}
+		count, unusable := settingsSvc.Int(settings.KeyBackupCount), settingUnusable(settingsSvc, settings.KeyBackupCount)
+		return database.RetentionPolicy{Count: count, Unreadable: unusable, Unusable: unusableWordsIf(unusable, count)}
 	})
 	if LookOnly(cfg) {
 		// The look-only preview deletes no backup (lookonly_dev.go): its clean-ups wait for good.

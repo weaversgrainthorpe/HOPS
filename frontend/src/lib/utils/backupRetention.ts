@@ -12,13 +12,10 @@ import { backupTime, type DateStyle } from './dateTime';
  */
 export const RESTORE_BUTTON = 'the circular-arrow button (Restore)';
 
-/** The words for Number of backups kept, as Settings › Global settings › Backups names it. */
-export const BACKUP_COUNT_LABEL = 'Number of backups kept';
-
 /**
  * Which backups HOPS keeps, as one plain sentence built from the one number (Task 187, owner 2026-11-27:
- * "HOPS keeps every backup you pin, plus your newest N others."). A number that couldn't be read is said
- * first, never used silently; the day's wait after the 3.2 upgrade is said too. THE one wording: the
+ * "HOPS keeps every backup you pin, plus your newest N others."). A number HOPS can't use is said first, in the
+ * server's words, never used silently; the day's wait after the 3.2 upgrade is said too. THE one wording: the
  * Backups page uses it (the link to change N follows it).
  */
 export function retentionSentence(r: BackupRetention, when: (iso: string) => string): string {
@@ -29,7 +26,9 @@ export function retentionSentence(r: BackupRetention, when: (iso: string) => str
 		kept += " HOPS couldn't read whether an upgrade's one-day wait before the first automatic clean-up applies, so its " +
 			`automatic clean-ups wait until ${when(r.cleanupWaitUntil)} to be safe; the details are in Settings › Logs.`;
 	} else if (r.cleanupWaitUntil) kept += ` The first clean-up after the upgrade waits until ${when(r.cleanupWaitUntil)}.`;
-	if (r.unreadable) return `Couldn't read ${BACKUP_COUNT_LABEL}, so HOPS uses ${formatCount(r.count)}. ${kept}`;
+	// A number HOPS can't use: said first, in the start-up notice's own sentence, which the server sends with the
+	// retention whenever the number can't be used (backend backupCountUnusableWords; one wording, one source, tenet 12).
+	if (r.unusable) return `${r.unusable} ${kept}`;
 	return kept;
 }
 

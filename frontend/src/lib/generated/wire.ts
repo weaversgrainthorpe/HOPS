@@ -503,6 +503,7 @@ export interface BackupProblem {
 export interface BackupRetention {
   count: number;
   unreadable?: boolean;
+  unusable?: string;
   cleanupWaitUntil?: string;
   cleanupWaitUnread?: boolean;
 }

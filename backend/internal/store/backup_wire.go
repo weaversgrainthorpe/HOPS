@@ -66,8 +66,11 @@ type BackupLeftovers struct {
 
 // BackupRetention is Number of backups kept as the clean-up applies it.
 type BackupRetention struct {
-	Count            int    `json:"count"`
-	Unreadable       bool   `json:"unreadable,omitempty"`
+	Count      int  `json:"count"`
+	Unreadable bool `json:"unreadable,omitempty"`
+	// Unusable: when Unreadable, the sentence that says so, the start-up notice's own words (api
+	// backupCountUnusableWords); the page shows it as it is, with no copy of its own.
+	Unusable         string `json:"unusable,omitempty"`
 	CleanupWaitUntil string `json:"cleanupWaitUntil,omitempty"`
 	// CleanupWaitUnread: HOPS couldn't read whether an upgrade's wait applies, so CleanupWaitUntil is a day's wait to be
 	// safe (not the upgrade's).

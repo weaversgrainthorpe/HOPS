@@ -1145,9 +1145,13 @@ describe('BackupsPanel: the keep line', () => {
   });
 
   it('a number that couldn\'t be read is said on the page', async () => {
-    listed({ backups: [backup], problems: [], retention: { count: 100, unreadable: true } });
+    // Round 9, item 1: in the start-up notice's own words, as the server sends them.
+    const unusable = 'HOPS can\'t use the saved value of "Number of backups kept", so it uses its default, 100.';
+    listed({ backups: [backup], problems: [], retention: { count: 100, unreadable: true, unusable } });
     render(BackupsPanel);
-    expect(await screen.findByTestId('backup-retention')).toHaveTextContent("Couldn't read Number of backups kept, so HOPS uses 100.");
+    expect((await screen.findByTestId('backup-retention')).textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      unusable + ' HOPS keeps every backup you pin, plus your newest 100 others. Change 100 in Settings › Global settings › Backups.'
+    );
   });
 });
 

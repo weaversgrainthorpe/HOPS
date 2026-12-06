@@ -3783,9 +3783,10 @@ kept** others. The number is in **Settings › Global settings › Backups**
 The Backups page says it in one sentence with your number, for example:
 "HOPS keeps every backup you pin, plus your newest 100 others."
 
-If HOPS can't read the number, it uses 100, and both the Backups page and a
-notice say so ("Couldn't read Number of backups kept, so HOPS uses 100.").
-Save it again in **Settings › Global settings › Backups**.
+If HOPS can't use the saved number, it uses 100, and both the Backups page and a
+notice say so in the same words ("HOPS can't use the saved value of "Number of
+backups kept", so it uses its default, 100."). Choose a number again in
+**Settings › Global settings › Backups** and click **Save**.
 
 **Upgrading from HOPS 3.0 or 3.1.** Those had three backup settings
 (*Always keep the newest*, *Also keep every backup newer than* and *Never

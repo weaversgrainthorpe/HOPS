@@ -66,6 +66,9 @@ type RetentionPolicy struct {
 	// Unreadable: the saved number couldn't be read, so Count is the default
 	// (said on Settings › Backups and as a notice, never silently).
 	Unreadable bool `json:"unreadable,omitempty"`
+	// Unusable: when Unreadable, the sentence that says so, the start-up notice's own words (api
+	// backupCountUnusableWords); Settings › Backups shows it as it is.
+	Unusable string `json:"unusable,omitempty"`
 	// CleanupWaitUntil: the automatic clean-ups wait until this moment (UTC,
 	// RFC 3339 with Z), so the Backups page says so (Task 172 review #7).
 	// "" when they don't wait.

@@ -13,10 +13,16 @@ describe('retentionSentence', () => {
 		expect(retentionSentence({ count: 100 }, when)).toBe('HOPS keeps every backup you pin, plus your newest 100 others.');
 		expect(retentionSentence({ count: 1000 }, when)).toBe('HOPS keeps every backup you pin, plus your newest 1,000 others.');
 	});
-	it('a number that couldn\'t be read is said, never used silently', () => {
-		expect(retentionSentence({ count: 100, unreadable: true }, when)).toBe(
-			"Couldn't read Number of backups kept, so HOPS uses 100. HOPS keeps every backup you pin, plus your newest 100 others."
+	it('a number that couldn\'t be read is said, never used silently, in the server\'s own words (round 9, item 1)', () => {
+		// The start-up notice's sentence, sent with the retention (backend backupCountUnusableWords): one wording, one
+		// source (tenet 12); the page has no copy of its own.
+		const unusable = 'HOPS can\'t use the saved value of "Number of backups kept", so it uses its default, 100.';
+		expect(retentionSentence({ count: 100, unreadable: true, unusable }, when)).toBe(
+			unusable + ' HOPS keeps every backup you pin, plus your newest 100 others.'
 		);
+		const file = './backupRetention.ts';
+		const src = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
+		expect(src).not.toMatch(/Couldn't read|can't use the saved value/);
 	});
 	it('during the day after the upgrade, says the clean-ups wait, and until when', () => {
 		expect(retentionSentence({ count: 20, cleanupWaitUntil: '2026-11-26T09:00:00Z' }, when)).toBe(

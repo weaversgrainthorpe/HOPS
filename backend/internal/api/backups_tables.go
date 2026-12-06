@@ -248,7 +248,7 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 		out.Leftovers.PictureFiles = append(out.Leftovers.PictureFiles, store.BackupLeftover{Name: f.Name, Size: f.Bytes, SizeUnknown: f.SizeUnknown})
 	}
 	keep := r.backups.Keep()
-	out.Retention = store.BackupRetention{Count: keep.Count, Unreadable: keep.Unusable}
+	out.Retention = store.BackupRetention{Count: keep.Count, Unreadable: keep.Unusable, Unusable: unusableWordsIf(keep.Unusable, keep.Count)}
 	if facts.CleanupWaitUntil > now.UnixMilli() {
 		out.Retention.CleanupWaitUntil = hopstime.MillisText(facts.CleanupWaitUntil)
 		out.Retention.CleanupWaitUnread = r.cleanupWaitUnread != ""
@@ -723,7 +723,8 @@ func (r *Router) handleBackupCleanupTables(w http.ResponseWriter, req *http.Requ
 			return
 		}
 		keep := r.backups.Keep()
-		out := store.BackupCleanupPlan{Deletions: []store.BackupDeletion{}, Retention: store.BackupRetention{Count: keep.Count, Unreadable: keep.Unusable}}
+		out := store.BackupCleanupPlan{Deletions: []store.BackupDeletion{}, Retention: store.BackupRetention{Count: keep.Count,
+			Unreadable: keep.Unusable, Unusable: unusableWordsIf(keep.Unusable, keep.Count)}}
 		why := fmt.Sprintf("older than your newest %s backups that aren't pinned", counted.Text(keep.Count))
 		for _, b := range plan.Delete {
 			out.Deletions = append(out.Deletions, store.BackupDeletion{Name: b.FileName, Why: why, Reason: b.Reason,
