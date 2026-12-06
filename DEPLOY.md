@@ -883,7 +883,8 @@ On **Settings › Backups** you can:
   somewhere other than the HOPS machine.
 - **Add a backup from a file**: a HOPS backup `.zip` (or an older plain
   `.db`, accepted with a warning). It is checked and listed as `…_uploaded`,
-  pinned; it is not restored until you click **Restore** on it. Any password
+  pinned; it is not restored until you click the circular-arrow button
+  (**Restore**) on its row. Any password
   inside it is dropped.
 - **Restore** a backup. The Restore dialog asks for a new admin password
   (twice): a backup never holds one, so the restored HOPS takes it. HOPS

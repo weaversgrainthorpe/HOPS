@@ -682,7 +682,8 @@ background picker and message in HOPS look and read the same.
   typed into a tile's address, so keep it private.
 - **Add a backup from a file** (on **Settings › Backups**, where *Upload a
   backup* was) says plainly that it only adds the backup to the list:
-  nothing is restored until you click **Restore** on it. The backup it adds
+  nothing is restored until you click the circular-arrow button
+  (**Restore**) on its row. The backup it adds
   is pinned. A file holding the same data as a backup already in the list,
   whatever its name, is refused, naming that backup, and nothing is added.
 - **Nothing in the backups folder is hidden.** A backup file there that

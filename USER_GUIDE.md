@@ -2749,7 +2749,7 @@ backup HOPS takes of all your dashboards just before every save:
 1. Open **Settings** (the gear) › **Backups**.
 2. Find the first backup taken at the time of the change (the message after
    the save gives the time, for example *Restore the first backup from
-   14:05*), and click **Restore** on it.
+   14:05*), and click the circular-arrow button (**Restore**) on its row.
 3. Restoring puts back **every** dashboard as it was then, so any other
    changes made since are lost too.
 
@@ -3413,8 +3413,9 @@ Good to know:
   - folder icons HOPS can't draw (those it can draw are brought in), and
     Dashy's section display settings other than *collapsed*;
   - the other dashboard's theme, colours, logo (a HOPS dashboard has no
-    logo) and footer (to choose a HOPS theme, click **Theme settings** in
-    the top bar), a header link to another page of the old dashboard, and
+    logo) and footer (to choose a HOPS theme in this browser, click **Theme
+    settings** (the sun, moon or half-and-half button in the top bar), choose
+    a **Theme preset**, and click **Save**), a header link to another page of the old dashboard, and
     a Homer message read from an address;
   - any other setting HOPS doesn't know, by its name in the file;
   - Dashy widgets are left out (a section with only widgets is not
@@ -3505,7 +3506,9 @@ it (*When HOPS started*, *Before a change*, *You made it*, *Added from a file*,
 *Before a restore*, *Before a factory reset*, *Before the upgrade to* and the
 release number; ones made by
 3.0 or 3.1 read *Before the upgrade to HOPS 3* or *Before the upgrade to 3.2*), and
-its size. On the right are **Download**, **Restore**, **Delete** and the pin.
+its size. On the right are **Download**, **Restore** (the circular-arrow button),
+**Delete** and the pin; each shows only its icon, and its name when you hold the
+pointer over it.
 
 - **Create backup**: make one now.
 - **Download** gives one file with the backup and the icons and backgrounds
@@ -3525,8 +3528,8 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
 - **Add a backup from a file**: a `.zip` downloaded from HOPS, or a backup
   file from HOPS's `backups` folder (`.db.gz`, or an older plain `.db`; both
   accepted with a warning that they hold no pictures). It is checked and
-  added to the list, pinned; nothing is restored until you click **Restore**
-  on it. A file holding the same data as a backup already in the list,
+  added to the list, pinned; nothing is restored until you click the
+  circular-arrow button (**Restore**) on its row. A file holding the same data as a backup already in the list,
   whatever its name, is refused and nothing is added: HOPS names the one it
   has (*HOPS already has this backup: 5 Dec 2026, 06:23:11 (You made it).*). Files bigger than **Largest backup you can upload** (500 MB by
   default) are refused, and so is a `.db.gz` that unpacks to more than that. A backup with a password in it (from HOPS 3.1 or older) is
@@ -3661,7 +3664,8 @@ What you may see:
 - **A red notice: HOPS's database is damaged.** HOPS keeps running, but it
   makes no new backups and deletes no old ones, so a damaged copy never
   pushes out a sound one. Restore a recent backup: on **Settings › Backups**,
-  pick one from before the time the notice gives, and click **Restore**. The
+  pick one from before the time the notice gives, and click the circular-arrow
+  button (**Restore**) on its row. The
   notice links to **Settings › Backups** and **Settings › Database**. In place of the
   safety backup, HOPS keeps a copy of the damaged database in its data
   folder. It is listed on **Settings › Backups** as *Damaged copy kept from*
