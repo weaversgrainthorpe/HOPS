@@ -3,6 +3,9 @@ package store
 import (
 	"fmt"
 	"strconv"
+	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // The start-up upgrade's own listing lines and notices (phase 2.4), as facts like the rest of the listing
@@ -61,32 +64,69 @@ const (
 const UpgradeNoticeKind = upgradeNoticeKind
 
 // StartPagePortKind: the "HOPS is updating" page couldn't read the saved port at this start, so it answered on the
-// port HOPS last listened on, else HOPS's default; raised once HOPS is up (cmd/hops startPageNotices), its Subject
-// both ports (StartPagePortSubject).
+// address HOPS last listened on, else HOPS's default; raised once HOPS is up (cmd/hops startPageNotices), its Subject
+// both addresses (StartPagePortSubject).
 const StartPagePortKind = "start-page-port"
 
-// StartPagePortSubject is a StartPagePortKind notice's subject: the port the page answered on and the port HOPS
-// answers on once up ("8080 9000"), so its words can say whether they were the same.
-func StartPagePortSubject(page, hops int) string { return fmt.Sprintf("%d %d", page, hops) }
+// StartPageWhere is where the page or HOPS answered: the port, and the Listen on choice (settings.ListenAll or
+// settings.ListenLocal), or StartPageHostGiven for both when --host decides the host (then only the port can differ).
+type StartPageWhere struct {
+	Port   int
+	Listen string
+}
 
-// startPagePortWords: what the page's port meant for the reader's browsers, and that there is nothing to do. Ports it
-// can't read (a subject an earlier build stored) are said without a port, never a wrong one.
+// StartPageHostGiven is StartPageWhere's Listen when --host decides the host.
+const StartPageHostGiven = "host"
+
+// StartPagePortSubject is a StartPagePortKind notice's subject: where the page answered and where HOPS answers once up
+// ("8080 all 9000 local"), so its words can say whether they were the same (review 3.6c list r3, P7: the whole
+// address, not only the port).
+func StartPagePortSubject(page, hops StartPageWhere) string {
+	return fmt.Sprintf("%d %s %d %s", page.Port, page.Listen, hops.Port, hops.Listen)
+}
+
+// startPageFor is how the notice says a Listen on choice: who could reach that address.
+var startPageFor = map[string]string{settings.ListenAll: "for every device that can reach this computer",
+	settings.ListenLocal: "only for this computer"}
+
+// startPagePortWords: what the page's address meant for the reader's browsers, and that there is nothing to do. A
+// subject it can't read (only a damaged row could hold one) is said without an address, never a wrong one.
 func startPagePortWords(n ShownNotice) string {
 	const again = "; if you see this again after an upgrade or a restore, open Details to see why"
+	const server = "Settings › Global settings › Server › "
+	portLabel, listenLabel := SettingLabel(settings.KeyServerPort), SettingLabel(settings.KeyServerListen)
+	choice := func(c string) string { return settingChoiceWords[settings.KeyServerListen][c] }
 	w := "While HOPS was starting" + inBrackets(n.When) + ", it couldn't read the port saved in its settings, so its " +
 		"\"HOPS is updating\" page "
-	var page, hops int
-	if k, err := fmt.Sscanf(n.Subject, "%d %d", &page, &hops); err != nil || k != 2 {
-		return w + "may have answered on another port until HOPS was ready. HOPS answers on the port in Settings › Global " +
-			"settings › Server › Port HOPS answers on. Nothing to do" + again
+	var page, hops StartPageWhere
+	k, err := fmt.Sscanf(n.Subject, "%d %s %d %s", &page.Port, &page.Listen, &hops.Port, &hops.Listen)
+	sameListen := page.Listen == hops.Listen && (page.Listen == StartPageHostGiven || startPageFor[page.Listen] != "")
+	if err != nil || k != 4 || !sameListen && (startPageFor[page.Listen] == "" || startPageFor[hops.Listen] == "") {
+		return w + "answered on an address this notice couldn't keep, until HOPS was ready. HOPS answers on the " +
+			strings.ToLower(portLabel[:1]) + portLabel[1:] + " and " + listenLabel + " in Settings › Global settings › Server. " +
+			"Nothing to do" + again
 	}
-	if page == hops {
-		return w + "answered on port " + strconv.Itoa(page) + ". That is the port HOPS answers on now, so nothing was different for " +
+	pp, hp := strconv.Itoa(page.Port), strconv.Itoa(hops.Port)
+	switch {
+	case sameListen && page.Port == hops.Port:
+		return w + "answered on port " + pp + ". That is the port HOPS answers on now, so nothing was different for " +
 			"anyone. Nothing to do" + again
+	case sameListen:
+		return w + "answered on port " + pp + " instead of " + hp + ", the port HOPS answers on (" + server + portLabel + "). Until HOPS " +
+			"was ready, a browser that opened HOPS on port " + hp + " found nothing there. Nothing to do now" + again
+	case page.Port != hops.Port:
+		return w + "answered on port " + pp + " " + startPageFor[page.Listen] + ", instead of port " + hp + " " +
+			startPageFor[hops.Listen] + ", where HOPS answers (" + server + portLabel + " and " + listenLabel + "). " +
+			"Until HOPS was ready, a browser that opened HOPS on port " + hp + " found nothing there. Nothing to do now" + again
+	case page.Listen == settings.ListenLocal:
+		return w + "answered on port " + pp + " only for this computer, while HOPS answers on it for every device that " +
+			"can reach this computer (" + server + listenLabel + ": \"" + choice(settings.ListenAll) + "\"). Until HOPS was ready, a " +
+			"browser on another device that opened HOPS found nothing there. Nothing to do now" + again
+	default:
+		return w + "answered on port " + pp + " for every device that can reach this computer, while HOPS answers on it " +
+			"only for this computer (" + server + listenLabel + ": \"" + choice(settings.ListenLocal) + "\"). Until HOPS was ready, " +
+			"other devices could open that page, which says only that HOPS is updating. Nothing to do now" + again
 	}
-	return w + "answered on port " + strconv.Itoa(page) + " instead of " + strconv.Itoa(hops) + ", the port HOPS answers on " +
-		"(Settings › Global settings › Server › Port HOPS answers on). Until HOPS was ready, a browser that opened HOPS " +
-		"on port " + strconv.Itoa(hops) + " found nothing there. Nothing to do now" + again
 }
 
 // OldFilesHeading is the heading Settings › Backups lists an old file under that HOPS couldn't remove after an

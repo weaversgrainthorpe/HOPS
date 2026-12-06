@@ -9,6 +9,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // netListen is net.Listen, taking the "HOPS is updating" page's listener over when it holds the address
@@ -69,6 +70,26 @@ func openListener(dataDir, hostOverride string, port int, listen string) (net.Li
 		slog.Warn("could not remember the address for the recovery page and the next start", "error", err)
 	}
 	return ln, serving, nil
+}
+
+// servingRouter is what openServing tells: HOPS's router (api.Router).
+type servingRouter interface {
+	SetServing(api.Serving)
+	RaiseStartNotices([]store.NewNotice)
+}
+
+// openServing opens HOPS's listener (openListener) and tells the router where HOPS answers, then raises the
+// start-page notice, which needs that address, beside start-up's others (startPageNotices). Start-up's own notices
+// are handed to the router before this (main.go, SetUpgradeOutcome straight after SetStore), so a listener that
+// can't open, which ends the start, never loses them (review 3.6c list r3, P1). Nothing is served before it returns.
+func openServing(r servingRouter, dataDir, hostOverride string, port int, listen string) (net.Listener, error) {
+	ln, serving, err := openListener(dataDir, hostOverride, port, listen)
+	if err != nil {
+		return nil, err
+	}
+	r.SetServing(serving)
+	r.RaiseStartNotices(startPageNotices(hostOverride, serving))
+	return ln, nil
 }
 
 // listenAddr is the address for a port and Listen on choice, --host (hostOverride) deciding the host when given:

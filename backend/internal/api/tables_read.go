@@ -99,15 +99,23 @@ func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
 	if o.Failed {
 		r.migration = configdoc.MigrationResult{Failed: true, Kind: UpgradeFailedKind, Detail: o.Detail}
 	}
+	r.RaiseStartNotices(o.Notices)
+}
+
+// RaiseStartNotices records notices start-up has to say in the store; one it can't record is shown for this run. Start
+// hands over its outcome's first (SetUpgradeOutcome), before it opens its listener, so a start that ends there never
+// loses them; the start-page notice, which needs the address HOPS listens on, comes after (review 3.6c list r3, P1).
+// Called only before HOPS serves (main.go).
+func (r *Router) RaiseStartNotices(ns []store.NewNotice) {
 	if r.storeDB != nil {
-		r.upgradeUnsaved = r.raiseStartNotices(o.Notices)
-	} else {
-		for i, n := range o.Notices {
-			if n.At == 0 {
-				n.At = hopstime.NowMillis()
-			}
-			r.upgradeUnsaved = append(r.upgradeUnsaved, unsavedNotice(n, errors.New("HOPS has no database for its notices"), i))
+		r.upgradeUnsaved = append(r.upgradeUnsaved, r.raiseStartNotices(ns, len(r.upgradeUnsaved))...)
+		return
+	}
+	for _, n := range ns {
+		if n.At == 0 {
+			n.At = hopstime.NowMillis()
 		}
+		r.upgradeUnsaved = append(r.upgradeUnsaved, unsavedNotice(n, errors.New("HOPS has no database for its notices"), len(r.upgradeUnsaved)))
 	}
 }
 

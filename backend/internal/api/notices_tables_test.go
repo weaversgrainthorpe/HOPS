@@ -129,6 +129,40 @@ func TestNoticesThatCouldntBeSavedAreEachShown(t *testing.T) {
 	}
 }
 
+// Review 3.6c list r3, P1: start-up's notices are handed to the router before HOPS opens its listener (so a listener
+// that can't open, which ends the start, never loses them); the start-page notice, which needs the address HOPS
+// listens on, is raised later (RaiseStartNotices) and shown beside them. When the store refuses both, each is shown
+// for the run under an id of its own.
+func TestAStartNoticeRaisedAfterTheOutcomeIsShownBesideIt(t *testing.T) {
+	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	now := hopstime.NowMillis()
+	r.SetUpgradeOutcome(UpgradeOutcome{Notices: []store.NewNotice{{Kind: "upgrade-not-recorded", Detail: "disk I/O error", At: now}}})
+	r.RaiseStartNotices([]store.NewNotice{{Kind: store.StartPagePortKind, Subject: "8080 all 9000 all", Detail: "why", At: now}})
+	if c := countRows(t, storeDB, `SELECT count(*) FROM notices WHERE kind IN ('upgrade-not-recorded', 'start-page-port')`); c != 2 {
+		t.Fatalf("%d of the two start-up notices stored", c)
+	}
+	session := loginTestUser(t, h)
+	_, body, _ := getJSON(t, h, "/api/config?dashboard=", session)
+	noticeWithText(t, body, "and it is in use, but it couldn't note what went wrong")
+	noticeWithText(t, body, `"HOPS is updating" page answered on port 8080`)
+
+	r2, h2, storeDB2 := tablesInstall(t, "v2_basic.v31.json")
+	mustExecT(t, storeDB2, `CREATE TRIGGER no_notices BEFORE INSERT ON notices BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	r2.SetUpgradeOutcome(UpgradeOutcome{Notices: []store.NewNotice{{Kind: store.StartPagePortKind, Subject: "8080 all 9000 all", At: now}}})
+	r2.RaiseStartNotices([]store.NewNotice{{Kind: store.StartPagePortKind, Subject: "8080 all 9000 all", At: now}})
+	_, body, _ = getJSON(t, h2, "/api/config?dashboard=", loginTestUser(t, h2))
+	ids := map[string]bool{}
+	for _, raw := range body["notices"].([]any) {
+		n := raw.(map[string]any)
+		if strings.Contains(fmt.Sprint(n["text"]), "HOPS couldn't save this notice") {
+			ids[fmt.Sprint(n["id"])] = true
+		}
+	}
+	if len(ids) != 2 {
+		t.Fatalf("%d ids for two unsaved notices: %v", len(ids), body["notices"])
+	}
+}
+
 // Review R2 (round 3; S14): damage found in the restored database that couldn't even be recorded is shown for the
 // run as what it is, a failure: red and sticky, like the stored one, never an ordinary warning.
 func TestAnUnsavedRestoredDamagedNoticeIsAFailure(t *testing.T) {

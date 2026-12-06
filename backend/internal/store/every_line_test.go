@@ -439,8 +439,14 @@ func TestEveryMergedLineAsTheReaderSeesIt(t *testing.T) {
 func TestTheStartPageNoticeAsTheReaderSeesIt(t *testing.T) {
 	for _, f := range []struct {
 		name       string
-		page, hops int
-	}{{"the page on HOPS's own port", 9000, 9000}, {"the page on another port", 8080, 9000}} {
+		page, hops StartPageWhere
+	}{
+		{"the page on HOPS's own address", StartPageWhere{9000, "all"}, StartPageWhere{9000, "all"}},
+		{"the page on another port", StartPageWhere{8080, "all"}, StartPageWhere{9000, "all"}},
+		{"the page for this computer only, HOPS for every device", StartPageWhere{9000, "local"}, StartPageWhere{9000, "all"}},
+		{"the page for every device, HOPS for this computer only", StartPageWhere{9000, "all"}, StartPageWhere{9000, "local"}},
+		{"the page on another port and Listen on", StartPageWhere{8080, "all"}, StartPageWhere{9000, "local"}},
+	} {
 		n := Shown(NewNotice{Kind: StartPagePortKind, Subject: StartPagePortSubject(f.page, f.hops), At: 1764568800000, Detail: "why"})
 		if !n.Known || !n.Info {
 			t.Fatalf("%+v", n)

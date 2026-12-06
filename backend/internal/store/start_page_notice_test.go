@@ -6,24 +6,46 @@ import (
 )
 
 // Review review-3.6c-list-r2.md N1 (brief, list fix round 3): the admin's notice when the "HOPS is updating" page
-// couldn't read the saved port tells the truth in both cases. The page normally uses the port HOPS last listened on,
-// which is then the port HOPS uses too: nothing was different for anyone, and the notice says so. When the two
-// differ, it says which port the page answered on, the port HOPS answers on (by the setting's label), and what a
-// browser on that port saw meanwhile. "Again" is when the page can show: a start with an upgrade or a restore.
-func TestTheStartPageNoticeSaysWhatEachPortMeant(t *testing.T) {
+// couldn't read the saved port tells the truth in both cases. The page normally uses the address HOPS last listened
+// on, which is then where HOPS listens too: nothing was different for anyone, and the notice says so. When the two
+// differ, it says where the page answered, where HOPS answers (by the settings' labels), and what a browser saw
+// meanwhile. "Again" is when the page can show: a start with an upgrade or a restore.
+// Review 3.6c list r3, P7: the whole address is compared, not only the port. The page falls back to the address HOPS
+// last listened on (port and Listen on) or HOPS's default (every network connection), while HOPS listens as its
+// settings say; so after Listen on was changed, the two can share a port on different addresses. With --host, both
+// use its host, and only the port can differ.
+func TestTheStartPageNoticeSaysWhatEachAddressMeant(t *testing.T) {
 	const start = `While HOPS was starting (` + MomentMark + `), it couldn't read the port saved in its settings, so its ` +
 		`"HOPS is updating" page answered on port `
 	const again = `; if you see this again after an upgrade or a restore, open Details to see why`
+	all := func(p int) StartPageWhere { return StartPageWhere{Port: p, Listen: "all"} }
+	local := func(p int) StartPageWhere { return StartPageWhere{Port: p, Listen: "local"} }
+	host := func(p int) StartPageWhere { return StartPageWhere{Port: p, Listen: StartPageHostGiven} }
+	sameWords := start + `9000. That is the port HOPS answers on now, so nothing was different for anyone. Nothing to do` + again
+	portWords := start + `8080 instead of 9000, the port HOPS answers on (Settings › Global settings › Server › Port HOPS ` +
+		`answers on). Until HOPS was ready, a browser that opened HOPS on port 9000 found nothing there. Nothing to do now` + again
 	for _, c := range []struct {
 		name       string
-		page, hops int
+		page, hops StartPageWhere
 		want       string
 	}{
-		{"same port", 9000, 9000, start + `9000. That is the port HOPS answers on now, so nothing was different for ` +
-			`anyone. Nothing to do` + again},
-		{"another port", 8080, 9000, start + `8080 instead of 9000, the port HOPS answers on (Settings › Global ` +
-			`settings › Server › Port HOPS answers on). Until HOPS was ready, a browser that opened HOPS on port 9000 ` +
+		{"same address", all(9000), all(9000), sameWords},
+		{"same address, this computer only", local(9000), local(9000), sameWords},
+		{"same port, --host", host(9000), host(9000), sameWords},
+		{"another port", all(8080), all(9000), portWords},
+		{"another port, --host", host(8080), host(9000), portWords},
+		{"same port, the page for this computer only", local(9000), all(9000), start + `9000 only for this computer, ` +
+			`while HOPS answers on it for every device that can reach this computer (Settings › Global settings › Server › ` +
+			`Listen on: "Every network connection"). Until HOPS was ready, a browser on another device that opened HOPS ` +
 			`found nothing there. Nothing to do now` + again},
+		{"same port, the page for every device", all(9000), local(9000), start + `9000 for every device that can reach ` +
+			`this computer, while HOPS answers on it only for this computer (Settings › Global settings › Server › Listen on: ` +
+			`"This computer only"). Until HOPS was ready, other devices could open that page, which says only that HOPS is ` +
+			`updating. Nothing to do now` + again},
+		{"another port and Listen on", all(8080), local(9000), start + `8080 for every device that can reach this ` +
+			`computer, instead of port 9000 only for this computer, where HOPS answers (Settings › Global settings › Server ` +
+			`› Port HOPS answers on and Listen on). Until HOPS was ready, a browser that opened HOPS on port 9000 found ` +
+			`nothing there. Nothing to do now` + again},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			n := Shown(NewNotice{Kind: StartPagePortKind, Subject: StartPagePortSubject(c.page, c.hops), At: 1764568800000, Detail: "why"})
@@ -35,9 +57,12 @@ func TestTheStartPageNoticeSaysWhatEachPortMeant(t *testing.T) {
 			}
 		})
 	}
-	// Ports it can't read (a notice an earlier build stored): said without a port, never a wrong one.
-	n := Shown(NewNotice{Kind: StartPagePortKind, Subject: "9000", At: 1764568800000})
-	if strings.Contains(n.Words, "9000") || !strings.Contains(n.Words, "Nothing to do") {
-		t.Fatalf("%q", n.Words)
+	// A subject that can't be read (only a damaged row could hold one; one producer writes it): said without an
+	// address, never a wrong one.
+	for _, subject := range []string{"", "9000", "8080 all 9000 elsewhere", "8080 host 9000 all"} {
+		n := Shown(NewNotice{Kind: StartPagePortKind, Subject: subject, At: 1764568800000})
+		if strings.Contains(n.Words, "8080") || strings.Contains(n.Words, "9000") || !strings.Contains(n.Words, "Nothing to do") {
+			t.Fatalf("%q: %q", subject, n.Words)
+		}
 	}
 }

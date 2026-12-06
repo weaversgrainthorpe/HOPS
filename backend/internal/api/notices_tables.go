@@ -79,8 +79,9 @@ func unsavedNotice(n store.NewNotice, why error, i int) notice {
 	return out
 }
 
-// raiseStartNotices raises what start-up left to say in the store; what couldn't be raised is kept, shown this run.
-func (r *Router) raiseStartNotices(ns []store.NewNotice) []notice {
+// raiseStartNotices raises what start-up left to say in the store; what couldn't be raised is kept, shown this run,
+// numbered on from the first unsaved one's number (ids of their own, review S8).
+func (r *Router) raiseStartNotices(ns []store.NewNotice, first int) []notice {
 	var unsaved []notice
 	for _, n := range ns {
 		if n.At == 0 {
@@ -89,7 +90,7 @@ func (r *Router) raiseStartNotices(ns []store.NewNotice) []notice {
 		if err := store.RaiseNotice(context.Background(), r.storeDB, n); err != nil {
 			slog.Error("notices: couldn't record a start-up notice; it is shown until HOPS stops", "component", "upgrade",
 				"notice", n.Kind, "error", err)
-			unsaved = append(unsaved, unsavedNotice(n, err, len(unsaved)))
+			unsaved = append(unsaved, unsavedNotice(n, err, first+len(unsaved)))
 		}
 	}
 	return unsaved

@@ -361,6 +361,10 @@ func run() bool {
 	startTime := time.Now()
 	apiRouter, router := api.NewRouter(db, authService, cfg, settingsSvc, startTime, discoveryStore, discoveryOrch, migration)
 	apiRouter.SetStore(storeDB)
+	// Everything start-up has to say is recorded now, before anything can end this start (a listener that can't
+	// open does): only the start-page notice, which needs the address HOPS listens on, comes later (openServing;
+	// review 3.6c list r3, P1).
+	apiRouter.SetUpgradeOutcome(upgradeOutcome)
 	if upgradeOutcome.SampleAddProblem != nil { // the store's add (the old add above doesn't run beside it)
 		sampleAddErr = upgradeOutcome.SampleAddProblem
 	}
@@ -425,16 +429,11 @@ func run() bool {
 	// used, HOPS goes back to the last one that worked and says so.
 	// The pages shown before HOPS serves itself read the same settings, the same way (startListenAddr).
 	port, listen := store.ListenOf(settingsSvc.Snapshot())
-	ln, serving, err := openListener(cfg.DataDir, cfg.BindHost, port, listen)
+	ln, err := openServing(apiRouter, cfg.DataDir, cfg.BindHost, port, listen)
 	if err != nil {
 		slog.Error("server failed to start", "error", err)
 		os.Exit(1)
 	}
-	apiRouter.SetServing(serving)
-	// What start-up left to say, raised now HOPS listens (nothing is served before srv.Serve below): with the "HOPS is
-	// updating" page that couldn't read the saved port, told to the admin with the port HOPS answers on (Q1, N1).
-	upgradeOutcome.Notices = append(upgradeOutcome.Notices, startPageNotices(serving.Port)...)
-	apiRouter.SetUpgradeOutcome(upgradeOutcome)
 	addr := ln.Addr().String()
 	srv := &http.Server{
 		Handler:           router,
@@ -504,7 +503,7 @@ func runSafeMode(cfg *config.Config, unsafe *database.UnsafeStartError) {
 // serveSafeMode serves the "HOPS can't start safely" page until ctx is done, taking the "HOPS is updating" page's
 // listener over when it is shown (the step it covered failed).
 func serveSafeMode(ctx context.Context, cfg *config.Config, unsafe *database.UnsafeStartError) {
-	addr, _ := startPageAddr(cfg) // why is in the log; the page itself is what the admin sees
+	addr, _, _ := startPageAddr(cfg) // why is in the log; the page itself is what the admin sees
 	// The admin signs in against the data folder's database, through a private copy (owner, 2026-11-30,
 	// "Read-only sign-in"); with none there, no one can, and the page says the log says why.
 	if db := filepath.Join(cfg.DataDir, "hops.db"); unsafe.DB == "" && exists(db) {

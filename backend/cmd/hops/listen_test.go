@@ -1,14 +1,19 @@
 package main
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // freePort is a port nothing listens on right now.
@@ -124,5 +129,92 @@ func TestOpenListenerFallbackKeepsTheWantedListenOn(t *testing.T) {
 	}
 	if _, l, _ := safemode.LastAddr(dir); l != settings.ListenLocal {
 		t.Fatalf("remembered listen %q", l)
+	}
+}
+
+// Review 3.6c list r3, P1: everything start-up has to say is handed to the router (SetUpgradeOutcome, which records
+// it) before HOPS opens its listener. A listener that can't open ends the start (os.Exit), and an upgrade already
+// committed never makes its notices again, so recording them after it lost them for good. run() is read as written:
+// the hand-over comes before the listener is opened.
+func TestStartUpsNoticesAreRecordedBeforeHOPSListens(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var run *ast.FuncDecl
+	for _, d := range f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Name.Name == "run" && fd.Recv == nil {
+			run = fd
+		}
+	}
+	if run == nil {
+		t.Fatal("main.go has no run()")
+	}
+	handedOver, listens := token.NoPos, token.NoPos
+	ast.Inspect(run.Body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		var name string
+		switch fn := call.Fun.(type) {
+		case *ast.Ident:
+			name = fn.Name
+		case *ast.SelectorExpr:
+			name = fn.Sel.Name
+		}
+		switch {
+		case name == "SetUpgradeOutcome" && handedOver == token.NoPos:
+			handedOver = call.Pos()
+		case (name == "openServing" || name == "openListener") && listens == token.NoPos:
+			listens = call.Pos()
+		}
+		return true
+	})
+	if handedOver == token.NoPos || listens == token.NoPos {
+		t.Fatalf("run() has no SetUpgradeOutcome (%v) or no listener opened (%v)", handedOver, listens)
+	}
+	if handedOver > listens {
+		t.Fatal("run() opens HOPS's listener before it hands start-up's notices to the router: a listener that can't open " +
+			"ends the start, and those notices are lost")
+	}
+}
+
+// startRouterSeen is a servingRouter that keeps what it was told.
+type startRouterSeen struct {
+	serving *api.Serving
+	raised  []store.NewNotice
+}
+
+func (s *startRouterSeen) SetServing(v api.Serving)               { s.serving = &v }
+func (s *startRouterSeen) RaiseStartNotices(ns []store.NewNotice) { s.raised = append(s.raised, ns...) }
+
+// openServing tells the router where HOPS answers, and raises the start-page notice with that address, only once the
+// listener is open; one that can't open tells it nothing (start-up's own notices were recorded before: see above).
+func TestOpenServingRaisesTheStartPageNoticeOnceHOPSListens(t *testing.T) {
+	pageFellBack = &fellBack{where: store.StartPageWhere{Port: 8080, Listen: settings.ListenAll}, why: "no database"}
+	t.Cleanup(func() { pageFellBack = nil })
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	seen := &startRouterSeen{}
+	if _, err := openServing(seen, t.TempDir(), "", busy.Addr().(*net.TCPAddr).Port, settings.ListenLocal); err == nil {
+		t.Fatal("a busy address opened")
+	}
+	if seen.serving != nil || len(seen.raised) != 0 {
+		t.Fatalf("told the router with no listener: %+v", seen)
+	}
+	port := freePort(t)
+	ln, err := openServing(seen, t.TempDir(), "", port, settings.ListenLocal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	want := store.StartPagePortSubject(store.StartPageWhere{Port: 8080, Listen: settings.ListenAll},
+		store.StartPageWhere{Port: port, Listen: settings.ListenLocal})
+	if seen.serving == nil || seen.serving.Port != port || len(seen.raised) != 1 || seen.raised[0].Subject != want {
+		t.Fatalf("serving %+v, raised %+v; want the notice %q", seen.serving, seen.raised, want)
 	}
 }

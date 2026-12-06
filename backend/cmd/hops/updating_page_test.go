@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
@@ -222,14 +223,14 @@ func TestTheStartPagesListenWhereHOPSWill(t *testing.T) {
 	cfg := &config.Config{DataDir: dir, BindHost: "127.0.0.1"}
 	want := "127.0.0.1:" + strconv.Itoa(saved)
 	// No remembered address (a HOPS 2 data folder, or one an older HOPS never started in).
-	if a, why := startListenAddr(cfg); a != want || why != "" {
+	if a, _, why := startListenAddr(cfg); a != want || why != "" {
 		t.Fatalf("no remembered address: %s (%q), want %s", a, why, want)
 	}
 	// A remembered address that isn't the saved one (the port was changed and HOPS not yet restarted).
 	if err := safemode.RememberAddr(dir, stale, settings.ListenAll); err != nil {
 		t.Fatal(err)
 	}
-	if a, why := startListenAddr(cfg); a != want || why != "" {
+	if a, _, why := startListenAddr(cfg); a != want || why != "" {
 		t.Fatalf("a stale remembered address: %s (%q), want %s", a, why, want)
 	}
 	// The updating page answers there.
@@ -255,7 +256,7 @@ func TestTheStartPagesListenWhereHOPSWill(t *testing.T) {
 		t.Fatal(err)
 	}
 	pdb.Close()
-	if a, why := startListenAddr(cfg); a != "127.0.0.1:"+strconv.Itoa(restored) || why != "" {
+	if a, _, why := startListenAddr(cfg); a != "127.0.0.1:"+strconv.Itoa(restored) || why != "" {
 		t.Fatalf("a staged restore: %s (%q), want the restored backup's port %d", a, why, restored)
 	}
 	if err := os.Remove(pending); err != nil {
@@ -265,14 +266,14 @@ func TestTheStartPagesListenWhereHOPSWill(t *testing.T) {
 	if err := os.WriteFile(dbPath, []byte("not a database"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if a, why := startListenAddr(cfg); a != "127.0.0.1:"+strconv.Itoa(stale) || why == "" {
+	if a, _, why := startListenAddr(cfg); a != "127.0.0.1:"+strconv.Itoa(stale) || why == "" {
 		t.Fatalf("unreadable data: %s (%q), want the last address and why", a, why)
 	}
 	// Nothing remembered either: HOPS's default port, and why.
 	if err := os.Remove(filepath.Join(dir, safemode.LastPortFile)); err != nil {
 		t.Fatal(err)
 	}
-	if a, why := startListenAddr(cfg); a != "127.0.0.1:8080" || why == "" {
+	if a, _, why := startListenAddr(cfg); a != "127.0.0.1:8080" || why == "" {
 		t.Fatalf("unreadable data, nothing remembered: %s (%q), want the default port and why", a, why)
 	}
 }
@@ -289,26 +290,34 @@ func TestAStartPageThatCouldntReadThePortTellsTheAdmin(t *testing.T) {
 	}
 	showUpdatingPage(cfg, "a step")
 	stopUpdatingPage()
+	page := store.StartPageWhere{Port: port, Listen: settings.ListenLocal} // pageAt's last address
 	for _, c := range []struct {
 		name string
-		hops int
-		want string
+		host string
+		hops api.Serving
+		want store.StartPageWhere
+		says string
 	}{
-		{"HOPS on the page's port", port, strconv.Itoa(port) + ". That is the port HOPS answers on now, so nothing was different for anyone."},
-		{"HOPS on another port", port + 1, strconv.Itoa(port) + " instead of " + strconv.Itoa(port+1) + ", the port HOPS answers on"},
+		{"HOPS on the page's address", "", api.Serving{Port: port, Listen: settings.ListenLocal}, page,
+			strconv.Itoa(port) + ". That is the port HOPS answers on now, so nothing was different for anyone."},
+		{"HOPS on another port", "", api.Serving{Port: port + 1, Listen: settings.ListenLocal}, store.StartPageWhere{Port: port + 1, Listen: settings.ListenLocal},
+			strconv.Itoa(port) + " instead of " + strconv.Itoa(port+1) + ", the port HOPS answers on"},
+		// Review 3.6c list r3, P7: the whole address, not only the port.
+		{"HOPS on the page's port for every device", "", api.Serving{Port: port, Listen: settings.ListenAll}, store.StartPageWhere{Port: port, Listen: settings.ListenAll},
+			strconv.Itoa(port) + " only for this computer, while HOPS answers on it for every device"},
 	} {
-		ns := startPageNotices(c.hops)
+		ns := startPageNotices(c.host, c.hops)
 		if len(ns) != 1 {
 			t.Fatalf("%s: %d notices, want one: %+v", c.name, len(ns), ns)
 		}
 		n := ns[0]
-		if n.Kind != "start-page-port" || n.Subject != store.StartPagePortSubject(port, c.hops) || n.Detail == "" {
+		if n.Kind != "start-page-port" || n.Subject != store.StartPagePortSubject(page, c.want) || n.Detail == "" {
 			t.Fatalf("%s: %+v", c.name, n)
 		}
 		n.At = 1700000000000
 		shown := store.Shown(n)
 		want := "While HOPS was starting (" + shown.When + "), it couldn't read the port saved in its settings, so its " +
-			"\"HOPS is updating\" page answered on port " + c.want
+			"\"HOPS is updating\" page answered on port " + c.says
 		if !shown.Known || !strings.HasPrefix(shown.Words, want) || !strings.Contains(shown.Words, "Nothing to do") {
 			t.Fatalf("%s: words %q, want them to start %q and say there is nothing to do", c.name, shown.Words, want)
 		}
@@ -319,7 +328,7 @@ func TestAStartPageThatCouldntReadThePortTellsTheAdmin(t *testing.T) {
 	cfg = &config.Config{DataDir: filepath.Dir(dbPath), BindHost: "127.0.0.1"}
 	showUpdatingPage(cfg, "a step")
 	stopUpdatingPage()
-	if ns := startPageNotices(0); len(ns) != 0 {
+	if ns := startPageNotices("", api.Serving{}); len(ns) != 0 {
 		t.Fatalf("a page that read the port raised %+v", ns)
 	}
 }
