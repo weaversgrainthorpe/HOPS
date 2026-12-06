@@ -1001,6 +1001,21 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(screen.queryByTestId('warnings-not-kept')).toBeNull();
   });
 
+  // Round 9 of the 3.6c list fixes, item 4 (tenet 12): the warnings box's heading is THE group heading (app.css
+  // .line-group), the same element and look as the notices' list and the Import dialog's groups.
+  it('the warnings heading is the shared group heading, straight over its list', async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [fileRow('r1', 'http://wiki.lan/')], recentHosts: [], phase: '', warnings: ['w1'], warningsNotKept: '' });
+    render(Page);
+    const li = await screen.findByText('w1');
+    const list = li.closest('ul')!;
+    expect(list.closest('.status-banner.warnings')).not.toBeNull();
+    expect(list.parentElement?.className).toBe('line-group');
+    const heading = list.previousElementSibling!;
+    expect(heading.tagName).toBe('STRONG');
+    expect(heading.className).toBe('line-group-heading');
+    expect(heading.textContent).toBe('The check finished, but some things may be missing:');
+  });
+
   it('Task 161 fix round: no note when every warning is here', async () => {
     m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [fileRow('r1', 'http://wiki.lan/')], recentHosts: [], phase: '', warnings: [], warningsNotKept: '' });
     render(Page);

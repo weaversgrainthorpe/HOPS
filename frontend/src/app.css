@@ -1024,7 +1024,8 @@ details.list ul {
 
 /* THE group of lines under its own small heading (review 3.6c list r7, R7-6; tenet 12):
    <div class="line-group"><strong class="line-group-heading">…</strong><ul>…</ul></div>, one look everywhere (the
-   upgrade list's groups in a notice, the Import dialog's "Check these" and "You may want to look at"): a bold heading
+   upgrade list's groups in a notice, the Import dialog's "Check these" and "You may want to look at", a Discovery scan's
+   warnings): a bold heading
    on its own line, its list just under it, and each group a little apart from what is above it. */
 .line-group-heading {
   display: block;

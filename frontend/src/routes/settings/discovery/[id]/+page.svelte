@@ -1279,21 +1279,26 @@
       <div class="status-banner boxed warnings" role="alert">
         <Icon icon="mdi:alert-outline" width="20" />
         <div>
-          <strong>{warningsHeading(scan.state, scanWord)}</strong>
-          <ul>
-            {#each warnings as w}<li>{w}</li>{/each}
-            {#each fileWarnings as w}<li>{w}</li>{/each}
-            {#if warningsLost}
-              <!-- Task 161 follow-up (N10): a warning that couldn't be saved is a real failure: the warnings box. -->
-              <li data-testid="warnings-lost">{warningsLost}</li>
-            {/if}
-            {#if outOfTime}
-              <li data-testid="out-of-time-warning">
-                {outOfTime} See what HOPS couldn't finish in
-                <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#out-of-time`}>Discovery › Diagnostics</a>.
-              </li>
-            {/if}
-          </ul>
+          <!-- THE group heading over its list (app.css .line-group; tenet 12): the same element and look as the notices'
+               list and the Import dialog's groups, inside the banner's text as theirs are (round 9 of the 3.6c list
+               fixes, item 4). -->
+          <div class="line-group">
+            <strong class="line-group-heading">{warningsHeading(scan.state, scanWord)}</strong>
+            <ul>
+              {#each warnings as w}<li>{w}</li>{/each}
+              {#each fileWarnings as w}<li>{w}</li>{/each}
+              {#if warningsLost}
+                <!-- Task 161 follow-up (N10): a warning that couldn't be saved is a real failure: the warnings box. -->
+                <li data-testid="warnings-lost">{warningsLost}</li>
+              {/if}
+              {#if outOfTime}
+                <li data-testid="out-of-time-warning">
+                  {outOfTime} See what HOPS couldn't finish in
+                  <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#out-of-time`}>Discovery › Diagnostics</a>.
+                </li>
+              {/if}
+            </ul>
+          </div>
         </div>
       </div>
     {/if}
@@ -1548,7 +1553,8 @@
     align-items: flex-start;
     margin: 0 0 1rem;
   }
-  .warnings ul { margin: 0; padding-left: 1.4rem; font-size: var(--font-small); }
+  /* The list's spacing under its heading is app.css's .line-group. */
+  .warnings ul { padding-left: 1.4rem; font-size: var(--font-small); }
   .warnings li { margin: 0.15rem 0; }
 
   .curate-toolbar .hidden-ticked {
