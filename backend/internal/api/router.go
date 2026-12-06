@@ -107,10 +107,10 @@ type Router struct {
 	// cleanupWaitUnread: why HOPS couldn't read whether an upgrade's wait before the first backup clean-up applies
 	// ("" when it could): it waits a day to be safe, and says so (backups_tables.go startBackups).
 	cleanupWaitUnread string
-	cleanupStop      chan struct{}   // stops the daily backup cleanup
-	sizeNotes        sizeNoteState   // tiles whose unknown size became Medium (notices.go)
-	grownNotes       sizeNoteState   // folders the move to 3.2 made bigger (notices.go, ruling E)
-	keyNotes         sizeNoteState   // tiles whose stored address holds a password or key (stored_keys_notice.go)
+	cleanupStop       chan struct{} // stops the daily backup cleanup
+	sizeNotes         sizeNoteState // tiles whose unknown size became Medium (notices.go)
+	grownNotes        sizeNoteState // folders the move to 3.2 made bigger (notices.go, ruling E)
+	keyNotes          sizeNoteState // tiles whose stored address holds a password or key (stored_keys_notice.go)
 	// storedKeysProblem: the one-time stored-keys check couldn't run (a warning notice; it runs again).
 	storedKeysProblem string
 	v2Notes           v2NoteState          // HOPS 2 settings the upgrade did not carry over (v2_globals.go)
