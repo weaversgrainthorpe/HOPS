@@ -3,8 +3,10 @@ package api
 import (
 	"fmt"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Number of backups kept (Task 172): the notice when the saved number can't be used. (The move from 3.0/3.1's
@@ -23,8 +25,9 @@ func (r *Router) backupCountUnreadableNotice() (notice, bool) {
 	}
 	return notice{
 		ID: "backup-count-unreadable",
-		Text: fmt.Sprintf("Couldn't read Number of backups kept, so HOPS uses %d. Set it again in Settings › Global settings › Backups.",
-			database.DefaultKeptBackups),
+		// The words of any other setting HOPS can't use (settings_unusable_notice.go; review 3.6c list r7, R7-5).
+		Text: fmt.Sprintf("HOPS can't use the saved value of \"%s\", so it uses its default, %s. Open Settings › Global "+
+			"settings › Backups, choose a number and click Save.", store.SettingLabel(settings.KeyBackupCount), counted.Text(database.DefaultKeptBackups)),
 		Level:  "warning",
 		Sticky: true,
 		Link:   globalBackupsLink,

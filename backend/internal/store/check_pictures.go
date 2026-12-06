@@ -81,10 +81,11 @@ func (p PictureProblem) Plain(missing bool) string {
 		if len(e.Uses) > 0 {
 			s += "; it is used by " + usesPhrase(e.Uses, 0)
 		}
+		// Where to put it right, with that page's own button words (review 3.6c list r7, R7-2; HOPS lists say Delete).
 		if e.Table == "backgrounds" {
-			s += ". Remove it (HOPS then shows what's behind), or add the same picture again"
+			s += ". Delete it on Settings › Backgrounds (HOPS then shows what's behind), or add the same picture again there with Upload backgrounds"
 		} else {
-			s += ". Remove it (HOPS then shows its generic icon), or add the same picture again"
+			s += ". Delete it on Settings › Icons (HOPS then shows its generic icon), or add the same picture again there with Upload icons"
 		}
 		parts = append(parts, s)
 	}

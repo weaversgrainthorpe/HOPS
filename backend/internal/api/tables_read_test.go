@@ -646,3 +646,36 @@ func oldPictureBytes(t *testing.T, rel string) []byte {
 	}
 	return buf.Bytes()
 }
+
+// Review 3.6c list r7, R7-2: the start-up notice of pictures whose files are missing is counted from every missing
+// picture (not the capped list), says it once, and each line names the page to fix it on.
+func TestTablesMissingPicturesNoticeIsCounted(t *testing.T) {
+	r, _, storeDB := tablesInstall(t, "real_weavers.json")
+	dir := filepath.Join(r.config.DataDir, "pictures")
+	files, _ := filepath.Glob(filepath.Join(dir, "*"))
+	if len(files) < 3 {
+		t.Fatalf("want 3 picture files, have %d", len(files))
+	}
+	if err := os.Remove(files[0]); err != nil {
+		t.Fatal(err)
+	}
+	one := picturesAtStart(storeDB, dir, "")
+	if one == nil || !strings.HasPrefix(one.Text, "1 picture's file is missing: ") ||
+		strings.Count(one.Text, "HOPS's data folder") != 1 || !strings.Contains(one.Text, " on Settings › ") ||
+		!strings.Contains(one.Text, "or add the same picture again there with Upload ") {
+		t.Fatalf("one picture: %+v", one)
+	}
+	t.Logf("NOTICE pictures whose files are missing, one picture: %s", one.Text)
+	for _, f := range files[1:3] {
+		if err := os.Remove(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func(n int) { picturesListed = n }(picturesListed)
+	picturesListed = 1
+	several := picturesAtStart(storeDB, dir, "")
+	if several == nil || !strings.HasPrefix(several.Text, "3 pictures' files are missing: ") || !strings.Contains(several.Text, ". And 2 more.") {
+		t.Fatalf("several pictures: %+v", several)
+	}
+	t.Logf("NOTICE pictures whose files are missing, 3 pictures, 1 listed: %s", several.Text)
+}

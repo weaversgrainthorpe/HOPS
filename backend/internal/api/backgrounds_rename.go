@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -141,13 +142,15 @@ func (r *Router) bgUploadsClashNotice() (notice, bool) {
 const noticeBgRename = "background-uploads-rename-failed"
 
 func (r *Router) bgRenameNotice() (notice, bool) {
-	if r.bgRenameProblem == "" {
+	if r.bgRenameErr == nil {
 		return notice{}, false
 	}
+	// Plain words in the text; Go's error, with its path, only behind Details (review 3.6c list r7, R7-3).
 	return notice{
 		ID: noticeBgRename,
-		Text: "HOPS couldn't rename the background category \"Uploaded\" to \"Uploads\" when it started (" + r.bgRenameProblem +
-			"). Your backgrounds are fine; the category keeps its old name. " + checkDataFolder + " Then " + restartHow + ".",
-		Level: "warning",
+		Text: "HOPS couldn't rename the background category \"Uploaded\" to \"Uploads\" when it started: " + plainerr.Reason(r.bgRenameErr) +
+			". Your backgrounds are fine; the category keeps its old name. " + checkDataFolder + " Then " + restartHow + ".",
+		Detail: r.bgRenameErr.Error(),
+		Level:  "warning",
 	}, true
 }

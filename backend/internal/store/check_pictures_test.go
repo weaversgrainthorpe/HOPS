@@ -31,7 +31,9 @@ func TestCheckFindsAMissingFile(t *testing.T) {
 	}
 	words := c.Missing[0].Plain(true)
 	plainWords(t, words)
-	for _, want := range []string{`the icon "Plex"`, "has gone from HOPS's data folder", `the tile "A" in the "One" tab`, "Remove it"} {
+	for _, want := range []string{`the icon "Plex"`, "has gone from HOPS's data folder", `the tile "A" in the "One" tab`,
+		// Review 3.6c list r7, R7-2: the place, and the button word that page shows.
+		"Delete it on Settings › Icons (HOPS then shows its generic icon), or add the same picture again there with Upload icons"} {
 		if !strings.Contains(words, want) {
 			t.Errorf("%q doesn't say %q", words, want)
 		}

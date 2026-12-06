@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
@@ -29,9 +30,18 @@ const noticeStoredKeysUnchecked = "addresses-with-keys-unchecked"
 // tileDialogHow is THE words for opening a tile's dialog (tenet 12: the import result and this notice).
 const tileDialogHow = "open the dashboard, click the pencil in the top bar, then the tile's own pencil to open its dialog"
 
-var storedKeysLead = "Some tiles' addresses, brought in by an import before this version of HOPS, hold a password or key, " +
-	"which everyone who can see the dashboard can read. HOPS hasn't changed them. To take one out: " + tileDialogHow +
-	", remove the password (the name:password@ part) or the key (the part after \"?\" that holds it) from Address or Away address, and click Save. The tiles: "
+// storedKeysLead is the notice's words before its n tiles: counted, true of a key typed by hand as much as an imported
+// one, and in the words of the upgrade list's sister line (address-has-key; review 3.6c list r7, R7-1).
+func storedKeysLead(n int) string {
+	const how = ", remove the password (the name:password@ part) or the key (the part after \"?\" that holds it) from " +
+		"Address or Away address, and click Save. "
+	if n == 1 {
+		return "1 tile's address holds a password or key, which everyone who can see its dashboard can read. HOPS hasn't " +
+			"changed it. To take it out: " + tileDialogHow + how + "The tile: "
+	}
+	return counted.Text(n) + " tiles' addresses hold a password or key, which everyone who can see their dashboards can " +
+		"read. HOPS hasn't changed them. To take one out: " + tileDialogHow + how + "The tiles: "
+}
 
 // storedKeyItems lists each tile in doc whose address or away address holds a password or key.
 func storedKeyItems(doc configdoc.Obj) []string {
@@ -85,7 +95,7 @@ func (r *Router) storedKeysOnce() {
 		return
 	}
 	if items := storedKeyItems(doc); len(items) > 0 {
-		r.keyNotes.prefix, r.keyNotes.lead, r.keyNotes.retried = noticeStoredKeysPrefix, func(int) string { return storedKeysLead }, true
+		r.keyNotes.prefix, r.keyNotes.lead, r.keyNotes.retried = noticeStoredKeysPrefix, storedKeysLead, true
 		r.keyNotes.add(items...)
 		r.armList(&r.keyNotes) // kept until dismissed, across restarts
 		r.keyNotes.mu.Lock()

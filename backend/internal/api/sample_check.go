@@ -69,18 +69,21 @@ func saveChecksProblem(svc settings.Reader, doc configdoc.Obj) error {
 func (r *Router) checkSample() {
 	if err := sampleSaveProblem(r.settings); err != nil {
 		slog.Error("the built-in Sample fails the save checks; a fresh install or factory reset would write it", "component", "api", "error", err)
-		r.sampleProblem = err.Error()
+		r.sampleErr = err
 	}
 }
 
 func (r *Router) sampleNotice() (notice, bool) {
-	if r.sampleProblem == "" {
+	if r.sampleErr == nil {
 		return notice{}, false
 	}
+	// Plain words, where to report it, and the raw error only behind Details (review 3.6c list r7, R7-4).
 	return notice{
 		ID: noticeSampleInvalid,
-		Text: "The built-in Sample dashboard in this build fails HOPS's own save checks (" + r.sampleProblem +
-			"). Factory reset is refused until a fixed build is installed; please report this.",
+		Text: "The built-in Sample dashboard in this build fails HOPS's own checks, so Factory reset is refused until a " +
+			"fixed build is installed. Your own dashboards are not affected. Please report it: About HOPS (the ⓘ in the " +
+			"top bar) › Report issue.",
+		Detail: r.sampleErr.Error(),
 		Level:  "warning",
 		Sticky: true,
 	}, true

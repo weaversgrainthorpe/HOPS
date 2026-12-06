@@ -99,3 +99,56 @@ func TestStoredKeysNoticeUnsavedIsRetried(t *testing.T) {
 		t.Errorf("marked done although the notice wasn't saved (%d, %v)", n, err)
 	}
 }
+
+// storedKeysNoticeText is the stored-keys start-up notice's text for a dashboard "Home" whose tiles have these
+// names and addresses, or "" when there is none.
+func storedKeysNoticeText(t *testing.T, tiles [][2]string) string {
+	t.Helper()
+	legacy := legacyDash("Home")
+	group := legacy["tabs"].([]any)[0].(map[string]any)["groups"].([]any)[0].(map[string]any)
+	var entries []any
+	for i, tl := range tiles {
+		entries = append(entries, map[string]any{"id": "e" + string(rune('1'+i)), "name": tl[0], "url": tl[1], "order": i})
+	}
+	group["entries"] = entries
+	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{legacy}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(doc)
+	_, h, _ := setupTestRouterCore(t, string(b), nil, nil, t.TempDir())
+	for _, n := range noticesOf(t, getView(t, newClient(t, h))) {
+		if strings.HasPrefix(n["id"].(string), noticeStoredKeysPrefix) {
+			return n["text"].(string)
+		}
+	}
+	return ""
+}
+
+// Review 3.6c list r7, R7-1: counted at one and at several, true for a key typed by hand as much as an imported one,
+// and in the upgrade list's sister line's words ("… which everyone who can see … can read. HOPS hasn't changed it.").
+func TestStoredKeysNoticeIsCounted(t *testing.T) {
+	one := storedKeysNoticeText(t, [][2]string{{"Plex", "https://plex.example.com/web?X-Plex-Token=SECRET-STORED"}})
+	if want := `1 tile's address holds a password or key, which everyone who can see its dashboard can read. HOPS hasn't ` +
+		`changed it. To take it out: open the dashboard, click the pencil in the top bar, then the tile's own pencil to ` +
+		`open its dialog, remove the password (the name:password@ part) or the key (the part after "?" that holds it) ` +
+		`from Address or Away address, and click Save. The tile: "Plex" on dashboard "Home" (its address).`; one != want {
+		t.Errorf("one tile:\n got %q\nwant %q", one, want)
+	}
+	t.Logf("NOTICE tile addresses holding a password or key, one tile: %s", one)
+	several := storedKeysNoticeText(t, [][2]string{
+		{"Plex", "https://plex.example.com/web?X-Plex-Token=SECRET-STORED"},
+		{"Router", "https://admin:SECRET-PW@router.example.com/"},
+	})
+	if want := `2 tiles' addresses hold a password or key, which everyone who can see their dashboards can read. HOPS ` +
+		`hasn't changed them. To take one out: open the dashboard, click the pencil in the top bar, then the tile's own ` +
+		`pencil to open its dialog, remove the password (the name:password@ part) or the key (the part after "?" that ` +
+		`holds it) from Address or Away address, and click Save. The tiles: "Plex" on dashboard "Home" (its address); ` +
+		`"Router" on dashboard "Home" (its address).`; several != want {
+		t.Errorf("several tiles:\n got %q\nwant %q", several, want)
+	}
+	t.Logf("NOTICE tile addresses holding a password or key, several tiles: %s", several)
+	if strings.Contains(one+several, "SECRET") || strings.Contains(one+several, "brought in by an import") {
+		t.Errorf("notice quotes a key or says only imports: %q / %q", one, several)
+	}
+}

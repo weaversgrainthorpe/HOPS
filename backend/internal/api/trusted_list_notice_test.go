@@ -1,7 +1,6 @@
 package api
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -12,9 +11,14 @@ import (
 func TestTrustedListNotice(t *testing.T) {
 	r, _, _ := setupTestRouterCore(t, "", nil, map[string]string{rawSettingPrefix + "trusted_proxies": "not an address"}, t.TempDir())
 	n, ok := r.trustedListNotice()
-	if !ok || !strings.Contains(n.Text, "doesn't trust that proxy") || !strings.Contains(n.Text, "Settings › Global settings › Sign-in & security") {
-		t.Fatalf("damaged list: notice %v %q, want it said with where to fix it", ok, n.Text)
+	// Review 3.6c list r7, R7-10: what that does to the admin, and where to fix it.
+	if want := `A saved trusted proxy address couldn't be read, so HOPS doesn't trust that proxy: everyone who reaches ` +
+		`HOPS through it looks like the proxy itself, and the sign-in limits count them all as one. Open Settings › ` +
+		`Global settings › Sign-in & security, check Trusted proxy addresses, click Save, then restart HOPS (Settings › ` +
+		`Global settings › Restart HOPS).`; !ok || n.Text != want {
+		t.Fatalf("damaged list: notice %v\n got %q\nwant %q", ok, n.Text, want)
 	}
+	t.Logf("NOTICE a trusted proxy address can't be read: %s", n.Text)
 	if len(r.trustedProxies) != 0 {
 		t.Errorf("damaged list: trusting %v, want no proxy", r.trustedProxies)
 	}

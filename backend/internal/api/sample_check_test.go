@@ -17,8 +17,8 @@ func TestSample_PassesSaveChecks(t *testing.T) {
 	if err := sampleSaveProblem(r.settings); err != nil {
 		t.Fatalf("the built-in Sample fails the save checks: %v", err)
 	}
-	if r.sampleProblem != "" {
-		t.Fatalf("start-up recorded a Sample problem: %s", r.sampleProblem)
+	if r.sampleErr != nil {
+		t.Fatalf("start-up recorded a Sample problem: %v", r.sampleErr)
 	}
 	if _, ok := r.sampleNotice(); ok {
 		t.Fatal("a valid Sample shows a notice")
@@ -56,11 +56,15 @@ func TestSaveChecksProblem_RefusesWhatASaveRefuses(t *testing.T) {
 // GET /api/config (the reset handler re-runs the checks and refuses).
 func TestSampleProblem_StickyNotice(t *testing.T) {
 	r, _, db := setupTestRouterCore(t, "", nil, nil, t.TempDir())
-	r.sampleProblem = "sample dashboard \"sample\": injected"
+	r.sampleErr = errors.New("sample dashboard \"sample\": injected")
 	n, ok := r.sampleNotice()
-	if !ok || !n.Sticky || n.Level != "warning" || !strings.Contains(n.Text, "injected") {
-		t.Fatalf("sampleNotice = %+v, %v", n, ok)
+	// Review 3.6c list r7, R7-4: plain words, the raw error only behind Details, and where to report it.
+	if want := `The built-in Sample dashboard in this build fails HOPS's own checks, so Factory reset is refused until a ` +
+		`fixed build is installed. Your own dashboards are not affected. Please report it: About HOPS (the ⓘ in the top ` +
+		`bar) › Report issue.`; !ok || !n.Sticky || n.Level != "warning" || n.Text != want || n.Detail != `sample dashboard "sample": injected` {
+		t.Fatalf("sampleNotice = %+v, %v\nwant text %q", n, ok, want)
 	}
+	t.Logf("NOTICE the built-in Sample fails HOPS's own checks: %s", n.Text)
 	stored, err := configdoc.Load(db)
 	if err != nil {
 		t.Fatal(err)

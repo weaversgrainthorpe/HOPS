@@ -9,8 +9,10 @@ func (r *Router) trustedListNotice() (notice, bool) {
 	}
 	return notice{
 		ID: "trusted-proxies-unreadable",
-		Text: "A saved trusted proxy address couldn't be read, so HOPS doesn't trust that proxy until the list is saved again. " +
-			"Open Settings › Global settings › Sign-in & security, check Trusted proxy addresses, click Save, then restart HOPS.",
+		// What that does to the admin (review 3.6c list r7, R7-10), and where to put it right.
+		Text: "A saved trusted proxy address couldn't be read, so HOPS doesn't trust that proxy: everyone who reaches HOPS " +
+			"through it looks like the proxy itself, and the sign-in limits count them all as one. Open Settings › Global " +
+			"settings › Sign-in & security, check Trusted proxy addresses, click Save, then " + restartHow + ".",
 		Level:  "warning",
 		Sticky: true,
 	}, true

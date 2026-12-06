@@ -51,9 +51,12 @@ func noticeByID(ns []notice, id string) *notice {
 func TestBackupCountUnreadable_SaidAsANoticeAndOnTheBackupsPage(t *testing.T) {
 	r, h := oldInstall(t, map[string]string{rawSettingPrefix + "backup_count": "2"}, 0)
 	n := noticeByID(r.backupNotices(true), "backup-count-unreadable")
-	if n == nil || !n.Sticky || !strings.HasPrefix(n.Text, "Couldn't read Number of backups kept, so HOPS uses 100.") {
-		t.Fatalf("the unreadable notice: %+v", n)
+	// Review 3.6c list r7, R7-5: the same words as any other setting HOPS can't use (settings_unusable_notice.go).
+	if want := `HOPS can't use the saved value of "Number of backups kept", so it uses its default, 100. Open Settings › ` +
+		`Global settings › Backups, choose a number and click Save.`; n == nil || !n.Sticky || n.Text != want {
+		t.Fatalf("the unreadable notice: %+v\nwant text %q", n, want)
 	}
+	t.Logf("NOTICE Number of backups kept can't be used: %s", n.Text)
 	if p := r.backupManager.Retention(); p.Count != database.DefaultKeptBackups || !p.Unreadable {
 		t.Fatalf("retention: %+v", p)
 	}

@@ -79,13 +79,14 @@ func picturesAtStart(db *sql.DB, dir, extra string) *notice {
 	parts := make([]string, 0, picturesListed+1)
 	for i, p := range c.Missing {
 		if i == picturesListed {
-			parts = append(parts, "and "+counted.Text(len(c.Missing)-picturesListed)+" more")
+			parts = append(parts, "And "+counted.Text(len(c.Missing)-picturesListed)+" more")
 			break
 		}
 		parts = append(parts, strings.TrimSuffix(p.Plain(true), "."))
 	}
 	slog.Warn("pictures whose files are missing", "component", "pictures", "count", len(c.Missing))
-	text := "Some pictures' files are missing from HOPS's data folder: " + strings.Join(parts, ". ") + "."
+	// Counted from every missing picture, not the capped list; each line says where it has gone (review 3.6c list r7, R7-2).
+	text := counted.Words(len(c.Missing), "picture's file is missing: ", "pictures' files are missing: ") + strings.Join(parts, ". ") + "."
 	if extra != "" {
 		text += " " + extra
 	}

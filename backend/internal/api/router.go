@@ -97,13 +97,13 @@ type Router struct {
 	trustedProxies   []*net.IPNet    // parsed at construction from settings.proxy.trusted_cidrs
 	trustedListBad   bool            // a saved trusted proxy address couldn't be read: it isn't trusted (trustedListNotice)
 	notices          noticeState     // dismissed one-time notices (notices.go)
-	sampleProblem    string          // why the built-in Sample fails the save checks, or "" (sample_check.go)
+	sampleErr        error           // why the built-in Sample fails the save checks, or nil (sample_check.go)
 	iconSetsBad      iconSetProblems // which built-in icon sets couldn't be read, at start or since (icon_sets_check.go)
 	sampleAddProblem string          // why the one-time add of the 3.2 sample failed at start, or "" (sample_check.go)
 	outsideProblem   string          // why the one-time copy of outside pictures couldn't finish at start, or "" (outside_pass.go)
 	outsideHeld      bool            // the one-time copy waited: this start's upgrade backup failed (Task 199 review 1, I1)
 	picNotes         pictureNotes    // the pass's leftover notices (outside_pictures_api.go)
-	bgRenameProblem  string          // why the Uploaded → Uploads background category rename failed, or "" (backgrounds_rename.go)
+	bgRenameErr      error           // why the Uploaded → Uploads background category rename failed, or nil (backgrounds_rename.go)
 	// cleanupWaitUnread: why HOPS couldn't read whether an upgrade's wait before the first backup clean-up applies
 	// ("" when it could): it waits a day to be safe, and says so (backups_tables.go startBackups).
 	cleanupWaitUnread string
@@ -483,7 +483,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		// 3.2: the background category "Uploaded" becomes "Uploads"; a failure is a notice (backgrounds_rename.go).
 		if err := r.renameUploadedBackgroundCategory(); err != nil {
 			slog.Error("could not rename the Uploaded background category", "component", "backgrounds", "error", err)
-			r.bgRenameProblem = err.Error()
+			r.bgRenameErr = err
 		}
 		r.sweepIconLeftovers() // interrupted icon deletes; failures become an admin notice
 		r.adoptOrphanIcons()   // icon files without a library row (3.1 and earlier, restores); failures become an admin notice
