@@ -651,6 +651,14 @@ func oldPictureBytes(t *testing.T, rel string) []byte {
 // picture (not the capped list), says it once, and each line names the page to fix it on.
 func TestTablesMissingPicturesNoticeIsCounted(t *testing.T) {
 	r, _, storeDB := tablesInstall(t, "real_weavers.json")
+	// The fixture is an export, which carries no names for its uploaded icons, so the upgrade names each by its file
+	// (00000000000000000000000000000003). On a real install each has the name it was given on Settings › Icons: give
+	// them such names, so the logged line reads as an admin sees it (round 9 of the 3.6c list fixes, item 6).
+	for file, name := range map[string]string{"00000000000000000000000000000001": "ntfy", "00000000000000000000000000000002": "warp",
+		"00000000000000000000000000000003": "halo", "00000000000000000000000000000004": "hav5", "00000000000000000000000000000005": "vista",
+		"00000000000000000000000000000006": "ulanzi clock"} {
+		mustExecAPI(t, storeDB, `UPDATE icons SET name = '`+name+`' WHERE name = '`+file+`'`)
+	}
 	dir := filepath.Join(r.config.DataDir, "pictures")
 	files, _ := filepath.Glob(filepath.Join(dir, "*"))
 	if len(files) < 3 {
@@ -662,7 +670,7 @@ func TestTablesMissingPicturesNoticeIsCounted(t *testing.T) {
 	one := picturesAtStart(storeDB, dir, "")
 	if one == nil || !strings.HasPrefix(one.Text, "1 picture's file is missing: ") ||
 		strings.Count(one.Text, "HOPS's data folder") != 1 || !strings.Contains(one.Text, " on Settings › ") ||
-		!strings.Contains(one.Text, "or add the same picture again there with Upload ") {
+		!strings.Contains(one.Text, "or add the same picture again there with Upload ") || strings.Contains(one.Text, "0000000000") {
 		t.Fatalf("one picture: %+v", one)
 	}
 	t.Logf("NOTICE pictures whose files are missing, one picture: %s", one.Text)
@@ -674,7 +682,8 @@ func TestTablesMissingPicturesNoticeIsCounted(t *testing.T) {
 	defer func(n int) { picturesListed = n }(picturesListed)
 	picturesListed = 1
 	several := picturesAtStart(storeDB, dir, "")
-	if several == nil || !strings.HasPrefix(several.Text, "3 pictures' files are missing: ") || !strings.Contains(several.Text, ". And 2 more.") {
+	if several == nil || !strings.HasPrefix(several.Text, "3 pictures' files are missing: ") || !strings.Contains(several.Text, ". And 2 more.") ||
+		strings.Contains(several.Text, "0000000000") {
 		t.Fatalf("several pictures: %+v", several)
 	}
 	t.Logf("NOTICE pictures whose files are missing, 3 pictures, 1 listed: %s", several.Text)
