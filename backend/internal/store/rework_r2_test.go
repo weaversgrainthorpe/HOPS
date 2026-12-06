@@ -40,7 +40,7 @@ func TestUpgradePicturesFolderEarlierCopies(t *testing.T) {
 		}
 	}
 	if !in.exists("pictures/holiday.jpg") ||
-		!listed(t, in.db, `The file "holiday.jpg" in the pictures folder isn't one HOPS knows, so it wasn't kept in HOPS's data; HOPS left it where it is`) {
+		!listedWith(t, in.db, `HOPS's data folder: a file in the pictures folder isn't one HOPS knows, so HOPS doesn't use it; HOPS left it where it is`, "holiday.jpg") {
 		t.Fatalf("the admin's file: %q", listing(t, in.db))
 	}
 	checkUpgraded(t, in)
@@ -64,9 +64,9 @@ func TestUpgradeEarlierCopyNotRemovedIsListed(t *testing.T) {
 	if !in.exists("pictures/" + name) {
 		t.Fatal("removed anyway")
 	}
-	want := "HOPS couldn't delete an unused earlier copy of a picture in HOPS's pictures folder after the upgrade. HOPS " +
-		"never uses it again; delete it on Settings › Backups (Details say where it is and why it couldn't be deleted)"
-	if !listed(t, in.db, want) {
+	want := "HOPS's data folder: HOPS couldn't delete an unused earlier copy of a picture in HOPS's pictures folder after " +
+		"the upgrade (Details say where it is and why). HOPS never uses it again. To delete it: Settings › Backups lists it, with Delete"
+	if !listedWith(t, in.db, want, name) {
 		t.Fatalf("not listed: %q", listing(t, in.db))
 	}
 }
@@ -89,9 +89,9 @@ func TestBuiltInMissingNamedBySet(t *testing.T) {
 	items := link("s", "0", `"icon": "mdi:nosuchicon-zz"`) + ", " + link("r", "4", `"iconUrl": "/api/icons/dashboard/nosuchapp-zz.svg"`)
 	got := mustConvert(t, doc3(t, items, `"background": {"type": "image", "value": "/presets/nosuch-zz.jpg"}`), nil)
 	for _, tc := range []struct{ id, field, want, key string }{
-		{"s", "icon", `The tile "S" on the "Main" tab of the dashboard "Home": its Material Design icon "nosuchicon-zz" isn't one this HOPS has, so it was removed; it now shows HOPS's generic icon`, "mdi:nosuchicon-zz"},
-		{"r", "iconUrl", `The tile "R" on the "Main" tab of the dashboard "Home": its app icon "nosuchapp-zz" isn't one this HOPS has, so it was removed; it now shows HOPS's generic icon`, "app:nosuchapp-zz"},
-		{"d", "value", `The background of the dashboard "Home": its built-in background "nosuch-zz" isn't one this HOPS has, so it was removed; it now shows what's behind it`, "/presets/nosuch-zz.jpg"},
+		{"s", "icon", `Dashboard "Home", tab "Main": the tile "S" has an icon HOPS 3.2 doesn't have, so it couldn't be shown and HOPS now shows its plain icon. To choose another: open the dashboard, click the pencil in the top bar, then the tile's pencil, and pick an icon`, "mdi:nosuchicon-zz"},
+		{"r", "iconUrl", `Dashboard "Home", tab "Main": the tile "R" has an icon HOPS 3.2 doesn't have, so it couldn't be shown and HOPS now shows its plain icon. To choose another: open the dashboard, click the pencil in the top bar, then the tile's pencil, and pick an icon`, "app:nosuchapp-zz"},
+		{"d", "value", `Dashboard "Home": the dashboard had a built-in background that HOPS 3.2 doesn't have, so it was removed and it now shows what's behind it. To choose another: open the dashboard, click the pencil in the top bar, then Dashboard in the bar at the bottom, and choose a background`, "/presets/nosuch-zz.jpg"},
 	} {
 		var c Change
 		for _, ch := range got.conv.Changes {
@@ -131,9 +131,9 @@ func TestResumedTidyListsNonPictureFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `The file "notes.txt" in HOPS's old icons folder was still there after an upgrade that stopped partway, and ` +
-		`HOPS can't tell whether it is a file it chose not to keep, so it left it where it was. HOPS doesn't use it; ` +
-		`delete it on Settings › Backups if you don't need it`
+	want := `HOPS's data folder: a file in HOPS's old icons folder was still there after an upgrade that stopped partway, ` +
+		`and HOPS can't tell whether it chose not to keep it, so it left it where it was; HOPS doesn't use it. If you ` +
+		`don't need it, to delete it: Settings › Backups lists it, with Delete`
 	var found bool
 	for _, n := range ns {
 		for _, it := range n.Items {
@@ -160,13 +160,13 @@ func TestUpgradeFileAppearedSinceReading(t *testing.T) {
 	}
 	t.Cleanup(func() { upgradeStepForTest = nil })
 	in.mustUpgrade()
-	want := `The file "new.png" in HOPS's old icons folder appeared after HOPS read the folder for the upgrade, so HOPS ` +
-		`left it where it was and doesn't use it. To use it, upload it on Settings › Icons (Details say where it is); ` +
-		`otherwise delete it on Settings › Backups`
-	if !listed(t, in.db, want) {
+	want := `HOPS's data folder: a file in HOPS's old icons folder appeared after HOPS read the folder for the upgrade, so ` +
+		`HOPS left it where it was and doesn't use it (Details say where). To use it: Settings › Icons, click Upload icons, ` +
+		`and choose it; otherwise, to delete it: Settings › Backups lists it, with Delete`
+	if !listedWith(t, in.db, want, "new.png") {
 		t.Fatalf("%q", listing(t, in.db))
 	}
-	if listed(t, in.db, `"new.png" in HOPS's old icons folder changed after`) {
+	if listed(t, in.db, `in HOPS's old icons folder changed after`) {
 		t.Fatal("said as changed")
 	}
 	if _, err := os.Stat(in.path("icons/new.png")); err != nil {

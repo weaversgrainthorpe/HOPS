@@ -105,7 +105,7 @@ func TestConvertColourBackgroundEveryRelease(t *testing.T) {
 				t.Errorf("dashboard %s: %+v, want dark slate at 0.5", id, b)
 			}
 			if c := changeOf(t, got, id, "value"); c.Kind != ChangeColourWritten || c.Reason != reasonColourFilled ||
-				!strings.Contains(c.Words(), "was empty, so HOPS showed dark slate") {
+				!strings.Contains(c.Words(), "the dashboard's background had no colour chosen, so HOPS showed dark slate. That colour is now chosen") {
 				t.Errorf("dashboard %s: the filled colour listed as %+v (%s)", id, c, c.Words())
 			}
 		}

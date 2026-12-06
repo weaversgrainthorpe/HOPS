@@ -18,20 +18,18 @@ const (
 	// ChangeSettingDefault: a setting at its old default now follows HOPS's (decision 6): Old the old
 	// default, New today's (they differ: the ones that don't are counted in ChangeSettingsAtDefault).
 	ChangeSettingDefault = "setting-default"
-	// ChangeSettingsAtDefault: how many settings were at a default that hasn't changed, and now follow it.
+	// ChangeSettingsAtDefault: the one settings line (owner, 2026-12-05, line 2): Count how many settings were at a
+	// default that hasn't changed and now follow it; New how many the admin had changed, kept as they were; Old
+	// whether other lines of the list name settings.
 	ChangeSettingsAtDefault = "settings-at-default"
-	// ChangeSettingsKept: after settings moved to new defaults (ChangeSettingDefault), the ones the admin had changed
-	// were kept (Count how many; owner, 2026-12-05: one line, only when there was such a setting).
-	ChangeSettingsKept = "settings-kept"
 	// ChangeSettingClamped: a number outside today's limits, brought inside them.
 	ChangeSettingClamped = "setting-clamped"
 	// ChangeSettingDropped: a setting not kept (Reason: why).
 	ChangeSettingDropped = "setting-dropped"
-	// ChangeSettingMoved: an old setting now kept as another (Field the old key, New the new key).
-	ChangeSettingMoved = "setting-moved"
 	// ChangeBackupNumber: 3.0 and 3.1's three backup settings became one, Number of backups kept (Task 172; owner,
-	// 2026-12-05: a line of the upgrade's list); New the number in effect. The first clean-up after it waits a day
-	// (OldConverted.BackupSettingsMoved).
+	// 2026-12-05: a line of the upgrade's list, the number "what it actually had"): New the number in effect, Old the
+	// number the older HOPS kept, Count the days it also kept backups for (0: none), Reason unreadable when "Always
+	// keep the newest" couldn't be read. The first clean-up after it waits a day (OldConverted.BackupSettingsMoved).
 	ChangeBackupNumber = "backup-number"
 	// ChangeBuiltInKept: a built-in icon or category the admin had changed, kept with the changes (Field the
 	// old table, Old HOPS's name, New the name it has).
@@ -170,18 +168,127 @@ func settingValueWords(key string, v any) string {
 // newAdminWords: with no admin account kept, the start-up upgrade (phase 2.4) makes one as a fresh install does
 // today (database.go's runMigrations: admin/admin, a new password asked for at the first sign-in; controller,
 // 2026-11-29, F7(d)). Phase 2.2 only says so; 2.4 makes the row in the same transaction.
-const newAdminWords = "sign in with the user name admin and the password admin, and HOPS asks you to choose a new password"
+const newAdminWords = "use the user name admin and the password admin; HOPS then asks you to choose a new password"
 
-// missingTableWords: what a missing table that its release always has means now (F1).
+// missingTableWords: what a missing table that its release always has means now, for the reader (F1; R29).
 var missingTableWords = map[string]string{
-	"users":             "The admin account's table wasn't in the old data, so HOPS made a new admin account: " + newAdminWords,
-	"app_settings":      "The settings table wasn't in the old data, so every setting follows HOPS's default",
-	"icon_categories":   "The icon categories' table wasn't in the old data, so none of yours were carried",
-	"icons":             "The icons' table wasn't in the old data, so none of your icons were carried",
-	"user_detectors":    "Your Discovery detectors' table wasn't in the old data, so none were carried",
-	"server_secrets":    "HOPS's secret keys weren't in the old data, so HOPS makes new ones",
-	"settings_once":     "The record of HOPS's one-time steps wasn't in the old data, so none were carried",
-	"dismissed_notices": "The list of notices you had dismissed wasn't in the old data, so an earlier notice may be listed here",
+	"users": "Signing in: your old data had no admin account, so HOPS made a new one. To sign in: " + newAdminWords,
+	"app_settings": "Settings: your old data had no settings, so every setting has HOPS's default. To set yours: " +
+		"Settings › Global settings",
+	"icon_categories": "Icons: your old data had no icon categories, so none of yours were carried. To make them " +
+		"again: Settings › Icons, click Manage categories",
+	"icons": "Icons: your old data had no icons list, so none of your icons were carried. To add them again: " +
+		"Settings › Icons, click Upload icons",
+	"user_detectors": "Discovery: your old data had no detectors list, so none of yours were carried. To make them " +
+		"again: Settings › Discovery › Detectors, click Add detector",
+	"server_secrets": "Signing in: your old data had none of HOPS's own security keys, so HOPS made new ones. You may " +
+		"have to sign in again. Nothing else to do",
+	"settings_once": "Settings: your old data had no record of HOPS's one-time steps, so HOPS takes them again where " +
+		"they still apply. " + nothingToDo,
+	"dismissed_notices": "Settings: your old data had no record of the notices you had dismissed, so an earlier one " +
+		"may be shown again; dismiss it again. Nothing else to do",
+}
+
+// listArea is where a list's entries are, as the reader finds them: the line's first words.
+func listArea(table string) string {
+	switch table {
+	case "icons", IconCategories:
+		return "Icons"
+	case "backgrounds", BackgroundCategories:
+		return "Backgrounds"
+	case "user_detectors", "detectors", DiscoveryCategories:
+		return "Discovery"
+	case "users", "server_secrets", "sessions":
+		return "Signing in"
+	case "app_settings", "settings_once", "dismissed_notices":
+		return "Settings"
+	case "status_cache", "status_failing":
+		return "Status checks"
+	case "scans":
+		return "Discovery"
+	}
+	return "HOPS's data"
+}
+
+// detectorEdit is how to open a detector of yours: `Settings › Discovery › Detectors, click Edit… on "Mine"`.
+func detectorEdit(name string) string {
+	return "Settings › Discovery › Detectors, click Edit… on " + quotedText(nameOr(name))
+}
+
+// manageCategories is how to open a category list's Manage categories.
+func manageCategories(list string) string {
+	return categoryPage(list) + ", click Manage categories"
+}
+
+// globalSetting is how to change a setting: "on Settings › Global settings, find "Largest icon", change it, and click
+// Save".
+func globalSetting(key string) string {
+	return "on Settings › Global settings, find " + settingLabel(key) + ", change it, and click Save"
+}
+
+// backupNumberHow is how to change Number of backups kept (owner, 2026-12-05, line 1).
+const backupNumberHow = "Settings › Global settings › Backups › Number of backups kept, change it, and click Save"
+
+// backupNumberWords is the backups line (owner, 2026-12-05, line 1: "much better"; the number "what it actually had"):
+// New the number now, Old what the older HOPS kept by number, Count the days "Also keep every backup newer than" kept
+// as well (0: none), Reason unreadable when "Always keep the newest" couldn't be read.
+func backupNumberWords(c Change) string {
+	n := numberOf(c.New)
+	before := numberOf(c.Old)
+	w := "Backups: HOPS 3.2 has one setting for how many backups it keeps, instead of three. "
+	if c.Reason == reasonUnreadable {
+		return w + "Your old " + settingLabel(oldKeyBackupKeepCount) + " couldn't be read, so yours is now " + CountText(n) +
+			", the old default: HOPS keeps your newest " + CountText(n) + " backups, plus every one you pin. To keep more or " +
+			"fewer: " + backupNumberHow
+	}
+	w += "Yours is now " + CountText(n) + ": HOPS keeps your newest " + CountText(n) + " backups, plus every one you pin. "
+	switch {
+	case c.Count > 0:
+		return w + "Before, it kept your newest " + CountText(before) + " and also every backup newer than " +
+			hopstime.DurationWords(time.Duration(c.Count)*24*time.Hour) + "; HOPS 3.2 doesn't keep backups by age, so older " +
+			"ones beyond your newest " + CountText(n) + " will be deleted. To keep a backup: Settings › Backups, click its " +
+			"pin. To keep more: " + backupNumberHow
+	case before > n:
+		return w + "Before, it kept your newest " + CountText(before) + ". To keep more: " + backupNumberHow
+	case before < n && before > 0:
+		return w + "Before, it kept your newest " + CountText(before) + ". To keep fewer: " + backupNumberHow
+	}
+	return w + "That is what it kept before. " + nothingToDo + ". To keep more or fewer: " + backupNumberHow
+}
+
+// numberOf is a stored number (text or number) as an int; 0 for none.
+func numberOf(v any) int {
+	switch t := v.(type) {
+	case int:
+		return t
+	case float64:
+		return int(t)
+	case string:
+		n, _ := strconv.Atoi(strings.TrimSpace(t))
+		return n
+	}
+	return 0
+}
+
+// settingsLineWords is the one settings line (owner, 2026-12-05, line 2: "just as long as it is clear it is just
+// informational and no action needs to be taken"): Count the settings at a default that hasn't changed, New how many
+// the admin had changed and were kept as set, Old whether other lines of the list name settings.
+func settingsLineWords(c Change) string {
+	w := "Settings: nothing changed."
+	if b, _ := c.Old.(bool); b {
+		w = "Settings: apart from the settings named in other lines of this list, nothing changed."
+	}
+	switch {
+	case c.Count == 1:
+		w += " The 1 setting you had never changed keeps its value, and a later HOPS can now improve it for you."
+	case c.Count > 1:
+		w += " The " + CountText(c.Count) + " settings you had never changed keep their values, and a later HOPS can now " +
+			"improve them for you."
+	}
+	if numberOf(c.New) > 0 {
+		w += " The settings you had changed are kept as you set them."
+	}
+	return w + " " + nothingToDo
 }
 
 // oldWords words this file's kinds; false for a kind that isn't one of them.
@@ -190,9 +297,14 @@ func oldWords(c Change) (string, bool) {
 	if entry == "" {
 		entry = "an entry"
 	}
+	area := listArea(c.Field)
+	name := quotedText(nameOr(textOf(c.Old)))
 	named := func() string {
 		if w := releasedOnceIDs[textOf(c.Old)]; c.Field == "settings_once" && w != "" {
 			return "the record of " + w // a one-time step by what it did, never its id (R4)
+		}
+		if c.Field == "server_secrets" {
+			return "one of HOPS's own security keys" // never its name (R29)
 		}
 		if n := textOf(c.Old); n != "" {
 			return entry + " " + quotedText(n)
@@ -201,135 +313,240 @@ func oldWords(c Change) (string, bool) {
 	}
 	switch c.Kind {
 	case ChangeSettingDefault:
-		return settingLabel(c.Field) + " was at its old default (" + settingValueWords(c.Field, c.Old) +
-			"), so it now follows HOPS's default, " + settingValueWords(c.Field, c.New), true
+		return "Settings: " + settingLabel(c.Field) + " was at the old default, " + settingValueWords(c.Field, c.Old) +
+			", so it now has HOPS 3.2's default, " + settingValueWords(c.Field, c.New) + ". To change it: " +
+			globalSetting(c.Field), true
 	case ChangeSettingsAtDefault:
-		return fmt.Sprintf("%s at HOPS's default now %s it, so a later release's better default reaches %s",
-			countOf(c.Count, "setting"), map[bool]string{true: "follows", false: "follow"}[c.Count == 1],
-			map[bool]string{true: "it", false: "them"}[c.Count == 1]), true
-	case ChangeSettingsKept:
-		return "Settings you had changed yourself were left as they were", true
+		return settingsLineWords(c), true
 	case ChangeSettingClamped:
-		return settingLabel(c.Field) + " was " + settingValueWords(c.Field, c.Old) + ", outside what HOPS allows, so it is now " +
-			settingValueWords(c.Field, c.New), true
+		return "Settings: " + settingLabel(c.Field) + " was " + settingValueWords(c.Field, c.Old) + ", outside what HOPS 3.2 " +
+			"allows, so it is now " + settingValueWords(c.Field, c.New) + ". To change it: " + globalSetting(c.Field), true
 	case ChangeBackupNumber:
-		n := settingValueWords(settings.KeyBackupCount, c.New)
-		return "HOPS now keeps one number for backups, " + settingLabel(settings.KeyBackupCount) + " (" + n + "), instead of " +
-			"the three backup settings it had: it keeps every backup you pin, plus your newest " + n + " others. Change it " +
-			"in Settings › Global settings › Backups", true
-	case ChangeSettingMoved:
-		return settingLabel(c.Field) + " (" + settingValueWords(c.Field, c.Old) + ") is now " + settingLabel(textOf(c.New)), true
+		return backupNumberWords(c), true
 	case ChangeSettingDropped:
-		what := settingLabel(c.Field)
-		if c.Old != nil && textOf(c.Old) != "" && c.Field != settings.KeySyslogCertificate {
-			what += " (" + settingValueWords(c.Field, c.Old) + ")"
+		def := ""
+		if d, ok := definitionFor(c.Field); ok {
+			def = settingValueWords(c.Field, d.Default)
 		}
 		switch c.Reason {
 		case reasonSyslogUnusable:
-			return "The syslog server " + quotedText(textOf(c.Old)) + " couldn't be used, so logs are no longer sent to a syslog server; its other syslog " +
-				"settings weren't kept either. Set it again in Settings › Global settings to send them", true
+			return "Settings: logs were sent to a syslog server HOPS 3.2 can't use, so they are no longer sent, and the " +
+				"other syslog settings went back to their defaults. To send them again: " + globalSetting(settings.KeySyslogServer), true
 		case reasonTestBuildAddress:
-			return "The address computers use to reach HOPS, from a test build, wasn't kept; it is set again when you add a computer", true
+			return "Settings: the address computers use to reach HOPS came from a test build, so it wasn't kept; HOPS sets " +
+				"it again when you add a computer on Settings › Helpers. " + nothingToDo, true
 		case reasonSyslogOff:
-			return what + " wasn't kept, because sending logs was off (it is on exactly when a server is set)", true
+			return "Settings: " + settingLabel(c.Field) + " for sending logs was filled in, but sending logs was off, so it " +
+				"wasn't kept. Logs still aren't sent anywhere. " + nothingToDo, true
 		case reasonUnknownSetting:
-			return "a setting HOPS doesn't know, " + what + ", wasn't kept", true
+			return "Settings: your old data held a setting HOPS 3.2 doesn't know, so it wasn't kept. Nothing you see has " +
+				"changed. " + nothingToDo, true
 		case reasonOutOfRange:
-			return what + " was outside what HOPS allows, so it now follows HOPS's default", true
-		case reasonNoLongerUsed:
-			return what + " isn't a setting any more (\"Number of backups kept\" took its place), so it wasn't kept", true
+			return "Settings: " + settingLabel(c.Field) + " was outside what HOPS 3.2 allows, so it now has HOPS's default, " +
+				def + ". To change it: " + globalSetting(c.Field), true
 		case reasonSameNetwork:
-			return what + " is the same network as " + quotedText(textOf(c.New)) + ", so it wasn't kept twice", true
+			return "Settings: " + settingLabel(c.Field) + " named the same network twice, so it is kept once. Nothing you " +
+				"see has changed. " + nothingToDo, true
 		}
-		return what + " couldn't be read, so it now follows HOPS's default", true
+		if c.Field == settings.KeySyslogCertificate || def == "" {
+			return "Settings: " + settingLabel(c.Field) + " held something HOPS couldn't read, so it wasn't kept. To set it " +
+				"again: " + globalSetting(c.Field), true
+		}
+		return "Settings: " + settingLabel(c.Field) + " held a value HOPS couldn't read, so it now has HOPS's default, " + def +
+			". To change it: " + globalSetting(c.Field), true
 	case ChangeBuiltInKept:
-		w := map[string]string{"icons": "HOPS's icon ", "icon_categories": "HOPS's icon category ",
-			"background_categories": "HOPS's background category "}[c.Field]
+		w := map[string]string{"icons": "HOPS's built-in icon ", "icon_categories": "HOPS's built-in icon category ",
+			"background_categories": "HOPS's built-in background category "}[c.Field]
 		if w == "" {
-			w = "HOPS's own entry "
+			w = "a built-in "
 		}
-		w += quotedText(textOf(c.Old)) + " was one you had changed, so your changes are kept"
+		w = area + ": " + w + name + " was one you had changed, so HOPS keeps your changed copy"
 		if n := textOf(c.New); n != "" && n != textOf(c.Old) {
 			w += " (you named it " + quotedText(n) + ")"
 		}
-		return w, true
+		return w + ". " + nothingToDo, true
 	case ChangeCategoryRenamed:
-		what, where := categoryListWords[c.Field]+" category", categoryPage(c.Field)
+		what := categoryListWords[c.Field] + " category"
 		why := "HOPS has a built-in " + what + " with that name"
 		if c.Reason == reasonNameTwice {
 			why = "another of your " + categoryListWords[c.Field] + " categories has that name"
 		}
-		return "Your " + what + " " + quotedText(textOf(c.Old)) + " is now called " + quotedText(textOf(c.New)) + ", because " + why +
-			". To rename it, click Manage categories on " + where + ", then its Edit…", true
+		return listArea(c.Field) + ": your " + what + " " + name + " is now called " + quotedText(textOf(c.New)) + ", because " +
+			why + ". Everything in it stays in it. To rename it: " + manageCategories(c.Field) + ", then click Edit… beside it", true
 	case ChangeEntryMerged:
-		return named() + " was a second entry for the same built-in icon as " + quotedText(textOf(c.New)) +
-			", so HOPS keeps that one", true
+		return area + ": your icon " + name + " was a second copy of the built-in icon " + quotedText(textOf(c.New)) +
+			", so HOPS keeps one, " + quotedText(textOf(c.New)) + ". " + nothingToDo, true
 	case ChangeEntryDropped:
-		if c.Reason == reasonSecondAdmin {
-			return "The second user name " + quotedText(textOf(c.Old)) + " wasn't kept: HOPS has one admin", true
-		}
-		why := map[string]string{
-			reasonNoName:      "it had no name",
-			reasonIconUnknown: "its icon isn't one this HOPS has",
-			reasonBuiltInGone: "it is a built-in this HOPS no longer has",
-			reasonTooMany:     fmt.Sprintf("HOPS keeps at most %d detectors of your own", maxDetectorsOfYours),
-		}[c.Reason]
-		if why == "" {
-			why = "it couldn't be read"
-		}
-		return upperFirst(named()) + " wasn't kept, because " + why, true
+		return entryDroppedWords(c, area, name, named), true
 	case ChangeEntryFixed:
-		why := map[string]string{
-			reasonNameShortened:     "its name was too long, so it was shortened",
-			reasonIconUnknown:       "its icon isn't one this HOPS has, so it shows HOPS's generic icon",
-			reasonBuiltInNowYours:   "it was a built-in this HOPS no longer has, so it is now one of yours",
-			reasonColourUnreadable:  "its colour couldn't be read, so it was removed",
-			reasonConfidence:        "its confidence isn't one HOPS knows, so it is Medium",
-			reasonCategoryUnknown:   "its category isn't there any more, so it is in Other",
-			reasonBadPort:           "one of its ports isn't a port (1 to 65535) or is listed twice, so it was left out",
-			reasonFaviconGone:       "HOPS no longer matches by a page's own icon, so those signatures were left out",
-			reasonBuiltInGone:       "it is your copy of a built-in this HOPS no longer has; it is kept, marked out of date",
-			reasonEmptySignature:    "one of its signatures was empty, so it was left out",
-			reasonDateUnreadable:    "its date couldn't be read, so it is the date of the upgrade",
-			reasonPictureColour:     "its colour wasn't kept: a colour applies only to HOPS's own icons, not a picture",
-			reasonCategoryToUploads: "its category isn't there any more, so it is in Uploads",
-			reasonBaseUnknown:       "HOPS doesn't know which version of the built-in you changed, so it is marked out of date: compare it with HOPS's own",
-		}[c.Reason]
-		if why == "" {
-			why = "a value it held couldn't be read, so it was left out"
-		}
-		return upperFirst(named()) + ": " + why, true
+		return entryFixedWords(c, area, name, named), true
 	case ChangeScansCleared:
-		return "Discovery's earlier scans were cleared; scan again", true
-	case ChangeNotCarried:
-		switch c.Field {
-		case "sessions":
-			if c.Count == 1 {
-				return "1 signed-in browser was signed out by the upgrade; sign in again on it", true
-			}
-			return fmt.Sprintf("%d signed-in browsers were signed out by the upgrade; sign in again on each one", c.Count), true
+		// Owner, 2026-12-05 (line 4, "yes, ok").
+		scans := "the results of your " + CountText(c.Count) + " earlier scans were"
+		if c.Count == 1 {
+			scans = "the results of your earlier scan were"
 		}
-		return "HOPS's old record of " + oldTableWords[c.Field] + " wasn't kept; HOPS works it out again", true
+		return "Discovery: " + scans + " cleared, because HOPS 3.2 keeps scans differently. Your detectors, and the tiles " +
+			"you added from scans, are unchanged. To see what's on your network again: Settings › Discovery, click New scan", true
+	case ChangeNotCarried:
+		if c.Field == "sessions" {
+			// Owner, 2026-12-05 (line 5, "yes").
+			return "Signing in: the upgrade signed everyone out once, which is why you had to sign in again. Your password " +
+				"is unchanged. Any other browser or phone that was signed in to HOPS will ask you to sign in again too. " +
+				"Nothing else to do", true
+		}
+		return listArea(c.Field) + ": HOPS's old record of " + oldTableWords[c.Field] + " wasn't kept; HOPS works it out " +
+			"again by itself. " + nothingToDo, true
 	case ChangeNoticeDropped:
 		if c.Field == uploadMoveNotice {
-			return "A notice you hadn't dismissed: HOPS 3.0 moved your upload limits to its new defaults (" +
-				trunc(textOf(c.Old)) + "). Limits you had changed yourself were left as they were", true
+			return "Settings: a notice you hadn't dismissed said that HOPS 3.0 moved your upload size limits to its new " +
+				"defaults (" + trunc(textOf(c.Old)) + "), and left the limits you had changed yourself as they were. That " +
+				"is still so; only the notice itself isn't kept. " + nothingToDo, true
 		}
-		return "A notice you hadn't dismissed wasn't kept: " + quotedText(textOf(c.Old)), true
+		return "Settings: a notice you hadn't dismissed wasn't kept: " + quotedText(textOf(c.Old)) + ". " + nothingToDo, true
 	case ChangeOldTableMissing:
 		if w := missingTableWords[c.Field]; w != "" {
 			return w, true
 		}
-		return "HOPS's old table of " + oldTableWords[c.Field] + " wasn't in the old data, so nothing from it was carried", true
+		return listArea(c.Field) + ": your old data had no " + oldTableWords[c.Field] + " at all, so none were carried. " +
+			nothingToDo, true
 	case ChangeOldTableEmpty:
-		return "HOPS's old table of " + oldTableWords[c.Field] + " was empty, which it never normally is; " +
-			"what it would hold now follows HOPS's defaults", true
+		next := emptyTableNext[c.Field]
+		if next == "" {
+			next = nothingToDo
+		}
+		return listArea(c.Field) + ": your old data had no " + oldTableWords[c.Field] + ", which it normally always has, so " +
+			"HOPS's defaults apply instead. " + next, true
 	case ChangeStatusFresh:
-		return "Status checks start again after the upgrade; Dead links counts from now", true
+		return "Status checks: HOPS 3.2 starts its status checks afresh, so each tile shows its state again after its first " +
+			"check, and Dead links counts from the upgrade. " + nothingToDo, true
 	case ChangeNoAdmin:
-		return "There was no admin account in the old data that HOPS could keep, so HOPS made a new one: " + newAdminWords, true
+		return "Signing in: your old data had no admin account HOPS could keep, so HOPS made a new one. To sign in: " +
+			newAdminWords, true
 	}
 	return "", false
+}
+
+// emptyTableNext is what to do about a normally filled old table that was empty.
+var emptyTableNext = map[string]string{
+	"app_settings": "To set yours: Settings › Global settings",
+}
+
+// entryDroppedWords: an old entry that couldn't be kept.
+func entryDroppedWords(c Change, area, name string, named func() string) string {
+	switch {
+	case c.Reason == reasonSecondAdmin:
+		return "Signing in: your old data had a second user name, " + name + ", but HOPS has one admin, so it wasn't kept. " +
+			"To sign in: use the first user name, with its password"
+	case c.Field == "server_secrets":
+		return "Signing in: HOPS couldn't read one of its own security keys from your old data, so it made a new one. " +
+			"You may have to sign in again. Nothing else to do"
+	case c.Field == "user_detectors" && c.Reason == reasonTooMany:
+		return fmt.Sprintf("Discovery: your detector %s wasn't kept, because HOPS keeps at most %d detectors of your own. "+
+			"To add it again after deleting another: Settings › Discovery › Detectors, click Add detector", name, maxDetectorsOfYours)
+	case c.Field == "user_detectors" && c.Reason == reasonNoName:
+		return "Discovery: one of your detectors had no name, so it wasn't kept. To make it again: Settings › Discovery › " +
+			"Detectors, click Add detector"
+	case c.Field == "user_detectors":
+		return "Discovery: your detector " + name + " couldn't be read, so it wasn't kept. To make it again: Settings › " +
+			"Discovery › Detectors, click Add detector"
+	case c.Field == "icons" && c.Reason == reasonBuiltInGone:
+		return "Icons: your changed copy of the built-in icon " + name + " is of one HOPS 3.2 no longer has, so it wasn't " +
+			"kept; anything that used it now shows its plain icon. To choose another for them: open each one's pencil " +
+			"in edit mode, and pick an icon"
+	case c.Field == "icons" && c.Reason == reasonIconUnknown:
+		return "Icons: your icon " + name + " was a copy of an icon HOPS 3.2 doesn't have, so it wasn't kept; anything " +
+			"that used it now shows its plain icon. To choose another for them: open each one's pencil in edit mode, and " +
+			"pick an icon"
+	case c.Reason == reasonNoName:
+		return area + ": " + entry(named()) + " with no name couldn't be kept. To make it again: " + manageCategories(listOf(c.Field))
+	}
+	return area + ": " + named() + " couldn't be read, so it wasn't kept. " + nothingToDo
+}
+
+// entry is "an icon category" for "the icon category".
+func entry(w string) string { return "an " + strings.TrimPrefix(w, "the ") }
+
+// listOf is the category list of an old table.
+func listOf(table string) string {
+	switch table {
+	case BackgroundCategories:
+		return BackgroundCategories
+	case "user_detectors", DiscoveryCategories:
+		return DiscoveryCategories
+	}
+	return IconCategories
+}
+
+// entryFixedWords: an old entry kept with a value left out or changed.
+func entryFixedWords(c Change, area, name string, named func() string) string {
+	switch c.Reason {
+	case reasonDateUnreadable:
+		return area + ": the date of " + named() + " couldn't be read, so it now shows the date of the upgrade. " + nothingToDo
+	}
+	if c.Field == "user_detectors" {
+		edit := detectorEdit(textOf(c.Old))
+		switch c.Reason {
+		case reasonIconUnknown:
+			return "Discovery: your detector " + name + " had an icon HOPS 3.2 doesn't have, so it now shows the plain icon. " +
+				"To pick another: " + edit + ", choose an icon, and click Save"
+		case reasonConfidence:
+			return "Discovery: your detector " + name + " had a confidence HOPS doesn't know, so it is now Medium. To change " +
+				"it: " + edit + ", choose a confidence, and click Save"
+		case reasonCategoryUnknown:
+			return "Discovery: your detector " + name + " was in a category that isn't there any more, so it is in Other. " +
+				"To choose another: " + edit + ", choose a category, and click Save"
+		case reasonBadPort:
+			return "Discovery: your detector " + name + " listed a port that isn't a port (1 to 65535), or one twice, so " +
+				"that one was left out. To check its ports: " + edit
+		case reasonFaviconGone:
+			return "Discovery: your detector " + name + " matched by a page's own icon, which HOPS no longer does, so those " +
+				"parts were left out; it still matches by its other parts. To check it: " + edit
+		case reasonEmptySignature:
+			return "Discovery: your detector " + name + " had an empty part, which was left out; it finds the same things " +
+				"as before. " + nothingToDo
+		case reasonBuiltInGone:
+			return "Discovery: your changed copy of the built-in detector " + name + " is of one HOPS 3.2 no longer has; it " +
+				"is kept, marked out of date, and still finds what it found. " + nothingToDo
+		case reasonBaseUnknown:
+			return "Discovery: your changed copy of the built-in detector " + name + " doesn't say which version of the " +
+				"built-in you changed, so it is marked out of date. To compare it with HOPS's own: " + edit
+		}
+	}
+	list := listOf(c.Field)
+	switch c.Reason {
+	case reasonNameShortened:
+		return area + ": " + named() + " had a name longer than HOPS takes, so it was shortened. To rename it: " +
+			manageCategories(list) + ", then click Edit… beside it"
+	case reasonIconUnknown:
+		return area + ": your " + strings.TrimPrefix(named(), "the ") + " had an icon HOPS 3.2 doesn't have, so it now shows " +
+			"none. To choose another: " + manageCategories(list) + ", then click Edit… beside it"
+	case reasonBuiltInNowYours:
+		return area + ": " + named() + " was a built-in one HOPS 3.2 no longer has, so it is now one of yours, with " +
+			"everything in it. " + nothingToDo
+	case reasonColourUnreadable:
+		return area + ": your icon " + name + " had a colour HOPS couldn't read, so it now shows in its own colours. To " +
+			"colour it: Settings › Icons, click Edit… beside it"
+	case reasonPictureColour:
+		return area + ": your icon " + name + " is a picture, and a colour applies only to HOPS's built-in icons, so its " +
+			"colour wasn't kept. It looks the same. " + nothingToDo
+	case reasonCategoryToUploads:
+		page := "Settings › Icons"
+		if c.Field == "backgrounds" {
+			page = "Settings › Backgrounds"
+		}
+		return area + ": your " + strings.TrimPrefix(entryOf(c.Field), "the ") + " " + name + " was in a category that " +
+			"isn't there any more, so it is now in Uploads. To move it: " + page + ", click Edit… beside it"
+	}
+	return area + ": " + named() + " held a value HOPS couldn't read, so it was left out. " + nothingToDo
+}
+
+// entryOf names an entry of an old list: "the icon", "the background".
+func entryOf(table string) string {
+	if w := oldEntryWords[table]; w != "" {
+		return w
+	}
+	return "the " + strings.TrimSuffix(table, "s")
 }
 
 // categoryPage is the Settings page whose Manage categories holds list's categories.

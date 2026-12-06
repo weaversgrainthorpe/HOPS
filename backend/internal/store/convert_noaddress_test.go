@@ -36,7 +36,7 @@ func TestConvertKeepsLinkWithNoAddress(t *testing.T) {
 	for _, c := range got.conv.Changes {
 		if c.Kind == ChangeNoAddress {
 			listed[c.ID] = true
-			if !strings.Contains(c.Words(), "a link with no address") {
+			if !strings.Contains(c.Words(), "has no address, so clicking it opens nothing; it was kept as it was. To give it one:") {
 				t.Errorf("%q", c.Words())
 			}
 		}
@@ -120,7 +120,7 @@ func TestRemovedIconIsGenericEverywhere(t *testing.T) {
 	if ic := itemOf(t, got, "f").Icon; ic != "" {
 		t.Fatalf("icon %q, want nothing chosen", ic)
 	}
-	if w := changeOf(t, got, "f", "icon").Words(); !strings.HasSuffix(w, "it now shows HOPS's generic icon") {
+	if w := changeOf(t, got, "f", "icon").Words(); !strings.Contains(w, "HOPS now shows its plain icon. To choose another:") {
 		t.Fatalf("%q", w)
 	}
 }

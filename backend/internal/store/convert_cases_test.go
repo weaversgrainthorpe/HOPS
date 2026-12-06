@@ -129,21 +129,21 @@ func TestConvertFolderColour(t *testing.T) {
 	if a.Color != "#ab3" || a.Opacity == nil || *a.Opacity != 0.5 || a.Folder.Background != nil {
 		t.Fatalf("a: colour %q opacity %v background %+v, want #ab3 at 0.5 and no background", a.Color, a.Opacity, a.Folder.Background)
 	}
-	if c := changeOf(t, got, "a", "background"); c.Kind != ChangeFolderColour || !strings.Contains(c.Words(), "is now the folder's own colour") {
+	if c := changeOf(t, got, "a", "background"); c.Kind != ChangeFolderColour || !strings.Contains(c.Words(), "had an old colour background, which is now its own colour") {
 		t.Fatalf("a: %+v %s", c, c.Words())
 	}
 	b := itemOf(t, got, "b")
 	if b.Color != "#123456" || b.Folder.Background != nil {
 		t.Fatalf("b: colour %q background %+v, want its own colour kept and the background gone", b.Color, b.Folder.Background)
 	}
-	if c := changeOf(t, got, "b", "background"); c.Kind != ChangeFolderColourDropped || !strings.Contains(c.Words(), "has a colour of its own") {
+	if c := changeOf(t, got, "b", "background"); c.Kind != ChangeFolderColourDropped || !strings.Contains(c.Words(), "had both a colour of its own and an old colour background. HOPS 3.2 keeps its own colour") {
 		t.Fatalf("b: %+v %s", c, c.Words())
 	}
 	cc := itemOf(t, got, "c")
 	if cc.Color != "" || cc.Folder.Background != nil {
 		t.Fatalf("c: colour %q background %+v", cc.Color, cc.Folder.Background)
 	}
-	if c := changeOf(t, got, "c", "background"); c.Kind != ChangeFolderColourDropped || !strings.Contains(c.Words(), "its colour couldn't be read") || strings.Contains(c.Words(), "teal") {
+	if c := changeOf(t, got, "c", "background"); c.Kind != ChangeFolderColourDropped || !strings.Contains(c.Words(), "had an old colour background whose colour HOPS couldn't read, so it was removed. To give it a colour:") || strings.Contains(c.Words(), "teal") {
 		t.Fatalf("c: %+v %s", c, c.Words())
 	}
 }
@@ -189,7 +189,7 @@ func TestConvertColoursAndLimits(t *testing.T) {
 			t.Errorf("%s: %+v", f, c)
 		}
 	}
-	if c := changeOf(t, got, "d", "transition"); c.Kind != ChangeUnknownValue || !strings.Contains(c.Words(), `held a value HOPS doesn't know ("sparkle"); it moves as Crossfade`) {
+	if c := changeOf(t, got, "d", "transition"); c.Kind != ChangeUnknownValue || !strings.Contains(c.Words(), `had its transition set to a value HOPS doesn't know; it moves as Crossfade, the default, as it did. Nothing to do`) {
 		t.Fatalf("transition: %+v %s", c, c.Words())
 	}
 }
@@ -223,7 +223,7 @@ func TestConvertHiddenValues(t *testing.T) {
 		{"f", "maxTiles", "only a folder inside a folder"}, {"n", "pin", "only a pinned note has a pin"},
 		{"n", "noIcon", "a note shows its icon"}} {
 		c := changeOf(t, got, w[0], w[1])
-		if c.Kind != ChangeHidden || !strings.Contains(c.Words(), w[2]) || !strings.Contains(c.Words(), "wasn't kept") {
+		if c.Kind != ChangeHidden || !strings.Contains(c.Words(), w[2]) || !strings.Contains(c.Words(), "though it never showed") {
 			t.Errorf("%s %s: %+v %q", w[0], w[1], c, c.Words())
 		}
 	}
@@ -252,10 +252,10 @@ func TestConvertDashboardAddresses(t *testing.T) {
 		}
 	}
 	noChangeFor(t, got, "b")
-	if c := changeOf(t, got, "a", "path"); c.Kind != ChangeAddressGiven || !strings.Contains(c.Words(), "it had no address, so its address is now /a") {
+	if c := changeOf(t, got, "a", "path"); c.Kind != ChangeAddressGiven || !strings.Contains(c.Words(), "it had no address of its own, so it now has the address it already opened at, /a. Your bookmarks still work. Nothing to do") {
 		t.Fatalf("a: %q", c.Words())
 	}
-	if c := changeOf(t, got, "c", "path"); !strings.Contains(c.Words(), "another dashboard had its address too") {
+	if c := changeOf(t, got, "c", "path"); !strings.Contains(c.Words(), "another dashboard had the same address, so this one now has the address it already opened at, /c. Your bookmarks still work. Nothing to do") {
 		t.Fatalf("c: %q", c.Words())
 	}
 }
@@ -312,17 +312,18 @@ func TestConvertPictures(t *testing.T) {
 	if n := count(t, got.db, `SELECT count(*) FROM icons WHERE picture_sha256 IS NOT NULL`); n != 2 {
 		t.Fatalf("%d icons of yours, want 2 (upload-1 = upload-2, and the copied one)", n)
 	}
-	if c := changeOf(t, got, "b", "iconUrl"); c.Kind != ChangePictureMerged || !strings.Contains(c.Words(), `the same picture as "upload-1"`) {
+	if c := changeOf(t, got, "b", "iconUrl"); c.Kind != ChangePictureMerged || !strings.Contains(c.Words(), `used a picture that is the same as "upload-1" in your uploaded icons (Settings › Icons), so HOPS keeps one copy`) {
 		t.Fatalf("b: %q", c.Words())
 	}
 	noChangeFor(t, got, "a")
-	for id, want := range map[string]string{"c": `its icon (the file "gone.png" in HOPS's old icons folder) wasn't there, so it was removed; it now shows HOPS's generic icon`,
-		"f": `its icon (the file "gone.png" in HOPS's old icons folder) wasn't there, so it was removed; it now shows HOPS's generic icon`,
-		"e": `its icon (the file "notes.txt" in HOPS's old icons folder) isn't a picture HOPS can use, so it was removed`,
-		"o": `came from another website (https://pics.example.com/plex.png); HOPS now uses its own copy, "plex"`,
-		"p": "came from another website (https://pics.example.com/lost.png) and HOPS couldn't copy it, so it was removed",
-		"q": "it is one of HOPS's own icons, so HOPS uses that",
-		"s": `its Material Design icon "nosuchicon-zz" isn't one this HOPS has, so it was removed; it now shows HOPS's generic icon`} {
+	// R29 (owner, 2026-12-05): the reader's words, never a file name or an address (Details hold those).
+	const missing, plain = "used a picture as its icon that wasn't in HOPS's data folder", "so it was removed and HOPS now shows its plain icon. To choose another:"
+	for id, want := range map[string]string{"c": missing + ", " + plain, "f": missing + ", " + plain,
+		"e": "used a picture as its icon that wasn't a picture HOPS can use, " + plain,
+		"o": "used a picture from its website as its icon. HOPS now keeps its own copy of that picture, so the tile looks the same",
+		"p": "used a picture from a website as its icon, and HOPS couldn't copy it, " + plain,
+		"q": "used a picture from a website as its icon that is one of HOPS's own built-in icons, so HOPS now uses its own. The tile looks exactly as before. Nothing to do",
+		"s": "has an icon HOPS 3.2 doesn't have, so it couldn't be shown and HOPS now shows its plain icon. To choose another:"} {
 		field := "iconUrl"
 		if id == "s" {
 			field = "icon"
@@ -460,7 +461,7 @@ func TestConvertRefusesUnknownForms(t *testing.T) {
 // A setting HOPS doesn't know is listed, never kept quietly.
 func TestConvertUnknownFields(t *testing.T) {
 	got := mustConvert(t, doc3(t, link("a", "0", `"sparkle": true`), `"futureKey": 1`), nil)
-	if c := changeOf(t, got, "a", "sparkle"); c.Kind != ChangeUnknownField || !strings.Contains(c.Words(), `a setting HOPS doesn't know ("sparkle") wasn't kept`) {
+	if c := changeOf(t, got, "a", "sparkle"); c.Kind != ChangeUnknownField || !strings.Contains(c.Words(), `the tile "A" had a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept`) {
 		t.Fatalf("%+v %q", c, c.Words())
 	}
 	changeOf(t, got, "d", "futureKey")
@@ -475,7 +476,8 @@ func TestConvertEveryKindHasWords(t *testing.T) {
 			t.Errorf("%s: %q", k, w)
 		}
 	}
-	if w := WordsFor(Change{Kind: "no-such-kind", Field: "color"}); !strings.Contains(w, "no-such-kind") {
+	if w := WordsFor(Change{Kind: "no-such-kind", Field: "color"}); !strings.Contains(w, "HOPS changed something it has no words for here") ||
+		!strings.Contains(Change{Kind: "no-such-kind", Field: "color"}.Detail(), "no-such-kind") {
 		t.Errorf("an unknown kind is still said: %q", w)
 	}
 }
@@ -507,7 +509,7 @@ func TestConvertHOPS2Settings(t *testing.T) {
 	for _, c := range dup.conv.Changes {
 		if c.Kind == ChangeRenamed {
 			n++
-			if c.Place.Kind == "" || !strings.Contains(c.Words(), "gave it its own") {
+			if c.Place.Kind == "" || !strings.Contains(c.Words(), "HOPS now keeps them apart") {
 				t.Errorf("%+v %q", c, c.Words())
 			}
 		}
@@ -546,7 +548,7 @@ func TestConvertScriptTileWithNoPairedComputer(t *testing.T) {
 	}
 	all := strings.Join(said, " | ")
 	if len(said) != 2 || !strings.Contains(all, `"Backup s1"`) || !strings.Contains(all, `"Backup s3"`) ||
-		strings.Count(all, "its computer wasn't carried; pair the computer again and remake the tile") != 2 {
+		strings.Count(all, "the computer it ran its script on isn't paired with HOPS. To get it back:") != 2 {
 		t.Fatalf("%q", said)
 	}
 }
@@ -583,10 +585,10 @@ func TestConvertListsAnAddressHoldingAKey(t *testing.T) {
 		link("b", "4", `"url": "https://admin:pw@b.example.com/"`)+", "+link("c", "8", ""), "")
 	got := mustConvert(t, doc, nil)
 	if c := changeOf(t, got, "a", configdoc.AwayURLKey); c.Kind != ChangeAddressHasKey ||
-		!strings.Contains(c.Words(), "its away address holds a password or key") || strings.Contains(c.Words(), "s3cr3t") {
+		!strings.Contains(c.Words(), "has a password or key in its away address, which everyone who can see the dashboard can read") || strings.Contains(c.Words(), "s3cr3t") {
 		t.Fatalf("a: %+v %q", c, c.Words())
 	}
-	if c := changeOf(t, got, "b", "url"); c.Kind != ChangeAddressHasKey || !strings.Contains(c.Words(), "its address holds a password or key") ||
+	if c := changeOf(t, got, "b", "url"); c.Kind != ChangeAddressHasKey || !strings.Contains(c.Words(), "has a password or key in its address, which everyone who can see the dashboard can read") ||
 		strings.Contains(c.Words()+c.Detail(), "pw@") {
 		t.Fatalf("b: %+v %q", c, c.Words())
 	}

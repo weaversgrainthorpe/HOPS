@@ -159,6 +159,15 @@ func (r *folderRun) words(kind string) string {
 	return strings.Join(w, " | ")
 }
 
+// details is every Details of the kind's lines, joined (what names a file or a backup, never the words; R29).
+func (r *folderRun) details(kind string) string {
+	var d []string
+	for _, c := range r.of(kind) {
+		d = append(d, c.Detail())
+	}
+	return strings.Join(d, " | ")
+}
+
 func mustRead(t *testing.T, dir, rel string) []byte {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
@@ -227,8 +236,8 @@ func TestDataFolderIdenticalPicturesMerge(t *testing.T) {
 	if d != tb || dn != "Sunset" {
 		t.Fatalf("dashboard → %d %q, tab → %d: both uses must point at the one kept entry", d, dn, tb)
 	}
-	if w := run.words(ChangeListPictureMerged); !strings.Contains(w, `"Sunset copy" was exactly the same picture as "Sunset"`) ||
-		!strings.Contains(w, `"Sunset again" was exactly the same picture as "Sunset"`) {
+	if w := run.words(ChangeListPictureMerged); !strings.Contains(w, `Backgrounds: your backgrounds "Sunset copy" and "Sunset" were exactly the same picture, so they are now one, "Sunset"`) ||
+		!strings.Contains(w, `Backgrounds: your backgrounds "Sunset again" and "Sunset" were exactly the same picture`) {
 		t.Fatalf("merge not listed: %q", w)
 	}
 	if got := run.of(ChangePictureMerged); len(got) != 0 {
@@ -278,11 +287,14 @@ func TestDataFolderListedFileMissing(t *testing.T) {
 	if n := count(t, run.db, `SELECT count(*) FROM backgrounds`) + count(t, run.db, `SELECT count(*) FROM icons`); n != 0 {
 		t.Fatalf("%d rows for pictures that aren't there", n)
 	}
-	if w := run.words(ChangeListPictureMissing); w != `Your icons: "Lost" (the file "lost.png" in HOPS's old icons folder) wasn't there, so it was removed | `+
-		`Your backgrounds: "Gone" (the file "gone.jpg" in HOPS's old backgrounds folder) wasn't there, so it was removed` {
+	if w := run.words(ChangeListPictureMissing); w != `Icons: your icon "Lost" had no picture file in HOPS's data folder, so it was removed, and anything that used it `+
+		`now shows its plain icon. To add it again: Settings › Icons, click Upload icons | Backgrounds: your background "Gone" `+
+		`had no picture file in HOPS's data folder, so it was removed, and anything that used it now shows what's behind it. `+
+		`To add it again: Settings › Backgrounds, click Upload backgrounds` {
 		t.Fatalf("%q", w)
 	}
-	if w := run.words(ChangePictureUseLost); !strings.Contains(w, `The icon category "Mine" used a picture (the file "lost.png" in HOPS's old icons folder) that was removed`) {
+	if w := run.words(ChangePictureUseLost); !strings.Contains(w, `Icons: your icon category "Mine" used a picture HOPS couldn't keep, so it now shows the plain icon. To choose another:`) ||
+		strings.Contains(w, "lost.png") {
 		t.Fatalf("%q", w)
 	}
 	wantRows(t, run.db, `SELECT kind || ' ' || address || ' ' || reason FROM removed_pictures ORDER BY kind`,
@@ -419,15 +431,16 @@ func TestDataFolderBackgroundsListAndFound(t *testing.T) {
 		"Listed / Holidays / upload", "Lost category / uploaded / upload", "Uploaded Image 1 / uploaded / upload")
 	wantRows(t, run.db, `SELECT coalesce(builtin_key, '-') || ' ' || coalesce(name, '-') FROM background_categories ORDER BY id`,
 		"space Stars", "- Holidays", "uploaded -")
-	if w := run.words(ChangeBuiltInKept); !strings.Contains(w, `HOPS's background category "Space" was one you had changed`) {
+	if w := run.words(ChangeBuiltInKept); !strings.Contains(w, `Backgrounds: HOPS's built-in background category "Space" was one you had changed, so HOPS keeps your changed copy (you named it "Stars")`) {
 		t.Fatalf("%q", w)
 	}
-	if w := run.words(ChangeEntryFixed); !strings.Contains(w, `The background "Lost category": its category isn't there any more, so it is in Uploads`) {
+	if w := run.words(ChangeEntryFixed); !strings.Contains(w, `Backgrounds: your background "Lost category" was in a category that isn't there any more, so it is now in Uploads. To move it:`) {
 		t.Fatalf("%q", w)
 	}
 	w := run.words(ChangeFileNotKept)
-	if !strings.Contains(w, `"notes.txt" in HOPS's old backgrounds folder wasn't kept, because it isn't a picture HOPS can use`) ||
-		!strings.Contains(w, `"unused.png" in HOPS's old icons folder wasn't kept, because nothing used it`) {
+	if d := run.details(ChangeFileNotKept); !strings.Contains(w, "HOPS's data folder: a file that isn't a picture in HOPS's old backgrounds folder wasn't kept (Details name it)") ||
+		!strings.Contains(w, "HOPS's data folder: a picture file that nothing used in HOPS's old icons folder wasn't kept (Details name it)") ||
+		!strings.Contains(d, "notes.txt") || !strings.Contains(d, "unused.png") || strings.Contains(w, "notes.txt") {
 		t.Fatalf("%q", w)
 	}
 }
@@ -495,18 +508,20 @@ func TestDataFolderBackups(t *testing.T) {
 	every := sorted(fingerprint(live), fingerprint(oldVer), fingerprint(spare), fingerprint(staged))
 	same(needs(upgrade), every, "the backup whose record can't be read")
 	same(needs(odd), every, "the backup with no record")
-	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, `The backup "`+startup+`" uses a picture (gone.png) that wasn't in HOPS's data folder`) {
+	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, "Backups: one of your backups uses a picture that wasn't in HOPS's data folder (Details name both)") ||
+		!strings.Contains(run.details(ChangeBackupPictureGone), startup) || !strings.Contains(run.details(ChangeBackupPictureGone), "gone.png") {
 		t.Fatalf("%q", w)
 	}
 	w := run.words(ChangeBackupPicturesUnknown)
-	if !strings.Contains(w, upgrade+`": HOPS's record of which pictures it uses was damaged`) ||
-		!strings.Contains(w, odd+`": HOPS has no record of which pictures it uses`) {
+	if d := run.details(ChangeBackupPicturesUnknown); !strings.Contains(w, "HOPS's record of which pictures one of your backups uses was damaged (Details name it)") ||
+		!strings.Contains(w, "HOPS has no record of which pictures one of your backups uses (Details name it)") ||
+		!strings.Contains(d, upgrade) || !strings.Contains(d, odd) || strings.Contains(w, upgrade) {
 		t.Fatalf("%q", w)
 	}
-	if w := run.words(ChangeBackupNotRecorded); !strings.Contains(w, empty) {
-		t.Fatalf("%q", w)
+	if d := run.details(ChangeBackupNotRecorded); !strings.Contains(d, empty) {
+		t.Fatalf("%q", d)
 	}
-	if w := run.words(ChangeBackupTime); !strings.Contains(w, odd) {
+	if d := run.details(ChangeBackupTime); !strings.Contains(d, odd) {
 		t.Fatalf("%q", w)
 	}
 	if w := run.words(ChangeOldVersionMissing); !strings.Contains(w, `"gone.png"`) {
@@ -564,7 +579,7 @@ FROM notices ORDER BY kind`,
 		}
 	}
 	got := run.of(ChangeOldNoticeEnded)
-	if len(got) != 2 || !strings.Contains(got[0].Words(), "HOPS no longer has that limit, so the notice no longer applies") ||
+	if len(got) != 2 || !strings.Contains(got[0].Words(), "HOPS 3.2 has no such limit, so that notice no longer applies. Nothing to do") ||
 		!strings.Contains(got[1].Words(), "that list is now part of HOPS's database, so the notice no longer applies") {
 		t.Fatalf("%+v", got)
 	}
@@ -596,7 +611,7 @@ func TestDataFolderDamagedListsDontStopTheUpgrade(t *testing.T) {
 	if w := run.words(ChangeAtticListDamaged); !strings.Contains(w, "was damaged, so HOPS went by the pictures themselves") {
 		t.Fatalf("%q", w)
 	}
-	if w := run.words(ChangeNoticesDamaged); !strings.Contains(w, "HOPS's saved backup notices were damaged, so they weren't kept") {
+	if w := run.words(ChangeNoticesDamaged); !strings.Contains(w, "Backups: HOPS's old saved notices about backups were damaged, so they weren't kept") {
 		t.Fatalf("%q", w)
 	}
 	// With no list, a name whose version the backup couldn't tell keeps every version of its kind.
@@ -799,14 +814,14 @@ func TestDataFolderOutsidePictures(t *testing.T) {
 		"icon "+bad+` site-error Your icons › "Broken"`, "icon "+bad+` site-error the icon category "Mine"`,
 		"icon "+bad+` site-error tab "Main" › tile "A"`, "icon "+onlyDoc+` site-error tab "Main" › tile "E"`)
 	wantRows(t, run.db, `SELECT copied_icons || ' ' || copied_backgrounds || ' ' || event FROM picture_removals`, "1 1 upgrade")
-	if w := run.words(ChangeListOutsideRemoved); !strings.Contains(w, `Your icons: "Broken" came from another website (`+bad+`) and HOPS couldn't copy it (the website said it isn't there)`) {
+	if w := run.words(ChangeListOutsideRemoved); !strings.Contains(w, `Icons: your icon "Broken" was a picture from a website, and HOPS couldn't copy it (the website said it isn't there)`) {
 		t.Fatalf("%q", w)
 	}
 	if got := run.of(ChangePictureMerged); len(got) != 0 {
 		t.Fatalf("%+v", got)
 	}
 	for _, c := range run.of(ChangeOutsideCopied) {
-		if !strings.Contains(c.Words(), "HOPS now uses its own copy") {
+		if !strings.Contains(c.Words(), "HOPS now keeps its own copy of that picture") {
 			t.Errorf("%q", c.Words())
 		}
 	}
@@ -911,19 +926,29 @@ func TestDataFolderUnknownFilesListed(t *testing.T) {
 	o.putJSON("backups/.notices.json", map[string]any{"damagedByFull": true, "ceiling": nil})
 	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
 	w := run.words(ChangeFileNotCarried)
+	// R29 (owner, 2026-12-05): each line says where, in the reader's words, and what HOPS does with it; Details name
+	// each file (never the words).
 	for _, want := range []string{
-		`The file "` + b + `.pinned" in the backups folder isn't one HOPS knows, so it wasn't kept in HOPS's data; HOPS left it where it is`,
-		`"` + b + `.unpinned"`, `"` + b + `.unchecked"`, `"` + b + `.damaged"`, `"` + b + `.gz"`,
-		`"hops-backup-gone.db.images.json" in the backups folder`,
-		`"hops-backup-gone.db" in the pictures that came with added backups isn't one HOPS knows, so it wasn't kept in HOPS's data; HOPS removes it with them`,
-		`"videos" in the pictures that came with added backups`,
-		`"notes.txt" in HOPS's data folder isn't one HOPS knows, so it wasn't kept in HOPS's data; HOPS left it where it is`,
-		`"icons-old" in HOPS's data folder isn't`,
-		`"junk" in the folder of deleted pictures HOPS kept for backups isn't one HOPS knows, so it wasn't kept in HOPS's data; HOPS removes it with that folder`,
-		`".index.json-1.tmp" in the folder of deleted pictures HOPS kept for backups`,
+		"HOPS's data folder: a file in the backups folder isn't one HOPS knows, so HOPS doesn't use it; HOPS left it where it is (Details name it). Nothing to do",
+		"in the pictures that came with added backups",
+		"HOPS's data folder: a file in HOPS's data folder isn't one HOPS knows, so HOPS doesn't use it; HOPS left it where it is (Details name it). Nothing to do",
+		"HOPS's data folder: a file in the folder of deleted pictures HOPS kept for backups isn't one HOPS knows, so HOPS doesn't use it; HOPS removes it with that folder (Details name it). Nothing to do",
 	} {
 		if !strings.Contains(w, want) {
 			t.Errorf("not listed: %s\nin %s", want, w)
+		}
+	}
+	var details string
+	for _, c := range run.of(ChangeFileNotCarried) {
+		details += c.Detail() + " | "
+	}
+	for _, name := range []string{b + ".pinned", b + ".unpinned", b + ".unchecked", b + ".damaged", b + ".gz",
+		"hops-backup-gone.db.images.json", "hops-backup-gone.db", "videos", "notes.txt", "icons-old", "junk", ".index.json-1.tmp"} {
+		if !strings.Contains(details, name) {
+			t.Errorf("Details don't name %q: %s", name, details)
+		}
+		if strings.Contains(w, name) {
+			t.Errorf("the words name the file %q: %s", name, w)
 		}
 	}
 	if strings.Contains(w, "backups/") || strings.Contains(w, "(attic") || strings.Contains(w, "carried") {
@@ -933,7 +958,7 @@ func TestDataFolderUnknownFilesListed(t *testing.T) {
 		t.Errorf("a released file listed: %s", w)
 	}
 	nf := run.of(ChangeNoticeFieldNotCarried)
-	if len(nf) != 1 || !strings.Contains(nf[0].Words(), "a part HOPS doesn't know") || strings.Contains(nf[0].Words(), "damagedByFull") ||
+	if len(nf) != 1 || !strings.Contains(nf[0].Words(), "HOPS's old saved notices about backups held something HOPS doesn't know, so it wasn't kept") || strings.Contains(nf[0].Words(), "damagedByFull") ||
 		!strings.Contains(nf[0].Detail(), "damagedByFull") {
 		t.Fatalf("%+v", nf)
 	}
@@ -943,7 +968,7 @@ func TestDataFolderUnknownFilesListed(t *testing.T) {
 		o2.put("backups/x"+strings.Repeat("y", i), []byte("x"))
 	}
 	run2 := mustConvertFolder(t, o2.read(), nil, nil, nil, nil)
-	if got := run2.of(ChangeFileNotCarried); len(got) != 1 || !strings.Contains(got[0].Words(), "12 files or folders in the backups folder, such as") {
+	if got := run2.of(ChangeFileNotCarried); len(got) != 1 || !strings.Contains(got[0].Words(), "HOPS's data folder: 12 files or folders in the backups folder aren't ones HOPS knows, so HOPS doesn't use them; HOPS left them where they are (Details name some)") {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -981,7 +1006,7 @@ func TestDataFolderOutsideOnCategoriesAndDetectors(t *testing.T) {
 	wantRows(t, db, `SELECT c.name || ' ' || i.added_by FROM icon_categories c JOIN icons i ON i.id = c.icon_id WHERE c.name = 'Web'`, "Web address")
 	wantRows(t, db, `SELECT c.name || ' ' || i.added_by FROM background_categories c JOIN icons i ON i.id = c.icon_id`, "Trips address")
 	wantRows(t, db, `SELECT coalesce(icon_id, 0) FROM detectors WHERE name = 'My box'`, "0")
-	if w := run.words(ChangePictureUseLost); !strings.Contains(w, `The detector "My box" used a picture (`+detIcon+`) that was removed`) {
+	if w := run.words(ChangePictureUseLost); !strings.Contains(w, `Discovery: your detector "My box" had its own picture, but HOPS couldn't keep it, so the detector now shows the plain icon. To pick another:`) || strings.Contains(w, detIcon) {
 		t.Fatalf("%q", w)
 	}
 	wantRows(t, db, `SELECT p.address || ' ' || p.reason || ' ' || u.place FROM removed_pictures p
@@ -1027,13 +1052,17 @@ func TestDataFolderOtherAddressForms(t *testing.T) {
 		all += c.Words() + " | "
 	}
 	for _, want := range []string{
-		`Your backgrounds: "Odd" (javascript:x) isn't a picture address HOPS can use, so it was removed`,
-		`The tile "A" on the "Main" tab of the dashboard "Home": its icon (ftp://files.example.com/a.png) isn't a picture address HOPS can use, so it was removed; it now shows HOPS's generic icon`,
-		`(/other/c.png) isn't a picture address HOPS can use, so it was removed`,
-		`came from another website (` + slashes + `); HOPS now uses its own copy`,
+		`Backgrounds: your background "Odd" wasn't at an address HOPS can use, so it was removed`,
+		`Dashboard "Home", tab "Main": the tile "A" used a picture as its icon that wasn't at an address HOPS can use, so it was removed and HOPS now shows its plain icon`,
+		`used a picture from a website as its background picture. HOPS now keeps its own copy of that picture`,
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("not listed: %s\nin %s", want, all)
+		}
+	}
+	for _, addr := range []string{"javascript:x", "ftp://", "/other/c.png", slashes} {
+		if strings.Contains(all, addr) {
+			t.Errorf("the words name the address %q: %s", addr, all)
 		}
 	}
 	if strings.Contains(all, "wasn't in HOPS's data folder") {
@@ -1076,10 +1105,12 @@ func TestDataFolderBackupsReview1(t *testing.T) {
 	wantRows(t, run.db, `SELECT file_name || ' ' || reason || ' ' || pinned || ' ' || made_at FROM backups ORDER BY file_name`,
 		reset+" before-factory-reset 0 1767323045000", mine+" by-you 1 1767409445000",
 		added+" added 1 1767495845000", restore+" before-restore 0 1782903600000")
-	if w := run.words(ChangeBackupPictureUnsure); !strings.Contains(w, `The backup "`+restore+`" uses a picture (p.png) whose version HOPS couldn't tell when it made the backup, so HOPS keeps all 2 versions it has of it`) {
+	if w := run.words(ChangeBackupPictureUnsure); !strings.Contains(w, `Backups: one of your backups uses a picture whose version HOPS couldn't tell when it made the backup (Details name both), so HOPS keeps all 2 versions it has of it`) ||
+		!strings.Contains(run.details(ChangeBackupPictureUnsure), restore) {
 		t.Fatalf("%q", w)
 	}
-	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, `"`+restore+`" uses a picture (none.png)`) {
+	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, "one of your backups uses a picture that wasn't in HOPS's data folder") ||
+		!strings.Contains(run.details(ChangeBackupPictureGone), restore) || !strings.Contains(run.details(ChangeBackupPictureGone), "none.png") {
 		t.Fatalf("%q", w)
 	}
 	if n := count(t, run.db, `SELECT count(*) FROM backup_pictures p JOIN backups b ON b.id = p.backup_id WHERE b.file_name = ?`, restore); n != 2 {
@@ -1122,7 +1153,7 @@ func TestDataFolderBackupTimeWithNoZone(t *testing.T) {
 	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
 	wantRows(t, run.db, `SELECT made_at FROM backups`, "1770091506000")
 	w := run.words(ChangeBackupTime)
-	if !strings.Contains(w, "HOPS doesn't know which time zone this computer was in when the older HOPS named the backup") ||
+	if !strings.Contains(w, "HOPS doesn't know which time zone this computer was in when the older HOPS named one of your backups") ||
 		strings.Contains(w, "couldn't be read") {
 		t.Fatalf("%q", w)
 	}
@@ -1143,14 +1174,15 @@ func TestDataFolderRefusedFilesHaveNoPlan(t *testing.T) {
 		t.Fatalf("plan %+v", run.plan)
 	}
 	w := run.words(ChangePictureUnusable)
-	if w != `The tile "A" on the "Main" tab of the dashboard "Home": its icon (the file "clip.webm" in HOPS's old icons folder) isn't a picture HOPS can use, so it was removed; it now shows HOPS's generic icon | `+
-		`The tile "E" on the "Main" tab of the dashboard "Home": its icon (the file "empty.png" in HOPS's old icons folder) was an empty file, so it was removed; it now shows HOPS's generic icon` {
+	if !strings.HasPrefix(w, `Dashboard "Home", tab "Main": the tile "A" used a picture as its icon that wasn't a picture HOPS can use, so it was removed and HOPS now shows its plain icon. To choose another:`) ||
+		!strings.Contains(w, `the tile "E" used a picture as its icon that `+emptyFileWords+`, so it was removed and HOPS now shows its plain icon`) ||
+		strings.Contains(w, "clip.webm") || strings.Contains(w, "empty.png") {
 		t.Fatalf("%q", w)
 	}
 	if got := run.of(ChangeFileNotKept); len(got) != 0 {
 		t.Fatalf("listed twice: %+v", got)
 	}
-	if w := run.words(ChangeBackupNotRecorded); !strings.Contains(w, "; the 1 picture that came with it wasn't kept") {
+	if w := run.words(ChangeBackupNotRecorded); !strings.Contains(w, ", and the 1 picture that came with it wasn't kept. To delete it:") {
 		t.Fatalf("%q", w)
 	}
 }
@@ -1164,7 +1196,7 @@ func TestDataFolderDuplicateBackgroundCategory(t *testing.T) {
 		"images":     []any{map[string]any{"id": "a", "name": "A", "url": "/backgrounds/a.png", "category": "c"}},
 	})
 	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
-	if w := run.words(ChangeCategoryMerged); !strings.Contains(w, `The background category "Holidays" was saved as a second copy of "Trips", so its backgrounds are in "Trips"`) {
+	if w := run.words(ChangeCategoryMerged); !strings.Contains(w, `Backgrounds: the background category "Holidays" was a second copy of "Trips", so all its backgrounds are now in "Trips". Nothing to do`) {
 		t.Fatalf("%q", w)
 	}
 	wantRows(t, run.db, `SELECT c.name FROM backgrounds b JOIN background_categories c ON c.id = b.category_id`, "Trips")
@@ -1238,7 +1270,7 @@ func TestDataFolderDamagedBackgroundsList(t *testing.T) {
 	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
 	wantRows(t, run.db, `SELECT b.name || ' / ' || c.builtin_key FROM backgrounds b JOIN background_categories c ON c.id = b.category_id ORDER BY b.id`,
 		"Uploaded Image 1 / uploaded", "Uploaded Image 2 / uploaded")
-	if w := run.words(ChangeBackgroundsListDamaged); !strings.Contains(w, "Your backgrounds list was damaged") ||
+	if w := run.words(ChangeBackgroundsListDamaged); !strings.Contains(w, "Backgrounds: your backgrounds list was damaged") ||
 		!strings.Contains(w, "Their own names, and the background categories you had made, were lost") {
 		t.Fatalf("%q", w)
 	}

@@ -777,14 +777,9 @@ func (r *Router) handleBackupCleanupTables(w http.ResponseWriter, req *http.Requ
 	}
 }
 
-// formatThousands is a count with thousands separators, as the page writes counts.
-func formatThousands(n int) string {
-	s := strconv.Itoa(n)
-	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "," + s[i:]
-	}
-	return s
-}
+// formatThousands is a count with thousands separators, as the page writes counts (the one number style,
+// store.CountText).
+func formatThousands(n int) string { return store.CountText(n) }
 
 // notDeleted is each backup a clean-up couldn't delete, as the page names it.
 func notDeleted(failed []store.RotationFailure) []store.BackupNotDeleted {

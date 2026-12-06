@@ -99,8 +99,9 @@ WHERE b.file_name = '`+oldStartup+`'`, "icons/a.png "+fingerprint(oldVer))
 	// The one that can't be read: listed as damaged, said in the listing with the cause behind Details.
 	wantRows(t, in.db, `SELECT (damaged_at IS NOT NULL) || ' ' || (damage_detail <> '') FROM backups WHERE file_name = '`+broken+`'`, "1 1")
 	var said bool
-	for _, l := range listing(t, in.db) {
-		if strings.Contains(l, broken) && strings.Contains(l, "couldn't be read") && strings.Contains(l, "it can't be restored") {
+	for _, l := range listingLines(t, in.db) {
+		if strings.Contains(l.Detail, broken) && strings.Contains(l.Words, "Backups: one of your backups couldn't be read") &&
+			strings.Contains(l.Words, "can't be restored") {
 			said = true
 		}
 	}
@@ -172,8 +173,9 @@ func TestABackupHOPSCouldntCheckIsNeverMarkedDamaged(t *testing.T) {
 	uploadedCheckFails = nil
 	wantRows(t, in.db, `SELECT (damaged_at IS NULL) || ' ' || length(content_sha256) FROM backups WHERE file_name = '`+oldStartup+`'`, "1 64")
 	var said bool
-	for _, l := range listing(t, in.db) {
-		if strings.Contains(l, oldStartup) && strings.Contains(l, "couldn't check") && strings.Contains(l, "not marked damaged") {
+	for _, l := range listingLines(t, in.db) {
+		if strings.Contains(l.Detail, oldStartup) && strings.Contains(l.Words, "HOPS couldn't check one of your backups") &&
+			strings.Contains(l.Words, "not marked damaged") {
 			said = true
 		}
 	}

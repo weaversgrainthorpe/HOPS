@@ -30,10 +30,10 @@ VALUES ('user/x', 'Mine', '[80]', 'low', 'not a date', 'nor this')`,
 		}
 	}
 	want := []string{
-		`HOPS's secret key "other": its date couldn't be read, so it is the date of the upgrade`,
-		`The detector "Mine": its date couldn't be read, so it is the date of the upgrade`,
-		`The detector "Mine": its date couldn't be read, so it is the date of the upgrade`,
-		`The record of HOPS's one-time change to the upload size limits: its date couldn't be read, so it is the date of the upgrade`,
+		`Signing in: the date of one of HOPS's own security keys couldn't be read, so it now shows the date of the upgrade. Nothing to do`,
+		`Discovery: the date of the detector "Mine" couldn't be read, so it now shows the date of the upgrade. Nothing to do`,
+		`Discovery: the date of the detector "Mine" couldn't be read, so it now shows the date of the upgrade. Nothing to do`,
+		`Settings: the date of the record of HOPS's one-time change to the upload size limits couldn't be read, so it now shows the date of the upgrade. Nothing to do`,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -48,10 +48,11 @@ func TestOldBackupTimeIsTheFilesSavedDate(t *testing.T) {
 		name, zone, want string
 	}{
 		{"hops-backup-odd.db", "Europe/London",
-			`HOPS couldn't read a time in the name of the backup "hops-backup-odd.db", so it goes by the file's saved date`},
+			`Backups: HOPS couldn't read the time in the name of one of your backups (Details name it), so Settings › ` +
+				`Backups shows it at the time its file was last saved. Nothing to do`},
 		{"hops-backup-2026-01-02_03-04-05_startup.db", "",
-			`HOPS doesn't know which time zone this computer was in when the older HOPS named the backup ` +
-				`"hops-backup-2026-01-02_03-04-05_startup.db", so it goes by the file's saved date`},
+			`Backups: HOPS doesn't know which time zone this computer was in when the older HOPS named one of your ` +
+				`backups (Details name it), so Settings › Backups shows it at the time its file was last saved. Nothing to do`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			zoneForTest = func() string { return tc.zone }
@@ -105,8 +106,8 @@ func TestUnreadableMomentRuleInOnePlace(t *testing.T) {
 	}
 }
 
-// The converter's picture lines name a file of the old data folder as the admin knows it, with the one wording the
-// upgrade's file lines use (oldFileWords, tenet 12); the raw address is in Details only.
+// R29 (owner, 2026-12-05): the converter's picture lines never name a file, an address or a folder path; the line
+// says what happened to the reader's tile, and the raw address is in Details only.
 func TestConvertPictureLinesNameTheOldFile(t *testing.T) {
 	items := link("c", "0", `"iconUrl": "/icons/gone.png"`) + ", " +
 		link("e", "4", `"iconUrl": "/icons/notes.txt"`) + ", " +
@@ -120,13 +121,16 @@ func TestConvertPictureLinesNameTheOldFile(t *testing.T) {
 			}
 		}
 	})
+	const plain = ", so it was removed and HOPS now shows its plain icon. To choose another: open the dashboard, click " +
+		"the pencil in the top bar, then the tile's pencil, and pick an icon"
 	for id, want := range map[string]string{
-		"c": `its icon (the file "gone.png" in HOPS's old icons folder) wasn't there, so it was removed; it now shows HOPS's generic icon`,
-		"e": `its icon (the file "notes.txt" in HOPS's old icons folder) isn't a picture HOPS can use, so it was removed; it now shows HOPS's generic icon`,
-		"g": `its icon (the file "0000000000000001.svg" in HOPS's old icons folder) wasn't there, so it was removed; it now shows HOPS's generic icon`,
+		"c": `the tile "C" used a picture as its icon that wasn't in HOPS's data folder` + plain,
+		"e": `the tile "E" used a picture as its icon that wasn't a picture HOPS can use` + plain,
+		"g": `the tile "G" used a picture as its icon that wasn't in HOPS's data folder` + plain,
 	} {
 		c := changeOf(t, got, id, "iconUrl")
-		if w := c.Words(); !strings.HasSuffix(w, want) || strings.Contains(w, "/icons/") {
+		if w := c.Words(); !strings.HasSuffix(w, want) || strings.Contains(w, "/icons/") || strings.Contains(w, ".png") ||
+			strings.Contains(w, ".txt") || strings.Contains(w, ".svg") {
 			t.Errorf("%s: %q, want it to end %q", id, w, want)
 		}
 		if !strings.Contains(c.Detail(), "/icons/") {
@@ -139,30 +143,22 @@ func TestConvertPictureLinesNameTheOldFile(t *testing.T) {
 			bg = c.Words()
 		}
 	}
-	if bg != `The background of the dashboard "Home": its background picture (the file "gone.jpg" in HOPS's old backgrounds folder) wasn't there, so it was removed; it now shows what's behind it` {
+	if bg != `Dashboard "Home": the dashboard used a picture as its background picture that wasn't in HOPS's data folder, `+
+		`so it was removed and it now shows what's behind it. To choose another: open the dashboard, click the pencil in `+
+		`the top bar, then Dashboard in the bar at the bottom, and choose a background` {
 		t.Errorf("background: %q", bg)
 	}
 }
 
-// One wording for an old file, in the converter's lines and the upgrade's alike.
+// One wording for an old file, in the converter's lines and the upgrade's alike, never its name (R29: Details name it).
 func TestOldFileWordsShared(t *testing.T) {
 	for rel, want := range map[string]string{
-		"icons/a.png":       `the file "a.png" in HOPS's old icons folder`,
-		"backgrounds/b.jpg": `the file "b.jpg" in HOPS's old backgrounds folder`,
+		"icons/a.png":       `a file in HOPS's old icons folder`,
+		"backgrounds/b.jpg": `a file in HOPS's old backgrounds folder`,
+		"icons":             `HOPS's old icons folder`,
 	} {
 		if got := oldFileWords(rel); got != want {
 			t.Errorf("oldFileWords(%q) = %q, want %q", rel, got, want)
-		}
-	}
-	for addr, want := range map[string]string{
-		"/icons/a.png":           ` (the file "a.png" in HOPS's old icons folder)`,
-		"/backgrounds/b.jpg?x=1": ` (the file "b.jpg" in HOPS's old backgrounds folder)`,
-		"https://example.com/c":  ` (https://example.com/c)`,
-		"/icons/sub/d.png":       ` (/icons/sub/d.png)`,
-		"data:image/png;base64,": ``,
-	} {
-		if got := refInBrackets(addr); got != want {
-			t.Errorf("refInBrackets(%q) = %q, want %q", addr, got, want)
 		}
 	}
 }

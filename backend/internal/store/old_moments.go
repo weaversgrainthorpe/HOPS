@@ -21,4 +21,4 @@ func unreadableMoment(upgradeAt int64) int64 { return upgradeAt }
 func backupSavedDate(info fs.FileInfo) int64 { return info.ModTime().UTC().UnixMilli() }
 
 // backupSavedDateWords ends the listing's line for a backup that goes by its file's saved date.
-const backupSavedDateWords = "so it goes by the file's saved date"
+const backupSavedDateWords = "so Settings › Backups shows it at the time its file was last saved"

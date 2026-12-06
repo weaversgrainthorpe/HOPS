@@ -209,11 +209,18 @@ func TestOldTablesOfEachReleaseConvert(t *testing.T) {
 			}
 			var chosen int
 			cols := []string{}
-			for _, c := range settingColumns {
-				cols = append(cols, "("+c+" IS NOT NULL)")
+			for key, c := range settingColumns {
+				if key != settings.KeyBackupCount {
+					cols = append(cols, "("+c+" IS NOT NULL)")
+				}
 			}
 			if err := db.QueryRow(`SELECT ` + strings.Join(cols, " + ") + ` FROM settings`).Scan(&chosen); err != nil || chosen != 0 {
 				t.Fatalf("%d settings stored as chosen (%v); every one was at its release's default", chosen, err)
+			}
+			// The number of backups is what the old install kept (owner, 2026-12-05): 3.0 and 3.1's default kept 10,
+			// which isn't today's default, so it is stored; HOPS 2 had no backup settings.
+			if v, want := rowSetting(t, db, "backup_count"), map[bool]any{true: int64(10), false: nil}[r.form == OldHOPS3]; v != want {
+				t.Fatalf("backup count %v, want %v", v, want)
 			}
 			if n := count(t, db, `SELECT count(*) FROM icons`) + count(t, db, `SELECT count(*) FROM icon_categories`); n != 0 {
 				t.Fatalf("%d copies of untouched built-ins kept", n)
@@ -221,13 +228,15 @@ func TestOldTablesOfEachReleaseConvert(t *testing.T) {
 			if len(changesOf(out, ChangeSettingsAtDefault)) != 1 {
 				t.Fatalf("the settings at their default aren't counted: %+v", out.Changes)
 			}
-			if c := changesOf(out, ChangeSettingsKept); len(c) != 0 {
+			if c := changesOf(out, ChangeSettingsAtDefault); numberOf(c[0].New) != 0 || strings.Contains(c[0].Words(), "you had changed") {
 				t.Fatalf("no setting was changed by the admin, yet: %+v", c)
 			}
-			if c := changesOf(out, ChangeScansCleared); len(c) != 1 || !strings.Contains(c[0].Words(), "scan again") {
+			if c := changesOf(out, ChangeScansCleared); len(c) != 1 || !strings.Contains(c[0].Words(), "Settings › Discovery, click New scan") {
 				t.Fatalf("scans: %+v", c)
 			}
-			if c := changeFor(t, out, ChangeNotCarried, "sessions"); c.Words() != "1 signed-in browser was signed out by the upgrade; sign in again on it" {
+			if c := changeFor(t, out, ChangeNotCarried, "sessions"); c.Words() != "Signing in: the upgrade signed everyone out once, which is why you had to sign in again. Your "+
+				"password is unchanged. Any other browser or phone that was signed in to HOPS will ask you to sign in again "+
+				"too. Nothing else to do" {
 				t.Fatal(c.Words())
 			}
 			if len(changesOf(out, ChangeOldTableMissing)) != 0 || len(changesOf(out, ChangeOldTableEmpty)) != 0 {
@@ -253,18 +262,23 @@ UPDATE app_settings SET value = '7' WHERE key = 'status.check_interval_minutes'`
 			icon := rowSetting(t, db, "upload_max_icon_bytes")
 			if r.form == OldHOPS2 {
 				c := changeFor(t, out, ChangeSettingDefault, "upload.max_bytes_icon")
-				if icon != nil || !strings.Contains(c.Words(), `"Largest icon" was at its old default (8 MB), so it now follows HOPS's default, 2 MB`) {
+				if icon != nil || !strings.Contains(c.Words(), `Settings: "Largest icon" was at the old default, 8 MB, so it now has HOPS 3.2's default, 2 MB. To change it:`) {
 					t.Fatalf("%v %q", icon, c.Words())
 				}
 				changeFor(t, out, ChangeSettingDefault, "upload.max_bytes_background") // 50 MB → 25 MB
 				// Owner, 2026-12-05: after the settings moved to new defaults, one line says the ones the admin had
 				// changed were left (the check interval, 7 minutes).
-				if c := changesOf(out, ChangeSettingsKept); len(c) != 1 || c[0].Words() != "Settings you had changed yourself were left as they were" {
+				// R3.6c (owner, 2026-12-05, line 2): that is said in the one settings line, which knows other lines
+				// name settings.
+				if c := changesOf(out, ChangeSettingsAtDefault); len(c) != 1 || numberOf(c[0].New) != 1 || c[0].Old != true ||
+					!strings.Contains(c[0].Words(), "apart from the settings named in other lines of this list") ||
+					!strings.Contains(c[0].Words(), "The settings you had changed are kept as you set them") {
 					t.Fatalf("the settings kept: %+v", c)
 				}
 				return
 			}
-			if c := changesOf(out, ChangeSettingsKept); len(c) != 0 {
+			if c := changesOf(out, ChangeSettingsAtDefault); len(c) != 1 || c[0].Old != false ||
+				!strings.HasPrefix(c[0].Words(), "Settings: nothing changed.") {
 				t.Fatalf("no setting moved to a new default, yet: %+v", c)
 			}
 			if icon != int64(8388608) {
@@ -283,12 +297,13 @@ func TestSettingsKeptLineCountsOnlySettingsLeftAsTheyWere(t *testing.T) {
 	out := mustUpgradeOld(t, db, OldHOPS2)
 	changeFor(t, out, ChangeSettingDefault, "upload.max_bytes_background") // a setting moved to a new default
 	changeFor(t, out, ChangeSettingClamped, "status.check_interval_minutes")
-	if c := changesOf(out, ChangeSettingsKept); len(c) != 0 {
-		t.Fatalf("the only setting the admin had changed was brought inside its limits, yet: %q", c[0].Words())
+	if c := changesOf(out, ChangeSettingsAtDefault); len(c) != 1 || numberOf(c[0].New) != 0 || strings.Contains(c[0].Words(), "you had changed") {
+		t.Fatalf("the only setting the admin had changed was brought inside its limits, yet: %+v", c)
 	}
 	db = oldDB(t, "v2.2.1", adminRow, clamp, `UPDATE app_settings SET value = '7' WHERE key = 'status.check_timeout_seconds'`)
 	out = mustUpgradeOld(t, db, OldHOPS2)
-	if c := changesOf(out, ChangeSettingsKept); len(c) != 1 || c[0].Words() != "Settings you had changed yourself were left as they were" {
+	if c := changesOf(out, ChangeSettingsAtDefault); len(c) != 1 || numberOf(c[0].New) != 1 ||
+		!strings.Contains(c[0].Words(), "The settings you had changed are kept as you set them") {
 		t.Fatalf("a setting left as it was (7 seconds): %+v", c)
 	}
 }
@@ -306,7 +321,7 @@ INSERT INTO app_settings (key, value) VALUES ('layout.default_mode', 'grid')`)
 	if v := rowSetting(t, db, "upload_max_icon_bytes"); v != int64(10<<20) {
 		t.Fatalf("icon limit %v", v)
 	}
-	if c := changeFor(t, out, ChangeSettingClamped, "upload.max_bytes_icon"); !strings.Contains(c.Words(), "was 50 MB, outside what HOPS allows, so it is now 10 MB") {
+	if c := changeFor(t, out, ChangeSettingClamped, "upload.max_bytes_icon"); !strings.Contains(c.Words(), `Settings: "Largest icon" was 50 MB, outside what HOPS 3.2 allows, so it is now 10 MB. To change it:`) {
 		t.Fatal(c.Words())
 	}
 	if v := rowSetting(t, db, "backup_count"); v != nil {
@@ -316,13 +331,13 @@ INSERT INTO app_settings (key, value) VALUES ('layout.default_mode', 'grid')`)
 	if v := rowSetting(t, db, "status_timeout_seconds"); v != nil {
 		t.Fatalf("timeout %v", v)
 	}
-	if c := changeFor(t, out, ChangeSettingDropped, "status.check_timeout_seconds"); !strings.Contains(c.Words(), `"Wait for an answer for" ("soon") couldn't be read`) {
+	if c := changeFor(t, out, ChangeSettingDropped, "status.check_timeout_seconds"); !strings.Contains(c.Words(), `Settings: "Wait for an answer for" held a value HOPS couldn't read, so it now has HOPS's default, 10 seconds. To change it:`) {
 		t.Fatal(c.Words())
 	}
 	if v := rowSetting(t, db, "log_level"); v != "warn" {
 		t.Fatalf("log level %v", v)
 	}
-	if c := changeFor(t, out, ChangeSettingDropped, "layout.default_mode"); !strings.Contains(c.Words(), "a setting HOPS doesn't know") {
+	if c := changeFor(t, out, ChangeSettingDropped, "layout.default_mode"); !strings.Contains(c.Words(), "Settings: your old data held a setting HOPS 3.2 doesn't know, so it wasn't kept") {
 		t.Fatal(c.Words())
 	}
 }
@@ -356,7 +371,7 @@ UPDATE app_settings SET value = 'tcp' WHERE key = 'syslog.protocol'`)
 	if rowSetting(t, bad, "syslog_server") != nil || rowSetting(t, bad, "syslog_port") != nil || rowSetting(t, bad, "syslog_protocol") != nil {
 		t.Fatal("syslog's settings kept with no usable server")
 	}
-	if c := changeFor(t, out, ChangeSettingDropped, "syslog.server"); !strings.Contains(c.Words(), "logs are no longer sent to a syslog server") {
+	if c := changeFor(t, out, ChangeSettingDropped, "syslog.server"); !strings.Contains(c.Words(), "logs were sent to a syslog server HOPS 3.2 can't use, so they are no longer sent") {
 		t.Fatal(c.Words())
 	}
 	changeFor(t, out, ChangeSettingDropped, "syslog.protocol")
@@ -379,24 +394,36 @@ UPDATE app_settings SET value = '1514' WHERE key = 'syslog.port'`)
 	}
 }
 
-// 3.0 and 3.1's three backup settings become one by the 3.2 rule: "Never keep more than" when it was changed,
-// otherwise the default (not chosen); the others, when changed, are said to be gone.
+// 3.0 and 3.1's three backup settings become one, keeping what the old install actually kept (owner, 2026-12-05:
+// "what it actually had", replacing Task 172's "Never keep more than" rule): "Always keep the newest", capped by
+// "Never keep more than"; the number equal to the default is not chosen.
 func TestOldBackupSettingsBecomeOne(t *testing.T) {
 	db := oldDB(t, "v3.1.0", adminRow, `UPDATE app_settings SET value = '250' WHERE key = 'backup.max_count';
 UPDATE app_settings SET value = '20' WHERE key = 'backup.keep_count'`)
 	out := mustUpgradeOld(t, db, OldHOPS3)
-	if v := rowSetting(t, db, "backup_count"); v != int64(250) {
+	if v := rowSetting(t, db, "backup_count"); v != int64(20) {
 		t.Fatalf("backup count %v", v)
 	}
-	if c := changeFor(t, out, ChangeSettingMoved, "backup.max_count"); !strings.Contains(c.Words(), `"Never keep more than" (250) is now "Number of backups kept"`) {
-		t.Fatal(c.Words())
+	if c := changeFor(t, out, ChangeBackupNumber, settings.KeyBackupCount); numberOf(c.New) != 20 || numberOf(c.Old) != 20 {
+		t.Fatalf("%+v", c)
 	}
-	changeFor(t, out, ChangeSettingDropped, "backup.keep_count")
+	for _, c := range out.Changes {
+		if c.Kind == ChangeSettingDropped && strings.HasPrefix(c.Field, "backup.") {
+			t.Fatalf("an old backup setting has a line of its own: %+v", c)
+		}
+	}
+
+	capped := oldDB(t, "v3.1.0", adminRow, `UPDATE app_settings SET value = '150' WHERE key = 'backup.max_count';
+UPDATE app_settings SET value = '200' WHERE key = 'backup.keep_count'`)
+	mustUpgradeOld(t, capped, OldHOPS3)
+	if v := rowSetting(t, capped, "backup_count"); v != int64(150) {
+		t.Fatalf("capped by Never keep more than: %v", v)
+	}
 
 	def := oldDB(t, "v3.0.1", adminRow)
 	mustUpgradeOld(t, def, OldHOPS3)
-	if v := rowSetting(t, def, "backup_count"); v != nil {
-		t.Fatalf("at its default: %v", v)
+	if v := rowSetting(t, def, "backup_count"); v != int64(10) {
+		t.Fatalf("the old default kept 10: %v", v)
 	}
 }
 
@@ -409,15 +436,16 @@ func TestTheMoveToOneBackupNumberIsALineAndWaitsTheFirstCleanUp(t *testing.T) {
 		form      OldForm
 		set, want string
 	}{
-		{"v3.1.0", OldHOPS3, `UPDATE app_settings SET value = '250' WHERE key = 'backup.max_count'`, "(250)"},
-		{"v3.0.1", OldHOPS3, ``, "(100)"},
+		{"v3.1.0", OldHOPS3, `UPDATE app_settings SET value = '25' WHERE key = 'backup.keep_count'`, "Yours is now 25"},
+		{"v3.0.1", OldHOPS3, ``, "Yours is now 10"},
 	} {
 		db := oldDB(t, tc.release, adminRow, tc.set)
 		out := mustUpgradeOld(t, db, tc.form)
 		c := changeFor(t, out, ChangeBackupNumber, settings.KeyBackupCount)
 		w := c.Words()
-		for _, part := range []string{`"Number of backups kept" ` + tc.want, "instead of the three backup settings",
-			"every backup you pin", "Settings › Global settings › Backups"} {
+		for _, part := range []string{"Backups: HOPS 3.2 has one setting for how many backups it keeps", tc.want,
+			"plus every one you pin", "That is what it kept before. Nothing to do",
+			"To keep more or fewer: " + backupNumberHow} {
 			if !strings.Contains(w, part) {
 				t.Errorf("%s: %q lacks %q", tc.release, w, part)
 			}
@@ -469,7 +497,7 @@ func TestOldMissingTables(t *testing.T) {
 	}
 	gone := oldDB(t, "v3.1.0", `DROP TABLE app_settings; DELETE FROM users`)
 	out = mustUpgradeOld(t, gone, OldHOPS3)
-	if c := changeFor(t, out, ChangeOldTableMissing, "app_settings"); !strings.Contains(c.Words(), "every setting follows HOPS's default") {
+	if c := changeFor(t, out, ChangeOldTableMissing, "app_settings"); !strings.Contains(c.Words(), "Settings: your old data had no settings, so every setting has HOPS's default. To set yours:") {
 		t.Fatal(c.Words())
 	}
 	// F1: every table a release always has is said when it is missing, by what it held.
@@ -492,7 +520,8 @@ func TestOldMissingTables(t *testing.T) {
 				t.Errorf("a table's name in the words: %q", c.Words())
 			}
 		}
-		if c := changeFor(t, out, ChangeOldTableMissing, "user_detectors"); c.Words() != "Your Discovery detectors' table wasn't in the old data, so none were carried" {
+		if c := changeFor(t, out, ChangeOldTableMissing, "user_detectors"); c.Words() != "Discovery: your old data had no detectors list, so none of yours were carried. To make them "+
+			"again: Settings › Discovery › Detectors, click Add detector" {
 			t.Errorf("%q", c.Words())
 		}
 	}
@@ -504,12 +533,12 @@ func TestOldMissingTables(t *testing.T) {
 	}
 	// F7(d), controller 2026-11-29: phase 2.4 makes the admin "admin"/"admin" as a fresh install does; the words
 	// say so and what to do.
-	newAdmin := "sign in with the user name admin and the password admin, and HOPS asks you to choose a new password"
-	if c := changesOf(out, ChangeNoAdmin); len(c) != 1 || c[0].Words() != "There was no admin account in the old data that HOPS could keep, so HOPS made a new one: "+newAdmin {
+	newAdmin := "use the user name admin and the password admin; HOPS then asks you to choose a new password"
+	if c := changesOf(out, ChangeNoAdmin); len(c) != 1 || c[0].Words() != "Signing in: your old data had no admin account HOPS could keep, so HOPS made a new one. To sign in: "+newAdmin {
 		t.Fatalf("%+v", c)
 	}
 	noUsers := mustUpgradeOld(t, oldDB(t, "v3.1.0", `DROP TABLE users`), OldHOPS3)
-	if c := changeFor(t, noUsers, ChangeOldTableMissing, "users"); c.Words() != "The admin account's table wasn't in the old data, so HOPS made a new admin account: "+newAdmin ||
+	if c := changeFor(t, noUsers, ChangeOldTableMissing, "users"); c.Words() != "Signing in: your old data had no admin account, so HOPS made a new one. To sign in: "+newAdmin ||
 		strings.Contains(c.Words(), "users") {
 		t.Fatalf("%q", c.Words())
 	}
@@ -567,10 +596,10 @@ FROM icons i LEFT JOIN icon_categories c ON c.id = i.category_id ORDER BY i.buil
 		t.Fatalf("%d kept: %+v", n, out.Changes)
 	}
 	// An app icon this HOPS no longer ships goes; only the one the admin had coloured is said.
-	if c := changesOf(out, ChangeEntryDropped); len(c) != 1 || !strings.Contains(c[0].Words(), `The icon "Gone Red" wasn't kept, because it is a built-in this HOPS no longer has`) {
+	if c := changesOf(out, ChangeEntryDropped); len(c) != 1 || !strings.Contains(c[0].Words(), `Icons: your changed copy of the built-in icon "Gone Red" is of one HOPS 3.2 no longer has, so it wasn't kept`) {
 		t.Fatalf("%+v", c)
 	}
-	if c := changesOf(out, ChangeEntryMerged); len(c) != 1 || !strings.Contains(c[0].Words(), `"Home again" was a second entry for the same built-in icon as "Red home"`) {
+	if c := changesOf(out, ChangeEntryMerged); len(c) != 1 || !strings.Contains(c[0].Words(), `Icons: your icon "Home again" was a second copy of the built-in icon "Red home", so HOPS keeps one`) {
 		t.Fatalf("%+v", c)
 	}
 }
@@ -612,7 +641,7 @@ VALUES ('user/nas', 'My NAS', 'mdi:nas', 'media', '[5000, 99999, 5000, 5001]', '
 			t.Fatalf("%+v", d)
 		}
 	}
-	if c := changeFor(t, out, ChangeEntryDropped, "user_detectors"); !strings.Contains(c.Words(), `The detector "Broken" wasn't kept, because it couldn't be read`) {
+	if c := changeFor(t, out, ChangeEntryDropped, "user_detectors"); !strings.Contains(c.Words(), `Discovery: your detector "Broken" couldn't be read, so it wasn't kept. To make it again:`) {
 		t.Fatal(c.Words())
 	}
 	fixed := changesOf(out, ChangeEntryFixed)
@@ -633,7 +662,7 @@ VALUES ('user/nas', 'My NAS', 'mdi:nas', 'media', '[5000, 99999, 5000, 5001]', '
 	if err := old.QueryRow(`SELECT based_on_fingerprint FROM detectors WHERE builtin_key = 'core/not-in-310'`).Scan(&unknown); err != nil || unknown.Valid {
 		t.Fatalf("%v %v", unknown, err)
 	}
-	if c := changeFor(t, out, ChangeEntryFixed, "user_detectors"); c.Reason != reasonBaseUnknown || !strings.Contains(c.Words(), "doesn't know which version") {
+	if c := changeFor(t, out, ChangeEntryFixed, "user_detectors"); c.Reason != reasonBaseUnknown || !strings.Contains(c.Words(), "doesn't say which version of the built-in you changed, so it is marked out of date. To compare it") {
 		t.Fatalf("%+v %q", c, c.Words())
 	}
 	ds, err = ReadDetectors(context.Background(), old)
@@ -676,7 +705,8 @@ func TestOld32DevOnlyTablesAreNotRead(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 	// F4: in plain words, never its key.
-	if c := changeFor(t, out, ChangeSettingDropped, "helpers.address"); c.Words() != "The address computers use to reach HOPS, from a test build, wasn't kept; it is set again when you add a computer" {
+	if c := changeFor(t, out, ChangeSettingDropped, "helpers.address"); c.Words() != "Settings: the address computers use to reach HOPS came from a test build, so it wasn't kept; HOPS sets "+
+		"it again when you add a computer on Settings › Helpers. Nothing to do" {
 		t.Fatal(c.Words())
 	}
 }
@@ -692,7 +722,8 @@ func TestOldStatusStartsFresh(t *testing.T) {
 		t.Fatalf("tracking since %d", out.StatusTrackingSince)
 	}
 	c := changesOf(out, ChangeStatusFresh)
-	if len(c) != 1 || c[0].Words() != "Status checks start again after the upgrade; Dead links counts from now" {
+	if len(c) != 1 || !strings.HasPrefix(c[0].Words(), "Status checks: HOPS 3.2 starts its status checks afresh") ||
+		!strings.Contains(c[0].Words(), "Dead links counts from the upgrade. Nothing to do") {
 		t.Fatalf("%+v", c)
 	}
 	if n := count(t, db, `SELECT count(*) FROM tile_status`); n != 0 {
@@ -760,12 +791,13 @@ func TestOldAdminSecretsAndDates(t *testing.T) {
 		`UPDATE app_settings SET value = '24' WHERE key = 'auth.session_lifetime_hours'`)
 	out := mustUpgradeOld(t, db, OldHOPS3)
 	wantRows(t, db, `SELECT username || ' ' || must_change_password FROM admin`, "admin 1")
-	if c := changeFor(t, out, ChangeEntryDropped, "users"); c.Words() != `The second user name "bob" wasn't kept: HOPS has one admin` {
+	if c := changeFor(t, out, ChangeEntryDropped, "users"); c.Words() != `Signing in: your old data had a second user name, "bob", but HOPS has one admin, so it wasn't kept. `+
+		`To sign in: use the first user name, with its password` {
 		t.Fatalf("%q", c.Words())
 	}
 	wantRows(t, db, `SELECT name || ' ' || hex(value) || ' ' || created_at FROM server_secrets ORDER BY name`,
 		"csrf_hmac 0102 1767323045000", "other 03 "+strconv.FormatInt(oldNow, 10))
-	if c := changeFor(t, out, ChangeEntryFixed, "server_secrets"); !strings.Contains(c.Words(), "couldn't be read, so it is the date of the upgrade") {
+	if c := changeFor(t, out, ChangeEntryFixed, "server_secrets"); !strings.Contains(c.Words(), "Signing in: the date of one of HOPS's own security keys couldn't be read, so it now shows the date of the upgrade. Nothing to do") {
 		t.Fatal(c.Words())
 	}
 	if v := rowSetting(t, db, "session_lifetime_hours"); v != int64(24) {
@@ -839,7 +871,7 @@ INSERT OR REPLACE INTO app_settings (key, value) VALUES ('backup.keep_count', '7
 		t.Fatalf("backup count %v", v)
 	}
 	c := changeFor(t, out, ChangeBackupNumber, settings.KeyBackupCount)
-	if w := c.Words(); !strings.Contains(w, `"Number of backups kept" (100)`) || strings.Contains(w, "5000") {
+	if w := c.Words(); !strings.Contains(w, "Yours is now 100: HOPS keeps your newest 100 backups") || strings.Contains(w, "5000") {
 		t.Fatalf("%q", w)
 	}
 }

@@ -802,7 +802,7 @@ func TestBackupsTablesFirstCleanUpWaitsADayOnlyAfterTheMove(t *testing.T) {
 	up := noticeWithText(t, cfg, "changed how it stores your data")
 	var line map[string]any
 	for _, l := range up["lines"].([]any) {
-		if m := l.(map[string]any); strings.HasPrefix(fmt.Sprint(m["text"]), "The first automatic clean-up of your backups waits until ") {
+		if m := l.(map[string]any); strings.HasPrefix(fmt.Sprint(m["text"]), "Backups: the first automatic clean-up of your backups waits until ") {
 			line = m
 		}
 	}

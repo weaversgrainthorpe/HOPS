@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
 )
 
 // Notices and one-time records (design §2.9; plan phase 1.6). A notice is a fact: its kind and values
@@ -204,7 +203,7 @@ var noticeKinds = map[string]NoticeKind{
 	// About the data (decision 10; controller, review 1, #4): the listing travels with the data it describes, so a
 	// restore brings the restored data's listing and drops the replaced one.
 	upgradeNoticeKind: {About: AboutData, Words: func(n ShownNotice) string {
-		return UpgradeNoticeWords(n.Subject, n.When, len(n.Items))
+		return UpgradeNoticeWords(n.Subject, n.When, len(n.Items), n.LookAt)
 	}, Info: true},
 	filesNotRemovedKind: {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS couldn't finish tidying up some old files" + inBrackets(n.When) + ". Each one is listed, with what to do"
@@ -259,21 +258,29 @@ func lostOutcome(group string) string {
 	return "they are as the restored backup had them"
 }
 
-// UpgradeNoticeWords are the upgrade's one notice (design §5.3): what changed, when (in the HOPS time zone, as
-// ShownNotice.When), and how long its list is (lines: the lines it shows, the worked-out ones included), as the
-// unknown-fields notice says its count (review B15).
-func UpgradeNoticeWords(release, when string, lines int) string {
+// UpgradeNoticeWords are the upgrade's one notice (design §5.3; owner, 2026-12-05, "Header + order": "yes, ok"):
+// what changed, when (in the HOPS time zone, as ShownNotice.When), how many lines its list has (lines: the lines it
+// shows, the worked-out ones included; review B15) and how many of them the reader may want to look at (lookAt, shown
+// first). Counts in the one number style.
+func UpgradeNoticeWords(release, when string, lines, lookAt int) string {
 	w := "HOPS " + release + " changed how it stores your data" + inBrackets(when)
 	if release == "" {
 		w = "HOPS changed how it stores your data" + inBrackets(when)
 	}
 	switch {
+	case lines == 0:
+		return w
+	case lookAt == 0 && lines == 1:
+		return w + ": 1 change, which needs nothing from you"
+	case lookAt == 0:
+		return w + ": " + countOf(lines, "change") + ", none need anything from you"
 	case lines == 1:
-		w += ": 1 change, including anything it couldn't keep. Click Show the list to see it"
-	case lines > 1:
-		w += ": " + countOf(lines, "change") + ", including anything it couldn't keep. Click Show the list to see each one"
+		return w + ": 1 change, which you may want to look at"
+	case lookAt >= lines:
+		return w + ": " + countOf(lines, "change") + ". You may want to look at each of them"
 	}
-	return w
+	return w + ": " + countOf(lines, "change") + ". " + CountText(lookAt) + " you may want to look at; the rest need " +
+		"nothing from you"
 }
 
 // oldScreens names the screens still on the old storage until their phases (3.7 to 3.10; 3.6b review N2).
@@ -434,6 +441,8 @@ type NoticeItem struct {
 	Detail  string // raw technical words, shown only behind Details
 	// Words: the line's plain words, made when shown (ListNotices); never stored.
 	Words string
+	// LookAt: a line of the upgrade's list the reader may want to look at (Change.LookAt); never stored.
+	LookAt bool
 }
 
 // ShownNotice is a stored notice with its words.
@@ -457,6 +466,8 @@ type ShownNotice struct {
 	When       string
 	BackupWhen string
 	Words      string
+	// LookAt: how many lines of the upgrade's list the reader may want to look at; they come first in Items.
+	LookAt int
 }
 
 // RaiseNotice records a notice, in a transaction of its own (raiseNotice inside a caller's).
@@ -554,15 +565,18 @@ func ListNotices(ctx context.Context, q querier) ([]ShownNotice, error) {
 	if err := items.Err(); err != nil {
 		return nil, failure(noticeReadFailed, "reading the notices' lists", err)
 	}
-	// A listing's lines are facts (upgrade_changes), worded now, after the notice's own list.
+	// A listing's lines are facts (upgrade_changes), worded now, after the notice's own list: the lines to look at
+	// first (owner, 2026-12-05), and how many there are.
 	lines, err := readChanges(ctx, q)
 	if err != nil {
 		return nil, err
 	}
 	for id, cs := range lines {
 		if i, ok := at[id]; ok {
-			for _, c := range cs {
-				out[i].Items = append(out[i].Items, NoticeItem{Words: c.Words(), Detail: c.Detail()})
+			ordered, lookAt := orderLines(cs)
+			out[i].LookAt = lookAt
+			for _, c := range ordered {
+				out[i].Items = append(out[i].Items, NoticeItem{Words: c.Words(), Detail: c.Detail(), LookAt: c.LookAt()})
 			}
 		}
 	}

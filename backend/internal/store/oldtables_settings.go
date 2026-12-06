@@ -23,14 +23,14 @@ import (
 //   - Any other value is chosen and kept, checked with the setting's own check: a number outside today's
 //     limits is brought inside them (listed), except Number of backups kept, which then follows the default
 //     (as HOPS does today, Task 172; listed); a value HOPS can't use is dropped (listed).
-//   - 3.0 and 3.1's three backup settings become Number of backups kept, by the 3.2 rule (Task 172):
-//     "Never keep more than", unless it was at its default.
+//   - 3.0 and 3.1's three backup settings become Number of backups kept: what they actually kept, "Always keep
+//     the newest" capped by "Never keep more than" (owner, 2026-12-05: "what it actually had").
 //   - Decision 4: syslog is On exactly when its server is set. A server kept while syslog was Off, and
 //     syslog's other settings with no server, are not kept (listed when they weren't the defaults).
 //   - A setting this HOPS doesn't know is not kept (listed).
 
 // The 3.0 and 3.1 backup settings (git show v3.1.0:backend/internal/settings/settings.go, lines 195-210),
-// read only here; Number of backups kept takes "Never keep more than" (settings/backup_count.go).
+// read only here; Number of backups kept is what they actually kept (settings.OldBackupNumber).
 const (
 	oldKeyBackupKeepCount = "backup.keep_count"
 	oldKeyBackupKeepDays  = "backup.keep_days"
@@ -87,8 +87,8 @@ func (c *oldConv) settings() error {
 	set := map[string]any{} // column → value
 	atDefault := 0
 	// kept: settings the admin had changed, left as they were (a value brought inside today's limits wasn't, and
-	// has its own line); moved: a setting moved to a new default (ChangeSettingsKept).
-	kept, moved := 0, false
+	// has its own line); the one settings line says so (owner, 2026-12-05, line 2).
+	kept := 0
 	syslogOn := strings.EqualFold(strings.TrimSpace(old[settings.KeySyslogEnabled]), "true")
 	server := strings.TrimSpace(old[settings.KeySyslogServer])
 	if syslogOn && server != "" {
@@ -121,7 +121,6 @@ func (c *oldConv) settings() error {
 				atDefault++
 			} else {
 				c.note(Change{Kind: ChangeSettingDefault, Field: d.Key, Old: def, New: d.Default})
-				moved = true
 			}
 			continue
 		}
@@ -141,14 +140,8 @@ func (c *oldConv) settings() error {
 			}
 		}
 	}
-	if err := c.backupCount(old, set, &atDefault); err != nil {
+	if err := c.backupCount(old, set); err != nil {
 		return err
-	}
-	if atDefault > 0 {
-		c.note(Change{Kind: ChangeSettingsAtDefault, Count: atDefault})
-	}
-	if kept > 0 && moved {
-		c.note(Change{Kind: ChangeSettingsKept, Count: kept})
 	}
 	for _, k := range order {
 		if _, known := definitionFor(k); known || retiredSettingLabels[k] != "" {
@@ -169,10 +162,24 @@ func (c *oldConv) settings() error {
 		return err
 	}
 	if syslogOn && server != "" {
-		return c.syslogCertificates(old)
-	}
-	if strings.TrimSpace(old[settings.KeySyslogCertificate]) != "" {
+		if err := c.syslogCertificates(old); err != nil {
+			return err
+		}
+	} else if strings.TrimSpace(old[settings.KeySyslogCertificate]) != "" {
 		c.note(Change{Kind: ChangeSettingDropped, Field: settings.KeySyslogCertificate, Reason: reasonSyslogOff})
+	}
+	// The one settings line (owner, 2026-12-05, line 2: "Settings at default" and "left as they were" as one line,
+	// information only): how many were at a default that hasn't changed, how many the admin had changed and were kept,
+	// and whether other lines name settings (then it doesn't say "nothing changed" alone).
+	if atDefault > 0 || kept > 0 {
+		others := false
+		for _, ch := range c.out.Changes {
+			switch ch.Kind {
+			case ChangeSettingDefault, ChangeSettingClamped, ChangeSettingDropped:
+				others = true
+			}
+		}
+		c.note(Change{Kind: ChangeSettingsAtDefault, Count: atDefault, New: kept, Old: others})
 	}
 	return nil
 }
@@ -212,61 +219,46 @@ func oldNumber(d settings.Definition, v string) (int, bool) {
 	return 0, false
 }
 
-// backupCount: 3.0 and 3.1's three backup settings → Number of backups kept (the 3.2 rule, Task 172:
-// "if the old "Never keep more than" was changed from its default, use that value; otherwise 100").
-func (c *oldConv) backupCount(old map[string]string, set map[string]any, atDefault *int) error {
+// backupCount: 3.0 and 3.1's three backup settings → Number of backups kept, the number the old settings actually
+// kept (owner, 2026-12-05: "what it actually had"; settings.OldBackupNumber, the one rule, shared with the old
+// code's own move): one line says it all, with the number before and any keeping by age that has gone; the three
+// old settings have no lines of their own. A 3.2 build's data that already has the number keeps it.
+func (c *oldConv) backupCount(old map[string]string, set map[string]any) error {
 	moved := false
 	for _, k := range []string{oldKeyBackupKeepCount, oldKeyBackupKeepDays, oldKeyBackupMaxCount} {
 		if _, ok := old[k]; ok {
 			moved = true
 		}
 	}
-	if moved {
-		// The line saying the move, with the number in effect (the value set, else the default: never an older value
-		// that wasn't kept, review S12), after the lines about the old settings (Task 172).
-		defer func() {
-			d, _ := definitionFor(settings.KeyBackupCount)
-			n := fmt.Sprint(d.Default)
-			if v, ok := set[settingColumns[settings.KeyBackupCount]]; ok {
-				n = fmt.Sprint(v)
-			}
-			c.note(Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: n})
-			c.out.BackupSettingsMoved = true
-		}()
-	}
-	raw, had := old[oldKeyBackupMaxCount]
-	for _, k := range []string{oldKeyBackupKeepCount, oldKeyBackupKeepDays} {
-		v, ok := old[k]
-		if !ok {
-			continue
-		}
-		if def, known := releasedSettingDefaults[OldHOPS3][k]; known && strings.TrimSpace(v) == def {
-			continue // at its default: nothing of the admin's goes
-		}
-		c.note(Change{Kind: ChangeSettingDropped, Field: k, Old: v, Reason: reasonNoLongerUsed})
-	}
-	if !had {
+	if !moved {
 		return nil
 	}
-	if _, chosen := old[settings.KeyBackupCount]; chosen {
-		c.note(Change{Kind: ChangeSettingDropped, Field: oldKeyBackupMaxCount, Old: raw, Reason: reasonNoLongerUsed})
-		return nil
-	}
+	c.out.BackupSettingsMoved = true
 	d, _ := definitionFor(settings.KeyBackupCount)
-	n, err := strconv.Atoi(strings.TrimSpace(raw))
-	switch {
-	case err != nil || n < d.Min || n > d.Max:
-		c.note(Change{Kind: ChangeSettingDropped, Field: oldKeyBackupMaxCount, Old: raw, Reason: reasonOutOfRange})
-	case strings.TrimSpace(raw) == releasedSettingDefaults[OldHOPS3][oldKeyBackupMaxCount]:
-		if sameSetting(d, raw, d.Default) {
-			*atDefault++
-		} else {
-			c.note(Change{Kind: ChangeSettingDefault, Field: settings.KeyBackupCount, Old: raw, New: d.Default})
+	col := settingColumns[settings.KeyBackupCount]
+	if _, chosen := old[settings.KeyBackupCount]; chosen {
+		// The number in effect (the value set, else the default: never an older value that wasn't kept, review S12).
+		n := fmt.Sprint(d.Default)
+		if v, ok := set[col]; ok {
+			n = fmt.Sprint(v)
 		}
-	default:
-		set[settingColumns[settings.KeyBackupCount]] = n
-		c.note(Change{Kind: ChangeSettingMoved, Field: oldKeyBackupMaxCount, Old: raw, New: settings.KeyBackupCount})
+		c.note(Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: n, Old: n})
+		return nil
 	}
+	keep, hadKeep := old[oldKeyBackupKeepCount]
+	ceiling, hadMax := old[oldKeyBackupMaxCount]
+	n, before, unreadable := settings.OldBackupNumber(keep, ceiling, hadKeep, hadMax, d.Min, d.Max)
+	if strconv.Itoa(n) != strings.TrimSpace(fmt.Sprint(d.Default)) {
+		set[col] = n
+	}
+	ch := Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: strconv.Itoa(n), Old: strconv.Itoa(before)}
+	if unreadable {
+		ch.Reason = reasonUnreadable
+	}
+	if days, err := strconv.Atoi(strings.TrimSpace(old[oldKeyBackupKeepDays])); err == nil && days > 0 {
+		ch.Count = days
+	}
+	c.note(ch)
 	return nil
 }
 

@@ -397,17 +397,21 @@ func TestAMissingPictureLineNamesItsIconOrBackground(t *testing.T) {
 	}
 }
 
-// Review B15: the upgrade's one notice says how long its list is, as the unknown-fields notice does.
+// Review B15, then R3.6c (owner's approved lead, 2026-12-05): the upgrade's one notice says how long its list is and
+// how many of its lines the reader may want to look at.
 func TestTheUpgradeNoticeSaysHowManyChanges(t *testing.T) {
-	if w := UpgradeNoticeWords("3.2.0", "", 12); w != "HOPS 3.2.0 changed how it stores your data: 12 changes, including anything it "+
-		"couldn't keep. Click Show the list to see each one" {
+	if w := UpgradeNoticeWords("3.2.0", "", 12, 3); w != "HOPS 3.2.0 changed how it stores your data: 12 changes. 3 you may "+
+		"want to look at; the rest need nothing from you" {
 		t.Fatalf("%q", w)
 	}
-	if w := UpgradeNoticeWords("", "", 1); w != "HOPS changed how it stores your data: 1 change, including anything it couldn't "+
-		"keep. Click Show the list to see it" {
+	if w := UpgradeNoticeWords("3.2.0", "", 12, 0); w != "HOPS 3.2.0 changed how it stores your data: 12 changes, none "+
+		"need anything from you" {
 		t.Fatalf("%q", w)
 	}
-	if w := UpgradeNoticeWords("3.2.0", "", 0); w != "HOPS 3.2.0 changed how it stores your data" {
+	if w := UpgradeNoticeWords("", "", 1, 0); w != "HOPS changed how it stores your data: 1 change, which needs nothing from you" {
+		t.Fatalf("%q", w)
+	}
+	if w := UpgradeNoticeWords("3.2.0", "", 0, 0); w != "HOPS 3.2.0 changed how it stores your data" {
 		t.Fatalf("%q", w)
 	}
 }

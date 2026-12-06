@@ -320,8 +320,8 @@ VALUES (1, ?, ?, ?, ?)`, d.Name, d.Confidence, created, updated)
 		if _, err := c.q.ExecContext(c.ctx, `UPDATE detectors SET created_at = ?, updated_at = ? WHERE id = ?`, created, updated, id); err != nil {
 			return writeFailed("keeping the detector's dates", err)
 		}
-		if icon := strings.TrimSpace(r.text("icon")); handedOn(icon) {
-			c.handOn("detectors", id, icon)
+		if icon := strings.TrimSpace(r.text("icon")); handedOn(icon) || isDataAddress(icon) {
+			c.handOn("detectors", id, icon) // its own picture kept inside the data, too (owner, 2026-12-05, line 3)
 		}
 	}
 	return nil
@@ -344,7 +344,7 @@ func (c *oldConv) detector(r oldRow, name string) (Detector, bool) {
 		fix(reasonConfidence, r.text("confidence"))
 		d.Confidence = discovery.ConfidenceMedium
 	}
-	if icon := strings.TrimSpace(r.text("icon")); icon != "" && !handedOn(icon) {
+	if icon := strings.TrimSpace(r.text("icon")); icon != "" && !handedOn(icon) && !isDataAddress(icon) {
 		ptr, known, err := iconPointer(icon)
 		if err != nil || !known {
 			fix(reasonIconUnknown, icon)

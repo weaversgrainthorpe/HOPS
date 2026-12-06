@@ -40,10 +40,10 @@ func TestRound1NoColourCodeInWords(t *testing.T) {
 			t.Errorf("the words show the colour %q:\n%s", code, w)
 		}
 	}
-	if !strings.Contains(wordsFor(t, got, "a", "color"), "was written in a form HOPS tidies; it looks the same") {
+	if !strings.Contains(wordsFor(t, got, "a", "color"), "had its colour written in a way HOPS now tidies. The tile looks exactly as before. Nothing to do") {
 		t.Errorf("%q", wordsFor(t, got, "a", "color"))
 	}
-	if !strings.Contains(wordsFor(t, got, "a", "iconBgColor"), "couldn't be read, so it was removed") {
+	if !strings.Contains(wordsFor(t, got, "a", "iconBgColor"), "set to a colour HOPS couldn't read, so it was removed and the default colour shows instead. To choose a colour:") {
 		t.Errorf("%q", wordsFor(t, got, "a", "iconBgColor"))
 	}
 }
@@ -57,7 +57,7 @@ func TestRound1FolderColourOpacity(t *testing.T) {
 	if op := itemOf(t, got, "own").Opacity; op == nil || *op != 0.3 {
 		t.Fatalf("own opacity %v, want 0.3 kept", op)
 	}
-	if w := wordsFor(t, got, "own", "background"); !strings.Contains(w, "the folder keeps its own opacity (30%)") {
+	if w := wordsFor(t, got, "own", "background"); !strings.Contains(w, "is now its own colour, at its own opacity (30%). The folder looks exactly as before. Nothing to do") {
 		t.Errorf("%q", w)
 	}
 	if op := itemOf(t, got, "none").Opacity; op == nil || *op != 0.5 {
@@ -136,7 +136,8 @@ func TestRound1NoOrWrongDashboards(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := mustConvert(t, doc, nil)
-		if w := allWords(got); w != "There were no dashboards in this data" {
+		if w := allWords(got); w != "Your dashboards: there were no dashboards in your old data, so HOPS starts with none of yours. If you "+
+			"expected some, to restore an earlier backup: Settings › Backups, click Restore beside it" {
 			t.Fatalf("%s: %q", src, w)
 		}
 	}
@@ -173,7 +174,7 @@ func TestRound1NoQuietDrops(t *testing.T) {
 	for _, field := range []string{"fit", "interval"} {
 		changeOf(t, got, "f", field)
 	}
-	if !strings.Contains(allWords(got), `a setting HOPS doesn't know ("theme.accent")`) {
+	if !strings.Contains(allWords(got), `Your dashboards: your old data had a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept`) {
 		t.Fatalf("%s", allWords(got))
 	}
 }
@@ -190,7 +191,7 @@ func TestRound1AddressRepairedAndRefusalWords(t *testing.T) {
 	if p := got.trees["b"].Dashboard.Path; p != "/b-2" {
 		t.Fatalf("address %q, want /b-2", p)
 	}
-	if w := wordsFor(t, got, "b", "path"); !strings.Contains(w, "its address is now /b-2") {
+	if w := wordsFor(t, got, "b", "path"); !strings.Contains(w, "so it now has /b-2. A bookmark to it opens the other dashboard. To choose another address:") {
 		t.Fatalf("%q", w)
 	}
 	// A refusal (two tiles in one place; a script tile with no computer is now removed and listed, F6).
@@ -221,7 +222,7 @@ func TestRound1HiddenFolderIconAddsNothing(t *testing.T) {
 func TestRound1PercentAndShortReferences(t *testing.T) {
 	long := "https://pictures.example.com/" + strings.Repeat("a", 120) + ".png"
 	got := mustConvert(t, doc3(t, link("a", "0", `"opacity": 7, "iconUrl": "`+long+`"`), ""), nil)
-	if w := wordsFor(t, got, "a", "opacity"); !strings.Contains(w, "was 700%") || !strings.Contains(w, "now 100%") {
+	if w := wordsFor(t, got, "a", "opacity"); !strings.Contains(w, "set to 700%") || !strings.Contains(w, "it is now 100%") {
 		t.Errorf("%q", w)
 	}
 	if w := wordsFor(t, got, "a", "iconUrl"); strings.Contains(w, long) {

@@ -377,6 +377,17 @@ func listingLines(t *testing.T, db *sql.DB) []NoticeItem {
 	return out
 }
 
+// listedWith: a line says part, and its Details name detail (a file, a backup: never in the words, R29).
+func listedWith(t *testing.T, db *sql.DB, part, detail string) bool {
+	t.Helper()
+	for _, l := range listingLines(t, db) {
+		if strings.Contains(l.Words, part) && strings.Contains(l.Detail, detail) && !strings.Contains(l.Words, detail) {
+			return true
+		}
+	}
+	return false
+}
+
 func listed(t *testing.T, db *sql.DB, part string) bool {
 	t.Helper()
 	for _, l := range listing(t, db) {
@@ -473,8 +484,8 @@ func checkUpgraded(t *testing.T, in *oldInst) {
 			t.Errorf("%s is gone", kept)
 		}
 	}
-	if !listed(t, in.db, `The file "notes.txt" in HOPS's data folder isn't one HOPS knows`) ||
-		!listed(t, in.db, `The file "readme.txt" in the backups folder isn't one HOPS knows`) {
+	if !listedWith(t, in.db, `HOPS's data folder: a file in HOPS's data folder isn't one HOPS knows`, "notes.txt") ||
+		!listedWith(t, in.db, `HOPS's data folder: a file in the backups folder isn't one HOPS knows`, "readme.txt") {
 		t.Errorf("the unknown files aren't listed: %q", listing(t, in.db))
 	}
 	if m, _ := filepath.Glob(in.path(outsideTempPrefix + "*")); len(m) != 0 {
@@ -559,7 +570,7 @@ func TestUpgradeRecordsTheFirstCleanUpsWait(t *testing.T) {
 	if err != nil || derr != nil || !done || until != at+FirstCleanupWait || FirstCleanupWait != 24*3600*1000 {
 		t.Fatalf("until %d, done %v at %d: %v %v", until, done, at, err, derr)
 	}
-	if !listed(t, in.db, "instead of the three backup settings it had") {
+	if !listed(t, in.db, "Backups: HOPS 3.2 has one setting for how many backups it keeps, instead of three.") {
 		t.Fatalf("the move isn't a line of the list: %q", listing(t, in.db))
 	}
 	none := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json", `DELETE FROM app_settings WHERE key LIKE 'backup.%'`)
@@ -582,7 +593,7 @@ func TestUpgradeMakesTheFreshAdmin(t *testing.T) {
 	if err != nil || a.Username != "admin" || !a.MustChangePassword || a.PasswordHash == "" {
 		t.Fatalf("%+v %v", a, err)
 	}
-	if !listed(t, in.db, "sign in with the user name admin and the password admin") || listed(t, in.db, "admin account was empty") ||
+	if !listed(t, in.db, "To sign in: use the user name admin and the password admin") || listed(t, in.db, "admin account was empty") ||
 		listed(t, in.db, "of the admin account") {
 		t.Fatalf("one fact, one line: %q", listing(t, in.db))
 	}
@@ -778,7 +789,7 @@ func TestUpgradeNeverAThirdFetch(t *testing.T) {
 		t.Fatalf("a third try fetched (%d)", in.fetch.calls.Load())
 	}
 	wantRows(t, in.db, `SELECT name FROM icons WHERE builtin_key IS NULL`, "Mine")
-	if !listed(t, in.db, `"Outside" came from another website`) {
+	if !listed(t, in.db, `Icons: your icon "Outside" was a picture from a website, and HOPS couldn't copy it`) {
 		t.Fatalf("%q", listing(t, in.db))
 	}
 }
@@ -876,8 +887,9 @@ func TestUpgradeCopyMissingKeepsTheOldFile(t *testing.T) {
 				t.Fatalf("removed the wrong things:\n%s", dumpFolder(t, in.dir, true))
 			}
 			state := map[string]string{"missing": "is missing", "changed": "is damaged"}[how]
-			if !listed(t, in.db, `HOPS's own copy of the file "a.png" in HOPS's old icons folder `+state+`, so HOPS kept the old file`+
-				` where it was. Anything using that icon shows HOPS's generic icon; to get it back, upload it on Settings › Icons`) {
+			if !listedWith(t, in.db, `HOPS's data folder: HOPS's own copy of a file in HOPS's old icons folder `+state+
+				`, so HOPS kept the old file where it was (Details say where). Anything using that icon shows its plain icon. `+
+				`To get it back:`, "a.png") {
 				t.Fatalf("%q", listing(t, in.db))
 			}
 		})
@@ -894,7 +906,7 @@ func TestUpgradeVacuumDiskFull(t *testing.T) {
 	if res.SpaceGivenBack || !res.Converted {
 		t.Fatalf("%+v", res)
 	}
-	if !listed(t, in.db, "The disk HOPS keeps its data on hadn't room for HOPS to give back the space its old data took") {
+	if !listed(t, in.db, "HOPS's data folder: the disk HOPS keeps its data on hadn't room for HOPS to give back the space its old data took") {
 		t.Fatalf("%q", listing(t, in.db))
 	}
 	checkUpgraded(t, in)
@@ -923,7 +935,7 @@ func TestUpgradeNewFormRemovesCopyLeftovers(t *testing.T) {
 	for _, n := range ns {
 		if n.Kind == filesNotRemovedKind {
 			found = len(n.Items) == 1 && strings.Contains(n.Items[0].Words, `HOPS couldn't remove a temporary copy of a picture `+
-				`it made when it last stopped while copying pictures in`) && strings.HasPrefix(n.Items[0].Detail, outsideTempPrefix+"456: ") &&
+				`it made when it last stopped while copying in pictures from websites`) && strings.HasPrefix(n.Items[0].Detail, outsideTempPrefix+"456: ") &&
 				strings.Contains(n.Words, "couldn't finish tidying up some old files")
 		}
 	}
@@ -932,7 +944,7 @@ func TestUpgradeNewFormRemovesCopyLeftovers(t *testing.T) {
 	}
 	// Its own kind, with true words for a copy made at this start too (batch-2 review W9).
 	if w := (Change{Kind: ChangeCopyNotRemoved, Old: outsideTempPrefix + "9", Reason: reasonThisStart}).Words(); !strings.Contains(w,
-		"it made at this start, while copying in the pictures your old data held at other websites") || strings.Contains(w, "stopped") {
+		"it made at this start, while copying in the pictures your old data had from websites") || strings.Contains(w, "stopped") {
 		t.Fatalf("%q", w)
 	}
 }
@@ -1097,7 +1109,7 @@ func TestUpgradeLeavesTheAdminsPicturesFolderAlone(t *testing.T) {
 	if got := mustRead(t, in.dir, "pictures/holiday.jpg"); string(got) != string(jpegBytes("the admin's own holiday")) {
 		t.Fatal("the admin's file changed")
 	}
-	if !listed(t, in.db, `The file "holiday.jpg" in the pictures folder isn't one HOPS knows, so it wasn't kept in HOPS's data; HOPS left it where it is`) {
+	if !listedWith(t, in.db, `HOPS's data folder: a file in the pictures folder isn't one HOPS knows, so HOPS doesn't use it; HOPS left it where it is`, "holiday.jpg") {
 		t.Fatalf("%q", listing(t, in.db))
 	}
 	if got := mustRead(t, in.dir, "pictures/"+fingerprint(mineIcon)+".png"); string(got) != string(mineIcon) {
@@ -1247,10 +1259,10 @@ func TestUpgradeKeepsFilesThatChangedSinceReading(t *testing.T) {
 			t.Errorf("%s removed unseen", f)
 		}
 	}
-	if !listed(t, in.db, `The file "stray.png" in HOPS's old icons folder changed after HOPS read it for the upgrade, so HOPS left it where it was`) {
+	if !listedWith(t, in.db, `HOPS's data folder: a file in HOPS's old icons folder changed after HOPS read it for the upgrade, so HOPS left it where it was`, "stray.png") {
 		t.Errorf("stray.png not listed: %q", listing(t, in.db))
 	}
-	if !listed(t, in.db, `The file "new.png" in HOPS's old icons folder appeared after HOPS read the folder for the upgrade, so HOPS left it where it was`) {
+	if !listedWith(t, in.db, `HOPS's data folder: a file in HOPS's old icons folder appeared after HOPS read the folder for the upgrade, so HOPS left it where it was`, "new.png") {
 		t.Errorf("new.png not listed: %q", listing(t, in.db))
 	}
 	if in.exists("backups/"+empty+".images.json") || in.exists("icons/a.png") {

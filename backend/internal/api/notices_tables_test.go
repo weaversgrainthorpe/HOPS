@@ -290,10 +290,10 @@ func TestTheUpgradeNoticeCountsEveryLineItShows(t *testing.T) {
 	r.startBackups()
 	for _, n := range r.tablesNoticeList(time.Now()) {
 		if strings.Contains(n.Text, "changed how it stores your data") {
-			if last := n.Lines[len(n.Lines)-1]; !strings.HasPrefix(last.Text, "The first automatic clean-up of your backups waits until") {
+			if last := n.Lines[len(n.Lines)-1]; !strings.HasPrefix(last.Text, "Backups: the first automatic clean-up of your backups waits until") {
 				t.Fatalf("no worked-out line: %+v", n.Lines)
 			}
-			if want := fmt.Sprintf(": %d changes, including", len(n.Lines)); !strings.Contains(n.Text, want) {
+			if want := fmt.Sprintf(": %d changes", len(n.Lines)); !strings.Contains(n.Text, want) {
 				t.Fatalf("%q doesn't say %q", n.Text, want)
 			}
 			return

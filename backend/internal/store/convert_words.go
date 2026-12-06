@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -188,6 +189,9 @@ func (c Change) Detail() string {
 		return d
 	}
 	var parts []string
+	if !slices.Contains(ChangeKinds, c.Kind) {
+		parts = append(parts, "kind "+trunc(c.Kind)) // a kind with no words is still said (WordsFor)
+	}
 	if c.ID != "" {
 		parts = append(parts, "id "+trunc(c.ID))
 	}
@@ -348,9 +352,9 @@ var changeReasonWords = map[string]string{
 	reasonBubbleOnly:       "only a speech or thought bubble has a tail",
 	reasonStickyOnly:       "only a sticky note has a fold",
 	reasonWentWithColour:   "it went with the old colour background, which couldn't be used",
-	reasonGenericIcon:      "it now shows HOPS's generic icon",
+	reasonGenericIcon:      "HOPS now shows its plain icon",
 	reasonBehind:           "it now shows what's behind it",
-	reasonSlideGone:        "the slideshow goes on without it",
+	reasonSlideGone:        "its slideshow goes on without it",
 	reasonSlideshowEmpty:   "with none of its slideshow's pictures left, it now shows what's behind it",
 	reasonReadStopped:      "the checks stay stopped here, as they were",
 	reasonReadOpen:         "it is open, as it was drawn",
@@ -445,6 +449,109 @@ func placeWords(p Place) string {
 	return w
 }
 
+// The reader's side (Ruling R29; owner, 2026-12-05: "is it important, what effect has it had on my dashboard(s), what
+// (if anything) do I need to do?"). Every line starts with where the reader finds what it is about (Dashboard "d", tab
+// "t"; or the screen or part of HOPS: Settings, Icons, Backgrounds, Discovery, Backups, Signing in, Status checks,
+// Tidy-up, HOPS's data folder), says what happened to their things in their words, then what to do with the exact
+// clicks, or "Nothing to do". No field name, key, inner reference, code, address or file name is in a line: Details
+// has them. A line that asks something of the reader is a "look at" line (Change.LookAt), shown first.
+
+// nothingToDo ends a line that asks nothing of the reader.
+const nothingToDo = "Nothing to do"
+
+// whereWords is where a place is, as the reader finds it: `Dashboard "Home", tab "Apps"`; "" for the whole data.
+func whereWords(p Place) string {
+	switch p.Kind {
+	case "":
+		return ""
+	case PlaceDashboard:
+		return "Dashboard " + quotedText(nameOr(p.Dashboard))
+	}
+	return "Dashboard " + quotedText(nameOr(p.Dashboard)) + ", tab " + quotedText(nameOr(p.Tab))
+}
+
+// thingWords names the place's own thing: `the folder "Media"`, `the tile "Plex" in the folder "Media"`, "the
+// dashboard", "the tab"; its background when the line is about that.
+func thingWords(p Place) string {
+	var w string
+	switch p.Kind {
+	case PlaceDashboard:
+		w = "the dashboard"
+	case PlaceTab:
+		w = "the tab"
+	case "":
+		w = "your old data"
+	default:
+		w = "the " + kindWord(p.Kind) + " " + quotedText(nameOr(p.Name))
+		if p.Folder != "" {
+			w += " in the folder " + quotedText(nameOr(p.Folder))
+		}
+	}
+	if p.Part == PartBackground || p.Part == PartColourBackground {
+		switch p.Kind {
+		case PlaceDashboard, PlaceTab:
+			return w + "'s background"
+		}
+		return "the background of " + w
+	}
+	return w
+}
+
+// thingAlone is the thing again, short ("the folder", "the tile", "the dashboard"), for the line's second sentence.
+func thingAlone(p Place) string {
+	switch p.Kind {
+	case PlaceDashboard:
+		return "the dashboard"
+	case PlaceTab:
+		return "the tab"
+	case "":
+		return "your dashboards"
+	}
+	return "the " + kindWord(p.Kind)
+}
+
+// editWords are the clicks that open the thing's own dialog.
+func editWords(p Place) string {
+	const open = "open the dashboard, click the pencil in the top bar, then "
+	switch p.Kind {
+	case PlaceDashboard, "":
+		return open + "Dashboard in the bar at the bottom"
+	case PlaceTab:
+		return open + "the pencil next to the tab's name"
+	}
+	return open + "the " + kindWord(p.Kind) + "'s pencil"
+}
+
+// lineAt is a line about a place: where, then what.
+func lineAt(p Place, what string) string {
+	where := whereWords(p)
+	if where == "" {
+		where = "Your dashboards"
+	}
+	return where + ": " + what
+}
+
+// isBackgroundField: the field holds a background's picture or colour (a line about it says "background").
+func isBackgroundField(c Change) bool {
+	return c.Field == "value" || c.Field == "images" || c.Place.Part == PartBackground || c.Place.Part == PartColourBackground
+}
+
+// chooseAnother is the "To choose another" step for a picture that was removed: an icon, or a background.
+func chooseAnother(c Change) string {
+	if isBackgroundField(c) {
+		return "To choose another: " + editWords(c.Place) + ", and choose a background"
+	}
+	return "To choose another: " + editWords(c.Place) + ", and pick an icon"
+}
+
+// changeIt is the "To change it" step for a value of the thing.
+func changeIt(c Change) string { return "To change it: " + editWords(c.Place) }
+
+// noLongerShown: the thing looks as it did.
+func looksTheSame(c Change) string {
+	return upperFirst(thingAlone(c.Place)) + " looks exactly as before"
+}
+
 // WordsFor is the plain words of c, made when it is shown.
 func WordsFor(c Change) string {
 	if w, ok := oldWords(c); ok {
@@ -456,10 +563,10 @@ func WordsFor(c Change) string {
 	if w, ok := upgradeWords(c); ok {
 		return w
 	}
-	at := placeWords(c.Place)
-	if at != "" {
-		at = upperFirst(at) + ": "
-	}
+	thing := thingWords(c.Place)
+	owner := c.Place // the thing a picture line is about, never "the background of …": its field says which picture
+	owner.Part = ""
+	pic := thingWords(owner)
 	what := whatField(c.Field)
 	if c.Place.Part == PartColourBackground && c.Field == "value" {
 		what = "its colour"
@@ -473,116 +580,151 @@ func WordsFor(c Change) string {
 		if reason != "" {
 			reason = " (" + reason + ")"
 		}
-		return at + what + " wasn't kept, because nothing showed it" + reason
+		return lineAt(c.Place, thing+" had "+what+" saved, though it never showed"+reason+", so it was removed. "+
+			looksTheSame(c)+". "+nothingToDo)
 	case ChangeLeftovers:
-		return fmt.Sprintf("%s that nothing used, left over from HOPS 2, %s removed", countOf(c.Count, "setting"), wasWere(c.Count))
+		return fmt.Sprintf("Tidy-up: %s left over from HOPS 2, which HOPS 3 never used, %s removed from your dashboards. "+
+			"Nothing you see has changed. %s", countOf(c.Count, "setting"), wasWere(c.Count), nothingToDo)
 	case ChangeClamped:
-		return at + what + " was " + valueWords(c.Field, c.Old) + ", outside what HOPS allows, so it is now " + valueWords(c.Field, c.New)
+		return lineAt(c.Place, thing+" had "+what+" set to "+valueWords(c.Field, c.Old)+", outside what HOPS allows, so it is now "+
+			valueWords(c.Field, c.New)+", and may look a little different. "+changeIt(c))
 	case ChangeRounded:
-		return at + what + " was " + valueWords(c.Field, c.Old) + "; it must be a whole number, so it is now " + valueWords(c.Field, c.New)
+		return lineAt(c.Place, thing+" had "+what+" set to "+valueWords(c.Field, c.Old)+", which must be a whole number, so it is now "+
+			valueWords(c.Field, c.New)+". "+nothingToDo)
 	case ChangeColourWritten:
 		if c.Reason == reasonColourFilled {
-			return at + what + " was empty, so HOPS showed dark slate; that colour is now chosen, so it looks the same"
+			return lineAt(c.Place, thing+" had no colour chosen, so HOPS showed dark slate. That colour is now chosen, so "+
+				thingAlone(c.Place)+" looks exactly as before. "+nothingToDo)
 		}
-		return at + what + " was written in a form HOPS tidies; it looks the same"
+		return lineAt(c.Place, thing+" had "+what+" written in a way HOPS now tidies. "+looksTheSame(c)+". "+nothingToDo)
 	case ChangeColourDropped:
-		return at + what + " couldn't be read, so it was removed (the default is used)"
+		return lineAt(c.Place, thing+" had "+what+" set to a colour HOPS couldn't read, so it was removed and the default "+
+			"colour shows instead. To choose a colour: "+editWords(c.Place))
 	case ChangeFolderColour:
-		w := at + "its old colour background is now the folder's own colour"
+		w := thing + " had an old colour background, which is now its own colour"
 		switch c.Reason {
 		case reasonOpacityCarried:
 			w += ", at " + valueWords("opacity", c.New) + " opacity, as the background showed it"
 		case reasonOwnOpacityKept:
-			w += "; the folder keeps its own opacity (" + valueWords("opacity", c.New) + ")"
+			w += ", at its own opacity (" + valueWords("opacity", c.New) + ")"
 		}
-		return w
+		return lineAt(c.Place, w+". "+looksTheSame(c)+". "+nothingToDo)
 	case ChangeFolderColourDropped:
 		if c.Reason == reasonUnreadable {
-			return at + "its old colour background was removed, because its colour couldn't be read"
+			return lineAt(c.Place, thing+" had an old colour background whose colour HOPS couldn't read, so it was removed. "+
+				"To give it a colour: "+editWords(c.Place)+", and choose Colour")
 		}
-		return at + "its old colour background was removed, because the folder has a colour of its own"
+		return lineAt(c.Place, thing+" had both a colour of its own and an old colour background. HOPS 3.2 keeps its own "+
+			"colour, so the old background was removed. If it looks different, to change its colour: "+editWords(c.Place)+
+			", and choose Colour")
 	case ChangePictureMerged:
-		return at + pictureWhat(c.Field) + " was the same picture as " + quotedText(textOf(c.New)) + ", so HOPS uses that one"
+		return lineAt(c.Place, pic+" used a picture that is the same as "+quotedText(textOf(c.New))+" in "+yoursList(c)+
+			", so HOPS keeps one copy and uses it here too. "+looksTheSame(c)+". "+nothingToDo)
 	case ChangePictureMissing:
-		return at + pictureWhat(c.Field) + missingWords(c.Old) + ", so it was removed; " + showsNow(c)
+		return lineAt(c.Place, pic+" used a picture as "+pictureWhat(c.Field)+" that wasn't in HOPS's data folder, so it was "+
+			"removed and "+showsNow(c)+". "+chooseAnother(c))
 	case ChangePictureUnusable:
-		why := "isn't a picture HOPS can use"
+		why := "wasn't a picture HOPS can use"
 		switch c.Reason {
 		case reasonUnreadable:
 			why = "couldn't be read"
 		case reasonTooBig:
-			why = "is bigger than HOPS takes"
+			why = "was bigger than HOPS takes"
 		case reasonNotAddress:
-			why = notAddressWords
+			why = "wasn't at an address HOPS can use"
 		case reasonEmptyFile:
 			why = emptyFileWords
 		}
-		return at + pictureWhat(c.Field) + refInBrackets(c.Old) + " " + why + ", so it was removed; " + showsNow(c)
+		return lineAt(c.Place, pic+" used a picture as "+pictureWhat(c.Field)+" that "+why+", so it was removed and "+
+			showsNow(c)+". "+chooseAnother(c))
 	case ChangePictureFromData:
-		return at + pictureWhat(c.Field) + " was kept inside the old data; it is now " + quotedText(textOf(c.New)) +
-			" in Your " + map[bool]string{true: "backgrounds", false: "icons"}[c.Field == "value" || c.Field == "images"]
+		return lineAt(c.Place, pic+" had its own picture as "+pictureWhat(c.Field)+". It is now "+quotedText(textOf(c.New))+
+			" in "+yoursList(c)+", and "+thingAlone(c.Place)+" still uses it. "+nothingToDo)
 	case ChangeOutsideCopied:
-		return at + pictureWhat(c.Field) + " came from another website" + refInBrackets(c.Old) + "; HOPS now uses its own copy, " + quotedText(textOf(c.New))
-	case ChangeOutsideRemoved:
-		// One wording with the lists' (batch-2 review, W3): why it couldn't be copied, then what shows now.
-		return at + pictureWhat(c.Field) + " came from another website" + refInBrackets(c.Old) + " and HOPS couldn't copy it" +
-			removalBracket(c.Reason) + ", so it was removed; " + showsNow(c)
-	case ChangeOutsideBuiltIn:
-		return at + pictureWhat(c.Field) + " came from another website" + refInBrackets(c.Old) + "; it is one of HOPS's own icons, so HOPS uses that"
-	case ChangeBuiltInMissing:
-		// By its set's words, never its key (R4; review r2, N3): the key is in Details.
+		// Owner, 2026-12-05 (line 9, "yes").
+		from := "a website"
+		if c.Place.Kind == KindLink && !isBackgroundField(c) {
+			from = "its website"
+		}
+		keeps := "keeps " + pictureWhat(c.Field)
 		if c.Field == "images" {
-			return at + pictureWhat(c.Field) + " (the " + builtInWords(textOf(c.Old)) + ") isn't one this HOPS has, so it was removed; " + showsNow(c)
+			keeps = "keeps it"
 		}
-		return at + "its " + builtInWords(textOf(c.Old)) + " isn't one this HOPS has, so it was removed; " + showsNow(c)
+		return lineAt(c.Place, pic+" used a picture from "+from+" as "+pictureWhat(c.Field)+". HOPS now keeps its own copy "+
+			"of that picture, so "+thingAlone(c.Place)+" looks the same and "+keeps+" even when the website is down. "+nothingToDo)
+	case ChangeOutsideRemoved:
+		return lineAt(c.Place, pic+" used a picture from a website as "+pictureWhat(c.Field)+", and HOPS couldn't copy it"+
+			removalWhyBrackets(c.Reason)+", so it was removed and "+showsNow(c)+". "+chooseAnother(c))
+	case ChangeOutsideBuiltIn:
+		return lineAt(c.Place, pic+" used a picture from a website as "+pictureWhat(c.Field)+" that is one of HOPS's own "+
+			"built-in icons, so HOPS now uses its own. "+looksTheSame(c)+". "+nothingToDo)
+	case ChangeBuiltInMissing:
+		// Owner, 2026-12-05 (line 10, "yes"), for an icon from a collection HOPS no longer has.
+		key := textOf(c.Old)
+		if isBackgroundField(c) || strings.HasPrefix(strings.TrimSpace(key), "/presets/") || strings.HasPrefix(strings.TrimSpace(key), presetPrefix) {
+			what := "had a built-in background"
+			if c.Field == "images" {
+				what = "had a built-in background in its slideshow"
+			}
+			return lineAt(c.Place, pic+" "+what+" that HOPS 3.2 doesn't have, so it was removed and "+showsNow(c)+". "+chooseAnother(c))
+		}
+		icon := "an icon from a collection HOPS hasn't included since 3.0"
+		if set, _, _ := strings.Cut(strings.TrimSpace(key), ":"); set+":" == appPrefix || iconsets.IsPrefix(set) {
+			icon = "an icon HOPS 3.2 doesn't have"
+		}
+		return lineAt(c.Place, pic+" has "+icon+", so it couldn't be shown and HOPS now shows its plain icon. "+chooseAnother(c))
 	case ChangeUnknownValue:
-		w := at + what + " held a value HOPS doesn't know"
-		if v := sizeWords(c.Old); v != "" {
-			w += " (" + v + ")"
-		} else if v := scalarWords(c.Field, c.Old); v != "" {
-			w += " (" + v + ")"
-		}
+		w := thing + " had " + what + " set to a value HOPS doesn't know"
 		if reason != "" {
-			return w + "; " + reason
+			return lineAt(c.Place, w+"; "+reason+". "+nothingToDo)
 		}
-		return w + ", so it was removed (the default is used)"
+		return lineAt(c.Place, w+", so it was removed and HOPS uses the default. To check it: "+editWords(c.Place))
 	case ChangeScriptNoComputer:
-		return at + "it was removed: its computer wasn't carried; pair the computer again and remake the tile"
+		return lineAt(c.Place, thing+" was removed, because the computer it ran its script on isn't paired with HOPS. To "+
+			"get it back: pair that computer again on Settings › Helpers, then add the script tile again")
 	case ChangeNoAddress:
-		return at + "it is a link with no address, kept as it was; give it an address in Edit tile (Check database lists every such tile)"
+		return lineAt(c.Place, thing+" has no address, so clicking it opens nothing; it was kept as it was. To give it "+
+			"one: "+editWords(c.Place)+", and fill in Address")
 	case ChangeAddressHasKey:
-		which := "address"
+		which := "Address"
 		if c.Field == configdoc.AwayURLKey {
-			which = "away address"
+			which = "Away address"
 		}
-		return at + "its " + which + " holds a password or key, which everyone who can see the dashboard can read. HOPS " +
-			"hasn't changed it. To take it out: open the dashboard, click the pencil in the top bar, then the tile's own " +
-			"pencil, remove the password (the name:password@ part) or the key (the part after \"?\" that holds it) from " +
-			"Address or Away address, and click Save"
+		return lineAt(c.Place, thing+" has a password or key in its "+strings.ToLower(which)+", which everyone who can see "+
+			"the dashboard can read. HOPS hasn't changed it. To take it out: "+editWords(c.Place)+", remove the password "+
+			"(the name:password@ part) or the key (the part after \"?\" that holds it) from "+which+", and click Save")
 	case ChangeOldName:
-		return at + what + " " + quotedText(textOf(c.Old)) + " is an old name; it is now " + quotedText(textOf(c.New)) + ", the same"
+		return lineAt(c.Place, thing+" had "+what+" saved under an old name HOPS once used. It now has today's name and "+
+			"works the same. "+nothingToDo)
 	case ChangeUnknownField:
-		return at + "a setting HOPS doesn't know (" + quotedText(c.Field) + ") wasn't kept"
+		return lineAt(c.Place, thing+" had a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept. "+
+			"Nothing you see has changed. "+nothingToDo)
 	case ChangeAddressGiven:
-		why := map[string]string{reasonNoAddress: "it had no address", reasonAddressTaken: "another dashboard had its address too",
-			reasonAddressTakenAgain: "it had no address of its own, and the one it opened at is another dashboard's"}[c.Reason]
-		where := ", where it already opened"
-		if c.Reason == reasonAddressTakenAgain {
-			where = ""
+		switch c.Reason {
+		case reasonAddressTaken:
+			return lineAt(c.Place, "another dashboard had the same address, so this one now has the address it already "+
+				"opened at, "+textOf(c.New)+". Your bookmarks still work. "+nothingToDo)
+		case reasonAddressTakenAgain:
+			return lineAt(c.Place, "it had no address of its own, and the one it opened at is another dashboard's, so it now "+
+				"has "+textOf(c.New)+". A bookmark to it opens the other dashboard. To choose another address: "+
+				editWords(c.Place)+", then Settings, and change Address")
 		}
-		return at + why + ", so its address is now " + textOf(c.New) + where
+		return lineAt(c.Place, "it had no address of its own, so it now has the address it already opened at, "+
+			textOf(c.New)+". Your bookmarks still work. "+nothingToDo)
 	case ChangeNoDashboards:
-		return "There were no dashboards in this data"
+		return "Your dashboards: there were no dashboards in your old data, so HOPS starts with none of yours. If you " +
+			"expected some, to restore an earlier backup: Settings › Backups, click Restore beside it"
 	case ChangeRenamed:
-		return at + "it shared its inner reference with another, so HOPS gave it its own"
+		return lineAt(c.Place, thing+" and another were stored under the same inner name in your old data; HOPS now keeps "+
+			"them apart. Nothing you see has changed. "+nothingToDo)
 	case ChangeSizeSet:
-		w := at + "its size"
+		w := thing + " had a size HOPS doesn't know"
 		if v := scalarWords("size", c.Old); v != "" {
 			w += " (" + v + ")"
 		}
-		return w + " isn't one HOPS knows, so it is Medium"
+		return lineAt(c.Place, w+", so it is now Medium. To change it: "+editWords(c.Place)+", and choose a size")
 	case ChangeV2Setting:
-		w := "HOPS 2's setting " + v2SettingWords[c.Field]
+		w := "Settings: HOPS 2's setting " + v2SettingWords[c.Field]
 		if c.Field != v2CustomCSSKey {
 			w += " (" + quotedText(textOf(c.Old))
 			if d := textOf(c.New); d != "" {
@@ -592,25 +734,61 @@ func WordsFor(c Change) string {
 		} else {
 			w += " (your own style sheet)"
 		}
-		return w + " isn't used by HOPS 3, so it was removed"
+		return w + " isn't one HOPS 3 has, so it was removed. " + nothingToDo
 	case ChangeFolderGrown:
-		w := at + "it was smaller than it can be drawn (" + textOf(c.Old) + "), so it was made " + textOf(c.New)
+		// Owner, 2026-12-05 (line 7, "yes"); no grid units.
+		short, bigger := grownWords(textOf(c.Old), textOf(c.New))
+		w := thing + " was slightly too " + short + " for HOPS 3.2, so it is now a little " + bigger
 		if len(c.Moved) > 0 {
 			names := make([]string, len(c.Moved))
 			for i, m := range c.Moved {
 				names[i] = quotedText(nameOr(m.Name))
 			}
-			w += "; to make room, moved down: " + strings.Join(names, ", ")
+			w += ", and " + andList(names) + " moved down to make room"
 		}
-		return w
+		return lineAt(c.Place, w+". Nothing was lost. Nothing to do, but you may want to look at the tab and tidy it")
 	case ChangeInnerClosed:
-		return fmt.Sprintf("%s inside folders %s closed, as HOPS 3.2 opens them in place", countOf(c.Count, "folder"), wasWere(c.Count))
+		return fmt.Sprintf("Your dashboards: %s inside other folders %s closed, because HOPS 3.2 opens a folder inside a "+
+			"folder in place when you click it (HOPS 3.1 showed it as its folder tile anyway). %s", countOf(c.Count, "folder"),
+			wasWere(c.Count), nothingToDo)
 	case ChangeTextColourCleared:
-		return fmt.Sprintf("%s with no colour of their own no longer %s a text colour (it had no effect)",
-			countOf(c.Count, "folder"), map[bool]string{true: "keeps", false: "keep"}[c.Count == 1])
+		// Owner, 2026-12-05 (line 8, "ok").
+		if c.Count == 1 {
+			return "Folders: 1 of your folders had a text colour saved that HOPS 3.1 never used, because it has no colour of " +
+				"its own. HOPS 3.2 would use it, so it was removed, and this folder looks exactly as before. Nothing to do. " +
+				"To give a folder's text a colour, open the folder's pencil and choose Text colour"
+		}
+		return "Folders: " + CountText(c.Count) + " of your folders had a text colour saved that HOPS 3.1 never used, because " +
+			"they have no colour of their own. HOPS 3.2 would use it, so it was removed, and these folders look exactly as " +
+			"before. Nothing to do. To give a folder's text a colour, open the folder's pencil and choose Text colour"
 	}
 	// A kind with no words is a bug; it is still said, never dropped.
-	return at + what + " changed (" + c.Kind + ")"
+	return lineAt(c.Place, "HOPS changed something it has no words for here; Details say what. "+nothingToDo)
+}
+
+// yoursList is the list a picture of the line's field is in: "your uploaded icons (Settings › Icons)".
+func yoursList(c Change) string {
+	if c.Field == "value" || c.Field == "images" {
+		return "your uploaded backgrounds (Settings › Backgrounds)"
+	}
+	return "your uploaded icons (Settings › Icons)"
+}
+
+// grownWords says how a folder grew ("short"/"taller", "narrow"/"wider", "small"/"bigger"), from its old and new
+// sizes ("w×h"); no grid units reach the words.
+func grownWords(old, now string) (short, bigger string) {
+	var ow, oh, nw, nh int
+	_, e1 := fmt.Sscanf(old, "%d×%d", &ow, &oh)
+	_, e2 := fmt.Sscanf(now, "%d×%d", &nw, &nh)
+	switch {
+	case e1 != nil || e2 != nil:
+		return "small", "bigger"
+	case nw > ow && nh > oh:
+		return "small", "bigger"
+	case nw > ow:
+		return "narrow", "wider"
+	}
+	return "short", "taller"
 }
 
 func textOf(v any) string { s, _ := v.(string); return s }
@@ -686,29 +864,6 @@ func refShort(s string) string {
 	return trunc(s)
 }
 
-// refInBrackets is a picture's address in brackets as the admin knows it: a file of HOPS's old icons or
-// backgrounds folder in the one wording of the upgrade's file lines (oldFileWords, tenet 12), another address as
-// written, and nothing for a picture kept inside the data. The raw address is in Details only (R4).
-func refInBrackets(v any) string {
-	s := textOf(v)
-	if s == "" || isDataAddress(s) {
-		return ""
-	}
-	if rel, ok := oldFolderFile(s); ok {
-		return " (" + oldFileWords(rel) + ")"
-	}
-	return " (" + trunc(s) + ")"
-}
-
-// missingWords is a picture that wasn't found, in brackets as refInBrackets names it: a file of HOPS's old
-// folders "wasn't there"; any other address "wasn't in HOPS's data folder".
-func missingWords(v any) string {
-	if _, ok := oldFolderFile(textOf(v)); ok {
-		return refInBrackets(v) + " wasn't there"
-	}
-	return refInBrackets(v) + " wasn't in HOPS's data folder"
-}
-
 // opacityFields read as percents (one number style, tenet 12).
 var opacityFields = map[string]bool{"opacity": true, "textOpacity": true, "iconOpacity": true, "overlayOpacity": true}
 
@@ -776,7 +931,20 @@ func countOf(n int, what string) string {
 	if n == 1 {
 		return "1 " + what
 	}
-	return fmt.Sprintf("%d %ss", n, what)
+	return CountText(n) + " " + what + "s"
+}
+
+// CountText is a count in the one number style (tenet 12), as the page's formatCount writes it: digits grouped in
+// threes with commas ("1,234").
+func CountText(n int) string {
+	if n < 0 {
+		return "-" + CountText(-n)
+	}
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 func wasWere(n int) string {

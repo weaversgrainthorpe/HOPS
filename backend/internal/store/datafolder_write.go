@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"net/http"
 	"os"
 	"path"
 	"sort"
@@ -144,6 +145,23 @@ const notAddressDetail = "it isn't a web address HOPS can copy a picture from"
 // picture is one picture to bring in: its bytes (from the old folder or the one-time copy) and the old file
 // they came from, or why it can't be kept.
 func (r *FolderConverted) picture(list, address string) (b []byte, f *oldFile, u *unkept, err error) {
+	if isDataAddress(address) {
+		// A picture kept inside the old data (a detector's own; owner, 2026-12-05, line 3): its bytes, a Windows icon
+		// as a PNG of its largest picture (the door takes no icons).
+		b, ok, tooBig := dataPicture(address, maxDataPicture(list))
+		switch {
+		case tooBig:
+			return nil, nil, unusable(reasonTooBig), nil
+		case !ok:
+			return nil, nil, unusable(reasonUnreadable), nil
+		}
+		if http.DetectContentType(b) == "image/x-icon" {
+			if b, ok = icoToPNG(b); !ok {
+				return nil, nil, unusable(reasonUnreadable), nil
+			}
+		}
+		return b, nil, nil, nil
+	}
 	if isOutside(address) {
 		c, ok := r.outside.copied(list, address)
 		if !ok {
@@ -333,14 +351,31 @@ var useWords = map[string]string{IconCategories: "the icon category", Background
 	"detectors": "the detector"}
 
 func (r *FolderConverted) pointAt(table string, id int64, addr string) error {
-	ptr, u, err := r.iconFor(addr)
+	var name sql.NullString
+	if err := r.tx.QueryRowContext(r.ctx, `SELECT coalesce(name, builtin_key) FROM `+table+` WHERE id = ?`, id).Scan(&name); err != nil {
+		return writeFailed("reading the name of a row that used a picture", err)
+	}
+	var ptr string
+	var u *unkept
+	var err error
+	if isDataAddress(addr) {
+		// Its own picture, kept inside the old data: one of your uploaded icons, named after it (owner, 2026-12-05).
+		var a *Added
+		if a, u, err = r.bring("icons", addr, name.String, "", originOf("icons", addr)); a != nil {
+			ptr = a.Ref
+			r.note(Change{Kind: ChangeListPictureFromData, Field: table, Old: name.String, New: a.Name})
+		}
+	} else {
+		ptr, u, err = r.iconFor(addr)
+	}
 	if err != nil {
 		return err
 	}
 	if ptr == "" {
-		var name sql.NullString
-		if err := r.tx.QueryRowContext(r.ctx, `SELECT coalesce(name, builtin_key) FROM `+table+` WHERE id = ?`, id).Scan(&name); err != nil {
-			return writeFailed("reading the name of a row that used a picture", err)
+		if isDataAddress(addr) {
+			// A picture kept inside the data was never at an address (as the dashboards' own: removals): its mark only.
+			r.note(Change{Kind: ChangePictureUseLost, Field: table, Old: name.String, New: fact(addr), Reason: u.change})
+			return nil
 		}
 		r.note(Change{Kind: ChangePictureUseLost, Field: table, Old: name.String, New: shown(addr), Reason: u.change})
 		r.remove("icon", addr, u.removal, u.detail, RemovedUse{Place: useWords[table] + " " + quotedText(nameOr(name.String))})

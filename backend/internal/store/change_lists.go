@@ -15,13 +15,13 @@ var ChangeKinds = []string{
 	ChangeNoDashboards, ChangeRenamed, ChangeSizeSet, ChangeV2Setting, ChangeFolderGrown, ChangeInnerClosed,
 	ChangeTextColourCleared, ChangeScriptNoComputer, ChangeAddressHasKey,
 	// 2.2, the old tables
-	ChangeSettingDefault, ChangeSettingsAtDefault, ChangeSettingsKept, ChangeSettingClamped,
-	ChangeSettingDropped, ChangeSettingMoved, ChangeBackupNumber, ChangeBuiltInKept, ChangeCategoryRenamed, ChangeEntryMerged, ChangeEntryDropped,
+	ChangeSettingDefault, ChangeSettingsAtDefault, ChangeSettingClamped,
+	ChangeSettingDropped, ChangeBackupNumber, ChangeBuiltInKept, ChangeCategoryRenamed, ChangeEntryMerged, ChangeEntryDropped,
 	ChangeEntryFixed, ChangeScansCleared, ChangeNotCarried, ChangeNoticeDropped, ChangeOldTableMissing,
 	ChangeOldTableEmpty, ChangeNoAdmin, ChangeStatusFresh,
 	// 2.3, the data folder
 	ChangeListPictureMissing, ChangeListPictureMerged, ChangeListPictureUnusable,
-	ChangeListOutsideCopied, ChangeListOutsideRemoved, ChangeListOutsideBuiltIn, ChangePictureUseLost,
+	ChangeListOutsideCopied, ChangeListOutsideRemoved, ChangeListOutsideBuiltIn, ChangePictureUseLost, ChangeListPictureFromData,
 	ChangeFileNotKept, ChangeOldVersionUnusable, ChangeOldVersionMissing, ChangeOldVersionsDropped,
 	ChangeBackupPicturesUnknown, ChangeBackupPictureGone, ChangeBackupNotRecorded, ChangeBackupTime,
 	ChangeFileNotCarried, ChangeNoticeFieldNotCarried, ChangeAtticListDamaged, ChangeNoticesDamaged,

@@ -41,6 +41,9 @@ func sameLines(t *testing.T, db *sql.DB, changes []Change) {
 	if len(got) != len(changes) {
 		t.Fatalf("%d lines read back for %d", len(got), len(changes))
 	}
+	// R3.6c (owner, 2026-12-05, "Header + order"): the lines to look at are shown first, each group in the order
+	// the upgrade found them.
+	changes, _ = orderLines(changes)
 	for i, c := range changes {
 		for _, v := range []any{c.Old, c.New} {
 			if s, ok := v.(string); ok && len([]rune(s)) > maxValueRunes {
@@ -190,6 +193,7 @@ func TestARestoreBringsTheRestoredDatasListing(t *testing.T) {
 	mustCarry(t, f)
 	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 	got := listingLines(t, db)
+	lines, _ = orderLines(lines) // the lines to look at first (R3.6c)
 	if len(got) != 2 || got[0].Words != lines[0].Words() || got[1].Words != lines[1].Words() {
 		t.Fatalf("%+v", got)
 	}
@@ -217,8 +221,8 @@ func TestOneWordingAndOneReasonList(t *testing.T) {
 	mustExec(t, in.db, `INSERT INTO config (id, data) VALUES (1, ?)`, string(raw))
 	in.mustUpgrade()
 	why := "HOPS couldn't copy it (the website said it isn't there), so it was removed"
-	if !listed(t, in.db, `Your icons: "Outside" came from another website (`+lost+`) and `+why) ||
-		!listed(t, in.db, `its icon came from another website (`+lost+`) and `+why+`; it now shows HOPS's generic icon`) {
+	if !listed(t, in.db, `Icons: your icon "Outside" was a picture from a website, and `+why+`, and anything that used it now shows its plain icon`) ||
+		!listed(t, in.db, `used a picture from a website as its icon, and `+why+` and HOPS now shows its plain icon`) {
 		t.Fatalf("%q", listing(t, in.db))
 	}
 	wantRows(t, in.db, `SELECT reason || ' ' || shows_now FROM upgrade_changes WHERE kind = 'outside-removed'`, "site-error generic-icon")
@@ -272,8 +276,10 @@ func TestOneCategoryConversion(t *testing.T) {
 			lines = append(lines, l)
 		}
 	}
-	if len(lines) != 2 || strings.Replace(lines[0], "icon category \"Mine\"", "X", 1) !=
-		strings.Replace(lines[1], "background category \"Trips\"", "X", 1) {
+	same := func(l, area, one, name string) string { // the list's own area, category and page aside, one line
+		return strings.NewReplacer(area+": your "+one+" category "+name, "X", "Settings › "+area, "Y").Replace(l)
+	}
+	if len(lines) != 2 || same(lines[0], "Icons", "icon", `"Mine"`) != same(lines[1], "Backgrounds", "background", `"Trips"`) {
 		t.Fatalf("one fact, two wordings: %q", lines)
 	}
 }

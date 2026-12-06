@@ -34,12 +34,14 @@ func TestNoTwoCategoriesShareANameAfterTheUpgrade(t *testing.T) {
 	// The background kept its category, under the new name.
 	wantRows(t, in.db, `SELECT c.name FROM backgrounds b JOIN background_categories c ON c.id = b.category_id`, "Uploads 3.1")
 	for _, line := range []string{
-		`Your icon category "Other apps" is now called "Other apps 3.1 (2)", because HOPS has a built-in icon category with that name. ` +
-			`To rename it, click Manage categories on Settings › Icons, then its Edit…`,
-		`Your background category "Uploads" is now called "Uploads 3.1", because HOPS has a built-in background category with that name. ` +
-			`To rename it, click Manage categories on Settings › Backgrounds, then its Edit…`,
-		`Your background category "trips" is now called "trips 3.1", because another of your background categories has that name. ` +
-			`To rename it, click Manage categories on Settings › Backgrounds, then its Edit…`,
+		`Icons: your icon category "Other apps" is now called "Other apps 3.1 (2)", because HOPS has a built-in icon category ` +
+			`with that name. Everything in it stays in it. To rename it: Settings › Icons, click Manage categories, then click Edit… beside it`,
+		`Backgrounds: your background category "Uploads" is now called "Uploads 3.1", because HOPS has a built-in background ` +
+			`category with that name. Everything in it stays in it. To rename it: Settings › Backgrounds, click Manage ` +
+			`categories, then click Edit… beside it`,
+		`Backgrounds: your background category "trips" is now called "trips 3.1", because another of your background ` +
+			`categories has that name. Everything in it stays in it. To rename it: Settings › Backgrounds, click Manage ` +
+			`categories, then click Edit… beside it`,
 	} {
 		if !listed(t, in.db, line) {
 			t.Errorf("not listed: %q\nlisting: %q", line, listing(t, in.db))

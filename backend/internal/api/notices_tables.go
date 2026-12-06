@@ -107,10 +107,16 @@ func (r *Router) tablesNoticeList(now time.Time) []notice {
 		w := storedNotice(n)
 		switch n.Kind {
 		case store.UpgradeNoticeKind:
-			// The worked-out line is a line of the list like the others, so the notice's count includes it (review B15).
-			if more := r.firstCleanupLines(now); len(more) > 0 {
-				w.Lines = append(w.Lines, more...)
-				w.Text = sentence(store.UpgradeNoticeWords(n.Subject, n.When, len(w.Lines)))
+			// The worked-out line is a line of the list like the others, so the notice's counts include it (review
+			// B15), in its group: with the lines to look at when it asks something of the reader (R29).
+			if line, lookAt, ok := r.firstCleanupLine(now); ok {
+				at := len(w.Lines)
+				if lookAt {
+					at = n.LookAt
+					n.LookAt++
+				}
+				w.Lines = append(w.Lines[:at], append([]noticeLine{line}, w.Lines[at:]...)...)
+				w.Text = sentence(store.UpgradeNoticeWords(n.Subject, n.When, len(w.Lines), n.LookAt))
 			}
 		case restoredDamagedKind:
 			r.restoredDamaged(&w, n)
@@ -208,30 +214,36 @@ func storePlainDetail(err error) string {
 	return err.Error()
 }
 
-// firstCleanupLines: while the backups' automatic clean-ups wait after the move to one backup number (Task 172),
-// the upgrade's list says until when, and how many of the oldest backups the first one will delete (worked out
-// now: the list's own lines are the upgrade's facts).
-func (r *Router) firstCleanupLines(now time.Time) []noticeLine {
+// firstCleanupLine: while the backups' automatic clean-ups wait after the move to one backup number (Task 172),
+// the upgrade's list says until when, and how many of the oldest backups the first one will delete (worked out now:
+// the list's own lines are the upgrade's facts), from the reader's side (R29). lookAt: it will delete some, or HOPS
+// couldn't work out how many, so the reader may want to pin a backup first.
+func (r *Router) firstCleanupLine(now time.Time) (line noticeLine, lookAt, ok bool) {
 	if r.backups == nil || r.cleanupWaitUnread != "" {
-		return nil // a wait HOPS couldn't read is its own notice (cleanupWaitUnreadNotice), never the upgrade's
+		return noticeLine{}, false, false // a wait HOPS couldn't read is its own notice (cleanupWaitUnreadNotice)
 	}
 	until := r.backups.Facts().CleanupWaitUntil
 	if until <= now.UnixMilli() {
-		return nil
+		return noticeLine{}, false, false
 	}
 	at := time.UnixMilli(until)
 	atText := store.MomentMark // the page puts the moment there
-	text := "The first automatic clean-up of your backups waits until " + atText + ", so you can pin any backup you " +
-		"want to keep first (Settings › Backups)"
+	text := "Backups: the first automatic clean-up of your backups waits until " + atText + ", so you can pin any " +
+		"backup you want to keep first"
 	plan, err := r.backups.Plan(context.Background())
 	switch {
 	case err != nil:
 		logRaw("backups: couldn't work out what the first clean-up would delete", err)
-		text += ". HOPS couldn't work out how many it will delete; Clean up now on Settings › Backups shows which"
+		text += ". HOPS couldn't work out how many it will delete. To see which: Settings › Backups, click Clean up now; " +
+			"to keep one: click its pin"
+		lookAt = true
+	case len(plan.Delete) == 0:
+		text += firstCleanupDeletes(0) + ". Nothing to do"
 	default:
-		text += firstCleanupDeletes(len(plan.Delete))
+		text += firstCleanupDeletes(len(plan.Delete)) + ". To keep one: Settings › Backups, click its pin"
+		lookAt = true
 	}
-	return []noticeLine{{Text: text + ".", At: hopstime.Stamp(at), AtText: atText}}
+	return noticeLine{Text: text + ".", At: hopstime.Stamp(at), AtText: atText}, lookAt, true
 }
 
 // firstCleanupDeletes says how many backups the first clean-up would delete, in the one number style (review R5).
@@ -315,4 +327,3 @@ func (r *Router) dismissStored(w http.ResponseWriter, req *http.Request, id stri
 	}
 	return true
 }
-

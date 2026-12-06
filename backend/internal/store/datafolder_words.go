@@ -25,6 +25,10 @@ const (
 	ChangeListOutsideRemoved = "list-outside-removed"
 	// ChangeListOutsideBuiltIn: an icon of yours at an address that is one of HOPS's own icons: HOPS uses its own.
 	ChangeListOutsideBuiltIn = "list-outside-built-in"
+	// ChangeListPictureFromData: a detector of yours (Field "detectors", Old its name) whose own picture was kept inside
+	// the old data (a data: address): now one of your uploaded icons (New its name), and the detector uses it (owner,
+	// 2026-12-05, line 3).
+	ChangeListPictureFromData = "list-picture-from-data"
 	// ChangePictureUseLost: a category or detector (Field which list) whose picture was removed now shows HOPS's
 	// generic icon (Old its name, New the picture).
 	ChangePictureUseLost = "picture-use-lost"
@@ -114,7 +118,7 @@ func notCarriedWhere(rel string) (where, fate string) {
 	case strings.HasPrefix(rel, oldAtticDir):
 		return "the folder of deleted pictures HOPS kept for backups", "HOPS removes it with that folder"
 	case strings.HasPrefix(rel, oldBackupsDir+"/"+oldStagedImages):
-		return "the pictures that came with added backups", "HOPS removes it with them"
+		return "the pictures that came with added backups", "HOPS removes it along with those pictures"
 	}
 	return "HOPS's data folder", "HOPS left it where it is"
 }
@@ -137,6 +141,14 @@ func listWords(list string) string {
 }
 
 // removalWhy words a removal reason (RemovalReasons) for the listing.
+// removalWhyBrackets is why, in brackets after "HOPS couldn't copy it"; nothing when the reason says no more.
+func removalWhyBrackets(reason string) string {
+	if w := removalWhy(reason); w != removalWhy("") {
+		return " (" + w + ")"
+	}
+	return ""
+}
+
 func removalWhy(reason string) string {
 	switch reason {
 	case removalSiteError:
@@ -167,116 +179,142 @@ func removalBracket(reason string) string {
 
 // folderWords words this file's kinds; false for a kind that isn't one of them.
 func folderWords(c Change) (string, bool) {
-	name := quotedText(textOf(c.Old))
-	file := refInBrackets(c.New)
+	name := quotedText(nameOr(textOf(c.Old)))
+	area, one, upload := "Icons", "icon", "Settings › Icons, click Upload icons"
+	lost := "anything that used it now shows its plain icon"
+	if c.Field == "backgrounds" {
+		area, one, upload = "Backgrounds", "background", "Settings › Backgrounds, click Upload backgrounds"
+		lost = "anything that used it now shows what's behind it"
+	}
 	switch c.Kind {
 	case ChangeListPictureMissing:
-		return listWords(c.Field) + ": " + name + missingWords(c.New) + ", so it was removed", true
+		return area + ": your " + one + " " + name + " had no picture file in HOPS's data folder, so it was removed, and " +
+			lost + ". To add it again: " + upload, true
 	case ChangeListPictureMerged:
-		return listWords(c.Field) + ": " + name + " was exactly the same picture as " + quotedText(textOf(c.New)) +
-			", so they are now one entry, " + quotedText(textOf(c.New)), true
+		return area + ": your " + one + "s " + name + " and " + quotedText(textOf(c.New)) + " were exactly the same picture, so " +
+			"they are now one, " + quotedText(textOf(c.New)) + ", and anything that used " + name + " uses it. " + nothingToDo, true
 	case ChangeListPictureUnusable:
-		why := "isn't a picture HOPS can use"
+		why := "wasn't a picture HOPS can use"
 		switch c.Reason {
 		case reasonEmptyFile:
 			why = emptyFileWords
 		case reasonNotAddress:
-			why = notAddressWords
+			why = "wasn't at an address HOPS can use"
 		}
-		return listWords(c.Field) + ": " + name + file + " " + why + ", so it was removed", true
+		return area + ": your " + one + " " + name + " " + why + ", so it was removed, and " + lost + ". To add it again: " +
+			upload, true
 	case ChangeListOutsideCopied:
-		return listWords(c.Field) + ": " + name + " came from another website" + file + "; HOPS now uses its own copy", true
+		return area + ": your " + one + " " + name + " was a picture from a website. HOPS now keeps its own copy, so it " +
+			"looks the same and works even when the website is down. " + nothingToDo, true
 	case ChangeListOutsideRemoved:
-		return listWords(c.Field) + ": " + name + " came from another website" + file + " and HOPS couldn't copy it" +
-			removalBracket(c.Reason) + ", so it was removed", true
+		return area + ": your " + one + " " + name + " was a picture from a website, and HOPS couldn't copy it" +
+			removalWhyBrackets(c.Reason) + ", so it was removed, and " + lost + ". To add it again: " + upload, true
 	case ChangeListOutsideBuiltIn:
-		return listWords(c.Field) + ": " + name + " came from another website" + file + "; it is one of HOPS's own icons, so " +
-			"HOPS uses that", true
+		return area + ": your " + one + " " + name + " was a picture from a website that is one of HOPS's own built-in " +
+			"icons, so HOPS now uses its own. It looks the same. " + nothingToDo, true
 	case ChangePictureUseLost:
-		return listWords(c.Field) + " " + name + " used a picture" + file + " that was removed, so it shows HOPS's generic icon", true
+		if c.Field == "detectors" {
+			// Owner, 2026-12-05 (line 3, the fallback when the picture can't be read).
+			return "Discovery: your detector " + name + " had its own picture, but HOPS couldn't keep it, so the detector " +
+				"now shows the plain icon. To pick another: " + detectorEdit(textOf(c.Old)) + ", choose an icon, and click Save", true
+		}
+		return listArea(c.Field) + ": your " + categoryListWords[c.Field] + " category " + name + " used a picture HOPS " +
+			"couldn't keep, so it now shows the plain icon. To choose another: " + manageCategories(c.Field) + ", then click Edit… beside it", true
+	case ChangeListPictureFromData:
+		// Owner, 2026-12-05 (line 3, "ok"): the upgrade keeps a detector's own picture.
+		return "Discovery: your detector " + name + " had its own picture. It is now in your uploaded icons (Settings › " +
+			"Icons), and the detector still uses it. " + nothingToDo, true
 	case ChangeFileNotKept:
-		why := "nothing used it"
+		what := "a picture file that nothing used"
 		switch c.Reason {
-		case reasonNotAFile:
-			why = "it isn't a picture file"
-		case reasonNotAPicture:
-			why = "it isn't a picture HOPS can use"
+		case reasonNotAFile, reasonNotAPicture:
+			what = "a file that isn't a picture"
 		}
-		return upperFirst(oldFileWords(c.Field+"/"+textOf(c.Old))) + " wasn't kept, because " + why, true // one wording (tenet 12)
+		folder := "icons"
+		if c.Field == oldBackgroundsDir {
+			folder = "backgrounds"
+		}
+		return "HOPS's data folder: " + what + " in HOPS's old " + folder + " folder wasn't kept (Details name it). " +
+			"Nothing you see has changed. " + nothingToDo, true
 	case ChangeOldVersionUnusable:
-		return "An older version of a picture kept for your backups was damaged, so it wasn't kept; restoring a " +
-			"backup that used it lists that picture as missing", true
+		return "Backups: an older version of a picture HOPS kept for your backups was damaged, so it wasn't kept. Restoring a " +
+			"backup that used it would show that picture as missing. Nothing to do now", true
 	case ChangeOldVersionMissing:
-		return "An older version of the picture " + name + " that HOPS kept for your backups wasn't in its data folder; " +
-			"restoring a backup that used it lists that picture as missing", true
+		return "Backups: an older version of the picture " + name + " that HOPS kept for your backups wasn't there, so " +
+			"restoring a backup that used it would show that picture as missing. Nothing to do now", true
 	case ChangeOldVersionsDropped:
-		return fmt.Sprintf("%s of pictures you had deleted %s kept, because no backup needed %s", countOf(c.Count,
-			"older version"), map[bool]string{true: "wasn't", false: "weren't"}[c.Count == 1],
-			map[bool]string{true: "it", false: "them"}[c.Count == 1]), true
+		return fmt.Sprintf("Backups: %s of pictures you had deleted %s kept, because no backup needed %s. Nothing you see "+
+			"has changed. %s", countOf(c.Count, "older version"), map[bool]string{true: "wasn't", false: "weren't"}[c.Count == 1],
+			map[bool]string{true: "it", false: "them"}[c.Count == 1], nothingToDo), true
 	case ChangeBackupPicturesUnknown:
-		why := "HOPS has no record of which pictures it uses"
+		why := "HOPS has no record of which pictures one of your backups uses"
 		if c.Reason == reasonRecordUnreadable {
-			why = "HOPS's record of which pictures it uses was damaged"
+			why = "HOPS's record of which pictures one of your backups uses was damaged"
 		}
-		return "The backup " + name + ": " + why + ", so HOPS keeps every picture it holds, older versions too, while " +
-			"that backup is kept", true
+		return "Backups: " + why + " (Details name it), so HOPS keeps every picture it might need while that backup is " +
+			"kept; this only takes some disk space. " + nothingToDo, true
 	case ChangeBackupPictureGone:
-		return "The backup " + name + " uses a picture" + file + " that wasn't in HOPS's data folder; restoring that " +
-			"backup lists it as missing", true
+		return "Backups: one of your backups uses a picture that wasn't in HOPS's data folder (Details name both), so " +
+			"restoring that backup would show the picture as missing. Nothing to do now", true
 	case ChangeBackupUnreadable:
-		return "The backup " + name + " couldn't be read (Details say why), so HOPS lists it as damaged: it can't be " +
-			"restored. Delete it on Settings › Backups when you no longer want it", true
+		return "Backups: one of your backups couldn't be read (Details say which and why), so it is marked damaged and " +
+			"can't be restored. To delete it: Settings › Backups, click its Delete", true
 	case ChangeBackupUnchecked:
-		return "HOPS couldn't check the backup " + name + " when it was updated (Details say why), so it is listed as " +
-			"usual and not marked damaged. HOPS checks it again when you restore it", true
+		return "Backups: HOPS couldn't check one of your backups during the upgrade (Details say which and why), so it is " +
+			"listed as usual, not marked damaged; HOPS checks it again if you restore it. " + nothingToDo, true
 	case ChangeBackupNotRecorded:
-		w := "The file " + name + " in the backups folder is empty, so it isn't a backup HOPS can list"
+		w := "Backups: a file in the backups folder is empty, so it isn't a backup (Details name it)"
 		if c.Count > 0 {
-			w += fmt.Sprintf("; the %s that came with it %s kept", countOf(c.Count, "picture"),
+			w += fmt.Sprintf(", and the %s that came with it %s kept", countOf(c.Count, "picture"),
 				map[bool]string{true: "wasn't", false: "weren't"}[c.Count == 1])
 		}
-		return w, true
+		return w + ". To delete it: Settings › Backups lists it under the backups, with Delete", true
 	case ChangeFileNotCarried:
 		where, fate := notCarriedWhere(c.Field)
 		if c.Count > 1 {
-			return fmt.Sprintf("%d files or folders in %s, such as %s, aren't ones HOPS knows, so they weren't kept in "+
-				"HOPS's data; %s", c.Count, where, textOf(c.Old), strings.Replace(fate, " it ", " them ", 1)), true
+			return fmt.Sprintf("HOPS's data folder: %s files or folders in %s aren't ones HOPS knows, so HOPS doesn't use "+
+				"them; %s (Details name some). %s", CountText(c.Count), where, strings.Replace(strings.Replace(fate, "it where it is", "them where they are", 1), " it ", " them ", 1),
+				nothingToDo), true
 		}
-		return "The file " + name + " in " + where + " isn't one HOPS knows, so it wasn't kept in HOPS's data; " + fate, true
+		return "HOPS's data folder: a file in " + where + " isn't one HOPS knows, so HOPS doesn't use it; " + fate +
+			" (Details name it). " + nothingToDo, true
 	case ChangeNoticeFieldNotCarried:
-		return "The saved backup notices held a part HOPS doesn't know, so it wasn't kept (Details name it)", true
+		return "Backups: HOPS's old saved notices about backups held something HOPS doesn't know, so it wasn't kept. " +
+			"Nothing you see has changed. " + nothingToDo, true
 	case ChangeAtticListDamaged:
-		return "HOPS's list of deleted pictures it kept for your backups was damaged, so HOPS went by the pictures " +
-			"themselves; none is lost", true
+		return "Backups: HOPS's list of deleted pictures it kept for your backups was damaged, so HOPS went by the " +
+			"pictures themselves; none is lost. " + nothingToDo, true
 	case ChangeNoticesDamaged:
-		return "HOPS's saved backup notices were damaged, so they weren't kept", true
+		return "Backups: HOPS's old saved notices about backups were damaged, so they weren't kept. Your backups are " +
+			"unchanged. " + nothingToDo, true
 	case ChangeBackgroundsListDamaged:
-		return "Your backgrounds list was damaged, so HOPS kept each picture in your backgrounds folder as " +
+		return "Backgrounds: your backgrounds list was damaged, so HOPS kept each picture in your backgrounds folder as " +
 			"\"Uploaded Image 1\", \"Uploaded Image 2\" and so on, in Uploads. Their own names, and the background " +
-			"categories you had made, were lost", true
+			"categories you had made, were lost. To rename them: Settings › Backgrounds, click Edit… beside each one", true
 	case ChangeBackupPictureUnsure:
 		versions := "the 1 version it has of it"
 		if c.Count != 1 {
-			versions = fmt.Sprintf("all %d versions it has of it", c.Count)
+			versions = "all " + CountText(c.Count) + " versions it has of it"
 		}
-		return fmt.Sprintf("The backup %s uses a picture%s whose version HOPS couldn't tell when it made the backup, so "+
-			"HOPS keeps %s", name, file, versions), true
+		return "Backups: one of your backups uses a picture whose version HOPS couldn't tell when it made the backup " +
+			"(Details name both), so HOPS keeps " + versions + "; this only takes some disk space. " + nothingToDo, true
 	case ChangeCategoryMerged:
-		return "The background category " + name + " was saved as a second copy of " + quotedText(textOf(c.New)) +
-			", so its backgrounds are in " + quotedText(textOf(c.New)), true
+		return "Backgrounds: the background category " + name + " was a second copy of " + quotedText(textOf(c.New)) + ", so all its backgrounds are now in " +
+			quotedText(textOf(c.New)) + ". " + nothingToDo, true
 	case ChangeOldNoticeEnded:
 		if c.Field == noticeCeiling {
-			return "An earlier notice said HOPS had deleted backups to keep under its old most-backups limit; HOPS no " +
-				"longer has that limit, so the notice no longer applies", true
+			return "Backups: an earlier notice said HOPS had deleted backups to stay under its old most-backups limit; HOPS " +
+				"3.2 has no such limit, so that notice no longer applies. " + nothingToDo, true
 		}
-		return "An earlier notice said HOPS had rebuilt its list of deleted pictures kept for your backups; that list " +
-			"is now part of HOPS's database, so the notice no longer applies", true
+		return "Backups: an earlier notice said HOPS had rebuilt its list of deleted pictures kept for your backups; that " +
+			"list is now part of HOPS's database, so the notice no longer applies. " + nothingToDo, true
 	case ChangeBackupTime:
 		if c.Reason == reasonZoneUnknown {
-			return "HOPS doesn't know which time zone this computer was in when the older HOPS named the backup " + name +
-				", " + backupSavedDateWords, true
+			return "Backups: HOPS doesn't know which time zone this computer was in when the older HOPS named one of your " +
+				"backups (Details name it), " + backupSavedDateWords + ". " + nothingToDo, true
 		}
-		return "HOPS couldn't read a time in the name of the backup " + name + ", " + backupSavedDateWords, true
+		return "Backups: HOPS couldn't read the time in the name of one of your backups (Details name it), " +
+			backupSavedDateWords + ". " + nothingToDo, true
 	}
 	return "", false
 }

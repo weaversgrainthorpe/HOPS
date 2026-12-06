@@ -50,7 +50,7 @@ func TestRound1ChangesAreFacts(t *testing.T) {
 	if err := json.Unmarshal(stored, &back); err != nil {
 		t.Fatal(err)
 	}
-	if back.Words() != c.Words() || !strings.Contains(back.Words(), `The note "N" on the "T" tab of the dashboard "D": its pin wasn't kept`) {
+	if back.Words() != c.Words() || !strings.Contains(back.Words(), `Dashboard "D", tab "T": the note "N" had its pin saved, though it never showed`) {
 		t.Fatalf("%q", back.Words())
 	}
 }

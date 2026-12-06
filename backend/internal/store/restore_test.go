@@ -316,8 +316,9 @@ WHERE p.event = 'restore' AND r.address LIKE '%icons/a.png'`); n != 1 {
 		t.Fatal("no notice says pictures were removed")
 	}
 	// Said to the admin after the restart by the restored data's own notices (phase 3.6c): the conversion's list,
-	// which names the picture, and the picture removed.
-	if w := shownLines(t, live, UpgradeNoticeKind); !strings.Contains(w, `the file "a.png" in HOPS's old icons folder`) {
+	// which says the reader's icon lost its picture (R29: the file's name is in Details only), and the picture removed.
+	if w := shownLines(t, live, UpgradeNoticeKind); !strings.Contains(w, `Icons: your icon "Mine" had no picture file in HOPS's data folder, so it was removed`) ||
+		strings.Contains(w, "a.png") {
 		t.Fatalf("the conversion's list doesn't name the picture: %q", w)
 	}
 	// A bare database holds no backgrounds list (3.1 kept it beside the database): the fact start-up says

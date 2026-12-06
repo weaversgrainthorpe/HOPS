@@ -55,8 +55,10 @@ func TestUpgradeGrowsAFolderAndListsWhatMoved(t *testing.T) {
 			t.Fatalf("%s placement %+v, want x %d, y 9 (pushed below the grown folder)", id, p, want)
 		}
 	}
-	want := `The folder "Tight" on the "Nested minimum" tab of the dashboard "Upgrade grid": it was smaller than it can be ` +
-		`drawn (6×8), so it was made 13×9; to make room, moved down: "Beside", "Below"`
+	// The owner's approved line 7 (2026-12-05), no grid units.
+	want := `Dashboard "Upgrade grid", tab "Nested minimum": the folder "Tight" was slightly too small for HOPS 3.2, so it ` +
+		`is now a little bigger, and "Beside" and "Below" moved down to make room. Nothing was lost. Nothing to do, but ` +
+		`you may want to look at the tab and tidy it`
 	if w := ch.Words(); w != want {
 		t.Fatalf("words\n  %q\nwant\n  %q", w, want)
 	}
