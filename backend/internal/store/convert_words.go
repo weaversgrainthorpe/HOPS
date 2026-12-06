@@ -706,8 +706,7 @@ func WordsFor(c Change) string {
 		return lineAt(c.Place, thing+" had "+what+" saved under an old name HOPS once used. It now has today's name and "+
 			"works the same. "+nothingToDo)
 	case ChangeUnknownField:
-		return lineAt(c.Place, thing+" had a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept. "+
-			"Nothing you see has changed. "+nothingToDo)
+		return unknownFieldWords(c, 1)
 	case ChangeAddressGiven:
 		switch c.Reason {
 		case reasonAddressTaken:
@@ -759,6 +758,16 @@ func WordsFor(c Change) string {
 	}
 	// A kind with no words is a bug; it is still said, never dropped.
 	return lineAt(c.Place, "HOPS changed something it has no words for here; Details say what. "+nothingToDo)
+}
+
+// unknownFieldWords: n settings HOPS doesn't know, saved on the one thing c is about, not kept (one line for them all;
+// review 3.6c list fixes, M1).
+func unknownFieldWords(c Change, n int) string {
+	had := "a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept"
+	if n > 1 {
+		had = CountText(n) + " settings saved that HOPS doesn't know, which nothing showed, so they weren't kept"
+	}
+	return lineAt(c.Place, thingWords(c.Place)+" had "+had+". Nothing you see has changed. "+nothingToDo)
 }
 
 // olderHOPS names the release the old data came from (Old; controller, 2026-12-06, review L14): "HOPS 3.0"; "your

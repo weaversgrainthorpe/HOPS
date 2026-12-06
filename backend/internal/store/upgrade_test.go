@@ -440,12 +440,19 @@ func checkUpgraded(t *testing.T, in *oldInst) {
 	if got := listing(t, in.db); len(got) != len(shown) {
 		t.Fatalf("%d lines for %d facts, %d once those that read the same are one", len(got), len(all), len(shown))
 	}
-	distinct := map[string]bool{}
-	for _, c := range all {
-		distinct[c.Words()+"|"+strconv.FormatInt(c.At, 10)] = true
+	// No two lines read the same, and every fact is in exactly one line's Details (a line for several keeps each
+	// one's; review 3.6c list fixes, M1: lines about one thing and lines about several are worded apart).
+	distinct, inDetails := map[string]bool{}, 0
+	for _, it := range shown {
+		k := it.Words + "|" + strconv.FormatInt(it.BackupAt, 10)
+		if distinct[k] {
+			t.Fatalf("two lines read the same: %q", it.Words)
+		}
+		distinct[k] = true
+		inDetails += len(strings.Split(it.Detail, "\n"))
 	}
-	if len(distinct) != len(shown) {
-		t.Fatalf("%d lines, %d that read differently", len(shown), len(distinct))
+	if inDetails != len(all) {
+		t.Fatalf("%d facts in the lines' Details, %d facts", inDetails, len(all))
 	}
 	// The pictures: each once, each row with its file, each file with its row.
 	for _, p := range [][]byte{mineIcon, beachBg, oldVer, addedPic, pngBytes("https://ok.example.com/o.png"), strayIcon} {

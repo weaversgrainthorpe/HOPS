@@ -741,52 +741,74 @@ func (n ShownNotice) WordsWithoutMoment() string {
 	return unknownKindWords(n.Kind, "")
 }
 
-// alikeAsOne words the ordered lines, and makes lines that would read exactly the same (two tiles named
-// "Untitled" in one folder, both with no address) one line that says how many, each one's Details kept, so the
-// reader never sees two identical lines (controller, 2026-12-06). The line names them all where it names the one
-// ("each of the 2 tiles named "Untitled""), or, when it names no tile or folder, says how many there are.
+// alikeAsOne words the ordered lines, and makes lines that would read exactly the same one line, each one's Details
+// kept, so the reader never sees two identical lines (controller, 2026-12-06). Lines about ONE thing (the same inner
+// reference: one tile with two settings HOPS doesn't know) become one line about that thing that says how many
+// (sameThingWords); lines about different things (two tiles named "Untitled" in one folder, both with no address)
+// become one line that names them all ("each of the 2 tiles named "Untitled""), or, when the line names no tile or
+// folder, says how many there are (manyThingsWords). "Each of the N" is said only of N different things (review
+// 3.6c list fixes, M1).
 func alikeAsOne(ordered []Change) []NoticeItem {
+	type thing struct {
+		c       Change
+		words   string
+		facts   int
+		details []string
+	}
+	type thingKey struct {
+		words    string
+		at       int64
+		kind, id string
+	}
+	var things []*thing
+	byThing := map[thingKey]*thing{}
+	for _, c := range ordered {
+		w := c.Words()
+		k := thingKey{w, c.At, c.Place.Kind, c.ID}
+		if o, ok := byThing[k]; ok && c.ID != "" {
+			o.facts++
+			o.details = append(o.details, c.Detail())
+			continue
+		}
+		o := &thing{c: c, words: w, facts: 1, details: []string{c.Detail()}}
+		if c.ID != "" {
+			byThing[k] = o
+		}
+		things = append(things, o)
+	}
+	for _, o := range things {
+		if o.facts > 1 {
+			o.words = sameThingWords(o.c, o.words, o.facts)
+		}
+	}
 	type key struct {
 		words string
 		at    int64 // the same words about two backups read differently on the page, each with its time
 	}
 	var items []NoticeItem
-	var same [][]Change
+	var same [][]*thing
 	at := map[key]int{}
-	for _, c := range ordered {
-		k := key{c.Words(), c.At}
+	for _, o := range things {
+		k := key{o.words, o.c.At}
 		if i, ok := at[k]; ok {
-			same[i] = append(same[i], c)
+			same[i] = append(same[i], o)
 			continue
 		}
 		at[k] = len(items)
-		items = append(items, NoticeItem{Words: k.words, Detail: c.Detail(), LookAt: c.LookAt(), BackupAt: c.At})
-		same = append(same, []Change{c})
+		items = append(items, NoticeItem{Words: o.words, LookAt: o.c.LookAt(), BackupAt: o.c.At})
+		same = append(same, []*thing{o})
 	}
-	for i, cs := range same {
-		if len(cs) < 2 {
-			continue
-		}
-		items[i].Words = alikeWords(cs[0], items[i].Words, len(cs))
-		details := make([]string, len(cs))
-		for j, c := range cs {
-			details[j] = c.Detail()
+	for i, os := range same {
+		var details []string
+		named := true // each a tile or folder of its own (an inner reference), so "each of the N" is true
+		for _, o := range os {
+			details = append(details, o.details...)
+			named = named && o.c.ID != ""
 		}
 		items[i].Detail = strings.Join(details, "\n")
-	}
-	return items
-}
-
-// alikeWords is the words w of c's line, said of n alike.
-func alikeWords(c Change, w string, n int) string {
-	switch c.Place.Kind {
-	case "", PlaceDashboard, PlaceTab:
-	default:
-		one := "the " + kindWord(c.Place.Kind) + " " + quotedText(nameOr(c.Place.Name))
-		all := "each of the " + CountText(n) + " " + kindWord(c.Place.Kind) + "s named " + quotedText(nameOr(c.Place.Name))
-		if strings.Contains(w, one) {
-			return strings.Replace(w, one, all, 1)
+		if len(os) > 1 {
+			items[i].Words = manyThingsWords(os[0].c, items[i].Words, len(os), named)
 		}
 	}
-	return w + ". This happened " + CountText(n) + " times here; Details name each"
+	return items
 }
