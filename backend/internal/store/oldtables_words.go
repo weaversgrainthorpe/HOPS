@@ -383,8 +383,10 @@ func oldWords(c Change) (string, bool) {
 		case reasonNameTwice:
 			why = "another of your " + categoryListWords[c.Field] + " categories already has the name " + name
 		case reasonNameTwiceCase:
-			why = "another of your " + categoryListWords[c.Field] + " categories already has the name " + name +
-				" with other capital letters"
+			// Plain words (review 3.6c list r3, P9): the other's own capitals aren't in the line's facts, so it says what
+			// is true of both, and why that is a clash.
+			why = "another of your " + categoryListWords[c.Field] + " categories has the same name written with other " +
+				"capitals (HOPS counts those as one name)"
 		}
 		return listArea(c.Field) + ": your " + what + " " + name + " is now called " + quotedText(textOf(c.New)) + ", because " +
 			why + ". Everything in it stays in it. To rename it: " + manageCategories(c.Field) + ", then click Edit… beside it", true

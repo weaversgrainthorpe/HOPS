@@ -35,14 +35,15 @@ func TestNoTwoCategoriesShareANameAfterTheUpgrade(t *testing.T) {
 	wantRows(t, in.db, `SELECT c.name FROM backgrounds b JOIN background_categories c ON c.id = b.category_id`, "Uploads 3.1")
 	for _, line := range []string{
 		// Review 3.6c list r2, N3: the line names the name it clashed with, never "that name" (which could be read as
-		// the new one); a clash only in capitals says so.
+		// the new one); a clash only in capitals says so, plainly (r3, P9).
 		`Icons: your icon category "Other apps" is now called "Other apps 3.1 (2)", because HOPS has a built-in icon category ` +
 			`named "Other apps". Everything in it stays in it. To rename it: Settings › Icons, click Manage categories, then click Edit… beside it`,
 		`Backgrounds: your background category "Uploads" is now called "Uploads 3.1", because HOPS has a built-in background ` +
 			`category named "Uploads". Everything in it stays in it. To rename it: Settings › Backgrounds, click Manage ` +
 			`categories, then click Edit… beside it`,
 		`Backgrounds: your background category "trips" is now called "trips 3.1", because another of your background ` +
-			`categories already has the name "trips" with other capital letters. Everything in it stays in it. To rename it: ` +
+			`categories has the same name written with other capitals (HOPS counts those as one name). Everything in it ` +
+			`stays in it. To rename it: ` +
 			`Settings › Backgrounds, click Manage categories, then click Edit… beside it`,
 	} {
 		if !listed(t, in.db, line) {
