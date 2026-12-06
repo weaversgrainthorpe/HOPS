@@ -68,11 +68,12 @@ func TestStartup_V2GlobalsNotCarriedNotice(t *testing.T) {
 		t.Fatal("no notice for the HOPS 2 settings that were not carried over")
 	}
 	text := n["text"].(string)
+	// In the upgrade list's words (review 3.6c list r2, N4: one wording for HOPS 2's settings).
 	assertMentions(t, "notice", text,
-		`light/dark setting ("light")`, "Theme Settings",
-		"custom CSS", "the one named Before the upgrade to",
-		`search shortcut ("k")`, "opens with /",
-		`default dashboard ("Work")`, "Settings › Dashboards", "drag")
+		`HOPS 2's "Theme" was "light"`, "Theme settings (the sun, moon or half-and-half button in the top bar)",
+		`HOPS 2's "Custom CSS"`, `"Before the upgrade to `,
+		`HOPS 2's "Search hotkey" was "k"`, "with the / key",
+		`the dashboard "Work"`, "Settings › Dashboards", "To the top")
 	if strings.Contains(text, "color: red") {
 		t.Errorf("notice %q repeats the CSS itself", text)
 	}
@@ -111,7 +112,7 @@ func TestStartup_V2GlobalsOnlyChangedNamed(t *testing.T) {
 	}
 	text := n["text"].(string)
 	assertMentions(t, "notice", text, "/nowhere")
-	for _, not := range []string{"light/dark", "custom CSS", "search shortcut"} {
+	for _, not := range []string{`"Theme"`, `"Custom CSS"`, `"Search hotkey"`} {
 		if strings.Contains(text, not) {
 			t.Errorf("notice %q names %q, which was at its default", text, not)
 		}
@@ -149,10 +150,10 @@ func TestImport_V2GlobalsNotCarried(t *testing.T) {
 	}
 	all := strings.Join(lines, "\n")
 	assertMentions(t, "notCarried", all,
-		`light/dark setting ("light")`, "Theme Settings",
-		"custom CSS", "file you imported",
-		`search shortcut ("k")`, "opens with /",
-		`default dashboard ("Work")`, "Settings › Dashboards")
+		`HOPS 2's "Theme" was "light"`, "Theme settings (the sun, moon or half-and-half button in the top bar)",
+		`HOPS 2's "Custom CSS"`, "file you imported",
+		`HOPS 2's "Search hotkey" was "k"`, "with the / key",
+		`the dashboard "Work"`, "Settings › Dashboards")
 	assertMentions(t, "message", resp["message"].(string), "4 thing(s) couldn't be carried over")
 }
 

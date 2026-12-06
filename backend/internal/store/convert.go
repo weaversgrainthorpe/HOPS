@@ -323,7 +323,8 @@ type conversion struct {
 
 const v2CustomCSSKey = configdoc.V2CustomCSS
 
-var v2SettingWords = map[string]string{
+// v2SettingLabels are HOPS 2's own labels for its settings.
+var v2SettingLabels = map[string]string{
 	configdoc.V2ThemeMode:    `"Theme"`,
 	configdoc.V2CustomCSS:    `"Custom CSS"`,
 	configdoc.V2SearchHotkey: `"Search hotkey"`,

@@ -7,6 +7,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/models"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"gopkg.in/yaml.v3"
 )
 
@@ -207,8 +208,9 @@ const folderIconAdvice = "Each tile got the generic icon, or one matched by its 
 // tagsAdvice ends a note that lists tags: HOPS makes no folders for them, but one can by hand.
 const tagsAdvice = "HOPS has no tags: to keep a tag's tiles together, make a folder for each tag in edit mode and move its tiles into it."
 
-// themeAdvice ends a note that lists another dashboard's theme.
-const themeAdvice = "To choose a HOPS theme, click Theme settings in the top bar."
+// themeAdvice ends a note that lists another dashboard's theme: HOPS's one wording for the step (store; review 3.6c
+// list r2, N4: tenet 12).
+const themeAdvice = "To choose a HOPS theme in this browser: " + store.ChooseThemePreset + "."
 
 // statusAdvice ends a note that lists another dashboard's status checks.
 const statusAdvice = "Imported tiles start with status checks Off: to turn one on, open the tile's dialog in edit mode and use Status check."

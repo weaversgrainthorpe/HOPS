@@ -811,30 +811,78 @@ func movedWords(moved []MovedItem) string {
 }
 
 // themeSettings is how HOPS names the top bar's Theme settings button, which shows only an icon (HelpModal's words;
-// review 3.6c list fixes, M4).
+// review M4): the one wording for it, wherever HOPS sends the reader there (review 3.6c list r2, N4: tenet 12).
 const themeSettings = "click Theme settings (the sun, moon or half-and-half button in the top bar)"
 
-// v2SettingLine is a HOPS 2 setting HOPS 3 doesn't have: what that changed for the reader and HOPS 3's way, with the
-// real labels (review L5, M4; USER_GUIDE: "The same list names each one and what to do instead"). The look is chosen
-// in each browser (Theme settings: "Your theme is saved in this browser, so each device can have its own").
+// eachBrowser ends a step on Theme settings: the choice is this browser's.
+const eachBrowser = ", and click Save; each browser keeps its own choice"
+
+// ChooseThemePreset is the step that changes the colours (a Theme preset), as every list and note that sends the
+// reader there words it: the HOPS 2 settings lines here, and an import from another dashboard app (converters).
+const ChooseThemePreset = themeSettings + ", choose a Theme preset" + eachBrowser
+
+// V2SettingsFrom is where HOPS 2's settings came from, which says what HOPS did with them and where HOPS 2's style
+// sheet still is.
+type V2SettingsFrom struct {
+	// UpgradeTo: the release HOPS upgraded to (its safety backup "Before the upgrade to <release>" holds the old
+	// data); "" for data from a backup you restored.
+	UpgradeTo string
+	// Imported: a HOPS 2 file you imported (nothing changed in this HOPS's own look; the file holds the style sheet).
+	Imported bool
+}
+
+// V2SettingWords is a HOPS 2 setting HOPS 3 doesn't have, as the reader sees it: in the upgrade's list, and in what an
+// import of a HOPS 2 file couldn't carry over (api), so the two read the same (review 3.6c list r2, N4: tenet 12).
+func V2SettingWords(g configdoc.V2Global, from V2SettingsFrom) string {
+	old := g.Value
+	if g.Setting == configdoc.V2CustomCSS {
+		old = "" // never the CSS itself
+	}
+	return v2SettingWords(g.Setting, old, g.Dashboard, from)
+}
+
+// v2SettingLine is a HOPS 2 setting HOPS 3 doesn't have, from the upgrade's list (New: the release upgraded to for
+// the style sheet, the dashboard for the default view).
 func v2SettingLine(c Change) string {
-	label, old := v2SettingWords[c.Field], textOf(c.Old)
-	w := "Settings: HOPS 2's " + label
-	const eachBrowser = ", and click Save; each browser keeps its own choice"
+	from := V2SettingsFrom{}
+	dashboard := ""
 	switch c.Field {
 	case v2CustomCSSKey:
-		kept := "Your style sheet is still in the backup you restored, on Settings › Backups"
-		if r := textOf(c.New); r != "" {
-			kept = "Your style sheet is still in the backup HOPS made before the upgrade, " + backupPlace(r)
+		from.UpgradeTo = textOf(c.New)
+	case configdoc.V2DefaultView:
+		dashboard = textOf(c.New)
+	}
+	return v2SettingWords(c.Field, textOf(c.Old), dashboard, from)
+}
+
+// v2SettingWords: what that setting changed for the reader and HOPS 3's way, with the real labels (review L5, M4;
+// USER_GUIDE: "The same list names each one and what to do instead"). The look is chosen in each browser (Theme
+// settings: "Your theme is saved in this browser, so each device can have its own").
+func v2SettingWords(setting, old, dashboard string, from V2SettingsFrom) string {
+	w := "Settings: HOPS 2's " + v2SettingLabels[setting]
+	switch setting {
+	case v2CustomCSSKey:
+		did, kept := "so your dashboards no longer use it and may look different",
+			"Your style sheet is still in the backup you restored, on Settings › Backups"
+		switch {
+		case from.Imported:
+			did, kept = "so it wasn't imported, and the dashboards may look different from how HOPS 2 showed them",
+				"Your style sheet is still in the file you imported"
+		case from.UpgradeTo != "":
+			kept = "Your style sheet is still in the backup HOPS made before the upgrade, " + backupPlace(from.UpgradeTo)
 		}
-		return w + " (your own style sheet) can't be used by HOPS 3, so your dashboards no longer use it and may look " +
-			"different. " + kept + ". To change the colours in this browser: " + themeSettings + ", choose a Theme preset" +
-			eachBrowser
+		return w + " (your own style sheet) can't be used by HOPS 3, " + did + ". " + kept + ". To change the colours in " +
+			"this browser: " + ChooseThemePreset
 	case configdoc.V2ThemeMode:
-		w += " was " + quotedText(old) + ". HOPS 3 keeps the brightness in each browser instead, starting at Dark, so HOPS " +
-			"now shows dark. "
+		w += " was " + quotedText(old) + ". HOPS 3 keeps the brightness in each browser instead, "
+		back := "To go back to "
+		if from.Imported {
+			w, back = w+"so the file's choice wasn't imported. ", "To use "
+		} else {
+			w += "starting at Dark, so HOPS now shows dark. "
+		}
 		if mode := map[string]string{"light": "Light", "auto": "Auto"}[strings.ToLower(strings.TrimSpace(old))]; mode != "" {
-			return w + "To go back to " + strings.ToLower(mode) + " in this browser: " + themeSettings + ", choose " + mode +
+			return w + back + strings.ToLower(mode) + " in this browser: " + themeSettings + ", choose " + mode +
 				" under Brightness mode" + eachBrowser
 		}
 		return w + "To choose another in this browser: " + themeSettings + ", choose a Brightness mode" + eachBrowser
@@ -843,9 +891,9 @@ func v2SettingLine(c Change) string {
 			" no longer does. " + nothingToDo
 	case configdoc.V2DefaultView:
 		const order = "HOPS 3 opens the top dashboard on Settings › Dashboards instead. "
-		if d := textOf(c.New); d != "" {
-			return w + " made HOPS's address open the dashboard " + quotedText(d) + ". " + order + "To change which: on " +
-				"Settings › Dashboards, click To the top on the row of " + quotedText(d) + ", then click Save"
+		if dashboard != "" {
+			return w + " made HOPS's address open the dashboard " + quotedText(dashboard) + ". " + order + "To change " +
+				"which: on Settings › Dashboards, click To the top on the row of " + quotedText(dashboard) + ", then click Save"
 		}
 		return w + " made HOPS's address open " + quotedText(old) + ". " + order + "To choose which: on Settings › " +
 			"Dashboards, click To the top on that dashboard's row, then click Save"

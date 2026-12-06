@@ -3,6 +3,8 @@ package converters
 import (
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Each *-leftout fixture holds one of each thing its dashboard has that HOPS doesn't bring in; every
@@ -63,7 +65,8 @@ func TestHomerLeftOutIsListed(t *testing.T) {
 		t.Errorf("Apps folder kept an icon HOPS can't draw: %q %q", g.Icon, g.IconURL)
 	}
 	page := noteWith(t, notes, "Not brought in: Homer's ")
-	for _, want := range []string{"theme and colours", "footer", "logo (a file on the old dashboard's own server", "number of columns", `the settings "connectivityCheck"`, "Theme settings"} {
+	// The theme step is HOPS's one wording for the Theme settings button (review 3.6c list r2, N4: tenet 12).
+	for _, want := range []string{"theme and colours", "footer", "logo (a file on the old dashboard's own server", "number of columns", `the settings "connectivityCheck"`, store.ChooseThemePreset} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page note lacks %q: %s", want, page)
 		}
@@ -100,7 +103,7 @@ func TestDashyLeftOutIsListed(t *testing.T) {
 	noteWith(t, notes, "Not brought in: display settings on 1 folder: Apps.")
 	noteWith(t, notes, `Not brought in: folder settings HOPS doesn't know: "collapsedByDefault" (Apps).`)
 	page := noteWith(t, notes, "Not brought in: Dashy's ")
-	for _, want := range []string{`app settings (status checks for every tile, theme, "someNewSetting")`, "footer", "logo (a HOPS dashboard has no logo", `the settings "extraTop"`, "Theme settings", "use Status check"} {
+	for _, want := range []string{`app settings (status checks for every tile, theme, "someNewSetting")`, "footer", "logo (a HOPS dashboard has no logo", `the settings "extraTop"`, store.ChooseThemePreset, "use Status check"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page note lacks %q: %s", want, page)
 		}
