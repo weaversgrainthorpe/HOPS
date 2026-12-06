@@ -122,11 +122,19 @@ describe('ImportModal', () => {
   });
 
   /** The notes' heading in box: NoticesBanner's "You may want to look at", straight before the notes' list. */
+  // Review 3.6c list r7, R7-6: the same element and look as NoticesBanner's group headings (app.css .line-group):
+  // a bold STRONG.line-group-heading straight over its list, both in a div.line-group.
+  function expectGroupHeading(box: HTMLElement, testid: string, words: string) {
+    const list = within(box).getByTestId(testid);
+    const heading = list.previousElementSibling as HTMLElement | null;
+    expect(heading?.tagName).toBe('STRONG');
+    expect(heading?.className).toBe('line-group-heading');
+    expect(heading?.textContent).toBe(words);
+    expect(list.parentElement?.className).toBe('line-group');
+    expect(list.parentElement?.firstElementChild).toBe(heading);
+  }
   function expectNotesHeading(box: HTMLElement) {
-    const notes = within(box).getByTestId('import-notes');
-    const heading = notes.previousElementSibling;
-    expect(heading?.textContent).toBe('You may want to look at');
-    expect(heading?.querySelector('strong')).not.toBeNull();
+    expectGroupHeading(box, 'import-notes', 'You may want to look at');
   }
 
   // Controller, 2026-12-06 (review 3.6c list r5, R5-4; R29 severity): an import whose only notes need nothing from the
@@ -174,6 +182,7 @@ describe('ImportModal', () => {
     expect(within(box).getByTestId('import-problems')).not.toHaveTextContent('slightly too narrow');
     expect(within(box).getByTestId('import-notes')).toHaveTextContent(line);
     expectNotesHeading(box);
+    expectGroupHeading(box, 'import-problems', 'Check these');
   });
 
   it('fields HOPS does not recognise are named before and after the import, never a plain success', async () => {

@@ -1022,6 +1022,21 @@ details.list ul {
   overflow-wrap: anywhere;
 }
 
+/* THE group of lines under its own small heading (review 3.6c list r7, R7-6; tenet 12):
+   <div class="line-group"><strong class="line-group-heading">…</strong><ul>…</ul></div>, one look everywhere (the
+   upgrade list's groups in a notice, the Import dialog's "Check these" and "You may want to look at"): a bold heading
+   on its own line, its list just under it, and each group a little apart from what is above it. */
+.line-group-heading {
+  display: block;
+  font-weight: 700;
+}
+.line-group > .line-group-heading + ul {
+  margin: 0.2rem 0 0;
+}
+* + .line-group {
+  margin-top: 0.5rem;
+}
+
 /* THE line under a field (or at the foot of a dialog) saying what is wrong: one look everywhere. */
 .field-error {
   margin: 0.25rem 0 0;

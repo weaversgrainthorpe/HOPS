@@ -196,7 +196,8 @@
   }
 
   /* The groups scroll as one, as a list fold's one list does (app.css details.list ul): one scroll area, not one
-     per group. Each group's heading sits a little apart from the group above it. */
+     per group. A group's heading and its spacing are app.css's .line-group (shared with the Import dialog); the
+     lines with no group sit as far from the groups above them. */
   .line-groups {
     margin-top: 0.4rem;
     max-height: 12rem;
@@ -205,12 +206,11 @@
   }
 
   .line-groups ul {
-    margin-top: 0.2rem;
     max-height: none;
     overflow-y: visible;
   }
 
-  .line-groups > * + * {
+  .line-groups > * + ul {
     margin-top: 0.5rem;
   }
 

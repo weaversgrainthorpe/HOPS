@@ -174,13 +174,16 @@
           </ul>
         {/if}
         {#if done.notes.length}
-          <!-- NoticesBanner's heading for lines that need little or nothing (tenet 12; review 3.6c list r6, R6-3). -->
-          <p><strong>You may want to look at</strong></p>
-          <ul data-testid="import-notes">
-            {#each done.notes as note, i (i)}
-              <li>{note}</li>
-            {/each}
-          </ul>
+          <!-- NoticesBanner's group for lines that need little or nothing: the same words, element and look (app.css
+               .line-group; tenet 12; review 3.6c list r6, R6-3; r7, R7-6). -->
+          <div class="line-group">
+            <strong class="line-group-heading">You may want to look at</strong>
+            <ul data-testid="import-notes">
+              {#each done.notes as note, i (i)}
+                <li>{note}</li>
+              {/each}
+            </ul>
+          </div>
         {/if}
       </div>
     </div>
@@ -199,19 +202,24 @@
             {/each}
           </ul>
         {/if}
-        <p>Check these:</p>
-        <ul data-testid="import-problems">
-          {#each partial.problems as problem, i (i)}
-            <li>{problem}</li>
-          {/each}
-        </ul>
-        {#if partial.notes.length}
-          <p><strong>You may want to look at</strong></p>
-          <ul data-testid="import-notes">
-            {#each partial.notes as note, i (i)}
-              <li>{note}</li>
+        <!-- Each group under its own heading, in NoticesBanner's look (app.css .line-group; review 3.6c list r7, R7-6). -->
+        <div class="line-group">
+          <strong class="line-group-heading">Check these</strong>
+          <ul data-testid="import-problems">
+            {#each partial.problems as problem, i (i)}
+              <li>{problem}</li>
             {/each}
           </ul>
+        </div>
+        {#if partial.notes.length}
+          <div class="line-group">
+            <strong class="line-group-heading">You may want to look at</strong>
+            <ul data-testid="import-notes">
+              {#each partial.notes as note, i (i)}
+                <li>{note}</li>
+              {/each}
+            </ul>
+          </div>
         {/if}
       </div>
     </div>
@@ -496,9 +504,13 @@
   }
 
   .alert-warning ul {
-    margin: 0.25rem 0 0;
     padding-left: 1.25rem;
     word-break: break-word;
+  }
+
+  /* The summary's list; a group's list takes its place under its heading from app.css's .line-group. */
+  .alert-warning > div > ul {
+    margin: 0.25rem 0 0;
   }
 
   .alert-success {
@@ -509,7 +521,7 @@
   }
 
   .alert-success p,
-  .alert-success ul {
+  .alert-success > div > ul {
     margin: 0 0 0.25rem;
   }
 

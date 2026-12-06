@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 vi.mock('$lib/utils/api', () => ({ dismissNotice: vi.fn(), getConfig: vi.fn() }));
 vi.mock('$lib/utils/errors', async (orig) => ({ ...(await orig<typeof import('$lib/utils/errors')>()), logError: vi.fn() }));
@@ -404,3 +406,19 @@ describe('NoticesBanner: a notice with a list', () => {
     expect(container.querySelector('details.problem-details')).toBeNull();
   });
 });
+
+// Review 3.6c list r7, R7-6: a group's heading has one look, shared in app.css (tenet 12), used by this banner and the
+// Import dialog's result boxes; neither component draws its own.
+describe('the group heading look', () => {
+  const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+  it('is in app.css, and not in either component', () => {
+    const app = read('../../app.css');
+    expect(app).toMatch(/\.line-group-heading\s*\{[^}]*font-weight/);
+    expect(app).toMatch(/\.line-group > \.line-group-heading \+ ul\s*\{[^}]*margin/);
+    for (const file of ['./NoticesBanner.svelte', './admin/ImportModal.svelte']) {
+      const style = (read(file).match(/<style[\s\S]*<\/style>/)?.[0] ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
+      expect(style, file).not.toMatch(/\.line-group(-heading)?\b(?!s)/);
+    }
+  });
+});
+
