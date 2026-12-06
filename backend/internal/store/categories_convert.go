@@ -156,16 +156,20 @@ func uniqueCategoryNames(ctx context.Context, q querier, list, release string) (
 	for k := range builtIn {
 		taken[k] = true
 	}
+	kept := map[string]string{} // a name of yours that stays, by its name ignoring case
 	var clashing []yourCat
 	for _, c := range yours {
 		k := strings.ToLower(c.name)
 		switch {
 		case builtIn[k]:
 			c.reason = reasonNameBuiltIn
+		case taken[k] && kept[k] != c.name:
+			c.reason = reasonNameTwiceCase // the line can't name the other's capitals, so it says they differ (N3)
 		case taken[k]:
 			c.reason = reasonNameTwice
 		default:
 			taken[k] = true
+			kept[k] = c.name
 			continue
 		}
 		clashing = append(clashing, c)

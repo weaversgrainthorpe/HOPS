@@ -50,6 +50,7 @@ var changeReasonKeys = []string{
 	reasonRecordUnreadable, reasonTimeFromFile, reasonPictureColour, reasonCategoryToUploads, reasonEmptyFile, reasonNotAddress,
 	reasonZoneUnknown, reasonThisStart, reasonEarlierStop, reasonDiskFull, reasonVacuumFailed, reasonCopyMissing, reasonCopyDamaged,
 	reasonOldUnreadable, reasonChangedSince, reasonAppearedSince, reasonUnsure, reasonNameBuiltIn, reasonNameTwice,
+	reasonNameTwiceCase,
 }
 
 // ChangeReasons is changeReasonKeys and RemovalReasons, sorted and once each (upgrade_changes.reason).

@@ -103,6 +103,7 @@ var everyLine = []struct {
 	{"built-in-kept", Change{Kind: ChangeBuiltInKept, Field: "icon_categories", Old: "Network", New: "My network"}},
 	{"category-renamed", Change{Kind: ChangeCategoryRenamed, Field: IconCategories, Old: "Media", New: "Media 3.1", Reason: reasonNameBuiltIn}},
 	{"category-renamed (HOPS 2, twice)", Change{Kind: ChangeCategoryRenamed, Field: BackgroundCategories, Old: "Trips", New: "Trips (HOPS 2)", Reason: reasonNameTwice}},
+	{"category-renamed (twice, other capitals)", Change{Kind: ChangeCategoryRenamed, Field: BackgroundCategories, Old: "trips", New: "trips 3.1", Reason: reasonNameTwiceCase}},
 	{"category-renamed (release unknown)", Change{Kind: ChangeCategoryRenamed, Field: IconCategories, Old: "Media", New: "Media (older HOPS)", Reason: reasonNameBuiltIn}},
 	{"entry-merged", Change{Kind: ChangeEntryMerged, Field: "icons", Old: "router copy", New: "router"}},
 	{"entry-dropped (second admin)", Change{Kind: ChangeEntryDropped, Field: "users", Old: "helper", New: "jon", Reason: reasonSecondAdmin}},

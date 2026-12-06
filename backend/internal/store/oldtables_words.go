@@ -35,7 +35,8 @@ const (
 	// old table, Old HOPS's name, New the name it has).
 	ChangeBuiltInKept = "built-in-kept"
 	// ChangeCategoryRenamed: a category of yours renamed because a built-in category or another of yours has its
-	// name (Field the list, Old its name, New the name it has now; Reason: reasonNameBuiltIn or reasonNameTwice).
+	// name (Field the list, Old its name, New the name it has now; Reason: reasonNameBuiltIn, reasonNameTwice or, when only
+	// capital letters differ, reasonNameTwiceCase).
 	ChangeCategoryRenamed = "category-renamed"
 	// ChangeEntryMerged: a second old entry for the same built-in icon, merged into the first (Old its
 	// name, New the first's).
@@ -86,6 +87,7 @@ const (
 	reasonDateUnreadable   = "date-unreadable"
 	reasonNameBuiltIn      = "name-built-in"
 	reasonNameTwice        = "name-twice"
+	reasonNameTwiceCase    = "name-twice-case" // another of yours has the name with other capital letters
 )
 
 // oldEntryWords names an old table's entry: "the icon", "the detector".
@@ -377,10 +379,15 @@ func oldWords(c Change) (string, bool) {
 		}
 		return w + ". " + nothingToDo, true
 	case ChangeCategoryRenamed:
+		// The name it clashed with, named (review 3.6c list r2, N3: "that name" could be read as the new one).
 		what := categoryListWords[c.Field] + " category"
-		why := "HOPS has a built-in " + what + " with that name"
-		if c.Reason == reasonNameTwice {
-			why = "another of your " + categoryListWords[c.Field] + " categories has that name"
+		why := "HOPS has a built-in " + what + " named " + quotedText(builtInCategoryName(c.Field, textOf(c.Old)))
+		switch c.Reason {
+		case reasonNameTwice:
+			why = "another of your " + categoryListWords[c.Field] + " categories already has the name " + name
+		case reasonNameTwiceCase:
+			why = "another of your " + categoryListWords[c.Field] + " categories already has the name " + name +
+				" with other capital letters"
 		}
 		return listArea(c.Field) + ": your " + what + " " + name + " is now called " + quotedText(textOf(c.New)) + ", because " +
 			why + ". Everything in it stays in it. To rename it: " + manageCategories(c.Field) + ", then click Edit… beside it", true
@@ -584,4 +591,15 @@ func categoryPage(list string) string {
 		return "Settings › Discovery › Detectors"
 	}
 	return "its Settings page"
+}
+
+// builtInCategoryName is HOPS's own name for list's built-in category named name ignoring case, as its lists show it;
+// name itself when none is (a built-in you had renamed: its name is the one you gave it).
+func builtInCategoryName(list, name string) string {
+	for _, b := range BuiltInCategories(list) {
+		if strings.EqualFold(b.Name, name) {
+			return b.Name
+		}
+	}
+	return name
 }

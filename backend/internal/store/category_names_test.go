@@ -34,14 +34,16 @@ func TestNoTwoCategoriesShareANameAfterTheUpgrade(t *testing.T) {
 	// The background kept its category, under the new name.
 	wantRows(t, in.db, `SELECT c.name FROM backgrounds b JOIN background_categories c ON c.id = b.category_id`, "Uploads 3.1")
 	for _, line := range []string{
+		// Review 3.6c list r2, N3: the line names the name it clashed with, never "that name" (which could be read as
+		// the new one); a clash only in capitals says so.
 		`Icons: your icon category "Other apps" is now called "Other apps 3.1 (2)", because HOPS has a built-in icon category ` +
-			`with that name. Everything in it stays in it. To rename it: Settings › Icons, click Manage categories, then click Edit… beside it`,
+			`named "Other apps". Everything in it stays in it. To rename it: Settings › Icons, click Manage categories, then click Edit… beside it`,
 		`Backgrounds: your background category "Uploads" is now called "Uploads 3.1", because HOPS has a built-in background ` +
-			`category with that name. Everything in it stays in it. To rename it: Settings › Backgrounds, click Manage ` +
+			`category named "Uploads". Everything in it stays in it. To rename it: Settings › Backgrounds, click Manage ` +
 			`categories, then click Edit… beside it`,
 		`Backgrounds: your background category "trips" is now called "trips 3.1", because another of your background ` +
-			`categories has that name. Everything in it stays in it. To rename it: Settings › Backgrounds, click Manage ` +
-			`categories, then click Edit… beside it`,
+			`categories already has the name "trips" with other capital letters. Everything in it stays in it. To rename it: ` +
+			`Settings › Backgrounds, click Manage categories, then click Edit… beside it`,
 	} {
 		if !listed(t, in.db, line) {
 			t.Errorf("not listed: %q\nlisting: %q", line, listing(t, in.db))
@@ -59,7 +61,16 @@ func TestACategoryFromHOPS2IsRenamedForItsRelease(t *testing.T) {
 	shortBudget(t)
 	in := oldInstall(t, "v2.2.1", "configdoc/testdata/v2_basic.json")
 	in.putJSON("backgrounds.json", map[string]any{
-		"categories": []any{map[string]any{"id": "mine", "name": "Network"}}, "images": []any{}})
+		"categories": []any{map[string]any{"id": "mine", "name": "Network"}, map[string]any{"id": "trips-1", "name": "Trips"},
+			map[string]any{"id": "trips-2", "name": "Trips"}}, "images": []any{}})
 	in.mustUpgrade()
-	wantRows(t, in.db, `SELECT name FROM background_categories WHERE builtin_key IS NULL`, "Network (HOPS 2)")
+	wantRows(t, in.db, `SELECT name FROM background_categories WHERE builtin_key IS NULL ORDER BY position`,
+		"Network (HOPS 2)", "Trips", "Trips (HOPS 2)")
+	// Review 3.6c list r2, N3: the line names the name it clashed with.
+	const line = `Backgrounds: your background category "Trips" is now called "Trips (HOPS 2)", because another of your ` +
+		`background categories already has the name "Trips". Everything in it stays in it. To rename it: Settings › ` +
+		`Backgrounds, click Manage categories, then click Edit… beside it`
+	if !listed(t, in.db, line) {
+		t.Errorf("not listed: %q\nlisting: %q", line, listing(t, in.db))
+	}
 }
