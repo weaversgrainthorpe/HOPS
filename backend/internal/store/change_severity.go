@@ -12,7 +12,7 @@ import "github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 var infoKinds = map[string]bool{
 	ChangeHidden: true, ChangeLeftovers: true, ChangeRounded: true, ChangeColourWritten: true, ChangeFolderColour: true,
 	ChangePictureMerged: true, ChangePictureFromData: true, ChangeOutsideCopied: true, ChangeOutsideBuiltIn: true,
-	ChangeOldName: true, ChangeUnknownField: true, ChangeRenamed: true, ChangeInnerClosed: true,
+	ChangeOldName: true, ChangeUnknownField: true, ChangeInnerClosed: true,
 	ChangeTextColourCleared: true, ChangeSettingsAtDefault: true, ChangeBuiltInKept: true, ChangeEntryMerged: true,
 	ChangeNotCarried: true, ChangeNoticeDropped: true, ChangeStatusFresh: true, ChangeListPictureMerged: true,
 	ChangeListOutsideCopied: true, ChangeListOutsideBuiltIn: true, ChangeListPictureFromData: true, ChangeFileNotKept: true,

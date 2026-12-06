@@ -344,7 +344,7 @@ func TestConvertPictures(t *testing.T) {
 	if dash(t, got).Background != nil {
 		t.Fatal("a missing background picture is what's behind")
 	}
-	if c := changeOf(t, got, "d", "value"); !strings.Contains(c.Words(), "it now shows what's behind it") {
+	if c := changeOf(t, got, "d", "value"); !strings.Contains(c.Words(), "the dashboard now shows what's behind it") {
 		t.Fatalf("%q", c.Words())
 	}
 	// Each old reference is asked for once however often it is used.
@@ -501,22 +501,8 @@ func TestConvertHOPS2Settings(t *testing.T) {
 	if len(words) != 3 || !strings.Contains(all, `"Theme" was "light"`) || !strings.Contains(all, "choose Light under Brightness mode") || strings.Contains(all, "body{}") || !strings.Contains(all, "your own style sheet") {
 		t.Fatalf("%s", all)
 	}
-	dup, err := convertFixture(t, "configdoc/testdata/v2_dup_ids.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	n := 0
-	for _, c := range dup.conv.Changes {
-		if c.Kind == ChangeRenamed {
-			n++
-			if c.Place.Kind == "" || !strings.Contains(c.Words(), "HOPS now tells them apart") {
-				t.Errorf("%+v %q", c, c.Words())
-			}
-		}
-	}
-	if n == 0 {
-		t.Fatal("no renames listed")
-	}
+	// The repeated ids of v2_dup_ids.json are no line of the list (review 3.6c list r5, R5-2):
+	// TestTheUpgradeListSaysNothingOfRepeatedIDs.
 }
 
 // Owner, 2026-11-29 ("helpers are new in 3.2 so will not need conversion"): a script tile whose computer HOPS

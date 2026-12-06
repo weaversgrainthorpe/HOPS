@@ -44,7 +44,7 @@ func manyThingsWords(c Change, w string, n int, named bool) string {
 			all = "each of the " + counted.Text(n) + " " + kindWord(c.Place.Kind) + "s named " + name
 		}
 		if one != "" && strings.Contains(w, one) {
-			if m, ok := stepForSeveral(c, strings.Replace(w, one, all, 1)); ok {
+			if m, ok := stepForSeveral(c, speakOfEach(c, strings.Replace(w, one, all, 1))); ok {
 				return m
 			}
 		}
@@ -55,7 +55,7 @@ func manyThingsWords(c Change, w string, n int, named bool) string {
 		}
 		if m := yourListNamedAlike.FindStringSubmatchIndex(w); m != nil {
 			what, quoted := w[m[2]:m[3]], w[m[4]:m[5]]
-			if m, ok := stepForSeveral(c, w[:m[0]]+"each of your "+counted.Text(n)+" "+pluralOf(what)+" named "+quoted+w[m[1]:]); ok {
+			if m, ok := stepForSeveral(c, speakOfEach(c, w[:m[0]]+"each of your "+counted.Text(n)+" "+pluralOf(what)+" named "+quoted+w[m[1]:])); ok {
 				return m
 			}
 		}
@@ -162,6 +162,101 @@ func stepForSeveral(c Change, w string) (string, bool) {
 	}
 	return w[:at] + step, true
 }
+
+// severalBodies are, per kind, the words before a line's step that speak of its one thing as "it", each with its
+// words for several named alike ("so it is now a little taller" → "so each is now a little taller"; review 3.6c list
+// r5, R5-3): written out for each kind, as severalSteps are, never a blind "it" → "each" ("it" for a thing's colour or
+// picture stays: "so it was removed"). Each pair is the words for one, then for several.
+var severalBodies = map[string][]string{
+	// The reasons a value read as before keeps the thing as it was drawn (changeReasonWords' reasonRead…).
+	ChangeUnknownValue: {"; it is open", "; each is open", "; it is a link tile", "; each is a link tile",
+		"; it moves as", "; each moves as", "; it uses what's behind", "; each uses what's behind", "; it follows", "; each follows"},
+	ChangeNoAddress:     {"; it was kept as it was", "; each was kept as it was"},
+	ChangeAddressHasKey: {"HOPS hasn't changed it", "HOPS hasn't changed them"},
+	ChangeFolderGrown:   {"so it is now a little", "so each is now a little"},
+	ChangeSizeSet:       {"so it is now Medium", "so each is now Medium"},
+	ChangeListPictureMissing: {"so it was removed, and anything that used it",
+		"so each was removed, and anything that used one"},
+	ChangeListPictureUnusable: {"so it was removed, and anything that used it",
+		"so each was removed, and anything that used one"},
+	ChangeListOutsideRemoved: {"HOPS couldn't copy it", "HOPS couldn't copy them",
+		"so it was removed, and anything that used it", "so each was removed, and anything that used one"},
+	ChangeListOutsideCopied: {"HOPS now keeps its own copy, so it looks the same",
+		"HOPS now keeps its own copy of each, so each looks the same"},
+	ChangeListOutsideBuiltIn: {". It looks the same", ". Each looks the same"},
+	ChangeEntryDropped:       {"so it wasn't kept", "so they weren't kept", "Anything that used it now", "Anything that used them now"},
+	ChangeEntryFixed: {"so it now shows", "so each now shows", "so it is now", "so each is now", "so it is in Other",
+		"so each is in Other", "; it still matches", "; each still matches", "; it finds", "; each finds",
+		". It looks the same", ". Each looks the same", "so it was shortened", "so each was shortened",
+		"; it is kept, marked", "; each is kept, marked", "so it is marked", "so each is marked"},
+	ChangePictureUseLost: {"so the detector now shows", "so each now shows", "so it now shows", "so each now shows"},
+	ChangeListPictureFromData: {"It is now in your uploaded icons (Settings › Icons), and the detector still uses it",
+		"They are now in your uploaded icons (Settings › Icons), and each detector still uses its own"},
+	ChangeCategoryRenamed: {"Everything in it stays in it", "Everything in each stays where it was"},
+}
+
+// speakOfEach is w, a line that now names several things named alike in its place words, with the words before its
+// step speaking of each of them too (review 3.6c list r5, R5-3): the thing's own short name ("the tile", "The folder")
+// becomes "each" ("each tab", "each dashboard"); a tab or dashboard named right after the place words is said once
+// (`each of the 2 tabs named "Apps" had …`); and the kind's own words for "it" (severalBodies).
+func speakOfEach(c Change, w string) string {
+	at := stepAt(w)
+	if at < 0 {
+		at = len(w)
+	}
+	body, step := w[:at], w[at:]
+	if c.Place.Kind != "" {
+		alone, each := thingAlone(c.Place), "each"
+		switch c.Place.Kind {
+		case PlaceTab:
+			each = "each tab"
+		case PlaceDashboard:
+			each = "each dashboard"
+		}
+		if c.Place.Kind == PlaceTab || c.Place.Kind == PlaceDashboard {
+			body = strings.Replace(body, ": "+alone+" ", " ", 1)
+		}
+		body = sayEach(body, alone, each)
+		body = sayEach(body, upperFirst(alone), upperFirst(each))
+	}
+	if pairs := severalBodies[c.Kind]; len(pairs) > 0 {
+		body = strings.NewReplacer(pairs...).Replace(body)
+	}
+	if c.Field == "images" { // each thing named alike has its own slideshow
+		body = eachSlideshow.Replace(body)
+	}
+	return body + step
+}
+
+// eachSlideshow: a line about the slideshows of several things named alike speaks of each slideshow.
+var eachSlideshow = strings.NewReplacer("the slideshow goes on", "each slideshow goes on", "the slideshow looks",
+	"each slideshow looks", "the slideshow already skipped", "each slideshow already skipped")
+
+// sayEach puts each in place of the thing's short name alone in body: never where it starts another thing's name
+// ("the folder "Printers"") or a longer word.
+func sayEach(body, alone, each string) string {
+	var b strings.Builder
+	for {
+		i := strings.Index(body, alone)
+		if i < 0 {
+			b.WriteString(body)
+			return b.String()
+		}
+		rest := body[i+len(alone):]
+		b.WriteString(body[:i])
+		switch {
+		case strings.HasPrefix(rest, ` "`), rest != "" && isLetter(rest[0]):
+			b.WriteString(alone)
+		case strings.HasPrefix(rest, "'s") && each == "each":
+			b.WriteString("each one")
+		default:
+			b.WriteString(each)
+		}
+		body = rest
+	}
+}
+
+func isLetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 
 // countBeforeStep puts how many (said) into w, before what to do ("This happened 2 times; Details name each.
 // Nothing to do"), and drops w's own pointer to its Details.

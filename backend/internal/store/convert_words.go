@@ -84,8 +84,6 @@ const (
 	ChangeAddressGiven = "address-given"
 	// ChangeNoDashboards: the data held no dashboards (normally it holds some, R2).
 	ChangeNoDashboards = "no-dashboards"
-	// ChangeRenamed: a repeated inner reference given a new one (configdoc.MigrateV2WithLayout).
-	ChangeRenamed = "renamed"
 	// ChangeSizeSet: a HOPS 2 tile size HOPS doesn't know, set to Medium (configdoc.MigrateV2WithLayout).
 	ChangeSizeSet = "size-set"
 	// ChangeV2Setting: a HOPS 2 setting HOPS 3 doesn't use (configdoc.V2GlobalsNotCarried).
@@ -550,6 +548,12 @@ func chooseAnother(c Change) string {
 	return "To choose another: " + editWords(c.Place) + ", and pick an icon"
 }
 
+// ownBackground: the line is about a tab's or a dashboard's own background picture, said as "the tab's background
+// picture …" (review 3.6c list r5, R5-3), so a line for several says "each tab's background picture …".
+func ownBackground(c Change) bool {
+	return c.Field == "value" && (c.Place.Kind == PlaceTab || c.Place.Kind == PlaceDashboard)
+}
+
 // changeIt is the "To change it" step for a value of the thing.
 func changeIt(c Change) string { return "To change it: " + editWords(c.Place) }
 
@@ -634,6 +638,10 @@ func WordsFor(c Change) string {
 		return lineAt(c.Place, pic+" used a picture that is the same as "+quotedText(textOf(c.New))+" in "+yoursList(c)+
 			", so HOPS keeps one copy and uses it here too. "+looksTheSame(c)+". "+nothingToDo)
 	case ChangePictureMissing:
+		if ownBackground(c) {
+			return lineAt(c.Place, thingAlone(c.Place)+"'s background picture was one HOPS couldn't find among its files, so it "+
+				"was removed and "+showsNow(c)+". "+chooseAnother(c))
+		}
 		return lineAt(c.Place, pic+" used a picture as "+pictureWhat(c.Field)+" that HOPS couldn't find among its files, so it "+
 			"was removed and "+showsNow(c)+". "+chooseAnother(c))
 	case ChangePictureUnusable:
@@ -647,6 +655,13 @@ func WordsFor(c Change) string {
 			why = "wasn't at an address HOPS can use"
 		case reasonEmptyFile:
 			why = emptyFileWords
+		}
+		if ownBackground(c) {
+			bg := thingAlone(c.Place) + "'s background picture " + why
+			if why == "wasn't a picture HOPS can use" { // never "a picture that wasn't a picture" (review 3.6c list r3, P3)
+				bg = thingAlone(c.Place) + "'s background was a file that wasn't a picture HOPS can use"
+			}
+			return lineAt(c.Place, bg+", so it was removed and "+showsNow(c)+". "+chooseAnother(c))
 		}
 		return lineAt(c.Place, pic+" used a picture as "+pictureWhat(c.Field)+" that "+why+", so it was removed and "+
 			showsNow(c)+". "+chooseAnother(c))
@@ -724,9 +739,6 @@ func WordsFor(c Change) string {
 	case ChangeNoDashboards:
 		return "Your dashboards: there were no dashboards in your old data, so HOPS starts with none of yours. If you " +
 			"expected some, to restore an earlier backup: Settings › Backups, click Restore beside the backup you want"
-	case ChangeRenamed:
-		return lineAt(c.Place, thing+" and something else on your dashboards were saved in a way that let HOPS mix them up; "+
-			"HOPS now tells them apart. Nothing you see has changed. "+nothingToDo)
 	case ChangeSizeSet:
 		w := thing + " had a size HOPS doesn't know"
 		if v := scalarWords("size", c.Old); v != "" {
@@ -954,9 +966,17 @@ func grownWords(old, now string) (short, bigger string) {
 	var ow, oh, nw, nh int
 	_, e1 := fmt.Sscanf(old, "%d×%d", &ow, &oh)
 	_, e2 := fmt.Sscanf(now, "%d×%d", &nw, &nh)
-	switch {
-	case e1 != nil || e2 != nil:
+	if e1 != nil || e2 != nil {
 		return "small", "bigger"
+	}
+	return GrownWords(ow, oh, nw, nh)
+}
+
+// GrownWords says how a folder grew from its old size to its new one ("short"/"taller", "narrow"/"wider",
+// "small"/"bigger"): the one wording for a folder made bigger, in the upgrade's list and an import's result (review
+// 3.6c list r5, R5-4: tenet 12); no grid units reach the words.
+func GrownWords(ow, oh, nw, nh int) (short, bigger string) {
+	switch {
 	case nw > ow && nh > oh:
 		return "small", "bigger"
 	case nw > ow:
@@ -990,8 +1010,16 @@ func builtInWords(key string) string {
 	return "built-in icon " + quotedText(name)
 }
 
-// showsNow words what shows in place of a removed picture (HOPS's generic icon when it isn't said).
+// showsNow words what shows in place of a removed picture (HOPS's generic icon when it isn't said). What's behind
+// shows on the thing itself, named ("the tab now shows what's behind it"), never a second "it" after "it was removed"
+// (review 3.6c list r5, R5-3), so a line for several says "each tab now shows".
 func showsNow(c Change) string {
+	switch c.ShowsNow {
+	case reasonBehind:
+		return thingAlone(c.Place) + " now shows what's behind it"
+	case reasonSlideshowEmpty:
+		return "with none of its slideshow's pictures left, " + thingAlone(c.Place) + " now shows what's behind it"
+	}
 	if w := changeReasonWords[c.ShowsNow]; w != "" {
 		return w
 	}

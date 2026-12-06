@@ -91,7 +91,7 @@ func TestBuiltInMissingNamedBySet(t *testing.T) {
 	for _, tc := range []struct{ id, field, want, key string }{
 		{"s", "icon", `Dashboard "Home", tab "Main": the tile "S" has an icon HOPS 3.2 doesn't have, so it couldn't be shown and HOPS now shows its plain icon. To choose another: open the dashboard, click the pencil in the top bar, then the tile's pencil, and pick an icon`, "mdi:nosuchicon-zz"},
 		{"r", "iconUrl", `Dashboard "Home", tab "Main": the tile "R" has an icon HOPS 3.2 doesn't have, so it couldn't be shown and HOPS now shows its plain icon. To choose another: open the dashboard, click the pencil in the top bar, then the tile's pencil, and pick an icon`, "app:nosuchapp-zz"},
-		{"d", "value", `Dashboard "Home": the dashboard had a built-in background that HOPS 3.2 doesn't have, so it was removed and it now shows what's behind it. To choose another: open the dashboard, click the pencil in the top bar, then Dashboard in the bar at the bottom, and choose a background`, "/presets/nosuch-zz.jpg"},
+		{"d", "value", `Dashboard "Home": the dashboard had a built-in background that HOPS 3.2 doesn't have, so it was removed and the dashboard now shows what's behind it. To choose another: open the dashboard, click the pencil in the top bar, then Dashboard in the bar at the bottom, and choose a background`, "/presets/nosuch-zz.jpg"},
 	} {
 		var c Change
 		for _, ch := range got.conv.Changes {

@@ -143,8 +143,9 @@ func TestConvertPictureLinesNameTheOldFile(t *testing.T) {
 			bg = c.Words()
 		}
 	}
-	if bg != `Dashboard "Home": the dashboard used a picture as its background picture that HOPS couldn't find among its files, `+
-		`so it was removed and it now shows what's behind it. To choose another: open the dashboard, click the pencil in `+
+	// Review 3.6c list r5, R5-3: the dashboard's background picture, and the dashboard (never a second "it") shows what's behind.
+	if bg != `Dashboard "Home": the dashboard's background picture was one HOPS couldn't find among its files, `+
+		`so it was removed and the dashboard now shows what's behind it. To choose another: open the dashboard, click the pencil in `+
 		`the top bar, then Dashboard in the bar at the bottom, and choose a background` {
 		t.Errorf("background: %q", bg)
 	}

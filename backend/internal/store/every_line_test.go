@@ -64,7 +64,6 @@ var everyLine = []struct {
 	{"address-given (taken)", Change{Kind: ChangeAddressGiven, Place: dashPlace, New: "/home-2", Reason: reasonAddressTaken}},
 	{"address-given (taken again)", Change{Kind: ChangeAddressGiven, Place: dashPlace, New: "/home-2", Reason: reasonAddressTakenAgain}},
 	{"no-dashboards", Change{Kind: ChangeNoDashboards}},
-	{"renamed", Change{Kind: ChangeRenamed, Place: tilePlace, Field: "id"}},
 	{"size-set", Change{Kind: ChangeSizeSet, Place: tilePlace, Field: "size", Old: "huge", New: "medium"}},
 	{"v2-setting (theme)", Change{Kind: ChangeV2Setting, Field: configdoc.V2ThemeMode, Old: "light"}},
 	{"v2-setting (custom CSS)", Change{Kind: ChangeV2Setting, Field: configdoc.V2CustomCSS, Old: "body{}", New: "3.2.0"}},

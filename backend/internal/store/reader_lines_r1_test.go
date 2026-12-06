@@ -99,13 +99,6 @@ func TestReaderLineV2Settings(t *testing.T) {
 	}
 }
 
-// L6: two things that shared one inner reference, in plain words.
-func TestReaderLineRenamed(t *testing.T) {
-	wantLine(t, Change{Kind: ChangeRenamed, Place: tilePlace, Field: "id"},
-		`Dashboard "Home", tab "Apps": the tile "Media server" and something else on your dashboards were saved in a way `+
-			`that let HOPS mix them up; HOPS now tells them apart. Nothing you see has changed. Nothing to do.`)
-}
-
 // L7: never "HOPS's data folder" for a picture the reader can't look for there.
 func TestReaderLineMissingPictures(t *testing.T) {
 	wantLine(t, Change{Kind: ChangePictureMissing, Place: tilePlace, Field: "icon", ShowsNow: reasonGenericIcon},

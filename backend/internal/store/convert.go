@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/url"
 	"path"
@@ -253,8 +254,10 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 		if err != nil {
 			return nil, nil, convertRefusal("the HOPS 2 data", "HOPS couldn't convert it (Details say why)", err.Error())
 		}
+		// A repeated inner reference given a new one: nothing a person keeps or shares holds these, and nothing they
+		// see changes, so the upgrade's list says nothing of it (review 3.6c list r5, R5-2; Ruling R29); the log keeps it.
 		for _, r := range renames {
-			out = append(out, Change{Kind: ChangeRenamed, ID: r.NewID, Old: r.OldID, New: r.NewID, Field: "id"})
+			slog.Info("upgrade: gave a repeated id from HOPS 2 a new one", "component", "store", "old_id", r.OldID, "new_id", r.NewID)
 		}
 		for _, s := range sizes {
 			out = append(out, Change{Kind: ChangeSizeSet, ID: s.TileID, Old: s.OldSize, New: "medium", Field: "size"})

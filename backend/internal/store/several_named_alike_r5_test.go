@@ -21,7 +21,13 @@ func TestEveryLineForTwoNamedAlike(t *testing.T) {
 		return sentenceOf(items[0].Words), items[0].LookAt
 	}
 	oneThing := regexp.MustCompile(`\b(it|its)\b`)
-	for _, l := range everyLine {
+	for _, l := range append(append([]struct {
+		name string
+		c    Change
+	}{}, everyLine...), alikeOnlyLines...) {
+		if l.c.Kind == ChangeAddressGiven {
+			continue // each dashboard has an address of its own, so two never read alike (review 3.6c list r5, R5-8)
+		}
 		if l.c.Place.Kind == "" && !yourListNamedAlike.MatchString(WordsFor(l.c)) {
 			continue // not about a thing with a name of its own: its lines for several are counted (TestEveryMergedLine…)
 		}
