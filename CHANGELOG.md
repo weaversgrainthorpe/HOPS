@@ -24,7 +24,8 @@ background picker and message in HOPS look and read the same.
   be used.
 - **Everything the upgrade changed is in one notice,** dismissed once. It
   says how many changes there are and how many you may want to look at;
-  click **Show the list** to see each change, those first. Each line says
+  click **Show the list** to see each change, those first, under *You may
+  want to look at*, and the rest under *Nothing to do*. Each line says
   where (your dashboard and tab, or the Settings page), what happened to your
   things, and exactly where to click to change it, or *Nothing to do*.
   Settings still at an older default follow HOPS's new one (each listed, old
@@ -404,8 +405,8 @@ background picker and message in HOPS look and read the same.
   **Uploads**, as on Settings › Icons, and *Found on your network* is now
   **Discovered** (unless you had renamed them). A category of yours with
   the same name as a built-in one, or as another of yours in the same list,
-  gets its release's number added (*Other apps 3.1*), and the upgrade's
-  list says so.
+  gets its release's number added (*Other apps 3.1*), or *(older HOPS)*
+  when it came from HOPS 2, and the upgrade's list says so.
 - **Every uploaded icon is in your icons.** Icons that earlier versions
   didn't list are added to **Uploads** when HOPS starts, named after the
   tile that uses them, and the tile dialog names the icon (*Uploaded icon:

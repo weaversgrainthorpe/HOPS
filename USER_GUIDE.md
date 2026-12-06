@@ -4390,7 +4390,8 @@ there are and how many you may want to look at, for example *HOPS 3.2.0
 changed how it stores your data (…): 11 changes. 4 you may want to look at;
 the rest need nothing from you.*, with the upgrade's date and time in the
 brackets. Click **Show the list** in it to see each change: the ones you
-may want to look at come first. Each line starts with where (*Dashboard "Home", tab "Apps"*,
+may want to look at come first, under *You may want to look at*, and the
+rest under *Nothing to do*. Each line starts with where (*Dashboard "Home", tab "Apps"*,
 *Settings*, *Discovery*, *Backups*), says what happened to your things, and
 then says exactly where to click to change it, or *Nothing to do.*
 **Details** beside a line has the technical words, for the few lines where
@@ -4424,7 +4425,8 @@ they help. The notice stays until you dismiss it, across restarts.
 - **The icon category *Found on your network* is now *Discovered*** (see
   [Icons](#icons)). A category of yours with the same name as a built-in
   one, or as another of yours in the same list, gets its release's number
-  added (*Other apps 3.1*); the upgrade's list says so.
+  added (*Other apps 3.1*), or *(older HOPS)* when it came from HOPS 2
+  (*Other apps (older HOPS)*); the upgrade's list says so.
 - **Icons and backgrounds at web addresses on other sites** are copied into
   HOPS once, on that first start, or removed if HOPS can't copy them; a
   notice says how many and links to the list (see [Pictures HOPS
