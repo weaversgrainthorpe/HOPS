@@ -173,3 +173,36 @@ func TestUnusablePlaceIsRefusedSayingSo(t *testing.T) {
 		})
 	}
 }
+
+// Review 3.6c list fixes, M3: through the real producer (the layout step growing a folder, then the converter), a
+// moved note is "the note", not "the tile", and its kind is stored as a note.
+func TestAMovedNoteIsCalledANote(t *testing.T) {
+	doc := docB3(t)
+	kids := doc["dashboards"].([]any)[0].(configdoc.Obj)["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any)
+	beside := kids[1].(configdoc.Obj)
+	beside["type"] = "note"
+	delete(beside, "url")
+	delete(beside, "openMode")
+	got := mustConvert(t, doc, nil)
+	ch := changeOf(t, got, "f", "placement")
+	if w := ch.Words(); !strings.Contains(w, `and the note "Beside" and the tile "Below" moved down to make room`) {
+		t.Fatalf("words %q", w)
+	}
+	sameLines(t, created(t), []Change{ch})
+}
+
+// M3: a moved item of a kind HOPS doesn't know is refused when the list is stored, never stored as a tile.
+func TestAMovedItemOfAnUnknownKindIsRefused(t *testing.T) {
+	ctx := t.Context()
+	db := created(t)
+	c := Change{Kind: ChangeFolderGrown, Place: folderPlace, Field: "placement", Old: "8×6", New: "8×8",
+		Moved: []MovedItem{{ID: "x", Name: "Thing", Kind: "tile", X: 1, Y: 9}}}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := raiseListing(ctx, tx, upgradeNoticeKind, "3.2.0", 1700000000000, []Change{c}); err == nil {
+		t.Fatal("a moved item of kind \"tile\" was stored")
+	}
+}

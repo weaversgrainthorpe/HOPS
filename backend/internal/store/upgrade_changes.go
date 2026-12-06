@@ -180,8 +180,12 @@ func writeChanges(ctx context.Context, q querier, id int64, seq int, changes []C
 			return failure(noticeFailed, "adding the upgrade's list", err)
 		}
 		for j, m := range c.Moved {
+			kind, err := movedKind(m.Kind)
+			if err != nil {
+				return failure(noticeFailed, "adding the upgrade's list", err)
+			}
 			if _, err := q.ExecContext(ctx, `INSERT INTO upgrade_change_moved (notice_id, seq, position, item_id, name, kind, x, y)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, seq+i, j, nullText(m.ID), m.Name, movedKind(m.Kind), m.X, m.Y); err != nil {
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, seq+i, j, nullText(m.ID), m.Name, kind, m.X, m.Y); err != nil {
 				return failure(noticeFailed, "adding the upgrade's list", err)
 			}
 		}
@@ -283,10 +287,11 @@ func upgradeDetail(c Change) (string, bool) {
 	return "", false
 }
 
-// movedKind is a moved thing's kind as stored: one of ItemKinds, a tile ("link") when the layout step didn't say.
-func movedKind(k string) string {
+// movedKind is a moved thing's kind as stored: one of ItemKinds (configdoc.ItemKindOf). Any other kind is a fault in
+// HOPS, refused, never guessed as a tile (review 3.6c list fixes, M3).
+func movedKind(k string) (string, error) {
 	if slices.Contains(ItemKinds, k) {
-		return k
+		return k, nil
 	}
-	return KindLink
+	return "", fmt.Errorf("a moved item's kind %q is not one HOPS names", k)
 }

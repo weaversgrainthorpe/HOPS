@@ -874,18 +874,7 @@ func (c *converter) item(raw configdoc.Obj, tab *Tab, folder *Item) (*Item, erro
 	id, _ := raw["id"].(string)
 	name, _ := raw["name"].(string)
 	it := &Item{ID: id, Name: name}
-	kind, _ := raw["kind"].(string)
-	typ, _ := raw["type"].(string)
-	switch {
-	case kind == "folder":
-		it.Kind = KindFolder
-	case typ == "note":
-		it.Kind = KindNote
-	case typ == "sshScript":
-		it.Kind = KindScript
-	default:
-		it.Kind = KindLink
-	}
+	it.Kind = configdoc.ItemKindOf(raw) // one rule with the layout step's moved items (review 3.6c list fixes, M3)
 	p := Place{Kind: it.Kind, Name: name, Dashboard: c.dash, Tab: tab.Name}
 	if folder != nil {
 		p.Folder = folder.Name
