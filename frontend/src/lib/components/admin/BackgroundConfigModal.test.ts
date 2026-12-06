@@ -68,14 +68,18 @@ const choose = async (name: string) => {
   await fireEvent.input(await screen.findByRole('searchbox', { name: 'Search' }), { target: { value: name } });
   await fireEvent.click(await screen.findByRole('button', { name: `Choose ${name}` }));
 };
-/** Save in the dialog's own footer. Finding the button by role skips the per-element hidden-style check (`hidden: true`),
- * which dominated these cases' time over the modal's large list (review 3.6c list r2, N6); toBeVisible keeps that the
- * admin can see the button. */
-const save = () => {
-  const button = within(screen.getByRole('dialog', { name: /background$/i })).getByRole('button', { name: 'Save', hidden: true });
+/** The Save button in `root`, as the admin can reach it. Finding it by role skips the per-element hidden-style check
+ * (`hidden: true`), which dominated these cases' time over the modal's large list (review 3.6c list r2, N6); so
+ * toBeVisible keeps that the admin can see it, and the closest() check keeps what that skipped lookup also refused: a
+ * button inside an aria-hidden or inert container (review 3.6c list r3, P2). */
+const reachableSave = (root: HTMLElement) => {
+  const button = within(root).getByRole('button', { name: 'Save', hidden: true });
   expect(button).toBeVisible();
-  return fireEvent.click(button);
+  expect(button.closest('[aria-hidden="true"],[inert]')).toBeNull();
+  return button;
 };
+/** Save in the dialog's own footer. */
+const save = () => fireEvent.click(reachableSave(screen.getByRole('dialog', { name: /background$/i })));
 // Plain wording per level: the dashboard has an on/off checkbox "Show background"
 // (on = not inherit); tab and folder have a two-choice radio group.
 const sameOption = () => screen.getByRole('radio', { name: /^Same as / }) as HTMLInputElement;
@@ -506,9 +510,17 @@ describe('BackgroundConfigModal at every level', () => {
       expect(onSave).not.toHaveBeenCalled();
     });
 
-    it('a typed interval at the top of the bounds is saved (rulebook 21)', async () => {
+    // In the same dialog, a refused value then a good one: the error goes and Save saves (review 3.6c list r3, P2).
+    it('a typed interval at the top of the bounds, after a refused one, clears the error and is saved (rulebook 21)', async () => {
       const { onSave } = open('tab', { kind: 'slideshow', images: imgs, interval: 30 });
-      await fireEvent.input(interval(), { target: { value: '3600' } });
+      const field = interval();
+      await fireEvent.input(field, { target: { value: '4' } });
+      expect(field).toHaveAttribute('aria-invalid', 'true');
+      await save();
+      expect(onSave).not.toHaveBeenCalled();
+      await fireEvent.input(field, { target: { value: '3600' } });
+      expect(field).not.toHaveAttribute('aria-invalid', 'true');
+      expect(screen.queryByText('Enter a whole number of seconds from 5 to 3600.')).toBeNull();
       await save();
       expect(onSave.mock.calls[0][0]).toEqual({ kind: 'slideshow', images: imgs, interval: 3600 });
     });
@@ -700,5 +712,29 @@ describe('BackgroundConfigModal: Ctrl+Enter', () => {
     cancel.focus();
     await fireEvent.keyDown(cancel, { key: 'Enter', ctrlKey: true });
     expect(onSave).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The Save lookup above refuses a button the admin can't reach (review 3.6c list r3, P2).
+describe('the Save lookup', () => {
+  it.each(['aria-hidden="true"', 'inert'])('refuses a Save inside a container marked %s', (mark) => {
+    const root = document.createElement('div');
+    root.innerHTML = `<div ${mark}><button>Save</button></div>`;
+    document.body.append(root);
+    try {
+      expect(() => reachableSave(root)).toThrow();
+    } finally {
+      root.remove();
+    }
+  });
+  it('takes a Save the admin can reach', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<div><button>Save</button></div>';
+    document.body.append(root);
+    try {
+      expect(reachableSave(root).textContent).toBe('Save');
+    } finally {
+      root.remove();
+    }
   });
 });
