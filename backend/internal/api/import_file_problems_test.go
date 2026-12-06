@@ -84,6 +84,9 @@ func TestImport_DamagedJSONNamedAsSuch(t *testing.T) {
 				strings.Contains(p, "invalid character") || strings.Contains(p, "unexpected end") || strings.Contains(p, "(") {
 				t.Errorf("the refusal carries the parser's words: %q", p)
 			}
+			if name == "truncated v2" {
+				t.Logf("IMPORT refusal (a damaged file): Not imported: %s", damagedJSONProblem(data))
+			}
 		})
 	}
 }

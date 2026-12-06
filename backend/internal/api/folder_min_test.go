@@ -79,6 +79,7 @@ func TestImport_V3UndersizedFolderEnlargedAndListed(t *testing.T) {
 		`its tab and tidy it.`) || !strings.HasPrefix(l, `Dashboard "First (Imported)", tab "Tab": `) {
 		t.Errorf("the folder's line: %q", l)
 	}
+	t.Logf("IMPORT line (a folder made bigger that pushed a tile down, under the result): %s", list[0])
 	if all, _ := json.Marshal(resp); strings.Contains(string(all), "×") {
 		t.Errorf("grid numbers in the answer: %s", all)
 	}

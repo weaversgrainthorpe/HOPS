@@ -196,6 +196,7 @@ func TestGrownFoldersNoticeIsCountedAndNamesWhatMoved(t *testing.T) {
 		`wider, and the tile "Router" moved down to make room.`; one != want {
 		t.Errorf("one folder:\n got %q\nwant %q", one, want)
 	}
+	t.Logf("NOTICE folders made bigger at start-up, one folder: %s", one)
 	several := grownNoticeText(t, []configdoc.FolderGrowth{
 		{DashboardID: "d1", TabID: "t1", FolderID: "f1", FolderName: "Media", OldW: 4, OldH: 8, NewW: 6, NewH: 8},
 		{DashboardID: "d1", TabID: "t1", FolderID: "f2", FolderName: "Tools", OldW: 6, OldH: 6, NewW: 6, NewH: 8,
@@ -209,6 +210,7 @@ func TestGrownFoldersNoticeIsCountedAndNamesWhatMoved(t *testing.T) {
 		`little bigger.`; several != want {
 		t.Errorf("several folders:\n got %q\nwant %q", several, want)
 	}
+	t.Logf("NOTICE folders made bigger at start-up, several folders: %s", several)
 }
 
 // Review 3.6c list r6, R6-8: one tile is counted at one.
@@ -224,6 +226,7 @@ func TestTileSizeNoticeForOneTile(t *testing.T) {
 				`(was "huge").`; n["text"] != want {
 				t.Errorf("notice:\n got %q\nwant %q", n["text"], want)
 			}
+			t.Logf("NOTICE tile sizes HOPS doesn't know, one tile: %s", n["text"])
 			return
 		}
 	}

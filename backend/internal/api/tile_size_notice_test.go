@@ -80,6 +80,7 @@ func TestStartup_UnknownTileSizeIsMediumWithNotice(t *testing.T) {
 		`"custom"); "D" on dashboard "Home".`; n["text"] != want {
 		t.Errorf("notice:\n got %q\nwant %q", n["text"], want)
 	}
+	t.Logf("NOTICE tile sizes HOPS doesn't know, several tiles: %s", n["text"])
 
 	// One-time: dismissed, it is gone.
 	if code, resp := c.do("POST", "/api/notices/"+n["id"].(string)+"/dismiss", nil); code != 200 {

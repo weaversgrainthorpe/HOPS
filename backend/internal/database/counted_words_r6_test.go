@@ -32,11 +32,14 @@ func TestTheseCountsAreRightAtOneAndInTheNumberStyle(t *testing.T) {
 		"Backups, click Restore beside it. Otherwise there is nothing to do." || !strings.Contains(detail, `"edit_leases"`) {
 		t.Errorf("own list, 1: %q %q", text, detail)
 	}
+	t.Logf("FINDING a link between lists HOPS keeps for itself, 1: %s", text)
 	if text, _ := linkText("edit_leases", "dashboards", 1500); text != "1,500 records HOPS keeps are linked to ones that "+
 		"aren't there, so they may be missing from what HOPS shows. Nothing was changed. If something you made is missing "+
 		"or wrong, restore a backup made before this check: Settings › Backups, click Restore beside it. Otherwise there "+
 		"is nothing to do." {
 		t.Errorf("own list, 1,500: %q", text)
+	} else {
+		t.Logf("FINDING a link between lists HOPS keeps for itself, 1,500: %s", text)
 	}
 
 	// Old backups a clean-up couldn't delete, and the others it did.
