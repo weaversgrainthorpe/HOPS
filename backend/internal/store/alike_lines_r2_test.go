@@ -143,14 +143,16 @@ func TestRepeatedFileLinesSayHowMany(t *testing.T) {
 
 // M2: the last-resort form (a kind with no words for several) says the count before the line's step, never after
 // "Nothing to do", and never "it" beside "each".
+// (Review 3.6c list r2, N2: backups with no time now have words for several. A kind with none, made up here as two
+// lines about several files in one folder, shows the mechanism, its own Details aside dropped.)
 func TestTheLastResortCountComesBeforeTheStep(t *testing.T) {
-	c := Change{Kind: ChangeBackupUnchecked, Old: "a.db"}
-	items := alikeAsOne([]Change{c, {Kind: ChangeBackupUnchecked, Old: "b.db"}})
+	c := Change{Kind: ChangeFileNotCarried, Field: oldBackupsDir, Count: 5, Old: "a.txt"}
+	items := alikeAsOne([]Change{c, {Kind: ChangeFileNotCarried, Field: oldBackupsDir, Count: 5, Old: "b.txt"}})
 	if len(items) != 1 {
 		t.Fatalf("%+v", items)
 	}
 	w := items[0].Words
-	if strings.Contains(w, "(Details say which and why)") || strings.HasSuffix(w, "Details name each") ||
+	if strings.Contains(w, "(Details name some)") || strings.HasSuffix(w, "Details name each") ||
 		!strings.Contains(w, "This happened 2 times; Details name each. Nothing to do") {
 		t.Fatalf("%q", w)
 	}

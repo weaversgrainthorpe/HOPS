@@ -1,9 +1,6 @@
 package store
 
-import (
-	"fmt"
-	"strings"
-)
+import "fmt"
 
 // The data folder's changes (phase 2.3), as facts like the document's and the old tables' (convert_words.go,
 // oldtables_words.go): a kind, the list or folder in Field, the values as data, a reason key; worded when
@@ -104,25 +101,6 @@ const (
 	reasonZoneUnknown       = "zone-unknown"
 )
 
-// notCarriedWhere names a folder of the old data folder as the admin knows it, and what happens to a file in
-// it that no released HOPS wrote: left where it is, or removed with the old folder after the upgrade (phase
-// 2.4 removes attic/ and the added backups' pictures whole, and leaves anything else it doesn't know).
-func notCarriedWhere(rel string) (where, fate string) {
-	switch {
-	case rel == "":
-		return "HOPS's data folder", "HOPS left it where it is"
-	case rel == oldBackupsDir:
-		return "the backups folder", "HOPS left it where it is"
-	case rel == newPicturesDir:
-		return "the pictures folder", "HOPS left it where it is"
-	case strings.HasPrefix(rel, oldAtticDir):
-		return "the folder of deleted pictures HOPS kept for backups", "HOPS removes it with that folder"
-	case strings.HasPrefix(rel, oldBackupsDir+"/"+oldStagedImages):
-		return "the pictures that came with added backups", "HOPS removes it along with those pictures"
-	}
-	return "HOPS's data folder", "HOPS left it where it is"
-}
-
 // listWords names a list as the admin knows it.
 func listWords(list string) string {
 	switch list {
@@ -140,31 +118,37 @@ func listWords(list string) string {
 	return "Your pictures"
 }
 
-// removalWhy words a removal reason (RemovalReasons) for the listing.
 // removalWhyBrackets is why, in brackets after "HOPS couldn't copy it"; nothing when the reason says no more.
-func removalWhyBrackets(reason string) string {
-	if w := removalWhy(reason); w != removalWhy("") {
+func removalWhyBrackets(reason string) string { return removalWhyBracketsOf(reason, some{1}) }
+
+// removalWhyBracketsOf is why, in brackets after "HOPS couldn't copy them", said of how many pictures.
+func removalWhyBracketsOf(reason string, s some) string {
+	if w := removalWhyOf(reason, s); w != removalWhyOf("", s) {
 		return " (" + w + ")"
 	}
 	return ""
 }
 
-func removalWhy(reason string) string {
+// removalWhy words a removal reason (RemovalReasons) for the listing.
+func removalWhy(reason string) string { return removalWhyOf(reason, some{1}) }
+
+// removalWhyOf words a removal reason, said of how many pictures (one sentence for one and for several).
+func removalWhyOf(reason string, s some) string {
 	switch reason {
 	case removalSiteError:
-		return "the website said it isn't there"
+		return s.pick("the website said it isn't there", "the websites said they aren't there")
 	case removalNotPicture:
-		return "what the website sent isn't a picture HOPS can use"
+		return s.pick("what the website sent isn't a picture HOPS can use", "what the websites sent aren't pictures HOPS can use")
 	case removalTooBig:
-		return "it is bigger than HOPS takes"
+		return s.pick("it is", "they are") + " bigger than HOPS takes"
 	case removalUnreached:
-		return "HOPS couldn't reach the website"
+		return "HOPS couldn't reach the " + s.pick("website", "websites")
 	case removalTimeout:
 		return "HOPS ran out of time copying pictures in"
 	case removalSave:
-		return "HOPS couldn't save its copy"
+		return "HOPS couldn't save its " + s.pick("copy", "copies")
 	}
-	return "HOPS couldn't copy it"
+	return "HOPS couldn't copy " + s.it()
 }
 
 // removalBracket is why a picture couldn't be copied, in brackets, after "HOPS couldn't copy it"; nothing when
@@ -224,65 +208,10 @@ func folderWords(c Change) (string, bool) {
 		// Owner, 2026-12-05 (line 3, "ok"): the upgrade keeps a detector's own picture.
 		return "Discovery: your detector " + name + " had its own picture. It is now in your uploaded icons (Settings › " +
 			"Icons), and the detector still uses it. " + nothingToDo, true
-	case ChangeFileNotKept:
-		what := "a picture file that nothing used"
-		switch c.Reason {
-		case reasonNotAFile, reasonNotAPicture:
-			what = "a file that isn't a picture"
-		}
-		folder := "icons"
-		if c.Field == oldBackgroundsDir {
-			folder = "backgrounds"
-		}
-		return "HOPS's data folder: " + what + " in HOPS's old " + folder + " folder wasn't kept (Details name it). " +
-			"Nothing you see has changed. " + nothingToDo, true
-	case ChangeOldVersionUnusable:
-		return "Backups: an older version of a picture HOPS kept for your backups was damaged, so it wasn't kept. Restoring a " +
-			"backup that used it would show that picture as missing. Nothing to do now", true
-	case ChangeOldVersionMissing:
-		return "Backups: an older version of the picture " + name + " that HOPS kept for your backups wasn't there, so " +
-			"restoring a backup that used it would show that picture as missing. Nothing to do now", true
 	case ChangeOldVersionsDropped:
 		return fmt.Sprintf("Backups: %s of pictures you had deleted %s kept, because no backup needed %s. Nothing you see "+
 			"has changed. %s", countOf(c.Count, "older version"), map[bool]string{true: "wasn't", false: "weren't"}[c.Count == 1],
 			map[bool]string{true: "it", false: "them"}[c.Count == 1], nothingToDo), true
-	case ChangeBackupPicturesUnknown:
-		why := "HOPS has no record of which pictures " + yourBackup(c) + " uses"
-		if c.Reason == reasonRecordUnreadable {
-			why = "HOPS's record of which pictures " + yourBackup(c) + " uses was damaged"
-		}
-		return "Backups: " + why + named(c, " (Details name it)") + ", so HOPS keeps every picture it might need while that " +
-			"backup is kept; this only takes some disk space. " + nothingToDo, true
-	case ChangeBackupPictureGone:
-		return "Backups: " + yourBackup(c) + " uses the picture " + quotedText(nameOr(textOf(c.New))) + ", which HOPS " +
-			"couldn't find" + named(c, " (Details name the backup)") + ", so restoring that backup would show it as missing. " +
-			"Nothing to do now", true
-	case ChangeBackupUnreadable:
-		return "Backups: " + yourBackup(c) + " couldn't be read (Details say " + whichAnd(c) + "why), so it is marked " +
-			"damaged and can't be restored. To delete it: Settings › Backups, click its Delete", true
-	case ChangeBackupUnchecked:
-		return "Backups: HOPS couldn't check " + yourBackup(c) + " during the upgrade (Details say " + whichAnd(c) +
-			"why), so it is listed as usual, not marked damaged; HOPS checks it again if you restore it. " + nothingToDo, true
-	case ChangeBackupNotRecorded:
-		w := "Backups: a file in the backups folder is empty, so it isn't a backup (Details name it)"
-		if c.Count > 0 {
-			w += fmt.Sprintf(", and the %s that came with it %s kept", countOf(c.Count, "picture"),
-				map[bool]string{true: "wasn't", false: "weren't"}[c.Count == 1])
-		}
-		return w + ". To delete it: Settings › Backups lists it below your backups, as a file that isn't in the list, with " +
-			"Delete", true
-	case ChangeFileNotCarried:
-		where, fate := notCarriedWhere(c.Field)
-		if c.Count > 1 {
-			return fmt.Sprintf("HOPS's data folder: %s files or folders in %s aren't ones HOPS knows, so HOPS doesn't use "+
-				"them; %s (Details name some). %s", CountText(c.Count), where, strings.Replace(strings.Replace(fate, "it where it is", "them where they are", 1), " it ", " them ", 1),
-				nothingToDo), true
-		}
-		return "HOPS's data folder: a file in " + where + " isn't one HOPS knows, so HOPS doesn't use it; " + fate +
-			" (Details name it). " + nothingToDo, true
-	case ChangeNoticeFieldNotCarried:
-		return "Backups: HOPS's old saved notices about backups held something HOPS doesn't know, so it wasn't kept. " +
-			"Nothing you see has changed. " + nothingToDo, true
 	case ChangeAtticListDamaged:
 		return "Backups: HOPS's list of deleted pictures it kept for your backups was damaged, so HOPS went by the " +
 			"pictures themselves; none is lost. " + nothingToDo, true
@@ -293,14 +222,6 @@ func folderWords(c Change) (string, bool) {
 		return "Backgrounds: your backgrounds list was damaged, so HOPS kept each picture in your backgrounds folder as " +
 			"\"Uploaded Image 1\", \"Uploaded Image 2\" and so on, in Uploads. Their own names, and the background " +
 			"categories you had made, were lost. To rename them: Settings › Backgrounds, click Edit… beside each one", true
-	case ChangeBackupPictureUnsure:
-		versions := "the 1 version it has of it"
-		if c.Count != 1 {
-			versions = "all " + CountText(c.Count) + " versions it has of it"
-		}
-		return "Backups: " + yourBackup(c) + " uses the picture " + quotedText(nameOr(textOf(c.New))) + ", whose version " +
-			"HOPS couldn't tell when it made the backup" + named(c, " (Details name the backup)") + ", so HOPS keeps " +
-			versions + "; this only takes some disk space. " + nothingToDo, true
 	case ChangeCategoryMerged:
 		return "Backgrounds: the background category " + name + " was a second copy of " + quotedText(textOf(c.New)) + ", so all its backgrounds are now in " +
 			quotedText(textOf(c.New)) + ". " + nothingToDo, true
@@ -311,44 +232,6 @@ func folderWords(c Change) (string, bool) {
 		}
 		return "Backups: an earlier notice said HOPS had rebuilt its list of deleted pictures kept for your backups; that " +
 			"list is now part of HOPS's database, so the notice no longer applies. " + nothingToDo, true
-	case ChangeBackupTime:
-		saved := backupSavedDateWords
-		if c.At != 0 {
-			saved += ", " + BackupMomentMark
-		}
-		if c.Reason == reasonZoneUnknown {
-			return "Backups: HOPS doesn't know which time zone this computer was in when the older HOPS named one of your " +
-				"backups" + named(c, " (Details name it)") + ", " + saved + ". " + nothingToDo, true
-		}
-		return "Backups: HOPS couldn't read the time in the name of one of your backups" + named(c, " (Details name it)") +
-			", " + saved + ". " + nothingToDo, true
 	}
 	return "", false
-}
-
-// yourBackup names one backup as Settings › Backups shows it (review L16): by when it was made, the page putting that
-// time at the mark with its seconds, as every backup's time is; "one of your backups" when the line has no time (its
-// file's name is in Details either way).
-func yourBackup(c Change) string {
-	if c.At != 0 {
-		return "your backup from " + BackupMomentMark
-	}
-	return "one of your backups"
-}
-
-// named is what a line about a backup with no time adds to say where its name is (Details); nothing when the line
-// names it by its time.
-func named(c Change, words string) string {
-	if c.At != 0 {
-		return ""
-	}
-	return words
-}
-
-// whichAnd is "which and " when a line about a backup doesn't name it by its time (Details then say which).
-func whichAnd(c Change) string {
-	if c.At != 0 {
-		return ""
-	}
-	return "which and "
 }

@@ -351,9 +351,6 @@ func oldWords(c Change) (string, bool) {
 		case reasonSyslogOff:
 			return "Settings: " + settingLabel(c.Field) + " for sending logs was filled in, but sending logs was off, so it " +
 				"wasn't kept. Logs still aren't sent anywhere. " + nothingToDo, true
-		case reasonUnknownSetting:
-			return "Settings: your old data held a setting HOPS 3.2 doesn't know, so it wasn't kept. Nothing you see has " +
-				"changed. " + nothingToDo, true
 		case reasonOutOfRange:
 			return "Settings: " + settingLabel(c.Field) + " was outside what HOPS 3.2 allows, so it now has HOPS's default, " +
 				def + ". To change it: " + globalSetting(c.Field), true
@@ -462,15 +459,9 @@ func entryDroppedWords(c Change, area, name string, named func() string) string 
 		}
 		return "Signing in: your old data had a second user name, " + name + ", but HOPS has one admin, so it wasn't kept. " +
 			"To sign in: use " + admin + ", with its password"
-	case c.Field == "server_secrets":
-		return "Signing in: HOPS couldn't read one of its own security keys from your old data, so it made a new one. " +
-			"You may have to sign in again. Nothing else to do"
 	case c.Field == "user_detectors" && c.Reason == reasonTooMany:
 		return fmt.Sprintf("Discovery: your detector %s wasn't kept, because HOPS keeps at most %d detectors of your own. "+
 			"To add it again after deleting another: Settings › Discovery › Detectors, click Add detector", name, maxDetectorsOfYours)
-	case c.Field == "user_detectors" && c.Reason == reasonNoName:
-		return "Discovery: one of your detectors had no name, so it wasn't kept. To make it again: Settings › Discovery › " +
-			"Detectors, click Add detector"
 	case c.Field == "user_detectors":
 		return "Discovery: your detector " + name + " couldn't be read, so it wasn't kept. To make it again: Settings › " +
 			"Discovery › Detectors, click Add detector"
@@ -483,8 +474,6 @@ func entryDroppedWords(c Change, area, name string, named func() string) string 
 		// Review L3: an entry of the old backgrounds list that was a built-in HOPS 3.2 doesn't have.
 		return "Backgrounds: the built-in background " + name + " is one HOPS 3.2 no longer has, so it was removed from " +
 			"your backgrounds. Anything that used it has its own line in this list. " + nothingToDo
-	case c.Reason == reasonNoName:
-		return area + ": " + entry(named()) + " with no name couldn't be kept. To make it again: " + manageCategories(listOf(c.Field))
 	}
 	return area + ": " + named() + " couldn't be read, so it wasn't kept. " + nothingToDo
 }
@@ -494,9 +483,6 @@ func entryDroppedWords(c Change, area, name string, named func() string) string 
 // convert.go), so this line points there (review L17).
 const iconUsesWords = "Anything that used it now shows its plain icon, and has its own line in this list saying where " +
 	"it is. Nothing to do here"
-
-// entry is "an icon category" for "the icon category".
-func entry(w string) string { return "an " + strings.TrimPrefix(w, "the ") }
 
 // listOf is the category list of an old table.
 func listOf(table string) string {

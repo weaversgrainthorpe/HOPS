@@ -80,7 +80,7 @@ func TestRound1SlideshowAllMissing(t *testing.T) {
 		t.Fatalf("an empty slideshow was kept: %+v", bg)
 	}
 	w := allWords(got)
-	if strings.Contains(w, "the slideshow goes on without it") || strings.Count(w, "with none of its slideshow's pictures left, it now shows what's behind it") != 2 {
+	if strings.Contains(w, "the slideshow goes on without it") || strings.Count(w, "with no pictures left in it, the dashboard now shows what's behind it") != 2 {
 		t.Fatalf("%s", w)
 	}
 }

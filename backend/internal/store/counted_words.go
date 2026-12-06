@@ -1,0 +1,413 @@
+package store
+
+import (
+	"fmt"
+	"strings"
+)
+
+// The words of the kinds whose lines can repeat with the same words (alikeAsOne): one function of (change, count) per
+// kind, the count in the line in the reader's words, used for one line (WordsFor, n = 1) and for several that read the
+// same (review 3.6c list fixes M1/M2; review 3.6c list r2, N2 and N5: one sentence for one and for several, so the two
+// can't drift).
+
+// some is how many facts a line stands for, and the words that go with that many.
+type some struct{ n int }
+
+// one: the line is about one fact.
+func (s some) one() bool { return s.n == 1 }
+
+// of is "a file" for one (a: its article) and "2 files" for several.
+func (s some) of(a, one, several string) string {
+	if s.one() {
+		return a + " " + one
+	}
+	return CountText(s.n) + " " + several
+}
+
+// pick is one's words or several's.
+func (s some) pick(one, several string) string {
+	if s.one() {
+		return one
+	}
+	return several
+}
+
+// it is "it" or "them".
+func (s some) it() string { return s.pick("it", "them") }
+
+// countedWords are the words of n facts of c's kind that read the same, the count in the line ("2 files that aren't
+// pictures … weren't kept"); with n = 1, the kind's own line. False for a kind (or reason) with no counted words: its
+// line is WordsFor's, and several of it take the last resort (alike_words.go).
+func countedWords(c Change, n int) (string, bool) {
+	s := some{n}
+	if c.Field == "images" && c.Place.Kind != "" {
+		if w, ok := slideshowWords(c, s); ok {
+			return w, true
+		}
+	}
+	switch c.Kind {
+	case ChangeUnknownField:
+		return unknownFieldWords(c, n), true
+	case ChangeFileNotKept:
+		what := s.of("a", "picture file that nothing used", "picture files that nothing used")
+		switch c.Reason {
+		case reasonNotAFile, reasonNotAPicture:
+			what = s.of("a", "file that isn't a picture", "files that aren't pictures")
+		}
+		folder := "icons"
+		if c.Field == oldBackgroundsDir {
+			folder = "backgrounds"
+		}
+		return "HOPS's data folder: " + what + " in HOPS's old " + folder + " folder " + s.pick("wasn't", "weren't") +
+			" kept (Details name " + s.it() + "). Nothing you see has changed. " + nothingToDo, true
+	case ChangeFileNotCarried:
+		orFolders, details := "", "(Details name "+s.it()+")"
+		if c.Count > 1 { // one line for many in one folder (Old names the first few)
+			if !s.one() {
+				return "", false
+			}
+			s, orFolders, details = some{c.Count}, " or folders", "(Details name some)"
+		}
+		where, fate := notCarriedWhere(c.Field, s)
+		return "HOPS's data folder: " + s.of("a", "file", "files"+orFolders) + " in " + where + " " +
+			s.pick("isn't one", "aren't ones") + " HOPS knows, so HOPS doesn't use " + s.it() + "; " + fate + " " + details +
+			". " + nothingToDo, true
+	case ChangeOldFileNotRemoved:
+		what := oldFilesOf(textOf(c.Old), s)
+		if what == "" {
+			return "", false
+		}
+		return "HOPS's data folder: HOPS couldn't delete " + what + " after the upgrade (Details say where " +
+			s.pick("it", "each") + " is and why). HOPS never uses " + s.it() + " again. To delete " + s.it() + ": " +
+			oldFilesListed(s), true
+	case ChangeCopyUnchecked:
+		return copyUncheckedWords(c, s)
+	case ChangeCopyNotRemoved:
+		when := "at this start, while copying in the pictures your old data had from websites"
+		if c.Reason == reasonEarlierStop {
+			when = "when it last stopped while copying in pictures from websites"
+		}
+		return "HOPS's data folder: HOPS couldn't remove " + s.of("a", "temporary copy of a picture", "temporary copies of pictures") +
+			" it made " + when + " (Details name " + s.it() + "). HOPS doesn't use " + s.it() + " and tries again each time " +
+			"it starts. Nothing to do; if Settings › Backups still lists " + s.it() + " under \"" + OldFilesHeading +
+			"\" after the next start, click " + s.pick("its Delete there", "Delete beside each there"), true
+	case ChangeOldVersionUnusable:
+		return "Backups: " + s.of("an", "older version of a picture", "older versions of pictures") + " HOPS kept for your " +
+			"backups " + s.pick("was", "were") + " damaged, so " + s.pick("it wasn't", "they weren't") + " kept. Restoring a " +
+			"backup that used " + s.pick("it", "one of them") + " would show that picture as missing. Nothing to do now", true
+	case ChangeOldVersionMissing:
+		return "Backups: " + s.of("an", "older version", "older versions") + " of the picture " +
+			quotedText(nameOr(textOf(c.Old))) + " that HOPS kept for your backups " + s.pick("wasn't", "weren't") + " there, " +
+			"so restoring a backup that used " + s.pick("it", "one of them") + " would show that picture as missing. Nothing " +
+			"to do now", true
+	case ChangeNoticeFieldNotCarried:
+		return "Backups: HOPS's old saved notices about backups held " + s.pick("something", CountText(n)+" things") +
+			" HOPS doesn't know, so " + s.pick("it wasn't", "they weren't") + " kept. Nothing you see has changed. " +
+			nothingToDo, true
+	case ChangeBackupNotRecorded:
+		w := "Backups: " + s.of("a", "file", "files") + " in the backups folder " + s.pick("is", "are") + " empty, so " +
+			s.pick("it isn't a backup", "they aren't backups") + " (Details name " + s.it() + ")"
+		if c.Count > 0 {
+			w += fmt.Sprintf(", and the %s that came with %s %s kept", countOf(c.Count, "picture"), s.pick("it", "each"),
+				map[bool]string{true: "wasn't", false: "weren't"}[c.Count == 1])
+		}
+		return w + ". To delete " + s.it() + ": Settings › Backups lists " + s.it() + " below your backups, as " +
+			s.pick("a file that isn't", "files that aren't") + " in the list, " + s.pick("with", "each with") + " Delete", true
+	case ChangeBackupUnreadable:
+		return "Backups: " + yourBackups(c, s) + " couldn't be read (Details say " + whichAnd(c, s) + "why), so " +
+			s.pick("it is", "they are") + " marked damaged and can't be restored. To delete " + s.it() + ": Settings › " +
+			"Backups, click " + s.pick("its Delete", "Delete beside each"), true
+	case ChangeBackupUnchecked:
+		return "Backups: HOPS couldn't check " + yourBackups(c, s) + " during the upgrade (Details say " + whichAnd(c, s) +
+			"why), so " + s.pick("it is", "they are") + " listed as usual, not marked damaged; HOPS checks " +
+			s.pick("it", "each") + " again if you restore it. " + nothingToDo, true
+	case ChangeBackupPicturesUnknown:
+		why := "HOPS has no record of which pictures " + yourBackups(c, s) + " " + s.pick("uses", "use")
+		if c.Reason == reasonRecordUnreadable {
+			why = "HOPS's " + s.pick("record", "records") + " of which pictures " + yourBackups(c, s) + " " +
+				s.pick("uses was", "use were") + " damaged"
+		}
+		return "Backups: " + why + named(c, s, " (Details name "+s.it()+")") + ", so HOPS keeps every picture " +
+			s.pick("it", "they") + " might need while " + s.pick("that backup is", "those backups are") + " kept; this " +
+			"only takes some disk space. " + nothingToDo, true
+	case ChangeBackupPictureGone:
+		return "Backups: " + yourBackups(c, s) + " " + s.pick("uses", "use") + " the picture " +
+			quotedText(nameOr(textOf(c.New))) + ", which HOPS couldn't find" +
+			named(c, s, " (Details name the "+s.pick("backup", "backups")+")") + ", so restoring " +
+			s.pick("that backup", "one of them") + " would show it as missing. Nothing to do now", true
+	case ChangeBackupPictureUnsure:
+		versions := "the 1 version it has of it"
+		if c.Count != 1 {
+			versions = "all " + CountText(c.Count) + " versions it has of it"
+		}
+		return "Backups: " + yourBackups(c, s) + " " + s.pick("uses", "use") + " the picture " +
+			quotedText(nameOr(textOf(c.New))) + ", whose version HOPS couldn't tell when it made " +
+			s.pick("the backup", "them") + named(c, s, " (Details name the "+s.pick("backup", "backups")+")") +
+			", so HOPS keeps " + versions + "; this only takes some disk space. " + nothingToDo, true
+	case ChangeBackupTime:
+		saved := backupSavedDateWords
+		if !s.one() {
+			saved = strings.Replace(saved, "shows it", "shows each", 1)
+		}
+		if c.At != 0 {
+			saved += ", " + BackupMomentMark
+		}
+		if c.Reason == reasonZoneUnknown {
+			return "Backups: HOPS doesn't know which time zone this computer was in when the older HOPS named " +
+				s.of("one", "of your backups", "of your backups") + named(c, s, " (Details name "+s.it()+")") + ", " + saved +
+				". " + nothingToDo, true
+		}
+		return "Backups: HOPS couldn't read the time in the name of " + s.of("one", "of your backups", "of your backups") +
+			named(c, s, " (Details name "+s.it()+")") + ", " + saved + ". " + nothingToDo, true
+	case ChangeSettingDropped:
+		if c.Reason == reasonUnknownSetting {
+			return "Settings: your old data held " + s.of("a", "setting", "settings") + " HOPS 3.2 doesn't know, so " +
+				s.pick("it wasn't", "they weren't") + " kept. Nothing you see has changed. " + nothingToDo, true
+		}
+	case ChangeEntryDropped:
+		switch {
+		case c.Field == "server_secrets":
+			return "Signing in: HOPS couldn't read " + s.of("one", "of its own security keys", "of its own security keys") +
+				" from your old data, so it made " + s.pick("a new one", "new ones") + ". You may have to sign in again. " +
+				"Nothing else to do", true
+		case c.Field == "user_detectors" && c.Reason == reasonNoName:
+			return "Discovery: " + s.of("one", "of your detectors", "of your detectors") + " had no name, so " +
+				s.pick("it wasn't", "they weren't") + " kept. To make " + s.it() + " again: Settings › Discovery › Detectors, " +
+				"click Add detector", true
+		case c.Reason == reasonNoName:
+			what := strings.TrimPrefix(oldEntryWords[c.Field], "the ")
+			if what == "" {
+				what = "entry"
+			}
+			return listArea(c.Field) + ": " + s.of(article(what), what, pluralOf(what)) + " with no name couldn't be kept. " +
+				"To make " + s.it() + " again: " + manageCategories(listOf(c.Field)), true
+		}
+	}
+	return "", false
+}
+
+// article is "a" or "an" for what.
+func article(what string) string {
+	if what != "" && strings.ContainsRune("aeiou", rune(what[0])) {
+		return "an"
+	}
+	return "a"
+}
+
+// pluralOf is "icon categories" for "icon category", "detectors" for "detector".
+func pluralOf(what string) string {
+	if s, ok := strings.CutSuffix(what, "y"); ok {
+		return s + "ies"
+	}
+	return what + "s"
+}
+
+// slideshowWords: n pictures of one slideshow (a dashboard's, a tab's or a folder's background) that the same thing
+// happened to, as the reader sees them (review 3.6c list r2, N2): the slideshow, how many of its pictures, what shows
+// now. False for a kind with no slideshow words of its own.
+func slideshowWords(c Change, s some) (string, bool) {
+	owner := c.Place
+	owner.Part = ""
+	show := "the slideshow of " + thingWords(owner)
+	switch owner.Kind {
+	case PlaceDashboard, PlaceTab:
+		show = thingWords(owner) + "'s slideshow"
+	}
+	gone := ", so " + s.pick("it was", "they were") + " removed"
+	switch c.ShowsNow {
+	case reasonSlideGone:
+		gone += " and the slideshow goes on without " + s.it()
+	case reasonSlideshowEmpty:
+		gone += "; with no pictures left in it, " + thingAlone(owner) + " now shows what's behind it"
+	}
+	another := s.pick("To choose another: ", "To choose others: ") + editWords(c.Place) + ", and choose a background"
+	pictures := s.of("a", "picture", "pictures")
+	switch c.Kind {
+	case ChangePictureMissing:
+		return lineAt(c.Place, show+" used "+pictures+" that HOPS couldn't find among its files"+gone+". "+another), true
+	case ChangePictureUnusable:
+		why := s.pick("wasn't a picture", "weren't pictures") + " HOPS can use"
+		switch c.Reason {
+		case reasonUnreadable:
+			why = "couldn't be read"
+		case reasonTooBig:
+			why = s.pick("was", "were") + " bigger than HOPS takes"
+		case reasonNotAddress:
+			why = s.pick("wasn't", "weren't") + " at an address HOPS can use"
+		case reasonEmptyFile:
+			why = s.pick(emptyFileWords, "were empty files")
+		}
+		return lineAt(c.Place, show+" used "+pictures+" that "+why+gone+". "+another), true
+	case ChangeOutsideRemoved:
+		return lineAt(c.Place, show+" used "+s.of("a", "picture from a website", "pictures from websites")+", and HOPS "+
+			"couldn't copy "+s.it()+removalWhyBracketsOf(c.Reason, s)+gone+". "+another), true
+	case ChangeOutsideCopied:
+		return lineAt(c.Place, show+" used "+s.of("a", "picture from a website", "pictures from websites")+". HOPS now "+
+			"keeps its own "+s.pick("copy of that picture", "copies of those pictures")+", so the slideshow looks the same "+
+			"and keeps "+s.it()+" even when the "+s.pick("website is", "websites are")+" down. "+nothingToDo), true
+	case ChangeBuiltInMissing:
+		return lineAt(c.Place, show+" had "+s.of("a", "built-in background", "built-in backgrounds")+" that HOPS 3.2 "+
+			"doesn't have"+gone+". "+another), true
+	case ChangeUnknownValue: // a picture of the slideshow left blank (the document's check refuses any other)
+		return lineAt(c.Place, show+" had "+s.of("a", "picture left blank", "pictures left blank")+", so "+
+			s.pick("it was", "they were")+" left out. To check the slideshow: "+editWords(c.Place)+", and choose a "+
+			"background"), true
+	}
+	return "", false
+}
+
+// yourBackups names the backups a line is about as Settings › Backups shows them (review L16): one by when it was
+// made, the page putting that time at the mark with its seconds, as every backup's time is; "one of your backups"
+// when the line has no time; "2 of your backups" for several (their files' names are in Details either way).
+func yourBackups(c Change, s some) string {
+	switch {
+	case c.At != 0 && s.one():
+		return "your backup from " + BackupMomentMark
+	case c.At != 0:
+		return CountText(s.n) + " of your backups from " + BackupMomentMark
+	}
+	return s.of("one", "of your backups", "of your backups")
+}
+
+// named is what a line about a backup with no time adds to say where its name is (Details); nothing when the line
+// names one backup by its time.
+func named(c Change, s some, words string) string {
+	if c.At != 0 && s.one() {
+		return ""
+	}
+	return words
+}
+
+// whichAnd is "which and " when a line about a backup doesn't name it by its time (Details then say which).
+func whichAnd(c Change, s some) string {
+	if c.At != 0 && s.one() {
+		return ""
+	}
+	return "which and "
+}
+
+// oldFilesListed is where old files HOPS couldn't remove are listed, with Delete.
+func oldFilesListed(s some) string {
+	return "Settings › Backups lists " + s.it() + " under \"" + OldFilesHeading + "\", " + s.pick("with", "each with") +
+		" Delete"
+}
+
+// copyUncheckedWords: old picture files HOPS kept where they were for one reason (ChangeCopyUnchecked).
+func copyUncheckedWords(c Change, s some) (string, bool) {
+	rel := textOf(c.Old)
+	what := oldFilesOf(rel, s)
+	if what == "" {
+		return "", false
+	}
+	it, place := s.it(), oldFilesListed(s)
+	where := s.pick("it where it was", "them where they were")
+	switch c.Reason {
+	case reasonOldUnreadable:
+		return "HOPS's data folder: HOPS couldn't read " + what + " to check its own " + s.pick("copy", "copies") +
+			", so it left the " + s.pick("file where it was", "files where they were") + " and doesn't use " + it +
+			" (Details say where). Once your pictures show as before, to delete " + it + ": " + place, true
+	case reasonChangedSince, reasonAppearedSince:
+		how := " changed after HOPS read " + it + " for the upgrade"
+		if c.Reason == reasonAppearedSince {
+			how = " appeared after HOPS read the folder for the upgrade"
+		}
+		return "HOPS's data folder: " + what + how + ", so HOPS left " + where + " and doesn't use " + it + " (Details say " +
+			"where). To use " + it + ": " + uploadWords(rel, s) + "; otherwise, to delete " + it + ": " + place, true
+	case reasonUnsure:
+		return "HOPS's data folder: " + what + " " + s.pick("was", "were") + " still there after an upgrade that stopped " +
+			"partway, and HOPS can't tell whether it chose not to keep " + it + ", so it left " + where + "; HOPS doesn't " +
+			"use " + it + ". If you don't need " + it + ", to delete " + it + ": " + place, true
+	}
+	state := s.pick("is", "are") + " missing"
+	if c.Reason == reasonCopyDamaged {
+		state = s.pick("is", "are") + " damaged"
+	}
+	return "HOPS's data folder: HOPS's own " + s.pick("copy", "copies") + " of " + what + " " + state + ", so HOPS kept the " +
+		"old " + s.pick("file where it was", "files where they were") + " (Details say where). " + copyLostWords(rel, s), true
+}
+
+// uploadWords is where pictures from an old folder can be added again.
+func uploadWords(rel string, s some) string {
+	if strings.HasPrefix(rel, oldBackgroundsDir+"/") {
+		return "Settings › Backgrounds, click Upload backgrounds, and choose " + s.it()
+	}
+	return "Settings › Icons, click Upload icons, and choose " + s.it()
+}
+
+// copyLostWords says what shows now, and what to do, when HOPS's copies of old picture files are lost.
+func copyLostWords(rel string, s some) string {
+	switch {
+	case strings.HasPrefix(rel, oldIconsDir+"/"):
+		return "Anything using " + s.pick("that icon", "those icons") + " shows its plain icon. To get " + s.it() + " back: " +
+			uploadWords(rel, s)
+	case strings.HasPrefix(rel, oldBackgroundsDir+"/"):
+		return "Anything using " + s.pick("that background", "those backgrounds") + " shows what's behind it. To get " +
+			s.it() + " back: " + uploadWords(rel, s)
+	}
+	return s.pick("It is", "They are") + " only needed to restore an older backup, which would then show " +
+		s.pick("the picture", "those pictures") + " as missing. Nothing to do now; once you no longer need that backup, to " +
+		"delete the old " + s.pick("file", "files") + ": " + oldFilesListed(s)
+}
+
+// oldFileWords names an old file or folder (its path in the data folder) as the admin knows it.
+func oldFileWords(rel string) string { return oldFilesOf(rel, some{1}) }
+
+// oldFilesOf names old files or folders of one kind (their path in the data folder: the first's) as the admin knows
+// them, never by name, path or a fingerprint (Details show those; R29); "" for several of a path that names one thing
+// of its own (a folder, the backgrounds list).
+func oldFilesOf(rel string, s some) string {
+	parts := strings.Split(rel, "/")
+	only := func(w string) string { return s.pick(w, "") }
+	switch {
+	case rel == "":
+		return only("some old files it no longer uses in its data folder")
+	case rel == newPicturesDir:
+		return only("the unused earlier copies of pictures in HOPS's pictures folder")
+	case parts[0] == newPicturesDir && len(parts) == 2 && pictureFileName.MatchString(parts[1]):
+		return s.of("an", "unused earlier copy of a picture in HOPS's pictures folder",
+			"unused earlier copies of pictures in HOPS's pictures folder")
+	case rel == oldBackgroundsList:
+		return only("your old backgrounds list")
+	case rel == oldIconsDir || rel == oldBackgroundsDir:
+		return only("HOPS's old " + rel + " folder")
+	case parts[0] == oldIconsDir || parts[0] == oldBackgroundsDir:
+		return s.of("a", "file", "files") + " in HOPS's old " + parts[0] + " folder"
+	case rel == oldAtticDir:
+		return only("the folder of deleted pictures HOPS kept for backups")
+	case parts[0] == oldAtticDir:
+		return s.of("a", "file", "files") + " in the folder of deleted pictures HOPS kept for backups"
+	case rel == oldBackupsDir+"/"+oldNoticesFile:
+		return only("HOPS's old saved backup notices")
+	case rel == oldBackupsDir+"/"+oldStagedImages:
+		return only("the folder of pictures that came with added backups")
+	case len(parts) >= 3 && parts[0] == oldBackupsDir && parts[1] == oldStagedImages:
+		if len(parts) >= 5 {
+			return s.of("a", "picture that came with one of your added backups", "pictures that came with your added backups")
+		}
+		return s.of("a", "file that came with one of your added backups", "files that came with your added backups")
+	case len(parts) == 2 && parts[0] == oldBackupsDir && strings.HasSuffix(parts[1], oldImageRecord):
+		return s.pick("HOPS's old record of the pictures one of your backups uses",
+			CountText(s.n)+" of HOPS's old records of the pictures your backups use")
+	}
+	return s.of("a", "file", "files") + " HOPS no longer uses in its data folder"
+}
+
+// notCarriedWhere names a folder of the old data folder as the admin knows it, and what happens to the files in it
+// that no released HOPS wrote: left where they are, or removed with the old folder after the upgrade (phase 2.4
+// removes attic/ and the added backups' pictures whole, and leaves anything else it doesn't know).
+func notCarriedWhere(rel string, s some) (where, fate string) {
+	left := "HOPS left " + s.pick("it where it is", "them where they are")
+	switch {
+	case rel == "":
+		return "HOPS's data folder", left
+	case rel == oldBackupsDir:
+		return "the backups folder", left
+	case rel == newPicturesDir:
+		return "the pictures folder", left
+	case strings.HasPrefix(rel, oldAtticDir):
+		return "the folder of deleted pictures HOPS kept for backups", "HOPS removes " + s.it() + " with that folder"
+	case strings.HasPrefix(rel, oldBackupsDir+"/"+oldStagedImages):
+		return "the pictures that came with added backups", "HOPS removes " + s.it() + " along with those pictures"
+	}
+	return "HOPS's data folder", left
+}

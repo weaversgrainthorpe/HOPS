@@ -312,7 +312,7 @@ var everyMergedLine = []struct {
 	{"unknown-field (2 tiles named alike, one setting each)", []Change{
 		{Kind: ChangeUnknownField, Place: tilePlace, ID: "t1", Field: "sparkle"},
 		{Kind: ChangeUnknownField, Place: tilePlace, ID: "t2", Field: "sparkle"}}},
-	{"picture-missing (one background, 2 slideshow pictures: the last resort for one thing)", []Change{
+	{"picture-missing (one slideshow, 2 pictures)", []Change{
 		{Kind: ChangePictureMissing, Place: Place{Kind: PlaceDashboard, Dashboard: "Home", Part: PartBackground}, ID: "d1", Field: "images", ShowsNow: reasonSlideGone, Old: "/backgrounds/a.jpg"},
 		{Kind: ChangePictureMissing, Place: Place{Kind: PlaceDashboard, Dashboard: "Home", Part: PartBackground}, ID: "d1", Field: "images", ShowsNow: reasonSlideGone, Old: "/backgrounds/b.jpg"}}},
 	{"file-not-kept (2 files)", []Change{
@@ -356,9 +356,56 @@ var everyMergedLine = []struct {
 	{"entry-dropped (2 categories, no name)", []Change{
 		{Kind: ChangeEntryDropped, Field: IconCategories, Reason: reasonNoName, ID: "c1"},
 		{Kind: ChangeEntryDropped, Field: IconCategories, Reason: reasonNoName, ID: "c2"}}},
-	{"backup-unchecked (2 with no time: the last resort)", []Change{
+	{"backup-unchecked (2 with no time)", []Change{
 		{Kind: ChangeBackupUnchecked, Old: "a.db"}, {Kind: ChangeBackupUnchecked, Old: "b.db"}}},
+	// Review 3.6c list r2, N2: each kind the code can make twice with the same words has words for several.
+	{"picture-missing (one slideshow, 2 pictures, none left)", []Change{
+		{Kind: ChangePictureMissing, Place: tabBackground, ID: "t1", Field: "images", ShowsNow: reasonSlideshowEmpty, Old: "/backgrounds/a.jpg"},
+		{Kind: ChangePictureMissing, Place: tabBackground, ID: "t1", Field: "images", ShowsNow: reasonSlideshowEmpty, Old: "/backgrounds/b.jpg"}}},
+	{"picture-unusable (one slideshow, 2 pictures too big)", []Change{
+		{Kind: ChangePictureUnusable, Place: tabBackground, ID: "t1", Field: "images", Reason: reasonTooBig, ShowsNow: reasonSlideGone},
+		{Kind: ChangePictureUnusable, Place: tabBackground, ID: "t1", Field: "images", Reason: reasonTooBig, ShowsNow: reasonSlideGone}}},
+	{"outside-removed (one slideshow, 2 pictures)", []Change{
+		{Kind: ChangeOutsideRemoved, Place: tabBackground, ID: "t1", Field: "images", Reason: removalUnreached, ShowsNow: reasonSlideGone},
+		{Kind: ChangeOutsideRemoved, Place: tabBackground, ID: "t1", Field: "images", Reason: removalUnreached, ShowsNow: reasonSlideGone}}},
+	{"outside-copied (one slideshow, 2 pictures)", []Change{
+		{Kind: ChangeOutsideCopied, Place: tabBackground, ID: "t1", Field: "images", New: "a"},
+		{Kind: ChangeOutsideCopied, Place: tabBackground, ID: "t1", Field: "images", New: "b"}}},
+	{"built-in-missing (one slideshow, 2 built-in backgrounds)", []Change{
+		{Kind: ChangeBuiltInMissing, Place: tabBackground, ID: "t1", Field: "images", Old: "/presets/a.jpg", ShowsNow: reasonSlideGone},
+		{Kind: ChangeBuiltInMissing, Place: tabBackground, ID: "t1", Field: "images", Old: "/presets/b.jpg", ShowsNow: reasonSlideGone}}},
+	{"unknown-value (one slideshow, 2 pictures left blank)", []Change{
+		{Kind: ChangeUnknownValue, Place: tabBackground, ID: "t1", Field: "images", Old: ""},
+		{Kind: ChangeUnknownValue, Place: tabBackground, ID: "t1", Field: "images", Old: ""}}},
+	{"picture-missing (2 tabs named alike)", []Change{
+		{Kind: ChangePictureMissing, Place: tabPlace, ID: "t1", Field: "value", ShowsNow: reasonBehind},
+		{Kind: ChangePictureMissing, Place: tabPlace, ID: "t2", Field: "value", ShowsNow: reasonBehind}}},
+	{"picture-missing (2 dashboards named alike)", []Change{
+		{Kind: ChangePictureMissing, Place: dashPlace, ID: "d1", Field: "value", ShowsNow: reasonBehind},
+		{Kind: ChangePictureMissing, Place: dashPlace, ID: "d2", Field: "value", ShowsNow: reasonBehind}}},
+	{"list-picture-missing (2 icons named alike)", []Change{
+		{Kind: ChangeListPictureMissing, Field: "icons", Old: "router", ID: "i1"},
+		{Kind: ChangeListPictureMissing, Field: "icons", Old: "router", ID: "i2"}}},
+	{"old-version-missing (2 of one picture)", []Change{
+		{Kind: ChangeOldVersionMissing, Old: "router", Cause: "a"}, {Kind: ChangeOldVersionMissing, Old: "router", Cause: "b"}}},
+	{"backup-unreadable (2 with no time)", []Change{
+		{Kind: ChangeBackupUnreadable, Old: "a.db"}, {Kind: ChangeBackupUnreadable, Old: "b.db"}}},
+	{"backup-time (2 with no time)", []Change{
+		{Kind: ChangeBackupTime, Reason: reasonTimeFromFile, Old: "a.db"}, {Kind: ChangeBackupTime, Reason: reasonTimeFromFile, Old: "b.db"}}},
+	{"backup-pictures-unknown (2 with no time, records damaged)", []Change{
+		{Kind: ChangeBackupPicturesUnknown, Reason: reasonRecordUnreadable, Old: "a.db"},
+		{Kind: ChangeBackupPicturesUnknown, Reason: reasonRecordUnreadable, Old: "b.db"}}},
+	{"backup-picture-gone (2 with no time)", []Change{
+		{Kind: ChangeBackupPictureGone, Old: "a.db", New: "router"}, {Kind: ChangeBackupPictureGone, Old: "b.db", New: "router"}}},
+	{"backup-picture-unsure (2 with no time)", []Change{
+		{Kind: ChangeBackupPictureUnsure, Old: "a.db", New: "router", Count: 2},
+		{Kind: ChangeBackupPictureUnsure, Old: "b.db", New: "router", Count: 2}}},
+	{"the last resort (a kind with no words for several: 2 lines about several files in one folder)", []Change{
+		{Kind: ChangeFileNotCarried, Field: oldBackupsDir, Count: 5, Old: "a.txt"},
+		{Kind: ChangeFileNotCarried, Field: oldBackupsDir, Count: 5, Old: "b.txt"}}},
 }
+
+var tabBackground = Place{Kind: PlaceTab, Name: "Apps", Dashboard: "Home", Tab: "Apps", Part: PartBackground}
 
 func TestEveryMergedLineAsTheReaderSeesIt(t *testing.T) {
 	for _, l := range everyMergedLine {
@@ -376,6 +423,9 @@ func TestEveryMergedLineAsTheReaderSeesIt(t *testing.T) {
 		}
 		if strings.Contains(w, "Nothing to do. This happened") {
 			t.Errorf("%s: the count comes after Nothing to do: %q", l.name, w)
+		}
+		if strings.Contains(w, "This happened") != strings.HasPrefix(l.name, "the last resort") {
+			t.Errorf("%s: the last resort where a kind has words for several, or none where it hasn't: %q", l.name, w)
 		}
 		class := "nothing to do"
 		if items[0].LookAt {

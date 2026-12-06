@@ -559,6 +559,9 @@ func looksTheSame(c Change) string {
 
 // WordsFor is the plain words of c, made when it is shown.
 func WordsFor(c Change) string {
+	if w, ok := countedWords(c, 1); ok { // the kinds whose lines can repeat: one function for one and for several
+		return w
+	}
 	if w, ok := oldWords(c); ok {
 		return w
 	}
@@ -705,8 +708,6 @@ func WordsFor(c Change) string {
 	case ChangeOldName:
 		return lineAt(c.Place, thing+" had "+what+" saved under an old name HOPS once used. It now has today's name and "+
 			"works the same. "+nothingToDo)
-	case ChangeUnknownField:
-		return unknownFieldWords(c, 1)
 	case ChangeAddressGiven:
 		switch c.Reason {
 		case reasonAddressTaken:
