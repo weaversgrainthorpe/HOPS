@@ -136,9 +136,13 @@ func countedWords(c Change, n int) (string, bool) {
 			named(c, s, " (Details name the "+s.pick("backup", "backups")+")") + ", so restoring " +
 			s.pick("that backup", "one of them") + " would show it as missing. Nothing to do now", true
 	case ChangeBackupPictureUnsure:
-		versions := "the 1 version it has of it"
-		if c.Count != 1 {
-			versions = "all " + CountText(c.Count) + " versions it has of it"
+		// Counted words, never "all 2 versions" or "the 1 version" (review 3.6c list r3, P6).
+		versions := "all " + CountText(c.Count) + " versions it has of it"
+		switch c.Count {
+		case 1:
+			versions = "the one version it has of it"
+		case 2:
+			versions = "both versions it has of it"
 		}
 		return "Backups: " + yourBackups(c, s) + " " + s.pick("uses", "use") + " the picture " +
 			quotedText(nameOr(textOf(c.New))) + ", whose version HOPS couldn't tell when it made " +

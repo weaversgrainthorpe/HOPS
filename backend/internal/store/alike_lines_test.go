@@ -37,8 +37,8 @@ func TestLinesThatReadTheSameAreOne(t *testing.T) {
 		t.Errorf("the lead counts %d to look at, the list shows %d", n.LookAt, lookAt)
 	}
 	const want = `Dashboard "Messy", tab "Mixed": each of the 2 tiles named "Untitled" in the folder "OutOfOrder" has no ` +
-		`address, so clicking it opens nothing; it was kept as it was. To give it one: open the dashboard, click the ` +
-		`pencil in the top bar, then the tile's pencil, and fill in Address`
+		`address, so clicking it opens nothing; it was kept as it was. To give them one: open the dashboard, click the ` +
+		`pencil in the top bar, then each tile's pencil, and fill in Address` // the step counts them (review 3.6c list r3, P5)
 	var line NoticeItem
 	for _, it := range n.Items {
 		if it.Words == want {
