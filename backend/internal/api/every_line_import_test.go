@@ -1,0 +1,102 @@
+package api
+
+import (
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+)
+
+// Review 3.6c list r4, R4-8: the "Every line, as the reader sees it" list holds the import result sentences the admin
+// sees, each worked out by a real import (one HOPS 2 setting; several; HOPS 2 settings and other parts together; other
+// parts only; tiles made Medium; a folder enlarged; Font Awesome icons) and the refusal when the choices don't match the
+// file. Each is logged as an IMPORT line for the list, and checked to hold the form it stands for.
+func TestEveryImportResultLine(t *testing.T) {
+	importOf := func(t *testing.T, data []byte) string {
+		t.Helper()
+		router, _ := setupTestRouter(t)
+		code, resp := newClient(t, router).importFile(data)
+		if code != 200 {
+			t.Fatalf("import: %d %v", code, resp)
+		}
+		return resp["message"].(string)
+	}
+	homer, err := os.ReadFile("../converters/testdata/homer-upstream.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		data []byte
+		has  string
+	}{
+		{"one HOPS 2 setting", v2WithGlobals(nil, map[string]interface{}{"searchHotkey": "k"}),
+			"1 of HOPS 2's settings in the file has no place in HOPS 3, so it wasn't imported; it is listed below"},
+		{"several HOPS 2 settings", customGlobals(),
+			"4 of HOPS 2's settings in the file have no place in HOPS 3, so they weren't imported; each is listed below"},
+		{"another dashboard's file, with Font Awesome icons", homer, "parts of the file couldn't come across as they were; each is listed below"},
+		{"tiles with a size HOPS does not recognise", unknownSizeV2(t), "tiles had a size HOPS does not recognise and are now Medium: "},
+	} {
+		msg := importOf(t, c.data)
+		t.Logf("IMPORT result (%s): %s", c.name, msg)
+		if !strings.Contains(msg, c.has) {
+			t.Errorf("%s: %q lacks %q", c.name, msg, c.has)
+		}
+	}
+	if !strings.Contains(importOf(t, homer), "Font Awesome icons (built into HOPS: they show with no internet)") {
+		t.Errorf("the Homer import doesn't count its Font Awesome icons")
+	}
+
+	// A folder stored below its minimum, enlarged on import (as TestImport_V3UndersizedFolderEnlargedAndListed).
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	var env map[string]interface{}
+	if err := json.Unmarshal(c.export(""), &env); err != nil {
+		t.Fatal(err)
+	}
+	cfg := env["config"].(map[string]interface{})
+	d := cfg["dashboards"].([]interface{})[0].(map[string]interface{})
+	root := d["tabs"].([]interface{})[0].(map[string]interface{})["root"].(map[string]interface{})
+	for _, k := range root["children"].([]interface{}) {
+		if g := k.(map[string]interface{}); g["kind"] == "folder" {
+			g["name"], g["contentSize"] = "Media", "medium"
+			g["placement"] = map[string]interface{}{"x": 0, "y": 0, "w": 4, "h": 8}
+			root["children"] = []interface{}{g, tileJSON("neighbour", 0, 4)}
+			break
+		}
+	}
+	code, resp := c.importFile(v3ExportOf(t, cfg))
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, resp)
+	}
+	msg := resp["message"].(string)
+	t.Logf("IMPORT result (a folder smaller than it can be drawn): %s", msg)
+	if !strings.Contains(msg, "1 folder was enlarged: ") {
+		t.Errorf("the enlarged folder isn't counted as one: %q", msg)
+	}
+
+	// HOPS 2 settings and other parts together: no sample file has both, so the sentence is worked out from the
+	// function the result uses, with the import's own opening.
+	mixed := "Imported 2 dashboards from HOPS JSON format: Home, Work" + notCarriedWords(3, 2)
+	t.Logf("IMPORT result (HOPS 2 settings and other parts together, worked out): %s", mixed)
+	if !strings.Contains(mixed, "3 parts of the file couldn't come across as they were (2 of them HOPS 2 settings)") {
+		t.Errorf("mixed: %q", mixed)
+	}
+	one := "Imported 1 dashboard from Homer YAML format: My Homer" + notCarriedWords(1, 0)
+	t.Logf("IMPORT result (one other part, worked out): %s", one)
+	if !strings.Contains(one, "1 part of the file couldn't come across as it was; it is listed below") {
+		t.Errorf("one other part: %q", one)
+	}
+
+	for n, file := range []string{1: "a file with one dashboard", 2: "a file with two dashboards"} {
+		if n == 0 {
+			continue
+		}
+		w := choicesDontMatch(n)
+		t.Logf("IMPORT refusal (the choices don't match %s): %s", file, w)
+		if strings.Contains(w, "(s)") {
+			t.Errorf("refusal: %q", w)
+		}
+	}
+}
