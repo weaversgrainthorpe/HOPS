@@ -4446,7 +4446,9 @@ While the upgrade runs, a browser that opens HOPS sees **HOPS is updating**
 and how long it has been updating. The page reloads by itself and opens HOPS
 once it is ready. If the upgrade fails, the page that says why takes its
 place. Past 10 minutes, the page says that the HOPS log says what it is
-doing.
+doing. The page answers on the port saved in your settings; if it couldn't
+read that port, it answers on the port HOPS last used, and a notice at the
+top of the Settings pages says so once HOPS is up.
 
 To go back to 3.1.0, restore that copy into 3.1.0 (steps in [Rolling back
 from 3.2 to 3.1.0](DEPLOY.md#rolling-back-from-32-to-310)). Changes made

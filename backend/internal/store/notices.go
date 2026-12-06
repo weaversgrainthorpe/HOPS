@@ -208,6 +208,18 @@ var noticeKinds = map[string]NoticeKind{
 	filesNotRemovedKind: {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS couldn't finish tidying up some old files" + inBrackets(n.When) + ". Each one is listed, with what to do"
 	}},
+	// Subject: the port the "HOPS is updating" page answered on, when it couldn't read the saved one; Detail: why
+	// (controller, 2026-12-06, review 3.6c list fixes Q1: told to the admin once HOPS is up, never only logged).
+	StartPagePortKind: {About: AboutInstall, Words: func(n ShownNotice) string {
+		port := "another port"
+		if n.Subject != "" {
+			port = "port " + n.Subject
+		}
+		return "While HOPS was starting" + inBrackets(n.When) + ", it couldn't read the port saved in its settings, so its " +
+			"\"HOPS is updating\" page answered on " + port + " instead. A browser that opened HOPS on its usual " +
+			"port meanwhile may have found nothing there until HOPS was ready. HOPS itself now answers on the port Settings › " +
+			"Global settings › Server shows. Nothing to do; if this notice comes back at every start, open Details to see why"
+	}, Info: true},
 	// The 3.2 Sample's one-time add (sample_add.go); its list is the dashboards added, named in its words.
 	"sample-added": {About: AboutData, Words: sampleAddedWords, Items: map[string]func(NoticeItem) string{
 		itemSampleDashboard: func(it NoticeItem) string { return "The dashboard " + quoted(it.Subject) },

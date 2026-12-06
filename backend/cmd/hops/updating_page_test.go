@@ -17,6 +17,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The "HOPS is updating" page in the start sequence (owner, 2026-12-05: "Yes, show an 'updating' page"): shown on
@@ -273,5 +274,41 @@ func TestTheStartPagesListenWhereHOPSWill(t *testing.T) {
 	}
 	if a, why := startListenAddr(cfg); a != "127.0.0.1:8080" || why == "" {
 		t.Fatalf("unreadable data, nothing remembered: %s (%q), want the default port and why", a, why)
+	}
+}
+
+// Controller, 2026-12-06 (review 3.6c list fixes, Q1): when the "HOPS is updating" page couldn't read the saved port
+// and answered elsewhere, the admin is told once HOPS is up (R2: never only a log line): what happened, where the
+// page answered, and that there is nothing to do; why is behind Details. A page that read the port raises nothing.
+func TestAStartPageThatCouldntReadThePortTellsTheAdmin(t *testing.T) {
+	cfg, port := pageAt(t)
+	if err := os.WriteFile(filepath.Join(cfg.DataDir, "hops.db"), []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	showUpdatingPage(cfg, "a step")
+	stopUpdatingPage()
+	ns := startPageNotices()
+	if len(ns) != 1 {
+		t.Fatalf("%d notices, want one: %+v", len(ns), ns)
+	}
+	n := ns[0]
+	if n.Kind != "start-page-port" || n.Subject != strconv.Itoa(port) || n.Detail == "" {
+		t.Fatalf("%+v", n)
+	}
+	n.At = 1700000000000
+	shown := store.Shown(n)
+	want := "While HOPS was starting (" + shown.When + "), it couldn't read the port saved in its settings, so its " +
+		"\"HOPS is updating\" page answered on port " + strconv.Itoa(port) + " instead"
+	if !shown.Known || !strings.HasPrefix(shown.Words, want) || !strings.Contains(shown.Words, "Nothing to do") {
+		t.Fatalf("words %q, want them to start %q and say there is nothing to do", shown.Words, want)
+	}
+
+	// The port read from the data: no notice.
+	dbPath := olderData(t, "")
+	cfg = &config.Config{DataDir: filepath.Dir(dbPath), BindHost: "127.0.0.1"}
+	showUpdatingPage(cfg, "a step")
+	stopUpdatingPage()
+	if ns := startPageNotices(); len(ns) != 0 {
+		t.Fatalf("a page that read the port raised %+v", ns)
 	}
 }

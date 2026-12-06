@@ -36,7 +36,8 @@ background picker and message in HOPS look and read the same.
   sees *HOPS is updating* and how long it has been updating, instead of a
   page that can't connect. It reloads by itself and opens HOPS once it is
   ready. A page waiting for HOPS to restart waits as long as HOPS says it is
-  updating, and says so with how long so far.
+  updating, and says so with how long so far. If that page couldn't read
+  HOPS's saved port, a notice says which port it answered on.
 - **A 3.2 export can't be imported into 3.1** (3.1 says it is from a newer
   HOPS).
 - The upgrade clears a few settings left over from HOPS 2 that nothing uses

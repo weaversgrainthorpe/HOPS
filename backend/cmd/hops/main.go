@@ -361,6 +361,8 @@ func run() bool {
 	startTime := time.Now()
 	apiRouter, router := api.NewRouter(db, authService, cfg, settingsSvc, startTime, discoveryStore, discoveryOrch, migration)
 	apiRouter.SetStore(storeDB)
+	// The "HOPS is updating" page that couldn't read the saved port: told to the admin now HOPS is up (Q1).
+	upgradeOutcome.Notices = append(upgradeOutcome.Notices, startPageNotices()...)
 	apiRouter.SetUpgradeOutcome(upgradeOutcome)
 	if upgradeOutcome.SampleAddProblem != nil { // the store's add (the old add above doesn't run beside it)
 		sampleAddErr = upgradeOutcome.SampleAddProblem

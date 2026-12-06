@@ -57,6 +57,10 @@ const (
 // UpgradeNoticeKind is the upgrade's listing's notice kind (the admin's notices add its worked-out lines).
 const UpgradeNoticeKind = upgradeNoticeKind
 
+// StartPagePortKind: the "HOPS is updating" page couldn't read the saved port at this start, and answered on another
+// (its Subject); raised once HOPS is up (cmd/hops startPageNotices).
+const StartPagePortKind = "start-page-port"
+
 // OldFilesHeading is the heading Settings › Backups lists an old file under that HOPS couldn't remove after an
 // upgrade, each with Delete (controller, 2026-12-06, review L2: the lines below name this exact place; phase 3.6e
 // builds that list and must use this heading, with a test that every place a list line names exists).

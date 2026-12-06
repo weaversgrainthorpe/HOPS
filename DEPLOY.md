@@ -663,7 +663,10 @@ its place. Past 10 minutes, the page says the HOPS log says what it is doing:
 the log names the step when it starts and every 5 minutes while it runs. A
 normal start shows no such page. Both pages answer on the port HOPS itself
 is about to use: the one saved in your settings (for a restore, the restored
-backup's), even before HOPS has run on this data folder.
+backup's), even before HOPS has run on this data folder. If the page can't
+read that port, it answers on the port HOPS last used (else 8080), and once
+HOPS is up a notice at the top of the Settings pages says which port the page
+used.
 
 - **install.sh or Proxmox:** run the install.sh command again (for Proxmox,
   inside the container: `pct enter <ID>` first). It keeps the previous

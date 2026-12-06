@@ -66,10 +66,29 @@ func startListenAddr(cfg *config.Config) (addr, why string) {
 		"; and HOPS hasn't listened here before, so using its default port"
 }
 
+// pageFellBack is the admin's notice about this start's "HOPS is updating" page when it couldn't read the saved port
+// and answered elsewhere (nil: it read it, or no page was shown); raised once HOPS is up (startPageNotices).
+var pageFellBack *store.NewNotice
+
+// startPageNotices are this start's notices about its "HOPS is updating" page, for the admin once HOPS is up
+// (controller, 2026-12-06, review 3.6c list fixes Q1: never only a log line).
+func startPageNotices() []store.NewNotice {
+	if pageFellBack == nil {
+		return nil
+	}
+	return []store.NewNotice{*pageFellBack}
+}
+
 // showUpdatingPage shows the updating page while step (its words for the log) runs. An address it can't have is
-// logged, and the start goes on as it would without the page (browsers can't connect until HOPS serves).
+// logged, and the start goes on as it would without the page (browsers can't connect until HOPS serves). When the
+// page couldn't read the saved port, the admin is told once HOPS is up (startPageNotices).
 func showUpdatingPage(cfg *config.Config, step string) {
-	addr := startPageAddr(cfg)
+	pageFellBack = nil
+	addr, why := startListenAddr(cfg)
+	if why != "" {
+		slog.Warn("couldn't read where HOPS will listen from its data, so the page HOPS shows while it starts uses "+addr,
+			"component", "safemode", "addr", addr, "why", why)
+	}
 	u, err := safemode.StartUpdating(addr, step)
 	if err != nil {
 		slog.Warn("couldn't show the 'HOPS is updating' page; HOPS goes on, and browsers can't connect until it is ready",
@@ -77,6 +96,10 @@ func showUpdatingPage(cfg *config.Config, step string) {
 		return
 	}
 	updatingPage = u
+	if why != "" {
+		_, port, _ := net.SplitHostPort(addr)
+		pageFellBack = &store.NewNotice{Kind: store.StartPagePortKind, Subject: port, Detail: why + " (the page listened on " + addr + ")"}
+	}
 }
 
 // stopUpdatingPage stops the page and frees its address (nothing when none is shown).
