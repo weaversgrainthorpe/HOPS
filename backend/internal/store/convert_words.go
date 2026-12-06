@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -753,7 +754,7 @@ func WordsFor(c Change) string {
 				"its own. HOPS 3.2 would use it, so it was removed, and this folder looks exactly as before. Nothing to do. " +
 				"To give a folder's text a colour, open the folder's pencil and choose Text colour"
 		}
-		return "Folders: " + CountText(c.Count) + " of your folders had a text colour saved that " + olderHOPS(c) + " never used, because " +
+		return "Folders: " + counted.Text(c.Count) + " of your folders had a text colour saved that " + olderHOPS(c) + " never used, because " +
 			"they have no colour of their own. HOPS 3.2 would use it, so it was removed, and these folders look exactly as " +
 			"before. Nothing to do. To give a folder's text a colour, open the folder's pencil and choose Text colour"
 	}
@@ -766,7 +767,7 @@ func WordsFor(c Change) string {
 func unknownFieldWords(c Change, n int) string {
 	had := "a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept"
 	if n > 1 {
-		had = CountText(n) + " settings saved that HOPS doesn't know, which nothing showed, so they weren't kept"
+		had = counted.Text(n) + " settings saved that HOPS doesn't know, which nothing showed, so they weren't kept"
 	}
 	return lineAt(c.Place, thingWords(c.Place)+" had "+had+". Nothing you see has changed. "+nothingToDo)
 }
@@ -1100,25 +1101,7 @@ func upperFirst(s string) string {
 
 func quotedText(s string) string { return fmt.Sprintf("%q", trunc(s)) }
 
-func countOf(n int, what string) string {
-	if n == 1 {
-		return "1 " + what
-	}
-	return CountText(n) + " " + what + "s"
-}
-
-// CountText is a count in the one number style (tenet 12), as the page's formatCount writes it: digits grouped in
-// threes with commas ("1,234").
-func CountText(n int) string {
-	if n < 0 {
-		return "-" + CountText(-n)
-	}
-	s := strconv.Itoa(n)
-	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "," + s[i:]
-	}
-	return s
-}
+func countOf(n int, what string) string { return counted.Words(n, what, what+"s") }
 
 func wasWere(n int) string {
 	if n == 1 {

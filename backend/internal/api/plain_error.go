@@ -3,7 +3,6 @@ package api
 import (
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
@@ -82,14 +81,6 @@ func contentTypeWord(ct string) string {
 		return "nothing"
 	}
 	return strings.ToUpper(t)
-}
-
-// countOf is "1 picture" / "3 pictures": the count with its own words.
-func countOf(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return strconv.Itoa(n) + " " + many
 }
 
 // devRefusalCode marks a refusal only a bug in a page can cause (a body that isn't JSON, a missing id,

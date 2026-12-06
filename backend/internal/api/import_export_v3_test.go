@@ -1019,8 +1019,13 @@ func TestImport_OtherDashboardSamples(t *testing.T) {
 		if !strings.Contains(joined, want) {
 			t.Errorf("%s: notCarried lacks %q: %s", f, want, joined)
 		}
-		if !strings.Contains(resp["message"].(string), "in the file couldn't come across as") {
+		if !strings.Contains(resp["message"].(string), "of the file couldn't come across as") {
 			t.Errorf("%s: message doesn't mention it: %v", f, resp["message"])
+		}
+		// One icon is "it" (review 3.6c list r4, R4-4: the words agree with the count).
+		if msg := resp["message"].(string); strings.Contains(msg, "brought in 1 Font Awesome icon ") &&
+			!strings.Contains(msg, "1 Font Awesome icon (built into HOPS: it shows with no internet)") {
+			t.Errorf("%s: one icon not said as one: %v", f, msg)
 		}
 		// Font Awesome icons came across as the built-in ones, and the result says how many.
 		if strings.HasPrefix(f, "homer") && !strings.Contains(resp["message"].(string), "Font Awesome icons (built into HOPS") {

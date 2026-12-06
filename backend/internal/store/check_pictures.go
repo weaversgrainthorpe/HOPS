@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // The pictures part of Check database (design §4.7; rulings "missing picture files", owner 2026-11-27:
@@ -69,9 +71,9 @@ func (p PictureProblem) Plain(missing bool) string {
 		what = "its picture file has changed on disk since HOPS stored it"
 	}
 	if len(p.Entries) == 0 {
-		return fmt.Sprintf("A picture %s; nothing on a dashboard uses it. HOPS keeps it for the %d %s that need it, so there is "+
+		return fmt.Sprintf("A picture %s; nothing on a dashboard uses it. HOPS keeps it for the %s, so there is "+
 			"nothing to remove. To be rid of it, delete %s on Settings › Backups", strings.TrimPrefix(what, "its picture file "),
-			p.Backups, plural(p.Backups, "backup", "backups"), plural(p.Backups, "that backup", "those backups"))
+			counted.Words(p.Backups, "backup that needs it", "backups that need it"), plural(p.Backups, "that backup", "those backups"))
 	}
 	var parts []string
 	for _, e := range p.Entries {
@@ -88,7 +90,7 @@ func (p PictureProblem) Plain(missing bool) string {
 	}
 	s := strings.Join(parts, ". ")
 	if p.Backups > 0 {
-		s += fmt.Sprintf(". %d %s also need it", p.Backups, plural(p.Backups, "backup", "backups"))
+		s += ". " + counted.Words(p.Backups, "backup also needs it", "backups also need it")
 	}
 	return s
 }

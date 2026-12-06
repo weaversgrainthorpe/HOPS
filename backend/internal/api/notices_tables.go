@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -263,7 +264,7 @@ func firstCleanupDeletes(n int) string {
 	case 1:
 		return ". As things are now it deletes 1 backup, the oldest one not pinned"
 	}
-	return ". As things are now it deletes " + formatThousands(n) + " backups, the oldest ones not pinned"
+	return ". As things are now it deletes " + counted.Text(n) + " backups, the oldest ones not pinned"
 }
 
 // oldManagerStillKinds are the old manager's facts still shown on the tables path, each about what the old code

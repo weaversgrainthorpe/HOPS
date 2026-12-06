@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -113,7 +114,7 @@ func (r *Router) syslogNotice(now time.Time) (notice, bool) {
 	text := fmt.Sprintf("HOPS can't send its log to your syslog server %s (since %s: %s). %s",
 		st.Target, since, st.Reason, waitingText(st))
 	if st.MaybeLost > 0 {
-		text += fmt.Sprintf(" %d line%s sent over UDP while it refused may not have arrived.", st.MaybeLost, plural(int(st.MaybeLost)))
+		text += " " + counted.Words(int(st.MaybeLost), "line", "lines") + " sent over UDP while it refused may not have arrived."
 	}
 	return withMoment(notice{
 		ID:     "syslog-failing",
@@ -126,9 +127,9 @@ func (r *Router) syslogNotice(now time.Time) (notice, bool) {
 
 // waitingText: "120 lines waiting, 35 dropped."
 func waitingText(st syslogsend.Status) string {
-	s := fmt.Sprintf("%d line%s waiting", st.Waiting, plural(st.Waiting))
+	s := counted.Words(st.Waiting, "line", "lines") + " waiting"
 	if st.Dropped > 0 {
-		s += fmt.Sprintf(", %d dropped", st.Dropped)
+		s += ", " + counted.Text(int(st.Dropped)) + " dropped"
 	}
 	return s + "."
 }

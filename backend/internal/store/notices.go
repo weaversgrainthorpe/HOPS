@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // Notices and one-time records (design §2.9; plan phase 1.6). A notice is a fact: its kind and values
@@ -283,7 +285,7 @@ func UpgradeNoticeWords(release, when string, lines, lookAt int) string {
 	case lookAt >= lines:
 		return w + ": " + countOf(lines, "change") + ". You may want to look at each of them"
 	}
-	return w + ": " + countOf(lines, "change") + ". " + CountText(lookAt) + " you may want to look at; the rest need " +
+	return w + ": " + countOf(lines, "change") + ". " + counted.Text(lookAt) + " you may want to look at; the rest need " +
 		"nothing from you"
 }
 

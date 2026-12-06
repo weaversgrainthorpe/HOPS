@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
@@ -292,14 +293,6 @@ type warningContext struct {
 	counts map[string]int
 }
 
-// counted is n and its noun, one or many: "1 address", "3 addresses".
-func counted(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return strconv.Itoa(n) + " " + many
-}
-
 func reasonIn(detail string) string { return inBrackets(detail) }
 
 // warningKinds is every scan warning kind HOPS's code names (decision 12: no CHECK list), each with its
@@ -367,11 +360,11 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan" + reasonIn(w.Detail) + ". Click New scan in Settings › Discovery and type the addresses again."
 	},
 	"name-link-not-reverted": func(w Warning, _ warningContext) string {
-		return counted(w.Count, "result still uses its link by name", "results still use their link by name") +
+		return counted.Words(w.Count, "result still uses its link by name", "results still use their link by name") +
 			", although another machine has the same name: HOPS couldn't change them back to the address. Change them in the Tile address box. Details are in Settings › Logs."
 	},
 	"name-link-added": func(w Warning, _ warningContext) string {
-		return counted(w.Count, "result was", "results were") +
+		return counted.Words(w.Count, "result was", "results were") +
 			" already added as a tile with a link by name that another machine also has. Check the link of those tiles on your dashboard."
 	},
 	"tile-not-marked": func(w Warning, _ warningContext) string {
@@ -408,12 +401,12 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 			return strconv.Itoa(n)
 		}
 		return fmt.Sprintf("Your file had %s: %d became results, %s are other paths of a result, %s are behind your proxy, %s are public sites, %s had a name HOPS couldn't look up, %s didn't answer, %s answered without a page, %s weren't checked and %s weren't read.",
-			counted(c.found, "address", "addresses"), c.rows, g(discovery.FileGroupOtherPath), g(discovery.FileGroupBehind),
+			counted.Words(c.found, "address", "addresses"), c.rows, g(discovery.FileGroupOtherPath), g(discovery.FileGroupBehind),
 			g(discovery.FileGroupPublic), g(discovery.FileGroupLookup), g(discovery.FileGroupNoAnswer),
 			g(discovery.FileGroupNotPage), g(discovery.FileGroupNotChecked), g(discovery.FileGroupNotRead))
 	},
 	"file-count-lost": func(w Warning, _ warningContext) string {
-		return "HOPS lost count of " + counted(w.Count, "address", "addresses") + " from your file, so the groups below don't add up. Details are in Settings › Logs."
+		return "HOPS lost count of " + counted.Words(w.Count, "address", "addresses") + " from your file, so the groups below don't add up. Details are in Settings › Logs."
 	},
 	"file-counts-not-kept": func(Warning, warningContext) string {
 		return "HOPS couldn't save this check's counts, so this page can't show its groups. Details are in Settings › Logs."

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"log/slog"
 	"net"
@@ -766,11 +767,11 @@ func (o *Orchestrator) runScan(scanID string) {
 	if domainLinks != nil {
 		failed, added := domainLinks.revise(o.store, scanID)
 		if failed > 0 {
-			o.addWarning(scanID, plural(failed, "row still uses its link by name", "rows still use their link by name")+
+			o.addWarning(scanID, counted.Words(failed, "row still uses its link by name", "rows still use their link by name")+
 				", although another machine has the same name: HOPS couldn't change them back to the address. Change them in the Tile address box. Details are in Settings › Logs.")
 		}
 		if added > 0 {
-			o.addWarning(scanID, plural(added, "row was", "rows were")+
+			o.addWarning(scanID, counted.Words(added, "row was", "rows were")+
 				" already added as a tile with a link by name that another machine also has. Check the link of those tiles on your dashboard.")
 		}
 		for _, msg := range unmarkedWarnings(domainLinks.unmarked) {

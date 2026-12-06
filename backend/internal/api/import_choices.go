@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/converters"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"gopkg.in/yaml.v3"
 )
 
@@ -239,9 +240,17 @@ func parseImportTargets(raw string, n int) ([]string, *apiError) {
 		return nil, newAPIError(http.StatusBadRequest, "Not imported: this page sent the import choices in a form HOPS can't read. Reload the page and try again.")
 	}
 	if len(ts) != n {
-		return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not imported: the file has %d dashboard(s) but %d target(s) were sent. Nothing was imported.", n, len(ts)))
+		return nil, newAPIError(http.StatusBadRequest, choicesDontMatch(n))
 	}
 	return ts, nil
+}
+
+// choicesDontMatch refuses choices (or the clashes they were made against) that don't cover each of the file's n
+// dashboards: from the reader's side, in counted words, with what to do (review 3.6c list r4, R4-4; only an old or
+// changed page sends such a list).
+func choicesDontMatch(n int) string {
+	return "Not imported: the choices on this page don't match the file, which has " + counted.Words(n, "dashboard", "dashboards") +
+		". Nothing was imported. Click Cancel, click Import again, choose the file and make your choices again."
 }
 
 // parseImportChoices reads the choices form field: a JSON list with one
@@ -256,7 +265,7 @@ func parseImportChoices(raw string, n int) ([]string, *apiError) {
 		return nil, newAPIError(http.StatusBadRequest, "Not imported: this page sent the import choices in a form HOPS can't read. Reload the page and try again.")
 	}
 	if len(cs) != n {
-		return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not imported: the file has %d dashboard(s) but %d choice(s) were sent. Nothing was imported.", n, len(cs)))
+		return nil, newAPIError(http.StatusBadRequest, choicesDontMatch(n))
 	}
 	for i, c := range cs {
 		switch c {

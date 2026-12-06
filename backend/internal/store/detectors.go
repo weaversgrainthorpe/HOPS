@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
@@ -382,12 +383,7 @@ func resetBuiltIn(ctx context.Context, q querier, key string) error {
 	}
 }
 
-func resultsWord(n int) string {
-	if n == 1 {
-		return "1 result"
-	}
-	return strconv.Itoa(n) + " results"
-}
+func resultsWord(n int) string { return counted.Words(n, "result", "results") }
 
 // DeleteDetector deletes the detector of yours id. Results of the latest scan that came from it are refused
 // (the admin is asked first, RESTRICT) unless alsoResults, when they go with it, in the same transaction. It

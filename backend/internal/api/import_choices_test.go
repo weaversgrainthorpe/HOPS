@@ -266,13 +266,16 @@ func TestImport_ChoicesMustMatchTheClashes(t *testing.T) {
 		code   int
 		says   string
 	}{
-		{choicesField("add"), 409, "First"},                // a clash needs Replace, Keep both or Skip
-		{choicesField(), 400, "1 dashboard"},               // one choice per dashboard
-		{choicesField("keep", "keep"), 400, "1 dashboard"}, // too many
-		{choicesField("merge"), 400, "merge"},              // unknown choice
+		{choicesField("add"), 409, "First"}, // a clash needs Replace, Keep both or Skip
+		{choicesField(), 400, "the choices on this page don't match the file, which has 1 dashboard."},   // one choice per dashboard
+		{choicesField("keep", "keep"), 400, "which has 1 dashboard. Nothing was imported. Click Cancel"}, // too many
+		{choicesField("merge"), 400, "merge"}, // unknown choice
 		{map[string]string{"choices": "{"}, 400, "choices"},
 		{map[string]string{"choices": `["keep"]`}, 400, "targets"}, // the clash ids the admin saw are required
-		{map[string]string{"choices": `["keep"]`, "targets": `[]`}, 400, "0 target(s)"},
+		// Review 3.6c list r4, R4-4: counted words from the reader's side, and what to do (never "target(s) were sent").
+		{map[string]string{"choices": `["keep"]`, "targets": `[]`}, 400, "Not imported: the choices on this page don't " +
+			"match the file, which has 1 dashboard. Nothing was imported. Click Cancel, click Import again, choose the file " +
+			"and make your choices again."},
 		{map[string]string{"choices": `["keep"]`, "targets": `["someone-else"]`}, 409, "check the file again"},
 	}
 	for _, tc := range cases {

@@ -1106,8 +1106,15 @@ func TestLostAtticIndexIsRebuiltAndNothingIsLost(t *testing.T) {
 		if err != nil || strings.Join(idx.Names["icons/rec.png"], ",") != hRec {
 			t.Fatalf("%s: index not rebuilt from the records: %+v %v", damage, idx, err)
 		}
-		if !hasProblem(bm, ProblemAtticIndexRebuilt, "1 deleted image version") {
+		// Review 3.6c list r4, R4-4: counted words that agree with the count (never "version(s)").
+		if !hasProblem(bm, ProblemAtticIndexRebuilt, "1 older copy of a picture couldn't be matched to its name, so HOPS keeps it for now.") {
 			t.Fatalf("%s: no visible notice: %+v", damage, bm.Problems())
+		}
+		// The file's place on disk is technical: under Details, never in the words.
+		for _, p := range bm.Problems() {
+			if p.Kind == ProblemAtticIndexRebuilt && (strings.Contains(p.Reason, "index.json") || !strings.Contains(p.Detail, "index.json")) {
+				t.Fatalf("%s: the file's place in the words, or not under Details: %+v", damage, p)
+			}
 		}
 		bm.DismissProblem(ProblemAtticIndexRebuilt)
 	}

@@ -3,11 +3,11 @@ package api
 import (
 	"fmt"
 	"hash/fnv"
-	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
@@ -111,20 +111,21 @@ func listedBelow(n int) string {
 }
 
 // notCarriedWords is the import result's sentence for what the file had that couldn't come across (n lines, v2 of
-// them HOPS 2's settings), each line below saying what HOPS did and what to do, if anything: counted plain words, never
-// "thing(s)" (review 3.6c list r3, P12, R29). "" for none.
+// them HOPS 2's settings), each line below saying what HOPS did and what to do, if anything: counted plain words in the
+// one number style (review 3.6c list r3, P12, R29; r4, R4-5, R4-7). "" for none.
 func notCarriedWords(n, v2 int) string {
 	switch {
 	case n == 0:
 		return ""
 	case v2 == n:
-		return ". " + countOf(n, "of HOPS 2's settings in the file has no place in HOPS 3, so it wasn't imported",
+		return ". " + counted.Words(n, "of HOPS 2's settings in the file has no place in HOPS 3, so it wasn't imported",
 			"of HOPS 2's settings in the file have no place in HOPS 3, so they weren't imported") + "; " + listedBelow(n) +
 			", with what to do instead"
 	case v2 > 0: // n > v2 ≥ 1
-		return ". " + strconv.Itoa(n) + " things in the file couldn't come across as they were (" +
-			countOf(v2, "of them a HOPS 2 setting", "of them HOPS 2 settings") + "); " + listedBelow(n)
+		return ". " + counted.Text(n) + " parts of the file couldn't come across as they were (" +
+			counted.Words(v2, "of them a HOPS 2 setting", "of them HOPS 2 settings") + "); " + listedBelow(n)
 	}
-	return ". " + countOf(n, "thing in the file couldn't come across as it was", "things in the file couldn't come across as they were") +
+	// "Parts of the file", not "things": each is listed below, by what it is (review 3.6c list r4, R4-7).
+	return ". " + counted.Words(n, "part of the file couldn't come across as it was", "parts of the file couldn't come across as they were") +
 		"; " + listedBelow(n)
 }

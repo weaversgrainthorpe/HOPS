@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // What an import from Homer, Dashy or Heimdall leaves out is listed, never dropped silently: each
@@ -244,21 +246,8 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-// countNoun is "1 tile" or "12 tiles".
-func countNoun(n int, noun string) string {
-	if n == 1 {
-		return "1 " + noun
-	}
-	return fmt.Sprintf("%d %ss", n, noun)
-}
-
-// countOf is "1 <one>" or "12 <many>", for a noun whose plural isn't just an added s.
-func countOf(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return fmt.Sprintf("%d %s", n, many)
-}
+// countNoun is "1 tile" or "12 tiles", in the one number style.
+func countNoun(n int, noun string) string { return counted.Words(n, noun, noun+"s") }
 
 // joinOr is "a, b or c".
 func joinOr(parts []string) string {

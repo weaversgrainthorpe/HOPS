@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/models"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"gopkg.in/yaml.v3"
@@ -172,7 +173,7 @@ func noteList(names []string) string {
 	if len(names) <= max {
 		return strings.Join(shown, ", ")
 	}
-	return fmt.Sprintf("%s and %d more", strings.Join(shown, ", "), len(names)-max)
+	return strings.Join(shown, ", ") + " and " + counted.Text(len(names)-max) + " more"
 }
 
 // iconNote lists the tiles and folders whose icon HOPS can't draw, and why (each reason that applies).
@@ -780,7 +781,9 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 		for _, p := range dashy.Pages {
 			pages = append(pages, p.Name)
 		}
-		notes = append(notes, fmt.Sprintf("This config links %d other Dashy page(s), which live in their own files; import each of those to bring them in: %s.", len(pages), noteList(pages)))
+		// Counted words that agree with the count (review 3.6c list r4, R4-4), from the reader's side: "this file".
+		notes = append(notes, "This file links "+counted.Words(len(pages), "other Dashy page, which is in a file of its own; to bring it in, import that file too",
+			"other Dashy pages, each in a file of its own; to bring them in, import each of those files too")+": "+noteList(pages)+".")
 	}
 	notes = append(notes, linksNote("Dashy's", linksLeft)...)
 	notes = append(notes, unusable.notes("item")...)

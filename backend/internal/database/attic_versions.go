@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io"
 	"io/fs"
@@ -220,15 +221,17 @@ func (bm *BackupManager) rebuildIndexLocked(cause string, files []atticFile) (at
 	if err := bm.saveIndexLocked(idx); err != nil {
 		return fail(err)
 	}
-	reason := fmt.Sprintf("The list of deleted images kept for older backups (%s) was %s; HOPS rebuilt it from the backups' records", bm.indexPath(), cause)
+	// Counted words that agree with the count, and the file's place under Details (review 3.6c list r4, R4-4).
+	reason := fmt.Sprintf("The list of deleted images kept for older backups was %s; HOPS rebuilt it from the backups' records", cause)
 	if n := len(idx.Unknown); n > 0 {
-		reason += fmt.Sprintf(". %d deleted image version(s) couldn't be matched to their names, so HOPS keeps them for now. They are cleared automatically "+
-			"once every backup has a record of its images and every image the dashboards use is in place, or you can clear them with "+
-			"\"Delete leftover pictures\" in Settings › Backups", n)
+		reason += ". " + counted.Words(n, "older copy of a picture couldn't be matched to its name, so HOPS keeps it for now. It is cleared",
+			"older copies of pictures couldn't be matched to their names, so HOPS keeps them for now. They are cleared") +
+			" automatically once every backup has a record of its images and every image the dashboards use is in place, or you can " +
+			"clear " + map[bool]string{true: "it", false: "them"}[n == 1] + " with \"Delete leftover pictures\" in Settings › Backups"
 	}
 	slog.Warn("attic index rebuilt", "component", "backup", "cause", cause, "unknown", len(idx.Unknown))
 	bm.mu.Lock()
-	bm.indexRebuilt = &BackupProblem{Kind: ProblemAtticIndexRebuilt, At: time.Now(), Reason: reason}
+	bm.indexRebuilt = &BackupProblem{Kind: ProblemAtticIndexRebuilt, At: time.Now(), Reason: reason, Detail: "The list's file: " + bm.indexPath()}
 	bm.saveNoticesLocked()
 	bm.mu.Unlock()
 	return idx, nil
@@ -895,12 +898,7 @@ func (bm *BackupManager) failedProblem(failed []string) *BackupProblem {
 	return &BackupProblem{Kind: ProblemAtticDeleteFailed, At: time.Now(), Reason: reason + " (the list is in Settings › Logs)"}
 }
 
-func pluralThings(n int) string {
-	if n == 1 {
-		return "1 source"
-	}
-	return fmt.Sprintf("%d sources", n)
-}
+func pluralThings(n int) string { return counted.Words(n, "source", "sources") }
 
 // keepSetLocked collects what must be kept, and what couldn't be read.
 // The live DB is read before AND after the backups (a reference added
@@ -1009,8 +1007,9 @@ func (bm *BackupManager) keepSetWithoutLocked(gone map[string]bool) (keepSet, []
 	}
 	if len(recordless) > 0 {
 		sort.Strings(recordless)
-		keep.unknownBlockers = append(keep.unknownBlockers, fmt.Sprintf("%d backup(s) have no record of their images (%s); restoring one may need them",
-			len(recordless), strings.Join(recordless, ", ")))
+		keep.unknownBlockers = append(keep.unknownBlockers, counted.Words(len(recordless), "backup has no record of its images ("+
+			strings.Join(recordless, ", ")+"); restoring it may need them", "backups have no record of their images ("+
+			strings.Join(recordless, ", ")+"); restoring one may need them"))
 	}
 	var notInPlace []string
 	for _, k := range sortedKeys(liveAll) {
@@ -1222,7 +1221,8 @@ func (bm *BackupManager) CleanUpUnknown(ids []string) ([]string, error) {
 		}
 	}
 	if len(failed) > 0 {
-		return deleted, fmt.Errorf("couldn't remove %d unknown image version(s): %s", len(failed), strings.Join(failed, "; "))
+		return deleted, fmt.Errorf("couldn't remove %s: %s", counted.Words(len(failed), "older copy of a picture HOPS couldn't match to its name",
+			"older copies of pictures HOPS couldn't match to their names"), strings.Join(failed, "; "))
 	}
 	return deleted, nil
 }
@@ -1497,12 +1497,7 @@ func (bm *BackupManager) AtticUnknownCount() (int, error) {
 }
 
 // pictures is "1 picture" / "3 pictures".
-func pictures(n int) string {
-	if n == 1 {
-		return "1 picture"
-	}
-	return fmt.Sprintf("%d pictures", n)
-}
+func pictures(n int) string { return counted.Words(n, "picture", "pictures") }
 
 // FreedPicture is a picture you deleted that HOPS kept for a backup, and that
 // goes once the backups being cleaned up are gone (Task 187).

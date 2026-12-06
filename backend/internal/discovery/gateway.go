@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 )
 
@@ -265,7 +266,7 @@ func parseProcNetRoute(r io.Reader) (string, error) {
 	}
 	if best == "" {
 		if bad > 0 {
-			return "", fmt.Errorf("discovery: %d line(s) of /proc/net/route couldn't be read and none gave a default route", bad)
+			return "", fmt.Errorf("discovery: %s of /proc/net/route couldn't be read and none gave a default route", counted.Words(bad, "line", "lines"))
 		}
 		if header {
 			return "", errors.New("discovery: /proc/net/route is empty")

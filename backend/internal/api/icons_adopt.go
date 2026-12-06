@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
@@ -217,7 +218,7 @@ func (r *Router) adoptOrphanIconsLocked() ([]string, map[string]string, string) 
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("icons: could not read the dashboards to name icon files being added to the library", "component", "icons", "error", err)
-		return nil, failed, fmt.Sprintf("the dashboards can't be read to name %d icon file%s: %v", len(orphans), plural(len(orphans)), err)
+		return nil, failed, fmt.Sprintf("the dashboards can't be read to name %s: %v", counted.Words(len(orphans), "icon file", "icon files"), err)
 	}
 	usage := iconUsageByURL(doc)
 
@@ -334,9 +335,9 @@ func (r *Router) iconAdoptNotice() (notice, bool) {
 	}
 	return notice{
 		ID: "icon-adopt-failed",
-		Text: fmt.Sprintf("HOPS couldn't add %d icon file%s in %s to Settings › Icons: %s. "+
+		Text: fmt.Sprintf("HOPS couldn't add %s in %s to Settings › Icons: %s. "+
 			"Tiles that use %s may show no icon. %s HOPS tries again when the files change.",
-			len(files), plural(len(files)), dir, strings.Join(files, ", "),
+			counted.Words(len(files), "icon file", "icon files"), dir, strings.Join(files, ", "),
 			map[bool]string{true: "it", false: "them"}[len(files) == 1], checkDataFolder),
 		Level:  "warning",
 		Sticky: true,

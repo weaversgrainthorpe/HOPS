@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
@@ -292,7 +293,7 @@ func countUses(ctx context.Context, q querier, refs []reference, id any) (int, s
 	}
 	parts := make([]string, len(order))
 	for i, w := range order {
-		parts[i] = counted(byWord[w], w, w+"s")
+		parts[i] = counted.Words(byWord[w], w, w+"s")
 	}
 	switch len(parts) {
 	case 0:

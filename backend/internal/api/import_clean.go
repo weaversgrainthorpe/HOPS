@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // Task 166: ONE shared step every import goes through (Homer, Dashy, Heimdall and HOPS files alike:
@@ -182,7 +183,7 @@ func (c importCleanup) lines(dashboards int) []string {
 	}
 	if n := len(c.pictures); n > 0 {
 		out = append(out, fmt.Sprintf("Not brought in: a password or key in the address of %s: %s. HOPS copies each picture without it, and never keeps one from an import.",
-			countOf(n, "picture", "pictures"), list(c.pictures, func(p cleanedPlace) string {
+			counted.Words(n, "picture", "pictures"), list(c.pictures, func(p cleanedPlace) string {
 				kind, what, _ := strings.Cut(p.detail, ": ")
 				return "the " + kind + " of " + label(p) + " (" + what + ")"
 			})))
@@ -190,7 +191,7 @@ func (c importCleanup) lines(dashboards int) []string {
 	if n := len(c.iconSets); n > 0 {
 		out = append(out, fmt.Sprintf("Not brought in: %s, because each is from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons and Font Awesome can be used): %s. "+
 			"A tile shows HOPS's generic icon instead, and a folder or tab no icon. To choose another, open the dashboard, click the pencil in the top bar, then the item's own pencil, and click Edit icon.",
-			countOf(n, "icon", "icons"), list(c.iconSets, func(p cleanedPlace) string { return label(p) + " (" + trunc(p.detail, 60) + ")" })))
+			counted.Words(n, "icon", "icons"), list(c.iconSets, func(p cleanedPlace) string { return label(p) + " (" + trunc(p.detail, 60) + ")" })))
 	}
 	return out
 }

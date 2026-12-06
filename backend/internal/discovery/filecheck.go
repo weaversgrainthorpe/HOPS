@@ -35,6 +35,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -983,20 +984,19 @@ func (r *fileCheckRun) saveEntries() {
 func (r *fileCheckRun) sayOutcome(noted bool) {
 	s, id, o := r.sum, r.scanID, r.o
 	if !noted {
-		o.addWarning(id, fmt.Sprintf("Your file had %s: %d became rows, %d are other paths of a row, %d are behind your proxy, %d are public sites, %d had a name HOPS couldn't look up, %d didn't answer, %d answered without a page, %d weren't checked and %d weren't read.",
-			plural(s.Found, "address", "addresses"), s.Rows, s.OtherPaths, s.BehindProxy, s.Public, s.LookupFailed, s.NoAnswer, s.NotPage, s.NotChecked, s.NotRead))
+		// Each count's verb agrees with it (review 3.6c list r4, R4-4), in the one number style (R4-5).
+		o.addWarning(id, "Your file had "+counted.Words(s.Found, "address", "addresses")+": "+counted.Text(s.Rows)+" became rows, "+
+			counted.Words(s.OtherPaths, "is another path of a row", "are other paths of a row")+", "+
+			counted.Words(s.BehindProxy, "is behind your proxy", "are behind your proxy")+", "+
+			counted.Words(s.Public, "is a public site", "are public sites")+", "+
+			counted.Text(s.LookupFailed)+" had a name HOPS couldn't look up, "+counted.Text(s.NoAnswer)+" didn't answer, "+
+			counted.Text(s.NotPage)+" answered without a page, "+counted.Words(s.NotChecked, "wasn't checked", "weren't checked")+
+			" and "+counted.Words(s.NotRead, "wasn't read", "weren't read")+".")
 	}
 	if lost := s.Found - s.Accounted(); lost != 0 {
 		slog.Error("discovery: file check counts don't add up", "component", "discovery", "scan_id", id, "found", s.Found, "accounted", s.Accounted())
-		o.addWarning(id, fmt.Sprintf("HOPS lost count of %s from your file, so the groups below don't add up. Details are in Settings › Logs.", plural(max(lost, -lost), "address", "addresses")))
+		o.addWarning(id, fmt.Sprintf("HOPS lost count of %s from your file, so the groups below don't add up. Details are in Settings › Logs.", counted.Words(max(lost, -lost), "address", "addresses")))
 	}
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return strconv.Itoa(n) + " " + many
 }
 
 // saveSummary keeps the check's counts with it, and why it stopped early. It

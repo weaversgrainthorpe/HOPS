@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -368,7 +369,7 @@ func (r *Router) deletePicture(w http.ResponseWriter, req *http.Request, k pictu
 		if k.table == "backgrounds" {
 			what = "show what's behind"
 		}
-		msg = fmt.Sprintf("The %s was deleted; %s that used it now %s.", k.what, countWordsGo(n, "place", "places"), what)
+		msg = fmt.Sprintf("The %s was deleted; %s that used it now %s.", k.what, counted.Words(n, "place", "places"), what)
 	}
 	kept := sweptWords(done.Swept, k.what)
 	writeJSON(w, store.PictureDeleted{Message: msg + kept, Changed: n, FileKept: kept != "", Warning: backupWarning(req)})
@@ -389,13 +390,6 @@ func sweptWords(s *store.Swept, what string) string {
 		return fmt.Sprintf(" But its file couldn't be removed: %s. Nothing uses it; Check database (Settings › Database) lists it.", nr.Why)
 	}
 	return ""
-}
-
-func countWordsGo(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return strconv.Itoa(n) + " " + many
 }
 
 // ---- the category lists --------------------------------------------------------------------------------------

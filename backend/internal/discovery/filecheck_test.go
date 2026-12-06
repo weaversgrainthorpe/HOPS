@@ -742,7 +742,8 @@ func TestFileCheckCountsNotKeptSaidInWarnings(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, sc, _ := runFileCheckOn(t, o, store, addrs, nil)
-	want := []string{fileCheckCountsNotKept, "Your file had 2 addresses: 0 became rows", "1 are public sites, 1 had a name HOPS couldn't look up"}
+	// Review 3.6c list r4, R4-4: each count's verb agrees with it ("1 is a public site", never "1 are public sites").
+	want := []string{fileCheckCountsNotKept, "Your file had 2 addresses: 0 became rows", "1 is a public site, 1 had a name HOPS couldn't look up"}
 	got := strings.Join(o.Warnings(sc.ID), "\n")
 	for _, w := range want {
 		if !strings.Contains(got, w) {

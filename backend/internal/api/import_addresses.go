@@ -9,6 +9,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/converters"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // Task 151: one tile whose address HOPS can't open never refuses the whole file. Homer, Dashy and
@@ -198,12 +199,7 @@ func addressLines(tiles, away []addressLeftOut, dashboards int) []string {
 	return out
 }
 
-func countTiles(n int) string {
-	if n == 1 {
-		return "1 tile"
-	}
-	return fmt.Sprintf("%d tiles", n)
-}
+func countTiles(n int) string { return counted.Words(n, "tile", "tiles") }
 
 // importCheckProblem is why an import was refused by HOPS's own checks, in plain words, never with
 // "configdoc" or "verification failed" in it. Problems the checks give in plain words are shown as

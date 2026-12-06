@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"log/slog"
 	"net/http"
@@ -157,10 +158,10 @@ func backupFactProblems(f store.BackupFacts) []database.BackupProblem {
 			}
 			reason = "an old backup couldn't be deleted (" + strings.Join(whys, "; ") + ")"
 			if len(rf.Failed) > 1 {
-				reason = formatThousands(len(rf.Failed)) + " old backups couldn't be deleted (" + strings.Join(whys, "; ") + ")"
+				reason = counted.Text(len(rf.Failed)) + " old backups couldn't be deleted (" + strings.Join(whys, "; ") + ")"
 			}
 			if rf.Deleted > 0 {
-				reason += "; the other " + formatThousands(rf.Deleted) + " were deleted"
+				reason += "; the other " + counted.Text(rf.Deleted) + " were deleted"
 			}
 		}
 		out = append(out, database.BackupProblem{Kind: database.ProblemRotationFailed, At: time.UnixMilli(rf.At), Reason: reason,
@@ -443,7 +444,7 @@ func sweepFactNotice(f store.BackupFacts) (notice, bool) {
 	default:
 		what, it := "A picture file", "it"
 		if c := len(sw.NotRemoved); c > 1 {
-			what, it = formatThousands(c)+" picture files", "them"
+			what, it = counted.Text(c)+" picture files", "them"
 		}
 		n.Text = what + " HOPS no longer needs couldn't be deleted (" + words + "): " + sw.NotRemoved[0].Why +
 			". Once that is put right, delete " + it + " on Settings › Backups: click Delete leftover pictures."
@@ -468,7 +469,7 @@ func sweepWarning(sw *store.Swept, lead, only string) string {
 			"list of pictures. It tries again at the next clean-up, and at the latest within a day."
 	case len(sw.NotRemoved) > 0:
 		return fmt.Sprintf("%s, but HOPS couldn't delete %s only %s needed: %s.", lead,
-			countOf(len(sw.NotRemoved), "picture file", "picture files"), only, sweepAdvice(sw.NotRemoved[0].Why))
+			counted.Words(len(sw.NotRemoved), "picture file", "picture files"), only, sweepAdvice(sw.NotRemoved[0].Why))
 	}
 	return ""
 }
@@ -677,10 +678,10 @@ func (r *Router) handleUploadBackupTables(w http.ResponseWriter, req *http.Reque
 	case res.NoPictures:
 		warnings = append(warnings, database.LegacyUploadWarning)
 	case len(res.Missing) > 0:
-		warnings = append(warnings, fmt.Sprintf("This backup was made without %s it uses; they will show as missing after a restore", countOf(len(res.Missing), "picture", "pictures")))
+		warnings = append(warnings, fmt.Sprintf("This backup was made without %s it uses; they will show as missing after a restore", counted.Words(len(res.Missing), "picture", "pictures")))
 	}
 	if len(res.Skipped) > 0 {
-		warnings = append(warnings, fmt.Sprintf("%s in this backup %s left out, and will show as missing after a restore: %s", countOf(len(res.Skipped), "picture", "pictures"), map[bool]string{true: "was", false: "were"}[len(res.Skipped) == 1], strings.Join(res.Skipped, "; ")))
+		warnings = append(warnings, fmt.Sprintf("%s in this backup %s left out, and will show as missing after a restore: %s", counted.Words(len(res.Skipped), "picture", "pictures"), map[bool]string{true: "was", false: "were"}[len(res.Skipped) == 1], strings.Join(res.Skipped, "; ")))
 	}
 	out.Warning = strings.Join(warnings, ". ")
 	writeJSON(w, out)
@@ -723,7 +724,7 @@ func (r *Router) handleBackupCleanupTables(w http.ResponseWriter, req *http.Requ
 		}
 		keep := r.backups.Keep()
 		out := store.BackupCleanupPlan{Deletions: []store.BackupDeletion{}, Retention: store.BackupRetention{Count: keep.Count, Unreadable: keep.Unusable}}
-		why := fmt.Sprintf("older than your newest %s backups that aren't pinned", formatThousands(keep.Count))
+		why := fmt.Sprintf("older than your newest %s backups that aren't pinned", counted.Text(keep.Count))
 		for _, b := range plan.Delete {
 			out.Deletions = append(out.Deletions, store.BackupDeletion{Name: b.FileName, Why: why, Reason: b.Reason,
 				UpgradeTo: b.UpgradeTo, CreatedAt: hopstime.MillisText(b.MadeAt), Size: b.Bytes})
@@ -760,7 +761,7 @@ func (r *Router) handleBackupCleanupTables(w http.ResponseWriter, req *http.Requ
 			lead := "The backup was deleted"
 			only := "it"
 			if len(done.Deleted) != 1 {
-				lead, only = "The "+formatThousands(len(done.Deleted))+" backups were deleted", "they"
+				lead, only = "The "+counted.Text(len(done.Deleted))+" backups were deleted", "they"
 			}
 			out.Warning = sweepWarning(done.Swept, lead, only)
 		}
@@ -776,10 +777,6 @@ func (r *Router) handleBackupCleanupTables(w http.ResponseWriter, req *http.Requ
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}
 }
-
-// formatThousands is a count with thousands separators, as the page writes counts (the one number style,
-// store.CountText).
-func formatThousands(n int) string { return store.CountText(n) }
 
 // notDeleted is each backup a clean-up couldn't delete, as the page names it.
 func notDeleted(failed []store.RotationFailure) []store.BackupNotDeleted {

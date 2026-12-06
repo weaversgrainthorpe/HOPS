@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -241,29 +242,29 @@ func backupNumberWords(c Change) string {
 	before := numberOf(c.Old)
 	w := "Backups: HOPS 3.2 has one setting for how many backups it keeps, instead of three. "
 	if c.Reason == reasonUnreadable {
-		return w + "Your old " + settingLabel(oldKeyBackupKeepCount) + " couldn't be read, so yours is now " + CountText(n) +
-			", the old default: HOPS keeps your newest " + CountText(n) + " backups, plus every one you pin. To keep more or " +
+		return w + "Your old " + settingLabel(oldKeyBackupKeepCount) + " couldn't be read, so yours is now " + counted.Text(n) +
+			", the old default: HOPS keeps your newest " + counted.Text(n) + " backups, plus every one you pin. To keep more or " +
 			"fewer: " + backupNumberHow
 	}
-	w += "Yours is now " + CountText(n) + ": HOPS keeps your newest " + CountText(n) + " backups, plus every one you pin. "
+	w += "Yours is now " + counted.Text(n) + ": HOPS keeps your newest " + counted.Text(n) + " backups, plus every one you pin. "
 	switch {
 	case c.Count > 0:
 		// Review L12: when the deleting starts (the first clean-up waits a day: once_done first-cleanup-wait), and
 		// that pinned ones are kept.
-		return w + "Before, it kept your newest " + CountText(before) + " and also every backup newer than " +
+		return w + "Before, it kept your newest " + counted.Text(before) + " and also every backup newer than " +
 			hopstime.DurationWords(time.Duration(c.Count)*24*time.Hour) + "; HOPS 3.2 doesn't keep backups by age, so from " +
 			"a day after the upgrade its automatic clean-ups delete the older ones that aren't pinned, beyond your newest " +
-			CountText(n) + ". To keep a backup: Settings › Backups, click its pin. To keep more: " + backupNumberHow
+			counted.Text(n) + ". To keep a backup: Settings › Backups, click its pin. To keep more: " + backupNumberHow
 	case before > n:
 		// Only from data no released HOPS wrote: 3.0 and 3.1 kept at most 100 by number.
-		return w + "Before, it kept your newest " + CountText(before) + ". To keep more: " + backupNumberHow
+		return w + "Before, it kept your newest " + counted.Text(before) + ". To keep more: " + backupNumberHow
 	case before < n:
 		// Brought up to the setting's least (review L11): "To keep fewer" can't be done, so the line asks nothing.
-		was := "your newest " + CountText(before)
+		was := "your newest " + counted.Text(before)
 		if before == 0 {
 			was = "none by number"
 		}
-		return w + "Before, it kept " + was + "; HOPS keeps at least " + CountText(n) + ". " + nothingToDo + ". To keep more: " +
+		return w + "Before, it kept " + was + "; HOPS keeps at least " + counted.Text(n) + ". " + nothingToDo + ". To keep more: " +
 			backupNumberHow
 	}
 	return w + "That is what it kept before. " + nothingToDo + ". To keep more or fewer: " + backupNumberHow
@@ -295,7 +296,7 @@ func settingsLineWords(c Change) string {
 	case c.Count == 1:
 		w += " The 1 setting you had never changed keeps its value, and a later HOPS can now improve it for you."
 	case c.Count > 1:
-		w += " The " + CountText(c.Count) + " settings you had never changed keep their values, and a later HOPS can now " +
+		w += " The " + counted.Text(c.Count) + " settings you had never changed keep their values, and a later HOPS can now " +
 			"improve them for you."
 	}
 	if numberOf(c.New) > 0 {
@@ -399,7 +400,7 @@ func oldWords(c Change) (string, bool) {
 		return entryFixedWords(c, area, name, named), true
 	case ChangeScansCleared:
 		// Owner, 2026-12-05 (line 4, "yes, ok").
-		scans := "the results of your " + CountText(c.Count) + " earlier scans were"
+		scans := "the results of your " + counted.Text(c.Count) + " earlier scans were"
 		if c.Count == 1 {
 			scans = "the results of your earlier scan were"
 		}

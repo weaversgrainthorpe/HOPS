@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // maxProblems caps how many problems a VerifyError lists.
@@ -36,8 +38,8 @@ func (e *VerifyError) PlainWords() bool {
 }
 
 func (e *VerifyError) Error() string {
-	return fmt.Sprintf("configdoc: verification failed (%d problem(s)): %s",
-		len(e.Problems), strings.Join(e.Problems, "; "))
+	return fmt.Sprintf("configdoc: verification failed (%s): %s",
+		counted.Words(len(e.Problems), "problem", "problems"), strings.Join(e.Problems, "; "))
 }
 
 type verifier struct {

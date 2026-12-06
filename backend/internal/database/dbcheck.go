@@ -16,6 +16,7 @@ import (
 
 	"modernc.org/sqlite"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
@@ -1024,7 +1025,7 @@ func (bm *BackupManager) recordCheckLocked(res CheckResult) {
 	switch {
 	case others > 0:
 		bm.dbProblems = &BackupProblem{Kind: ProblemDatabaseProblems, Trigger: res.Trigger, At: at, Count: others,
-			Reason: fmt.Sprintf("%d %s", others, map[bool]string{true: "problem", false: "problems"}[others == 1])}
+			Reason: counted.Words(others, "problem", "problems")}
 	case ranAll:
 		bm.dbProblems = nil
 	}

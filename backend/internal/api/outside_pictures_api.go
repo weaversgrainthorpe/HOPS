@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -166,11 +167,11 @@ func (r *Router) removedNotices() []notice {
 			if rec.CopiedBackgrounds > 0 {
 				where = append(where, "Your backgrounds › Uploads")
 			}
-			parts = append(parts, fmt.Sprintf("HOPS copied %s from other sites into HOPS (they are in %s)", countOf(n, "picture", "pictures"), strings.Join(where, " and ")))
+			parts = append(parts, fmt.Sprintf("HOPS copied %s from other sites into HOPS (they are in %s)", counted.Words(n, "picture", "pictures"), strings.Join(where, " and ")))
 		}
 		n := notice{ID: noticeRemovedPrefix + strconv.FormatInt(rec.ID, 10)}
 		if rec.Removed > 0 {
-			removed := fmt.Sprintf("removed %s it couldn't copy in: an icon now shows HOPS's generic icon, and a background what's behind it", countOf(rec.Removed, "picture", "pictures"))
+			removed := fmt.Sprintf("removed %s it couldn't copy in: an icon now shows HOPS's generic icon, and a background what's behind it", counted.Words(rec.Removed, "picture", "pictures"))
 			if len(parts) == 0 {
 				removed = "HOPS " + removed
 			}

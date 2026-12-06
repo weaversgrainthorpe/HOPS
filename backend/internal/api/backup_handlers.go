@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
@@ -495,10 +496,10 @@ func (r *Router) handleUploadBackup(w http.ResponseWriter, req *http.Request) {
 	case res.Legacy:
 		warnings = append(warnings, database.LegacyUploadWarning)
 	case len(res.Missing) > 0:
-		warnings = append(warnings, fmt.Sprintf("This backup was made without %s it uses (%s); they will show as broken after a restore", countOf(len(res.Missing), "picture", "pictures"), strings.Join(res.Missing, ", ")))
+		warnings = append(warnings, fmt.Sprintf("This backup was made without %s it uses (%s); they will show as broken after a restore", counted.Words(len(res.Missing), "picture", "pictures"), strings.Join(res.Missing, ", ")))
 	}
 	if len(res.Skipped) > 0 {
-		warnings = append(warnings, fmt.Sprintf("%s in this backup %s left out, and will show as broken after a restore: %s", countOf(len(res.Skipped), "picture", "pictures"), map[bool]string{true: "was", false: "were"}[len(res.Skipped) == 1], strings.Join(res.Skipped, "; ")))
+		warnings = append(warnings, fmt.Sprintf("%s in this backup %s left out, and will show as broken after a restore: %s", counted.Words(len(res.Skipped), "picture", "pictures"), map[bool]string{true: "was", false: "were"}[len(res.Skipped) == 1], strings.Join(res.Skipped, "; ")))
 	}
 	if len(warnings) > 0 {
 		out["warning"] = strings.Join(warnings, ". ")

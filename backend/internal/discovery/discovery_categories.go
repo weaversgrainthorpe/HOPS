@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
@@ -62,10 +63,8 @@ func (e *CategoryInUseError) Error() string {
 func DescribeUses(u CategoryUses) string {
 	var parts []string
 	add := func(n int, one, many string) {
-		if n == 1 {
-			parts = append(parts, "1 "+one)
-		} else if n > 1 {
-			parts = append(parts, fmt.Sprintf("%d %s", n, many))
+		if n > 0 {
+			parts = append(parts, counted.Words(n, one, many))
 		}
 	}
 	add(u.Detectors, "detector", "detectors")

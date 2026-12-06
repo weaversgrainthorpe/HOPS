@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
@@ -206,10 +207,10 @@ func (r *Router) undoCopies(c copyResult) string {
 	iconLeft := r.removeCreatedIcons(c.createdIcon)
 	var parts []string
 	if n := len(bgLeft); n > 0 {
-		parts = append(parts, countOf(n, "copy", "copies")+" it had made stayed in Your backgrounds › Uploads")
+		parts = append(parts, counted.Words(n, "copy", "copies")+" it had made stayed in Your backgrounds › Uploads")
 	}
 	if n := len(iconLeft); n > 0 {
-		parts = append(parts, countOf(n, "copy", "copies")+" it had made stayed in Your icons › Uploads")
+		parts = append(parts, counted.Words(n, "copy", "copies")+" it had made stayed in Your icons › Uploads")
 	}
 	if len(parts) == 0 {
 		return ""
@@ -664,7 +665,7 @@ func removedLines(rows []removedPicture) []string {
 	for i, row := range rows {
 		if i == maxLines {
 			lines = append(lines, fmt.Sprintf("And %s: Settings › Database › Removed pictures lists every one.",
-				countOf(len(rows)-maxLines, "more picture HOPS couldn't copy in was removed", "more pictures HOPS couldn't copy in were removed")))
+				counted.Words(len(rows)-maxLines, "more picture HOPS couldn't copy in was removed", "more pictures HOPS couldn't copy in were removed")))
 			break
 		}
 		var places []string

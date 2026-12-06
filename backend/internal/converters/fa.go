@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconnames"
 )
 
@@ -324,7 +325,7 @@ func (t *iconTally) notes() []string {
 	var out []string
 	if len(t.faUnknown) > 0 {
 		out = append(out, fmt.Sprintf("Not brought in: Font Awesome Pro or unknown icons for %s: %s. Font Awesome Free (built into HOPS) has no icon of that name. %s",
-			countOf(len(t.faUnknown), "tile or folder", "tiles or folders"), noteList(t.faUnknown), iconAdvice))
+			counted.Words(len(t.faUnknown), "tile or folder", "tiles or folders"), noteList(t.faUnknown), iconAdvice))
 	}
 	if len(t.faSolid) > 0 {
 		out = append(out, fmt.Sprintf("%s used the solid style: the regular style isn't in Font Awesome Free: %s.",
@@ -336,7 +337,7 @@ func (t *iconTally) notes() []string {
 			advice = folderIconAdvice
 		}
 		out = append(out, fmt.Sprintf("Not brought in: icons for %s, because HOPS's built-in icons (Dashboard Icons) have no icon called that: %s. %s",
-			countOf(len(t.notShipped), "tile or folder", "tiles or folders"), noteList(t.notShipped), advice))
+			counted.Words(len(t.notShipped), "tile or folder", "tiles or folders"), noteList(t.notShipped), advice))
 	}
 	var whys []string
 	for _, w := range lostReasonOrder {

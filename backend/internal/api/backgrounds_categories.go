@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // Background categories (Settings › Backgrounds' Manage categories dialog), checked as Settings › Icons checks its categories (icons_manage.go):
@@ -285,7 +287,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
 		writeJSONBody(w, map[string]any{
-			"error":        fmt.Sprintf("This category has %d background%s; choose where they go before deleting it.", count, plural(count)),
+			"error":        "This category has " + counted.Words(count, "background; choose where it goes before deleting it.", "backgrounds; choose where they go before deleting it."),
 			"status":       http.StatusConflict,
 			"pictureCount": count,
 		})

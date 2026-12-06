@@ -19,9 +19,9 @@ func TestStatusNotices(t *testing.T) {
 	}{
 		{"all well", status.Health{Took: time.Minute, Interval: five, Total: 10, Done: 10}, t0, nil},
 		{"a long pass in progress", status.Health{Running: true, Started: t0, Total: 1129, Done: 412, Interval: five}, t0.Add(12 * time.Minute),
-			[]string{"status-checks-behind", "Checking 1129 tiles has taken 12 minutes so far (412 done), longer than the check interval (5 minutes)"}},
+			[]string{"status-checks-behind", "Checking 1,129 tiles has taken 12 minutes so far (412 done), longer than the check interval (5 minutes)"}},
 		{"the last pass was slow", status.Health{Took: 22 * time.Minute, Total: 1129, Done: 1129, Interval: five}, t0,
-			[]string{"status-checks-behind", "took 22 minutes for 1129 tiles"}},
+			[]string{"status-checks-behind", "took 22 minutes for 1,129 tiles"}},
 		// One shared wording for lengths of time (owner, 2026-11-28): largest units first, never rounded up.
 		{"a slow pass said in the shared words", status.Health{Took: 6*time.Minute + 30*time.Second, Total: 40, Done: 40, Interval: five}, t0,
 			[]string{"status-checks-behind", "took 6 minutes 30 seconds for 40 tiles"}},

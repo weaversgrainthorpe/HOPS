@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
@@ -222,7 +223,7 @@ func (r *Router) addDiscoveryIconUses(usage map[string][]iconUse) error {
 		return fmt.Errorf("read the detectors: %w", err)
 	}
 	if len(problems) > 0 {
-		return fmt.Errorf("%d detector%s couldn't be read", len(problems), plural(len(problems)))
+		return fmt.Errorf("%s couldn't be read", counted.Words(len(problems), "detector", "detectors"))
 	}
 	for _, d := range dets {
 		if icon := discovery.NormaliseIcon(d.Icon); strings.HasPrefix(icon, "/") {
@@ -449,7 +450,7 @@ func (r *Router) handleDeleteIcon(w http.ResponseWriter, req *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusConflict)
 			writeJSONBody(w, map[string]any{
-				"error":  fmt.Sprintf("This icon is in use in %d place%s; deleting it would break those images.", len(uses), plural(len(uses))),
+				"error":  "This icon is in use in " + counted.Words(len(uses), "place; deleting it would break that picture.", "places; deleting it would break those pictures."),
 				"status": http.StatusConflict,
 				"usage":  uses,
 			})
@@ -700,7 +701,7 @@ func (r *Router) handleDeleteIconCategory(w http.ResponseWriter, req *http.Reque
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
 		writeJSONBody(w, map[string]any{
-			"error":     fmt.Sprintf("This category has %d icon%s; choose where they go before deleting it.", count, plural(count)),
+			"error":     "This category has " + counted.Words(count, "icon; choose where it goes before deleting it.", "icons; choose where they go before deleting it."),
 			"status":    http.StatusConflict,
 			"iconCount": count,
 		})
@@ -724,13 +725,6 @@ func (r *Router) handleDeleteIconCategory(w http.ResponseWriter, req *http.Reque
 		return
 	}
 	writeJSON(w, map[string]any{"success": true, "moved": moved})
-}
-
-func plural(n int) string {
-	if n == 1 {
-		return ""
-	}
-	return "s"
 }
 
 // decodeJSONBody decodes a small JSON request body (at most 64 KiB).
@@ -847,8 +841,8 @@ func (r *Router) iconLeftoverNotice() (notice, bool) {
 	}
 	return notice{
 		ID: "icon-leftover-files",
-		Text: fmt.Sprintf("HOPS couldn't remove %d deleted icon file%s from %s: %s. Delete %s by hand, or check that HOPS can write to that folder; "+
-			"HOPS tries again each time this page loads.", len(left), plural(len(left)), filepath.Join(r.config.DataDir, "icons"),
+		Text: fmt.Sprintf("HOPS couldn't remove %s from %s: %s. Delete %s by hand, or check that HOPS can write to that folder; "+
+			"HOPS tries again each time this page loads.", counted.Words(len(left), "deleted icon file", "deleted icon files"), filepath.Join(r.config.DataDir, "icons"),
 			strings.Join(left, ", "), map[bool]string{true: "it", false: "them"}[len(left) == 1]),
 		Level:  "warning",
 		Sticky: true,

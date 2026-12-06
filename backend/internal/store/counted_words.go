@@ -3,6 +3,8 @@ package store
 import (
 	"fmt"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // The words of the kinds whose lines can repeat with the same words (alikeAsOne): one function of (change, count) per
@@ -21,7 +23,7 @@ func (s some) of(a, one, several string) string {
 	if s.one() {
 		return a + " " + one
 	}
-	return CountText(s.n) + " " + several
+	return counted.Text(s.n) + " " + several
 }
 
 // pick is one's words or several's.
@@ -103,7 +105,7 @@ func countedWords(c Change, n int) (string, bool) {
 			"so restoring a backup that used " + s.pick("it", "one of them") + " would show that picture as missing. Nothing " +
 			"to do now", true
 	case ChangeNoticeFieldNotCarried:
-		return "Backups: HOPS's old saved notices about backups held " + s.pick("something", CountText(n)+" things") +
+		return "Backups: HOPS's old saved notices about backups held " + s.pick("something", counted.Text(n)+" things") +
 			" HOPS doesn't know, so " + s.pick("it wasn't", "they weren't") + " kept. Nothing you see has changed. " +
 			nothingToDo, true
 	case ChangeBackupNotRecorded:
@@ -139,7 +141,7 @@ func countedWords(c Change, n int) (string, bool) {
 			s.pick("that backup", "one of them") + " would show it as missing. Nothing to do now", true
 	case ChangeBackupPictureUnsure:
 		// Counted words, never "all 2 versions" or "the 1 version" (review 3.6c list r3, P6).
-		versions := "all " + CountText(c.Count) + " versions it has of it"
+		versions := "all " + counted.Text(c.Count) + " versions it has of it"
 		switch c.Count {
 		case 1:
 			versions = "the one version it has of it"
@@ -278,7 +280,7 @@ func yourBackups(c Change, s some) string {
 	case c.At != 0 && s.one():
 		return "your backup from " + BackupMomentMark
 	case c.At != 0:
-		return CountText(s.n) + " of your backups from " + BackupMomentMark
+		return counted.Text(s.n) + " of your backups from " + BackupMomentMark
 	}
 	return s.of("one", "of your backups", "of your backups")
 }
@@ -401,7 +403,7 @@ func oldFilesOf(rel string, s some) string {
 		return s.of("a", "file that came with one of your added backups", "files that came with your added backups")
 	case len(parts) == 2 && parts[0] == oldBackupsDir && strings.HasSuffix(parts[1], oldImageRecord):
 		return s.pick("HOPS's old record of the pictures one of your backups uses",
-			CountText(s.n)+" of HOPS's old records of the pictures your backups use")
+			counted.Text(s.n)+" of HOPS's old records of the pictures your backups use")
 	}
 	return s.of("a", "file", "files") + " HOPS no longer uses in its data folder"
 }

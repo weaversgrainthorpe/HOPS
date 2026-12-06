@@ -3,6 +3,8 @@ package store
 import (
 	"regexp"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // The words of a line that stands for several lines that read the same (alikeAsOne; review 3.6c list fixes, M1 and
@@ -16,7 +18,7 @@ func sameThingWords(c Change, w string, n int) string {
 	if m, ok := countedWords(c, n); ok {
 		return m
 	}
-	return countBeforeStep(w, "This happened "+CountText(n)+" times to "+thingAlone(c.Place))
+	return countBeforeStep(w, "This happened "+counted.Text(n)+" times to "+thingAlone(c.Place))
 }
 
 // manyThingsWords are the words w of c's line, said of n different things that read the same. Things of their own
@@ -32,14 +34,14 @@ func manyThingsWords(c Change, w string, n int, named bool) string {
 		switch c.Place.Kind {
 		case "":
 		case PlaceDashboard:
-			one, all = whereWords(c.Place)+": ", "Each of the "+CountText(n)+" dashboards named "+quotedText(nameOr(c.Place.Dashboard))+": "
+			one, all = whereWords(c.Place)+": ", "Each of the "+counted.Text(n)+" dashboards named "+quotedText(nameOr(c.Place.Dashboard))+": "
 		case PlaceTab:
 			one = whereWords(c.Place) + ": "
-			all = "Dashboard " + quotedText(nameOr(c.Place.Dashboard)) + ", each of the " + CountText(n) + " tabs named " +
+			all = "Dashboard " + quotedText(nameOr(c.Place.Dashboard)) + ", each of the " + counted.Text(n) + " tabs named " +
 				quotedText(nameOr(c.Place.Tab)) + ": "
 		default:
 			one = "the " + kindWord(c.Place.Kind) + " " + name
-			all = "each of the " + CountText(n) + " " + kindWord(c.Place.Kind) + "s named " + name
+			all = "each of the " + counted.Text(n) + " " + kindWord(c.Place.Kind) + "s named " + name
 		}
 		if one != "" && strings.Contains(w, one) {
 			return stepForSeveral(strings.Replace(w, one, all, 1))
@@ -51,10 +53,10 @@ func manyThingsWords(c Change, w string, n int, named bool) string {
 		}
 		if m := yourListNamedAlike.FindStringSubmatchIndex(w); m != nil {
 			what, quoted := w[m[2]:m[3]], w[m[4]:m[5]]
-			return stepForSeveral(w[:m[0]] + "each of your " + CountText(n) + " " + pluralOf(what) + " named " + quoted + w[m[1]:])
+			return stepForSeveral(w[:m[0]] + "each of your " + counted.Text(n) + " " + pluralOf(what) + " named " + quoted + w[m[1]:])
 		}
 	}
-	return countBeforeStep(w, "This happened "+CountText(n)+" times")
+	return countBeforeStep(w, "This happened "+counted.Text(n)+" times")
 }
 
 // yourListNamedAlike finds where a line names an entry of your lists ("your icon "router"", "your detector "Media

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -50,11 +51,11 @@ func (r *Router) statusNotices(now time.Time) []notice {
 	if h.Behind(now) {
 		var what string
 		if h.Running {
-			what = fmt.Sprintf("Checking %d tile%s has taken %s so far (%d done), longer than the check interval (%s). Tiles not checked yet show as unknown.",
-				h.Total, plural(h.Total), hopstime.DurationWords(now.Sub(h.Started)), h.Done, hopstime.DurationWords(h.Interval))
+			what = fmt.Sprintf("Checking %s has taken %s so far (%s done), longer than the check interval (%s). Tiles not checked yet show as unknown.",
+				counted.Words(h.Total, "tile", "tiles"), hopstime.DurationWords(now.Sub(h.Started)), counted.Text(h.Done), hopstime.DurationWords(h.Interval))
 		} else {
-			what = fmt.Sprintf("The last round of status checks took %s for %d tile%s, longer than the check interval (%s), so badges update less often than set.",
-				hopstime.DurationWords(h.Took), h.Total, plural(h.Total), hopstime.DurationWords(h.Interval))
+			what = fmt.Sprintf("The last round of status checks took %s for %s, longer than the check interval (%s), so badges update less often than set.",
+				hopstime.DurationWords(h.Took), counted.Words(h.Total, "tile", "tiles"), hopstime.DurationWords(h.Interval))
 		}
 		out = append(out, notice{
 			ID: "status-checks-behind",

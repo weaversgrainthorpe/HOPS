@@ -35,6 +35,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/converters"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -2322,13 +2323,13 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 
 	// Counted as the file brought them in (before matching by name), as the preview counts them;
 	// a skipped dashboard isn't imported, so it isn't counted.
-	var counted []configdoc.Obj
+	var notSkipped []configdoc.Obj
 	for i, d := range imported {
 		if choices == nil || choices[i] != importSkip {
-			counted = append(counted, d)
+			notSkipped = append(notSkipped, d)
 		}
 	}
-	counts := countImport(counted)
+	counts := countImport(notSkipped)
 	var iconMatchCount, assetsRestored int
 	var iconErr error
 	// Icon matching only touches the imported dashboards: it runs first (it reads the icons table
@@ -2575,7 +2576,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		carried = append(v2ImportedLines(v2Globals, imported, viewAt, func(i int) bool {
 			return choices != nil && choices[i] == importSkip
 		}), notCarried[len(v2Globals):]...)
-		message := fmt.Sprintf("Imported %s from %s format: %s", countOf(len(names), "dashboard", "dashboards"), importFormat, strings.Join(names, ", "))
+		message := fmt.Sprintf("Imported %s from %s format: %s", counted.Words(len(names), "dashboard", "dashboards"), importFormat, strings.Join(names, ", "))
 		if choices != nil {
 			message = fmt.Sprintf("Imported from %s format. %s", importFormat, summary.line())
 		}
@@ -2585,7 +2586,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			sizeItems = append(sizeItems, sizeNoteItems(withDashID(ic.changes, ic.dash), configdoc.Obj{"dashboards": []any{ic.dash}})...)
 		}
 		if len(sizeItems) > 0 {
-			message += ". " + countOf(len(sizeItems), "tile had a size HOPS does not recognise and is now Medium: ",
+			message += ". " + counted.Words(len(sizeItems), "tile had a size HOPS does not recognise and is now Medium: ",
 				"tiles had a size HOPS does not recognise and are now Medium: ") + strings.Join(sizeItems, "; ")
 		}
 		enlarged := []string{}
@@ -2595,7 +2596,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 		if len(enlarged) > 0 {
-			message += ". " + countOf(len(enlarged), "folder was enlarged: ", "folders were enlarged: ") + strings.Join(enlarged, "; ")
+			message += ". " + counted.Words(len(enlarged), "folder was enlarged: ", "folders were enlarged: ") + strings.Join(enlarged, "; ")
 		}
 		allRenames := append([]string{}, renames...)
 		if idRenames > 0 {
@@ -2606,7 +2607,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			message += ". " + rn
 		}
 		if len(skipped) > 0 {
-			message += ". Left out " + countOf(len(skipped), "thing", "things") + " from the file: " + strings.Join(skipped, "; ")
+			message += ". Left out " + counted.Words(len(skipped), "thing", "things") + " from the file: " + strings.Join(skipped, "; ")
 		}
 		checkThese := notCarriedWords(len(carried), len(v2Globals)) // said last: each line is under Check these
 		// Named after the merge, so a Keep both copy is named as stored; a
@@ -2621,23 +2622,24 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 		if len(unknownLines) > 0 {
-			checkThese += ". " + countOf(len(unknownLines), "dashboard has fields HOPS doesn't recognise",
+			checkThese += ". " + counted.Words(len(unknownLines), "dashboard has fields HOPS doesn't recognise",
 				"dashboards have fields HOPS doesn't recognise") + "; " + listedBelow(len(unknownLines))
 		}
 		if counts.FontAwesome > 0 {
-			message += ", brought in " + countOf(counts.FontAwesome, "Font Awesome icon", "Font Awesome icons") + " (built into HOPS: they show with no internet)"
+			message += ", brought in " + counted.Words(counts.FontAwesome, "Font Awesome icon (built into HOPS: it shows with no internet)",
+				"Font Awesome icons (built into HOPS: they show with no internet)")
 		}
 		if iconMatchCount > 0 {
-			message += ", matched " + countOf(iconMatchCount, "icon", "icons")
+			message += ", matched " + counted.Words(iconMatchCount, "icon", "icons")
 		}
 		if assetsRestored > 0 {
-			message += ", added " + countOf(assetsRestored, "picture", "pictures") + " from the file"
+			message += ", added " + counted.Words(assetsRestored, "picture", "pictures") + " from the file"
 		}
 		if iconErr != nil {
 			message += ". Icon auto-matching skipped: " + iconErr.Error()
 		}
 		if len(assetsFailed) > 0 {
-			message += ". " + countOf(len(assetsFailed), "picture", "pictures") + " from the file couldn't be added: " + strings.Join(assetsFailed, "; ")
+			message += ". " + counted.Words(len(assetsFailed), "picture", "pictures") + " from the file couldn't be added: " + strings.Join(assetsFailed, "; ")
 		}
 		message += checkThese
 		if assetsFailed == nil {
@@ -3595,7 +3597,7 @@ func (r *Router) backgroundDeleteAllowed(w http.ResponseWriter, req *http.Reques
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
 		writeJSONBody(w, map[string]any{
-			"error":  fmt.Sprintf("This background is in use in %d place%s; deleting it would leave those backgrounds empty.", len(uses), plural(len(uses))),
+			"error":  "This background is in use in " + counted.Words(len(uses), "place; deleting it would leave that background empty.", "places; deleting it would leave those backgrounds empty."),
 			"status": http.StatusConflict,
 			"usage":  uses,
 		})
