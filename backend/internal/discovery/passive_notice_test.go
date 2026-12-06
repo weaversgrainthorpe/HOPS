@@ -133,7 +133,7 @@ func TestEnrichDNS_ReverseFailuresBecomeWarning(t *testing.T) {
 	resolvConfPath = filepath.Join(t.TempDir(), "absent") // no AXFR attempt
 	// Task 161 (I3, N8): returned apart from the others, so the scan saves it typed.
 	names, ws := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints())
-	if !strings.HasPrefix(names, "Some device names may be missing: 1 of 1 addresses") {
+	if !strings.HasPrefix(names, "Some device names may be missing: 1 of 1 address couldn't be looked up") {
 		t.Fatalf("names warning = %q, want the reverse-DNS failure", names)
 	}
 	if hasWarning(ws, "Some device names may be missing") {

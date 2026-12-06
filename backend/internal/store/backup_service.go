@@ -4,12 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -657,7 +657,7 @@ func rotationFailedWords(done *RotationDone) string {
 	for i, f := range done.Failed {
 		parts[i] = "the one made at " + backupMadeWords(f.MadeAt) + " (" + f.Why + ")"
 	}
-	return "couldn't delete " + strconv.Itoa(len(done.Failed)) + " old backups: " + strings.Join(parts, "; ") +
+	return "couldn't delete " + counted.Text(len(done.Failed)) + " old backups: " + strings.Join(parts, "; ") +
 		". Delete them on Settings › Backups"
 }
 

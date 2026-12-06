@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"net/http"
 	"regexp"
 	"strings"
@@ -44,7 +45,7 @@ func rowTileProblem(tile configdoc.Obj) string {
 		"settings": settings, "tabs": []any{tab},
 	}
 	if ae := descriptionBoundsError(d, nil); ae != nil {
-		return fmt.Sprintf("Description is longer than %d characters", maxDescriptionRunes)
+		return "Description is longer than " + counted.Text(maxDescriptionRunes) + " characters"
 	}
 	// Task 195: the same rule as every save: never a picture at an outside address (Edit… and Add).
 	if outsidePictureError(d) != nil {

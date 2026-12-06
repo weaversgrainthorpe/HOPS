@@ -151,7 +151,7 @@ func TestDiscoveryRow_ValidatesEachOverride(t *testing.T) {
 		{"icon address", map[string]any{"iconUrl": "/icons/../x.png"}, "Icon: its image address can't be used"},
 		// Task 195: the same rule as every save: never a picture at an outside address, in any form.
 		{"outside icon", map[string]any{"iconUrl": "ftp://icons.example.invalid/x.png"}, "Icon: it is a picture at a web address on another site"},
-		{"description", map[string]any{"description": strings.Repeat("d", 5000)}, "Description is longer than 2000 characters"},
+		{"description", map[string]any{"description": strings.Repeat("d", 5000)}, "Description is longer than 2,000 characters"},
 		{"size", map[string]any{"size": "huge"}, "Size"},
 	}
 	for _, tc := range cases {

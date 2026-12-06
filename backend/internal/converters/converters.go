@@ -527,7 +527,7 @@ func homerMessage(homer HomerConfig, raw map[string]any) (*models.Group, []strin
 	}
 	body, cut := capNote(body)
 	if cut || messageCut {
-		notes = append(notes, fmt.Sprintf("Homer's message was longer than a HOPS note holds (%d characters): the note has its start.", MaxNoteRunes))
+		notes = append(notes, "Homer's message was longer than a HOPS note holds ("+counted.Text(MaxNoteRunes)+" characters): the note has its start.")
 	}
 	g := &models.Group{ID: "group-message", Name: folder, Entries: []models.Entry{noteTile("entry-message", heading, body)}}
 	return g, notes

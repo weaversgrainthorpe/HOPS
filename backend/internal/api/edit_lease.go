@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"net/http"
 	"regexp"
 	"sort"
@@ -359,12 +360,8 @@ func (r *Router) anyEditLeaseRefusal(lead string, w leaseWriter) *apiError {
 	l := live[first]
 	text := beingEditedText(name, l)
 	if more := len(ids) - 1; more > 0 {
-		word := "dashboards"
-		if more == 1 {
-			word = "dashboard"
-		}
-		text = fmt.Sprintf("\"%s\" is being edited in another browser (%s, since %s), and so is %d other %s. Save or discard there first.",
-			name, l.holder, leaseClock(l.since), more, word)
+		text = fmt.Sprintf("\"%s\" is being edited in another browser (%s, since %s), and so is %s. Save or discard there first.",
+			name, l.holder, leaseClock(l.since), counted.Words(more, "other dashboard", "other dashboards"))
 		if more > 1 {
 			text = strings.Replace(text, "and so is", "and so are", 1)
 		}

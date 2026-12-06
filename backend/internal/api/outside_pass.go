@@ -622,7 +622,7 @@ func (r *Router) outsideGivenUp() {
 	default:
 		still := "1 picture is still stored as it was."
 		if n > 1 {
-			still = fmt.Sprintf("%d pictures are still stored as they were.", n)
+			still = counted.Text(n) + " pictures are still stored as they were."
 		}
 		r.outsideProblem = "HOPS couldn't finish copying in the pictures from other sites that its data holds, twice, so " + still + outsideGivesUp
 	}
@@ -684,7 +684,7 @@ func removedLines(rows []removedPicture) []string {
 			add(u.Kind, u.Name)
 		}
 		if len(places) > 5 {
-			places = append(places[:5], fmt.Sprintf("%d more", len(places)-5))
+			places = append(places[:5], counted.Text(len(places)-5)+" more")
 		}
 		what, now := "The icon of", "it shows HOPS's generic icon now"
 		if row.Picture == "background" {

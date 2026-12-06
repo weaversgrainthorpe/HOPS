@@ -222,7 +222,7 @@ func (bm *BackupManager) rebuildIndexLocked(cause string, files []atticFile) (at
 		return fail(err)
 	}
 	// Counted words that agree with the count, and the file's place under Details (review 3.6c list r4, R4-4).
-	reason := fmt.Sprintf("The list of deleted images kept for older backups was %s; HOPS rebuilt it from the backups' records", cause)
+	reason := fmt.Sprintf("HOPS's list of older copies of pictures kept for older backups was %s; HOPS rebuilt it from the backups' records", cause)
 	if n := len(idx.Unknown); n > 0 {
 		reason += ". " + counted.Words(n, "older copy of a picture couldn't be matched to its name, so HOPS keeps it for now. It is cleared",
 			"older copies of pictures couldn't be matched to their names, so HOPS keeps them for now. They are cleared") +
@@ -1098,13 +1098,22 @@ func (bm *BackupManager) atticLarge(files []atticFile) *BackupProblem {
 			}
 		}
 	}
-	reason := fmt.Sprintf("Deleted images kept for older backups take %s (%d versions, in %s). They are kept because backups still use them; "+
-		"they are removed automatically once no backup does, so deleting backups you no longer need in Settings › Backups frees this space",
-		formatBytes(total), len(files), bm.AtticDir())
+	return &BackupProblem{Kind: ProblemAtticLarge, At: time.Now(), Reason: atticLargeWords(formatBytes(total), len(files), unknown),
+		Detail: "The folder: " + bm.AtticDir()}
+}
+
+// atticLargeWords: the older copies of pictures kept for older backups take size (n copies, unknown of them not matched
+// to a name), from the admin's side: counted words that agree with each count, the folder only under Details (review
+// 3.6c list r5, R5-5a).
+func atticLargeWords(size string, n, unknown int) string {
+	w := "Older copies of pictures kept for older backups take " + size + " (" + counted.Words(n, "copy", "copies") +
+		"). They are kept because backups still use them; they are removed automatically once no backup does, so " +
+		"deleting backups you no longer need in Settings › Backups frees this space"
 	if unknown > 0 {
-		reason += fmt.Sprintf(". %d of them couldn't be matched to their names: \"Delete leftover pictures\" in Settings › Backups clears those", unknown)
+		w += ". " + counted.Words(unknown, "of them couldn't be matched to its name", "of them couldn't be matched to their names") +
+			": \"Delete leftover pictures\" in Settings › Backups clears " + map[bool]string{true: "it", false: "them"}[unknown == 1]
 	}
-	return &BackupProblem{Kind: ProblemAtticLarge, At: time.Now(), Reason: reason}
+	return w
 }
 
 // readIndexOnlyLocked reads the index as it is, without rebuilding.

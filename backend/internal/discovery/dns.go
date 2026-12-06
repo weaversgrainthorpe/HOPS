@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io"
 	"log/slog"
@@ -101,7 +102,7 @@ func enrichDNSForHosts(ctx context.Context, allow hostAllowlist, hints *PassiveH
 	// DNS record. Runs concurrently across the host list.
 	if failed, total, firstErr := bulkReverseDNS(ctx, allowHostList(allow), hints); failed > 0 {
 		slog.Warn("discovery: reverse DNS failed for some addresses", "component", "discovery", "failed", failed, "total", total, "error", firstErr)
-		namesWarning = fmt.Sprintf("Some device names may be missing: %d of %d addresses couldn't be looked up.", failed, total)
+		namesWarning = "Some device names may be missing: " + counted.Text(failed) + " of " + counted.Words(total, "address", "addresses") + " couldn't be looked up."
 	}
 
 	// AXFR is opportunistic. Pick a resolver IP + a candidate zone; if

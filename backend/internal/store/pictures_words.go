@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"strings"
 )
 
@@ -87,7 +88,7 @@ func usesPhrase(uses []Use, more int) string {
 	}
 	s := strings.Join(parts, "; ")
 	if more > 0 {
-		s += fmt.Sprintf("; and %d more", more)
+		s += "; and " + counted.Text(more) + " more"
 	}
 	return s
 }

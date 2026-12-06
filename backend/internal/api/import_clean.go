@@ -171,7 +171,7 @@ func (c importCleanup) lines(dashboards int) []string {
 		}
 		s := strings.Join(parts, "; ")
 		if len(ps) > max {
-			s += fmt.Sprintf("; and %d more", len(ps)-max)
+			s += "; and " + counted.Text(len(ps)-max) + " more"
 		}
 		return s
 	}

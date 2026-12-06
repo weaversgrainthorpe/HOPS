@@ -285,6 +285,9 @@
           {#each others as f, i (i)}
             <li data-finding-kind={f.kind}>
               <span class="finding-text">{f.text}</span>
+              {#if f.detail}
+                <details class="problem-details"><summary>Details</summary><pre>{f.detail}</pre></details>
+              {/if}
               {#if f.place}
                 <UsagePlaces indent={false} places={[iconPlace(f.place, i)]} placesLabel={`Where problem ${i + 1} is`} onplacechanged={load} />
               {/if}
@@ -293,7 +296,7 @@
         </ul>
         {#if notListed > 0}
           <p class="more">
-            {notListed === 1 ? '1 more problem isn\'t' : `${notListed} more problems aren't`} listed. Fix these, then click Check
+            {notListed === 1 ? '1 more problem isn\'t' : `${formatCount(notListed)} more problems aren't`} listed. Fix these, then click Check
             database again to see the rest.
           </p>
         {/if}

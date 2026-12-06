@@ -768,7 +768,7 @@ func TestTheFileCountsWarningNeverSaysZeroForAGroupNotKept(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"an unknown number are behind your proxy", "an unknown number are public sites",
-		"an unknown number had a name HOPS couldn't look up", "an unknown number weren't read", "1 weren't checked"} {
+		"an unknown number had a name HOPS couldn't look up", "an unknown number weren't read", "1 wasn't checked"} {
 		if !strings.Contains(w, want) {
 			t.Errorf("%q doesn't say %q", w, want)
 		}

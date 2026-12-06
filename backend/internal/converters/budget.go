@@ -2,6 +2,7 @@ package converters
 
 import (
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"strings"
 	"unicode/utf8"
 
@@ -117,8 +118,8 @@ func (f *importFields) notes() []string {
 	if len(f.cut) == 0 {
 		return nil
 	}
-	return []string{fmt.Sprintf("Cut to HOPS's limits (names %d characters, descriptions %d, addresses %d): %s. A cut address may no longer open the page it did: check those tiles.",
-		MaxImportNameRunes, MaxImportDescriptionRunes, MaxImportURLBytes, noteList(f.cut))}
+	return []string{fmt.Sprintf("Cut to HOPS's limits (names %s characters, descriptions %s, addresses %s): %s. A cut address may no longer open the page it did: check those tiles.",
+		counted.Text(MaxImportNameRunes), counted.Text(MaxImportDescriptionRunes), counted.Text(MaxImportURLBytes), noteList(f.cut))}
 }
 
 // importBudget counts the bytes the dashboard will take as it is built.

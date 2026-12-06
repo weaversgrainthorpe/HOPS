@@ -117,7 +117,7 @@ type CheckFinding struct {
 	Kind string `json:"kind"`
 	// Text says what is wrong, in plain words.
 	Text string `json:"text"`
-	// Detail is SQLite's own report (damage only), for a "Details" fold.
+	// Detail is the technical words (SQLite's own report for damage; HOPS's own names of two linked lists), for a "Details" fold.
 	Detail string `json:"detail,omitempty"`
 	// Place is where it is (a dashboard, tab, folder or tile, by name and
 	// id), for Locate and Edit…: set by the data checker.
@@ -894,9 +894,9 @@ func missingTables(ctx context.Context, q CheckQuerier) ([]string, error) {
 // linkWords says, in plain words, that records of a table point at a missing
 // record of another, and where they are seen: one record, then n.
 var linkWords = map[string][2]string{
-	"icons\x00icon_categories":    {"1 icon in Settings › Icons is in a category that no longer exists", "%d icons in Settings › Icons are in a category that no longer exists"},
-	"sessions\x00users":           {"1 sign-in belongs to a user that no longer exists", "%d sign-ins belong to a user that no longer exists"},
-	"helper_move_keys\x00helpers": {"1 saved key belongs to a HOPS helper that no longer exists (Settings › HOPS helpers)", "%d saved keys belong to a HOPS helper that no longer exists (Settings › HOPS helpers)"},
+	"icons\x00icon_categories":    {"1 icon in Settings › Icons is in a category that no longer exists", "%s icons in Settings › Icons are in a category that no longer exists"},
+	"sessions\x00users":           {"1 sign-in belongs to a user that no longer exists", "%s sign-ins belong to a user that no longer exists"},
+	"helper_move_keys\x00helpers": {"1 saved key belongs to a HOPS helper that no longer exists (Settings › HOPS helpers)", "%s saved keys belong to a HOPS helper that no longer exists (Settings › HOPS helpers)"},
 }
 
 // scanTables are Discovery's tables that belong to a scan.
@@ -931,28 +931,31 @@ func foreignKeyCheck(ctx context.Context, q CheckQuerier, emit func(CheckFinding
 		return err
 	}
 	for _, p := range order {
-		emit(CheckFinding{Kind: FindingLink, Text: linkText(p.table, p.parent, counts[p])})
+		text, detail := linkText(p.table, p.parent, counts[p])
+		emit(CheckFinding{Kind: FindingLink, Text: text, Detail: detail})
 	}
 	return nil
 }
 
-// linkText says n records of table point at missing records of parent.
-func linkText(table, parent string, n int) string {
+// linkText says n records of table point at missing records of parent, in the admin's words and the one number style;
+// for lists the admin never sees by name, HOPS's own names for them go only under Details (review 3.6c list r5, R5-5b).
+func linkText(table, parent string, n int) (text, detail string) {
 	w, ok := linkWords[table+"\x00"+parent]
 	if !ok && parent == "scans" && scanTables[table] {
 		w, ok = [2]string{"1 saved Discovery result belongs to a scan that no longer exists (Settings › Discovery)",
-			"%d saved Discovery results belong to a scan that no longer exists (Settings › Discovery)"}, true
+			"%s saved Discovery results belong to a scan that no longer exists (Settings › Discovery)"}, true
 	}
 	if ok {
 		if n == 1 {
-			return w[0] + ". Nothing was changed."
+			return w[0] + ". Nothing was changed.", ""
 		}
-		return fmt.Sprintf(w[1], n) + ". Nothing was changed."
+		return fmt.Sprintf(w[1], counted.Text(n)) + ". Nothing was changed.", ""
 	}
+	detail = fmt.Sprintf("HOPS's %q list, linked to its %q list", table, parent)
 	if n == 1 {
-		return fmt.Sprintf("1 record in HOPS's %q list is linked to a record in its %q list that isn't there. Nothing was changed.", table, parent)
+		return "1 record HOPS keeps is linked to one that isn't there. Nothing was changed.", detail
 	}
-	return fmt.Sprintf("%d records in HOPS's %q list are linked to a record in its %q list that isn't there. Nothing was changed.", n, table, parent)
+	return counted.Text(n) + " records HOPS keeps are linked to ones that aren't there. Nothing was changed.", detail
 }
 
 func capitalizeFirst(s string) string {

@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"log/slog"
 	"net/http"
 	"os"
@@ -79,7 +79,7 @@ func picturesAtStart(db *sql.DB, dir, extra string) *notice {
 	parts := make([]string, 0, picturesListed+1)
 	for i, p := range c.Missing {
 		if i == picturesListed {
-			parts = append(parts, fmt.Sprintf("and %d more", len(c.Missing)-picturesListed))
+			parts = append(parts, "and "+counted.Text(len(c.Missing)-picturesListed)+" more")
 			break
 		}
 		parts = append(parts, strings.TrimSuffix(p.Plain(true), "."))

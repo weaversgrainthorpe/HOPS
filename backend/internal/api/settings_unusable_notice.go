@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -30,8 +31,8 @@ func (r *Router) settingsUnusableNotice() (notice, bool) {
 	text := fmt.Sprintf("HOPS can't use the saved value of %s, so it uses its default. "+
 		"Open Settings › Global settings, choose a value for it and click Save.", names[0])
 	if len(names) > 1 {
-		text = fmt.Sprintf("HOPS can't use the saved values of %d settings, so it uses its defaults for them: %s. "+
-			"Open Settings › Global settings, choose a value for each one and click Save.", len(names), strings.Join(names, ", "))
+		text = fmt.Sprintf("HOPS can't use the saved values of %s settings, so it uses its defaults for them: %s. "+
+			"Open Settings › Global settings, choose a value for each one and click Save.", counted.Text(len(names)), strings.Join(names, ", "))
 	}
 	return notice{ID: "settings-unusable", Text: text, Level: "warning", Sticky: true, Link: globalSettingsLink}, true
 }

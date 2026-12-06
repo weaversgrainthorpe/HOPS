@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io"
@@ -2325,15 +2326,8 @@ func (bm *BackupManager) deletePlanned(plan []RetentionDeletion) ([]string, erro
 	err := fmt.Errorf("couldn't delete %d old backups: %s", len(failed), strings.Join(failed, "; "))
 	slog.Error("old backups could not be deleted", "component", "backup", "error", err)
 	// The notice names each backup and why, in plain words (Task 172 §5).
-	reason := "the old backup " + words[0] + " couldn't be deleted"
-	if len(words) > 1 {
-		reason = fmt.Sprintf("%d old backups couldn't be deleted: %s", len(words), strings.Join(words, "; "))
-	}
-	if len(deleted) > 0 {
-		reason += fmt.Sprintf("; the other %d were deleted", len(deleted))
-	}
 	bm.mu.Lock()
-	bm.rotateErr = &BackupProblem{Kind: ProblemRotationFailed, At: time.Now(), Reason: reason}
+	bm.rotateErr = &BackupProblem{Kind: ProblemRotationFailed, At: time.Now(), Reason: rotationFailedReason(words, len(deleted))}
 	bm.mu.Unlock()
 	return deleted, err
 }
@@ -2403,4 +2397,20 @@ func copyFile(src, dst string) error {
 	}
 
 	return destFile.Sync()
+}
+
+// rotationFailedReason names each old backup a clean-up couldn't delete (words, each with why), and how many others it
+// did delete: counted words that agree with each count, in the one number style (review 3.6c list r5, R5-5).
+func rotationFailedReason(words []string, deleted int) string {
+	reason := "the old backup " + words[0] + " couldn't be deleted"
+	if len(words) > 1 {
+		reason = counted.Text(len(words)) + " old backups couldn't be deleted: " + strings.Join(words, "; ")
+	}
+	switch {
+	case deleted == 1:
+		reason += "; the other one was deleted"
+	case deleted > 1:
+		reason += "; the other " + counted.Text(deleted) + " were deleted"
+	}
+	return reason
 }

@@ -680,7 +680,7 @@ func (o *Orchestrator) runScan(scanID string) {
 
 	// Skip the active host probe entirely for passive-only scans.
 	if scan.Intensity != IntensityPassive {
-		o.setPhase(scanID, fmt.Sprintf("Checking %d addresses…", total))
+		o.setPhase(scanID, "Checking "+counted.Words(total, "address", "addresses")+"…")
 		// Worker pool — semaphore-bounded by the live setting.
 		maxParallel := o.settings.Int(settings.KeyDiscoveryMaxParallelProbes)
 		if maxParallel <= 0 {
@@ -767,12 +767,10 @@ func (o *Orchestrator) runScan(scanID string) {
 	if domainLinks != nil {
 		failed, added := domainLinks.revise(o.store, scanID)
 		if failed > 0 {
-			o.addWarning(scanID, counted.Words(failed, "row still uses its link by name", "rows still use their link by name")+
-				", although another machine has the same name: HOPS couldn't change them back to the address. Change them in the Tile address box. Details are in Settings › Logs.")
+			o.addWarning(scanID, NameLinkNotReverted(failed))
 		}
 		if added > 0 {
-			o.addWarning(scanID, counted.Words(added, "row was", "rows were")+
-				" already added as a tile with a link by name that another machine also has. Check the link of those tiles on your dashboard.")
+			o.addWarning(scanID, NameLinkAdded(added))
 		}
 		for _, msg := range unmarkedWarnings(domainLinks.unmarked) {
 			o.addWarning(scanID, msg)
@@ -1456,7 +1454,8 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 		// Only some questions couldn't be sent (Task 161, L5): said as that.
 		var partial *partialSendError
 		if errors.As(err, &partial) {
-			msg = fmt.Sprintf("Some devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't send %d of its %d questions for them (%s).", partial.unsent, partial.total, plainerr.Reason(partial.err))
+			msg = "Some devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't send " +
+				counted.Text(partial.unsent) + " of its " + counted.Words(partial.total, "question", "questions") + " for them (" + plainerr.Reason(partial.err) + ")."
 		}
 		o.addWarning(scanID, msg)
 	}
@@ -1984,4 +1983,25 @@ func NewID() string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
 	return hex.EncodeToString(b[:])
+}
+
+// NameLinkNotReverted is the warning for n results whose link by name HOPS couldn't change back to the address: the one
+// wording, here and in the store's stored warning (review 3.6c list r5, R5-5a: right at 1 too).
+func NameLinkNotReverted(n int) string {
+	if n == 1 {
+		return "1 result still uses its link by name, although another machine has the same name: HOPS couldn't change it " +
+			"back to the address. Change it in the Tile address box. Details are in Settings › Logs."
+	}
+	return counted.Text(n) + " results still use their link by name, although another machine has the same name: HOPS " +
+		"couldn't change them back to the address. Change them in the Tile address box. Details are in Settings › Logs."
+}
+
+// NameLinkAdded is the warning for n results already added as a tile with a link by name another machine also has.
+func NameLinkAdded(n int) string {
+	if n == 1 {
+		return "1 result was already added as a tile with a link by name that another machine also has. Check that tile's " +
+			"link on your dashboard."
+	}
+	return counted.Text(n) + " results were already added as tiles with a link by name that another machine also has. " +
+		"Check the link of those tiles on your dashboard."
 }

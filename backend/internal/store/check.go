@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"math"
 	"slices"
 	"strings"
@@ -101,7 +102,7 @@ func (c *checker) err() error {
 		return nil
 	}
 	if c.more > 0 {
-		c.problems = append(c.problems, Problem{Where: "and", Rule: fmt.Sprintf("%d more problems like these", c.more)})
+		c.problems = append(c.problems, Problem{Where: "and", Rule: counted.Words(c.more, "more problem like this", "more problems like these")})
 	}
 	return &Refusal{Problems: c.problems}
 }
@@ -152,7 +153,7 @@ func (c *checker) dashboardAll(d *Dashboard, kept map[string]Placement) error {
 		return c.err()
 	}
 	if len(d.Tabs) > MaxTabs {
-		c.add(dashWhere(d), fmt.Sprintf("it has more than %d tabs, the most one dashboard can have", MaxTabs), "")
+		c.add(dashWhere(d), "it has more than "+counted.Words(MaxTabs, "tab", "tabs")+", the most one dashboard can have", "")
 		return c.err()
 	}
 	if msg := boundsProblem(d); msg != "" {
@@ -186,10 +187,10 @@ func boundsProblem(d *Dashboard) string {
 		for _, it := range items {
 			count++
 			if count > MaxDashboardNodes {
-				return fmt.Sprintf("it has more than %d tiles and folders, the most one dashboard can have", MaxDashboardNodes)
+				return "it has more than " + counted.Text(MaxDashboardNodes) + " tiles and folders, the most one dashboard can have"
 			}
 			if depth > MaxNestingDepth {
-				return fmt.Sprintf("its folders are inside each other more than %d deep, the most HOPS allows", MaxNestingDepth)
+				return "its folders are inside each other more than " + counted.Text(MaxNestingDepth) + " deep, the most HOPS allows"
 			}
 			if it != nil && it.Folder != nil {
 				if msg := walk(it.Folder.Items, depth+1); msg != "" {
@@ -351,7 +352,7 @@ func (c *checker) background(where string, b *Background) {
 		hidden("colour", b.Color != "")
 		hidden("single picture", b.Picture != "")
 		if len(b.Images) > MaxSlides {
-			c.add(w, fmt.Sprintf("a slideshow can hold at most %d pictures; it has %d", MaxSlides, len(b.Images)), "")
+			c.add(w, "a slideshow can hold at most "+counted.Words(MaxSlides, "picture", "pictures")+"; it has "+counted.Text(len(b.Images)), "")
 		}
 		for _, ref := range b.Images {
 			c.pictureRef(w, ref)

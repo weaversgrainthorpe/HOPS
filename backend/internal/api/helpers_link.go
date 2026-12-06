@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"io"
 	"log/slog"
 	"net/http"
@@ -491,7 +492,7 @@ func tilesInUseText(n int) string {
 	if n == 1 {
 		return "1 tile runs scripts on this computer; removing it would stop that tile working."
 	}
-	return fmt.Sprintf("%d tiles run scripts on this computer; removing it would stop them working.", n)
+	return counted.Text(n) + " tiles run scripts on this computer; removing it would stop them working."
 }
 
 // tilesRunningOn counts the SSH script tiles that run on computer id.

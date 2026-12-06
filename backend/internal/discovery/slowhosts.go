@@ -3,6 +3,7 @@ package discovery
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"log/slog"
 	"sort"
 	"strings"
@@ -91,7 +92,7 @@ func OutOfTimeWarning(hosts []string) string {
 	var list string
 	switch {
 	case more > 0:
-		list = strings.Join(named, ", ") + fmt.Sprintf(" and %d more", more)
+		list = strings.Join(named, ", ") + " and " + counted.Text(more) + " more"
 	case len(named) == 1:
 		list = named[0]
 	default:

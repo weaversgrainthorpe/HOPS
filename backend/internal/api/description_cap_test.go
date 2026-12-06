@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // A tile's or folder's description is capped at maxDescriptionRunes on save
@@ -41,7 +42,7 @@ func TestSave_DescriptionCap(t *testing.T) {
 			item["description"] = long
 			code, resp := v3Put(c, "d1", d, 1)
 			msg, _ := resp["error"].(string)
-			if code != 400 || !strings.Contains(msg, fmt.Sprintf("longer than %d characters", maxDescriptionRunes)) ||
+			if code != 400 || !strings.Contains(msg, "longer than "+counted.Text(maxDescriptionRunes)+" characters") ||
 				!strings.Contains(msg, fmt.Sprintf("%q", item["name"])) {
 				t.Fatalf("save with a %d-character description: %d %v, want 400 naming the %s", maxDescriptionRunes+1, code, resp, kind)
 			}
@@ -91,7 +92,7 @@ func TestImport_DescriptionCap(t *testing.T) {
 		}
 		cfg := env["config"].(map[string]any)
 		textNode(configdoc.Obj(cfg), 0, "folder")["description"] = long
-		importRefusedWith(t, c, db, v3ExportOf(t, cfg), "Not imported", fmt.Sprintf("longer than %d characters", maxDescriptionRunes))
+		importRefusedWith(t, c, db, v3ExportOf(t, cfg), "Not imported", "longer than "+counted.Text(maxDescriptionRunes)+" characters")
 	})
 	t.Run("v2", func(t *testing.T) {
 		router, db := setupTestRouter(t)
@@ -99,7 +100,7 @@ func TestImport_DescriptionCap(t *testing.T) {
 		d := v2Dash("a", "Alpha", "/alpha")
 		g := d["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})
 		g["entries"].([]interface{})[0].(map[string]interface{})["description"] = long
-		importRefusedWith(t, c, db, v2File(d), "Not imported", `"Alpha"`, `"Checked"`, fmt.Sprintf("longer than %d characters", maxDescriptionRunes))
+		importRefusedWith(t, c, db, v2File(d), "Not imported", `"Alpha"`, `"Checked"`, "longer than "+counted.Text(maxDescriptionRunes)+" characters")
 	})
 }
 

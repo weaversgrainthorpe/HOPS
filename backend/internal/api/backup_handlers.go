@@ -623,7 +623,7 @@ func listingProblems(backups []database.BackupInfo, listing database.BackupListi
 	if n := len(listing.Unreadable); n > 0 {
 		what := "1 backup file couldn't be read, so it isn't listed: "
 		if n > 1 {
-			what = fmt.Sprintf("%d backup files couldn't be read, so they aren't listed: ", n)
+			what = counted.Text(n) + " backup files couldn't be read, so they aren't listed: "
 		}
 		out = append(out, database.BackupProblem{Kind: ProblemBackupsUnreadable, At: now,
 			Reason: what + strings.Join(listing.Unreadable, ", ") + ". Check that HOPS can read its backups folder, in its data folder (" + dataFolderHow + ")."})

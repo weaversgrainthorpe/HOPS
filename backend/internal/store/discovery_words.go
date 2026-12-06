@@ -299,7 +299,8 @@ func reasonIn(detail string) string { return inBrackets(detail) }
 // words: today's sentences, kind for kind.
 var warningKinds = map[string]func(w Warning, c warningContext) string{
 	"names-missing": func(w Warning, _ warningContext) string {
-		return fmt.Sprintf("Some device names may be missing: %d of %d addresses couldn't be looked up.", w.Count, w.Total)
+		return "Some device names may be missing: " + counted.Text(w.Count) + " of " + counted.Words(w.Total, "address", "addresses") +
+			" couldn't be looked up."
 	},
 	"dns-settings-unreadable": func(w Warning, _ warningContext) string {
 		return "Names on your local domain may be missing: HOPS couldn't read this computer's name server settings" + reasonIn(w.Detail) + "."
@@ -314,7 +315,8 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "Devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't listen for them here" + reasonIn(w.Detail) + "."
 	},
 	"mdns-partial": func(w Warning, _ warningContext) string {
-		return fmt.Sprintf("Some devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't send %d of its %d questions for them", w.Count, w.Total) + reasonIn(w.Detail) + "."
+		return "Some devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't send " +
+			counted.Text(w.Count) + " of its " + counted.Words(w.Total, "question", "questions") + " for them" + reasonIn(w.Detail) + "."
 	},
 	"ssdp-capped": func(w Warning, _ warningContext) string {
 		return fmt.Sprintf("Some smart TVs and media players may be missing: more than %d devices answered, and HOPS asks only the first %d what they are.", w.Count, w.Count)
@@ -360,12 +362,10 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan" + reasonIn(w.Detail) + ". Click New scan in Settings › Discovery and type the addresses again."
 	},
 	"name-link-not-reverted": func(w Warning, _ warningContext) string {
-		return counted.Words(w.Count, "result still uses its link by name", "results still use their link by name") +
-			", although another machine has the same name: HOPS couldn't change them back to the address. Change them in the Tile address box. Details are in Settings › Logs."
+		return discovery.NameLinkNotReverted(w.Count)
 	},
 	"name-link-added": func(w Warning, _ warningContext) string {
-		return counted.Words(w.Count, "result was", "results were") +
-			" already added as a tile with a link by name that another machine also has. Check the link of those tiles on your dashboard."
+		return discovery.NameLinkAdded(w.Count)
 	},
 	"tile-not-marked": func(w Warning, _ warningContext) string {
 		return "HOPS couldn't mark the tile " + quoted(w.Subject) + " as having a name another machine also has. Open that tile on your dashboard and check its link. Details are in Settings › Logs."
@@ -393,17 +393,24 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 	},
 	"file-counts": func(_ Warning, c warningContext) string {
 		// A group with no count (a restored check, whose backup didn't keep it) is "an unknown number", never 0 (R2).
-		g := func(group string) string {
+		// The words of the discovery package's own summary (filecheck.go sayOutcome), each verb agreeing with its count
+		// and "results", one noun for both twins (review 3.6c list r5, R5-5a).
+		g := func(group, one, many, unknown string) string {
 			n, known := c.counts[group]
 			if !known {
-				return "an unknown number"
+				return "an unknown number " + unknown
 			}
-			return strconv.Itoa(n)
+			return counted.Words(n, one, many)
 		}
-		return fmt.Sprintf("Your file had %s: %d became results, %s are other paths of a result, %s are behind your proxy, %s are public sites, %s had a name HOPS couldn't look up, %s didn't answer, %s answered without a page, %s weren't checked and %s weren't read.",
-			counted.Words(c.found, "address", "addresses"), c.rows, g(discovery.FileGroupOtherPath), g(discovery.FileGroupBehind),
-			g(discovery.FileGroupPublic), g(discovery.FileGroupLookup), g(discovery.FileGroupNoAnswer),
-			g(discovery.FileGroupNotPage), g(discovery.FileGroupNotChecked), g(discovery.FileGroupNotRead))
+		return "Your file had " + counted.Words(c.found, "address", "addresses") + ": " + counted.Words(c.rows, "became a result", "became results") + ", " +
+			g(discovery.FileGroupOtherPath, "is another path of a result", "are other paths of a result", "are other paths of a result") + ", " +
+			g(discovery.FileGroupBehind, "is behind your proxy", "are behind your proxy", "are behind your proxy") + ", " +
+			g(discovery.FileGroupPublic, "is a public site", "are public sites", "are public sites") + ", " +
+			g(discovery.FileGroupLookup, "had a name HOPS couldn't look up", "had a name HOPS couldn't look up", "had a name HOPS couldn't look up") + ", " +
+			g(discovery.FileGroupNoAnswer, "didn't answer", "didn't answer", "didn't answer") + ", " +
+			g(discovery.FileGroupNotPage, "answered without a page", "answered without a page", "answered without a page") + ", " +
+			g(discovery.FileGroupNotChecked, "wasn't checked", "weren't checked", "weren't checked") + " and " +
+			g(discovery.FileGroupNotRead, "wasn't read", "weren't read", "weren't read") + "."
 	},
 	"file-count-lost": func(w Warning, _ warningContext) string {
 		return "HOPS lost count of " + counted.Words(w.Count, "address", "addresses") + " from your file, so the groups below don't add up. Details are in Settings › Logs."

@@ -119,6 +119,32 @@ describe('DatabaseCheck', () => {
     expect(screen.queryByTestId('database-check-ok')).toBeNull();
   });
 
+  // Review 3.6c list r5, R5-5b: a link between two of HOPS's own lists is said in the admin's words; HOPS's names for
+  // those lists are only under Details.
+  it('a link problem in lists the admin never sees by name: plain words, the lists under Details', async () => {
+    vi.mocked(getDatabaseCheck).mockResolvedValue(
+      idle(
+        result({
+          outcome: 'problems',
+          count: 1,
+          findings: [
+            {
+              kind: 'link',
+              text: "1 record HOPS keeps is linked to one that isn't there. Nothing was changed.",
+              detail: 'HOPS\'s "edit_leases" list, linked to its "dashboards" list'
+            }
+          ]
+        })
+      )
+    );
+    render(DatabaseCheck);
+    const list = await screen.findByTestId('database-check-problems');
+    expect(list.querySelector('.finding-text')!.textContent).toBe("1 record HOPS keeps is linked to one that isn't there. Nothing was changed.");
+    const details = list.querySelector('details.problem-details')!;
+    expect(details.querySelector('summary')!.textContent).toBe('Details');
+    expect(details.querySelector('pre')!.textContent).toContain('edit_leases');
+  });
+
   it('damaged: the shared error look, plain words first, SQLite report under Details', async () => {
     vi.mocked(getDatabaseCheck).mockResolvedValue(
       idle(

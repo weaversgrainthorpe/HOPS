@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"log/slog"
 	"math"
 	"net/http"
@@ -244,7 +245,7 @@ func unknownRefusal(fs []configdoc.UnknownField) *apiError {
 	}
 	list := strings.Join(names, "; ")
 	if len(fs) > maxUnknownListed {
-		list += fmt.Sprintf(" and %d more", len(fs)-maxUnknownListed)
+		list += " and " + counted.Text(len(fs)-maxUnknownListed) + " more"
 	}
 	return newAPIError(http.StatusBadRequest, "Not saved: HOPS doesn't recognise these fields: "+list+". Remove them and save again.")
 }
@@ -294,7 +295,7 @@ func descriptionBoundsError(d configdoc.Obj, kept map[string]bool) *apiError {
 			kind = "folder"
 		}
 		name, _ := n["name"].(string)
-		ae = newAPIError(http.StatusBadRequest, fmt.Sprintf("The description of %s %q is longer than %d characters", kind, name, maxDescriptionRunes))
+		ae = newAPIError(http.StatusBadRequest, fmt.Sprintf("The description of %s %q is longer than %s characters", kind, name, counted.Text(maxDescriptionRunes)))
 		return false
 	})
 	return ae

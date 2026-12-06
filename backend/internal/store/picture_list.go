@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"image"
 	_ "image/gif"  // a GIF's size, for the list
 	_ "image/jpeg" // a JPEG's size
@@ -386,8 +386,7 @@ func buildBackgroundCatalogue() *catalogue {
 		c.entries = append(c.entries, e)
 	}
 	if unread > 0 {
-		c.problem = fmt.Sprintf("HOPS couldn't read the size of %d of its built-in backgrounds, so their previews don't say it. "+
-			"Every background still works", unread)
+		c.problem = builtInSizesUnread(unread)
 	}
 	c.finish()
 	return c
@@ -1113,4 +1112,15 @@ LEFT JOIN picture_files f ON f.sha256 = t.picture_sha256`
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// builtInSizesUnread says that HOPS couldn't read the size of n of its built-in backgrounds, agreeing with n (review 3.6c
+// list r5, R5-5a).
+func builtInSizesUnread(n int) string {
+	if n == 1 {
+		return "HOPS couldn't read the size of 1 of its built-in backgrounds, so its preview doesn't say it. Every " +
+			"background still works"
+	}
+	return "HOPS couldn't read the size of " + counted.Text(n) + " of its built-in backgrounds, so their previews don't say " +
+		"it. Every background still works"
 }

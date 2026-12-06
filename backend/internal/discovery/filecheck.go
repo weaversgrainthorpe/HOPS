@@ -572,7 +572,7 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 		r.o.progressNotSaved(r.scanID, "check", err)
 	}
 	if len(names) > 0 {
-		r.o.setPhase(r.scanID, r.passLead()+fmt.Sprintf("Looking up %d names to see which are on your home network…", r.total))
+		r.o.setPhase(r.scanID, r.passLead()+lookingUpNames(r.total))
 	}
 
 	var mu sync.Mutex
@@ -698,7 +698,7 @@ func (r *fileCheckRun) check(ctx context.Context, kept []FileAddress) {
 	if len(kept) == 0 {
 		return
 	}
-	r.o.setPhase(r.scanID, r.passLead()+fmt.Sprintf("Checking %d addresses from your file…", len(kept)))
+	r.o.setPhase(r.scanID, r.passLead()+"Checking "+counted.Words(len(kept), "address", "addresses")+" from your file…")
 	sites := fileSites(kept)
 	started := make([]bool, len(sites))
 	jobs := make(chan int)
@@ -985,8 +985,8 @@ func (r *fileCheckRun) sayOutcome(noted bool) {
 	s, id, o := r.sum, r.scanID, r.o
 	if !noted {
 		// Each count's verb agrees with it (review 3.6c list r4, R4-4), in the one number style (R4-5).
-		o.addWarning(id, "Your file had "+counted.Words(s.Found, "address", "addresses")+": "+counted.Text(s.Rows)+" became rows, "+
-			counted.Words(s.OtherPaths, "is another path of a row", "are other paths of a row")+", "+
+		o.addWarning(id, "Your file had "+counted.Words(s.Found, "address", "addresses")+": "+counted.Words(s.Rows, "became a result", "became results")+", "+
+			counted.Words(s.OtherPaths, "is another path of a result", "are other paths of a result")+", "+
 			counted.Words(s.BehindProxy, "is behind your proxy", "are behind your proxy")+", "+
 			counted.Words(s.Public, "is a public site", "are public sites")+", "+
 			counted.Text(s.LookupFailed)+" had a name HOPS couldn't look up, "+counted.Text(s.NoAnswer)+" didn't answer, "+
@@ -1033,3 +1033,12 @@ const fileCheckCountsNotKept = "HOPS couldn't save this check's counts, so this 
 // AddWarning adds a warning to a scan's results page (the API's own
 // problems with a scan it started, said where the scan's are).
 func (o *Orchestrator) AddWarning(scanID, msg string) { o.addWarning(scanID, msg) }
+
+// lookingUpNames is the progress line while the check looks up n names, agreeing with n, in the one number style
+// (review 3.6c list r5, R5-5).
+func lookingUpNames(n int) string {
+	if n == 1 {
+		return "Looking up 1 name to see whether it is on your home network…"
+	}
+	return "Looking up " + counted.Text(n) + " names to see which are on your home network…"
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -263,7 +264,7 @@ func (r *Router) tablesDashboardChecks(ctx context.Context, d, prev *store.Dashb
 		if it.Kind == store.KindFolder {
 			kind = "folder"
 		}
-		ae = newAPIError(http.StatusBadRequest, fmt.Sprintf("The description of %s %q is longer than %d characters", kind, it.Name, maxDescriptionRunes))
+		ae = newAPIError(http.StatusBadRequest, fmt.Sprintf("The description of %s %q is longer than %s characters", kind, it.Name, counted.Text(maxDescriptionRunes)))
 	})
 	if ae != nil {
 		return ae
@@ -294,7 +295,7 @@ func droppedWords(dropped []store.Dropped) string {
 	parts := make([]string, 0, droppedListed+1)
 	for i, x := range dropped {
 		if i == droppedListed {
-			parts = append(parts, fmt.Sprintf("and %d more", len(dropped)-droppedListed))
+			parts = append(parts, "and "+counted.Text(len(dropped)-droppedListed)+" more")
 			break
 		}
 		parts = append(parts, x.Plain())

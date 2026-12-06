@@ -185,7 +185,7 @@ func addressLines(tiles, away []addressLeftOut, dashboards int) []string {
 		}
 		s := strings.Join(parts, "; ")
 		if len(ls) > max {
-			s += fmt.Sprintf("; and %d more", len(ls)-max)
+			s += "; and " + counted.Text(len(ls)-max) + " more"
 		}
 		return s
 	}

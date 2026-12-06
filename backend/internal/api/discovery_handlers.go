@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"log/slog"
 	"net"
 	"net/http"
@@ -1705,7 +1706,7 @@ func goneText(known map[string]discovery.Replacement, ids []string) string {
 	if len(ids) == 1 {
 		b.WriteString("1 of the results is no longer there")
 	} else {
-		fmt.Fprintf(&b, "%d of the results are no longer there", len(ids))
+		b.WriteString(counted.Text(len(ids)) + " of the results are no longer there")
 	}
 	// Only a network scan from before 3.2 replaced rows (a name found on its home domain; scans no
 	// longer do, Task 110), so only for those does it say "the scan"; otherwise the words name
@@ -1717,7 +1718,7 @@ func goneText(known map[string]discovery.Replacement, ids []string) string {
 		if unknown == 1 {
 			b.WriteString(", and 1 more was removed")
 		} else if unknown > 1 {
-			fmt.Fprintf(&b, ", and %d more were removed", unknown)
+			b.WriteString(", and " + counted.Text(unknown) + " more were removed")
 		}
 	} else {
 		b.WriteString(" (replaced or removed after the page listed them)")

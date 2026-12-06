@@ -132,7 +132,7 @@ func keyList(names []string, sep string) string {
 func keyListN(shown []string, total int, sep string) string {
 	out := strings.Join(shown, sep)
 	if total > len(shown) {
-		out += fmt.Sprintf("%sand %d more", sep, total-len(shown))
+		out += sep + "and " + counted.Text(total-len(shown)) + " more"
 	}
 	return out
 }

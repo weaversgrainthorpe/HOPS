@@ -3,6 +3,7 @@ package converters
 import (
 	"bytes"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"net/url"
 	"strings"
 	"unicode/utf8"
@@ -92,7 +93,7 @@ func (u *unopenable) notes(what string) []string {
 	const max = 8
 	shown := strings.Join(u.items[:min(len(u.items), max)], "; ")
 	if len(u.items) > max {
-		shown += fmt.Sprintf("; and %d more", len(u.items)-max)
+		shown += "; and " + counted.Text(len(u.items)-max) + " more"
 	}
 	folders := ""
 	if len(u.folders) > 0 {

@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"errors"
-	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -68,7 +68,7 @@ func (bm *BackupManager) checkBackupFiles(ctx context.Context) CheckPart {
 	}
 	if len(couldnt) > 0 {
 		part.State = PartCouldnt
-		part.Reason = fmt.Sprintf("HOPS couldn't check %d of the backups", len(couldnt))
+		part.Reason = "HOPS couldn't check " + counted.Text(len(couldnt)) + " of the backups"
 		part.UncheckedBackups = couldnt
 	}
 	return part

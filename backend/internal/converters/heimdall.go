@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"io/fs"
 	"regexp"
 	"sort"
@@ -360,7 +361,7 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 	if len(hidden) > 0 {
 		were := "1 tag wasn't"
 		if len(hidden) > 1 {
-			were = fmt.Sprintf("%d tags weren't", len(hidden))
+			were = counted.Text(len(hidden)) + " tags weren't"
 		}
 		notes = append(notes, fmt.Sprintf("Not brought in: that %s shown on Heimdall's home dashboard or tag list: %s. HOPS shows each tag's folder like any other; to hide one, delete the folder in edit mode, or close it so it starts closed.", were, noteList(hidden)))
 	}
