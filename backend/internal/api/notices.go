@@ -57,6 +57,9 @@ type sizeNoteState struct {
 	// before the list for how many it lists); unset, it is the tile-size notice.
 	prefix string
 	lead   func(n int) string
+	// tail, when set, is the words after the list for how many it lists (without the closing full stop); unset,
+	// the list ends the notice.
+	tail func(n int) string
 	// unsaved is why the list could not be saved to armed_notices (empty when
 	// it was, or was never tried): the notice then says so.
 	unsaved string
@@ -78,11 +81,14 @@ func (s *sizeNoteState) notice() (notice, bool) {
 	if len(s.items) == 0 {
 		return notice{}, false
 	}
-	lead, prefix := s.lead, s.prefix
+	lead, tail, prefix := s.lead, s.tail, s.prefix
 	if prefix == "" {
-		lead, prefix = tileSizesLead, noticeTileSizesPrefix
+		lead, tail, prefix = tileSizesLead, tileSizesTail, noticeTileSizesPrefix
 	}
 	text := lead(len(s.items)) + strings.Join(s.items, "; ") + "."
+	if tail != nil {
+		text += " " + tail(len(s.items)) + "."
+	}
 	h := fnv.New32a()
 	h.Write([]byte(text)) // #nosec G104 -- hash.Hash.Write never returns an error
 	n := notice{ID: fmt.Sprintf("%s%08x", prefix, h.Sum32()), Text: text}
@@ -97,25 +103,30 @@ func (s *sizeNoteState) notice() (notice, bool) {
 	return n, true
 }
 
-// tileSizesLead is the start-up tile-size notice's words before its n tiles: counted, with the import result's
-// click path (review 3.6c list r6, R6-8: tenet 12).
+// tileSizesLead and tileSizesTail are THE words around n tiles whose size HOPS didn't know: the start-up notice and
+// the import result (review 3.6c list r6, R6-8; r7, R7-9: one wording, one order). The tail has no closing full stop.
 func tileSizesLead(n int) string {
+	return counted.Words(n, "tile had a size HOPS doesn't know and is now Medium: ",
+		"tiles had a size HOPS doesn't know and are now Medium: ")
+}
+
+func tileSizesTail(n int) string {
+	how := "To change one"
 	if n == 1 {
-		return "1 tile had a size HOPS doesn't know, so it is now Medium. To change it: open its dashboard, click the " +
-			"pencil in the top bar, then the tile's pencil, and choose a size. The tile: "
+		how = "To change it"
 	}
-	return counted.Text(n) + " tiles had a size HOPS doesn't know, so they are now Medium. To change one: open its " +
-		"dashboard, click the pencil in the top bar, then the tile's pencil, and choose a size. The tiles: "
+	return how + ": open its dashboard, click the pencil in the top bar, then the tile's pencil, and choose a size"
 }
 
 // grownLead is the start-up "folders made bigger" notice's words before its n folders: counted, concise, and how
-// much it matters ("Nothing to do"), as the upgrade list's line says it (review 3.6c list r6, R6-2).
+// much it matters ("Nothing to do"), in the upgrade list's own order (store.ChangeFolderGrown: "was slightly too …
+// for HOPS 3.2, so it is now a little …"; review 3.6c list r6, R6-2; r7, R7-8).
 func grownLead(n int) string {
 	if n == 1 {
-		return "HOPS 3.2 made 1 folder a little bigger, as it was slightly too small for it. Nothing was lost. Nothing " +
+		return "1 folder was slightly too small for HOPS 3.2, so it is now a little bigger. Nothing was lost. Nothing " +
 			"to do, but you may want to look at its tab and tidy it: "
 	}
-	return "HOPS 3.2 made " + counted.Text(n) + " folders a little bigger, as they were slightly too small for it. " +
+	return counted.Text(n) + " folders were slightly too small for HOPS 3.2, so they are now a little bigger. " +
 		"Nothing was lost. Nothing to do, but you may want to look at their tabs and tidy them: "
 }
 

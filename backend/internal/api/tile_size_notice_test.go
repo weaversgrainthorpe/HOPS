@@ -75,9 +75,10 @@ func TestStartup_UnknownTileSizeIsMediumWithNotice(t *testing.T) {
 	}
 	assertSizeNoticeText(t, n["text"].(string))
 	// Review 3.6c list r6, R6-8: counted, and the import result's click path, never "in the editor".
-	if want := `2 tiles had a size HOPS doesn't know, so they are now Medium. To change one: open its dashboard, click the ` +
-		`pencil in the top bar, then the tile's pencil, and choose a size. The tiles: "A" on dashboard "Home" (was ` +
-		`"custom"); "D" on dashboard "Home".`; n["text"] != want {
+	// Review 3.6c list r7, R7-9: the import result's own words and order.
+	if want := `2 tiles had a size HOPS doesn't know and are now Medium: "A" on dashboard "Home" (was "custom"); "D" on ` +
+		`dashboard "Home". To change one: open its dashboard, click the pencil in the top bar, then the tile's pencil, ` +
+		`and choose a size.`; n["text"] != want {
 		t.Errorf("notice:\n got %q\nwant %q", n["text"], want)
 	}
 	t.Logf("NOTICE tile sizes HOPS doesn't know, several tiles: %s", n["text"])

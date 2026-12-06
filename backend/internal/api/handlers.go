@@ -2581,10 +2581,8 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		}
 		if len(sizeItems) > 0 {
 			// The upgrade list's words (review 3.6c list r5, R5-7): "doesn't", and what to do.
-			message += ". " + counted.Words(len(sizeItems), "tile had a size HOPS doesn't know and is now Medium: ",
-				"tiles had a size HOPS doesn't know and are now Medium: ") + strings.Join(sizeItems, "; ") + ". " +
-				map[bool]string{true: "To change it", false: "To change one"}[len(sizeItems) == 1] + ": open its dashboard, " +
-				"click the pencil in the top bar, then the tile's pencil, and choose a size"
+			// THE words, shared with the start-up notice (review 3.6c list r7, R7-9).
+			message += ". " + tileSizesLead(len(sizeItems)) + strings.Join(sizeItems, "; ") + ". " + tileSizesTail(len(sizeItems))
 		}
 		// Each folder made bigger is said once: counted here, and its own line in the upgrade list's words under the result
 		// (review 3.6c list r5, R5-4); named after the merge, so a renamed dashboard is named as stored.
