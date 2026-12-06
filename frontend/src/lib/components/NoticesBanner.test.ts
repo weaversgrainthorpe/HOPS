@@ -407,6 +407,21 @@ describe('NoticesBanner: a notice with a list', () => {
     expect([...plain.container.querySelectorAll('details.list li')].map((li) => li.textContent!.trim())).toEqual(['One.', 'Two.']);
   });
 
+  // Review 3.6c list fixes, M8: a line whose group the page couldn't tell sits under "You may want to look at" (api.ts
+  // puts it there), and the notice says so outside the fold, as unreadable lines are said.
+  it('says when it couldn\'t tell whether a line needs anything, and shows it under "You may want to look at"', () => {
+    config.set({ ...cfg(), notices: [{ id: 'stored-9', text: 'HOPS changed how it stores your data.', linesGroupUnknown: 1,
+      lines: [{ text: 'Known.', group: 'look-at' as const }, { text: 'Fine.', group: 'nothing-to-do' as const },
+        { text: 'From another build.', group: 'look-at' as const }] }] });
+    const { container } = render(NoticesBanner);
+    const said = container.querySelector('.unreadable-lines')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(said).toBe('This page couldn\'t tell whether 1 line of this notice\'s list needs anything from you, so it is shown ' +
+      'under "You may want to look at". Reload the page. If this stays, this page may be from another version of HOPS: ' +
+      'reload without the saved copy, Ctrl+Shift+R (Cmd+Shift+R on a Mac).');
+    const look = container.querySelector('.line-group')!;
+    expect([...look.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual(['Known.', 'From another build.']);
+  });
+
   // Review L16: a line about one backup names it by its time, with its seconds, as Settings › Backups shows it.
   it('puts a backup\'s time where a line marks it, with its seconds', () => {
     const backupAt = '2026-12-04T08:00:02Z';

@@ -86,6 +86,15 @@
           another version of HOPS: reload without the saved copy, Ctrl+Shift+R (Cmd+Shift+R on a Mac).
         </span>
       {/if}
+      {#if notice.linesGroupUnknown}
+        <!-- Said outside the fold, as unreadable lines are (review 3.6c list fixes, M8). -->
+        <span class="unreadable-lines">
+          This page couldn't tell whether {countWords(notice.linesGroupUnknown, 'line')} of this notice's list
+          {notice.linesGroupUnknown === 1 ? 'needs' : 'need'} anything from you, so {notice.linesGroupUnknown === 1 ? 'it is' : 'they are'}
+          shown under "You may want to look at". Reload the page. If this stays, this page may be from another version of
+          HOPS: reload without the saved copy, Ctrl+Shift+R (Cmd+Shift+R on a Mac).
+        </span>
+      {/if}
       {#if notice.lines?.length}
         <!-- The notice's list (owner, 2026-12-05: in the notice, behind a fold), as the unknown-fields notice
              shows its list (UnknownFieldsNotice's details.list), each line with its own Details. -->

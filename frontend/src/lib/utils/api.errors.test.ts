@@ -95,15 +95,19 @@ describe('GET /api/config', () => {
     err.mockRestore();
   });
 
-  // R3.6c list fix round 1: a line's group (its small heading in the upgrade's list) and the backup time it names; a
-  // group this page doesn't know is left out, so the line still shows, with no heading.
-  it('keeps a line\'s group and the backup time it names; an unknown group is left out', async () => {
+  // R3.6c list fix round 1: a line's group (its small heading in the upgrade's list) and the backup time it names. A
+  // group this page doesn't know puts the line under "You may want to look at" (the safe side) and is counted, so the
+  // notice says so (review 3.6c list fixes, M8); never only a console line.
+  it('keeps a line\'s group and the backup time it names; an unknown group is the look-at group, counted', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     respond(200, { ...doc, notices: [{ id: 'stored-2', text: 'Changed.', lines: [
       { text: 'A.', group: 'look-at' }, { text: 'B {backup made}.', group: 'nothing-to-do', backupAt: '2026-12-04T08:00:02Z', backupAtText: '{backup made}' },
       { text: 'C.', group: 'sideways' }] }] });
     expect(await getConfig()).toEqual({ ...doc, notices: [{ id: 'stored-2', text: 'Changed.', lines: [
       { text: 'A.', group: 'look-at' }, { text: 'B {backup made}.', group: 'nothing-to-do', backupAt: '2026-12-04T08:00:02Z', backupAtText: '{backup made}' },
-      { text: 'C.' }] }] });
+      { text: 'C.', group: 'look-at' }], linesGroupUnknown: 1 }] });
+    expect(err).toHaveBeenCalledWith(expect.stringContaining(': unknown notice line group'), 'sideways');
+    err.mockRestore();
   });
 
   it('keeps a failed restore\'s backup moment and a notice\'s several links (review S4; Task 156)', async () => {
