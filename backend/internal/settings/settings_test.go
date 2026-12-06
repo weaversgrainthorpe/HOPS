@@ -809,9 +809,10 @@ func TestBackupCountSetting(t *testing.T) {
 	}
 }
 
-// Task 172 §3.4: 3.0/3.1's three settings move to the one number once: a changed "Never
-// keep more than" is kept, anything else becomes 100; a value that can't be read becomes 100
-// and is said; the old rows go with the move.
+// Task 172 §3.4, as the owner ruled again on 2026-12-05 ("what it actually had"): 3.0/3.1's three settings move to
+// the one number once, and the number is what the old settings actually kept: "Always keep the newest", capped by
+// "Never keep more than", inside 3–1000; "Also keep every backup newer than" doesn't change it. An "Always keep the
+// newest" that can't be read gives its old default, 10, and is said; the old rows go with the move.
 func TestBackupCountMovesFromTheOldSettings(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -819,13 +820,15 @@ func TestBackupCountMovesFromTheOldSettings(t *testing.T) {
 		want     int
 		unmapped bool
 	}{
-		{"the old defaults", map[string]string{"backup.keep_count": "10", "backup.keep_days": "0", "backup.max_count": "100"}, 100, false},
-		{"a changed ceiling is kept", map[string]string{"backup.keep_count": "10", "backup.keep_days": "30", "backup.max_count": "250"}, 250, false},
-		{"a lower ceiling is kept", map[string]string{"backup.keep_count": "5", "backup.max_count": "20"}, 20, false},
-		{"the old maximum", map[string]string{"backup.max_count": "1000"}, 1000, false},
-		{"unreadable", map[string]string{"backup.keep_count": "10", "backup.max_count": "lots"}, 100, true},
-		{"out of range", map[string]string{"backup.max_count": "5000"}, 100, true},
-		{"no ceiling stored", map[string]string{"backup.keep_count": "50"}, 100, true},
+		{"the old defaults keep the newest 10", map[string]string{"backup.keep_count": "10", "backup.keep_days": "0", "backup.max_count": "100"}, 10, false},
+		{"keeping by age doesn't change the number", map[string]string{"backup.keep_count": "10", "backup.keep_days": "30", "backup.max_count": "250"}, 10, false},
+		{"a ceiling below the newest caps it", map[string]string{"backup.keep_count": "200", "backup.max_count": "150"}, 150, false},
+		{"a higher ceiling doesn't raise it", map[string]string{"backup.keep_count": "5", "backup.max_count": "20"}, 5, false},
+		{"no newest stored: its old default", map[string]string{"backup.max_count": "1000"}, 10, false},
+		{"an unreadable ceiling is the old default ceiling", map[string]string{"backup.keep_count": "50", "backup.max_count": "lots"}, 50, false},
+		{"below today's least", map[string]string{"backup.keep_count": "1"}, 3, false},
+		{"above today's most", map[string]string{"backup.keep_count": "5000", "backup.max_count": "5000"}, 1000, false},
+		{"an unreadable newest: its old default, said", map[string]string{"backup.keep_count": "lots", "backup.max_count": "100"}, 10, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, db := newServiceWithRows(t, tc.rows)

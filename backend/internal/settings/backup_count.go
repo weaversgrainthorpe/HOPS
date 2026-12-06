@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
@@ -27,8 +28,53 @@ const (
 	oldKeyBackupMaxCount  = "backup.max_count"
 )
 
-// oldMaxCountDefault is the old "Never keep more than" default.
-const oldMaxCountDefault = 100
+// The old defaults of "Always keep the newest" and "Never keep more than" (git show
+// v3.1.0:backend/internal/settings/settings.go).
+const (
+	oldKeepCountDefault = 10
+	oldMaxCountDefault  = 100
+)
+
+// OldBackupNumber is what an older HOPS's three backup settings actually kept, as one number (owner,
+// 2026-12-05: "what it actually had", replacing Task 172's "take Never keep more than"): "Always keep the
+// newest" (keep; its default when missing), capped by "Never keep more than" (max; its default when missing
+// or unreadable), and brought inside today's range (min..most). kept is what the older HOPS kept by number
+// (before today's range); unreadable is true when "Always keep the newest" couldn't be read, so its old default
+// is used. "Also keep every backup newer than" never changes the number: keeping by age has gone, and the
+// upgrade's list says so.
+func OldBackupNumber(keep, max string, hadKeep, hadMax bool, min, most int) (n, kept int, unreadable bool) {
+	kept = oldKeepCountDefault
+	if hadKeep {
+		if v, err := strconv.Atoi(strings.TrimSpace(keep)); err == nil && v >= 0 {
+			kept = v
+		} else {
+			unreadable = true
+		}
+	}
+	ceiling := oldMaxCountDefault
+	if hadMax {
+		if v, err := strconv.Atoi(strings.TrimSpace(max)); err == nil && v > 0 {
+			ceiling = v
+		}
+	}
+	kept = min0(kept, ceiling)
+	n = max0(min0(kept, most), min)
+	return n, kept, unreadable
+}
+
+func min0(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func max0(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
 
 // backupCountMoveID marks, in settings_once, that the move has run.
 const backupCountMoveID = "backup-count-v1"
@@ -42,18 +88,17 @@ type BackupCountMove struct {
 	To int `json:"to"`
 	// FromMaxCount is the stored "Never keep more than" ("" if there was none).
 	FromMaxCount string `json:"fromMaxCount,omitempty"`
-	// Unmapped: the old value couldn't be read (missing, not a number, or out
-	// of range), so To is the default; the notice says so.
+	// Unmapped: the old "Always keep the newest" couldn't be read, so To is
+	// its old default (10).
 	Unmapped bool `json:"unmapped,omitempty"`
 	// At is when the move ran (UTC).
 	At time.Time `json:"at"`
 }
 
 // moveRetention runs the one-time move (seedAndLoad, before seeding).
-// The rule (owner): if the old "Never keep more than" was changed from its
-// default, use that value; otherwise 100, so an install on the old defaults
-// loses nothing. The old rows are deleted with the move, so no stale copy of
-// the old settings stays behind.
+// The rule (owner, 2026-12-05: "what it actually had"): the number the old
+// settings actually kept, OldBackupNumber. The old rows are deleted with the
+// move, so no stale copy of the old settings stays behind.
 func (s *Service) moveRetention() error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -91,18 +136,13 @@ func (s *Service) moveRetention() error {
 		return err
 	}
 	rows.Close() // #nosec G104 -- read-only query, fully read
-	m := BackupCountMove{Upgraded: len(old) > 0, To: oldMaxCountDefault, At: time.Now().UTC()}
+	m := BackupCountMove{Upgraded: len(old) > 0, At: time.Now().UTC()}
 	def := defByKey[KeyBackupCount]
 	if m.Upgraded {
-		raw, had := old[oldKeyBackupMaxCount]
-		m.FromMaxCount = raw
-		v, perr := strconv.Atoi(raw)
-		switch {
-		case !had || perr != nil || v < def.Min || v > def.Max:
-			m.Unmapped = true
-		case v != oldMaxCountDefault:
-			m.To = v
-		}
+		keep, hadKeep := old[oldKeyBackupKeepCount]
+		ceiling, hadMax := old[oldKeyBackupMaxCount]
+		m.FromMaxCount = ceiling
+		m.To, _, m.Unmapped = OldBackupNumber(keep, ceiling, hadKeep, hadMax, def.Min, def.Max)
 		if _, err := tx.Exec(`INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
 			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`, KeyBackupCount, strconv.Itoa(m.To), hopstime.Stamp(m.At)); err != nil {
 			return fmt.Errorf("set %q: %w", KeyBackupCount, err)
