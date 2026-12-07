@@ -31,8 +31,7 @@ func TestRestoreRefusalOfHOPSsOwnCheckIsPlain(t *testing.T) {
 	if !errors.As(err, &ibe) {
 		t.Fatalf("want refused, got %v", err)
 	}
-	t.Logf("RESTORE refusal (HOPS's own check): This backup can't be restored (%s), so nothing was restored.", ibe.Reason)
-	if want := "it holds dashboards HOPS's own check can't accept (the details are in Settings › Logs)"; ibe.Reason != want {
+	if want := "its dashboards don't pass HOPS's own check"; ibe.Reason != want {
 		t.Errorf("got %q\nwant %q", ibe.Reason, want)
 	}
 	for _, bad := range []string{"\"d1\"", "want ", "partial", "index entry", "{\""} {
@@ -40,7 +39,12 @@ func TestRestoreRefusalOfHOPSsOwnCheckIsPlain(t *testing.T) {
 			t.Errorf("the reason shows %q", bad)
 		}
 	}
-	if !strings.Contains(logs.String(), "marked partial") {
-		t.Errorf("the problems aren't in the log:\n%s", logs.String())
+	// The problems stay on the error, for the one log line of the restore or upload that refuses it (review 3.6c list
+	// r18, R18-3): never logged here as well.
+	if !strings.Contains(ibe.Error(), "marked partial") {
+		t.Errorf("the problems aren't on the error: %v", ibe)
+	}
+	if strings.Contains(logs.String(), "marked partial") {
+		t.Errorf("logged here as well as by the refusal:\n%s", logs.String())
 	}
 }

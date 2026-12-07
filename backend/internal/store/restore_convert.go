@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Converting an older backup at its restore (design §4.5 step 2a; plan phase 3.6b). The one-off converter is
@@ -155,7 +156,7 @@ WHERE p.event = 'restore' AND p.happened_at = ? ORDER BY r.position`, func(s sca
 
 // restoreConvertFailed: the conversion of an older backup at its restore failed.
 const restoreConvertFailed = "the backup is from an older HOPS, and HOPS couldn't convert it to the form it uses now, so " +
-	"nothing was restored. Please report the problem, with the Details"
+	"nothing was restored. Please report the problem, with the Details: " + plainerr.ReportWhere
 
 // restoredFolder is the "old data folder" of a restored backup: its picture names (each found in HOPS's
 // pictures folder by its fingerprint) and its backgrounds list, read from the staged copy.

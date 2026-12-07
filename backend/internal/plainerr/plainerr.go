@@ -13,6 +13,11 @@ import (
 // SeeLogs is where a plain failure points for the technical detail.
 const SeeLogs = "See Settings › Logs."
 
+// ReportWhere is where to report a fault in HOPS, in the one wording every "please report it" uses (review 3.6c list
+// r18, R18-1; R29 7, R5, tenet 12): the ⓘ in the top bar opens About HOPS, whose Report issue opens the issues page.
+// The browser's twin is REPORT_WHERE (lib/utils/reportWhere.ts), checked to be the same words.
+const ReportWhere = "About HOPS (the ⓘ in the top bar) › Report issue"
+
 // Cause is err's cause in plain words, or "" when it is none of the common
 // ones (only the log then says what happened).
 func Cause(err error) string {

@@ -181,10 +181,9 @@ func TestDuplicateDashboard_RefusalsSayWhyAndWriteNothing(t *testing.T) {
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
 	}
+	logs := logsTo(t)
 	code, r := c.do("POST", "/api/dashboards/d1/duplicate", nil)
-	if code != 400 || !strings.HasPrefix(r["error"].(string), "Not duplicated: the copy would break a HOPS limit or rule:") {
-		t.Fatalf("over the limit: %d %v", code, r)
-	}
+	faultLogged(t, "over the limit", code, r, duplicateFaultText, logs, "tabs")
 	if len(storedDashboards(storedDoc(t, db))) != 1 || backupCount(t, c) != n {
 		t.Fatal("a refused duplicate wrote something")
 	}

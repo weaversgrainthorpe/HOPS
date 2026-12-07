@@ -39,6 +39,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	statuspkg "github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -1618,7 +1619,7 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 	// The Sample must pass the same checks as a save, or nothing is reset.
 	if err := sampleSaveProblem(r.settings); err != nil {
 		slog.Error("factory reset refused: the built-in Sample fails the save checks", "component", "api", "error", err)
-		writeJSONError(w, plainFailureNext("Factory reset didn't run (nothing was changed): HOPS's starting Sample dashboard is damaged in this version. Please report it", err, "See Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext(factoryResetSampleLead, err, "See Settings › Logs."), http.StatusInternalServerError)
 		return
 	}
 
@@ -2046,12 +2047,19 @@ func verifyProblems(err error) string {
 	return err.Error()
 }
 
+// factoryResetSampleLead is Factory reset's refusal when the built-in Sample fails HOPS's own check.
+const factoryResetSampleLead = "Factory reset didn't run (nothing was changed): HOPS's starting Sample dashboard is damaged in this version. Please report it: " + plainerr.ReportWhere
+
+// Test seam (tenet 2: nil, and doing nothing, unless a test sets it): importMigrationCheckForTest stands in for HOPS's
+// own check of a HOPS 2 dashboard's conversion at import (VerifyMigrationFull), so a test can make it fail.
+var importMigrationCheckForTest func(before, after configdoc.Obj) error
+
 // mergeCheckRefusal is the import's refusal when every dashboard, with the imported ones added, fails HOPS's own check:
 // each dashboard passed on its own, so this is a fault in HOPS. The problems (ids, places) go to the log (review 3.6c
 // list r17, R17-2; R29, R4).
 func mergeCheckRefusal(err error) *apiError {
 	slog.Warn("import refused: the dashboards with these added fail HOPS's own check", "component", "import", "problems", verifyProblems(err))
-	return newAPIError(http.StatusBadRequest, "Not imported: HOPS's own check of your dashboards with these added found something HOPS can't put right. This is a fault in HOPS, not in your file: please report it. The details are in Settings › Logs. Nothing was imported.")
+	return newAPIError(http.StatusBadRequest, "Not imported: HOPS's own check of your dashboards with these added found something HOPS can't put right. This is a fault in HOPS, not in your file: please report it: "+plainerr.ReportWhere+". The details are in Settings › Logs. Nothing was imported.")
 }
 
 // dashboardLabel is a dashboard's name as the admin sees it, for a message.
@@ -2376,13 +2384,17 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		// marked document.
 		// A tile size HOPS does not recognise became Medium: the
 		// verifier accepts exactly those reported changes.
-		verr := configdoc.VerifyMigrationFull(
-			configdoc.Obj{"dashboards": []any{d}},
-			configdoc.Obj{"schemaVersion": configdoc.SchemaVersion, configdoc.LayoutVersionKey: configdoc.LayoutVersion, "dashboards": []any{v3}},
-			nil, sizes,
-		)
+		before := configdoc.Obj{"dashboards": []any{d}}
+		after := configdoc.Obj{"schemaVersion": configdoc.SchemaVersion, configdoc.LayoutVersionKey: configdoc.LayoutVersion, "dashboards": []any{v3}}
+		var verr error
+		if importMigrationCheckForTest != nil {
+			verr = importMigrationCheckForTest(before, after)
+		} else {
+			verr = configdoc.VerifyMigrationFull(before, after, nil, sizes)
+		}
 		if verr != nil {
-			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q didn't come through unchanged: %s. Nothing was imported.", dashboardLabel(d), importCheckProblem(dashboardLabel(d), verr, ownFile)), http.StatusBadRequest)
+			// HOPS's own conversion failed its check: HOPS's fault, never the file's (review 3.6c list r18, R18-5).
+			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q didn't come through unchanged: %s. Nothing was imported.", dashboardLabel(d), importCheckProblem(dashboardLabel(d), verr, false)), http.StatusBadRequest)
 			return
 		}
 		imported = append(imported, v3)

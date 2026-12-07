@@ -49,7 +49,7 @@ func TestLayoutProblemsSayNoGridUnits(t *testing.T) {
 	d := currentDash(f)
 	d["tabs"].([]any)[0].(Obj)["name"] = "Main"
 	hasProblem(t, problemsOf(t, VerifyDashboard(d)),
-		`the folder "Tools" on the "Main" tab is too small for what's in it. Make it bigger, or open the dashboard, click the pencil (top right), then right-click the folder's title and choose Fit to contents.`)
+		`the folder "Tools" on the "Main" tab is too small for what's in it. Make it bigger, or open the dashboard, click the pencil in the top bar, then right-click the folder's title and choose Fit to contents.`)
 
 	// A placement that isn't a whole number.
 	tl := currentTile("t1", "medium", 0, 0)

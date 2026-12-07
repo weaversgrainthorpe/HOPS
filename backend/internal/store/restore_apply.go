@@ -9,6 +9,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Applying a staged restore at start, before the database is opened (design §4.5 step 2; plan phase 3.6b).
@@ -110,7 +111,7 @@ func restoreCauseWords(cause string) (why, todo string) {
 	switch cause {
 	case RestoreStepConvert:
 		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now",
-			"Please report the problem, with the Details, at " + reportAt
+			"Please report the problem, with the Details: " + plainerr.ReportWhere
 	case causeConvertNoAdmin:
 		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now: " + restoreConvertNoAdmin,
 			restoreAgainAsks
@@ -222,9 +223,6 @@ func RestoreFailedReason(n ShownNotice) string {
 	}
 	return w
 }
-
-// reportAt is where to report a problem (the address the can't-start page gives).
-const reportAt = "github.com/weaversgrainthorpe/HOPS/issues"
 
 // RestoreFailedDetail is the technical cause of a restore the start couldn't apply, for the log and the Details
 // the admin sees beside the words (3.6b review S5): the step, then the innermost technical text.

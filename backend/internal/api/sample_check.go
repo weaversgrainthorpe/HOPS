@@ -6,6 +6,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -81,8 +82,7 @@ func (r *Router) sampleNotice() (notice, bool) {
 	return notice{
 		ID: noticeSampleInvalid,
 		Text: "The built-in Sample dashboard in this build fails HOPS's own checks, so Factory reset is refused until a " +
-			"fixed build is installed. Your own dashboards are not affected. Please report it: About HOPS (the ⓘ in the " +
-			"top bar) › Report issue.",
+			"fixed build is installed. Your own dashboards are not affected. Please report it: " + plainerr.ReportWhere + ".",
 		Detail: r.sampleErr.Error(),
 		Level:  "warning",
 		Sticky: true,

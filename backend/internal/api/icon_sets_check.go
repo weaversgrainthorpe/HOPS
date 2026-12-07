@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // noticeIconSetsDamaged is the sticky warning for a built-in icon set HOPS couldn't read (Task 171):
@@ -71,7 +72,7 @@ func (r *Router) iconSetsNotice() (notice, bool) {
 		ID: noticeIconSetsDamaged,
 		Text: "HOPS couldn't read some of the icons that come with it: " + sets +
 			". Tiles, folders and tabs that use them show HOPS's plain icon instead. Reinstall HOPS the way you installed it; " +
-			"if that doesn't fix it, raise an issue on GitHub (About HOPS › Report issue). The details are in Settings › Logs.",
+			"if that doesn't fix it, please report it: " + plainerr.ReportWhere + ". The details are in Settings › Logs.",
 		Level:  "warning",
 		Sticky: true,
 		Link:   logsPageLink,
@@ -105,7 +106,7 @@ func (r *Router) iconSetCategoriesNotice() (notice, bool) {
 		ID: noticeIconSetCategories,
 		Text: "HOPS couldn't read the categories of the Material Design and Font Awesome icons that come with it, so " +
 			"Settings › Icons and the icon picker can't show those icons by their categories. Every icon still works. " +
-			"Reinstall HOPS the way you installed it; if that doesn't fix it, raise an issue on GitHub (About HOPS › Report issue). " +
+			"Reinstall HOPS the way you installed it; if that doesn't fix it, please report it: " + plainerr.ReportWhere + ". " +
 			"The details are in Settings › Logs.",
 		Level:  "warning",
 		Sticky: true,

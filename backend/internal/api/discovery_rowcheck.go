@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // A Discovery row's tile is checked on its own, by the checks a normal tile
@@ -22,7 +23,16 @@ import (
 // rowCheckID is the stand-in tile's id while it is checked (stripped from messages).
 const rowCheckID = "row-tile-being-checked"
 
-// rowTileProblem returns why tile can't be saved, in the dialog's words, or "".
+// Test seam (tenet 2: nil, and doing nothing, unless a test sets it): rowCheckForTest stands in for HOPS's own check of
+// a row's tile, so a test can give it a problem no field of the tile dialog holds.
+var rowCheckForTest func(configdoc.Obj) error
+
+// rowCheckFault is rowTileProblem's answer when HOPS's own check finds something no field of the tile dialog holds: a
+// fault in HOPS, which the admin can't change, so its refusal has no "change it" (review 3.6c list r18, R18-1, R18-2).
+const rowCheckFault = "HOPS's own check found something in them that HOPS can't put right. This is a fault in HOPS, not something you did: please report it: " + plainerr.ReportWhere + ". The details are in Settings › Logs"
+
+// rowTileProblem returns why tile can't be saved, in the dialog's words, or "": rowCheckFault when the admin can't
+// change what caused it, any other answer when a field of the dialog can.
 func rowTileProblem(tile configdoc.Obj) string {
 	t := make(configdoc.Obj, len(tile))
 	for k, v := range tile {
@@ -69,7 +79,11 @@ func rowTileProblem(tile configdoc.Obj) string {
 		}
 		return "HOPS doesn't recognise the setting " + dialogWords(name)
 	}
-	if err := configdoc.VerifyDashboard(d); err != nil {
+	verify := configdoc.VerifyDashboard
+	if rowCheckForTest != nil {
+		verify = rowCheckForTest
+	}
+	if err := verify(d); err != nil {
 		var ve *configdoc.VerifyError
 		if errors.As(err, &ve) && len(ve.Problems) > 0 {
 			// A problem with a setting of the tile dialog is named by its label (the admin can change it there); any
@@ -79,7 +93,7 @@ func rowTileProblem(tile configdoc.Obj) string {
 			}
 		}
 		slog.Warn("discovery: a row's tile fails HOPS's own check", "component", "discovery", "problems", verifyProblems(err))
-		return "HOPS's own check found something in them that HOPS can't put right. This is a fault in HOPS: please report it; the details are in Settings › Logs"
+		return rowCheckFault
 	}
 	return ""
 }
@@ -90,13 +104,18 @@ func namesADialogField(p string) bool {
 	return fieldKeyRE.MatchString(rowCheckPrefix.ReplaceAllString(p, ""))
 }
 
-// rowTileRefusal is the 400 for a row whose tile is refused.
+// rowTileRefusal is the 400 for a row whose tile is refused; it ends with rowAddHint only when the admin can change what
+// caused it (any problem but rowCheckFault).
 func rowTileRefusal(name, address, problem string) *apiError {
 	where := fmt.Sprintf("%q", name)
 	if address != "" {
 		where += " at " + address
 	}
-	return newAPIError(http.StatusBadRequest, fmt.Sprintf("The settings for %s were refused: %s.%s", where, problem, rowAddHint))
+	hint := rowAddHint
+	if problem == rowCheckFault {
+		hint = ""
+	}
+	return newAPIError(http.StatusBadRequest, fmt.Sprintf("The settings for %s were refused: %s.%s", where, problem, hint))
 }
 
 // rowAddHint ends a refusal at Add; at Save in Edit… (the dialog is open) it is

@@ -236,10 +236,9 @@ func TestV3Put_DuplicateIDAcrossDashboards400(t *testing.T) {
 	kids := rootOf(d2)["children"].([]interface{})
 	rootOf(d2)["children"] = append(kids, tileJSON("e1", 6, 6)) // e1 belongs to d1
 	before := storedRaw(db)
+	logs := logsTo(t)
 	code, resp := v3Put(c, "d2", d2, 1)
-	if code != 400 || !strings.Contains(fmt.Sprint(resp), "duplicate id") {
-		t.Fatalf("%d %v", code, resp)
-	}
+	faultLogged(t, "duplicate id", code, resp, computeDocFaultText, logs, `duplicate id \"e1\"`)
 	if storedRaw(db) != before {
 		t.Fatal("document changed")
 	}

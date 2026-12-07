@@ -15,6 +15,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
@@ -93,6 +94,10 @@ func writeAPIError(w http.ResponseWriter, err error) {
 	if !errors.As(err, &ae) {
 		// Not an answer HOPS worded: the raw error goes to the log only.
 		ae = plainAPIError(http.StatusInternalServerError, "HOPS hit a problem", err)
+	}
+	if ae.cause != nil {
+		// HOPS's own check's problems, kept off the screen: logged here, once for each refusal (review 3.6c list r18, R18-3).
+		slog.Warn("a change was refused by HOPS's own check", "component", "dashboards", "problems", verifyProblems(ae.cause))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(ae.status)
@@ -453,6 +458,10 @@ func (r *Router) updateDoc(w http.ResponseWriter, fn docUpdateFn) {
 	r.updateDocTx(w, loadErr, fn, nil, nil)
 }
 
+// computeDocFaultText is the one write path's refusal when HOPS's own check of every id fails: a fault in HOPS (review
+// 3.6c list r18, R18-6).
+const computeDocFaultText = "Couldn't save the change, nothing was changed: HOPS's own check found something in your dashboards that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and try again, and if it happens again, please report it: " + plainerr.ReportWhere + ". The details are in Settings › Logs."
+
 // computeDoc loads the stored config through tx, runs fn, and verifies the
 // result has a well-formed tree with non-empty, document-wide unique ids, so
 // no writer can store a document that import, FindTile or conflict checks
@@ -467,7 +476,7 @@ func computeDoc(tx *sql.Tx, onLoadErr func(error) *apiError, fn docUpdateFn) (co
 		return nil, nil, err
 	}
 	if err := configdoc.VerifyIDs(next); err != nil {
-		return nil, nil, newAPIError(http.StatusBadRequest, "Not saved: "+verifyProblems(err))
+		return nil, nil, checkRefusal(err, "Not saved: ", computeDocFaultText)
 	}
 	return next, resp, nil
 }

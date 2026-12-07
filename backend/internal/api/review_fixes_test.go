@@ -1,8 +1,6 @@
 package api
 
 import (
-	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -142,14 +140,13 @@ func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
 	seed(t, db)
 	addD2(t, db)
 	before := storedRaw(db)
+	logs := logsTo(t)
 
 	// PUT /api/dashboards/d2: d2's tab reuses d1's tab id.
 	d2 := v3Body(t, c, "d2")
 	d2["tabs"].([]interface{})[0].(map[string]interface{})["id"] = "t1"
 	code, resp := v3Put(c, "d2", d2, 1)
-	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "t1") {
-		t.Fatalf("tab dup: %d %v", code, resp)
-	}
+	faultLogged(t, "tab dup", code, resp, computeDocFaultText, logs, `duplicate id \"t1\"`)
 	// PUT /api/dashboards/d1: an id-less tile.
 	d := v3Body(t, c, "d1")
 	rootOf(d)["children"] = append(rootOf(d)["children"].([]interface{}), map[string]interface{}{
@@ -161,9 +158,7 @@ func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
 	d = v3Body(t, c, "d1")
 	rootOf(d)["children"].([]interface{})[0].(map[string]interface{})["id"] = "d2-g1"
 	code, resp = v3Put(c, "d1", d, 1)
-	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "d2-g1") {
-		t.Fatalf("dashboard dup: %d %v", code, resp)
-	}
+	faultLogged(t, "dashboard dup", code, resp, computeDocFaultText, logs, `duplicate id \"d2-g1\"`)
 	if storedRaw(db) != before {
 		t.Fatal("a rejected write changed the stored doc")
 	}
@@ -180,15 +175,13 @@ func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	before = storedRaw(db)
+	logs.Reset()
 	code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
-	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "t1") {
-		t.Fatalf("settings over dup doc: %d %v", code, resp)
-	}
+	faultLogged(t, "settings over dup doc", code, resp, computeDocFaultText, logs, `duplicate id \"t1\"`)
 	scanID, rid := seedScan(t, db)
+	logs.Reset()
 	code, resp = c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody(rid))
-	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "t1") {
-		t.Fatalf("promote over dup doc: %d %v", code, resp)
-	}
+	faultLogged(t, "promote over dup doc", code, resp, computeDocFaultText, logs, `duplicate id \"t1\"`)
 	if storedRaw(db) != before {
 		t.Fatal("a rejected write changed the stored doc")
 	}

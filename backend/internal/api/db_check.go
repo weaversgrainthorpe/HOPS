@@ -19,6 +19,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Task 169: HOPS's own data, the third part of the database check
@@ -354,7 +355,7 @@ func needsAddress(n configdoc.Obj) bool {
 // checkFaultFindingText is the Database check's finding for a dashboard HOPS's own check refuses with problems that
 // aren't in plain words: a fault in HOPS. The problems are behind its Details and in the log (review 3.6c list r17,
 // R17-2; R29, R4).
-const checkFaultFindingText = "This dashboard couldn't be saved as it is now: HOPS's own check found something in it that HOPS can't put right, so a save of it will be refused too. Please report it; the details are in Settings › Logs."
+const checkFaultFindingText = "This dashboard couldn't be saved as it is now: HOPS's own check found something in it that HOPS can't put right, so any change you make to it will be refused. This is a fault in HOPS, not something you did: please report it, with the Details below: " + plainerr.ReportWhere + "."
 
 // saveRefusalFinding is the Database check's finding for a dashboard a save would refuse, and the technical words for
 // its Details: told apart by the refusal's type, not its words. The duplicate ids are left out (duplicates says them in

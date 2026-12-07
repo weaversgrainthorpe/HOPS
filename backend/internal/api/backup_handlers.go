@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
@@ -359,7 +360,7 @@ func (r *Router) handleRestoreBackup(w http.ResponseWriter, req *http.Request, b
 		case errors.As(err, &dbe):
 			writeJSONError(w, damagedRefusal("restored", dbe), http.StatusUnprocessableEntity)
 		case errors.As(err, &ibe):
-			writeJSONError(w, "This backup can't be restored ("+ibe.Reason+"), so nothing was restored.", http.StatusUnprocessableEntity)
+			writeJSONError(w, "This backup can't be restored ("+ibe.Reason+"), so nothing was restored."+checkRefusedNext(err, true), http.StatusUnprocessableEntity)
 		default:
 			writeBackupNameError(w, err, "Couldn't restore the backup, so nothing was restored: ", true) // logged above
 		}
@@ -467,7 +468,7 @@ func (r *Router) handleUploadBackup(w http.ResponseWriter, req *http.Request) {
 		var ibe *database.InvalidBackupError
 		if errors.As(err, &ibe) {
 			slog.Warn("uploaded backup refused", "component", "backup", "error", err)
-			writeJSONError(w, "This file can't be used as a backup: "+ibe.Reason+". Nothing was stored.", http.StatusUnprocessableEntity)
+			writeJSONError(w, "This file can't be used as a backup: "+ibe.Reason+". Nothing was stored."+checkRefusedNext(err, false), http.StatusUnprocessableEntity)
 			return
 		}
 		slog.Error("failed to store uploaded backup", "component", "backup", "error", err)
@@ -642,4 +643,18 @@ func listingProblems(backups []database.BackupInfo, listing database.BackupListi
 		out = append(out, database.BackupProblem{Kind: ProblemNoBackups, At: now, Reason: reason})
 	}
 	return out
+}
+
+// checkRefusedNext is what to do after a restore's or an upload's refusal when the backup's dashboards fail HOPS's own
+// check (a fault in HOPS, which the refusal's own log line names): where to report it and where the details are, and for
+// a restore, to choose another backup; "" for any other refusal (review 3.6c list r18, R18-4).
+func checkRefusedNext(err error, restore bool) string {
+	var ve *configdoc.VerifyError
+	switch {
+	case !errors.As(err, &ve):
+		return ""
+	case restore:
+		return " Choose another backup to restore, and please report this one: " + plainerr.ReportWhere + ". The details are in Settings › Logs."
+	}
+	return " Please report it: " + plainerr.ReportWhere + ". The details are in Settings › Logs."
 }

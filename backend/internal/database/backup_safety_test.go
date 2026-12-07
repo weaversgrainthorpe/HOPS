@@ -418,7 +418,7 @@ func TestValidateHOPSDatabase_WholeDashboards(t *testing.T) {
 			if !errors.As(err, &ibe) || !strings.Contains(ibe.Error(), c.want) {
 				t.Fatalf("got %v, want an InvalidBackupError naming %q", err, c.want)
 			}
-			if c.name != "not json" && ibe.Reason != "it holds dashboards HOPS's own check can't accept (the details are in Settings › Logs)" {
+			if c.name != "not json" && ibe.Reason != "its dashboards don't pass HOPS's own check" {
 				t.Errorf("reason %q", ibe.Reason)
 			}
 		})

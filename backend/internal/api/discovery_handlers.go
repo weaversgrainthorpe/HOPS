@@ -17,6 +17,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -698,7 +699,8 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 		probe.CurateOverrides = body.Overrides
 		probe.TileIcon, probe.TileIconURL = discovery.SettleResultIcon(&probe, hasPackagedIcon)
 		if _, ae := resultToTile(&probe, "medium"); ae != nil {
-			if m, ok := ae.body["error"].(string); ok {
+			// The dialog's hint only where Add's was: a problem the admin can change (review 3.6c list r18, R18-2).
+			if m, ok := ae.body["error"].(string); ok && strings.HasSuffix(m, rowAddHint) {
 				ae.body["error"] = strings.TrimSuffix(m, rowAddHint) + rowSaveHint
 			}
 			writeAPIError(w, ae)
@@ -902,6 +904,10 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 	})
 }
 
+// addTilesFaultText is Add's refusal when the dashboard with the new tiles fails HOPS's own check: a fault in HOPS
+// (review 3.6c list r18, R18-6).
+const addTilesFaultText = "Adding the tiles stopped, nothing was added: HOPS's own check found something in the dashboard with these tiles that HOPS can't put right. This is a fault in HOPS, not something you did: please report it: " + plainerr.ReportWhere + ". The details are in Settings › Logs."
+
 // promoteInto adds one tile per result to the target in stored (in place) and
 // returns the response body. It is repeatable (no side effects beyond stored).
 //
@@ -1041,7 +1047,7 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 		return nil, nil, newAPIError(http.StatusBadRequest, "Adding the tiles stopped: "+ne.Error())
 	}
 	if err := configdoc.VerifyDashboardKeeping(dash, keep); err != nil {
-		return nil, nil, newAPIError(http.StatusBadRequest, "Adding the tiles stopped, the dashboard would be invalid: "+verifyProblems(err))
+		return nil, nil, checkRefusal(err, "Adding the tiles stopped, nothing was added: ", addTilesFaultText)
 	}
 	path, _ := dash["path"].(string)
 	resp := map[string]interface{}{"promoted": len(results), "dashboardPath": path, "dashboardId": dash["id"]}

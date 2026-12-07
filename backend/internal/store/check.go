@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // maxProblems is the most reasons a refusal lists; more are counted, never dropped silently.
@@ -557,6 +558,11 @@ func (c *checker) note(w string, n *Note) {
 	}
 }
 
+// couldntCheckWords is a check's words for a value HOPS has no rule for: a fault in HOPS.
+func couldntCheckWords(what string) string {
+	return "HOPS couldn't check its " + what + "; please report this: " + plainerr.ReportWhere
+}
+
 // col checks value against the rule of table.column (the schema's own Col, so the rule is written
 // once), in plain words: "its <what> isn't …" (what from words.go, the one set of column words), with the
 // rule itself as the detail. An empty value
@@ -572,7 +578,7 @@ func (c *checker) col(where, table, column string, value any) {
 		if colsErr != nil {
 			detail = "the schema couldn't be built: " + colsErr.Error()
 		}
-		c.add(where, "HOPS couldn't check its "+what+"; please report this", detail)
+		c.add(where, couldntCheckWords(what), detail)
 		return
 	}
 	var (

@@ -275,8 +275,9 @@ func TestDatabaseCheck_DuplicateAcrossDashboards_DeleteOneKeepsOther(t *testing.
 		h.ServeHTTP(w, authedRequest("PUT", "/api/dashboards/"+d["id"].(string), strings.NewReader(string(body)), session, csrf))
 		return w
 	}
-	if w := put(a); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), orig["id"].(string)) {
-		t.Fatalf("a save must be refused while the same internal name is on two dashboards, for that name: %d %s", w.Code, w.Body.String())
+	logs := logsTo(t)
+	if w := put(a); w.Code == http.StatusOK || !strings.Contains(logs.String(), `duplicate id \"`+orig["id"].(string)+`\"`) {
+		t.Fatalf("a save must be refused while the same internal name is on two dashboards, for that name (in the log): %d %s\n%s", w.Code, w.Body.String(), logs.String())
 	}
 	root["children"] = before // delete the copy on the second dashboard
 	if w := put(b); w.Code != http.StatusOK {

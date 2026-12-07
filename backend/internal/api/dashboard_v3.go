@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Request-body caps for the native v3 dashboard endpoints. A dashboard of
@@ -91,19 +92,23 @@ func pathClash(stored configdoc.Obj, selfID, p string) *apiError {
 // checkFaultSaveText is the save's refusal when HOPS's own check finds something that isn't in plain words: a fault in
 // HOPS (or a hand-made request), never something the admin did in the editor. The check's own problems (ids, keys,
 // placements) go to the log, never on screen (review 3.6c list r17, R17-2; R29, R4).
-const checkFaultSaveText = "Couldn't save the dashboard, nothing was changed: HOPS's own check found something in it that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and make the change again, and if it happens again, please report it. The details are in Settings › Logs."
+const checkFaultSaveText = "Couldn't save the dashboard, nothing was changed: HOPS's own check found something in it that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and make the change again, and if it happens again, please report it: " + plainerr.ReportWhere + ". The details are in Settings › Logs."
 
-// verifyErr maps a VerifyDashboard failure to a visible 400.
-// Problems already in plain words (a folder made too small, Task 41) are shown
-// as they are: "the folder …". Any other is checkFaultSaveText, the problems logged; the error is kept as the
-// apiError's cause.
+// verifyErr maps a VerifyDashboard failure to a visible 400 (checkRefusal).
 func verifyErr(err error) *apiError {
+	return checkRefusal(err, "", checkFaultSaveText)
+}
+
+// checkRefusal is the 400 for a write HOPS's own check refuses. Problems already in plain words (a folder made too
+// small, Task 41) are shown as they are, after lead: "the folder …". Any other is fault, one plain sentence; the
+// problems are the apiError's cause, which writeAPIError logs once (review 3.6c list r18, R18-3 and R18-6), never on
+// screen. A caller that doesn't answer through writeAPIError (Settings › Database check) logs them itself.
+func checkRefusal(err error, lead, fault string) *apiError {
 	var ve *configdoc.VerifyError
 	if errors.As(err, &ve) && ve.PlainWords() {
-		return newAPIError(http.StatusBadRequest, strings.Join(ve.Problems, " "))
+		return newAPIError(http.StatusBadRequest, lead+strings.Join(ve.Problems, " "))
 	}
-	slog.Warn("a dashboard failed HOPS's own check", "component", "editor", "problems", verifyProblems(err))
-	e := newAPIError(http.StatusBadRequest, checkFaultSaveText)
+	e := newAPIError(http.StatusBadRequest, fault)
 	e.cause = err
 	return e
 }

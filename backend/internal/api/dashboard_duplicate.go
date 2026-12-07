@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // handleDuplicateDashboard serves POST /api/dashboards/{id}/duplicate: a whole copy of the SAVED
@@ -34,7 +35,7 @@ func (r *Router) handleDuplicateDashboard(w http.ResponseWriter, id string) {
 		keep := configdoc.StoredTileURLs(src)
 		keep.KeepCopiedFolders(src, nd)
 		if err := configdoc.VerifyDashboardKeeping(nd, keep); err != nil {
-			return nil, nil, newAPIError(http.StatusBadRequest, "Not duplicated: the copy would break a HOPS limit or rule: "+verifyProblems(err))
+			return nil, nil, checkRefusal(err, "Not duplicated: ", duplicateFaultText)
 		}
 		placeAfter(stored, id, nd)
 		return stored, map[string]interface{}{
@@ -42,6 +43,10 @@ func (r *Router) handleDuplicateDashboard(w http.ResponseWriter, id string) {
 		}, nil
 	})
 }
+
+// duplicateFaultText is Duplicate's refusal when the copy fails HOPS's own check: a fault in HOPS (review 3.6c list r18,
+// R18-6).
+const duplicateFaultText = "Not duplicated: HOPS's own check found something in the copy that HOPS can't put right, so no copy was made. This is a fault in HOPS, not something you did: please report it: " + plainerr.ReportWhere + ". The details are in Settings › Logs."
 
 // duplicateDashboard builds the copy of src (not yet stored): fresh ids, copy name, free path.
 func duplicateDashboard(stored, src configdoc.Obj) (configdoc.Obj, *apiError) {
