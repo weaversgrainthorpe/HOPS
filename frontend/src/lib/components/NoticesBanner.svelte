@@ -51,7 +51,7 @@
   <!-- A warning (e.g. a failed backup) is an alert, and so is an error (a damaged database: red); a sticky
        one has no Dismiss: it goes when its cause is fixed. -->
   <div
-    class="notice-banner server-notice status-banner boxed"
+    class="notice-banner server-notice status-banner boxed lines"
     class:tone-info={notice.level !== 'warning' && notice.level !== 'error'}
     class:tone-error={notice.level === 'error'}
     role={notice.level === 'warning' || notice.level === 'error' ? 'alert' : 'status'}
@@ -141,7 +141,7 @@
 
 {#if $settingsStale}
   <!-- A return re-read failed (AU7): lasting until a read succeeds, whether or not a notice is shown. -->
-  <div class="notice-banner unreadable status-banner boxed" role="status" data-testid="settings-stale">
+  <div class="notice-banner unreadable status-banner boxed lines" role="status" data-testid="settings-stale">
     <Icon icon="mdi:alert-outline" width="20" />
     <div class="text">
       Settings changed in another tab may not show here yet: HOPS couldn't be asked for them ({$settingsStale}). Reload the page to update them.
@@ -150,7 +150,7 @@
 {/if}
 
 {#if styleNotLoaded}
-  <div class="notice-banner unreadable status-banner boxed" role="alert" data-testid="date-style-unknown">
+  <div class="notice-banner unreadable status-banner boxed lines" role="alert" data-testid="date-style-unknown">
     <Icon icon="mdi:alert-outline" width="20" />
     <div class="text">
       HOPS couldn't send its settings to this page, so dates and times show in the standard style (18 Nov 2026, 14:02),
@@ -160,7 +160,7 @@
 {/if}
 
 {#if unreadable > 0}
-  <div class="notice-banner unreadable status-banner boxed" role="alert">
+  <div class="notice-banner unreadable status-banner boxed lines" role="alert">
     <Icon icon="mdi:alert-outline" width="20" />
     <div class="text">
       {countWords(unreadable, 'notice')} from HOPS couldn't be read by this page, so
@@ -171,9 +171,10 @@
 
 <style>
   /* The look is app.css .status-banner (boxed; info, or warning for a problem) and the shared .btn-secondary:
-     the theme's colours, never fixed ones. */
+     the theme's colours, never fixed ones. A notice is a card of words and lines (.status-banner.boxed.lines): the
+     icon at the top and its lists' indent come from that one rule in app.css, never a copy here (review 3.6c list
+     r11, R11-6). */
   .notice-banner {
-    align-items: flex-start;
     margin-bottom: 1rem;
     padding: 0.75rem 1rem;
   }
@@ -185,8 +186,6 @@
 
   ul {
     margin: 0.4rem 0 0;
-    padding-left: 1.2rem;
-    word-break: break-word;
   }
 
   /* The list's fold and Details look like every other (app.css details.list, .problem-details); here only where

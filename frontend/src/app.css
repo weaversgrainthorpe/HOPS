@@ -1043,10 +1043,11 @@ details.list ul {
 * + .line-group {
   margin-top: 0.5rem;
 }
-/* A group's list inside a card (.status-banner), and a card whose words are a title, a summary and groups of lines
-   (.status-banner.boxed.lines: the Import dialog's result boxes, a Discovery scan's warnings): one look, shared, never
-   copied (review 3.6c list r10, R10-12; tenet 12). The icon sits at the top, the summary just under the title. */
-.status-banner .line-group > ul {
+/* A card whose words are a title, a summary and lines, in groups or not (.status-banner.boxed.lines: the Import
+   dialog's result boxes, a Discovery scan's warnings, the notices at the top of a page): one look, shared, never
+   copied (review 3.6c list r10, R10-12; r11, R11-6; tenet 12). Its lists' indent, the icon at the top, the summary
+   just under the title. */
+.status-banner.boxed.lines ul {
   padding-left: 1.25rem;
   overflow-wrap: anywhere;
 }
