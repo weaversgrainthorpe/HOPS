@@ -517,14 +517,30 @@ func thingAlone(p Place) string {
 
 // editWords are the clicks that open the thing's own dialog.
 func editWords(p Place) string {
-	const open = "open the dashboard, click the pencil in the top bar, then "
-	switch p.Kind {
-	case PlaceDashboard, "":
-		return open + "Dashboard in the bar at the bottom"
-	case PlaceTab:
-		return open + "the pencil next to the tab's name"
+	kind := p.Kind
+	if kind == "" {
+		kind = PlaceDashboard
 	}
-	return open + "the " + kindWord(p.Kind) + "'s pencil"
+	return "open the dashboard, click the pencil in the top bar, then " + placePencil(kind, false)
+}
+
+// placePencil is where to click, once in edit mode, to open a kind of place's own dialog: for one ("the tile's
+// pencil") or for each of several ("each tile's pencil"). The one wording of it: editWords, eachPlaceSteps and the
+// import's picture lines (pictureClicks) take it (review 3.6c list r12, R12-6).
+func placePencil(kind string, several bool) string {
+	switch kind {
+	case PlaceDashboard:
+		return "Dashboard in the bar at the bottom"
+	case PlaceTab:
+		if several {
+			return "the pencil next to each tab's name"
+		}
+		return "the pencil next to the tab's name"
+	}
+	if several {
+		return "each " + kindWord(kind) + "'s pencil"
+	}
+	return "the " + kindWord(kind) + "'s pencil"
 }
 
 // lineAt is a line about a place: where, then what.

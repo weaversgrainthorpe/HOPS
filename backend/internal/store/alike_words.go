@@ -130,10 +130,9 @@ func eachPlaceSteps(p Place) []string {
 	case PlaceDashboard:
 		return []string{"open the dashboard, ", "open each dashboard, "}
 	case PlaceTab:
-		return []string{"the pencil next to the tab's name", "the pencil next to each tab's name"}
+		return []string{placePencil(PlaceTab, false), placePencil(PlaceTab, true)}
 	}
-	k := kindWord(p.Kind)
-	return []string{"then the " + k + "'s pencil", "then each " + k + "'s pencil"}
+	return []string{"then " + placePencil(p.Kind, false), "then " + placePencil(p.Kind, true)}
 }
 
 // stillOne finds words of a step that are about one thing ("it", "its") after severalSteps' words; the ones a kind

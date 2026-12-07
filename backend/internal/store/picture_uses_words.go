@@ -96,7 +96,7 @@ func backgroundShows(u PictureUse) string {
 	return whereWords(p) + ": " + thingWords(p) + " now shows what's behind it"
 }
 
-// pictureClicks: each dashboard opened, then each place kind's pencil (eachPlaceSteps' words), then the button.
+// pictureClicks: each dashboard opened, then each place kind's pencil (placePencil), then the button.
 func pictureClicks(uses []PictureUse) string {
 	dashboards := map[string]bool{}
 	seen := map[Place]bool{}
@@ -125,15 +125,7 @@ func pictureClicks(uses []PictureUse) string {
 	}
 	var steps []string
 	for _, k := range kinds {
-		several := counts[k] > 1
-		switch k {
-		case PlaceDashboard:
-			steps = append(steps, "Dashboard in the bar at the bottom")
-		case PlaceTab:
-			steps = append(steps, map[bool]string{false: "the pencil next to the tab's name", true: "the pencil next to each tab's name"}[several])
-		default:
-			steps = append(steps, map[bool]string{false: "the ", true: "each "}[several]+kindWord(k)+"'s pencil")
-		}
+		steps = append(steps, placePencil(k, counts[k] > 1))
 	}
 	button := ", and click Edit icon"
 	switch {
