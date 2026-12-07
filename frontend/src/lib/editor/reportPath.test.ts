@@ -19,9 +19,9 @@ const doc = {
 } as unknown as TreeConfig;
 
 describe('reportPath', () => {
-  it('joins dashboard › tab › folders, saying a missing name as "(no name)"', () => {
+  it('joins dashboard › tab › folders, saying a missing name as "Untitled"', () => {
     expect(reportPath(['Home', 'Main', 'Lab'])).toBe('Home › Main › Lab');
-    expect(reportPath(['Home', '', undefined])).toBe('Home › (no name) › (no name)');
+    expect(reportPath(['Home', '', undefined])).toBe('Home › Untitled › Untitled');
     expect(reportPath([])).toBe('');
   });
 });

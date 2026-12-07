@@ -17,7 +17,7 @@ const SETS = new Set<string>(ICON_NAME_SETS);
 export const ICON_SETS_WORDS =
 	'Only icons from the sets that come with HOPS can be used: names starting mdi: (Material Design Icons), simple-icons: (Simple Icons), or fa6-solid:, fa6-regular: or fa6-brands: (Font Awesome).';
 
-/** Whether an Iconify name ("mdi:server") is from a set HOPS includes. "" (no name) counts as fine. */
+/** Whether an Iconify name ("mdi:server") is from a set HOPS includes. A blank name (no icon chosen) counts as fine. */
 export function iconSetIncluded(name: string | null | undefined): boolean {
 	const s = (name ?? '').trim();
 	if (s === '') return true;

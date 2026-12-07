@@ -21,8 +21,8 @@ export interface ImportResult {
   unknownFields?: string[] | null;
   /** HOPS 2's settings in the file that need nothing (the server's store says which; review 3.6c list r10, R10-2). */
   v2NothingToDo?: string[] | null;
-  /** Each picture of the file that couldn't be added but that nothing imported uses (the server words it, ending
-   * "Nothing to do."; review 3.6c list r11, R11-2; r12, R12-2). */
+  /** Each picture of the file that couldn't be added but that nothing imported shows (the server words it, ending
+   * "Nothing to do."; review 3.6c list r11, R11-2; r12, R12-2; r13, R13-8). */
   assetsUnused?: string[] | null;
   /** What was added, replaced, kept alongside (renamed) and skipped; the message says it in words, the one place the
    * dialog shows it (review 3.6c list r9, R9-3). */
@@ -202,7 +202,7 @@ export const ICON_MATCH_FAILED =
  *   became Medium, folders made bigger.
  * - Nothing to do (importNothingToDo): kept or tidied, nothing the admin sees changed: settings HOPS doesn't know,
  *   kept as they were, HOPS 2's settings that change nothing you see (v2NothingToDo), and pictures of the file that
- *   couldn't be added but that nothing imported uses (assetsUnused).
+ *   couldn't be added but that nothing imported shows (assetsUnused).
  * Every line ends with a full stop (review 3.6c list r9, R9-5).
  */
 

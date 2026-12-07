@@ -10,6 +10,7 @@ import { DISCOVERY_PLACE, ICON_CATEGORIES_PLACE, BACKGROUND_CATEGORIES_PLACE, ty
 import { placeLabel, locateTarget, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
 import { manageCategoriesHref } from '$lib/icons/categoryIcon';
 import type { UsePlace } from '$lib/generated/wire';
+import { named } from '$lib/utils/untitled';
 
 export interface UsagePlace {
 	/** Stable across a usage refresh (its kind and id), so a row's open dialog survives one. */
@@ -52,7 +53,6 @@ export interface UsagePart {
 /** How many places a group lists before "Show all n". */
 export const PLACES_SHOWN = 5;
 
-const named = (s: string | undefined) => (s && s.trim() ? s : '(no name)');
 
 /**
  * One place that uses an icon. A tile is named and found by its path (Dashboard › Tab › Folder…); a

@@ -44,7 +44,7 @@ describe('iconPlace', () => {
 
 	it('without the ids (an older answer) there is nothing to go to: no buttons, never a button that goes nowhere', () => {
 		const p = iconPlace({ kind: 'tile', name: '', dashboardId: 'd1', dashboard: 'Home', tab: 'Main' }, 3);
-		expect(p).toMatchObject({ key: 'tile#3', name: '(no name)', path: 'Home › Main' });
+		expect(p).toMatchObject({ key: 'tile#3', name: 'Untitled', path: 'Home › Main' });
 		expect(p.tile).toBeUndefined();
 		expect(p.locate).toBeUndefined();
 		expect(p.dashboardPath).toBeUndefined();

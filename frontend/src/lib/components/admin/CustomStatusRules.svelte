@@ -1,6 +1,7 @@
 <script lang="ts">
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import { named } from '$lib/utils/untitled';
   // Settings › Dashboards › Blocked status checks, second section: every tile (any depth) with at
   // least one of its own status rules. A report only: each row opens the tile on its dashboard.
   import { config, configError, dashboardHref, loadConfig } from '$lib/stores/config';
@@ -18,7 +19,6 @@
     dashboards.map((d) => ({ d, rows: rows.filter((r) => r.dashboardId === d.id) })).filter((g) => g.rows.length)
   );
 
-  const named = (s: string) => s || '(no name)';
   const where = (d: TreeDashboard, r: CustomRulesRow) => reportPath([d.name, ...r.path.slice(0, -1)]);
   /** The tile, for its icon on the row. */
   const reportTile = (d: TreeDashboard, r: CustomRulesRow): ReportTile => ({

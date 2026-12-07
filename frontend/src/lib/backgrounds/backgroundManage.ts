@@ -4,6 +4,7 @@
  * (rework 3.4: PictureList); every name here is plain text, nothing is HTML.
  */
 import type { ShowTarget } from '$lib/utils/showIt';
+import { named } from '$lib/utils/untitled';
 
 /** One dashboard, tab or folder whose background shows a picture, as the server reports it. */
 export interface BackgroundUse {
@@ -45,7 +46,6 @@ export function isUse(u: unknown): u is BackgroundUse {
 	);
 }
 
-const named = (s: string | undefined) => (s && s.trim() ? s : '(no name)');
 
 /**
  * A place by name, as the page lists it: "Home", "Home › Media", "Home › Media › Services"

@@ -5,6 +5,7 @@
  */
 import { formatDate, daysBetween, agoText, hopsNow, toMoment, type DateStyle } from './dateTime';
 import { countWords, formatCount } from './formatCount';
+import { named } from './untitled';
 import type { LinkCheck, LinkCheckFailure, LinkCheckNotChecked } from './api';
 import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
@@ -163,7 +164,6 @@ export interface Option {
   count: number;
 }
 
-const named = (s: string | undefined) => s || '(no name)';
 
 /** The dashboards the rows are on, in reading order. */
 export function dashboardOptions(rows: readonly LinkCheckFailure[]): Option[] {

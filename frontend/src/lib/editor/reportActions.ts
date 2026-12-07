@@ -20,6 +20,7 @@ import { saveDashboardV3, ConflictError, EditLeaseError } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
 import { removeTiles } from '$lib/utils/duplicates';
 import { formatDate } from '$lib/utils/dateTime';
+import { named } from '$lib/utils/untitled';
 import { countWords, formatCount } from '$lib/utils/formatCount';
 import { findIn, withNodeEdit, backgroundOf, withOwnerBackground, type TileSize, type BackgroundOwner } from './editorActions';
 import { contextForNode } from './statusChecks';
@@ -108,7 +109,7 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
       const resp = await saveDashboardV3(d.id, next, c.baseRevision ?? d.revision);
       applySavedLayout(resp);
       if (resp.warning) showSaveWarning(resp.warning);
-      saved.push(d.name || '(no name)');
+      saved.push(named(d.name));
       savedIds.push(d.id);
     }
     return { ok: true, saved, savedIds };
@@ -136,11 +137,10 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
   }
 }
 
-const named = (s: string | undefined) => s || '(no name)';
 
 /**
  * THE path line of a report row (ReportRow): the names from the dashboard down to the tile's folder,
- * "Home › Main › Media", a missing name said as "(no name)". Every report and Settings › Icons'
+ * "Home › Main › Media", a missing name said as "Untitled" (named). Every report and Settings › Icons'
  * place rows use it, so one tile's path reads the same everywhere.
  */
 export function reportPath(parts: readonly (string | undefined)[]): string {

@@ -9,6 +9,7 @@
 import type { RemovedPicture, RemovedRecord } from '$lib/utils/api';
 import { iconPlace, backgroundPlace, type UsagePlace } from '$lib/usage/places';
 import { formatCount } from '$lib/utils/formatCount';
+import { named } from '$lib/utils/untitled';
 import { downloadName } from '$lib/utils/download';
 import { UPLOADS_PLACE, BACKGROUND_UPLOADS_PLACE } from '$lib/icons/iconManage';
 
@@ -65,12 +66,12 @@ export function placesOf(row: RemovedPicture): UsagePlace[] {
 			out.push({
 				key: `discovery-result:${u.id ?? i}`,
 				kind: 'discovery-result',
-				name: u.name || '(no name)',
+				name: named(u.name),
 				path: "Its icon in a Discovery scan's results (Edit… on that row)",
 				...(u.dashboardId ? { settingsHref: `/settings/discovery/${encodeURIComponent(u.dashboardId)}` } : {})
 			});
 		} else if (kind === 'icon-library') {
-			out.push({ key: `icon-library:${u.id ?? i}`, kind: 'icon-library', name: u.name || '(no name)', path: 'One of Your icons (removed from Settings › Icons)' });
+			out.push({ key: `icon-library:${u.id ?? i}`, kind: 'icon-library', name: named(u.name), path: 'One of Your icons (removed from Settings › Icons)' });
 		} else {
 			out.push(iconPlace(u, i));
 		}
@@ -78,7 +79,7 @@ export function placesOf(row: RemovedPicture): UsagePlace[] {
 	(row.backgroundUses ?? []).forEach((u, i) => {
 		const kind = u.kind as string;
 		if (kind === 'background-list') {
-			out.push({ key: `background-list:${u.id ?? i}`, kind: 'background-list', name: u.name || '(no name)', path: 'One of Your backgrounds (removed from Settings › Backgrounds)' });
+			out.push({ key: `background-list:${u.id ?? i}`, kind: 'background-list', name: named(u.name), path: 'One of Your backgrounds (removed from Settings › Backgrounds)' });
 		} else {
 			out.push(backgroundPlace(u, i));
 		}

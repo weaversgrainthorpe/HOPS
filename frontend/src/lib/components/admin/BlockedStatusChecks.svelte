@@ -1,6 +1,7 @@
 <script lang="ts">
   import { errorReason } from '$lib/utils/errors';
   import { formatCount } from '$lib/utils/formatCount';
+  import { named } from '$lib/utils/untitled';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   // Settings › Dashboards › Blocked status checks: every tile whose own status check is On but
   // which is not checked because a dashboard, tab or folder above it is Disabled (or holds a
@@ -43,7 +44,6 @@
     dashboards.map((d) => ({ d, rows: rows.filter((r) => r.dashboardId === d.id) })).filter((g) => g.rows.length)
   );
 
-  const named = (s: string) => s || '(no name)';
   /** The path line every report row has (reportPath): the dashboard, tab and folders above the tile. */
   const where = (d: TreeDashboard, r: BlockedRow) => reportPath([d.name, ...r.path.slice(0, -1)]);
   function blockedByText(r: BlockedRow): string {

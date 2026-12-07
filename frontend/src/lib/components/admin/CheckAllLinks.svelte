@@ -1,5 +1,6 @@
 <script lang="ts">
   import { dateStyle, hopsNow } from '$lib/utils/dateTime';
+  import { named } from '$lib/utils/untitled';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import { errorReason, errorReasonInline, NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
@@ -279,7 +280,7 @@
 
   /** Why a deleted row's Locate, Edit… and Delete do nothing. */
   const goneWhy = (f: LinkCheckFailure) =>
-    f.gone ? `"${f.name || '(no name)'}" was deleted after this check ran, so there is nothing to locate, edit or delete.` : '';
+    f.gone ? `"${named(f.name)}" was deleted after this check ran, so there is nothing to locate, edit or delete.` : '';
 
   /** Drop rows (deleted from here): from the results and the ticks. */
   function dropRows(ids: Iterable<string>) {
@@ -425,7 +426,7 @@
         const resp = await saveDashboardV3(d.id, dashboard, d.revision);
         applySavedLayout(resp);
         if (resp.warning) showSaveWarning(resp.warning);
-        saved.push(d.name || '(no name)');
+        saved.push(named(d.name));
         for (const id of found) turnedOn.add(id);
       }
     } catch (e) {
@@ -453,7 +454,7 @@
       onwatched?.();
     }
     if (missing.length) {
-      const names = missing.map((f) => `"${f.name || '(no name)'}"`).join(', ');
+      const names = missing.map((f) => `"${named(f.name)}"`).join(', ');
       const why = `${count(missing.length, 'ticked tile')} ${missing.length === 1 ? "isn't" : "aren't"} where the check found ${missing.length === 1 ? 'it' : 'them'} any more (moved or deleted: ${names}), so ${missing.length === 1 ? 'it was' : 'they were'} not changed. Run the check again.`;
       watchError = watchError ? `${watchError} ${why}` : why;
     }
@@ -625,7 +626,7 @@
                   <input
                     type="checkbox"
                     class="tick"
-                    aria-label={`Tick ${f.name || '(no name)'}`}
+                    aria-label={`Tick ${named(f.name)}`}
                     checked={!!ticked[f.id]}
                     disabled={watching}
                     onchange={(e) => (ticked = { ...ticked, [f.id]: e.currentTarget.checked })}

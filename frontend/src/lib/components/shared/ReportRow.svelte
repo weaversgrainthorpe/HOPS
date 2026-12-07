@@ -20,13 +20,14 @@
   import type { HTMLLiAttributes } from 'svelte/elements';
   import Icon from '@iconify/svelte';
   import { config } from '$lib/stores/config';
+  import { named } from '$lib/utils/untitled';
   import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import { tileIconIn, type ReportTile } from '$lib/editor/reportActions';
   import ReportRowActions, { type RowChange } from '$lib/components/admin/ReportRowActions.svelte';
 
   interface Props extends Omit<HTMLLiAttributes, 'children'> {
-    /** The name shown in bold ('' is said as "(no name)"). */
+    /** The name shown in bold ('' is said as "Untitled", named). */
     name: string;
     /** The path line under the name. */
     path: string;
@@ -75,9 +76,9 @@
   </span>
   <span class="text">
     {#if detail}
-      <span class="detail-line">{#if path}<span class="path">{path}</span> › {/if}<span class="row-name">{name || '(no name)'}</span></span>
+      <span class="detail-line">{#if path}<span class="path">{path}</span> › {/if}<span class="row-name">{named(name)}</span></span>
     {:else}
-      <span class="row-name">{name || '(no name)'}</span>
+      <span class="row-name">{named(name)}</span>
       <span class="path">{path}</span>
     {/if}
     {#if children}{@render children()}{/if}
