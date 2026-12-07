@@ -1416,6 +1416,15 @@ VITEST_CANARIES = [
     ("errorLookGuard", "never \"Failed to\"", ("write", Z + "c5.ts", "export const m = 'Failed to load the list';\n")),
     ("formControlConsistency", "no toggle switch", ("write", Z + "C6.svelte", '<div role="switch" aria-checked="true"></div>\n')),
     ("gridUnitsGuard", "half-step", ("write", Z + "c7.ts", "export const t = 'two half-steps down';\n")),
+    # Widened 2026-12-07 (owner: "yes" to catching grid sizes in reader messages): one plant for each new pattern, in
+    # the browser's source and in a Go message (the guard reads .go files under src/ too, where only a canary plants one).
+    ("gridUnitsGuard", "in what the browser shows", ("write", Z + "c23.ts", "export const m = (p: { w: number; h: number }) => `It is now ${p.w}×${p.h} on the tab.`;\n")),
+    ("gridUnitsGuard", "in what the browser shows", ("write", Z + "C24.svelte", "<p>It takes 4 x 3 on the tab.</p>\n")),
+    ("gridUnitsGuard", "in what the browser shows", ("write", Z + "c25.ts", "export const m = 'want a whole number of grid cells';\n")),
+    ("gridUnitsGuard", "in what the browser shows", ("write", Z + "c26.ts", "export const m = 'its span is too big for the tab';\n")),
+    ("gridUnitsGuard", "in what the browser shows", ("write", Z + "c27.ts", "export const m = (cols: number) => `They don't fit across ${cols} columns here.`;\n")),
+    ("gridUnitsGuard", "in what the browser shows", ("write", Z + "c28.ts", "export const m = 'the folder is 3 rows tall';\n")),
+    ("gridUnitsGuard", "in the server's messages", ("write", Z + "c29.go", 'package zz\n\nfunc m() string { return fmt.Sprintf("the folder is too small (%v×%v; it needs at least %d×%d)", 1, 2, 3, 4) }\n')),
     ("hoverPopupMarks", "only these components write one", ("write", Z + "C8.svelte", "<div data-hover-popup>x</div>\n")),
     ("iconVocabulary", "retired upload/download/tray glyphs", ("write", Z + "C9.svelte", '<Icon icon="mdi:cloud-upload" />\n')),
     ("legacyRetired", "references the legacy machinery", ("write", Z + "c10.ts", "export const x = 'mutateDashboard';\n")),
