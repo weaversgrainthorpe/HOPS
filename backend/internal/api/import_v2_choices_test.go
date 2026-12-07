@@ -204,8 +204,8 @@ func TestImport_V2FileWithChoices(t *testing.T) {
 	msg, _ := resp["message"].(string)
 	// Review 3.6c list r9, R9-4: the one name for the kind of file, the preview's, leads; r10, R10-1: the copy's address
 	// in brackets after its one name.
-	wantMsg := `From a HOPS 2 export: added "Media"; replaced "first"; kept both, the new one is "Second (2)" (at /second-1, ` +
-		`because /second is already taken); skipped "Third"`
+	wantMsg := `From a HOPS 2 export: added 1 dashboard, "Media"; replaced 1 dashboard, "first"; kept both, the new one is ` +
+		`"Second (2)" (at /second-1, because /second is already taken); skipped 1 dashboard, "Third"`
 	if !strings.HasPrefix(msg, wantMsg) {
 		t.Errorf("message:\n got %q\nwant prefix %q", msg, wantMsg)
 	}

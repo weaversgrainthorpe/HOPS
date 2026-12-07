@@ -30,6 +30,21 @@ func v2GlobalLines(globals []configdoc.V2Global, from store.V2SettingsFrom) []st
 	return out
 }
 
+// v2GlobalLinesByNeed is v2GlobalLines split by what each needs from the reader (store.V2SettingNeedsNothing, from the
+// branch that words it): those that need something, then those that need nothing (review 3.6c list r11, R11-3).
+func v2GlobalLinesByNeed(globals []configdoc.V2Global, from store.V2SettingsFrom) (need, nothing []string) {
+	need, nothing = []string{}, []string{}
+	for _, g := range globals {
+		line := store.V2SettingWords(g, from) + "."
+		if store.V2SettingNeedsNothing(g, from) {
+			nothing = append(nothing, line)
+		} else {
+			need = append(need, line)
+		}
+	}
+	return need, nothing
+}
+
 // v2FromUpgrade: HOPS 2's settings met by the start-up v2→v3 migration: its safety backup "Before the upgrade to
 // <release>" holds the style sheet (the release by store.ReleaseOf, the store's one rule: review 3.6c list r3, P10).
 func v2FromUpgrade() store.V2SettingsFrom {
@@ -142,13 +157,17 @@ func listedBelow(n int, heading string) string {
 	return "each is listed below, under " + heading
 }
 
-// importLines is what an import couldn't bring in as it was: HOPS 2's settings (v2), kept apart by what they are
-// because the import words them again once the admin's choices are known, and every other line (a converter's, the
-// addresses', the clean-up's, the pictures'). Never picked by position (review 3.6c list r4, R4-9).
-type importLines struct{ v2, other []string }
+// importLines is what an import couldn't bring in as it was: HOPS 2's settings that need something (v2) and those that
+// need nothing (v2Nothing), kept apart by what they are because the import words them again once the admin's choices
+// are known, and every other line (a converter's, the addresses', the clean-up's, the pictures'). Never picked by
+// position (review 3.6c list r4, R4-9).
+type importLines struct{ v2, other, v2Nothing []string }
 
-// preview is the list the preview shows: HOPS 2's settings first, then the rest; never null.
-func (l importLines) preview() []string { return append(append([]string{}, l.v2...), l.other...) }
+// preview is the one list the preview shows, ordered by need as the result is: HOPS 2's settings that need something,
+// then the rest, then HOPS 2's settings that need nothing (review 3.6c list r11, R11-3); never null.
+func (l importLines) preview() []string {
+	return append(append(append([]string{}, l.v2...), l.other...), l.v2Nothing...)
+}
 
 // after is the list the import's result shows: HOPS 2's settings as worded after the choices, then the rest.
 func (l importLines) after(v2 []string) []string {

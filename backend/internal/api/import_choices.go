@@ -477,14 +477,16 @@ func newImportSummary() importSummary {
 	return importSummary{Added: []string{}, Replaced: []string{}, Renamed: []importRenamed{}, Skipped: []string{}}
 }
 
-// line is the summary in one sentence.
+// line is the summary in one sentence, each part counted as the lead without choices is ("added 2 dashboards, "Home",
+// "Work""; review 3.6c list r11, R11-12).
 func (s importSummary) line() string {
 	var parts []string
+	dashboards := func(n int) string { return counted.Words(n, "dashboard", "dashboards") }
 	if len(s.Added) > 0 {
-		parts = append(parts, fmt.Sprintf("added %s", strings.Join(quotedAt(s.Added, s.addedAt), ", ")))
+		parts = append(parts, fmt.Sprintf("added %s, %s", dashboards(len(s.Added)), strings.Join(quotedAt(s.Added, s.addedAt), ", ")))
 	}
 	if len(s.Replaced) > 0 {
-		parts = append(parts, fmt.Sprintf("replaced %s", strings.Join(quoted(s.Replaced), ", ")))
+		parts = append(parts, fmt.Sprintf("replaced %s, %s", dashboards(len(s.Replaced)), strings.Join(quoted(s.Replaced), ", ")))
 	}
 	for i, r := range s.Renamed {
 		at := ""
@@ -494,7 +496,7 @@ func (s importSummary) line() string {
 		parts = append(parts, fmt.Sprintf("kept both, the new one is %q%s", r.To, at))
 	}
 	if len(s.Skipped) > 0 {
-		parts = append(parts, fmt.Sprintf("skipped %s", strings.Join(quoted(s.Skipped), ", ")))
+		parts = append(parts, fmt.Sprintf("skipped %s, %s", dashboards(len(s.Skipped)), strings.Join(quoted(s.Skipped), ", ")))
 	}
 	if len(parts) == 0 {
 		return "Nothing was imported"

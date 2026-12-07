@@ -211,7 +211,7 @@ func TestImportedIconFilesJoinTheLibrary(t *testing.T) {
 	if len(rows) != 1 || rows[0].name != "Grafana" || rows[0].cat != "uploads" {
 		t.Errorf("imported icon in the library: %+v", rows)
 	}
-	if resp["iconsAdded"] != 1.0 || !strings.Contains(resp["message"].(string), "It added 1 picture from the file: 1 icon, to Uploads in Settings › Icons.") {
+	if resp["iconsAdded"] != 1.0 || !strings.Contains(resp["message"].(string), "The import also added 1 picture from the file: 1 icon, to Uploads in Settings › Icons.") {
 		t.Errorf("answer: iconsAdded %v message %q", resp["iconsAdded"], resp["message"])
 	}
 }

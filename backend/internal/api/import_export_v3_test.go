@@ -446,11 +446,14 @@ func TestImport_AssetFailureIsSurfaced(t *testing.T) {
 		t.Error("dashboards were not imported")
 	}
 	failed, _ := resp["assetsFailed"].([]interface{})
+	unused, _ := resp["assetsUnused"].([]interface{})
 	msg, _ := resp["message"].(string)
-	// Counted in the message, each named once, in its line under Check these (review 3.6c list r9, R9-3).
-	if len(failed) != 2 || !strings.Contains(msg, "2 pictures from the file couldn't be added; each is listed below, under Check these") ||
-		!strings.Contains(fmt.Sprint(failed), "broken.png") || strings.Contains(msg, "broken.png") {
-		t.Errorf("failure not surfaced: failed=%v message=%q", failed, msg)
+	// Counted in the message, each named once, in its line (review 3.6c list r9, R9-3); no dashboard uses them, so they
+	// are under Nothing to do, never dropped (review 3.6c list r11, R11-2).
+	if len(failed) != 0 || len(unused) != 2 ||
+		!strings.Contains(msg, "2 pictures from the file couldn't be added, but nothing used them; each is listed below, under Nothing to do") ||
+		!strings.Contains(fmt.Sprint(unused), "broken.png") || strings.Contains(msg, "broken.png") {
+		t.Errorf("failure not surfaced: failed=%v unused=%v message=%q", failed, unused, msg)
 	}
 }
 
@@ -967,10 +970,11 @@ func TestImport_ReportsRenamesAndUnrestoredImages(t *testing.T) {
 	if strings.Contains(msg, "internal names") {
 		t.Errorf("the new ids were reported: message=%q", msg)
 	}
-	failed, _ := resp["assetsFailed"].([]interface{})
-	if len(failed) != 1 || !strings.Contains(msg, "1 picture from the file couldn't be added; it is listed below, under Check these") ||
-		!strings.Contains(fmt.Sprint(failed), `The picture "x.png" couldn't be added: the file names it in a way HOPS can't use.`) {
-		t.Errorf("unrestored image not reported: failed=%v message=%q", failed, msg)
+	// Nothing in the file uses it, so it is under Nothing to do, never dropped (review 3.6c list r11, R11-2).
+	unused, _ := resp["assetsUnused"].([]interface{})
+	if len(unused) != 1 || !strings.Contains(msg, "1 picture from the file couldn't be added, but nothing used it; it is listed below, under Nothing to do") ||
+		!strings.Contains(fmt.Sprint(unused), `The picture "x.png" couldn't be added: the file names it in a way HOPS can't use.`) {
+		t.Errorf("unrestored image not reported: unused=%v message=%q", unused, msg)
 	}
 	ds := dashList(storedDoc(t, db))
 	n := 0
@@ -1026,7 +1030,7 @@ func TestImport_OtherDashboardSamples(t *testing.T) {
 			t.Errorf("%s: message doesn't mention it: %v", f, resp["message"])
 		}
 		// One icon is "it" (review 3.6c list r4, R4-4: the words agree with the count).
-		if msg := resp["message"].(string); strings.Contains(msg, "It brought in 1 Font Awesome icon ") &&
+		if msg := resp["message"].(string); strings.Contains(msg, "The import also brought in 1 Font Awesome icon ") &&
 			!strings.Contains(msg, "1 Font Awesome icon (built into HOPS: it shows with no internet)") {
 			t.Errorf("%s: one icon not said as one: %v", f, msg)
 		}

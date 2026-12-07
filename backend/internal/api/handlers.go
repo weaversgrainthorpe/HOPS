@@ -1133,18 +1133,19 @@ func (r *Router) embedAssets(cfg map[string]interface{}) (int, []MissingAsset) {
 
 // missingFromExport lists the pictures the exporting HOPS could not read
 // (config.missingAssets) as not restored, unless this HOPS already has the
-// file. Anything malformed in the list is listed too, never ignored.
-func (r *Router) missingFromExport(importedConfig map[string]interface{}) []string {
+// file, each saying where the dashboards used it; one nothing used is in unused
+// (review 3.6c list r11, R11-2). Anything malformed in the list is listed too,
+// never ignored.
+func (r *Router) missingFromExport(importedConfig map[string]interface{}, dashboards []configdoc.Obj) (out, unused []string) {
 	raw, has := importedConfig[missingAssetsKey]
 	if !has || raw == nil {
-		return nil
+		return nil, nil
 	}
 	list, ok := raw.([]interface{})
 	if !ok {
 		slog.Warn("import: the file's list of missing pictures is not a list", "component", "import")
-		return []string{assetsListDamaged}
+		return []string{assetsListDamaged}, nil
 	}
-	var out []string
 	for _, item := range list {
 		m, _ := item.(map[string]interface{})
 		p, _ := m["path"].(string)
@@ -1163,32 +1164,45 @@ func (r *Router) missingFromExport(importedConfig map[string]interface{}) []stri
 		}
 		// The exporting HOPS's reason is for the log; the admin is told it isn't in the file (review 3.6c list r10, R10-7).
 		slog.Warn("import: a picture the file lists as missing", "component", "import", "path", p, "reason", reason)
-		out = append(out, assetFailLine(p, assetNotInFile))
+		if line, used := assetFailLine(p, assetNotInFile, pictureUses(dashboards, p)); used {
+			out = append(out, line)
+		} else {
+			unused = append(unused, line)
+		}
 	}
-	return out
+	return out, unused
 }
 
 // restoreAssetsTracked extracts embedded assets from an imported config and
-// writes them to disk, returning how many it restored and what it couldn't. It
-// appends each file it writes to *written (when given), so an import that
-// doesn't commit can remove them.
-func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, written *[]string) (int, []string) {
-	failed := r.missingFromExport(importedConfig)
+// writes them to disk, returning how many it restored and what it couldn't:
+// failed (Check these) for each picture the dashboards used, saying where, and
+// unused (Nothing to do) for each nothing used (review 3.6c list r11, R11-2).
+// dashboards are the imported ones, named as stored. It appends each file it
+// writes to *written (when given), so an import that doesn't commit can remove
+// them.
+func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, dashboards []configdoc.Obj, written *[]string) (restored int, failed, unused []string) {
+	failed, unused = r.missingFromExport(importedConfig, dashboards)
 	assetsRaw, ok := importedConfig["assets"]
 	if !ok {
-		return 0, failed
+		return 0, failed, unused
 	}
 	assetsMap, ok := assetsRaw.(map[string]interface{})
 	if !ok {
 		slog.Warn("import: the file's pictures are not an object, so none were restored", "component", "import")
-		return 0, append(failed, assetsUnreadable)
+		return 0, append(failed, assetsUnreadable), unused
 	}
 
-	restored := 0
 	// One line per picture, in plain words; the raw reason is in the log (review 3.6c list r10, R10-7).
+	file := func(line string, used bool) {
+		if used {
+			failed = append(failed, line)
+		} else {
+			unused = append(unused, line)
+		}
+	}
 	fail := func(urlPath, reason string, err error) {
 		slog.Warn("failed to restore asset", "component", "import", "path", urlPath, "reason", reason, "error", err)
-		failed = append(failed, assetFailLine(urlPath, reason))
+		file(assetFailLine(urlPath, reason, pictureUses(dashboards, urlPath)))
 	}
 	keys := make([]string, 0, len(assetsMap))
 	for k := range assetsMap {
@@ -1200,11 +1214,9 @@ func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, wri
 		// failure. One this version doesn't ship is, since the reference won't show.
 		if bundled, present := bundledAsset(urlPath); bundled {
 			if !present {
-				what := "a built-in background"
-				if strings.HasPrefix(urlPath, "/api/icons/") {
-					what = "a built-in icon"
-				}
-				fail(urlPath, "it is "+what+" this version of HOPS doesn't include", nil)
+				// Nothing to upload: where it was used, and how to choose another (review 3.6c list r11, R11-1).
+				slog.Warn("failed to restore asset", "component", "import", "path", urlPath, "reason", "a built-in picture this version doesn't include")
+				file(builtInMissingLine(urlPath, pictureUses(dashboards, urlPath)))
 			}
 			continue
 		}
@@ -1282,7 +1294,7 @@ func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, wri
 		}
 		slog.Debug("restored asset", "component", "import", "url", urlPath, "path", diskPath)
 	}
-	return restored, failed
+	return restored, failed, unused
 }
 
 // handleExportConfig exports configuration as YAML/JSON inside the v3 export
@@ -2035,7 +2047,9 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	v2Globals := configdoc.V2GlobalsNotCarried(importedConfig)
 	// HOPS 2's settings are kept apart by what they are: worded again once the admin's choices are known (review 3.6c
 	// list r4, R4-9).
-	v2Lines := v2GlobalLines(v2Globals, store.V2SettingsFrom{Imported: true})
+	// The preview lists those that need something first and those that need nothing last, ordered by need as the
+	// result is (review 3.6c list r11, R11-3).
+	v2Lines, v2NothingLines := v2GlobalLinesByNeed(v2Globals, store.V2SettingsFrom{Imported: true})
 
 	rawDashboards, ok := importedConfig["dashboards"].([]interface{})
 	if !ok {
@@ -2219,8 +2233,9 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	if len(imported) == 0 {
-		// HOPS's refusal pattern: what is wrong, what to do, and that nothing changed (review 3.6c list r10, R10-8).
-		writeJSONError(w, "HOPS found no dashboards in this file. Choose a HOPS export, or a Homer, Dashy or Heimdall file. Nothing was imported.", http.StatusBadRequest)
+		// HOPS's refusal pattern, as its sisters: "Not imported: " what is wrong, then what to do (review 3.6c list r10,
+		// R10-8; r11, R11-7).
+		writeJSONError(w, "Not imported: HOPS found no dashboards in this file. Choose a HOPS export, or a Homer, Dashy or Heimdall file, and import that.", http.StatusBadRequest)
 		return
 	}
 
@@ -2254,7 +2269,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			"kind":       importKinds[format],
 			"counts":     countImport(imported),
 			"dashboards": rows,
-			"notCarried": importLines{v2: v2Lines, other: notCarried}.preview(),
+			"notCarried": importLines{v2: v2Lines, other: notCarried, v2Nothing: v2NothingLines}.preview(),
 			"copyIn":     map[string]int{"backgrounds": copyBg, "icons": copyIcons},
 		})
 		return
@@ -2365,7 +2380,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 	}()
-	var assetsFailed []string
+	var assetsFailed, assetsUnused []string
 	var names, namesAt []string // each dashboard added or replaced, and its address note (importedAt)
 	// Icons that were Dashboard Icons web addresses now use HOPS's own copy (Task 157): matched too.
 	iconMatchCount += pics.copy.builtIn
@@ -2553,17 +2568,18 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 
 		// Restore embedded assets (icons, backgrounds) from import
 		// Only the pictures of the dashboards imported; a skipped one's stay out.
+		// Each picture that couldn't be added says where these dashboards, as stored, used it (review 3.6c list r11, R11-2).
 		assetSource := importedConfig
-		if len(summary.Skipped) > 0 {
-			var kept []configdoc.Obj
-			for i, d := range imported {
-				if choices[i] != importSkip {
-					kept = append(kept, d)
-				}
+		var importedNow []configdoc.Obj
+		for i, d := range imported {
+			if choices == nil || choices[i] != importSkip {
+				importedNow = append(importedNow, d)
 			}
-			assetSource = assetsOnlyFor(importedConfig, kept)
 		}
-		assetsRestored, assetsFailed = r.restoreAssetsTracked(assetSource, &assetsWritten)
+		if len(summary.Skipped) > 0 {
+			assetSource = assetsOnlyFor(importedConfig, importedNow)
+		}
+		assetsRestored, assetsFailed, assetsUnused = r.restoreAssetsTracked(assetSource, importedNow, &assetsWritten)
 
 		v2Check, v2NothingLines := v2ImportedLines(v2Globals, imported, viewAt, func(i int) bool {
 			return choices != nil && choices[i] == importSkip
@@ -2644,12 +2660,17 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				"dashboards have settings HOPS doesn't know, kept as they were") + "; " + listedBelow(n, groupNothingToDo))
 		}
 		say(v2NothingWords(len(v2Nothing)))
+		say(picturesUnusedWords(len(assetsUnused)))
 		if assetsFailed == nil {
 			assetsFailed = []string{}
+		}
+		if assetsUnused == nil {
+			assetsUnused = []string{}
 		}
 		resp := map[string]interface{}{
 			"success":         true,
 			"assetsFailed":    assetsFailed,
+			"assetsUnused":    assetsUnused,
 			"message":         strings.Join(said, ". "),
 			"imported":        len(names),
 			"dashboards":      names,
@@ -2723,10 +2744,9 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	})
 }
 
-// importedSizes pairs an imported dashboard with its normalised tile sizes.
 // picturesAddedWords is the import result's one sentence for the pictures it added from the file, and where each kind
-// is now (the UI's place words, iconManage UPLOADS_PLACE and BACKGROUND_UPLOADS_PLACE; review 3.6c list r10, R10-6).
-// "" for none. Kept here, beside the commit callback that says it: the wording guard (W1) reads this file.
+// is now (the UI's place words, iconManage UPLOADS_PLACE and BACKGROUND_UPLOADS_PLACE; review 3.6c list r10, R10-6),
+// with its own subject (r11, R11-8). "" for none. Kept here, beside the commit callback that says it: the wording guard (W1) reads this file.
 func picturesAddedWords(icons, backgrounds int) string {
 	if icons+backgrounds == 0 {
 		return ""
@@ -2738,9 +2758,10 @@ func picturesAddedWords(icons, backgrounds int) string {
 	if backgrounds > 0 {
 		parts = append(parts, counted.Words(backgrounds, "background", "backgrounds")+", to Uploads in Settings › Backgrounds")
 	}
-	return "It added " + counted.Words(icons+backgrounds, "picture", "pictures") + " from the file: " + strings.Join(parts, ", and ")
+	return "The import also added " + counted.Words(icons+backgrounds, "picture", "pictures") + " from the file: " + strings.Join(parts, ", and ")
 }
 
+// importedSizes pairs an imported dashboard with its normalised tile sizes.
 type importedSizes struct {
 	dash    configdoc.Obj
 	changes []configdoc.SizeChange

@@ -3,8 +3,9 @@ import { formatCount, countWords } from './formatCount';
 export interface ImportResult {
   success: boolean;
   message: string;
-  /** Each picture of the file that couldn't be added, one plain line each (the server words it: name, why, what shows
-   * instead, what to do; review 3.6c list r10, R10-7). */
+  /** Each picture of the file that couldn't be added and that the dashboards used, one plain line each (the server
+   * words it: name, why, where it was used and what shows there now, what to do; review 3.6c list r10, R10-7; r11,
+   * R11-2). */
   assetsFailed?: string[];
   /** Auto-match icons was ticked but couldn't run (the cause is in Settings › Logs, never in the answer). */
   iconMatchFailed?: boolean;
@@ -20,6 +21,9 @@ export interface ImportResult {
   unknownFields?: string[] | null;
   /** HOPS 2's settings in the file that need nothing (the server's store says which; review 3.6c list r10, R10-2). */
   v2NothingToDo?: string[] | null;
+  /** Each picture of the file that couldn't be added but that nothing in the file used (the server words it, ending
+   * "Nothing to do."; review 3.6c list r11, R11-2). */
+  assetsUnused?: string[] | null;
   /** What was added, replaced, kept alongside (renamed) and skipped; the message says it in words, the one place the
    * dialog shows it (review 3.6c list r9, R9-3). */
   summary?: ImportSummary;
@@ -197,7 +201,8 @@ export const ICON_MATCH_FAILED =
  * - You may want to look at (importNotes; no colour change): changed, nothing lost, worth a look: tiles whose size
  *   became Medium, folders made bigger.
  * - Nothing to do (importNothingToDo): kept or tidied, nothing the admin sees changed: settings HOPS doesn't know,
- *   kept as they were, and HOPS 2's settings that change nothing you see (v2NothingToDo).
+ *   kept as they were, HOPS 2's settings that change nothing you see (v2NothingToDo), and pictures of the file that
+ *   couldn't be added but that nothing used (assetsUnused).
  * Every line ends with a full stop (review 3.6c list r9, R9-5).
  */
 
@@ -210,9 +215,9 @@ export function importNotes(r: ImportResult): string[] {
 }
 
 /** What an import kept as it was, or couldn't keep with nothing the admin sees changed (settings HOPS doesn't know;
- * HOPS 2's settings that need nothing). */
+ * HOPS 2's settings that need nothing; pictures nothing used). */
 export function importNothingToDo(r: ImportResult): string[] {
-  return [...(r.unknownFields ?? []), ...(r.v2NothingToDo ?? [])];
+  return [...(r.unknownFields ?? []), ...(r.v2NothingToDo ?? []), ...(r.assetsUnused ?? [])];
 }
 
 /**

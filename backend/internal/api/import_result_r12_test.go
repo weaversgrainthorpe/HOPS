@@ -1,0 +1,315 @@
+package api
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+)
+
+// Review 3.6c list r11 (R11-1, R11-2, R11-3, R11-4, R11-7, R11-8, R11-12): a picture of the file that couldn't be added
+// says where it was used, in the upgrade list's place words, with the clicks for that place (a built-in one is never
+// told to be uploaded; one nothing used needs nothing); the lines about the file's pictures as a whole say what to do;
+// the preview's "What it will leave out" is ordered by need; the no-dashboards refusal opens like its sisters; what
+// came in has a subject; and a dialog import's lead is counted like the one without choices.
+
+// picturesDoc is one dashboard, as an import holds it once read: its background, two tabs, tiles and a folder, each
+// using a picture of the file.
+func picturesDoc() []configdoc.Obj {
+	tile := func(id, name, icon string) configdoc.Obj {
+		return configdoc.Obj{"id": id, "name": name, "iconUrl": icon}
+	}
+	return []configdoc.Obj{{
+		"id": "home", "name": "Home", "path": "/home",
+		"background": configdoc.Obj{"type": "image", "value": "/backgrounds/dash.jpg"},
+		"tabs": []any{
+			configdoc.Obj{"id": "main", "name": "Main",
+				"background": configdoc.Obj{"type": "image", "value": "/backgrounds/garage.jpg"},
+				"root": configdoc.Obj{"children": []any{
+					tile("t1", "Router", "/icons/broken.png"),
+					tile("t2", "NAS", "/icons/shared.png"),
+					tile("t3", "Pi", "/icons/shared.png"),
+					configdoc.Obj{"id": "f1", "kind": "folder", "name": "Tools", "iconUrl": "/icons/fold.png",
+						"background": configdoc.Obj{"type": "slideshow", "images": []any{"/backgrounds/a.jpg", "/backgrounds/b.jpg"}},
+						"content":    configdoc.Obj{"children": []any{tile("t4", "Plex", "/api/icons/dashboard/no-such-icon-r12.svg")}}},
+				}}},
+			configdoc.Obj{"id": "media", "name": "Media", "iconUrl": "/icons/tabicon.png",
+				"background": configdoc.Obj{"type": "image", "value": "/presets/gone-r12.jpg"},
+				"root":       configdoc.Obj{"children": []any{tile("t5", "Jelly", "/weird/x.png")}}},
+		},
+	}}
+}
+
+const (
+	iconUpload = "To use the picture, add it with Upload icons on Settings › Icons, then open the dashboard, click the " +
+		"pencil in the top bar, then "
+	bgUpload = "To use the picture, add it with Upload backgrounds on Settings › Backgrounds, then open the dashboard, " +
+		"click the pencil in the top bar, then "
+	usedNowhere = " Nothing in the file used it, so nothing you see is missing. Nothing to do."
+)
+
+// R11-1, R11-2: one exact line per place kind; the several form; a built-in picture with no upload; a picture nothing
+// used, under Nothing to do.
+func TestImportPictureLinesSayWhereTheyWereUsed(t *testing.T) {
+	dir := t.TempDir()
+	r, _, _ := setupTestRouterInDir(t, dir)
+	b64 := func(b []byte) map[string]interface{} {
+		return map[string]interface{}{"data": base64.StdEncoding.EncodeToString(b)}
+	}
+	damaged := map[string]interface{}{"data": "!!!not base64!!!"}
+	_, failed, unused := r.restoreAssetsTracked(map[string]interface{}{
+		"assets": map[string]interface{}{
+			"/icons/broken.png":                         damaged,
+			"/backgrounds/dash.jpg":                     damaged,
+			"/icons/fold.png":                           b64(gifBytes(t)), // a GIF named .png
+			"/backgrounds/a.jpg":                        damaged,
+			"/api/icons/dashboard/no-such-icon-r12.svg": b64([]byte("<svg/>")),
+			"/presets/gone-r12.jpg":                     b64(pngBytes(t)),
+			"/icons/tabicon.png":                        damaged,
+			"/weird/x.png":                              b64(pngBytes(t)),
+			"/icons/lonely.png":                         damaged,
+			"/api/icons/dashboard/nowhere-r12.svg":      b64([]byte("<svg/>")),
+		},
+		"missingAssets": []interface{}{
+			map[string]interface{}{"path": "/icons/shared.png", "reason": "could not be read"},
+			map[string]interface{}{"path": "/backgrounds/garage.jpg", "reason": "could not be read"},
+		},
+	}, picturesDoc(), nil)
+	wantFailed := []string{
+		`The icon "shared.png" couldn't be added: it isn't in the file. Dashboard "Home", tab "Main": the tiles "NAS" and "Pi" now show HOPS's plain icon. ` +
+			"To use the picture, add it with Upload icons on Settings › Icons, then open the dashboard, click the pencil in the top bar, then each tile's pencil, and click Edit icon.",
+		`The background "garage.jpg" couldn't be added: it isn't in the file. Dashboard "Home", tab "Main" now shows what's behind it. ` +
+			bgUpload + "the pencil next to the tab's name, and choose a background.",
+		`The background "a.jpg" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Main": the slideshow of the folder "Tools" goes on without it. ` +
+			bgUpload + "the folder's pencil, and choose a background.",
+		`The built-in icon "no-such-icon-r12.svg" isn't in this version of HOPS, so it couldn't be added. Dashboard "Home", tab "Main": the tile "Plex" in the folder "Tools" now shows HOPS's plain icon. ` +
+			"To choose another: open the dashboard, click the pencil in the top bar, then the tile's pencil, and click Edit icon.",
+		`The background "dash.jpg" couldn't be added: its copy in the file is damaged. Dashboard "Home" now shows what's behind it. ` +
+			bgUpload + "Dashboard in the bar at the bottom, and choose a background.",
+		`The icon "broken.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon. ` +
+			iconUpload + "the tile's pencil, and click Edit icon.",
+		`The icon "fold.png" couldn't be added: it is really a GIF picture, not what its name (.png) says. Dashboard "Home", tab "Main": the folder "Tools" now shows HOPS's plain icon. ` +
+			iconUpload + "the folder's pencil, and click Edit icon.",
+		`The icon "tabicon.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Media": the tab now shows HOPS's plain icon. ` +
+			iconUpload + "the pencil next to the tab's name, and click Edit icon.",
+		`The built-in background "gone-r12.jpg" isn't in this version of HOPS, so it couldn't be added. Dashboard "Home", tab "Media" now shows what's behind it. ` +
+			"To choose another: open the dashboard, click the pencil in the top bar, then the pencil next to the tab's name, and choose a background.",
+		`The picture "x.png" couldn't be added: the file names it in a way HOPS can't use. Dashboard "Home", tab "Media": the tile "Jelly" now shows HOPS's plain icon. ` +
+			"To use the picture, add it with Upload icons on Settings › Icons (or, for a background, Upload backgrounds on Settings › Backgrounds), then open the dashboard, " +
+			"click the pencil in the top bar, then the tile's pencil, and click Edit icon.",
+	}
+	wantUnused := []string{
+		`The built-in icon "nowhere-r12.svg" isn't in this version of HOPS, so it couldn't be added.` + usedNowhere,
+		`The icon "lonely.png" couldn't be added: its copy in the file is damaged.` + usedNowhere,
+	}
+	same := func(what string, got, want []string) {
+		t.Helper()
+		g, w := map[string]bool{}, map[string]bool{}
+		for _, l := range got {
+			g[l] = true
+		}
+		for _, l := range want {
+			w[l] = true
+			if !g[l] {
+				t.Errorf("%s: missing line:\n%q", what, l)
+			}
+		}
+		for _, l := range got {
+			if !w[l] {
+				t.Errorf("%s: unexpected line:\n%q", what, l)
+			}
+		}
+	}
+	for _, l := range failed {
+		t.Logf("IMPORT line (a picture of the file that couldn't be added, where it was used, under Check these): %s", l)
+	}
+	for _, l := range unused {
+		t.Logf("IMPORT line (a picture of the file that couldn't be added and nothing used, under Nothing to do): %s", l)
+	}
+	same("Check these", failed, wantFailed)
+	same("Nothing to do", unused, wantUnused)
+
+	// HOPS couldn't save it in its data folder (the icons folder is a file).
+	dir2 := t.TempDir()
+	r2, _, _ := setupTestRouterInDir(t, dir2)
+	_ = os.RemoveAll(filepath.Join(dir2, "icons"))
+	if err := os.WriteFile(filepath.Join(dir2, "icons"), []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, failed, _ = r2.restoreAssetsTracked(map[string]interface{}{"assets": map[string]interface{}{
+		"/icons/broken.png": b64(pngBytes(t)),
+	}}, picturesDoc(), nil)
+	want := `The icon "broken.png" couldn't be added: HOPS couldn't save it in its data folder. Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon. ` +
+		iconUpload + "the tile's pencil, and click Edit icon."
+	for _, l := range failed {
+		t.Logf("IMPORT line (a picture of the file HOPS couldn't save, under Check these): %s", l)
+	}
+	if len(failed) != 1 || failed[0] != want {
+		t.Errorf("couldn't save:\n got %q\nwant %q", failed, want)
+	}
+
+	// Used on two dashboards, by a tile and a folder: each dashboard opened, each place's pencil named.
+	two := picturesDoc()
+	two = append(two, configdoc.Obj{"id": "work", "name": "Work", "path": "/work", "tabs": []any{configdoc.Obj{"id": "w1", "name": "Desk",
+		"root": configdoc.Obj{"children": []any{configdoc.Obj{"id": "f9", "kind": "folder", "name": "Cams", "iconUrl": "/icons/broken.png", "content": configdoc.Obj{"children": []any{}}}}}}}})
+	_, failed, _ = r.restoreAssetsTracked(map[string]interface{}{"assets": map[string]interface{}{"/icons/broken.png": damaged}}, two, nil)
+	want = `The icon "broken.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon. ` +
+		`Dashboard "Work", tab "Desk": the folder "Cams" now shows HOPS's plain icon. To use the picture, add it with Upload icons on Settings › Icons, then open ` +
+		"each dashboard, click the pencil in the top bar, then the tile's pencil or the folder's pencil, and click Edit icon."
+	for _, l := range failed {
+		t.Logf("IMPORT line (a picture used on two dashboards, under Check these): %s", l)
+	}
+	if len(failed) != 1 || failed[0] != want {
+		t.Errorf("two dashboards:\n got %q\nwant %q", failed, want)
+	}
+}
+
+// R11-2 through the import itself: the line names the dashboard as stored, and a picture nothing used is counted under
+// Nothing to do, never Check these.
+func TestImportResultNamesWhereAPictureWasUsed(t *testing.T) {
+	_, h, _ := setupTestRouterInDir(t, t.TempDir())
+	v2 := map[string]any{
+		"dashboards": []any{map[string]any{
+			"id": "imp", "name": "Imported", "path": "/imported",
+			"tabs": []any{map[string]any{"id": "imptab", "name": "Main", "order": 0,
+				"groups": []any{map[string]any{"id": "g1", "name": "G", "entries": []any{
+					map[string]any{"id": "e1", "name": "Grafana", "url": "http://g.invalid", "iconUrl": "/icons/beefcafe.png"},
+				}}}}},
+		}},
+		"assets": map[string]any{
+			"/icons/beefcafe.png": map[string]any{"contentType": "image/png", "data": "!!!not base64!!!"},
+			"/icons/lonely.png":   map[string]any{"contentType": "image/png", "data": "!!!not base64!!!"},
+		},
+	}
+	b, _ := json.Marshal(v2)
+	code, res := newClient(t, h).importFile(b)
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, res)
+	}
+	failed, unused := stringsOf(res["assetsFailed"]), stringsOf(res["assetsUnused"])
+	for _, l := range failed {
+		t.Logf("IMPORT line (a picture of the file that couldn't be added, from the import, under Check these): %s", l)
+	}
+	want := `The icon "beefcafe.png" couldn't be added: its copy in the file is damaged. Dashboard "Imported", tab "Main": the tile "Grafana" in the folder "G" now shows HOPS's plain icon. ` +
+		iconUpload + "the tile's pencil, and click Edit icon."
+	if len(failed) != 1 || failed[0] != want {
+		t.Errorf("assetsFailed:\n got %q\nwant %q", failed, want)
+	}
+	if len(unused) != 1 || unused[0] != `The icon "lonely.png" couldn't be added: its copy in the file is damaged.`+usedNowhere {
+		t.Errorf("assetsUnused: %q", unused)
+	}
+	msg := res["message"].(string)
+	t.Logf("IMPORT result (a picture used and one nothing used, neither added): %s", msg)
+	wantMsg := `From a HOPS 2 export: added 1 dashboard, "Imported". 1 picture from the file couldn't be added; it is listed below, ` +
+		`under Check these. 1 picture from the file couldn't be added, but nothing used it; it is listed below, under Nothing to do.`
+	if msg != wantMsg {
+		t.Errorf("message:\n got %q\nwant %q", msg, wantMsg)
+	}
+	if got := picturesUnusedWords(2); got != "2 pictures from the file couldn't be added, but nothing used them; each is listed below, under Nothing to do" {
+		t.Errorf("picturesUnusedWords(2): %q", got)
+	}
+}
+
+// R11-4: the lines about the file's pictures as a whole say the effect and what to do.
+func TestImportWholePictureLinesSayWhatToDo(t *testing.T) {
+	r, _, _ := setupTestRouterInDir(t, t.TempDir())
+	_, failed, _ := r.restoreAssetsTracked(map[string]interface{}{"assets": "not a map"}, nil, nil)
+	want := "The pictures in the file couldn't be read, so none were added. Where the file used them, tiles show HOPS's " +
+		"plain icon and backgrounds show what's behind them. To use them, export the dashboards again from the HOPS that " +
+		"made the file, and import that file."
+	for _, l := range failed {
+		t.Logf("IMPORT line (the file's pictures unreadable, under Check these): %s", l)
+	}
+	if len(failed) != 1 || failed[0] != want {
+		t.Errorf("unreadable:\n got %q\nwant %q", failed, want)
+	}
+	want = "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which they are. Where they " +
+		"were used, HOPS shows its plain icon, or for a background what's behind it. To find them, open each imported " +
+		"dashboard and look for the plain icon; to use one, add it with Upload icons on Settings › Icons or Upload " +
+		"backgrounds on Settings › Backgrounds."
+	got, _ := r.missingFromExport(map[string]interface{}{"missingAssets": "nope"}, nil)
+	for _, l := range got {
+		t.Logf("IMPORT line (the file's list of missing pictures damaged, under Check these): %s", l)
+	}
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("damaged list:\n got %q\nwant %q", got, want)
+	}
+}
+
+// R11-3: the preview's "What it will leave out" is one list ordered by need, as the result is: HOPS 2's settings that
+// need something, then the other lines, then HOPS 2's settings that need nothing.
+func TestImportPreviewLeavesOutInOrderOfNeed(t *testing.T) {
+	dash := v2Dash("h", "Home", "/home")
+	tab := dash["tabs"].([]interface{})[0].(map[string]interface{})
+	group := tab["groups"].([]interface{})[0].(map[string]interface{})
+	group["entries"] = append(group["entries"].([]interface{}), map[string]interface{}{
+		"id": "h-bad", "name": "Odd", "url": "javascript:alert(1)", "icon": "mdi:web", "size": "medium", "order": 3})
+	var doc map[string]interface{}
+	_ = json.Unmarshal(v2File(dash), &doc)
+	doc["settings"] = map[string]interface{}{"searchHotkey": "k"}
+	doc["theme"] = map[string]interface{}{"mode": "light"}
+	file, _ := json.Marshal(doc)
+	router, _ := setupTestRouter(t)
+	code, prev := newClient(t, router).importFileWith(file, map[string]string{"preview": "true"})
+	if code != 200 {
+		t.Fatalf("preview: %d %v", code, prev)
+	}
+	lines := stringsOf(prev["notCarried"])
+	for _, l := range lines {
+		t.Logf("IMPORT preview line (What it will leave out): %s", l)
+	}
+	at := func(part string) int {
+		for i, l := range lines {
+			if strings.Contains(l, part) {
+				return i
+			}
+		}
+		t.Errorf("no line with %q", part)
+		return -1
+	}
+	theme, tile, hotkey := at(`"Theme"`), at("with an address HOPS can't open"), at(`"Search hotkey"`)
+	if len(lines) != 3 || !(theme < tile && tile < hotkey) {
+		t.Errorf("order: Theme %d, tile %d, Search hotkey %d; want 0, 1, 2", theme, tile, hotkey)
+	}
+}
+
+// R11-7: the no-dashboards refusal opens "Not imported: …", like its sisters.
+func TestImportNoDashboardsRefusalOpensLikeItsSisters(t *testing.T) {
+	router, _ := setupTestRouter(t)
+	code, res := newClient(t, router).importFile([]byte(`{"dashboards": []}`))
+	const want = "Not imported: HOPS found no dashboards in this file. Choose a HOPS export, or a Homer, Dashy or Heimdall file, and import that."
+	t.Logf("IMPORT refusal (a file with no dashboards): %v", res["error"])
+	if code != 400 || res["error"] != want {
+		t.Errorf("%d:\n got %q\nwant %q", code, res["error"], want)
+	}
+}
+
+// R11-8: what came in with the dashboards is said with a subject.
+func TestImportAlsoBroughtInHasASubject(t *testing.T) {
+	if got := broughtInWords(7); got != "The import also brought in 7 Font Awesome icons (built into HOPS: they show with no internet)" {
+		t.Errorf("broughtInWords(7): %q", got)
+	}
+	if got := picturesAddedWords(2, 1); got != "The import also added 3 pictures from the file: 2 icons, to Uploads in Settings › Icons, "+
+		"and 1 background, to Uploads in Settings › Backgrounds" {
+		t.Errorf("picturesAddedWords(2, 1): %q", got)
+	}
+}
+
+// R11-12: a dialog import's lead counts each part, as the lead without choices does.
+func TestImportDialogLeadIsCounted(t *testing.T) {
+	s := newImportSummary()
+	s.add("Home", "")
+	s.add("Work", "")
+	s.Replaced = append(s.Replaced, "Garage")
+	s.keep("First", "First (2)", " (at /d1-1, because /d1 is already taken)")
+	s.Skipped = append(s.Skipped, "Old")
+	want := `Added 2 dashboards, "Home", "Work"; replaced 1 dashboard, "Garage"; kept both, the new one is "First (2)" (at /d1-1, ` +
+		`because /d1 is already taken); skipped 1 dashboard, "Old"`
+	if got := s.line(); got != want {
+		t.Errorf("line:\n got %q\nwant %q", got, want)
+	}
+}

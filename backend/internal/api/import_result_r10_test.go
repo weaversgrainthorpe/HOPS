@@ -56,7 +56,7 @@ func TestImportKindIsOneNameForThePreviewAndTheResult(t *testing.T) {
 		}
 		msg := res["message"].(string)
 		t.Logf("IMPORT result (%s, with the dialog's choices): %s", tc.name, msg)
-		did := map[string]string{"HOPS 3": "kept both, the new one is \"", "HOPS 2": "added \"Solo\""}[tc.name]
+		did := map[string]string{"HOPS 3": "kept both, the new one is \"", "HOPS 2": "added 1 dashboard, \"Solo\""}[tc.name]
 		if !strings.HasPrefix(msg, tc.lead+did) || strings.Contains(msg, "format") {
 			t.Errorf("%s: %q", tc.name, msg)
 		}

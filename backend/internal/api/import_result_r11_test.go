@@ -63,13 +63,13 @@ func TestImportNewAddressIsInBracketsAfterTheOneName(t *testing.T) {
 		`From a HOPS 3 export: added 1 dashboard, "First (Imported)" (at /d1-2, because /d1 is already taken).`)
 
 	solo := v2File(v2Dash("solo", "Solo", "/solo"))
-	check("HOPS 2, with the dialog's choices", importWith(t, c, solo)["message"].(string), `From a HOPS 2 export: added "Solo".`)
+	check("HOPS 2, with the dialog's choices", importWith(t, c, solo)["message"].(string), `From a HOPS 2 export: added 1 dashboard, "Solo".`)
 	_, res = c.importFile(solo)
 	check("HOPS 2, without choices", res["message"].(string),
 		`From a HOPS 2 export: added 1 dashboard, "Solo (Imported)" (at /solo-1, because /solo is already taken).`)
 	check("HOPS 2, with the dialog's choices, its address taken",
 		importWith(t, c, v2File(v2Dash("solo2", "Solo two", "/solo")))["message"].(string),
-		`From a HOPS 2 export: added "Solo two" (at /solo-2, because /solo is already taken).`)
+		`From a HOPS 2 export: added 1 dashboard, "Solo two" (at /solo-2, because /solo is already taken).`)
 
 	router2, _ := setupTestRouter(t)
 	c2 := newClient(t, router2)
@@ -176,7 +176,7 @@ func TestImportBroughtInIsItsOwnSentencesAndPicturesAreSaidOnce(t *testing.T) {
 	}
 	router, _ := setupTestRouter(t)
 	_, res := newClient(t, router).importFile(homer)
-	want := `From a Homer file: added 1 dashboard, "Demo dashboard". It brought in 7 Font Awesome icons (built into HOPS: ` +
+	want := `From a Homer file: added 1 dashboard, "Demo dashboard". The import also brought in 7 Font Awesome icons (built into HOPS: ` +
 		`they show with no internet). 3 parts of the file couldn't come across as they were; each is listed below, under Check these.`
 	if msg := res["message"].(string); msg != want {
 		t.Errorf("message:\n got %q\nwant %q", msg, want)
@@ -207,12 +207,12 @@ func TestImportBroughtInIsItsOwnSentencesAndPicturesAreSaidOnce(t *testing.T) {
 	}
 	msg := res["message"].(string)
 	t.Logf("IMPORT result (pictures from the file added): %s", msg)
-	want = `From a HOPS 2 export: added 1 dashboard, "Imported". It added 3 pictures from the file: 2 icons, to Uploads in ` +
+	want = `From a HOPS 2 export: added 1 dashboard, "Imported". The import also added 3 pictures from the file: 2 icons, to Uploads in ` +
 		`Settings › Icons, and 1 background, to Uploads in Settings › Backgrounds.`
 	if msg != want {
 		t.Errorf("message:\n got %q\nwant %q", msg, want)
 	}
-	if got := picturesAddedWords(2, 0); got != "It added 2 pictures from the file: 2 icons, to Uploads in Settings › Icons" {
+	if got := picturesAddedWords(2, 0); got != "The import also added 2 pictures from the file: 2 icons, to Uploads in Settings › Icons" {
 		t.Errorf("two icons: %q", got)
 	}
 	if got := iconTilesWords(1); got != "1 tile now uses one of HOPS's built-in icons" {
@@ -231,11 +231,11 @@ func TestImportPictureThatCouldntBeAddedIsAPlainLine(t *testing.T) {
 	b64 := func(b []byte) map[string]interface{} {
 		return map[string]interface{}{"data": base64.StdEncoding.EncodeToString(b)}
 	}
-	const iconEnd = ". Where it was used, HOPS shows its plain icon. To use it, add it with Upload icons on Settings › Icons, " +
-		"then choose it for the tile: open its dashboard, click the pencil in the top bar, then the tile's pencil, and click Edit icon."
-	const bgEnd = ". Where it was used, HOPS shows what's behind it. To use it, add it with Upload backgrounds on Settings › " +
-		"Backgrounds, then choose it again where it was used: open its dashboard and click the pencil in the top bar."
-	_, failed := r.restoreAssetsTracked(map[string]interface{}{
+	// No dashboard uses them here, so each is under Nothing to do (review 3.6c list r11, R11-2: where a picture was
+	// used is import_result_r12_test.go's).
+	const iconEnd = "." + usedNowhere
+	const bgEnd = "." + usedNowhere
+	_, _, failed := r.restoreAssetsTracked(map[string]interface{}{
 		"assets": map[string]interface{}{
 			"/icons/notobj.png":        "a string",
 			"/icons/nodata.png":        map[string]interface{}{},
@@ -246,7 +246,7 @@ func TestImportPictureThatCouldntBeAddedIsAPlainLine(t *testing.T) {
 			"/icons/huge.png":          b64(append(pngBytes(t), make([]byte, 11<<20)...)),
 		},
 		"missingAssets": []interface{}{map[string]interface{}{"path": "/backgrounds/gone.jpg", "reason": "could not be read"}},
-	}, nil)
+	}, nil, nil)
 	want := map[string]string{
 		`The background "gone.jpg" couldn't be added: it isn't in the file` + bgEnd:                                        "",
 		`The icon "notobj.png" couldn't be added: its copy in the file is damaged` + iconEnd:                               "",
@@ -255,12 +255,10 @@ func TestImportPictureThatCouldntBeAddedIsAPlainLine(t *testing.T) {
 		`The background "e.png" couldn't be added: the file names it in a way HOPS can't use` + bgEnd:                      "",
 		`The icon "page.html" couldn't be added: it isn't a kind of picture HOPS takes` + iconEnd:                          "",
 		`The icon "huge.png" couldn't be added: it is bigger than the 10 MB HOPS takes for an icon in an import` + iconEnd: "",
-		`The picture "x.png" couldn't be added: the file names it in a way HOPS can't use. Where it was used, HOPS shows ` +
-			`its plain icon, or for a background what's behind it. To use it, add it on Settings › Icons or Settings › ` +
-			`Backgrounds, then choose it again where it was used: open its dashboard and click the pencil in the top bar.`: "",
+		`The picture "x.png" couldn't be added: the file names it in a way HOPS can't use.` + usedNowhere:                  "",
 	}
 	for _, l := range failed {
-		t.Logf("IMPORT line (a picture of the file that couldn't be added, under Check these): %s", l)
+		t.Logf("IMPORT line (a picture of the file that couldn't be added and nothing used, under Nothing to do): %s", l)
 		if _, ok := want[l]; !ok {
 			t.Errorf("unexpected line: %q", l)
 		}
@@ -273,13 +271,7 @@ func TestImportPictureThatCouldntBeAddedIsAPlainLine(t *testing.T) {
 		t.Errorf("missing line: %q", l)
 	}
 
-	_, failed = r.restoreAssetsTracked(map[string]interface{}{"assets": "not a map"}, nil)
-	for _, l := range failed {
-		t.Logf("IMPORT line (the file's pictures unreadable, under Check these): %s", l)
-	}
-	if len(failed) != 1 || failed[0] != "The pictures in the file couldn't be read, so none were added." {
-		t.Errorf("unreadable assets: %q", failed)
-	}
+	// The file's pictures unreadable: import_result_r12_test.go (review 3.6c list r11, R11-4).
 }
 
 // R10-8: a file with an empty list of dashboards is refused in HOPS's refusal pattern; no "skipped" field is sent.
@@ -287,7 +279,7 @@ func TestImportFileWithNoDashboardsSaysWhatToDo(t *testing.T) {
 	router, _ := setupTestRouter(t)
 	c := newClient(t, router)
 	code, res := c.importFile([]byte(`{"dashboards": []}`))
-	if code != 400 || res["error"] != "HOPS found no dashboards in this file. Choose a HOPS export, or a Homer, Dashy or Heimdall file. Nothing was imported." {
+	if code != 400 || res["error"] != "Not imported: HOPS found no dashboards in this file. Choose a HOPS export, or a Homer, Dashy or Heimdall file, and import that." {
 		t.Errorf("%d %v", code, res)
 	}
 	_, res = c.importFile(v2File(v2Dash("solo", "Solo", "/solo")))
@@ -301,12 +293,14 @@ func TestImportFileWithNoDashboardsSaysWhatToDo(t *testing.T) {
 func TestImportDamagedMissingPicturesListIsOnePlainLine(t *testing.T) {
 	r, _, _ := setupTestRouterInDir(t, t.TempDir())
 	const want = "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which they are. " +
-		"Where they were used, HOPS shows its plain icon, or for a background what's behind it."
+		"Where they were used, HOPS shows its plain icon, or for a background what's behind it. To find them, open each " +
+		"imported dashboard and look for the plain icon; to use one, add it with Upload icons on Settings › Icons or " +
+		"Upload backgrounds on Settings › Backgrounds."
 	for name, cfg := range map[string]map[string]interface{}{
 		"not a list":               {"missingAssets": "nope"},
 		"two entries with no path": {"missingAssets": []interface{}{map[string]interface{}{}, map[string]interface{}{"reason": "x"}}},
 	} {
-		got := r.missingFromExport(cfg)
+		got, _ := r.missingFromExport(cfg, nil)
 		for _, l := range got {
 			t.Logf("IMPORT line (the file's list of missing pictures damaged, %s, under Check these): %s", name, l)
 		}

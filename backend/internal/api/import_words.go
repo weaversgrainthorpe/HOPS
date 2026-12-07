@@ -77,12 +77,12 @@ func tilePlaces(dash configdoc.Obj) map[string]tilePlace {
 }
 
 // broughtInWords is the import result's sentence for the Font Awesome icons it brought in (review 3.6c list r10,
-// R10-6). "" for none.
+// R10-6), with its own subject (r11, R11-8). "" for none.
 func broughtInWords(n int) string {
 	if n == 0 {
 		return ""
 	}
-	return "It brought in " + counted.Words(n, "Font Awesome icon (built into HOPS: it shows with no internet)",
+	return "The import also brought in " + counted.Words(n, "Font Awesome icon (built into HOPS: it shows with no internet)",
 		"Font Awesome icons (built into HOPS: they show with no internet)")
 }
 
@@ -103,11 +103,19 @@ const (
 	assetWrongKind = "it isn't a kind of picture HOPS takes"
 	assetNotInFile = "it isn't in the file"
 	assetNotSaved  = "HOPS couldn't save it in its data folder"
-	// assetsUnreadable: the file's whole list of pictures couldn't be read.
-	assetsUnreadable = "The pictures in the file couldn't be read, so none were added."
-	// assetsListDamaged: the file's list of the pictures it couldn't include is damaged.
+	// assetsUnreadable: the file's whole list of pictures couldn't be read: what shows, and what to do (review 3.6c
+	// list r11, R11-4).
+	assetsUnreadable = "The pictures in the file couldn't be read, so none were added. Where the file used them, tiles " +
+		"show HOPS's plain icon and backgrounds show what's behind them. To use them, export the dashboards again from " +
+		"the HOPS that made the file, and import that file."
+	// assetsListDamaged: the file's list of the pictures it couldn't include is damaged (review 3.6c list r11, R11-4).
 	assetsListDamaged = "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which they " +
-		"are. Where they were used, HOPS shows its plain icon, or for a background what's behind it."
+		"are. Where they were used, HOPS shows its plain icon, or for a background what's behind it. To find them, open " +
+		"each imported dashboard and look for the plain icon; to use one, add it with Upload icons on Settings › Icons " +
+		"or Upload backgrounds on Settings › Backgrounds."
+	// assetUsedNowhere ends the line of a picture nothing in the file used (under Nothing to do; review 3.6c list r11,
+	// R11-2).
+	assetUsedNowhere = "Nothing in the file used it, so nothing you see is missing. Nothing to do."
 )
 
 // assetTooBig: a picture over the size HOPS takes for its kind inside an import.
@@ -115,23 +123,106 @@ func assetTooBig(limit int64, kind string) string {
 	return fmt.Sprintf("it is bigger than the %s HOPS takes for %s in an import", formatMB(limit), imageKindWord(kind))
 }
 
-// assetFailLine is one picture of the file that couldn't be added: named by its file name, why, what shows instead,
-// and what to do (review 3.6c list r10, R10-7). urlPath only says which kind it is; it is never shown.
-func assetFailLine(urlPath, why string) string {
+// assetFailLine is one picture of the file that couldn't be added: named by its file name, why, then where the file
+// used it and what each place shows now, in the upgrade list's place words, and the clicks to use it there (review 3.6c
+// list r10, R10-7; r11, R11-2). urlPath only says which kind it is; it is never shown. used is false when nothing in
+// the file used it: the line then says there is nothing to do, and goes under Nothing to do.
+func assetFailLine(urlPath, why string, uses []store.PictureUse) (line string, used bool) {
 	name := path.Base(urlPath)
+	head, upload := fmt.Sprintf("The picture %q couldn't be added: %s.", name, why),
+		"Upload icons on Settings › Icons (or, for a background, Upload backgrounds on Settings › Backgrounds)"
 	switch {
 	case strings.HasPrefix(urlPath, "/icons/") || strings.HasPrefix(urlPath, "/api/icons/"):
-		return fmt.Sprintf("The icon %q couldn't be added: %s. Where it was used, HOPS shows its plain icon. To use it, "+
-			"add it with Upload icons on Settings › Icons, then choose it for the tile: open its dashboard, click the "+
-			"pencil in the top bar, then the tile's pencil, and click Edit icon.", name, why)
+		head, upload = fmt.Sprintf("The icon %q couldn't be added: %s.", name, why), "Upload icons on Settings › Icons"
 	case strings.HasPrefix(urlPath, "/backgrounds/") || strings.HasPrefix(urlPath, "/presets/"):
-		return fmt.Sprintf("The background %q couldn't be added: %s. Where it was used, HOPS shows what's behind it. "+
-			"To use it, add it with Upload backgrounds on Settings › Backgrounds, then choose it again where it was "+
-			"used: open its dashboard and click the pencil in the top bar.", name, why)
+		head, upload = fmt.Sprintf("The background %q couldn't be added: %s.", name, why),
+			"Upload backgrounds on Settings › Backgrounds"
 	}
-	return fmt.Sprintf("The picture %q couldn't be added: %s. Where it was used, HOPS shows its plain icon, or for a "+
-		"background what's behind it. To use it, add it on Settings › Icons or Settings › Backgrounds, then choose it "+
-		"again where it was used: open its dashboard and click the pencil in the top bar.", name, why)
+	shows, clicks := store.PictureUsesWords(uses)
+	if shows == "" {
+		return head + " " + assetUsedNowhere, false
+	}
+	return head + " " + shows + ". To use the picture, add it with " + upload + ", then " + clicks + ".", true
+}
+
+// builtInMissingLine is a built-in picture (one HOPS ships) the file names that this version of HOPS doesn't include:
+// nothing to upload, so the line says where it was used and how to choose another (review 3.6c list r11, R11-1).
+func builtInMissingLine(urlPath string, uses []store.PictureUse) (line string, used bool) {
+	what := "built-in background"
+	if strings.HasPrefix(urlPath, "/api/icons/") {
+		what = "built-in icon"
+	}
+	head := fmt.Sprintf("The %s %q isn't in this version of HOPS, so it couldn't be added.", what, path.Base(urlPath))
+	shows, clicks := store.PictureUsesWords(uses)
+	if shows == "" {
+		return head + " " + assetUsedNowhere, false
+	}
+	return head + " " + shows + ". To choose another: " + clicks + ".", true
+}
+
+// pictureUses is where the imported dashboards use the picture at urlPath, named as stored: each tab's, folder's and
+// tile's icon, and each dashboard's, tab's and folder's background (or one picture of its slideshow), in the order
+// they are on the dashboards (review 3.6c list r11, R11-2).
+func pictureUses(dashboards []configdoc.Obj, urlPath string) []store.PictureUse {
+	var out []store.PictureUse
+	bg := func(v any, p store.Place) {
+		b, _ := v.(configdoc.Obj)
+		switch b["type"] {
+		case "image":
+			if b["value"] == urlPath {
+				out = append(out, store.PictureUse{Place: p, Background: true})
+			}
+		case "slideshow":
+			images, _ := b["images"].([]any)
+			for _, img := range images {
+				if img == urlPath {
+					out = append(out, store.PictureUse{Place: p, Background: true, Slideshow: len(images) > 1})
+					break
+				}
+			}
+		}
+	}
+	for _, d := range dashboards {
+		dash := dashboardLabel(d)
+		bg(d["background"], store.Place{Kind: store.PlaceDashboard, Dashboard: dash})
+		tabs, _ := d["tabs"].([]any)
+		for _, t := range tabs {
+			tab, _ := t.(configdoc.Obj)
+			if tab == nil {
+				continue
+			}
+			tabName, _ := tab["name"].(string)
+			at := store.Place{Kind: store.PlaceTab, Dashboard: dash, Tab: tabName}
+			if tab["iconUrl"] == urlPath {
+				out = append(out, store.PictureUse{Place: at})
+			}
+			bg(tab["background"], at)
+		}
+		configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, tab configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
+			p := store.Place{Kind: configdoc.ItemKindOf(n), Dashboard: dash}
+			p.Name, _ = n["name"].(string)
+			p.Tab, _ = tab["name"].(string)
+			if len(path) > 0 {
+				p.Folder, _ = path[len(path)-1]["name"].(string)
+			}
+			if n["iconUrl"] == urlPath {
+				out = append(out, store.PictureUse{Place: p})
+			}
+			bg(n["background"], p)
+			return true
+		})
+	}
+	return out
+}
+
+// picturesUnusedWords is the import result's sentence for n pictures of the file that couldn't be added and that
+// nothing used (under Nothing to do; review 3.6c list r11, R11-2). "" for none.
+func picturesUnusedWords(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return counted.Words(n, "picture from the file couldn't be added, but nothing used it",
+		"pictures from the file couldn't be added, but nothing used them") + "; " + listedBelow(n, groupNothingToDo)
 }
 
 // pictureCheckWords is why a picture failed the upload checks of its kind, in their own plain words ("its size … is

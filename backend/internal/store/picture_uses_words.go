@@ -1,0 +1,141 @@
+package store
+
+import "strings"
+
+// PictureUse is one place a picture of an imported file was used: a tile's, folder's or tab's icon, or a dashboard's,
+// tab's or folder's background (Background), one of several pictures of a slideshow when Slideshow is set.
+type PictureUse struct {
+	Place      Place
+	Background bool
+	Slideshow  bool
+}
+
+// PictureUsesWords is, for a picture of an import that couldn't be added, what each place that used it now shows, in
+// the upgrade list's place words (`Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon`; the
+// icons of one tab said together), and the clicks that choose another picture there ("open the dashboard, click the
+// pencil in the top bar, then the tile's pencil, and click Edit icon"), each place kind's own path (review 3.6c list
+// r11, R11-2). Neither ends with a full stop. "", "" when nothing used it.
+func PictureUsesWords(uses []PictureUse) (shows, clicks string) {
+	if len(uses) == 0 {
+		return "", ""
+	}
+	return pictureShows(uses), pictureClicks(uses)
+}
+
+// pictureShows: one sentence for the icons of each tab, one for each background.
+func pictureShows(uses []PictureUse) string {
+	var sentences []string
+	type tabKey struct{ dashboard, tab string }
+	iconsAt := map[tabKey]int{} // the sentence index of a tab's icons
+	var iconThings [][]Place
+	for _, u := range uses {
+		if u.Background {
+			sentences = append(sentences, backgroundShows(u))
+			continue
+		}
+		k := tabKey{u.Place.Dashboard, u.Place.Tab}
+		if i, ok := iconsAt[k]; ok {
+			iconThings[i] = append(iconThings[i], u.Place)
+			continue
+		}
+		iconsAt[k] = len(iconThings)
+		iconThings = append(iconThings, []Place{u.Place})
+		sentences = append(sentences, "") // filled below, in its place
+	}
+	n := 0
+	for i, s := range sentences {
+		if s == "" {
+			sentences[i] = iconsShow(iconThings[n])
+			n++
+		}
+	}
+	return strings.Join(sentences, ". ")
+}
+
+// iconsShow: `Dashboard "Home", tab "Main": the tiles "NAS" and "Pi" now show HOPS's plain icon`.
+func iconsShow(places []Place) string {
+	verb := " now shows HOPS's plain icon"
+	if len(places) > 1 {
+		verb = " now show HOPS's plain icon"
+	}
+	plainTiles := true
+	var names, things []string
+	for _, p := range places {
+		plainTiles = plainTiles && p.Kind == KindLink && p.Folder == ""
+		names = append(names, quotedText(nameOr(p.Name)))
+		things = append(things, thingWords(p))
+	}
+	what := andList(things)
+	if plainTiles && len(places) > 1 {
+		what = "the tiles " + andList(names)
+	}
+	return whereWords(places[0]) + ": " + what + verb
+}
+
+// backgroundShows: `Dashboard "Home", tab "Main" now shows what's behind it`, or a slideshow that goes on without it.
+func backgroundShows(u PictureUse) string {
+	p := u.Place
+	if u.Slideshow {
+		switch p.Kind {
+		case PlaceDashboard:
+			return whereWords(p) + ": the dashboard's slideshow goes on without it"
+		case PlaceTab:
+			return whereWords(p) + ": the tab's slideshow goes on without it"
+		}
+		return whereWords(p) + ": the slideshow of " + thingWords(p) + " goes on without it"
+	}
+	switch p.Kind {
+	case PlaceDashboard, PlaceTab:
+		return whereWords(p) + " now shows what's behind it"
+	}
+	return whereWords(p) + ": " + thingWords(p) + " now shows what's behind it"
+}
+
+// pictureClicks: each dashboard opened, then each place kind's pencil (eachPlaceSteps' words), then the button.
+func pictureClicks(uses []PictureUse) string {
+	dashboards := map[string]bool{}
+	seen := map[Place]bool{}
+	counts := map[string]int{}
+	var kinds []string
+	icon, background := false, false
+	for _, u := range uses {
+		dashboards[u.Place.Dashboard] = true
+		if u.Background {
+			background = true
+		} else {
+			icon = true
+		}
+		if seen[u.Place] {
+			continue
+		}
+		seen[u.Place] = true
+		if counts[u.Place.Kind] == 0 {
+			kinds = append(kinds, u.Place.Kind)
+		}
+		counts[u.Place.Kind]++
+	}
+	open := "open the dashboard"
+	if len(dashboards) > 1 {
+		open = "open each dashboard"
+	}
+	var steps []string
+	for _, k := range kinds {
+		several := counts[k] > 1
+		switch k {
+		case PlaceDashboard:
+			steps = append(steps, "Dashboard in the bar at the bottom")
+		case PlaceTab:
+			steps = append(steps, map[bool]string{false: "the pencil next to the tab's name", true: "the pencil next to each tab's name"}[several])
+		default:
+			steps = append(steps, map[bool]string{false: "the ", true: "each "}[several]+kindWord(k)+"'s pencil")
+		}
+	}
+	button := ", and click Edit icon"
+	switch {
+	case icon && background:
+		button = ", and click Edit icon or choose a background"
+	case background:
+		button = ", and choose a background"
+	}
+	return open + ", click the pencil in the top bar, then " + strings.Join(steps, " or ") + button
+}
