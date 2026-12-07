@@ -289,7 +289,7 @@ func TestARestoreFailedNoticeReplacesTheEarlierOne(t *testing.T) {
 	}
 	n := list[0]
 	if n.Subject != RestoreStepSwap || n.AboutAt != 5 || !n.Inline || n.Info || !strings.HasPrefix(n.Detail, "swap: ") ||
-		!strings.HasSuffix(n.Words, "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with Download and Delete") {
+		!strings.HasSuffix(n.Words, "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with Download and the bin button (Delete)") {
 		t.Fatalf("%+v", n)
 	}
 }

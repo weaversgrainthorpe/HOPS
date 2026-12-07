@@ -124,7 +124,8 @@ const archiveFailed = "couldn't make the download, so nothing was downloaded. Ch
 // The plain words of a download whose backup file is gone, or can't be read.
 const (
 	archiveFileGone = "this backup's file isn't in HOPS's backups folder any more, so nothing was downloaded. If you " +
-		"moved it, put it back there and try again; if it is gone for good, Delete takes it off the list"
+		"moved it, put it back there and try again; if it is gone for good, " + database.DeleteButton + " on its row takes it " +
+		"off the list"
 	archiveFileUnreadable = "HOPS isn't allowed to read this backup's file, so nothing was downloaded. Check that HOPS " +
 		"may read its data folder, then try again"
 )

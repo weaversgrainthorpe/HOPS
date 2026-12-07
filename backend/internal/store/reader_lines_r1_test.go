@@ -16,7 +16,7 @@ const editTile = "open the dashboard, click the pencil in the top bar, then the 
 // L2 (controller, 2026-12-06): a line about an old file HOPS couldn't remove names the exact place Settings › Backups
 // lists it (built by 3.6e, which must use this heading: OldFilesHeading).
 func TestReaderLineOldFilesNameTheirPlace(t *testing.T) {
-	place := `Settings › Backups lists it under "` + OldFilesHeading + `", with Delete`
+	place := `Settings › Backups lists it under "` + OldFilesHeading + `", with the bin button (Delete)`
 	wantLine(t, Change{Kind: ChangeOldFileNotRemoved, Old: "icons/router.png"},
 		"HOPS's data folder: HOPS couldn't delete a file in HOPS's old icons folder after the upgrade (Details say where "+
 			"it is and why). HOPS never uses it again. To delete it: "+place+".")
@@ -28,7 +28,7 @@ func TestReaderLineOldFilesNameTheirPlace(t *testing.T) {
 		"HOPS's data folder: HOPS couldn't remove a temporary copy of a picture it made at this start, while copying in "+
 			"the pictures your old data had from websites (Details name it). HOPS doesn't use it and tries again each time "+
 			`it starts. Nothing to do; if Settings › Backups still lists it under "`+OldFilesHeading+`" after the next `+
-			"start, click its Delete there.")
+			"start, click the bin button (Delete) on its row there.")
 	for _, c := range []Change{
 		{Kind: ChangeCopyUnchecked, Old: "icons/a.png", Reason: reasonOldUnreadable},
 		{Kind: ChangeCopyUnchecked, Old: "icons/a.png", Reason: reasonUnsure},
@@ -41,7 +41,7 @@ func TestReaderLineOldFilesNameTheirPlace(t *testing.T) {
 	// A backup file that isn't a backup is listed today, below the backups, as a file that isn't in the list.
 	wantLine(t, Change{Kind: ChangeBackupNotRecorded, Old: "hops-backup-x.db", Reason: reasonEmptyFile},
 		"Backups: a file in the backups folder is empty, so it isn't a backup (Details name it). To delete it: "+
-			"Settings › Backups lists it below your backups, as a file that isn't in the list, with Delete.")
+			"Settings › Backups lists it below your backups, as a file that isn't in the list, with the bin button (Delete).")
 }
 
 // L3: a built-in background in the old backgrounds list that HOPS 3.2 no longer has.
@@ -301,7 +301,7 @@ func TestReaderLinesNameTheBackupByItsTime(t *testing.T) {
 				`picture it might need while that backup is kept; this only takes some disk space. Nothing to do.`},
 		{Change{Kind: ChangeBackupUnreadable, Old: "hops-backup-x.db", At: at},
 			`Backups: your backup from {backup made} couldn't be read (Details say why), so it is marked damaged and ` +
-				`can't be restored. To delete it: Settings › Backups, click its Delete.`},
+				`can't be restored. To delete it: on Settings › Backups, click the bin button (Delete) on its row.`},
 		{Change{Kind: ChangeBackupUnchecked, Old: "hops-backup-x.db", At: at},
 			`Backups: HOPS couldn't check your backup from {backup made} during the upgrade (Details say why), so it is ` +
 				`listed as usual, not marked damaged; HOPS checks it again if you restore it. Nothing to do.`},

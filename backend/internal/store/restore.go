@@ -155,8 +155,7 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 	case errors.As(err, &dmg):
 		return nil, s.markDamaged(ctx, b, err.Error())
 	case errors.Is(err, fs.ErrNotExist):
-		return nil, &NotUsableBackup{Why: "this backup's file isn't in HOPS's backups folder any more. If you moved it, put " +
-			"it back there and try again; if it is gone for good, Delete takes it off the list", Err: err}
+		return nil, &NotUsableBackup{Why: restoreFileGone, Err: err}
 	case err != nil:
 		return nil, stageFailed("unpacking "+b.FileName, err)
 	}
@@ -409,3 +408,7 @@ func keepDamagedCopy(ctx context.Context, db *sql.DB, live string) (name string,
 	slog.Warn("kept a copy of the damaged database aside instead of a safety backup", "component", "backup", "file", dst, "whole", held)
 	return filepath.Base(dst), held, nil
 }
+
+// restoreFileGone is a restore's words when the backup's file is gone from the backups folder.
+const restoreFileGone = "this backup's file isn't in HOPS's backups folder any more. If you moved it, put it back there " +
+	"and try again; if it is gone for good, " + database.DeleteButton + " on its row takes it off the list"

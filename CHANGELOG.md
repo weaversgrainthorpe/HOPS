@@ -668,7 +668,7 @@ background picker and message in HOPS look and read the same.
   step,** what to do, and the technical cause under **Details**, and HOPS
   goes on with the data it had. The backup's unpacked copy is listed on
   Settings › Backups as *Restore that failed kept from …*, with **Download**
-  and **Delete**. Restoring a backup an older HOPS made says, while HOPS
+  and the bin button (**Delete**). Restoring a backup an older HOPS made says, while HOPS
   restarts, that converting it can take a few minutes. A restore goes ahead
   even when HOPS can't read today's admin name or list of backups, and says
   so.
@@ -689,7 +689,7 @@ background picker and message in HOPS look and read the same.
 - **Nothing in the backups folder is hidden.** A backup file there that
   isn't in HOPS's list of backups is listed below the backups by its file
   name, with **Download** (to add it back with **Add a backup from a file**)
-  and **Delete**; a backup whose file isn't there says so on its row,
+  and the bin button (**Delete**); a backup whose file isn't there says so on its row,
   and what to do if you only moved it; a missing backups folder is a notice
   at the top of the page; and a picture file HOPS couldn't delete is counted
   with the leftover pictures, which **Delete leftover pictures** removes in

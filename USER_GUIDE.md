@@ -3507,7 +3507,7 @@ it (*When HOPS started*, *Before a change*, *You made it*, *Added from a file*,
 release number; ones made by
 3.0 or 3.1 read *Before the upgrade to HOPS 3* or *Before the upgrade to 3.2*), and
 its size. On the right are **Download**, **Restore** (the circular-arrow button),
-**Delete** and the pin; each shows only its icon, and its name when you hold the
+**Delete** (the bin button) and the pin; each shows only its icon, and its name when you hold the
 pointer over it.
 
 - **Create backup**: make one now.
@@ -3614,12 +3614,12 @@ couldn't, and why.
 
 Nothing in the `backups` folder is hidden. A backup file there that isn't in
 HOPS's list of backups (one you copied in by hand, say) is listed below the
-backups by its file name, with **Download** and **Delete**: HOPS can't
+backups by its file name, with **Download** and the bin button (**Delete**): HOPS can't
 restore it as it is and never deletes it by itself. To use it, click its
 **Download**, then add the file with **Add a backup from a file**. A backup whose file isn't in the folder stays
 in the list and says so; its **Restore**, **Download** and pin are dimmed.
 If you moved the file, put it back and reload the page; if it is gone for
-good, **Delete** takes it off the list. If the whole `backups` folder is
+good, the bin button (**Delete**) on its row takes it off the list. If the whole `backups` folder is
 missing (say the disk it is on isn't connected), a notice at the top of the
 page says so. A backup added from a file shows the time it was made, and
 when you added it; if HOPS can't tell when it was made, its row says so,

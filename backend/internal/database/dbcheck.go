@@ -943,6 +943,13 @@ func foreignKeyCheck(ctx context.Context, q CheckQuerier, emit func(CheckFinding
 // phrase (frontend/src/lib/utils/backupRetention.ts RESTORE_BUTTON).
 const RestoreButton = "the circular-arrow button (Restore)"
 
+// DeleteButton is THE name of the Delete button on a backup's row (and on the other rows of Settings › Backups: a
+// failed restore's copy, a file that isn't in the list, an old file HOPS no longer uses) in an instruction. It shows
+// only its icon (a bin; "Delete" is its tooltip), so it is named as RestoreButton is: by its look, with its name in
+// brackets (review 3.6c list r9, R9-8; owner, 2026-12-07: the row's buttons stay icon-only). The page's own words use
+// the same phrase (frontend/src/lib/utils/backupRetention.ts DELETE_BUTTON).
+const DeleteButton = "the bin button (Delete)"
+
 // linkText says n records of table point at missing records of parent, in the admin's words and the one number style;
 // for lists the admin never sees by name, HOPS's own names for them go only under Details (review 3.6c list r5, R5-5b).
 func linkText(table, parent string, n int) (text, detail string) {
@@ -1192,7 +1199,7 @@ func (bm *BackupManager) NoteDamagedCopyKept(reason string, held bool) {
 	why, label := "of its damaged database in its data folder, in place of a safety backup, which can't be made of a damaged database", "Damaged copy kept from"
 	bm.damagedKept = &BackupProblem{Kind: ProblemDamagedCopyKept, Trigger: reason, At: time.Now().UTC(), Reason: fmt.Sprintf(
 		"Before %s, HOPS kept a copy %s. "+
-			"It is listed in Settings › Backups as \"%s\" the time at the end of this notice, with Download and Delete. HOPS never deletes it by itself: delete it there "+
+			"It is listed in Settings › Backups as \"%s\" the time at the end of this notice, with Download and "+DeleteButton+". HOPS never deletes it by itself: delete it there "+
 			"once you no longer need it.%s%s", what, why, label, after, notHeld(held))}
 	bm.saveNoticesLocked()
 }

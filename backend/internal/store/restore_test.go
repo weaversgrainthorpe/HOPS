@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -205,7 +206,7 @@ func TestAFailedApplyKeepsTodaysDataAndSetsTheStageAsideWithItsJournal(t *testin
 		"Couldn't restore the backup from "+n.BackupWhen+" when HOPS restarted ("+n.When+"): the backup's file has no admin "+
 			"account. HOPS is still running on the data it had before. To try again: on Settings › Backups, click the "+
 			"circular-arrow button (Restore) on the backup's row; HOPS then asks for a new password. ") || n.BackupWhen == "" || n.When == "" ||
-		!strings.HasSuffix(n.Words, "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with Download and Delete") ||
+		!strings.HasSuffix(n.Words, "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with Download and the bin button (Delete)") ||
 		strings.Contains(n.Words, "nothing was restored") || n.AboutAt != b.MadeAt || !strings.HasPrefix(n.Detail, "carry: ") {
 		t.Fatalf("notice: %+v", n)
 	}
@@ -524,7 +525,7 @@ func TestARestoreWhoseSwapFailsSaysSo(t *testing.T) {
 	w := RestoreFailedReason(Shown(RestoreFailedNotice(err, 0, 1)))
 	if w != "HOPS couldn't put it in place of today's data. HOPS is still running on the data it had before. Restart HOPS "+
 		"from Settings › Global settings, then on Settings › Backups click the circular-arrow button (Restore) on the backup's row again. The backup's unpacked copy is kept in the "+
-		"list on Settings › Backups as \"Restore that failed\", with Download and Delete" {
+		"list on Settings › Backups as \"Restore that failed\", with Download and the bin button (Delete)" {
 		t.Fatalf("words: %q", w)
 	}
 	if d := RestoreFailedDetail(err); !strings.HasPrefix(d, "swap: ") || !strings.Contains(d, "cannot put the restored database in place") {
@@ -636,5 +637,29 @@ func TestAConvertedBackupWithNoAdminSaysWhatToDoLast(t *testing.T) {
 		"click the circular-arrow button (Restore) on the backup's row; HOPS then asks for a new password"
 	if w != want {
 		t.Fatalf("words:\n got %q\nwant %q", w, want)
+	}
+}
+
+// Review 3.6c list r9, R9-8 (R5, tenet 12; owner O2, 2026-12-07: the row's buttons stay icon-only): the Delete beside the
+// circular-arrow button shows only its icon, a bin, so every instruction names it the way the Restore button is named,
+// by its look with its name in brackets, from one constant (database.DeleteButton).
+func TestDeleteInstructionsNameTheBinButton(t *testing.T) {
+	if database.DeleteButton != "the bin button (Delete)" {
+		t.Fatalf("DeleteButton = %q", database.DeleteButton)
+	}
+	one, two := some{n: 1}, some{n: 2}
+	for name, text := range map[string]string{
+		"a restore whose file is gone":   restoreFileGone,
+		"a download whose file is gone":  archiveFileGone,
+		"old files, one":                 oldFilesListed(one),
+		"old files, several":             oldFilesListed(two),
+		"a copy not removed":             shownLine(Change{Kind: ChangeCopyNotRemoved, Old: "pictures/.tmp-1", Reason: reasonThisStart}),
+		"a backup that couldn't be read": shownLine(Change{Kind: ChangeBackupUnreadable, Old: "hops-backup-x.db", At: 1}),
+		"a file that isn't a backup":     shownLine(Change{Kind: ChangeBackupNotRecorded, Old: "hops-backup-x.db", Reason: reasonEmptyFile}),
+		"a failed restore's copy kept":   Shown(NewNotice{Kind: "restore-failed", Subject: causeDamaged, At: 1, Items: []NoticeItem{{Subject: "x", Kind: itemCopyKept}}}).Words,
+	} {
+		if !strings.Contains(text, database.DeleteButton) || regexp.MustCompile(`(its|with|click) Delete\b|Delete (beside|takes)`).MatchString(text) {
+			t.Errorf("%s: %q", name, text)
+		}
 	}
 }

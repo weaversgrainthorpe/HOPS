@@ -13,6 +13,14 @@ import { backupTime, type DateStyle } from './dateTime';
 export const RESTORE_BUTTON = 'the circular-arrow button (Restore)';
 
 /**
+ * THE name of the Delete button on a row of Settings › Backups in an instruction. It shows only its icon (a bin;
+ * "Delete" is its tooltip), so it is named as RESTORE_BUTTON is: by its look, with its name in brackets (review 3.6c
+ * list r9, R9-8; owner, 2026-12-07: the row's buttons stay icon-only). The server's words use the same phrase
+ * (backend database.DeleteButton).
+ */
+export const DELETE_BUTTON = 'the bin button (Delete)';
+
+/**
  * Which backups HOPS keeps, as one plain sentence built from the one number (Task 187, owner 2026-11-27:
  * "HOPS keeps every backup you pin, plus your newest N others."). A number HOPS can't use is said first, in the
  * server's words, never used silently; the day's wait after the 3.2 upgrade is said too. THE one wording: the

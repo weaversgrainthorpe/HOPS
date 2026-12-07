@@ -952,7 +952,7 @@ describe('BackupsPanel', () => {
     listed({ backups: [{ ...backup, fileMissing: true }] });
     render(BackupsPanel);
     expect((await screen.findByTestId('backup-file-missing')).textContent).toContain(
-      "This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back there (About HOPS, the ⓘ in the top bar, shows where the data folder is) and reload this page. If it is gone for good, Delete takes it off the list."
+      "This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back there (About HOPS, the ⓘ in the top bar, shows where the data folder is) and reload this page. If it is gone for good, the bin button (Delete) on this row takes it off the list."
     );
     expect(screen.queryByRole('link', { name: /^Download the backup from / })).toBeNull();
     expect(screen.getByRole('button', { name: ROW_RESTORE })).toBeDisabled();

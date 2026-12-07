@@ -82,7 +82,7 @@ func TestBackupsWithNoTimeAreCountedInOneLine(t *testing.T) {
 		{ChangeBackupUnchecked, "", `Backups: HOPS couldn't check 2 of your backups during the upgrade (Details say which and ` +
 			`why), so they are listed as usual, not marked damaged; HOPS checks each again if you restore it. Nothing to do`},
 		{ChangeBackupUnreadable, "", `Backups: 2 of your backups couldn't be read (Details say which and why), so they are ` +
-			`marked damaged and can't be restored. To delete them: Settings › Backups, click Delete beside each`},
+			`marked damaged and can't be restored. To delete them: on Settings › Backups, click the bin button (Delete) on each one's row`},
 		{ChangeBackupTime, reasonZoneUnknown, `Backups: HOPS doesn't know which time zone this computer was in when the ` +
 			`older HOPS named 2 of your backups (Details name them), so Settings › Backups shows each at the time its file ` +
 			`was last saved. Nothing to do`},

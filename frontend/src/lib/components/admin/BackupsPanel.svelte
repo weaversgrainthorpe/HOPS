@@ -4,7 +4,7 @@
   import { countWords, formatCount } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
-  import { retentionSentence, addedBackupMessage, backupKindWords, notDeletedWords, BackupAlreadyHadError, RESTORE_BUTTON } from '$lib/utils/backupRetention';
+  import { retentionSentence, addedBackupMessage, backupKindWords, notDeletedWords, BackupAlreadyHadError, RESTORE_BUTTON, DELETE_BUTTON } from '$lib/utils/backupRetention';
   import { BACKUP_PROBLEMS, CHECK_TRIGGERS, type BackupReason } from '$lib/generated/lists';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -1018,7 +1018,7 @@
                 <span class="unchecked-note" data-testid="backup-unchecked">Made while HOPS couldn't check its database, so it may hold the same damage.</span>
               {/if}
               {#if backup.fileMissing}
-                <span class="backup-problem" data-testid="backup-file-missing"><Icon icon="mdi:alert-circle-outline" width="16" /> This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back there (About HOPS, the ⓘ in the top bar, shows where the data folder is) and reload this page. If it is gone for good, Delete takes it off the list.</span>
+                <span class="backup-problem" data-testid="backup-file-missing"><Icon icon="mdi:alert-circle-outline" width="16" /> This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back there (About HOPS, the ⓘ in the top bar, shows where the data folder is) and reload this page. If it is gone for good, {DELETE_BUTTON} on this row takes it off the list.</span>
               {/if}
             </div>
             <div class="backup-actions">

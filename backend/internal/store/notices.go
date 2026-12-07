@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
 // Notices and one-time records (design §2.9; plan phase 1.6). A notice is a fact: its kind and values
@@ -106,7 +107,7 @@ var noticeKinds = map[string]NoticeKind{
 	}, Items: map[string]func(NoticeItem) string{
 		itemCopyKept: func(NoticeItem) string {
 			return "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with " +
-				"Download and Delete"
+				"Download and " + database.DeleteButton
 		},
 		itemCopyNotSetAside: func(NoticeItem) string {
 			return "HOPS couldn't set the backup's unpacked copy aside, so it may try this restore again at the next start"

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { retentionSentence, addedBackupMessage, backupKindWords, RESTORE_BUTTON } from './backupRetention';
+import { retentionSentence, addedBackupMessage, backupKindWords, RESTORE_BUTTON, DELETE_BUTTON } from './backupRetention';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { backupFileWords } from './databaseCheck';
@@ -92,5 +92,19 @@ describe('RESTORE_BUTTON', () => {
 			expect(src, file).not.toMatch(/click Restore\b/);
 			expect(src, file).toContain('RESTORE_BUTTON');
 		}
+	});
+});
+
+// Review 3.6c list r9, R9-8 (owner O2, 2026-12-07: the row's buttons stay icon-only): the Delete beside the Restore
+// button shows only its icon (a bin), so the page names it by its look with its name in brackets, from one constant.
+describe('DELETE_BUTTON', () => {
+	it('is the icon-only Delete button named by its look', () => {
+		expect(DELETE_BUTTON).toBe('the bin button (Delete)');
+	});
+	it('is what Settings › Backups says wherever it tells the admin to delete a row', () => {
+		const file = '../components/admin/BackupsPanel.svelte'; // a variable: a literal here becomes a bundled asset's URL
+		const src = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
+		expect(src).not.toMatch(/Delete takes it off/);
+		expect(src).toContain('{DELETE_BUTTON} on this row takes it off the list');
 	});
 });
