@@ -1425,6 +1425,10 @@ VITEST_CANARIES = [
     ("gridUnitsGuard", "in what the browser shows", ("write", Z + "c27.ts", "export const m = (cols: number) => `They don't fit across ${cols} columns here.`;\n")),
     ("gridUnitsGuard", "in what the browser shows", ("write", Z + "c28.ts", "export const m = 'the folder is 3 rows tall';\n")),
     ("gridUnitsGuard", "in the server's messages", ("write", Z + "c29.go", 'package zz\n\nfunc m() string { return fmt.Sprintf("the folder is too small (%v×%v; it needs at least %d×%d)", 1, 2, 3, 4) }\n')),
+    # Narrowed 2026-12-07 (review 3.6c list r17, R17-4): a real grid size written as cols × rows outside the four folder
+    # readouts, and a size in a message on a line whose code names an icon, are caught.
+    ("gridUnitsGuard", "in what the browser shows", ("write", Z + "c30.ts", "export const m = (g: { cols: number; rows: number }) => `It is now ${g.cols}×${g.rows} on the tab.`;\n")),
+    ("gridUnitsGuard", "in what the browser shows", ("write", Z + "c31.ts", "export const m = (icon: string, p: { w: number; h: number }) => [icon, `It is now ${p.w}×${p.h} on the tab.`];\n")),
     ("hoverPopupMarks", "only these components write one", ("write", Z + "C8.svelte", "<div data-hover-popup>x</div>\n")),
     ("iconVocabulary", "retired upload/download/tray glyphs", ("write", Z + "C9.svelte", '<Icon icon="mdi:cloud-upload" />\n')),
     ("legacyRetired", "references the legacy machinery", ("write", Z + "c10.ts", "export const x = 'mutateDashboard';\n")),

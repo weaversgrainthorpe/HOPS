@@ -8,10 +8,12 @@
 // - cell or cells, grid cell(s), span or spans;
 // - a count of columns ("a 48-column grid", "across 12 columns"), or a count of rows beside a word of the layout
 //   (a tab, folder, tile, grid or page; a count of a database table's rows in a technical error is not a grid's).
-// Allowed: a picture's size in pixels (the line names a width, height, pixels, an image, picture or icon: "1920×1080",
-// "Icons are shrunk to 128×128"), a folder's tiles across and down (its cols × rows: tiles, what the folder dialog's
-// "most tiles across a page" sets, not grid units), Homer's own setting "number of columns" (no count), and a refusal's
-// Details (a store checker problem's third part, a failure's technical cause, a String() for the log).
+// Allowed: a picture's size in pixels (the text itself names a width, height, pixels, an image, picture or icon:
+// "1920×1080" from `${row.width}×${row.height}`, "Icons are shrunk to 128×128"; code beside it naming an icon is not
+// enough), a folder's tiles across and down in the four folder readouts only (FOLDER_READOUTS: its cols × rows are
+// tiles, what the folder dialog's "most tiles across a page" sets, not grid units), Homer's own setting "number of
+// columns" (no count), and a refusal's Details (a store checker problem's third part, a failure's technical cause, a
+// String() for the log). Narrowed 2026-12-07 (review 3.6c list r17, R17-4): no allowance is wider than its case.
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -55,7 +57,17 @@ function goFiles(): string[] {
 const NUM = String.raw`(?:\d+|\$\{[^}]*\}|\{[^}]*\}|%[dv])`;
 const SIZE = new RegExp(`(${NUM})\\s*[×x]\\s*(${NUM})`);
 const PICTURE = /\b(width|height|pixels?|px|megapixels?|images?|pictures?|icons?)\b/i;
-const TILES_ACROSS_DOWN = (a: string, b: string) => /cols\}$/.test(a) && /rows\}$/.test(b);
+/** The four folder readouts, by file and expression: the only places a cols × rows is a folder's tiles across and down
+ *  (resize.ts's drawn size and its toast, Folder.svelte's max readout, ResizeHandles.svelte's handle label). */
+const FOLDER_READOUTS: ReadonlyArray<readonly [string, string]> = [
+  ['lib/editor/resize.ts', 'drawn'],
+  ['lib/editor/resize.ts', 'sh'],
+  ['lib/components/layout/Folder.svelte', 'handleLimits.start'],
+  ['lib/components/editor/ResizeHandles.svelte', 't.start']
+];
+const placeholder = (s: string) => s.replace(/^\$?\{\s*|\s*\}$/g, '');
+const TILES_ACROSS_DOWN = (file: string, a: string, b: string) =>
+  FOLDER_READOUTS.some(([f, e]) => file === f && placeholder(a) === `${e}.cols` && placeholder(b) === `${e}.rows`);
 const CELLS = /(?<![-\w])(grid[- ])?cells?(?![-\w])/i;
 const SPAN = /(?<![-\w])spans?(?![-\w])/i;
 const HALF_STEP = /half[- ]?steps?/i;
@@ -69,11 +81,12 @@ const prose = (s: string) => (s.replace(/\$?\{[^}]*\}|%[a-z]/g, ' ').match(/[A-Z
 /** A style written in a string ("grid-column: 1 / span 2; …") is CSS, not words. */
 const CSS = /^\s*[a-z-]+\s*:[^;]*;/;
 
-/** Why the text says a grid unit, or '' when it doesn't. `line` is the whole line, for the picture allowance. */
-function gridUnitIn(text: string, line: string): string {
+/** Why the text says a grid unit, or '' when it doesn't. `file` is the source's name, for the folder readouts; the
+ *  picture allowance reads the text itself, its placeholders included, never the code beside it. */
+function gridUnitIn(text: string, file: string): string {
   if (CSS.test(text)) return '';
   const s = SIZE.exec(text);
-  if (s && !PICTURE.test(line) && !TILES_ACROSS_DOWN(s[1], s[2])) return `a grid size "${s[0]}"`;
+  if (s && !PICTURE.test(text) && !TILES_ACROSS_DOWN(file, s[1], s[2])) return `a grid size "${s[0]}"`;
   if (HALF_STEP.test(text)) return 'half-step';
   if (!prose(text)) return '';
   const words = text.replace(/\$?\{[^}]*\}/g, ' 0 ');
@@ -88,14 +101,14 @@ type Source = { name: string; text: string };
 const read = (root: string, files: string[]): Source[] => files.map((f) => ({ name: f.slice(root.length + 1), text: readFileSync(f, 'utf8') }));
 
 /** What a browser source line shows: what is in quotes, and (in a .svelte file's markup) the text between > and <. */
-function browserLine(raw: string, markup: boolean): string {
+function browserLine(raw: string, markup: boolean, file: string): string {
   const t = raw.trim();
   if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*') || t.startsWith('<!--')) return '';
   const line = raw.replace(/\s\/\/\s.*$/, '').replace(/\/\*.*?\*\//g, '').replace(/<!--.*?-->/g, '');
   const texts = [...line.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((m) => m[2]);
   if (markup) for (const m of line.matchAll(/(?:^|>)([^<>]+)(?=<|$)/g)) if (!/^\s*[\w:|-]+=/.test(m[1])) texts.push(m[1]);
   for (const text of texts) {
-    const why = gridUnitIn(text, line);
+    const why = gridUnitIn(text, file);
     if (why) return why;
   }
   return '';
@@ -122,7 +135,7 @@ function browserBreaches(sources: Source[]): string[] {
       const inBlock = block;
       if (block && new RegExp(`</${block}>`).test(t)) block = '';
       if (inBlock === 'style') continue;
-      const why = browserLine(raw, svelte && !inBlock);
+      const why = browserLine(raw, svelte && !inBlock, name);
       if (why) bad.push(`${name}:${i + 1}: ${why}: ${t.slice(0, 140)}`);
     }
   }
@@ -171,7 +184,7 @@ function goLine(raw: string): string {
   const fail = code.indexOf('failure(');
   if (fail >= 0) code = code.slice(0, fail) + (goArgs(code.slice(fail + 'failure('.length))[0] ?? '');
   for (const text of goLiterals(code)) {
-    const why = gridUnitIn(text, code);
+    const why = gridUnitIn(text, '');
     if (why) return why;
   }
   return '';
@@ -200,7 +213,7 @@ function goBreaches(sources: Source[]): string[] {
         while (!goCall(call).closed && j + 1 < lines.length && j - i < 6) call += ' ' + lines[++j].trim();
         const rule = goArgs(call)[1] ?? '';
         for (const text of goLiterals(rule)) {
-          const why = gridUnitIn(text, rule);
+          const why = gridUnitIn(text, '');
           if (why) bad.push(`${name}:${i + 1}: ${why}: ${t.slice(0, 140)}`);
         }
         i = j;
@@ -254,14 +267,21 @@ describe('the patterns catch what they must and allow what they may', () => {
     ['columns with a placeholder', () => ts("export const m = (cols: number) => `Those tiles don't fit across ${cols} columns here.`;")],
     ['rows beside a layout word', () => ts("export const m = 'the folder is 3 rows tall';")],
     ['a size in markup', () => svelte('<p>It is now {w} × {h}</p>')],
-    ['a checker rule', () => go('\tc.add(w, "it is 3×2; make it bigger", "")')]
+    ['a checker rule', () => go('\tc.add(w, "it is 3×2; make it bigger", "")')],
+    ['a grid size written as cols × rows', () => ts('export const m = (g: G) => `now ${g.cols}×${g.rows} on the tab`;')],
+    ["a folder readout's expression in another file", () => svelte('<p>It is {handleLimits.start.cols} × {handleLimits.start.rows} on the tab</p>')],
+    ['a size in a message on a line that names an icon', () => ts('notify(icon, `It is now ${p.w}×${p.h} on the tab.`);')],
+    ['a Go size on a line whose code names an icon', () => go('\treturn withIcon(icon, fmt.Sprintf("it is now %d×%d on the tab", w, h))')]
   ])('catches %s', (_, found) => {
     expect(found()).toHaveLength(1);
   });
   it.each([
     ['a picture in pixels', () => ts('if (row.width && row.height) parts.push(`${row.width}×${row.height}`);')],
     ['an icon size', () => ts('description: "Icons are shrunk to 128×128, so a few MB is plenty.",')],
-    ["a folder's tiles across and down", () => svelte('<span class="max-readout">max {handleLimits.start.cols} × {handleLimits.start.rows}</span>')],
+    ["a folder's tiles across and down", () => browserBreaches([{ name: 'lib/components/layout/Folder.svelte', text: '<span class="max-readout">max {handleLimits.start.cols} × {handleLimits.start.rows}</span>' }])],
+    ["a folder's tiles across and down in its toast", () => browserBreaches([{ name: 'lib/editor/resize.ts', text: 'toast.info(`"${n}" now shows at most ${sh.cols} × ${sh.rows} tiles; it grows to that as you add tiles.`);' }])],
+    ['an image size in words', () => go('\treturn fmt.Errorf("%d×%d is not a valid image size", w, h)')],
+    ['pixels per side', () => ts("export const m = (n: number) => `Up to ${n}×${n} pixels per side.`;")],
     ["Homer's own setting", () => go('\tnotes = append(notes, "Homer\'s number of columns isn\'t brought in.")')],
     ["a database table's rows", () => go('\treturn fmt.Errorf("%d rows point at nothing (%s)", n, s)')],
     ['a tag name', () => ts("const g = document.createElement('span');")],
