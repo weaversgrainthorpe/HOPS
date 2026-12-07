@@ -203,8 +203,11 @@ func iconNote(lostTiles, lostFolders, whys []string) []string {
 	return []string{fmt.Sprintf("Not brought in: icons for %s, because HOPS can't draw them (%s): %s. %s", joinAnd(whats), why, names, advice)}
 }
 
-// folderIconAdvice ends a note about icons that names folders: a folder lost its icon has none.
-const folderIconAdvice = "Each tile got the plain icon, or one matched by its name when Auto-match icons is ticked, and each folder has no icon; to choose one, open the tile's or folder's dialog in edit mode and use Icon."
+// folderIconAdvice ends a note about icons that names folders: a folder lost its icon has none, so its button is
+// Choose an icon (TileIconField), a tile's Edit icon (review 3.6c list r11, R11-5).
+const folderIconAdvice = "Each tile got the plain icon, or one matched by its name when Auto-match icons is ticked, and " +
+	"each folder has no icon. To choose one: open the dashboard, click the pencil in the top bar, then the tile's " +
+	"pencil and click Edit icon, or the folder's pencil and click Choose an icon."
 
 // tagsAdvice ends a note that lists tags: HOPS makes no folders for them, but one can by hand.
 const tagsAdvice = "HOPS has no tags: to keep a tag's tiles together, make a folder for each tag in edit mode and move its tiles into it."

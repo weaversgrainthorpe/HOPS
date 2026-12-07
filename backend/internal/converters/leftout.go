@@ -15,8 +15,10 @@ import (
 // its own name otherwise. Only the field names are listed, never their values (a value can be an
 // API key).
 
-// iconAdvice ends a note about icons HOPS couldn't bring in.
-const iconAdvice = "Each got the plain icon, or one matched by its name when Auto-match icons is ticked; to choose another, open the tile's dialog in edit mode and use Icon."
+// iconAdvice ends a note about icons HOPS couldn't bring in, with the clicks every other line gives (review 3.6c list
+// r11, R11-5).
+const iconAdvice = "Each got the plain icon, or one matched by its name when Auto-match icons is ticked. To choose another: " +
+	"open the dashboard, click the pencil in the top bar, then the tile's pencil, and click Edit icon."
 
 // leftKind is one kind of thing a level of the file can hold that HOPS doesn't bring in.
 type leftKind struct {

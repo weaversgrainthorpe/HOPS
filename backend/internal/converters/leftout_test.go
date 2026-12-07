@@ -52,7 +52,7 @@ func TestHomerLeftOutIsListed(t *testing.T) {
 	noteWith(t, notes, `Not brought in: folder settings HOPS doesn't know: "class" (Apps).`)
 	noteWith(t, notes, "opened another way in Homer and now open in a new tab: Parent (_parent).")
 	// Folder icons: drawn ones are carried over; one on the old server is listed, with the folder.
-	if n := noteWith(t, notes, "Not brought in: icons for 1 folder"); !strings.Contains(n, "server): Apps.") || !strings.Contains(n, "folder's dialog") {
+	if n := noteWith(t, notes, "Not brought in: icons for 1 folder"); !strings.Contains(n, "server): Apps.") || !strings.Contains(n, "folder's pencil") {
 		t.Errorf("folder icon: %s", n)
 	}
 	if g := folderNamed(t, d, "Drawn"); g.Icon != "mdi:server" || g.IconURL != "" {
@@ -168,7 +168,7 @@ func TestDashySubItemsWithAddress(t *testing.T) {
 func TestHeimdallLeftOutIsListed(t *testing.T) {
 	d, notes := convertFixture(t, "heimdall-leftout.json", ConvertFromHeimdall)
 	// An icon uploaded to Heimdall is a file beside it: named, with why.
-	if n := noteWith(t, notes, "Not brought in: icons uploaded to Heimdall for 2 apps"); !strings.Contains(n, "Iconed, Enhanced") || !strings.Contains(n, "use Icon") {
+	if n := noteWith(t, notes, "Not brought in: icons uploaded to Heimdall for 2 apps"); !strings.Contains(n, "Iconed, Enhanced") || !strings.Contains(n, "click Edit icon") {
 		t.Errorf("icons: %s", n)
 	}
 	if n := noteWith(t, notes, "Not brought in: enhanced app settings"); !strings.Contains(n, "on 1 app: Enhanced.") || !strings.Contains(n, "API keys") {
