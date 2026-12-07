@@ -182,7 +182,7 @@
        O1, 2026-12-07: the green one in its success tone): a bold title, the summary in the page's own colour, then the
        groups. -->
   {#if done}
-    <div class="status-banner boxed tone-success result" role="status" data-testid="import-success">
+    <div class="status-banner boxed tone-success lines result" role="status" data-testid="import-success">
       <Icon icon="mdi:check-circle-outline" width="20" />
       <div>
         <strong>Imported</strong>
@@ -194,7 +194,7 @@
   {/if}
 
   {#if partial}
-    <div class="status-banner boxed result" role="alert" data-testid="import-warning">
+    <div class="status-banner boxed lines result" role="alert" data-testid="import-warning">
       <Icon icon="mdi:alert-outline" width="20" />
       <div>
         <strong>Imported, but not everything succeeded</strong>
@@ -244,7 +244,7 @@
     {/if}
 
     {#if previewFailed}
-      <div class="status-banner boxed result" role="alert" data-testid="import-preview-failed">
+      <div class="status-banner boxed lines result" role="alert" data-testid="import-preview-failed">
         <Icon icon="mdi:alert-outline" width="20" />
         <div>
           <strong>HOPS couldn't show what this file will bring in</strong>
@@ -457,18 +457,10 @@
     margin-bottom: 1rem;
   }
 
-  /* A result card: app.css .status-banner.boxed's look (rulebook 38); this only sets the icon at the top and spaces the
-     summary under the title, as Discovery's warnings do. */
+  /* A result card: app.css .status-banner.boxed.lines's look (rulebook 38; shared with Discovery's warnings, review
+     3.6c list r10, R10-12); this only sets its place in the dialog. */
   .result {
-    align-items: flex-start;
     margin-bottom: 1rem;
-  }
-  .result p {
-    margin: 0.25rem 0 0;
-  }
-  .result ul {
-    padding-left: 1.25rem;
-    overflow-wrap: anywhere;
   }
 
   .import-rows {

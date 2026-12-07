@@ -1043,6 +1043,19 @@ details.list ul {
 * + .line-group {
   margin-top: 0.5rem;
 }
+/* A group's list inside a card (.status-banner), and a card whose words are a title, a summary and groups of lines
+   (.status-banner.boxed.lines: the Import dialog's result boxes, a Discovery scan's warnings): one look, shared, never
+   copied (review 3.6c list r10, R10-12; tenet 12). The icon sits at the top, the summary just under the title. */
+.status-banner .line-group > ul {
+  padding-left: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.status-banner.boxed.lines {
+  align-items: flex-start;
+}
+.status-banner.boxed.lines p {
+  margin: 0.25rem 0 0;
+}
 
 /* THE line under a field (or at the foot of a dialog) saying what is wrong: one look everywhere. */
 .field-error {

@@ -1276,7 +1276,7 @@
     {/if}
 
     {#if warnings.length > 0 || outOfTime || fileWarnings.length > 0 || warningsLost}
-      <div class="status-banner boxed warnings" role="alert">
+      <div class="status-banner boxed lines warnings" role="alert">
         <Icon icon="mdi:alert-outline" width="20" />
         <div>
           <!-- THE group heading over its list (app.css .line-group; tenet 12): the same element and look as the notices'
@@ -1549,13 +1549,11 @@
   .progress { margin-bottom: 1rem; }
   .recent { margin: 0.4rem 0 0; }
   /* The look is app.css .status-banner.boxed (warning): the theme's colours. */
+  /* The card and its list are app.css's .status-banner.boxed.lines and .line-group (shared with the Import dialog,
+     review 3.6c list r10, R10-12); this only sets its place on the page. */
   .warnings {
-    align-items: flex-start;
     margin: 0 0 1rem;
   }
-  /* The list's spacing under its heading is app.css's .line-group. */
-  .warnings ul { padding-left: 1.4rem; font-size: var(--font-small); }
-  .warnings li { margin: 0.15rem 0; }
 
   .curate-toolbar .hidden-ticked {
     flex-basis: 100%;
