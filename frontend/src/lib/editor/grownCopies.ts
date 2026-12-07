@@ -6,7 +6,7 @@ import { named } from '$lib/utils/untitled';
 
 /** The words for one grown copy. */
 export function grownCopyText(g: GrownCopy): string {
-  return `The copy of "${named(g.name)}" was made big enough for what's in it (now ${g.w}×${g.h}).`;
+  return `The copy of "${named(g.name)}" was made a little bigger, to fit what's in it.`;
 }
 
 /**

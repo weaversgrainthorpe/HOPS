@@ -529,7 +529,7 @@ describe('the receiving open box grows to the new minimum', () => {
     expect(at(r.dashboard, r.folderId)).toMatchObject({ w: 13, h: 13 }); // 12 x 8 default; G open inside: 13 high, and its bar: 13 across
   });
   it('a folder moved out of a folder onto the tab takes a box no smaller than its minimum; a smaller one is refused', () => {
-    expect(() => moveBetween(d7(), ['Hs'], { tabId: 't1' }, [p(16, 0, 6, 4)])).toThrow(/at least 10 x 12/);
+    expect(() => moveBetween(d7(), ['Hs'], { tabId: 't1' }, [p(16, 0, 6, 4)])).toThrow('"Hs" is too small to open on a tab: it needs more room to show what\'s in it. Nothing was moved.');
     const r = moveBetween(d7(), ['Hs'], { tabId: 't1' }, [p(16, 0, 6, 8)]);
     expect(at(r, 'Hs')).toEqual(p(16, 0, 6, 8));
   });

@@ -124,7 +124,7 @@ test('edit mode: Duplicate of a folder below its minimum makes the copy big enou
   const mb = (await media.boundingBox())!;
   await media.click({ button: 'right', position: { x: 3, y: mb.height - 3 } });
   await page.getByRole('menuitem', { name: 'Duplicate' }).click();
-  await expect(page.getByText('The copy of "Media" was made big enough for what\'s in it (now 6×8).')).toBeVisible();
+  await expect(page.getByText('The copy of "Media" was made a little bigger, to fit what\'s in it.')).toBeVisible();
   const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
   await bar.getByRole('button', { name: /Save/ }).click();
   const r = await saved;

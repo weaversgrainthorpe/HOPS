@@ -235,7 +235,7 @@ function placedOnTab(n: TreeItem, at: GridBox, cols: number, fromFolder: boolean
     const min = folderMinCells(n);
     if (p.w < min.w || p.h < min.h) {
       throw new TreeOpError(
-        `"${named(n.name)}" needs at least ${min.w} x ${min.h} cells on a tab when open, not ${p.w} x ${p.h}.`
+        `"${named(n.name)}" is too small to open on a tab: it needs more room to show what's in it. Nothing was moved.`
       );
     }
     // On a tab it has no most per page (only a folder inside a folder has one): left out, as a save would drop it

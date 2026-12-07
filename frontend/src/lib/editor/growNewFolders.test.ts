@@ -59,7 +59,7 @@ describe('a copy of a folder below its minimum is made big enough when it is mad
     expect(box(r.dashboard, 'small')).toEqual({ x: 0, y: 0, w: 4, h: 4 });
     expect(() => assertGridNoOverlap(r.dashboard.tabs[0].items)).not.toThrow();
     expect(r.grown).toEqual([{ name: 'Media', w: c.w, h: c.h }]);
-    expect(grownCopyText(r.grown[0])).toBe(`The copy of "Media" was made big enough for what's in it (now ${c.w}×${c.h}).`);
+    expect(grownCopyText(r.grown[0])).toBe('The copy of "Media" was made a little bigger, to fit what\'s in it.');
   });
 
   it('Paste onto the tab: the same', () => {
