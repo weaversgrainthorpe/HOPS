@@ -111,7 +111,7 @@ func restoreCauseWords(cause string) (why, todo string) {
 	switch cause {
 	case RestoreStepConvert:
 		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now",
-			"Please report the problem, with the Details: " + plainerr.ReportWhere
+			another + ", and please report this one, with the Details, in " + plainerr.ReportWhere
 	case causeConvertNoAdmin:
 		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now: " + restoreConvertNoAdmin,
 			restoreAgainAsks

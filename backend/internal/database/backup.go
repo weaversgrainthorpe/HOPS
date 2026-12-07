@@ -1899,7 +1899,7 @@ func recoverInterrupted(dbPath string) (RestoreResult, bool, error) {
 			if rerr := os.Remove(pending); rerr != nil { // never retried silently
 				slog.Error("could not remove the undone restore either", "component", "backup", "file", pending, "error", rerr)
 				res.Detail = fmt.Sprintf("The restore that was undone couldn't be put aside or deleted: delete %s from HOPS's data "+
-					"folder (About HOPS, the ⓘ in the top bar, shows where it is)", filepath.Base(pending))
+					"folder (About HOPS, %s, shows where it is)", filepath.Base(pending), plainerr.AboutButtonWhere)
 			} else {
 				res.Detail = "The restore that was undone couldn't be put aside, so it was deleted"
 			}

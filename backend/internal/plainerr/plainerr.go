@@ -13,10 +13,15 @@ import (
 // SeeLogs is where a plain failure points for the technical detail.
 const SeeLogs = "See Settings › Logs."
 
+// AboutButtonWhere is where About HOPS is opened, said one way everywhere (review 3.6c list r19, R19-1; R5, tenet 12):
+// its ⓘ button is in the top bar, and moves into the bar's ☰ menu when the bar is short of room (Navbar's helpInMenu).
+// The browser's twin is ABOUT_BUTTON_WHERE (lib/utils/reportWhere.ts), checked to be the same words.
+const AboutButtonWhere = "the ⓘ in the top bar, or in its ☰ menu"
+
 // ReportWhere is where to report a fault in HOPS, in the one wording every "please report it" uses (review 3.6c list
-// r18, R18-1; R29 7, R5, tenet 12): the ⓘ in the top bar opens About HOPS, whose Report issue opens the issues page.
-// The browser's twin is REPORT_WHERE (lib/utils/reportWhere.ts), checked to be the same words.
-const ReportWhere = "About HOPS (the ⓘ in the top bar) › Report issue"
+// r18, R18-1; r19, R19-1; R29 7, R5, tenet 12): About HOPS's Report issue opens the issues page. A request joins it
+// with " in " ("please report it in " + ReportWhere), never a colon. The browser's twin is REPORT_WHERE.
+const ReportWhere = "About HOPS (" + AboutButtonWhere + ") › Report issue"
 
 // Cause is err's cause in plain words, or "" when it is none of the common
 // ones (only the log then says what happened).

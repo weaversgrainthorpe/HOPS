@@ -82,7 +82,7 @@ func (r *Router) sampleNotice() (notice, bool) {
 	return notice{
 		ID: noticeSampleInvalid,
 		Text: "The built-in Sample dashboard in this build fails HOPS's own checks, so Factory reset is refused until a " +
-			"fixed build is installed. Your own dashboards are not affected. Please report it: " + plainerr.ReportWhere + ".",
+			"fixed build is installed. Your own dashboards are not affected. Please report it in " + plainerr.ReportWhere + ".",
 		Detail: r.sampleErr.Error(),
 		Level:  "warning",
 		Sticky: true,

@@ -89,9 +89,84 @@ func reportsWithoutWhere(path string, src []byte) []string {
 	return bad
 }
 
+// placeJoinedBadly lists, for one Go file's source, every ReportWhere joined to the request before it by anything but
+// " in " ("please report it in About HOPS (…) › Report issue"; review 3.6c list r19, R19-1: never a colon, which makes
+// the place read as a new clause and "with the Details" as if the Details were About HOPS).
+func placeJoinedBadly(path string, src []byte) []string {
+	toks := scan(path, src)
+	var bad []string
+	for i, t := range toks {
+		if t.tok != token.IDENT || t.lit != "ReportWhere" {
+			continue
+		}
+		j := i
+		if j >= 2 && toks[j-1].tok == token.PERIOD && toks[j-2].tok == token.IDENT {
+			j -= 2
+		}
+		if j < 2 || toks[j-1].tok != token.ADD || toks[j-2].tok != token.STRING {
+			continue
+		}
+		v, err := strconv.Unquote(toks[j-2].lit)
+		if err != nil || strings.HasSuffix(v, " in ") {
+			continue
+		}
+		bad = append(bad, t.at+": "+strconv.Quote(v)+" + ReportWhere")
+	}
+	return bad
+}
+
+// aboutPlaceRetyped lists, for one Go file's source, every string that types "the ⓘ in the top bar" itself instead of
+// using AboutButtonWhere (review 3.6c list r19, R19-1: About HOPS may be in the bar's ☰ menu, so the place is said one
+// way, from one constant).
+func aboutPlaceRetyped(path string, src []byte) []string {
+	var bad []string
+	for _, t := range scan(path, src) {
+		if t.tok != token.STRING {
+			continue
+		}
+		v, err := strconv.Unquote(t.lit)
+		if err != nil || !strings.Contains(v, "ⓘ in the top bar") {
+			continue
+		}
+		if path == "internal/plainerr/plainerr.go" && v == AboutButtonWhereWords {
+			continue
+		}
+		bad = append(bad, t.at+": "+v)
+	}
+	return bad
+}
+
+type scanned struct {
+	tok token.Token
+	lit string
+	at  string
+}
+
+// scan is src's tokens, comments skipped.
+func scan(path string, src []byte) []scanned {
+	fset := token.NewFileSet()
+	file := fset.AddFile(path, fset.Base(), len(src))
+	var s scanner.Scanner
+	s.Init(file, src, nil, 0)
+	var out []scanned
+	for {
+		pos, tok, lit := s.Scan()
+		if tok == token.EOF {
+			return out
+		}
+		out = append(out, scanned{tok, lit, fset.Position(pos).String()})
+	}
+}
+
 func TestEveryReportSaysWhere(t *testing.T) {
+	if AboutButtonWhere != AboutButtonWhereWords {
+		t.Errorf("AboutButtonWhere = %q, want %q", AboutButtonWhere, AboutButtonWhereWords)
+	}
 	if ReportWhere != ReportWhereWords {
 		t.Errorf("ReportWhere = %q, want %q", ReportWhere, ReportWhereWords)
+	}
+	if built := "About HOPS (" + AboutButtonWhere + ") › Report issue"; ReportWhere != built {
+		t.Errorf("ReportWhere = %q, not built from AboutButtonWhere (%q)", ReportWhere, built)
 	}
 	root := filepath.Join("..", "..")
 	files := 0
@@ -114,6 +189,12 @@ func TestEveryReportSaysWhere(t *testing.T) {
 		for _, b := range reportsWithoutWhere(filepath.ToSlash(rel), src) {
 			t.Errorf("asks for a report without saying where (%q): %s", ReportWhereWords, b)
 		}
+		for _, b := range placeJoinedBadly(filepath.ToSlash(rel), src) {
+			t.Errorf("joins the request to where to report with something other than \" in \": %s", b)
+		}
+		for _, b := range aboutPlaceRetyped(filepath.ToSlash(rel), src) {
+			t.Errorf("types where About HOPS is itself, instead of using AboutButtonWhere: %s", b)
+		}
 		return nil
 	})
 	if err != nil {
@@ -125,8 +206,13 @@ func TestEveryReportSaysWhere(t *testing.T) {
 	t.Logf("read %d Go files", files)
 }
 
-// ReportWhereWords is the wording every report names (ReportWhere's words, kept here so this test reads them).
-const ReportWhereWords = "About HOPS (the ⓘ in the top bar) › Report issue"
+// ReportWhereWords is the wording every report names (ReportWhere's words, kept here so this test reads them), and
+// AboutButtonWhereWords where About HOPS is (AboutButtonWhere's): in the bar, or in its ☰ menu when the bar is short of
+// room (Navbar.svelte, helpInMenu).
+const (
+	ReportWhereWords      = "About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue"
+	AboutButtonWhereWords = "the ⓘ in the top bar, or in its ☰ menu"
+)
 
 // The scan catches what it is for, and lets through what it should.
 func TestReportsWithoutWhereCanFail(t *testing.T) {
@@ -139,14 +225,48 @@ func TestReportsWithoutWhereCanFail(t *testing.T) {
 		{`package x; func f() string { return "HOPS couldn't check it; please report this" }`, 1},
 		{`package x; const a = "Reinstall it; if that doesn't fix it, raise an issue on GitHub."`, 1},
 		{`package x; const a = "x" + "please report it: " + other + "."`, 1},
+		{`package x; const a = "please report it in " + plainerr.ReportWhere + "."`, 0},
+		{`package x; const a = "lead. Please report it in " + ReportWhere`, 0},
 		{`package x; const a = "please report it: " + plainerr.ReportWhere + "."`, 0},
-		{`package x; const a = "lead. Please report it: " + ReportWhere`, 0},
 		{`package x; const a = plainerr.ReportWhere + " is where to report it"`, 0},
 		{`package x; // please report it
 const a = "nothing"`, 0},
 	} {
 		if got := reportsWithoutWhere("x.go", []byte(c.src)); len(got) != c.want {
 			t.Errorf("%s: got %d %v, want %d", c.src, len(got), got, c.want)
+		}
+	}
+}
+
+// The two scans of review 3.6c list r19, R19-1 catch what they are for, and let through what they should.
+func TestPlaceScansCanFail(t *testing.T) {
+	for _, c := range []struct {
+		src  string
+		want int
+	}{
+		{`package x; const a = "please report it: " + plainerr.ReportWhere + "."`, 1},
+		{`package x; const a = "please report it, with the Details: " + ReportWhere`, 1},
+		{`package x; const a = "please report it in " + plainerr.ReportWhere + "."`, 0},
+		{`package x; const a = "please report it, with the Details below, in " + ReportWhere`, 0},
+		{`package x; const a = plainerr.ReportWhere + " is where to report it"`, 0},
+	} {
+		if got := placeJoinedBadly("x.go", []byte(c.src)); len(got) != c.want {
+			t.Errorf("joined: %s: got %d %v, want %d", c.src, len(got), got, c.want)
+		}
+	}
+	for _, c := range []struct {
+		path, src string
+		want      int
+	}{
+		{"x.go", `package x; const a = "(About HOPS, the ⓘ in the top bar, shows where it is)"`, 1},
+		{"x.go", `package x; const a = "the ⓘ in the top bar, or in its ☰ menu"`, 1},
+		{"internal/plainerr/plainerr.go", `package x; const a = "the ⓘ in the top bar, or in its ☰ menu"`, 0},
+		{"internal/plainerr/plainerr.go", `package x; const a = "About HOPS (the ⓘ in the top bar) › Report issue"`, 1},
+		{"x.go", `package x; const a = "(About HOPS, " + plainerr.AboutButtonWhere + ", shows where it is)"`, 0},
+		{"x.go", "package x; // the ⓘ in the top bar\nconst a = 1", 0},
+	} {
+		if got := aboutPlaceRetyped(c.path, []byte(c.src)); len(got) != c.want {
+			t.Errorf("retyped: %s: got %d %v, want %d", c.src, len(got), got, c.want)
 		}
 	}
 }

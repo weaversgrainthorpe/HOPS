@@ -60,8 +60,8 @@ func TestSampleProblem_StickyNotice(t *testing.T) {
 	n, ok := r.sampleNotice()
 	// Review 3.6c list r7, R7-4: plain words, the raw error only behind Details, and where to report it.
 	if want := `The built-in Sample dashboard in this build fails HOPS's own checks, so Factory reset is refused until a ` +
-		`fixed build is installed. Your own dashboards are not affected. Please report it: About HOPS (the ⓘ in the top ` +
-		`bar) › Report issue.`; !ok || !n.Sticky || n.Level != "warning" || n.Text != want || n.Detail != `sample dashboard "sample": injected` {
+		`fixed build is installed. Your own dashboards are not affected. Please report it in About HOPS (the ⓘ in the top ` +
+		`bar, or in its ☰ menu) › Report issue.`; !ok || !n.Sticky || n.Level != "warning" || n.Text != want || n.Detail != `sample dashboard "sample": injected` {
 		t.Fatalf("sampleNotice = %+v, %v\nwant text %q", n, ok, want)
 	}
 	t.Logf("NOTICE the built-in Sample fails HOPS's own checks: %s", n.Text)

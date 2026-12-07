@@ -617,7 +617,7 @@ const (
 )
 
 // dataFolderHow says where the data folder is shown, for every "check the folder" message.
-const dataFolderHow = "About HOPS (the ⓘ in the top bar) shows where the data folder is"
+const dataFolderHow = "About HOPS (" + plainerr.AboutButtonWhere + ") shows where the data folder is"
 
 func listingProblems(backups []database.BackupInfo, listing database.BackupListing, known []database.BackupProblem, startupPending bool, now time.Time) []database.BackupProblem {
 	var out []database.BackupProblem
@@ -654,7 +654,7 @@ func checkRefusedNext(err error, restore bool) string {
 	case !errors.As(err, &ve):
 		return ""
 	case restore:
-		return " Choose another backup to restore, and please report this one: " + plainerr.ReportWhere + ". The details are in Settings › Logs."
+		return " Choose another backup to restore, and please report this one in " + plainerr.ReportWhere + ". The details are in Settings › Logs."
 	}
-	return " Please report it: " + plainerr.ReportWhere + ". The details are in Settings › Logs."
+	return " Please report it in " + plainerr.ReportWhere + ". The details are in Settings › Logs."
 }

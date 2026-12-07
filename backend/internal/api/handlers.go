@@ -2048,7 +2048,7 @@ func verifyProblems(err error) string {
 }
 
 // factoryResetSampleLead is Factory reset's refusal when the built-in Sample fails HOPS's own check.
-const factoryResetSampleLead = "Factory reset didn't run (nothing was changed): HOPS's starting Sample dashboard is damaged in this version. Please report it: " + plainerr.ReportWhere
+const factoryResetSampleLead = "Factory reset didn't run (nothing was changed): HOPS's starting Sample dashboard is damaged in this version. Please report it in " + plainerr.ReportWhere
 
 // Test seam (tenet 2: nil, and doing nothing, unless a test sets it): importMigrationCheckForTest stands in for HOPS's
 // own check of a HOPS 2 dashboard's conversion at import (VerifyMigrationFull), so a test can make it fail.
@@ -2059,7 +2059,7 @@ var importMigrationCheckForTest func(before, after configdoc.Obj) error
 // list r17, R17-2; R29, R4).
 func mergeCheckRefusal(err error) *apiError {
 	slog.Warn("import refused: the dashboards with these added fail HOPS's own check", "component", "import", "problems", verifyProblems(err))
-	return newAPIError(http.StatusBadRequest, "Not imported: HOPS's own check of your dashboards with these added found something HOPS can't put right. This is a fault in HOPS, not in your file: please report it: "+plainerr.ReportWhere+". The details are in Settings › Logs. Nothing was imported.")
+	return newAPIError(http.StatusBadRequest, "Not imported: HOPS's own check of your dashboards with these added found something HOPS can't put right. This is a fault in HOPS, not in your file: please report it in "+plainerr.ReportWhere+". The details are in Settings › Logs. Nothing was imported.")
 }
 
 // dashboardLabel is a dashboard's name as the admin sees it, for a message.

@@ -222,5 +222,5 @@ func importCheckProblem(dashboard string, err error, ownFile bool) string {
 		return strings.ReplaceAll(err.Error(), "configdoc: ", "")
 	}
 	slog.Warn("import refused by the checks", "component", "import", "dashboard", dashboard, "error", err)
-	return "HOPS's own check of the converted dashboard found a problem HOPS can't put right. This is a fault in HOPS, not in your file: please report it: " + plainerr.ReportWhere + ". The details are in Settings › Logs"
+	return "HOPS's own check of the converted dashboard found a problem HOPS can't put right. This is a fault in HOPS, not in your file: please report it in " + plainerr.ReportWhere + ". The details are in Settings › Logs"
 }

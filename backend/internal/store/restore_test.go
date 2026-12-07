@@ -508,7 +508,7 @@ func TestARestoreWhoseConversionFailsKeepsTodaysDataAndSaysSo(t *testing.T) {
 	}
 	w := RestoreFailedReason(Shown(RestoreFailedNotice(err, 0, 1)))
 	if !strings.HasPrefix(w, "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now. "+
-		"HOPS is still running on the data it had before. Please report the problem, with the Details: About HOPS (the ⓘ in the top bar) › Report issue") ||
+		"HOPS is still running on the data it had before. Choose another backup on Settings › Backups, and please report this one, with the Details, in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue") ||
 		strings.Contains(w, "nothing was restored") {
 		t.Fatalf("words: %q", w)
 	}

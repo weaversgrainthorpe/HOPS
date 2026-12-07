@@ -136,7 +136,7 @@ func TestSaveRefusalOfHOPSsOwnCheckIsPlain(t *testing.T) {
 	code, resp := v3Put(c, "d1", d, 1)
 	msg, _ := resp["error"].(string)
 	t.Logf("SAVE refusal (HOPS's own check): %s", msg)
-	const want = "Couldn't save the dashboard, nothing was changed: HOPS's own check found something in it that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and make the change again, and if it happens again, please report it: About HOPS (the ⓘ in the top bar) › Report issue. The details are in Settings › Logs."
+	const want = "Couldn't save the dashboard, nothing was changed: HOPS's own check found something in it that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and make the change again, and if it happens again, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. The details are in Settings › Logs."
 	if code != 400 || msg != want {
 		t.Errorf("got %d %q\nwant %q", code, msg, want)
 	}
@@ -213,7 +213,7 @@ func TestDatabaseCheckOfHOPSsOwnCheckIsPlain(t *testing.T) {
 	ck := &docCheck{r: r, emit: func(f database.CheckFinding) { found = append(found, f) }, dataDir: r.config.DataDir,
 		pictures: map[string]string{}, counts: &database.DataCounts{}}
 	ck.dashboard(configdoc.Obj(m), configdoc.Obj(d))
-	const want = "This dashboard couldn't be saved as it is now: HOPS's own check found something in it that HOPS can't put right, so any change you make to it will be refused. This is a fault in HOPS, not something you did: please report it, with the Details below: About HOPS (the ⓘ in the top bar) › Report issue."
+	const want = "This dashboard couldn't be saved as it is now: HOPS's own check found something in it that HOPS can't put right, so any change you make to it will be refused. This is a fault in HOPS, not something you did: please report it, with the Details below, in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue."
 	var got *database.CheckFinding
 	for i := range found {
 		if strings.Contains(found[i].Text, "couldn't be saved") {
@@ -245,7 +245,7 @@ func TestDiscoveryRowCheckOfHOPSsOwnCheckIsPlain(t *testing.T) {
 	got := rowTileProblem(tile)
 	full := rowTileRefusal("Proxmox", "https://192.0.2.30:8006/", got).body["error"].(string)
 	t.Logf("DISCOVERY refusal (HOPS's own check): %s", full)
-	const want = `The settings for "Proxmox" at https://192.0.2.30:8006/ were refused: HOPS's own check found something in them that HOPS can't put right. This is a fault in HOPS, not something you did: please report it: About HOPS (the ⓘ in the top bar) › Report issue. The details are in Settings › Logs.`
+	const want = `The settings for "Proxmox" at https://192.0.2.30:8006/ were refused: HOPS's own check found something in them that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. The details are in Settings › Logs.`
 	if full != want {
 		t.Errorf("got %q\nwant %q", full, want)
 	}
@@ -266,7 +266,7 @@ func TestImportMergeCheckIsPlain(t *testing.T) {
 	err := &configdoc.VerifyError{Problems: []string{`duplicate id "t1" (tab[0] "Main" child[0] and tab[1] "Lab" child[2])`}}
 	msg := mergeCheckRefusal(fmt.Errorf("wrapped: %w", err)).body["error"].(string)
 	t.Logf("IMPORT refusal (the check of every dashboard with these added): %s", msg)
-	const want = "Not imported: HOPS's own check of your dashboards with these added found something HOPS can't put right. This is a fault in HOPS, not in your file: please report it: About HOPS (the ⓘ in the top bar) › Report issue. The details are in Settings › Logs. Nothing was imported."
+	const want = "Not imported: HOPS's own check of your dashboards with these added found something HOPS can't put right. This is a fault in HOPS, not in your file: please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. The details are in Settings › Logs. Nothing was imported."
 	if msg != want {
 		t.Errorf("got %q\nwant %q", msg, want)
 	}

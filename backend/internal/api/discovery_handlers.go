@@ -906,7 +906,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 
 // addTilesFaultText is Add's refusal when the dashboard with the new tiles fails HOPS's own check: a fault in HOPS
 // (review 3.6c list r18, R18-6).
-const addTilesFaultText = "Adding the tiles stopped, nothing was added: HOPS's own check found something in the dashboard with these tiles that HOPS can't put right. This is a fault in HOPS, not something you did: please report it: " + plainerr.ReportWhere + ". The details are in Settings › Logs."
+const addTilesFaultText = "Adding the tiles stopped, nothing was added: HOPS's own check found something in the dashboard with these tiles that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in " + plainerr.ReportWhere + ". The details are in Settings › Logs."
 
 // promoteInto adds one tile per result to the target in stored (in place) and
 // returns the response body. It is repeatable (no side effects beyond stored).
