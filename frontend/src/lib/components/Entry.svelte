@@ -252,7 +252,7 @@
   const ownIconEntries = iconEntriesGetter();
   const drawn = $derived(drawnIcon(entry.icon, entryLists(ownIconEntries(), $config)));
   // A link tile set to No icon (icon "none") is text only: its name and description, centred, still opening
-  // its address. A link tile that simply has no icon chosen keeps the generic icon (as in 3.1).
+  // its address. A link tile that simply has no icon chosen keeps the plain icon (as in 3.1).
   const textOnly = $derived(!isNote && drawn.none === true);
   // Home/Away (per browser): the address this tile opens now, the same for every way of opening it.
   const openUrl = $derived(tileOpenUrl(entry, $awayMode));

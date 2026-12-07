@@ -1021,7 +1021,7 @@ func builtInWords(key string) string {
 	return "built-in icon " + quotedText(name)
 }
 
-// showsNow words what shows in place of a removed picture (HOPS's generic icon when it isn't said). What's behind
+// showsNow words what shows in place of a removed picture (HOPS's plain icon when it isn't said). What's behind
 // shows on the thing itself, named ("the tab now shows what's behind it"), never a second "it" after "it was removed"
 // (review 3.6c list r5, R5-3), so a line for several says "each tab now shows".
 func showsNow(c Change) string {

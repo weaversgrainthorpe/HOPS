@@ -1636,7 +1636,7 @@ func (r *Router) applyIconMatching(dashboards []configdoc.Obj) (int, error) {
 		if entry["kind"] != "tile" || entry["type"] == "note" {
 			return true
 		}
-		// Skip tiles that already have a non-generic icon.
+		// Skip tiles that already have a non-plain icon.
 		existingIcon, _ := entry["icon"].(string)
 		existingIconUrl, _ := entry["iconUrl"].(string)
 		if existingIconUrl != "" || (existingIcon != "" && existingIcon != "mdi:application" && existingIcon != "mdi:link" && !strings.HasPrefix(existingIcon, "mdi:help")) {

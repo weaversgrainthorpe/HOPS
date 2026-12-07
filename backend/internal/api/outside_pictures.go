@@ -288,7 +288,7 @@ func (c pictureChange) empty() bool {
 //
 // Owner, 2026-11-27 (Q3): an item from old data holding both an outside picture (iconUrl) and a
 // leftover icon name keeps neither leftover: copied, only the copy stays; removed, both go and it shows
-// HOPS's generic icon (a folder or tab its no-icon look), "so nothing appears that you never saw".
+// HOPS's plain icon (a folder or tab its no-icon look), "so nothing appears that you never saw".
 // (The one test of what is outside is isOutsidePicture / isOutsideIconName, kept in one place.)
 func changeItemIcon(o configdoc.Obj, c pictureChange) bool {
 	changed := false
@@ -298,7 +298,7 @@ func changeItemIcon(o configdoc.Obj, c pictureChange) bool {
 			delete(o, "icon") // the leftover name goes: only the copy is shown
 		} else if c.IconGone[s] {
 			delete(o, "iconUrl")
-			delete(o, "icon") // the leftover name goes too: HOPS's generic icon
+			delete(o, "icon") // the leftover name goes too: HOPS's plain icon
 			changed = true
 		}
 	}

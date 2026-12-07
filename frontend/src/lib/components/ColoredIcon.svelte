@@ -13,7 +13,7 @@
 
   let { icon: wanted, width = 24, height = width, color }: Props = $props();
 
-  // A built-in icon HOPS couldn't send shows the generic icon, never a blank space; so does a name from
+  // A built-in icon HOPS couldn't send shows the plain icon, never a blank space; so does a name from
   // an icon set HOPS doesn't include (Task 166: never fetched; the icon dialog says why).
   const icon = $derived($failedIcons.has(wanted) || !iconSetIncluded(wanted) ? 'mdi:application' : wanted);
 

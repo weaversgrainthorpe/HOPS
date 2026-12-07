@@ -13,7 +13,7 @@ import { writable } from 'svelte/store';
 
 /**
  * The built-in icons HOPS couldn't send (the request failed, or HOPS has no such icon). A tile shows
- * the generic icon for each, as a picture that fails to load shows the generic one, never a blank
+ * the plain icon for each, as a picture that fails to load shows the generic one, never a blank
  * space (ColoredIcon).
  */
 export const failedIcons = writable<ReadonlySet<string>>(new Set());

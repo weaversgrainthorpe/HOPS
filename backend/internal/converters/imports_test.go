@@ -169,7 +169,7 @@ func TestHomerHomelab(t *testing.T) {
 		t.Errorf("Proxmox logo: %+v", e)
 	}
 	if e := tileNamed(t, media, "Sonarr"); e.Icon != genericIcon || e.IconURL != "" {
-		t.Errorf("Sonarr's relative logo can't be fetched: want the generic icon, got %+v", e)
+		t.Errorf("Sonarr's relative logo can't be fetched: want the plain icon, got %+v", e)
 	}
 	if e := tileNamed(t, media, "Radarr"); e.Icon != "fa6-solid:film" {
 		t.Errorf("Radarr: %q", e.Icon)

@@ -492,7 +492,7 @@ describe('a link tile with No icon', () => {
     expect(opened).toBe(true);
   });
 
-  it('a link tile with no icon chosen (no pointer) keeps the generic icon, as in 3.1', async () => {
+  it('a link tile with no icon chosen (no pointer) keeps the plain icon, as in 3.1', async () => {
     const { container } = render(Entry, { entry: { ...entry, icon: undefined } });
     await tick();
     expect(container.querySelector('.icon')).toBeTruthy();

@@ -406,7 +406,7 @@ describe('ImportModal preview', () => {
     expect(api.importConfig).not.toHaveBeenCalled();
   });
 
-  it('renders a Dashy file, with the generic icons and where a taken address goes', async () => {
+  it('renders a Dashy file, with the plain icons and where a taken address goes', async () => {
     vi.mocked(api.previewImport).mockResolvedValue(dashy);
     render(ImportModal, { props: { onClose: vi.fn() } });
     await pickFile();
@@ -414,7 +414,8 @@ describe('ImportModal preview', () => {
     const bring = screen.getByTestId('import-bring-in');
     expect(bring).toHaveTextContent('8 tiles');
     expect(bring).toHaveTextContent('2 links');
-    expect(bring).toHaveTextContent('3 tiles with the generic icon (Auto-match icons looks for a better one by its name when you import)');
+    // Owner O3 (review 3.6c list r10, R10-11): HOPS's fallback icon is "the plain icon" everywhere.
+    expect(bring).toHaveTextContent('3 tiles with the plain icon (Auto-match icons looks for a better one by its name when you import)');
     expect(screen.getByTestId('import-row-moves')).toHaveTextContent('Its address /home is used by your dashboard "Home", so it will be at /home-1.');
     expect(screen.getByRole('button', { name: /^Import$/ })).toBeEnabled();
   });

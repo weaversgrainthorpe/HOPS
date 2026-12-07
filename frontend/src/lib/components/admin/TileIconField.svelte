@@ -177,7 +177,7 @@
   const PICK_AGAIN = "HOPS couldn't tell which icon that is. Click Browse and choose it again from the list.";
 
   // An icon at an outside address (put in the database by hand: HOPS copies them in or removes them
-  // only when old data arrives, Task 195): it shows HOPS's generic icon, and a save refuses it, so the
+  // only when old data arrives, Task 195): it shows HOPS's plain icon, and a save refuses it, so the
   // field says so before the admin tries.
   const webIcon = $derived(!!curUrl && isOutsidePicture(curUrl));
 
@@ -245,13 +245,13 @@
 {/if}
 
 {#if missing && !deletedPicture}
-  <!-- The generic icon shows on the dashboard, as it does here (the same note as a deleted picture's). -->
-  <p class="alert-warning field-note" role="status" data-testid="icon-missing-note">HOPS doesn't have this icon any more, so its generic icon shows. Click Edit icon and pick another, or click No icon.</p>
+  <!-- The plain icon shows on the dashboard, as it does here (the same note as a deleted picture's). -->
+  <p class="alert-warning field-note" role="status" data-testid="icon-missing-note">HOPS doesn't have this icon any more, so its plain icon shows. Click Edit icon and pick another, or click No icon.</p>
 {/if}
 
 {#if webIcon && !deletedPicture && !textOnlyChosen}
   <p class="alert-warning field-note" role="status" data-testid="icon-outside-note">
-    This icon is a picture at a web address on another site, so it shows HOPS's generic icon and can't be saved. Click Edit icon and pick another, or copy the picture in with From address there.
+    This icon is a picture at a web address on another site, so it shows HOPS's plain icon and can't be saved. Click Edit icon and pick another, or copy the picture in with From address there.
   </p>
 {/if}
 
@@ -260,8 +260,8 @@
 {/if}
 
 {#if curIcon && !curUrl && !deletedPicture && !textOnlyChosen && !iconSetIncluded(curIcon)}
-  <!-- Never fetched (Task 166): it shows HOPS's generic icon until another is chosen. -->
-  <p class="alert-warning field-note" role="status" data-testid="icon-set-not-included">"{curIcon}" is from an icon set HOPS doesn't include, so it shows HOPS's generic icon. Click Edit icon and pick another.</p>
+  <!-- Never fetched (Task 166): it shows HOPS's plain icon until another is chosen. -->
+  <p class="alert-warning field-note" role="status" data-testid="icon-set-not-included">"{curIcon}" is from an icon set HOPS doesn't include, so it shows HOPS's plain icon. Click Edit icon and pick another.</p>
 {/if}
 
 {#if open}

@@ -686,7 +686,7 @@ func removedLines(rows []removedPicture) []string {
 		if len(places) > 5 {
 			places = append(places[:5], counted.Text(len(places)-5)+" more")
 		}
-		what, now := "The icon of", "it shows HOPS's generic icon now"
+		what, now := "The icon of", "it shows HOPS's plain icon now"
 		if row.Picture == "background" {
 			what, now = "The background of", "it shows what's behind it now"
 		}

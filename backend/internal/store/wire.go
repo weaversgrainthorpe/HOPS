@@ -173,7 +173,7 @@ func readIndex(ctx context.Context, q querier) ([]IndexEntry, error) {
 
 // FillBuiltInAddresses gives each built-in entry (an app icon, a background preset) the address the running
 // HOPS serves its picture at, so the browser can draw it (design §4.2 step 6). A set icon has none: it is drawn
-// from its set by key. A built-in this HOPS doesn't have keeps no address (the generic icon, or what's behind,
+// from its set by key. A built-in this HOPS doesn't have keeps no address (the plain icon, or what's behind,
 // shows; Check database names it). err only when HOPS can't read its own lists.
 func FillBuiltInAddresses(icons, backgrounds []PictureEntry) error {
 	for i := range icons {

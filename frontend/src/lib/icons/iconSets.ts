@@ -3,7 +3,7 @@
  * Icons, Simple Icons and Font Awesome, every one of their icons built into HOPS and sent by HOPS
  * itself (Task 171, $lib/icons/hopsIcons). A name from any other Iconify set is never fetched: the
  * dialog refuses it, the server refuses a save that adds one, and one already stored shows HOPS's
- * generic icon. The list is the server's (iconsets.Prefixes), generated into $lib/generated/lists.ts.
+ * plain icon. The list is the server's (iconsets.Prefixes), generated into $lib/generated/lists.ts.
  */
 import { _api } from '@iconify/svelte';
 import { ICON_NAME_SETS } from '$lib/generated/lists';
@@ -29,7 +29,7 @@ export function iconSetIncluded(name: string | null | undefined): boolean {
  * The icon component's own fetch (Task 171): it never fetches anything. Every built-in set has HOPS's
  * own loader ($lib/icons/hopsIcons), so the component only reaches for its fetch for a set HOPS
  * doesn't include, or a search; each is answered "not found" here, without leaving the page, so the
- * icon simply isn't drawn (and HOPS's own places show the generic icon instead, ColoredIcon).
+ * icon simply isn't drawn (and HOPS's own places show the plain icon instead, ColoredIcon).
  * Installed once, by the root layout.
  */
 export function guardIconifyFetch(): typeof fetch {
@@ -41,7 +41,7 @@ export function installIconifyGuard(): void {
 	_api.setFetch(guardIconifyFetch());
 }
 
-/** The name to draw: the name itself, or HOPS's generic icon for one from a set HOPS doesn't include. */
+/** The name to draw: the name itself, or HOPS's plain icon for one from a set HOPS doesn't include. */
 export function drawnIconName(name: string | null | undefined): string {
 	return iconSetIncluded(name) ? (name ?? '') : 'mdi:application';
 }

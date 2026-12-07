@@ -908,7 +908,7 @@ showing pages. The same picture twice is one icon. If the address is one of
 the Dashboard Icons that come with HOPS, HOPS uses its own copy. One HOPS
 couldn't copy (the site said it isn't there, HOPS couldn't reach the site,
 it isn't a picture, it is too large, or the time ran out) is **removed**:
-the place shows HOPS's generic icon. HOPS never tries again by itself. See
+the place shows HOPS's plain icon. HOPS never tries again by itself. See
 [Pictures HOPS removed](#pictures-hops-removed). To use the picture again,
 copy it in with **From address**, then choose it.
 **Settings › Icons › Offline** shows the counts. The largest icon file you
@@ -3348,7 +3348,7 @@ HOPS works out the format by itself.
    - **What it will bring in**: the dashboards by name, how many tabs,
      folders and tiles (and notes), the header links that become a *Links*
      folder, and the icons: how many came across as Font Awesome, how many
-     as they were, and how many tiles get the generic icon.
+     as they were, and how many tiles get the plain icon.
    - **What it will leave out**: one line for each kind of thing, the same
      lines the import lists when it finishes.
    - If HOPS couldn't make this reading (it couldn't be reached, say), it
@@ -3401,9 +3401,9 @@ Good to know:
     built into HOPS, so they show with no internet. Old Font Awesome names
     are read as their new ones. A regular-style icon that Font Awesome Free
     has only in solid uses the solid one, and the result counts them. A Font
-    Awesome Pro icon (or an unknown name) gets a generic icon and is named;
+    Awesome Pro icon (or an unknown name) gets the plain icon and is named;
   - icons HOPS can't draw (emoji, an image on the old dashboard's own
-    server) get a generic icon (or a matched one);
+    server) get the plain icon (or a matched one);
   - a Heimdall icon you uploaded to Heimdall (its file is beside the
     database, not in it), and an app HOPS has no built-in icon for;
   - tags (Homer and Dashy: HOPS has no tags; to keep a tag's tiles
@@ -3713,7 +3713,7 @@ run because the file is damaged says so.
 **Outside pictures.** HOPS copies pictures in from other sites only when
 older data arrives, so an icon or background still at a web address on
 another site was put in HOPS's database by hand, or by another program. It
-shows HOPS's generic icon, or what's behind it for a background, and a save
+shows HOPS's plain icon, or what's behind it for a background, and a save
 that keeps it is refused. **Check database** lists each one with where it is
 used (each place with **Locate**, and **Edit…** for a tile). **Remove them**
 first shows, in place, exactly what would be removed, with **Cancel**; then
@@ -4588,9 +4588,9 @@ The edit toolbar says when one can't be loaded. Choose another under
 › Backgrounds**): HOPS keeps its own copy, so uploaded, From-address and
 built-in backgrounds all show with no internet.
 
-**An icon shows HOPS's generic icon.**
+**An icon shows HOPS's plain icon.**
 Every built-in icon works with no internet, so a missing one is never about
-the internet. HOPS shows its generic icon when the name isn't one of the sets
+the internet. HOPS shows its plain icon when the name isn't one of the sets
 that come with HOPS (the icon editor says which sets can be used), or when
 HOPS couldn't send the icon (reload the page; if it stays, see **Settings ›
 Logs**). Click **Edit…** on the tile and pick another icon from **Browse**, or

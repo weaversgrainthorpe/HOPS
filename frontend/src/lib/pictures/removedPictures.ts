@@ -52,7 +52,7 @@ export const DAMAGED_LIST = "This list is damaged, so HOPS can't show which pict
 
 /** What a removed picture shows now. */
 export function nowShows(row: RemovedPicture): string {
-	return row.picture === 'background' ? "It shows what's behind it now." : "It shows HOPS's generic icon now.";
+	return row.picture === 'background' ? "It shows what's behind it now." : "It shows HOPS's plain icon now.";
 }
 
 /** Where a removed picture was used, as THE places list shows places (Locate where the place is still there). */

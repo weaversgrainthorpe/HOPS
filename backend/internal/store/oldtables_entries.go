@@ -64,7 +64,7 @@ func yourPicture(s string) bool {
 func handedOn(s string) bool { return yourPicture(s) || isOutside(s) }
 
 // handOn records that row id of table points at a picture of yours, for phase 2.3 to point it at the icon once
-// that picture is brought in (until then it shows HOPS's generic icon).
+// that picture is brought in (until then it shows HOPS's plain icon).
 func (c *oldConv) handOn(table string, id int64, address string) {
 	c.out.PictureUses = append(c.out.PictureUses, OldPictureUse{Table: table, RowID: id, Address: strings.TrimSpace(address)})
 }

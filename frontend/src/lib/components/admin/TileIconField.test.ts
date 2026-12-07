@@ -109,10 +109,10 @@ describe('TileIconField: a deleted picture is never kept (R2)', () => {
 // when older data arrives) is never shown, says so, and has no Retry (HOPS never tries again by itself).
 describe('TileIconField: an icon at another site', () => {
 	const WEB = 'https://cdn.example.invalid/logo.png';
-	it('shows HOPS\'s generic icon and says what to do, with no Retry', async () => {
+	it('shows HOPS\'s plain icon and says what to do, with no Retry', async () => {
 		render(TileIconField, { props: { iconUrl: WEB } });
 		expect(screen.getByTestId('icon-outside-note').textContent).toContain(
-			"This icon is a picture at a web address on another site, so it shows HOPS's generic icon and can't be saved. Click Edit icon and pick another, or copy the picture in with From address there."
+			"This icon is a picture at a web address on another site, so it shows HOPS's plain icon and can't be saved. Click Edit icon and pick another, or copy the picture in with From address there."
 		);
 		expect(screen.getByTestId('icon-summary-image').getAttribute('src')).toBe(GENERIC_ICON_PICTURE);
 		expect(document.body.innerHTML).not.toContain('src="https://cdn.example.invalid');
@@ -160,11 +160,11 @@ describe('TileIconField holding a dashboard pointer', () => {
 // with nothing picked keeps it as it is.
 describe('TileIconField holding a pointer HOPS can\'t draw', () => {
 	for (const [what, emptyIsNoIcon] of [['this tile', false], ['this folder', true], ['this tab', true]] as const) {
-		it(`${what}: the generic icon, "Icon missing" and where to fix it; a no-pick Save keeps the pointer`, async () => {
+		it(`${what}: the plain icon, "Icon missing" and where to fix it; a no-pick Save keeps the pointer`, async () => {
 			render(TileIconField, { props: { holdsPointer: true, pointer: 'yours:404', pointerFor: what, emptyIsNoIcon } });
 			expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe('Icon missing');
 			expect(screen.getByTestId('icon-missing-note').textContent).toBe(
-				"HOPS doesn't have this icon any more, so its generic icon shows. Click Edit icon and pick another, or click No icon."
+				"HOPS doesn't have this icon any more, so its plain icon shows. Click Edit icon and pick another, or click No icon."
 			);
 			expect(screen.getByRole('button', { name: 'No icon' })).toBeTruthy();
 			await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));

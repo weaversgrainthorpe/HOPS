@@ -132,7 +132,7 @@ func writePictureLists(ctx context.Context, q querier, d groupData, _ int64) err
 			return err
 		}
 		if iconID == 0 {
-			continue // its icon is gone from today's data: the category shows the generic icon, as when none is chosen
+			continue // its icon is gone from today's data: the category shows the plain icon, as when none is chosen
 		}
 		if _, err := q.ExecContext(ctx, `UPDATE `+f.table+` SET icon_choice = 'icon', icon_id = ? WHERE id = ?`, iconID, f.stagedID); err != nil {
 			return fmt.Errorf("giving a kept category its icon: %w", err)

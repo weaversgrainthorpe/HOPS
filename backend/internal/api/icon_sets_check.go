@@ -10,7 +10,7 @@ import (
 
 // noticeIconSetsDamaged is the sticky warning for a built-in icon set HOPS couldn't read (Task 171):
 // at start (iconsets.Check: every pack's checksum) or later, when a lookup failed (serveIconifySet).
-// Its icons then show HOPS's generic icon. It goes with a build whose sets are whole.
+// Its icons then show HOPS's plain icon. It goes with a build whose sets are whole.
 const noticeIconSetsDamaged = "icon-sets-damaged"
 
 // iconSetProblems is which built-in sets couldn't be read, in iconsets.Prefixes order. The zero value
@@ -57,7 +57,7 @@ func (p *iconSetProblems) phrases() string {
 // each problem is logged at ERROR and kept for the sticky notice, never only logged.
 func (r *Router) checkIconSets(check func() []iconsets.Problem) {
 	for _, p := range check() {
-		slog.Error("a built-in icon set can't be read; its icons show HOPS's generic icon", "component", "icons", "set", p.Prefix, "error", p.Err)
+		slog.Error("a built-in icon set can't be read; its icons show HOPS's plain icon", "component", "icons", "set", p.Prefix, "error", p.Err)
 		r.iconSetsBad.add(p.Prefix)
 	}
 }
@@ -70,7 +70,7 @@ func (r *Router) iconSetsNotice() (notice, bool) {
 	return notice{
 		ID: noticeIconSetsDamaged,
 		Text: "HOPS couldn't read some of the icons that come with it: " + sets +
-			". Tiles, folders and tabs that use them show HOPS's generic icon instead. Reinstall HOPS the way you installed it; " +
+			". Tiles, folders and tabs that use them show HOPS's plain icon instead. Reinstall HOPS the way you installed it; " +
 			"if that doesn't fix it, raise an issue on GitHub (About HOPS › Report issue). The details are in Settings › Logs.",
 		Level:  "warning",
 		Sticky: true,

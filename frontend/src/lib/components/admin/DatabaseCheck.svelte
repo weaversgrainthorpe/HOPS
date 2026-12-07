@@ -315,7 +315,7 @@
       <div class="check-box" data-testid="database-check-outside">
         <p>
           <strong>{outsideTotal === 1 ? '1 picture is' : `${formatCount(outsideTotal)} pictures are`} at a web address on another site.</strong>
-          HOPS only shows its own copy of a picture, so {outsideTotal === 1 ? 'it shows' : 'they show'} HOPS's generic icon, or what's behind
+          HOPS only shows its own copy of a picture, so {outsideTotal === 1 ? 'it shows' : 'they show'} HOPS's plain icon, or what's behind
           {outsideTotal === 1 ? 'it' : 'them'} for a background, and a save that keeps {outsideTotal === 1 ? 'it' : 'them'} is refused.
           {outsideTotal === 1 ? 'It was' : 'They were'} put in HOPS's database by hand or by another program: HOPS copies pictures in only when
           older data arrives. Remove them takes {outsideTotal === 1 ? 'it' : 'them'} out of every place below; to use a picture again, copy it in with
@@ -348,7 +348,7 @@
               {#each outsideRows as o (o.key)}<li>{o.address}</li>{/each}
             </ul>
             <p class="why">
-              An icon removed shows HOPS's generic icon; a background removed shows what's behind it. HOPS lists them on {REMOVED_PICTURES_PLACE}.
+              An icon removed shows HOPS's plain icon; a background removed shows what's behind it. HOPS lists them on {REMOVED_PICTURES_PLACE}.
               Nothing is fetched from the other sites.
             </p>
             {#if removeError}<div class="alert-error" role="alert" data-testid="database-check-remove-error">{removeError}</div>{/if}

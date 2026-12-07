@@ -269,7 +269,7 @@ func TestDataFolderIdenticalPicturesMerge(t *testing.T) {
 }
 
 // A file the backgrounds list (or an icon of yours) names but that isn't on disk: listed by name and where it
-// was used, never a row pointing at nothing; a row that used it shows HOPS's generic icon, listed.
+// was used, never a row pointing at nothing; a row that used it shows HOPS's plain icon, listed.
 func TestDataFolderListedFileMissing(t *testing.T) {
 	o := newOldFolder(t)
 	o.putJSON("backgrounds.json", map[string]any{"images": []any{

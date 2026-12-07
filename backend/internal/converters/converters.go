@@ -107,7 +107,7 @@ type DashyItem struct {
 
 // convertIcon turns another dashboard's icon reference into HOPS's (icon, iconURL); usable is
 // false when the reference can't be drawn by HOPS (emoji, "favicon", an image path on the old
-// dashboard's own server, an icon set HOPS doesn't ship) and the generic icon stands in. Font
+// dashboard's own server, an icon set HOPS doesn't ship) and the plain icon stands in. Font
 // Awesome is read before this, by iconTally (fa.go).
 func convertIcon(ref string) (icon, iconURL string, usable bool) {
 	ref = strings.TrimSpace(ref)
@@ -204,7 +204,7 @@ func iconNote(lostTiles, lostFolders, whys []string) []string {
 }
 
 // folderIconAdvice ends a note about icons that names folders: a folder lost its icon has none.
-const folderIconAdvice = "Each tile got the generic icon, or one matched by its name when Auto-match icons is ticked, and each folder has no icon; to choose one, open the tile's or folder's dialog in edit mode and use Icon."
+const folderIconAdvice = "Each tile got the plain icon, or one matched by its name when Auto-match icons is ticked, and each folder has no icon; to choose one, open the tile's or folder's dialog in edit mode and use Icon."
 
 // tagsAdvice ends a note that lists tags: HOPS makes no folders for them, but one can by hand.
 const tagsAdvice = "HOPS has no tags: to keep a tag's tiles together, make a folder for each tag in edit mode and move its tiles into it."

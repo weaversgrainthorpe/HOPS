@@ -12,7 +12,7 @@ export const PACKAGED_ICONS_VERSION: string = __PACKAGED_ICONS_VERSION__;
 /** The URL to show an icon image from: a packaged icon gets this build's version and, given what is
  *  behind it (`on`), the light or dark version of it that shows up there ($lib/icons/iconVariant);
  *  an uploaded icon or a data: picture is returned unchanged. Anything that isn't HOPS's own picture
- *  (a web address HOPS couldn't copy, Task 166) is HOPS's generic icon instead: never loaded from the
+ *  (a web address HOPS couldn't copy, Task 166) is HOPS's plain icon instead: never loaded from the
  *  other site. "" and nothing stay as they are (no icon). */
 export function iconSrc<T extends string | null | undefined>(raw: T, on: Backdrop | null): T {
 	if (typeof raw === 'string' && raw.trim() !== '' && !isHopsPicture(raw)) return GENERIC_ICON_PICTURE as T;

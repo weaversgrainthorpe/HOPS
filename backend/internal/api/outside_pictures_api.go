@@ -171,7 +171,7 @@ func (r *Router) removedNotices() []notice {
 		}
 		n := notice{ID: noticeRemovedPrefix + strconv.FormatInt(rec.ID, 10)}
 		if rec.Removed > 0 {
-			removed := fmt.Sprintf("removed %s it couldn't copy in: an icon now shows HOPS's generic icon, and a background what's behind it", counted.Words(rec.Removed, "picture", "pictures"))
+			removed := fmt.Sprintf("removed %s it couldn't copy in: an icon now shows HOPS's plain icon, and a background what's behind it", counted.Words(rec.Removed, "picture", "pictures"))
 			if len(parts) == 0 {
 				removed = "HOPS " + removed
 			}

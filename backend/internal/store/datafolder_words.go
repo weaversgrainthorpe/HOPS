@@ -27,7 +27,7 @@ const (
 	// 2026-12-05, line 3).
 	ChangeListPictureFromData = "list-picture-from-data"
 	// ChangePictureUseLost: a category or detector (Field which list) whose picture was removed now shows HOPS's
-	// generic icon (Old its name, New the picture).
+	// plain icon (Old its name, New the picture).
 	ChangePictureUseLost = "picture-use-lost"
 	// ChangeFileNotKept: a file in the old icons or backgrounds folder (Field the folder, Old its name) that wasn't
 	// kept (Reason why).

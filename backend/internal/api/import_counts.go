@@ -17,7 +17,7 @@ type importCounts struct {
 	Tiles      int `json:"tiles"` // every tile, notes included
 	Notes      int `json:"notes"` // note tiles
 	// The tiles' icons (notes have none): Font Awesome (built in), any other icon or picture, and
-	// the generic icon, where the file's icon couldn't be brought in or it had none.
+	// the plain icon, where the file's icon couldn't be brought in or it had none.
 	FontAwesome int `json:"fontAwesome"`
 	OtherIcons  int `json:"otherIcons"`
 	Generic     int `json:"generic"`

@@ -17,7 +17,7 @@ describe('iconSetIncluded', () => {
 		expect(drawnIconName('mdi:server')).toBe('mdi:server');
 	});
 
-	it('an old tile that stored an icon service\'s address or name draws HOPS\'s generic icon (Task 171)', async () => {
+	it('an old tile that stored an icon service\'s address or name draws HOPS\'s plain icon (Task 171)', async () => {
 		for (const n of ['https://icons.example.com/mdi/server.svg', '//icons.example.com/mdi:server', 'iconify:mdi:server', 'mdi/server']) {
 			expect(iconSetIncluded(n)).toBe(false);
 			expect(drawnIconName(n)).toBe('mdi:application');
@@ -28,7 +28,7 @@ describe('iconSetIncluded', () => {
 		const spy = vi.spyOn(globalThis, 'fetch');
 		try {
 			const { container } = render(ColoredIcon, { props: { icon: 'https://icons.example.com/mdi/server.svg' } });
-			// The generic icon is in the page's own bundle: drawn at once, nothing asked for.
+			// The plain icon is in the page's own bundle: drawn at once, nothing asked for.
 			expect(container.querySelector('svg')).not.toBeNull();
 			expect(spy).not.toHaveBeenCalled();
 		} finally {

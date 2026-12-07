@@ -45,7 +45,7 @@ describe('the built-in icon sets (built in, sent by HOPS)', () => {
 		await expect(loadHopsIcons(['github'], 'fa6-brands', fetcher)).rejects.toThrow(/couldn't send/);
 	});
 
-	it('an icon HOPS could not send is marked, and a tile shows the generic icon for it (review M5)', async () => {
+	it('an icon HOPS could not send is marked, and a tile shows the plain icon for it (review M5)', async () => {
 		failedIcons.set(new Set());
 		const down = vi.fn(async () => new Response('no', { status: 503 }));
 		expect(await hopsIconsLoader(['github'], 'fa6-brands', down)).toBeNull();
@@ -54,7 +54,7 @@ describe('the built-in icon sets (built in, sent by HOPS)', () => {
 		// Task 171: a Material Design name HOPS's route couldn't send is marked the same way.
 		await hopsIconsLoader(['server-network-off'], 'mdi', down);
 		expect([...get(failedIcons)].sort()).toEqual(['fa6-brands:github', 'fa6-solid:nope', 'mdi:server-network-off']);
-		// Not failed (and never loaded here): nothing drawn yet. Failed: the generic icon (bundled offline).
+		// Not failed (and never loaded here): nothing drawn yet. Failed: the plain icon (bundled offline).
 		expect(render(ColoredIcon, { props: { icon: 'fa6-solid:house' } }).container.querySelector('svg')).toBeNull();
 		for (const icon of ['fa6-brands:github', 'mdi:server-network-off']) {
 			const { container } = render(ColoredIcon, { props: { icon } });

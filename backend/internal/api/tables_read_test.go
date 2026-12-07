@@ -485,7 +485,7 @@ func mustExecT(t *testing.T, db *sql.DB, q string) {
 }
 
 // A picture whose file is missing is named in a notice the admin sees (review 1, finding 11: until Check
-// database moves over), never only drawn as the generic icon; every file there, no notice.
+// database moves over), never only drawn as the plain icon; every file there, no notice.
 func TestTablesMissingPictureIsSaid(t *testing.T) {
 	r, h, storeDB := tablesInstall(t, "real_weavers.json")
 	session := loginTestUser(t, h)
@@ -511,7 +511,7 @@ func TestTablesMissingPictureIsSaid(t *testing.T) {
 
 // /pictures/<sha256>.<ext>: today's headers (the sandbox CSP, nosniff), its type from its name, kept by the
 // browser as it never changes; a missing file is a 404 the browser doesn't keep (today's rule: the page shows
-// the generic icon, Check database names it); a name HOPS doesn't give is a 404.
+// the plain icon, Check database names it); a name HOPS doesn't give is a 404.
 func TestServePictures(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	sha := strings.Repeat("ab", 32)

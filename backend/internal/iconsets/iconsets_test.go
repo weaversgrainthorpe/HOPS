@@ -181,7 +181,7 @@ func TestCheck(t *testing.T) {
 }
 
 // A block that can't be unpacked is an error for the icons in it (the route then answers an error,
-// the page draws the generic icon and HOPS raises the notice), never a panic or a wrong icon.
+// the page draws the plain icon and HOPS raises the notice), never a panic or a wrong icon.
 func TestDamagedBlock_AnErrorNotAPanic(t *testing.T) {
 	good := mdiPack
 	b := []byte(good)

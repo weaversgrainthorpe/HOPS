@@ -74,7 +74,7 @@ export interface ImportCounts {
   /** Every tile, notes included. */
   tiles: number;
   notes: number;
-  /** The tiles' icons: Font Awesome (built in), any other icon or picture, and the generic icon. */
+  /** The tiles' icons: Font Awesome (built in), any other icon or picture, and the plain icon. */
   fontAwesome: number;
   otherIcons: number;
   generic: number;
@@ -146,7 +146,7 @@ export function previewReading(p: ImportPreview, autoMatchIcons = false): Previe
     if (c.otherIcons) icons.push(`${count(c.otherIcons, 'icon')} brought in as they are`);
     if (c.generic) {
       icons.push(
-        `${count(c.generic, 'tile')} with the generic icon${autoMatchIcons ? ' (Auto-match icons looks for a better one by its name when you import)' : ''}`
+        `${count(c.generic, 'tile')} with the plain icon${autoMatchIcons ? ' (Auto-match icons looks for a better one by its name when you import)' : ''}`
       );
     }
   }

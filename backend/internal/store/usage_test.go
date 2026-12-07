@@ -140,7 +140,7 @@ func TestDeleteUsedIconRefused(t *testing.T) {
 	}
 }
 
-// Deleting with "clear its uses": every use goes back to nothing chosen (the generic icon) or what's
+// Deleting with "clear its uses": every use goes back to nothing chosen (the plain icon) or what's
 // behind, each dashboard it was on gets a new revision, the entry goes, and so does its file (no
 // backup needs it).
 func TestDeleteClearsUses(t *testing.T) {

@@ -4,14 +4,14 @@ import OneIcon from './OneIcon.svelte';
 import { GENERIC_ICON_PICTURE } from '$lib/utils/hopsPicture';
 
 // Task 166 review (M1): a category chip (PromoteDialog, a Discovery row's category) never draws a blank
-// and never loads another site: a web address is HOPS's generic icon, another set's name the generic name.
+// and never loads another site: a web address is HOPS's plain icon, another set's name the generic name.
 describe('OneIcon', () => {
-	it('a picture still at a web address is HOPS\'s generic icon, never the address', () => {
+	it('a picture still at a web address is HOPS\'s plain icon, never the address', () => {
 		const { container } = render(OneIcon, { props: { icon: 'https://cdn.example.com/c.png', size: 16 } });
 		expect(container.querySelector('img')?.getAttribute('src')).toBe(GENERIC_ICON_PICTURE);
 		expect(container.innerHTML).not.toContain('cdn.example.com');
 	});
-	it('a name from a set HOPS doesn\'t include draws the generic icon', () => {
+	it('a name from a set HOPS doesn\'t include draws the plain icon', () => {
 		const { container } = render(OneIcon, { props: { icon: 'logos:docker', size: 16 } });
 		expect(container.querySelector('[data-one-icon="name"]')?.getAttribute('data-drawn')).toBe('mdi:application');
 	});

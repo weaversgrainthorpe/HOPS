@@ -25,7 +25,7 @@ import (
 //     a field whose meaning changed has a new name (kind, open, stopsStatusChecks, header.title).
 //   - ONE field per pointer to a picture (decision 2; fundamental 3, never two fields for one choice):
 //     an icon is "none" (No icon), a built-in's key ("mdi:home", "app:plex"), or "yours:<id>" (an icon
-//     of yours, by its row id); absent means nothing chosen (the generic icon). A background picture
+//     of yours, by its row id); absent means nothing chosen (the plain icon). A background picture
 //     and each slideshow picture is a built-in key ("preset:<file>") or "yours:<id>". Storage keeps the
 //     design §2 shape (icon_choice + icon_id with real keys): Save turns a built-in key into its thin
 //     row's id, adding the row on first use and sweeping it when its last use goes (decision 2), and

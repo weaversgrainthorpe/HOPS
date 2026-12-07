@@ -52,7 +52,7 @@ const (
 // out only in the browser's code (frontend/src/lib/types/index.ts); they are now written once,
 // here, and the browser's copy is generated from them (design §4.8).
 var (
-	// IconChoices: empty = nothing chosen (the generic icon), "none" = No icon, "icon" = the icon in
+	// IconChoices: empty = nothing chosen (the plain icon), "none" = No icon, "icon" = the icon in
 	// icon_id (decision 3).
 	IconChoices = []string{"none", "icon"}
 	// HeaderLefts: empty = the HOPS logo, "own" = the text in header_left_text, "none" = nothing on the left.

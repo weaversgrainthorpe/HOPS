@@ -20,7 +20,7 @@ import (
 //     (fa_renames.tsv, written by tools/farenames).
 //   - A regular icon that Font Awesome Free has only in solid ("far fa-book") uses the solid one.
 //   - A name not in the shipped sets (a Pro-only icon or style, or a typo) is not brought in: the tile
-//     gets the generic icon and the result names it.
+//     gets the plain icon and the result names it.
 
 //go:embed fa_renames.tsv
 var faRenamesTSV string
@@ -243,7 +243,7 @@ func lostReason(ref string) string {
 }
 
 // tile is the icon for a tile named name from the other dashboard's references, tried in order (Homer
-// shows a logo before an icon); with none, the generic icon.
+// shows a logo before an icon); with none, the plain icon.
 func (t *iconTally) tile(name string, refs ...string) (icon, iconURL string) {
 	icon, iconURL, ok := t.resolve(name, false, refs)
 	if !ok {

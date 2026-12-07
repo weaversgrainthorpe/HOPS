@@ -16,7 +16,7 @@ import (
 // API key).
 
 // iconAdvice ends a note about icons HOPS couldn't bring in.
-const iconAdvice = "Each got the generic icon, or one matched by its name when Auto-match icons is ticked; to choose another, open the tile's dialog in edit mode and use Icon."
+const iconAdvice = "Each got the plain icon, or one matched by its name when Auto-match icons is ticked; to choose another, open the tile's dialog in edit mode and use Icon."
 
 // leftKind is one kind of thing a level of the file can hold that HOPS doesn't bring in.
 type leftKind struct {

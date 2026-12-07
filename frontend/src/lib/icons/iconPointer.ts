@@ -17,12 +17,12 @@ export const isAppIcon = (p: string | undefined): boolean => !!p && p.startsWith
 
 /**
  * How a pointer is drawn:
- * - `{}`: nothing chosen (the caller's default: a tile's generic icon; nothing on a note, folder or tab);
+ * - `{}`: nothing chosen (the caller's default: a tile's plain icon; nothing on a note, folder or tab);
  * - `{ none: true }`: No icon;
  * - `{ name }`: a set icon, drawn by its name;
  * - `{ address }`: a picture HOPS serves (an app icon by its key; one of yours by its entry);
  * - `{ missing: true }`: a picture this HOPS can't draw (one of yours whose entry has no address, a built-in this
- *   HOPS doesn't have): HOPS's generic icon (its `name`), as before; the pointer is still kept and saved as it is.
+ *   HOPS doesn't have): HOPS's plain icon (its `name`), as before; the pointer is still kept and saved as it is.
  */
 export interface DrawnIcon {
   none?: true;

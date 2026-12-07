@@ -302,7 +302,7 @@ type OldConverted struct {
 	// each in through the one door, with its name and category.
 	YourIconPictures []OldIconPicture
 	// PictureUses are the rows (an icon category's or a detector's icon) that point at a picture of yours: phase 2.3
-	// points each at its icon once the picture is in (until then each shows HOPS's generic icon).
+	// points each at its icon once the picture is in (until then each shows HOPS's plain icon).
 	PictureUses []OldPictureUse
 	// BackupSettingsMoved: the old data held 3.0 or 3.1's backup settings, now one number (ChangeBackupNumber), so the
 	// first automatic clean-up waits a day (Task 172): the upgrade records when (once_done, onceFirstCleanupWait).

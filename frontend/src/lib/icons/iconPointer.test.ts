@@ -16,7 +16,7 @@ describe('drawnIcon', () => {
     expect(drawnIcon('app:plex', [own])).toEqual({ address: '/api/icons/dashboard/plex.svg' });
     expect(drawnIcon('app:plex', [[{ ref: 'app:plex', address: '/api/icons/dashboard/plex.svg' }]])).toEqual({ address: '/api/icons/dashboard/plex.svg' });
   });
-  it('one it can\'t draw (no address, or no entry) is HOPS\'s generic icon, said as missing', () => {
+  it('one it can\'t draw (no address, or no entry) is HOPS\'s plain icon, said as missing', () => {
     expect(drawnIcon('yours:9', [own])).toEqual({ name: 'mdi:application', missing: true });
     expect(drawnIcon('app:gone', [own])).toEqual({ name: 'mdi:application', missing: true });
     expect(drawnIcon('yours:5', [own])).toEqual({ name: 'mdi:application', missing: true });

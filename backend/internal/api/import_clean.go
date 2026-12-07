@@ -16,7 +16,7 @@ import (
 //   - every address loses a password or key (configdoc.StripURLSecrets): a tile's address and away
 //     address, and an icon's or background's picture address;
 //   - an icon name from an icon set HOPS doesn't include is left out (it would be fetched from the
-//     Iconify service): a tile then shows HOPS's generic icon, a folder or tab none.
+//     Iconify service): a tile then shows HOPS's plain icon, a folder or tab none.
 // The result lists each place this happened to, by name only (never the key), so the person can put
 // it back by hand where an app needs it.
 
@@ -190,7 +190,7 @@ func (c importCleanup) lines(dashboards int) []string {
 	}
 	if n := len(c.iconSets); n > 0 {
 		out = append(out, fmt.Sprintf("Not brought in: %s, because each is from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons and Font Awesome can be used): %s. "+
-			"A tile shows HOPS's generic icon instead, and a folder or tab no icon. To choose another, open the dashboard, click the pencil in the top bar, then the item's own pencil, and click Edit icon.",
+			"A tile shows HOPS's plain icon instead, and a folder or tab no icon. To choose another, open the dashboard, click the pencil in the top bar, then the item's own pencil, and click Edit icon.",
 			counted.Words(n, "icon", "icons"), list(c.iconSets, func(p cleanedPlace) string { return label(p) + " (" + trunc(p.detail, 60) + ")" })))
 	}
 	return out
@@ -227,7 +227,7 @@ func forEachIconName(doc configdoc.Obj, fn func(kind, name, icon string) bool) {
 }
 
 // storedIconNames is every icon name stored in doc: one from another set, stored before Task 166, is
-// kept while unchanged (it shows HOPS's generic icon).
+// kept while unchanged (it shows HOPS's plain icon).
 func storedIconNames(doc configdoc.Obj) map[string]bool {
 	kept := map[string]bool{}
 	forEachIconName(doc, func(_, _, icon string) bool {

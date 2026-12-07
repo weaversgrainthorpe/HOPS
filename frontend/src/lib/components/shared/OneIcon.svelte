@@ -1,8 +1,8 @@
 <script lang="ts">
   // A detector's or Discovery category's ONE stored icon string, drawn small (a chip, a table cell): as
   // YourCategories draws it (splitOneIcon). A picture goes through iconSrc (a web address HOPS couldn't
-  // copy is HOPS's generic icon, never loaded: Task 166), a name through drawnIconName (a set HOPS
-  // doesn't include is the generic icon); no icon draws nothing.
+  // copy is HOPS's plain icon, never loaded: Task 166), a name through drawnIconName (a set HOPS
+  // doesn't include is the plain icon); no icon draws nothing.
   import Icon from '@iconify/svelte';
   import { splitOneIcon } from '$lib/icons/oneIcon';
   import { drawnIconName } from '$lib/icons/iconSets';

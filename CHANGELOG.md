@@ -336,7 +336,7 @@ background picker and message in HOPS look and read the same.
   logo, a Dashy or Heimdall icon, an older tile's icon go into **Uploads
   in Settings › Icons**, backgrounds into **Uploads in Settings › Backgrounds**). If the address is one of
   the Dashboard Icons that come with HOPS, HOPS uses its own copy. One HOPS
-  couldn't copy is removed (an icon shows HOPS's generic icon, a background
+  couldn't copy is removed (an icon shows HOPS's plain icon, a background
   what's behind it), and HOPS never tries again by itself. When the admin
   next signs in, wherever that is, a short message says so with **Open the
   list**, and a notice in Settings says how many were copied and removed,

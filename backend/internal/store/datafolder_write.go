@@ -341,7 +341,7 @@ func (r *FolderConverted) iconFor(addr string) (string, *unkept, error) {
 }
 
 // pictureUse points a row (an icon category's or a detector's icon, phase 2.2) at its picture's icon; one
-// whose picture couldn't be kept shows HOPS's generic icon, listed.
+// whose picture couldn't be kept shows HOPS's plain icon, listed.
 func (r *FolderConverted) pictureUse(u OldPictureUse) error {
 	return r.pointAt(u.Table, u.RowID, u.Address)
 }

@@ -49,7 +49,7 @@ describe('Removed pictures', () => {
 		expect(list.querySelector('h3')?.textContent).toMatch(/^When HOPS was updated, .*2026/);
 		expect(list.textContent).toContain('Copied 1 picture into HOPS, to Uploads in Settings › Icons. Removed 1 picture.');
 		expect(list.textContent).toContain('https://192.0.2.10/logo.png');
-		expect(list.textContent).toContain("Icon removed: The site said this picture isn't there. It shows HOPS's generic icon now.");
+		expect(list.textContent).toContain("Icon removed: The site said this picture isn't there. It shows HOPS's plain icon now.");
 		expect(screen.getByRole('button', { name: 'Locate Home' })).toBeTruthy();
 		await fireEvent.click(screen.getByRole('button', { name: 'Download text' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }));

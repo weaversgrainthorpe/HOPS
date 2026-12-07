@@ -69,7 +69,7 @@ func TestImportPreviewIsADryRunWithTheImportsCounts(t *testing.T) {
 			if err := json.Unmarshal(pj, &want); err != nil {
 				t.Fatal(err)
 			}
-			// A tile whose outside icon was removed (Task 195) now has HOPS's generic icon: counted
+			// A tile whose outside icon was removed (Task 195) now has HOPS's plain icon: counted
 			// there instead, never lost.
 			removed := len(withoutCopyLines(res["notCarried"]).([]any)) != len(res["notCarried"].([]any))
 			got := countImport([]configdoc.Obj{stored})

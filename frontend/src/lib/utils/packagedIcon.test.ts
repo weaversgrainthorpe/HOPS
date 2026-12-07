@@ -8,8 +8,8 @@ describe('iconSrc', () => {
 		expect(iconSrc('/api/icons/dashboard/hops.svg', null)).toBe(`/api/icons/dashboard/hops.svg?v=${PACKAGED_ICONS_VERSION}`);
 	});
 	// Task 166 (owner, NE17): an icon HOPS couldn't copy (still a web address) is never loaded from the
-	// other site: HOPS's generic icon, a picture inside the page, is drawn instead.
-	it('draws HOPS\'s generic icon for anything that isn\'t HOPS\'s own picture', () => {
+	// other site: HOPS's plain icon, a picture inside the page, is drawn instead.
+	it('draws HOPS\'s plain icon for anything that isn\'t HOPS\'s own picture', () => {
 		for (const u of ['https://g.example.com/f.png', 'http://192.0.2.1/x.png', 'HTTPS://A.EXAMPLE/B.PNG', '//example.com/a.png', '/\\example.com/a.png', 'ftp://example.com/a.png', 'icons/relative.png']) {
 			expect(iconSrc(u, null)).toBe(GENERIC_ICON_PICTURE);
 			expect(iconSrc(u, 'dark')).toBe(GENERIC_ICON_PICTURE);

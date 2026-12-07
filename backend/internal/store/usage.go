@@ -209,7 +209,7 @@ func WhereUsed(ctx context.Context, db *sql.DB, table string, id int64) ([]Use, 
 }
 
 // clearers: for each column that points at an icon or a background, how a use is cleared: an icon back
-// to nothing chosen (HOPS's generic icon), a background to what's behind (the choice goes), a slideshow
+// to nothing chosen (HOPS's plain icon), a background to what's behind (the choice goes), a slideshow
 // picture out of its slideshow (and a slideshow left with none goes).
 var clearers = map[string]func(ctx context.Context, q querier, id int64) error{
 	"tabs.icon_id":                  clearIcon("tabs"),
@@ -301,7 +301,7 @@ type Deleted struct {
 
 // DeleteIcon deletes the icon of yours with row id. If it is used and clearUses is false, the delete
 // is refused, naming where it is used (the database's RESTRICT, said plainly), so the admin can be
-// asked first; with clearUses, every use goes back to nothing chosen (HOPS's generic icon) in the same
+// asked first; with clearUses, every use goes back to nothing chosen (HOPS's plain icon) in the same
 // transaction, and each dashboard it was on gets a new revision. Its file goes after the commit, unless
 // another entry or a backup still needs it.
 func (p *Pictures) DeleteIcon(ctx context.Context, db *sql.DB, id int64, clearUses bool) (*Deleted, error) {

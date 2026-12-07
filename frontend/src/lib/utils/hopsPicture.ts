@@ -1,7 +1,7 @@
 // Task 166 (owner, NE17): every picture HOPS draws (an icon, a background) is HOPS's own copy. A
 // picture at an outside address is never kept by HOPS (Task 195: copied in or removed when old data
 // arrives); one put in by hand is NEVER put where the browser would load it (an <img src>, a CSS url(), a preload). In its
-// place an icon shows HOPS's generic icon and a background shows no picture. The one exception is an
+// place an icon shows HOPS's plain icon and a background shows no picture. The one exception is an
 // address the admin gives to download FROM (From address): the HOPS server fetches that, and the page
 // only ever shows the copy it sent back (a data: picture).
 
@@ -43,7 +43,7 @@ export function isOutsidePicture(url: unknown): boolean {
 }
 
 /**
- * HOPS's generic icon (the one a tile with no icon shows, mdi:application), as a picture inside the
+ * HOPS's plain icon (the one a tile with no icon shows, mdi:application), as a picture inside the
  * page: drawn in place of an icon that isn't HOPS's own copy. A mid grey that reads on light and dark.
  */
 export const GENERIC_ICON_PICTURE =

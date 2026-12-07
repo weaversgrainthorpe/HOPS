@@ -95,7 +95,7 @@
   HOPS shows only its own copy of a picture. When older data arrives (the first start after an update or a restore, or an
   import), HOPS tries once to copy each icon or background at a web address on another site into HOPS, and never again by
   itself. The ones it couldn't copy were removed, and are listed here with why and where they were used, until you delete the
-  list. An icon removed shows HOPS's generic icon; a background removed shows what's behind it. To use a picture again, copy it
+  list. An icon removed shows HOPS's plain icon; a background removed shows what's behind it. To use a picture again, copy it
   in with From address on <a href="/settings/icons">Settings › Icons</a> or <a href="/settings/backgrounds">Settings › Backgrounds</a>,
   then choose it.
 </p>

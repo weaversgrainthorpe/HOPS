@@ -64,7 +64,7 @@ describe('removed pictures', () => {
 		expect(t).toContain('1. Icon: https://192.0.2.10/logo.png');
 		expect(t).toContain("   Why: The site said this picture isn't there");
 		expect(t).toContain('   Where it was used: "Plex" (Home › Media)');
-		expect(t).toContain("It shows HOPS's generic icon now.");
+		expect(t).toContain("It shows HOPS's plain icon now.");
 		expect(removedText([], 'X')).toContain('No removed pictures.');
 	});
 

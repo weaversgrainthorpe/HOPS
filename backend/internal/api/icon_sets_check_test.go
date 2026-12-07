@@ -28,7 +28,7 @@ func checkIconSetNotice(t *testing.T, r *Router, wantSets string) {
 		t.Fatalf("iconSetsNotice = %+v, %v", n, ok)
 	}
 	want := "HOPS couldn't read some of the icons that come with it: " + wantSets +
-		". Tiles, folders and tabs that use them show HOPS's generic icon instead. Reinstall HOPS the way you installed it; " +
+		". Tiles, folders and tabs that use them show HOPS's plain icon instead. Reinstall HOPS the way you installed it; " +
 		"if that doesn't fix it, raise an issue on GitHub (About HOPS › Report issue). The details are in Settings › Logs."
 	if n.Text != want {
 		t.Errorf("notice:\n got %q\nwant %q", n.Text, want)
@@ -65,7 +65,7 @@ func TestIconSetsCheck_DamagedSetIsAStickyNotice(t *testing.T) {
 }
 
 // Review M3: a set that fails to read AFTER start (a lookup) raises the same sticky notice, and the
-// route answers a plain error (the page then draws HOPS's generic icon).
+// route answers a plain error (the page then draws HOPS's plain icon).
 func TestIconRouteFailure_RaisesTheNotice(t *testing.T) {
 	r := &Router{}
 	iconSubsetForTest = func(prefix string, names []string) ([]byte, error) {

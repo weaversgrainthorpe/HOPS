@@ -53,7 +53,7 @@ const UpgradeFailedKind = "upgrade"
 
 // SetStore makes the dashboard reads come from the new tables in db (start-up converted the data), and checks
 // that every picture they point at has its file (review 1, finding 11: until Check database moves over, a
-// missing one is said in a notice, never only drawn as the generic icon).
+// missing one is said in a notice, never only drawn as the plain icon).
 func (r *Router) SetStore(db *sql.DB) {
 	r.storeDB = db
 	r.startBackups()
@@ -71,7 +71,7 @@ func picturesAtStart(db *sql.DB, dir, extra string) *notice {
 	if err != nil {
 		slog.Error("couldn't check the pictures' files at start-up", "component", "pictures", "error", err)
 		return &notice{ID: "pictures-not-checked", Level: "warning", Sticky: true,
-			Text: plainFailure("HOPS couldn't check that the pictures your dashboards show have their files, so a missing one shows as the generic icon (or what's behind) without a word. To check again, restart HOPS (Settings › Global settings › Restart HOPS)", err)}
+			Text: plainFailure("HOPS couldn't check that the pictures your dashboards show have their files, so a missing one shows as the plain icon (or what's behind) without a word. To check again, restart HOPS (Settings › Global settings › Restart HOPS)", err)}
 	}
 	if len(c.Missing) == 0 {
 		return nil
@@ -442,7 +442,7 @@ var pictureExtTypes = map[string]string{"png": "image/png", "jpg": "image/jpeg",
 
 // servePictures serves /pictures/<sha256>.<ext> of a picture an icon or background uses from the data folder's pictures/, with today's asset headers
 // (the sandbox CSP; nosniff on every answer, csp.go), so an SVG can never run as a page. Anything not named as
-// HOPS names its pictures is a 404, as is a file that is missing: the page then shows the generic icon (or
+// HOPS names its pictures is a 404, as is a file that is missing: the page then shows the plain icon (or
 // what's behind), as for a missing uploaded icon today, and the admin's start-up notice names it (SetStore;
 // Check database names it once it moves over to the new tables).
 func (r *Router) servePictures(w http.ResponseWriter, req *http.Request) {

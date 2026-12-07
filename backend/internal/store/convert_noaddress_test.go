@@ -113,7 +113,7 @@ func TestLinksWithNoAddress(t *testing.T) {
 	}
 }
 
-// A picture that can't be kept is nothing chosen: HOPS's generic icon, never No icon (controller's
+// A picture that can't be kept is nothing chosen: HOPS's plain icon, never No icon (controller's
 // correction, per the owner's ruling for removed pictures), on a folder or tab as on a tile.
 func TestRemovedIconIsGenericEverywhere(t *testing.T) {
 	got := mustConvert(t, doc3(t, folder3("f", "0", `"icon": "iconoir:internet"`, ""), ""), nil)

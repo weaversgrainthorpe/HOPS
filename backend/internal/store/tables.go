@@ -37,7 +37,7 @@ var iconRule = Check{"icon_id set exactly when icon_choice is icon", "(icon_choi
 
 func iconCols() []Col {
 	return []Col{
-		choice("icon_choice", "TEXT", IconChoices), // empty = nothing chosen: the generic icon
+		choice("icon_choice", "TEXT", IconChoices), // empty = nothing chosen: the plain icon
 		col("icon_id", "INTEGER REFERENCES icons(id) ON DELETE RESTRICT"),
 	}
 }

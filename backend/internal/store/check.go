@@ -32,7 +32,7 @@ type checker struct {
 type keptChoices struct {
 	// links: each link tile's address and away address, by id (no address, or one outside the address list).
 	links map[string]Link
-	// pictures: every picture pointer it uses (a built-in this HOPS doesn't have draws the generic icon, or
+	// pictures: every picture pointer it uses (a built-in this HOPS doesn't have draws the plain icon, or
 	// what's behind; Check database names it).
 	pictures map[string]bool
 }

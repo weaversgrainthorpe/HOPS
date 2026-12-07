@@ -330,7 +330,7 @@ func TestOutsidePass_UpgradeCopiesOrRemovesEverywhere(t *testing.T) {
 		t.Errorf("tile icon kept: %v", tile["iconUrl"])
 	}
 	if _, has := tile["icon"]; has {
-		t.Errorf("the tile's leftover icon name was kept: %v (owner: HOPS's generic icon)", tile["icon"])
+		t.Errorf("the tile's leftover icon name was kept: %v (owner: HOPS's plain icon)", tile["icon"])
 	}
 	f := firstFolderOf(doc)
 	if v, _ := f["background"].(configdoc.Obj)["value"].(string); !strings.HasPrefix(v, "/backgrounds/") {
