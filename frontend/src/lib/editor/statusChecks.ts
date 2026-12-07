@@ -14,6 +14,7 @@
 import type { FolderItem, ConfigDashboard, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
 import type { ContainerRef } from './treeOps';
 import { locate } from './treeOps';
+import { UNTITLED } from '$lib/utils/untitled';
 
 export type CheckSource = 'global' | 'dashboard' | 'tab' | 'folder' | 'tile' | 'invalid';
 export type GateLevel = 'global' | 'dashboard' | 'tab' | 'folder';
@@ -123,7 +124,7 @@ function nameIn(dashboards: readonly ConfigDashboard[], id: string): string | un
   const walk = (list: TreeItem[]): string | undefined => {
     for (const n of list) {
       if (!n || typeof n !== 'object') continue;
-      if (n.id === id) return label(n) ?? (n.kind === 'folder' ? 'an untitled folder' : 'an untitled tile');
+      if (n.id === id) return label(n) ?? UNTITLED;
       if (n.kind === 'folder') {
         const r = walk(kids(n.folder));
         if (r) return r;
@@ -134,7 +135,7 @@ function nameIn(dashboards: readonly ConfigDashboard[], id: string): string | un
   for (const d of dashboards) {
     if (d.id === id) return label(d) ?? 'this dashboard';
     for (const t of Array.isArray(d.tabs) ? d.tabs : []) {
-      if (t.id === id) return label(t) ?? 'an untitled tab';
+      if (t.id === id) return label(t) ?? UNTITLED;
       const r = walk((t.items ?? []));
       if (r) return r;
     }
@@ -151,12 +152,12 @@ export function levelNameIn(dashboards: TreeDashboard[], source: CheckSource | s
 
 /**
  * Where a gate is, as the sentences say it: "in Settings › Global settings", or "for <level> <name>"
- * (an untitled one reads "for an untitled folder").
+ * (a nameless one reads "for folder Untitled").
  */
 export function gatePlace(source: GateLevel, name: string | undefined): string {
   if (source === 'global') return 'in Settings › Global settings';
   const n = name?.trim();
-  return n ? `for ${source} ${n}` : `for an untitled ${source}`;
+  return n ? `for ${source} ${n}` : `for ${source} ${UNTITLED}`;
 }
 
 /** The badge tooltip for a tile that is not checked. */

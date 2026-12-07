@@ -905,7 +905,10 @@ export function setLook(
 export function placeName(d: TreeDashboard, tabId: string, folderId?: string): string {
   const tab = d.tabs.find((t) => t.id === tabId);
   const parts = [named(d.name), named(tab?.name)];
-  if (folderId) parts.push(findIn(d, folderId)?.name || 'a folder');
+  if (folderId) {
+    const f = findIn(d, folderId);
+    parts.push(f ? named(f.name) : 'a folder'); // "a folder" only when it is gone; a nameless one is "Untitled"
+  }
   return parts.join(' \u203a ');
 }
 

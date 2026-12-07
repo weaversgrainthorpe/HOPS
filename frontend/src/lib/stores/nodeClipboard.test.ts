@@ -429,6 +429,19 @@ describe('across dashboards', () => {
     expect(get(nodeClipboard)?.mode).toBe('copy');
   });
 
+  // Review 3.6c list r16, R16-2: a nameless dashboard is quoted as "Untitled", never as if named "another dashboard".
+  it('a copy from a nameless dashboard says it came from "Untitled"', async () => {
+    config.set({ ...doc(), dashboards: [home(), { ...other(), name: '' }] });
+    copyFromOther('copy');
+    const fresh: TreeConfig = { ...doc(), dashboards: [{ ...home(), revision: 8 }, { ...other(), name: '', revision: 4 }] };
+    vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 4, targetRevision: 8, layout: fresh });
+    const said: string[] = [];
+    vi.spyOn(toast, 'success').mockImplementation((m: string) => { said.push(m); return 0 as never; });
+    vi.spyOn(toast, 'add').mockImplementation((t: { message: string }) => { said.push(t.message); return 0 as never; });
+    await pasteInto({ tabId: 't1' });
+    expect(said).toEqual(['Copied the tile from "Untitled" and saved.']);
+  });
+
   it('a copy across dashboards keeps the clipboard; a failure is toasted and changes nothing', async () => {
     copyFromOther('copy');
     vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(new Error('The dashboard you are moving or copying from is no longer on HOPS. Reload the page.'), 404));

@@ -5,6 +5,7 @@
 // saves through the normal dashboard save, with CSRF). Every parameter is untrusted text: shown
 // as text, capped, and the address and icon must be http(s).
 import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import { named } from './untitled';
 
 export const NAME_MAX = 100;
 export const URL_MAX = 2048;
@@ -100,7 +101,7 @@ export function foldersOf(d: TreeDashboard, tabId: string): { id: string; label:
 	const walk = (items: TreeItem[] | undefined, path: string[]) => {
 		for (const n of Array.isArray(items) ? items : []) {
 			if (n?.kind !== 'folder') continue;
-			const p = [...path, n.name || 'Unnamed folder'];
+			const p = [...path, named(n.name)];
 			out.push({ id: n.id, label: p.join(' › ') });
 			walk(n.folder?.items, p);
 		}

@@ -71,7 +71,7 @@ describe('level names and the badge tooltip', () => {
   it('gatePlace', () => {
     expect(gatePlace('global', undefined)).toBe('in Settings › Global settings');
     expect(gatePlace('tab', 'Main')).toBe('for tab Main');
-    expect(gatePlace('folder', '  ')).toBe('for an untitled folder');
+    expect(gatePlace('folder', '  ')).toBe('for folder Untitled');
   });
   it('tooltip from the source', () => {
     expect(disabledTooltip([dash], 'dashboard', 'd')).toBe('Not checked: status checks are Off for dashboard Home');

@@ -11,6 +11,7 @@
   import OtherDashboardsStatus from './OtherDashboardsStatus.svelte';
   import { showOnDashboard } from '$lib/utils/showIt';
   import { portal } from '$lib/utils/portal';
+  import { named } from '$lib/utils/untitled';
   import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
   import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
   import { buildSearchIndex, rankSearch, SEARCH_KINDS, type SearchItem, type SearchKind, type DashboardGrouping } from '$lib/utils/searchIndex';
@@ -102,7 +103,7 @@
   // Searching all dashboards while some have not arrived: only the loaded ones are searched, and
   // the results say so (never presented as all results).
   let partial = $derived(!scoped && hasPartialDashboards($layoutDoc));
-  const nameOf = (d: { name?: string }) => d.name || 'an untitled dashboard';
+  const nameOf = (d: { name?: string }) => named(d.name);
   let loadedNames = $derived(
     ($layoutDoc?.dashboards ?? []).filter((d) => d.partial !== true).map(nameOf).join(', ')
   );

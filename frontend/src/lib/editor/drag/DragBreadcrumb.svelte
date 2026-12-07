@@ -9,6 +9,7 @@
   import { drag, crumbAction } from './dragController';
   import { session } from '$lib/stores/editSession';
   import { portal } from '$lib/utils/overlayActions';
+  import { named } from '$lib/utils/untitled';
 
   interface Crumb {
     key: string;
@@ -21,7 +22,7 @@
   const crumbs = $derived.by((): Crumb[] => {
     if (!s || s.tab !== undefined || !s.tabId) return [];
     const d = $session?.draft;
-    const tabName = (id: string) => d?.tabs.find((t) => t.id === id)?.name || 'Tab';
+    const tabName = (id: string) => named(d?.tabs.find((t) => t.id === id)?.name);
     const out: Crumb[] = [];
     if (s.origin && s.origin !== s.tabId) {
       const n = tabName(s.origin);

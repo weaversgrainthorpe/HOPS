@@ -48,7 +48,9 @@ describe('a nameless thing has one word', () => {
 		// Review 3.6c list r15, R15-5: nor a quoted phrase starting with the word ("Untitled folder"), nor a bracketed
 		// "unnamed" stand-in: every nameless thing is the one word, its kind (when the sentence needs one) outside the quotes.
 		const phrase = new RegExp(`['"\`]${word} `);
-		const unnamed = new RegExp('\\(un' + 'named|\\bun' + 'named ');
+		// Review 3.6c list r16, R16-2: any string with the word or "unnamed" in it, in any case ("an untitled folder",
+		// "Unnamed folder"), so no local stand-in is missed; an import of utils/untitled is not one.
+		const unnamed = new RegExp(`['"\`][^'"\`]*\\b(${word}|un` + `named)\\b`, 'i');
 		const saying: string[] = [];
 		for (const f of files) {
 			if (f.endsWith(join('utils', 'untitled.ts'))) continue;
@@ -56,7 +58,9 @@ describe('a nameless thing has one word', () => {
 				const code = line.trim();
 				if (code.startsWith('//') || code.startsWith('*') || code.startsWith('/*')) return;
 				const bare = code.split(' // ')[0];
-				if (quoted.test(bare) || phrase.test(bare) || unnamed.test(bare)) saying.push(`${f}:${i + 1}: ${code}`);
+				if (/^import\b.*\bfrom ['"][^'"]*\/untitled['"];?$/.test(bare)) return;
+				const text = bare.replace(/\$\{UNTITLED\}/g, ''); // the shared constant in a template is the one source
+				if (quoted.test(bare) || phrase.test(bare) || unnamed.test(text)) saying.push(`${f}:${i + 1}: ${code}`);
 			});
 		}
 		expect(saying).toEqual([]);
