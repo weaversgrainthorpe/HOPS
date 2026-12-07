@@ -625,3 +625,16 @@ func TestRestoreInstructionsNameTheRestoreButton(t *testing.T) {
 		t.Errorf("no dashboards: %q", w)
 	}
 }
+
+// Review 3.6c list r9, R9-7 (R29 7, what next last): a converted backup whose admin account couldn't be kept says why,
+// then that HOPS is still running on its data, then what to do, as every other cause.
+func TestAConvertedBackupWithNoAdminSaysWhatToDoLast(t *testing.T) {
+	w := RestoreFailedReason(ShownNotice{Kind: "restore-failed", Subject: causeConvertNoAdmin})
+	t.Logf("RESTORE failed (a converted backup whose admin account couldn't be kept): %s", w)
+	want := "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now: the backup's admin " +
+		"account couldn't be kept. HOPS is still running on the data it had before. To try again: on Settings › Backups, " +
+		"click the circular-arrow button (Restore) on the backup's row; HOPS then asks for a new password"
+	if w != want {
+		t.Fatalf("words:\n got %q\nwant %q", w, want)
+	}
+}

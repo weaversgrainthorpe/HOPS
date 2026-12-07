@@ -112,7 +112,8 @@ func restoreCauseWords(cause string) (why, todo string) {
 		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now",
 			"Please report the problem, with the Details, at " + reportAt
 	case causeConvertNoAdmin:
-		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now: " + restoreConvertNoAdmin, ""
+		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now: " + restoreConvertNoAdmin,
+			restoreAgainAsks
 	case RestoreStepCarry:
 		return "HOPS couldn't bring today's backups, notices and settings into it", again
 	case RestoreStepSwap:

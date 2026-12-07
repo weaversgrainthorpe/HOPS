@@ -342,7 +342,8 @@ func TestRestoreFactsLostSaysWhatIsTrueAndWhatToClick(t *testing.T) {
 // Review S15: a failed restore's words lead with the cause and that HOPS is still running on its data, then what to
 // do.
 func TestARestoreFailedNoticeLeadsWithTheCauseThenThatHOPSRunsOn(t *testing.T) {
-	for _, c := range []string{RestoreStepConvert, RestoreStepCarry, causeDamaged, causeNoAdmin, "newer-cause"} {
+	// Review 3.6c list r9, R9-7: the converted backup whose admin account couldn't be kept too.
+	for _, c := range []string{RestoreStepConvert, RestoreStepCarry, causeDamaged, causeNoAdmin, causeConvertNoAdmin, "newer-cause"} {
 		w := RestoreFailedReason(ShownNotice{Kind: "restore-failed", Subject: c})
 		runs := strings.Index(w, "HOPS is still running on the data it had before")
 		if runs <= 0 {

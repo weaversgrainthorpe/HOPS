@@ -31,8 +31,9 @@ import (
 // list a released HOPS kept beside its database travels in the backup's copy (database's
 // hops_backup_backgrounds table); a backup from before it had none keeps only what the dashboards name.
 
-// restoreConvertNoAdmin: the restored backup's admin account couldn't be kept (StageRestore writes it).
-const restoreConvertNoAdmin = "the backup's admin account couldn't be kept. " + restoreAgainAsks
+// restoreConvertNoAdmin: the restored backup's admin account couldn't be kept (StageRestore writes it). Only the why:
+// what to do (restoreAgainAsks) is said last, after "HOPS is still running …" (review 3.6c list r9, R9-7).
+const restoreConvertNoAdmin = "the backup's admin account couldn't be kept"
 
 // restoreAgain and restoreAgainAsks are a failed restore's "try again", naming the row's icon-only Restore button the
 // one way (database.RestoreButton; round 9 of the 3.6c list fixes, item 3): restoring again asks for a new password
