@@ -12,6 +12,7 @@ import * as treeOps from './treeOps';
 import { blankFolder } from './editorActions';
 import { folderMinCells } from '../layout/geometry';
 import { MAX_NESTING_DEPTH, measureBounds } from './bounds';
+import { everyLine } from '../../test/everyLine';
 import type { FolderItem, TreeDashboard, TreeItem, GridBox } from '../types/layout';
 
 /** A placement in 3.1 cells (Medium 2 x 2 by default), doubled onto the 48-column grid. */
@@ -96,6 +97,11 @@ describe('moveBetween', () => {
   it('a tile asked onto a tab at a footprint other than its Size\'s span is REFUSED (never silently resized)', () => {
     const inF = moveBetween(dash(), ['L'], { tabId: 't1', folderId: 'f1' }, 0);
     expect(() => moveBetween(inF, ['L'], { tabId: 't2' }, [p(10, 10, 2, 2)])).toThrow(TreeOpError);
+    try {
+      moveBetween(inF, ['L'], { tabId: 't2' }, [p(10, 10, 2, 2)]);
+    } catch (e) {
+      everyLine('move refusal, a Large tile at another size', (e as Error).message);
+    }
     expect(() => moveBetween(inF, ['L'], { tabId: 't2' }, [p(10, 10, 2, 2)])).toThrow(
       "A Large tile is always the square its Size gives it, so it can't go on a tab at another size. Nothing was moved."
     );

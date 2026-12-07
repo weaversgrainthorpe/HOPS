@@ -20,6 +20,7 @@ import { updateNode, deleteNodes, moveBetween } from '$lib/editor/treeOps';
 import { folderNavFor, folderViewFor, resetFolderViewsForTests, setFolderPage, setFolderView } from './folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
 import type { Config } from '$lib/types';
+import { everyLine } from '../../test/everyLine';
 import type { FolderItem, TreeDashboard, TreeConfig, TreeItem, GridBox } from '$lib/types/layout';
 
 // 48 columns, a Medium tile 4 x 4; folder contents are ordered, with no placements. Placements are
@@ -439,6 +440,7 @@ describe('across dashboards', () => {
     vi.spyOn(toast, 'success').mockImplementation((m: string) => { said.push(m); return 0 as never; });
     vi.spyOn(toast, 'add').mockImplementation((t: { message: string }) => { said.push(t.message); return 0 as never; });
     await pasteInto({ tabId: 't1' });
+    everyLine('copy from a nameless dashboard', said[0] ?? '');
     expect(said).toEqual(['Copied the tile from "Untitled" and saved.']);
   });
 

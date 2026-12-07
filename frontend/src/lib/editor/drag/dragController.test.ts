@@ -32,6 +32,7 @@ import { flowIndex } from './targets';
 import { revealNote } from '$lib/utils/revealNote';
 import type { FolderItem, TreeTab } from '$lib/types/layout';
 import { FOLDER_OPEN_DWELL_MS, MERGE_DWELL_MS, REST_MS } from './dragController';
+import { everyLine } from '../../../test/everyLine';
 import { undo as undoEdit, redo as redoEdit } from '$lib/stores/editSession';
 
 // t1's root: 48 columns of 25 px (square rows; a Medium tile is 4 cells, 100 px). A folder's content
@@ -388,7 +389,9 @@ describe('drag engine — dropping', () => {
     const d = { ...groupDash(), tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('a', at(0, 0)), tile('b', at(23, 0))] }] } as TreeDashboard;
     const state: DragState = { ids: ['a', 'b'], copy: false, pointer: { x: 0, y: 0 }, target: null, grab: { fx: 0, fy: 0 } };
     const hit: HitResult = { container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: 0, dy: 0 };
-    expect(resolveDrop(state, hit, d)).toEqual({ kind: 'invalid', reason: "Those tiles and folders are too wide to go side by side here. Move them one at a time." });
+    const r = resolveDrop(state, hit, d);
+    everyLine('drag refusal, a group too wide to go side by side', r.kind === 'invalid' ? r.reason : '');
+    expect(r).toEqual({ kind: 'invalid', reason: "Those tiles and folders are too wide to go side by side here. Move them one at a time." });
   });
 
   it('a folder dropped into its own content is refused', () => {
