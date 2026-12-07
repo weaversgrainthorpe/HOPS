@@ -267,8 +267,8 @@ func TestReviewCheckWordsPerCase(t *testing.T) {
 		want, not string
 	}{
 		// Review 3.6c list r7, R7-2: each says where to delete it or add it again, with that page's button words.
-		{icon, ". Delete it on Settings › Icons (HOPS then shows its generic icon), or add the same picture again there with Upload icons", "what's behind"},
-		{bg, ". Delete it on Settings › Backgrounds (HOPS then shows what's behind), or add the same picture again there with Upload backgrounds", "generic icon"},
+		{icon, ". Delete it on Settings › Icons (HOPS then shows its plain icon), or add the same picture again there with Upload icons", "what's behind"},
+		{bg, ". Delete it on Settings › Backgrounds (HOPS then shows what's behind it), or add the same picture again there with Upload backgrounds", "plain icon"},
 		{backup, "keeps it for the 2 backups that need it", "Delete it on"},
 	} {
 		w := c.p.Plain(true)
