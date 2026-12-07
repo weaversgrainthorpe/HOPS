@@ -590,7 +590,7 @@
           <p class="field-error" role="alert">That place no longer exists. Choose another.</p>
         {/if}
         <p class="hint" id="add-where-hint">
-          {#if stored}Adds to {stored.name}{#if tabs.find((t) => t.id === tabId)} › {tabs.find((t) => t.id === tabId)?.name}{/if}{#if folderId && folders.find((f) => f.id === folderId)} › {folders.find((f) => f.id === folderId)?.label}{/if}.{/if}
+          {#if stored}Adds to {stored.name}{#if tabs.find((t) => t.id === tabId)}{' › '}{tabs.find((t) => t.id === tabId)?.name}{/if}{#if folderId && folders.find((f) => f.id === folderId)}{' › '}{folders.find((f) => f.id === folderId)?.label}{/if}.{/if}
           Open a dashboard to see its tabs and folders.
         </p>
 

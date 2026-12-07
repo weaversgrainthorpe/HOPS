@@ -76,7 +76,7 @@
   </span>
   <span class="text">
     {#if detail}
-      <span class="detail-line">{#if path}<span class="path">{path}</span> › {/if}<span class="row-name">{named(name)}</span></span>
+      <span class="detail-line">{#if path}<span class="path">{path}</span>{' › '}{/if}<span class="row-name">{named(name)}</span></span>
     {:else}
       <span class="row-name">{named(name)}</span>
       <span class="path">{path}</span>

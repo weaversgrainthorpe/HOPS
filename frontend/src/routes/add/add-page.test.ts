@@ -33,6 +33,7 @@ import { begin, resetEditSessionForTests, session } from '$lib/stores/editSessio
 import { revealRequest } from '$lib/stores/reveal';
 import { get } from 'svelte/store';
 import AddPage from './+page.svelte';
+import { everyLine } from '../../test/everyLine';
 
 const dash = () => ({ id: 'a', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 3, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [] }] });
 const whole = (): Config => ({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash()] }) as unknown as Config;
@@ -264,3 +265,15 @@ describe('Add to HOPS into this tab\'s unsaved changes', () => {
   });
 });
 
+
+// The place it adds to reads "dashboard › tab" with a space each side of the › (controller, review r18 round: a
+// place line lost its space after the ›; Svelte drops the space at the start of an {#if}).
+describe('Add to HOPS says where it adds', () => {
+  it('with a space each side of the ›', async () => {
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(document.querySelector('#add-where-hint')?.textContent).toContain('Adds to Home › Main.'));
+    everyLine('Add to HOPS, where it adds', document.querySelector('#add-where-hint')?.textContent?.trim() ?? '');
+  });
+});

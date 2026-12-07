@@ -12,6 +12,7 @@
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReason } from '$lib/utils/errors';
   import { latestVersion, latestLine, refreshLatestVersion, checkLatestNow } from '$lib/stores/latestVersion';
+  import { REPORT_ISSUE_LABEL } from '$lib/utils/reportWhere';
 
   interface Props {
     onClose: () => void;
@@ -216,7 +217,7 @@
       </a>
       <a href="https://github.com/weaversgrainthorpe/HOPS/issues" target="_blank" rel="noopener noreferrer" class="about-link">
         <Icon icon="mdi:bug" width="20" />
-        Report issue
+        {REPORT_ISSUE_LABEL}
       </a>
     </div>
 
