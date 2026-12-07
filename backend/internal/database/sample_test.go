@@ -568,7 +568,6 @@ func TestSample_Regenerate(t *testing.T) {
 	}
 }
 
-
 var (
 	urlInText   = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s"]+`)
 	dottedToken = regexp.MustCompile(`(?i)[a-z0-9-]+(?:\.[a-z0-9-]+)+`)
