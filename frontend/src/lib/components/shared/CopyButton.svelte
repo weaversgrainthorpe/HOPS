@@ -21,7 +21,7 @@
     pronoun?: string;
     /** The success toast, when it says more than "Copied the <what>" ("Copied 40 log lines"). */
     copiedText?: () => string;
-    /** A sentence added after the failure ("Or use Download."). */
+    /** A sentence added after the failure ("Or click Download text to save the lines as a file."). */
     failExtra?: string;
     /** The result in a place on screen instead of a toast. */
     onresult?: (ok: boolean, message: string) => void;

@@ -157,7 +157,7 @@
     <CopyButton
       text={() => (data ? logText(data, dataLevel) : '')}
       what="log"
-      failExtra="Or use Download."
+      failExtra="Or click Download text to save the lines as a file."
       copiedText={() => { const n = data?.records.length ?? 0; return `Copied ${countWords(n, 'log line')}`; }}
       disabled={!data}
     />

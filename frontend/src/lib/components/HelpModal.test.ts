@@ -36,4 +36,15 @@ describe('HelpModal', () => {
     );
     expect(text).not.toMatch(/of every kind together|kept until you delete it\. Before/);
   });
+
+  // Review 3.6c list r11, R11-11 (R29 4): the Logs line names the buttons Settings › Logs has.
+  it('names the Logs page\'s own buttons', async () => {
+    vi.stubGlobal('__APP_VERSION__', 'test');
+    const { container } = render(HelpModal, { onClose: () => {} });
+    await fireEvent.click(screen.getByRole('button', { name: /Features/ }));
+    const text = (container.ownerDocument.body.textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain(
+      'Settings › Logs shows what HOPS has been doing, with Copy, Download text and Download JSON Lines for when you ask for help.'
+    );
+  });
 });
