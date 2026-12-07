@@ -1,30 +1,34 @@
 import { describe, it, expect } from 'vitest';
-import { importProblems, importNotes, importNothingToDo, ICON_MATCH_FAILED, initialChoices, choicesReady, allSkipped, copyInLine, importingText, copyInFor, type ImportPreviewRow } from './importResult';
+import { importProblems, importNotes, importNothingToDo, previewReading, ICON_MATCH_FAILED, initialChoices, choicesReady, allSkipped, copyInLine, importingText, copyInFor, type ImportPreviewRow } from './importResult';
 
 describe('importProblems', () => {
   it('is empty for a clean import', () => {
     expect(importProblems({ success: true, message: 'Imported 1', assetsFailed: [] })).toEqual([]);
   });
 
-  it('lists failed assets, skipped icon matching, skipped items and a failed backup', () => {
+  // Review 3.6c list r10, R10-7: each picture that couldn't be added is the server's own plain line, shown as it is;
+  // R10-8: nothing is ever "left out" that way any more.
+  it('lists each failed picture as its own line, skipped icon matching and a failed backup', () => {
+    const a = 'The icon "a.png" couldn\'t be added: its copy in the file is damaged. Where it was used, HOPS shows its plain icon.';
+    const b = 'The background "b.jpg" couldn\'t be added: it isn\'t in the file. Where it was used, HOPS shows what\'s behind it.';
     const p = importProblems({
       success: true,
       message: 'Imported 1',
-      assetsFailed: ['/icons/a.png: bad base64', '/icons/b.png: empty'],
+      assetsFailed: [a, b],
       iconMatchFailed: true,
-      skipped: ['dashboards[2] is not an object'],
       warning: 'Pre-update backup failed: disk full. Config saved anyway.'
     });
     expect(p).toHaveLength(4);
-    expect(p[0]).toBe("2 pictures from the file couldn't be added: /icons/a.png: bad base64; /icons/b.png: empty.");
+    expect(p[0]).toBe(a);
+    expect(p[1]).toBe(b);
+    expect(p.join(' ')).not.toMatch(/Left out|pictures from the file couldn't be added:/);
     // Review 3.6c list r5, R5-1: once, in plain words, with what to do; never the raw error.
-    expect(p[1]).toBe(
+    expect(p[2]).toBe(
       "Auto-match icons didn't run, because HOPS couldn't read its own icons, so the new tiles keep the icons the file gave " +
         "them. To give a tile a better icon: open its dashboard, click the pencil in the top bar, then the tile's pencil, and " +
         "click Edit icon. Settings › Logs says why HOPS couldn't read them."
     );
-    expect(p[1]).toBe(ICON_MATCH_FAILED);
-    expect(p[2]).toBe('Left out 1 thing from the file: dashboards[2] is not an object.');
+    expect(p[2]).toBe(ICON_MATCH_FAILED);
     // Review 3.6c list r9, R9-5: every line the page makes ends with a full stop.
     for (const line of p) expect(line).toMatch(/\.$/);
     expect(p[3]).toBe('Pre-update backup failed: disk full. Config saved anyway.');
@@ -45,7 +49,7 @@ describe('importProblems', () => {
   });
 
   it('tolerates null/absent optional fields', () => {
-    expect(importProblems({ success: true, message: 'ok', skipped: null })).toEqual([]);
+    expect(importProblems({ success: true, message: 'ok', notCarried: null })).toEqual([]);
   });
 
   // Review 3.6c list r9, R9-1 (R29 severity): three groups by what each line needs from the admin. Settings HOPS
@@ -60,6 +64,17 @@ describe('importProblems', () => {
     expect(importNotes(r)).toEqual([tile, folder]);
     expect(importNothingToDo(r)).toEqual([unknown]);
     expect(importNothingToDo({ success: true, message: 'ok', unknownFields: null })).toEqual([]);
+  });
+
+  // Review 3.6c list r10, R10-2: a HOPS 2 setting that needs nothing (the server says which) is under Nothing to do,
+  // after the settings HOPS doesn't know, never a problem that turns the import amber.
+  it('puts HOPS 2 settings that need nothing under Nothing to do', () => {
+    const unknown = 'Dashboard "Garage": 1 setting HOPS doesn\'t know was kept as it was, though nothing uses it: mood. Nothing you see has changed. Nothing to do.';
+    const hotkey = 'Settings: HOPS 2\'s "Search hotkey" was "k". HOPS 3 always opens Search with the / key, so "k" no longer does. Nothing to do.';
+    const r = { success: true, message: 'ok', unknownFields: [unknown], v2NothingToDo: [hotkey], notCarried: [] };
+    expect(importProblems(r)).toEqual([]);
+    expect(importNothingToDo(r)).toEqual([unknown, hotkey]);
+    expect(importNothingToDo({ success: true, message: 'ok', v2NothingToDo: null })).toEqual([]);
   });
 });
 
@@ -119,4 +134,14 @@ describe('copyInFor', () => {
 		expect(copyInFor(p, ['add', 'skip'])).toEqual({ backgrounds: 1, icons: 2 });
 		expect(copyInFor(p, ['add', 'add'])).toEqual({ backgrounds: 3, icons: 5 });
 	});
+});
+
+// Review 3.6c list r10, R10-10 (R7): the preview names each dashboard in double quotes.
+describe('previewReading', () => {
+  it('quotes the dashboard names', () => {
+    const p = { preview: true as const, kind: 'A HOPS 2 export', dashboards: [
+      { index: 0, name: 'Home', path: '/home', tabs: 1, clash: null }, { index: 1, name: 'Work', path: '/work', tabs: 1, clash: null }] };
+    expect(previewReading(p).bringIn[0]).toBe('2 dashboards: "Home", "Work"');
+    expect(previewReading({ ...p, dashboards: [p.dashboards[0]] }).bringIn[0]).toBe('1 dashboard: "Home"');
+  });
 });

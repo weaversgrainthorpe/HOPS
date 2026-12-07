@@ -113,7 +113,8 @@ func TestEveryImportResultEndsWithOneFullStop(t *testing.T) {
 }
 
 // Tiles whose size HOPS doesn't know are changed, nothing lost: each is a line under You may want to look at, and the
-// summary counts them, names that heading and says what to do.
+// summary counts them and names that heading; each tile's line says what to do (review 3.6c list r10, R10-5:
+// TestImportTileSizeLineReadsLikeItsNeighbours has the lines).
 func TestImportTileSizesAreListedUnderYouMayWantToLookAt(t *testing.T) {
 	router, _ := setupTestRouter(t)
 	code, res := newClient(t, router).importFile(unknownSizeV2(t))
@@ -121,14 +122,11 @@ func TestImportTileSizesAreListedUnderYouMayWantToLookAt(t *testing.T) {
 		t.Fatalf("import: %d %v", code, res)
 	}
 	msg := res["message"].(string)
-	want := ". 2 tiles had a size HOPS doesn't know and are now Medium; each is listed below, under You may want to look at. " +
-		"To change one: open its dashboard, click the pencil in the top bar, then the tile's pencil, and choose a size."
+	want := ". 2 tiles had a size HOPS doesn't know and are now Medium; each is listed below, under You may want to look at."
 	if !strings.Contains(msg, want) || strings.Contains(msg, `"A" on dashboard`) {
 		t.Errorf("message:\n got %q\nwant it to hold %q", msg, want)
 	}
-	lines := stringsOf(res["tilesResized"])
-	if len(lines) != 2 || lines[0] != `The tile "A" on dashboard "Home" (was "custom") is now Medium.` ||
-		lines[1] != `The tile "D" on dashboard "Home" is now Medium.` {
+	if lines := stringsOf(res["tilesResized"]); len(lines) != 2 {
 		t.Errorf("tilesResized: %q", lines)
 	}
 }

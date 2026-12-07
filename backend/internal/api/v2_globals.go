@@ -55,12 +55,35 @@ func v2DefaultViewAt(globals []configdoc.V2Global, imported []configdoc.Obj) int
 
 // v2ImportedLines are an import's HOPS 2 settings lines once the choices are made: the Default view's dashboard
 // named as it is in HOPS now (after Keep both, its copy's name), or said not to be imported (review 3.6c list r3, P4).
-func v2ImportedLines(globals []configdoc.V2Global, imported []configdoc.Obj, viewAt int, skipped func(int) bool) []string {
+// They come in two groups, by what each needs from the admin, as the store says (store.V2SettingNeedsNothing, never by
+// matching the words; review 3.6c list r10, R10-2): check, under Check these, and nothing, under Nothing to do.
+func v2ImportedLines(globals []configdoc.V2Global, imported []configdoc.Obj, viewAt int, skipped func(int) bool) (check, nothing []string) {
 	now := &store.ImportedDashboard{}
 	if viewAt >= 0 && !skipped(viewAt) {
 		now.Name = dashboardLabel(imported[viewAt])
 	}
-	return v2GlobalLines(globals, store.V2SettingsFrom{Imported: true, DefaultView: now})
+	from := store.V2SettingsFrom{Imported: true, DefaultView: now}
+	check, nothing = []string{}, []string{}
+	for _, g := range globals {
+		line := store.V2SettingWords(g, from) + "."
+		if store.V2SettingNeedsNothing(g, from) {
+			nothing = append(nothing, line)
+		} else {
+			check = append(check, line)
+		}
+	}
+	return check, nothing
+}
+
+// v2NothingWords is the import result's sentence for n HOPS 2 settings that need nothing (under Nothing to do; review
+// 3.6c list r10, R10-2). "" for none.
+func v2NothingWords(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return ". " + counted.Words(n, "of HOPS 2's settings in the file has no place in HOPS 3 and changes nothing you see",
+		"of HOPS 2's settings in the file have no place in HOPS 3 and change nothing you see") + "; " +
+		listedBelow(n, groupNothingToDo)
 }
 
 // v2NoteState holds, for this process, the upgrade's not-carried notice text

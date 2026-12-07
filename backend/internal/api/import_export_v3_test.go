@@ -958,25 +958,18 @@ func TestImport_ReportsRenamesAndUnrestoredImages(t *testing.T) {
 		t.Fatalf("import: %d %v", code, resp)
 	}
 	msg, _ := resp["message"].(string)
-	renamed, _ := resp["renamed"].([]interface{})
-	var sawMove bool
-	for _, r := range renamed {
-		s, _ := r.(string)
-		if strings.Contains(s, "moved to") && strings.Contains(s, "already taken") {
-			sawMove = true
-		}
-	}
-	if !sawMove || !strings.Contains(msg, "already taken") {
-		t.Errorf("renames not reported: renamed=%v message=%q", renamed, msg)
+	// Its address in brackets after its one name (review 3.6c list r10, R10-1).
+	if !strings.Contains(msg, ", because ") || !strings.Contains(msg, " is already taken)") || strings.Contains(msg, "moved to") {
+		t.Errorf("the new address isn't said: message=%q", msg)
 	}
 	// New ids for items whose ids clashed change nothing the admin sees, so nothing is said of them (review 3.6c
 	// list r3, P12; R29: nothing about internals the reader never had).
-	if strings.Contains(fmt.Sprint(renamed), "internal names") || strings.Contains(msg, "internal names") {
-		t.Errorf("the new ids were reported: renamed=%v message=%q", renamed, msg)
+	if strings.Contains(msg, "internal names") {
+		t.Errorf("the new ids were reported: message=%q", msg)
 	}
 	failed, _ := resp["assetsFailed"].([]interface{})
 	if len(failed) != 1 || !strings.Contains(msg, "1 picture from the file couldn't be added; it is listed below, under Check these") ||
-		!strings.Contains(fmt.Sprint(failed), "/weird/x.png") || !strings.Contains(fmt.Sprint(failed), "not an icon or background") {
+		!strings.Contains(fmt.Sprint(failed), `The picture "x.png" couldn't be added: the file names it in a way HOPS can't use.`) {
 		t.Errorf("unrestored image not reported: failed=%v message=%q", failed, msg)
 	}
 	ds := dashList(storedDoc(t, db))
@@ -1033,7 +1026,7 @@ func TestImport_OtherDashboardSamples(t *testing.T) {
 			t.Errorf("%s: message doesn't mention it: %v", f, resp["message"])
 		}
 		// One icon is "it" (review 3.6c list r4, R4-4: the words agree with the count).
-		if msg := resp["message"].(string); strings.Contains(msg, "brought in 1 Font Awesome icon ") &&
+		if msg := resp["message"].(string); strings.Contains(msg, "It brought in 1 Font Awesome icon ") &&
 			!strings.Contains(msg, "1 Font Awesome icon (built into HOPS: it shows with no internet)") {
 			t.Errorf("%s: one icon not said as one: %v", f, msg)
 		}
@@ -1176,7 +1169,7 @@ func TestExport_UnreadableUploadIsListedAsMissing(t *testing.T) {
 	seed(t, freshDB)
 	code, resp := newClient(t, fresh).importFile(body)
 	failed, _ := resp["assetsFailed"].([]interface{})
-	if code != 200 || len(failed) != 1 || !strings.Contains(fmt.Sprint(failed[0]), "vanished.png (not in the export file") {
+	if code != 200 || len(failed) != 1 || !strings.Contains(fmt.Sprint(failed[0]), `The icon "vanished.png" couldn't be added: it isn't in the file.`) {
 		t.Fatalf("import: %d, failed assets %v", code, failed)
 	}
 }

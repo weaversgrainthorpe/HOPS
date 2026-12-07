@@ -868,11 +868,25 @@ type ImportedDashboard struct {
 // V2SettingWords is a HOPS 2 setting HOPS 3 doesn't have, as the reader sees it: in the upgrade's list, and in what an
 // import of a HOPS 2 file couldn't carry over (api), so the two read the same (review 3.6c list r2, N4: tenet 12).
 func V2SettingWords(g configdoc.V2Global, from V2SettingsFrom) string {
+	w, _ := v2SettingSaid(g, from)
+	return w
+}
+
+// V2SettingNeedsNothing reports whether that line needs nothing from the reader (it ends "Nothing to do"): the Search
+// hotkey, a Default view that isn't one of the file's dashboards or whose dashboard wasn't imported, and a setting HOPS
+// 3 doesn't have. Told by the branch that words it, never by matching the words: an import files these under Nothing
+// to do (review 3.6c list r10, R10-2).
+func V2SettingNeedsNothing(g configdoc.V2Global, from V2SettingsFrom) bool {
+	_, nothing := v2SettingSaid(g, from)
+	return nothing
+}
+
+func v2SettingSaid(g configdoc.V2Global, from V2SettingsFrom) (string, bool) {
 	old := g.Value
 	if g.Setting == configdoc.V2CustomCSS {
 		old = "" // never the CSS itself
 	}
-	return v2SettingWords(g.Setting, old, g.Dashboard, from)
+	return v2SettingWordsNeeds(g.Setting, old, g.Dashboard, from)
 }
 
 // v2SettingLine is a HOPS 2 setting HOPS 3 doesn't have, from the upgrade's list (New: the release upgraded to for
@@ -893,6 +907,12 @@ func v2SettingLine(c Change) string {
 // USER_GUIDE: "The same list names each one and what to do instead"). The look is chosen in each browser (Theme
 // settings: "Your theme is saved in this browser, so each device can have its own").
 func v2SettingWords(setting, old, dashboard string, from V2SettingsFrom) string {
+	w, _ := v2SettingWordsNeeds(setting, old, dashboard, from)
+	return w
+}
+
+// v2SettingWordsNeeds is v2SettingWords and whether the line needs nothing from the reader (it ends nothingToDo).
+func v2SettingWordsNeeds(setting, old, dashboard string, from V2SettingsFrom) (string, bool) {
 	w := "Settings: HOPS 2's " + v2SettingLabels[setting]
 	switch setting {
 	case v2CustomCSSKey:
@@ -906,7 +926,7 @@ func v2SettingWords(setting, old, dashboard string, from V2SettingsFrom) string 
 			kept = "Your style sheet is still in the backup HOPS made before the upgrade, " + backupPlace(from.UpgradeTo)
 		}
 		return w + " (your own style sheet) can't be used by HOPS 3, " + did + ". " + kept + ". To change the colours in " +
-			"this browser: " + ChooseThemePreset
+			"this browser: " + ChooseThemePreset, false
 	case configdoc.V2ThemeMode:
 		w += " was " + quotedText(old) + ". HOPS 3 keeps the brightness in each browser instead, "
 		back := "To go back to "
@@ -917,50 +937,51 @@ func v2SettingWords(setting, old, dashboard string, from V2SettingsFrom) string 
 		}
 		if mode := map[string]string{"light": "Light", "auto": "Auto"}[strings.ToLower(strings.TrimSpace(old))]; mode != "" {
 			return w + back + strings.ToLower(mode) + " in this browser: " + themeSettings + ", choose " + mode +
-				" under Brightness mode" + eachBrowser
+				" under Brightness mode" + eachBrowser, false
 		}
-		return w + "To choose another in this browser: " + themeSettings + ", choose a Brightness mode" + eachBrowser
+		return w + "To choose another in this browser: " + themeSettings + ", choose a Brightness mode" + eachBrowser, false
 	case configdoc.V2SearchHotkey:
 		return w + " was " + quotedText(old) + ". HOPS 3 always opens Search with the / key, so " + quotedText(old) +
-			" no longer does. " + nothingToDo
+			" no longer does. " + nothingToDo, true
 	case configdoc.V2DefaultView:
 		const order = "HOPS 3 opens the top dashboard on Settings › Dashboards instead. "
 		if from.Imported {
-			return w + v2ImportedDefaultView(old, dashboard, from.DefaultView)
+			words, nothing := v2ImportedDefaultView(old, dashboard, from.DefaultView)
+			return w + words, nothing
 		}
 		if dashboard != "" {
 			return w + " made HOPS's address open the dashboard " + quotedText(dashboard) + ". " + order + "To change " +
-				"which: on Settings › Dashboards, click To the top on the row of " + quotedText(dashboard) + ", then click Save"
+				"which: on Settings › Dashboards, click To the top on the row of " + quotedText(dashboard) + ", then click Save", false
 		}
 		return w + " made HOPS's address open " + quotedText(old) + ". " + order + "To choose which: on Settings › " +
-			"Dashboards, click To the top on that dashboard's row, then click Save"
+			"Dashboards, click To the top on that dashboard's row, then click Save", false
 	}
-	return w + " (" + quotedText(old) + ") isn't one HOPS 3 has, so it was removed. " + nothingToDo
+	return w + " (" + quotedText(old) + ") isn't one HOPS 3 has, so it was removed. " + nothingToDo, true
 }
 
 // v2ImportedDefaultView: an imported file's HOPS 2 "Default view", from the file's side (it opened a dashboard of the
 // file, not of this HOPS), naming the dashboard as it is in HOPS after the admin's choice (review 3.6c list r3, P4).
-func v2ImportedDefaultView(old, dashboard string, now *ImportedDashboard) string {
+func v2ImportedDefaultView(old, dashboard string, now *ImportedDashboard) (string, bool) {
 	const order = " HOPS 3 opens the top dashboard on Settings › Dashboards instead. "
 	inFile := " in the file you imported opened "
 	if now == nil {
 		inFile = " in the file opened "
 	}
 	if dashboard == "" {
-		return inFile + quotedText(old) + ", which isn't one of the file's dashboards." + order + nothingToDo
+		return inFile + quotedText(old) + ", which isn't one of the file's dashboards." + order + nothingToDo, true
 	}
 	w := inFile + "the dashboard " + quotedText(dashboard)
 	switch {
 	case now == nil:
 		return w + "." + order + "If you import " + quotedText(dashboard) + ", to open it first: on Settings › Dashboards, " +
-			"click To the top on its row, then click Save"
+			"click To the top on its row, then click Save", false
 	case now.Name == "":
-		return w + ", which wasn't imported. " + nothingToDo
+		return w + ", which wasn't imported. " + nothingToDo, true
 	case now.Name != dashboard:
 		w += ", imported as " + quotedText(now.Name)
 	}
 	return w + "." + order + "To open " + quotedText(now.Name) + " first: on Settings › Dashboards, click To the top on " +
-		"the row of " + quotedText(now.Name) + ", then click Save"
+		"the row of " + quotedText(now.Name) + ", then click Save", false
 }
 
 // yoursList is the list a picture of the line's field is in: "your uploaded icons (Settings › Icons)".

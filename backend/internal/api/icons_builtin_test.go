@@ -114,7 +114,7 @@ func TestIconBuiltIn_HOPSFileImport(t *testing.T) {
 	if code != 200 || resp["success"] != true {
 		t.Fatalf("import: %d %v", code, resp)
 	}
-	if m, _ := resp["iconsMatched"].(float64); m < 1 || !strings.Contains(fmt.Sprint(resp["message"]), "matched") {
+	if m, _ := resp["iconsMatched"].(float64); m < 1 || !strings.Contains(fmt.Sprint(resp["message"]), "1 tile now uses one of HOPS's built-in icons.") {
 		t.Errorf("matched %v, message %v", resp["iconsMatched"], resp["message"])
 	}
 	doc := storedDoc(t, db)

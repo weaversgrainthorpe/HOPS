@@ -30,16 +30,19 @@ func TestEveryImportResultLine(t *testing.T) {
 		data []byte
 		has  string
 	}{
-		{"one HOPS 2 setting", v2WithGlobals(nil, map[string]interface{}{"searchHotkey": "k"}),
+		// Review 3.6c list r10, R10-2: the Search hotkey needs nothing, so it is under Nothing to do.
+		{"one HOPS 2 setting, which needs nothing", v2WithGlobals(nil, map[string]interface{}{"searchHotkey": "k"}),
+			"1 of HOPS 2's settings in the file has no place in HOPS 3 and changes nothing you see; it is listed below, under Nothing to do"},
+		{"one HOPS 2 setting", v2WithGlobals(map[string]interface{}{"mode": "light"}, nil),
 			"1 of HOPS 2's settings in the file has no place in HOPS 3, so it wasn't imported; it is listed below"},
 		{"several HOPS 2 settings", customGlobals(),
-			"4 of HOPS 2's settings in the file have no place in HOPS 3, so they weren't imported; each is listed below"},
+			"3 of HOPS 2's settings in the file have no place in HOPS 3, so they weren't imported; each is listed below"},
 		{"another dashboard's file, with Font Awesome icons", homer, "parts of the file couldn't come across as they were; each is listed below"},
 		// Review 3.6c list r5, R5-7: "doesn't", no stored value the admin never saw ("(was 3)"), and what to do.
-		// Review 3.6c list r9, R9-1: counted, each tile a line under You may want to look at.
+		// Review 3.6c list r9, R9-1: counted, each tile a line under You may want to look at; r10, R10-5: what to do is on
+		// each tile's line.
 		{"tiles with a size HOPS doesn't know", unknownSizeV2(t), `2 tiles had a size HOPS doesn't know and are now Medium; ` +
-			`each is listed below, under You may want to look at. To change one: open its dashboard, click the ` +
-			`pencil in the top bar, then the tile's pencil, and choose a size`},
+			`each is listed below, under You may want to look at.`},
 	} {
 		msg := importOf(t, c.data)
 		t.Logf("IMPORT result (%s): %s", c.name, msg)
@@ -51,6 +54,13 @@ func TestEveryImportResultLine(t *testing.T) {
 			}
 			for _, l := range stringsOf(resp["unknownFields"]) {
 				t.Logf("IMPORT line (settings HOPS doesn't know, under the result): %s", l)
+			}
+		}
+		if c.name == "one HOPS 2 setting, which needs nothing" {
+			router, _ := setupTestRouter(t)
+			_, resp := newClient(t, router).importFile(c.data)
+			for _, l := range stringsOf(resp["v2NothingToDo"]) {
+				t.Logf("IMPORT line (a HOPS 2 setting that needs nothing, under Nothing to do): %s", l)
 			}
 		}
 		if !strings.Contains(msg, c.has) {
@@ -96,9 +106,10 @@ func TestEveryImportResultLine(t *testing.T) {
 
 	// HOPS 2 settings and other parts together: no sample file has both, so the sentence is worked out from the
 	// function the result uses, with the import's own opening.
-	mixed := importFrom("hops") + `added 2 dashboards, "Home", "Work"` + notCarriedWords(3, 2) + "."
+	mixed := importFrom("hops") + `added 2 dashboards, "Home", "Work"` + notCarriedWords(3, 2) + v2NothingWords(2) + "."
 	t.Logf("IMPORT result (HOPS 2 settings and other parts together, worked out): %s", mixed)
-	if !strings.Contains(mixed, "3 parts of the file couldn't come across as they were (2 of them HOPS 2 settings)") {
+	if !strings.Contains(mixed, "3 parts of the file couldn't come across as they were (2 of them HOPS 2 settings)") ||
+		!strings.Contains(mixed, "2 of HOPS 2's settings in the file have no place in HOPS 3 and change nothing you see; each is listed below, under Nothing to do.") {
 		t.Errorf("mixed: %q", mixed)
 	}
 	one := importFrom("homer") + `added 1 dashboard, "My Homer"` + notCarriedWords(1, 0) + "."

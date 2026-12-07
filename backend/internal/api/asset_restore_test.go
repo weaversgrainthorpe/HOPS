@@ -45,16 +45,17 @@ func TestRestoreAssetsAppliesTheUploadChecks(t *testing.T) {
 	if restored != 4 {
 		t.Errorf("restored %d, want 4 (ok.png, ok.svg, ok-bg.png, big.png); failed=%v", restored, failed)
 	}
+	// Each named by its file name, with the reason in plain words (review 3.6c list r10, R10-7).
 	want := map[string]string{
-		"/icons/phish.html":           "not an allowed image type",
-		"/icons/evil.js":              "not an allowed image type",
-		"/icons/notpng.png":           "not what its name (.png) says",
-		"/icons/garbage.png":          "can't be used",
-		"/icons/huge.png":             "larger than the 10 MB allowed for an icon inside an import",
-		"/icons/bomb.png":             "too large",
-		"/backgrounds/../../evil.png": "not a safe file name",
-		"/icons/..":                   "not a safe file name",
-		"/backgrounds/bg.svg":         "not an allowed image type",
+		`The icon "phish.html"`:     "it isn't a kind of picture HOPS takes",
+		`The icon "evil.js"`:        "it isn't a kind of picture HOPS takes",
+		`The icon "notpng.png"`:     "not what its name (.png) says",
+		`The icon "garbage.png"`:    "is too large",
+		`The icon "huge.png"`:       "it is bigger than the 10 MB HOPS takes for an icon in an import",
+		`The icon "bomb.png"`:       "too large",
+		`The background "evil.png"`: "the file names it in a way HOPS can't use",
+		`The icon ".."`:             "the file names it in a way HOPS can't use",
+		`The background "bg.svg"`:   "it isn't a kind of picture HOPS takes",
 	}
 	joined := strings.Join(failed, "\n")
 	if len(failed) != len(want) {
@@ -63,7 +64,7 @@ func TestRestoreAssetsAppliesTheUploadChecks(t *testing.T) {
 	for path, reason := range want {
 		found := false
 		for _, f := range failed {
-			if strings.HasPrefix(f, path+" (") && strings.Contains(f, reason) {
+			if strings.HasPrefix(f, path+" couldn't be added: ") && strings.Contains(f, reason) {
 				found = true
 			}
 		}

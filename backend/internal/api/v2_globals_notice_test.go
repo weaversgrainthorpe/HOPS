@@ -144,19 +144,22 @@ func TestImport_V2GlobalsNotCarried(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, resp)
 	}
+	// Three under Check these; the Search hotkey needs nothing, so it is under Nothing to do (review 3.6c list r10,
+	// R10-2).
 	lines := notCarriedLines(resp)
-	if len(lines) != 4 {
-		t.Fatalf("notCarried = %q, want the 4 HOPS 2 settings", lines)
+	if len(lines) != 3 || len(stringsOf(resp["v2NothingToDo"])) != 1 {
+		t.Fatalf("notCarried = %q, v2NothingToDo = %q, want 3 and 1 of the HOPS 2 settings", lines, resp["v2NothingToDo"])
 	}
-	all := strings.Join(lines, "\n")
+	all := strings.Join(append(lines, stringsOf(resp["v2NothingToDo"])...), "\n")
 	assertMentions(t, "notCarried", all,
 		`HOPS 2's "Theme" was "light"`, "Theme settings (the sun, moon or half-and-half button in the top bar)",
 		`HOPS 2's "Custom CSS"`, "file you imported",
 		`HOPS 2's "Search hotkey" was "k"`, "with the / key",
 		`the dashboard "Work"`, "Settings › Dashboards")
 	// Counted plain words from the reader's side, naming what didn't come across (review 3.6c list r3, P12).
-	assertMentions(t, "message", resp["message"].(string), "4 of HOPS 2's settings in the file have no place in HOPS 3, "+
-		"so they weren't imported; each is listed below, under Check these, with what to do instead")
+	assertMentions(t, "message", resp["message"].(string), "3 of HOPS 2's settings in the file have no place in HOPS 3, "+
+		"so they weren't imported; each is listed below, under Check these, with what to do instead",
+		"1 of HOPS 2's settings in the file has no place in HOPS 3 and changes nothing you see; it is listed below, under Nothing to do")
 	if m := resp["message"].(string); strings.Contains(m, "(s)") || strings.Contains(m, "internal names") {
 		t.Errorf("message: %q", m)
 	}

@@ -148,11 +148,11 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 	check := func(t *testing.T, resp map[string]interface{}, want string) {
 		t.Helper()
 		msg, _ := resp["message"].(string)
-		if !strings.Contains(msg, "moved to "+want) || !strings.Contains(msg, "is a HOPS page") {
+		if !strings.Contains(msg, "(at "+want+", because ") || !strings.Contains(msg, "is a HOPS page)") {
 			t.Errorf("message does not report the rename to %s: %q", want, msg)
 		}
 		if n := pathMoves(resp); n != 1 {
-			t.Errorf("renamed = %v", resp["renamed"])
+			t.Errorf("addresses said %d times: %q", n, msg)
 		}
 	}
 	t.Run("v2 export", func(t *testing.T) {
@@ -198,11 +198,11 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 			t.Fatalf("import: %d %v", code, resp)
 		}
 		msg := resp["message"].(string)
-		if !strings.Contains(msg, "Dashboard \"Admin Board\" moved to /Admin-2/x because /admin is a HOPS page") {
+		if !strings.Contains(msg, "\"Admin Board\" (at /Admin-2/x, because /admin is a HOPS page)") {
 			t.Errorf("message: %q", msg)
 		}
 		if pathMoves(resp) != 1 {
-			t.Errorf("renamed = %v", resp["renamed"])
+			t.Errorf("addresses said: %q", msg)
 		}
 		assertUniqueIDs(t, storedDoc(t, db))
 	})
@@ -223,7 +223,7 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 			}
 		}
 		if pathMoves(resp) != 0 {
-			t.Errorf("renamed = %v", resp["renamed"])
+			t.Errorf("an address said: %v", resp["message"])
 		}
 	})
 
@@ -240,15 +240,9 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 	})
 }
 
-// pathMoves counts the dashboard path moves in an import result's renamed list
-// (it also holds one summary line when internal ids were renamed).
+// pathMoves counts the dashboards the import result says are at another address than their own (the address in
+// brackets after the name; review 3.6c list r10, R10-1).
 func pathMoves(resp map[string]interface{}) int {
-	n := 0
-	ren, _ := resp["renamed"].([]interface{})
-	for _, r := range ren {
-		if s, _ := r.(string); strings.Contains(s, "moved to") {
-			n++
-		}
-	}
-	return n
+	msg, _ := resp["message"].(string)
+	return strings.Count(msg, " (at /")
 }

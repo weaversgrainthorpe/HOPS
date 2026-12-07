@@ -3,12 +3,11 @@ import { formatCount, countWords } from './formatCount';
 export interface ImportResult {
   success: boolean;
   message: string;
-  /** Embedded assets (icons/backgrounds) that could not be written. */
+  /** Each picture of the file that couldn't be added, one plain line each (the server words it: name, why, what shows
+   * instead, what to do; review 3.6c list r10, R10-7). */
   assetsFailed?: string[];
   /** Auto-match icons was ticked but couldn't run (the cause is in Settings › Logs, never in the answer). */
   iconMatchFailed?: boolean;
-  /** Items in the file that were not dashboards and were left out. */
-  skipped?: string[] | null;
   /** Folders stored below their smallest open box, made bigger on import (one line each; nothing to do). */
   foldersEnlarged?: string[] | null;
   /** Tiles whose size HOPS doesn't know, now Medium (one line each; changed, nothing lost). */
@@ -19,6 +18,8 @@ export interface ImportResult {
   notCarried?: string[] | null;
   /** Per imported dashboard, the settings HOPS doesn't know: kept, but nothing uses them (one line each). */
   unknownFields?: string[] | null;
+  /** HOPS 2's settings in the file that need nothing (the server's store says which; review 3.6c list r10, R10-2). */
+  v2NothingToDo?: string[] | null;
   /** What was added, replaced, kept alongside (renamed) and skipped; the message says it in words, the one place the
    * dialog shows it (review 3.6c list r9, R9-3). */
   summary?: ImportSummary;
@@ -137,7 +138,8 @@ export function previewReading(p: ImportPreview, autoMatchIcons = false): Previe
   const bringIn: string[] = [];
   const icons: string[] = [];
   const names = p.dashboards.map((d) => d.name);
-  bringIn.push(`${count(names.length, 'dashboard')}: ${names.join(', ')}`);
+  // Names in double quotes (R7; review 3.6c list r10, R10-10).
+  bringIn.push(`${count(names.length, 'dashboard')}: ${names.map((n) => `"${n}"`).join(', ')}`);
   const c = p.counts;
   if (c) {
     bringIn.push(`${count(c.tabs, 'tab')}, ${count(c.folders, 'folder')} and ${tilesWords(c.tiles, c.notes)}`);
@@ -190,12 +192,12 @@ export const ICON_MATCH_FAILED =
  * R9-1), each under its own heading (app.css .line-group), the same headings the notices use; the server's message
  * counts each group and names its heading:
  * - Check these (importProblems; the amber box): something did not come across or needs the admin: pictures that
- *   couldn't be added, Auto-match icons didn't run, things left out, what another file or HOPS 2 had that couldn't
- *   come across (notCarried), and the server's warning.
+ *   couldn't be added, Auto-match icons didn't run, what another file or HOPS 2 had that couldn't come across
+ *   (notCarried), and the server's warning.
  * - You may want to look at (importNotes; no colour change): changed, nothing lost, worth a look: tiles whose size
  *   became Medium, folders made bigger.
  * - Nothing to do (importNothingToDo): kept or tidied, nothing the admin sees changed: settings HOPS doesn't know,
- *   kept as they were.
+ *   kept as they were, and HOPS 2's settings that change nothing you see (v2NothingToDo).
  * Every line ends with a full stop (review 3.6c list r9, R9-5).
  */
 
@@ -207,9 +209,10 @@ export function importNotes(r: ImportResult): string[] {
   return [...(r.tilesResized ?? []), ...(r.foldersEnlarged ?? [])];
 }
 
-/** What an import kept as it was, with nothing the admin sees changed (settings HOPS doesn't know). */
+/** What an import kept as it was, or couldn't keep with nothing the admin sees changed (settings HOPS doesn't know;
+ * HOPS 2's settings that need nothing). */
 export function importNothingToDo(r: ImportResult): string[] {
-  return [...(r.unknownFields ?? [])];
+  return [...(r.unknownFields ?? []), ...(r.v2NothingToDo ?? [])];
 }
 
 /**
@@ -219,16 +222,10 @@ export function importNothingToDo(r: ImportResult): string[] {
  */
 export function importProblems(r: ImportResult): string[] {
   const out: string[] = [];
-  const failed = r.assetsFailed ?? [];
-  if (failed.length > 0) {
-    out.push(`${countWords(failed.length, 'picture')} from the file couldn't be added: ${failed.join('; ')}.`);
-  }
+  // One line per picture, as the server words it (review 3.6c list r10, R10-7).
+  for (const line of r.assetsFailed ?? []) out.push(line);
   if (r.iconMatchFailed) {
     out.push(ICON_MATCH_FAILED);
-  }
-  const skipped = r.skipped ?? [];
-  if (skipped.length > 0) {
-    out.push(`Left out ${countWords(skipped.length, 'thing')} from the file: ${skipped.join('; ')}.`);
   }
   // Changed from the file, so shown (never a self-closing success).
   for (const line of r.notCarried ?? []) out.push(line);

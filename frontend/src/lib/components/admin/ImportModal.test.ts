@@ -225,6 +225,28 @@ describe('ImportModal', () => {
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
+  // Review 3.6c list r10, R10-2: a file whose only HOPS 2 setting needs nothing is a success: the green box, its line
+  // under Nothing to do, the success toast.
+  it('a HOPS 2 setting that needs nothing is under Nothing to do, and the import is a success', async () => {
+    const hotkey = 'Settings: HOPS 2\'s "Search hotkey" was "k". HOPS 3 always opens Search with the / key, so "k" no longer does. Nothing to do.';
+    vi.mocked(api.importConfig).mockResolvedValue({
+      success: true,
+      message: 'From a HOPS 2 export: added "Garage". 1 of HOPS 2\'s settings in the file has no place in HOPS 3 and changes nothing you see; it is listed below, under Nothing to do.',
+      assetsFailed: [], notCarried: [], v2NothingToDo: [hotkey],
+      summary: { added: ['Garage'], replaced: [], renamed: [], skipped: ['Home'] }
+    });
+    render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
+    await toChoices();
+    await fireEvent.click(within(screen.getAllByTestId('import-row')[0]).getByRole('radio', { name: /^Skip/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    const box = await screen.findByTestId('import-success');
+    expect(within(box).getByTestId('import-nothing-to-do')).toHaveTextContent(hotkey);
+    expectGroupHeading(box, 'import-nothing-to-do', 'Nothing to do');
+    expect(screen.queryByTestId('import-warning')).not.toBeInTheDocument();
+    expect(toast.success).toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
   // Review 3.6c list r9, R9-1: the amber box shows all three groups, in order, each only when it has lines.
   it('the amber box shows Check these, You may want to look at and Nothing to do, in that order', async () => {
     vi.mocked(api.importConfig).mockResolvedValue({
@@ -397,7 +419,8 @@ describe('ImportModal preview', () => {
     await pickFile();
     expect(await screen.findByTestId('import-kind')).toHaveTextContent('A Homer file');
     const bring = screen.getByTestId('import-bring-in');
-    expect(bring).toHaveTextContent('1 dashboard: Demo dashboard');
+    // Review 3.6c list r10, R10-10 (R7): the names in double quotes.
+    expect(bring).toHaveTextContent('1 dashboard: "Demo dashboard"');
     expect(bring).toHaveTextContent('1 tab, 3 folders and 8 tiles, 1 of them a note');
     expect(bring).toHaveTextContent("2 links from the page's header, as tiles in a Links folder");
     expect(bring).toHaveTextContent('7 icons from Font Awesome, which is built into HOPS');

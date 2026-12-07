@@ -19,7 +19,8 @@ func TestImportedHOPS2SettingsReadAsTheUpgradeListSays(t *testing.T) {
 		t.Fatalf("import: %d %v", code, resp)
 	}
 	got := map[string]string{}
-	for _, l := range notCarriedLines(resp) {
+	// Both groups: the ones under Check these, and those under Nothing to do (review 3.6c list r10, R10-2).
+	for _, l := range append(notCarriedLines(resp), stringsOf(resp["v2NothingToDo"])...) {
 		for _, label := range []string{`"Theme"`, `"Custom CSS"`, `"Search hotkey"`, `"Default view"`} {
 			if strings.HasPrefix(l, "Settings: HOPS 2's "+label) {
 				got[label] = l
@@ -76,12 +77,14 @@ func TestAnImportsDefaultViewLineNamesTheDashboardAsItIsNow(t *testing.T) {
 	const instead = ` HOPS 3 opens the top dashboard on Settings › Dashboards instead.`
 	defaultView := func(t *testing.T, resp map[string]any) string {
 		t.Helper()
-		for _, l := range notCarriedLines(resp) {
+		// Under Check these, or under Nothing to do when its dashboard wasn't imported (review 3.6c list r10, R10-2).
+		all := append(notCarriedLines(resp), stringsOf(resp["v2NothingToDo"])...)
+		for _, l := range all {
 			if strings.HasPrefix(l, `Settings: HOPS 2's "Default view"`) {
 				return l
 			}
 		}
-		t.Fatalf("no Default view line: %q", notCarriedLines(resp))
+		t.Fatalf("no Default view line: %q", all)
 		return ""
 	}
 	router, _ := setupTestRouter(t)

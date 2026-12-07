@@ -454,6 +454,18 @@ type importSummary struct {
 	Replaced []string        `json:"replaced"`
 	Renamed  []importRenamed `json:"renamed"`
 	Skipped  []string        `json:"skipped"`
+	// addedAt and renamedAt are each added (or kept-both) dashboard's address note (importedAt), for the sentence only.
+	addedAt, renamedAt []string
+}
+
+// add records a dashboard added as name, with its address note.
+func (s *importSummary) add(name, at string) {
+	s.Added, s.addedAt = append(s.Added, name), append(s.addedAt, at)
+}
+
+// keep records a dashboard kept beside one of the same name: from its name in the file, to its name now.
+func (s *importSummary) keep(from, to, at string) {
+	s.Renamed, s.renamedAt = append(s.Renamed, importRenamed{From: from, To: to}), append(s.renamedAt, at)
 }
 
 type importRenamed struct {
@@ -469,13 +481,17 @@ func newImportSummary() importSummary {
 func (s importSummary) line() string {
 	var parts []string
 	if len(s.Added) > 0 {
-		parts = append(parts, fmt.Sprintf("added %s", strings.Join(quoted(s.Added), ", ")))
+		parts = append(parts, fmt.Sprintf("added %s", strings.Join(quotedAt(s.Added, s.addedAt), ", ")))
 	}
 	if len(s.Replaced) > 0 {
 		parts = append(parts, fmt.Sprintf("replaced %s", strings.Join(quoted(s.Replaced), ", ")))
 	}
-	for _, r := range s.Renamed {
-		parts = append(parts, fmt.Sprintf("kept both, the new one is %q", r.To))
+	for i, r := range s.Renamed {
+		at := ""
+		if i < len(s.renamedAt) {
+			at = s.renamedAt[i]
+		}
+		parts = append(parts, fmt.Sprintf("kept both, the new one is %q%s", r.To, at))
 	}
 	if len(s.Skipped) > 0 {
 		parts = append(parts, fmt.Sprintf("skipped %s", strings.Join(quoted(s.Skipped), ", ")))
