@@ -111,9 +111,10 @@ test('Export all, then import it back with one Replace, one Keep both and Skips'
   await expect(confirm).toBeEnabled();
   await confirm.click();
 
-  // The result's message is the one place each dashboard is named (review 3.6c list r9, R9-3).
+  // The result's message is the one place each dashboard is named (review 3.6c list r9, R9-3), each part counted
+  // (r11, R11-12).
   const summary = page.locator('[data-testid="import-success"] p, [data-testid="import-warning"] p').first();
-  await expect(summary).toContainText(`replaced "${a}"`);
+  await expect(summary).toContainText(`replaced 1 dashboard, "${a}"`);
   await expect(summary).toContainText(`kept both, the new one is "${b} (2)"`);
   await expect(summary).toContainText(`"${c}"`);
   made.push(`${b} (2)`);
@@ -159,7 +160,7 @@ test('fields HOPS does not recognise are imported, and named before and after', 
   // Kept, nothing the admin sees changed: a success, the line under Nothing to do (review 3.6c list r9, R9-1).
   const box = page.getByTestId('import-success');
   await expect(box.getByTestId('import-nothing-to-do')).toContainText(`Dashboard "${name}": 2 settings HOPS doesn't know were kept as they were, though nothing uses them: ${where}. Nothing you see has changed. Nothing to do.`);
-  await expect(box).toContainText(`added "${name}"`);
+  await expect(box).toContainText(`added 1 dashboard, "${name}"`);
   const stored = (await config(page)).dashboards.find((d) => d.name === name) as unknown as Record<string, unknown>;
   expect(stored?.mood).toBe('sunny');
 });
