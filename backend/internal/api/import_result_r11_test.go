@@ -235,7 +235,7 @@ func TestImportPictureThatCouldntBeAddedIsAPlainLine(t *testing.T) {
 	// used is import_result_r12_test.go's).
 	const iconEnd = "." + usedNowhere
 	const bgEnd = "." + usedNowhere
-	_, _, failed := r.restoreAssetsTracked(map[string]interface{}{
+	_, lines := r.restoreAssetsTracked(map[string]interface{}{
 		"assets": map[string]interface{}{
 			"/icons/notobj.png":        "a string",
 			"/icons/nodata.png":        map[string]interface{}{},
@@ -247,6 +247,7 @@ func TestImportPictureThatCouldntBeAddedIsAPlainLine(t *testing.T) {
 		},
 		"missingAssets": []interface{}{map[string]interface{}{"path": "/backgrounds/gone.jpg", "reason": "could not be read"}},
 	}, nil, nil)
+	failed := lines.unused
 	want := map[string]string{
 		`The background "gone.jpg" couldn't be added: it isn't in the file` + bgEnd:                                        "",
 		`The icon "notobj.png" couldn't be added: its copy in the file is damaged` + iconEnd:                               "",
@@ -300,7 +301,7 @@ func TestImportDamagedMissingPicturesListIsOnePlainLine(t *testing.T) {
 		"not a list":               {"missingAssets": "nope"},
 		"two entries with no path": {"missingAssets": []interface{}{map[string]interface{}{}, map[string]interface{}{"reason": "x"}}},
 	} {
-		got, _ := r.missingFromExport(cfg, nil)
+		got := r.missingFromExport(cfg, nil).checkThese()
 		for _, l := range got {
 			t.Logf("IMPORT line (the file's list of missing pictures damaged, %s, under Check these): %s", name, l)
 		}

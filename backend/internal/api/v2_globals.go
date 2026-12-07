@@ -77,17 +77,7 @@ func v2ImportedLines(globals []configdoc.V2Global, imported []configdoc.Obj, vie
 	if viewAt >= 0 && !skipped(viewAt) {
 		now.Name = dashboardLabel(imported[viewAt])
 	}
-	from := store.V2SettingsFrom{Imported: true, DefaultView: now}
-	check, nothing = []string{}, []string{}
-	for _, g := range globals {
-		line := store.V2SettingWords(g, from) + "."
-		if store.V2SettingNeedsNothing(g, from) {
-			nothing = append(nothing, line)
-		} else {
-			check = append(check, line)
-		}
-	}
-	return check, nothing
+	return v2GlobalLinesByNeed(globals, store.V2SettingsFrom{Imported: true, DefaultView: now})
 }
 
 // v2NothingWords is the import result's sentence for n HOPS 2 settings that need nothing (under Nothing to do; review
@@ -159,14 +149,16 @@ func listedBelow(n int, heading string) string {
 
 // importLines is what an import couldn't bring in as it was: HOPS 2's settings that need something (v2) and those that
 // need nothing (v2Nothing), kept apart by what they are because the import words them again once the admin's choices
-// are known, and every other line (a converter's, the addresses', the clean-up's, the pictures'). Never picked by
-// position (review 3.6c list r4, R4-9).
-type importLines struct{ v2, other, v2Nothing []string }
+// are known, and every other line (a converter's, the addresses', the clean-up's, the pictures copied from other
+// sites). pictures are the preview's own lines for the pictures the file says it lacks (previewPictureLines): the
+// import says those itself, one line each, once it has tried them. Never picked by position (review 3.6c list r4, R4-9).
+type importLines struct{ v2, other, pictures, v2Nothing []string }
 
 // preview is the one list the preview shows, ordered by need as the result is: HOPS 2's settings that need something,
-// then the rest, then HOPS 2's settings that need nothing (review 3.6c list r11, R11-3); never null.
+// then the rest, then the pictures the file lacks, then HOPS 2's settings that need nothing (review 3.6c list r11,
+// R11-3; r12, R12-9); never null.
 func (l importLines) preview() []string {
-	return append(append(append([]string{}, l.v2...), l.other...), l.v2Nothing...)
+	return append(append(append(append([]string{}, l.v2...), l.other...), l.pictures...), l.v2Nothing...)
 }
 
 // after is the list the import's result shows: HOPS 2's settings as worded after the choices, then the rest.

@@ -113,30 +113,50 @@ const (
 		"are. Where they were used, HOPS shows its plain icon, or for a background what's behind it. To find them, open " +
 		"each imported dashboard and look for the plain icon; to use one, add it with Upload icons on Settings › Icons " +
 		"or Upload backgrounds on Settings › Backgrounds."
-	// assetUsedNowhere ends the line of a picture nothing in the file used (under Nothing to do; review 3.6c list r11,
-	// R11-2).
-	assetUsedNowhere = "Nothing in the file used it, so nothing you see is missing. Nothing to do."
+	// assetUsedNowhere ends the line of a picture nothing imported uses (under Nothing to do; review 3.6c list r11,
+	// R11-2): a tile left out of the import may have used it, so it says what was imported (r12, R12-2).
+	assetUsedNowhere = "Nothing you imported uses it, so nothing you see is missing. Nothing to do."
 )
+
+// noDashboardsRefusal: a file in which HOPS finds no dashboards (none, or not as a list), said one way: HOPS's refusal
+// pattern, "Not imported: " what is wrong, then what to do (review 3.6c list r10, R10-8; r11, R11-7; r12, R12-8).
+const noDashboardsRefusal = "Not imported: HOPS found no dashboards in this file. Choose a HOPS export, or a Homer, Dashy or Heimdall file, and import that."
 
 // assetTooBig: a picture over the size HOPS takes for its kind inside an import.
 func assetTooBig(limit int64, kind string) string {
 	return fmt.Sprintf("it is bigger than the %s HOPS takes for %s in an import", formatMB(limit), imageKindWord(kind))
 }
 
-// assetFailLine is one picture of the file that couldn't be added: named by its file name, why, then where the file
-// used it and what each place shows now, in the upgrade list's place words, and the clicks to use it there (review 3.6c
-// list r10, R10-7; r11, R11-2). urlPath only says which kind it is; it is never shown. used is false when nothing in
-// the file used it: the line then says there is nothing to do, and goes under Nothing to do.
+// assetFailLine is one picture of the file that couldn't be added: named by its file name, why, then where the imported
+// dashboards use it and what each place shows now, in the upgrade list's place words, and the clicks to use it there
+// (review 3.6c list r10, R10-7; r11, R11-2). urlPath only says which kind it is; it is never shown. used is false when
+// nothing imported uses it: the line then says there is nothing to do, and goes under Nothing to do.
 func assetFailLine(urlPath, why string, uses []store.PictureUse) (line string, used bool) {
+	const icons, backgrounds = "Upload icons on Settings › Icons", "Upload backgrounds on Settings › Backgrounds"
 	name := path.Base(urlPath)
-	head, upload := fmt.Sprintf("The picture %q couldn't be added: %s.", name, why),
-		"Upload icons on Settings › Icons (or, for a background, Upload backgrounds on Settings › Backgrounds)"
+	var head, upload string
 	switch {
 	case strings.HasPrefix(urlPath, "/icons/") || strings.HasPrefix(urlPath, "/api/icons/"):
-		head, upload = fmt.Sprintf("The icon %q couldn't be added: %s.", name, why), "Upload icons on Settings › Icons"
+		head, upload = fmt.Sprintf("The icon %q couldn't be added: %s.", name, why), icons
 	case strings.HasPrefix(urlPath, "/backgrounds/") || strings.HasPrefix(urlPath, "/presets/"):
-		head, upload = fmt.Sprintf("The background %q couldn't be added: %s.", name, why),
-			"Upload backgrounds on Settings › Backgrounds"
+		head, upload = fmt.Sprintf("The background %q couldn't be added: %s.", name, why), backgrounds
+	default:
+		// Its address says no kind: the upload of the kind it was used as, both only when it was used as both (review
+		// 3.6c list r12, R12-4).
+		head = fmt.Sprintf("The picture %q couldn't be added: %s.", name, why)
+		asIcon, asBackground := false, false
+		for _, u := range uses {
+			asBackground = asBackground || u.Background
+			asIcon = asIcon || !u.Background
+		}
+		switch {
+		case asIcon && !asBackground:
+			upload = icons
+		case asBackground && !asIcon:
+			upload = backgrounds
+		default:
+			upload = icons + " (or, for a background, " + backgrounds + ")"
+		}
 	}
 	shows, clicks := store.PictureUsesWords(uses)
 	if shows == "" {
@@ -160,69 +180,89 @@ func builtInMissingLine(urlPath string, uses []store.PictureUse) (line string, u
 	return head + " " + shows + ". To choose another: " + clicks + ".", true
 }
 
-// pictureUses is where the imported dashboards use the picture at urlPath, named as stored: each tab's, folder's and
-// tile's icon, and each dashboard's, tab's and folder's background (or one picture of its slideshow), in the order
-// they are on the dashboards (review 3.6c list r11, R11-2).
+// pictureUses is where the imported dashboards use the picture at urlPath, named as stored, in the order they are on
+// the dashboards: forEachPictureRef's places that hold it (review 3.6c list r11, R11-2; r12, R12-1).
 func pictureUses(dashboards []configdoc.Obj, urlPath string) []store.PictureUse {
 	var out []store.PictureUse
-	bg := func(v any, p store.Place) {
-		b, _ := v.(configdoc.Obj)
-		switch b["type"] {
-		case "image":
-			if b["value"] == urlPath {
-				out = append(out, store.PictureUse{Place: p, Background: true})
-			}
-		case "slideshow":
-			images, _ := b["images"].([]any)
-			for _, img := range images {
-				if img == urlPath {
-					out = append(out, store.PictureUse{Place: p, Background: true, Slideshow: len(images) > 1})
-					break
-				}
-			}
+	forEachPictureRef(dashboards, func(ref string, use store.PictureUse) {
+		if ref == urlPath {
+			out = append(out, use)
 		}
-	}
-	for _, d := range dashboards {
-		dash := dashboardLabel(d)
-		bg(d["background"], store.Place{Kind: store.PlaceDashboard, Dashboard: dash})
-		tabs, _ := d["tabs"].([]any)
-		for _, t := range tabs {
-			tab, _ := t.(configdoc.Obj)
-			if tab == nil {
-				continue
-			}
-			tabName, _ := tab["name"].(string)
-			at := store.Place{Kind: store.PlaceTab, Dashboard: dash, Tab: tabName}
-			if tab["iconUrl"] == urlPath {
-				out = append(out, store.PictureUse{Place: at})
-			}
-			bg(tab["background"], at)
-		}
-		configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, tab configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
-			p := store.Place{Kind: configdoc.ItemKindOf(n), Dashboard: dash}
-			p.Name, _ = n["name"].(string)
-			p.Tab, _ = tab["name"].(string)
-			if len(path) > 0 {
-				p.Folder, _ = path[len(path)-1]["name"].(string)
-			}
-			if n["iconUrl"] == urlPath {
-				out = append(out, store.PictureUse{Place: p})
-			}
-			bg(n["background"], p)
-			return true
-		})
-	}
+	})
 	return out
 }
 
 // picturesUnusedWords is the import result's sentence for n pictures of the file that couldn't be added and that
-// nothing used (under Nothing to do; review 3.6c list r11, R11-2). "" for none.
+// nothing imported uses (under Nothing to do; review 3.6c list r11, R11-2; r12, R12-2). "" for none.
 func picturesUnusedWords(n int) string {
 	if n == 0 {
 		return ""
 	}
-	return counted.Words(n, "picture from the file couldn't be added, but nothing used it",
-		"pictures from the file couldn't be added, but nothing used them") + "; " + listedBelow(n, groupNothingToDo)
+	return counted.Words(n, "picture from the file couldn't be added, but nothing you imported uses it",
+		"pictures from the file couldn't be added, but nothing you imported uses them") + "; " + listedBelow(n, groupNothingToDo)
+}
+
+// pictureLines is what an import says about the pictures of the file it couldn't add, kept apart by what each line is,
+// never by its words (review 3.6c list r12, R12-3): the file's pictures couldn't be read at all (unreadable,
+// assetsUnreadable), or its list of the pictures it couldn't include is damaged (listDamaged, assetsListDamaged), each
+// said by itself; one line for each picture the imported dashboards use (failed, under Check these, counted); and one
+// for each nothing imported uses (unused, under Nothing to do, counted).
+type pictureLines struct {
+	unreadable, listDamaged bool
+	failed, unused          []string
+}
+
+// checkThese is every line the result lists under Check these: the file's pictures as a whole first, then one for each
+// picture; never nil.
+func (p pictureLines) checkThese() []string {
+	out := []string{}
+	if p.unreadable {
+		out = append(out, assetsUnreadable)
+	}
+	if p.listDamaged {
+		out = append(out, assetsListDamaged)
+	}
+	return append(out, p.failed...)
+}
+
+// leadWords are the result's sentences for the lines under Check these: each line about the file's pictures as a whole
+// by itself, then the pictures counted, only the lines that each name one (review 3.6c list r12, R12-3).
+func (p pictureLines) leadWords() []string {
+	var out []string
+	if p.unreadable {
+		out = append(out, "HOPS couldn't read the file's pictures, so none were added; "+listedBelow(1, groupCheckThese))
+	}
+	if p.listDamaged {
+		out = append(out, "The file's list of the pictures it couldn't include is damaged; "+listedBelow(1, groupCheckThese))
+	}
+	if n := len(p.failed); n > 0 {
+		out = append(out, counted.Words(n, "picture from the file couldn't be added", "pictures from the file couldn't be added")+
+			"; "+listedBelow(n, groupCheckThese))
+	}
+	return out
+}
+
+// previewPictureLines are the preview's lines for the pictures the dashboards use that the file itself says the
+// import can't add (review 3.6c list r12, R12-9): those not in it (notInFile), and the built-in ones this version of
+// HOPS doesn't include (builtIn), each kind counted on one line, named by file name. None for none.
+func previewPictureLines(notInFile, builtIn []string) []string {
+	var out []string
+	itThey := func(n int) string {
+		if n == 1 {
+			return "it was"
+		}
+		return "they were"
+	}
+	if n := len(notInFile); n > 0 {
+		out = append(out, counted.Words(n, "picture the file uses isn't in it", "pictures the file uses aren't in it")+": "+
+			joinNames(quoted(notInFile))+". The import lists where "+itThey(n)+" used and what to do.")
+	}
+	if n := len(builtIn); n > 0 {
+		out = append(out, counted.Words(n, "built-in picture the file uses isn't in this version of HOPS",
+			"built-in pictures the file uses aren't in this version of HOPS")+": "+joinNames(quoted(builtIn))+
+			". The import lists where "+itThey(n)+" used and how to choose another.")
+	}
+	return out
 }
 
 // pictureCheckWords is why a picture failed the upload checks of its kind, in their own plain words ("its size … is

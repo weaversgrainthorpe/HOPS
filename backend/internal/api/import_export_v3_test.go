@@ -451,7 +451,7 @@ func TestImport_AssetFailureIsSurfaced(t *testing.T) {
 	// Counted in the message, each named once, in its line (review 3.6c list r9, R9-3); no dashboard uses them, so they
 	// are under Nothing to do, never dropped (review 3.6c list r11, R11-2).
 	if len(failed) != 0 || len(unused) != 2 ||
-		!strings.Contains(msg, "2 pictures from the file couldn't be added, but nothing used them; each is listed below, under Nothing to do") ||
+		!strings.Contains(msg, "2 pictures from the file couldn't be added, but nothing you imported uses them; each is listed below, under Nothing to do") ||
 		!strings.Contains(fmt.Sprint(unused), "broken.png") || strings.Contains(msg, "broken.png") {
 		t.Errorf("failure not surfaced: failed=%v unused=%v message=%q", failed, unused, msg)
 	}
@@ -972,7 +972,7 @@ func TestImport_ReportsRenamesAndUnrestoredImages(t *testing.T) {
 	}
 	// Nothing in the file uses it, so it is under Nothing to do, never dropped (review 3.6c list r11, R11-2).
 	unused, _ := resp["assetsUnused"].([]interface{})
-	if len(unused) != 1 || !strings.Contains(msg, "1 picture from the file couldn't be added, but nothing used it; it is listed below, under Nothing to do") ||
+	if len(unused) != 1 || !strings.Contains(msg, "1 picture from the file couldn't be added, but nothing you imported uses it; it is listed below, under Nothing to do") ||
 		!strings.Contains(fmt.Sprint(unused), `The picture "x.png" couldn't be added: the file names it in a way HOPS can't use.`) {
 		t.Errorf("unrestored image not reported: unused=%v message=%q", unused, msg)
 	}
