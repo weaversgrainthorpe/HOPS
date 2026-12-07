@@ -1002,13 +1002,13 @@ func TestImport_ReportsRenamesAndUnrestoredImages(t *testing.T) {
 func TestImport_OtherDashboardSamples(t *testing.T) {
 	cases := map[string]string{
 		"homer-upstream.yml":                  "tags",
-		"homer-homelab.yml":                   "Font Awesome Pro or unknown icons",
-		"dashy-upstream.yml":                  "widgets",
+		"homer-homelab.yml":                   "Font Awesome Pro or unknown icon",
+		"dashy-upstream.yml":                  "display settings",
 		"dashy-homelab.yml":                   "new tab",
-		"heimdall-export.json":                "enhanced app settings",
-		"heimdall/heimdall-2.8.4-export.json": "enhanced app settings",
-		"heimdall/heimdall-2.8.4-app.sqlite":  "icons uploaded to Heimdall",
-		"heimdall/heimdall-2.4.15-app.sqlite": "icons uploaded to Heimdall",
+		"heimdall-export.json":                "home dashboard",
+		"heimdall/heimdall-2.8.4-export.json": "home dashboard",
+		"heimdall/heimdall-2.8.4-app.sqlite":  "uploaded to Heimdall",
+		"heimdall/heimdall-2.4.15-app.sqlite": "uploaded to Heimdall",
 	}
 	for f, want := range cases {
 		data, err := os.ReadFile("../converters/testdata/" + f)

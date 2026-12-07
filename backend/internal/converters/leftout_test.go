@@ -13,8 +13,9 @@ import (
 // links) is brought in, and not listed.
 
 // noteWith is the one note that contains prefix, failing when there isn't exactly one.
-func noteWith(t *testing.T, notes []string, prefix string) string {
+func noteWith[T noteLines](t *testing.T, ns T, prefix string) string {
 	t.Helper()
+	notes := linesOf(ns)
 	var found []string
 	for _, n := range notes {
 		if strings.Contains(n, prefix) {
@@ -28,8 +29,9 @@ func noteWith(t *testing.T, notes []string, prefix string) string {
 }
 
 // neverShown fails when a note names any of never (a value, or a field that holds nothing to bring).
-func neverShown(t *testing.T, notes []string, never ...string) {
+func neverShown[T noteLines](t *testing.T, ns T, never ...string) {
 	t.Helper()
+	notes := linesOf(ns)
 	all := strings.Join(notes, "\n")
 	for _, n := range never {
 		if strings.Contains(all, n) {
@@ -48,11 +50,11 @@ func TestHomerLeftOutIsListed(t *testing.T) {
 		t.Errorf("smart cards: %s", n)
 	}
 	noteWith(t, notes, `Not brought in: search keywords on 1 tile: "Keyworded".`)
-	noteWith(t, notes, `Not brought in: background colours on 1 tile: "Keyworded". To set one, open the tile's dialog in edit mode and use Colour.`)
+	noteWith(t, notes, `Not brought in: background colours on 1 tile: "Keyworded". To set one: open the dashboard, click the pencil in the top bar, then the tile's pencil, and use Colour.`)
 	noteWith(t, notes, `Not brought in: folder settings HOPS doesn't know: "class" ("Apps").`)
 	noteWith(t, notes, `opened another way in Homer and now open in a new tab: "Parent" (_parent).`)
 	// Folder icons: drawn ones are carried over; one on the old server is listed, with the folder.
-	if n := noteWith(t, notes, "Not brought in: icons for 1 folder"); !strings.Contains(n, `server): "Apps".`) || !strings.Contains(n, "folder's pencil") {
+	if n := noteWith(t, notes, "Not brought in: the icon for 1 folder"); !strings.Contains(n, `server): "Apps".`) || !strings.Contains(n, "folder's pencil") {
 		t.Errorf("folder icon: %s", n)
 	}
 	if g := folderNamed(t, d, "Drawn"); g.Icon != "mdi:server" || g.IconURL != "" {
@@ -91,15 +93,15 @@ func TestHomerLeftOutIsListed(t *testing.T) {
 func TestDashyLeftOutIsListed(t *testing.T) {
 	d, notes := convertFixture(t, "dashy-leftout.yml", ConvertFromDashy)
 	// The sub-item One's tag is listed too: sub-items are checked like any tile.
-	noteWith(t, notes, `Not brought in: tags on 2 tiles: "Tagged", "One". HOPS has no tags: `)
+	noteWith(t, notes, `Not brought in: tags on 2 tiles: "Tagged", "One". HOPS has no tags. To keep`)
 	// statusCheck: false is a check that was off: nothing lost.
 	if n := noteWith(t, notes, `Not brought in: status checks on 1 tile: "Checked".`); !strings.Contains(n, "Status check") {
 		t.Errorf("status checks: %s", n)
 	}
-	noteWith(t, notes, `Not brought in: colours on 1 tile: "Coloured". To set one, open the tile's dialog in edit mode and use Colour.`)
+	noteWith(t, notes, `Not brought in: colours on 1 tile: "Coloured". To set one: open the dashboard, click the pencil in the top bar, then the tile's pencil, and use Colour.`)
 	noteWith(t, notes, `Not brought in: keyboard shortcuts on 1 tile: "Coloured".`)
 	noteWith(t, notes, `Not brought in: tile settings HOPS doesn't know: "provider" ("Provided").`)
-	noteWith(t, notes, "Not brought in: icons for 1 folder")
+	noteWith(t, notes, "Not brought in: the icon for 1 folder")
 	noteWith(t, notes, `Not brought in: display settings on 1 folder: "Apps".`)
 	noteWith(t, notes, `Not brought in: folder settings HOPS doesn't know: "collapsedByDefault" ("Apps").`)
 	page := noteWith(t, notes, "Not brought in: Dashy's ")
@@ -190,14 +192,14 @@ func TestNothingLeftOutNoNotes(t *testing.T) {
 	dashy := "pageInfo:\n  title: Home\nsections:\n  - name: Apps\n    id: 0_apps\n    displayData:\n      collapsed: true\n    items:\n      - title: A\n        id: 0_a\n        url: https://a.example.lan\n        icon: mdi-home\n"
 	for name, c := range map[string]struct {
 		data string
-		conv func([]byte) ([]byte, []string, error)
+		conv func([]byte) ([]byte, []Note, error)
 	}{"homer": {homer, ConvertFromHomer}, "dashy": {dashy, ConvertFromDashy}} {
 		_, notes, err := c.conv([]byte(c.data))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if len(notes) != 0 {
-			t.Errorf("%s: notes %q", name, notes)
+			t.Errorf("%s: notes %q", name, texts(notes))
 		}
 	}
 }

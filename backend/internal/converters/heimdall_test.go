@@ -91,11 +91,11 @@ func checkHeimdallLayout(t *testing.T, d models.Dashboard, notes []string, out [
 	}
 	notesContain(t, notes, "Not brought in: enhanced app settings on 1 app: \"Sonarr\".", "API keys",
 		// Dashboard Icons has no Proxmox Backup Server icon: named, never silently generic.
-		"Not brought in: icons for 1 app, because HOPS has no built-in icon for them: \"Unpinned Proxmox Backup\".")
+		"Not brought in: the icon for 1 app, because HOPS has no built-in icon for it: \"Unpinned Proxmox Backup\".")
 	neverShown(t, notes, "first tag", "not pinned\" setting")
 }
 
-func convertHeimdall(t *testing.T, data []byte, conv func([]byte) ([]byte, []string, error)) (models.Dashboard, []string, []byte) {
+func convertHeimdall(t *testing.T, data []byte, conv func([]byte) ([]byte, []Note, error)) (models.Dashboard, []string, []byte) {
 	t.Helper()
 	out, _, err := conv(data)
 	if err != nil {
@@ -131,7 +131,7 @@ func TestHeimdallRealDatabases(t *testing.T) {
 			d, notes, out := convertHeimdall(t, data, ConvertFromHeimdallSQLite)
 			checkHeimdallLayout(t, d, notes, out)
 			// The uploaded icon is a file beside the database: named, with why.
-			notesContain(t, notes, "Not brought in: icons uploaded to Heimdall for 1 app, because the file is in Heimdall's icons folder, not in its database: \"Custom Icon Link\".")
+			notesContain(t, notes, "Not brought in: the icon uploaded to Heimdall for 1 app, because the file is in Heimdall's icons folder, not in its database: \"Custom Icon Link\".")
 			// The private copy is gone.
 			if left, _ := os.ReadDir(dir); len(left) != 0 {
 				t.Errorf("left behind: %v", left)
@@ -502,7 +502,7 @@ func TestYAMLAliasBombRefused(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		in   string
-		conv func([]byte) ([]byte, []string, error)
+		conv func([]byte) ([]byte, []Note, error)
 	}{"homer": {h.String(), ConvertFromHomer}, "dashy": {d.String(), ConvertFromDashy}} {
 		growthCheck(t, 100<<20, func() {
 			if _, _, err := c.conv([]byte(c.in)); !errors.Is(err, ErrImportTooLarge) || !strings.Contains(err.Error(), "aliases") {
@@ -643,7 +643,7 @@ func TestUnknownFieldNamesCutAndCapped(t *testing.T) {
 		}
 		total := 0
 		for _, n := range notes {
-			total += len(n)
+			total += len(n.Text)
 		}
 		if total > 16<<10 {
 			t.Errorf("notes come to %d bytes", total)
@@ -665,7 +665,7 @@ func TestUnknownFieldNamesCutAndCapped(t *testing.T) {
 	}
 	// The notes are charged to the budget too.
 	bud := &importBudget{n: MaxImportOutputBytes - 10}
-	if err := bud.notes([]string{"<<"}); !errors.Is(err, ErrImportTooLarge) {
+	if err := bud.notes([]Note{{Text: "<<"}}); !errors.Is(err, ErrImportTooLarge) {
 		t.Errorf("notes past the budget: %v", err)
 	}
 }

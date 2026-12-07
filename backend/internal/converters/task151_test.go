@@ -177,11 +177,11 @@ sections:
 		t.Fatal(err)
 	}
 	notesContain(t, notes,
-		"Not brought in: icons for 1 tile or folder, because HOPS's built-in icons (Dashboard Icons) have no icon called that: \"Missing\" (hl-no-such-icon-anywhere).",
+		"Not brought in: the icon for 1 tile, because HOPS's built-in icons (Dashboard Icons) have no icon called that: \"Missing\" (hl-no-such-icon-anywhere).",
 		`Not brought in: icons for 4 tiles, because HOPS can't draw them (an emoji, a "favicon" the old dashboard fetched from the site, a "generative" picture the old dashboard made up or an icon stored on the old dashboard's own server): "Rocket", "Fav", "Gen", "Local".`)
 	// Only the reasons that apply are named.
 	_, notes, _ = ConvertFromDashy([]byte("sections:\n  - name: A\n    items:\n      - {title: Rocket, url: \"https://b.example\", icon: \"🚀\"}\n"))
-	notesContain(t, notes, `because HOPS can't draw them (an emoji): "Rocket".`)
+	notesContain(t, notes, `because HOPS can't draw it (an emoji): "Rocket".`)
 	neverShown(t, notes, "favicon", "built-in icons")
 }
 
@@ -189,8 +189,8 @@ sections:
 // file has tags.
 func TestHeimdallExportHomeAndTagLine(t *testing.T) {
 	const line = "A Heimdall export doesn't say which apps were also on Heimdall's home dashboard"
-	_, notes := convertFixture(t, "heimdall-bad-address.json", ConvertFromHeimdall)
-	notesContain(t, notes, line, "import Heimdall's database, app.sqlite")
+	_, fixed := convertFixture(t, "heimdall-bad-address.json", ConvertFromHeimdall)
+	notesContain(t, fixed, line, "import Heimdall's database, app.sqlite")
 	_, notes, err := ConvertFromHeimdall([]byte(`[{"title":"A","url":"https://a.example","pinned":1,"tags":[]}]`))
 	if err != nil {
 		t.Fatal(err)
@@ -199,8 +199,8 @@ func TestHeimdallExportHomeAndTagLine(t *testing.T) {
 	// The database says it, so never there.
 	heimdallTempDir = t.TempDir()
 	defer func() { heimdallTempDir = "" }()
-	_, notes = convertFixtureBytes(t, heimdallFromSQL(t, "heimdall-bad-address.sql"), ConvertFromHeimdallSQLite)
-	neverShown(t, notes, line)
+	_, fixed = convertFixtureBytes(t, heimdallFromSQL(t, "heimdall-bad-address.sql"), ConvertFromHeimdallSQLite)
+	neverShown(t, fixed, line)
 }
 
 // The database's tag colours are the tag folders' colours; a tag hidden from the tag bar is listed

@@ -8,6 +8,7 @@ import (
 	"io"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 
 	"gopkg.in/yaml.v3"
 )
@@ -44,13 +45,14 @@ const (
 // (header links and notes included), wrapping ErrImportTooLarge, or nil.
 func placementsProblem(tiles, folders int) error {
 	if tiles+folders > MaxImportPlacements {
-		return fmt.Errorf("%w: it would make more than %d tiles and folders on one dashboard (the limit for one dashboard)", ErrImportTooLarge, MaxImportPlacements)
+		return fmt.Errorf("%w: it would make more than %s tiles and folders on one dashboard (the limit for one dashboard)", ErrImportTooLarge, counted.Text(MaxImportPlacements))
 	}
 	return nil
 }
 
 // ErrImportTooLarge is wrapped by every CheckImportLimits refusal.
-var ErrImportTooLarge = errors.New("the file is too deeply nested or has too many entries to import")
+// Its words are the reader's (review 3.6c list r15, R15-4: never "entries"; counts in the one number style).
+var ErrImportTooLarge = errors.New("the file is too big for HOPS to import")
 
 // CheckImportLimits refuses a document deeper than MaxImportDepth or with
 // more than MaxImportNodes values. JSON is scanned token by token (nothing is
@@ -102,7 +104,7 @@ func checkJSONLimits(data []byte) (bool, error) {
 		}
 		nodes++
 		if nodes > MaxImportNodes {
-			return false, fmt.Errorf("%w: it has more than %d entries", ErrImportTooLarge, MaxImportNodes)
+			return false, fmt.Errorf("%w: it holds more than %s settings and values", ErrImportTooLarge, counted.Text(MaxImportNodes))
 		}
 	}
 }
@@ -122,7 +124,7 @@ func (w *yamlWalker) walk(n *yaml.Node, depth int) error {
 	}
 	w.nodes++
 	if w.nodes > MaxImportNodes {
-		return fmt.Errorf("%w: it has more than %d entries once its aliases are expanded", ErrImportTooLarge, MaxImportNodes)
+		return fmt.Errorf("%w: it holds more than %s settings and values once its repeated parts (YAML aliases) are written out", ErrImportTooLarge, counted.Text(MaxImportNodes))
 	}
 	// The text, counted each time an alias repeats it.
 	w.bytes += len(n.Value)

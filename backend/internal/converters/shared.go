@@ -79,7 +79,7 @@ func (u *unopenable) keep(name, address string) bool {
 }
 
 // notes is the result's line for the tiles (what: "tile", or Heimdall's "app") left out, or nil.
-func (u *unopenable) notes(what string) []string {
+func (u *unopenable) notes(what string) []Note {
 	if len(u.items) == 0 {
 		return nil
 	}
@@ -97,7 +97,7 @@ func (u *unopenable) notes(what string) []string {
 		folders = fmt.Sprintf(" No folder was made for %s, because every %s in %s was left out: %s.", countNoun(len(u.folders), "folder"), what, in, noteList(u.folders))
 	}
 	// The HOPS-file import's words for the same fact (review 3.6c list r14, R14-1; tenet 12).
-	return []string{fmt.Sprintf("Not brought in: %s with an address HOPS can't open: %s.%s To add one, make a tile in edit mode and give it an address HOPS can open.", countNoun(len(u.items), what), shown, folders)}
+	return []Note{checkNote(fmt.Sprintf("Not brought in: %s with an address HOPS can't open: %s.%s %s", countNoun(len(u.items), what), shown, folders, addTileAdvice))}
 }
 
 // linksFolder makes the "Links" folder from the header links (nil when none can be a tile), and
@@ -139,12 +139,13 @@ func linksFolder(links []headerLink, icons *iconTally, budget *importBudget, ope
 	return g, left, nil
 }
 
-// linksNote is the result's line for header links left out, or nil.
-func linksNote(whose string, left []string) []string {
+// linksNote is the result's line for header links left out, or nil, with the HOPS-file import's words for adding one
+// (review 3.6c list r15, R15-1).
+func linksNote(whose string, left []string) []Note {
 	if len(left) == 0 {
 		return nil
 	}
-	return []string{fmt.Sprintf("Not brought in: %s header links that can't be tiles: %s.", whose, strings.Join(left, "; "))}
+	return []Note{checkNote(fmt.Sprintf("Not brought in: %s header links that can't be tiles: %s. %s", whose, strings.Join(left, "; "), addTileAdvice))}
 }
 
 // noteTile is a note: heading and body text.

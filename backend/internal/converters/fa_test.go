@@ -132,11 +132,11 @@ func TestIconTallyNotes(t *testing.T) {
 	if i, _ := ic.tile("None"); i != genericIcon {
 		t.Errorf("None: %q", i)
 	}
-	all := strings.Join(ic.notes(), "\n")
+	all := strings.Join(texts(ic.notes()), "\n")
 	for _, want := range []string{
-		"Not brought in: Font Awesome Pro or unknown icons for 1 tile or folder: \"Pro\" (fal fa-rocket).",
-		"1 icon used the solid style: the regular style isn't in Font Awesome Free: \"Docs\".",
-		"icons for 1 folder",
+		"Not brought in: the Font Awesome Pro or unknown icon for 1 tile: \"Pro\" (fal fa-rocket).",
+		"1 icon is shown in Font Awesome's solid style, because its regular style isn't in Font Awesome Free: \"Docs\". Nothing to do.",
+		"the icon for 1 folder",
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("notes lack %q:\n%s", want, all)

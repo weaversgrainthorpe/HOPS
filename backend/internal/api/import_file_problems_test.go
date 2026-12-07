@@ -189,5 +189,5 @@ func TestImport_HeimdallFanOutRefused(t *testing.T) {
 	}
 	data, _ := json.Marshal(apps)
 	body, ct := importBody(t, data)
-	importRefused(t, body, ct, "more than 5000 tiles and folders", "Nothing was imported")
+	importRefused(t, body, ct, "more than 5,000 tiles and folders", "Nothing was imported")
 }

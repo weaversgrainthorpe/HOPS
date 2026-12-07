@@ -50,8 +50,8 @@ func TestExportImportWarning(t *testing.T) {
 
 	many := "[" + strings.Repeat("1,", converters.MaxImportNodes) + "1]"
 	got := importWarning(t, r, []byte(many))
-	if !strings.Contains(got, "can't be imported back into HOPS as it is: it has more than 250000 entries.") || !strings.Contains(got, "Settings › Backups") {
-		t.Fatalf("too many entries: %q", got)
+	if !strings.Contains(got, "can't be imported back into HOPS as it is: it holds more than 250,000 settings and values.") || !strings.Contains(got, "Settings › Backups") {
+		t.Fatalf("too big: %q", got)
 	}
 
 	if _, err := r.settings.Set(context.Background(), settings.KeyUploadMaxBytesImport, strconv.Itoa(settings.MB)); err != nil {

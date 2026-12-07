@@ -129,7 +129,7 @@ func TestNoConverterLineOverTheFixturesSaysItemOrEntry(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		var notes []string
+		var notes []Note
 		var err error
 		format, derr := DetectFormat(data)
 		switch {
@@ -147,7 +147,19 @@ func TestNoConverterLineOverTheFixturesSaysItemOrEntry(t *testing.T) {
 			continue
 		}
 		read++
-		lines := notes
+		// Review 3.6c list r15, R15-1 (R29 5–7): every note says what to do next, or that there is nothing to do.
+		for _, l := range texts(notes) {
+			if !strings.HasSuffix(l, "Nothing to do.") && !strings.Contains(l, "To ") {
+				t.Errorf("%s: a note says neither what to do nor \"Nothing to do.\": %s", filepath.Base(f), l)
+			}
+		}
+		// The flag set where the note is worded agrees with its words: under Nothing to do exactly when it says so.
+		for _, n := range notes {
+			if n.NothingToDo != strings.HasSuffix(n.Text, "Nothing to do.") {
+				t.Errorf("%s: flagged needs-nothing %v, but the note reads: %s", filepath.Base(f), n.NothingToDo, n.Text)
+			}
+		}
+		lines := texts(notes)
 		if err != nil {
 			lines = append(lines, err.Error())
 		}

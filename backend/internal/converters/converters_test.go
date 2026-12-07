@@ -97,7 +97,7 @@ func TestDetectFormatProblems(t *testing.T) {
 func TestConvertEmptyIsRefused(t *testing.T) {
 	for name, c := range map[string]struct {
 		in   string
-		conv func([]byte) ([]byte, []string, error)
+		conv func([]byte) ([]byte, []Note, error)
 		want string
 	}{
 		"homer, no services":   {"title: x\nservices: []\n", ConvertFromHomer, "no services with links"},

@@ -9,6 +9,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconnames"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Font Awesome in another dashboard's file (Task 144). Homer and Dashy name Font Awesome icons by
@@ -206,9 +207,10 @@ func convertFontAwesome(ref string) (string, faStatus) {
 type iconTally struct {
 	lostTiles, lostFolders []string        // icons HOPS can't draw (emoji, "favicon", a path on the old server)
 	lostWhy                map[string]bool // why, for each of those (lostReason)
-	notShipped             []string        // Dashboard Icons names HOPS's set lacks: `"Name" (hl-x)`
-	notShippedFolder       bool            // one of those is a folder's
-	faUnknown              []string        // Font Awesome Pro or unknown icons: `"Name" (fas fa-x)`
+	// Dashboard Icons names HOPS's set lacks, `"Name" (hl-x)`, tiles' and folders' apart (review 3.6c list r15, R15-2).
+	notShipped, notShippedFolders []string
+	// Font Awesome Pro or unknown icons, `"Name" (fas fa-x)`, tiles' and folders' apart.
+	faUnknown, faUnknownFolders []string
 	faSolid                []string        // regular icons only Free in solid
 }
 
@@ -292,11 +294,14 @@ func (t *iconTally) resolve(name string, folder bool, refs []string) (string, st
 		}
 	}
 	switch {
+	case unknownFA != "" && folder:
+		t.faUnknownFolders = append(t.faUnknownFolders, quotedName(name)+" ("+unknownFA+")")
 	case unknownFA != "":
 		t.faUnknown = append(t.faUnknown, quotedName(name)+" ("+unknownFA+")")
+	case notShipped != "" && folder:
+		t.notShippedFolders = append(t.notShippedFolders, quotedName(name)+" ("+notShipped+")")
 	case notShipped != "":
 		t.notShipped = append(t.notShipped, quotedName(name)+" ("+notShipped+")")
-		t.notShippedFolder = t.notShippedFolder || folder
 	case had && folder:
 		t.lostFolders = append(t.lostFolders, name)
 		t.lost(why)
@@ -316,25 +321,33 @@ func (t *iconTally) lost(why string) {
 	t.lostWhy[why] = true
 }
 
-// notes are the result's lines about icons: Pro or unknown Font Awesome icons, regular icons shown
-// solid, and icons HOPS can't draw.
-func (t *iconTally) notes() []string {
-	var out []string
-	if len(t.faUnknown) > 0 {
-		out = append(out, fmt.Sprintf("Not brought in: Font Awesome Pro or unknown icons for %s: %s. Font Awesome Free (built into HOPS) has no icon of that name. %s",
-			counted.Words(len(t.faUnknown), "tile or folder", "tiles or folders"), noteListAsIs(t.faUnknown), iconAdvice))
+// notes are the result's lines about icons: Pro or unknown Font Awesome icons, regular icons shown solid (nothing to
+// do), and icons HOPS can't draw; "the icon … it" for one and "icons … them" for several, each ending with what each
+// place now shows, for only the kinds there are (store.IconsNow; review 3.6c list r15, R15-1, R15-2).
+func (t *iconTally) notes() []Note {
+	var out []Note
+	if n := len(t.faUnknown) + len(t.faUnknownFolders); n > 0 {
+		what, has := "Font Awesome Pro or unknown icons for %s", "has no icons of those names"
+		if n == 1 {
+			what, has = "the Font Awesome Pro or unknown icon for %s", "has no icon of that name"
+		}
+		whats, names := tilesAndFolders(len(t.faUnknown), len(t.faUnknownFolders), noteListAsIs(t.faUnknown), noteListAsIs(t.faUnknownFolders))
+		out = append(out, checkNote(fmt.Sprintf("Not brought in: "+what+": %s. Font Awesome Free (built into HOPS) %s. %s",
+			whats, names, has, store.IconsNow(len(t.faUnknown), len(t.faUnknownFolders), 0, true))))
 	}
 	if len(t.faSolid) > 0 {
-		out = append(out, fmt.Sprintf("%s used the solid style: the regular style isn't in Font Awesome Free: %s.",
-			countNoun(len(t.faSolid), "icon"), noteList(t.faSolid)))
+		are := counted.Words(len(t.faSolid), "icon is", "icons are")
+		out = append(out, nothingNote(fmt.Sprintf("%s shown in Font Awesome's solid style, because its regular style isn't in Font Awesome Free: %s.",
+			are, noteList(t.faSolid))))
 	}
-	if len(t.notShipped) > 0 {
-		advice := iconAdvice
-		if t.notShippedFolder {
-			advice = folderIconAdvice
+	if n := len(t.notShipped) + len(t.notShippedFolders); n > 0 {
+		what, has := "icons for %s", "have no icons by those names"
+		if n == 1 {
+			what, has = "the icon for %s", "have no icon called that"
 		}
-		out = append(out, fmt.Sprintf("Not brought in: icons for %s, because HOPS's built-in icons (Dashboard Icons) have no icon called that: %s. %s",
-			counted.Words(len(t.notShipped), "tile or folder", "tiles or folders"), noteListAsIs(t.notShipped), advice))
+		whats, names := tilesAndFolders(len(t.notShipped), len(t.notShippedFolders), noteListAsIs(t.notShipped), noteListAsIs(t.notShippedFolders))
+		out = append(out, checkNote(fmt.Sprintf("Not brought in: "+what+", because HOPS's built-in icons (Dashboard Icons) %s: %s. %s",
+			whats, has, names, store.IconsNow(len(t.notShipped), len(t.notShippedFolders), 0, true))))
 	}
 	var whys []string
 	for _, w := range lostReasonOrder {

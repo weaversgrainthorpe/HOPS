@@ -111,12 +111,12 @@ func (f *importFields) note(owner, what string) {
 }
 
 // notes is the result's line about cut fields, or none.
-func (f *importFields) notes() []string {
+func (f *importFields) notes() []Note {
 	if len(f.cut) == 0 {
 		return nil
 	}
-	return []string{fmt.Sprintf("Cut to HOPS's limits (names %s characters, descriptions %s, addresses %s): %s. A cut address may no longer open the page it did: check those tiles.",
-		counted.Text(MaxImportNameRunes), counted.Text(MaxImportDescriptionRunes), counted.Text(MaxImportURLBytes), noteListAsIs(f.cut))}
+	return []Note{checkNote(fmt.Sprintf("Cut to HOPS's limits (names %s characters, descriptions %s, addresses %s): %s. A cut address may no longer open the page it did. To check one: %s.",
+		counted.Text(MaxImportNameRunes), counted.Text(MaxImportDescriptionRunes), counted.Text(MaxImportURLBytes), noteListAsIs(f.cut), tilePencil))}
 }
 
 // importBudget counts the bytes the dashboard will take as it is built.
@@ -136,10 +136,10 @@ func (b *importBudget) charge(parts ...string) error {
 
 // notes charges the result's notes (they go back in the preview and the result too), before they
 // are returned.
-func (b *importBudget) notes(lines []string) error {
+func (b *importBudget) notes(lines []Note) error {
 	n := 0
 	for _, l := range lines {
-		n += jsonLen(l) + 3 // its quotes and comma
+		n += jsonLen(l.Text) + 3 // its quotes and comma
 	}
 	return b.add(n)
 }

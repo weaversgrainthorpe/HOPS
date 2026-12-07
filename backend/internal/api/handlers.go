@@ -2104,7 +2104,11 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	}
 
 	var importedConfig configdoc.Obj // top level of the imported data (theme, settings, assets)
-	var notCarried []string          // what another dashboard's file had that HOPS couldn't bring in
+	var notCarried []string          // what another dashboard's file had that HOPS couldn't bring in (Check these)
+	// What another dashboard's file had that HOPS didn't bring in and that needs nothing from the admin, as its converter
+	// flagged it where it worded the note (under Nothing to do; review 3.6c list r15, R15-1).
+	var notCarriedNothing []string
+	var convNotes []converters.Note
 
 	if format == "hops-v3" {
 		if why := exportTypeProblem(fileData); why != "" {
@@ -2123,7 +2127,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		case "hops":
 			configJSON = fileData
 		case "homer":
-			configJSON, notCarried, err = converters.ConvertFromHomer(fileData)
+			configJSON, convNotes, err = converters.ConvertFromHomer(fileData)
 			if err != nil {
 				slog.Warn("import: Homer conversion failed", "component", "import", "error", err)
 				if fe := (*converters.FormatError)(nil); errors.As(err, &fe) {
@@ -2138,7 +2142,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				return
 			}
 		case "dashy":
-			configJSON, notCarried, err = converters.ConvertFromDashy(fileData)
+			configJSON, convNotes, err = converters.ConvertFromDashy(fileData)
 			if err != nil {
 				slog.Warn("import: Dashy conversion failed", "component", "import", "error", err)
 				if fe := (*converters.FormatError)(nil); errors.As(err, &fe) {
@@ -2153,14 +2157,14 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				return
 			}
 		case "heimdall-sqlite":
-			configJSON, notCarried, err = converters.ConvertFromHeimdallSQLite(fileData)
+			configJSON, convNotes, err = converters.ConvertFromHeimdallSQLite(fileData)
 			if err != nil {
 				slog.Warn("import: Heimdall database unreadable", "component", "import", "error", err)
 				writeJSONError(w, "Not imported: "+heimdallDatabaseProblem(err)+" Nothing was imported.", http.StatusBadRequest)
 				return
 			}
 		case "heimdall":
-			configJSON, notCarried, err = converters.ConvertFromHeimdall(fileData)
+			configJSON, convNotes, err = converters.ConvertFromHeimdall(fileData)
 			if err != nil {
 				slog.Warn("import: Heimdall conversion failed", "component", "import", "error", err)
 				if fe := (*converters.FormatError)(nil); errors.As(err, &fe) {
@@ -2178,6 +2182,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			writeJSONError(w, "HOPS can't import this kind of file. Choose a HOPS export, or a Homer, Dashy or Heimdall file. Nothing was imported.", http.StatusBadRequest)
 			return
 		}
+		notCarried, notCarriedNothing = splitConverterNotes(convNotes)
 		if err := json.Unmarshal(configJSON, &importedConfig); err != nil {
 			slog.Warn("import: converted file unreadable", "component", "import", "format", format, "error", err)
 			writeJSONError(w, plainFailureNext("The file was read, but HOPS couldn't turn it into dashboards. Nothing was imported", err, "See Settings › Logs."), http.StatusBadRequest)
@@ -2415,7 +2420,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			"kind":       importKinds[format],
 			"counts":     countImport(imported),
 			"dashboards": rows,
-			"notCarried": importLines{v2: v2Lines, other: notCarried, pictures: r.picturesTheFileLacks(importedConfig, imported).lines(), v2Nothing: v2NothingLines}.preview(),
+			"notCarried": importLines{v2: v2Lines, other: notCarried, pictures: r.picturesTheFileLacks(importedConfig, imported).lines(), nothing: notCarriedNothing, v2Nothing: v2NothingLines}.preview(),
 			"copyIn":     map[string]int{"backgrounds": copyBg, "icons": copyIcons},
 		})
 		return
@@ -2806,6 +2811,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				"dashboards have settings HOPS doesn't know, kept as they were") + "; " + listedBelow(n, groupNothingToDo))
 		}
 		say(v2NothingWords(len(v2Nothing)))
+		say(notCarriedNothingWords(len(notCarriedNothing)))
 		say(picturesUnusedWords(len(pictures.unused), pictures.held))
 		assetsUnused := pictures.unused
 		if assetsUnused == nil {
@@ -2825,6 +2831,8 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			"assetsRestored":  assetsRestored,
 			"notCarried":      carried,
 			"v2NothingToDo":   v2Nothing,
+			// The other dashboard's notes that need nothing, under Nothing to do (review 3.6c list r15, R15-1).
+			"notCarriedNothingToDo": nonNil(notCarriedNothing),
 			"unknownFields":   unknownLines,
 			"summary":         summary,
 		}

@@ -19,9 +19,9 @@ sections:
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := noteWith(t, notes, "Not brought in: icons for 1 tile")
+	n := noteWith(t, notes, "Not brought in: the icon for 1 tile")
 	t.Logf("IMPORT note (Dashy, an icon HOPS can't draw): %s", n)
-	if want := `Not brought in: icons for 1 tile, because HOPS can't draw them (an emoji): "Rocket". ` + wantIconAdvice; n != want {
+	if want := `Not brought in: the icon for 1 tile, because HOPS can't draw it (an emoji): "Rocket". ` + wantIconAdvice; n != want {
 		t.Errorf("Dashy emoji:\n got %q\nwant %q", n, want)
 	}
 	// A nameless tile left out for its address.
@@ -32,20 +32,20 @@ sections:
 	}
 
 	// Heimdall: icons uploaded to Heimdall.
-	_, notes = convertFixture(t, "heimdall-leftout.json", ConvertFromHeimdall)
+	_, notes = convertFixtureNotes(t, "heimdall-leftout.json", ConvertFromHeimdall)
 	n = noteWith(t, notes, "Not brought in: icons uploaded to Heimdall for 2 apps")
 	t.Logf("IMPORT note (Heimdall, uploaded icons): %s", n)
-	if want := `: "Iconed", "Enhanced". ` + wantIconAdvice; !strings.HasSuffix(n, want) {
+	if want := `: "Iconed", "Enhanced". ` + wantIconsAdvice; !strings.HasSuffix(n, want) {
 		t.Errorf("Heimdall:\n got %q\nwant it to end %q", n, want)
 	}
 
 	// Homer: a folder's icon on the old server.
-	_, notes = convertFixture(t, "homer-leftout.yml", ConvertFromHomer)
-	n = noteWith(t, notes, "Not brought in: icons for 1 folder")
+	_, notes = convertFixtureNotes(t, "homer-leftout.yml", ConvertFromHomer)
+	n = noteWith(t, notes, "Not brought in: the icon for 1 folder")
 	if want := `server): "Apps". ` + wantFolderIconAdvice; !strings.HasSuffix(n, want) {
 		t.Errorf("Homer folder:\n got %q\nwant it to end %q", n, want)
 	}
-	for _, all := range notes {
+	for _, all := range texts(notes) {
 		if strings.Contains(all, "(no name)") {
 			t.Errorf("a note says (no name): %s", all)
 		}

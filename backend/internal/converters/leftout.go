@@ -15,16 +15,13 @@ import (
 // its own name otherwise. Only the field names are listed, never their values (a value can be an
 // API key).
 
-// iconAdvice ends a note about icons HOPS couldn't bring in, with the clicks every other line gives (review 3.6c list
-// r11, R11-5).
-const iconAdvice = "Each got the plain icon, or one matched by its name when Auto-match icons is ticked. To choose another: " +
-	"open the dashboard, click the pencil in the top bar, then the tile's pencil, and click Edit icon."
-
 // leftKind is one kind of thing a level of the file can hold that HOPS doesn't bring in.
 type leftKind struct {
 	label  string   // what it is, in plain words: "tags"
 	keys   []string // the fields that hold it
 	advice string   // a sentence after the list, or ""
+	// nothing: the kind needs nothing from the admin; its note ends "Nothing to do." (review 3.6c list r15, R15-1).
+	nothing bool
 	// present reports whether a value really holds the thing (nil: any value but null does).
 	present func(v any) bool
 }
@@ -83,9 +80,9 @@ func (l *leftOut) kindOf(key string) (int, bool) {
 	return 0, false
 }
 
-// notes is one line per kind found, then one line for the fields HOPS doesn't know.
-func (l *leftOut) notes() []string {
-	var out []string
+// notes is one line per kind found, then one line for the fields HOPS doesn't know (kept out, nothing to do).
+func (l *leftOut) notes() []Note {
+	var out []Note
 	for i, k := range l.kinds {
 		names := l.byKind[i]
 		if len(names) == 0 {
@@ -95,7 +92,11 @@ func (l *leftOut) notes() []string {
 		if k.advice != "" {
 			line += " " + k.advice
 		}
-		out = append(out, line)
+		if k.nothing {
+			out = append(out, nothingNote(line))
+		} else {
+			out = append(out, checkNote(line))
+		}
 	}
 	if len(l.other) > 0 {
 		keys := sortedKeys(l.other)
@@ -103,7 +104,7 @@ func (l *leftOut) notes() []string {
 		for _, key := range keys[:min(len(keys), maxKeysListed)] {
 			parts = append(parts, fmt.Sprintf("%s (%s)", keyName(key), noteList(l.other[key])))
 		}
-		out = append(out, fmt.Sprintf("Not brought in: %s settings HOPS doesn't know: %s.", l.noun, keyListN(parts, len(keys), "; ")))
+		out = append(out, nothingNote(fmt.Sprintf("Not brought in: %s settings HOPS doesn't know: %s.", l.noun, keyListN(parts, len(keys), "; "))))
 	}
 	return out
 }
@@ -184,14 +185,17 @@ func pageLeftOut(whose string, fields map[string]any, used []string, kinds []pag
 	return []string{fmt.Sprintf("Not brought in: %s %s.", whose, joinAnd(parts))}
 }
 
-// withAdvice adds a sentence to the end of a one-line note (nothing when there is no note).
-func withAdvice(lines []string, advice string) []string {
+// pageNote is the page-wide line as a note (none when there is no line): with the advice that applies (a HOPS theme,
+// status checks), or, when none does, a note that needs nothing (review 3.6c list r15, R15-1).
+func pageNote(lines []string, advice ...string) []Note {
 	if len(lines) == 0 {
-		return lines
+		return nil
 	}
-	out := append([]string{}, lines...)
-	out[len(out)-1] += " " + advice
-	return out
+	line := lines[0]
+	if len(advice) == 0 {
+		return []Note{nothingNote(line)}
+	}
+	return []Note{checkNote(line + " " + strings.Join(advice, " "))}
 }
 
 // keysOf lists the field names of a map value.

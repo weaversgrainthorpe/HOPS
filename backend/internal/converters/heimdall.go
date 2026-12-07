@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/models"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Heimdall (Task 144). Two files are read: its export (GET /api/item, Heimdall 2.5.4 and later) and
@@ -135,7 +136,7 @@ type heimdallApp struct {
 // heimdallSource is the file the apps came from, for the result's words.
 type heimdallSource struct {
 	export bool     // the export (no icons in it), else the database
-	notes  []string // what the reader itself found left out (fields of the export)
+	notes  []Note // what the reader itself found left out (fields of the export)
 	// tagOrder is each tag's own place in Heimdall's tag bar (the database has it; the export doesn't).
 	tagOrder map[string]int
 	// tagColour is each tag's own colour, kept as its folder's colour (the database has it).
@@ -146,7 +147,7 @@ type heimdallSource struct {
 }
 
 // buildHeimdall lays the apps out as Heimdall shows them and returns the HOPS dashboard and notes.
-func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, error) {
+func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, error) {
 	// Every text cut to HOPS's limits first, before anything uses or copies it (budget.go), for the
 	// export and the database alike; and the bytes made counted as each tile is placed.
 	caps := &importFields{}
@@ -332,24 +333,34 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 
 	notes := caps.notes()
 	if len(enhanced) > 0 {
-		notes = append(notes, fmt.Sprintf("Not brought in: enhanced app settings on %s: %s. These are Heimdall's live information and can hold API keys, so HOPS never reads them.", countNoun(len(enhanced), "app"), noteList(enhanced)))
+		notes = append(notes, nothingNote(fmt.Sprintf("Not brought in: enhanced app settings on %s: %s. These are Heimdall's live information and can hold API keys, so HOPS never reads them.", countNoun(len(enhanced), "app"), noteList(enhanced))))
 	}
+	// Each app is a tile: what it shows now and the clicks, by how many (store.IconsNow; review 3.6c list r15, R15-2).
 	if len(uploaded) > 0 {
 		where := "the file isn't in Heimdall's export"
 		if !src.export {
 			where = "the file is in Heimdall's icons folder, not in its database"
 		}
-		notes = append(notes, fmt.Sprintf("Not brought in: icons uploaded to Heimdall for %s, because %s: %s. %s", countNoun(len(uploaded), "app"), where, noteList(uploaded), iconAdvice))
+		what := "icons uploaded to Heimdall for %s"
+		if len(uploaded) == 1 {
+			what = "the icon uploaded to Heimdall for %s"
+		}
+		notes = append(notes, checkNote(fmt.Sprintf("Not brought in: "+what+", because %s: %s. %s", countNoun(len(uploaded), "app"), where, noteList(uploaded), store.IconsNow(len(uploaded), 0, 0, true))))
 	}
 	if len(noIcon) > 0 {
-		notes = append(notes, fmt.Sprintf("Not brought in: icons for %s, because HOPS has no built-in icon for them: %s. %s", countNoun(len(noIcon), "app"), noteList(noIcon), iconAdvice))
+		what := "icons for %s, because HOPS has no built-in icon for them"
+		if len(noIcon) == 1 {
+			what = "the icon for %s, because HOPS has no built-in icon for it"
+		}
+		notes = append(notes, checkNote(fmt.Sprintf("Not brought in: "+what+": %s. %s", countNoun(len(noIcon), "app"), noteList(noIcon), store.IconsNow(len(noIcon), 0, 0, true))))
 	}
 	if len(secondDescriptions) > 0 {
-		notes = append(notes, fmt.Sprintf("Not brought in: descriptions on %s, because each also had an app description, which HOPS used: %s.", countNoun(len(secondDescriptions), "app"), noteList(secondDescriptions)))
+		// The tile dialog's Description (EntryEditModal; review 3.6c list r15, R15-1).
+		notes = append(notes, checkNote(fmt.Sprintf("Not brought in: descriptions on %s, because each also had an app description, which HOPS used: %s. To use the other one instead: %s, and change Description.", countNoun(len(secondDescriptions), "app"), noteList(secondDescriptions), tilePencil)))
 	}
 	notes = append(notes, unusable.notes("app")...)
 	if src.export && hasTags {
-		notes = append(notes, "A Heimdall export doesn't say which apps were also on Heimdall's home dashboard, so an app in a tag is only in its tag's folder (Home has only the apps with no tag). To bring that in too, import Heimdall's database, app.sqlite, instead.")
+		notes = append(notes, checkNote("A Heimdall export doesn't say which apps were also on Heimdall's home dashboard, so an app in a tag is only in its tag's folder (Home has only the apps with no tag). To bring that in too, import Heimdall's database, app.sqlite, instead."))
 	}
 	// A hidden tag is listed only when it is a folder here: one whose apps were all left out made none.
 	var hidden []string
@@ -363,7 +374,7 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 		if len(hidden) > 1 {
 			were = counted.Text(len(hidden)) + " tags weren't"
 		}
-		notes = append(notes, fmt.Sprintf("Not brought in: that %s shown on Heimdall's home dashboard or tag list: %s. HOPS shows each tag's folder like any other; to hide one, delete the folder in edit mode, or close it so it starts closed.", were, noteList(hidden)))
+		notes = append(notes, checkNote(fmt.Sprintf("Not brought in: that %s shown on Heimdall's home dashboard or tag list: %s. HOPS shows each tag's folder like any other. To hide one, delete the folder in edit mode, or close it so it starts closed.", were, noteList(hidden))))
 	}
 	notes = append(notes, src.notes...)
 	if tileCount(dashboard) == 0 && len(unusable.items) > 0 {
@@ -428,7 +439,7 @@ func rawInt(r json.RawMessage) int {
 }
 
 // ConvertFromHeimdall converts a Heimdall export (GET /api/item) to HOPS format.
-func ConvertFromHeimdall(jsonData []byte) ([]byte, []string, error) {
+func ConvertFromHeimdall(jsonData []byte) ([]byte, []Note, error) {
 	if err := CheckImportLimits(jsonData); err != nil {
 		return nil, nil, err
 	}
@@ -445,7 +456,7 @@ func ConvertFromHeimdall(jsonData []byte) ([]byte, []string, error) {
 	// in; the enhanced settings are their own line (buildHeimdall).
 	fields := newLeftOut("app", []string{"title", "colour", "url", "description", "appdescription", "tags", "icon",
 		"pinned", "id", "appid", "class", "type", "order", "pinned_order", "user_id", "created_at", "updated_at", "deleted_at", "role"},
-		leftKind{label: "colours HOPS can't read", keys: []string{"colour"},
+		leftKind{label: "colours HOPS can't read", keys: []string{"colour"}, advice: colourAdvice,
 			present: func(v any) bool { s := asString(v); return s != "" && !strings.HasPrefix(s, "#") }},
 	)
 	apps := make([]heimdallApp, 0, len(items))

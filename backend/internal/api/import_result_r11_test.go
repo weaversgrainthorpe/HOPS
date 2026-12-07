@@ -177,7 +177,8 @@ func TestImportBroughtInIsItsOwnSentencesAndPicturesAreSaidOnce(t *testing.T) {
 	router, _ := setupTestRouter(t)
 	_, res := newClient(t, router).importFile(homer)
 	want := `From a Homer file: added 1 dashboard, "Demo dashboard". The import also brought in 7 Font Awesome icons (built into HOPS: ` +
-		`they show with no internet). 3 parts of the file couldn't come across as they were; each is listed below, under Check these.`
+		`they show with no internet). 2 parts of the file couldn't come across as they were; each is listed below, under Check these. ` +
+		`1 part of the file couldn't come across as it was, and needs nothing from you; it is listed below, under Nothing to do.`
 	if msg := res["message"].(string); msg != want {
 		t.Errorf("message:\n got %q\nwant %q", msg, want)
 	}

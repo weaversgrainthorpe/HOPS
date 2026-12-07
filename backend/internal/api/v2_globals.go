@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/converters"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
@@ -152,13 +153,46 @@ func listedBelow(n int, heading string) string {
 // are known, and every other line (a converter's, the addresses', the clean-up's, the pictures copied from other
 // sites). pictures are the preview's own lines for the pictures the file says it lacks (previewPictures.lines): the
 // import says those itself, one line each, once it has tried them. Never picked by position (review 3.6c list r4, R4-9).
-type importLines struct{ v2, other, pictures, v2Nothing []string }
+type importLines struct{ v2, other, pictures, nothing, v2Nothing []string }
 
 // preview is the one list the preview shows, ordered by need as the result is: HOPS 2's settings that need something,
-// then the rest, then the pictures the file lacks, then HOPS 2's settings that need nothing (review 3.6c list r11,
-// R11-3; r12, R12-9); never null.
+// then the rest, then the pictures the file lacks, then another dashboard's notes that need nothing and HOPS 2's
+// settings that need nothing (review 3.6c list r11, R11-3; r12, R12-9; r15, R15-1); never null.
 func (l importLines) preview() []string {
-	return append(append(append(append([]string{}, l.v2...), l.other...), l.pictures...), l.v2Nothing...)
+	return append(append(append(append(append([]string{}, l.v2...), l.other...), l.pictures...), l.nothing...), l.v2Nothing...)
+}
+
+// splitConverterNotes keeps another dashboard's notes apart by what each needs, as its converter flagged it where it
+// worded the note, never by reading its words (review 3.6c list r15, R15-1): check, under Check these, and nothing,
+// under Nothing to do.
+func splitConverterNotes(notes []converters.Note) (check, nothing []string) {
+	for _, n := range notes {
+		if n.NothingToDo {
+			nothing = append(nothing, n.Text)
+		} else {
+			check = append(check, n.Text)
+		}
+	}
+	return check, nothing
+}
+
+// notCarriedNothingWords is the import result's sentence for n notes of another dashboard's file that need nothing
+// (under Nothing to do; review 3.6c list r15, R15-1). "" for none.
+func notCarriedNothingWords(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return ". " + counted.Words(n, "part of the file couldn't come across as it was, and needs nothing from you",
+		"parts of the file couldn't come across as they were, and need nothing from you") + "; " +
+		listedBelow(n, groupNothingToDo)
+}
+
+// nonNil is l, or an empty list (an answer's list is never null).
+func nonNil(l []string) []string {
+	if l == nil {
+		return []string{}
+	}
+	return l
 }
 
 // after is the list the import's result shows: HOPS 2's settings as worded after the choices, then the rest.

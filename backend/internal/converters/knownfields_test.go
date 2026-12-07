@@ -12,7 +12,7 @@ import (
 // does, has no field HOPS does not know: the converters build HOPS's own
 // types, so nothing foreign passes through to be reported.
 func TestConvertedFilesHaveNoUnknownFields(t *testing.T) {
-	cases := map[string]func([]byte) ([]byte, []string, error){
+	cases := map[string]func([]byte) ([]byte, []Note, error){
 		"homer-homelab.yml":     ConvertFromHomer,
 		"homer-upstream.yml":    ConvertFromHomer,
 		"dashy-homelab.yml":     ConvertFromDashy,

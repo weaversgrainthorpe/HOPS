@@ -8,6 +8,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Task 166: ONE shared step every import goes through (Homer, Dashy, Heimdall and HOPS files alike:
@@ -196,9 +197,8 @@ func (c importCleanup) lines(dashboards int) []string {
 }
 
 // iconSetsNow is what each place that lost an icon from a set HOPS doesn't include now shows, and the clicks to choose
-// another, naming only the kinds there are (review 3.6c list r14, R14-3; the converters' iconAdvice and
-// folderIconAdvice): a tile shows HOPS's plain icon (its pencil, Edit icon), a folder or a tab no icon (its pencil, or
-// the pencil next to the tab's name, Choose an icon). "The" for one of a kind, "each" for several.
+// another, naming only the kinds there are: the one sentence the converters' icon lines end with too (store.IconsNow;
+// review 3.6c list r14, R14-3; r15, R15-2).
 func iconSetsNow(places []cleanedPlace) string {
 	var tiles, folders, tabs int
 	for _, p := range places {
@@ -211,33 +211,7 @@ func iconSetsNow(places []cleanedPlace) string {
 			tiles++
 		}
 	}
-	const top = "open the dashboard, click the pencil in the top bar, then "
-	// The folders' and tabs' part: who has no icon, and the pencil to click.
-	var none, pencil string
-	switch {
-	case folders > 0 && tabs > 0:
-		none, pencil = "each folder or tab", "the folder's pencil or the pencil next to the tab's name"
-	case folders == 1:
-		none, pencil = "the folder", "the folder's pencil"
-	case folders > 1:
-		none, pencil = "each folder", "the folder's pencil"
-	case tabs == 1:
-		none, pencil = "the tab", "the pencil next to the tab's name"
-	case tabs > 1:
-		none, pencil = "each tab", "the pencil next to the tab's name"
-	}
-	tile := "each tile"
-	if tiles == 1 {
-		tile = "the tile"
-	}
-	switch {
-	case tiles > 0 && none == "":
-		return capitalize(tile) + " now shows HOPS's plain icon. To choose another: " + top + "the tile's pencil, and click Edit icon."
-	case tiles == 0:
-		return capitalize(none) + " now has no icon. To choose one: " + top + pencil + ", and click Choose an icon."
-	}
-	return capitalize(tile) + " now shows HOPS's plain icon, and " + none + " has no icon. To choose one: " + top +
-		"the tile's pencil and click Edit icon, or " + pencil + " and click Choose an icon."
+	return store.IconsNow(tiles, folders, tabs, false)
 }
 
 // forEachIconName calls fn with each dashboard's, tab's, folder's and tile's icon name in doc.

@@ -21,6 +21,8 @@ export interface ImportResult {
   unknownFields?: string[] | null;
   /** HOPS 2's settings in the file that need nothing (the server's store says which; review 3.6c list r10, R10-2). */
   v2NothingToDo?: string[] | null;
+  /** What the other dashboard's file had that couldn't come across and needs nothing (review 3.6c list r15, R15-1). */
+  notCarriedNothingToDo?: string[] | null;
   /** Each picture of the file that couldn't be added but that nothing imported shows (the server words it, ending
    * "Nothing to do."; review 3.6c list r11, R11-2; r12, R12-2; r13, R13-8). */
   assetsUnused?: string[] | null;
@@ -201,8 +203,9 @@ export const ICON_MATCH_FAILED =
  * - You may want to look at (importNotes; no colour change): changed, nothing lost, worth a look: tiles whose size
  *   became Medium, folders made bigger.
  * - Nothing to do (importNothingToDo): kept or tidied, nothing the admin sees changed: settings HOPS doesn't know,
- *   kept as they were, HOPS 2's settings that change nothing you see (v2NothingToDo), and pictures of the file that
- *   couldn't be added but that nothing imported shows (assetsUnused).
+ *   kept as they were, HOPS 2's settings that change nothing you see (v2NothingToDo), the other dashboard's notes
+ *   that need nothing (notCarriedNothingToDo), and pictures of the file that couldn't be added but that nothing
+ *   imported shows (assetsUnused).
  * Every line ends with a full stop (review 3.6c list r9, R9-5).
  */
 
@@ -215,9 +218,14 @@ export function importNotes(r: ImportResult): string[] {
 }
 
 /** What an import kept as it was, or couldn't keep with nothing the admin sees changed (settings HOPS doesn't know;
- * HOPS 2's settings that need nothing; pictures nothing used). */
+ * HOPS 2's settings and the other dashboard's notes that need nothing; pictures nothing used). */
 export function importNothingToDo(r: ImportResult): string[] {
-  return [...(r.unknownFields ?? []), ...(r.v2NothingToDo ?? []), ...(r.assetsUnused ?? [])];
+  return [
+    ...(r.unknownFields ?? []),
+    ...(r.v2NothingToDo ?? []),
+    ...(r.notCarriedNothingToDo ?? []),
+    ...(r.assetsUnused ?? [])
+  ];
 }
 
 /**

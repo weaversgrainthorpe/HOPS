@@ -57,7 +57,10 @@ func TestImportPreviewIsADryRunWithTheImportsCounts(t *testing.T) {
 			}
 			// The import also lists the pictures at other sites it couldn't copy in and removed (Task 195:
 			// here every outside name "doesn't exist"); the preview fetches nothing, so it can't.
-			if !reflect.DeepEqual(prev["notCarried"], withoutCopyLines(res["notCarried"])) {
+			// The preview's one list ends with the notes that need nothing, which the result keeps under Nothing to do
+			// (review 3.6c list r15, R15-1).
+			both := append(append([]any{}, withoutCopyLines(res["notCarried"]).([]any)...), res["notCarriedNothingToDo"].([]any)...)
+			if !reflect.DeepEqual(prev["notCarried"], both) {
 				t.Errorf("preview notes != import notes")
 			}
 			// And what was stored has those counts (icons counted before matching by name, which is

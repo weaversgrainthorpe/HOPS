@@ -18,6 +18,33 @@ import (
 // one line per kind of thing in the file that could not be carried over, naming the tiles or
 // sections, so an import never loses anything silently.
 
+// Note is one line of what an import couldn't bring in as it was. Each says how much it matters and what to do next,
+// or ends "Nothing to do." (review 3.6c list r15, R15-1; R29 5–7). NothingToDo is set where the note is worded
+// (nothingNote), never read back from its words: the import lists such a note under Nothing to do, any other under
+// Check these.
+type Note struct {
+	Text        string
+	NothingToDo bool
+}
+
+// nothingToDo ends a note that needs nothing from the admin.
+const nothingToDo = "Nothing to do."
+
+// checkNote is a note that asks something of the admin (it says what to do).
+func checkNote(text string) Note { return Note{Text: text} }
+
+// nothingNote is a note that needs nothing from the admin: its words end "Nothing to do." and it is flagged so.
+func nothingNote(text string) Note { return Note{Text: text + " " + nothingToDo, NothingToDo: true} }
+
+// checkNotes are lines that each ask something of the admin.
+func checkNotes(texts []string) []Note {
+	out := make([]Note, 0, len(texts))
+	for _, t := range texts {
+		out = append(out, checkNote(t))
+	}
+	return out
+}
+
 // genericIcon is the placeholder for a tile with no usable icon; the import's icon matching
 // replaces it with one matched by the tile's name where it can.
 const genericIcon = "mdi:application"
@@ -198,51 +225,66 @@ func quotedName(name string) string {
 	return strconv.Quote(name)
 }
 
-// iconNote lists the tiles and folders whose icon HOPS can't draw, and why (each reason that applies).
-func iconNote(lostTiles, lostFolders, whys []string) []string {
+// iconNote lists the tiles and folders whose icon HOPS can't draw, and why (each reason that applies), "the icon … it"
+// for one and "icons … them" for several, ending with what each now shows and the clicks to choose another, for only
+// the kinds there are (store.IconsNow; review 3.6c list r15, R15-2).
+func iconNote(lostTiles, lostFolders, whys []string) []Note {
 	if len(lostTiles) == 0 && len(lostFolders) == 0 {
 		return nil
-	}
-	var whats []string
-	names := noteList(lostTiles)
-	advice := iconAdvice
-	if len(lostTiles) > 0 {
-		whats = append(whats, countNoun(len(lostTiles), "tile"))
-	}
-	if len(lostFolders) > 0 {
-		whats = append(whats, countNoun(len(lostFolders), "folder"))
-		advice = folderIconAdvice
-		if names != "" {
-			names += "; folders: " + noteList(lostFolders)
-		} else {
-			names = noteList(lostFolders)
-		}
 	}
 	why := "icons HOPS doesn't have"
 	if len(whys) > 0 {
 		why = joinOr(whys)
 	}
-	return []string{fmt.Sprintf("Not brought in: icons for %s, because HOPS can't draw them (%s): %s. %s", joinAnd(whats), why, names, advice)}
+	what := "icons for %s, because HOPS can't draw them"
+	if len(lostTiles)+len(lostFolders) == 1 {
+		what = "the icon for %s, because HOPS can't draw it"
+	}
+	whats, names := tilesAndFolders(len(lostTiles), len(lostFolders), noteList(lostTiles), noteList(lostFolders))
+	return []Note{checkNote(fmt.Sprintf("Not brought in: "+what+" (%s): %s. %s", whats, why, names,
+		store.IconsNow(len(lostTiles), len(lostFolders), 0, true)))}
 }
 
-// folderIconAdvice ends a note about icons that names folders: a folder lost its icon has none, so its button is
-// Choose an icon (TileIconField), a tile's Edit icon (review 3.6c list r11, R11-5).
-const folderIconAdvice = "Each tile got the plain icon, or one matched by its name when Auto-match icons is ticked, and " +
-	"each folder has no icon. To choose one: open the dashboard, click the pencil in the top bar, then the tile's " +
-	"pencil and click Edit icon, or the folder's pencil and click Choose an icon."
+// tilesAndFolders is "1 tile and 2 folders" and the names listed: the tiles', then "; folders: " and the folders'
+// (only the folders' when there are no tiles).
+func tilesAndFolders(tiles, folders int, tileNames, folderNames string) (whats, names string) {
+	var parts []string
+	if tiles > 0 {
+		parts = append(parts, countNoun(tiles, "tile"))
+		names = tileNames
+	}
+	if folders > 0 {
+		parts = append(parts, countNoun(folders, "folder"))
+		if names != "" {
+			names += "; folders: " + folderNames
+		} else {
+			names = folderNames
+		}
+	}
+	return joinAnd(parts), names
+}
 
 // tagsAdvice ends a note that lists tags: HOPS makes no folders for them, but one can by hand.
-const tagsAdvice = "HOPS has no tags: to keep a tag's tiles together, make a folder for each tag in edit mode and move its tiles into it."
+const tagsAdvice = "HOPS has no tags. To keep a tag's tiles together, make a folder for each tag in edit mode and move its tiles into it."
 
 // themeAdvice ends a note that lists another dashboard's theme: HOPS's one wording for the step (store; review 3.6c
 // list r2, N4: tenet 12).
 const themeAdvice = "To choose a HOPS theme in this browser: " + store.ChooseThemePreset + "."
 
-// statusAdvice ends a note that lists another dashboard's status checks.
-const statusAdvice = "Imported tiles start with status checks Off: to turn one on, open the tile's dialog in edit mode and use Status check."
+// tilePencil is the one click path to a tile's dialog (review 3.6c list r11, R11-5; r15, R15-3).
+const tilePencil = "open the dashboard, click the pencil in the top bar, then the tile's pencil"
 
-// colourAdvice ends a note that lists tile colours.
-const colourAdvice = "To set one, open the tile's dialog in edit mode and use Colour."
+// statusAdvice ends a note that lists another dashboard's status checks (StatusCheckSetting's "Status check").
+const statusAdvice = "Imported tiles start with status checks Off. To turn one on: " + tilePencil + ", and use Status check."
+
+// colourAdvice ends a note that lists tile colours (ColourBlock's "Colour").
+const colourAdvice = "To set one: " + tilePencil + ", and use Colour."
+
+// opensAdvice ends the note of tiles that opened another way in the old dashboard.
+const opensAdvice = "To change how one opens: " + tilePencil + "."
+
+// addTileAdvice ends a note of links left out: the HOPS-file import's words (shared.go; review 3.6c list r14, R14-1).
+const addTileAdvice = "To add one, make a tile in edit mode and give it an address HOPS can open."
 
 // statusOff is an imported tile's status-check setting: {"enabled": false}.
 // Imported tiles arrive Off; the user turns checks On per tile.
@@ -252,7 +294,7 @@ func statusOff() *models.StatusCheck {
 }
 
 // ConvertFromHomer converts Homer config to HOPS format
-func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
+func ConvertFromHomer(yamlData []byte) ([]byte, []Note, error) {
 	if err := CheckImportLimits(yamlData); err != nil {
 		return nil, nil, err
 	}
@@ -273,9 +315,10 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	tiles := newLeftOut("tile", []string{"name", "logo", "icon", "subtitle", "url", "target"},
 		leftKind{label: "tags", keys: []string{"tag", "tagstyle"}, advice: tagsAdvice},
 		// A smart card's own settings (where it reads from, its key) are part of the card.
-		leftKind{label: "smart cards (Homer's live information; here they are plain links)",
-			keys: []string{"type", "endpoint", "apikey", "useCredentials", "headers", "updateIntervalMs"}},
-		leftKind{label: "search keywords", keys: []string{"keywords"}},
+		leftKind{label: "smart cards (Homer's live information)",
+			keys:    []string{"type", "endpoint", "apikey", "useCredentials", "headers", "updateIntervalMs"},
+			advice:  "HOPS shows no live information on a tile, so each is a plain link.", nothing: true},
+		leftKind{label: "search keywords", keys: []string{"keywords"}, advice: "HOPS's search has no keywords.", nothing: true},
 		leftKind{label: "background colours", keys: []string{"background"}, advice: colourAdvice},
 	)
 	folders := newLeftOut("folder", []string{"name", "items", "icon", "logo"})
@@ -293,7 +336,7 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	// The top of the tab: the message (with the subtitle as its first line) as a note, then the
 	// header links as a "Links" folder. HOPS dashboards have no description, so the subtitle goes
 	// in the note; with no message it is a note of its own.
-	var messageNotes []string
+	var messageNotes []Note
 	if g, more := homerMessage(homer, raw); g != nil {
 		if err := budget.group(g); err != nil {
 			return nil, nil, err
@@ -370,7 +413,7 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 
 	notes := append(fields.notes(), icons.notes()...)
 	if len(otherTargets) > 0 {
-		notes = append(notes, fmt.Sprintf("These tiles opened another way in Homer and now open in a new tab: %s.", noteListAsIs(otherTargets)))
+		notes = append(notes, checkNote(fmt.Sprintf("These tiles opened another way in Homer and now open in a new tab: %s. %s", noteListAsIs(otherTargets), opensAdvice)))
 	}
 	notes = append(notes, messageNotes...)
 	notes = append(notes, linksNote("Homer's", linksLeft)...)
@@ -386,10 +429,11 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 		{key: "icon", label: logoLabel(homer.Logo)},
 		{key: "columns", label: "number of columns"},
 	})
+	var pageAdvice []string
 	if raw["theme"] != nil || raw["colors"] != nil || raw["stylesheet"] != nil {
-		page = withAdvice(page, themeAdvice)
+		pageAdvice = append(pageAdvice, themeAdvice)
 	}
-	notes = append(notes, page...)
+	notes = append(notes, pageNote(page, pageAdvice...)...)
 	if tileCount(dashboard) == 0 && len(unusable.items) > 0 {
 		return nil, nil, noneOpenable("Homer file", "tile", unusable)
 	}
@@ -482,7 +526,7 @@ func capDashy(d *DashyConfig, f *importFields) {
 // noneOpenable is the refusal of a file whose every item was left out for its address: nothing is
 // left to import, and the reason is the items' own.
 func noneOpenable(what, noun string, u *unopenable) error {
-	return &FormatError{ProblemEmpty, fmt.Sprintf("HOPS read this %s, but none of its %ss has an address HOPS can open, so there is nothing to import. %s", what, noun, strings.TrimPrefix(u.notes(noun)[0], "Not brought in: "))}
+	return &FormatError{ProblemEmpty, fmt.Sprintf("HOPS read this %s, but none of its %ss has an address HOPS can open, so there is nothing to import. %s", what, noun, strings.TrimPrefix(u.notes(noun)[0].Text, "Not brought in: "))}
 }
 
 // homerOpenMode is how a tile opens, from a Homer target; another kind of target is listed (when
@@ -512,8 +556,8 @@ func logoLabel(logo string) string {
 // homerMessage is the folder holding Homer's message as a note (its title the heading, its HTML
 // content as plain text), with the subtitle as the note's first line; with no message, a note of the
 // subtitle alone; nil when there is neither. The lines are what of the message isn't brought in.
-func homerMessage(homer HomerConfig, raw map[string]any) (*models.Group, []string) {
-	var notes []string
+func homerMessage(homer HomerConfig, raw map[string]any) (*models.Group, []Note) {
+	var notes []Note
 	subtitle := strings.TrimSpace(homer.Subtitle)
 	m := homer.Message
 	var heading, body string
@@ -525,7 +569,7 @@ func homerMessage(homer HomerConfig, raw map[string]any) (*models.Group, []strin
 		body, htmlCut = htmlToText(m.Content)
 		messageCut = htmlCut
 		if u := strings.TrimSpace(m.URL); u != "" {
-			notes = append(notes, "Not brought in: Homer's message from an address (Homer read it from that address each time; a HOPS note holds its own text).")
+			notes = append(notes, checkNote("Not brought in: Homer's message from an address (Homer read it from that address each time; a HOPS note holds its own text). To show its text, make a note in edit mode and type it in."))
 		}
 		// Its look and how it updated (style, icon, refreshInterval, mapping) belong to Homer's box.
 		var look []string
@@ -537,7 +581,7 @@ func homerMessage(homer HomerConfig, raw map[string]any) (*models.Group, []strin
 			}
 		}
 		if len(look) > 0 {
-			notes = append(notes, fmt.Sprintf("Not brought in: Homer's message settings %s (a HOPS note has its own look).", keyList(look, ", ")))
+			notes = append(notes, nothingNote(fmt.Sprintf("Not brought in: Homer's message settings %s (a HOPS note has its own look).", keyList(look, ", "))))
 		}
 	}
 	if heading == "" && body == "" {
@@ -552,7 +596,7 @@ func homerMessage(homer HomerConfig, raw map[string]any) (*models.Group, []strin
 	}
 	body, cut := capNote(body)
 	if cut || messageCut {
-		notes = append(notes, "Homer's message was longer than a HOPS note holds ("+counted.Text(MaxNoteRunes)+" characters): the note has its start.")
+		notes = append(notes, checkNote("Homer's message was longer than a HOPS note holds ("+counted.Text(MaxNoteRunes)+" characters): the note has its start. To keep the rest, copy it from Homer's config.yml into another note in edit mode."))
 	}
 	g := &models.Group{ID: "group-message", Name: folder, Entries: []models.Entry{noteTile("entry-message", heading, body)}}
 	return g, notes
@@ -624,7 +668,7 @@ func dashyTile(item DashyItem, id string, order int, icons *iconTally, otherTarg
 }
 
 // ConvertFromDashy converts Dashy config to HOPS format
-func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
+func ConvertFromDashy(yamlData []byte) ([]byte, []Note, error) {
 	if err := CheckImportLimits(yamlData); err != nil {
 		return nil, nil, err
 	}
@@ -648,11 +692,13 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 		leftKind{label: "tags", keys: []string{"tags"}, advice: tagsAdvice},
 		leftKind{label: "status checks", keys: []string{"statusCheck", "statusCheckUrl", "statusCheckHeaders", "statusCheckAllowInsecure", "statusCheckAcceptCodes", "statusCheckMaxRedirects"}, present: truthy, advice: statusAdvice},
 		leftKind{label: "colours", keys: []string{"color", "backgroundColor"}, advice: colourAdvice},
-		leftKind{label: "keyboard shortcuts", keys: []string{"hotkey"}},
+		leftKind{label: "keyboard shortcuts", keys: []string{"hotkey"}, advice: "HOPS has no keyboard shortcut for a tile.", nothing: true},
 	)
 	folders := newLeftOut("folder", []string{"name", "items", "widgets", "icon", "id"},
 		// displayData.collapsed is brought in (the folder starts closed); the rest isn't.
-		leftKind{label: "display settings", keys: []string{"displayData"}, present: func(v any) bool {
+		leftKind{label: "display settings", keys: []string{"displayData"},
+			advice: "The folder takes HOPS's own look. To change it: open the dashboard, click the pencil in the top bar, then the folder's pencil.",
+			present: func(v any) bool {
 			for _, k := range keysOf(v) {
 				if k != "collapsed" {
 					return true
@@ -793,22 +839,27 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 
 	notes := append(fields.notes(), icons.notes()...)
 	if len(widgetSections) > 0 {
-		notes = append(notes, fmt.Sprintf("Not brought in: Dashy widgets, which HOPS doesn't have, in these sections (a section with only widgets was not imported): %s.", noteList(widgetSections)))
+		notes = append(notes, nothingNote(fmt.Sprintf("Not brought in: Dashy widgets, which HOPS doesn't have, in these sections (a section with only widgets was not imported): %s.", noteList(widgetSections))))
 	}
 	if len(otherTargets) > 0 {
-		notes = append(notes, fmt.Sprintf("These tiles opened another way in Dashy and now open in a new tab: %s.", noteListAsIs(otherTargets)))
+		notes = append(notes, checkNote(fmt.Sprintf("These tiles opened another way in Dashy and now open in a new tab: %s. %s", noteListAsIs(otherTargets), opensAdvice)))
 	}
 	if len(nestedSubs) > 0 {
-		notes = append(notes, fmt.Sprintf("Not brought in: grouped links inside grouped links on %s: %s.", countNoun(len(nestedSubs), "tile"), noteList(nestedSubs)))
+		notes = append(notes, checkNote(fmt.Sprintf("Not brought in: grouped links inside grouped links on %s: %s. To add one, make a tile in edit mode and give it the link's address.", countNoun(len(nestedSubs), "tile"), noteList(nestedSubs))))
 	}
 	if len(dashy.Pages) > 0 {
 		var pages []string
 		for _, p := range dashy.Pages {
 			pages = append(pages, p.Name)
 		}
-		// Counted words that agree with the count (review 3.6c list r4, R4-4), from the reader's side: "this file".
-		notes = append(notes, "This file links "+counted.Words(len(pages), "other Dashy page, which is in a file of its own; to bring it in, import that file too",
-			"other Dashy pages, each in a file of its own; to bring them in, import each of those files too")+": "+noteList(pages)+".")
+		// Counted words that agree with the count (review 3.6c list r4, R4-4), from the reader's side: "this file"; what to
+		// do in a sentence of its own (review 3.6c list r15, R15-1).
+		next := "To bring it in, import that file too."
+		if len(pages) > 1 {
+			next = "To bring them in, import each of those files too."
+		}
+		notes = append(notes, checkNote("This file links "+counted.Words(len(pages), "other Dashy page, which is in a file of its own",
+			"other Dashy pages, each in a file of its own")+": "+noteList(pages)+". "+next))
 	}
 	notes = append(notes, linksNote("Dashy's", linksLeft)...)
 	notes = append(notes, unusable.notes("tile")...)
@@ -824,19 +875,20 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 	for k, v := range asMap(raw["pageInfo"]) {
 		page["pageInfo."+k] = v
 	}
-	pageNote := pageLeftOut("Dashy's", page, []string{"sections", "pages", "pageInfo.title", "pageInfo.navLinks", "pageInfo.description"}, []pageKind{
+	pageLine := pageLeftOut("Dashy's", page, []string{"sections", "pages", "pageInfo.title", "pageInfo.navLinks", "pageInfo.description"}, []pageKind{
 		{key: "appConfig", label: "app settings", names: dashyAppNames},
 		{key: "pageInfo.footerText", label: "footer"},
 		{key: "pageInfo.logo", label: logoLabel(dashy.PageInfo.Logo)},
 	})
 	app := asMap(raw["appConfig"])
+	var pageAdvice []string
 	if truthy(app["statusCheck"]) {
-		pageNote = withAdvice(pageNote, statusAdvice)
+		pageAdvice = append(pageAdvice, statusAdvice)
 	}
 	if app["theme"] != nil || app["cssThemes"] != nil || app["colorPalette"] != nil {
-		pageNote = withAdvice(pageNote, themeAdvice)
+		pageAdvice = append(pageAdvice, themeAdvice)
 	}
-	notes = append(notes, pageNote...)
+	notes = append(notes, pageNote(pageLine, pageAdvice...)...)
 	if tileCount(dashboard) == 0 && len(unusable.items) > 0 {
 		return nil, nil, noneOpenable("Dashy file", "tile", unusable)
 	}

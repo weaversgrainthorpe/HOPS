@@ -14,7 +14,7 @@ import (
 // homelab-style config for each written in the forms their users actually have, and a Heimdall
 // export in the shape Heimdall's own API produces.
 
-func convertFixture(t *testing.T, name string, conv func([]byte) ([]byte, []string, error)) (models.Dashboard, []string) {
+func convertFixture(t *testing.T, name string, conv func([]byte) ([]byte, []Note, error)) (models.Dashboard, []string) {
 	t.Helper()
 	data, err := os.ReadFile("testdata/" + name)
 	if err != nil {
@@ -23,8 +23,28 @@ func convertFixture(t *testing.T, name string, conv func([]byte) ([]byte, []stri
 	return convertFixtureBytes(t, data, conv)
 }
 
+// convertFixtureNotes is convertFixture with the notes as the converter gave them.
+func convertFixtureNotes(t *testing.T, name string, conv func([]byte) ([]byte, []Note, error)) (models.Dashboard, []Note) {
+	t.Helper()
+	data, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, notes, err := conv(data)
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	var cfg struct {
+		Dashboards []models.Dashboard `json:"dashboards"`
+	}
+	if err := json.Unmarshal(out, &cfg); err != nil || len(cfg.Dashboards) != 1 {
+		t.Fatalf("%s: %v %+v", name, err, cfg.Dashboards)
+	}
+	return cfg.Dashboards[0], notes
+}
+
 // convertFixtureBytes converts data as convertFixture does.
-func convertFixtureBytes(t *testing.T, data []byte, conv func([]byte) ([]byte, []string, error)) (models.Dashboard, []string) {
+func convertFixtureBytes(t *testing.T, data []byte, conv func([]byte) ([]byte, []Note, error)) (models.Dashboard, []string) {
 	t.Helper()
 	name := "data"
 	out, notes, err := conv(data)
@@ -40,7 +60,7 @@ func convertFixtureBytes(t *testing.T, data []byte, conv func([]byte) ([]byte, [
 	if len(cfg.Dashboards) != 1 || len(cfg.Dashboards[0].Tabs) != 1 {
 		t.Fatalf("%s: want 1 dashboard with 1 tab, got %+v", name, cfg.Dashboards)
 	}
-	return cfg.Dashboards[0], notes
+	return cfg.Dashboards[0], texts(notes)
 }
 
 func folderNamed(t *testing.T, d models.Dashboard, name string) models.Group {
@@ -65,8 +85,9 @@ func tileNamed(t *testing.T, g models.Group, name string) models.Entry {
 	return models.Entry{}
 }
 
-func notesContain(t *testing.T, notes []string, want ...string) {
+func notesContain[T noteLines](t *testing.T, ns T, want ...string) {
 	t.Helper()
+	notes := linesOf(ns)
 	all := strings.Join(notes, "\n")
 	for _, w := range want {
 		if !strings.Contains(all, w) {
@@ -180,7 +201,7 @@ func TestHomerHomelab(t *testing.T) {
 	// A group with no name gets one.
 	tileNamed(t, folderNamed(t, d, "Services"), "No-group item")
 	// Sonarr's logo is on the old server; Grafana has no Font Awesome Free icon.
-	notesContain(t, notes, "Sonarr", "Font Awesome Pro or unknown icons", `"Grafana" (fab fa-grafana)`)
+	notesContain(t, notes, "Sonarr", "Font Awesome Pro or unknown icon for 1 tile", `"Grafana" (fab fa-grafana)`)
 	neverShown(t, notes, "Radarr", "Pi-hole")
 }
 
@@ -242,7 +263,7 @@ func TestHeimdallExport(t *testing.T) {
 // An imported dashboard's tiles arrive Off (statusCheck.enabled false), and
 // stay Off through the v2->v3 conversion.
 func TestImportedTilesAreOff(t *testing.T) {
-	cases := map[string]func([]byte) ([]byte, []string, error){
+	cases := map[string]func([]byte) ([]byte, []Note, error){
 		"homer-upstream.yml":    ConvertFromHomer,
 		"homer-homelab.yml":     ConvertFromHomer,
 		"dashy-upstream.yml":    ConvertFromDashy,
@@ -347,6 +368,6 @@ func TestDashySample(t *testing.T) {
 	if e := tileNamed(t, g, "Dashy Live"); e.IconURL == "" {
 		t.Errorf("Dashy Live keeps its picture address: %+v", e)
 	}
-	notesContain(t, notes, "2 icons used the solid style: the regular style isn't in Font Awesome Free: \"Docs\", \"Support\".", "icons for 1 tile", "GitHub")
+	notesContain(t, notes, "2 icons are shown in Font Awesome's solid style, because its regular style isn't in Font Awesome Free: \"Docs\", \"Support\". Nothing to do.", "the icon for 1 tile", "GitHub")
 	neverShown(t, notes, "header links", "Font Awesome Pro", "page description")
 }
