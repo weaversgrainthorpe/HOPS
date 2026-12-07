@@ -6,13 +6,14 @@
 import { NAMES_SHOWN } from '$lib/editor/selectionActions';
 import { beingEditedMessage } from '$lib/stores/editSession';
 import { countWords, formatCount } from '$lib/utils/formatCount';
+import { named } from '$lib/utils/untitled';
 
 export interface NamedDashboard {
   id: string;
   name: string;
 }
 
-const nameOf = (d: NamedDashboard) => d.name || 'Untitled';
+const nameOf = (d: NamedDashboard) => named(d.name);
 
 /** The button's label: "Delete" for one ticked dashboard, else "Delete 3 dashboards". */
 export function deleteDashboardsLabel(n: number): string {

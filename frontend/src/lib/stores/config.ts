@@ -37,6 +37,7 @@ import { READ_FORMAT } from '$lib/generated/wire';
 import { withLook, sameSettings, type DashboardLook } from '$lib/editor/dashboardLook';
 import { dateStyle, dateStyleValue, setHopsTimeZone, zoneProblem } from '$lib/utils/dateTime';
 import { countWords, formatCount } from '$lib/utils/formatCount';
+import { named } from '$lib/utils/untitled';
 
 /**
  * This build reads and writes the wire form of READ_FORMAT, so it never saves into an answer marked with another
@@ -1052,7 +1053,7 @@ export async function saveDashboardDetails(id: string, look: DashboardLook): Pro
       applySavedLayout(resp);
       // The editing dialogs and the blocked-checks report read this dashboard's status-check gate.
       if (changed) void refreshStatusBase(id);
-      toast.success(`Saved "${next.name || 'Untitled'}"`);
+      toast.success(`Saved "${named(next.name)}"`);
       if (resp.warning) showSaveWarning(resp.warning);
       return true;
     } catch (error) {
@@ -1076,12 +1077,12 @@ export async function deleteDashboard(id: string): Promise<void> {
     try {
       const resp = await apiDeleteDashboard(id, d.revision);
       applySavedLayout(resp);
-      toast.success(`Deleted "${d.name || 'Untitled'}"`);
+      toast.success(`Deleted "${named(d.name)}"`);
       if (resp.warning) showSaveWarning(resp.warning);
     } catch (error) {
       logError('Dashboard delete', error);
       noteSaveFailure(error);
-      if (!saidDeleteUnknown(error, `"${d.name || 'Untitled'}" was`)) toastWriteFailure('Not deleted', error);
+      if (!saidDeleteUnknown(error, `"${named(d.name)}" was`)) toastWriteFailure('Not deleted', error);
       throw error;
     }
   });

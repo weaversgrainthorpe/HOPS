@@ -8,6 +8,7 @@
    */
   import Icon from '@iconify/svelte';
   import { cornerHandleFit } from '$lib/editor/handleFit';
+  import { named } from '$lib/utils/untitled';
 
   interface Props {
     /** The item's name, for the accessible label "Edit <name>". */
@@ -59,7 +60,7 @@
       destroy: () => ro?.disconnect()
     };
   }
-  const aria = $derived(`Edit ${name?.trim() ? name : 'Untitled'}`);
+  const aria = $derived(`Edit ${named(name)}`);
 
   /**
    * Real (non-delegated) listeners, so stopPropagation keeps the click and double-click from

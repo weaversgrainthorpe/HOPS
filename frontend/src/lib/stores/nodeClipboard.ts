@@ -16,6 +16,7 @@ import type { TreeDashboard, GridBox } from '$lib/types/layout';
 import { NOT_EDITING } from '$lib/editor/editWords';
 import { boxOf, isPlaced } from '$lib/layout/geometry';
 import { formatCount } from '$lib/utils/formatCount';
+import { named } from '$lib/utils/untitled';
 
 // Edit-mode clipboard for tiles and folders (Ctrl+C / Ctrl+X / Ctrl+V and the
 // item menu). Held in memory only. Copy keeps a snapshot of the nodes; the
@@ -103,7 +104,7 @@ function take(mode: 'copy' | 'cut', ids?: string[]): boolean {
   }
   const what =
     nodes.length === 1
-      ? `"${nodes[0].name || 'Untitled'}"`
+      ? `"${named(nodes[0].name)}"`
       : counted(nodes.filter((n) => n.kind !== 'folder').length, nodes.filter((n) => n.kind === 'folder').length);
   toast.info(`Copied ${what}`);
   return true;

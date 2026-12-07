@@ -71,6 +71,7 @@
   import Icon from '@iconify/svelte';
   import { tickBadgeSpot, TICK_BADGE_PX } from '$lib/editor/handleFit';
   import { tickNode, ticking } from '$lib/stores/nodeSelection';
+  import { named } from '$lib/utils/untitled';
 
   interface Props {
     /** The item's node id. */
@@ -92,7 +93,7 @@
   }
   let { id, name, checked, placement = 'corner', onTick, shown, tabindex }: Props = $props();
 
-  const label = $derived(`Select ${name?.trim() ? name : 'Untitled'}`);
+  const label = $derived(`Select ${named(name)}`);
 
   /** The host's layout size and its drawn corner's radius (px); unknown (0) until measured. */
   let size = $state({ w: 0, h: 0, r: 0 });

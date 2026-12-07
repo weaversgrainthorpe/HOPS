@@ -18,12 +18,13 @@ import { boundsProblem } from './bounds';
 import { currentDraft, documentIds, transferAndRebase } from './editorActions';
 import { NOT_EDITING } from '$lib/editor/editWords';
 import { countWords, formatCount } from '$lib/utils/formatCount';
+import { named } from '$lib/utils/untitled';
 
 /** How many names a confirm lists before "and N more" (as for items). */
 const NAMES_SHOWN = 5;
 
 const kids = (f: FolderPart | undefined): TreeItem[] => (Array.isArray(f?.items) ? f!.items : []);
-const tabName = (t: { name?: string } | undefined) => t?.name || 'Untitled';
+const tabName = (t: { name?: string } | undefined) => named(t?.name);
 
 /** These tabs of `d`, in the tab strip's order (ids not in `d` are dropped). */
 export function tabsOf(d: TreeDashboard, ids: string[]): TreeTab[] {

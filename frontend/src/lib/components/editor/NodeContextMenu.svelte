@@ -28,6 +28,7 @@
   import { MAX_NESTING_DEPTH, tooDeepMessage } from '$lib/editor/bounds';
   import { UNTICK_ALL } from '$lib/editor/editWords';
   import { deleteTabs } from '$lib/editor/tabActions';
+  import { named } from '$lib/utils/untitled';
 
   interface Props {
     request: MenuRequest;
@@ -124,10 +125,10 @@
       if (!t.ref.folderId) {
         // On the tab itself: Select everything on the tab, after the add items.
         const tabId = t.ref.tabId;
-        const named = draft?.tabs.find((x) => x.id === tabId);
-        if (!named) return adds;
+        const onTab = draft?.tabs.find((x) => x.id === tabId);
+        if (!onTab) return adds;
         return [...adds, {
-          label: `Select everything on ${named.name || 'Untitled'}`, icon: SELECT_ALL_ICON, separatorBefore: true,
+          label: `Select everything on ${named(onTab.name)}`, icon: SELECT_ALL_ICON, separatorBefore: true,
           run: () => selectAllIn({ tabId })
         }];
       }
@@ -140,7 +141,7 @@
     }
     if (t.kind === 'tab') {
       if (!tab) return [];
-      if (besideTabTicks && $liveTabSelection.length > 0) return besideTheTickedTabs(tab.id, tab.name || 'Untitled');
+      if (besideTabTicks && $liveTabSelection.length > 0) return besideTheTickedTabs(tab.id, named(tab.name));
       const id = tab.id;
       // A menu on one of several ticked tabs acts only on them: no single-tab actions (as for items).
       const ids = onTabSelection ? [...$liveTabSelection] : [id];
@@ -228,17 +229,17 @@
       // nothing: untick its folder to tick it on its own
     } else if (tickedBefore.includes(id)) {
       const rest = tickedBefore.filter((x) => x !== id);
-      out.push({ label: many ? `Untick ${node.name || 'Untitled'}` : 'Untick', icon: 'mdi:close-circle-outline', run: () => selectOnly(rest, 'tick') });
+      out.push({ label: many ? `Untick ${named(node.name)}` : 'Untick', icon: 'mdi:close-circle-outline', run: () => selectOnly(rest, 'tick') });
     } else {
       const plus = [...tickedBefore, id];
-      out.push({ label: many ? `Tick ${node.name || 'Untitled'}` : 'Tick', icon: 'mdi:check-circle-outline', run: () => selectOnly(plus, 'tick') });
+      out.push({ label: many ? `Tick ${named(node.name)}` : 'Tick', icon: 'mdi:check-circle-outline', run: () => selectOnly(plus, 'tick') });
     }
     // Ticks everything directly inside the folder (an empty one says so). Not on a group: it would
     // replace the selection the menu acts on.
     if (!many && node.kind === 'folder') {
       const tabId = locate(d, id)?.tabId;
       if (tabId !== undefined) {
-        out.push({ label: `Select everything in ${node.name || 'Untitled'}`, icon: SELECT_ALL_ICON, run: () => selectAllIn({ tabId, folderId: id }) });
+        out.push({ label: `Select everything in ${named(node.name)}`, icon: SELECT_ALL_ICON, run: () => selectAllIn({ tabId, folderId: id }) });
       }
     }
     // A folder with items: they all move to its own container and it is deleted (one undo step, no confirm).
@@ -293,7 +294,7 @@
   function besideTheTicks(node: TreeItem, d: TreeDashboard, ticked: { short: string; heading: string }): Item[] {
     const id = node.id;
     const kind = node.kind;
-    const name = node.name || 'Untitled';
+    const name = named(node.name);
     const chain = locate(d, id)?.folderChain ?? [];
     const covered = chain.some((f) => (tickedBefore ?? []).includes(f));
     const own: Item[] = [{ label: `Edit ${name}…`, icon: 'mdi:pencil', heading: `"${name}"`, run: () => openDialog({ kind: kind === 'folder' ? 'folder' : 'tile', id }) }];
@@ -323,14 +324,14 @@
     // The ticked items' section.
     const ids = selectionTargets(d, tickedBefore ?? []);
     const t = ticked.short;
-    const named: Partial<Record<string, string>> = {
+    const labels: Partial<Record<string, string>> = {
       cut: `Cut ${t}`, copy: `Copy ${t}`, movecopy: `Move or copy ${t}…`, makefolder: `Make a folder of ${t}`, delete: `Delete ${t}`,
       size: `Size of ${t}`, fit: `Fit ${t} to their contents`, status: `Status checks for ${t}`
     };
     const group: Item[] = [];
     for (const a of selectionActions({ ids, anchor: ids[0] ?? null, clipboard: $nodeClipboard, viewedTabId: locate(d, id)?.tabId ?? null })) {
       if (a.id === 'paste') continue; // Paste goes beside an item: from that item's own menu
-      const label = named[a.id] ?? a.label;
+      const label = labels[a.id] ?? a.label;
       const act = { ...a, label };
       group.push({ label, icon: a.icon, danger: a.danger, separatorBefore: a.id === 'delete', action: act, run: () => runSelectionAction(act) });
     }
@@ -358,10 +359,10 @@
     own[0] = { ...own[0], heading: `"${name}"` };
     const ticked = [...$liveTabSelection];
     const t = theTickedTabs(ticked.length);
-    const named: Partial<Record<string, string>> = { movecopy: `Move or copy ${t}…`, duplicate: `Duplicate ${t}`, delete: `Delete ${t}` };
+    const labels: Partial<Record<string, string>> = { movecopy: `Move or copy ${t}…`, duplicate: `Duplicate ${t}`, delete: `Delete ${t}` };
     const group: Item[] = [];
     for (const a of tabSelectionActions({ tabIds: ticked })) {
-      const label = named[a.id];
+      const label = labels[a.id];
       if (!label) continue; // Select all tabs and the one-tab items: not for the group
       const act = { ...a, label };
       group.push({ label, icon: a.icon, danger: a.danger, separatorBefore: a.id === 'delete', action: act, run: () => runSelectionAction(act) });
@@ -390,12 +391,12 @@
   const label = $derived(
     request.target.kind === 'container'
       ? insideFolder
-        ? `Folder actions: ${insideFolder.name || 'Untitled'}`
+        ? `Folder actions: ${named(insideFolder.name)}`
         : 'Container actions'
       : request.target.kind === 'tab'
-        ? besideTabTicks ? `Actions: "${tab?.name || 'Untitled'}", and ${theTickedTabs($liveTabSelection.length)}` : onTabSelection ? `Tab actions: ${countWords($liveTabSelection.length, 'tab')}` : `Tab actions: ${tab?.name || 'Untitled'}`
+        ? besideTabTicks ? `Actions: "${named(tab?.name)}", and ${theTickedTabs($liveTabSelection.length)}` : onTabSelection ? `Tab actions: ${countWords($liveTabSelection.length, 'tab')}` : `Tab actions: ${named(tab?.name)}`
         : node
-        ? tickedNow ? `Actions: "${node.name || 'Untitled'}", and ${tickedNow.short}` : `${node.kind === 'folder' ? 'Folder' : 'Tile'} actions: ${node.name || 'Untitled'}`
+        ? tickedNow ? `Actions: "${named(node.name)}", and ${tickedNow.short}` : `${node.kind === 'folder' ? 'Folder' : 'Tile'} actions: ${named(node.name)}`
         : 'Actions'
   );
 

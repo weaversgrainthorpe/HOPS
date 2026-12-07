@@ -11,6 +11,7 @@
   import type { ContainerMetrics } from '$lib/layout/geometry';
   import { resizeSource } from '$lib/editor/drag/dragController';
   import type { InnerResize, ResizeEdge } from '$lib/editor/resize';
+  import { named } from '$lib/utils/untitled';
 
   interface Props {
     id: string;
@@ -46,7 +47,7 @@
         ]
   );
   /** A folder inside a folder: its handles' plain names (batch D3 fix round 1, M5). */
-  const innerLabel = (what: string) => `Resize folder ${name || 'Untitled'}: drag to set how many tiles ${what} it shows`;
+  const innerLabel = (what: string) => `Resize folder ${named(name)}: drag to set how many tiles ${what} it shows`;
   const innerTitle = (what: string, t: InnerResize) =>
     `${innerLabel(what)} (now ${t.start.cols} × ${t.start.rows}; more go to its next page) — or select it and press Shift+Arrow keys`;
   /**
@@ -87,7 +88,7 @@
     data-resize={h.edge}
     data-resize-inner={inner ? id : undefined}
     tabindex="-1"
-    aria-label={inner ? innerLabel(h.what) : `Drag to change ${h.what} of ${name || 'Untitled'}`}
+    aria-label={inner ? innerLabel(h.what) : `Drag to change ${h.what} of ${named(name)}`}
     title={inner
       ? innerTitle(h.what, inner)
       : widthOnly

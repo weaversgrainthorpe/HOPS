@@ -20,6 +20,7 @@ import { showTabRequest } from './editorUi';
 import { logError } from '$lib/utils/errors';
 import type { ShowTarget } from '$lib/utils/showIt';
 import { formatCount } from '$lib/utils/formatCount';
+import { named } from '$lib/utils/untitled';
 
 /** Where a new copy can be seen. `targetId` is the copy itself, or the first closed folder holding it. */
 export interface CopyPlace {
@@ -89,7 +90,7 @@ export function newItemWords(kind: TreeItem['kind']): { what: string; called: st
 }
 
 function tabName(d: TreeDashboard, tabId: string): string {
-  return d.tabs.find((t) => t.id === tabId)?.name || 'Untitled';
+  return named(d.tabs.find((t) => t.id === tabId)?.name);
 }
 
 /**

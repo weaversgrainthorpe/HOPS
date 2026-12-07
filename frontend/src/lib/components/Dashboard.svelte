@@ -55,6 +55,7 @@
   import RecentRow from './RecentRow.svelte';
   import { textColourOn } from '$lib/utils/colorContrast';
   import { recentOn, recordTileOpen, RECENT_CONTEXT, type RecentContext } from '$lib/utils/recentTiles';
+  import { named } from '$lib/utils/untitled';
 
   // The route's dashboard: the stored v3 dashboard (every dashboard is editable).
   let { dashboard }: { dashboard: TreeDashboard } = $props();
@@ -357,7 +358,7 @@
     }
     if (!el) {
       clearPageReveal();
-      const where = barTabs.find((t) => t.id === req.tabId)?.name || 'Untitled';
+      const where = named(barTabs.find((t) => t.id === req.tabId)?.name);
       toast.error(`Couldn't show ${req.called ?? 'the new copy'}: it isn't drawn yet. Look for it on the tab "${where}".`);
       return;
     }
@@ -392,7 +393,7 @@
     }
     if (myReveal !== revealGen) return; // a newer reveal took over
     if (!first) {
-      const name = barTabs.find((t) => t.id === req.tabId)?.name || 'Untitled';
+      const name = named(barTabs.find((t) => t.id === req.tabId)?.name);
       toast.error(`Couldn't show the tab "${name}": it isn't drawn. Look for it in the tab row.`);
       return;
     }

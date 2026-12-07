@@ -29,6 +29,7 @@ import { apply } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import { NOT_EDITING } from '$lib/editor/editWords';
 import { countWords } from '$lib/utils/formatCount';
+import { named } from '$lib/utils/untitled';
 
 export type ResizeEdge = 'corner' | 'right' | 'bottom';
 
@@ -241,7 +242,7 @@ export function commitResize(t: ResizeTarget): string | null {
     return null;
   }
   if (resizeUnchanged(d, t)) return '';
-  const label = `Resize "${findIn(d, t.id)?.name || 'Untitled'}"`;
+  const label = `Resize "${named(findIn(d, t.id)?.name)}"`;
   const tiles = t.tiles;
   if (tiles) {
     if (!apply(label, (dd) => updateNode(dd, t.id, { folder: { maxTiles: { cols: tiles.cols, rows: tiles.rows } } } as Partial<TreeItem>))) return null;
@@ -251,7 +252,7 @@ export function commitResize(t: ResizeTarget): string | null {
     const items = f && f.kind === 'folder' && Array.isArray(f.folder?.items) ? f.folder.items.length : 0;
     const sh = t.shown ?? tiles;
     if (items < sh.cols * sh.rows) {
-      toast.info(`"${f?.name || 'Untitled'}" now shows at most ${sh.cols} × ${sh.rows} tiles; it grows to that as you add tiles.`);
+      toast.info(`"${named(f?.name)}" now shows at most ${sh.cols} × ${sh.rows} tiles; it grows to that as you add tiles.`);
     }
     // Bigger, it may no longer fit after the items before it and start its parent's next page (R1): each
     // folder on the way to it shows the page it is on, so it never vanishes from under the handle.
@@ -280,7 +281,7 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
       return false;
     }
     if (resizeUnchanged(d, t)) {
-      const nm = findIn(d, id)?.name || 'Untitled';
+      const nm = named(findIn(d, id)?.name);
       toast.info(
         dw < 0 || dh < 0
           ? `"${nm}" can't show fewer tiles: one of its tiles or folders needs this much.`
@@ -308,7 +309,7 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
       return false;
     }
     if (resizeUnchanged(d, t)) {
-      toast.info(`"${n.name || 'Untitled'}" ${t.limit ? t.limit.replace(/^It /, '') : "can't change here."}`);
+      toast.info(`"${named(n.name)}" ${t.limit ? t.limit.replace(/^It /, '') : "can't change here."}`);
       return false;
     }
     return commitResize(t) !== null;
@@ -319,7 +320,7 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
     return false;
   }
   if (resizeUnchanged(d, t)) {
-    const name = n.name || 'Untitled';
+    const name = named(n.name);
     const why = n.kind === 'folder' ? folderMinReason(n) : null;
     toast.info(
       dw < 0 || dh < 0
@@ -378,7 +379,7 @@ export function fitReason(d: TreeDashboard | null | undefined, ids: string[], st
   if (states.some((s) => s.off === null)) return null;
   if (folders.length === 1 || states.every((s) => s.off === states[0].off)) return states[0].off;
   // Different reasons: each folder's own (fix round 1, M-4), as the skipped toast names them.
-  const name = (id: string) => `"${findIn(d, id)?.name || 'Untitled'}"`;
+  const name = (id: string) => `"${named(findIn(d, id)?.name)}"`;
   return `None of these folders can change: ${folders.map((id, i) => `${name(id)}: ${(states[i].off ?? '').replace(/\.$/, '')}`).join('; ')}.`;
 }
 
@@ -402,7 +403,7 @@ export function fitToContents(ids: string[]): boolean {
   const folders = fitFolders(d, ids);
   const fitted: string[] = [];
   const skipped: string[] = [];
-  const name = (id: string) => `"${findIn(d, id)?.name || 'Untitled'}"`;
+  const name = (id: string) => `"${named(findIn(d, id)?.name)}"`;
   const label = folders.length === 1 ? `Fit ${name(folders[0])} to its contents` : `Fit ${countWords(folders.length, 'folder')} to their contents`;
   const ok = apply(label, (dd) => {
     let cur = dd;

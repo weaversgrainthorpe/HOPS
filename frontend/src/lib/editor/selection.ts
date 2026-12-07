@@ -2,6 +2,7 @@ import type { FolderPart, TreeDashboard, TreeItem } from '$lib/types/layout';
 import { readingOrder } from '$lib/layout/geometry';
 import { locate } from './treeOps';
 import { countWords, formatCount } from '$lib/utils/formatCount';
+import { named } from '$lib/utils/untitled';
 
 // Pure helpers every multi-select action shares: the order a group is acted on in (reading order),
 // and the items it acts on (a ticked folder carries its contents, so an item inside it counts once).
@@ -168,7 +169,7 @@ export function tickedParts(d: TreeDashboard, ids: string[]): { total: string; w
   const inside = held.folders > 0 || (many && held.tiles > 0)
     ? ` (and what's in ${many ? 'them' : 'it'})`
     : held.tiles > 0 ? ` (and the ${countWords(held.tiles, 'tile')} in it)` : '';
-  const folderWords = many ? countWords(folders.length, 'folder') : folders[0].name?.trim() || 'Untitled';
+  const folderWords = many ? countWords(folders.length, 'folder') : named(folders[0].name);
   return { total, what: `${tiles > 0 ? `${counted(tiles, 0)} and ` : ''}${folderWords}${inside}` };
 }
 

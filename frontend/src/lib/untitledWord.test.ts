@@ -25,4 +25,35 @@ describe('a nameless thing has one word', () => {
 		const saying = files.filter((f) => readFileSync(f, 'utf8').includes(word));
 		expect(saying).toEqual([]);
 	});
+
+	// Review 3.6c list r14, R14-6 (tenet 12, shared, not copied): the word is decided in one place, named() in
+	// utils/untitled.ts, so a name of spaces is "Untitled" everywhere; no other file's code writes it.
+	it('only utils/untitled.ts writes the word in code', () => {
+		const up = '..';
+		const root = fileURLToPath(new URL(up, import.meta.url));
+		const files: string[] = [];
+		const walk = (dir: string) => {
+			for (const name of readdirSync(dir)) {
+				const p = join(dir, name);
+				if (statSync(p).isDirectory()) walk(p);
+				else if (/\.(svelte|ts)$/.test(name) && !/\.(test|spec)\.ts$/.test(name)) files.push(p);
+			}
+		};
+		walk(join(root, 'lib'));
+		walk(join(root, 'routes'));
+		expect(files.length).toBeGreaterThan(200);
+		console.log(`untitledWord: read ${files.length} files (tests aside) for the word in code`);
+		const word = 'Untitled'; // a variable, so this file's own text is no match
+		const quoted = new RegExp(`['"\`]${word}['"\`]`);
+		const saying: string[] = [];
+		for (const f of files) {
+			if (f.endsWith(join('utils', 'untitled.ts'))) continue;
+			readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+				const code = line.trim();
+				if (code.startsWith('//') || code.startsWith('*') || code.startsWith('/*')) return;
+				if (quoted.test(code.split(' // ')[0])) saying.push(`${f}:${i + 1}: ${code}`);
+			});
+		}
+		expect(saying).toEqual([]);
+	});
 });

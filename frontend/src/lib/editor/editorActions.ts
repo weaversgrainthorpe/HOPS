@@ -41,6 +41,7 @@ import type { GrownCopy } from './treeOps';
 import { newItemWords, showElsewhereAction, showNewCopies, showSafely } from './showCopies';
 import { NOT_EDITING } from '$lib/editor/editWords';
 import { formatCount } from '$lib/utils/formatCount';
+import { named } from '$lib/utils/untitled';
 
 export type Cell = { x: number; y: number };
 
@@ -614,7 +615,7 @@ export function extractAndDelete(id: string): boolean {
     if (parent) forgetMovedOutFolders(d, itemIds, parent);
   });
   const n = itemIds.length;
-  toast.success(`Moved ${countedIds(d, itemIds)} out of "${folder.name || 'Untitled'}" and deleted the folder`);
+  toast.success(`Moved ${countedIds(d, itemIds)} out of "${named(folder.name)}" and deleted the folder`);
   safely(() => playExtract(start));
   return true;
 }
@@ -1085,7 +1086,7 @@ function transferDone(
     const m: CrossMove = tabs
       ? {
         // Whole tabs (Task 18): "the tab "Media"" / "the 3 tabs", gone to the end of the other dashboard's tabs.
-        label: tabs.length === 1 ? `the tab "${tabs[0].name || 'Untitled'}"` : `the ${formatCount(tabs.length)} tabs`,
+        label: tabs.length === 1 ? `the tab "${named(tabs[0].name)}"` : `the ${formatCount(tabs.length)} tabs`,
         where: `"${targetBefore.name || 'Untitled dashboard'}"`,
         nodeIds: [],
         tabIds: tabs.map((t) => t.id),

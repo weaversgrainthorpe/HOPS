@@ -18,6 +18,7 @@ import { itemSizingOf } from '../layout/inPlace';
 import { landingProblem } from './bounds';
 import { copyName, copyNames } from './copyName';
 import { ITEM_KINDS } from '$lib/generated/lists';
+import { named } from '$lib/utils/untitled';
 
 export type ContainerRef = { tabId: string; folderId?: string }; // folderId absent = tab root
 export interface NodeLocation { tabId: string; folderChain: string[]; index: number }
@@ -234,7 +235,7 @@ function placedOnTab(n: TreeItem, at: GridBox, cols: number, fromFolder: boolean
     const min = folderMinCells(n);
     if (p.w < min.w || p.h < min.h) {
       throw new TreeOpError(
-        `"${n.name || 'Untitled'}" needs at least ${min.w} x ${min.h} cells on a tab when open, not ${p.w} x ${p.h}.`
+        `"${named(n.name)}" needs at least ${min.w} x ${min.h} cells on a tab when open, not ${p.w} x ${p.h}.`
       );
     }
     // On a tab it has no most per page (only a folder inside a folder has one): left out, as a save would drop it
@@ -669,7 +670,7 @@ export function extractFolder(d: TreeDashboard, folderId: string): TreeDashboard
   const folder = findNode(d, folderId);
   if (folder.kind !== 'folder') throw new TreeOpError('Only a folder can have what is inside it taken out.');
   const items = folderItems(folder);
-  const fname = folder.name || 'Untitled';
+  const fname = named(folder.name);
   if (items.length === 0) throw new TreeOpError(`'${fname}' is empty, so there is nothing to take out.`);
   const loc = locate(d, folderId)!;
   const ref = refOf(loc);

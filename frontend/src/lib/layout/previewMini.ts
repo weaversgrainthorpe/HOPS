@@ -18,6 +18,7 @@ import { deriveFolderColours } from './folderColours';
 import { FOLDER_ICON, minimisedShowsOwnIcon } from './folderIcon';
 import { previewChildren } from './geometry';
 import { tileMayBeChecked } from '$lib/editor/statusChecks';
+import { named } from '$lib/utils/untitled';
 
 /** The most items' icons a mini folder shows inside it (2 × 2), so they stay legible at any size. */
 export const MINI_FOLDER_ITEMS = 4;
@@ -91,7 +92,7 @@ export function miniTile(t: TileItem, lists: IconEntryLists = []): MiniTile {
   const out: MiniTile = {
     kind: 'tile',
     id: t.id,
-    label: str(t.name) ?? 'Untitled',
+    label: named(str(t.name)),
     fill: text.themed ? null : text.fill,
     bgOpacity: String(clamp01(t.opacity, 0.95)),
     text: text.themed ? null : text.text,
@@ -127,7 +128,7 @@ export function miniFolder(f: FolderItem, lists: IconEntryLists = []): MiniFolde
   return {
     kind: 'folder',
     id: f.id,
-    label: str(f.name) ?? 'Untitled',
+    label: named(str(f.name)),
     look,
     text: c.text || 'var(--text-primary)',
     glyphColour: c.themed ? null : c.base,

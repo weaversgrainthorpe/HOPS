@@ -9,12 +9,13 @@ import {
   SIZE_LABELS, folderMinCells, itemsMinCells, levelItemSize, sizeSpan
 } from './geometry';
 import { flowFolder, itemSizingOf } from './inPlace';
+import { named } from '$lib/utils/untitled';
 
 /** The cells across an open folder's border and side padding (counted at the narrowest grid cell, as its minimum). */
 export const FOLDER_PAD_CELLS = Math.ceil(FOLDER_CHROME.padXPx / MIN_GRID_CELL_PX);
 
 const kidsOf = (f: FolderItem): TreeItem[] => (Array.isArray(f.folder?.items) ? f.folder.items : []);
-const nameOf = (n: { name?: unknown }) => `"${typeof n.name === 'string' && n.name.trim() ? n.name : 'Untitled'}"`;
+const nameOf = (n: { name?: unknown }) => `"${named(typeof n.name === 'string' ? n.name : undefined)}"`;
 
 /**
  * What sets an open folder's smallest box each way (itemsMinCells' rule, item by item): one of its largest

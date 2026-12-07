@@ -5,6 +5,7 @@ import { showTabRequest } from '$lib/editor/editorUi';
 import { countedIds } from '$lib/editor/selection';
 import { toast } from './toast';
 import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+import { named } from '$lib/utils/untitled';
 
 // Edit-mode selection, keyed by node id (tiles and folders alike). A plain
 // click selects one item; Ctrl/Cmd-click or a tick box adds or removes; Escape clears.
@@ -49,7 +50,7 @@ const nameOf = (d: TreeDashboard, id: string): string => {
     }
   };
   for (const t of d.tabs ?? []) walk(t.items);
-  return hit?.name?.trim() || 'Untitled';
+  return named(hit?.name);
 };
 
 /** These ids without any that lie inside another of them (a ticked folder carries its contents). */

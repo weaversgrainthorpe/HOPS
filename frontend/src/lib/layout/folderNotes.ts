@@ -1,5 +1,6 @@
 import type { TreeItem } from '../types/layout';
 import { NOTE_TEXT } from './barNoteTexts';
+import { named } from '$lib/utils/untitled';
 
 /**
  * A box's notes (never silent: what it can't draw as asked, and why) are drawn in a strip at the bottom
@@ -51,7 +52,7 @@ function wrappedLines(text: string, linePx: number): number {
 export function scaledNames(scaled: TreeItem[]): string | null {
   if (scaled.length === 0) return null;
   const name = (scaled[0] as { name?: unknown }).name;
-  const first = `"${typeof name === 'string' && name.trim() ? name : 'Untitled'}"`;
+  const first = `"${named(typeof name === 'string' ? name : undefined)}"`;
   return scaled.length === 1 ? first : `${first} and ${scaled.length - 1} more`;
 }
 

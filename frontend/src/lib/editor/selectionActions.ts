@@ -32,6 +32,7 @@ import { counted, countedIds, heldBy, inReadingOrder, selectionTargets, theseIte
 import { allTabsReason, deleteTabs, deleteTabsLabel, duplicateTabs, tabsOf } from './tabActions';
 import { NOT_EDITING } from '$lib/editor/editWords';
 import { countWords, formatCount } from '$lib/utils/formatCount';
+import { named } from '$lib/utils/untitled';
 
 /** How many names a confirm lists before "and N more". */
 export const NAMES_SHOWN = 5;
@@ -57,11 +58,11 @@ export function describeDelete(d: TreeDashboard, ids: string[], tickedInside = 0
 
   let title: string;
   // One thing: the question names it (as every delete question does); its name isn't repeated below.
-  if (nodes.length === 1) title = `Delete "${nodes[0].name || 'Untitled'}"?`;
+  if (nodes.length === 1) title = `Delete "${named(nodes[0].name)}"?`;
   else if (tiles === 0 || folders.length === 0) title = `Delete these ${what}?`;
   else title = `Delete ${what}?`;
 
-  const names = nodes.slice(0, NAMES_SHOWN).map((n) => n.name || 'Untitled');
+  const names = nodes.slice(0, NAMES_SHOWN).map((n) => named(n.name));
   const more = nodes.length - names.length;
   const parts = nodes.length === 1 ? [] : [names.join(', ') + (more > 0 ? ` and ${formatCount(more)} more` : '') + '.'];
   if (folders.length > 0) {
@@ -207,7 +208,7 @@ export function sizeAll(
       continue;
     }
     const t = sizeTarget(next, id, size);
-    if (t.kind === 'invalid') throw new TreeOpError(`"${n.name || 'Untitled'}" can't be ${SIZE_LABELS[size]}: ${t.reason}`);
+    if (t.kind === 'invalid') throw new TreeOpError(`"${named(n.name)}" can't be ${SIZE_LABELS[size]}: ${t.reason}`);
     // Already this size where it stands: counted, but not rewritten (no change, no empty undo step).
     if (n.size === size && t.push.size === 0 && (!t.at || (isPlaced(n) && samePlace(t.at, boxOf(n))))) {
       sized++;
@@ -388,7 +389,7 @@ export function selectAllIn(ref: ContainerRef): number {
     return 0;
   }
   const isFolder = r.kind === 'folder';
-  const name = (isFolder ? r.folder?.name : d.tabs.find((t) => t.id === ref.tabId)?.name) || 'Untitled';
+  const name = named(isFolder ? r.folder?.name : d.tabs.find((t) => t.id === ref.tabId)?.name);
   const all = r.items;
   const ids = all.filter((n) => (isFolder ? isRenderable(n) : isPlaced(n))).map((n) => n.id);
   if (ids.length === 0) {
@@ -746,7 +747,7 @@ export function tabSelectionActions(ctx: { tabIds: string[]; withSelect?: boolea
   const own: SelectionAction[] = [];
   if (ids.length === 1) {
     const id = ids[0];
-    const name = d?.tabs.find((t) => t.id === id)?.name || 'Untitled';
+    const name = named(d?.tabs.find((t) => t.id === id)?.name);
     own.push({
       id: 'edit', label: 'Edit…', icon: 'mdi:pencil', changes: false, disabledReason: null,
       hint: 'Edit this tab', run: () => openDialog({ kind: 'tab', id })
@@ -896,7 +897,7 @@ export function pasteState(clip: NodeClipboard | null, anchor: string | null): {
     const cut = new Set(clip.nodes.map((c) => c.id));
     if (cut.has(anchor) || loc?.folderChain.some((f) => cut.has(f))) return { off: PASTE_ON_CUT };
   }
-  const name = (x: { name?: string } | undefined) => `"${x?.name || 'Untitled'}"`;
+  const name = (x: { name?: string } | undefined) => `"${named(x?.name)}"`;
   if (n.kind === 'folder') return { off: null, hint: `Paste into ${name(n)}` };
   if (here) return { off: null, hint: `Paste beside ${name(n)}` };
   const parentId = loc?.folderChain.at(-1);

@@ -76,6 +76,7 @@ import {
   type Box as AnimBox, type OutStart
 } from './dropAnimation';
 import { NOT_EDITING } from '$lib/editor/editWords';
+import { named } from '$lib/utils/untitled';
 
 // ---------------------------------------------------------------- types
 
@@ -744,7 +745,7 @@ export function resolveResize(state: DragState, draft: TreeDashboard): DropTarge
 function describe(d: TreeDashboard, ids: string[]): string {
   if (ids.length === 1) {
     const n = findIn(d, ids[0]);
-    return n ? `"${n.name || 'Untitled'}"` : 'the tile or folder';
+    return n ? `"${named(n.name)}"` : 'the tile or folder';
   }
   return countedIds(d, ids);
 }
@@ -1080,7 +1081,7 @@ function setState(s: DragState | null) {
 }
 
 function label(d: TreeDashboard, ids: string[]): string {
-  if (ids.length === 1) return findIn(d, ids[0])?.name || 'Untitled';
+  if (ids.length === 1) return named(findIn(d, ids[0])?.name);
   return countedIds(d, ids);
 }
 
