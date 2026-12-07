@@ -3350,7 +3350,8 @@ HOPS works out the format by itself.
      folder, and the icons: how many came across as Font Awesome, how many
      as they were, and how many tiles get the plain icon.
    - **What it will leave out**: one line for each kind of thing, the same
-     lines the import lists when it finishes.
+     lines the import lists when it finishes, those that need something from
+     you first and those that need nothing last.
    - If HOPS couldn't make this reading (it couldn't be reached, say), it
      says so, and **Import** stays on: HOPS checks the file again as it
      imports.
@@ -3442,13 +3443,15 @@ Good to know:
     removed](#pictures-hops-removed)).
 - **The result.** When the import finishes, HOPS says *Imported*, what kind
   of file it was and what it did with each dashboard (*From a HOPS 3 export:
-  added "Garage"; skipped "Home".*), then lists the rest in up to three
-  groups: *Check these* (what didn't come across, such as a picture it
-  couldn't add, each on its own line with what shows instead and what to do),
+  added 1 dashboard, "Garage"; skipped 1 dashboard, "Home".*), then lists the
+  rest in up to three groups: *Check these* (what didn't come across, such as
+  a picture it couldn't add, each on its own line saying which tiles, folders,
+  tabs or dashboards used it, what they show now and what to do),
   *You may want to look at* (what changed with nothing lost, such as a tile
   whose size became Medium or a folder made a little bigger) and *Nothing to
-  do* (settings HOPS doesn't know, kept as they were, and HOPS 2 settings
-  that change nothing you see). If only part of a file could be imported, the box is
+  do* (settings HOPS doesn't know, kept as they were, HOPS 2 settings that
+  change nothing you see, and a picture in the file that couldn't be added
+  but that nothing used). If only part of a file could be imported, the box is
   amber and says *Imported, but not everything succeeded*.
 - **Status checks.** Tiles imported from Homer, Dashy and Heimdall arrive
   with status checks **Off**. HOPS 2 tiles that had checks ticked are

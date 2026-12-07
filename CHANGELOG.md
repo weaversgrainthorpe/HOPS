@@ -48,8 +48,9 @@ background picker and message in HOPS look and read the same.
   kept as they were, and HOPS 2 settings that change nothing you see no
   longer turn the result amber. A dashboard put at another address because
   its own was taken says where, beside its name, and each picture that
-  couldn't be added is its own line, saying what shows instead and what to
-  do.
+  couldn't be added is its own line, saying which tiles, folders, tabs or
+  dashboards used it, what they show now and what to do; one that nothing
+  used is under *Nothing to do*.
 - The upgrade clears a few settings left over from HOPS 2 that nothing uses
   any more, so edit mode no longer lists them as unrecognised.
 - **Backups keep one number.** The three backup settings become one,
