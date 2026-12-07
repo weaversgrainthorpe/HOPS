@@ -102,12 +102,21 @@ func (s *v2NoteState) clearIf(id string) {
 	}
 }
 
-// listedBelow ends an import result's count of lines the dialog lists under its "Check these" heading.
-func listedBelow(n int) string {
+// The Import dialog's three groups of lines, by what each needs from the admin (review 3.6c list r9, R9-1; the
+// page's importProblems, importNotes and importNothingToDo): Check these (something didn't come across or needs the
+// admin), You may want to look at (changed, nothing lost) and Nothing to do (kept, nothing you see changed).
+const (
+	groupCheckThese  = "Check these"
+	groupLookAt      = "You may want to look at"
+	groupNothingToDo = "Nothing to do"
+)
+
+// listedBelow ends an import result's count of n lines the dialog lists under heading.
+func listedBelow(n int, heading string) string {
 	if n == 1 {
-		return "it is listed below, under Check these"
+		return "it is listed below, under " + heading
 	}
-	return "each is listed below, under Check these"
+	return "each is listed below, under " + heading
 }
 
 // importLines is what an import couldn't bring in as it was: HOPS 2's settings (v2), kept apart by what they are
@@ -132,13 +141,13 @@ func notCarriedWords(n, v2 int) string {
 		return ""
 	case v2 == n:
 		return ". " + counted.Words(n, "of HOPS 2's settings in the file has no place in HOPS 3, so it wasn't imported",
-			"of HOPS 2's settings in the file have no place in HOPS 3, so they weren't imported") + "; " + listedBelow(n) +
+			"of HOPS 2's settings in the file have no place in HOPS 3, so they weren't imported") + "; " + listedBelow(n, groupCheckThese) +
 			", with what to do instead"
 	case v2 > 0: // n > v2 ≥ 1
 		return ". " + counted.Text(n) + " parts of the file couldn't come across as they were (" +
-			counted.Words(v2, "of them a HOPS 2 setting", "of them HOPS 2 settings") + "); " + listedBelow(n)
+			counted.Words(v2, "of them a HOPS 2 setting", "of them HOPS 2 settings") + "); " + listedBelow(n, groupCheckThese)
 	}
 	// "Parts of the file", not "things": each is listed below, by what it is (review 3.6c list r4, R4-7).
 	return ". " + counted.Words(n, "part of the file couldn't come across as it was", "parts of the file couldn't come across as they were") +
-		"; " + listedBelow(n)
+		"; " + listedBelow(n, groupCheckThese)
 }

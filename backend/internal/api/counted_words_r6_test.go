@@ -16,7 +16,7 @@ func TestTheseCountsAreInTheOneNumberStyle(t *testing.T) {
 	for i := range fs {
 		fs[i].Where = "tab"
 	}
-	if w := unknownFieldsText(fs, true); !strings.HasPrefix(w, "1,500 fields HOPS doesn't recognise") || strings.Contains(w, "1500") ||
+	if w := unknownFieldsText(fs, true); !strings.HasPrefix(w, "1,500 settings HOPS doesn't know") || strings.Contains(w, "1500") ||
 		!strings.Contains(w, "more") {
 		t.Errorf("unknown fields: %q", w)
 	}

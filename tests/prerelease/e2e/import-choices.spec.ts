@@ -111,16 +111,17 @@ test('Export all, then import it back with one Replace, one Keep both and Skips'
   await expect(confirm).toBeEnabled();
   await confirm.click();
 
-  const summary = page.getByTestId('import-summary');
-  await expect(summary).toContainText(`Replaced: ${a}`);
-  await expect(summary).toContainText(`Kept both: ${b}, the new one is "${b} (2)"`);
-  await expect(summary).toContainText(c);
+  // The result's message is the one place each dashboard is named (review 3.6c list r9, R9-3).
+  const summary = page.locator('[data-testid="import-success"] p, [data-testid="import-warning"] p').first();
+  await expect(summary).toContainText(`replaced "${a}"`);
+  await expect(summary).toContainText(`kept both, the new one is "${b} (2)"`);
+  await expect(summary).toContainText(`"${c}"`);
   made.push(`${b} (2)`);
 
   const after = await config(page);
   expect(after.dashboards.length).toBe(before.dashboards.length); // -1 deleted, +1 kept both
   expect(after.dashboards.find((d) => d.name === gone), 'the skipped new one is not imported').toBeFalsy();
-  await expect(summary).toContainText(gone);
+  await expect(summary).toContainText(`"${gone}"`);
   const aAfter = after.dashboards.find((d) => d.id === aId)!;
   expect(aAfter.tabs[0].name).toBe(tabName); // replaced, same id
   const kept = after.dashboards.find((d) => d.name === `${b} (2)`)!;
@@ -151,14 +152,14 @@ test('fields HOPS does not recognise are imported, and named before and after', 
   });
   const where = 'mood; tab "Main" › folder "Apps" › tile "Example" › custom';
   await expect(page.getByTestId('import-row-unknown')).toHaveText(
-    `2 fields HOPS doesn't recognise will be kept but not used: ${where}`
+    `2 settings HOPS doesn't know will be kept as they are, though nothing will use them: ${where}`
   );
   await page.getByTestId('import-confirm').click();
   made.push(name);
-  // Imported, but shown as something to check, never a plain success.
-  const box = page.getByTestId('import-warning');
-  await expect(box).toContainText(`Dashboard "${name}": 2 fields HOPS doesn't recognise were kept but are not used: ${where}`);
-  await expect(box).toContainText(`Added: ${name}`);
+  // Kept, nothing the admin sees changed: a success, the line under Nothing to do (review 3.6c list r9, R9-1).
+  const box = page.getByTestId('import-success');
+  await expect(box.getByTestId('import-nothing-to-do')).toContainText(`Dashboard "${name}": 2 settings HOPS doesn't know were kept as they were, though nothing uses them: ${where}. Nothing you see has changed. Nothing to do.`);
+  await expect(box).toContainText(`added "${name}"`);
   const stored = (await config(page)).dashboards.find((d) => d.name === name) as unknown as Record<string, unknown>;
   expect(stored?.mood).toBe('sunny');
 });

@@ -14,6 +14,10 @@ import * as api from '$lib/utils/api';
 import { toast } from '$lib/stores/toast';
 import ImportModal from './ImportModal.svelte';
 import { importFileDescription } from '$lib/utils/importResult';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const componentFile = './ImportModal.svelte'; // a variable: a literal there becomes a bundled asset's URL
 
 function pickFile() {
   const input = document.querySelector('input[type="file"]') as HTMLInputElement;
@@ -24,7 +28,7 @@ function pickFile() {
 
 const preview = {
   preview: true as const,
-  format: 'HOPS v3 export',
+  kind: 'A HOPS 3 export',
   dashboards: [
     { index: 0, name: 'Home', path: '/home', tabs: 2, clash: { id: 'd1', name: 'Home', path: '/home' } },
     { index: 1, name: 'Garage', path: '/garage', tabs: 1, clash: null }
@@ -70,7 +74,7 @@ describe('ImportModal', () => {
   it('lists the dashboards, and imports only once every clash has a choice', async () => {
     vi.mocked(api.importConfig).mockResolvedValue({
       success: true,
-      message: 'Imported from HOPS v3 export format.',
+      message: 'From a HOPS 3 export: added "Garage"; kept both, the new one is "Home (2)".',
       assetsFailed: [],
       summary: { added: ['Garage'], replaced: [], renamed: [{ from: 'Home', to: 'Home (2)' }], skipped: [] }
     });
@@ -91,8 +95,10 @@ describe('ImportModal', () => {
     await fireEvent.click(go);
 
     const box = await screen.findByTestId('import-success');
-    expect(box).toHaveTextContent('Added: Garage');
-    expect(box).toHaveTextContent('Kept both: Home, the new one is "Home (2)"');
+    // Review 3.6c list r9, R9-3: the server's sentence is the one place each dashboard is named; no second list.
+    expect(box).toHaveTextContent('From a HOPS 3 export: added "Garage"; kept both, the new one is "Home (2)".');
+    expect(within(box).queryByTestId('import-summary')).not.toBeInTheDocument();
+    expect(box.textContent!.match(/Garage/g)).toHaveLength(1);
     expect(vi.mocked(api.importConfig).mock.calls[0][1]).toMatchObject({ choices: ['keep', 'add'], targets: ['d1', ''] });
     expect(onImportSuccess).toHaveBeenCalled();
     await new Promise((r) => setTimeout(r, 1700));
@@ -102,7 +108,7 @@ describe('ImportModal', () => {
   it('a partial failure shows a warning with the summary, never a plain success', async () => {
     vi.mocked(api.importConfig).mockResolvedValue({
       success: true,
-      message: 'Imported from HOPS v3 export format.',
+      message: 'From a HOPS 3 export: added "Garage"; replaced "Home". 1 picture from the file couldn\'t be added; it is listed below, under Check these.',
       assetsFailed: ['/icons/a.png: bad base64'],
       warning: 'Pre-update backup failed: disk full. Config saved anyway.',
       summary: { added: ['Garage'], replaced: ['Home'], renamed: [], skipped: [] }
@@ -113,7 +119,7 @@ describe('ImportModal', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
 
     const box = await screen.findByTestId('import-warning');
-    expect(box).toHaveTextContent('Replaced: Home');
+    expect(box).toHaveTextContent('replaced "Home"');
     expect(box).toHaveTextContent('a.png');
     expect(box).toHaveTextContent('Pre-update backup failed');
     expect(screen.queryByTestId('import-success')).not.toBeInTheDocument();
@@ -143,7 +149,7 @@ describe('ImportModal', () => {
     const line = 'Dashboard "Garage", tab "Main": the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
     vi.mocked(api.importConfig).mockResolvedValue({
       success: true,
-      message: 'Imported from HOPS v3 export format. Added "Garage". 1 folder was made bigger to fit what is in it; it is listed below',
+      message: 'From a HOPS 3 export: added "Garage"; skipped "Home". 1 folder was made bigger to fit what is in it; it is listed below, under You may want to look at.',
       assetsFailed: [],
       foldersEnlarged: [line],
       summary: { added: ['Garage'], replaced: [], renamed: [], skipped: ['Home'] }
@@ -156,7 +162,7 @@ describe('ImportModal', () => {
     expect(within(box).getByTestId('import-notes')).toHaveTextContent(line);
     // Review 3.6c list r6, R6-3: under their own heading, NoticesBanner's words, never as more summary lines.
     expectNotesHeading(box);
-    expect(within(box).getByTestId('import-summary')).not.toHaveTextContent('slightly too narrow');
+    expect(within(box).queryByTestId('import-summary')).not.toBeInTheDocument();
     expect(screen.queryByTestId('import-warning')).not.toBeInTheDocument();
     expect(toast.success).toHaveBeenCalled();
     expect(toast.warning).not.toHaveBeenCalled();
@@ -166,7 +172,7 @@ describe('ImportModal', () => {
     const line = 'Dashboard "Garage", tab "Main": the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
     vi.mocked(api.importConfig).mockResolvedValue({
       success: true,
-      message: 'Imported from HOPS v3 export format.',
+      message: 'From a HOPS 3 export: added "Garage"; skipped "Home". 1 folder was made bigger to fit what is in it; it is listed below, under You may want to look at. 1 picture from the file couldn\'t be added; it is listed below, under Check these.',
       assetsFailed: ['/icons/a.png: bad base64'],
       foldersEnlarged: [line],
       summary: { added: ['Garage'], replaced: [], renamed: [], skipped: ['Home'] }
@@ -185,16 +191,18 @@ describe('ImportModal', () => {
     expectGroupHeading(box, 'import-problems', 'Check these');
   });
 
-  it('fields HOPS does not recognise are named before and after the import, never a plain success', async () => {
-    const note = "1 field HOPS doesn't recognise will be kept but not used: tab \"Main\" › mood";
+  // Review 3.6c list r9, R9-1 (R29 severity; R2's other side, no false alarm): settings HOPS doesn't know were kept and
+  // nothing the admin sees changed, so the import is a success, the line under Nothing to do, never Check these.
+  it('settings HOPS does not know are named before and after the import, under Nothing to do, and the import is a success', async () => {
+    const note = "1 setting HOPS doesn't know will be kept as it is, though nothing will use it: tab \"Main\" › mood";
     vi.mocked(api.previewImport).mockResolvedValue({
       ...preview,
       dashboards: [preview.dashboards[0], { ...preview.dashboards[1], unknownFields: note }]
     });
-    const line = "Dashboard \"Garage\": 1 field HOPS doesn't recognise was kept but is not used: tab \"Main\" › mood";
+    const line = "Dashboard \"Garage\": 1 setting HOPS doesn't know was kept as it was, though nothing uses it: tab \"Main\" › mood. Nothing you see has changed. Nothing to do.";
     vi.mocked(api.importConfig).mockResolvedValue({
       success: true,
-      message: "Imported from HOPS v3 export format. Added \"Garage\"; skipped \"Home\". 1 dashboard has fields HOPS doesn't recognise; it is listed below, under Check these",
+      message: "From a HOPS 3 export: added \"Garage\"; skipped \"Home\". 1 dashboard has settings HOPS doesn't know, kept as they were; it is listed below, under Nothing to do.",
       assetsFailed: [],
       unknownFields: [line],
       summary: { added: ['Garage'], replaced: [], renamed: [], skipped: ['Home'] }
@@ -208,10 +216,67 @@ describe('ImportModal', () => {
 
     await fireEvent.click(within(rows[0]).getByRole('radio', { name: /^Skip/ }));
     await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    const box = await screen.findByTestId('import-success');
+    expect(within(box).getByTestId('import-nothing-to-do')).toHaveTextContent(line);
+    expectGroupHeading(box, 'import-nothing-to-do', 'Nothing to do');
+    expect(within(box).queryByTestId('import-problems')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('import-warning')).not.toBeInTheDocument();
+    expect(toast.success).toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  // Review 3.6c list r9, R9-1: the amber box shows all three groups, in order, each only when it has lines.
+  it('the amber box shows Check these, You may want to look at and Nothing to do, in that order', async () => {
+    vi.mocked(api.importConfig).mockResolvedValue({
+      success: true, message: 'From a HOPS 3 export: added "Garage".', assetsFailed: ['/icons/a.png: bad base64'],
+      tilesResized: ['The tile "A" on dashboard "Garage" (was "custom") is now Medium.'],
+      unknownFields: ['Dashboard "Garage": 1 setting HOPS doesn\'t know was kept as it was, though nothing uses it: mood. Nothing you see has changed. Nothing to do.']
+    });
+    render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
+    await toChoices();
+    await fireEvent.click(within(screen.getAllByTestId('import-row')[0]).getByRole('radio', { name: /^Skip/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
     const box = await screen.findByTestId('import-warning');
-    expect(box).toHaveTextContent(line);
-    expect(screen.queryByTestId('import-success')).not.toBeInTheDocument();
-    expect(toast.warning).toHaveBeenCalled();
+    expect([...box.querySelectorAll('.line-group-heading')].map((h) => h.textContent)).toEqual(['Check these', 'You may want to look at', 'Nothing to do']);
+    expect(within(box).getByTestId('import-notes')).toHaveTextContent('The tile "A" on dashboard "Garage" (was "custom") is now Medium.');
+  });
+
+  // Review 3.6c list r9, R9-2 (tenet 12, R10; owner O1): both result boxes are HOPS's one card look,
+  // .status-banner.boxed (green: its tone-success), a bold title first, the summary in the page's own colour; the
+  // dialog has no box colours of its own.
+  it('both result boxes are the shared card, with a bold title first and no colour of their own', async () => {
+    vi.mocked(api.importConfig).mockResolvedValueOnce({ success: true, message: 'From a HOPS 3 export: added "Garage".', assetsFailed: [] });
+    const { unmount } = render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
+    await toChoices();
+    await fireEvent.click(within(screen.getAllByTestId('import-row')[0]).getByRole('radio', { name: /^Skip/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    const green = await screen.findByTestId('import-success');
+    expect(green.className).toMatch(/\bstatus-banner\b/);
+    expect(green.classList.contains('boxed')).toBe(true);
+    expect(green.classList.contains('tone-success')).toBe(true);
+    const gTitle = green.querySelector('div > strong')!;
+    expect(gTitle.textContent).toBe('Imported');
+    expect(gTitle.parentElement!.firstElementChild).toBe(gTitle);
+    expect(gTitle.nextElementSibling?.tagName).toBe('P');
+    expect(gTitle.nextElementSibling?.textContent).toBe('From a HOPS 3 export: added "Garage".');
+    unmount();
+
+    vi.mocked(api.importConfig).mockResolvedValueOnce({ success: true, message: 'From a HOPS 3 export: added "Garage".', assetsFailed: ['/icons/a.png: bad'] });
+    render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
+    await toChoices();
+    await fireEvent.click(within(screen.getAllByTestId('import-row')[0]).getByRole('radio', { name: /^Skip/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    const amber = await screen.findByTestId('import-warning');
+    expect(amber.classList.contains('status-banner')).toBe(true);
+    expect(amber.classList.contains('boxed')).toBe(true);
+    expect(amber.classList.contains('tone-success')).toBe(false);
+    const aTitle = amber.querySelector('div > strong')!;
+    expect(aTitle.textContent).toBe('Imported, but not everything succeeded');
+    expect(aTitle.parentElement!.firstElementChild).toBe(aTitle);
+
+    const src = readFileSync(fileURLToPath(new URL(componentFile, import.meta.url)), 'utf8');
+    expect(src).not.toMatch(/\.alert(-success|-warning)?\s*[{,:]/);
+    expect(src).not.toMatch(/class="alert alert-(success|warning)/);
   });
 
   it('replacing a dashboard that is being edited (open session or parked draft) is refused with the reason; nothing is imported (audit #4)', async () => {
@@ -278,7 +343,7 @@ describe('ImportModal', () => {
 
   it("a preview that couldn't be made is said, never shown as nothing to import, and Import stays on", async () => {
     vi.mocked(api.previewImport).mockRejectedValue(new Error('Failed to fetch'));
-    vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'Imported 1 dashboard from HOPS v3 export format: Home', assetsFailed: [] });
+    vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'From a HOPS 3 export: added 1 dashboard, "Home".', assetsFailed: [] });
     render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
     await pickFile();
     const box = await screen.findByTestId('import-preview-failed');
@@ -310,7 +375,6 @@ describe('ImportModal', () => {
 describe('ImportModal preview', () => {
   const homer = {
     preview: true as const,
-    format: 'Homer YAML',
     kind: 'A Homer file',
     counts: { dashboards: 1, tabs: 1, folders: 3, tiles: 8, notes: 1, fontAwesome: 7, otherIcons: 0, generic: 0, links: 2 },
     dashboards: [{ index: 0, name: 'Demo dashboard', path: '/home', tabs: 1, clash: null }],
@@ -321,7 +385,6 @@ describe('ImportModal preview', () => {
   };
   const dashy = {
     preview: true as const,
-    format: 'Dashy YAML',
     kind: 'A Dashy file',
     counts: { dashboards: 1, tabs: 1, folders: 2, tiles: 8, notes: 0, fontAwesome: 4, otherIcons: 1, generic: 3, links: 2 },
     dashboards: [{ index: 0, name: 'Dashy', path: '/home', tabs: 1, clash: null, movesTo: '/home-1', takenBy: 'your dashboard "Home"' }],

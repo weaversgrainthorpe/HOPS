@@ -100,8 +100,9 @@ func TestImport_UnknownTileSizeIsMediumWithNotice(t *testing.T) {
 		t.Fatalf("import: %d %v", code, resp)
 	}
 	msg, _ := resp["message"].(string)
-	if !strings.Contains(msg, "Medium") || !strings.Contains(msg, `"custom"`) {
-		t.Errorf("import message %q does not report the normalised sizes", msg)
+	// Counted in the message; each tile is its own line under You may want to look at (review 3.6c list r9, R9-1).
+	if !strings.Contains(msg, "Medium") || !strings.Contains(strings.Join(stringsOf(resp["tilesResized"]), " "), `"custom"`) {
+		t.Errorf("import message %q / lines %v do not report the normalised sizes", msg, resp["tilesResized"])
 	}
 	ds := dashList(storedDoc(t, db))
 	imp := ds[len(ds)-1]

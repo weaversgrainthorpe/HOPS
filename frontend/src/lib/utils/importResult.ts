@@ -11,13 +11,16 @@ export interface ImportResult {
   skipped?: string[] | null;
   /** Folders stored below their smallest open box, made bigger on import (one line each; nothing to do). */
   foldersEnlarged?: string[] | null;
+  /** Tiles whose size HOPS doesn't know, now Medium (one line each; changed, nothing lost). */
+  tilesResized?: string[] | null;
   /** The pre-import backup failed (the import went through anyway). */
   warning?: string;
   /** What another dashboard's file had that HOPS couldn't bring in (one line per kind). */
   notCarried?: string[] | null;
-  /** Per imported dashboard, the fields HOPS doesn't recognise: kept, but not used (one line each). */
+  /** Per imported dashboard, the settings HOPS doesn't know: kept, but nothing uses them (one line each). */
   unknownFields?: string[] | null;
-  /** What was added, replaced, kept alongside (renamed) and skipped. */
+  /** What was added, replaced, kept alongside (renamed) and skipped; the message says it in words, the one place the
+   * dialog shows it (review 3.6c list r9, R9-3). */
   summary?: ImportSummary;
 }
 
@@ -81,9 +84,9 @@ export interface ImportCounts {
 
 export interface ImportPreview {
   preview: true;
-  format: string;
-  /** What kind of file it is: "A Homer file", "A Heimdall database (app.sqlite)", "A HOPS export"… */
-  kind?: string;
+  /** What kind of file it is: "A Homer file", "A Heimdall database (app.sqlite)", "A HOPS 3 export"… THE one name,
+   * which the import's result leads with too (server importKinds; review 3.6c list r9, R9-4). */
+  kind: string;
   counts?: ImportCounts;
   dashboards: ImportPreviewRow[];
   notCarried?: string[] | null;
@@ -148,7 +151,7 @@ export function previewReading(p: ImportPreview, autoMatchIcons = false): Previe
     }
   }
   const copyTotal = (p.copyIn?.backgrounds ?? 0) + (p.copyIn?.icons ?? 0);
-  return { kind: p.kind || p.format, bringIn, icons, leaveOut: p.notCarried ?? [], copyIn: copyInLine(p.copyIn), copyTotal };
+  return { kind: p.kind, bringIn, icons, leaveOut: p.notCarried ?? [], copyIn: copyInLine(p.copyIn), copyTotal };
 }
 
 /** add for a new name; replace, keep (both) or skip for a name already used. */
@@ -176,32 +179,41 @@ export function allSkipped(choices: (ImportChoice | null)[]): boolean {
   return choices.length > 0 && choices.every((c) => c === 'skip');
 }
 
-/** The summary as one line per kind of change (none when nothing changed). */
-export function summaryLines(s: ImportSummary): string[] {
-  const out: string[] = [];
-  if (s.added.length) out.push(`Added: ${s.added.join(', ')}`);
-  if (s.replaced.length) out.push(`Replaced: ${s.replaced.join(', ')}`);
-  for (const r of s.renamed) out.push(`Kept both: ${r.from}, the new one is "${r.to}"`);
-  if (s.skipped.length) out.push(`Skipped: ${s.skipped.join(', ')}`);
-  return out;
-}
-
 /** The Check these line when Auto-match icons couldn't run (review 3.6c list r5, R5-1): once, in plain words. */
 export const ICON_MATCH_FAILED =
   "Auto-match icons didn't run, because HOPS couldn't read its own icons, so the new tiles keep the icons the file gave " +
   'them. To give a tile a better icon: open its dashboard, click the pencil in the top bar, then the tile\'s pencil, and ' +
   "click Edit icon. Settings › Logs says why HOPS couldn't read them.";
 
+/*
+ * The Import dialog's lines are in three groups, by what each needs from the admin (R29 severity; review 3.6c list r9,
+ * R9-1), each under its own heading (app.css .line-group), the same headings the notices use; the server's message
+ * counts each group and names its heading:
+ * - Check these (importProblems; the amber box): something did not come across or needs the admin: pictures that
+ *   couldn't be added, Auto-match icons didn't run, things left out, what another file or HOPS 2 had that couldn't
+ *   come across (notCarried), and the server's warning.
+ * - You may want to look at (importNotes; no colour change): changed, nothing lost, worth a look: tiles whose size
+ *   became Medium, folders made bigger.
+ * - Nothing to do (importNothingToDo): kept or tidied, nothing the admin sees changed: settings HOPS doesn't know,
+ *   kept as they were.
+ * Every line ends with a full stop (review 3.6c list r9, R9-5).
+ */
+
 /**
- * What an import changed that needs nothing from the admin (a folder made bigger to fit what is in it): shown with the
- * import's success, never as a problem (controller, 2026-12-06, review 3.6c list r5, R5-4: R29 severity).
+ * What an import changed that is worth a look, with nothing lost (tiles now Medium, folders made bigger): shown with
+ * the import's success, never as a problem (controller, 2026-12-06, review 3.6c list r5, R5-4: R29 severity).
  */
 export function importNotes(r: ImportResult): string[] {
-  return [...(r.foldersEnlarged ?? [])];
+  return [...(r.tilesResized ?? []), ...(r.foldersEnlarged ?? [])];
+}
+
+/** What an import kept as it was, with nothing the admin sees changed (settings HOPS doesn't know). */
+export function importNothingToDo(r: ImportResult): string[] {
+  return [...(r.unknownFields ?? [])];
 }
 
 /**
- * The parts of an import that did not fully succeed. Non-empty means the
+ * The parts of an import that did not fully succeed (Check these). Non-empty means the
  * import must be shown as a warning (never as a plain success), so a
  * partially-applied import cannot pass for a complete one.
  */
@@ -209,18 +221,17 @@ export function importProblems(r: ImportResult): string[] {
   const out: string[] = [];
   const failed = r.assetsFailed ?? [];
   if (failed.length > 0) {
-    out.push(`${countWords(failed.length, 'picture')} from the file couldn't be added: ${failed.join('; ')}`);
+    out.push(`${countWords(failed.length, 'picture')} from the file couldn't be added: ${failed.join('; ')}.`);
   }
   if (r.iconMatchFailed) {
     out.push(ICON_MATCH_FAILED);
   }
   const skipped = r.skipped ?? [];
   if (skipped.length > 0) {
-    out.push(`Left out ${countWords(skipped.length, 'thing')} from the file: ${skipped.join('; ')}`);
+    out.push(`Left out ${countWords(skipped.length, 'thing')} from the file: ${skipped.join('; ')}.`);
   }
   // Changed from the file, so shown (never a self-closing success).
   for (const line of r.notCarried ?? []) out.push(line);
-  for (const line of r.unknownFields ?? []) out.push(line);
   if (r.warning) {
     out.push(r.warning);
   }

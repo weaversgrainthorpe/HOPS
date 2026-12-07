@@ -490,20 +490,26 @@ func (s importSummary) line() string {
 // maxUnknownListed caps how many unrecognised fields one dashboard's line names.
 const maxUnknownListed = 10
 
-// unknownFieldsText says, in words, which fields of one imported dashboard
-// HOPS doesn't recognise: kept, never dropped, but nothing uses them. done
-// picks the tense: after the import, or in the preview before it. "" when
-// there are none.
+// unknownFieldsText says, in words, which settings of one imported dashboard HOPS doesn't know: kept, never
+// dropped, but nothing uses them, so nothing the admin sees changes (review 3.6c list r9, R9-1: Nothing to do; the
+// edit-mode notice's and the upgrade list's "a setting … HOPS doesn't know"). done picks the tense: after the import,
+// or in the preview before it. "" when there are none.
 func unknownFieldsText(fs []configdoc.UnknownField, done bool) string {
 	if len(fs) == 0 {
 		return ""
 	}
-	what, verb := counted.Text(len(fs))+" fields HOPS doesn't recognise", "were kept but are not used"
-	if len(fs) == 1 {
-		what, verb = "1 field HOPS doesn't recognise", "was kept but is not used"
-	}
-	if !done {
-		verb = "will be kept but not used"
+	one := len(fs) == 1
+	what := counted.Words(len(fs), "setting HOPS doesn't know", "settings HOPS doesn't know")
+	var verb string
+	switch {
+	case done && one:
+		verb = "was kept as it was, though nothing uses it"
+	case done:
+		verb = "were kept as they were, though nothing uses them"
+	case one:
+		verb = "will be kept as it is, though nothing will use it"
+	default:
+		verb = "will be kept as they are, though nothing will use them"
 	}
 	var places []string
 	for _, f := range fs[:min(len(fs), maxUnknownListed)] {
@@ -513,7 +519,11 @@ func unknownFieldsText(fs []configdoc.UnknownField, done bool) string {
 	if more := len(fs) - len(places); more > 0 {
 		list += "; and " + counted.Text(more) + " more"
 	}
-	return fmt.Sprintf("%s %s: %s", what, verb, list)
+	text := fmt.Sprintf("%s %s: %s", what, verb, list)
+	if done {
+		text += ". Nothing you see has changed. Nothing to do."
+	}
+	return text
 }
 
 func quoted(ss []string) []string {

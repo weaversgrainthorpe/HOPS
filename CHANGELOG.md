@@ -41,6 +41,11 @@ background picker and message in HOPS look and read the same.
   browser on HOPS's own port found nothing there meanwhile.
 - **A 3.2 export can't be imported into 3.1** (3.1 says it is from a newer
   HOPS).
+- **An import's result says each thing once, by how much it matters.** It
+  says what kind of file it was and what it did with each dashboard, then
+  lists the rest under *Check these*, *You may want to look at* and *Nothing
+  to do*, the headings the upgrade's list uses. Settings HOPS doesn't know,
+  kept as they were, no longer turn the result amber.
 - The upgrade clears a few settings left over from HOPS 2 that nothing uses
   any more, so edit mode no longer lists them as unrecognised.
 - **Backups keep one number.** The three backup settings become one,

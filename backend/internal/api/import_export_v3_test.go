@@ -447,7 +447,9 @@ func TestImport_AssetFailureIsSurfaced(t *testing.T) {
 	}
 	failed, _ := resp["assetsFailed"].([]interface{})
 	msg, _ := resp["message"].(string)
-	if len(failed) != 2 || !strings.Contains(msg, "couldn't be added") || !strings.Contains(msg, "broken.png") {
+	// Counted in the message, each named once, in its line under Check these (review 3.6c list r9, R9-3).
+	if len(failed) != 2 || !strings.Contains(msg, "2 pictures from the file couldn't be added; each is listed below, under Check these") ||
+		!strings.Contains(fmt.Sprint(failed), "broken.png") || strings.Contains(msg, "broken.png") {
 		t.Errorf("failure not surfaced: failed=%v message=%q", failed, msg)
 	}
 }
@@ -973,7 +975,8 @@ func TestImport_ReportsRenamesAndUnrestoredImages(t *testing.T) {
 		t.Errorf("the new ids were reported: renamed=%v message=%q", renamed, msg)
 	}
 	failed, _ := resp["assetsFailed"].([]interface{})
-	if len(failed) != 1 || !strings.Contains(msg, "couldn't be added") || !strings.Contains(msg, "/weird/x.png") || !strings.Contains(msg, "not an icon or background") {
+	if len(failed) != 1 || !strings.Contains(msg, "1 picture from the file couldn't be added; it is listed below, under Check these") ||
+		!strings.Contains(fmt.Sprint(failed), "/weird/x.png") || !strings.Contains(fmt.Sprint(failed), "not an icon or background") {
 		t.Errorf("unrestored image not reported: failed=%v message=%q", failed, msg)
 	}
 	ds := dashList(storedDoc(t, db))

@@ -28,10 +28,21 @@ type importCounts struct {
 // importLinksFolderID is the Links folder's id as the converters make it (converters.linksFolder).
 const importLinksFolderID = "group-links"
 
-// importKinds names each format for the Import dialog's preview: what kind of file it is.
+// importKinds names each format, THE one name for the kind of file: the Import dialog's preview says it, and the
+// import's result leads with it (importFrom; review 3.6c list r9, R9-4). A bare {"dashboards": …} file is HOPS 2's
+// export: every HOPS 3 export is the hops-export envelope (3.0 on), which has no top-level "dashboards".
 var importKinds = map[string]string{
-	"hops-v3": "A HOPS export", "hops": "A HOPS export", "homer": "A Homer file", "dashy": "A Dashy file",
+	"hops-v3": "A HOPS 3 export", "hops": "A HOPS 2 export", "homer": "A Homer file", "dashy": "A Dashy file",
 	"heimdall": "A Heimdall export", "heimdall-sqlite": "A Heimdall database (app.sqlite)",
+}
+
+// importFrom is the import result's lead before what it did: "From a HOPS 3 export: ".
+func importFrom(format string) string {
+	kind := importKinds[format]
+	if kind == "" {
+		kind = "A file"
+	}
+	return "From " + strings.ToLower(kind[:1]) + kind[1:] + ": "
 }
 
 func countImport(dashboards []configdoc.Obj) importCounts {

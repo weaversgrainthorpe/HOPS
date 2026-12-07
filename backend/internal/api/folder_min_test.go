@@ -67,7 +67,7 @@ func TestImport_V3UndersizedFolderEnlargedAndListed(t *testing.T) {
 	msg, _ := resp["message"].(string)
 	// Review 3.6c list r5, R5-4: said once as a count in the message, once as its line (the upgrade list's words), no
 	// grid numbers.
-	if !strings.Contains(msg, "1 folder was made bigger to fit what is in it; it is listed below") || strings.Contains(msg, `"Media"`) {
+	if !strings.Contains(msg, "1 folder was made bigger to fit what is in it; it is listed below, under You may want to look at") || strings.Contains(msg, `"Media"`) {
 		t.Errorf("message does not count the folder made bigger once: %q", msg)
 	}
 	list, _ := resp["foldersEnlarged"].([]interface{})

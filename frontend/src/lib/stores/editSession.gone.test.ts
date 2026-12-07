@@ -87,7 +87,7 @@ describe('a Save whose dashboard was deleted somewhere else', () => {
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(notFound());
 		await save();
 		render(ConflictBanner);
-		vi.mocked(api.previewImport).mockResolvedValue({ preview: true, format: 'HOPS v3 export', dashboards: [{ index: 0, name: 'Mine', path: '/lab', tabs: 1, clash: null }] });
+		vi.mocked(api.previewImport).mockResolvedValue({ preview: true, kind: 'A HOPS 3 export', dashboards: [{ index: 0, name: 'Mine', path: '/lab', tabs: 1, clash: null }] });
 		vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'ok', assetsFailed: [], summary: { added: ['Mine'], replaced: [], renamed: [], skipped: [] } });
 		vi.mocked(api.getConfig).mockResolvedValue(docOf(other(), dash({ id: 'n1', name: 'Mine', path: '/lab', position: 0, adminOnly: false, revision: 1 })) as never);
 		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
@@ -153,7 +153,7 @@ describe('the 409 banner can keep the draft', () => {
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
 		expect(await save()).toBe('conflict');
 		render(ConflictBanner);
-		vi.mocked(api.previewImport).mockResolvedValue({ preview: true, format: 'HOPS v3 export', dashboards: [{ index: 0, name: 'Lab', path: '/lab', tabs: 2, clash: { id: 'd', name: 'Lab', path: '/lab' } }] });
+		vi.mocked(api.previewImport).mockResolvedValue({ preview: true, kind: 'A HOPS 3 export', dashboards: [{ index: 0, name: 'Lab', path: '/lab', tabs: 2, clash: { id: 'd', name: 'Lab', path: '/lab' } }] });
 		vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'ok', assetsFailed: [], summary: { added: [], replaced: [], renamed: [{ from: 'Lab', to: 'Lab (2)' }], skipped: [] } });
 		vi.mocked(api.getConfig).mockResolvedValue(docOf(dash({ position: 0, adminOnly: false, revision: 9 }), other(), dash({ id: 'n2', name: 'Lab (2)', path: '/lab-2', revision: 1 })) as never);
 		await fireEvent.click(screen.getByRole('button', { name: 'Save my version as a new dashboard' }));
@@ -198,7 +198,7 @@ describe('Save as a new dashboard: every outcome is said', () => {
 		apply('Rename', rename('Mine'));
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(notFound());
 		await save();
-		vi.mocked(api.previewImport).mockResolvedValue({ preview: true, format: 'HOPS v3 export', dashboards: [{ index: 0, name: 'Mine', path: '/lab', tabs: 1, clash: null }] });
+		vi.mocked(api.previewImport).mockResolvedValue({ preview: true, kind: 'A HOPS 3 export', dashboards: [{ index: 0, name: 'Mine', path: '/lab', tabs: 1, clash: null }] });
 	}
 
 	it('N-1: saved, but the reload then fails: a message that stays says what it was saved as, and edit mode ends', async () => {

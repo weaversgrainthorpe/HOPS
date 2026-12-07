@@ -942,7 +942,7 @@ button[aria-busy="true"]:disabled {
 /* The one top-of-page banner look (consistency T1): a tint of a theme status colour over the panel colour,
    its edge in that colour, the page's own text — so a theme preset recolours it like every other notice. The
    same look as shared/ConnectionNotice's bar (offline, saved copy, sign-in check). Tones: warning (default),
-   error, info. .boxed: a card in the page (a border all round) rather than a bar across it. */
+   error, info, success. .boxed: a card in the page (a border all round) rather than a bar across it. */
 .status-banner {
   --banner-tone: var(--color-warning);
   --banner-tone-text: var(--color-warning-text);
@@ -962,6 +962,12 @@ button[aria-busy="true"]:disabled {
 .status-banner.tone-info {
   --banner-tone: var(--accent-solid);
   --banner-tone-text: var(--accent-text);
+}
+/* Success (owner, 2026-12-07, review 3.6c list r9, R9-2): a card saying something finished (the Import dialog's
+   result). Its text stays in the page's colour; only the edge, tint, icon and bold lines take the green. */
+.status-banner.tone-success {
+  --banner-tone: var(--color-success);
+  --banner-tone-text: var(--color-success-text);
 }
 .status-banner.boxed {
   border: 1px solid var(--banner-tone);

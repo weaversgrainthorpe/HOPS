@@ -1945,8 +1945,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	}
 
 	var importedConfig configdoc.Obj // top level of the imported data (theme, settings, assets)
-	var importFormat string
-	var notCarried []string // what another dashboard's file had that HOPS couldn't bring in
+	var notCarried []string          // what another dashboard's file had that HOPS couldn't bring in
 
 	if format == "hops-v3" {
 		if why := exportTypeProblem(fileData); why != "" {
@@ -1959,13 +1958,11 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			writeJSONError(w, "This HOPS export can't be imported: it is damaged or incomplete. Export it again and import the new file. Nothing was imported.", http.StatusBadRequest)
 			return
 		}
-		importFormat = "HOPS v3 export"
 	} else {
 		var configJSON []byte
 		switch format {
 		case "hops":
 			configJSON = fileData
-			importFormat = "HOPS JSON"
 		case "homer":
 			configJSON, notCarried, err = converters.ConvertFromHomer(fileData)
 			if err != nil {
@@ -1981,7 +1978,6 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				writeJSONError(w, "This Homer file couldn't be read: it may be damaged, or not Homer's config.yml. Nothing was imported.", http.StatusBadRequest)
 				return
 			}
-			importFormat = "Homer YAML"
 		case "dashy":
 			configJSON, notCarried, err = converters.ConvertFromDashy(fileData)
 			if err != nil {
@@ -1997,7 +1993,6 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				writeJSONError(w, "This Dashy file couldn't be read: it may be damaged, or not Dashy's conf.yml. Nothing was imported.", http.StatusBadRequest)
 				return
 			}
-			importFormat = "Dashy YAML"
 		case "heimdall-sqlite":
 			configJSON, notCarried, err = converters.ConvertFromHeimdallSQLite(fileData)
 			if err != nil {
@@ -2005,7 +2000,6 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				writeJSONError(w, "Not imported: "+heimdallDatabaseProblem(err)+" Nothing was imported.", http.StatusBadRequest)
 				return
 			}
-			importFormat = "Heimdall database (app.sqlite)"
 		case "heimdall":
 			configJSON, notCarried, err = converters.ConvertFromHeimdall(fileData)
 			if err != nil {
@@ -2021,7 +2015,6 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				writeJSONError(w, "This Heimdall file couldn't be read: it may be damaged, or not Heimdall's export file. Nothing was imported.", http.StatusBadRequest)
 				return
 			}
-			importFormat = "Heimdall JSON"
 		default:
 			writeJSONError(w, "HOPS can't import this kind of file. Choose a HOPS export, or a Homer, Dashy or Heimdall file. Nothing was imported.", http.StatusBadRequest)
 			return
@@ -2258,7 +2251,6 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		// counts (countImport), with nothing written.
 		writeJSON(w, map[string]interface{}{
 			"preview":    true,
-			"format":     importFormat,
 			"kind":       importKinds[format],
 			"counts":     countImport(imported),
 			"dashboards": rows,
@@ -2379,6 +2371,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	iconMatchCount += pics.copy.builtIn
 
 	var sizeItems []string
+	var resized []string // the import's lines for sizeItems, under You may want to look at
 	var renames []string
 	var idRenames int
 	var summary importSummary
@@ -2570,58 +2563,12 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		carried = importLines{v2: v2Lines, other: notCarried}.after(v2ImportedLines(v2Globals, imported, viewAt, func(i int) bool {
 			return choices != nil && choices[i] == importSkip
 		}))
-		message := fmt.Sprintf("Imported %s from %s format: %s", counted.Words(len(names), "dashboard", "dashboards"), importFormat, strings.Join(names, ", "))
+		// The lead: what kind of file, and what it did with each dashboard, names in double quotes, said once (review 3.6c
+		// list r9, R9-3, R9-4); what came in with them follows it.
+		message := importFrom(format) + "added " + counted.Words(len(names), "dashboard", "dashboards") + ", " + strings.Join(quoted(names), ", ")
 		if choices != nil {
-			message = fmt.Sprintf("Imported from %s format. %s", importFormat, summary.line())
-		}
-		sizeItems = nil
-		for _, ic := range sizeChanges {
-			// Named after the merge, so a renamed dashboard is named as stored.
-			sizeItems = append(sizeItems, sizeNoteItems(withDashID(ic.changes, ic.dash), configdoc.Obj{"dashboards": []any{ic.dash}})...)
-		}
-		if len(sizeItems) > 0 {
-			// The upgrade list's words (review 3.6c list r5, R5-7): "doesn't", and what to do.
-			// THE words, shared with the start-up notice (review 3.6c list r7, R7-9).
-			message += ". " + tileSizesLead(len(sizeItems)) + strings.Join(sizeItems, "; ") + ". " + tileSizesTail(len(sizeItems))
-		}
-		// Each folder made bigger is said once: counted here, and its own line in the upgrade list's words under the result
-		// (review 3.6c list r5, R5-4); named after the merge, so a renamed dashboard is named as stored.
-		enlarged := []string{}
-		for _, ig := range grownFolders {
-			for _, g := range ig.grown {
-				enlarged = append(enlarged, grownFolderLine(ig.dash, g))
-			}
-		}
-		if len(enlarged) > 0 {
-			message += ". " + counted.Words(len(enlarged), "folder was made bigger to fit what is in it; it is listed below",
-				"folders were made bigger to fit what is in them; each is listed below")
-		}
-		allRenames := append([]string{}, renames...)
-		if idRenames > 0 {
-			// Nothing the admin sees changed, so nothing is said (R29: nothing about internals the reader never had).
-			slog.Info("import: gave items new ids so they don't clash with the stored ones", "component", "import", "count", idRenames)
-		}
-		for _, rn := range allRenames {
-			message += ". " + rn
-		}
-		if len(skipped) > 0 {
-			message += ". Left out " + counted.Words(len(skipped), "thing", "things") + " from the file: " + strings.Join(skipped, "; ")
-		}
-		checkThese := notCarriedWords(len(carried), len(v2Globals)) // said last: each line is under Check these
-		// Named after the merge, so a Keep both copy is named as stored; a
-		// skipped dashboard was not imported, so its fields are not listed.
-		unknownLines := []string{}
-		for i, d := range imported {
-			if choices != nil && choices[i] == importSkip {
-				continue
-			}
-			if text := unknownFieldsText(unknown[i], true); text != "" {
-				unknownLines = append(unknownLines, fmt.Sprintf("Dashboard %q: %s", dashboardLabel(d), text))
-			}
-		}
-		if len(unknownLines) > 0 {
-			checkThese += ". " + counted.Words(len(unknownLines), "dashboard has fields HOPS doesn't recognise",
-				"dashboards have fields HOPS doesn't recognise") + "; " + listedBelow(len(unknownLines))
+			line := summary.line()
+			message = importFrom(format) + strings.ToLower(line[:1]) + line[1:]
 		}
 		if counts.FontAwesome > 0 {
 			message += ", brought in " + counted.Words(counts.FontAwesome, "Font Awesome icon (built into HOPS: it shows with no internet)",
@@ -2633,10 +2580,68 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		if assetsRestored > 0 {
 			message += ", added " + counted.Words(assetsRestored, "picture", "pictures") + " from the file"
 		}
-		if len(assetsFailed) > 0 {
-			message += ". " + counted.Words(len(assetsFailed), "picture", "pictures") + " from the file couldn't be added: " + strings.Join(assetsFailed, "; ")
+		// Then each group the dialog lists, counted, naming the heading it is under (review 3.6c list r9, R9-1): You may
+		// want to look at (changed, nothing lost), the renames, Nothing to do (kept, nothing you see changed), and Check
+		// these (did not come across) last.
+		sizeItems = nil
+		for _, ic := range sizeChanges {
+			// Named after the merge, so a renamed dashboard is named as stored.
+			sizeItems = append(sizeItems, sizeNoteItems(withDashID(ic.changes, ic.dash), configdoc.Obj{"dashboards": []any{ic.dash}})...)
 		}
-		message += checkThese
+		resized = []string{}
+		for _, item := range sizeItems {
+			resized = append(resized, "The tile "+item+" is now Medium.")
+		}
+		if n := len(sizeItems); n > 0 {
+			// THE words, shared with the start-up notice (review 3.6c list r7, R7-9); each tile is a line under You may
+			// want to look at (review 3.6c list r9, R9-1).
+			message += ". " + strings.TrimSuffix(tileSizesLead(n), ": ") + "; " + listedBelow(n, groupLookAt) + ". " + tileSizesTail(n)
+		}
+		// Each folder made bigger is said once: counted here, and its own line in the upgrade list's words under the result
+		// (review 3.6c list r5, R5-4); named after the merge, so a renamed dashboard is named as stored.
+		enlarged := []string{}
+		for _, ig := range grownFolders {
+			for _, g := range ig.grown {
+				enlarged = append(enlarged, grownFolderLine(ig.dash, g))
+			}
+		}
+		if n := len(enlarged); n > 0 {
+			message += ". " + counted.Words(n, "folder was made bigger to fit what is in it", "folders were made bigger to fit what is in them") +
+				"; " + listedBelow(n, groupLookAt)
+		}
+		allRenames := append([]string{}, renames...)
+		if idRenames > 0 {
+			// Nothing the admin sees changed, so nothing is said (R29: nothing about internals the reader never had).
+			slog.Info("import: gave items new ids so they don't clash with the stored ones", "component", "import", "count", idRenames)
+		}
+		for _, rn := range allRenames {
+			message += ". " + rn
+		}
+		// Named after the merge, so a Keep both copy is named as stored; a
+		// skipped dashboard was not imported, so its fields are not listed.
+		unknownLines := []string{}
+		for i, d := range imported {
+			if choices != nil && choices[i] == importSkip {
+				continue
+			}
+			if text := unknownFieldsText(unknown[i], true); text != "" {
+				unknownLines = append(unknownLines, fmt.Sprintf("Dashboard %q: %s", dashboardLabel(d), text))
+			}
+		}
+		if n := len(unknownLines); n > 0 {
+			message += ". " + counted.Words(n, "dashboard has settings HOPS doesn't know, kept as they were",
+				"dashboards have settings HOPS doesn't know, kept as they were") + "; " + listedBelow(n, groupNothingToDo)
+		}
+		// What didn't come across is listed under Check these, each once: here only counted (review 3.6c list r9, R9-3).
+		if n := len(skipped); n > 0 {
+			message += ". " + counted.Words(n, "thing in the file was left out", "things in the file were left out") + "; " +
+				listedBelow(n, groupCheckThese)
+		}
+		if n := len(assetsFailed); n > 0 {
+			message += ". " + counted.Words(n, "picture from the file couldn't be added", "pictures from the file couldn't be added") +
+				"; " + listedBelow(n, groupCheckThese)
+		}
+		message += notCarriedWords(len(carried), len(v2Globals)) // said last: each line is under Check these
 		if assetsFailed == nil {
 			assetsFailed = []string{}
 		}
@@ -2648,6 +2653,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			"dashboards":      names,
 			"skipped":         skipped,
 			"foldersEnlarged": enlarged,
+			"tilesResized":    resized,
 			"iconsMatched":    iconMatchCount,
 			"counts":          counts,
 			"assetsRestored":  assetsRestored,
@@ -2705,6 +2711,8 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			if r.iconAdopt.any() {
 				importResp["message"] = fmt.Sprintf("%v. Some icon files couldn't be added to Settings › Icons (see the notice)", importResp["message"])
 			}
+			// One full stop, at the very end (review 3.6c list r9, R9-5).
+			importResp["message"] = fmt.Sprint(importResp["message"]) + "."
 		}
 	})
 }

@@ -448,8 +448,8 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 - Import from Homer, Dashy, Heimdall and HOPS exports. Import lists the
   file's dashboards before it changes anything: one with a name you already
   have offers **Replace**, **Keep both** or **Skip**, and any other can be
-  added or skipped, so you can take only part of a file. Fields HOPS doesn't
-  recognise are listed, before and after. From Homer, Dashy and Heimdall,
+  added or skipped, so you can take only part of a file. Settings HOPS doesn't
+  know are listed, before and after. From Homer, Dashy and Heimdall,
   the result lists everything that wasn't brought in
 - **Backups**: create, download, upload, restore and clean up, with
   retention rules. A failed backup shows a warning until one succeeds

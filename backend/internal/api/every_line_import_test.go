@@ -36,12 +36,23 @@ func TestEveryImportResultLine(t *testing.T) {
 			"4 of HOPS 2's settings in the file have no place in HOPS 3, so they weren't imported; each is listed below"},
 		{"another dashboard's file, with Font Awesome icons", homer, "parts of the file couldn't come across as they were; each is listed below"},
 		// Review 3.6c list r5, R5-7: "doesn't", no stored value the admin never saw ("(was 3)"), and what to do.
-		{"tiles with a size HOPS doesn't know", unknownSizeV2(t), `2 tiles had a size HOPS doesn't know and are now Medium: ` +
-			`"A" on dashboard "Home" (was "custom"); "D" on dashboard "Home". To change one: open its dashboard, click the ` +
+		// Review 3.6c list r9, R9-1: counted, each tile a line under You may want to look at.
+		{"tiles with a size HOPS doesn't know", unknownSizeV2(t), `2 tiles had a size HOPS doesn't know and are now Medium; ` +
+			`each is listed below, under You may want to look at. To change one: open its dashboard, click the ` +
 			`pencil in the top bar, then the tile's pencil, and choose a size`},
 	} {
 		msg := importOf(t, c.data)
 		t.Logf("IMPORT result (%s): %s", c.name, msg)
+		if c.name == "tiles with a size HOPS doesn't know" {
+			router, _ := setupTestRouter(t)
+			_, resp := newClient(t, router).importFile(c.data)
+			for _, l := range stringsOf(resp["tilesResized"]) {
+				t.Logf("IMPORT line (a tile with a size HOPS doesn't know, under the result): %s", l)
+			}
+			for _, l := range stringsOf(resp["unknownFields"]) {
+				t.Logf("IMPORT line (settings HOPS doesn't know, under the result): %s", l)
+			}
+		}
 		if !strings.Contains(msg, c.has) {
 			t.Errorf("%s: %q lacks %q", c.name, msg, c.has)
 		}
@@ -85,12 +96,12 @@ func TestEveryImportResultLine(t *testing.T) {
 
 	// HOPS 2 settings and other parts together: no sample file has both, so the sentence is worked out from the
 	// function the result uses, with the import's own opening.
-	mixed := "Imported 2 dashboards from HOPS JSON format: Home, Work" + notCarriedWords(3, 2)
+	mixed := importFrom("hops") + `added 2 dashboards, "Home", "Work"` + notCarriedWords(3, 2) + "."
 	t.Logf("IMPORT result (HOPS 2 settings and other parts together, worked out): %s", mixed)
 	if !strings.Contains(mixed, "3 parts of the file couldn't come across as they were (2 of them HOPS 2 settings)") {
 		t.Errorf("mixed: %q", mixed)
 	}
-	one := "Imported 1 dashboard from Homer YAML format: My Homer" + notCarriedWords(1, 0)
+	one := importFrom("homer") + `added 1 dashboard, "My Homer"` + notCarriedWords(1, 0) + "."
 	t.Logf("IMPORT result (one other part, worked out): %s", one)
 	if !strings.Contains(one, "1 part of the file couldn't come across as it was; it is listed below") {
 		t.Errorf("one other part: %q", one)

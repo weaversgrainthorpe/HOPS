@@ -8,7 +8,7 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import { importConfig, previewImport, httpStatusOf } from '$lib/utils/api';
   import {
-    importProblems, importNotes, initialChoices, choicesReady, allSkipped, summaryLines, previewReading, importingText, copyInFor, copyInLine, importFileDescription,
+    importProblems, importNotes, importNothingToDo, initialChoices, choicesReady, allSkipped, previewReading, importingText, copyInFor, copyInLine, importFileDescription,
     type ImportChoice, type ImportPreview
   } from '$lib/utils/importResult';
   import { sizeText } from '$lib/backgrounds/backgroundManage';
@@ -34,10 +34,10 @@
   let previewFailed = $state<string | null>(null);
   let choices = $state<(ImportChoice | null)[]>([]);
   // What the import did, shown until the dialog is closed.
-  let done = $state<{ message: string; lines: string[]; notes: string[] } | null>(null);
+  let done = $state<{ message: string; notes: string[]; nothingToDo: string[] } | null>(null);
   // Set when the import was saved but part of it failed: shown as a warning
   // that stays until the user closes the dialog.
-  let partial = $state<{ message: string; lines: string[]; problems: string[]; notes: string[] } | null>(null);
+  let partial = $state<{ message: string; problems: string[]; notes: string[]; nothingToDo: string[] } | null>(null);
   let selectedFile = $state<File | null>(null);
   let autoMatchIcons = $state(true);
   // Each choice of file is its own check; an older answer that arrives late is dropped.
@@ -122,18 +122,20 @@
           ? { autoMatchIcons, choices: choices as ImportChoice[], targets: preview.dashboards.map((d) => d.clash?.id ?? '') }
           : { autoMatchIcons }
       );
-      const lines = result.summary ? summaryLines(result.summary) : [];
+      // The server's message names every dashboard and what was done with it, once (review 3.6c list r9, R9-3).
       const message = result.message || 'Import finished.';
       const problems = importProblems(result);
       // What changed that needs nothing from the admin (a folder made bigger): shown with a success, and beside the
       // problems when there are any, under its own heading, never as a problem (review 3.6c list r5, R5-4; r6, R6-3).
       const notes = importNotes(result);
+      // Kept as it was, nothing the admin sees changed: its own group, never a problem (review 3.6c list r9, R9-1).
+      const nothingToDo = importNothingToDo(result);
       if (problems.length > 0) {
         // Saved, but not completely: never a plain green box.
-        partial = { message, lines, problems, notes };
+        partial = { message, problems, notes, nothingToDo };
         toast.warning('Imported with problems \u2014 see the import dialog');
       } else {
-        done = { message, lines, notes };
+        done = { message, notes, nothingToDo };
         toast.success('Import finished');
       }
       preview = null;
@@ -147,6 +149,21 @@
   }
 </script>
 
+<!-- One group of lines under its heading: NoticesBanner's look (app.css .line-group; tenet 12; review 3.6c list r7,
+     R7-6), shown only when it has lines. The three groups, by what each needs from the admin: importResult.ts. -->
+{#snippet group(heading: string, testid: string, lines: string[])}
+  {#if lines.length}
+    <div class="line-group">
+      <strong class="line-group-heading">{heading}</strong>
+      <ul data-testid={testid}>
+        {#each lines as line, i (i)}
+          <li>{line}</li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
+{/snippet}
+
 <Modal
   id="import-config"
   title="Import dashboards"
@@ -155,72 +172,36 @@
   size="medium"
 >
   {#if error}
-    <div class="alert alert-error" role="alert" data-testid="import-error">
+    <div class="alert-error problem" role="alert" data-testid="import-error">
       <Icon icon="mdi:alert-circle-outline" width="24" />
       <span>{error}</span>
     </div>
   {/if}
 
+  <!-- Both result boxes are HOPS's one card (app.css .status-banner.boxed, rulebook 38; review 3.6c list r9, R9-2; owner
+       O1, 2026-12-07: the green one in its success tone): a bold title, the summary in the page's own colour, then the
+       groups. -->
   {#if done}
-    <div class="alert alert-success" data-testid="import-success">
-      <Icon icon="mdi:check-circle-outline" width="24" />
+    <div class="status-banner boxed tone-success result" role="status" data-testid="import-success">
+      <Icon icon="mdi:check-circle-outline" width="20" />
       <div>
-        <p class="alert-title">{done.message}</p>
-        {#if done.lines.length}
-          <ul data-testid="import-summary">
-            {#each done.lines as line, i (i)}
-              <li>{line}</li>
-            {/each}
-          </ul>
-        {/if}
-        {#if done.notes.length}
-          <!-- NoticesBanner's group for lines that need little or nothing: the same words, element and look (app.css
-               .line-group; tenet 12; review 3.6c list r6, R6-3; r7, R7-6). -->
-          <div class="line-group">
-            <strong class="line-group-heading">You may want to look at</strong>
-            <ul data-testid="import-notes">
-              {#each done.notes as note, i (i)}
-                <li>{note}</li>
-              {/each}
-            </ul>
-          </div>
-        {/if}
+        <strong>Imported</strong>
+        <p>{done.message}</p>
+        {@render group('You may want to look at', 'import-notes', done.notes)}
+        {@render group('Nothing to do', 'import-nothing-to-do', done.nothingToDo)}
       </div>
     </div>
   {/if}
 
   {#if partial}
-    <div class="alert alert-warning" role="alert" data-testid="import-warning">
-      <Icon icon="mdi:alert-outline" width="24" />
+    <div class="status-banner boxed result" role="alert" data-testid="import-warning">
+      <Icon icon="mdi:alert-outline" width="20" />
       <div>
-        <p class="alert-title">Imported, but not everything succeeded</p>
+        <strong>Imported, but not everything succeeded</strong>
         <p>{partial.message}</p>
-        {#if partial.lines.length}
-          <ul data-testid="import-summary">
-            {#each partial.lines as line, i (i)}
-              <li>{line}</li>
-            {/each}
-          </ul>
-        {/if}
-        <!-- Each group under its own heading, in NoticesBanner's look (app.css .line-group; review 3.6c list r7, R7-6). -->
-        <div class="line-group">
-          <strong class="line-group-heading">Check these</strong>
-          <ul data-testid="import-problems">
-            {#each partial.problems as problem, i (i)}
-              <li>{problem}</li>
-            {/each}
-          </ul>
-        </div>
-        {#if partial.notes.length}
-          <div class="line-group">
-            <strong class="line-group-heading">You may want to look at</strong>
-            <ul data-testid="import-notes">
-              {#each partial.notes as note, i (i)}
-                <li>{note}</li>
-              {/each}
-            </ul>
-          </div>
-        {/if}
+        {@render group('Check these', 'import-problems', partial.problems)}
+        {@render group('You may want to look at', 'import-notes', partial.notes)}
+        {@render group('Nothing to do', 'import-nothing-to-do', partial.nothingToDo)}
       </div>
     </div>
   {/if}
@@ -256,17 +237,17 @@
     {/if}
 
     {#if refused}
-      <div class="alert alert-error" role="alert" data-testid="import-refused">
+      <div class="alert-error problem" role="alert" data-testid="import-refused">
         <Icon icon="mdi:alert-circle-outline" width="24" />
         <span>{refused}</span>
       </div>
     {/if}
 
     {#if previewFailed}
-      <div class="alert alert-warning" role="alert" data-testid="import-preview-failed">
-        <Icon icon="mdi:alert-outline" width="24" />
+      <div class="status-banner boxed result" role="alert" data-testid="import-preview-failed">
+        <Icon icon="mdi:alert-outline" width="20" />
         <div>
-          <p class="alert-title">HOPS couldn't show what this file will bring in</p>
+          <strong>HOPS couldn't show what this file will bring in</strong>
           <p>{previewFailed}</p>
           <p>You can still import it: HOPS checks the file again as it imports, and a dashboard whose name or address you already use is added beside yours, with "(Imported)" in its name.</p>
         </div>
@@ -274,7 +255,7 @@
     {/if}
 
     {#if preview && emptyReading}
-      <div class="alert alert-error" role="alert" data-testid="import-refused">
+      <div class="alert-error problem" role="alert" data-testid="import-refused">
         <Icon icon="mdi:alert-circle-outline" width="24" />
         <span>HOPS read the file ({reading?.kind}), but there is nothing in it to import: it has no tiles.</span>
       </div>
@@ -468,66 +449,26 @@
 
   /* .btn-primary, .btn-secondary styles are defined globally in app.css */
 
-  .alert {
+  /* A failed action: app.css .alert-error's look (rulebook 5); this only lays its icon beside the words. */
+  .problem {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    padding: 1rem;
-    border-radius: 0.5rem;
     margin-bottom: 1rem;
   }
 
-  .alert-error {
-    background: color-mix(in srgb, var(--color-error-dark) 10%, transparent);
-    color: var(--color-error-text);
-    border: 1px solid color-mix(in srgb, var(--color-error-dark) 20%, transparent);
-  }
-
-  .alert-warning {
+  /* A result card: app.css .status-banner.boxed's look (rulebook 38); this only sets the icon at the top and spaces the
+     summary under the title, as Discovery's warnings do. */
+  .result {
     align-items: flex-start;
-    background: color-mix(in srgb, var(--color-warning) 12%, transparent);
-    color: var(--text-primary);
-    border: 1px solid var(--color-warning);
+    margin-bottom: 1rem;
   }
-
-  .alert-warning :global(svg) {
-    color: var(--color-warning);
-    flex-shrink: 0;
-  }
-
-  .alert-warning p {
-    margin: 0 0 0.25rem;
-  }
-
-  .alert-warning .alert-title {
-    font-weight: 600;
-  }
-
-  .alert-warning ul {
-    padding-left: 1.25rem;
-    word-break: break-word;
-  }
-
-  /* The summary's list; a group's list takes its place under its heading from app.css's .line-group. */
-  .alert-warning > div > ul {
+  .result p {
     margin: 0.25rem 0 0;
   }
-
-  .alert-success {
-    align-items: flex-start;
-    background: color-mix(in srgb, var(--color-success) 10%, transparent);
-    color: var(--color-success);
-    border: 1px solid color-mix(in srgb, var(--color-success) 20%, transparent);
-  }
-
-  .alert-success p,
-  .alert-success > div > ul {
-    margin: 0 0 0.25rem;
-  }
-
-  .alert-success ul {
+  .result ul {
     padding-left: 1.25rem;
-    color: var(--text-primary);
+    overflow-wrap: anywhere;
   }
 
   .import-rows {

@@ -67,11 +67,12 @@ func TestImport_UnknownFieldsAreKeptAndNamed(t *testing.T) {
 	file, _ := json.Marshal(env)
 
 	rows := previewRows(t, c, file)
-	want := `3 fields HOPS doesn't recognise will be kept but not used: mood; tab "Tab" › tabNote; tab "Tab" › folder "Group" › tile "Example" › foo`
+	// Review 3.6c list r9, R9-1: HOPS's one wording ("a setting HOPS doesn't know"), and that nothing uses them.
+	want := `3 settings HOPS doesn't know will be kept as they are, though nothing will use them: mood; tab "Tab" › tabNote; tab "Tab" › folder "Group" › tile "Example" › foo`
 	if rows[0]["unknownFields"] != want {
 		t.Errorf("preview First:\n got %v\nwant %s", rows[0]["unknownFields"], want)
 	}
-	if rows[1]["unknownFields"] != `1 field HOPS doesn't recognise will be kept but not used: other` {
+	if rows[1]["unknownFields"] != `1 setting HOPS doesn't know will be kept as it is, though nothing will use it: other` {
 		t.Errorf("preview Second: %v", rows[1]["unknownFields"])
 	}
 
@@ -80,11 +81,13 @@ func TestImport_UnknownFieldsAreKeptAndNamed(t *testing.T) {
 		t.Fatalf("import: %d %v", code, resp)
 	}
 	lines := stringsOf(resp["unknownFields"])
-	wantLine := `Dashboard "First (2)": 3 fields HOPS doesn't recognise were kept but are not used: mood; tab "Tab" › tabNote; tab "Tab" › folder "Group" › tile "Example" › foo`
+	wantLine := `Dashboard "First (2)": 3 settings HOPS doesn't know were kept as they were, though nothing uses them: mood; tab "Tab" › tabNote; tab "Tab" › folder "Group" › tile "Example" › foo. Nothing you see has changed. Nothing to do.`
 	if len(lines) != 1 || lines[0] != wantLine {
 		t.Errorf("result unknownFields:\n got %q\nwant [%q] (the skipped Second is not listed)", lines, wantLine)
 	}
-	if msg, _ := resp["message"].(string); !strings.Contains(msg, "1 dashboard has fields HOPS doesn't recognise; it is listed below, under Check these") {
+	// Review 3.6c list r9, R9-1: nothing to do, so it is under Nothing to do, never Check these.
+	if msg, _ := resp["message"].(string); !strings.Contains(msg, "1 dashboard has settings HOPS doesn't know, kept as they were; it is listed below, under Nothing to do") ||
+		strings.Contains(msg, "Check these") {
 		t.Errorf("message does not mention them: %q", msg)
 	}
 	// Kept as they were, not dropped.
@@ -155,7 +158,7 @@ func TestImport_V2UnknownFieldsAreNamed(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, resp)
 	}
-	want := `Dashboard "Media": 2 fields HOPS doesn't recognise were kept but are not used: slug; tab "Tab" › folder "Group" › tile "Example" › custom`
+	want := `Dashboard "Media": 2 settings HOPS doesn't know were kept as they were, though nothing uses them: slug; tab "Tab" › folder "Group" › tile "Example" › custom. Nothing you see has changed. Nothing to do.`
 	if l := stringsOf(resp["unknownFields"]); len(l) != 1 || l[0] != want {
 		t.Errorf("unknownFields = %q, want [%q]", l, want)
 	}
@@ -169,8 +172,8 @@ func TestUnknownFieldsText_Capped(t *testing.T) {
 		fs = append(fs, configdoc.UnknownField{Path: fmt.Sprintf("f%d", i), Where: fmt.Sprintf("f%d", i)})
 	}
 	got := unknownFieldsText(fs, true)
-	if !strings.HasPrefix(got, "13 fields HOPS doesn't recognise were kept but are not used: f0; f1;") ||
-		!strings.HasSuffix(got, "f9; and 3 more") {
+	if !strings.HasPrefix(got, "13 settings HOPS doesn't know were kept as they were, though nothing uses them: f0; f1;") ||
+		!strings.HasSuffix(got, "f9; and 3 more. Nothing you see has changed. Nothing to do.") {
 		t.Errorf("capped text: %q", got)
 	}
 	if unknownFieldsText(nil, true) != "" {

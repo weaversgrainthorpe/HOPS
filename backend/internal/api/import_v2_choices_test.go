@@ -202,7 +202,8 @@ func TestImport_V2FileWithChoices(t *testing.T) {
 	}
 
 	msg, _ := resp["message"].(string)
-	wantMsg := `Imported from HOPS JSON format. Added "Media"; replaced "first"; kept both, the new one is "Second (2)"; skipped "Third"`
+	// Review 3.6c list r9, R9-4: the one name for the kind of file, the preview's, leads.
+	wantMsg := `From a HOPS 2 export: added "Media"; replaced "first"; kept both, the new one is "Second (2)"; skipped "Third"`
 	if !strings.HasPrefix(msg, wantMsg) {
 		t.Errorf("message:\n got %q\nwant prefix %q", msg, wantMsg)
 	}
@@ -257,7 +258,7 @@ func TestImport_SingleV2DashboardWithChoices(t *testing.T) {
 	}
 	assertConvertedFromV2(t, "Keep both", kept)
 	assertUniqueIDs(t, doc)
-	if msg, _ := resp["message"].(string); msg != `Imported from HOPS JSON format. Kept both, the new one is "First (2)"` {
+	if msg, _ := resp["message"].(string); msg != `From a HOPS 2 export: kept both, the new one is "First (2)".` {
 		t.Errorf("message %q", msg)
 	}
 

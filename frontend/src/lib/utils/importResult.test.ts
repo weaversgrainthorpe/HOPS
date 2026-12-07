@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { importProblems, importNotes, ICON_MATCH_FAILED, initialChoices, choicesReady, allSkipped, summaryLines, copyInLine, importingText, copyInFor, type ImportPreviewRow } from './importResult';
+import { importProblems, importNotes, importNothingToDo, ICON_MATCH_FAILED, initialChoices, choicesReady, allSkipped, copyInLine, importingText, copyInFor, type ImportPreviewRow } from './importResult';
 
 describe('importProblems', () => {
   it('is empty for a clean import', () => {
@@ -16,7 +16,7 @@ describe('importProblems', () => {
       warning: 'Pre-update backup failed: disk full. Config saved anyway.'
     });
     expect(p).toHaveLength(4);
-    expect(p[0]).toMatch(/2 pictures from the file couldn.t be added.*a\.png.*b\.png/);
+    expect(p[0]).toBe("2 pictures from the file couldn't be added: /icons/a.png: bad base64; /icons/b.png: empty.");
     // Review 3.6c list r5, R5-1: once, in plain words, with what to do; never the raw error.
     expect(p[1]).toBe(
       "Auto-match icons didn't run, because HOPS couldn't read its own icons, so the new tiles keep the icons the file gave " +
@@ -24,7 +24,9 @@ describe('importProblems', () => {
         "click Edit icon. Settings › Logs says why HOPS couldn't read them."
     );
     expect(p[1]).toBe(ICON_MATCH_FAILED);
-    expect(p[2]).toMatch(/Left out 1 thing from the file: dashboards\[2\]/);
+    expect(p[2]).toBe('Left out 1 thing from the file: dashboards[2] is not an object.');
+    // Review 3.6c list r9, R9-5: every line the page makes ends with a full stop.
+    for (const line of p) expect(line).toMatch(/\.$/);
     expect(p[3]).toBe('Pre-update backup failed: disk full. Config saved anyway.');
   });
 
@@ -44,6 +46,20 @@ describe('importProblems', () => {
 
   it('tolerates null/absent optional fields', () => {
     expect(importProblems({ success: true, message: 'ok', skipped: null })).toEqual([]);
+  });
+
+  // Review 3.6c list r9, R9-1 (R29 severity): three groups by what each line needs from the admin. Settings HOPS
+  // doesn't know were kept and nothing visible changed: Nothing to do, never a problem that turns the import amber.
+  // Tiles whose size HOPS doesn't know became Medium: changed, nothing lost: You may want to look at.
+  it('sorts each line into Check these, You may want to look at or Nothing to do', () => {
+    const unknown = 'Dashboard "Garage": 1 setting HOPS doesn\'t know was kept as it was, though nothing uses it: tab "Main" › mood. Nothing you see has changed. Nothing to do.';
+    const tile = 'The tile "A" on dashboard "Home" (was "custom") is now Medium.';
+    const folder = 'Dashboard "Home", tab "Apps": the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
+    const r = { success: true, message: 'ok', unknownFields: [unknown], tilesResized: [tile], foldersEnlarged: [folder] };
+    expect(importProblems(r)).toEqual([]);
+    expect(importNotes(r)).toEqual([tile, folder]);
+    expect(importNothingToDo(r)).toEqual([unknown]);
+    expect(importNothingToDo({ success: true, message: 'ok', unknownFields: null })).toEqual([]);
   });
 });
 
@@ -70,17 +86,6 @@ describe('import choices', () => {
     expect(allSkipped([null, 'skip'])).toBe(false); // a choice still to make is not "nothing"
   });
 
-  it('turns the summary into lines the admin reads', () => {
-    expect(
-      summaryLines({
-        added: ['Garage'],
-        replaced: ['Home'],
-        renamed: [{ from: 'Office', to: 'Office (2)' }],
-        skipped: ['Shed', 'Loft']
-      })
-    ).toEqual(['Added: Garage', 'Replaced: Home', 'Kept both: Office, the new one is "Office (2)"', 'Skipped: Shed, Loft']);
-    expect(summaryLines({ added: [], replaced: [], renamed: [], skipped: [] })).toEqual([]);
-  });
 });
 
 // Task 155 fix round 1 (I3): the preview says how many pictures will be copied in from other sites,
@@ -103,7 +108,7 @@ describe('pictures copied in from other sites', () => {
 describe('copyInFor', () => {
 	const p = {
 		preview: true as const,
-		format: 'x',
+		kind: 'A HOPS 3 export',
 		copyIn: { backgrounds: 3, icons: 5 },
 		dashboards: [
 			{ index: 0, name: 'A', path: '/a', tabs: 1, clash: null, copyBackgrounds: 1, copyIcons: 2 },

@@ -3388,10 +3388,10 @@ Good to know:
   with tiles) says it is empty, and **Import** stays off.
 - **A backup file is not imported here.** HOPS says it is a backup and
   points you to **Settings › Backups**, where you restore it.
-- **Parts HOPS doesn't recognise.** If a HOPS file has fields this HOPS
+- **Settings HOPS doesn't know.** If a HOPS file has settings this HOPS
   doesn't know (from a newer or changed version, say), they are still
-  imported, and HOPS lists them for each dashboard before and after the
-  import.
+  imported, kept as they were, and HOPS lists them for each dashboard before
+  the import and, after it, under *Nothing to do*: nothing you see changes.
 - **Paths.** Kept where they are free. If a path is taken by a dashboard
   you keep, the new one gets a suffix (`/home` becomes `/home-1`).
 - **What couldn't come across** is listed when the import finishes, so
@@ -3438,8 +3438,14 @@ Good to know:
     file comes in; one it can't is removed, said with why, and listed on
     **Settings › Database › Removed pictures** (see [Pictures HOPS
     removed](#pictures-hops-removed)).
-- If only part of a file could be imported, HOPS says *Imported, but not
-  everything succeeded* and what was left out.
+- **The result.** When the import finishes, HOPS says *Imported*, what kind
+  of file it was and what it did with each dashboard (*From a HOPS 3 export:
+  added "Garage"; skipped "Home".*), then lists the rest in up to three
+  groups: *Check these* (what didn't come across, such as a picture it
+  couldn't add), *You may want to look at* (what changed with nothing lost,
+  such as a tile whose size became Medium or a folder made a little bigger)
+  and *Nothing to do*. If only part of a file could be imported, the box is
+  amber and says *Imported, but not everything succeeded*.
 - **Status checks.** Tiles imported from Homer, Dashy and Heimdall arrive
   with status checks **Off**. HOPS 2 tiles that had checks ticked are
   **On**, the rest **Off** (see [Blocked status
