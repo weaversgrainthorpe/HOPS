@@ -123,7 +123,7 @@ func TestALeftOutTileIsNamedInQuotes(t *testing.T) {
 		{"no name", "  ", 1, `Not brought in: 1 tile with an address HOPS can't open: "Untitled": ` + why + tail},
 	} {
 		got := addressLines([]addressLeftOut{{dashboard: "Home", tile: c.tile, why: why}}, nil, c.dashboards)
-		t.Logf("IMPORT line (a left-out tile, %s): %s", c.name, got)
+		t.Logf("IMPORT line (a left-out tile, %s): %s", c.name, strings.Join(got, " | "))
 		if len(got) != 1 || got[0] != c.want {
 			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
 		}
@@ -140,7 +140,7 @@ func TestIconSetLineNamesTheRealButtons(t *testing.T) {
 	lines := importCleanup{iconSets: []cleanedPlace{{dashboard: "Home", kind: "tile", name: "Docker", detail: "logos:docker"}}}.lines(1)
 	want := `Not brought in: 1 icon, because each is from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons and Font Awesome can be used): tile "Docker" (logos:docker). ` +
 		"A tile shows HOPS's plain icon instead, and a folder or tab no icon. To choose another, open the dashboard, click the pencil in the top bar, then the tile's pencil and click Edit icon, or the folder's pencil or the pencil next to the tab's name and click Choose an icon."
-	t.Logf("IMPORT line (an icon from a set HOPS doesn't include): %s", lines)
+	t.Logf("IMPORT line (an icon from a set HOPS doesn't include): %s", strings.Join(lines, " | "))
 	if len(lines) != 1 || lines[0] != want {
 		t.Errorf("line:\n got %q\nwant %q", lines, want)
 	}
@@ -178,7 +178,11 @@ func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
 		}}}}}}
 	for p, hidden := range map[string]bool{"/backgrounds/behind.jpg": true, "/icons/fold.png": true, "/icons/own.png": false} {
 		line, used := assetFailLine(p, assetDamaged, pictureUses(doc, p))
-		t.Logf("IMPORT line (hidden %v): %s", hidden, line)
+		which := "a picture held where it shows"
+		if hidden {
+			which = "a picture held only where it doesn't show, under Nothing to do"
+		}
+		t.Logf("IMPORT line (%s): %s", which, line)
 		if used == hidden || hidden != strings.HasSuffix(line, " Nothing you imported shows it, so nothing you see is missing. Nothing to do.") {
 			t.Errorf("%s (hidden %v): used %v, %q", p, hidden, used, line)
 		}
