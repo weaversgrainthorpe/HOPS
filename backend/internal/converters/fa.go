@@ -211,7 +211,7 @@ type iconTally struct {
 	notShipped, notShippedFolders []string
 	// Font Awesome Pro or unknown icons, `"Name" (fas fa-x)`, tiles' and folders' apart.
 	faUnknown, faUnknownFolders []string
-	faSolid                []string        // regular icons only Free in solid
+	faSolid                     []string // regular icons only Free in solid
 }
 
 // The reasons an icon reference can't be drawn, in the order the result names them.

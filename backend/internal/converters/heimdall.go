@@ -135,7 +135,7 @@ type heimdallApp struct {
 
 // heimdallSource is the file the apps came from, for the result's words.
 type heimdallSource struct {
-	export bool     // the export (no icons in it), else the database
+	export bool   // the export (no icons in it), else the database
 	notes  []Note // what the reader itself found left out (fields of the export)
 	// tagOrder is each tag's own place in Heimdall's tag bar (the database has it; the export doesn't).
 	tagOrder map[string]int
