@@ -21,6 +21,14 @@ export const RESTORE_BUTTON = 'the circular-arrow button (Restore)';
 export const DELETE_BUTTON = 'the bin button (Delete)';
 
 /**
+ * THE name of the Download button on a row of Settings › Backups in an instruction. It shows only its icon (a down
+ * arrow onto a line; "Download" is its tooltip), so it is named as RESTORE_BUTTON and DELETE_BUTTON are: by its look,
+ * with its name in brackets (review 3.6c list r10, R10-3; owner O2 applied to its sibling). The server's words use the
+ * same phrase (backend database.DownloadButton).
+ */
+export const DOWNLOAD_BUTTON = 'the down-arrow button (Download)';
+
+/**
  * Which backups HOPS keeps, as one plain sentence built from the one number (Task 187, owner 2026-11-27:
  * "HOPS keeps every backup you pin, plus your newest N others."). A number HOPS can't use is said first, in the
  * server's words, never used silently; the day's wait after the 3.2 upgrade is said too. THE one wording: the

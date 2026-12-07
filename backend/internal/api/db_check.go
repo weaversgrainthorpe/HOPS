@@ -629,7 +629,7 @@ func (r *Router) handleDamagedCopy(w http.ResponseWriter, req *http.Request) {
 		scrubbed, drop, err := r.backupManager.ScrubbedDamagedCopy(name)
 		if err != nil {
 			slog.Warn("a damaged copy can't be scrubbed for download", "component", "backup", "name", name, "error", err)
-			writeJSONError(w, "The damage stops HOPS from taking the sign-ins and secret keys out of this copy, so it wasn't downloaded. Reload the page and click Download again to get it as it is.", http.StatusConflict)
+			writeJSONError(w, "The damage stops HOPS from taking the sign-ins and secret keys out of this copy, so it wasn't downloaded. Reload the page and click "+database.DownloadButton+" on its row again to get it as it is.", http.StatusConflict)
 			return
 		}
 		defer drop()

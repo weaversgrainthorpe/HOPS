@@ -235,7 +235,7 @@ describe('BackupsPanel', () => {
     );
     expect(intro).toHaveTextContent('HOPS takes a backup when it starts, before each change is saved, and before an upgrade, a restore or a factory reset.');
     expect(intro).toHaveTextContent(
-      "Download gives one file with the backup and the icons and backgrounds you added that it uses. It holds any password or key you typed into a tile's address, and isn't encrypted: keep it somewhere private, away from the HOPS computer."
+      "Clicking the down-arrow button (Download) on a backup's row gives one file with the backup and the icons and backgrounds you added that it uses. It holds any password or key you typed into a tile's address, and isn't encrypted: keep it somewhere private, away from the HOPS computer."
     );
     // What went (Task 187): none of the old, confusing words.
     expect(document.body.textContent).not.toMatch(/scrambled|never holds a sign-in|kept until you delete it"|alone fill|pictures you deleted \(/);
@@ -913,7 +913,7 @@ describe('BackupsPanel', () => {
     // B3: a short note on the row, and one line above the group says what they are.
     expect(row.textContent?.replace(/\s+/g, ' ')).toContain("2 KB · not in HOPS's list of backups");
     expect(screen.getByTestId('leftover-backups-intro').textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      "Files in the backups folder that aren't in the list above. HOPS can't restore them as they are and never deletes them by itself. To use one, click its Download, then add the file with Add a backup from a file."
+      "Files in the backups folder that aren't in the list above. HOPS can't restore them as they are and never deletes them by itself. To use one, click the down-arrow button (Download) on its row, then add the file with Add a backup from a file."
     );
     // 3.6b review S3: Download gives the file as it is, to add it back, named by the one namer.
     vi.mocked(downloadBackupLeftover).mockResolvedValue(new Blob(['db']));

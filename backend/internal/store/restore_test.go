@@ -206,7 +206,7 @@ func TestAFailedApplyKeepsTodaysDataAndSetsTheStageAsideWithItsJournal(t *testin
 		"Couldn't restore the backup from "+n.BackupWhen+" when HOPS restarted ("+n.When+"): the backup's file has no admin "+
 			"account. HOPS is still running on the data it had before. To try again: on Settings › Backups, click the "+
 			"circular-arrow button (Restore) on the backup's row; HOPS then asks for a new password. ") || n.BackupWhen == "" || n.When == "" ||
-		!strings.HasSuffix(n.Words, "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with Download and the bin button (Delete)") ||
+		!strings.HasSuffix(n.Words, "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with the down-arrow button (Download) and the bin button (Delete)") ||
 		strings.Contains(n.Words, "nothing was restored") || n.AboutAt != b.MadeAt || !strings.HasPrefix(n.Detail, "carry: ") {
 		t.Fatalf("notice: %+v", n)
 	}
@@ -525,7 +525,7 @@ func TestARestoreWhoseSwapFailsSaysSo(t *testing.T) {
 	w := RestoreFailedReason(Shown(RestoreFailedNotice(err, 0, 1)))
 	if w != "HOPS couldn't put it in place of today's data. HOPS is still running on the data it had before. Restart HOPS "+
 		"from Settings › Global settings, then on Settings › Backups click the circular-arrow button (Restore) on the backup's row again. The backup's unpacked copy is kept in the "+
-		"list on Settings › Backups as \"Restore that failed\", with Download and the bin button (Delete)" {
+		"list on Settings › Backups as \"Restore that failed\", with the down-arrow button (Download) and the bin button (Delete)" {
 		t.Fatalf("words: %q", w)
 	}
 	if d := RestoreFailedDetail(err); !strings.HasPrefix(d, "swap: ") || !strings.Contains(d, "cannot put the restored database in place") {
@@ -552,7 +552,7 @@ func TestARestoreThatCouldntReadTodaysBackupsSaysSoTruly(t *testing.T) {
 	if w := shownWords(t, openLiveDB(t, f.dir), "restore-facts-lost"); !strings.Contains(w, "Your list of backups, their "+
 		"pins and which pictures they need couldn't be read from the database HOPS had before the restore") ||
 		!strings.Contains(w, "Settings › Backups lists each one under the list, as a file that isn't in it. To use one again, "+
-			"click its Download, then add the file with Add a backup from a file") {
+			"click the down-arrow button (Download) on its row, then add the file with Add a backup from a file") {
 		t.Fatalf("notice: %q", w)
 	}
 }

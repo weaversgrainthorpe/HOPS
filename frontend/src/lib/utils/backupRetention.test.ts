@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { retentionSentence, addedBackupMessage, backupKindWords, RESTORE_BUTTON, DELETE_BUTTON } from './backupRetention';
+import { retentionSentence, addedBackupMessage, backupKindWords, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from './backupRetention';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { backupFileWords } from './databaseCheck';
@@ -106,5 +106,20 @@ describe('DELETE_BUTTON', () => {
 		const src = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
 		expect(src).not.toMatch(/Delete takes it off/);
 		expect(src).toContain('{DELETE_BUTTON} on this row takes it off the list');
+	});
+});
+
+// Review 3.6c list r10, R10-3 (R5; owner O2 applied to its sibling): the Download beside Restore and Delete shows only its
+// icon (a down arrow onto a line), so the page names it by its look with its name in brackets, from one constant.
+describe('DOWNLOAD_BUTTON', () => {
+	it('is the icon-only Download button named by its look', () => {
+		expect(DOWNLOAD_BUTTON).toBe('the down-arrow button (Download)');
+	});
+	it('is what Settings › Backups says wherever it tells the admin to download a row', () => {
+		const file = '../components/admin/BackupsPanel.svelte'; // a variable: a literal here becomes a bundled asset's URL
+		const src = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
+		expect(src).not.toMatch(/click its Download|^\s*Download gives/m);
+		expect(src).toContain('To use one, click {DOWNLOAD_BUTTON} on its row, then add the file with Add a backup from a file.');
+		expect(src).toContain("Clicking {DOWNLOAD_BUTTON} on a backup's row gives one file with the backup");
 	});
 });

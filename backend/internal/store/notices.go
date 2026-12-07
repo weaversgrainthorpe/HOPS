@@ -107,7 +107,7 @@ var noticeKinds = map[string]NoticeKind{
 	}, Items: map[string]func(NoticeItem) string{
 		itemCopyKept: func(NoticeItem) string {
 			return "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with " +
-				"Download and " + database.DeleteButton
+				database.DownloadButton + " and " + database.DeleteButton
 		},
 		itemCopyNotSetAside: func(NoticeItem) string {
 			return "HOPS couldn't set the backup's unpacked copy aside, so it may try this restore again at the next start"
@@ -175,7 +175,8 @@ var noticeKinds = map[string]NoticeKind{
 			"Open Details to see why; Clean up now on Settings › Backups tries again"
 	}},
 	"damaged-copy-kept": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return "HOPS kept a copy of the damaged database" + as(n.Subject) + inBrackets(n.When) + ". Download or delete it on Settings › Backups"
+		return "HOPS kept a copy of the damaged database" + as(n.Subject) + inBrackets(n.When) + ". It is on Settings › Backups: " +
+			"to keep it, click " + database.DownloadButton + " on its row; once you no longer need it, click " + database.DeleteButton + " there"
 	}},
 	"damaged-before-restore": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "The database HOPS had before the restore was damaged" + inBrackets(foundByWords(n.Subject)) + ". The " +
@@ -248,7 +249,7 @@ func lostOutcome(group string) string {
 		// A backup holds no backups list (the scrub empties it), so the restored list starts with none of them.
 		return "the list of backups on Settings › Backups has none of them. The backup files are still in the backups " +
 			"folder: Settings › Backups lists each one under the list, as a file that isn't in it. To use one again, " +
-			"click its Download, then add the file with Add a backup from a file"
+			"click " + database.DownloadButton + " on its row, then add the file with Add a backup from a file"
 	case "health":
 		// A backup holds no health record (the scrub empties it).
 		return "HOPS has no record of it now. Run Check database on Settings › Database to check the database again"

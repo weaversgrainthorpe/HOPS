@@ -289,7 +289,7 @@ func TestARestoreFailedNoticeReplacesTheEarlierOne(t *testing.T) {
 	}
 	n := list[0]
 	if n.Subject != RestoreStepSwap || n.AboutAt != 5 || !n.Inline || n.Info || !strings.HasPrefix(n.Detail, "swap: ") ||
-		!strings.HasSuffix(n.Words, "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with Download and the bin button (Delete)") {
+		!strings.HasSuffix(n.Words, "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with the down-arrow button (Download) and the bin button (Delete)") {
 		t.Fatalf("%+v", n)
 	}
 }
@@ -320,7 +320,7 @@ func TestANoticeThatCouldntBeRecordedIsWordedAsShown(t *testing.T) {
 // are on the page: the backups list comes back empty, and each file is listed under it with Download and Delete.
 func TestRestoreFactsLostSaysWhatIsTrueAndWhatToClick(t *testing.T) {
 	w := Shown(NewNotice{Kind: "restore-facts-lost", Subject: "backups", At: 1}).Words
-	for _, want := range []string{"the list of backups on Settings › Backups has none of them", "click its Download",
+	for _, want := range []string{"the list of backups on Settings › Backups has none of them", "click the down-arrow button (Download) on its row",
 		"Add a backup from a file", "The restore itself went ahead"} {
 		if !strings.Contains(w, want) {
 			t.Errorf("backups: %q lacks %q", w, want)

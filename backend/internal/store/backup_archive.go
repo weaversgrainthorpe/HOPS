@@ -97,7 +97,8 @@ func notUsable(format string, a ...any) error {
 
 // archiveChanged is the one plain sentence for an archive HOPS made that has been changed or damaged since; what
 // exactly is wrong is technical, kept in the error (the log) only (R4).
-const archiveChanged = "it was changed or damaged after HOPS made it. Download the backup again from the HOPS that made it"
+const archiveChanged = "it was changed or damaged after HOPS made it. On the HOPS that made it, click " + database.DownloadButton +
+	" on the backup's row again"
 
 // changedArchive refuses an archive that was changed or damaged; format and a say what exactly, for the log.
 func changedArchive(format string, a ...any) error {

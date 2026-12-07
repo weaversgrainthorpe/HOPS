@@ -4,7 +4,7 @@
   import { countWords, formatCount } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
-  import { retentionSentence, addedBackupMessage, backupKindWords, notDeletedWords, BackupAlreadyHadError, RESTORE_BUTTON, DELETE_BUTTON } from '$lib/utils/backupRetention';
+  import { retentionSentence, addedBackupMessage, backupKindWords, notDeletedWords, BackupAlreadyHadError, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from '$lib/utils/backupRetention';
   import { BACKUP_PROBLEMS, CHECK_TRIGGERS, type BackupReason } from '$lib/generated/lists';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -780,7 +780,7 @@
   </p>
   <p>HOPS takes a backup when it starts, before each change is saved, and before an upgrade, a restore or a factory reset.</p>
   <p>
-    Download gives one file with the backup and the icons and backgrounds you added that it uses. It holds any password or key you
+    Clicking {DOWNLOAD_BUTTON} on a backup's row gives one file with the backup and the icons and backgrounds you added that it uses. It holds any password or key you
     typed into a tile's address, and isn't encrypted: keep it somewhere private, away from the HOPS computer.
   </p>
   {#if retention}
@@ -1079,7 +1079,7 @@
            Below the list (B4), with one line saying what they are, not a sentence on every row (B3). -->
       <p class="intro-line" data-testid="leftover-backups-intro">
         Files in the backups folder that aren't in the list above. HOPS can't restore them as they are and never deletes them by itself.
-        To use one, click its Download, then add the file with Add a backup from a file.
+        To use one, click {DOWNLOAD_BUTTON} on its row, then add the file with Add a backup from a file.
       </p>
       <div class="backup-list" data-testid="leftover-backups">
         {#each leftoverBackups as f (f.name)}
