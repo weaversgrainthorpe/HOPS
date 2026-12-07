@@ -9,6 +9,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -168,7 +169,7 @@ func backupProblemWords(p database.BackupProblem) notice {
 			"the next backup and once a day. Delete or replace the unreadable backup in Settings › Backups.", at, p.Reason)
 	case database.ProblemAtticDeleteFailed:
 		text = fmt.Sprintf("HOPS couldn't clean up deleted pictures (%s): %s. It tries again after the next backup and once a day; if this stays, "+
-			"check that HOPS can use its data folder (About HOPS, the i in the top bar, shows where it is).", at, p.Reason)
+			"check that HOPS can use its data folder (About HOPS, %s, shows where it is).", at, p.Reason, plainerr.AboutButtonWhere)
 	case database.ProblemAtticLarge:
 		text = fmt.Sprintf("%s (%s).", capitalize(p.Reason), at)
 	case database.ProblemJournalLeft, database.ProblemJournalMode, database.ProblemAppIcons, database.ProblemTempFilesLeft:

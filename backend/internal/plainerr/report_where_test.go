@@ -115,9 +115,10 @@ func placeJoinedBadly(path string, src []byte) []string {
 	return bad
 }
 
-// aboutPlaceRetyped lists, for one Go file's source, every string that types "the ⓘ in the top bar" itself instead of
-// using AboutButtonWhere (review 3.6c list r19, R19-1: About HOPS may be in the bar's ☰ menu, so the place is said one
-// way, from one constant).
+// aboutPlaceRetyped lists, for one Go file's source, every string that types where About HOPS is itself ("the ⓘ in the
+// top bar", "the i in the top bar", "the ⓘ button in the top bar", however it is typed) instead of using
+// AboutButtonWhere (review 3.6c list r19, R19-1: About HOPS may be in the bar's ☰ menu, so the place is said one way,
+// from one constant; r20, R20-1: the scan matches the place however it is typed).
 func aboutPlaceRetyped(path string, src []byte) []string {
 	var bad []string
 	for _, t := range scan(path, src) {
@@ -125,7 +126,7 @@ func aboutPlaceRetyped(path string, src []byte) []string {
 			continue
 		}
 		v, err := strconv.Unquote(t.lit)
-		if err != nil || !strings.Contains(v, "ⓘ in the top bar") {
+		if err != nil || !aboutPlaceTyped.MatchString(v) {
 			continue
 		}
 		if path == "internal/plainerr/plainerr.go" && v == AboutButtonWhereWords {
@@ -135,6 +136,9 @@ func aboutPlaceRetyped(path string, src []byte) []string {
 	}
 	return bad
 }
+
+// aboutPlaceTyped is the place About HOPS is opened from, however it is typed (review 3.6c list r20, R20-1).
+var aboutPlaceTyped = regexp.MustCompile(`(ⓘ|\bi)( button)? in the top bar`)
 
 type scanned struct {
 	tok token.Token
@@ -264,6 +268,10 @@ func TestPlaceScansCanFail(t *testing.T) {
 		{"internal/plainerr/plainerr.go", `package x; const a = "About HOPS (the ⓘ in the top bar) › Report issue"`, 1},
 		{"x.go", `package x; const a = "(About HOPS, " + plainerr.AboutButtonWhere + ", shows where it is)"`, 0},
 		{"x.go", "package x; // the ⓘ in the top bar\nconst a = 1", 0},
+		// Review 3.6c list r20, R20-1: the place however it is typed.
+		{"x.go", `package x; const a = "(About HOPS, the i in the top bar, shows where it is)"`, 1},
+		{"x.go", `package x; const a = "The ⓘ button in the top bar shows"`, 1},
+		{"x.go", `package x; const a = "click the pencil in the top bar"`, 0},
 	} {
 		if got := aboutPlaceRetyped(c.path, []byte(c.src)); len(got) != c.want {
 			t.Errorf("retyped: %s: got %d %v, want %d", c.src, len(got), got, c.want)
