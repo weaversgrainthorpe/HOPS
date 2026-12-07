@@ -194,12 +194,12 @@ describe('ImportModal', () => {
   // Review 3.6c list r9, R9-1 (R29 severity; R2's other side, no false alarm): settings HOPS doesn't know were kept and
   // nothing the admin sees changed, so the import is a success, the line under Nothing to do, never Check these.
   it('settings HOPS does not know are named before and after the import, under Nothing to do, and the import is a success', async () => {
-    const note = "1 setting HOPS doesn't know will be kept as it is, though nothing will use it: tab \"Main\" › mood";
+    const note = "1 setting HOPS doesn't know will be kept as it is, though nothing will use it: \"mood\" (tab \"Main\")";
     vi.mocked(api.previewImport).mockResolvedValue({
       ...preview,
       dashboards: [preview.dashboards[0], { ...preview.dashboards[1], unknownFields: note }]
     });
-    const line = "Dashboard \"Garage\": 1 setting HOPS doesn't know was kept as it was, though nothing uses it: tab \"Main\" › mood. Nothing you see has changed. Nothing to do.";
+    const line = "Dashboard \"Garage\": 1 setting HOPS doesn't know was kept as it was, though nothing uses it: \"mood\" (tab \"Main\"). Nothing you see has changed. Nothing to do.";
     vi.mocked(api.importConfig).mockResolvedValue({
       success: true,
       message: "From a HOPS 3 export: added 1 dashboard, \"Garage\"; skipped 1 dashboard, \"Home\". 1 dashboard has settings HOPS doesn't know, kept as they were; it is listed below, under Nothing to do.",

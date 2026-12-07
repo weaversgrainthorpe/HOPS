@@ -56,7 +56,7 @@ describe('importProblems', () => {
   // doesn't know were kept and nothing visible changed: Nothing to do, never a problem that turns the import amber.
   // Tiles whose size HOPS doesn't know became Medium: changed, nothing lost: You may want to look at.
   it('sorts each line into Check these, You may want to look at or Nothing to do', () => {
-    const unknown = 'Dashboard "Garage": 1 setting HOPS doesn\'t know was kept as it was, though nothing uses it: tab "Main" › mood. Nothing you see has changed. Nothing to do.';
+    const unknown = 'Dashboard "Garage": 1 setting HOPS doesn\'t know was kept as it was, though nothing uses it: "mood" (tab "Main"). Nothing you see has changed. Nothing to do.';
     const tile = 'The tile "A" on dashboard "Home" (was "custom") is now Medium.';
     const folder = 'Dashboard "Home", tab "Apps": the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
     const r = { success: true, message: 'ok', unknownFields: [unknown], tilesResized: [tile], foldersEnlarged: [folder] };
@@ -69,7 +69,7 @@ describe('importProblems', () => {
   // Review 3.6c list r10, R10-2: a HOPS 2 setting that needs nothing (the server says which) is under Nothing to do,
   // after the settings HOPS doesn't know, never a problem that turns the import amber.
   it('puts HOPS 2 settings that need nothing under Nothing to do', () => {
-    const unknown = 'Dashboard "Garage": 1 setting HOPS doesn\'t know was kept as it was, though nothing uses it: mood. Nothing you see has changed. Nothing to do.';
+    const unknown = 'Dashboard "Garage": 1 setting HOPS doesn\'t know was kept as it was, though nothing uses it: "mood" (the dashboard). Nothing you see has changed. Nothing to do.';
     const hotkey = 'Settings: HOPS 2\'s "Search hotkey" was "k". HOPS 3 always opens Search with the / key, so "k" no longer does. Nothing to do.';
     const r = { success: true, message: 'ok', unknownFields: [unknown], v2NothingToDo: [hotkey], notCarried: [] };
     expect(importProblems(r)).toEqual([]);

@@ -44,11 +44,11 @@ describe('UnknownFieldsNotice', () => {
   });
 
   it('lists them', async () => {
-    get.mockResolvedValue(['tab "Home" › tile "Plex" › mystery', 'foo']);
+    get.mockResolvedValue(['"mystery" (tab "Home", tile "Plex")', '"foo" (the dashboard)']);
     render(UnknownFieldsNotice, props);
     expect(await screen.findByText(/This dashboard has 2 settings HOPS doesn't recognise \(kept from an older import\)\./)).toBeInTheDocument();
-    expect(screen.getByText('tab "Home" › tile "Plex" › mystery')).toBeInTheDocument();
-    expect(screen.getByText('foo')).toBeInTheDocument();
+    expect(screen.getByText('"mystery" (tab "Home", tile "Plex")')).toBeInTheDocument();
+    expect(screen.getByText('"foo" (the dashboard)')).toBeInTheDocument();
   });
 
   it('Remove calls the API, reloads the config and hides the notice', async () => {

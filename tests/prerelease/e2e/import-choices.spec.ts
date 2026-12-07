@@ -151,7 +151,7 @@ test('fields HOPS does not recognise are imported, and named before and after', 
   await page.getByTestId('import-file').setInputFiles({
     name: 'odd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file))
   });
-  const where = 'mood; tab "Main" › folder "Apps" › tile "Example" › custom';
+  const where = '"mood" (the dashboard); "custom" (tab "Main", folder "Apps", tile "Example")';
   await expect(page.getByTestId('import-row-unknown')).toHaveText(
     `2 settings HOPS doesn't know will be kept as they are, though nothing will use them: ${where}`
   );
