@@ -50,7 +50,8 @@ background picker and message in HOPS look and read the same.
   its own was taken says where, beside its name, and each picture that
   couldn't be added is its own line, saying which tiles, folders, tabs or
   dashboards used it, what they show now and what to do; one that nothing
-  used is under *Nothing to do*.
+  you imported uses is under *Nothing to do*. Before you import, *What it
+  will leave out* also names the pictures the file uses that HOPS can't add.
 - The upgrade clears a few settings left over from HOPS 2 that nothing uses
   any more, so edit mode no longer lists them as unrecognised.
 - **Backups keep one number.** The three backup settings become one,

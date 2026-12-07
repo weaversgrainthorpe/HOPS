@@ -145,11 +145,11 @@ describe('previewReading', () => {
     expect(previewReading({ ...p, dashboards: [p.dashboards[0]] }).bringIn[0]).toBe('1 dashboard: "Home"');
   });
 
-  // Review 3.6c list r11, R11-2: a picture of the file that couldn't be added but that nothing used needs nothing: it is
+  // Review 3.6c list r11, R11-2: a picture of the file that couldn't be added but that nothing imported uses needs nothing: it is
   // under Nothing to do, after HOPS 2's settings, and never turns the import amber.
   it('puts pictures nothing used under Nothing to do', () => {
     const hotkey = 'Settings: HOPS 2\'s "Search hotkey" was "k". HOPS 3 always opens Search with the / key, so "k" no longer does. Nothing to do.';
-    const lonely = 'The icon "lonely.png" couldn\'t be added: its copy in the file is damaged. Nothing in the file used it, so nothing you see is missing. Nothing to do.';
+    const lonely = 'The icon "lonely.png" couldn\'t be added: its copy in the file is damaged. Nothing you imported uses it, so nothing you see is missing. Nothing to do.';
     const r = { success: true, message: 'ok', v2NothingToDo: [hotkey], assetsUnused: [lonely], assetsFailed: [] };
     expect(importProblems(r)).toEqual([]);
     expect(importNothingToDo(r)).toEqual([hotkey, lonely]);

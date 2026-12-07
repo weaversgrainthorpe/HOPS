@@ -3350,8 +3350,9 @@ HOPS works out the format by itself.
      folder, and the icons: how many came across as Font Awesome, how many
      as they were, and how many tiles get the plain icon.
    - **What it will leave out**: one line for each kind of thing, the same
-     lines the import lists when it finishes, those that need something from
-     you first and those that need nothing last.
+     lines the import lists when it finishes (a picture whose copy in the
+     file is damaged is found only as it imports), those that need something
+     from you first and those that need nothing last.
    - If HOPS couldn't make this reading (it couldn't be reached, say), it
      says so, and **Import** stays on: HOPS checks the file again as it
      imports.
@@ -3451,8 +3452,9 @@ Good to know:
   whose size became Medium or a folder made a little bigger) and *Nothing to
   do* (settings HOPS doesn't know, kept as they were, HOPS 2 settings that
   change nothing you see, and a picture in the file that couldn't be added
-  but that nothing used). If only part of a file could be imported, the box is
-  amber and says *Imported, but not everything succeeded*.
+  but that nothing you imported uses). If only part of a file could be
+  imported, the box is amber and says *Imported, but not everything
+  succeeded*.
 - **Status checks.** Tiles imported from Homer, Dashy and Heimdall arrive
   with status checks **Off**. HOPS 2 tiles that had checks ticked are
   **On**, the rest **Off** (see [Blocked status
