@@ -200,13 +200,9 @@ func (v *verifier) checkFolderMinimums(d Obj) {
 // minimum mw×mh: plain words, named by name (never by id).
 func FolderTooSmallText(f, tm Obj, w, h float64, mw, mh int) string {
 	name, _ := f["name"].(string)
-	if strings.TrimSpace(name) == "" {
-		name = "Untitled"
-	}
+	name = Untitled(name)
 	tab, _ := tm["name"].(string)
-	if strings.TrimSpace(tab) == "" {
-		tab = "Untitled"
-	}
+	tab = Untitled(tab)
 	return fmt.Sprintf("the folder %q on the %q tab is too small for what's in it (%v×%v; it needs at least %d×%d). Make it bigger, or open the dashboard, click the pencil (top right), then right-click the folder's title and choose Fit to contents.",
 		trunc(name), trunc(tab), w, h, mw, mh)
 }
@@ -1030,17 +1026,13 @@ func (v *verifier) checkOneOpen(folder, content Obj) {
 			continue
 		}
 		name, _ := km["name"].(string)
-		if name == "" {
-			name = "Untitled"
-		}
+		name = Untitled(name)
 		if first == "" {
 			first = name
 			continue
 		}
 		fname, _ := folder["name"].(string)
-		if fname == "" {
-			fname = "Untitled"
-		}
+		fname = Untitled(fname)
 		v.add("folder %q has more than one folder open inside it (%q and %q); only one can be open", trunc(fname), trunc(first), trunc(name))
 		return
 	}

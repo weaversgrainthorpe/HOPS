@@ -157,7 +157,7 @@ func TestFolderMinimumSharedCases(t *testing.T) {
 			Tabs: []*Tab{{ID: fmt.Sprintf("t%d", i), Name: "T", Items: []*Item{f}}}}
 		tree, err := SaveDashboard(bg, db, d, 0)
 		if refused {
-			if err == nil || !strings.Contains(err.Error(), "each keep their own size") {
+			if err == nil || !strings.Contains(err.Error(), "its tiles are each at their own size, so it has no one contents size") {
 				t.Errorf("%s: saved (%v), want refused: one size for items that each keep their own", c.Name, err)
 			}
 			continue

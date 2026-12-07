@@ -115,7 +115,7 @@ func dropFolder(w string, onTab bool, it *Item, drop func(where, what string)) {
 		f.TabPosition = ""
 	}
 	if f.ItemSizing == "own" && f.ContentSize != "" && len(f.Items) > 0 {
-		drop(w, "its one size for its items (its items each keep their own size)")
+		drop(w, "its contents size (when open, its tiles are each at their own size)")
 		f.ContentSize = ""
 	}
 	if it.Icon != "" && it.Icon != "none" && !f.ShowTitle && f.MinimisedIcon != "own" {

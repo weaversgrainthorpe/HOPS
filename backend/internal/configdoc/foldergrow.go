@@ -50,10 +50,7 @@ func ItemKindOf(n Obj) string {
 
 // String is g for the log (grid numbers are fine there; no reader sees them).
 func (g FolderGrowth) String() string {
-	name := g.FolderName
-	if name == "" {
-		name = "Untitled"
-	}
+	name := Untitled(g.FolderName)
 	return fmt.Sprintf("Folder %q was smaller than it can be drawn (%d×%d); it was enlarged to %d×%d", trunc(name), g.OldW, g.OldH, g.NewW, g.NewH)
 }
 
@@ -98,9 +95,7 @@ func GrowFolderMinimums(d Obj) []FolderGrowth {
 			}
 			tabID, _ := tm["id"].(string)
 			tabName, _ := tm["name"].(string)
-			if tabName == "" {
-				tabName = "Untitled"
-			}
+			tabName = Untitled(tabName)
 			fid, _ := f["id"].(string)
 			name, _ := f["name"].(string)
 			out = append(out, FolderGrowth{DashboardID: dashID, TabID: tabID, TabName: tabName, FolderID: fid, FolderName: name,

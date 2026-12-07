@@ -60,7 +60,7 @@ func TestDropHiddenDropsWhatTheCheckRefuses(t *testing.T) {
 		`the "Two" tab's background: its transition (a colour background has none)`,
 		`the "Two" tab's background: its fit (a colour background has none)`,
 		`the folder "F" on the "One" tab: its tab position (only a folder shape with a tab has one)`,
-		`the folder "F" on the "One" tab: its one size for its items (its items each keep their own size)`,
+		`the folder "F" on the "One" tab: its contents size (when open, its tiles are each at their own size)`,
 		`the folder "F" on the "One" tab: its icon (it isn't shown anywhere`,
 		`the folder "F" on the "One" tab: its most per page (only a folder inside a folder has one)`,
 		`the note "N" on the "One" tab: its pin (only a pinned note has one, and this note is a speech bubble)`,

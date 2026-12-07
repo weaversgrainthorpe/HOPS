@@ -464,7 +464,7 @@ func (c *checker) folder(w string, parent *Item, it *Item) {
 	// Owner, 2026-11-28, "Kept while empty": an each-own folder's one size is used while it is empty (its
 	// minimum, Fit to contents) and hidden once it has items.
 	if f.ItemSizing == "own" && f.ContentSize != "" && len(f.Items) > 0 {
-		c.add(w, "its items each keep their own size, so it has no one size for them; remove that size",
+		c.add(w, "when open, its tiles are each at their own size, so it has no one contents size; remove that size",
 			"decision 4: content_size only while item_sizing isn't own or the folder is empty")
 	}
 	if it.Icon != "" && it.Icon != "none" && !f.ShowTitle && f.MinimisedIcon != "own" { // No icon: nothing to remove
@@ -682,10 +682,7 @@ func itemWhere(t *Tab, it *Item) string {
 }
 
 func nameOr(s string) string {
-	if strings.TrimSpace(s) == "" {
-		return "Untitled"
-	}
-	return trunc(s)
+	return trunc(configdoc.Untitled(s))
 }
 
 // trunc keeps a name or value short enough to read in a message.

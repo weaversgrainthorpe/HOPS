@@ -412,7 +412,7 @@ func TestCheckRefusals(t *testing.T) {
 		{"fold", func(d *Dashboard) { n := note(d); *n = Note{Tail: "", Fold: "left"} }, `the note "N"`, "only a sticky note has a fold"},
 		{"tab position on rounded", func(d *Dashboard) { folder(d).TabPosition = "left" }, `the folder "F"`, "only a folder shape with a tab has a tab position, and this folder is Rounded"},
 		{"tab position on rounded, chosen", func(d *Dashboard) { folder(d).Shape, folder(d).TabPosition = "rounded", "left" }, `the folder "F"`, "has a tab position"},
-		{"one size while own", func(d *Dashboard) { folder(d).ItemSizing, folder(d).ContentSize = "own", "small" }, `the folder "F"`, "each keep their own size"},
+		{"one size while own", func(d *Dashboard) { folder(d).ItemSizing, folder(d).ContentSize = "own", "small" }, `the folder "F"`, "its tiles are each at their own size, so it has no one contents size"},
 		{"icon hidden", func(d *Dashboard) {
 			f := d.Tabs[0].Items[2]
 			f.Icon, f.Folder.ShowTitle = "mdi:apps", false

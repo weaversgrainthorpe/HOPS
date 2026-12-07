@@ -216,8 +216,5 @@ func kindWord(kind string) string {
 // quotedName is an object's name in quotes, or "Untitled".
 func quotedName(o Obj) string {
 	name, _ := o["name"].(string)
-	if strings.TrimSpace(name) == "" {
-		name = "Untitled"
-	}
-	return fmt.Sprintf("%q", trunc(name))
+	return fmt.Sprintf("%q", trunc(Untitled(name)))
 }
