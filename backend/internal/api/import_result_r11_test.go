@@ -260,6 +260,7 @@ func TestImportPictureThatCouldntBeAddedIsAPlainLine(t *testing.T) {
 			`Backgrounds, then choose it again where it was used: open its dashboard and click the pencil in the top bar.`: "",
 	}
 	for _, l := range failed {
+		t.Logf("IMPORT line (a picture of the file that couldn't be added, under Check these): %s", l)
 		if _, ok := want[l]; !ok {
 			t.Errorf("unexpected line: %q", l)
 		}
@@ -273,6 +274,9 @@ func TestImportPictureThatCouldntBeAddedIsAPlainLine(t *testing.T) {
 	}
 
 	_, failed = r.restoreAssetsTracked(map[string]interface{}{"assets": "not a map"}, nil)
+	for _, l := range failed {
+		t.Logf("IMPORT line (the file's pictures unreadable, under Check these): %s", l)
+	}
 	if len(failed) != 1 || failed[0] != "The pictures in the file couldn't be read, so none were added." {
 		t.Errorf("unreadable assets: %q", failed)
 	}
@@ -289,5 +293,25 @@ func TestImportFileWithNoDashboardsSaysWhatToDo(t *testing.T) {
 	_, res = c.importFile(v2File(v2Dash("solo", "Solo", "/solo")))
 	if _, has := res["skipped"]; has {
 		t.Errorf("the answer still sends skipped: %v", res["skipped"])
+	}
+}
+
+// R10-7: a file whose list of the pictures it couldn't include is damaged says so once, in plain words, whether the
+// list itself or one of its entries is damaged.
+func TestImportDamagedMissingPicturesListIsOnePlainLine(t *testing.T) {
+	r, _, _ := setupTestRouterInDir(t, t.TempDir())
+	const want = "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which they are. " +
+		"Where they were used, HOPS shows its plain icon, or for a background what's behind it."
+	for name, cfg := range map[string]map[string]interface{}{
+		"not a list":               {"missingAssets": "nope"},
+		"two entries with no path": {"missingAssets": []interface{}{map[string]interface{}{}, map[string]interface{}{"reason": "x"}}},
+	} {
+		got := r.missingFromExport(cfg)
+		for _, l := range got {
+			t.Logf("IMPORT line (the file's list of missing pictures damaged, %s, under Check these): %s", name, l)
+		}
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("%s: %q", name, got)
+		}
 	}
 }
