@@ -51,7 +51,7 @@ const EVERY_SET = [
 
 let made = '';
 
-/** A dashboard with a tile per set (plus one drawing HOPS's generic icon, to compare with). */
+/** A dashboard with a tile per set (plus one drawing HOPS's plain icon, to compare with). */
 async function seedEverySet(page: Page, context: BrowserContext): Promise<{ path: string; tileId: (k: string) => string }> {
   const p = `t171o${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
@@ -99,7 +99,7 @@ test('every built-in set draws on a dashboard with no internet: Material Design,
   expect(outside, `requests left HOPS: ${outside.join(', ')}`).toEqual([]);
 });
 
-test("HOPS's icon address failing: each tile draws HOPS's generic icon, never a blank or a broken picture", async ({ page, context }, testInfo) => {
+test("HOPS's icon address failing: each tile draws HOPS's plain icon, never a blank or a broken picture", async ({ page, context }, testInfo) => {
   const outside = await refuseOutsideHops(page, String(testInfo.project.use.baseURL));
   await page.route(HOPS_ICON_ROUTE, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }));
   const { path, tileId } = await seedEverySet(page, context);
@@ -109,7 +109,7 @@ test("HOPS's icon address failing: each tile draws HOPS's generic icon, never a 
   const generic = await svgOf('generic').innerHTML();
   for (const t of EVERY_SET) {
     await expect(svgOf(t.key), `${t.icon} shows something`).toBeVisible({ timeout: 10_000 });
-    await expect.poll(() => svgOf(t.key).innerHTML(), { message: `${t.icon} shows the generic icon` }).toBe(generic);
+    await expect.poll(() => svgOf(t.key).innerHTML(), { message: `${t.icon} shows the plain icon` }).toBe(generic);
   }
   expect(outside, `requests left HOPS: ${outside.join(', ')}`).toEqual([]);
 });

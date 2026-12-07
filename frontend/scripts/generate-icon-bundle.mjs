@@ -349,7 +349,7 @@ if (isCheck) {
     process.exit(1);
   }
   if (missing.length) {
-    console.warn(`⚠ ${missing.length} referenced icon(s) absent from the data packages (they draw HOPS's generic icon): ${missing.join(', ')}`);
+    console.warn(`⚠ ${missing.length} referenced icon(s) absent from the data packages (they draw HOPS's plain icon): ${missing.join(', ')}`);
   }
   if (stale) {
     console.error('✗ offline-bundle.ts is out of date — run: npm run icons:bundle');
@@ -388,5 +388,5 @@ if (isCheck) {
   }
   console.log(`✓ wrote ${NAMES_OUT} (${nameTotal} names)`);
   console.log(`✓ wrote ${OUT} (${total} icons across ${ordered.length} collections)`);
-  if (missing.length) console.warn(`⚠ ${missing.length} unresolved (they draw HOPS's generic icon): ${missing.join(', ')}`);
+  if (missing.length) console.warn(`⚠ ${missing.length} unresolved (they draw HOPS's plain icon): ${missing.join(', ')}`);
 }

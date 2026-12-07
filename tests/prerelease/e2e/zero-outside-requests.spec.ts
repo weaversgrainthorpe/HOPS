@@ -229,7 +229,7 @@ test('an old export\'s outside pictures: the import removes them, and the page n
   const { path, id } = await seedOldExport(page);
   await page.goto(path);
   // The web-address icon couldn't be copied in when the file was imported (Task 195), so it was removed:
-  // the tile shows HOPS's generic icon (drawn by HOPS, no picture), and no picture of the other site is anywhere.
+  // the tile shows HOPS's plain icon (drawn by HOPS, no picture), and no picture of the other site is anywhere.
   await expect(page.locator(`[data-node-id="${id('webicon')}"] img`)).toHaveCount(0);
   await expect(page.locator(`[data-node-id="${id('webicon')}"] svg`).first()).toBeVisible();
   await expect(page.locator('img[src*="pics.example.invalid"]')).toHaveCount(0);
