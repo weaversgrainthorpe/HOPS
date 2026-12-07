@@ -191,20 +191,19 @@ func (v *verifier) checkFolderMinimums(d Obj) {
 		if !belowMinimum(f, w, h) || v.keptSmall(f, w, h) {
 			return
 		}
-		mw, mh := FolderMinCellsOf(f)
-		v.addPlain("%s", FolderTooSmallText(f, tm, w, h, mw, mh))
+		v.addPlain("%s", FolderTooSmallText(f, tm))
 	})
 }
 
-// FolderTooSmallText is the refusal for folder f on tab tm, at w×h, below its
-// minimum mw×mh: plain words, named by name (never by id).
-func FolderTooSmallText(f, tm Obj, w, h float64, mw, mh int) string {
+// FolderTooSmallText is the refusal for folder f on tab tm, below its minimum: plain words, named by name (never by
+// id), and no grid size (owner 2026-12-07, Ruling R4: the sizes are the grid's units, which no reader is shown).
+func FolderTooSmallText(f, tm Obj) string {
 	name, _ := f["name"].(string)
 	name = Untitled(name)
 	tab, _ := tm["name"].(string)
 	tab = Untitled(tab)
-	return fmt.Sprintf("the folder %q on the %q tab is too small for what's in it (%v×%v; it needs at least %d×%d). Make it bigger, or open the dashboard, click the pencil (top right), then right-click the folder's title and choose Fit to contents.",
-		trunc(name), trunc(tab), w, h, mw, mh)
+	return fmt.Sprintf("the folder %q on the %q tab is too small for what's in it. Make it bigger, or open the dashboard, click the pencil (top right), then right-click the folder's title and choose Fit to contents.",
+		trunc(name), trunc(tab))
 }
 
 // forTabFolders calls fn for every tab-level folder of dashboard d whose box
@@ -789,7 +788,7 @@ func (v *verifier) checkIDs(doc Obj) {
 				continue
 			}
 			if n, ok := numberValue(root["columns"]); !ok || n != RootColumns {
-				v.add("%s: root columns is %s, want %d (every tab is a %d-column grid)", tn, trunc(show(root["columns"])), RootColumns, RootColumns)
+				v.add("%s: root columns is %s, want %d", tn, trunc(show(root["columns"])), RootColumns)
 			}
 			v.checkContainer(tn, root, note, true)
 		}
@@ -1111,7 +1110,7 @@ func (v *verifier) checkTabPlacement(n string, node Obj) (placedBox, bool) {
 		}
 		f[i], _ = numberValue(pm[k])
 		if f[i] != math.Trunc(f[i]) {
-			v.add("%s: placement.%s is %v, want a whole number of grid cells", n, k, f[i])
+			v.add("%s: placement.%s is %v, want a whole number", n, k, f[i])
 			good = false
 		}
 	}
@@ -1120,14 +1119,14 @@ func (v *verifier) checkTabPlacement(n string, node Obj) (placedBox, bool) {
 	}
 	b := placedBox{n, f[0], f[1], f[2], f[3]}
 	if b.x < 0 || b.y < 0 || b.w < 1 || b.h < 1 || b.x+b.w > RootColumns {
-		v.add("%s: placement %s is outside the %d-column grid", n, trunc(show(pm)), RootColumns)
+		v.add("%s: placement %s is past the tab's edge", n, trunc(show(pm)))
 		return placedBox{}, false
 	}
 	if node["kind"] == "tile" {
 		// A wide note (Task 108): a note tile wider than its size's span, of any whole height (its height
 		// follows its text). Every other tile, and a note that is not wider, is exactly its size's square.
 		if s, ok := SizeSpan(node["size"]); ok && (b.w != float64(s) || b.h != float64(s)) && !(IsNote(node) && b.w > float64(s)) {
-			v.add("%s: span is %v×%v, want %d×%d for size %s (tiles are Small 2×2, Small+ 3×3, Medium 4×4, Medium+ 6×6 or Large 8×8; only a note may be wider)", n, b.w, b.h, s, s, trunc(show(node["size"])))
+			v.add("%s: its placement isn't the square its size %s takes (only a note may be wider than its size)", n, trunc(show(node["size"])))
 		}
 	}
 	return b, true

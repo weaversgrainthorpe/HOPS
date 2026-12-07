@@ -383,6 +383,14 @@ describe('drag engine — dropping', () => {
     expect(t.kind === 'invalid' && last.message).toBe(t.kind === 'invalid' ? t.reason : '');
   });
 
+  // Owner 2026-12-07 (R4): a group too wide for where it is dropped is said in plain words, never a count of columns.
+  it('a group too wide to go side by side is refused in plain words', () => {
+    const d = { ...groupDash(), tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('a', at(0, 0)), tile('b', at(23, 0))] }] } as TreeDashboard;
+    const state: DragState = { ids: ['a', 'b'], copy: false, pointer: { x: 0, y: 0 }, target: null, grab: { fx: 0, fy: 0 } };
+    const hit: HitResult = { container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: 0, dy: 0 };
+    expect(resolveDrop(state, hit, d)).toEqual({ kind: 'invalid', reason: "Those tiles and folders are too wide to go side by side here. Move them one at a time." });
+  });
+
   it('a folder dropped into its own content is refused', () => {
     const state: DragState = { ids: ['f1'], copy: false, pointer: { x: 0, y: 0 }, target: null, grab: { fx: 0, fy: 0 } };
     const hit: HitResult = { container: { ref: { tabId: 't1', folderId: 'f1' }, metrics: FLOW, layout: 'flow', left: 0, top: 0 }, dx: 0, dy: 0 };

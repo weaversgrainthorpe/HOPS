@@ -96,7 +96,9 @@ describe('moveBetween', () => {
   it('a tile asked onto a tab at a footprint other than its Size\'s span is REFUSED (never silently resized)', () => {
     const inF = moveBetween(dash(), ['L'], { tabId: 't1', folderId: 'f1' }, 0);
     expect(() => moveBetween(inF, ['L'], { tabId: 't2' }, [p(10, 10, 2, 2)])).toThrow(TreeOpError);
-    expect(() => moveBetween(inF, ['L'], { tabId: 't2' }, [p(10, 10, 2, 2)])).toThrow(/Large.*4 x 4|4 x 4/);
+    expect(() => moveBetween(inF, ['L'], { tabId: 't2' }, [p(10, 10, 2, 2)])).toThrow(
+      "A Large tile is always the square its Size gives it, so it can't go on a tab at another size. Nothing was moved."
+    );
   });
   it('a folder leaving a folder for the tab arrives minimised, at the box it is given', () => {
     const d = moveBetween(dash(), ['f2'], { tabId: 't1' }, [p(12, 0, 6, 6)]);

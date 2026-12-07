@@ -66,12 +66,13 @@ func TestVerify_WidePlacementRefusedForOtherTilesAndNarrowNotes(t *testing.T) {
 				t.Errorf("%s: %s is accepted", name, what)
 			}
 		}
-		// The refusal names the square and that only a note may be wider.
+		// The refusal says the tile is its size's square and that only a note may be wider, with no grid size
+		// (owner 2026-12-07, R4).
 		n := currentTile("l", "medium", 0, 0)
 		n["placement"] = Obj{"x": 0, "y": 0, "w": 12, "h": 4}
 		err := verify(currentDash(n))
-		if err == nil || !strings.Contains(err.Error(), "4×4") || !strings.Contains(err.Error(), "only a note may be wider") {
-			t.Errorf("%s: a wide link tile: %v, want the 4×4 square named and that only a note may be wider", name, err)
+		if err == nil || !strings.Contains(err.Error(), `isn't the square its size "medium" takes`) || !strings.Contains(err.Error(), "only a note may be wider") || strings.Contains(err.Error(), "×") {
+			t.Errorf("%s: a wide link tile: %v, want its size's square and that only a note may be wider, no grid size", name, err)
 		}
 	}
 }

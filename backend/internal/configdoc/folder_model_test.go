@@ -237,8 +237,8 @@ func TestVerifyDashboard_RefusesNonCurrentShapes(t *testing.T) {
 		"root not 48":             {func(d Obj) { tabOf(d)["root"].(Obj)["columns"] = 12 }, "columns"},
 		"custom tile span": {func(d Obj) {
 			rootKids(d)[0].(Obj)["placement"] = Obj{"x": 0, "y": 0, "w": 3, "h": 3}
-		}, "span"},
-		"span does not match size":   {func(d Obj) { rootKids(d)[0].(Obj)["size"] = "large" }, "span"},
+		}, "isn't the square its size"},
+		"span does not match size":   {func(d Obj) { rootKids(d)[0].(Obj)["size"] = "large" }, "isn't the square its size"},
 		"unknown tile size":          {func(d Obj) { rootKids(d)[0].(Obj)["size"] = "custom" }, "size"},
 		"folder without contentSize": {func(d Obj) { delete(rootKids(d)[1].(Obj), "contentSize") }, "contentSize"},
 		"folder bad size":            {func(d Obj) { rootKids(d)[1].(Obj)["size"] = "huge" }, "size"},
@@ -247,7 +247,7 @@ func TestVerifyDashboard_RefusesNonCurrentShapes(t *testing.T) {
 		}, "overlap"},
 		"past the right edge": {func(d Obj) {
 			rootKids(d)[0].(Obj)["placement"] = Obj{"x": 47, "y": 0, "w": 4, "h": 4}
-		}, "48"},
+		}, "past the tab's edge"},
 		"fractional placement": {func(d Obj) {
 			rootKids(d)[0].(Obj)["placement"] = Obj{"x": 0.5, "y": 0, "w": 2, "h": 2}
 		}, "whole"},

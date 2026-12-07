@@ -47,7 +47,9 @@ func folderBox(t *testing.T, db *sql.DB, dash, id string) (float64, float64) {
 }
 
 func tooSmallText(name, tab string, w, h float64, mw, mh int) string {
-	return fmt.Sprintf("the folder %q on the %q tab is too small for what's in it (%v×%v; it needs at least %d×%d). Make it bigger, or open the dashboard, click the pencil (top right), then right-click the folder's title and choose Fit to contents.", name, tab, w, h, mw, mh)
+	// No grid size reaches the reader (owner 2026-12-07, R4): the sizes are only what the test knows.
+	_, _, _, _ = w, h, mw, mh
+	return fmt.Sprintf("the folder %q on the %q tab is too small for what's in it. Make it bigger, or open the dashboard, click the pencil (top right), then right-click the folder's title and choose Fit to contents.", name, tab)
 }
 
 // noIDsOrJargon fails when a refusal names an id or says box/block/item.

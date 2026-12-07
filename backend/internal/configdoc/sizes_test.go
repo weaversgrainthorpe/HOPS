@@ -42,7 +42,7 @@ func TestVerify_TabTileSpanIsSize(t *testing.T) {
 		t.Fatalf("smallplus placement = %v, want 3x3", w)
 	}
 	rootKids(d)[0].(Obj)["placement"] = Obj{"x": 0, "y": 0, "w": 2, "h": 2}
-	wantProblem(t, VerifyDashboard(d), "span", `"smallplus"`)
+	wantProblem(t, VerifyDashboard(d), "isn't the square its size", `"smallplus"`)
 }
 
 func TestRootColumns_Is48(t *testing.T) {

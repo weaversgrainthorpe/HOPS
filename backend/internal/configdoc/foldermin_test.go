@@ -127,9 +127,13 @@ func TestVerifyDashboard_RefusesUndersizedFolderBox(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s: undersized box accepted", name)
 		}
-		// Ruling E: Medium contents (6 × 8) plus one inner chrome cell each way for the folder inside,
-		// and at least its title bar's 11 cells across (batch D2): 13 × 9.
-		for _, part := range []string{"Services", "48×6", "13×9"} {
+		// Named in plain words, with no grid size (owner 2026-12-07, R4). Its minimum, Ruling E's 13 × 9 (Medium
+		// contents 6 × 8 plus one inner chrome cell each way, at least the title bar's 11 across), is
+		// FolderMinCellsOf's, tested on its own.
+		if strings.Contains(err.Error(), "×") {
+			t.Errorf("%s: %v names a grid size", name, err)
+		}
+		for _, part := range []string{`"Services"`, "too small for what's in it"} {
 			if !strings.Contains(err.Error(), part) {
 				t.Errorf("%s: %v does not name %q", name, err, part)
 			}

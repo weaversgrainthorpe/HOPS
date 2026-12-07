@@ -78,5 +78,5 @@ func TestFolderItemSizing_OwnMinimumCountsLargestItem(t *testing.T) {
 	if err := VerifyDashboard(mk("one")); err != nil {
 		t.Errorf("one size, 10x8 with a Large tile: %v", err)
 	}
-	wantProblem(t, VerifyDashboard(mk("own")), "it needs at least 10×12")
+	wantProblem(t, VerifyDashboard(mk("own")), "is too small for what's in it.")
 }

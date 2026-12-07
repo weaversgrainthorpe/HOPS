@@ -539,7 +539,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: TreeDashboa
   const maxR = Math.max(...placed.map((w) => w.x + w.w));
   const minY = Math.min(...placed.map((w) => w.y));
   const sx = minX < 0 ? -minX : maxR > cols ? cols - maxR : 0;
-  if (minX + sx < 0) return invalid(`Those tiles and folders don't fit across ${cols} columns here.`);
+  if (minX + sx < 0) return invalid('Those tiles and folders are too wide to go side by side here. Move them one at a time.');
   const sy = minY < 0 ? -minY : 0;
   for (const w of placed) {
     w.x += sx;

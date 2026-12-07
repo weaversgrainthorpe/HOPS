@@ -218,7 +218,7 @@ function placedOnTab(n: TreeItem, at: GridBox, cols: number, fromFolder: boolean
     if ((at.w !== span || at.h !== span) && !wideNote) {
       const name = sizeOf(n.size);
       throw new TreeOpError(
-        `A ${name[0].toUpperCase()}${name.slice(1)} tile takes ${span} x ${span} cells on a tab, not ${at.w} x ${at.h}.`
+        `A ${name[0].toUpperCase()}${name.slice(1)} tile is always the square its Size gives it, so it can't go on a tab at another size. Nothing was moved.`
       );
     }
   }
