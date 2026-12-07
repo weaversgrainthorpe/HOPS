@@ -33,7 +33,7 @@ func TestCheckFindsAMissingFile(t *testing.T) {
 	plainWords(t, words)
 	for _, want := range []string{`the icon "Plex"`, "has gone from HOPS's data folder", `the tile "A" in the "One" tab`,
 		// Review 3.6c list r7, R7-2: the place, and the button word that page shows.
-		"Delete it on Settings › Icons (HOPS then shows its generic icon), or add the same picture again there with Upload icons"} {
+		"Delete it on Settings › Icons (HOPS then shows its plain icon), or add the same picture again there with Upload icons"} {
 		if !strings.Contains(words, want) {
 			t.Errorf("%q doesn't say %q", words, want)
 		}
@@ -119,4 +119,27 @@ func TestCheckCouldntCheck(t *testing.T) {
 		t.Fatalf("got %+v, %v; want a failure", c, err)
 	}
 	plainWords(t, f.Plain())
+}
+
+// Review 3.6c list r9, R9-9 (tenet 12): what a missing picture leaves is said in HOPS's one wording everywhere: an
+// icon's "its plain icon", a background's "what's behind it".
+func TestAMissingPictureSaysWhatShowsInTheOneWording(t *testing.T) {
+	icon := PictureProblem{File: "a.png", Entries: []PictureEntryUses{{Table: "icons", Name: "Plex"}}}.Plain(true)
+	bg := PictureProblem{File: "b.jpg", Entries: []PictureEntryUses{{Table: "backgrounds", Name: "Sky"}}}.Plain(true)
+	if !strings.Contains(icon, "Delete it on Settings › Icons (HOPS then shows its plain icon), or add") {
+		t.Errorf("icon: %q", icon)
+	}
+	if !strings.Contains(bg, "Delete it on Settings › Backgrounds (HOPS then shows what's behind it), or add") {
+		t.Errorf("background: %q", bg)
+	}
+	ui := UnknownBuiltIn{Table: "icons", Key: "mdi:gone"}.Plain()
+	ub := UnknownBuiltIn{Table: "backgrounds", Key: "preset:gone.jpg"}.Plain()
+	if !strings.Contains(ui, "HOPS shows its plain icon instead") || !strings.Contains(ub, "HOPS shows what's behind it instead") {
+		t.Errorf("built-ins: %q / %q", ui, ub)
+	}
+	for _, w := range []string{icon, bg, ui, ub} {
+		if strings.Contains(w, "generic icon") || strings.Contains(w, "what's behind)") || strings.Contains(w, "what's behind instead") {
+			t.Errorf("not the one wording: %q", w)
+		}
+	}
 }

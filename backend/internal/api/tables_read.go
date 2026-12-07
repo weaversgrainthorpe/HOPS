@@ -86,7 +86,7 @@ func picturesAtStart(db *sql.DB, dir, extra string) *notice {
 	}
 	slog.Warn("pictures whose files are missing", "component", "pictures", "count", len(c.Missing))
 	// Counted from every missing picture, not the capped list; each line says where it has gone (review 3.6c list r7, R7-2).
-	text := counted.Words(len(c.Missing), "picture's file is missing: ", "pictures' files are missing: ") + strings.Join(parts, ". ") + "."
+	text := counted.Words(len(c.Missing), "picture is missing: ", "pictures are missing: ") + strings.Join(parts, ". ") + "."
 	if extra != "" {
 		text += " " + extra
 	}

@@ -668,7 +668,8 @@ func TestTablesMissingPicturesNoticeIsCounted(t *testing.T) {
 		t.Fatal(err)
 	}
 	one := picturesAtStart(storeDB, dir, "")
-	if one == nil || !strings.HasPrefix(one.Text, "1 picture's file is missing: ") ||
+	// Review 3.6c list r9, R9-9: "missing" once (the line says where the file has gone).
+	if one == nil || !strings.HasPrefix(one.Text, "1 picture is missing: ") || strings.Count(one.Text, "missing") != 1 ||
 		strings.Count(one.Text, "HOPS's data folder") != 1 || !strings.Contains(one.Text, " on Settings › ") ||
 		!strings.Contains(one.Text, "or add the same picture again there with Upload ") || strings.Contains(one.Text, "0000000000") {
 		t.Fatalf("one picture: %+v", one)
@@ -682,7 +683,7 @@ func TestTablesMissingPicturesNoticeIsCounted(t *testing.T) {
 	defer func(n int) { picturesListed = n }(picturesListed)
 	picturesListed = 1
 	several := picturesAtStart(storeDB, dir, "")
-	if several == nil || !strings.HasPrefix(several.Text, "3 pictures' files are missing: ") || !strings.Contains(several.Text, ". And 2 more.") ||
+	if several == nil || !strings.HasPrefix(several.Text, "3 pictures are missing: ") || strings.Count(several.Text, "missing") != 1 || !strings.Contains(several.Text, ". And 2 more.") ||
 		strings.Contains(several.Text, "0000000000") {
 		t.Fatalf("several pictures: %+v", several)
 	}

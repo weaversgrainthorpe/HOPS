@@ -62,7 +62,7 @@ type PictureEntryUses struct {
 }
 
 // Plain says what the problem is, where, and what to do (R4, R5), in words for the case: an icon's
-// missing picture shows HOPS's generic icon, a background's shows what's behind, and a picture only
+// missing picture shows HOPS's plain icon, a background's shows what's behind it, and a picture only
 // backups need is kept for them, with nothing on a dashboard to change. missing is false for a file
 // that changed on disk (a full check).
 func (p PictureProblem) Plain(missing bool) string {
@@ -83,9 +83,9 @@ func (p PictureProblem) Plain(missing bool) string {
 		}
 		// Where to put it right, with that page's own button words (review 3.6c list r7, R7-2; HOPS lists say Delete).
 		if e.Table == "backgrounds" {
-			s += ". Delete it on Settings › Backgrounds (HOPS then shows what's behind), or add the same picture again there with Upload backgrounds"
+			s += ". Delete it on Settings › Backgrounds (HOPS then shows what's behind it), or add the same picture again there with Upload backgrounds"
 		} else {
-			s += ". Delete it on Settings › Icons (HOPS then shows its generic icon), or add the same picture again there with Upload icons"
+			s += ". Delete it on Settings › Icons (HOPS then shows its plain icon), or add the same picture again there with Upload icons"
 		}
 		parts = append(parts, s)
 	}
@@ -108,9 +108,9 @@ func (u UnknownBuiltIn) Plain() string {
 	var what string
 	switch u.Table {
 	case "icons":
-		what = "a built-in icon this release of HOPS doesn't have; HOPS shows its generic icon instead"
+		what = "a built-in icon this release of HOPS doesn't have; HOPS shows its plain icon instead"
 	case "backgrounds":
-		what = "a built-in background this release of HOPS doesn't have; HOPS shows what's behind instead"
+		what = "a built-in background this release of HOPS doesn't have; HOPS shows what's behind it instead"
 	default:
 		what = "a built-in " + categoryListWords[u.Table] + " category this release of HOPS doesn't have"
 	}
