@@ -87,7 +87,7 @@ describe('usePlace', () => {
 		expect(usePlace(use('tile', 'Plex', 'Home', { tab: 'Main', folders: ['Outer', 'Media'] }))).toBe('Tile "Plex" on Home › Main, in folder "Media"');
 		expect(usePlace(use('tab', 'Main', 'Home', { tab: 'Main' }))).toBe('Tab "Main" on Home');
 		expect(usePlace(use('dashboard', 'Home', 'Home'))).toBe('Dashboard "Home"');
-		expect(usePlace(use('folder', '', 'Home'))).toBe('Folder (unnamed) on Home');
+		expect(usePlace(use('folder', '', 'Home'))).toBe('Folder "Untitled" on Home');
 	});
 });
 

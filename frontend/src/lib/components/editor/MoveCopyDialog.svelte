@@ -27,6 +27,7 @@
   import { dashboards as allDashboards, findLayoutDashboard, layoutDoc } from '$lib/stores/config';
   import type { TreeDashboard, TreeItem } from '$lib/types/layout';
   import { countWords, formatCount } from '$lib/utils/formatCount';
+  import { named } from '$lib/utils/untitled';
 
   interface Props {
     ids: string[];
@@ -76,7 +77,7 @@
   const editingReason = $derived.by(() => {
     const r = dest;
     if (!r || r.dashboardId === currentId || !editingElsewhere.has(r.dashboardId)) return '';
-    const name = dashboards.find((d) => d.id === r.dashboardId)?.name || 'Untitled dashboard';
+    const name = named(dashboards.find((d) => d.id === r.dashboardId)?.name);
     return beingEditedMessage('Not moved or copied', name, 'move or copy here');
   });
 

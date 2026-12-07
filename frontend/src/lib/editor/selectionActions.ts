@@ -551,7 +551,7 @@ export function landingLimitProblem(
   }
   const problem = boundsProblem(target, withAdded(base, to, nodes));
   if (!problem || !opts.named) return problem;
-  return problem.replace('on this dashboard', `on "${target.name || 'Untitled dashboard'}"`);
+  return problem.replace('on this dashboard', `on "${named(target.name)}"`);
 }
 
 /**
@@ -609,7 +609,7 @@ async function transferNow(
     toast.error(`That dashboard is no longer available, so ${what} stayed here. Reload the page, then try again.`);
     return false;
   }
-  const name = target.name || 'Untitled dashboard';
+  const name = named(target.name);
   if (!target.tabs.some((t) => t.id === to.tabId)) {
     toast.error(`That tab is no longer on "${name}", so ${what} stayed here. Choose another.`);
     return false;

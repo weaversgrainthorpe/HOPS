@@ -359,7 +359,7 @@ func transferTabsOn(src, dst *store.Dashboard, body transferRequest, want map[st
 	}
 	if body.Mode == "move" && len(left) == 0 {
 		return nil, nil, newAPIError(http.StatusBadRequest, fmt.Sprintf(
-			"Can't move every tab off the dashboard %q: a dashboard needs at least one tab. Nothing was moved.", nameOrUntitled(src.Name)))
+			"Can't move every tab off the dashboard %q: a dashboard needs at least one tab. Nothing was moved.", untitled(src.Name)))
 	}
 	namer := newNamesCopyNamer(false)
 	for _, t := range dst.Tabs {
@@ -398,14 +398,6 @@ func transferTabsOn(src, dst *store.Dashboard, body transferRequest, want map[st
 		src.Tabs = left
 	}
 	return newIDs, kept, nil
-}
-
-// nameOrUntitled is a dashboard's name for a message.
-func nameOrUntitled(name string) string {
-	if name != "" {
-		return name
-	}
-	return "Untitled dashboard"
 }
 
 // undoInTables is POST /api/dashboards/transfer/undo on the tables: both dashboards back to the copies the page

@@ -904,7 +904,7 @@ export function setLook(
 /** "Lab › Main" (› the folder's name when the items went into one): where a transfer put them. */
 export function placeName(d: TreeDashboard, tabId: string, folderId?: string): string {
   const tab = d.tabs.find((t) => t.id === tabId);
-  const parts = [d.name || 'Untitled dashboard', tab?.name || 'Untitled tab'];
+  const parts = [named(d.name), named(tab?.name)];
   if (folderId) parts.push(findIn(d, folderId)?.name || 'a folder');
   return parts.join(' \u203a ');
 }
@@ -945,7 +945,7 @@ export async function transferAndRebase(
   const where = !targetHeld || !Array.isArray(targetHeld.tabs)
     ? 'the other dashboard'
     : req.tabIds?.length
-      ? targetHeld.name || 'Untitled dashboard'
+      ? named(targetHeld.name)
       : placeName(targetHeld, req.target.tabId, req.target.folderId);
   // While the request is out the editor is busy, exactly as during a move's Undo: every edit, undo,
   // redo and save is refused with this reason, so the session is still clean when the answer comes.
@@ -1087,7 +1087,7 @@ function transferDone(
       ? {
         // Whole tabs (Task 18): "the tab "Media"" / "the 3 tabs", gone to the end of the other dashboard's tabs.
         label: tabs.length === 1 ? `the tab "${named(tabs[0].name)}"` : `the ${formatCount(tabs.length)} tabs`,
-        where: `"${targetBefore.name || 'Untitled dashboard'}"`,
+        where: `"${named(targetBefore.name)}"`,
         nodeIds: [],
         tabIds: tabs.map((t) => t.id),
         ...sides

@@ -38,7 +38,8 @@ func TestUntitledIsDecidedInOnePlace(t *testing.T) {
 			if j := strings.Index(code, " // "); j >= 0 {
 				code = code[:j]
 			}
-			if strings.Contains(code, `"Untitled"`) {
+			// Review 3.6c list r15, R15-5: nor a quoted phrase that starts with the word ("Untitled dashboard").
+			if strings.Contains(code, `"Untitled"`) || strings.Contains(code, `"Untitled `) {
 				saying = append(saying, filepath.ToSlash(p)+":"+strconv.Itoa(i+1)+": "+strings.TrimSpace(line))
 			}
 		}

@@ -9,6 +9,7 @@
 // character in a folder name or an address can change what the line does.
 
 import { agoText, isKnownTime, UNKNOWN_TIME } from '$lib/utils/dateTime';
+import { named } from '$lib/utils/untitled';
 
 /** The link protocol this HOPS speaks; a helper's hello names its own. */
 export const LINK_VERSION = 1;
@@ -79,7 +80,7 @@ export function parseComputers(v: unknown): Computer[] {
 	if (!Array.isArray(v)) throw new Error("HOPS's answer isn't a list of computers");
 	return v.filter(isRecord).map((r) => ({
 		id: str(r.id),
-		name: str(r.name) || str(r.id) || 'unnamed computer',
+		name: named(str(r.name)),
 		account: str(r.account),
 		os: str(r.os),
 		arch: str(r.arch),

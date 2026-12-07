@@ -552,12 +552,12 @@ describe('folders open in place inside a box (view mode)', () => {
     await openSub('s');
     expect(within(inPlaceEl(container, 's')!).getByText('Empty folder')).toBeInTheDocument();
   });
-  it('an untitled sub-folder\'s bar says "Untitled folder" (muted), and its minimise is named so', async () => {
+  it('an untitled sub-folder\'s bar says "Untitled" (muted), and its minimise is named so', async () => {
     const { container } = await renderTab([folder('f', [kid('a'), sub('s', [kid('deep')], { folder: { ...own.folder, showTitle: false } })], own)]);
     await fireEvent.click(screen.getByRole('button', { name: /folder with 1 tile/ }));
     const h = head(container, 's');
-    expect(within(h).getByText('Untitled folder').closest('.nested-name')!.classList.contains('muted')).toBe(true);
-    expect(within(h).getByRole('button', { name: 'Minimise Untitled folder' })).toBeInTheDocument();
+    expect(within(h).getByText('Untitled').closest('.nested-name')!.classList.contains('muted')).toBe(true);
+    expect(within(h).getByRole('button', { name: 'Minimise Untitled' })).toBeInTheDocument();
   });
   it('a folder of Large items opened in a box too narrow for them opens (never "no room"): its Large tile is drawn smaller and named', async () => {
     // A 6-cell-wide box: the sub-folder's Large tile can't be drawn at its size inside it.
@@ -703,7 +703,7 @@ describe('every box\'s controls are named for their box: no two controls share a
     expect(screen.getByRole('button', { name: 'Minimise Lights' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Minimise Media' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Minimise Lamps' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Minimise Untitled folder' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Minimise Untitled' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Minimise folder' })).toBeNull();
     const all = names(container);
     expect(all.length).toBeGreaterThan(3);
@@ -734,8 +734,8 @@ describe('untitled folders (showTitle: false): the bar shows only the controls',
     const { container } = await renderTab([folder('f', [sub('s', [kid('deep')])], { folder: { showTitle: false }, name: 'Hidden' })]);
     const bar = el(container, 'f').querySelector('.folder-header') as HTMLElement;
     expect(within(bar).queryByText('Hidden')).toBeNull();
-    // Named as an inset box is: a hidden title reads "Untitled folder", as it does there.
-    expect(within(bar).getByRole('button', { name: 'Minimise Untitled folder' })).toBeInTheDocument();
+    // Named as an inset box is: a hidden title reads "Untitled", as it does there.
+    expect(within(bar).getByRole('button', { name: 'Minimise Untitled' })).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^s, (?:empty )?folder/ }));
     expect(within(bar).queryByText('Hidden')).toBeNull(); // never a breadcrumb in its bar
     expect(bar.getAttribute('data-folder-bar')).toBe('f');
@@ -917,7 +917,7 @@ describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-
     const t = head(container, 's').querySelector('[data-folder-tab="s"]') as HTMLElement;
     expect(t).not.toBeNull();
     expect(t.textContent!.trim()).toBe('');
-    const min = within(head(container, 's')).getByRole('button', { name: 'Minimise Untitled folder' });
+    const min = within(head(container, 's')).getByRole('button', { name: 'Minimise Untitled' });
     // A real button (in the tab order), and it closes it.
     expect(min.tagName).toBe('BUTTON');
     expect(min.tabIndex).toBe(0);

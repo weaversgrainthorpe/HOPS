@@ -121,6 +121,7 @@
   import TickBox from '../editor/TickBox.svelte';
   import BackgroundFailedBadge from '../background/BackgroundFailedBadge.svelte';
   import { revealNote } from '$lib/utils/revealNote';
+  import { named } from '$lib/utils/untitled';
 
   interface Props {
     folder: FolderItem;
@@ -223,8 +224,8 @@
     shape: folder.folder.shape, tabPosition: folder.folder.tabPosition, background: folder.folder.background
   });
   const showRestore = $derived(!editing && !item && !!views && differsFromSaved(saved, remembered));
-  /** The folder's name in its controls' labels ("Untitled folder" when it shows none). */
-  const boxName = $derived(folder.folder.showTitle === false || !folder.name?.trim() ? 'Untitled folder' : folder.name);
+  /** The folder's name in its controls' labels ("Untitled" when it shows none). */
+  const boxName = $derived(named(folder.folder.showTitle === false ? '' : folder.name));
   /** Its description, for screen readers (the hover popup shows it too; the popup itself is hidden from them). */
   const descId = $props.id();
   const hasDesc = $derived(!!folder.description?.trim());
@@ -1117,7 +1118,7 @@
     data-cut={cut ? '' : undefined}
     data-open-in-place={folder.id}
     role="group"
-    aria-label={folder.folder.showTitle === false || !folder.name?.trim() ? boxName : `${boxName} folder`}
+    aria-label={`${boxName} folder`}
     aria-describedby={hasDesc ? descId : undefined}
     {style}
     onclick={editing ? select : undefined}
@@ -1232,7 +1233,7 @@
       {/if}
       {@render controls(
         `Minimise ${boxName}`,
-        `Minimise ${boxName} (back to ${parentFolder?.name?.trim() ? parentFolder.name : 'Untitled folder'})`,
+        `Minimise ${boxName} (back to ${named(parentFolder?.name)})`,
         minimiseInPlace,
         true
       )}

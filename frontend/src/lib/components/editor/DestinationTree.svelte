@@ -28,6 +28,7 @@
   // from the data (a refresh underneath) is dropped and `gone` says so.
   import Icon from '@iconify/svelte';
   import type { TreeDashboard, TreeItem } from '$lib/types/layout';
+  import { named } from '$lib/utils/untitled';
 
   interface Props {
     dashboards: TreeDashboard[];
@@ -67,7 +68,7 @@
         const key = `f:${d.id}:${n.id}`;
         const sub = hasFolders(n.folder?.items);
         const row: TreeRow = {
-          key, kind: 'folder', label: n.name || 'Untitled folder', level, dashboardId: d.id, tabId, folderId: n.id,
+          key, kind: 'folder', label: named(n.name), level, dashboardId: d.id, tabId, folderId: n.id,
           expandable: sub, expanded: sub && !!expandedKeys[key], parent, selectable: true
         };
         annotate(row);
@@ -78,7 +79,7 @@
     for (const d of dashboards) {
       const dkey = `d:${d.id}`;
       const drow: TreeRow = {
-        key: dkey, kind: 'dashboard', label: d.name || d.path || 'Untitled dashboard', level: 1, dashboardId: d.id,
+        key: dkey, kind: 'dashboard', label: named(d.name), level: 1, dashboardId: d.id,
         expandable: !dashboardsOnly && d.tabs.length > 0, expanded: !dashboardsOnly && !!expandedKeys[dkey], selectable: false
       };
       annotate(drow);
@@ -88,7 +89,7 @@
         const tkey = `t:${d.id}:${t.id}`;
         const sub = hasFolders(t.items);
         const trow: TreeRow = {
-          key: tkey, kind: 'tab', label: t.name || 'Untitled tab', level: 2, dashboardId: d.id, tabId: t.id,
+          key: tkey, kind: 'tab', label: named(t.name), level: 2, dashboardId: d.id, tabId: t.id,
           expandable: sub, expanded: sub && !!expandedKeys[tkey], parent: dkey, selectable: true
         };
         annotate(trow);

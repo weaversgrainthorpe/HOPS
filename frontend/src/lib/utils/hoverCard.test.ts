@@ -41,9 +41,9 @@ describe('hover card content', () => {
       'Opens away address: https://n'
     ]);
   });
-  it('a folder: its name and description; an unnamed one is "Untitled folder"', () => {
+  it('a folder: its name and description; an unnamed one is "Untitled"', () => {
     expect(folderHoverContent({ name: 'Media', description: 'Films' })).toEqual({ name: 'Media', description: 'Films', lines: [] });
-    expect(folderHoverContent({ name: ' ' }).name).toBe('Untitled folder');
+    expect(folderHoverContent({ name: ' ' }).name).toBe('Untitled');
     expect(folderHoverContent({ name: 'M' }, ['Back to M']).lines).toEqual(['Back to M']);
   });
 });

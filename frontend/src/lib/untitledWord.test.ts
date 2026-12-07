@@ -45,13 +45,18 @@ describe('a nameless thing has one word', () => {
 		console.log(`untitledWord: read ${files.length} files (tests aside) for the word in code`);
 		const word = 'Untitled'; // a variable, so this file's own text is no match
 		const quoted = new RegExp(`['"\`]${word}['"\`]`);
+		// Review 3.6c list r15, R15-5: nor a quoted phrase starting with the word ("Untitled folder"), nor a bracketed
+		// "unnamed" stand-in: every nameless thing is the one word, its kind (when the sentence needs one) outside the quotes.
+		const phrase = new RegExp(`['"\`]${word} `);
+		const unnamed = new RegExp('\\(un' + 'named|\\bun' + 'named ');
 		const saying: string[] = [];
 		for (const f of files) {
 			if (f.endsWith(join('utils', 'untitled.ts'))) continue;
 			readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
 				const code = line.trim();
 				if (code.startsWith('//') || code.startsWith('*') || code.startsWith('/*')) return;
-				if (quoted.test(code.split(' // ')[0])) saying.push(`${f}:${i + 1}: ${code}`);
+				const bare = code.split(' // ')[0];
+				if (quoted.test(bare) || phrase.test(bare) || unnamed.test(bare)) saying.push(`${f}:${i + 1}: ${code}`);
 			});
 		}
 		expect(saying).toEqual([]);

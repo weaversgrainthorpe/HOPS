@@ -82,7 +82,7 @@ func (r *Router) promoteInTables(w http.ResponseWriter, req *http.Request, t *pr
 			}
 		}
 		if tab == nil {
-			bad("The tab you chose is no longer on the dashboard %q. Reload the page and choose again.", nameOrUntitled(d.Name))
+			bad("The tab you chose is no longer on the dashboard %q. Reload the page and choose again.", untitled(d.Name))
 			return
 		}
 	}

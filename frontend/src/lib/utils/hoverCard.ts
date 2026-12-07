@@ -13,6 +13,7 @@
 // view keeps its popup (placed again) through that scroll only (FOCUS_SCROLL_MS), so Tab onto a tile below
 // the fold still shows it; any later scroll hides it as usual.
 import { get, writable, type Readable } from 'svelte/store';
+import { named } from '$lib/utils/untitled';
 
 export interface HoverCardContent {
   /** Line 1: the item's name. */
@@ -348,7 +349,7 @@ export function tileHoverContent(
   return clean({ name: entry.name, description: entry.description, lines });
 }
 
-/** A folder's popup: its name ("Untitled folder" when it has none), its description, any notes. */
+/** A folder's popup: its name ("Untitled" when it has none), its description, any notes. */
 export function folderHoverContent(folder: { name?: string; description?: string }, lines: string[] = []): HoverCardContent {
-  return clean({ name: folder.name?.trim() ? folder.name : 'Untitled folder', description: folder.description, lines });
+  return clean({ name: named(folder.name), description: folder.description, lines });
 }

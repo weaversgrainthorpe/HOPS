@@ -153,7 +153,7 @@ function showThere(r: ShowTarget, extra: Pick<RevealRequest, 'mark' | 'also'>): 
 
 export function showElsewhereAction(target: TreeDashboard, ids: string[], tabs = false): Toast['action'] | undefined {
   if (ids.length === 0) return undefined;
-  const at = { dashboardId: target.id, dashboardPath: target.path, dashboardName: target.name || 'Untitled dashboard' };
+  const at = { dashboardId: target.id, dashboardPath: target.path, dashboardName: named(target.name) };
   if (tabs) {
     return {
       label: 'Show',

@@ -406,12 +406,12 @@ test.describe('one Folder component', () => {
     const bar = node(page, f.id('f')).locator('.folder-header');
     await expect(bar).toBeVisible();
     await expect(bar).not.toContainText('Hidden');
-    await expect(bar.getByRole('button', { name: 'Minimise Untitled folder' })).toBeVisible();
+    await expect(bar.getByRole('button', { name: 'Minimise Untitled' })).toBeVisible();
     await page.getByRole('button', { name: folderButtonName('Sub', 1) }).click();
     await expect(node(page, f.id('f')).locator('.inplace-header')).toContainText('Sub');
     await expect(bar).not.toContainText('Hidden'); // its title is never a breadcrumb
     await expect(node(page, f.id('f')).locator('.inplace-header').getByRole('button', { name: 'Minimise Sub' })).toBeVisible();
-    await bar.getByRole('button', { name: 'Minimise Untitled folder' }).click();
+    await bar.getByRole('button', { name: 'Minimise Untitled' }).click();
     await expect(node(page, f.id('f'))).toHaveClass(/collapsed/);
   });
 });

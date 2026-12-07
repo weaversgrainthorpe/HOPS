@@ -13,6 +13,7 @@ import { eachTile } from '$lib/utils/duplicates';
 import type { DiscoveryResult } from '$lib/utils/api';
 import type { Place } from '$lib/components/shared/PlacesList.svelte';
 import { formatCount } from '$lib/utils/formatCount';
+import { named } from '$lib/utils/untitled';
 
 /** The one rule, in the owner's words (Task 164): said in Help, on Sites from a file and on the results page. */
 export const ALREADY_RULE = 'A site is already on your dashboards when a tile there has the same web address.';
@@ -152,7 +153,6 @@ export function matchText(p: TilePlace): string {
 	return notes.join(', ');
 }
 
-const named = (s: string, fallback: string) => (s && s.trim() ? s : fallback);
 
 /**
  * The row's mark: "Already a tile" with how many, as "Already a tile (2)".
@@ -168,7 +168,7 @@ export function alreadyMark(places: TilePlace[]): string {
  */
 export function alreadyPlaces(places: TilePlace[]): Place[] {
 	return places.map((p) => {
-		const path = [named(p.dashboard, '(unnamed dashboard)'), named(p.tabName, '(unnamed tab)'), ...p.folders.map((f) => named(f.name, 'Untitled folder')), named(p.tile, '(unnamed tile)')];
+		const path = [named(p.dashboard), named(p.tabName), ...p.folders.map((f) => named(f.name)), named(p.tile)];
 		return {
 			key: `${p.dashboardId}:${p.tileId}`,
 			label: `${path.join(' › ')} – ${matchText(p)}`,

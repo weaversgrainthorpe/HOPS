@@ -3,6 +3,7 @@
  * questions), kept out of the components so they can be tested on their own. Every name here is plain text.
  */
 import type { UsePlace } from '$lib/generated/wire';
+import { named } from '$lib/utils/untitled';
 
 /**
  * One place that shows an icon: the server's place, as sent (generated from store.UsePlace). A tile, folder, tab or
@@ -110,7 +111,7 @@ function usageDashboards(uses: readonly IconUse[]): string[] {
 	for (const u of uses) {
 		// A Discovery or category place is on no dashboard (its line says where it is).
 		if (!u.dashboardId) continue;
-		const d = u.dashboard || '(unnamed dashboard)';
+		const d = named(u.dashboard);
 		if (!dashboards.includes(d)) dashboards.push(d);
 	}
 	return dashboards;
@@ -178,12 +179,12 @@ export const DISCOVERY_PLACE = 'Settings › Discovery › Detectors';
 
 /** One line per place, for the in-use warning: 'Tile "Plex" on Home › Main, in folder "Media"'. */
 export function usePlace(u: IconUse): string {
-	const name = u.name ? `"${u.name}"` : '(unnamed)';
+	const name = `"${named(u.name)}"`;
 	if (u.kind === 'dashboard') return `Dashboard ${name}`;
 	if (u.kind === 'icon-category') return `${KIND_LABEL[u.kind]} ${name} in ${ICON_CATEGORIES_PLACE}`;
 	if (u.kind === 'background-category') return `${KIND_LABEL[u.kind]} ${name} in ${BACKGROUND_CATEGORIES_PLACE}`;
 	if (u.kind === 'detector-category' || u.kind === 'detector' || u.kind === 'scan-result') return `${KIND_LABEL[u.kind]} ${name} in ${DISCOVERY_PLACE}`;
-	const dash = u.dashboard || '(unnamed dashboard)';
+	const dash = named(u.dashboard);
 	if (u.kind === 'tab') return `Tab ${name} on ${dash}`;
 	let s = `${KIND_LABEL[u.kind] ?? 'Place'} ${name} on ${dash}${u.tab ? ` › ${u.tab}` : ''}`;
 	const inFolder = u.folders?.[u.folders.length - 1];

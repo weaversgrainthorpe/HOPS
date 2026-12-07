@@ -20,7 +20,7 @@ export function missingAssetsFromHeader(header: string | null): MissingAsset[] {
     const list: unknown = JSON.parse(decodeURIComponent(header));
     if (Array.isArray(list)) {
       return list.map((m) => ({
-        path: typeof m?.path === 'string' ? m.path : '(unnamed)',
+        path: typeof m?.path === 'string' ? m.path : "a picture HOPS couldn't name",
         reason: typeof m?.reason === 'string' ? m.reason : 'could not be read'
       }));
     }

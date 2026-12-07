@@ -202,7 +202,7 @@ function withTabsAdded(d: TreeDashboard, tabs: TreeTab[]): TreeDashboard {
 export function tabLandingProblem(target: TreeDashboard, tabs: TreeTab[], opts: { named?: boolean } = {}): string | null {
   const problem = boundsProblem(target, withTabsAdded(target, tabs));
   if (!problem || !opts.named) return problem;
-  const name = `"${target.name || 'Untitled dashboard'}"`;
+  const name = `"${named(target.name)}"`;
   return problem.replace('on this dashboard', `on ${name}`).replace(/^That would make (\d+) tabs;/, `That would make $1 tabs on ${name};`);
 }
 
@@ -288,7 +288,7 @@ async function transferTabsNow(
     toast.error(`That dashboard is no longer available, so ${what} stayed here. Reload the page, then try again.`);
     return false;
   }
-  const name = target.name || 'Untitled dashboard';
+  const name = named(target.name);
   // The shared rule: a dashboard with an edit session or unsaved draft open elsewhere takes no write.
   const editing = beingEditedRefusal(targetId, name, mode === 'move' ? 'Not moved' : 'Not copied', `${verb} ${what} there`);
   if (editing) {
