@@ -289,7 +289,7 @@ func queryHeimdall(ctx context.Context, db *sql.DB) ([]heimdallApp, heimdallTags
 	}
 	irows.Close()
 	if len(items) > MaxHeimdallRows {
-		return nil, none, fmt.Errorf("%w: it has more than %s apps and tags", ErrImportTooLarge, counted.Text(MaxHeimdallRows))
+		return nil, none, tooBig(TooBigHeimdallRows, "it has more than %s apps and tags", counted.Text(MaxHeimdallRows))
 	}
 
 	trows, err := db.QueryContext(ctx, `SELECT CAST(item_id AS INTEGER), CAST(tag_id AS INTEGER) FROM item_tag ORDER BY rowid LIMIT ?`, MaxHeimdallRows*4+1)
@@ -314,7 +314,7 @@ func queryHeimdall(ctx context.Context, db *sql.DB) ([]heimdallApp, heimdallTags
 	}
 	trows.Close()
 	if n > MaxHeimdallRows*4 {
-		return nil, none, fmt.Errorf("%w: its apps are in tags more than %s times", ErrImportTooLarge, counted.Text(MaxHeimdallRows*4))
+		return nil, none, tooBig(TooBigHeimdallTagLinks, "its apps are in tags more than %s times", counted.Text(MaxHeimdallRows*4))
 	}
 
 	var apps []heimdallApp

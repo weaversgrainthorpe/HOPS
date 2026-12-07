@@ -47,9 +47,13 @@ func migrationHint(kind string) string {
 type apiError struct {
 	status int
 	body   map[string]interface{}
+	// cause is what the plain words stand for (HOPS's own check's problems, kept off the screen), for a caller that
+	// tells refusals apart by their type (Settings › Database check, saveRefusalFinding); nil for most.
+	cause error
 }
 
 func (e *apiError) Error() string { return fmt.Sprint(e.body["error"]) }
+func (e *apiError) Unwrap() error { return e.cause }
 
 // dashboardGoneText is the refusal for a dashboard that no longer exists (it
 // was deleted, or this page is out of date). It never names the id.

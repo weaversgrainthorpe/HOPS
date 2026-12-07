@@ -153,16 +153,16 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, erro
 	caps := &importFields{}
 	for i := range apps {
 		a := &apps[i]
-		a.title = caps.name(a.title)
+		a.title = caps.name(a.title, atTile)
 		a.url = caps.url(a.url, a.title)
-		a.icon = caps.url(a.icon, a.title)
-		a.colour = caps.short(a.colour, a.title)
-		a.appID = caps.short(a.appID, a.title)
-		a.appDescription = caps.desc(a.appDescription, a.title)
-		a.plainDescription = caps.desc(a.plainDescription, a.title)
+		a.icon = caps.icon(a.icon, a.title, atTile)
+		a.colour = caps.short(a.colour, a.title, atTile)
+		a.appID = caps.short(a.appID, a.title, atTile)
+		a.appDescription = caps.desc(a.appDescription, a.title, atTile)
+		a.plainDescription = caps.desc(a.plainDescription, a.title, atTile)
 		if len(a.tags) <= MaxImportTagsPerApp*4 { // more is refused just below
 			for k := range a.tags {
-				a.tags[k] = caps.name(a.tags[k])
+				a.tags[k] = caps.name(a.tags[k], atFolder) // a tag is a folder
 			}
 		}
 	}
@@ -190,7 +190,7 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, erro
 	placements, distinctTags := 0, map[string]bool{}
 	for i, a := range apps {
 		if len(a.tags) > MaxImportTagsPerApp*4 {
-			return nil, nil, fmt.Errorf("%w: the app %q is in %d tags (HOPS takes at most %d tags for one app)", ErrImportTooLarge, snippet(a.title), len(a.tags), MaxImportTagsPerApp)
+			return nil, nil, tooBig(TooBigAppTags, "the app %q is in %d tags (HOPS takes at most %d tags for one app)", snippet(a.title), len(a.tags), MaxImportTagsPerApp)
 		}
 		var tags []string
 		seen := map[string]bool{}
@@ -201,7 +201,7 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, erro
 			}
 		}
 		if len(tags) > MaxImportTagsPerApp {
-			return nil, nil, fmt.Errorf("%w: the app %q is in %d tags (HOPS takes at most %d tags for one app)", ErrImportTooLarge, snippet(a.title), len(tags), MaxImportTagsPerApp)
+			return nil, nil, tooBig(TooBigAppTags, "the app %q is in %d tags (HOPS takes at most %d tags for one app)", snippet(a.title), len(tags), MaxImportTagsPerApp)
 		}
 		placements += max(len(tags), 1)
 		if len(tags) > 0 && a.pinned && a.onHome {

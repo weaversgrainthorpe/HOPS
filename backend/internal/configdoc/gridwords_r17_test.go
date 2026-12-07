@@ -18,8 +18,12 @@ func problemsOf(t *testing.T, err error) []string {
 	if !errors.As(err, &ve) {
 		t.Fatalf("err = %v, want *VerifyError", err)
 	}
-	for _, p := range ve.Problems {
-		t.Logf("SAVE refusal: %s", p)
+	for i, p := range ve.Problems {
+		// Only a problem in plain words reaches the reader as it is (the rest go to the log: review r17, R17-2), so only
+		// those are logged for the "Every line" list.
+		if i < len(ve.Plain) && ve.Plain[i] {
+			t.Logf("SAVE refusal: %s", p)
+		}
 		if gridUnit.MatchString(p) {
 			t.Errorf("a problem says a grid unit: %s", p)
 		}

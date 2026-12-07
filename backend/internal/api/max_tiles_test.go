@@ -23,13 +23,17 @@ func TestFolder_MaxTilesSavesRoundTripsAndRefusesBadValues(t *testing.T) {
 
 			before := storedRaw(db)
 			folder["maxTiles"] = map[string]interface{}{"cols": 13, "rows": 2}
+			logs := problemLog(t)
 			code, resp := v3Put(c, "d1", d, 1)
 			msg, _ := resp["error"].(string)
-			if code != 400 || !strings.Contains(msg, "maxTiles.cols") || !strings.Contains(msg, "13") {
-				t.Fatalf("save with maxTiles.cols 13: %d %v, want 400 naming maxTiles.cols", code, resp)
+			if code != 400 {
+				t.Fatalf("save with maxTiles.cols 13: %d %v, want 400", code, resp)
 			}
-			if !strings.Contains(msg, folder["name"].(string)) && !strings.Contains(msg, folder["id"].(string)) {
-				t.Errorf("refusal %q does not name the folder", msg)
+			// HOPS's own check: the refusal in plain words, the problem (the folder, the field, the value) in the log
+			// (review 3.6c list r17, R17-2).
+			refusedByTheCheck(t, "maxTiles.cols 13", msg, logs, "maxTiles.cols")
+			if l := logs.String(); !strings.Contains(l, "13") || !strings.Contains(l, folder["id"].(string)) {
+				t.Errorf("the log %q does not name the folder and the value", l)
 			}
 			if storedRaw(db) != before {
 				t.Error("refused save changed the stored doc")
@@ -97,11 +101,13 @@ func TestImport_BadMaxTilesRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := storedRaw(db)
+	logs := problemLog(t)
 	code, resp := c.importFile(data)
 	msg := fmt.Sprint(resp["error"])
-	if code != 400 || !strings.Contains(msg, "maxTiles.rows") {
-		t.Fatalf("import with maxTiles.rows 0: %d %v, want 400 naming maxTiles.rows", code, resp)
+	if code != 400 {
+		t.Fatalf("import with maxTiles.rows 0: %d %v, want 400", code, resp)
 	}
+	refusedByTheCheck(t, "maxTiles.rows 0", msg, logs, "maxTiles.rows")
 	if storedRaw(db) != before {
 		t.Error("refused import changed the stored doc")
 	}

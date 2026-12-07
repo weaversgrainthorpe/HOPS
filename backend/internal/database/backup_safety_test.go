@@ -412,9 +412,14 @@ func TestValidateHOPSDatabase_WholeDashboards(t *testing.T) {
 				}
 				return
 			}
+			// HOPS's own check's problems stay off the screen: the reason is plain words, the problem is in the error the
+			// refusal logs (review 3.6c list r17, R17-2).
 			var ibe *InvalidBackupError
-			if !errors.As(err, &ibe) || !strings.Contains(ibe.Reason, c.want) {
+			if !errors.As(err, &ibe) || !strings.Contains(ibe.Error(), c.want) {
 				t.Fatalf("got %v, want an InvalidBackupError naming %q", err, c.want)
+			}
+			if c.name != "not json" && ibe.Reason != "it holds dashboards HOPS's own check can't accept (the details are in Settings › Logs)" {
+				t.Errorf("reason %q", ibe.Reason)
 			}
 		})
 	}

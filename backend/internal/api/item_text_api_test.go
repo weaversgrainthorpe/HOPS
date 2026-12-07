@@ -1,7 +1,7 @@
 package api
 
 import (
-	"strings"
+	"fmt"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -63,11 +63,10 @@ func TestSave_RefusesUnknownTextColour(t *testing.T) {
 	kids := d["tabs"].([]interface{})[0].(map[string]interface{})["root"].(map[string]interface{})["children"].([]interface{})
 	folder := kids[0].(map[string]interface{})
 	folder["content"].(map[string]interface{})["children"].([]interface{})[0].(map[string]interface{})["textColor"] = "white"
+	logs := problemLog(t)
 	code, resp := c.do("PUT", "/api/dashboards/d1", map[string]interface{}{"schema": 3, "dashboard": d, "revision": 1, "layoutVersion": configdoc.LayoutVersion})
 	if code != 400 {
 		t.Fatalf("save with textColor white: %d %v, want 400", code, resp)
 	}
-	if msg, _ := resp["error"].(string); !strings.Contains(msg, "textColor") {
-		t.Errorf("refusal does not name textColor: %v", resp)
-	}
+	refusedByTheCheck(t, "textColor white", fmt.Sprint(resp["error"]), logs, "textColor")
 }

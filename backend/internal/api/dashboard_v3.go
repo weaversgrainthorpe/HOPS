@@ -88,15 +88,24 @@ func pathClash(stored configdoc.Obj, selfID, p string) *apiError {
 	return nil
 }
 
+// checkFaultSaveText is the save's refusal when HOPS's own check finds something that isn't in plain words: a fault in
+// HOPS (or a hand-made request), never something the admin did in the editor. The check's own problems (ids, keys,
+// placements) go to the log, never on screen (review 3.6c list r17, R17-2; R29, R4).
+const checkFaultSaveText = "Couldn't save the dashboard, nothing was changed: HOPS's own check found something in it that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and make the change again, and if it happens again, please report it. The details are in Settings › Logs."
+
 // verifyErr maps a VerifyDashboard failure to a visible 400.
 // Problems already in plain words (a folder made too small, Task 41) are shown
-// as they are: "Not saved: the folder …".
+// as they are: "the folder …". Any other is checkFaultSaveText, the problems logged; the error is kept as the
+// apiError's cause.
 func verifyErr(err error) *apiError {
 	var ve *configdoc.VerifyError
 	if errors.As(err, &ve) && ve.PlainWords() {
 		return newAPIError(http.StatusBadRequest, strings.Join(ve.Problems, " "))
 	}
-	return newAPIError(http.StatusBadRequest, "Invalid dashboard: "+verifyProblems(err))
+	slog.Warn("a dashboard failed HOPS's own check", "component", "editor", "problems", verifyProblems(err))
+	e := newAPIError(http.StatusBadRequest, checkFaultSaveText)
+	e.cause = err
+	return e
 }
 
 // transientDashboardKeys are top-level keys of a GET /api/config or write

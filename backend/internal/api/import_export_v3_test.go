@@ -404,10 +404,12 @@ func TestImport_VerifyFailureIs400AndWritesNothing(t *testing.T) {
 	c := newClient(t, router)
 	var before string
 	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before)
+	logs := problemLog(t)
 	code, resp := c.importFile(bad)
-	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "duplicate id") {
+	if code != 400 {
 		t.Fatalf("got %d %v", code, resp)
 	}
+	refusedByTheCheck(t, "duplicate ids", fmt.Sprint(resp["error"]), logs, "duplicate id")
 	var after string
 	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&after)
 	if before != after {
@@ -905,10 +907,12 @@ func TestImport_LegacyTabBackgroundSwitchRefused(t *testing.T) {
 			tab[k] = false
 		}
 		before := storedRaw(db)
+		logs := problemLog(t)
 		code, resp := c.importFile(v3ExportOf(t, cfg))
-		if code != 400 || !strings.Contains(resp["error"].(string), k) {
-			t.Errorf("%s: import %d %v, want 400 naming it", k, code, resp)
+		if code != 400 {
+			t.Errorf("%s: import %d %v, want 400", k, code, resp)
 		}
+		refusedByTheCheck(t, k, fmt.Sprint(resp["error"]), logs, k)
 		if storedRaw(db) != before {
 			t.Errorf("%s: config row changed", k)
 		}
@@ -1202,9 +1206,15 @@ func TestImport_RefusesLessThanAWholeDashboard(t *testing.T) {
 		"no tabs": dash("imp1", nil),
 		"partial": dash("imp2", map[string]interface{}{"partial": true, "tabs": []interface{}{}}),
 	} {
+		logs := problemLog(t)
 		code, resp := c.importFile(v3ExportOf(t, map[string]interface{}{"layoutVersion": configdoc.LayoutVersion, "dashboards": []interface{}{d}}))
-		if e := fmt.Sprint(resp["error"]); code != 400 || !strings.Contains(e, "is incomplete in this file") && !strings.Contains(e, "not a whole dashboard") {
+		e := fmt.Sprint(resp["error"])
+		switch {
+		case code != 400:
 			t.Errorf("%s: got %d %v", name, code, resp)
+		case !strings.Contains(e, "is incomplete in this file"):
+			// HOPS's own check: the refusal in plain words, the problem in the log (review 3.6c list r17, R17-2).
+			refusedByTheCheck(t, name, e, logs, "not a whole dashboard")
 		}
 	}
 	// The v2 branch keeps unknown keys, so the marker is refused there too.

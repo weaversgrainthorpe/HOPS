@@ -1,7 +1,7 @@
 package api
 
 import (
-	"strings"
+	"fmt"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -41,13 +41,12 @@ func TestPut_FolderItemSizingOtherValuesRefused(t *testing.T) {
 		d := v3Body(t, c, "d1")
 		firstFolder(d)["itemSizing"] = bad
 		before := storedRaw(db)
+		logs := problemLog(t)
 		code, resp := v3Put(c, "d1", d, 1)
 		if code != 400 {
 			t.Fatalf("itemSizing %#v: code %d %v, want 400", bad, code, resp)
 		}
-		if msg := apiErrorText(resp); !strings.Contains(msg, "itemSizing") {
-			t.Errorf("itemSizing %#v: message %q does not name itemSizing", bad, msg)
-		}
+		refusedByTheCheck(t, fmt.Sprintf("itemSizing %#v", bad), apiErrorText(resp), logs, "itemSizing")
 		if storedRaw(db) != before {
 			t.Errorf("itemSizing %#v: a refused save changed the stored document", bad)
 		}

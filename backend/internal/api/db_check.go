@@ -262,8 +262,10 @@ func (ck *docCheck) dashboard(doc, d configdoc.Obj) {
 	ck.usePictures(d)
 	id, _ := d["id"].(string)
 	if _, _, err := prepareDashboardWrite(doc, id, d, d["revision"]); err != nil {
-		if words := saveRefusalWords(err); words != "" {
-			ck.emit(dataFinding("This dashboard couldn't be saved as it is now. A save says: "+words, &place))
+		if text, detail := saveRefusalFinding(err); text != "" {
+			f := dataFinding(text, &place)
+			f.Detail = detail
+			ck.emit(f)
 		}
 	}
 	if ck.r.settings != nil {
@@ -349,10 +351,38 @@ func needsAddress(n configdoc.Obj) bool {
 	return strings.TrimSpace(u) == ""
 }
 
-// saveRefusalWords is a save refusal's own words (what the editor would
-// show), less the duplicate ids, which duplicates says in plain words with
-// where each one is ("" when nothing else is left).
-func saveRefusalWords(err error) string {
+// checkFaultFindingText is the Database check's finding for a dashboard HOPS's own check refuses with problems that
+// aren't in plain words: a fault in HOPS. The problems are behind its Details and in the log (review 3.6c list r17,
+// R17-2; R29, R4).
+const checkFaultFindingText = "This dashboard couldn't be saved as it is now: HOPS's own check found something in it that HOPS can't put right, so a save of it will be refused too. Please report it; the details are in Settings › Logs."
+
+// saveRefusalFinding is the Database check's finding for a dashboard a save would refuse, and the technical words for
+// its Details: told apart by the refusal's type, not its words. The duplicate ids are left out (duplicates says them in
+// plain words with where each one is); "" when nothing else is left. A refusal in plain words is said as the editor
+// would say it; HOPS's own check's other problems are checkFaultFindingText, the problems behind Details and logged.
+func saveRefusalFinding(err error) (text, detail string) {
+	var ve *configdoc.VerifyError
+	if errors.As(err, &ve) {
+		var kept []string
+		plain := true
+		for i, p := range ve.Problems {
+			if strings.HasPrefix(p, "duplicate id ") {
+				continue
+			}
+			kept = append(kept, p)
+			if i >= len(ve.Plain) || !ve.Plain[i] {
+				plain = false
+			}
+		}
+		switch {
+		case len(kept) == 0:
+			return "", ""
+		case !plain:
+			slog.Warn("database check: a dashboard fails HOPS's own check", "component", "backup", "problems", strings.Join(kept, "; "))
+			return checkFaultFindingText, strings.Join(kept, "; ")
+		}
+		return "This dashboard couldn't be saved as it is now. A save says: " + strings.TrimRight(strings.Join(kept, " "), ".") + ".", ""
+	}
 	msg := err.Error()
 	var ae *apiError
 	if errors.As(err, &ae) {
@@ -361,20 +391,7 @@ func saveRefusalWords(err error) string {
 			msg = d
 		}
 	}
-	const lead = "Invalid dashboard: "
-	if rest, ok := strings.CutPrefix(msg, lead); ok {
-		var kept []string
-		for _, p := range strings.Split(rest, "; ") {
-			if !strings.HasPrefix(p, "duplicate id ") {
-				kept = append(kept, p)
-			}
-		}
-		if len(kept) == 0 {
-			return ""
-		}
-		msg = lead + strings.Join(kept, "; ")
-	}
-	return strings.TrimRight(msg, ".") + "."
+	return "This dashboard couldn't be saved as it is now. A save says: " + strings.TrimRight(msg, ".") + ".", ""
 }
 
 // pictureFields checks the pictures o shows: its icon and its background

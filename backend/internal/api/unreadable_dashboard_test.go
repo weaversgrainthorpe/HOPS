@@ -31,11 +31,14 @@ func TestImport_V3NodeWithoutPlacementIs400(t *testing.T) {
 	}
 	var before string
 	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before)
+	logs := problemLog(t)
 	code, resp := c.importFile(v3ExportOf(t, map[string]interface{}{"layoutVersion": configdoc.LayoutVersion, "dashboards": []interface{}{d}}))
-	msg := fmt.Sprint(resp["error"])
-	if code != 400 || !strings.Contains(msg, "pz-a") || !strings.Contains(msg, "placement") {
-		t.Fatalf("got %d %v, want 400 naming pz-a's placement", code, resp)
+	if code != 400 {
+		t.Fatalf("got %d %v, want 400", code, resp)
 	}
+	// Named in the log (HOPS's own check's problem: review 3.6c list r17, R17-2), the refusal in plain words.
+	refusedByTheCheck(t, "import", fmt.Sprint(resp["error"]), logs, "pz-a")
+	refusedByTheCheck(t, "import", fmt.Sprint(resp["error"]), logs, "placement")
 	var after string
 	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&after)
 	if before != after {
@@ -76,9 +79,12 @@ func TestGetConfig_UnplacedNodeIsServedNot500(t *testing.T) {
 	if !strings.Contains(string(b), `"pz-a"`) {
 		t.Fatalf("pz served without its unplaced tile: %s", b)
 	}
-	// Saving it as-is is refused visibly, naming the node.
+	// Saving it as-is is refused visibly, the node named in the log (review 3.6c list r17, R17-2).
+	logs := problemLog(t)
 	code, resp := c.do("PUT", "/api/dashboards/pz", map[string]interface{}{"schema": 3, "dashboard": dashes[1], "revision": 1, "layoutVersion": configdoc.LayoutVersion})
-	if msg := fmt.Sprint(resp["error"]); code != 400 || !strings.Contains(msg, "pz-a") || !strings.Contains(msg, "placement") {
+	if code != 400 {
 		t.Fatalf("save of unplaced tile: %d %v", code, resp)
 	}
+	refusedByTheCheck(t, "save", fmt.Sprint(resp["error"]), logs, "pz-a")
+	refusedByTheCheck(t, "save", fmt.Sprint(resp["error"]), logs, "placement")
 }

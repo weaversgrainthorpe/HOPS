@@ -335,11 +335,14 @@ func TestRestoreRefusesPartialDashboard(t *testing.T) {
 	cdb.Close()
 	_, before := anonJSON(t, router, "/api/config")
 
+	logs := problemLog(t)
 	code, resp := c.do("POST", "/api/backups/"+crafted, restoreBody)
 	msg, _ := resp["error"].(string)
-	if code != http.StatusUnprocessableEntity || !strings.Contains(msg, `dashboard "x"`) || !strings.Contains(msg, "nothing was restored") {
+	if code != http.StatusUnprocessableEntity || !strings.Contains(msg, "nothing was restored") {
 		t.Fatalf("got %d %q", code, msg)
 	}
+	// HOPS's own check's problem is in the log, the refusal in plain words (review 3.6c list r17, R17-2).
+	refusedByTheCheck(t, "restore", msg, logs, `dashboard "x"`)
 	if _, err := os.Stat(database.PendingRestorePath(filepath.Join(filepath.Dir(dir), "hops.db"))); !os.IsNotExist(err) {
 		t.Fatalf("a refused restore was staged: %v", err)
 	}

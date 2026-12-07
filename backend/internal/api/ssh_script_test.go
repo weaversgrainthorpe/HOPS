@@ -63,16 +63,16 @@ func TestSshScriptValidation(t *testing.T) {
 					tile[k] = v
 				}
 			}
+			logs := problemLog(t)
 			code, resp := putTile(c, d)
 			if code != 400 {
 				t.Fatalf("want 400, got %d %v", code, resp)
 			}
-			msg := fmt.Sprint(resp)
+			// HOPS's own check: the refusal in plain words, the dashboard, tile and problem in the log (review 3.6c list
+			// r17, R17-2).
 			id, _ := tile["id"].(string)
 			for _, want := range []string{`dashboard "d1"`, fmt.Sprintf("tile %q", id), tc.wantIn} {
-				if !strings.Contains(msg, want) {
-					t.Errorf("message lacks %q: %s", want, msg)
-				}
+				refusedByTheCheck(t, tc.wantIn, fmt.Sprint(resp["error"]), logs, want)
 			}
 		})
 	}
@@ -168,14 +168,13 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 					tile["type"] = typ
 				}
 				tile[field.k] = field.v
+				logs := problemLog(t)
 				code, resp := putTile(c, d)
 				if code != 400 {
 					t.Fatalf("want 400, got %d %v", code, resp)
 				}
 				want := fmt.Sprintf(`dashboard "d1": tile %q: %s is only for SSH script tiles (this tile is `, tile["id"], field.k)
-				if !strings.Contains(fmt.Sprint(resp), want) {
-					t.Errorf("message lacks %q: %v", want, resp)
-				}
+				refusedByTheCheck(t, field.k, fmt.Sprint(resp["error"]), logs, want)
 			})
 		}
 	}

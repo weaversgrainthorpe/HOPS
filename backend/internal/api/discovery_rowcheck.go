@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -71,11 +72,22 @@ func rowTileProblem(tile configdoc.Obj) string {
 	if err := configdoc.VerifyDashboard(d); err != nil {
 		var ve *configdoc.VerifyError
 		if errors.As(err, &ve) && len(ve.Problems) > 0 {
-			return dialogWords(ve.Problems[0])
+			// A problem with a setting of the tile dialog is named by its label (the admin can change it there); any
+			// other is HOPS's own check finding a fault in HOPS, kept off the screen (review 3.6c list r17, R17-2).
+			if ve.PlainWords() || namesADialogField(ve.Problems[0]) {
+				return dialogWords(ve.Problems[0])
+			}
 		}
-		return dialogWords(err.Error())
+		slog.Warn("discovery: a row's tile fails HOPS's own check", "component", "discovery", "problems", verifyProblems(err))
+		return "HOPS's own check found something in them that HOPS can't put right. This is a fault in HOPS: please report it; the details are in Settings › Logs"
 	}
 	return ""
+}
+
+// namesADialogField is whether a check's problem about the row's tile is about one of the tile dialog's settings
+// (fieldLabels), so dialogWords names it by the dialog's label.
+func namesADialogField(p string) bool {
+	return fieldKeyRE.MatchString(rowCheckPrefix.ReplaceAllString(p, ""))
 }
 
 // rowTileRefusal is the 400 for a row whose tile is refused.

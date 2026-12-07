@@ -1096,9 +1096,27 @@ const moveWithBackups = "To move a setup this big to another HOPS, use Settings 
 // tenet 12, R29 4 + 7).
 const tooBigNext = "To bring in a file this big, split it into smaller files and import each one; to move a whole HOPS setup to another HOPS, use Settings › Backups: download a backup here and upload it there."
 
-// tooBigRefusal is the import's refusal of a file over the import's limits (err wraps converters.ErrImportTooLarge).
+// tooBigNextFor is what to do about the limit err (wrapping converters.ErrImportTooLarge) is over: the one place that
+// chooses the ending (review 3.6c list r17, R17-1; R29 4 + 7). A file too big in size takes tooBigNext; splitting is no
+// help for a file nested too deep, a Heimdall app in too many tags or Heimdall's own database, so each says its own.
+func tooBigNextFor(err error) string {
+	switch converters.TooBigKindOf(err) {
+	case converters.TooBigDepth:
+		return "A dashboard file is never nested this deep, so this one may be damaged or not a dashboard file: check that you chose the right file, or export it again and import the new file."
+	case converters.TooBigAppTags:
+		return "To bring it in, take that app out of the tags it doesn't need in Heimdall, then import Heimdall's file again."
+	case converters.TooBigHeimdallRows:
+		return "To bring it in, delete the apps and tags you no longer use in Heimdall, then copy app.sqlite again and import the copy."
+	case converters.TooBigHeimdallTagLinks:
+		return "To bring it in, take apps out of the tags they don't need in Heimdall, then copy app.sqlite again and import the copy."
+	}
+	return tooBigNext
+}
+
+// tooBigRefusal is the import's refusal of a file over the import's limits (err wraps converters.ErrImportTooLarge),
+// wherever it is caught, Heimdall's database included.
 func tooBigRefusal(err error) string {
-	return "Not imported: " + err.Error() + ". Nothing was imported. " + tooBigNext
+	return "Not imported: " + err.Error() + ". Nothing was imported. " + tooBigNextFor(err)
 }
 
 // setImportWarning sets ImportWarningHeader when data is over the import
@@ -2028,6 +2046,14 @@ func verifyProblems(err error) string {
 	return err.Error()
 }
 
+// mergeCheckRefusal is the import's refusal when every dashboard, with the imported ones added, fails HOPS's own check:
+// each dashboard passed on its own, so this is a fault in HOPS. The problems (ids, places) go to the log (review 3.6c
+// list r17, R17-2; R29, R4).
+func mergeCheckRefusal(err error) *apiError {
+	slog.Warn("import refused: the dashboards with these added fail HOPS's own check", "component", "import", "problems", verifyProblems(err))
+	return newAPIError(http.StatusBadRequest, "Not imported: HOPS's own check of your dashboards with these added found something HOPS can't put right. This is a fault in HOPS, not in your file: please report it. The details are in Settings › Logs. Nothing was imported.")
+}
+
 // dashboardLabel is a dashboard's name as the admin sees it, for a message.
 func dashboardLabel(d configdoc.Obj) string {
 	n, _ := d["name"].(string)
@@ -2172,6 +2198,10 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			configJSON, convNotes, err = converters.ConvertFromHeimdallSQLite(fileData)
 			if err != nil {
 				slog.Warn("import: Heimdall database unreadable", "component", "import", "error", err)
+				if errors.Is(err, converters.ErrImportTooLarge) {
+					writeJSONError(w, tooBigRefusal(err), http.StatusBadRequest)
+					return
+				}
 				writeJSONError(w, "Not imported: "+heimdallDatabaseProblem(err)+" Nothing was imported.", http.StatusBadRequest)
 				return
 			}
@@ -2721,12 +2751,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		// The merged document must be well-formed with document-wide unique ids.
 		stored["schemaVersion"] = configdoc.SchemaVersion
 		if err := configdoc.VerifyIDs(stored); err != nil {
-			var ve *configdoc.VerifyError
-			msg := err.Error()
-			if errors.As(err, &ve) {
-				msg = strings.Join(ve.Problems, "; ")
-			}
-			return nil, nil, newAPIError(http.StatusBadRequest, "Not imported: the dashboards wouldn't pass HOPS's checks once added: "+msg)
+			return nil, nil, mergeCheckRefusal(err)
 		}
 
 		// Restore embedded assets (icons, backgrounds) from import

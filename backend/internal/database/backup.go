@@ -2102,7 +2102,10 @@ func checkWholeDashboards(db *sql.DB) error {
 	}
 	var ve *configdoc.VerifyError
 	if err := configdoc.VerifyWholeDocument(doc); errors.As(err, &ve) {
-		return &InvalidBackupError{Reason: "it holds incomplete dashboards: " + strings.Join(ve.Problems, "; ")}
+		// The check's own problems (ids, keys) never reach the screen: they go to the log, and stay on the error for the
+		// log of whoever refuses it (review 3.6c list r17, R17-2; R29, R4).
+		slog.Warn("backup refused: its dashboards fail HOPS's own check", "component", "backup", "problems", strings.Join(ve.Problems, "; "))
+		return &InvalidBackupError{Reason: "it holds dashboards HOPS's own check can't accept (the details are in Settings › Logs)", Err: ve}
 	}
 	return nil
 }

@@ -409,10 +409,12 @@ func TestPutDashboard_RefusesLessThanAWholeDashboard(t *testing.T) {
 	marked := v3Body(t, c, "d1")
 	marked["partial"] = true
 	for name, body := range map[string]map[string]interface{}{"no tabs": noTabs, "null tabs": nullTabs, "partial": marked} {
+		logs := problemLog(t)
 		code, resp := v3Put(c, "d1", body, 1)
-		if code != 400 || !strings.Contains(fmt.Sprint(resp), "not a whole dashboard") {
+		if code != 400 {
 			t.Errorf("%s: got %d %v", name, code, resp)
 		}
+		refusedByTheCheck(t, name, fmt.Sprint(resp["error"]), logs, "not a whole dashboard")
 	}
 	var after string
 	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&after)

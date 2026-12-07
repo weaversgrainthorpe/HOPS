@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -11,11 +12,14 @@ import (
 
 const badTileURL = "javascript:alert(document.domain)"
 
-func wantURLRefused(t *testing.T, what string, code int, resp map[string]interface{}) {
+// wantURLRefused: refused, in plain words, with the address named in the log (HOPS's own check's problem: review 3.6c
+// list r17, R17-2). logs holds this save's log only.
+func wantURLRefused(t *testing.T, what string, code int, resp map[string]interface{}, logs *bytes.Buffer) {
 	t.Helper()
-	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "url is") {
-		t.Fatalf("%s: got %d %v, want 400 naming the url", what, code, resp)
+	if code != 400 {
+		t.Fatalf("%s: got %d %v, want 400", what, code, resp)
 	}
+	refusedByTheCheck(t, what, fmt.Sprint(resp["error"]), logs, "url is")
 }
 
 // A tile url outside the allow-list is refused on save.
@@ -28,8 +32,9 @@ func TestTileURL_RefusedOnSave(t *testing.T) {
 	n["url"] = badTileURL
 	n["openMode"] = "iframe"
 	rootOf(d)["children"] = append(rootOf(d)["children"].([]interface{}), n)
+	logs := problemLog(t)
 	code, resp := v3Put(c, "d1", d, 1)
-	wantURLRefused(t, "save", code, resp)
+	wantURLRefused(t, "save", code, resp, logs)
 	if strings.Contains(storedRaw(db), "javascript:") {
 		t.Error("refused save was stored")
 	}
@@ -123,21 +128,24 @@ func TestTileURL_StoredLegacyURLKeptOnSave(t *testing.T) {
 
 	d = v3Body(t, c, "d1")
 	setTileURL(d, "e1", "rdp://other.lan")
+	logs := problemLog(t)
 	code, resp := v3Put(c, "d1", d, 2)
-	wantURLRefused(t, "changed to another rdp: address", code, resp)
+	wantURLRefused(t, "changed to another rdp: address", code, resp, logs)
 
 	d = v3Body(t, c, "d1")
 	setTileURL(d, "e1", badTileURL)
+	logs.Reset()
 	code, resp = v3Put(c, "d1", d, 2)
-	wantURLRefused(t, "changed to javascript:", code, resp)
+	wantURLRefused(t, "changed to javascript:", code, resp, logs)
 
 	d = v3Body(t, c, "d1")
 	n := tileJSON("fresh", 0, 9)
 	n["url"] = "rdp://pc.lan"
 	rootOf(d)["children"] = append(rootOf(d)["children"].([]interface{}), n)
+	logs.Reset()
 	code, resp = v3Put(c, "d1", d, 2)
-	wantURLRefused(t, "new rdp: tile", code, resp)
-	if !strings.Contains(fmt.Sprint(resp["error"]), "fresh") {
-		t.Errorf("refusal should name the tile: %v", resp["error"])
+	wantURLRefused(t, "new rdp: tile", code, resp, logs)
+	if !strings.Contains(logs.String(), "fresh") {
+		t.Errorf("the log should name the tile: %v", logs)
 	}
 }

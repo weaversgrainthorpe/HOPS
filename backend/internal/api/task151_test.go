@@ -173,12 +173,14 @@ func TestImportCheckProblemPlain(t *testing.T) {
 	if !strings.Contains(got, "Settings › Logs") {
 		t.Errorf("message %q doesn't say where the details are", got)
 	}
-	// A HOPS file's own ids and keys are shown (they are how the person finds the spot), never the
-	// "configdoc: verification failed" wrapper.
+	// A HOPS file's own ids and keys go to the log with where each is, never on screen (review 3.6c list r17,
+	// R17-2), and never the "configdoc: verification failed" wrapper.
+	logs := problemLog(t)
 	got = importCheckProblem("X", err, true)
-	if strings.Contains(got, "configdoc") || strings.Contains(got, "verification failed") || !strings.Contains(got, "url is") {
+	if strings.Contains(got, "configdoc") || strings.Contains(got, "verification failed") {
 		t.Errorf("own file: %q", got)
 	}
+	refusedByTheCheck(t, "own file", got, logs, `url is "x"`)
 }
 
 // Fix round 1 (M7): a bad tile in a folder inside a folder is left out; its neighbours there, and the

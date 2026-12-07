@@ -552,7 +552,8 @@ func quoted(ss []string) []string {
 	return out
 }
 
-// heimdallDatabaseProblem says why a SQLite file couldn't be read as Heimdall's database.
+// heimdallDatabaseProblem says why a SQLite file couldn't be read as Heimdall's database. A database over the import's
+// limits is refused by tooBigRefusal before this, with the ending for that limit (review 3.6c list r17, R17-1).
 func heimdallDatabaseProblem(err error) string {
 	const expected = " Import reads a dashboard export (one dashboard or Export all) or a Homer, Dashy or Heimdall file."
 	var fe *converters.FormatError
@@ -568,8 +569,6 @@ func heimdallDatabaseProblem(err error) string {
 		return "This file looks like Heimdall's app.sqlite, but HOPS won't read it: " + why + ". A database Heimdall made never has that. Stop Heimdall, copy app.sqlite again and import the copy."
 	case errors.Is(err, converters.ErrDamagedDatabase):
 		return "This database file is damaged or incomplete, so HOPS can't read it. If it is Heimdall's app.sqlite, stop Heimdall, copy the file again and import the copy. A HOPS backup is restored in Settings › Backups, not imported here."
-	case errors.Is(err, converters.ErrImportTooLarge):
-		return err.Error() + "."
 	}
 	return "HOPS couldn't read this database file: " + err.Error() + ". See Settings › Logs."
 }

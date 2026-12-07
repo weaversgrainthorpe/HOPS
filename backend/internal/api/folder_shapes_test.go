@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -42,13 +41,12 @@ func TestPut_RefusesUnknownShapeOrTabPosition(t *testing.T) {
 			d := v3Body(t, c, "d1")
 			tc.set(firstFolder(d))
 			before := storedRaw(db)
+			logs := problemLog(t)
 			code, resp := v3Put(c, "d1", d, 1)
 			if code != 400 {
 				t.Fatalf("code %d %v, want 400", code, resp)
 			}
-			if msg := apiErrorText(resp); !strings.Contains(msg, tc.field) {
-				t.Errorf("message %q does not name %s", msg, tc.field)
-			}
+			refusedByTheCheck(t, tc.name, apiErrorText(resp), logs, tc.field)
 			if storedRaw(db) != before {
 				t.Error("a refused save changed the stored document")
 			}
@@ -92,13 +90,12 @@ func TestImport_RefusesUnknownShapeOrTabPosition(t *testing.T) {
 			cfg := env["config"].(map[string]interface{})
 			tc.set(firstFolder(dashOf(cfg)))
 			before := storedRaw(db)
+			logs := problemLog(t)
 			code, resp := c.importFile(v3ExportOf(t, cfg))
 			if code != 400 {
 				t.Fatalf("code %d %v, want 400", code, resp)
 			}
-			if msg := apiErrorText(resp); !strings.Contains(msg, tc.field) {
-				t.Errorf("message %q does not name %s", msg, tc.field)
-			}
+			refusedByTheCheck(t, tc.name, apiErrorText(resp), logs, tc.field)
 			if storedRaw(db) != before {
 				t.Error("a refused import changed the stored document")
 			}

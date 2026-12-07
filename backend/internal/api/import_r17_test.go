@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -13,18 +12,10 @@ import (
 // The one ending, written out here so a change to it is a change to this test.
 const r17TooBigNext = "To bring in a file this big, split it into smaller files and import each one; to move a whole HOPS setup to another HOPS, use Settings › Backups: download a backup here and upload it there."
 
-func TestImportTooDeepHasTheOneEnding(t *testing.T) {
-	router, _ := setupTestRouter(t)
-	deep := `{"dashboards":` + strings.Repeat("[", 65) + strings.Repeat("]", 65) + `}`
-	code, res := newClient(t, router).importFile([]byte(deep))
-	t.Logf("IMPORT refusal (nested too deep): %v", res["error"])
-	want := "Not imported: the file is more than HOPS can import: it is nested more than 64 levels deep. Nothing was imported. " + r17TooBigNext
-	if code != 400 || res["error"] != want {
-		t.Errorf("got %d %v\nwant %q", code, res["error"], want)
-	}
-}
+// A file nested too deep and a Heimdall app in too many tags have endings of their own (review r17, R17-1):
+// import_r18_test.go.
 
-// The same refusal caught inside a converter (Homer, Dashy, Heimdall) ends the same way.
+// The size refusal caught inside a converter (Homer, Dashy) ends the same way.
 func TestImportTooBigInAConverterHasTheOneEnding(t *testing.T) {
 	const placements = "Not imported: the file is more than HOPS can import: it would make more than 5,000 tiles and folders on one dashboard (the limit for one dashboard). Nothing was imported. " + r17TooBigNext
 	var homer strings.Builder
@@ -37,11 +28,6 @@ func TestImportTooBigInAConverterHasTheOneEnding(t *testing.T) {
 	for i := 0; i < 5001; i++ {
 		fmt.Fprintf(&dashy, "      - {title: t%d, url: \"https://a.example/%d\"}\n", i, i)
 	}
-	tags := make([]string, 101)
-	for i := range tags {
-		tags[i] = fmt.Sprintf("tag%d", i)
-	}
-	heimdall, _ := json.Marshal([]map[string]any{{"title": "Plex", "url": "https://plex.example", "tags": tags}})
 	for _, c := range []struct {
 		name string
 		file []byte
@@ -49,7 +35,6 @@ func TestImportTooBigInAConverterHasTheOneEnding(t *testing.T) {
 	}{
 		{"Homer", []byte(homer.String()), placements},
 		{"Dashy", []byte(dashy.String()), placements},
-		{"Heimdall", heimdall, `Not imported: the file is more than HOPS can import: the app "Plex" is in 101 tags (HOPS takes at most 100 tags for one app). Nothing was imported. ` + r17TooBigNext},
 	} {
 		router, _ := setupTestRouter(t)
 		code, res := newClient(t, router).importFile(c.file)

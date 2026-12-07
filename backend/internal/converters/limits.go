@@ -45,7 +45,7 @@ const (
 // (header links and notes included), wrapping ErrImportTooLarge, or nil.
 func placementsProblem(tiles, folders int) error {
 	if tiles+folders > MaxImportPlacements {
-		return fmt.Errorf("%w: it would make more than %s tiles and folders on one dashboard (the limit for one dashboard)", ErrImportTooLarge, counted.Text(MaxImportPlacements))
+		return tooBig(TooBigSize, "it would make more than %s tiles and folders on one dashboard (the limit for one dashboard)", counted.Text(MaxImportPlacements))
 	}
 	return nil
 }
@@ -55,6 +55,48 @@ func placementsProblem(tiles, folders int) error {
 // a file refused for its depth as of one refused for its size (review 3.6c list r16, R16-1: never "too big" for a small,
 // deeply nested file).
 var ErrImportTooLarge = errors.New("the file is more than HOPS can import")
+
+// TooBigKind is which of the import's limits a file is over, so the refusal can end with what to do about that limit
+// (review 3.6c list r17, R17-1: splitting a file is no help for one nested too deep, or for a Heimdall app in too many
+// tags). The api words the ending from it, in one place.
+type TooBigKind int
+
+const (
+	// TooBigSize: too many settings and values, tiles and folders, or bytes (the one ending: split the file, or move a
+	// whole setup with Settings › Backups).
+	TooBigSize TooBigKind = iota
+	// TooBigDepth: nested deeper than any dashboard file, or a YAML alias that refers to itself.
+	TooBigDepth
+	// TooBigAppTags: a Heimdall app in more tags than HOPS takes for one app (its export or its database).
+	TooBigAppTags
+	// TooBigHeimdallRows: Heimdall's database holds more apps and tags than HOPS reads.
+	TooBigHeimdallRows
+	// TooBigHeimdallTagLinks: the apps in Heimdall's database are in tags more times than HOPS reads.
+	TooBigHeimdallTagLinks
+)
+
+// tooBigError is a refusal wrapping ErrImportTooLarge that says which limit it was.
+type tooBigError struct {
+	kind TooBigKind
+	err  error
+}
+
+func (e *tooBigError) Error() string { return e.err.Error() }
+func (e *tooBigError) Unwrap() error { return e.err }
+
+// tooBig is the refusal of a file over the limit kind, its words ErrImportTooLarge's followed by why.
+func tooBig(kind TooBigKind, format string, args ...any) error {
+	return &tooBigError{kind: kind, err: fmt.Errorf("%w: "+format, append([]any{ErrImportTooLarge}, args...)...)}
+}
+
+// TooBigKindOf is which limit err (wrapping ErrImportTooLarge) is about; TooBigSize when it doesn't say.
+func TooBigKindOf(err error) TooBigKind {
+	var tb *tooBigError
+	if errors.As(err, &tb) {
+		return tb.kind
+	}
+	return TooBigSize
+}
 
 // CheckImportLimits refuses a document deeper than MaxImportDepth or with
 // more than MaxImportNodes values. JSON is scanned token by token (nothing is
@@ -149,7 +191,7 @@ func checkJSONLimits(data []byte) (bool, error) {
 				depth++
 				nodes++
 				if depth > MaxImportDepth {
-					return false, fmt.Errorf("%w: it is nested more than %d levels deep", ErrImportTooLarge, MaxImportDepth)
+					return false, tooBig(TooBigDepth, "it is nested more than %d levels deep", MaxImportDepth)
 				}
 			} else {
 				depth--
@@ -158,7 +200,7 @@ func checkJSONLimits(data []byte) (bool, error) {
 		}
 		nodes++
 		if nodes > MaxImportNodes {
-			return false, fmt.Errorf("%w: it holds more than %s settings and values", ErrImportTooLarge, counted.Text(MaxImportNodes))
+			return false, tooBig(TooBigSize, "it holds more than %s settings and values", counted.Text(MaxImportNodes))
 		}
 	}
 }
@@ -174,16 +216,16 @@ func (w *yamlWalker) walk(n *yaml.Node, depth int) error {
 		return nil
 	}
 	if depth > MaxImportDepth {
-		return fmt.Errorf("%w: it is nested more than %d levels deep, or one of its repeated parts (YAML aliases) refers to itself", ErrImportTooLarge, MaxImportDepth)
+		return tooBig(TooBigDepth, "it is nested more than %d levels deep, or one of its repeated parts (YAML aliases) refers to itself", MaxImportDepth)
 	}
 	w.nodes++
 	if w.nodes > MaxImportNodes {
-		return fmt.Errorf("%w: it holds more than %s settings and values once its repeated parts (YAML aliases) are written out", ErrImportTooLarge, counted.Text(MaxImportNodes))
+		return tooBig(TooBigSize, "it holds more than %s settings and values once its repeated parts (YAML aliases) are written out", counted.Text(MaxImportNodes))
 	}
 	// The text, counted each time an alias repeats it.
 	w.bytes += len(n.Value)
 	if w.bytes > w.maxBytes {
-		return fmt.Errorf("%w: its text comes to more than %d MB once its repeated parts (YAML aliases) are written out (%d MB more than the file itself)", ErrImportTooLarge, w.maxBytes>>20, MaxImportAliasExtraBytes>>20)
+		return tooBig(TooBigSize, "its text comes to more than %d MB once its repeated parts (YAML aliases) are written out (%d MB more than the file itself)", w.maxBytes>>20, MaxImportAliasExtraBytes>>20)
 	}
 	if n.Kind == yaml.AliasNode {
 		// Counted as what it expands to: this is what stops an alias bomb.
@@ -216,7 +258,7 @@ func checkYAMLLimits(data []byte) (first *yaml.Node, parseErr, err error) {
 			// yaml.v3's own depth limit is a refusal too; any other parse
 			// error is left for the import's parse to report.
 			if bytes.Contains([]byte(derr.Error()), []byte("exceeded max depth")) {
-				return nil, nil, fmt.Errorf("%w: it is nested more than %d levels deep", ErrImportTooLarge, MaxImportDepth)
+				return nil, nil, tooBig(TooBigDepth, "it is nested more than %d levels deep", MaxImportDepth)
 			}
 			if docs == 0 {
 				parseErr = derr

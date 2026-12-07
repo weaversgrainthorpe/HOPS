@@ -202,10 +202,11 @@ func countTiles(n int) string { return counted.Words(n, "tile", "tiles") }
 
 // importCheckProblem is why an import was refused by HOPS's own checks, in plain words, never with
 // "configdoc" or "verification failed" in it. Problems the checks give in plain words are shown as
-// they are. For a HOPS file (ownFile) the checks' findings are shown too: the ids and keys they name
-// are the file's own, and are how the person finds the spot. For a converted file (Homer, Dashy,
-// Heimdall) the ids are ones HOPS made up while converting and mean nothing to the person, and a
-// failure there is HOPS's own fault, so the findings go to the log (Settings › Logs) only.
+// they are. HOPS's own check's other problems (ids, keys, placements) never reach the screen (review 3.6c list r17,
+// R17-2; R29, R4): for a HOPS file (ownFile) they are settings HOPS itself never writes, so the file was changed by
+// hand or damaged, and where each one is goes to the log; for a converted file (Homer, Dashy, Heimdall) the ids are
+// ones HOPS made up while converting and a failure there is HOPS's own fault, so the findings go to the log
+// (Settings › Logs) only.
 func importCheckProblem(dashboard string, err error, ownFile bool) string {
 	var ve *configdoc.VerifyError
 	isVE := errors.As(err, &ve)
@@ -214,7 +215,8 @@ func importCheckProblem(dashboard string, err error, ownFile bool) string {
 	}
 	if ownFile {
 		if isVE {
-			return strings.Join(ve.Problems, "; ")
+			slog.Warn("import refused: a dashboard in the file fails HOPS's own check", "component", "import", "dashboard", dashboard, "problems", strings.Join(ve.Problems, "; "))
+			return "it has settings HOPS can't use, which HOPS itself never writes, so the file may have been changed by hand. Export the dashboard again from the HOPS it came from and import the new file. Where each problem is in the file is in Settings › Logs"
 		}
 		return strings.ReplaceAll(err.Error(), "configdoc: ", "")
 	}

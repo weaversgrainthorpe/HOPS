@@ -39,10 +39,31 @@ const (
 // 10 MB, far above a large real dashboard (5,000 tiles of a few hundred bytes each is about 2 MB).
 const MaxImportOutputBytes = 10 << 20
 
-// importFields cuts each text to its limit as it is read, and remembers what was cut.
+// importFields cuts each text to its limit as it is read, and remembers what was cut and where it is changed.
 type importFields struct {
-	cut        []string // "Name (description)"
-	addressCut bool     // an address (or an icon reference) was cut: the note says what to check
+	cut        []string         // "Name (description)"
+	addressCut bool             // a tile's address was cut: the note says what to check
+	at         [placeCount]bool // the kinds of place a cut field belongs to (fieldPlace)
+}
+
+// fieldPlace is what a cut field belongs to, so the note says where to change it (review 3.6c list r17, R17-3).
+type fieldPlace int
+
+const (
+	atTile fieldPlace = iota
+	atFolder
+	atNote
+	atDashboard
+	placeCount
+)
+
+// placeClicks is, once in edit mode, where to click to change a field of each kind of place: the words of
+// store.placePencil.
+var placeClicks = [placeCount]string{
+	atTile:      "the tile's pencil",
+	atFolder:    "the folder's pencil",
+	atNote:      "the note's pencil",
+	atDashboard: "Dashboard in the bar at the bottom",
 }
 
 // capRunes is s cut to at most max runes (a prefix: never a copy of the whole string).
@@ -72,44 +93,62 @@ func capBytes(s string, max int) (string, bool) {
 	return s[:i], true
 }
 
-// text cuts one field of the thing named owner ("a name", "a description", ...) to its limit.
-func (f *importFields) text(s string, max int, what, owner string) string {
+// text cuts one field of the thing named owner ("a name", "a description", ...), a field of a place of kind at, to its
+// limit.
+func (f *importFields) text(s string, max int, what, owner string, at fieldPlace) string {
 	out, cut := capRunes(s, max)
 	if cut {
-		f.note(owner, what)
+		f.note(owner, what, at)
 	}
 	return out
 }
 
-// url cuts an address (or an icon reference) to MaxImportURLBytes.
+// url cuts a tile's address to MaxImportURLBytes.
 func (f *importFields) url(s, owner string) string {
 	out, cut := capBytes(s, MaxImportURLBytes)
 	if cut {
 		f.addressCut = true
-		f.note(owner, "address")
+		f.note(owner, "address", atTile)
 	}
 	return out
 }
 
-func (f *importFields) name(s string) string {
+// icon cuts an icon reference of a place of kind at to MaxImportURLBytes: listed as an icon, never as an address.
+func (f *importFields) icon(s, owner string, at fieldPlace) string {
+	out, cut := capBytes(s, MaxImportURLBytes)
+	if cut {
+		f.note(owner, "icon", at)
+	}
+	return out
+}
+
+func (f *importFields) name(s string, at fieldPlace) string {
 	out, cut := capRunes(s, MaxImportNameRunes)
 	if cut {
-		f.note(out, "name")
+		f.note(out, "name", at)
 	}
 	return out
 }
 
-func (f *importFields) desc(s, owner string) string {
-	return f.text(s, MaxImportDescriptionRunes, "description", owner)
+func (f *importFields) desc(s, owner string, at fieldPlace) string {
+	return f.text(s, MaxImportDescriptionRunes, "description", owner, at)
 }
 
-func (f *importFields) short(s, owner string) string {
-	return f.text(s, MaxImportShortRunes, "setting", owner)
+func (f *importFields) short(s, owner string, at fieldPlace) string {
+	return f.text(s, MaxImportShortRunes, "setting", owner, at)
 }
 
-func (f *importFields) note(owner, what string) {
+// unlisted cuts a text HOPS never brings in (a Dashy page, the dashboard's logo, Homer's message address): bounded
+// like the rest, but not listed as cut, as there is nothing in HOPS to change (its own note says it wasn't brought in).
+func unlisted(s string) string {
+	out, _ := capBytes(s, MaxImportURLBytes)
+	return out
+}
+
+func (f *importFields) note(owner, what string, at fieldPlace) {
 	owner, _ = capRunes(strings.TrimSpace(owner), 60)
 	f.cut = append(f.cut, quotedName(owner)+" ("+what+")")
+	f.at[at] = true
 }
 
 // notes is the result's line about cut fields, or none.
@@ -117,11 +156,19 @@ func (f *importFields) notes() []Note {
 	if len(f.cut) == 0 {
 		return nil
 	}
+	// Where to change each: the places the cut fields belong to (review 3.6c list r17, R17-3; R29 4 + 7).
+	var places []string
+	for at, on := range f.at {
+		if on {
+			places = append(places, placeClicks[at])
+		}
+	}
+	clicks := "open the dashboard, click the pencil in the top bar, then " + strings.Join(places, ", or ") + "."
 	// What may have gone wrong is said only when it can have (review 3.6c list r16, R16-3; R29 4): a cut address may
 	// no longer open its page; a cut name or description is only shorter.
-	next := "To change one: " + tilePencil + "."
+	next := "To change one: " + clicks
 	if f.addressCut {
-		next = "A cut address may no longer open the page it did. To check one: " + tilePencil + "."
+		next = "A cut address may no longer open the page it did. To check one: " + clicks
 	}
 	return []Note{checkNote(fmt.Sprintf("Cut to HOPS's limits (names %s characters, descriptions %s, addresses %s): %s. %s",
 		counted.Text(MaxImportNameRunes), counted.Text(MaxImportDescriptionRunes), counted.Text(MaxImportURLBytes), noteListAsIs(f.cut), next))}
@@ -155,7 +202,7 @@ func (b *importBudget) notes(lines []Note) error {
 func (b *importBudget) add(n int) error {
 	b.n += n
 	if b.n > MaxImportOutputBytes {
-		return fmt.Errorf("%w: it would make a dashboard of more than %d MB", ErrImportTooLarge, MaxImportOutputBytes>>20)
+		return tooBig(TooBigSize, "it would make a dashboard of more than %d MB", MaxImportOutputBytes>>20)
 	}
 	return nil
 }

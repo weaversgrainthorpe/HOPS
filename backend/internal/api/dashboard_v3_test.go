@@ -190,16 +190,25 @@ func TestV3Put_Rejections(t *testing.T) {
 		{"missing revision", base(), nil, "d1", 409, "conflict"},
 		{"unknown", base(), 1, "nope", 404, ""},
 		{"id mismatch", otherID, 1, "d1", 400, "does not match"},
-		{"5001 nodes", many(5001), 1, "d1", 400, "5000"},
-		{"depth 13", deep(13), 1, "d1", 400, "12"},
-		{"no placement", noPlacement, 1, "d1", 400, "placement"},
+		// HOPS's own check's problems are in the log, the refusal in plain words (review 3.6c list r17, R17-2).
+		{"5001 nodes", many(5001), 1, "d1", 400, "log:5000"},
+		{"depth 13", deep(13), 1, "d1", 400, "log:12"},
+		{"no placement", noPlacement, 1, "d1", 400, "log:placement"},
 		{"unsafe path", badPath, 1, "d1", 400, "address"},
 	}
 	for _, tc := range cases {
+		logs := problemLog(t)
 		code, resp := v3Put(c, tc.url, tc.d, tc.rev)
 		if tc.url == "nope" {
 			tc.d["id"] = "nope"
 			code, resp = v3Put(c, "nope", tc.d, tc.rev)
+		}
+		if logged, ok := strings.CutPrefix(tc.msg, "log:"); ok {
+			if code != tc.code {
+				t.Errorf("%s: %d %v", tc.name, code, resp)
+			}
+			refusedByTheCheck(t, tc.name, fmt.Sprint(resp["error"]), logs, logged)
+			continue
 		}
 		if code != tc.code || !strings.Contains(fmt.Sprint(resp), tc.msg) {
 			t.Errorf("%s: %d %v", tc.name, code, resp)
@@ -527,10 +536,12 @@ func TestV3Put_TabLimit(t *testing.T) {
 			"root": map[string]interface{}{"columns": configdoc.RootColumns, "children": []interface{}{}}})
 	}
 	d["tabs"] = tabs
+	logs := problemLog(t)
 	code, resp := v3Put(c, "d1", d, 1)
-	if code != 400 || !strings.Contains(fmt.Sprint(resp), "200") {
+	if code != 400 {
 		t.Fatalf("%d %v", code, resp)
 	}
+	refusedByTheCheck(t, "201 tabs", fmt.Sprint(resp["error"]), logs, "200")
 	d["tabs"] = tabs[:200]
 	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
 		t.Fatalf("200 tabs: %d %.200v", code, resp)

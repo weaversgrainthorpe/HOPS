@@ -379,7 +379,7 @@ func (f *ImportFile) Homer() ([]byte, []Note, error) {
 			rs := asMap(rawServices[i])
 			folders.check(rs, gname)
 			rawItems = asList(rs["items"])
-			gLogo = fields.url(asString(rs["logo"]), gname)
+			gLogo = fields.icon(asString(rs["logo"]), gname, atFolder)
 		}
 		// A group's logo first, then its icon, as Homer shows them.
 		group.Icon, group.IconURL = icons.folder(gname, gLogo, service.Icon)
@@ -457,64 +457,68 @@ func (f *ImportFile) Homer() ([]byte, []Note, error) {
 	return out, notes, err
 }
 
-// capHomer cuts every text of a Homer config to HOPS's limits (budget.go), as it is read.
+// capHomer cuts every text of a Homer config to HOPS's limits (budget.go), as it is read. Each cut field is listed
+// with the place it belongs to: a service is a folder, its items and the header links are tiles, the subtitle and the
+// message are a note, the title is the dashboard's name (review 3.6c list r17, R17-3).
 func capHomer(h *HomerConfig, f *importFields) {
-	h.Title = f.name(h.Title)
-	h.Subtitle = f.desc(h.Subtitle, "the subtitle")
-	h.Logo = f.url(h.Logo, "the logo")
+	h.Title = f.name(h.Title, atDashboard)
+	h.Subtitle = f.desc(h.Subtitle, "the subtitle", atNote)
+	h.Logo = unlisted(h.Logo) // a HOPS dashboard has no logo: listed as not brought in
 	for i := range h.Services {
 		sv := &h.Services[i]
-		sv.Name = f.name(sv.Name)
-		sv.Icon = f.url(sv.Icon, sv.Name)
+		sv.Name = f.name(sv.Name, atFolder)
+		sv.Icon = f.icon(sv.Icon, sv.Name, atFolder)
 		for j := range sv.Items {
 			it := &sv.Items[j]
-			it.Name = f.name(it.Name)
-			it.Logo = f.url(it.Logo, it.Name)
-			it.Icon = f.url(it.Icon, it.Name)
-			it.Subtitle = f.desc(it.Subtitle, it.Name)
-			it.Tag = f.short(it.Tag, it.Name)
+			it.Name = f.name(it.Name, atTile)
+			it.Logo = f.icon(it.Logo, it.Name, atTile)
+			it.Icon = f.icon(it.Icon, it.Name, atTile)
+			it.Subtitle = f.desc(it.Subtitle, it.Name, atTile)
+			it.Tag = f.short(it.Tag, it.Name, atTile)
 			it.URL = f.url(it.URL, it.Name)
-			it.Target = f.short(it.Target, it.Name)
+			it.Target = f.short(it.Target, it.Name, atTile)
 		}
 	}
 	for i := range h.Links {
 		l := &h.Links[i]
-		l.Name = f.name(l.Name)
-		l.Icon = f.url(l.Icon, l.Name)
+		l.Name = f.name(l.Name, atTile)
+		l.Icon = f.icon(l.Icon, l.Name, atTile)
 		l.URL = f.url(l.URL, l.Name)
-		l.Target = f.short(l.Target, l.Name)
+		l.Target = f.short(l.Target, l.Name, atTile)
 	}
 	if m := h.Message; m != nil {
-		m.Title = f.name(m.Title)
-		m.URL = f.url(m.URL, "the message")
+		m.Title = f.name(m.Title, atNote)
+		m.URL = unlisted(m.URL) // a message read from an address is listed as not brought in
 		// The content is HTML: htmlToText reads it in one pass and stops at what a note holds.
 	}
 }
 
-// capDashy cuts every text of a Dashy config to HOPS's limits (budget.go), as it is read.
+// capDashy cuts every text of a Dashy config to HOPS's limits (budget.go), as it is read, each cut field listed with
+// the place it belongs to (as capHomer). Dashy's other pages are never brought in (their own note says so), so they are
+// cut but not listed.
 func capDashy(d *DashyConfig, f *importFields) {
-	d.PageInfo.Title = f.name(d.PageInfo.Title)
-	d.PageInfo.Description = f.desc(d.PageInfo.Description, "the page description")
-	d.PageInfo.Logo = f.url(d.PageInfo.Logo, "the logo")
+	d.PageInfo.Title = f.name(d.PageInfo.Title, atDashboard)
+	d.PageInfo.Description = f.desc(d.PageInfo.Description, "the page description", atNote)
+	d.PageInfo.Logo = unlisted(d.PageInfo.Logo) // a HOPS dashboard has no logo: listed as not brought in
 	for i := range d.PageInfo.NavLinks {
 		l := &d.PageInfo.NavLinks[i]
-		l.Title = f.name(l.Title)
+		l.Title = f.name(l.Title, atTile)
 		l.Path = f.url(l.Path, l.Title)
-		l.Target = f.short(l.Target, l.Title)
+		l.Target = f.short(l.Target, l.Title, atTile)
 	}
 	for i := range d.Pages {
-		d.Pages[i].Name = f.name(d.Pages[i].Name)
-		d.Pages[i].Path = f.url(d.Pages[i].Path, d.Pages[i].Name)
+		d.Pages[i].Name, _ = capRunes(d.Pages[i].Name, MaxImportNameRunes)
+		d.Pages[i].Path = unlisted(d.Pages[i].Path)
 	}
 	var item func(it *DashyItem)
 	item = func(it *DashyItem) {
-		it.Title = f.name(it.Title)
-		it.Description = f.desc(it.Description, it.Title)
-		it.Icon = f.url(it.Icon, it.Title)
+		it.Title = f.name(it.Title, atTile)
+		it.Description = f.desc(it.Description, it.Title, atTile)
+		it.Icon = f.icon(it.Icon, it.Title, atTile)
 		it.URL = f.url(it.URL, it.Title)
-		it.Target = f.short(it.Target, it.Title)
+		it.Target = f.short(it.Target, it.Title, atTile)
 		for k := range it.Tags {
-			it.Tags[k] = f.short(it.Tags[k], it.Title)
+			it.Tags[k] = f.short(it.Tags[k], it.Title, atTile)
 		}
 		for k := range it.SubItems {
 			item(&it.SubItems[k])
@@ -522,8 +526,8 @@ func capDashy(d *DashyConfig, f *importFields) {
 	}
 	for i := range d.Sections {
 		sc := &d.Sections[i]
-		sc.Name = f.name(sc.Name)
-		sc.Icon = f.url(sc.Icon, sc.Name)
+		sc.Name = f.name(sc.Name, atFolder)
+		sc.Icon = f.icon(sc.Icon, sc.Name, atFolder)
 		for j := range sc.Items {
 			item(&sc.Items[j])
 		}

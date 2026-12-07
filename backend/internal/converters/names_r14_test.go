@@ -61,7 +61,7 @@ func TestConverterNoteEntriesQuoteTheName(t *testing.T) {
 		t.Errorf("open modes: %q", got)
 	}
 	var f importFields
-	f.note("", "name")
+	f.note("", "name", atTile)
 	if got := noteListAsIs(f.cut); got != `"Untitled" (name)` {
 		t.Errorf("cut: %q", got)
 	}

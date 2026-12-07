@@ -48,12 +48,16 @@ func TestDashboard_NewItemSizeRefusedWhenNotAKnownSize(t *testing.T) {
 	seed(t, db)
 	for _, bad := range []interface{}{"huge", "", 3, true} {
 		d := v3Body(t, c, "d1")
+		logs := problemLog(t)
 		code, resp := putNewItemSize(c, d, bad)
 		if code != 400 {
 			t.Fatalf("%v: want 400, got %d %v", bad, code, resp)
 		}
-		if msg := strings.ToLower(fmt.Sprint(resp)); !strings.Contains(msg, "newitemsize") || !strings.Contains(msg, "d1") {
-			t.Errorf("%v: refusal must name the dashboard and field: %v", bad, resp)
+		// HOPS's own check: the refusal in plain words, the dashboard and the field in the log (review 3.6c list r17,
+		// R17-2).
+		refusedByTheCheck(t, fmt.Sprint(bad), fmt.Sprint(resp["error"]), logs, "newItemSize")
+		if !strings.Contains(logs.String(), "d1") {
+			t.Errorf("%v: the log must name the dashboard: %s", bad, logs)
 		}
 	}
 }

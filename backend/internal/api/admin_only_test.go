@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -304,11 +305,17 @@ func TestAdminOnlySaveAndLoad(t *testing.T) {
 		t.Errorf("viewer after marking home: %s", w.Body)
 	}
 
-	// Anything but true or false is refused by name, and nothing is saved.
+	// Anything but true or false is refused, named in the log (review 3.6c list r17, R17-2: never on screen), and
+	// nothing is saved.
+	logs := problemLog(t)
 	d = adminDashboard(t, g, "home")
 	d["adminOnly"] = "yes"
-	if w := putDashboard(g, d); w.Code != 400 || !strings.Contains(w.Body.String(), "adminOnly") {
+	if w := putDashboard(g, d); w.Code != 400 {
 		t.Errorf("PUT adminOnly \"yes\": %d %s", w.Code, w.Body)
+	} else {
+		var res map[string]interface{}
+		_ = json.Unmarshal(w.Body.Bytes(), &res)
+		refusedByTheCheck(t, "PUT adminOnly \"yes\"", fmt.Sprint(res["error"]), logs, "adminOnly")
 	}
 
 	d = adminDashboard(t, g, "home")
