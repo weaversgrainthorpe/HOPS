@@ -601,7 +601,7 @@ let externalSave: { dashboardId: string; revision: number; message: string } | n
 
 /**
  * A save of `dashboardId` at `revision` was made from another tab that said why (Add to HOPS).
- * When the clean session follows that revision, its notice says `message` instead of the generic one.
+ * When the clean session follows that revision, its notice says `message` instead of the usual one.
  */
 export function expectExternalSave(dashboardId: string, revision: number, message: string): void {
   externalSave = { dashboardId, revision, message };
