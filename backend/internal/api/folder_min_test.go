@@ -9,7 +9,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// PUT and import refuse a folder box below its minimum (400), naming it.
+// PUT and import refuse a folder box below its minimum (400), naming it, without its grid size.
 func TestPut_UndersizedFolderBoxRefused(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
@@ -22,9 +22,15 @@ func TestPut_UndersizedFolderBoxRefused(t *testing.T) {
 		t.Fatalf("code %d %v, want 400", code, resp)
 	}
 	msg, _ := resp["error"].(string)
-	for _, part := range []string{"48×6", "6×8"} {
+	// It names the folder and its tab, and no grid size (owner 2026-12-07, Ruling R4: the grid's units are never shown).
+	for _, part := range []string{`the folder "Group" on the "Tab" tab is too small for what's in it.`, "Fit to contents"} {
 		if !strings.Contains(msg, part) {
-			t.Errorf("message %q does not name %q", msg, part)
+			t.Errorf("message %q does not say %q", msg, part)
+		}
+	}
+	for _, size := range []string{"48×6", "6×8", "×"} {
+		if strings.Contains(msg, size) {
+			t.Errorf("message %q shows a grid size (%q)", msg, size)
 		}
 	}
 }
