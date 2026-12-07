@@ -83,7 +83,7 @@ for (const file of ['heimdall/heimdall-2.8.4-export.json', 'heimdall/heimdall-2.
     test.skip(true, 'import is the subject, and the look-only preview refuses it until import moves over (phase 3.9)'); // weakened-test: allow refused by the look-only preview until phase 3.9
     await importSample(page, file);
     const warning = page.getByTestId('import-warning');
-    await expect(warning).toContainText('Not brought in: enhanced app settings on 1 app: Sonarr');
+    await expect(warning).toContainText('Not brought in: enhanced app settings on 1 app: "Sonarr"');
     await expect(warning).not.toContainText('dummy-key-123');
     const cfg = await (await page.request.get('/api/config')).json();
     const d = cfg.dashboards.filter((x: { name: string }) => x.name === 'Heimdall' || /^Heimdall \(\d+\)$/.test(x.name)).at(-1);

@@ -3452,7 +3452,7 @@ Good to know:
   whose size became Medium or a folder made a little bigger) and *Nothing to
   do* (settings HOPS doesn't know, kept as they were, HOPS 2 settings that
   change nothing you see, and a picture in the file that couldn't be added
-  but that nothing you imported uses). If only part of a file could be
+  but that nothing you imported shows). If only part of a file could be
   imported, the box is amber and says *Imported, but not everything
   succeeded*.
 - **Status checks.** Tiles imported from Homer, Dashy and Heimdall arrive
