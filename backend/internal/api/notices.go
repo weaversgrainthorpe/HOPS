@@ -199,10 +199,7 @@ func tabNameOf(d configdoc.Obj, id string) string {
 	for _, t := range tabs {
 		if tm, _ := t.(configdoc.Obj); tm != nil && tm["id"] == id {
 			name, _ := tm["name"].(string)
-			if name == "" {
-				return "Untitled"
-			}
-			return name
+			return configdoc.Untitled(name)
 		}
 	}
 	return ""
@@ -210,10 +207,7 @@ func tabNameOf(d configdoc.Obj, id string) string {
 
 // quotedName is a name in double quotes, "Untitled" when it has none.
 func quotedName(name string) string {
-	if name == "" {
-		name = "Untitled"
-	}
-	return fmt.Sprintf("%q", name)
+	return fmt.Sprintf("%q", configdoc.Untitled(name))
 }
 
 // armList stores list s's current notice in armed_notices (kept until it is

@@ -174,7 +174,7 @@ func TestIconNameFromAnotherSet(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, resp)
 	}
-	if notes := fmt.Sprint(resp["notCarried"]); !strings.Contains(notes, `Not brought in: 1 icon, because each is from an icon set HOPS doesn't include`) ||
+	if notes := fmt.Sprint(resp["notCarried"]); !strings.Contains(notes, `Not brought in: 1 icon, because it is from an icon set HOPS doesn't include`) ||
 		!strings.Contains(notes, `(logos:docker)`) {
 		t.Errorf("the result doesn't list the icon: %s", notes)
 	}

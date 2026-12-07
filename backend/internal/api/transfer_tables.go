@@ -339,10 +339,7 @@ func removeItem(list []*store.Item, id string) []*store.Item {
 
 // itemLabel is an item's name for a message, "Untitled" when it has none.
 func itemLabel(it *store.Item) string {
-	if it.Name != "" {
-		return it.Name
-	}
-	return "Untitled"
+	return configdoc.Untitled(it.Name)
 }
 
 // transferTabsOn moves or copies the tabs want of src (in src's order) to the end of dst's tabs, in place. A copy

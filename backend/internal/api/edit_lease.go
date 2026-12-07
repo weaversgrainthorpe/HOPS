@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"sort"
@@ -270,9 +271,28 @@ func leaseTokenOf(req *http.Request) leaseWriter {
 // (`sinceText`), so the page can show it in the Date and time style instead.
 func leaseClock(t time.Time) string { return hopstime.Clock(t) }
 
-// beingEditedText is the refusal, in words.
+// beingEditedText is the refusal, in words. name is "" when HOPS doesn't know it (review 3.6c list r14, R14-5): the
+// dashboard is then "this dashboard", the one the reader is on.
 func beingEditedText(name string, l editLease) string {
-	return fmt.Sprintf("\"%s\" is being edited in another browser (%s, since %s). Save or discard there first.", name, l.holder, leaseClock(l.since))
+	return fmt.Sprintf("%s is being edited in another browser (%s, since %s). Save or discard there first.", leaseSubject(name, "This dashboard"), l.holder, leaseClock(l.since))
+}
+
+// leaseSubject is a dashboard as a lease refusal names it: its name in double quotes, or unknown when HOPS doesn't
+// know it ("This dashboard", "a dashboard"); never "Untitled" for a name merely unknown, never its id.
+func leaseSubject(name, unknown string) string {
+	if name == "" {
+		return unknown
+	}
+	return "\"" + name + "\""
+}
+
+// knownDashboardLabel is a stored dashboard's name for a lease refusal ("Untitled" when blank), or "" when there is no
+// stored copy (d nil): the refusal then says "this dashboard", and the browser uses its own name for it.
+func knownDashboardLabel(d configdoc.Obj) string {
+	if d == nil {
+		return ""
+	}
+	return dashboardLabel(d)
 }
 
 // leaseError is the 409 for a write refused by a live lease.
@@ -290,7 +310,7 @@ func leaseError(id, name, text string, l editLease) *apiError {
 
 // takenOverText is what an edit whose lease was taken over is told.
 func takenOverText(name string, rv revokedLease) string {
-	return fmt.Sprintf("Editing \"%s\" was taken over in another browser (%s, at %s). Your changes here were not saved there.", name, rv.by, leaseClock(rv.at))
+	return fmt.Sprintf("Editing %s was taken over in another browser (%s, at %s). Your changes here were not saved there.", leaseSubject(name, "this dashboard"), rv.by, leaseClock(rv.at))
 }
 
 // takenOverError is the 409 for a renewal or write under a token taken over.
@@ -312,14 +332,14 @@ func (r *Router) editLeaseRefusal(id string, d configdoc.Obj, w leaseWriter) *ap
 	// A write from an edit whose lease another sign-in took over is refused:
 	// that edit is told, and keeps its changes (save as a new dashboard).
 	if rv, ok := r.leases.revokedFor(w.token); ok && rv.dashboardID == id {
-		// Never its id (review 3.6c list r13, R13-11): a nil d is "Untitled".
-		return takenOverError(id, dashboardLabel(d), rv)
+		// Never its id (review 3.6c list r13, R13-11), never "Untitled" for a name HOPS doesn't know (r14, R14-5).
+		return takenOverError(id, knownDashboardLabel(d), rv)
 	}
 	l := r.leases.liveOther(id, w)
 	if l == nil {
 		return nil
 	}
-	name := dashboardLabel(d)
+	name := knownDashboardLabel(d)
 	return leaseError(id, name, beingEditedText(name, *l), *l)
 }
 
@@ -327,7 +347,7 @@ func (r *Router) editLeaseRefusal(id string, d configdoc.Obj, w leaseWriter) *ap
 // (restore, factory reset) while any lease is live. lead starts the sentence
 // ("Nothing was restored: "). It names the dashboard edited longest, and says
 // how many more there are. A failure to read the stored names still refuses
-// (the dashboard is then "Untitled", never its id).
+// (the dashboard is then "a dashboard", never "Untitled" or its id; review 3.6c list r14, R14-5).
 func (r *Router) anyEditLeaseRefusal(lead string, w leaseWriter) *apiError {
 	live := r.leases.allLive(w)
 	if len(live) == 0 {
@@ -345,17 +365,17 @@ func (r *Router) anyEditLeaseRefusal(lead string, w leaseWriter) *apiError {
 		return ids[i] < ids[j]
 	})
 	first := ids[0]
-	name := dashboardLabel(nil) // never its id, even when the names can't be read (review 3.6c list r13, R13-11)
+	name := "" // unknown when the names can't be read or it isn't stored: "a dashboard", never its id
 	if stored, err := configdoc.Load(r.db); err == nil {
-		if d, ok := storedDashboards(stored)[first]; ok {
-			name = dashboardLabel(d)
-		}
+		name = knownDashboardLabel(storedDashboards(stored)[first])
+	} else {
+		slog.Warn("edit lease: couldn't read the dashboards' names for a refusal", "component", "edit-lease", "error", err)
 	}
 	l := live[first]
-	text := beingEditedText(name, l)
+	text := fmt.Sprintf("%s is being edited in another browser (%s, since %s). Save or discard there first.", leaseSubject(name, "a dashboard"), l.holder, leaseClock(l.since))
 	if more := len(ids) - 1; more > 0 {
-		text = fmt.Sprintf("\"%s\" is being edited in another browser (%s, since %s), and so is %s. Save or discard there first.",
-			name, l.holder, leaseClock(l.since), counted.Words(more, "other dashboard", "other dashboards"))
+		text = fmt.Sprintf("%s is being edited in another browser (%s, since %s), and so is %s. Save or discard there first.",
+			leaseSubject(name, "a dashboard"), l.holder, leaseClock(l.since), counted.Words(more, "other dashboard", "other dashboards"))
 		if more > 1 {
 			text = strings.Replace(text, "and so is", "and so are", 1)
 		}

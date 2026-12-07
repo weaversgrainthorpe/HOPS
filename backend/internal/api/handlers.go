@@ -1267,11 +1267,17 @@ type previewPictures struct {
 }
 
 // picturesTheFileLacks reads the file for the preview with the import's own readings (fileAssets, fileMissingList,
-// unlistedPictures, alreadyHere, bundledAsset) and its one walk. A copy in the file that is damaged is found only as it
-// imports.
+// unlistedPictures, alreadyHere, bundledAsset) and its one walk, counting only the pictures something imported shows,
+// as the import's Check these does. A copy in the file that is damaged is found only as it imports.
 func (r *Router) picturesTheFileLacks(importedConfig map[string]interface{}, dashboards []configdoc.Obj) (out previewPictures) {
+	// Only a picture something imported shows: one held only where it doesn't show is under the import's Nothing to do,
+	// so the preview leaves it out too (review 3.6c list r14, R14-4).
 	used := map[string]bool{}
-	forEachPictureRef(dashboards, func(ref string, _ store.PictureUse) { used[ref] = true })
+	forEachPictureRef(dashboards, func(ref string, use store.PictureUse) {
+		if !use.Hidden {
+			used[ref] = true
+		}
+	})
 	add := func(list []string, p string) []string {
 		if name := path.Base(p); !slices.Contains(list, name) {
 			list = append(list, name)
@@ -1293,10 +1299,14 @@ func (r *Router) picturesTheFileLacks(importedConfig map[string]interface{}, das
 	}
 	builtIn, uploaded := r.unlistedPictures(importedConfig, dashboards)
 	for _, p := range builtIn {
-		out.builtIn = add(out.builtIn, p)
+		if used[p] {
+			out.builtIn = add(out.builtIn, p)
+		}
 	}
 	for _, p := range uploaded {
-		out.notInFile = add(out.notInFile, p)
+		if used[p] {
+			out.notInFile = add(out.notInFile, p)
+		}
 	}
 	sort.Strings(out.notInFile)
 	sort.Strings(out.builtIn)
@@ -2018,10 +2028,7 @@ func dashboardLabel(d configdoc.Obj) string {
 // untitled is name, or "Untitled" when it is blank: the one word for a thing with no name in what a reader sees, the
 // upgrade list's (store's nameOr, quotedName), never its inner id or "(no name)" (review 3.6c list r13, R13-4).
 func untitled(name string) string {
-	if strings.TrimSpace(name) == "" {
-		return "Untitled"
-	}
-	return name
+	return configdoc.Untitled(name)
 }
 
 // handleImportConfig imports configuration from YAML/JSON (supports HOPS v2

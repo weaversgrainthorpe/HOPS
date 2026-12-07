@@ -137,12 +137,42 @@ func TestALeftOutTileIsNamedInQuotes(t *testing.T) {
 
 // R13-6: the icon-set line says a tile's Edit icon and a folder's or tab's Choose an icon, never "item".
 func TestIconSetLineNamesTheRealButtons(t *testing.T) {
-	lines := importCleanup{iconSets: []cleanedPlace{{dashboard: "Home", kind: "tile", name: "Docker", detail: "logos:docker"}}}.lines(1)
-	want := `Not brought in: 1 icon, because each is from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons and Font Awesome can be used): tile "Docker" (logos:docker). ` +
-		"A tile shows HOPS's plain icon instead, and a folder or tab no icon. To choose another, open the dashboard, click the pencil in the top bar, then the tile's pencil and click Edit icon, or the folder's pencil or the pencil next to the tab's name and click Choose an icon."
-	t.Logf("IMPORT line (an icon from a set HOPS doesn't include): %s", strings.Join(lines, " | "))
-	if len(lines) != 1 || lines[0] != want {
-		t.Errorf("line:\n got %q\nwant %q", lines, want)
+	// Review 3.6c list r14, R14-3 (R29 4, tenet 12): the line names only the kinds it lost an icon from, "it" for
+	// one and "each" for several, with "To choose …:" and a colon as every picture line.
+	const lead = "because %s from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons and Font Awesome can be used): "
+	const top = "open the dashboard, click the pencil in the top bar, then "
+	tile := cleanedPlace{dashboard: "Home", kind: "tile", name: "Docker", detail: "logos:docker"}
+	tile2 := cleanedPlace{dashboard: "Home", kind: "tile", name: "Git", detail: "logos:git"}
+	folder := cleanedPlace{dashboard: "Home", kind: "folder", name: "Tools", detail: "logos:tools"}
+	tab := cleanedPlace{dashboard: "Home", kind: "tab", name: "Apps", detail: "logos:apps"}
+	tab2 := cleanedPlace{dashboard: "Home", kind: "tab", name: "Media", detail: "logos:media"}
+	for _, c := range []struct {
+		name   string
+		places []cleanedPlace
+		want   string
+	}{
+		{"one tile", []cleanedPlace{tile}, "Not brought in: 1 icon, " + fmt.Sprintf(lead, "it is") + `tile "Docker" (logos:docker). ` +
+			"The tile now shows HOPS's plain icon. To choose another: " + top + "the tile's pencil, and click Edit icon."},
+		{"two tiles", []cleanedPlace{tile, tile2}, "Not brought in: 2 icons, " + fmt.Sprintf(lead, "each is") + `tile "Docker" (logos:docker); tile "Git" (logos:git). ` +
+			"Each tile now shows HOPS's plain icon. To choose another: " + top + "the tile's pencil, and click Edit icon."},
+		{"one folder", []cleanedPlace{folder}, "Not brought in: 1 icon, " + fmt.Sprintf(lead, "it is") + `folder "Tools" (logos:tools). ` +
+			"The folder now has no icon. To choose one: " + top + "the folder's pencil, and click Choose an icon."},
+		{"two tabs", []cleanedPlace{tab, tab2}, "Not brought in: 2 icons, " + fmt.Sprintf(lead, "each is") + `tab "Apps" (logos:apps); tab "Media" (logos:media). ` +
+			"Each tab now has no icon. To choose one: " + top + "the pencil next to the tab's name, and click Choose an icon."},
+		{"a tile and a folder", []cleanedPlace{tile, folder}, "Not brought in: 2 icons, " + fmt.Sprintf(lead, "each is") + `tile "Docker" (logos:docker); folder "Tools" (logos:tools). ` +
+			"The tile now shows HOPS's plain icon, and the folder has no icon. To choose one: " + top + "the tile's pencil and click Edit icon, or the folder's pencil and click Choose an icon."},
+		{"tiles, a folder and a tab", []cleanedPlace{tile, tile2, folder, tab}, "Not brought in: 4 icons, " + fmt.Sprintf(lead, "each is") +
+			`tile "Docker" (logos:docker); tile "Git" (logos:git); folder "Tools" (logos:tools); tab "Apps" (logos:apps). ` +
+			"Each tile now shows HOPS's plain icon, and each folder or tab has no icon. To choose one: " + top +
+			"the tile's pencil and click Edit icon, or the folder's pencil or the pencil next to the tab's name and click Choose an icon."},
+		{"a folder and a tab", []cleanedPlace{folder, tab}, "Not brought in: 2 icons, " + fmt.Sprintf(lead, "each is") + `folder "Tools" (logos:tools); tab "Apps" (logos:apps). ` +
+			"Each folder or tab now has no icon. To choose one: " + top + "the folder's pencil or the pencil next to the tab's name, and click Choose an icon."},
+	} {
+		lines := importCleanup{iconSets: c.places}.lines(1)
+		t.Logf("IMPORT line (icons from a set HOPS doesn't include, %s): %s", c.name, strings.Join(lines, " | "))
+		if len(lines) != 1 || lines[0] != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, lines, c.want)
+		}
 	}
 }
 
@@ -295,19 +325,22 @@ func TestEditLeaseRefusalNeverNamesADashboardByItsID(t *testing.T) {
 	r.leases.m["dash-inner-9"] = &editLease{token: strings.Repeat("a", 32), since: now, lastSeen: now, lastActive: now, holder: "Chrome on Windows", session: "s1"}
 	r.leases.revoked["tok"] = revokedLease{at: now, by: "Firefox on Linux", dashboardID: "dash-inner-8"}
 	for _, c := range []struct {
-		name string
-		e    *apiError
+		name, want string
+		e          *apiError
 	}{
-		{"being edited", r.editLeaseRefusal("dash-inner-9", nil, leaseWriter{token: "b", session: "s2"})},
-		{"taken over", r.editLeaseRefusal("dash-inner-8", nil, leaseWriter{token: "tok", session: "s2"})},
+		{"being edited", "This dashboard is being edited in another browser (Chrome on Windows, since " + leaseClock(now) + "). Save or discard there first.",
+			r.editLeaseRefusal("dash-inner-9", nil, leaseWriter{token: "b", session: "s2"})},
+		{"taken over", "Editing this dashboard was taken over in another browser (Firefox on Linux, at " + leaseClock(now) + "). Your changes here were not saved there.",
+			r.editLeaseRefusal("dash-inner-8", nil, leaseWriter{token: "tok", session: "s2"})},
 	} {
 		if c.e == nil {
 			t.Fatalf("%s: not refused", c.name)
 		}
 		shown := fmt.Sprint(c.e.body["error"], c.e.body["detail"], c.e.body["dashboardName"])
 		t.Logf("EDIT refusal (%s, no stored copy): %v", c.name, c.e.body["error"])
-		if strings.Contains(shown, "dash-inner") || !strings.Contains(shown, `"Untitled"`) {
-			t.Errorf("%s: %q", c.name, shown)
+		// Review r14, R14-5: a name HOPS doesn't know is "this dashboard", and none is sent (the browser names it).
+		if strings.Contains(shown, "dash-inner") || c.e.body["error"] != c.want || c.e.body["detail"] != c.want || c.e.body["dashboardName"] != "" {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, shown, c.want)
 		}
 	}
 }

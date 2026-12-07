@@ -185,12 +185,59 @@ func (c importCleanup) lines(dashboards int) []string {
 			})))
 	}
 	if n := len(c.iconSets); n > 0 {
-		out = append(out, fmt.Sprintf("Not brought in: %s, because each is from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons and Font Awesome can be used): %s. "+
-			"A tile shows HOPS's plain icon instead, and a folder or tab no icon. To choose another, open the dashboard, click the pencil in the top bar, "+
-			"then the tile's pencil and click Edit icon, or the folder's pencil or the pencil next to the tab's name and click Choose an icon.",
-			counted.Words(n, "icon", "icons"), list(c.iconSets, func(p cleanedPlace) string { return label(p) + " (" + trunc(p.detail, 60) + ")" })))
+		each := "each is"
+		if n == 1 {
+			each = "it is"
+		}
+		out = append(out, fmt.Sprintf("Not brought in: %s, because %s from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons and Font Awesome can be used): %s. %s",
+			counted.Words(n, "icon", "icons"), each, list(c.iconSets, func(p cleanedPlace) string { return label(p) + " (" + trunc(p.detail, 60) + ")" }), iconSetsNow(c.iconSets)))
 	}
 	return out
+}
+
+// iconSetsNow is what each place that lost an icon from a set HOPS doesn't include now shows, and the clicks to choose
+// another, naming only the kinds there are (review 3.6c list r14, R14-3; the converters' iconAdvice and
+// folderIconAdvice): a tile shows HOPS's plain icon (its pencil, Edit icon), a folder or a tab no icon (its pencil, or
+// the pencil next to the tab's name, Choose an icon). "The" for one of a kind, "each" for several.
+func iconSetsNow(places []cleanedPlace) string {
+	var tiles, folders, tabs int
+	for _, p := range places {
+		switch p.kind {
+		case "folder":
+			folders++
+		case "tab":
+			tabs++
+		default:
+			tiles++
+		}
+	}
+	const top = "open the dashboard, click the pencil in the top bar, then "
+	// The folders' and tabs' part: who has no icon, and the pencil to click.
+	var none, pencil string
+	switch {
+	case folders > 0 && tabs > 0:
+		none, pencil = "each folder or tab", "the folder's pencil or the pencil next to the tab's name"
+	case folders == 1:
+		none, pencil = "the folder", "the folder's pencil"
+	case folders > 1:
+		none, pencil = "each folder", "the folder's pencil"
+	case tabs == 1:
+		none, pencil = "the tab", "the pencil next to the tab's name"
+	case tabs > 1:
+		none, pencil = "each tab", "the pencil next to the tab's name"
+	}
+	tile := "each tile"
+	if tiles == 1 {
+		tile = "the tile"
+	}
+	switch {
+	case tiles > 0 && none == "":
+		return capitalize(tile) + " now shows HOPS's plain icon. To choose another: " + top + "the tile's pencil, and click Edit icon."
+	case tiles == 0:
+		return capitalize(none) + " now has no icon. To choose one: " + top + pencil + ", and click Choose an icon."
+	}
+	return capitalize(tile) + " now shows HOPS's plain icon, and " + none + " has no icon. To choose one: " + top +
+		"the tile's pencil and click Edit icon, or " + pencil + " and click Choose an icon."
 }
 
 // forEachIconName calls fn with each dashboard's, tab's, folder's and tile's icon name in doc.

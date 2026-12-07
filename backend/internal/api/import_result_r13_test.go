@@ -306,7 +306,9 @@ func TestImportPreviewNamesThePicturesTheFileLacks(t *testing.T) {
 	for _, l := range lines {
 		t.Logf("IMPORT preview line (What it will leave out): %s", l)
 	}
-	several := `3 pictures the dashboards use aren't in the file: "a.png", "c.jpg" and "router.png". The import lists where each is used and what to do.`
+	// "c.jpg" is the background of a tab set to use what's behind it: nothing imported shows it, so the import lists
+	// it under Nothing to do, and the preview leaves it out (review 3.6c list r14, R14-4).
+	several := `2 pictures the dashboards use aren't in the file: "a.png" and "router.png". The import lists where each is used and what to do.`
 	builtIn := `1 built-in picture the dashboards use isn't in this version of HOPS: "gone-r13.svg". The import lists where it is used and how to choose another.`
 	if len(lines) != 5 || lines[2] != several || lines[3] != builtIn {
 		t.Errorf("lines:\n got %q\nwant [2] %q\n     [3] %q", lines, several, builtIn)
