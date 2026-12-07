@@ -58,16 +58,21 @@ func iconsShow(places []Place) string {
 	if len(places) > 1 {
 		verb = " now show HOPS's plain icon"
 	}
-	plainTiles := true
+	// Several tiles of one folder (or of none) are named once, with their folder: `the tiles "E" and "F" in the folder
+	// "Apps"`; otherwise each thing with its own place.
+	oneFolder := true
 	var names, things []string
 	for _, p := range places {
-		plainTiles = plainTiles && p.Kind == KindLink && p.Folder == ""
+		oneFolder = oneFolder && p.Kind == KindLink && p.Folder == places[0].Folder
 		names = append(names, quotedText(nameOr(p.Name)))
 		things = append(things, thingWords(p))
 	}
 	what := andList(things)
-	if plainTiles && len(places) > 1 {
+	if oneFolder && len(places) > 1 {
 		what = "the tiles " + andList(names)
+		if f := places[0].Folder; f != "" {
+			what += " in the folder " + quotedText(nameOr(f))
+		}
 	}
 	return whereWords(places[0]) + ": " + what + verb
 }
