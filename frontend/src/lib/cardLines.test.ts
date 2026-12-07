@@ -37,4 +37,13 @@ describe('a card of lines has one look', () => {
 		const style = styleOf(src);
 		expect(style).not.toMatch(/align-items|word-break|padding-left/);
 	});
+	// Review 3.6c list r12, R12-10: a notice's list fold (details.list) indents its list as the card does, so the same fold
+	// is indented alike in the upgrade notice and in the unknown-settings notice.
+	it("indents a notice's list fold as the card does", () => {
+		const css = read('../app.css');
+		const fold = css.match(/details\.list ul \{[^}]*\}/)?.[0] ?? '';
+		const card = css.match(/\.status-banner\.boxed\.lines ul \{[^}]*\}/)?.[0] ?? '';
+		expect(fold).toContain('padding-left: 1.25rem;');
+		expect(card).toContain('padding-left: 1.25rem;');
+	});
 });

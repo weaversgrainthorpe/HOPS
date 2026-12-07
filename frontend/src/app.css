@@ -1022,7 +1022,7 @@ details.list {
 }
 details.list ul {
   margin: 0.4rem 0 0;
-  padding-left: 1.2rem;
+  padding-left: 1.25rem; /* the card's own indent (.status-banner.boxed.lines ul; review 3.6c list r12, R12-10) */
   max-height: 12rem;
   overflow-y: auto;
   overflow-wrap: anywhere;
