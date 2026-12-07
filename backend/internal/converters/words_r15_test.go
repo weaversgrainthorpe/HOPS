@@ -15,6 +15,10 @@ import (
 const unopenableJS = `its address "javascript:alert(1)" isn't one HOPS can open (a web address, or one starting ssh://, ftp:// or mailto:)`
 const addOne = " To add one, make a tile in edit mode and give it an address HOPS can open."
 
+// The refusal of a file none of whose tiles can open asks for no tile on a dashboard that was never made, and names no
+// folder that wasn't made (review 3.6c list r16, R16-6): it says how to import the file.
+const changeThem = " To import it, change those addresses in the file, then import it again."
+
 func refusal(t *testing.T, err error) string {
 	t.Helper()
 	var fe *FormatError
@@ -70,7 +74,7 @@ sections:
 `))
 	r := refusal(t, err)
 	t.Logf("IMPORT refusal (Dashy, no tile HOPS can open): %s", r)
-	if want := `HOPS read this Dashy file, but none of its tiles has an address HOPS can open, so there is nothing to import. 1 tile with an address HOPS can't open: "Bad": ` + unopenableJS + `. No folder was made for 1 folder, because every tile in it was left out: "A".` + addOne; r != want {
+	if want := `HOPS read this Dashy file, but none of its tiles has an address HOPS can open, so there is nothing to import. 1 tile with an address HOPS can't open: "Bad": ` + unopenableJS + `.` + changeThem; r != want {
 		t.Errorf("Dashy refusal:\n got %q\nwant %q", r, want)
 	}
 	_, _, err = ConvertFromHomer([]byte(`title: Lab
@@ -81,7 +85,7 @@ services:
 `))
 	r = refusal(t, err)
 	t.Logf("IMPORT refusal (Homer, no tile HOPS can open): %s", r)
-	if want := `HOPS read this Homer file, but none of its tiles has an address HOPS can open, so there is nothing to import. 1 tile with an address HOPS can't open: "Bad": ` + unopenableJS + `. No folder was made for 1 folder, because every tile in it was left out: "A".` + addOne; r != want {
+	if want := `HOPS read this Homer file, but none of its tiles has an address HOPS can open, so there is nothing to import. 1 tile with an address HOPS can't open: "Bad": ` + unopenableJS + `.` + changeThem; r != want {
 		t.Errorf("Homer refusal:\n got %q\nwant %q", r, want)
 	}
 

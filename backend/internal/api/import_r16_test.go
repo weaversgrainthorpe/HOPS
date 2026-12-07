@@ -126,7 +126,7 @@ func TestImportTooBigSaysSettingsAndValues(t *testing.T) {
 	router, _ := setupTestRouter(t)
 	values := "[" + strings.Repeat("1,", 250_000) + "1]"
 	code, res := newClient(t, router).importFile([]byte(values))
-	want := "Not imported: the file is too big for HOPS to import: it holds more than 250,000 settings and values. " + moveWithBackups
+	want := "Not imported: the file is more than HOPS can import: it holds more than 250,000 settings and values. Nothing was imported. " + r17TooBigNext
 	t.Logf("IMPORT refusal (too big): %v", res["error"])
 	if code != 400 || res["error"] != want {
 		t.Errorf("got %d %v\nwant %q", code, res["error"], want)

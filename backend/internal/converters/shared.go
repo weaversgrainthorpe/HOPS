@@ -78,15 +78,21 @@ func (u *unopenable) keep(name, address string) bool {
 	return false
 }
 
-// notes is the result's line for the tiles (what: "tile", or Heimdall's "app") left out, or nil.
-func (u *unopenable) notes(what string) []Note {
-	if len(u.items) == 0 {
-		return nil
-	}
+// listed is the tiles (what: "tile", or Heimdall's "app") left out for their address, counted, each with why:
+// `1 tile with an address HOPS can't open: "Bad": its address …`.
+func (u *unopenable) listed(what string) string {
 	const max = 8
 	shown := strings.Join(u.items[:min(len(u.items), max)], "; ")
 	if len(u.items) > max {
 		shown += "; and " + counted.Text(len(u.items)-max) + " more"
+	}
+	return fmt.Sprintf("%s with an address HOPS can't open: %s.", countNoun(len(u.items), what), shown)
+}
+
+// notes is the result's line for the tiles (what: "tile", or Heimdall's "app") left out, or nil.
+func (u *unopenable) notes(what string) []Note {
+	if len(u.items) == 0 {
+		return nil
 	}
 	folders := ""
 	if len(u.folders) > 0 {
@@ -97,7 +103,7 @@ func (u *unopenable) notes(what string) []Note {
 		folders = fmt.Sprintf(" No folder was made for %s, because every %s in %s was left out: %s.", countNoun(len(u.folders), "folder"), what, in, noteList(u.folders))
 	}
 	// The HOPS-file import's words for the same fact (review 3.6c list r14, R14-1; tenet 12).
-	return []Note{checkNote(fmt.Sprintf("Not brought in: %s with an address HOPS can't open: %s.%s %s", countNoun(len(u.items), what), shown, folders, addTileAdvice))}
+	return []Note{checkNote(fmt.Sprintf("Not brought in: %s%s %s", u.listed(what), folders, addTileAdvice))}
 }
 
 // linksFolder makes the "Links" folder from the header links (nil when none can be a tile), and

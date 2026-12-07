@@ -51,8 +51,10 @@ func placementsProblem(tiles, folders int) error {
 }
 
 // ErrImportTooLarge is wrapped by every CheckImportLimits refusal.
-// Its words are the reader's (review 3.6c list r15, R15-4: never "entries"; counts in the one number style).
-var ErrImportTooLarge = errors.New("the file is too big for HOPS to import")
+// Its words are the reader's (review 3.6c list r15, R15-4: never "entries"; counts in the one number style), and true of
+// a file refused for its depth as of one refused for its size (review 3.6c list r16, R16-1: never "too big" for a small,
+// deeply nested file).
+var ErrImportTooLarge = errors.New("the file is more than HOPS can import")
 
 // CheckImportLimits refuses a document deeper than MaxImportDepth or with
 // more than MaxImportNodes values. JSON is scanned token by token (nothing is
@@ -61,19 +63,71 @@ var ErrImportTooLarge = errors.New("the file is too big for HOPS to import")
 // A file that is neither valid JSON nor YAML passes: the import's own parse
 // reports that. A SQLite file passes too (MaxHeimdallRows caps its read).
 func CheckImportLimits(data []byte) error {
+	_, err := ReadImport(data)
+	return err
+}
+
+// ImportFile is an import file read once (review 3.6c list r16, R16-5): its caps checked, and its YAML parsed a single
+// time, so the format detection and the Homer and Dashy converters decode every view they need from that one tree. A
+// 16 MB file read three or four times was most of an import's time on a Pi Zero.
+type ImportFile struct {
+	data    []byte
+	sqlite  bool
+	read    bool       // the YAML was parsed (doc and yamlErr hold what that found)
+	doc     *yaml.Node // the first YAML document's tree; nil when the file has none
+	yamlErr error      // why the file isn't YAML, when it isn't
+}
+
+// ReadImport checks data against the import's caps (CheckImportLimits' rules) and keeps what that read found: for a
+// YAML file, the first document's tree. A file over a cap is refused with an error wrapping ErrImportTooLarge.
+func ReadImport(data []byte) (*ImportFile, error) {
+	f := &ImportFile{data: data}
 	// A SQLite file (Heimdall's database) is neither: its reader caps the rows it reads.
 	if IsSQLite(data) {
-		return nil
+		f.sqlite = true
+		return f, nil
 	}
 	trimmed := bytes.TrimLeft(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), " \t\r\n")
 	if len(trimmed) > 0 && (trimmed[0] == '{' || trimmed[0] == '[') {
 		ok, err := checkJSONLimits(data)
-		if err != nil || ok {
-			return err
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			return f, nil // its YAML tree is parsed only if a converter asks for it
 		}
 		// Not valid JSON: it may still be YAML in flow style.
 	}
-	return checkYAMLLimits(data)
+	doc, parseErr, err := checkYAMLLimits(data)
+	if err != nil {
+		return nil, err
+	}
+	f.read, f.doc, f.yamlErr = true, doc, parseErr
+	return f, nil
+}
+
+// yamlDoc is the file's first YAML document, parsed at most once.
+func (f *ImportFile) yamlDoc() (*yaml.Node, error) {
+	if !f.read {
+		f.read = true
+		var n yaml.Node
+		if err := yaml.Unmarshal(f.data, &n); err != nil {
+			f.yamlErr = err
+		} else if n.Kind != 0 {
+			f.doc = &n
+		}
+	}
+	return f.doc, f.yamlErr
+}
+
+// decode fills v from the file's first YAML document, as yaml.Unmarshal(data, v) would: an error when the file isn't
+// YAML, v left as it is when the file holds nothing.
+func (f *ImportFile) decode(v any) error {
+	doc, err := f.yamlDoc()
+	if err != nil || doc == nil {
+		return err
+	}
+	return doc.Decode(v)
 }
 
 // checkJSONLimits returns (true, nil) when data is a complete JSON value
@@ -120,7 +174,7 @@ func (w *yamlWalker) walk(n *yaml.Node, depth int) error {
 		return nil
 	}
 	if depth > MaxImportDepth {
-		return fmt.Errorf("%w: it is nested more than %d levels deep (or an alias refers to itself)", ErrImportTooLarge, MaxImportDepth)
+		return fmt.Errorf("%w: it is nested more than %d levels deep, or one of its repeated parts (YAML aliases) refers to itself", ErrImportTooLarge, MaxImportDepth)
 	}
 	w.nodes++
 	if w.nodes > MaxImportNodes {
@@ -129,7 +183,7 @@ func (w *yamlWalker) walk(n *yaml.Node, depth int) error {
 	// The text, counted each time an alias repeats it.
 	w.bytes += len(n.Value)
 	if w.bytes > w.maxBytes {
-		return fmt.Errorf("%w: its text comes to more than %d MB once its aliases are expanded (%d MB more than the file itself)", ErrImportTooLarge, w.maxBytes>>20, MaxImportAliasExtraBytes>>20)
+		return fmt.Errorf("%w: its text comes to more than %d MB once its repeated parts (YAML aliases) are written out (%d MB more than the file itself)", ErrImportTooLarge, w.maxBytes>>20, MaxImportAliasExtraBytes>>20)
 	}
 	if n.Kind == yaml.AliasNode {
 		// Counted as what it expands to: this is what stops an alias bomb.
@@ -147,24 +201,33 @@ func (w *yamlWalker) walk(n *yaml.Node, depth int) error {
 	return nil
 }
 
-func checkYAMLLimits(data []byte) error {
+// checkYAMLLimits walks every document of data against the caps (err, wrapping ErrImportTooLarge) and returns the first
+// document's tree, nil when there is none. parseErr is why the first document isn't YAML: left for the import's parse
+// to report, as a later document's parse error is left (yaml.Unmarshal reads only the first).
+func checkYAMLLimits(data []byte) (first *yaml.Node, parseErr, err error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	w := &yamlWalker{maxBytes: expandedLimit(len(data))}
-	for {
+	for docs := 0; ; docs++ {
 		var n yaml.Node
-		if err := dec.Decode(&n); err != nil {
-			if err == io.EOF {
-				return nil
+		if derr := dec.Decode(&n); derr != nil {
+			if derr == io.EOF {
+				return first, nil, nil
 			}
 			// yaml.v3's own depth limit is a refusal too; any other parse
 			// error is left for the import's parse to report.
-			if bytes.Contains([]byte(err.Error()), []byte("exceeded max depth")) {
-				return fmt.Errorf("%w: it is nested more than %d levels deep", ErrImportTooLarge, MaxImportDepth)
+			if bytes.Contains([]byte(derr.Error()), []byte("exceeded max depth")) {
+				return nil, nil, fmt.Errorf("%w: it is nested more than %d levels deep", ErrImportTooLarge, MaxImportDepth)
 			}
-			return nil
+			if docs == 0 {
+				parseErr = derr
+			}
+			return first, parseErr, nil
 		}
-		if err := w.walk(&n, 0); err != nil {
-			return err
+		if werr := w.walk(&n, 0); werr != nil {
+			return nil, nil, werr
+		}
+		if docs == 0 {
+			first = &n
 		}
 	}
 }

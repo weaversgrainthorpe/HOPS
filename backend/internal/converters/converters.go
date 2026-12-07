@@ -11,7 +11,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/models"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
-	"gopkg.in/yaml.v3"
 )
 
 // Each ConvertFrom* returns the HOPS v2-shaped config (the import brings it to v3) and notes:
@@ -293,13 +292,21 @@ func statusOff() *models.StatusCheck {
 	return &models.StatusCheck{Enabled: &off}
 }
 
-// ConvertFromHomer converts Homer config to HOPS format
+// ConvertFromHomer converts Homer config to HOPS format: the file is read once (ReadImport), and converted from
+// that read (Homer).
 func ConvertFromHomer(yamlData []byte) ([]byte, []Note, error) {
-	if err := CheckImportLimits(yamlData); err != nil {
+	f, err := ReadImport(yamlData)
+	if err != nil {
 		return nil, nil, err
 	}
+	return f.Homer()
+}
+
+// Homer converts the file, read once, as Homer's config: its typed view and its plain maps are both decoded from
+// the one tree ReadImport kept (review 3.6c list r16, R16-5).
+func (f *ImportFile) Homer() ([]byte, []Note, error) {
 	var homer HomerConfig
-	if err := yaml.Unmarshal(yamlData, &homer); err != nil {
+	if err := f.decode(&homer); err != nil {
 		return nil, nil, fmt.Errorf("failed to parse Homer config: %w", err)
 	}
 	// Every text cut to HOPS's own limits as it is read, before anything uses it (budget.go).
@@ -308,7 +315,7 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []Note, error) {
 	budget := &importBudget{}
 	// The same file as plain maps, to list what isn't brought in.
 	var raw map[string]any
-	if err := yaml.Unmarshal(yamlData, &raw); err != nil {
+	if err := f.decode(&raw); err != nil {
 		return nil, nil, fmt.Errorf("failed to parse Homer config: %w", err)
 	}
 	rawServices := asList(raw["services"])
@@ -316,8 +323,8 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []Note, error) {
 		leftKind{label: "tags", keys: []string{"tag", "tagstyle"}, advice: tagsAdvice},
 		// A smart card's own settings (where it reads from, its key) are part of the card.
 		leftKind{label: "smart cards (Homer's live information)",
-			keys:    []string{"type", "endpoint", "apikey", "useCredentials", "headers", "updateIntervalMs"},
-			advice:  "HOPS shows no live information on a tile, so each is a plain link.", nothing: true},
+			keys:   []string{"type", "endpoint", "apikey", "useCredentials", "headers", "updateIntervalMs"},
+			advice: "HOPS shows no live information on a tile, so each is a plain link.", nothing: true},
 		leftKind{label: "search keywords", keys: []string{"keywords"}, advice: "HOPS's search has no keywords.", nothing: true},
 		leftKind{label: "background colours", keys: []string{"background"}, advice: colourAdvice},
 	)
@@ -523,10 +530,12 @@ func capDashy(d *DashyConfig, f *importFields) {
 	}
 }
 
-// noneOpenable is the refusal of a file whose every item was left out for its address: nothing is
-// left to import, and the reason is the items' own.
+// noneOpenable is the refusal of a file whose every tile was left out for its address: nothing is
+// left to import, and the reason is the tiles' own. Nothing was made, so it names no folder that wasn't
+// made and asks for no tile on a dashboard that doesn't exist: what to do is change the file (review 3.6c
+// list r16, R16-6; R29 4 + 7). The import adds "Nothing was imported."
 func noneOpenable(what, noun string, u *unopenable) error {
-	return &FormatError{ProblemEmpty, fmt.Sprintf("HOPS read this %s, but none of its %ss has an address HOPS can open, so there is nothing to import. %s", what, noun, strings.TrimPrefix(u.notes(noun)[0].Text, "Not brought in: "))}
+	return &FormatError{ProblemEmpty, fmt.Sprintf("HOPS read this %s, but none of its %ss has an address HOPS can open, so there is nothing to import. %s To import it, change those addresses in the file, then import it again.", what, noun, u.listed(noun))}
 }
 
 // homerOpenMode is how a tile opens, from a Homer target; another kind of target is listed (when
@@ -667,13 +676,21 @@ func dashyTile(item DashyItem, id string, order int, icons *iconTally, otherTarg
 	}
 }
 
-// ConvertFromDashy converts Dashy config to HOPS format
+// ConvertFromDashy converts Dashy config to HOPS format: the file is read once (ReadImport), and converted from
+// that read (Dashy).
 func ConvertFromDashy(yamlData []byte) ([]byte, []Note, error) {
-	if err := CheckImportLimits(yamlData); err != nil {
+	f, err := ReadImport(yamlData)
+	if err != nil {
 		return nil, nil, err
 	}
+	return f.Dashy()
+}
+
+// Dashy converts the file, read once, as Dashy's config: its typed view and its plain maps are both decoded from
+// the one tree ReadImport kept (review 3.6c list r16, R16-5).
+func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 	var dashy DashyConfig
-	if err := yaml.Unmarshal(yamlData, &dashy); err != nil {
+	if err := f.decode(&dashy); err != nil {
 		return nil, nil, fmt.Errorf("failed to parse Dashy config: %w", err)
 	}
 	// Every text cut to HOPS's own limits as it is read, before anything uses it (budget.go).
@@ -682,7 +699,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []Note, error) {
 	budget := &importBudget{}
 	// The same file as plain maps, to list what isn't brought in.
 	var raw map[string]any
-	if err := yaml.Unmarshal(yamlData, &raw); err != nil {
+	if err := f.decode(&raw); err != nil {
 		return nil, nil, fmt.Errorf("failed to parse Dashy config: %w", err)
 	}
 	rawSections := asList(raw["sections"])
@@ -699,13 +716,13 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []Note, error) {
 		leftKind{label: "display settings", keys: []string{"displayData"},
 			advice: "The folder takes HOPS's own look. To change it: open the dashboard, click the pencil in the top bar, then the folder's pencil.",
 			present: func(v any) bool {
-			for _, k := range keysOf(v) {
-				if k != "collapsed" {
-					return true
+				for _, k := range keysOf(v) {
+					if k != "collapsed" {
+						return true
+					}
 				}
-			}
-			return false
-		}},
+				return false
+			}},
 	)
 
 	name := strings.TrimSpace(dashy.PageInfo.Title)
@@ -905,16 +922,22 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []Note, error) {
 	return out, notes, err
 }
 
-// DetectFormat attempts to detect the dashboard format
+// DetectFormat attempts to detect the dashboard format: the file is read once (ReadImport), its caps checked first.
 func DetectFormat(data []byte) (string, error) {
-	// A SQLite file is read as Heimdall's database (its converter says if it isn't one).
-	if IsSQLite(data) {
-		return "heimdall-sqlite", nil
-	}
-	// Size and depth caps (and YAML alias bombs) are refused before any
-	// decode into Go values.
-	if err := CheckImportLimits(data); err != nil {
+	f, err := ReadImport(data)
+	if err != nil {
 		return "", err
+	}
+	return f.Format()
+}
+
+// Format is the file's dashboard format, worked out from the one read ReadImport made (its YAML tree decoded, never
+// parsed again; review 3.6c list r16, R16-5).
+func (f *ImportFile) Format() (string, error) {
+	data := f.data
+	// A SQLite file is read as Heimdall's database (its converter says if it isn't one).
+	if f.sqlite {
+		return "heimdall-sqlite", nil
 	}
 	// A v3 export envelope as JSON (checked first: YAML rejects tab indentation).
 	var envMap map[string]interface{}
@@ -926,7 +949,7 @@ func DetectFormat(data []byte) (string, error) {
 	// Try to parse as YAML first (JSON is a subset, so this covers both
 	// encodings of a v3 export envelope).
 	var yamlMap map[string]interface{}
-	if err := yaml.Unmarshal(data, &yamlMap); err == nil {
+	if err := f.decode(&yamlMap); err == nil {
 		// v3 export envelope: {format: hops-export, schemaVersion: 3, config}.
 		if yamlMap["format"] == "hops-export" && isVersion3(yamlMap["schemaVersion"]) {
 			return "hops-v3", nil

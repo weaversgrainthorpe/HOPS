@@ -320,7 +320,10 @@ func TestHeimdallTagFolderOrder(t *testing.T) {
 }
 
 // growthCheck runs f and fails when f's LIVE heap grows by more than limit while it runs, or f takes
-// over 3 s (scaled under the race detector, which slows it, never the memory limit).
+// over 3 s of the process's CPU time (scaled under the race detector, which slows it, never the memory limit).
+// CPU time, not the wall clock: under `go test ./...` the other packages' test binaries take the CPUs, and the
+// same work then stretched past 3 s of wall time (review 3.6c list r16, R16-5). It counts the sampler and the
+// collector too, which are part of what f costs here.
 //
 // For the measured run the collector's target is set to 5% (debug.SetGCPercent), and put back after.
 // With so small a target the runtime makes the allocating code itself help collect (mutator assists)
@@ -365,13 +368,14 @@ func growthCheck(t *testing.T, limit int64, f func()) {
 			}
 		}
 	}()
-	start := time.Now()
+	start := cpuTime()
 	f()
-	d := time.Since(start)
+	d := cpuTime() - start
 	close(stop)
 	<-done
+	t.Logf("took %v of %s", d, cpuTimeKind)
 	if d > 3*time.Second*raceSlowdown {
-		t.Errorf("took %v", d)
+		t.Errorf("took %v of %s (limit %v)", d, cpuTimeKind, 3*time.Second*raceSlowdown)
 	}
 	if samples == 0 {
 		t.Fatal("the heap was never sampled, so its growth can't be measured")

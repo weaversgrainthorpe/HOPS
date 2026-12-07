@@ -56,7 +56,7 @@ func TestSizeRefusalsSayNoEntries(t *testing.T) {
 		t.Fatalf("want refused, got %v", err)
 	}
 	t.Logf("IMPORT refusal (JSON, 250,001 values): %s", err)
-	if want := "the file is too big for HOPS to import: it holds more than 250,000 settings and values"; err.Error() != want {
+	if want := "the file is more than HOPS can import: it holds more than 250,000 settings and values"; err.Error() != want {
 		t.Errorf("JSON:\n got %q\nwant %q", err.Error(), want)
 	}
 
@@ -69,7 +69,7 @@ func TestSizeRefusalsSayNoEntries(t *testing.T) {
 		t.Fatalf("want refused, got %v", err)
 	}
 	t.Logf("IMPORT refusal (YAML, aliases): %s", err)
-	if want := "the file is too big for HOPS to import: it holds more than 250,000 settings and values once its repeated parts (YAML aliases) are written out"; err.Error() != want {
+	if want := "the file is more than HOPS can import: it holds more than 250,000 settings and values once its repeated parts (YAML aliases) are written out"; err.Error() != want {
 		t.Errorf("YAML:\n got %q\nwant %q", err.Error(), want)
 	}
 }

@@ -1091,6 +1091,16 @@ const ImportWarningHeader = "X-HOPS-Import-Warning"
 // moveWithBackups is the way to move a setup of any size between HOPS installs.
 const moveWithBackups = "To move a setup this big to another HOPS, use Settings › Backups: download a backup here and upload it there."
 
+// tooBigNext is what to do about a file refused as more than HOPS can import, of any kind (a Homer, Dashy or Heimdall
+// file as well as a HOPS export), wherever it is caught: one ending for one refusal (review 3.6c list r16, R16-1;
+// tenet 12, R29 4 + 7).
+const tooBigNext = "To bring in a file this big, split it into smaller files and import each one; to move a whole HOPS setup to another HOPS, use Settings › Backups: download a backup here and upload it there."
+
+// tooBigRefusal is the import's refusal of a file over the import's limits (err wraps converters.ErrImportTooLarge).
+func tooBigRefusal(err error) string {
+	return "Not imported: " + err.Error() + ". Nothing was imported. " + tooBigNext
+}
+
 // setImportWarning sets ImportWarningHeader when data is over the import
 // limits. The limits stay as they are: importing 101 dashboards of 1,000
 // tiles took 358 MB of memory on a 512 MB Pi-class machine.
@@ -2075,15 +2085,17 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// Depth and entry caps (and YAML alias bombs) first, with the reason.
-	if err := converters.CheckImportLimits(fileData); err != nil {
+	// Depth and size caps (and YAML alias bombs) first, with the reason. The file is read once here: the format
+	// detection and the Homer and Dashy converters decode from that read (review 3.6c list r16, R16-5).
+	importFile, err := converters.ReadImport(fileData)
+	if err != nil {
 		slog.Warn("import refused: document limits", "component", "import", "error", err)
-		writeJSONError(w, "Not imported: "+err.Error()+". "+moveWithBackups, http.StatusBadRequest)
+		writeJSONError(w, tooBigRefusal(err), http.StatusBadRequest)
 		return
 	}
 
 	// Detect the format
-	format, err := converters.DetectFormat(fileData)
+	format, err := importFile.Format()
 	if err != nil {
 		slog.Warn("import: format detection failed", "component", "import", "error", err)
 		// Say what is wrong when it is known: an empty file, an export of
@@ -2127,7 +2139,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		case "hops":
 			configJSON = fileData
 		case "homer":
-			configJSON, convNotes, err = converters.ConvertFromHomer(fileData)
+			configJSON, convNotes, err = importFile.Homer()
 			if err != nil {
 				slog.Warn("import: Homer conversion failed", "component", "import", "error", err)
 				if fe := (*converters.FormatError)(nil); errors.As(err, &fe) {
@@ -2135,14 +2147,14 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 					return
 				}
 				if errors.Is(err, converters.ErrImportTooLarge) {
-					writeJSONError(w, "Not imported: "+err.Error()+". Nothing was imported.", http.StatusBadRequest)
+					writeJSONError(w, tooBigRefusal(err), http.StatusBadRequest)
 					return
 				}
 				writeJSONError(w, "This Homer file couldn't be read: it may be damaged, or not Homer's config.yml. Nothing was imported.", http.StatusBadRequest)
 				return
 			}
 		case "dashy":
-			configJSON, convNotes, err = converters.ConvertFromDashy(fileData)
+			configJSON, convNotes, err = importFile.Dashy()
 			if err != nil {
 				slog.Warn("import: Dashy conversion failed", "component", "import", "error", err)
 				if fe := (*converters.FormatError)(nil); errors.As(err, &fe) {
@@ -2150,7 +2162,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 					return
 				}
 				if errors.Is(err, converters.ErrImportTooLarge) {
-					writeJSONError(w, "Not imported: "+err.Error()+". Nothing was imported.", http.StatusBadRequest)
+					writeJSONError(w, tooBigRefusal(err), http.StatusBadRequest)
 					return
 				}
 				writeJSONError(w, "This Dashy file couldn't be read: it may be damaged, or not Dashy's conf.yml. Nothing was imported.", http.StatusBadRequest)
@@ -2172,7 +2184,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 					return
 				}
 				if errors.Is(err, converters.ErrImportTooLarge) {
-					writeJSONError(w, "Not imported: "+err.Error()+". Nothing was imported.", http.StatusBadRequest)
+					writeJSONError(w, tooBigRefusal(err), http.StatusBadRequest)
 					return
 				}
 				writeJSONError(w, "This Heimdall file couldn't be read: it may be damaged, or not Heimdall's export file. Nothing was imported.", http.StatusBadRequest)
@@ -2833,8 +2845,8 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			"v2NothingToDo":   v2Nothing,
 			// The other dashboard's notes that need nothing, under Nothing to do (review 3.6c list r15, R15-1).
 			"notCarriedNothingToDo": nonNil(notCarriedNothing),
-			"unknownFields":   unknownLines,
-			"summary":         summary,
+			"unknownFields":         unknownLines,
+			"summary":               summary,
 		}
 		if iconErr != nil {
 			// Said once, under Check these, in the page's plain words; the cause is in the log (applyIconMatching), never

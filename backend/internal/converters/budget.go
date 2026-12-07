@@ -41,7 +41,8 @@ const MaxImportOutputBytes = 10 << 20
 
 // importFields cuts each text to its limit as it is read, and remembers what was cut.
 type importFields struct {
-	cut []string // "Name (description)"
+	cut        []string // "Name (description)"
+	addressCut bool     // an address (or an icon reference) was cut: the note says what to check
 }
 
 // capRunes is s cut to at most max runes (a prefix: never a copy of the whole string).
@@ -84,6 +85,7 @@ func (f *importFields) text(s string, max int, what, owner string) string {
 func (f *importFields) url(s, owner string) string {
 	out, cut := capBytes(s, MaxImportURLBytes)
 	if cut {
+		f.addressCut = true
 		f.note(owner, "address")
 	}
 	return out
@@ -115,8 +117,14 @@ func (f *importFields) notes() []Note {
 	if len(f.cut) == 0 {
 		return nil
 	}
-	return []Note{checkNote(fmt.Sprintf("Cut to HOPS's limits (names %s characters, descriptions %s, addresses %s): %s. A cut address may no longer open the page it did. To check one: %s.",
-		counted.Text(MaxImportNameRunes), counted.Text(MaxImportDescriptionRunes), counted.Text(MaxImportURLBytes), noteListAsIs(f.cut), tilePencil))}
+	// What may have gone wrong is said only when it can have (review 3.6c list r16, R16-3; R29 4): a cut address may
+	// no longer open its page; a cut name or description is only shorter.
+	next := "To change one: " + tilePencil + "."
+	if f.addressCut {
+		next = "A cut address may no longer open the page it did. To check one: " + tilePencil + "."
+	}
+	return []Note{checkNote(fmt.Sprintf("Cut to HOPS's limits (names %s characters, descriptions %s, addresses %s): %s. %s",
+		counted.Text(MaxImportNameRunes), counted.Text(MaxImportDescriptionRunes), counted.Text(MaxImportURLBytes), noteListAsIs(f.cut), next))}
 }
 
 // importBudget counts the bytes the dashboard will take as it is built.

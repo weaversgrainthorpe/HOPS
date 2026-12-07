@@ -150,7 +150,7 @@ func TestImportRefusesOversizedDocumentsWithTheReason(t *testing.T) {
 	}
 	for name, doc := range docs {
 		w := uploadPart(t, c, "/api/config/import", "x.yaml", "application/octet-stream", []byte(doc))
-		if w.Code != 400 || !strings.Contains(w.Body.String(), "Not imported: the file is too big for HOPS to import: it ") {
+		if w.Code != 400 || !strings.Contains(w.Body.String(), "Not imported: the file is more than HOPS can import: it ") {
 			t.Errorf("%s: %d %s", name, w.Code, w.Body.String())
 		}
 	}
