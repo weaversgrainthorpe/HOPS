@@ -45,7 +45,11 @@ background picker and message in HOPS look and read the same.
   says what kind of file it was and what it did with each dashboard, then
   lists the rest under *Check these*, *You may want to look at* and *Nothing
   to do*, the headings the upgrade's list uses. Settings HOPS doesn't know,
-  kept as they were, no longer turn the result amber.
+  kept as they were, and HOPS 2 settings that change nothing you see no
+  longer turn the result amber. A dashboard put at another address because
+  its own was taken says where, beside its name, and each picture that
+  couldn't be added is its own line, saying what shows instead and what to
+  do.
 - The upgrade clears a few settings left over from HOPS 2 that nothing uses
   any more, so edit mode no longer lists them as unrecognised.
 - **Backups keep one number.** The three backup settings become one,
@@ -627,7 +631,7 @@ background picker and message in HOPS look and read the same.
   every Global setting) and what it never holds (the admin password, who is
   signed in, or the theme, which each browser keeps), when HOPS takes one
   (when it starts, before each change is saved, and before an upgrade, a
-  restore or a factory reset), and what **Download** gives. Each backup's row
+  restore or a factory reset), and what the down-arrow button (**Download**) gives. Each backup's row
   shows when it was made, what made it in plain words (*When HOPS started*,
   *Before a change*, *You made it*, *Added from a file*, *Before a restore*,
   *Before a factory reset*, *Before the upgrade to 3.2.0*) and its size.
@@ -672,8 +676,8 @@ background picker and message in HOPS look and read the same.
 - **A restore that fails when HOPS restarts says which backup and which
   step,** what to do, and the technical cause under **Details**, and HOPS
   goes on with the data it had. The backup's unpacked copy is listed on
-  Settings › Backups as *Restore that failed kept from …*, with **Download**
-  and the bin button (**Delete**). Restoring a backup an older HOPS made says, while HOPS
+  Settings › Backups as *Restore that failed kept from …*, with the down-arrow button
+  (**Download**) and the bin button (**Delete**). Restoring a backup an older HOPS made says, while HOPS
   restarts, that converting it can take a few minutes. A restore goes ahead
   even when HOPS can't read today's admin name or list of backups, and says
   so.
@@ -693,7 +697,7 @@ background picker and message in HOPS look and read the same.
   whatever its name, is refused, naming that backup, and nothing is added.
 - **Nothing in the backups folder is hidden.** A backup file there that
   isn't in HOPS's list of backups is listed below the backups by its file
-  name, with **Download** (to add it back with **Add a backup from a file**)
+  name, with the down-arrow button (**Download**, to add it back with **Add a backup from a file**)
   and the bin button (**Delete**); a backup whose file isn't there says so on its row,
   and what to do if you only moved it; a missing backups folder is a notice
   at the top of the page; and a picture file HOPS couldn't delete is counted

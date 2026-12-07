@@ -893,8 +893,8 @@ On **Settings › Backups** you can:
   included. If the restore can't be applied, HOPS keeps running on its
   current data and says so in a notice and on **Settings › Backups**, with
   why, what to do, and **Details**; the backup's unpacked copy (`hops.db.restore-failed`) is
-  listed there as **Restore that failed kept from …**, with **Download** and
-  **Delete**. A restore that is waiting for a restart can be undone with
+  listed there as **Restore that failed kept from …**, with the down-arrow button (**Download**) and
+  the bin button (**Delete**). A restore that is waiting for a restart can be undone with
   **Cancel the restore**.
 - **Delete** backups you no longer need.
 

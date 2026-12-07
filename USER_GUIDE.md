@@ -3393,7 +3393,9 @@ Good to know:
   imported, kept as they were, and HOPS lists them for each dashboard before
   the import and, after it, under *Nothing to do*: nothing you see changes.
 - **Paths.** Kept where they are free. If a path is taken by a dashboard
-  you keep, the new one gets a suffix (`/home` becomes `/home-1`).
+  you keep, the new one gets a suffix (`/home` becomes `/home-1`), and the
+  result says so beside its name: *"Home" (at /home-1, because /home is
+  already taken)*.
 - **What couldn't come across** is listed when the import finishes, so
   nothing is lost silently. Each line starts *Not brought in:* and names
   the tiles, folders or apps it is about. For example:
@@ -3442,9 +3444,11 @@ Good to know:
   of file it was and what it did with each dashboard (*From a HOPS 3 export:
   added "Garage"; skipped "Home".*), then lists the rest in up to three
   groups: *Check these* (what didn't come across, such as a picture it
-  couldn't add), *You may want to look at* (what changed with nothing lost,
-  such as a tile whose size became Medium or a folder made a little bigger)
-  and *Nothing to do*. If only part of a file could be imported, the box is
+  couldn't add, each on its own line with what shows instead and what to do),
+  *You may want to look at* (what changed with nothing lost, such as a tile
+  whose size became Medium or a folder made a little bigger) and *Nothing to
+  do* (settings HOPS doesn't know, kept as they were, and HOPS 2 settings
+  that change nothing you see). If only part of a file could be imported, the box is
   amber and says *Imported, but not everything succeeded*.
 - **Status checks.** Tiles imported from Homer, Dashy and Heimdall arrive
   with status checks **Off**. HOPS 2 tiles that had checks ticked are
@@ -3506,18 +3510,18 @@ that list says so too.
 ### Settings › Backups
 
 The page starts with what a backup holds, when HOPS takes one, what
-**Download** gives, the rule it keeps backups by, and what **Add a backup from
+the down-arrow button (**Download**) gives, the rule it keeps backups by, and what **Add a backup from
 a file** does. Then each backup has its own row: when it was made, what made
 it (*When HOPS started*, *Before a change*, *You made it*, *Added from a file*,
 *Before a restore*, *Before a factory reset*, *Before the upgrade to* and the
 release number; ones made by
 3.0 or 3.1 read *Before the upgrade to HOPS 3* or *Before the upgrade to 3.2*), and
-its size. On the right are **Download**, **Restore** (the circular-arrow button),
+its size. On the right are **Download** (the down-arrow button), **Restore** (the circular-arrow button),
 **Delete** (the bin button) and the pin; each shows only its icon, and its name when you hold the
 pointer over it.
 
 - **Create backup**: make one now.
-- **Download** gives one file with the backup and the icons and backgrounds
+- The down-arrow button (**Download**) gives one file with the backup and the icons and backgrounds
   you added that it uses (the built-in ones are part of HOPS), named with
   the time the backup was made, to the second, as its row shows it
   (`hops-backup-2026-12-05-062311.zip` beside *5 Dec 2026, 06:23:11*). It holds any
@@ -3595,8 +3599,8 @@ pointer over it.
   a notice says so, and **Settings › Backups** says *Couldn't restore the
   backup from* (its time) *when HOPS restarted*, why and what to do, with the
   technical cause under **Details**. The backup's unpacked copy is listed with the damaged
-  copies as **Restore that failed kept from** (its time), with **Download**
-  and **Delete**; the next restore that fails replaces it.
+  copies as **Restore that failed kept from** (its time), with the down-arrow button (**Download**)
+  and the bin button (**Delete**); the next restore that fails replaces it.
 - **Clean up now** shows only when it would delete something: the unpinned
   backups older than your newest **Number of backups kept** (see
   [Retention](#retention)), for example after you lower the number. It shows
@@ -3620,9 +3624,9 @@ couldn't, and why.
 
 Nothing in the `backups` folder is hidden. A backup file there that isn't in
 HOPS's list of backups (one you copied in by hand, say) is listed below the
-backups by its file name, with **Download** and the bin button (**Delete**): HOPS can't
-restore it as it is and never deletes it by itself. To use it, click its
-**Download**, then add the file with **Add a backup from a file**. A backup whose file isn't in the folder stays
+backups by its file name, with the down-arrow button (**Download**) and the bin button (**Delete**): HOPS can't
+restore it as it is and never deletes it by itself. To use it, click the down-arrow
+button (**Download**) on its row, then add the file with **Add a backup from a file**. A backup whose file isn't in the folder stays
 in the list and says so; its **Restore**, **Download** and pin are dimmed.
 If you moved the file, put it back and reload the page; if it is gone for
 good, the bin button (**Delete**) on its row takes it off the list. If the whole `backups` folder is
@@ -3675,8 +3679,8 @@ What you may see:
   notice links to **Settings › Backups** and **Settings › Database**. In place of the
   safety backup, HOPS keeps a copy of the damaged database in its data
   folder. It is listed on **Settings › Backups** as *Damaged copy kept from*
-  the time it was made, with **Download** and **Delete** (which asks first).
-  HOPS never deletes it by itself. **Download** leaves out its sign-in
+  the time it was made, with the down-arrow button (**Download**) and the bin button (**Delete**, which asks first).
+  HOPS never deletes it by itself. Its download leaves out its sign-in
   records and secret keys, as every backup does, when the damage allows; when
   it doesn't, HOPS says so first, because that copy still holds them: keep it
   to yourself. After a factory reset over a damaged database, HOPS also makes
