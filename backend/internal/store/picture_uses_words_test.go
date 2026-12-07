@@ -24,3 +24,46 @@ func TestPictureUsesWordsNamesSeveralTilesOfOneFolderOnce(t *testing.T) {
 		t.Errorf("nothing used it: %q %q", s, c)
 	}
 }
+
+// Review 3.6c list r12, R12-5: one exact case for each branch of the words: a dashboard's and a tab's slideshow, several
+// tabs, a tab and a tile of that tab, a note and a script tile, and an icon and a background together.
+func TestPictureUsesWordsEveryBranch(t *testing.T) {
+	at := func(kind, name, tab string) Place {
+		return Place{Kind: kind, Name: name, Dashboard: "Home", Tab: tab}
+	}
+	const open = "open the dashboard, click the pencil in the top bar, then "
+	for _, c := range []struct {
+		name          string
+		uses          []PictureUse
+		shows, clicks string
+	}{
+		{"a dashboard's slideshow", []PictureUse{{Place: Place{Kind: PlaceDashboard, Dashboard: "Home"}, Background: true, Slideshow: true}},
+			`Dashboard "Home": the dashboard's slideshow goes on without it`,
+			open + "Dashboard in the bar at the bottom, and choose a background"},
+		{"a tab's slideshow", []PictureUse{{Place: at(PlaceTab, "", "Main"), Background: true, Slideshow: true}},
+			`Dashboard "Home", tab "Main": the tab's slideshow goes on without it`,
+			open + "the pencil next to the tab's name, and choose a background"},
+		{"several tabs", []PictureUse{{Place: at(PlaceTab, "", "Main")}, {Place: at(PlaceTab, "", "Media")}},
+			`Dashboard "Home", tab "Main": the tab now shows HOPS's plain icon. Dashboard "Home", tab "Media": the tab now shows HOPS's plain icon`,
+			open + "the pencil next to each tab's name, and click Edit icon"},
+		{"a tab and a tile of it", []PictureUse{{Place: at(PlaceTab, "", "Main")}, {Place: at(KindLink, "Router", "Main")}},
+			`Dashboard "Home", tab "Main": the tab and the tile "Router" now show HOPS's plain icon`,
+			open + "the pencil next to the tab's name or the tile's pencil, and click Edit icon"},
+		{"a note and a script tile", []PictureUse{{Place: at(KindNote, "Read me", "Main")}, {Place: at(KindScript, "Reboot", "Main")}},
+			`Dashboard "Home", tab "Main": the note "Read me" and the script tile "Reboot" now show HOPS's plain icon`,
+			open + "the note's pencil or the script tile's pencil, and click Edit icon"},
+		{"an icon and a background", []PictureUse{{Place: at(KindLink, "Router", "Main")}, {Place: at(KindFolder, "Tools", "Main"), Background: true}},
+			`Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon. Dashboard "Home", tab "Main": the folder "Tools" now shows what's behind it`,
+			open + "the tile's pencil or the folder's pencil, and click Edit icon or choose a background"},
+	} {
+		name := c.name
+		shows, clicks := PictureUsesWords(c.uses)
+		t.Logf("IMPORT words (%s): %s. To use the picture: %s.", name, shows, clicks)
+		if shows != c.shows {
+			t.Errorf("%s shows:\n got %q\nwant %q", name, shows, c.shows)
+		}
+		if clicks != c.clicks {
+			t.Errorf("%s clicks:\n got %q\nwant %q", name, clicks, c.clicks)
+		}
+	}
+}
