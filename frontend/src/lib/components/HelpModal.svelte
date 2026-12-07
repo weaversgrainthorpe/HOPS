@@ -2,6 +2,7 @@
   import { ICON_PARTS_WORDS, ICON_TOTAL_ABOUT } from '$lib/icons/iconCountWords';
   import Icon from '@iconify/svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
+  import { ABOUT_BUTTON_WHERE } from '$lib/utils/reportWhere';
 
   interface Props {
     onClose: () => void;
@@ -433,7 +434,7 @@
               <Icon icon="mdi:information-outline" width="24" />
               <div>
                 <strong>About HOPS</strong>
-                <p>The ⓘ button in the top bar shows this HOPS's version, its data folder, and what the last Check now found out about a newer HOPS on GitHub, and when, with a link to what's new and how to upgrade. A dot on ⓘ means that check found one. HOPS never checks GitHub by itself: only an admin pressing Check now asks. It sends nothing about you; GitHub sees this server's IP address.</p>
+                <p>About HOPS ({ABOUT_BUTTON_WHERE}) shows this HOPS's version, its data folder, and what the last Check now found out about a newer HOPS on GitHub, and when, with a link to what's new and how to upgrade. A dot on ⓘ (or on ☰, when About HOPS is in its menu) means that check found one. HOPS never checks GitHub by itself: only an admin pressing Check now asks. It sends nothing about you; GitHub sees this server's IP address.</p>
               </div>
             </div>
             <div class="feature">

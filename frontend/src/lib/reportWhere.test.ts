@@ -49,13 +49,16 @@ function placeJoinedBadly(text: string): string[] {
   return bad;
 }
 
-/** The lines (outside comments) that type "the ⓘ in the top bar" themselves instead of using ABOUT_BUTTON_WHERE. */
+/** Where About HOPS is opened, however it is typed: "the ⓘ in the top bar", "the i …", "the ⓘ button …" (review r20, R20-1). */
+const ABOUT_PLACE_TYPED = /(ⓘ|\bi)( button)? in the top bar/;
+
+/** The lines (outside comments) that type where About HOPS is themselves instead of using ABOUT_BUTTON_WHERE. */
 function aboutPlaceRetyped(text: string, file = ''): string[] {
   const bad: string[] = [];
   text.split('\n').forEach((line, i) => {
     const t = line.trim();
     if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*') || t.startsWith('<!--')) return;
-    if (!line.includes('ⓘ in the top bar')) return;
+    if (!ABOUT_PLACE_TYPED.test(line)) return;
     if (file.endsWith(join('utils', 'reportWhere.ts')) && t === `export const ABOUT_BUTTON_WHERE = '${ABOUT_BUTTON_WHERE}';`) return;
     bad.push(`${i + 1}: ${t}`);
   });
@@ -122,5 +125,9 @@ describe('where to report a problem', () => {
     expect(aboutPlaceRetyped("export const ABOUT_BUTTON_WHERE = 'the ⓘ in the top bar, or in its ☰ menu';", join('src', 'lib', 'utils', 'reportWhere.ts'))).toHaveLength(0);
     expect(aboutPlaceRetyped('<p>(About HOPS, {ABOUT_BUTTON_WHERE}, shows where it is)</p>')).toHaveLength(0);
     expect(aboutPlaceRetyped('// the ⓘ in the top bar')).toHaveLength(0);
+    // Review 3.6c list r20, R20-1: the place however it is typed.
+    expect(aboutPlaceRetyped('<p>(About HOPS, the i in the top bar, shows where it is)</p>')).toHaveLength(1);
+    expect(aboutPlaceRetyped('<p>The ⓘ button in the top bar shows</p>')).toHaveLength(1);
+    expect(aboutPlaceRetyped('<p>click the pencil in the top bar</p>')).toHaveLength(0);
   });
 });
