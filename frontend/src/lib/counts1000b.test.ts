@@ -21,11 +21,13 @@ describe('more counts over 999', () => {
     const others = Array.from({ length: 1200 }, () => ({ lastActive: 'x' }));
     expect(alsoAffectedText({ otherSignIns: others, editing: [] } as unknown as AlsoAffected)).toContain('signed in on 1,200 other browsers');
   });
-  it('"1,500 pictures from the file", "Left out 1,200 things"', () => {
-    const r = { success: true, message: '', assetsFailed: Array.from({ length: 1500 }, (_, i) => `p${i}`), skipped: Array.from({ length: 1200 }, (_, i) => `s${i}`) } as unknown as ImportResult;
+  // Review 3.6c list r10, R10-7 and R10-8: the server counts the pictures that couldn't be added (counted.Words, with
+  // its thousands separator) and words each one; the page lists each line as it is, and nothing is "left out".
+  it('1,500 pictures that couldn\'t be added are 1,500 lines, as the server words them', () => {
+    const r = { success: true, message: '', assetsFailed: Array.from({ length: 1500 }, (_, i) => `The icon "p${i}.png" couldn't be added.`) } as unknown as ImportResult;
     const out = importProblems(r);
-    expect(out.some((l) => l.startsWith('1,500 pictures from the file'))).toBe(true);
-    expect(out.some((l) => l.startsWith('Left out 1,200 things from the file'))).toBe(true);
+    expect(out.filter((l) => /^The icon "p\d+\.png" couldn't be added\.$/.test(l))).toHaveLength(1500);
+    expect(out.some((l) => l.startsWith('Left out'))).toBe(false);
   });
   it('Discovery\'s Your domain line: "1,500 rows have a machine name"', () => {
     const rows = Array.from({ length: 1500 }, () => ({ domainCheck: { outcome: 'zz-unknown' } })) as never;
