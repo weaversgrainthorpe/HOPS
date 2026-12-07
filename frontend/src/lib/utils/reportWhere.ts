@@ -4,8 +4,15 @@ import { ABOUT_LABEL } from '$lib/stores/latestVersion';
 export const REPORT_ISSUE_LABEL = 'Report issue';
 
 /**
- * Where to report a fault in HOPS, in the one wording every "please report it" uses (review 3.6c list r18, R18-1; R29 7,
- * R5, tenet 12): the ⓘ in the top bar opens About HOPS, whose Report issue opens the issues page. The server's twin is
- * plainerr.ReportWhere, checked to be the same words (reportWhere.test.ts).
+ * Where About HOPS is opened, said one way everywhere (review 3.6c list r19, R19-1; R5, tenet 12): its ⓘ button is in
+ * the top bar, and moves into the bar's ☰ menu when the bar is short of room (Navbar's helpInMenu). The server's twin
+ * is plainerr.AboutButtonWhere, checked to be the same words (reportWhere.test.ts).
  */
-export const REPORT_WHERE = `${ABOUT_LABEL} (the ⓘ in the top bar) › ${REPORT_ISSUE_LABEL}`;
+export const ABOUT_BUTTON_WHERE = 'the ⓘ in the top bar, or in its ☰ menu';
+
+/**
+ * Where to report a fault in HOPS, in the one wording every "please report it" uses (review 3.6c list r18, R18-1; r19,
+ * R19-1; R29 7, R5, tenet 12): About HOPS's Report issue opens the issues page. A request joins it with " in ", never a
+ * colon. The server's twin is plainerr.ReportWhere, checked to be the same words (reportWhere.test.ts).
+ */
+export const REPORT_WHERE = `${ABOUT_LABEL} (${ABOUT_BUTTON_WHERE}) › ${REPORT_ISSUE_LABEL}`;

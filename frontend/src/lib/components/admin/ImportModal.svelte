@@ -164,12 +164,28 @@
   {/if}
 {/snippet}
 
+<!-- The footer holds Cancel and Import until the result; then the dialog only shows information, so it has no footer,
+     only the × (UI rulebook §30, as About HOPS and Manage categories; ScriptRunPopup passes its footer the same way). -->
+{#snippet importFooter()}
+  <div class="modal-actions">
+    {#if refused || emptyReading}
+      <p class="hint footer-why" data-testid="import-off-why">Import is off: HOPS can't import this file (see above).</p>
+    {/if}
+    {#if importing && copyTotal > 0}
+      <p class="hint footer-why" role="status" data-testid="import-copying">{importingText(copyTotal)}</p>
+    {/if}
+    <ActionButton action="cancel" onclick={onClose} />
+    <Button data-testid="import-confirm" icon="mdi:import" loading={importing} disabled={!ready || checking || importing} onclick={handleImport}>{importing ? 'Importing…' : 'Import'}</Button>
+  </div>
+{/snippet}
+
 <Modal
   id="import-config"
   title="Import dashboards"
   titleIcon="mdi:import"
   onClose={onClose}
   size="medium"
+  footer={done || partial ? undefined : importFooter}
 >
   {#if error}
     <div class="alert-error problem" role="alert" data-testid="import-error">
@@ -359,22 +375,6 @@
       </div>
     {/if}
   {/if}
-
-  {#snippet footer()}
-    <div class="modal-actions">
-      {#if (refused || emptyReading) && !done && !partial}
-        <p class="hint footer-why" data-testid="import-off-why">Import is off: HOPS can't import this file (see above).</p>
-      {/if}
-      <!-- Done: only the × (an information-only dialog has no footer Close). -->
-      {#if importing && copyTotal > 0}
-        <p class="hint footer-why" role="status" data-testid="import-copying">{importingText(copyTotal)}</p>
-      {/if}
-      {#if !done && !partial}
-        <ActionButton action="cancel" onclick={onClose} />
-        <Button data-testid="import-confirm" icon="mdi:import" loading={importing} disabled={!ready || checking || importing} onclick={handleImport}>{importing ? 'Importing…' : 'Import'}</Button>
-      {/if}
-    </div>
-  {/snippet}
 </Modal>
 
 <style>

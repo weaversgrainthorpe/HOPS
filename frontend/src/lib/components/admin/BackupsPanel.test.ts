@@ -165,6 +165,18 @@ describe('BackupsPanel', () => {
     expect(await screen.findByText(/HOPS couldn't make its start-up backup .*permission denied/)).toBeTruthy();
   });
 
+  // Review 3.6c list r19, R19-1 (R5, tenet 12): the clean-up that couldn't delete says where About HOPS is the one way
+  // (the ⓘ in the top bar, or in its ☰ menu when the bar is short of room).
+  it('a clean-up of deleted pictures that failed says where the data folder is shown, the one way', async () => {
+    listed({ backups: [backup], problems: [{ kind: 'attic-delete-failed', at: '2026-10-25T09:00:00Z', reason: 'the disk is full' }] });
+    render(BackupsPanel);
+    const text = (await screen.findByText(/^Deleted pictures couldn't be cleaned up \(/)).textContent!;
+    expect(text).toMatch(/^Deleted pictures couldn't be cleaned up \(.+\): the disk is full\. /);
+    expect(text.replace(/^.*?\): /, '')).toBe(
+      "the disk is full. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is)."
+    );
+  });
+
   // Task 199: the safety backup before an upgrade that couldn't be made names the upgrade and says the next
   // start tries again; what HOPS couldn't read or record about the version that ran is shown as HOPS words it.
   it('says which upgrade the failed safety backup was for, and what HOPS noted about the version', async () => {
@@ -944,7 +956,7 @@ describe('BackupsPanel', () => {
     listed({ backups: [backup], leftovers: { backupFiles: [], pictureFiles: [], notBackupFiles: ['hops-backup-2026-01-02_03-04-05Z_manual.db.gz'] } });
     render(BackupsPanel);
     expect((await screen.findByTestId('not-backup-files')).textContent?.replace(/\s+/g, ' ')).toContain(
-      "HOPS's backups folder holds a folder or link named like a backup: hops-backup-2026-01-02_03-04-05Z_manual.db.gz. HOPS leaves it alone. Remove it yourself from the backups folder inside HOPS's data folder (About HOPS, the ⓘ in the top bar, shows where that is)."
+      "HOPS's backups folder holds a folder or link named like a backup: hops-backup-2026-01-02_03-04-05Z_manual.db.gz. HOPS leaves it alone. Remove it yourself from the backups folder inside HOPS's data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where that is)."
     );
   });
 
@@ -952,7 +964,7 @@ describe('BackupsPanel', () => {
     listed({ backups: [{ ...backup, fileMissing: true }] });
     render(BackupsPanel);
     expect((await screen.findByTestId('backup-file-missing')).textContent).toContain(
-      "This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back there (About HOPS, the ⓘ in the top bar, shows where the data folder is) and reload this page. If it is gone for good, the bin button (Delete) on this row takes it off the list."
+      "This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back there (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where the data folder is) and reload this page. If it is gone for good, the bin button (Delete) on this row takes it off the list."
     );
     expect(screen.queryByRole('link', { name: /^Download the backup from / })).toBeNull();
     expect(screen.getByRole('button', { name: ROW_RESTORE })).toBeDisabled();

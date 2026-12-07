@@ -263,6 +263,28 @@ describe('ImportModal', () => {
     expect(within(box).getByTestId('import-notes')).toHaveTextContent('The tile "A" on dashboard "Garage" (was "custom") is now Medium.');
   });
 
+  // Review 3.6c list r19, R19-3 (tenet 12, UI rulebook §30; About HOPS and Manage categories): a result only shows
+  // information, so the dialog has no footer then (no empty band under the card), only the ×; before a result the
+  // footer holds Cancel and Import.
+  it('after a result, green or amber, the dialog has no footer, only the ×; before one the footer holds Cancel and Import', async () => {
+    for (const assetsFailed of [[], ['/icons/a.png: bad']]) {
+      vi.mocked(api.importConfig).mockResolvedValueOnce({ success: true, message: 'From a HOPS 3 export: added 1 dashboard, "Garage".', assetsFailed });
+      const { unmount } = render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
+      await toChoices();
+      const dlg = screen.getByRole('dialog');
+      const before = dlg.querySelector('.modal-footer');
+      expect(before).not.toBeNull();
+      expect(within(before as HTMLElement).getByRole('button', { name: /^Cancel$/ })).toBeTruthy();
+      expect(within(before as HTMLElement).getByRole('button', { name: /^Import$/ })).toBeTruthy();
+      await fireEvent.click(within(screen.getAllByTestId('import-row')[0]).getByRole('radio', { name: /^Skip/ }));
+      await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+      await screen.findByTestId(assetsFailed.length ? 'import-warning' : 'import-success');
+      expect(dlg.querySelector('.modal-footer')).toBeNull();
+      expect(dlg.querySelector('.modal-header .close-btn')).not.toBeNull();
+      unmount();
+    }
+  });
+
   // Review 3.6c list r9, R9-2 (tenet 12, R10; owner O1): both result boxes are HOPS's one card look,
   // .status-banner.boxed (green: its tone-success), a bold title first, the summary in the page's own colour; the
   // dialog has no box colours of its own.

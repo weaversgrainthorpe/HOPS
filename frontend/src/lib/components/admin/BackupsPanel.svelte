@@ -31,6 +31,7 @@
   import { paginate, readPageSize } from '$lib/utils/pager';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, updatingText, START_REFUSED_TEXT, type RestartRuntime } from '$lib/settings/restartHops';
+  import { ABOUT_BUTTON_WHERE } from '$lib/utils/reportWhere';
 
   /**
    * What Add a backup from a file takes: a HOPS backup (.zip), an older database file (.db), or a compressed
@@ -703,7 +704,7 @@
     }
     if (p.kind === BACKUP_PROBLEMS.restoreImages || p.kind === BACKUP_PROBLEMS.restoreBackgrounds) return `${p.reason} (${at}).`;
     if (p.kind === BACKUP_PROBLEMS.atticBlocked) return `Deleted pictures couldn't be cleaned up, so none were deleted (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;
-    if (p.kind === BACKUP_PROBLEMS.atticDeleteFailed) return `Deleted pictures couldn't be cleaned up (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, shows where it is).`;
+    if (p.kind === BACKUP_PROBLEMS.atticDeleteFailed) return `Deleted pictures couldn't be cleaned up (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, ${ABOUT_BUTTON_WHERE}, shows where it is).`;
     if (p.kind === BACKUP_PROBLEMS.atticLarge || p.kind === BACKUP_PROBLEMS.atticIndexRebuilt) return `${p.reason} (${at}).`;
     // A picture file HOPS no longer needs and couldn't delete: HOPS's own sentence; the file is counted below.
     if (p.kind === BACKUP_PROBLEMS.pictureSweep) {
@@ -880,7 +881,7 @@
         <span>
           HOPS's backups folder holds {notBackupFiles.length === 1 ? 'a folder or link' : `${formatCount(notBackupFiles.length)} folders or links`} named like a backup:
           {notBackupFiles.join(', ')}. HOPS leaves {notBackupFiles.length === 1 ? 'it' : 'them'} alone. Remove {notBackupFiles.length === 1 ? 'it' : 'them'} yourself
-          from the backups folder inside HOPS's data folder (About HOPS, the ⓘ in the top bar, shows where that is).
+          from the backups folder inside HOPS's data folder (About HOPS, {ABOUT_BUTTON_WHERE}, shows where that is).
         </span>
       </div>
     {/if}
@@ -1018,7 +1019,7 @@
                 <span class="unchecked-note" data-testid="backup-unchecked">Made while HOPS couldn't check its database, so it may hold the same damage.</span>
               {/if}
               {#if backup.fileMissing}
-                <span class="backup-problem" data-testid="backup-file-missing"><Icon icon="mdi:alert-circle-outline" width="16" /> This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back there (About HOPS, the ⓘ in the top bar, shows where the data folder is) and reload this page. If it is gone for good, {DELETE_BUTTON} on this row takes it off the list.</span>
+                <span class="backup-problem" data-testid="backup-file-missing"><Icon icon="mdi:alert-circle-outline" width="16" /> This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back there (About HOPS, {ABOUT_BUTTON_WHERE}, shows where the data folder is) and reload this page. If it is gone for good, {DELETE_BUTTON} on this row takes it off the list.</span>
               {/if}
             </div>
             <div class="backup-actions">
