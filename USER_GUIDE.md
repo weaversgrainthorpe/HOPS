@@ -4120,7 +4120,7 @@ turns sending on again when HOPS restarts. Dashboard exports don't include them.
 
 ### Newer versions
 
-Signed in, **About HOPS** (the ⓘ button in the top bar) says, under the
+Signed in, **About HOPS** (the ⓘ in the top bar, or in its ☰ menu) says, under the
 version, whether a newer HOPS was out the
 last time you pressed **Check now**. HOPS never checks by itself, so until you press it About
 HOPS says: *HOPS doesn't check by itself. Check now asks GitHub for the
@@ -4129,12 +4129,12 @@ address.* After a check it says what was found and when:
 
 - **A newer HOPS is available: 3.2.1.** with a **What's new and how to
   upgrade →** link to that release's page on GitHub (it opens in a new
-  tab). A small dot on the ⓘ button says the same, for you only: people
+  tab). A small dot on ⓘ (or on ☰, when About HOPS is in its menu) says the same, for you only: people
   who aren't signed in never see it.
 - **You have the latest HOPS (checked 10:42).**
 - **You're running HOPS 3.2.0, newer than the latest release on GitHub (3.1.0). Checked 10:42.** You are
   running a version GitHub's latest full release hasn't reached (a test or
-  pre-release build). There is no dot on the ⓘ button for this.
+  pre-release build). There is no dot for this.
 - **Couldn't check GitHub for a newer HOPS:** and the reason (for example
   *couldn't reach GitHub (couldn't look up api.github.com)*, or *GitHub
   answered 403 (rate limit)*), and when HOPS tried. Press **Check now**
@@ -4143,8 +4143,8 @@ address.* After a check it says what was found and when:
 
 **Check now** asks GitHub (at most once a minute). It is the only thing
 that does: HOPS never asks GitHub on its own, not at start-up, not on a
-timer, and not when someone who isn't signed in opens a page. The dot on
-the ⓘ button shows only while your last check found a newer version. People who aren't signed in see
+timer, and not when someone who isn't signed in opens a page. The dot
+shows only while your last check found a newer version. People who aren't signed in see
 only which version this is: nothing about newer versions.
 
 **What is sent.** The number of HOPS's latest full release is requested
@@ -4201,7 +4201,7 @@ this.
 If it finds HOPS data in more than one folder, or in none, or can't look
 inside a folder (then run it with `sudo`), it changes nothing and lists
 what it found and where it looked; run it again with
-`--data <folder>` to say which folder. **About HOPS** (the ⓘ button, signed
+`--data <folder>` to say which folder. **About HOPS** (the ⓘ in the top bar, or in its ☰ menu; signed
 in) shows the data folder of the HOPS you are using. The sign-in dialog's
 **Forgot password?** link shows the same steps.
 

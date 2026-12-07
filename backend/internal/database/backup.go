@@ -2015,8 +2015,8 @@ func (bm *BackupManager) RecordTempFilesLeft(err error) {
 	defer bm.mu.Unlock()
 	bm.tempLeft = &BackupProblem{Kind: ProblemTempFilesLeft, At: time.Now().UTC(),
 		Reason: "HOPS couldn't remove the temporary files an interrupted backup, upload, download or restore left in its data folder (" + plainerr.Reason(err) +
-			"). They take room but change nothing; HOPS tries again when it next starts. If this stays, check that HOPS can use its data folder " +
-			"(About HOPS, " + plainerr.AboutButtonWhere + ", shows where it is)"}
+			"). They take room but change nothing; HOPS tries again when it next starts. If this stays, check that HOPS can use its data folder; " +
+			"About HOPS (" + plainerr.AboutButtonWhere + ") shows where it is"}
 }
 
 // unreadableReason: a backup file that can't be opened (as against damaged).

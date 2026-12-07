@@ -48,8 +48,8 @@ func TestDataFolderNoticesSayWhereAboutIs(t *testing.T) {
 	t.Logf("NOTICE temporary files HOPS couldn't remove: %s", left)
 	if want := "HOPS couldn't remove the temporary files an interrupted backup, upload, download or restore left in its data folder " +
 		"(HOPS isn't allowed to use a file in its data folder). They take room but change nothing; HOPS tries again when it next " +
-		"starts. If this stays, check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows " +
-		"where it is) (7 Dec 2026, 16:00)."; left != want {
+		"starts. If this stays, check that HOPS can use its data folder; About HOPS (the ⓘ in the top bar, or in its ☰ menu) shows " +
+		"where it is (7 Dec 2026, 16:00)."; left != want {
 		t.Errorf("temporary files HOPS couldn't remove:\n got %q\nwant %q", left, want)
 	}
 }
