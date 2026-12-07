@@ -459,11 +459,11 @@ describe('ImportModal preview', () => {
 
   it('a file HOPS reads as empty says so, and Import is off with the reason (review I5)', async () => {
     vi.mocked(api.previewImport).mockRejectedValue(
-      httpError('Not imported: HOPS read this Homer file, but it is empty: it has no services with items in them, no header links and no message, so there is nothing to import. Nothing was imported.', 400)
+      httpError('Not imported: HOPS read this Homer file, but it is empty: it has no services with links in them, no header links and no message, so there is nothing to import. Nothing was imported.', 400)
     );
     render(ImportModal, { props: { onClose: vi.fn() } });
     await pickFile();
-    expect(await screen.findByTestId('import-refused')).toHaveTextContent('it is empty: it has no services with items');
+    expect(await screen.findByTestId('import-refused')).toHaveTextContent('it is empty: it has no services with links');
     expect(screen.getByRole('button', { name: /^Import$/ })).toBeDisabled();
     expect(screen.getByTestId('import-off-why')).toHaveTextContent('Import is off');
   });

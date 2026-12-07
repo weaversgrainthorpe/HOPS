@@ -78,7 +78,7 @@ func (u *unopenable) keep(name, address string) bool {
 	return false
 }
 
-// notes is the result's line for the items left out, or nil.
+// notes is the result's line for the tiles (what: "tile", or Heimdall's "app") left out, or nil.
 func (u *unopenable) notes(what string) []string {
 	if len(u.items) == 0 {
 		return nil
@@ -94,9 +94,10 @@ func (u *unopenable) notes(what string) []string {
 		if len(u.folders) > 1 {
 			in = "each"
 		}
-		folders = fmt.Sprintf(" No folder was made for %s, because every item in %s was left out: %s.", countNoun(len(u.folders), "folder"), in, noteList(u.folders))
+		folders = fmt.Sprintf(" No folder was made for %s, because every %s in %s was left out: %s.", countNoun(len(u.folders), "folder"), what, in, noteList(u.folders))
 	}
-	return []string{fmt.Sprintf("Not brought in: %s with no address a tile can open: %s.%s To add one, make a tile in edit mode and give it an address HOPS can open.", countNoun(len(u.items), what), shown, folders)}
+	// The HOPS-file import's words for the same fact (review 3.6c list r14, R14-1; tenet 12).
+	return []string{fmt.Sprintf("Not brought in: %s with an address HOPS can't open: %s.%s To add one, make a tile in edit mode and give it an address HOPS can open.", countNoun(len(u.items), what), shown, folders)}
 }
 
 // linksFolder makes the "Links" folder from the header links (nil when none can be a tile), and

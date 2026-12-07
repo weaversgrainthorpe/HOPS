@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/models"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -190,10 +191,7 @@ func noteListAsIs(entries []string, total ...int) string {
 // quotedName is a name of the file for a note: trimmed, at most 80 characters (a note never repeats a huge value),
 // "Untitled" when blank, in double quotes (R7; review 3.6c list r13, R13-4).
 func quotedName(name string) string {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		name = "Untitled"
-	}
+	name = configdoc.Untitled(strings.TrimSpace(name))
 	if c, cut := capRunes(name, 80); cut {
 		name = c + "…"
 	}
@@ -376,7 +374,7 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	}
 	notes = append(notes, messageNotes...)
 	notes = append(notes, linksNote("Homer's", linksLeft)...)
-	notes = append(notes, unusable.notes("item")...)
+	notes = append(notes, unusable.notes("tile")...)
 	notes = append(notes, tiles.notes()...)
 	notes = append(notes, folders.notes()...)
 	page := pageLeftOut("Homer's", raw, []string{"title", "services", "links", "message", "subtitle"}, []pageKind{
@@ -393,10 +391,10 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	}
 	notes = append(notes, page...)
 	if tileCount(dashboard) == 0 && len(unusable.items) > 0 {
-		return nil, nil, noneOpenable("Homer file", "item", unusable)
+		return nil, nil, noneOpenable("Homer file", "tile", unusable)
 	}
 	if tileCount(dashboard) == 0 {
-		return nil, nil, &FormatError{ProblemEmpty, "HOPS read this Homer file, but it is empty: it has no services with items in them, no header links and no message, so there is nothing to import."}
+		return nil, nil, &FormatError{ProblemEmpty, "HOPS read this Homer file, but it is empty: it has no services with links in them, no header links and no message, so there is nothing to import."}
 	}
 	if err := placementsProblem(tileCount(dashboard), folderCount(dashboard)); err != nil {
 		return nil, nil, err
@@ -484,7 +482,7 @@ func capDashy(d *DashyConfig, f *importFields) {
 // noneOpenable is the refusal of a file whose every item was left out for its address: nothing is
 // left to import, and the reason is the items' own.
 func noneOpenable(what, noun string, u *unopenable) error {
-	return &FormatError{ProblemEmpty, fmt.Sprintf("HOPS read this %s, but none of its %ss has an address a tile can open, so there is nothing to import. %s", what, noun, strings.TrimPrefix(u.notes(noun)[0], "Not brought in: "))}
+	return &FormatError{ProblemEmpty, fmt.Sprintf("HOPS read this %s, but none of its %ss has an address HOPS can open, so there is nothing to import. %s", what, noun, strings.TrimPrefix(u.notes(noun)[0], "Not brought in: "))}
 }
 
 // homerOpenMode is how a tile opens, from a Homer target; another kind of target is listed (when
@@ -813,7 +811,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 			"other Dashy pages, each in a file of its own; to bring them in, import each of those files too")+": "+noteList(pages)+".")
 	}
 	notes = append(notes, linksNote("Dashy's", linksLeft)...)
-	notes = append(notes, unusable.notes("item")...)
+	notes = append(notes, unusable.notes("tile")...)
 	notes = append(notes, tiles.notes()...)
 	notes = append(notes, folders.notes()...)
 	// The page-wide settings: the top level, and pageInfo's own fields (named pageInfo.<field>).
@@ -840,10 +838,10 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 	}
 	notes = append(notes, pageNote...)
 	if tileCount(dashboard) == 0 && len(unusable.items) > 0 {
-		return nil, nil, noneOpenable("Dashy file", "item", unusable)
+		return nil, nil, noneOpenable("Dashy file", "tile", unusable)
 	}
 	if tileCount(dashboard) == 0 {
-		return nil, nil, &FormatError{ProblemEmpty, "HOPS read this Dashy file, but it is empty: it has no sections with items in them (a section with only widgets has nothing HOPS can show) and no header links, so there is nothing to import."}
+		return nil, nil, &FormatError{ProblemEmpty, "HOPS read this Dashy file, but it is empty: it has no sections with links in them (a section with only widgets has nothing HOPS can show) and no header links, so there is nothing to import."}
 	}
 	if err := placementsProblem(tileCount(dashboard), folderCount(dashboard)); err != nil {
 		return nil, nil, err

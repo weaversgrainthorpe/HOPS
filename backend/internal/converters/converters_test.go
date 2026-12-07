@@ -62,8 +62,8 @@ func TestDetectFormatProblems(t *testing.T) {
 		{"not yaml", []byte("title: ok\nbad: [unclosed\n"), ProblemUnreadable, []string{"HOPS couldn't read line", "isn't YAML or JSON"}},
 		{"tab-indented", []byte("a:\n\tb: 1\n"), ProblemUnreadable, []string{"line 2 (`b: 1`)"}},
 		{"unknown yaml", []byte("hello: world\n"), ProblemNotDashboard, []string{"isn't a dashboard file HOPS knows", "services", "sections", "title and url", `"hello"`}},
-		{"other list", []byte(`[{"name":"x"}]`), ProblemNotDashboard, []string{"a list of 1 entry, but not Heimdall's apps"}},
-		{"other list of two", []byte(`[{"name":"x"},{"name":"y"}]`), ProblemNotDashboard, []string{"a list of 2 entries, but"}},
+		{"other list", []byte(`[{"name":"x"}]`), ProblemNotDashboard, []string{"This file is a list, but not of Heimdall's apps."}},
+		{"other list of two", []byte(`[{"name":"x"},{"name":"y"}]`), ProblemNotDashboard, []string{"This file is a list, but not of Heimdall's apps."}},
 		{"scalar", []byte("42"), ProblemNotDashboard, []string{"a single value"}},
 		{"empty map", []byte("{}"), ProblemEmpty, []string{"empty"}},
 		{"empty list", []byte("[]"), ProblemEmpty, []string{"empty list"}},
@@ -100,9 +100,9 @@ func TestConvertEmptyIsRefused(t *testing.T) {
 		conv func([]byte) ([]byte, []string, error)
 		want string
 	}{
-		"homer, no services":   {"title: x\nservices: []\n", ConvertFromHomer, "no services with items"},
-		"homer, empty service": {"title: x\nservices:\n  - name: A\n    items: []\n", ConvertFromHomer, "no services with items"},
-		"dashy, no sections":   {"pageInfo:\n  title: x\nsections: []\n", ConvertFromDashy, "no sections with items"},
+		"homer, no services":   {"title: x\nservices: []\n", ConvertFromHomer, "no services with links"},
+		"homer, empty service": {"title: x\nservices:\n  - name: A\n    items: []\n", ConvertFromHomer, "no services with links"},
+		"dashy, no sections":   {"pageInfo:\n  title: x\nsections: []\n", ConvertFromDashy, "no sections with links"},
 		"dashy, widgets only":  {"sections:\n  - name: W\n    widgets:\n      - type: clock\n", ConvertFromDashy, "only widgets"},
 	} {
 		if c.conv == nil {

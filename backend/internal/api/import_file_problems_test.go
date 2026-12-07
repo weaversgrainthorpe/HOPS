@@ -122,8 +122,8 @@ func TestImport_CantReadReasons(t *testing.T) {
 		"empty map":  {[]byte("{}"), []string{"empty"}},
 		"comments":   {[]byte("# only a comment\n"), []string{"empty"}},
 		// Read as Homer or Dashy, but nothing in it to import (review I5).
-		"homer, no services": {[]byte("title: x\nservices: []\n"), []string{"Homer file", "empty", "no services with items"}},
-		"dashy, no sections": {[]byte("sections: []\n"), []string{"Dashy file", "empty", "no sections with items"}},
+		"homer, no services": {[]byte("title: x\nservices: []\n"), []string{"Homer file", "empty", "no services with links"}},
+		"dashy, no sections": {[]byte("sections: []\n"), []string{"Dashy file", "empty", "no sections with links"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			body, ct := importBody(t, c.data)

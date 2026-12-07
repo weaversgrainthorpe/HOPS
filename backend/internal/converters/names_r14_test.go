@@ -25,7 +25,7 @@ sections:
 		t.Errorf("Dashy emoji:\n got %q\nwant %q", n, want)
 	}
 	// A nameless tile left out for its address.
-	n = noteWith(t, notes, "with no address a tile can open")
+	n = noteWith(t, notes, "with an address HOPS can't open")
 	t.Logf("IMPORT note (Dashy, a nameless tile left out): %s", n)
 	if !strings.Contains(n, `open: "Untitled": its address`) {
 		t.Errorf("Dashy nameless: %q", n)

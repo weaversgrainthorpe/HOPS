@@ -119,7 +119,7 @@ func TestImportDashyClipboardItemLeftOut(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
-	const line = `Not brought in: 6 items with no address a tile can open: "Copy SSH command": its address "ssh admin@198.51.100.5"`
+	const line = `Not brought in: 6 tiles with an address HOPS can't open: "Copy SSH command": its address "ssh admin@198.51.100.5"`
 	code, resp := c.importFileWith(data, map[string]string{"preview": "true"})
 	if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), line) {
 		t.Fatalf("preview: %d %v", code, resp)

@@ -66,9 +66,9 @@ func TestBadAddressLeftOutHomer(t *testing.T) {
 	}
 	everyAddressOpens(t, d)
 	notesContain(t, notes,
-		`Not brought in: 4 items with no address a tile can open: "Copy SSH command": its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
+		`Not brought in: 4 tiles with an address HOPS can't open: "Copy SSH command": its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
 		// Fix round 1: a folder emptied by left-out items isn't made, and says so.
-		"No folder was made for 1 folder, because every item in it was left out: \"Dead\".",
+		"No folder was made for 1 folder, because every tile in it was left out: \"Dead\".",
 		// Ruling: an item with no address (Homer's Weather card) is left out and listed, as Dashy and
 		// Heimdall items and header links are, never a tile that opens nothing.
 		`"Weather": it has no address`,
@@ -93,12 +93,12 @@ func TestBadAddressLeftOutDashy(t *testing.T) {
 	}
 	everyAddressOpens(t, d)
 	notesContain(t, notes,
-		`Not brought in: 6 items with no address a tile can open: "Copy SSH command": its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
+		`Not brought in: 6 tiles with an address HOPS can't open: "Copy SSH command": its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
 		`"No address": it has no address`,
 		`"Sub bad": its address "data:text/html,hello" isn't one HOPS can open`,
 		`"docker-01": its address "ssh docker-01"`,
 		// Fix round 1 (M3): a folder emptied by left-out items isn't made, and says so.
-		"No folder was made for 2 folders, because every item in each was left out: \"Docker hosts\", \"All bad\".")
+		"No folder was made for 2 folders, because every tile in each was left out: \"Docker hosts\", \"All bad\".")
 	var folders []string
 	for _, g := range d.Tabs[0].Groups {
 		folders = append(folders, g.Name)
@@ -117,7 +117,7 @@ func TestBadAddressLeftOutHeimdallExport(t *testing.T) {
 	}
 	everyAddressOpens(t, d)
 	notesContain(t, notes,
-		`Not brought in: 2 apps with no address a tile can open: "Copy SSH command": its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
+		`Not brought in: 2 apps with an address HOPS can't open: "Copy SSH command": its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
 		`"Blank": it has no address`)
 }
 
@@ -140,7 +140,7 @@ func TestBadAddressLeftOutHeimdallDatabase(t *testing.T) {
 	}
 	everyAddressOpens(t, d)
 	notesContain(t, notes,
-		`Not brought in: 3 apps with no address a tile can open: "Copy SSH command": its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
+		`Not brought in: 3 apps with an address HOPS can't open: "Copy SSH command": its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
 		`"Script": its address "javascript:alert(1)"`, `"Phantom app": its address "ssh phantom"`)
 }
 
@@ -149,7 +149,7 @@ func TestEveryAddressBadIsPlainEmpty(t *testing.T) {
 	_, _, err := ConvertFromDashy([]byte("sections:\n  - name: A\n    items:\n      - title: Copy\n        url: ssh admin@host\n"))
 	var fe *FormatError
 	if !asFormatError(err, &fe) || fe.Problem != ProblemEmpty ||
-		!strings.Contains(fe.Error(), "none of its items has an address a tile can open") || !strings.Contains(fe.Error(), `"Copy": its address "ssh admin@host"`) {
+		!strings.Contains(fe.Error(), "none of its tiles has an address HOPS can open") || !strings.Contains(fe.Error(), `"Copy": its address "ssh admin@host"`) {
 		t.Fatalf("got %v", err)
 	}
 }

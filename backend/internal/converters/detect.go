@@ -10,8 +10,6 @@ import (
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // Why a file isn't one HOPS can import (Task 144): three different things, never one "unknown
@@ -99,8 +97,7 @@ func formatProblem(data []byte) *FormatError {
 		if len(x) == 0 {
 			return &FormatError{ProblemEmpty, "HOPS read the file, but it is an empty list: there is nothing in it to import."}
 		}
-		return &FormatError{ProblemNotDashboard, fmt.Sprintf("HOPS read the file, but it isn't a dashboard file HOPS knows. It looked for %s. This file is a list of %s, but not Heimdall's apps.",
-			lookedFor, counted.Words(len(x), "entry", "entries"))}
+		return &FormatError{ProblemNotDashboard, fmt.Sprintf("HOPS read the file, but it isn't a dashboard file HOPS knows. It looked for %s. This file is a list, but not of Heimdall's apps.", lookedFor)}
 	}
 	return &FormatError{ProblemNotDashboard, fmt.Sprintf("HOPS read the file, but it isn't a dashboard file HOPS knows: it holds a single value. It looked for %s.", lookedFor)}
 }
