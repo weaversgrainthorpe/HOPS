@@ -175,4 +175,3 @@ func TestUnknownFields_EachLevelIsNamed(t *testing.T) {
 		t.Errorf("unnamed tile: %q", got[1].Where)
 	}
 }
-

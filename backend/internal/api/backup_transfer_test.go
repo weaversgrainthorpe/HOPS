@@ -1,7 +1,6 @@
 package api
 
 import (
-	"regexp"
 	"bytes"
 	"database/sql"
 	"encoding/json"
@@ -11,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
