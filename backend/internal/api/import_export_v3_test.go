@@ -1126,10 +1126,13 @@ func TestExportImport_BundledPicturesAreNotFailedAssets(t *testing.T) {
 		"/backgrounds/bad.png": map[string]interface{}{"contentType": "image/png", "data": "!!!not base64!!!"},
 	}
 	code, resp = fc.importFile(v3ExportOf(t, cfg))
+	// Nothing in the file uses these two, so they are under Nothing to do (assetsUnused), never dropped (review 3.6c list
+	// r11, R11-2); the packaged one is in neither list.
 	failed, _ := resp["assetsFailed"].([]interface{})
-	joined := fmt.Sprint(failed)
-	if code != 200 || len(failed) != 2 || !strings.Contains(joined, "gone.jpg") || !strings.Contains(joined, "bad.png") {
-		t.Fatalf("got %d, failed assets %v; want gone.jpg and bad.png only", code, failed)
+	unused, _ := resp["assetsUnused"].([]interface{})
+	joined := fmt.Sprint(unused)
+	if code != 200 || len(failed) != 0 || len(unused) != 2 || !strings.Contains(joined, "gone.jpg") || !strings.Contains(joined, "bad.png") {
+		t.Fatalf("got %d, failed %v, unused %v; want gone.jpg and bad.png only, under Nothing to do", code, failed, unused)
 	}
 }
 
