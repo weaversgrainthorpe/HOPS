@@ -63,11 +63,9 @@ func IsProtectedBackup(name string) bool {
 type RetentionPolicy struct {
 	// Count is "Number of backups kept": how many unpinned backups HOPS keeps.
 	Count int `json:"count"`
-	// Unreadable: the saved number couldn't be read, so Count is the default
-	// (said on Settings › Backups and as a notice, never silently).
-	Unreadable bool `json:"unreadable,omitempty"`
-	// Unusable: when Unreadable, the sentence that says so, the start-up notice's own words (api
-	// backupCountUnusableWords); Settings › Backups shows it as it is.
+	// Unusable: the saved number couldn't be used, so Count is the default: the sentence that says so, the start-up
+	// notice's own words (api backupCountUnusableWords); Settings › Backups shows it as it is, never silently. "" when
+	// the number is used. One fact, one field (review 3.6c list r10, R10-9).
 	Unusable string `json:"unusable,omitempty"`
 	// CleanupWaitUntil: the automatic clean-ups wait until this moment (UTC,
 	// RFC 3339 with Z), so the Backups page says so (Task 172 review #7).

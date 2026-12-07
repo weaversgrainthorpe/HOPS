@@ -388,7 +388,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	backupManager := database.SharedBackupManager(cfg.DBPath())
 	backupManager.SetRetention(func() database.RetentionPolicy {
 		count, unusable := settingsSvc.Int(settings.KeyBackupCount), settingUnusable(settingsSvc, settings.KeyBackupCount)
-		return database.RetentionPolicy{Count: count, Unreadable: unusable, Unusable: unusableWordsIf(unusable, count)}
+		return database.RetentionPolicy{Count: count, Unusable: unusableWordsIf(unusable, count)}
 	})
 	if LookOnly(cfg) {
 		// The look-only preview deletes no backup (lookonly_dev.go): its clean-ups wait for good.

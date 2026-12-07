@@ -58,7 +58,7 @@ func TestBackupCountUnreadable_SaidAsANoticeAndOnTheBackupsPage(t *testing.T) {
 		t.Fatalf("the unreadable notice: %+v\nwant text %q", n, want)
 	}
 	t.Logf("NOTICE Number of backups kept can't be used: %s", n.Text)
-	if p := r.backupManager.Retention(); p.Count != database.DefaultKeptBackups || !p.Unreadable {
+	if p := r.backupManager.Retention(); p.Count != database.DefaultKeptBackups || p.Unusable == "" {
 		t.Fatalf("retention: %+v", p)
 	}
 	session, _ := loginTestUserWithCSRF(t, h)
@@ -68,7 +68,9 @@ func TestBackupCountUnreadable_SaidAsANoticeAndOnTheBackupsPage(t *testing.T) {
 	// sent from the one place that writes them, never its own copy.
 	const fact = `HOPS can't use the saved value of "Number of backups kept", so it uses its default, 100.`
 	if !strings.HasPrefix(n.Text, fact+" ") ||
-		!strings.Contains(w.Body.String(), `"retention":{"count":100,"unreadable":true,"unusable":"HOPS can't use the saved value of \"Number of backups kept\", so it uses its default, 100."}`) {
+		// Review 3.6c list r10, R10-9 (tenet 12: one fact, one field): unusable alone, on this path too.
+		!strings.Contains(w.Body.String(), `"retention":{"count":100,"unusable":"HOPS can't use the saved value of \"Number of backups kept\", so it uses its default, 100."}`) ||
+		strings.Contains(w.Body.String(), `"unreadable"`) {
 		t.Fatalf("the Backups page is told: %s", w.Body.String())
 	}
 }
