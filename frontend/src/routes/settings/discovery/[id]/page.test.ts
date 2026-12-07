@@ -1013,7 +1013,9 @@ describe('a file check: where every address went (Task 142)', () => {
     const heading = list.previousElementSibling!;
     expect(heading.tagName).toBe('STRONG');
     expect(heading.className).toBe('line-group-heading');
-    expect(heading.textContent).toBe('The check finished, but some things may be missing:');
+    // Review 3.6c list r9, R9-6: no colon, as every other group heading.
+    expect(heading.textContent).toBe('The check finished, but some things may be missing');
+    for (const h of document.querySelectorAll('.line-group-heading')) expect(h.textContent).not.toMatch(/:\s*$/);
   });
 
   it('Task 161 fix round: no note when every warning is here', async () => {
