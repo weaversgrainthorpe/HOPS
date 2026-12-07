@@ -1205,8 +1205,8 @@ func (bm *BackupManager) NoteDamagedCopyKept(reason string, held bool) {
 	why, label := "of its damaged database in its data folder, in place of a safety backup, which can't be made of a damaged database", "Damaged copy kept from"
 	bm.damagedKept = &BackupProblem{Kind: ProblemDamagedCopyKept, Trigger: reason, At: time.Now().UTC(), Reason: fmt.Sprintf(
 		"Before %s, HOPS kept a copy %s. "+
-			"It is listed in Settings › Backups as \"%s\" the time at the end of this notice, with "+DownloadButton+" and "+DeleteButton+". HOPS never deletes it by itself: delete it there "+
-			"once you no longer need it.%s%s", what, why, label, after, notHeld(held))}
+			"It is listed on Settings › Backups as \"%s\" and the time at the end of this notice, with "+DownloadButton+" and "+DeleteButton+". "+
+			"HOPS never deletes it by itself: once you no longer need it, click "+DeleteButton+" on its row.%s%s", what, why, label, after, notHeld(held))}
 	bm.saveNoticesLocked()
 }
 

@@ -292,7 +292,7 @@ func TestCheck_DamagedKeptAsideBeforeRestore(t *testing.T) {
 		t.Fatalf("the damaged copy must be listed: %+v %v", copies, err)
 	}
 	for _, p := range bm.Problems() {
-		if p.Kind == ProblemDamagedCopyKept && !strings.Contains(p.Reason, "listed in Settings › Backups as \"Damaged copy kept from\"") {
+		if p.Kind == ProblemDamagedCopyKept && !strings.Contains(p.Reason, "listed on Settings › Backups as \"Damaged copy kept from\"") {
 			t.Errorf("the notice must say where it is listed: %q", p.Reason)
 		}
 	}
