@@ -4,6 +4,7 @@ import { tick } from 'svelte';
 import TabCanvas from './TabCanvas.svelte';
 import { layoutStale } from '$lib/stores/config';
 import { editMode } from '$lib/stores/editMode';
+import { isAuthenticated } from '$lib/stores/auth';
 import type { TreeDashboard, TreeTab } from '$lib/types/layout';
 
 let width = 1440;
@@ -119,16 +120,24 @@ describe('TabCanvas', () => {
     expect(screen.queryByText(/nested-bad/)).toBeNull();
   });
 
-  it('a placeholder with no name says "This tile or folder" and how to fix it', async () => {
+  // The how to fix it is the signed-in admin's alone (owner, 2026-11-30, R2 "Who is told why"; review 3.6c list r20):
+  // signed out, the placeholder says only that it can't be shown.
+  it('a placeholder with no name says "This tile or folder" and, to the signed-in admin, how to fix it', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const bad: any = { kind: 'widget', id: 'id-9f3c' };
-    const { dash, tab } = mk([folder('f1', 'F', 0, 0, 6, 3, [bad])]);
-    const { container } = render(TabCanvas, { dashboard: dash, tab });
-    await tick();
-    const ph = container.querySelector('.node-placeholder') as HTMLElement;
-    expect(ph.textContent).toContain("This tile or folder can't be shown");
-    expect(ph.textContent).toContain('Settings (the gear) › Backups');
-    expect(ph.textContent).not.toContain('id-9f3c');
+    for (const signedIn of [true, false]) {
+      isAuthenticated.set(signedIn);
+      const { dash, tab } = mk([folder('f1', 'F', 0, 0, 6, 3, [bad])]);
+      const { container, unmount } = render(TabCanvas, { dashboard: dash, tab });
+      await tick();
+      const ph = container.querySelector('.node-placeholder') as HTMLElement;
+      expect(ph.textContent).toContain("This tile or folder can't be shown");
+      if (signedIn) expect(ph.textContent).toContain('Settings (the gear) › Backups');
+      else expect(ph.textContent!.trim()).toBe("This tile or folder can't be shown");
+      expect(ph.textContent).not.toContain('id-9f3c');
+      unmount();
+    }
+    isAuthenticated.set(false);
   });
 
   it('a placeholder keeps its node position when it has one, else stacks after positioned items (grid)', async () => {
