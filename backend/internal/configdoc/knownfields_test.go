@@ -135,24 +135,26 @@ func TestUnknownFields_EachLevelIsNamed(t *testing.T) {
 		o           Obj
 		path, where string
 	}{
-		{d, "zz", "zz"},
-		{d["settings"].(Obj), "settings.zz", "settings.zz"},
-		{d["header"].(Obj), "header.zz", "header.zz"},
-		{d["theme"].(Obj), "theme.zz", "theme.zz"},
-		{d["background"].(Obj), "background.zz", "background.zz"},
-		{tab, "tabs[0].zz", `tab "Home" › zz`},
-		{tab["background"].(Obj), "tabs[0].background.zz", `tab "Home" › background.zz`},
-		{root, "tabs[0].root.zz", `tab "Home" › zz`},
-		{tile, "tabs[0].root.children[0].zz", `tab "Home" › tile "Plex" › zz`},
-		{tile["placement"].(Obj), "tabs[0].root.children[0].placement.zz", `tab "Home" › tile "Plex" › placement.zz`},
-		{tile["statusCheck"].(Obj), "tabs[0].root.children[0].statusCheck.zz", `tab "Home" › tile "Plex" › statusCheck.zz`},
-		{folder, "tabs[0].root.children[1].zz", `tab "Home" › folder "Apps" › zz`},
-		{folder["background"].(Obj), "tabs[0].root.children[1].background.zz", `tab "Home" › folder "Apps" › background.zz`},
-		{folder["content"].(Obj), "tabs[0].root.children[1].content.zz", `tab "Home" › folder "Apps" › zz`},
-		{inner, "tabs[0].root.children[1].content.children[1].zz", `tab "Home" › folder "Apps" › folder "Inner" › zz`},
-		{inner["maxTiles"].(Obj), "tabs[0].root.children[1].content.children[1].maxTiles.zz", `tab "Home" › folder "Apps" › folder "Inner" › maxTiles.zz`},
-		{deep, "tabs[0].root.children[1].content.children[1].content.children[0].zz", `tab "Home" › folder "Apps" › folder "Inner" › tile "SSH box" › zz`},
-		{deep["statusCheck"].(Obj), "tabs[0].root.children[1].content.children[1].content.children[0].statusCheck.zz", `tab "Home" › folder "Apps" › folder "Inner" › tile "SSH box" › statusCheck.zz`},
+		// Review 3.6c list r15, R15-6 (R29 2, R7): the key in quotes, its place in brackets in the list's words; a
+		// nested object adds what it is ("its status check"), never a dotted key or a › chain.
+		{d, "zz", `"zz" (the dashboard)`},
+		{d["settings"].(Obj), "settings.zz", `"zz" (the dashboard, its settings)`},
+		{d["header"].(Obj), "header.zz", `"zz" (the dashboard, its header)`},
+		{d["theme"].(Obj), "theme.zz", `"zz" (the dashboard, its theme)`},
+		{d["background"].(Obj), "background.zz", `"zz" (the dashboard, its background)`},
+		{tab, "tabs[0].zz", `"zz" (tab "Home")`},
+		{tab["background"].(Obj), "tabs[0].background.zz", `"zz" (tab "Home", its background)`},
+		{root, "tabs[0].root.zz", `"zz" (tab "Home")`},
+		{tile, "tabs[0].root.children[0].zz", `"zz" (tab "Home", tile "Plex")`},
+		{tile["placement"].(Obj), "tabs[0].root.children[0].placement.zz", `"zz" (tab "Home", tile "Plex", its place)`},
+		{tile["statusCheck"].(Obj), "tabs[0].root.children[0].statusCheck.zz", `"zz" (tab "Home", tile "Plex", its status check)`},
+		{folder, "tabs[0].root.children[1].zz", `"zz" (tab "Home", folder "Apps")`},
+		{folder["background"].(Obj), "tabs[0].root.children[1].background.zz", `"zz" (tab "Home", folder "Apps", its background)`},
+		{folder["content"].(Obj), "tabs[0].root.children[1].content.zz", `"zz" (tab "Home", folder "Apps")`},
+		{inner, "tabs[0].root.children[1].content.children[1].zz", `"zz" (tab "Home", folder "Apps", folder "Inner")`},
+		{inner["maxTiles"].(Obj), "tabs[0].root.children[1].content.children[1].maxTiles.zz", `"zz" (tab "Home", folder "Apps", folder "Inner", its most tiles per page)`},
+		{deep, "tabs[0].root.children[1].content.children[1].content.children[0].zz", `"zz" (tab "Home", folder "Apps", folder "Inner", tile "SSH box")`},
+		{deep["statusCheck"].(Obj), "tabs[0].root.children[1].content.children[1].content.children[0].statusCheck.zz", `"zz" (tab "Home", folder "Apps", folder "Inner", tile "SSH box", its status check)`},
 	}
 	for _, c := range cases {
 		c.o["zz"] = 1
@@ -171,7 +173,7 @@ func TestUnknownFields_EachLevelIsNamed(t *testing.T) {
 	if len(got) != 3 || got[0].Path != want[0] || got[1].Path != want[1] || got[2].Path != want[2] {
 		t.Fatalf("order: %+v, want %v", got, want)
 	}
-	if got[1].Where != `tab "Home" › tile "Untitled" › a` {
+	if got[1].Where != `"a" (tab "Home", tile "Untitled")` {
 		t.Errorf("unnamed tile: %q", got[1].Where)
 	}
 }

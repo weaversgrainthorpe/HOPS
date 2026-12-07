@@ -45,8 +45,12 @@ background picker and message in HOPS look and read the same.
   says what kind of file it was and what it did with each dashboard, then
   lists the rest under *Check these*, *You may want to look at* and *Nothing
   to do*, the headings the upgrade's list uses. Settings HOPS doesn't know,
-  kept as they were, and HOPS 2 settings that change nothing you see no
-  longer turn the result amber. A dashboard put at another address because
+  kept as they were (each named with its place, such as *"foo" (tab "Home",
+  tile "Plex")*, as edit mode's *Show which* names it), HOPS 2 settings that
+  change nothing you see, and what a Homer, Dashy or Heimdall file had that
+  HOPS has no place for and that needs nothing from you no longer turn the
+  result amber. Every line about another dashboard's file says what to do
+  next, or *Nothing to do*. A dashboard put at another address because
   its own was taken says where, beside its name, and each picture that
   couldn't be added is its own line, saying which tiles, folders, tabs or
   dashboards used it, what they show now and what to do; one that nothing

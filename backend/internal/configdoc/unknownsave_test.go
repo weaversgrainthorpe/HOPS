@@ -32,7 +32,7 @@ func TestUnknownFieldsOnSave_NewFieldRefused(t *testing.T) {
 	in := saveDash()
 	tabKids(in)[0].(Obj)["foo"] = 1
 	fs := UnknownFieldsOnSave(in, saveDash())
-	if len(fs) != 1 || fs[0].Where != `tab "Home" › tile "Plex" › foo` {
+	if len(fs) != 1 || fs[0].Where != `"foo" (tab "Home", tile "Plex")` {
 		t.Errorf("got %v", whereList(fs))
 	}
 }
@@ -67,7 +67,7 @@ func TestUnknownFieldsOnSave_ExemptSurvivesReorder(t *testing.T) {
 	}
 	// A newly typed field on the same tile is still refused.
 	ik[1].(Obj)["fresh"] = 1
-	if fs := UnknownFieldsOnSave(in, stored); len(fs) != 1 || !strings.HasSuffix(fs[0].Where, "fresh") {
+	if fs := UnknownFieldsOnSave(in, stored); len(fs) != 1 || !strings.HasPrefix(fs[0].Where, `"fresh" (`) {
 		t.Errorf("got %v", whereList(fs))
 	}
 	// A stored field that moved to a different tile id is refused.
@@ -84,7 +84,7 @@ func TestUnknownFieldsOnSave_SameKeyDifferentTileRefused(t *testing.T) {
 	in := saveDash()
 	in["tabs"].([]any)[0].(Obj)["root"].(Obj)["children"].([]any)[1].(Obj)["content"].(Obj)["children"].([]any)[0].(Obj)["foo"] = 1
 	fs := UnknownFieldsOnSave(in, stored)
-	if len(fs) != 1 || fs[0].Where != `tab "Home" › folder "Media" › tile "Sonarr" › foo` {
+	if len(fs) != 1 || fs[0].Where != `"foo" (tab "Home", folder "Media", tile "Sonarr")` {
 		t.Errorf("got %v", whereList(fs))
 	}
 }
@@ -93,7 +93,7 @@ func TestUnknownFieldsOnSave_StatusCheckNestedKey(t *testing.T) {
 	in := saveDash()
 	tabKids(in)[0].(Obj)["statusCheck"].(Obj)["mustContian"] = "ok"
 	fs := UnknownFieldsOnSave(in, saveDash())
-	if len(fs) != 1 || !strings.HasSuffix(fs[0].Where, "statusCheck.mustContian") {
+	if len(fs) != 1 || fs[0].Where != `"mustContian" (tab "Home", tile "Plex", its status check)` {
 		t.Errorf("typo: %v", whereList(fs))
 	}
 	in2 := saveDash()
@@ -106,7 +106,7 @@ func TestUnknownFieldsOnSave_StatusCheckNestedKey(t *testing.T) {
 func TestUnknownFieldsOnSave_SettingsKeyAndNoIDFallback(t *testing.T) {
 	in := saveDash()
 	in["settings"] = Obj{"nope": 1}
-	if fs := UnknownFieldsOnSave(in, saveDash()); len(fs) != 1 || fs[0].Where != "settings.nope" {
+	if fs := UnknownFieldsOnSave(in, saveDash()); len(fs) != 1 || fs[0].Where != `"nope" (the dashboard, its settings)` {
 		t.Errorf("settings: %v", whereList(fs))
 	}
 	d := Obj{"tabs": []any{Obj{"root": Obj{"children": []any{Obj{"kind": "tile", "x1": 1}}}}}}
@@ -150,7 +150,7 @@ func TestUnknownFieldsOnSave_MovedNodesStayExempt(t *testing.T) {
 	}
 	// A new key on the moved tile is still refused.
 	a["fresh"] = 1
-	if fs := UnknownFieldsOnSave(in, stored); len(fs) != 1 || !strings.HasSuffix(fs[0].Where, "fresh") {
+	if fs := UnknownFieldsOnSave(in, stored); len(fs) != 1 || !strings.HasPrefix(fs[0].Where, `"fresh" (`) {
 		t.Errorf("new key on moved tile: %v", whereList(fs))
 	}
 	delete(a, "fresh")

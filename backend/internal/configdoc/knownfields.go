@@ -96,8 +96,26 @@ type UnknownField struct {
 	// Path is the field's place in the dashboard as stored, e.g.
 	// tabs[0].root.children[2].foo.
 	Path string
-	// Where is the same place in words: tab "Home" › tile "Plex" › foo.
+	// Where is the field in the reader's words, its name in quotes and its
+	// place after it: "foo" (tab "Home", tile "Plex", its status check). The
+	// import's line, its preview and edit mode's Show which all say it this
+	// way (review 3.6c list r15, R15-6; tenet 12: built here, once).
 	Where string
+	// Key is the field's own name, and Under the stored name of the setting
+	// it is inside ("statusCheck", "background", …), or "" when it is
+	// directly on the dashboard, a tab, a folder or a tile.
+	Key, Under string
+}
+
+// nestedWords is what a nested setting is called after its owner's place.
+var nestedWords = map[string]string{
+	"settings":    "its settings",
+	"header":      "its header",
+	"theme":       "its theme",
+	"background":  "its background",
+	"statusCheck": "its status check",
+	"maxTiles":    "its most tiles per page",
+	"placement":   "its place",
 }
 
 // UnknownFields lists every field of dashboard d (its tabs, items at any depth
@@ -106,25 +124,26 @@ type UnknownField struct {
 // is left to the verifier; only objects are looked inside.
 func UnknownFields(d Obj) []UnknownField {
 	var out []UnknownField
-	add := func(o Obj, known []string, path, where string) {
+	add := func(o Obj, known []string, path string, place []string, under string) {
 		for _, k := range unknownKeys(o, known) {
-			out = append(out, UnknownField{Path: joinPath(path, k), Where: joinWhere(where, k)})
+			out = append(out, UnknownField{Path: joinPath(path, k), Where: whereWords(k, place), Key: k, Under: under})
 		}
 	}
-	// nested checks o's object-valued key against known, under "key." names.
-	nested := func(o Obj, key string, known []string, path, where string) {
+	// nested checks o's object-valued key against known.
+	nested := func(o Obj, key string, known []string, path string, place []string) {
 		if sub, ok := o[key].(Obj); ok {
-			add(sub, known, joinPath(path, key), joinWhere(where, key+"."))
+			add(sub, known, joinPath(path, key), with(place, nestedWords[key]), key)
 		}
 	}
-	add(d, DashboardFields, "", "")
-	nested(d, "settings", settingsKeys, "", "")
-	nested(d, "header", HeaderFields, "", "")
-	nested(d, "theme", ThemeFields, "", "")
-	nested(d, "background", BackgroundFields, "", "")
-	var walk func(c Obj, path, where string)
-	walk = func(c Obj, path, where string) {
-		add(c, ContainerFields, path, where)
+	top := []string{"the dashboard"}
+	add(d, DashboardFields, "", top, "")
+	nested(d, "settings", settingsKeys, "", top)
+	nested(d, "header", HeaderFields, "", top)
+	nested(d, "theme", ThemeFields, "", top)
+	nested(d, "background", BackgroundFields, "", top)
+	var walk func(c Obj, path string, place []string)
+	walk = func(c Obj, path string, place []string) {
+		add(c, ContainerFields, path, place, "")
 		kids, _ := c["children"].([]any)
 		for i, k := range kids {
 			n, ok := k.(Obj)
@@ -133,14 +152,14 @@ func UnknownFields(d Obj) []UnknownField {
 			}
 			np := fmt.Sprintf("%s.children[%d]", path, i)
 			kind, _ := n["kind"].(string)
-			nw := joinWhere(where, fmt.Sprintf("%s %s", kindWord(kind), quotedName(n)))
+			nw := with(place, fmt.Sprintf("%s %s", kindWord(kind), quotedName(n)))
 			nested(n, "placement", PlacementFields, np, nw)
 			switch kind {
 			case "tile":
-				add(n, TileFields, np, nw)
+				add(n, TileFields, np, nw, "")
 				nested(n, "statusCheck", StatusCheckFields, np, nw)
 			case "folder":
-				add(n, FolderFields, np, nw)
+				add(n, FolderFields, np, nw, "")
 				nested(n, "background", BackgroundFields, np, nw)
 				nested(n, "maxTiles", MaxTilesFields, np, nw)
 				if content, ok := n["content"].(Obj); ok {
@@ -157,14 +176,24 @@ func UnknownFields(d Obj) []UnknownField {
 			continue
 		}
 		tp := fmt.Sprintf("tabs[%d]", i)
-		tw := "tab " + quotedName(tm)
-		add(tm, TabFields, tp, tw)
+		tw := []string{"tab " + quotedName(tm)}
+		add(tm, TabFields, tp, tw, "")
 		nested(tm, "background", BackgroundFields, tp, tw)
 		if root, ok := tm["root"].(Obj); ok {
 			walk(root, tp+".root", tw)
 		}
 	}
 	return out
+}
+
+// with is place with one more part, never sharing place's array.
+func with(place []string, part string) []string {
+	return append(append([]string{}, place...), part)
+}
+
+// whereWords is a field's name in quotes, then its place: "foo" (tab "Home", tile "Plex").
+func whereWords(k string, place []string) string {
+	return fmt.Sprintf("%q (%s)", trunc(k), strings.Join(place, ", "))
 }
 
 func unknownKeys(o Obj, known []string) []string {
@@ -192,18 +221,6 @@ func joinPath(path, k string) string {
 		return k
 	}
 	return path + "." + k
-}
-
-// joinWhere adds k to a words path: "a › b", or "a › background.k" after a
-// nested object's "background." prefix.
-func joinWhere(where, k string) string {
-	switch {
-	case where == "":
-		return k
-	case strings.HasSuffix(where, "."):
-		return where + k
-	}
-	return where + " › " + k
 }
 
 func kindWord(kind string) string {

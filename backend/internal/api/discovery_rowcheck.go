@@ -56,11 +56,17 @@ func rowTileProblem(tile configdoc.Obj) string {
 		return "Icon: its image address can't be used (" + iconURLProblem(u) + ")"
 	}
 	if unknown := configdoc.UnknownFields(d); len(unknown) > 0 {
-		where := unknown[0].Where
-		if i := strings.LastIndex(where, "› "); i >= 0 {
-			where = where[i+len("› "):]
+		// The setting's own name, under the setting it sits inside (the row's form names Status check's own settings).
+		u := unknown[0]
+		name := u.Key
+		switch u.Under {
+		case "":
+		case "statusCheck":
+			name = "statusCheck › " + u.Key
+		default:
+			name = u.Under + "." + u.Key
 		}
-		return "HOPS doesn't recognise the setting " + dialogWords(strings.Replace(where, "statusCheck.", "statusCheck › ", 1))
+		return "HOPS doesn't recognise the setting " + dialogWords(name)
 	}
 	if err := configdoc.VerifyDashboard(d); err != nil {
 		var ve *configdoc.VerifyError

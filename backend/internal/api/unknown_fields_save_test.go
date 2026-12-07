@@ -150,7 +150,7 @@ func TestPutDashboard_UnknownSettingsKeyRefused(t *testing.T) {
 	d := v3Body(t, c, "d1")
 	d["settings"] = map[string]any{"nonsense": true}
 	code, resp := v3Put(c, "d1", d, d["revision"])
-	if msg, _ := resp["error"].(string); code != 400 || !strings.Contains(msg, "settings.nonsense") {
+	if msg, _ := resp["error"].(string); code != 400 || !strings.Contains(msg, `"nonsense" (the dashboard, its settings)`) {
 		t.Fatalf("got %d %v", code, resp)
 	}
 }

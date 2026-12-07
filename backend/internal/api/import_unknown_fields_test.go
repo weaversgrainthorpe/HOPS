@@ -68,11 +68,11 @@ func TestImport_UnknownFieldsAreKeptAndNamed(t *testing.T) {
 
 	rows := previewRows(t, c, file)
 	// Review 3.6c list r9, R9-1: HOPS's one wording ("a setting HOPS doesn't know"), and that nothing uses them.
-	want := `3 settings HOPS doesn't know will be kept as they are, though nothing will use them: mood; tab "Tab" › tabNote; tab "Tab" › folder "Group" › tile "Example" › foo`
+	want := `3 settings HOPS doesn't know will be kept as they are, though nothing will use them: "mood" (the dashboard); "tabNote" (tab "Tab"); "foo" (tab "Tab", folder "Group", tile "Example")`
 	if rows[0]["unknownFields"] != want {
 		t.Errorf("preview First:\n got %v\nwant %s", rows[0]["unknownFields"], want)
 	}
-	if rows[1]["unknownFields"] != `1 setting HOPS doesn't know will be kept as it is, though nothing will use it: other` {
+	if rows[1]["unknownFields"] != `1 setting HOPS doesn't know will be kept as it is, though nothing will use it: "other" (the dashboard)` {
 		t.Errorf("preview Second: %v", rows[1]["unknownFields"])
 	}
 
@@ -81,7 +81,7 @@ func TestImport_UnknownFieldsAreKeptAndNamed(t *testing.T) {
 		t.Fatalf("import: %d %v", code, resp)
 	}
 	lines := stringsOf(resp["unknownFields"])
-	wantLine := `Dashboard "First (2)": 3 settings HOPS doesn't know were kept as they were, though nothing uses them: mood; tab "Tab" › tabNote; tab "Tab" › folder "Group" › tile "Example" › foo. Nothing you see has changed. Nothing to do.`
+	wantLine := `Dashboard "First (2)": 3 settings HOPS doesn't know were kept as they were, though nothing uses them: "mood" (the dashboard); "tabNote" (tab "Tab"); "foo" (tab "Tab", folder "Group", tile "Example"). Nothing you see has changed. Nothing to do.`
 	if len(lines) != 1 || lines[0] != wantLine {
 		t.Errorf("result unknownFields:\n got %q\nwant [%q] (the skipped Second is not listed)", lines, wantLine)
 	}
@@ -158,7 +158,7 @@ func TestImport_V2UnknownFieldsAreNamed(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, resp)
 	}
-	want := `Dashboard "Media": 2 settings HOPS doesn't know were kept as they were, though nothing uses them: slug; tab "Tab" › folder "Group" › tile "Example" › custom. Nothing you see has changed. Nothing to do.`
+	want := `Dashboard "Media": 2 settings HOPS doesn't know were kept as they were, though nothing uses them: "slug" (the dashboard); "custom" (tab "Tab", folder "Group", tile "Example"). Nothing you see has changed. Nothing to do.`
 	if l := stringsOf(resp["unknownFields"]); len(l) != 1 || l[0] != want {
 		t.Errorf("unknownFields = %q, want [%q]", l, want)
 	}
