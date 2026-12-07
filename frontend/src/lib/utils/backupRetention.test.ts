@@ -17,7 +17,7 @@ describe('retentionSentence', () => {
 		// The start-up notice's sentence, sent with the retention (backend backupCountUnusableWords): one wording, one
 		// source (tenet 12); the page has no copy of its own.
 		const unusable = 'HOPS can\'t use the saved value of "Number of backups kept", so it uses its default, 100.';
-		expect(retentionSentence({ count: 100, unreadable: true, unusable }, when)).toBe(
+		expect(retentionSentence({ count: 100, unusable }, when)).toBe(
 			unusable + ' HOPS keeps every backup you pin, plus your newest 100 others.'
 		);
 		const file = './backupRetention.ts';
@@ -36,7 +36,7 @@ describe('retentionSentence', () => {
 		);
 	});
 	it('never says "kept until you delete it" as a label, nor the old settings', () => {
-		for (const r of [{ count: 3 }, { count: 1000, unreadable: true }]) {
+		for (const r of [{ count: 3 }, { count: 1000, unusable: 'HOPS can\'t use the saved value of "Number of backups kept", so it uses its default, 1,000.' }]) {
 			expect(retentionSentence(r, when)).not.toMatch(/kept until you delete it|all kinds together|Never keep more than|ceiling/);
 		}
 	});

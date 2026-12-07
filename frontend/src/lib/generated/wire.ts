@@ -502,7 +502,6 @@ export interface BackupProblem {
 /** Go: store.BackupRetention */
 export interface BackupRetention {
   count: number;
-  unreadable?: boolean;
   unusable?: string;
   cleanupWaitUntil?: string;
   cleanupWaitUnread?: boolean;

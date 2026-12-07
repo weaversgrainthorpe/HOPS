@@ -85,7 +85,7 @@ func TestBackupsTablesUnusableNumberIsSaidInTheNoticesWords(t *testing.T) {
 	r.backups.SetKeep(func() store.BackupKeep { return store.BackupKeep{Count: 100, Unusable: true} })
 	ret, _ = backupsListed(t, h, session)["retention"].(map[string]any)
 	if want := `HOPS can't use the saved value of "Number of backups kept", so it uses its default, 100.`; ret == nil ||
-		ret["unusable"] != want || ret["unreadable"] != true {
+		ret["unusable"] != want || ret["unreadable"] != nil { // review 3.6c list r9, R9-11: one fact, one field (unusable)
 		t.Fatalf("an unusable number: %v", ret)
 	}
 }
