@@ -74,14 +74,7 @@ func (u *unopenable) keep(name, address string) bool {
 	if why == "" {
 		return true
 	}
-	name = strings.TrimSpace(name)
-	if name == "" {
-		name = "(no name)"
-	}
-	if c, cut := capRunes(name, 80); cut {
-		name = c + "…"
-	}
-	u.items = append(u.items, name+": "+why)
+	u.items = append(u.items, quotedName(name)+": "+why)
 	return false
 }
 
@@ -122,11 +115,8 @@ func linksFolder(links []headerLink, icons *iconTally, budget *importBudget, ope
 			name = configdoc.MaskURLSecrets(strings.TrimSpace(l.url))
 		}
 		if why := linkProblem(l.url); why != "" {
-			label := name
-			if label == "" {
-				label = "(no name)"
-			}
-			if u := configdoc.MaskURLSecrets(strings.TrimSpace(l.url)); u != "" && u != label {
+			label := quotedName(name)
+			if u := configdoc.MaskURLSecrets(strings.TrimSpace(l.url)); u != "" && u != name {
 				label = fmt.Sprintf("%s (%s)", label, u)
 			}
 			left = append(left, fmt.Sprintf("%s: %s", label, why))

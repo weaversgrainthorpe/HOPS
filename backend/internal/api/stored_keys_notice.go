@@ -62,10 +62,8 @@ func storedKeyItems(doc configdoc.Obj) []string {
 			}
 		}
 		if len(which) > 0 {
-			name := strings.TrimSpace(fmt.Sprint(n["name"]))
-			if name == "" || name == "<nil>" {
-				name = "(no name)"
-			}
+			name, _ := n["name"].(string)
+			name = untitled(name)
 			// The name itself could be an address (an older import named a link after it): masked too.
 			out = append(out, fmt.Sprintf("%q on dashboard %q (%s)", trunc(configdoc.MaskURLSecrets(name), 80), trunc(dashboardLabel(dash), 80), strings.Join(which, " and ")))
 		}

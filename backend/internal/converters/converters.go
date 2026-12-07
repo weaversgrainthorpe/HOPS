@@ -3,6 +3,7 @@ package converters
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
@@ -159,21 +160,44 @@ func tileCount(d models.Dashboard) int {
 	return n
 }
 
-// noteList is "a, b and 3 more" for a note.
+// noteList is `"a", "b" and 3 more` for a note: each name in double quotes, "Untitled" for a blank one (quotedName;
+// review 3.6c list r13, R13-4).
 func noteList(names []string) string {
-	const max = 8
-	shown := make([]string, 0, min(len(names), max))
-	for _, n := range names[:min(len(names), max)] {
-		// Each name at most 80 characters: a note never repeats a huge value.
-		if c, cut := capRunes(n, 80); cut {
-			n = c + "…"
-		}
-		shown = append(shown, n)
+	quoted := make([]string, 0, min(len(names), noteListMax))
+	for _, n := range names[:min(len(names), noteListMax)] {
+		quoted = append(quoted, quotedName(n))
 	}
-	if len(names) <= max {
-		return strings.Join(shown, ", ")
+	return noteListAsIs(quoted, len(names))
+}
+
+// noteListMax is the most entries one note lists; past it, "and n more".
+const noteListMax = 8
+
+// noteListAsIs joins entries already worded for a note (a quoted name and what it had, `"Plex" (_top)`; a quoted key),
+// at most noteListMax of them, then "and n more" for the rest of total (len(entries) when not given).
+func noteListAsIs(entries []string, total ...int) string {
+	n := len(entries)
+	if len(total) > 0 {
+		n = total[0]
 	}
-	return strings.Join(shown, ", ") + " and " + counted.Text(len(names)-max) + " more"
+	shown := strings.Join(entries[:min(len(entries), noteListMax)], ", ")
+	if n <= noteListMax {
+		return shown
+	}
+	return shown + " and " + counted.Text(n-noteListMax) + " more"
+}
+
+// quotedName is a name of the file for a note: trimmed, at most 80 characters (a note never repeats a huge value),
+// "Untitled" when blank, in double quotes (R7; review 3.6c list r13, R13-4).
+func quotedName(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "Untitled"
+	}
+	if c, cut := capRunes(name, 80); cut {
+		name = c + "…"
+	}
+	return strconv.Quote(name)
 }
 
 // iconNote lists the tiles and folders whose icon HOPS can't draw, and why (each reason that applies).
@@ -348,7 +372,7 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 
 	notes := append(fields.notes(), icons.notes()...)
 	if len(otherTargets) > 0 {
-		notes = append(notes, fmt.Sprintf("These tiles opened another way in Homer and now open in a new tab: %s.", noteList(otherTargets)))
+		notes = append(notes, fmt.Sprintf("These tiles opened another way in Homer and now open in a new tab: %s.", noteListAsIs(otherTargets)))
 	}
 	notes = append(notes, messageNotes...)
 	notes = append(notes, linksNote("Homer's", linksLeft)...)
@@ -473,7 +497,7 @@ func homerOpenMode(name, target string, others *[]string) string {
 		return "sametab"
 	}
 	if others != nil { // _parent, _top, a named window
-		*others = append(*others, fmt.Sprintf("%s (%s)", name, target))
+		*others = append(*others, quotedName(name)+" ("+target+")")
 	}
 	return "newtab"
 }
@@ -585,7 +609,7 @@ func dashyOpenMode(name, target string, others *[]string) string {
 		return "sametab"
 	}
 	if others != nil { // modal, workspace, clipboard, top, parent
-		*others = append(*others, fmt.Sprintf("%s (%s)", name, target))
+		*others = append(*others, quotedName(name)+" ("+target+")")
 	}
 	return "newtab"
 }
@@ -774,7 +798,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 		notes = append(notes, fmt.Sprintf("Not brought in: Dashy widgets, which HOPS doesn't have, in these sections (a section with only widgets was not imported): %s.", noteList(widgetSections)))
 	}
 	if len(otherTargets) > 0 {
-		notes = append(notes, fmt.Sprintf("These tiles opened another way in Dashy and now open in a new tab: %s.", noteList(otherTargets)))
+		notes = append(notes, fmt.Sprintf("These tiles opened another way in Dashy and now open in a new tab: %s.", noteListAsIs(otherTargets)))
 	}
 	if len(nestedSubs) > 0 {
 		notes = append(notes, fmt.Sprintf("Not brought in: grouped links inside grouped links on %s: %s.", countNoun(len(nestedSubs), "tile"), noteList(nestedSubs)))

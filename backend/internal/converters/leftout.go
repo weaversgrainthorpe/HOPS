@@ -49,9 +49,6 @@ func newLeftOut(noun string, used []string, kinds ...leftKind) *leftOut {
 
 // check records what one tile (or folder) named name has that HOPS doesn't bring in.
 func (l *leftOut) check(fields map[string]any, name string) {
-	if strings.TrimSpace(name) == "" {
-		name = "(no name)"
-	}
 	hit := make([]bool, len(l.kinds))
 	for _, key := range sortedKeys(fields) {
 		v := fields[key]
@@ -142,7 +139,7 @@ func keyListN(shown []string, total int, sep string) string {
 // pageKind is one of the other dashboard's page-wide settings, in plain words.
 type pageKind struct {
 	key, label string
-	names      func(v any) []string // the named things it holds (header links), or nil
+	names      func(v any) []string // the settings it holds, already in words (Dashy's app settings), or nil
 }
 
 // pageLeftOut is one line naming the other dashboard's page-wide settings HOPS doesn't bring in
@@ -168,7 +165,7 @@ func pageLeftOut(whose string, fields map[string]any, used []string, kinds []pag
 		part := k.label
 		if k.names != nil {
 			if ns := k.names(v); len(ns) > 0 {
-				part += " (" + noteList(ns) + ")"
+				part += " (" + noteListAsIs(ns) + ")" // the settings in words (dashyAppNames), not names
 			}
 		}
 		parts = append(parts, part)

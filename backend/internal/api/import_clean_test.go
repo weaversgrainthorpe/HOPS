@@ -249,7 +249,7 @@ func TestImport_HeaderLinksNeverKeepAKey(t *testing.T) {
 				t.Errorf("the nameless link isn't named from its masked address: %s", stored)
 			}
 			notes := fmt.Sprint(resp["notCarried"])
-			if !strings.Contains(notes, "NAS (ftp://nas.example.com/)") {
+			if !strings.Contains(notes, `"NAS" (ftp://nas.example.com/)`) {
 				t.Errorf("the refused link isn't quoted masked: %s", notes)
 			}
 		})

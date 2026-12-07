@@ -121,7 +121,7 @@ services:
 	if e := links.Entries[0]; e.Name != "Docs" || e.Icon != "fa6-solid:file-lines" || e.OpenMode != "sametab" {
 		t.Errorf("Docs: %+v", e)
 	}
-	notesContain(t, notes, "Not brought in: Homer's header links that can't be tiles: Page two (#additional-page): it opens another page of the old dashboard, which lives in its own file.")
+	notesContain(t, notes, "Not brought in: Homer's header links that can't be tiles: \"Page two\" (#additional-page): it opens another page of the old dashboard, which lives in its own file.")
 	// No message: the subtitle-less file makes no note.
 	for _, g := range d.Tabs[0].Groups {
 		if g.Name == "Message" || g.Name == "Subtitle" {

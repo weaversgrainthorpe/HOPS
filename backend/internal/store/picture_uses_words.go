@@ -8,18 +8,34 @@ type PictureUse struct {
 	Place      Place
 	Background bool
 	Slideshow  bool
+	// Hidden: held there but not shown (configdoc.IconHidden, configdoc.BackgroundHidden): nothing there changes
+	// without it, so the words leave it out (review 3.6c list r13, R13-8).
+	Hidden bool
 }
 
 // PictureUsesWords is, for a picture of an import that couldn't be added, what each place that used it now shows, in
 // the upgrade list's place words (`Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon`; the
 // icons of one tab said together), and the clicks that choose another picture there ("open the dashboard, click the
 // pencil in the top bar, then the tile's pencil, and click Edit icon"), each place kind's own path (review 3.6c list
-// r11, R11-2). Neither ends with a full stop. "", "" when nothing used it.
+// r11, R11-2). A use where the picture is held but not shown (Hidden) is left out: nothing there changes (r13, R13-8).
+// Neither ends with a full stop. "", "" when nothing used it, or nothing showed it.
 func PictureUsesWords(uses []PictureUse) (shows, clicks string) {
-	if len(uses) == 0 {
+	shown := ShownUses(uses)
+	if len(shown) == 0 {
 		return "", ""
 	}
-	return pictureShows(uses), pictureClicks(uses)
+	return pictureShows(shown), pictureClicks(shown)
+}
+
+// ShownUses is uses without those where the picture is held but not shown (Hidden), in the same order.
+func ShownUses(uses []PictureUse) []PictureUse {
+	var out []PictureUse
+	for _, u := range uses {
+		if !u.Hidden {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 // pictureShows: one sentence for the icons of each tab, one for each background.

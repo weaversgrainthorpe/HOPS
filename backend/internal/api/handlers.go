@@ -956,18 +956,23 @@ func contentTypeFromPath(path string) string {
 }
 
 // forEachPictureRef calls fn for each picture the dashboards hold, with where it is held (store.PictureUse, each place
-// named as stored): each dashboard's and tab's background, each tab's icon, and each folder's, tile's and note's icon
-// and background, in the order they are on the dashboards; a slideshow's pictures one call each (a picture twice in
-// one slideshow, once). Every reference is passed, local or not. It is the one walk of where a dashboard holds a
-// picture: the export's (collectLocalAssetRefs, and so assetsOnlyFor's) and the import's picture lines (pictureUses)
-// both take it, so the two can never disagree (review 3.6c list r12, R12-1).
+// named as stored, Hidden when it is held there but not shown: configdoc.IconHidden, configdoc.BackgroundHidden): each
+// dashboard's and tab's background, each tab's icon, and each folder's, tile's and note's icon and background, in the
+// order they are on the dashboards; a slideshow's pictures one call each (a picture twice in one slideshow, once).
+// Every reference is passed, local or not, shown or not. The export (collectLocalAssetRefs, and so embedAssets and
+// assetsOnlyFor), the import's picture lines (pictureUses, unlistedPictures) and the preview's (picturesTheFileLacks)
+// all take it, so they can never disagree (review 3.6c list r12, R12-1). Other walks read the same places for their
+// own answers: Settings' usage (iconUsageByURL, backgroundUsageWith, also the import's outside-picture copy), the
+// import's counts (countImport) and the store's outside pictures (outsideInDocument);
+// TestEveryWalkOfPicturesFindsTheSamePlaces holds the usage walks to the same set of pictures (r13, R13-9).
 func forEachPictureRef(dashboards []configdoc.Obj, fn func(ref string, use store.PictureUse)) {
 	background := func(v any, at store.Place) {
 		b, _ := v.(configdoc.Obj)
+		hidden := configdoc.BackgroundHidden(b)
 		switch b["type"] {
 		case "image":
 			if s, ok := b["value"].(string); ok {
-				fn(s, store.PictureUse{Place: at, Background: true})
+				fn(s, store.PictureUse{Place: at, Background: true, Hidden: hidden})
 			}
 		case "slideshow":
 			images, _ := b["images"].([]any)
@@ -975,14 +980,14 @@ func forEachPictureRef(dashboards []configdoc.Obj, fn func(ref string, use store
 			for _, img := range images {
 				if s, ok := img.(string); ok && !once[s] {
 					once[s] = true
-					fn(s, store.PictureUse{Place: at, Background: true, Slideshow: len(images) > 1})
+					fn(s, store.PictureUse{Place: at, Background: true, Slideshow: len(images) > 1, Hidden: hidden})
 				}
 			}
 		}
 	}
-	icon := func(v any, at store.Place) {
-		if s, ok := v.(string); ok {
-			fn(s, store.PictureUse{Place: at})
+	icon := func(o configdoc.Obj, tile bool, at store.Place) {
+		if s, ok := o["iconUrl"].(string); ok {
+			fn(s, store.PictureUse{Place: at, Hidden: configdoc.IconHidden(o, tile)})
 		}
 	}
 	for _, d := range dashboards {
@@ -996,7 +1001,7 @@ func forEachPictureRef(dashboards []configdoc.Obj, fn func(ref string, use store
 			}
 			tabName, _ := tab["name"].(string)
 			at := store.Place{Kind: store.PlaceTab, Dashboard: dash, Tab: tabName}
-			icon(tab["iconUrl"], at)
+			icon(tab, false, at)
 			background(tab["background"], at)
 		}
 		configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, tab configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
@@ -1006,7 +1011,7 @@ func forEachPictureRef(dashboards []configdoc.Obj, fn func(ref string, use store
 			if len(path) > 0 {
 				at.Folder, _ = path[len(path)-1]["name"].(string)
 			}
-			icon(n["iconUrl"], at)
+			icon(n, n["kind"] != "folder" && n["type"] != "note", at)
 			background(n["background"], at)
 			return true
 		})
@@ -1148,41 +1153,60 @@ func (r *Router) embedAssets(cfg map[string]interface{}) (int, []MissingAsset) {
 	return len(embedded), missing
 }
 
-// missingFromExport lists the pictures the exporting HOPS could not read
-// (config.missingAssets) as not restored, unless this HOPS already has the
-// file, each saying where the dashboards used it; one nothing imported uses is
-// in unused (review 3.6c list r11, R11-2). Anything malformed in the list is
-// said too (listDamaged), never ignored.
-func (r *Router) missingFromExport(importedConfig map[string]interface{}, dashboards []configdoc.Obj) (out pictureLines) {
+// fileMissingList is the file's own list of the pictures the exporting HOPS couldn't include (config.missingAssets),
+// each with a path; damaged when the list isn't a list or an entry has no path (said, never ignored). One reading, for
+// the import (missingFromExport) and the preview (picturesTheFileLacks).
+func fileMissingList(importedConfig map[string]interface{}) (entries []MissingAsset, damaged bool) {
 	raw, has := importedConfig[missingAssetsKey]
 	if !has || raw == nil {
-		return out
+		return nil, false
 	}
 	list, ok := raw.([]interface{})
 	if !ok {
-		slog.Warn("import: the file's list of missing pictures is not a list", "component", "import")
-		out.listDamaged = true
-		return out
+		return nil, true
 	}
 	for _, item := range list {
 		m, _ := item.(map[string]interface{})
 		p, _ := m["path"].(string)
 		reason, _ := m["reason"].(string)
 		if p == "" {
-			slog.Warn("import: an entry of the file's list of missing pictures has no path", "component", "import")
-			out.listDamaged = true
+			damaged = true
 			continue
 		}
-		if r.alreadyHere(p) {
+		entries = append(entries, MissingAsset{Path: p, Reason: reason})
+	}
+	return entries, damaged
+}
+
+// fileAssets is the file's pictures (config.assets) by address; unreadable when it is there but not an object. One
+// reading, for the import (restoreAssetsTracked) and the preview (picturesTheFileLacks).
+func fileAssets(importedConfig map[string]interface{}) (assets map[string]interface{}, unreadable bool) {
+	raw, has := importedConfig["assets"]
+	if !has {
+		return nil, false
+	}
+	assets, ok := raw.(map[string]interface{})
+	return assets, !ok
+}
+
+// missingFromExport lists the pictures the exporting HOPS could not read
+// (config.missingAssets) as not restored, unless this HOPS already has the
+// file, each saying where the dashboards used it; one nothing imported uses is
+// in unused (review 3.6c list r11, R11-2). Anything malformed in the list is
+// said too (listDamaged), never ignored.
+func (r *Router) missingFromExport(importedConfig map[string]interface{}, dashboards []configdoc.Obj) (out pictureLines) {
+	entries, damaged := fileMissingList(importedConfig)
+	if damaged {
+		slog.Warn("import: the file's list of missing pictures is not a list, or an entry has no path", "component", "import")
+		out.listDamaged = true
+	}
+	for _, e := range entries {
+		if r.alreadyHere(e.Path) {
 			continue
 		}
 		// The exporting HOPS's reason is for the log; the admin is told it isn't in the file (review 3.6c list r10, R10-7).
-		slog.Warn("import: a picture the file lists as missing", "component", "import", "path", p, "reason", reason)
-		if line, used := assetFailLine(p, assetNotInFile, pictureUses(dashboards, p)); used {
-			out.failed = append(out.failed, line)
-		} else {
-			out.unused = append(out.unused, line)
-		}
+		slog.Warn("import: a picture the file lists as missing", "component", "import", "path", e.Path, "reason", e.Reason)
+		out.asset(e.Path, assetNotInFile, pictureUses(dashboards, e.Path))
 	}
 	return out
 }
@@ -1197,11 +1221,55 @@ func (r *Router) alreadyHere(p string) bool {
 	return false
 }
 
-// picturesTheFileLacks names, from the file alone, the pictures the dashboards use that the import will say it
-// couldn't add: those the file lists as missing (unless this HOPS already has them) and the built-in ones it carries
-// that this version of HOPS doesn't include; for the preview (review 3.6c list r12, R12-9). Each by its file name,
-// once, in name order. A copy in the file that is damaged is found only as it imports.
-func (r *Router) picturesTheFileLacks(importedConfig map[string]interface{}, dashboards []configdoc.Obj) (notInFile, builtIn []string) {
+// unlistedPictures are the pictures the dashboards use that the file neither carries (assets) nor lists as missing,
+// and that this HOPS hasn't got, each once, in the order the dashboards hold them (review 3.6c list r13, R13-2): a
+// built-in one this version of HOPS doesn't include (a file from a HOPS whose built-in sets have more never carries
+// one), and an uploaded one (a hand-edited or damaged file). The uploaded ones only when the file's pictures could be
+// read and its list isn't damaged: otherwise its whole-file line already says so. One walk (forEachPictureRef), for
+// the import and the preview.
+func (r *Router) unlistedPictures(importedConfig map[string]interface{}, dashboards []configdoc.Obj) (builtIn, uploaded []string) {
+	assets, unreadable := fileAssets(importedConfig)
+	entries, damaged := fileMissingList(importedConfig)
+	listed := map[string]bool{}
+	for _, e := range entries {
+		listed[e.Path] = true
+	}
+	seen := map[string]bool{}
+	forEachPictureRef(dashboards, func(ref string, _ store.PictureUse) {
+		if seen[ref] || !isLocalAssetRef(ref) || listed[ref] {
+			return
+		}
+		seen[ref] = true
+		if _, carried := assets[ref]; carried {
+			return
+		}
+		if bundled, present := bundledAsset(ref); bundled {
+			if !present {
+				builtIn = append(builtIn, ref)
+			}
+			return
+		}
+		if _, _, ok := userAssetKindName(ref); ok && !unreadable && !damaged && !r.alreadyHere(ref) {
+			uploaded = append(uploaded, ref)
+		}
+	})
+	return builtIn, uploaded
+}
+
+// previewPictures is what the preview says, from the file alone, about the pictures the import will say it couldn't
+// add (review 3.6c list r12, R12-9; r13, R13-1, R13-2): the file's pictures as a whole can't be read (unreadable), or
+// its list of the pictures it couldn't include is damaged (listDamaged), each said by itself; the pictures the
+// dashboards use that aren't in the file (notInFile: listed as missing, or in neither list), and the built-in ones this
+// version of HOPS doesn't include (builtIn), each by file name, once, in name order.
+type previewPictures struct {
+	unreadable, listDamaged bool
+	notInFile, builtIn      []string
+}
+
+// picturesTheFileLacks reads the file for the preview with the import's own readings (fileAssets, fileMissingList,
+// unlistedPictures, alreadyHere, bundledAsset) and its one walk. A copy in the file that is damaged is found only as it
+// imports.
+func (r *Router) picturesTheFileLacks(importedConfig map[string]interface{}, dashboards []configdoc.Obj) (out previewPictures) {
 	used := map[string]bool{}
 	forEachPictureRef(dashboards, func(ref string, _ store.PictureUse) { used[ref] = true })
 	add := func(list []string, p string) []string {
@@ -1210,55 +1278,51 @@ func (r *Router) picturesTheFileLacks(importedConfig map[string]interface{}, das
 		}
 		return list
 	}
-	missing, _ := importedConfig[missingAssetsKey].([]interface{})
-	for _, item := range missing {
-		m, _ := item.(map[string]interface{})
-		if p, _ := m["path"].(string); p != "" && used[p] && !r.alreadyHere(p) {
-			notInFile = add(notInFile, p)
+	assets, unreadable := fileAssets(importedConfig)
+	entries, damaged := fileMissingList(importedConfig)
+	out.unreadable, out.listDamaged = unreadable, damaged
+	for _, e := range entries {
+		if used[e.Path] && !r.alreadyHere(e.Path) {
+			out.notInFile = add(out.notInFile, e.Path)
 		}
 	}
-	assets, _ := importedConfig["assets"].(map[string]interface{})
 	for p := range assets {
 		if bundled, present := bundledAsset(p); bundled && !present && used[p] {
-			builtIn = add(builtIn, p)
+			out.builtIn = add(out.builtIn, p)
 		}
 	}
-	sort.Strings(notInFile)
-	sort.Strings(builtIn)
-	return notInFile, builtIn
+	builtIn, uploaded := r.unlistedPictures(importedConfig, dashboards)
+	for _, p := range builtIn {
+		out.builtIn = add(out.builtIn, p)
+	}
+	for _, p := range uploaded {
+		out.notInFile = add(out.notInFile, p)
+	}
+	sort.Strings(out.notInFile)
+	sort.Strings(out.builtIn)
+	return out
 }
 
 // restoreAssetsTracked extracts embedded assets from an imported config and
 // writes them to disk, returning how many it restored and what it couldn't
 // (pictureLines): each picture the dashboards used, saying where (Check
 // these), each nothing imported uses (Nothing to do), and the file's pictures
-// as a whole (review 3.6c list r11, R11-2; r12, R12-3). dashboards are the
-// imported ones, named as stored. It appends each file it writes to *written
+// as a whole (review 3.6c list r11, R11-2; r12, R12-3), then each picture the
+// dashboards use that the file neither carries nor lists (unlistedPictures;
+// r13, R13-2). dashboards are the imported ones, named as stored. It appends each file it writes to *written
 // (when given), so an import that doesn't commit can remove them.
 func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, dashboards []configdoc.Obj, written *[]string) (restored int, lines pictureLines) {
 	lines = r.missingFromExport(importedConfig, dashboards)
-	assetsRaw, ok := importedConfig["assets"]
-	if !ok {
-		return 0, lines
-	}
-	assetsMap, ok := assetsRaw.(map[string]interface{})
-	if !ok {
+	assetsMap, unreadable := fileAssets(importedConfig) // unreadable: assetsMap is nil, so none is restored
+	if unreadable {
 		slog.Warn("import: the file's pictures are not an object, so none were restored", "component", "import")
 		lines.unreadable = true
-		return 0, lines
 	}
 
 	// One line per picture, in plain words; the raw reason is in the log (review 3.6c list r10, R10-7).
-	file := func(line string, used bool) {
-		if used {
-			lines.failed = append(lines.failed, line)
-		} else {
-			lines.unused = append(lines.unused, line)
-		}
-	}
 	fail := func(urlPath, reason string, err error) {
 		slog.Warn("failed to restore asset", "component", "import", "path", urlPath, "reason", reason, "error", err)
-		file(assetFailLine(urlPath, reason, pictureUses(dashboards, urlPath)))
+		lines.asset(urlPath, reason, pictureUses(dashboards, urlPath))
 	}
 	keys := make([]string, 0, len(assetsMap))
 	for k := range assetsMap {
@@ -1272,7 +1336,7 @@ func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, das
 			if !present {
 				// Nothing to upload: where it was used, and how to choose another (review 3.6c list r11, R11-1).
 				slog.Warn("failed to restore asset", "component", "import", "path", urlPath, "reason", "a built-in picture this version doesn't include")
-				file(builtInMissingLine(urlPath, pictureUses(dashboards, urlPath)))
+				lines.builtIn(urlPath, pictureUses(dashboards, urlPath))
 			}
 			continue
 		}
@@ -1349,6 +1413,17 @@ func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, das
 			*written = append(*written, diskPath)
 		}
 		slog.Debug("restored asset", "component", "import", "url", urlPath, "path", diskPath)
+	}
+	// After the file's own pictures: those the dashboards use that the file neither carries nor lists, and this HOPS
+	// hasn't got (review 3.6c list r13, R13-2).
+	builtIn, uploaded := r.unlistedPictures(importedConfig, dashboards)
+	for _, p := range builtIn {
+		slog.Warn("import: a built-in picture the dashboards use that this version doesn't include", "component", "import", "path", p)
+		lines.builtIn(p, pictureUses(dashboards, p))
+	}
+	for _, p := range uploaded {
+		slog.Warn("import: a picture the dashboards use that the file neither carries nor lists", "component", "import", "path", p)
+		lines.asset(p, assetNotInFile, pictureUses(dashboards, p))
 	}
 	return restored, lines
 }
@@ -1935,12 +2010,18 @@ func verifyProblems(err error) string {
 
 // dashboardLabel is a dashboard's name as the admin sees it, for a message.
 func dashboardLabel(d configdoc.Obj) string {
-	if n, _ := d["name"].(string); strings.TrimSpace(n) != "" {
-		return n
+	n, _ := d["name"].(string)
+	// Never its inner id: the reader never had it (Ruling R29).
+	return untitled(n)
+}
+
+// untitled is name, or "Untitled" when it is blank: the one word for a thing with no name in what a reader sees, the
+// upgrade list's (store's nameOr, quotedName), never its inner id or "(no name)" (review 3.6c list r13, R13-4).
+func untitled(name string) string {
+	if strings.TrimSpace(name) == "" {
+		return "Untitled"
 	}
-	// Never its inner id: the reader never had it (Ruling R29). "Untitled", the upgrade list's word for a thing with
-	// no name (store's nameOr, quotedName).
-	return "Untitled"
+	return name
 }
 
 // handleImportConfig imports configuration from YAML/JSON (supports HOPS v2
@@ -2154,7 +2235,11 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		// An index entry is never content, in any format: the converters keep
 		// keys they don't know, and stored it would be served as a dashboard.
 		if _, has := d["partial"]; has {
-			writeJSONError(w, fmt.Sprintf("Not imported: %q is incomplete in this file (only its name was saved). Export it again from Settings › Dashboards.", dashboardLabel(d)), http.StatusBadRequest)
+			msg := "Not imported: a dashboard in this file is incomplete (only its place in the list was saved). Export it again from Settings › Dashboards."
+			if n, _ := d["name"].(string); strings.TrimSpace(n) != "" {
+				msg = fmt.Sprintf("Not imported: %q is incomplete in this file (only its name was saved). Export it again from Settings › Dashboards.", n)
+			}
+			writeJSONError(w, msg, http.StatusBadRequest)
 			return
 		}
 		if p, ok := d["path"].(string); ok {
@@ -2323,7 +2408,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			"kind":       importKinds[format],
 			"counts":     countImport(imported),
 			"dashboards": rows,
-			"notCarried": importLines{v2: v2Lines, other: notCarried, pictures: previewPictureLines(r.picturesTheFileLacks(importedConfig, imported)), v2Nothing: v2NothingLines}.preview(),
+			"notCarried": importLines{v2: v2Lines, other: notCarried, pictures: r.picturesTheFileLacks(importedConfig, imported).lines(), v2Nothing: v2NothingLines}.preview(),
 			"copyIn":     map[string]int{"backgrounds": copyBg, "icons": copyIcons},
 		})
 		return
@@ -2714,7 +2799,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				"dashboards have settings HOPS doesn't know, kept as they were") + "; " + listedBelow(n, groupNothingToDo))
 		}
 		say(v2NothingWords(len(v2Nothing)))
-		say(picturesUnusedWords(len(pictures.unused)))
+		say(picturesUnusedWords(len(pictures.unused), pictures.held))
 		assetsUnused := pictures.unused
 		if assetsUnused == nil {
 			assetsUnused = []string{}

@@ -102,6 +102,9 @@ func TestImportPictureLinesSayWhereTheyWereUsed(t *testing.T) {
 		`The picture "x.png" couldn't be added: the file names it in a way HOPS can't use. Dashboard "Home", tab "Media": the tile "Jelly" now shows HOPS's plain icon. ` +
 			"To use the picture, add it with Upload icons on Settings › Icons, then open the dashboard, " +
 			"click the pencil in the top bar, then the tile's pencil, and click Edit icon.",
+		// The slideshow's other picture is in neither the file's pictures nor its list (review 3.6c list r13, R13-2).
+		`The background "b.jpg" couldn't be added: it isn't in the file. Dashboard "Home", tab "Main": the slideshow of the folder "Tools" goes on without it. ` +
+			bgUpload + "the folder's pencil, and choose a background.",
 	}
 	wantUnused := []string{
 		`The built-in icon "nowhere-r12.svg" isn't in this version of HOPS, so it couldn't be added.` + usedNowhere,
@@ -144,7 +147,16 @@ func TestImportPictureLinesSayWhereTheyWereUsed(t *testing.T) {
 	_, lines = r2.restoreAssetsTracked(map[string]interface{}{"assets": map[string]interface{}{
 		"/icons/broken.png": b64(pngBytes(t)),
 	}}, picturesDoc(), nil)
-	failed = lines.checkThese()
+	// Only broken.png's line here: every other picture of picturesDoc is in neither of the file's lists (R13-2's lines).
+	brokenOnly := func(lines []string) (out []string) {
+		for _, l := range lines {
+			if strings.HasPrefix(l, `The icon "broken.png"`) {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	failed = brokenOnly(lines.checkThese())
 	want := `The icon "broken.png" couldn't be added: HOPS couldn't save it in its data folder. Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon. ` +
 		iconUpload + "the tile's pencil, and click Edit icon."
 	for _, l := range failed {
@@ -159,7 +171,7 @@ func TestImportPictureLinesSayWhereTheyWereUsed(t *testing.T) {
 	two = append(two, configdoc.Obj{"id": "work", "name": "Work", "path": "/work", "tabs": []any{configdoc.Obj{"id": "w1", "name": "Desk",
 		"root": configdoc.Obj{"children": []any{configdoc.Obj{"id": "f9", "kind": "folder", "name": "Cams", "iconUrl": "/icons/broken.png", "content": configdoc.Obj{"children": []any{}}}}}}}})
 	_, lines = r.restoreAssetsTracked(map[string]interface{}{"assets": map[string]interface{}{"/icons/broken.png": damaged}}, two, nil)
-	failed = lines.checkThese()
+	failed = brokenOnly(lines.checkThese())
 	want = `The icon "broken.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon. ` +
 		`Dashboard "Work", tab "Desk": the folder "Cams" now shows HOPS's plain icon. To use the picture, add it with Upload icons on Settings › Icons, then open ` +
 		"each dashboard, click the pencil in the top bar, then the tile's pencil or the folder's pencil, and click Edit icon."
@@ -212,8 +224,8 @@ func TestImportResultNamesWhereAPictureWasUsed(t *testing.T) {
 	if msg != wantMsg {
 		t.Errorf("message:\n got %q\nwant %q", msg, wantMsg)
 	}
-	if got := picturesUnusedWords(2); got != "2 pictures from the file couldn't be added, but nothing you imported uses them; each is listed below, under Nothing to do" {
-		t.Errorf("picturesUnusedWords(2): %q", got)
+	if got := picturesUnusedWords(2, false); got != "2 pictures from the file couldn't be added, but nothing you imported uses them; each is listed below, under Nothing to do" {
+		t.Errorf("picturesUnusedWords(2, false): %q", got)
 	}
 }
 

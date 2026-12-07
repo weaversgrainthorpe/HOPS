@@ -153,11 +153,7 @@ func cleanImported(imported []configdoc.Obj) importCleanup {
 // dashboard is named only when the file has more than one.
 func (c importCleanup) lines(dashboards int) []string {
 	label := func(p cleanedPlace) string {
-		name := strings.TrimSpace(p.name)
-		if name == "" {
-			name = "(no name)"
-		}
-		s := fmt.Sprintf("%s %q", p.kind, trunc(name, 80))
+		s := fmt.Sprintf("%s %q", p.kind, trunc(untitled(p.name), 80))
 		if dashboards > 1 && p.kind != "dashboard" {
 			s += fmt.Sprintf(" (on %q)", trunc(p.dashboard, 80))
 		}
@@ -190,7 +186,8 @@ func (c importCleanup) lines(dashboards int) []string {
 	}
 	if n := len(c.iconSets); n > 0 {
 		out = append(out, fmt.Sprintf("Not brought in: %s, because each is from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons and Font Awesome can be used): %s. "+
-			"A tile shows HOPS's plain icon instead, and a folder or tab no icon. To choose another, open the dashboard, click the pencil in the top bar, then the item's own pencil, and click Edit icon.",
+			"A tile shows HOPS's plain icon instead, and a folder or tab no icon. To choose another, open the dashboard, click the pencil in the top bar, "+
+			"then the tile's pencil and click Edit icon, or the folder's pencil or the pencil next to the tab's name and click Choose an icon.",
 			counted.Words(n, "icon", "icons"), list(c.iconSets, func(p cleanedPlace) string { return label(p) + " (" + trunc(p.detail, 60) + ")" })))
 	}
 	return out

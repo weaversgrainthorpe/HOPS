@@ -89,9 +89,9 @@ func checkHeimdallLayout(t *testing.T, d models.Dashboard, notes []string, out [
 	if e := tileNamed(t, folderNamed(t, d, "Media"), "Sonarr"); e.Description != "" {
 		t.Errorf("Sonarr description %q", e.Description)
 	}
-	notesContain(t, notes, "Not brought in: enhanced app settings on 1 app: Sonarr.", "API keys",
+	notesContain(t, notes, "Not brought in: enhanced app settings on 1 app: \"Sonarr\".", "API keys",
 		// Dashboard Icons has no Proxmox Backup Server icon: named, never silently generic.
-		"Not brought in: icons for 1 app, because HOPS has no built-in icon for them: Unpinned Proxmox Backup.")
+		"Not brought in: icons for 1 app, because HOPS has no built-in icon for them: \"Unpinned Proxmox Backup\".")
 	neverShown(t, notes, "first tag", "not pinned\" setting")
 }
 
@@ -131,7 +131,7 @@ func TestHeimdallRealDatabases(t *testing.T) {
 			d, notes, out := convertHeimdall(t, data, ConvertFromHeimdallSQLite)
 			checkHeimdallLayout(t, d, notes, out)
 			// The uploaded icon is a file beside the database: named, with why.
-			notesContain(t, notes, "Not brought in: icons uploaded to Heimdall for 1 app, because the file is in Heimdall's icons folder, not in its database: Custom Icon Link.")
+			notesContain(t, notes, "Not brought in: icons uploaded to Heimdall for 1 app, because the file is in Heimdall's icons folder, not in its database: \"Custom Icon Link\".")
 			// The private copy is gone.
 			if left, _ := os.ReadDir(dir); len(left) != 0 {
 				t.Errorf("left behind: %v", left)
@@ -480,7 +480,7 @@ func TestHeimdallHugeDescriptionInManyTags(t *testing.T) {
 		if len(out) > 2<<20 {
 			t.Errorf("made %d bytes", len(out))
 		}
-		notesContain(t, notes, "Cut to HOPS's limits", "Big (description)")
+		notesContain(t, notes, "Cut to HOPS's limits", `"Big" (description)`)
 	})
 }
 
@@ -648,7 +648,7 @@ func TestUnknownFieldNamesCutAndCapped(t *testing.T) {
 		if total > 16<<10 {
 			t.Errorf("notes come to %d bytes", total)
 		}
-		notesContain(t, notes, "settings HOPS doesn't know", `"1000kkkkkkkkkkkkkkkkkkkk…" (App 0)`, "and 280 more")
+		notesContain(t, notes, "settings HOPS doesn't know", `"1000kkkkkkkkkkkkkkkkkkkk…" ("App 0")`, "and 280 more")
 	})
 	if got := keyName(strings.Repeat("x", 1<<20)); len(got) > 40 {
 		t.Errorf("keyName is %d bytes", len(got))

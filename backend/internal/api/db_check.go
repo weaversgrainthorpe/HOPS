@@ -482,10 +482,7 @@ func placeWords(u iconUse) string {
 }
 
 func named(s string) string {
-	if strings.TrimSpace(s) == "" {
-		return "(no name)"
-	}
-	return trunc(s, 80)
+	return trunc(untitled(s), 80)
 }
 
 // duplicates finds internal names (ids) used twice anywhere in the document,

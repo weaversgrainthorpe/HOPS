@@ -14,9 +14,9 @@ func TestTheOtherDashyPagesAreCountedInWords(t *testing.T) {
 		want  string
 	}{
 		{"pages:\n  - name: Media\n    path: media.yml\n", `This file links 1 other Dashy page, which is in a file of its own; ` +
-			`to bring it in, import that file too: Media.`},
+			`to bring it in, import that file too: "Media".`},
 		{"pages:\n  - name: Media\n    path: media.yml\n  - name: Work\n    path: work.yml\n", `This file links 2 other ` +
-			`Dashy pages, each in a file of its own; to bring them in, import each of those files too: Media, Work.`},
+			`Dashy pages, each in a file of its own; to bring them in, import each of those files too: "Media", "Work".`},
 	} {
 		_, notes, err := ConvertFromDashy([]byte("pageInfo:\n  title: Home\n" + c.pages + sections))
 		if err != nil {

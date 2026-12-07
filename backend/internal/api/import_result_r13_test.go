@@ -127,12 +127,13 @@ func TestADashboardWithNoNameIsNeverNamedByItsID(t *testing.T) {
 	if !used || line != want {
 		t.Errorf("line:\n got %q\nwant %q", line, want)
 	}
-	// Through the import: a dashboard of the file saved only by its name, with no name either.
+	// Through the import: a dashboard of the file saved only by its name, with no name either (its words: review r13,
+	// R13-10, TestANamelessIndexEntryIsRefusedPlainly).
 	router, _ := setupTestRouter(t)
 	file, _ := json.Marshal(map[string]interface{}{"dashboards": []interface{}{map[string]interface{}{"id": "dash-inner-77", "partial": true}}})
 	code, res := newClient(t, router).importFile(file)
 	t.Logf("IMPORT refusal (a dashboard with no name, saved only in part): %v", res["error"])
-	if msg, _ := res["error"].(string); code != 400 || strings.Contains(msg, "dash-inner-77") || !strings.Contains(msg, `"Untitled"`) {
+	if msg, _ := res["error"].(string); code != 400 || strings.Contains(msg, "dash-inner-77") {
 		t.Errorf("%d %q", code, msg)
 	}
 }
@@ -173,7 +174,7 @@ func TestAPictureOnlyALeftOutTileUsedIsOneNothingYouImportedUses(t *testing.T) {
 	if len(failed) != 0 || len(unused) != 1 || unused[0] != want {
 		t.Errorf("failed %q\nunused %q\nwant %q", failed, unused, want)
 	}
-	if !strings.Contains(strings.Join(stringsOf(res["notCarried"]), "\n"), "Odd: its address") {
+	if !strings.Contains(strings.Join(stringsOf(res["notCarried"]), "\n"), `"Odd": its address`) {
 		t.Errorf("the left-out tile has no line: %q", res["notCarried"])
 	}
 	msg := res["message"].(string)
@@ -181,8 +182,8 @@ func TestAPictureOnlyALeftOutTileUsedIsOneNothingYouImportedUses(t *testing.T) {
 	if !strings.Contains(msg, "1 picture from the file couldn't be added, but nothing you imported uses it; it is listed below, under Nothing to do.") {
 		t.Errorf("message: %q", msg)
 	}
-	if got := picturesUnusedWords(2); got != "2 pictures from the file couldn't be added, but nothing you imported uses them; each is listed below, under Nothing to do" {
-		t.Errorf("picturesUnusedWords(2): %q", got)
+	if got := picturesUnusedWords(2, false); got != "2 pictures from the file couldn't be added, but nothing you imported uses them; each is listed below, under Nothing to do" {
+		t.Errorf("picturesUnusedWords(2, false): %q", got)
 	}
 }
 
@@ -192,7 +193,7 @@ func TestImportLeadSaysTheWholeFilePictureLinesByThemselves(t *testing.T) {
 	res := importInto(t, v3FileOf(t, func(cfg, _ map[string]interface{}) { cfg["assets"] = "not a map" }), nil)
 	msg := res["message"].(string)
 	t.Logf("IMPORT result (the file's pictures unreadable): %s", msg)
-	want := `From a HOPS 3 export: added 1 dashboard, "First". HOPS couldn't read the file's pictures, so none were added; it is listed below, under Check these.`
+	want := `From a HOPS 3 export: added 1 dashboard, "First". HOPS couldn't read the file's pictures, so none were added; what to do is listed below, under Check these.`
 	if msg != want {
 		t.Errorf("message:\n got %q\nwant %q", msg, want)
 	}
@@ -204,7 +205,7 @@ func TestImportLeadSaysTheWholeFilePictureLinesByThemselves(t *testing.T) {
 	msg = res["message"].(string)
 	t.Logf("IMPORT result (the file's list damaged, and one picture a tile used damaged): %s", msg)
 	for _, part := range []string{
-		"The file's list of the pictures it couldn't include is damaged; it is listed below, under Check these.",
+		"The file's list of the pictures it couldn't include is damaged, so HOPS can't say which are missing; what to do is listed below, under Check these.",
 		"1 picture from the file couldn't be added; it is listed below, under Check these.",
 	} {
 		if !strings.Contains(msg, part) {
@@ -281,7 +282,7 @@ func TestImportPreviewNamesThePicturesTheFileLacks(t *testing.T) {
 	for _, l := range lines {
 		t.Logf("IMPORT preview line (What it will leave out): %s", l)
 	}
-	const want = `1 picture the file uses isn't in it: "router.png". The import lists where it was used and what to do.`
+	const want = `1 picture the dashboards use isn't in the file: "router.png". The import lists where it is used and what to do.`
 	if len(lines) != 4 || !strings.Contains(lines[0], `"Theme"`) || !strings.Contains(lines[1], "with an address HOPS can't open") ||
 		lines[2] != want || !strings.Contains(lines[3], `"Search hotkey"`) {
 		t.Errorf("lines:\n got %q\nwant Theme, the tile, %q, Search hotkey", lines, want)
@@ -305,8 +306,8 @@ func TestImportPreviewNamesThePicturesTheFileLacks(t *testing.T) {
 	for _, l := range lines {
 		t.Logf("IMPORT preview line (What it will leave out): %s", l)
 	}
-	several := `3 pictures the file uses aren't in it: "a.png", "c.jpg" and "router.png". The import lists where they were used and what to do.`
-	builtIn := `1 built-in picture the file uses isn't in this version of HOPS: "gone-r13.svg". The import lists where it was used and how to choose another.`
+	several := `3 pictures the dashboards use aren't in the file: "a.png", "c.jpg" and "router.png". The import lists where each is used and what to do.`
+	builtIn := `1 built-in picture the dashboards use isn't in this version of HOPS: "gone-r13.svg". The import lists where it is used and how to choose another.`
 	if len(lines) != 5 || lines[2] != several || lines[3] != builtIn {
 		t.Errorf("lines:\n got %q\nwant [2] %q\n     [3] %q", lines, several, builtIn)
 	}

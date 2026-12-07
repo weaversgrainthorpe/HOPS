@@ -206,9 +206,9 @@ func convertFontAwesome(ref string) (string, faStatus) {
 type iconTally struct {
 	lostTiles, lostFolders []string        // icons HOPS can't draw (emoji, "favicon", a path on the old server)
 	lostWhy                map[string]bool // why, for each of those (lostReason)
-	notShipped             []string        // Dashboard Icons names HOPS's set lacks: "Name (hl-x)"
+	notShipped             []string        // Dashboard Icons names HOPS's set lacks: `"Name" (hl-x)`
 	notShippedFolder       bool            // one of those is a folder's
-	faUnknown              []string        // Font Awesome Pro or unknown icons: "Name (fas fa-x)"
+	faUnknown              []string        // Font Awesome Pro or unknown icons: `"Name" (fas fa-x)`
 	faSolid                []string        // regular icons only Free in solid
 }
 
@@ -259,9 +259,6 @@ func (t *iconTally) folder(name string, refs ...string) (icon, iconURL string) {
 }
 
 func (t *iconTally) resolve(name string, folder bool, refs []string) (string, string, bool) {
-	if strings.TrimSpace(name) == "" {
-		name = "(no name)"
-	}
 	had, unknownFA, notShipped, why := false, "", "", ""
 	for _, ref := range refs {
 		ref = strings.TrimSpace(ref)
@@ -296,9 +293,9 @@ func (t *iconTally) resolve(name string, folder bool, refs []string) (string, st
 	}
 	switch {
 	case unknownFA != "":
-		t.faUnknown = append(t.faUnknown, fmt.Sprintf("%s (%s)", name, unknownFA))
+		t.faUnknown = append(t.faUnknown, quotedName(name)+" ("+unknownFA+")")
 	case notShipped != "":
-		t.notShipped = append(t.notShipped, fmt.Sprintf("%s (%s)", name, notShipped))
+		t.notShipped = append(t.notShipped, quotedName(name)+" ("+notShipped+")")
 		t.notShippedFolder = t.notShippedFolder || folder
 	case had && folder:
 		t.lostFolders = append(t.lostFolders, name)
@@ -325,7 +322,7 @@ func (t *iconTally) notes() []string {
 	var out []string
 	if len(t.faUnknown) > 0 {
 		out = append(out, fmt.Sprintf("Not brought in: Font Awesome Pro or unknown icons for %s: %s. Font Awesome Free (built into HOPS) has no icon of that name. %s",
-			counted.Words(len(t.faUnknown), "tile or folder", "tiles or folders"), noteList(t.faUnknown), iconAdvice))
+			counted.Words(len(t.faUnknown), "tile or folder", "tiles or folders"), noteListAsIs(t.faUnknown), iconAdvice))
 	}
 	if len(t.faSolid) > 0 {
 		out = append(out, fmt.Sprintf("%s used the solid style: the regular style isn't in Font Awesome Free: %s.",
@@ -337,7 +334,7 @@ func (t *iconTally) notes() []string {
 			advice = folderIconAdvice
 		}
 		out = append(out, fmt.Sprintf("Not brought in: icons for %s, because HOPS's built-in icons (Dashboard Icons) have no icon called that: %s. %s",
-			counted.Words(len(t.notShipped), "tile or folder", "tiles or folders"), noteList(t.notShipped), advice))
+			counted.Words(len(t.notShipped), "tile or folder", "tiles or folders"), noteListAsIs(t.notShipped), advice))
 	}
 	var whys []string
 	for _, w := range lostReasonOrder {

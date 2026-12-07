@@ -43,7 +43,7 @@ func TestTileURL_LeftOutOnImport(t *testing.T) {
 	check := func(t *testing.T, what string, code int, resp map[string]interface{}) {
 		t.Helper()
 		msg := fmt.Sprint(resp["error"])
-		if code != 400 || !strings.Contains(msg, "has no tile with an address HOPS can open, so there is nothing to import from it. 1 tile with an address HOPS can't open: Example: its address") ||
+		if code != 400 || !strings.Contains(msg, "has no tile with an address HOPS can open, so there is nothing to import from it. 1 tile with an address HOPS can't open: \"Example\": its address") ||
 			strings.Contains(msg, "configdoc") || strings.Contains(msg, "-e1") {
 			t.Fatalf("%s: got %d %v, want 400 saying no tile is left", what, code, resp)
 		}

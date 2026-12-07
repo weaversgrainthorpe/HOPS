@@ -116,6 +116,16 @@ const (
 	// assetUsedNowhere ends the line of a picture nothing imported uses (under Nothing to do; review 3.6c list r11,
 	// R11-2): a tile left out of the import may have used it, so it says what was imported (r12, R12-2).
 	assetUsedNowhere = "Nothing you imported uses it, so nothing you see is missing. Nothing to do."
+	// assetShownNowhere ends the line of a picture the imported dashboards hold only where it doesn't show (a tile with
+	// No icon, a folder whose icon its closed picture and hidden title don't show, a background set to what's behind;
+	// under Nothing to do; review 3.6c list r13, R13-8).
+	assetShownNowhere = "Nothing you imported shows it, so nothing you see is missing. Nothing to do."
+	// previewAssetsUnreadable, previewListDamaged: the preview's lines, from the file alone, for its pictures as a whole
+	// (review 3.6c list r13, R13-1); the import says assetsUnreadable, assetsListDamaged.
+	previewAssetsUnreadable = "The pictures in the file can't be read, so the import will add none of them. To bring " +
+		"them in, export the dashboards again from the HOPS that made the file, and import that file instead."
+	previewListDamaged = "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which are " +
+		"missing. The import lists what to do."
 )
 
 // noDashboardsRefusal: a file in which HOPS finds no dashboards (none, or not as a list), said one way: HOPS's refusal
@@ -130,10 +140,12 @@ func assetTooBig(limit int64, kind string) string {
 // assetFailLine is one picture of the file that couldn't be added: named by its file name, why, then where the imported
 // dashboards use it and what each place shows now, in the upgrade list's place words, and the clicks to use it there
 // (review 3.6c list r10, R10-7; r11, R11-2). urlPath only says which kind it is; it is never shown. used is false when
-// nothing imported uses it: the line then says there is nothing to do, and goes under Nothing to do.
+// nothing imported shows it: the line then says there is nothing to do, and goes under Nothing to do (r13, R13-8: a
+// place that holds it without showing it is left out).
 func assetFailLine(urlPath, why string, uses []store.PictureUse) (line string, used bool) {
 	const icons, backgrounds = "Upload icons on Settings › Icons", "Upload backgrounds on Settings › Backgrounds"
 	name := path.Base(urlPath)
+	shown := store.ShownUses(uses)
 	var head, upload string
 	switch {
 	case strings.HasPrefix(urlPath, "/icons/") || strings.HasPrefix(urlPath, "/api/icons/"):
@@ -145,7 +157,7 @@ func assetFailLine(urlPath, why string, uses []store.PictureUse) (line string, u
 		// 3.6c list r12, R12-4).
 		head = fmt.Sprintf("The picture %q couldn't be added: %s.", name, why)
 		asIcon, asBackground := false, false
-		for _, u := range uses {
+		for _, u := range shown {
 			asBackground = asBackground || u.Background
 			asIcon = asIcon || !u.Background
 		}
@@ -158,11 +170,19 @@ func assetFailLine(urlPath, why string, uses []store.PictureUse) (line string, u
 			upload = icons + " (or, for a background, " + backgrounds + ")"
 		}
 	}
-	shows, clicks := store.PictureUsesWords(uses)
+	shows, clicks := store.PictureUsesWords(shown)
 	if shows == "" {
-		return head + " " + assetUsedNowhere, false
+		return head + " " + nowhereWords(uses), false
 	}
 	return head + " " + shows + ". To use the picture, add it with " + upload + ", then " + clicks + ".", true
+}
+
+// nowhereWords ends the line of a picture nothing imported shows: nothing uses it, or what holds it doesn't show it.
+func nowhereWords(uses []store.PictureUse) string {
+	if len(uses) > 0 {
+		return assetShownNowhere
+	}
+	return assetUsedNowhere
 }
 
 // builtInMissingLine is a built-in picture (one HOPS ships) the file names that this version of HOPS doesn't include:
@@ -175,7 +195,7 @@ func builtInMissingLine(urlPath string, uses []store.PictureUse) (line string, u
 	head := fmt.Sprintf("The %s %q isn't in this version of HOPS, so it couldn't be added.", what, path.Base(urlPath))
 	shows, clicks := store.PictureUsesWords(uses)
 	if shows == "" {
-		return head + " " + assetUsedNowhere, false
+		return head + " " + nowhereWords(uses), false
 	}
 	return head + " " + shows + ". To choose another: " + clicks + ".", true
 }
@@ -193,23 +213,52 @@ func pictureUses(dashboards []configdoc.Obj, urlPath string) []store.PictureUse 
 }
 
 // picturesUnusedWords is the import result's sentence for n pictures of the file that couldn't be added and that
-// nothing imported uses (under Nothing to do; review 3.6c list r11, R11-2; r12, R12-2). "" for none.
-func picturesUnusedWords(n int) string {
+// nothing imported shows (under Nothing to do; review 3.6c list r11, R11-2; r12, R12-2): "uses" when nothing imported
+// holds any of them, "shows" when one is held where it doesn't show (r13, R13-8). "" for none.
+func picturesUnusedWords(n int, held bool) string {
 	if n == 0 {
 		return ""
 	}
-	return counted.Words(n, "picture from the file couldn't be added, but nothing you imported uses it",
-		"pictures from the file couldn't be added, but nothing you imported uses them") + "; " + listedBelow(n, groupNothingToDo)
+	verb := "uses"
+	if held {
+		verb = "shows"
+	}
+	return counted.Words(n, "picture from the file couldn't be added, but nothing you imported "+verb+" it",
+		"pictures from the file couldn't be added, but nothing you imported "+verb+" them") + "; " + listedBelow(n, groupNothingToDo)
 }
 
 // pictureLines is what an import says about the pictures of the file it couldn't add, kept apart by what each line is,
 // never by its words (review 3.6c list r12, R12-3): the file's pictures couldn't be read at all (unreadable,
 // assetsUnreadable), or its list of the pictures it couldn't include is damaged (listDamaged, assetsListDamaged), each
-// said by itself; one line for each picture the imported dashboards use (failed, under Check these, counted); and one
-// for each nothing imported uses (unused, under Nothing to do, counted).
+// said by itself; one line for each picture the imported dashboards show (failed, under Check these, counted); and one
+// for each nothing imported shows (unused, under Nothing to do, counted; held when one of them is held somewhere that
+// doesn't show it, r13, R13-8).
 type pictureLines struct {
 	unreadable, listDamaged bool
 	failed, unused          []string
+	held                    bool
+}
+
+// asset and builtIn file one picture's line (assetFailLine, builtInMissingLine): under Check these when the imported
+// dashboards show it, else under Nothing to do, held when something holds it without showing it (from uses, never the
+// line's words).
+func (p *pictureLines) asset(urlPath, why string, uses []store.PictureUse) {
+	p.file(uses)(assetFailLine(urlPath, why, uses))
+}
+
+func (p *pictureLines) builtIn(urlPath string, uses []store.PictureUse) {
+	p.file(uses)(builtInMissingLine(urlPath, uses))
+}
+
+func (p *pictureLines) file(uses []store.PictureUse) func(line string, used bool) {
+	return func(line string, used bool) {
+		if used {
+			p.failed = append(p.failed, line)
+			return
+		}
+		p.unused = append(p.unused, line)
+		p.held = p.held || len(uses) > 0
+	}
 }
 
 // checkThese is every line the result lists under Check these: the file's pictures as a whole first, then one for each
@@ -226,14 +275,15 @@ func (p pictureLines) checkThese() []string {
 }
 
 // leadWords are the result's sentences for the lines under Check these: each line about the file's pictures as a whole
-// by itself, then the pictures counted, only the lines that each name one (review 3.6c list r12, R12-3).
+// by itself, then the pictures counted, only the lines that each name one (review 3.6c list r12, R12-3; r13, R13-3).
 func (p pictureLines) leadWords() []string {
 	var out []string
 	if p.unreadable {
-		out = append(out, "HOPS couldn't read the file's pictures, so none were added; "+listedBelow(1, groupCheckThese))
+		out = append(out, "HOPS couldn't read the file's pictures, so none were added; what to do is listed below, under "+groupCheckThese)
 	}
 	if p.listDamaged {
-		out = append(out, "The file's list of the pictures it couldn't include is damaged; "+listedBelow(1, groupCheckThese))
+		out = append(out, "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which are missing; "+
+			"what to do is listed below, under "+groupCheckThese)
 	}
 	if n := len(p.failed); n > 0 {
 		out = append(out, counted.Words(n, "picture from the file couldn't be added", "pictures from the file couldn't be added")+
@@ -242,25 +292,31 @@ func (p pictureLines) leadWords() []string {
 	return out
 }
 
-// previewPictureLines are the preview's lines for the pictures the dashboards use that the file itself says the
-// import can't add (review 3.6c list r12, R12-9): those not in it (notInFile), and the built-in ones this version of
-// HOPS doesn't include (builtIn), each kind counted on one line, named by file name. None for none.
-func previewPictureLines(notInFile, builtIn []string) []string {
+// lines are the preview's lines for the file's pictures (review 3.6c list r12, R12-9; r13, R13-1, R13-7): the file's
+// pictures as a whole first, each by itself; then those not in the file and the built-in ones this version of HOPS
+// doesn't include, each kind counted on one line, named by file name. None for none.
+func (p previewPictures) lines() []string {
 	var out []string
-	itThey := func(n int) string {
+	if p.unreadable {
+		out = append(out, previewAssetsUnreadable)
+	}
+	if p.listDamaged {
+		out = append(out, previewListDamaged)
+	}
+	itEach := func(n int) string {
 		if n == 1 {
-			return "it was"
+			return "it"
 		}
-		return "they were"
+		return "each"
 	}
-	if n := len(notInFile); n > 0 {
-		out = append(out, counted.Words(n, "picture the file uses isn't in it", "pictures the file uses aren't in it")+": "+
-			joinNames(quoted(notInFile))+". The import lists where "+itThey(n)+" used and what to do.")
+	if n := len(p.notInFile); n > 0 {
+		out = append(out, counted.Words(n, "picture the dashboards use isn't in the file", "pictures the dashboards use aren't in the file")+
+			": "+joinNames(quoted(p.notInFile))+". The import lists where "+itEach(n)+" is used and what to do.")
 	}
-	if n := len(builtIn); n > 0 {
-		out = append(out, counted.Words(n, "built-in picture the file uses isn't in this version of HOPS",
-			"built-in pictures the file uses aren't in this version of HOPS")+": "+joinNames(quoted(builtIn))+
-			". The import lists where "+itThey(n)+" used and how to choose another.")
+	if n := len(p.builtIn); n > 0 {
+		out = append(out, counted.Words(n, "built-in picture the dashboards use isn't in this version of HOPS",
+			"built-in pictures the dashboards use aren't in this version of HOPS")+": "+joinNames(quoted(p.builtIn))+
+			". The import lists where "+itEach(n)+" is used and how to choose another.")
 	}
 	return out
 }

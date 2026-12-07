@@ -44,15 +44,15 @@ func TestHomerLeftOutIsListed(t *testing.T) {
 		t.Errorf("tags: %s", n)
 	}
 	// A smart card's own settings (endpoint, apikey) are part of the one smart-cards line.
-	if n := noteWith(t, notes, "Not brought in: smart cards"); !strings.Contains(n, "on 1 tile: Smart.") {
+	if n := noteWith(t, notes, "Not brought in: smart cards"); !strings.Contains(n, `on 1 tile: "Smart".`) {
 		t.Errorf("smart cards: %s", n)
 	}
-	noteWith(t, notes, "Not brought in: search keywords on 1 tile: Keyworded.")
-	noteWith(t, notes, "Not brought in: background colours on 1 tile: Keyworded. To set one, open the tile's dialog in edit mode and use Colour.")
-	noteWith(t, notes, `Not brought in: folder settings HOPS doesn't know: "class" (Apps).`)
-	noteWith(t, notes, "opened another way in Homer and now open in a new tab: Parent (_parent).")
+	noteWith(t, notes, `Not brought in: search keywords on 1 tile: "Keyworded".`)
+	noteWith(t, notes, `Not brought in: background colours on 1 tile: "Keyworded". To set one, open the tile's dialog in edit mode and use Colour.`)
+	noteWith(t, notes, `Not brought in: folder settings HOPS doesn't know: "class" ("Apps").`)
+	noteWith(t, notes, `opened another way in Homer and now open in a new tab: "Parent" (_parent).`)
 	// Folder icons: drawn ones are carried over; one on the old server is listed, with the folder.
-	if n := noteWith(t, notes, "Not brought in: icons for 1 folder"); !strings.Contains(n, "server): Apps.") || !strings.Contains(n, "folder's pencil") {
+	if n := noteWith(t, notes, "Not brought in: icons for 1 folder"); !strings.Contains(n, `server): "Apps".`) || !strings.Contains(n, "folder's pencil") {
 		t.Errorf("folder icon: %s", n)
 	}
 	if g := folderNamed(t, d, "Drawn"); g.Icon != "mdi:server" || g.IconURL != "" {
@@ -91,17 +91,17 @@ func TestHomerLeftOutIsListed(t *testing.T) {
 func TestDashyLeftOutIsListed(t *testing.T) {
 	d, notes := convertFixture(t, "dashy-leftout.yml", ConvertFromDashy)
 	// The sub-item One's tag is listed too: sub-items are checked like any tile.
-	noteWith(t, notes, "Not brought in: tags on 2 tiles: Tagged, One. HOPS has no tags: ")
+	noteWith(t, notes, `Not brought in: tags on 2 tiles: "Tagged", "One". HOPS has no tags: `)
 	// statusCheck: false is a check that was off: nothing lost.
-	if n := noteWith(t, notes, "Not brought in: status checks on 1 tile: Checked."); !strings.Contains(n, "Status check") {
+	if n := noteWith(t, notes, `Not brought in: status checks on 1 tile: "Checked".`); !strings.Contains(n, "Status check") {
 		t.Errorf("status checks: %s", n)
 	}
-	noteWith(t, notes, "Not brought in: colours on 1 tile: Coloured. To set one, open the tile's dialog in edit mode and use Colour.")
-	noteWith(t, notes, "Not brought in: keyboard shortcuts on 1 tile: Coloured.")
-	noteWith(t, notes, `Not brought in: tile settings HOPS doesn't know: "provider" (Provided).`)
+	noteWith(t, notes, `Not brought in: colours on 1 tile: "Coloured". To set one, open the tile's dialog in edit mode and use Colour.`)
+	noteWith(t, notes, `Not brought in: keyboard shortcuts on 1 tile: "Coloured".`)
+	noteWith(t, notes, `Not brought in: tile settings HOPS doesn't know: "provider" ("Provided").`)
 	noteWith(t, notes, "Not brought in: icons for 1 folder")
-	noteWith(t, notes, "Not brought in: display settings on 1 folder: Apps.")
-	noteWith(t, notes, `Not brought in: folder settings HOPS doesn't know: "collapsedByDefault" (Apps).`)
+	noteWith(t, notes, `Not brought in: display settings on 1 folder: "Apps".`)
+	noteWith(t, notes, `Not brought in: folder settings HOPS doesn't know: "collapsedByDefault" ("Apps").`)
 	page := noteWith(t, notes, "Not brought in: Dashy's ")
 	for _, want := range []string{`app settings (status checks for every tile, theme, "someNewSetting")`, "footer", "logo (a HOPS dashboard has no logo", `the settings "extraTop"`, store.ChooseThemePreset, "use Status check"} {
 		if !strings.Contains(page, want) {
@@ -162,24 +162,24 @@ func TestDashySubItemsWithAddress(t *testing.T) {
 	d, _ := convertFixtureBytes(t, []byte(data), ConvertFromDashy)
 	tileNamed(t, folderNamed(t, d, "S"), "Both")
 	tileNamed(t, folderNamed(t, d, "Both"), "In")
-	noteWith(t, notes, "Not brought in: grouped links inside grouped links on 1 tile: In.")
+	noteWith(t, notes, `Not brought in: grouped links inside grouped links on 1 tile: "In".`)
 }
 
 func TestHeimdallLeftOutIsListed(t *testing.T) {
 	d, notes := convertFixture(t, "heimdall-leftout.json", ConvertFromHeimdall)
 	// An icon uploaded to Heimdall is a file beside it: named, with why.
-	if n := noteWith(t, notes, "Not brought in: icons uploaded to Heimdall for 2 apps"); !strings.Contains(n, "Iconed, Enhanced") || !strings.Contains(n, "click Edit icon") {
+	if n := noteWith(t, notes, "Not brought in: icons uploaded to Heimdall for 2 apps"); !strings.Contains(n, `"Iconed", "Enhanced"`) || !strings.Contains(n, "click Edit icon") {
 		t.Errorf("icons: %s", n)
 	}
-	if n := noteWith(t, notes, "Not brought in: enhanced app settings"); !strings.Contains(n, "on 1 app: Enhanced.") || !strings.Contains(n, "API keys") {
+	if n := noteWith(t, notes, "Not brought in: enhanced app settings"); !strings.Contains(n, `on 1 app: "Enhanced".`) || !strings.Contains(n, "API keys") {
 		t.Errorf("enhanced: %s", n)
 	}
 	// Not pinned is a folder of its own now, never a lost setting.
 	tileNamed(t, folderNamed(t, d, "Not pinned in Heimdall"), "Unpinned")
 	neverShown(t, notes, "not pinned", "Unpinned")
-	noteWith(t, notes, "Not brought in: colours HOPS can't read on 1 app: Odd colour.")
-	noteWith(t, notes, `Not brought in: app settings HOPS doesn't know: "weather" (Odd colour).`)
-	noteWith(t, notes, "Not brought in: descriptions on 1 app, because each also had an app description, which HOPS used: Two descriptions.")
+	noteWith(t, notes, `Not brought in: colours HOPS can't read on 1 app: "Odd colour".`)
+	noteWith(t, notes, `Not brought in: app settings HOPS doesn't know: "weather" ("Odd colour").`)
+	noteWith(t, notes, "Not brought in: descriptions on 1 app, because each also had an app description, which HOPS used: \"Two descriptions\".")
 	// Heimdall's bookkeeping (ids, timestamps, order) is nothing lost; a value is never shown.
 	neverShown(t, notes, "created_at", `"id"`, "user_id", "not-a-real-key", "sunny", "My own words")
 }

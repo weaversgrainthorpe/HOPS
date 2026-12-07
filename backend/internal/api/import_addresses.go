@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -168,10 +169,8 @@ func sameObj(a, b configdoc.Obj) bool {
 // dashboard is named only when the file has more than one.
 func addressLines(tiles, away []addressLeftOut, dashboards int) []string {
 	label := func(l addressLeftOut) string {
-		name := strings.TrimSpace(l.tile)
-		if name == "" {
-			name = "(no name)"
-		}
+		// The name in double quotes, "Untitled" for none (review 3.6c list r13, R13-4).
+		name := strconv.Quote(untitled(l.tile))
 		if dashboards > 1 {
 			name = fmt.Sprintf("%s (on %q)", name, l.dashboard)
 		}

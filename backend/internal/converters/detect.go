@@ -94,7 +94,7 @@ func formatProblem(data []byte) *FormatError {
 			keys[i] = fmt.Sprintf("%q", snippet(k))
 		}
 		return &FormatError{ProblemNotDashboard, fmt.Sprintf("HOPS read the file, but it isn't a dashboard file HOPS knows. It looked for %s. This file's top level has %s.",
-			lookedFor, noteList(keys))}
+			lookedFor, noteListAsIs(keys))}
 	case []any:
 		if len(x) == 0 {
 			return &FormatError{ProblemEmpty, "HOPS read the file, but it is an empty list: there is nothing in it to import."}

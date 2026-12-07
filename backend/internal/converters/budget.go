@@ -107,10 +107,7 @@ func (f *importFields) short(s, owner string) string {
 
 func (f *importFields) note(owner, what string) {
 	owner, _ = capRunes(strings.TrimSpace(owner), 60)
-	if owner == "" {
-		owner = "(no name)"
-	}
-	f.cut = append(f.cut, fmt.Sprintf("%s (%s)", owner, what))
+	f.cut = append(f.cut, quotedName(owner)+" ("+what+")")
 }
 
 // notes is the result's line about cut fields, or none.
@@ -119,7 +116,7 @@ func (f *importFields) notes() []string {
 		return nil
 	}
 	return []string{fmt.Sprintf("Cut to HOPS's limits (names %s characters, descriptions %s, addresses %s): %s. A cut address may no longer open the page it did: check those tiles.",
-		counted.Text(MaxImportNameRunes), counted.Text(MaxImportDescriptionRunes), counted.Text(MaxImportURLBytes), noteList(f.cut))}
+		counted.Text(MaxImportNameRunes), counted.Text(MaxImportDescriptionRunes), counted.Text(MaxImportURLBytes), noteListAsIs(f.cut))}
 }
 
 // importBudget counts the bytes the dashboard will take as it is built.

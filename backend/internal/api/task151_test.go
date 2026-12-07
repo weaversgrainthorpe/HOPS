@@ -119,7 +119,7 @@ func TestImportDashyClipboardItemLeftOut(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
-	const line = `Not brought in: 6 items with no address a tile can open: Copy SSH command: its address "ssh admin@198.51.100.5"`
+	const line = `Not brought in: 6 items with no address a tile can open: "Copy SSH command": its address "ssh admin@198.51.100.5"`
 	code, resp := c.importFileWith(data, map[string]string{"preview": "true"})
 	if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), line) {
 		t.Fatalf("preview: %d %v", code, resp)
@@ -151,7 +151,7 @@ func TestImportHOPS2BadTileAmongGood(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("got %d %v", code, resp)
 	}
-	if notes := fmt.Sprint(resp["notCarried"]); !strings.Contains(notes, `Not brought in: 1 tile with an address HOPS can't open: Remote desktop: its address "rdp://pc.example.lan"`) {
+	if notes := fmt.Sprint(resp["notCarried"]); !strings.Contains(notes, `Not brought in: 1 tile with an address HOPS can't open: "Remote desktop": its address "rdp://pc.example.lan"`) {
 		t.Errorf("notes %s", notes)
 	}
 	raw := storedRaw(db)
@@ -213,7 +213,7 @@ func TestImportV3BadTileInNestedFolder(t *testing.T) {
 	}
 	b, _ := json.Marshal(env)
 	code, resp := c.importFile(b)
-	if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), `Not brought in: 1 tile with an address HOPS can't open: Inner bad: its address "ssh admin@198.51.100.7"`) {
+	if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), `Not brought in: 1 tile with an address HOPS can't open: "Inner bad": its address "ssh admin@198.51.100.7"`) {
 		t.Fatalf("got %d %v", code, resp)
 	}
 	var names []string
@@ -265,7 +265,7 @@ func TestImportAwayAddressReasons(t *testing.T) {
 		})
 		b, _ := json.Marshal(env)
 		code, resp := c.importFile(b)
-		if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), "Example: its away address is blank") {
+		if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), `"Example": its away address is blank`) {
 			t.Fatalf("got %d %v", code, resp)
 		}
 	})
@@ -279,7 +279,7 @@ func TestImportAwayAddressReasons(t *testing.T) {
 		e["awayUrl"] = "javascript:alert(1)"
 		b, _ := json.Marshal(map[string]interface{}{"dashboards": []interface{}{d}})
 		code, resp := c.importFile(b)
-		if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), `Not brought in: the away address of 1 tile, because HOPS can't open it (each tile is brought in with its main address): Example: its away address "javascript:alert(1)"`) {
+		if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), `Not brought in: the away address of 1 tile, because HOPS can't open it (each tile is brought in with its main address): "Example": its away address "javascript:alert(1)"`) {
 			t.Fatalf("got %d %v", code, resp)
 		}
 		if strings.Contains(storedRaw(db), "javascript:") {

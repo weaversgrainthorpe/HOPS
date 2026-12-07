@@ -29,7 +29,7 @@ sections:
 	}
 	n := noteWith(t, notes, "Not brought in: icons for 1 tile")
 	t.Logf("IMPORT note (Dashy, an icon HOPS can't draw): %s", n)
-	if want := "Not brought in: icons for 1 tile, because HOPS can't draw them (an emoji): Rocket. " + wantIconAdvice; n != want {
+	if want := "Not brought in: icons for 1 tile, because HOPS can't draw them (an emoji): \"Rocket\". " + wantIconAdvice; n != want {
 		t.Errorf("Dashy:\n got %q\nwant %q", n, want)
 	}
 
@@ -37,16 +37,16 @@ sections:
 	_, notes = convertFixture(t, "heimdall-leftout.json", ConvertFromHeimdall)
 	n = noteWith(t, notes, "Not brought in: icons uploaded to Heimdall for 2 apps")
 	t.Logf("IMPORT note (Heimdall, uploaded icons): %s", n)
-	if !strings.HasSuffix(n, ": Iconed, Enhanced. "+wantIconAdvice) {
-		t.Errorf("Heimdall:\n got %q\nwant it to end %q", n, ": Iconed, Enhanced. "+wantIconAdvice)
+	if !strings.HasSuffix(n, `: "Iconed", "Enhanced". `+wantIconAdvice) {
+		t.Errorf("Heimdall:\n got %q\nwant it to end %q", n, `: "Iconed", "Enhanced". `+wantIconAdvice)
 	}
 
 	// Homer: a folder's icon on the old server.
 	_, notes = convertFixture(t, "homer-leftout.yml", ConvertFromHomer)
 	n = noteWith(t, notes, "Not brought in: icons for 1 folder")
 	t.Logf("IMPORT note (Homer, a folder's icon): %s", n)
-	if !strings.HasSuffix(n, "server): Apps. "+wantFolderIconAdvice) {
-		t.Errorf("Homer folder:\n got %q\nwant it to end %q", n, "server): Apps. "+wantFolderIconAdvice)
+	if !strings.HasSuffix(n, `server): "Apps". `+wantFolderIconAdvice) {
+		t.Errorf("Homer folder:\n got %q\nwant it to end %q", n, `server): "Apps". `+wantFolderIconAdvice)
 	}
 	for _, all := range [][]string{notes} {
 		if s := strings.Join(all, "\n"); strings.Contains(s, "use Icon") || strings.Contains(s, "dialog in edit mode and use Icon") {

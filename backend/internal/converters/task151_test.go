@@ -66,13 +66,13 @@ func TestBadAddressLeftOutHomer(t *testing.T) {
 	}
 	everyAddressOpens(t, d)
 	notesContain(t, notes,
-		`Not brought in: 4 items with no address a tile can open: Copy SSH command: its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
+		`Not brought in: 4 items with no address a tile can open: "Copy SSH command": its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
 		// Fix round 1: a folder emptied by left-out items isn't made, and says so.
-		"No folder was made for 1 folder, because every item in it was left out: Dead.",
+		"No folder was made for 1 folder, because every item in it was left out: \"Dead\".",
 		// Ruling: an item with no address (Homer's Weather card) is left out and listed, as Dashy and
 		// Heimdall items and header links are, never a tile that opens nothing.
-		"Weather: it has no address",
-		`Script: its address "javascript:alert(1)" isn't one HOPS can open`)
+		`"Weather": it has no address`,
+		`"Script": its address "javascript:alert(1)" isn't one HOPS can open`)
 	// Its other fields aren't listed as well: the whole item is.
 	neverShown(t, notes, "smart cards")
 	if len(d.Tabs[0].Groups) != 1 {
@@ -93,12 +93,12 @@ func TestBadAddressLeftOutDashy(t *testing.T) {
 	}
 	everyAddressOpens(t, d)
 	notesContain(t, notes,
-		`Not brought in: 6 items with no address a tile can open: Copy SSH command: its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
-		"No address: it has no address",
-		`Sub bad: its address "data:text/html,hello" isn't one HOPS can open`,
-		`docker-01: its address "ssh docker-01"`,
+		`Not brought in: 6 items with no address a tile can open: "Copy SSH command": its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
+		`"No address": it has no address`,
+		`"Sub bad": its address "data:text/html,hello" isn't one HOPS can open`,
+		`"docker-01": its address "ssh docker-01"`,
 		// Fix round 1 (M3): a folder emptied by left-out items isn't made, and says so.
-		"No folder was made for 2 folders, because every item in each was left out: Docker hosts, All bad.")
+		"No folder was made for 2 folders, because every item in each was left out: \"Docker hosts\", \"All bad\".")
 	var folders []string
 	for _, g := range d.Tabs[0].Groups {
 		folders = append(folders, g.Name)
@@ -117,8 +117,8 @@ func TestBadAddressLeftOutHeimdallExport(t *testing.T) {
 	}
 	everyAddressOpens(t, d)
 	notesContain(t, notes,
-		`Not brought in: 2 apps with no address a tile can open: Copy SSH command: its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
-		"Blank: it has no address")
+		`Not brought in: 2 apps with no address a tile can open: "Copy SSH command": its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
+		`"Blank": it has no address`)
 }
 
 // heimdallFromSQL builds app.sqlite from a testdata SQL file.
@@ -140,8 +140,8 @@ func TestBadAddressLeftOutHeimdallDatabase(t *testing.T) {
 	}
 	everyAddressOpens(t, d)
 	notesContain(t, notes,
-		`Not brought in: 3 apps with no address a tile can open: Copy SSH command: its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
-		`Script: its address "javascript:alert(1)"`, `Phantom app: its address "ssh phantom"`)
+		`Not brought in: 3 apps with no address a tile can open: "Copy SSH command": its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
+		`"Script": its address "javascript:alert(1)"`, `"Phantom app": its address "ssh phantom"`)
 }
 
 // Every unusable item: nothing left to import is said plainly, with each item's reason.
@@ -149,7 +149,7 @@ func TestEveryAddressBadIsPlainEmpty(t *testing.T) {
 	_, _, err := ConvertFromDashy([]byte("sections:\n  - name: A\n    items:\n      - title: Copy\n        url: ssh admin@host\n"))
 	var fe *FormatError
 	if !asFormatError(err, &fe) || fe.Problem != ProblemEmpty ||
-		!strings.Contains(fe.Error(), "none of its items has an address a tile can open") || !strings.Contains(fe.Error(), `Copy: its address "ssh admin@host"`) {
+		!strings.Contains(fe.Error(), "none of its items has an address a tile can open") || !strings.Contains(fe.Error(), `"Copy": its address "ssh admin@host"`) {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -177,11 +177,11 @@ sections:
 		t.Fatal(err)
 	}
 	notesContain(t, notes,
-		"Not brought in: icons for 1 tile or folder, because HOPS's built-in icons (Dashboard Icons) have no icon called that: Missing (hl-no-such-icon-anywhere).",
-		`Not brought in: icons for 4 tiles, because HOPS can't draw them (an emoji, a "favicon" the old dashboard fetched from the site, a "generative" picture the old dashboard made up or an icon stored on the old dashboard's own server): Rocket, Fav, Gen, Local.`)
+		"Not brought in: icons for 1 tile or folder, because HOPS's built-in icons (Dashboard Icons) have no icon called that: \"Missing\" (hl-no-such-icon-anywhere).",
+		`Not brought in: icons for 4 tiles, because HOPS can't draw them (an emoji, a "favicon" the old dashboard fetched from the site, a "generative" picture the old dashboard made up or an icon stored on the old dashboard's own server): "Rocket", "Fav", "Gen", "Local".`)
 	// Only the reasons that apply are named.
 	_, notes, _ = ConvertFromDashy([]byte("sections:\n  - name: A\n    items:\n      - {title: Rocket, url: \"https://b.example\", icon: \"🚀\"}\n"))
-	notesContain(t, notes, "because HOPS can't draw them (an emoji): Rocket.")
+	notesContain(t, notes, `because HOPS can't draw them (an emoji): "Rocket".`)
 	neverShown(t, notes, "favicon", "built-in icons")
 }
 
@@ -219,7 +219,7 @@ func TestHeimdallTagColourAndHiddenTag(t *testing.T) {
 		t.Errorf("Home has a colour %q (it is no tag)", c)
 	}
 	// Fix round 1 (M6): words that fit both of Heimdall's modes (tags as tags, or as folders).
-	const line = "Not brought in: that 1 tag wasn't shown on Heimdall's home dashboard or tag list: Hidden. HOPS shows each tag's folder like any other"
+	const line = "Not brought in: that 1 tag wasn't shown on Heimdall's home dashboard or tag list: \"Hidden\". HOPS shows each tag's folder like any other"
 	notesContain(t, notes, line)
 	// A hidden tag with no apps, or whose apps were all left out, is no folder: nothing about it is lost.
 	neverShown(t, notes, "Unused hidden")

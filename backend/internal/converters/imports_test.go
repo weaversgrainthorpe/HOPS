@@ -180,7 +180,7 @@ func TestHomerHomelab(t *testing.T) {
 	// A group with no name gets one.
 	tileNamed(t, folderNamed(t, d, "Services"), "No-group item")
 	// Sonarr's logo is on the old server; Grafana has no Font Awesome Free icon.
-	notesContain(t, notes, "Sonarr", "Font Awesome Pro or unknown icons", "Grafana (fab fa-grafana)")
+	notesContain(t, notes, "Sonarr", "Font Awesome Pro or unknown icons", `"Grafana" (fab fa-grafana)`)
 	neverShown(t, notes, "Radarr", "Pi-hole")
 }
 
@@ -218,7 +218,7 @@ func TestDashyHomelab(t *testing.T) {
 	if e := tileNamed(t, net, "Router"); e.Icon != "fa6-solid:network-wired" || e.OpenMode != "newtab" {
 		t.Errorf("Router: %+v", e)
 	}
-	notesContain(t, notes, "Sonarr", "Router", "Snake", "Home Assistant (workspace)", "Router (modal)")
+	notesContain(t, notes, "Sonarr", "Router", "Snake", `"Home Assistant" (workspace)`, `"Router" (modal)`)
 }
 
 func TestHeimdallExport(t *testing.T) {
@@ -347,6 +347,6 @@ func TestDashySample(t *testing.T) {
 	if e := tileNamed(t, g, "Dashy Live"); e.IconURL == "" {
 		t.Errorf("Dashy Live keeps its picture address: %+v", e)
 	}
-	notesContain(t, notes, "2 icons used the solid style: the regular style isn't in Font Awesome Free: Docs, Support.", "icons for 1 tile", "GitHub")
+	notesContain(t, notes, "2 icons used the solid style: the regular style isn't in Font Awesome Free: \"Docs\", \"Support\".", "icons for 1 tile", "GitHub")
 	neverShown(t, notes, "header links", "Font Awesome Pro", "page description")
 }

@@ -447,14 +447,15 @@ func cloneDoc(doc configdoc.Obj) (configdoc.Obj, error) {
 
 // outsideInDocument walks the current (3.2) form as the converter reads its pictures: a picture icon
 // (iconUrl) unless nothing shows it (a tile's No icon; a folder's icon its closed picture and hidden title
-// don't show), and a background's picture or slideshow unless it uses what's behind.
+// don't show), and a background's picture or slideshow unless it uses what's behind: configdoc.IconHidden and
+// configdoc.BackgroundHidden, the one rule the import's picture lines read too.
 func outsideInDocument(doc configdoc.Obj, addIcon, addBg func(string)) {
 	background := func(o configdoc.Obj) {
 		b, _ := o["background"].(configdoc.Obj)
 		if b == nil {
 			return
 		}
-		if in, has := b["inherit"]; has && in != nil && in != false {
+		if configdoc.BackgroundHidden(b) {
 			return
 		}
 		switch b["type"] {
@@ -470,10 +471,7 @@ func outsideInDocument(doc configdoc.Obj, addIcon, addBg func(string)) {
 		}
 	}
 	icon := func(o configdoc.Obj, tile bool) {
-		if tile && o["noIcon"] == true {
-			return
-		}
-		if o["kind"] == "folder" && o["showTitle"] == false && o["minimisedIcon"] != "own" {
+		if configdoc.IconHidden(o, tile) {
 			return
 		}
 		s, _ := o["iconUrl"].(string)

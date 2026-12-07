@@ -134,8 +134,8 @@ func TestIconTallyNotes(t *testing.T) {
 	}
 	all := strings.Join(ic.notes(), "\n")
 	for _, want := range []string{
-		"Not brought in: Font Awesome Pro or unknown icons for 1 tile or folder: Pro (fal fa-rocket).",
-		"1 icon used the solid style: the regular style isn't in Font Awesome Free: Docs.",
+		"Not brought in: Font Awesome Pro or unknown icons for 1 tile or folder: \"Pro\" (fal fa-rocket).",
+		"1 icon used the solid style: the regular style isn't in Font Awesome Free: \"Docs\".",
 		"icons for 1 folder",
 	} {
 		if !strings.Contains(all, want) {

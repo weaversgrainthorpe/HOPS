@@ -312,20 +312,14 @@ func (r *Router) editLeaseRefusal(id string, d configdoc.Obj, w leaseWriter) *ap
 	// A write from an edit whose lease another sign-in took over is refused:
 	// that edit is told, and keeps its changes (save as a new dashboard).
 	if rv, ok := r.leases.revokedFor(w.token); ok && rv.dashboardID == id {
-		name := id
-		if d != nil {
-			name = dashboardLabel(d)
-		}
-		return takenOverError(id, name, rv)
+		// Never its id (review 3.6c list r13, R13-11): a nil d is "Untitled".
+		return takenOverError(id, dashboardLabel(d), rv)
 	}
 	l := r.leases.liveOther(id, w)
 	if l == nil {
 		return nil
 	}
-	name := id
-	if d != nil {
-		name = dashboardLabel(d)
-	}
+	name := dashboardLabel(d)
 	return leaseError(id, name, beingEditedText(name, *l), *l)
 }
 
@@ -333,7 +327,7 @@ func (r *Router) editLeaseRefusal(id string, d configdoc.Obj, w leaseWriter) *ap
 // (restore, factory reset) while any lease is live. lead starts the sentence
 // ("Nothing was restored: "). It names the dashboard edited longest, and says
 // how many more there are. A failure to read the stored names still refuses
-// (the dashboard is named by its id).
+// (the dashboard is then "Untitled", never its id).
 func (r *Router) anyEditLeaseRefusal(lead string, w leaseWriter) *apiError {
 	live := r.leases.allLive(w)
 	if len(live) == 0 {
@@ -351,7 +345,7 @@ func (r *Router) anyEditLeaseRefusal(lead string, w leaseWriter) *apiError {
 		return ids[i] < ids[j]
 	})
 	first := ids[0]
-	name := first
+	name := dashboardLabel(nil) // never its id, even when the names can't be read (review 3.6c list r13, R13-11)
 	if stored, err := configdoc.Load(r.db); err == nil {
 		if d, ok := storedDashboards(stored)[first]; ok {
 			name = dashboardLabel(d)

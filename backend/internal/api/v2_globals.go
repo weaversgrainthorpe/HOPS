@@ -150,7 +150,7 @@ func listedBelow(n int, heading string) string {
 // importLines is what an import couldn't bring in as it was: HOPS 2's settings that need something (v2) and those that
 // need nothing (v2Nothing), kept apart by what they are because the import words them again once the admin's choices
 // are known, and every other line (a converter's, the addresses', the clean-up's, the pictures copied from other
-// sites). pictures are the preview's own lines for the pictures the file says it lacks (previewPictureLines): the
+// sites). pictures are the preview's own lines for the pictures the file says it lacks (previewPictures.lines): the
 // import says those itself, one line each, once it has tried them. Never picked by position (review 3.6c list r4, R4-9).
 type importLines struct{ v2, other, pictures, v2Nothing []string }
 
