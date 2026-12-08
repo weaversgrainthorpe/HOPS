@@ -354,6 +354,10 @@ func Describe(c Config, err error) string {
 		return fmt.Sprintf("Connected to %s, but it didn't answer in TLS. Is that port plain TCP? Choose TCP, or the server's TLS port (usually 6514).", target)
 	case errors.As(err, &he):
 		return fmt.Sprintf("Connected to %s, but the TLS handshake failed. Check that the port is the server's TLS port (usually 6514). %s.", target, plainerr.LogsHaveReason)
+	case errors.As(err, &we) && reason == reasonUnknown:
+		// Review r30, R30-4: a cause HOPS has no phrase for gets a step and the pointer, as the couldn't-connect one does.
+		return fmt.Sprintf("Connected to %s, but sending failed: %s. Check that the server is running, then click Send a "+
+			"test line on Settings › Global settings. %s.", target, reason, plainerr.LogsHaveReason)
 	case errors.As(err, &we):
 		return fmt.Sprintf("Connected to %s, but sending failed: %s.", target, reason)
 	case reason == reasonUnknown:
