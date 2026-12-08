@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import durationCases from '../../../../backend/internal/hopstime/testdata/duration_cases.json';
+import dateTimeCases from '../../../../backend/internal/hopstime/testdata/date_time_cases.json';
 import { formatDuration as formatDurationShared } from './dateTime';
 import {
 	formatDate,
@@ -392,5 +393,18 @@ describe('formatDuration: the shared cases (duration_cases.json)', () => {
 	it("gives the server's words for every case", () => {
 		expect(durationCases.cases.length).toBeGreaterThan(0);
 		for (const c of durationCases.cases) expect(formatDurationShared(c.ms), String(c.ms)).toBe(c.words);
+	});
+});
+
+// THE look of a moment, run by the server's tests too (hopstime.FormatMoment writes a report's file in the notice's
+// words: review r28-29, R29-3): backend/internal/hopstime/testdata/date_time_cases.json.
+describe('formatDate: the shared cases (date_time_cases.json)', () => {
+	afterEach(() => setHopsTimeZone('UTC'));
+	it("gives the server's words for every case", () => {
+		expect(dateTimeCases.cases.length).toBeGreaterThan(0);
+		for (const c of dateTimeCases.cases) {
+			setHopsTimeZone(c.zone);
+			expect(formatDate(c.at, c.shape as DateShape, c.style as DateStyle), `${c.at} ${c.zone} ${c.shape} ${c.style}`).toBe(c.text);
+		}
 	});
 });

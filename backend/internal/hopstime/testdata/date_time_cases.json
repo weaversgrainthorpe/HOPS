@@ -1,0 +1,23 @@
+{
+  "about": "THE look of a moment, in each shape and each Date and time style, in the HOPS time zone (tenet 12, tenet 13; seconds only in the log viewer and for backups). Run by the browser's formatDate (frontend/src/lib/utils/dateTime.ts) and the server's hopstime.FormatMoment (a report's file, written in the notice's words: controller, 2026-12-08, review r28-29 R29-3).",
+  "cases": [
+    {"at": "2026-12-08T15:18:53Z", "zone": "UTC", "shape": "dateTime", "style": "named", "text": "8 Dec 2026, 15:18"},
+    {"at": "2026-12-08T15:18:53Z", "zone": "UTC", "shape": "dateTime", "style": "numeric", "text": "08/12/2026 15:18"},
+    {"at": "2026-12-08T15:18:53Z", "zone": "UTC", "shape": "dateTime", "style": "iso", "text": "2026-12-08 15:18"},
+    {"at": "2026-12-08T15:18:53Z", "zone": "UTC", "shape": "dateTime", "style": "us", "text": "Dec 8, 2026, 3:18 PM"},
+    {"at": "2026-12-08T15:18:53Z", "zone": "UTC", "shape": "dateTimeSeconds", "style": "named", "text": "8 Dec 2026, 15:18:53"},
+    {"at": "2026-12-08T15:18:53Z", "zone": "UTC", "shape": "dateTimeSeconds", "style": "numeric", "text": "08/12/2026 15:18:53"},
+    {"at": "2026-12-08T15:18:53Z", "zone": "UTC", "shape": "dateTimeSeconds", "style": "iso", "text": "2026-12-08 15:18:53"},
+    {"at": "2026-12-08T15:18:53Z", "zone": "UTC", "shape": "dateTimeSeconds", "style": "us", "text": "Dec 8, 2026, 3:18:53 PM"},
+    {"at": "2026-12-08T15:18:53Z", "zone": "UTC", "shape": "date", "style": "named", "text": "8 Dec 2026"},
+    {"at": "2026-12-08T15:18:53Z", "zone": "UTC", "shape": "date", "style": "us", "text": "Dec 8, 2026"},
+    {"at": "2026-12-08T15:18:53Z", "zone": "UTC", "shape": "time", "style": "named", "text": "15:18"},
+    {"at": "2026-12-08T15:18:53Z", "zone": "UTC", "shape": "time", "style": "us", "text": "3:18 PM"},
+    {"at": "2026-12-08T15:18:53Z", "zone": "UTC", "shape": "timeSeconds", "style": "iso", "text": "15:18:53"},
+    {"at": "2026-07-05T06:23:11Z", "zone": "Europe/London", "shape": "dateTime", "style": "named", "text": "5 Jul 2026, 07:23"},
+    {"at": "2026-12-31T23:30:00Z", "zone": "Pacific/Auckland", "shape": "dateTime", "style": "iso", "text": "2027-01-01 12:30"},
+    {"at": "2026-12-31T23:30:00Z", "zone": "Pacific/Auckland", "shape": "dateTime", "style": "us", "text": "Jan 1, 2027, 12:30 PM"},
+    {"at": "2026-03-01T00:05:09Z", "zone": "UTC", "shape": "dateTimeSeconds", "style": "us", "text": "Mar 1, 2026, 12:05:09 AM"},
+    {"at": "2026-03-01T00:05:09Z", "zone": "America/New_York", "shape": "dateTime", "style": "numeric", "text": "28/02/2026 19:05"}
+  ]
+}

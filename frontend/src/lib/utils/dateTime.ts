@@ -220,7 +220,8 @@ const joiner = (style: DateStyle) => (style === 'named' || style === 'us' ? ', '
 /**
  * A moment in one of the shapes, in the given style (the setting's when left out), in the HOPS time
  * zone. A missing, unreadable or zero time reads as UNKNOWN_TIME, never as raw text, "Invalid Date" or
- * 1970.
+ * 1970. Twin of the server's hopstime.FormatMoment (backend/internal/hopstime/format.go), which writes a report's
+ * file in the notice's words; shared cases: backend/internal/hopstime/testdata/date_time_cases.json.
  */
 export function formatDate(when: string | number | Date | null | undefined, shape: DateShape, style: DateStyle = get(dateStyle)): string {
 	const t = toMoment(when);
