@@ -867,9 +867,15 @@
     color: var(--accent-text);
   }
 
-  .feature strong {
+  /* The entry's title on a line of its own; a bold word inside its text stays in the line. */
+  .feature > div > strong {
     display: block;
     margin-bottom: 0.25rem;
+    color: var(--text-primary);
+  }
+
+  .feature p strong,
+  .feature li strong {
     color: var(--text-primary);
   }
 

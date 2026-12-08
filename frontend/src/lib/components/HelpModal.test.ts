@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import HelpModal from './HelpModal.svelte';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { everyLine } from '../../test/everyLine';
 
 // Search's Locate way (a click, or Shift+Enter; owner 2026-11-24) is listed in Help, so it is
@@ -87,6 +89,15 @@ describe('HelpModal', () => {
       "About HOPS (the ⓘ in the top bar, or in its ☰ menu) shows this HOPS's version. When signed in, Check now asks GitHub whether there is a newer one, with a link to what's new and how to upgrade; a dot on ⓘ (or ☰) means there is. HOPS never checks by itself.";
     expect(textOf(e)).toContain(want);
     everyLine('Help, What version am I on?', want);
+  });
+
+  // A bold word inside an entry's text or a bullet stays in its line; only the entry's title is a line of its own
+  // (the real-browser shot of round 24 showed "Tile type" and "Save" each on a line of their own).
+  it('puts only the entry title on a line of its own', () => {
+    const css = (readFileSync(resolve(process.cwd(), 'src/lib/components/HelpModal.svelte'), 'utf8').split('<style')[1] ?? '').replace(/^[^>]*>/, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    const blocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /display:\s*block/.test(m[2])).map((m) => m[1].trim());
+    expect(blocks).toContain('.feature > div > strong');
+    expect(blocks.filter((sel) => /strong/.test(sel))).toEqual(['.feature > div > strong']);
   });
 
   it('lists each option of an entry as its own bullet', async () => {
