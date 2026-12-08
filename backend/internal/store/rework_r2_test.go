@@ -65,7 +65,7 @@ func TestUpgradeEarlierCopyNotRemovedIsListed(t *testing.T) {
 		t.Fatal("removed anyway")
 	}
 	want := "HOPS's data folder: HOPS couldn't delete an unused earlier copy of a picture in HOPS's pictures folder after " +
-		"the upgrade (Details say where it is and why). HOPS never uses it again. To delete it: Settings › Backups lists it under \"Old files HOPS no longer uses\", with the bin button (Delete)"
+		"the upgrade. HOPS never uses it again. To delete it: Settings › Backups lists it under \"Old files HOPS no longer uses\", with the bin button (Delete)"
 	if !listedWith(t, in.db, want, name) {
 		t.Fatalf("not listed: %q", listing(t, in.db))
 	}
@@ -161,7 +161,7 @@ func TestUpgradeFileAppearedSinceReading(t *testing.T) {
 	t.Cleanup(func() { upgradeStepForTest = nil })
 	in.mustUpgrade()
 	want := `HOPS's data folder: a file in HOPS's old icons folder appeared after HOPS read the folder for the upgrade, so ` +
-		`HOPS left it where it was and doesn't use it (Details say where). To use it: Settings › Icons, click Upload icons, ` +
+		`HOPS left it where it was and doesn't use it. To use it: Settings › Icons, click Upload icons, ` +
 		`and choose it; otherwise, to delete it: Settings › Backups lists it under "Old files HOPS no longer uses", with the bin button (Delete)`
 	if !listedWith(t, in.db, want, "new.png") {
 		t.Fatalf("%q", listing(t, in.db))

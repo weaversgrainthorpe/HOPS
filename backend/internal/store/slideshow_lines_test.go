@@ -79,15 +79,15 @@ func TestBackupsWithNoTimeAreCountedInOneLine(t *testing.T) {
 	for _, c := range []struct {
 		kind, reason, want string
 	}{
-		{ChangeBackupUnchecked, "", `Backups: HOPS couldn't check 2 of your backups during the upgrade (Details say which and ` +
-			`why), so they are listed as usual, not marked damaged; HOPS checks each again if you restore it. Nothing to do`},
-		{ChangeBackupUnreadable, "", `Backups: 2 of your backups couldn't be read (Details say which and why), so they are ` +
+		{ChangeBackupUnchecked, "", `Backups: HOPS couldn't check 2 of your backups during the upgrade, so they ` +
+			`are listed as usual, not marked damaged; HOPS checks each again if you restore it. Nothing to do`},
+		{ChangeBackupUnreadable, "", `Backups: 2 of your backups couldn't be read, so they are ` +
 			`marked damaged and can't be restored. To delete them: on Settings › Backups, click the bin button (Delete) on each one's row`},
 		{ChangeBackupTime, reasonZoneUnknown, `Backups: HOPS doesn't know which time zone this computer was in when the ` +
-			`older HOPS named 2 of your backups (Details name them), so Settings › Backups shows each at the time its file ` +
+			`older HOPS named 2 of your backups, so Settings › Backups shows each at the time its file ` +
 			`was last saved. Nothing to do`},
-		{ChangeBackupPicturesUnknown, reasonNoRecord, `Backups: HOPS has no record of which pictures 2 of your backups use ` +
-			`(Details name them), so HOPS keeps every picture they might need while those backups are kept; this only ` +
+		{ChangeBackupPicturesUnknown, reasonNoRecord, `Backups: HOPS has no record of which pictures 2 of your backups use, ` +
+			`so HOPS keeps every picture they might need while those backups are kept; this only ` +
 			`takes some disk space. Nothing to do`},
 	} {
 		items := alikeAsOne([]Change{{Kind: c.kind, Reason: c.reason, Old: "a.db"}, {Kind: c.kind, Reason: c.reason, Old: "b.db"}})
@@ -137,7 +137,7 @@ func TestSingleLinesSayWhatTheThingIs(t *testing.T) {
 			`Dashboard "Home", tab "Apps": the tab's slideshow used a file that wasn't a picture HOPS can use, so it was ` +
 				`removed and the slideshow goes on without it.`},
 		{Change{Kind: ChangeFileNotKept, Field: oldIconsDir, Old: "notes", Reason: reasonNotAFile},
-			`HOPS's data folder: a folder or link in HOPS's old icons folder wasn't kept (Details name it).`},
+			`HOPS's data folder: a folder or link in HOPS's old icons folder wasn't kept.`},
 	} {
 		if w := WordsFor(f.c); !strings.HasPrefix(w, f.want) {
 			t.Errorf("got  %q\nwant %q…", w, f.want)

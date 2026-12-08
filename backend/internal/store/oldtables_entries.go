@@ -334,7 +334,7 @@ func (c *oldConv) detector(r oldRow, name string) (Detector, bool) {
 		c.note(Change{Kind: ChangeEntryFixed, Field: "user_detectors", Old: name, Reason: reason, New: v})
 	}
 	if name == "" {
-		c.note(Change{Kind: ChangeEntryDropped, Field: "user_detectors", Reason: reasonNoName, ID: r.text("id")}) // its old id in Details only (W15)
+		c.note(Change{Kind: ChangeEntryDropped, Field: "user_detectors", Reason: reasonNoName, ID: r.text("id")}) // its old id in HOPS's log only (W15)
 		return Detector{}, false
 	}
 	d := Detector{Name: name, Description: strings.TrimSpace(r.text("description")), URLPath: strings.TrimSpace(r.text("url_path")),

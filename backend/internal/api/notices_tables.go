@@ -52,7 +52,7 @@ func storedNotice(n store.ShownNotice) notice {
 	}
 	if !n.Inline {
 		for _, it := range n.Items {
-			line := noticeLine{Text: sentence(it.Words), Detail: it.Detail}
+			line := noticeLine{Text: sentence(it.Words)}
 			if n.Kind == store.UpgradeNoticeKind {
 				line.Group = store.LineGroup(it.LookAt) // under its small heading (owner, 2026-12-06)
 			}

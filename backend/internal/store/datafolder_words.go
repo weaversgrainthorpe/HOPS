@@ -5,7 +5,7 @@ import "fmt"
 // The data folder's changes (phase 2.3), as facts like the document's and the old tables' (convert_words.go,
 // oldtables_words.go): a kind, the list or folder in Field, the values as data, a reason key; worded when
 // shown (R4: a list by the name the admin knows, a picture by its name or file; never a table, a key or a
-// fingerprint, which Details show).
+// fingerprint, which HOPS's log has).
 const (
 	// ChangeListPictureMissing: an entry of Your icons or Your backgrounds (Field the list) whose file wasn't in
 	// the data folder: removed (Old its name, New its file).
@@ -70,7 +70,7 @@ const (
 	// ChangeCategoryMerged: a second background category with the same key as New's (Old its name): its
 	// backgrounds are in New.
 	ChangeCategoryMerged = "category-merged"
-	// ChangeOldNoticeEnded: an old backup notice (Field which; Old its sentence, for Details) whose subject HOPS
+	// ChangeOldNoticeEnded: an old backup notice (Field which; Old its sentence, for HOPS's log) whose subject HOPS
 	// no longer has.
 	ChangeOldNoticeEnded = "old-notice-ended"
 )

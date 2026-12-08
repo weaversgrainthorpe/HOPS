@@ -657,7 +657,6 @@ export interface NoticeLink {
 /** Go: store.NoticeLine */
 export interface NoticeLine {
   text: string;
-  detail?: string;
   at?: string;
   atText?: string;
   backupAt?: string;

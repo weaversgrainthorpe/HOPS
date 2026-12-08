@@ -23,7 +23,8 @@ import (
 // (owner, item 5a: "Store the fact, word it when shown"; design §2.9): its kind, the place as names, the
 // old data's field, a reason key and the values as data. It holds no sentence: WordsFor words it when it
 // is shown, so a wording fix (or, later, another language) reaches a listing already stored. Detail is
-// the technical side (the inner reference, the field and the values), for Details only.
+// the technical side (the inner reference, the field and the values), for HOPS's log only (logListed; the screen
+// shows no Details on a list of what changed: owner, 2026-12-08).
 //
 // R4 in the words: no colour code, no picture's data, no raw fraction (an opacity reads as a percent),
 // no Go formatting, a long reference shortened.
@@ -152,9 +153,9 @@ type Change struct {
 	New any `json:"new,omitempty"`
 	// Count is how many, for a counted kind (leftovers, folders closed).
 	Count int `json:"count,omitempty"`
-	// ID is the inner reference of the dashboard, tab, tile or folder (technical: Details, the tests).
+	// ID is the inner reference of the dashboard, tab, tile or folder (technical: HOPS's log, the tests).
 	ID string `json:"id,omitempty"`
-	// Cause is the raw technical cause of something that went wrong (an error's own words): Details only.
+	// Cause is the raw technical cause of something that went wrong (an error's own words): HOPS's log only.
 	Cause string `json:"cause,omitempty"`
 	// ShowsNow is what shows in place of a picture that was removed (one of ShowsNowChoices; "" when nothing
 	// was removed): one column for it, beside the reason why (batch-2 review, W4).
@@ -170,8 +171,8 @@ type Change struct {
 }
 
 // MovedItem is an item on the same tab moved down to make room for a folder made bigger: its inner
-// reference (Details), its name as it was, its kind (one of ItemKinds: the line says "the tile", "the folder"; review
-// L9) and its new place (Details).
+// reference (HOPS's log), its name as it was, its kind (one of ItemKinds: the line says "the tile", "the folder"; review
+// L9) and its new place (HOPS's log).
 type MovedItem struct {
 	ID   string `json:"id,omitempty"`
 	Name string `json:"name"`
@@ -188,7 +189,7 @@ func (c Change) Words() string {
 	return WordsFor(c)
 }
 
-// Detail is the technical side: the inner reference, the field and the values, for Details.
+// Detail is the technical side: the inner reference, the field and the values, for HOPS's log (logListed).
 func (c Change) Detail() string {
 	if d, ok := upgradeDetail(c); ok {
 		return d
@@ -218,7 +219,7 @@ func (c Change) Detail() string {
 	return strings.Join(parts, ", ")
 }
 
-// detailValue is a value for Details: short, and a picture's data never in full.
+// detailValue is a value for HOPS's log: short, and a picture's data never in full.
 func detailValue(v any) string {
 	if s, ok := v.(string); ok {
 		return trunc(refShort(s))
@@ -226,7 +227,7 @@ func detailValue(v any) string {
 	return trunc(plainValue(v))
 }
 
-// plainValue is a value as plain, language-free text for Details (never JSON, never Go's own formatting): a
+// plainValue is a value as plain, language-free text for HOPS's log (never JSON, never Go's own formatting): a
 // group as its names and values ("(cols 2, rows -)"), a list as its items, yes/no as true or false.
 func plainValue(v any) string {
 	switch t := v.(type) {
@@ -458,8 +459,8 @@ func placeWords(p Place) string {
 // (if anything) do I need to do?"). Every line starts with where the reader finds what it is about (Dashboard "d", tab
 // "t"; or the screen or part of HOPS: Settings, Icons, Backgrounds, Discovery, Backups, Signing in, Status checks,
 // Tidy-up, HOPS's data folder), says what happened to their things in their words, then what to do with the exact
-// clicks, or "Nothing to do". No field name, key, inner reference, code, address or file name is in a line: Details
-// has them. A line that asks something of the reader is a "look at" line (Change.LookAt), shown first.
+// clicks, or "Nothing to do". No field name, key, inner reference, code, address or file name is in a line: HOPS's
+// log has them (logListed). A line that asks something of the reader is a "look at" line (Change.LookAt), shown first.
 
 // nothingToDo ends a line that asks nothing of the reader.
 const nothingToDo = "Nothing to do"
@@ -788,7 +789,7 @@ func WordsFor(c Change) string {
 			"before. Nothing to do. To give a folder's text a colour, open the folder's pencil and choose Text colour"
 	}
 	// A kind with no words is a bug; it is still said, never dropped.
-	return lineAt(c.Place, "HOPS changed something it has no words for here; Details say what. "+nothingToDo)
+	return lineAt(c.Place, "HOPS changed something it has no words for here; Settings › Logs says what. "+nothingToDo)
 }
 
 // unknownFieldWords: n settings HOPS doesn't know, saved on the one thing c is about, not kept (one line for them all;
@@ -1149,7 +1150,7 @@ func valueWords(field string, v any) string {
 }
 
 // scalarWords is a single value as the words may show it, or "" when they shouldn't: a colour, a
-// picture's data, a group or list of values (shown in Details only).
+// picture's data, a group or list of values (in HOPS's log only).
 func scalarWords(field string, v any) string {
 	switch t := v.(type) {
 	case string:

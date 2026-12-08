@@ -71,7 +71,7 @@ var PlaceParts = []string{PartBackground, PartColourBackground}
 
 // ValueKinds are how a line's old and new values are kept (upgrade_changes.old_kind, new_kind), each in one
 // canonical, language-free form held by a CHECK: text, a number, yes/no, a most-per-page pair, a width and height
-// pair, a picture kept inside the data (its size), or a group of values shown only in Details.
+// pair, a picture kept inside the data (its size), or a group of values for HOPS's log only.
 var ValueKinds = []string{valueKindText, valueKindNumber, valueKindYesNo, valueKindPerPage, valueKindSize,
 	valueKindPictureData, valueKindGroup}
 

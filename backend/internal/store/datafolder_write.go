@@ -530,7 +530,7 @@ func (r *FolderConverted) backgroundsFound() error {
 
 // notices carries the backup notices still showing (backups/.notices.json) as notices; the two whose
 // subject is gone (a rotation limit HOPS no longer has, the attic's list) are listed in words of their own, the
-// old sentence only in Details.
+// old sentence only in HOPS's log (logListed).
 func (r *FolderConverted) notices() error {
 	n := r.df.notices
 	if n == nil {

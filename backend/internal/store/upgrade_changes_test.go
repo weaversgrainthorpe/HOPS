@@ -37,6 +37,7 @@ func roundTrip(t *testing.T, db *sql.DB, changes []Change) []NoticeItem {
 
 func sameLines(t *testing.T, db *sql.DB, changes []Change) {
 	t.Helper()
+	orig := append([]Change(nil), changes...)
 	got := roundTrip(t, db, changes)
 	// R3.6c (owner, 2026-12-05, "Header + order"): the lines to look at are shown first, each group in the order
 	// the upgrade found them; lines that read the same are one (controller, 2026-12-06).
@@ -56,8 +57,18 @@ func sameLines(t *testing.T, db *sql.DB, changes []Change) {
 		if got[i].Words != w.Words {
 			t.Errorf("line %d reads back as\n  %q\nwas\n  %q", i, got[i].Words, w.Words)
 		}
-		if got[i].Detail != w.Detail {
-			t.Errorf("line %d Details read back as %q, was %q", i, got[i].Detail, w.Detail)
+		if got[i].Detail != "" {
+			t.Errorf("line %d carries Details (fix round 22): %q", i, got[i].Detail)
+		}
+	}
+	// The technical side (HOPS's log's, logListed) reads back the same from each stored fact.
+	stored := storedChanges(t, db)
+	if len(stored) != len(orig) {
+		t.Fatalf("%d facts read back for %d", len(stored), len(orig))
+	}
+	for i, c := range orig {
+		if stored[i].Detail() != c.Detail() {
+			t.Errorf("fact %d's technical side reads back as %q, was %q", i, stored[i].Detail(), c.Detail())
 		}
 	}
 }

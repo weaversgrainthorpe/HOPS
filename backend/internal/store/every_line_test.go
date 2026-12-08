@@ -231,8 +231,9 @@ func pageLine(c Change) string {
 }
 
 // notInALine are what a line never shows (R29, R4): field names and keys, ids, codes, addresses and file names.
-// "(s)": a count's words agree with it, never "backup(s)" (review 3.6c list r4, R4-4).
-var notInALine = []string{"_", "….", "HOPS's data:", ".png", ".jpg", ".txt", "http", "data:image", "/presets", "#", "fa:", "{", "upload.", "status.",
+// "(s)": a count's words agree with it, never "backup(s)" (review 3.6c list r4, R4-4). "Details": a line has none to
+// point at (owner, 2026-12-08: "lets drop the technical details - they add no value to admin").
+var notInALine = []string{"Details", "_", "….", "HOPS's data:", ".png", ".jpg", ".txt", "http", "data:image", "/presets", "#", "fa:", "{", "upload.", "status.",
 	"backup.", "syslog.", "iconUrl", "openMode", " id ", "(s)"}
 
 // toStep is a line's "To …:" step ("To change it: …", "If it looks different, to change its colour: …").

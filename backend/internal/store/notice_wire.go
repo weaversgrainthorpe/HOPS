@@ -38,7 +38,9 @@ type Notice struct {
 	BackupAtText string `json:"backupAtText,omitempty"`
 	// Detail: the technical words, shown behind Details ("" for none).
 	Detail string `json:"detail,omitempty"`
-	// Lines: the notice's list (the upgrade's, a restore's), shown behind "Show the list", each with its own Details.
+	// Lines: the notice's list (the upgrade's, a restore's), shown behind "Show the list": each line the reader's
+	// sentence alone, with no Details (owner, 2026-12-08: "lets drop the technical details - they add no value to
+	// admin"); a line's technical side is in HOPS's log.
 	Lines []NoticeLine `json:"lines,omitempty"`
 }
 
@@ -48,12 +50,11 @@ type NoticeLink struct {
 	Label string `json:"label"`
 }
 
-// NoticeLine is one line of a notice's list: its plain words, its technical words behind its own Details, a moment
+// NoticeLine is one line of a notice's list: its plain words (no technical words: those are in HOPS's log), a moment
 // it names (as a notice's At and AtText: MomentMark), a backup's made-at it names (as a notice's BackupAt and
 // BackupAtText: BackupMomentMark, shown with its seconds), and, in the upgrade's list, its group (Group).
 type NoticeLine struct {
 	Text         string `json:"text"`
-	Detail       string `json:"detail,omitempty"`
 	At           string `json:"at,omitempty"`
 	AtText       string `json:"atText,omitempty"`
 	BackupAt     string `json:"backupAt,omitempty"`

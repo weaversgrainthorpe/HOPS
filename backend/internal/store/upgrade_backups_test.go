@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -96,16 +97,17 @@ WHERE b.file_name = '`+oldStartup+`'`, "icons/a.png "+fingerprint(oldVer))
 	if n := count(t, in.db, `SELECT count(*) FROM backups WHERE length(content_sha256) = 64`); n != 4 {
 		t.Fatalf("%d of 4 backups have a print", n)
 	}
-	// The one that can't be read: listed as damaged, said in the listing with the cause behind Details.
+	// The one that can't be read: listed as damaged, said in the listing; its file and cause are the line's technical
+	// side (HOPS's log), never on screen (fix round 22).
 	wantRows(t, in.db, `SELECT (damaged_at IS NOT NULL) || ' ' || (damage_detail <> '') FROM backups WHERE file_name = '`+broken+`'`, "1 1")
 	var said bool
 	for _, l := range listingLines(t, in.db) {
-		if strings.Contains(l.Detail, broken) && strings.Contains(l.Words, "Backups: your backup from {backup made} couldn't be read") &&
+		if l.Detail == "" && strings.Contains(l.Words, "Backups: your backup from {backup made} couldn't be read") &&
 			strings.Contains(l.Words, "can't be restored") {
 			said = true
 		}
 	}
-	if !said {
+	if !said || !slices.ContainsFunc(storedChanges(t, in.db), func(c Change) bool { return strings.Contains(c.Detail(), broken) }) {
 		t.Fatalf("the unreadable backup isn't said: %q", listing(t, in.db))
 	}
 	if _, err := os.Stat(in.path("backups/" + upgradePrintWork)); !errors.Is(err, os.ErrNotExist) {
@@ -174,12 +176,12 @@ func TestABackupHOPSCouldntCheckIsNeverMarkedDamaged(t *testing.T) {
 	wantRows(t, in.db, `SELECT (damaged_at IS NULL) || ' ' || length(content_sha256) FROM backups WHERE file_name = '`+oldStartup+`'`, "1 64")
 	var said bool
 	for _, l := range listingLines(t, in.db) {
-		if strings.Contains(l.Detail, oldStartup) && strings.Contains(l.Words, "HOPS couldn't check your backup from {backup made}") &&
+		if l.Detail == "" && strings.Contains(l.Words, "HOPS couldn't check your backup from {backup made}") &&
 			strings.Contains(l.Words, "not marked damaged") {
 			said = true
 		}
 	}
-	if !said {
+	if !said || !slices.ContainsFunc(storedChanges(t, in.db), func(c Change) bool { return strings.Contains(c.Detail(), oldStartup) }) {
 		t.Fatalf("the unchecked backup isn't said: %q", listing(t, in.db))
 	}
 

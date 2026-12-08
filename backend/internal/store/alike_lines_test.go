@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"strings"
 	"testing"
 )
 
@@ -48,8 +47,8 @@ func TestLinesThatReadTheSameAreOne(t *testing.T) {
 	if line.Words == "" {
 		t.Fatalf("no line for both: %q", listing(t, in.db))
 	}
-	if strings.Count(line.Detail, "field url") != 2 {
-		t.Errorf("each one's Details aren't kept: %q", line.Detail)
+	if line.Detail != "" {
+		t.Errorf("the line carries Details (each fact is in HOPS's log instead, fix round 22): %q", line.Detail)
 	}
 }
 
@@ -58,8 +57,7 @@ func TestLinesThatReadTheSameWithNoThingNamed(t *testing.T) {
 	c := Change{Kind: ChangeFileNotCarried, Field: "backups", Old: "x.txt"}
 	items := alikeAsOne([]Change{c, {Kind: ChangeFileNotCarried, Field: "backups", Old: "y.txt"}})
 	if len(items) != 1 || items[0].Words != "HOPS's data folder: 2 files in the backups folder aren't ones HOPS knows, so "+
-		"HOPS doesn't use them; HOPS left them where they are (Details name them). Nothing to do" ||
-		!strings.Contains(items[0].Detail, "x.txt") || !strings.Contains(items[0].Detail, "y.txt") {
+		"HOPS doesn't use them; HOPS left them where they are. Nothing to do" || items[0].Detail != "" {
 		t.Fatalf("%+v", items)
 	}
 	// Lines about two backups name each by its time: never one line.

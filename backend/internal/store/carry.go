@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -625,7 +626,7 @@ func listMissingPictures(ctx context.Context, q querier, dir string, now int64, 
 	}); err != nil {
 		return failure(carryFailed, "reading which pictures the restored data needs", err)
 	}
-	// Each line names the icon or background that uses the file (review B4): the file's name is only behind Details.
+	// Each line names the icon or background that uses the file (review B4): the file's name is only in HOPS's log.
 	type user struct {
 		background bool
 		name       string
@@ -670,6 +671,12 @@ ORDER BY 1, 3`, func(s scanner) error {
 	}
 	if len(items) == 0 {
 		return nil
+	}
+	// Each line's file, and why it couldn't be looked for, are HOPS's log's (the list shows the reader's sentence
+	// alone; fix round 22).
+	for _, it := range items {
+		slog.Warn("a restored icon or background's picture file is missing, or couldn't be looked for", "component", "restore",
+			"kind", it.Kind, "name", it.Subject, "detail", it.Detail)
 	}
 	return raiseNotice(ctx, q, NewNotice{Kind: "pictures-missing", Subject: "restore", At: now, Items: items})
 }

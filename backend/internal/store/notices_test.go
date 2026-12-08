@@ -237,14 +237,15 @@ func TestANoticesListHoldsFactsWordedWhenShown(t *testing.T) {
 		t.Fatalf("%+v", list)
 	}
 	it := list[0].Items
-	if !strings.Contains(it[0].Words, "has no picture file in HOPS's data folder") || it[0].Detail != "a.png" {
+	// The raw words are kept with the fact (and were written to HOPS's log when it was raised), never in a line.
+	if !strings.Contains(it[0].Words, "has no picture file in HOPS's data folder") || it[0].Detail != "" {
 		t.Errorf("missing: %+v", it[0])
 	}
-	if !strings.Contains(it[1].Words, "couldn't look for") || !strings.Contains(it[1].Detail, "b.png") ||
-		!strings.Contains(it[1].Detail, "permission denied") || strings.Contains(it[1].Words, "permission denied") {
-		t.Errorf("couldn't look: %+v (the raw words only behind Details)", it[1])
+	if !strings.Contains(it[1].Words, "couldn't look for") || it[1].Detail != "permission denied" ||
+		strings.Contains(it[1].Words, "permission denied") {
+		t.Errorf("couldn't look: %+v (the raw words never in the line)", it[1])
 	}
-	if !strings.Contains(it[2].Words, "doesn't recognise") || !strings.Contains(it[2].Detail, "c.png") {
+	if !strings.Contains(it[2].Words, "doesn't recognise") {
 		t.Errorf("unknown fact: %+v", it[2])
 	}
 	// Only a fact the notice's kind words is stored.
@@ -308,7 +309,7 @@ func TestCheckRestoredOnASoundDatabaseRaisesNothing(t *testing.T) {
 // A notice that couldn't be recorded is still worded, as it would be shown (Shown), list and all.
 func TestANoticeThatCouldntBeRecordedIsWordedAsShown(t *testing.T) {
 	n := Shown(NewNotice{Kind: "pictures-missing", Subject: "restore", At: 1, Items: []NoticeItem{{Subject: "/a.png", Kind: ItemIconMissing}}})
-	if !n.Known || !strings.Contains(n.Words, "Some pictures") || len(n.Items) != 1 || n.Items[0].Words == "" || n.Items[0].Detail != "/a.png" {
+	if !n.Known || !strings.Contains(n.Words, "Some pictures") || len(n.Items) != 1 || n.Items[0].Words == "" {
 		t.Fatalf("%+v", n)
 	}
 	if n := Shown(NewNotice{Kind: "from-a-newer-hops", At: 1}); n.Known || !strings.Contains(n.Words, "doesn't recognise") {
@@ -375,8 +376,8 @@ func TestNoNoticeNamesAButtonThatIsntThere(t *testing.T) {
 	}
 }
 
-// Review B4 (R4): a picture a restore found missing is named by its icon or background, never only by a file name
-// behind Details, so two lines never read the same.
+// Review B4 (R4): a picture a restore found missing is named by its icon or background, never by a file name (the
+// file is in HOPS's log: fix round 22), so two lines never read the same.
 func TestAMissingPictureLineNamesItsIconOrBackground(t *testing.T) {
 	n := Shown(NewNotice{Kind: "pictures-missing", Subject: "restore", At: 1, Items: []NoticeItem{
 		{Subject: "Router", Kind: ItemIconMissing, Detail: "aa.png"},
@@ -390,11 +391,11 @@ func TestAMissingPictureLineNamesItsIconOrBackground(t *testing.T) {
 			t.Errorf("line %d: %q, want %q", i, n.Items[i].Words, w)
 		}
 		if strings.Contains(n.Items[i].Words, ".png") || strings.Contains(n.Items[i].Words, "permission") {
-			t.Errorf("line %d: the file name or raw words outside Details: %q", i, n.Items[i].Words)
+			t.Errorf("line %d: the file name or raw words in the line: %q", i, n.Items[i].Words)
 		}
 	}
-	if !strings.Contains(n.Items[2].Detail, "cc.png") || !strings.Contains(n.Items[2].Detail, "permission denied") {
-		t.Errorf("Details: %q", n.Items[2].Detail)
+	if n.Items[2].Detail != "cc.png: permission denied" { // kept with the fact as raised, never shown
+		t.Errorf("the raw words: %q", n.Items[2].Detail)
 	}
 }
 

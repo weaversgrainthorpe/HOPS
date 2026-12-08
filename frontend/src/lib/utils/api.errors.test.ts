@@ -85,12 +85,14 @@ describe('GET /api/config', () => {
     expect(await getConfig()).toEqual({ ...doc, notices: [], noticesUnreadable: 1 });
   });
 
-  it('keeps a notice\'s Details and its list (phase 3.6c); a line it can\'t read is counted, never dropped silently', async () => {
+  // A line's list keeps only the reader's sentence (owner, 2026-12-08: "lets drop the technical details - they add no
+  // value to admin"): a detail an older HOPS still sends on a line is not kept; the notice's own Details are.
+  it('keeps a notice\'s Details and its list, a line without Details (fix round 22); a line it can\'t read is counted, never dropped silently', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     respond(200, { ...doc, notices: [{ id: 'stored-1', text: 'Changed.', detail: 'why', lines: [
       { text: 'One.', detail: 'd1' }, { text: 'Two.', at: '2026-12-06T10:00:00Z', atText: '10:00' }, { detail: 'no text' }, 5] }] });
     expect(await getConfig()).toEqual({ ...doc, notices: [{ id: 'stored-1', text: 'Changed.', detail: 'why', lines: [
-      { text: 'One.', detail: 'd1' }, { text: 'Two.', at: '2026-12-06T10:00:00Z', atText: '10:00' }], linesUnreadable: 2 }] });
+      { text: 'One.' }, { text: 'Two.', at: '2026-12-06T10:00:00Z', atText: '10:00' }], linesUnreadable: 2 }] });
     // Written to the console as well, as an unreadable notice is (review B5).
     expect(err).toHaveBeenCalledWith(expect.stringContaining(': unreadable notice lines'), [{ detail: 'no text' }, 5]);
     err.mockRestore();

@@ -67,9 +67,6 @@ func manyThingsWords(c Change, w string, n int, named bool) string {
 // box"", "your background category "Trips""), so several named alike are named at once.
 var yourListNamedAlike = regexp.MustCompile(`your ((?:icon |background |Discovery )?category|icon|background|detector) ("[^"]*")`)
 
-// detailsAside is a line's own pointer to its Details ("(Details name it)"), which a line for several replaces.
-var detailsAside = regexp.MustCompile(` \(Details [^)]*\)`)
-
 // lineSteps start the part of a line that says what to do, or that there is nothing to do.
 var lineSteps = []string{". Nothing", ". To ", ". If ", ". Once "}
 
@@ -257,11 +254,8 @@ func sayEach(body, alone, each string) string {
 
 func isLetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 
-// countBeforeStep puts how many (said) into w, before what to do ("This happened 2 times; Details name each.
-// Nothing to do"), and drops w's own pointer to its Details.
+// countBeforeStep puts how many (said) into w, before what to do ("This happened 2 times. Nothing to do").
 func countBeforeStep(w, said string) string {
-	w = detailsAside.ReplaceAllString(w, "")
-	said += "; Details name each"
 	at := stepAt(w)
 	if at < 0 {
 		return w + ". " + said

@@ -67,7 +67,8 @@ func TestRound2SizesAsData(t *testing.T) {
 	db := created(t)
 	lines := roundTrip(t, db, []Change{c})
 	wantRows(t, db, `SELECT old_kind || ' ' || old_value FROM upgrade_changes`, "per-page 2,3")
-	if len(lines) != 1 || lines[0].Words != c.Words() || !strings.Contains(lines[0].Detail, "(cols 2, rows 3)") {
+	if stored := storedChanges(t, db); len(lines) != 1 || lines[0].Words != c.Words() || len(stored) != 1 ||
+		!strings.Contains(stored[0].Detail(), "(cols 2, rows 3)") {
 		t.Fatalf("%+v", lines)
 	}
 }

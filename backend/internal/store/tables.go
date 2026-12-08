@@ -479,7 +479,7 @@ func noticeItemsTable() Table {
 		// What is true of the subject: a fact the notice's kind words (batch-2 review C7; decision 12, checked by
 		// HOPS's code). The words come from code when shown, never stored.
 		custom("kind", "TEXT NOT NULL", "a fact HOPS's code names, starting with a lower-case letter", "kind GLOB '[a-z]*'"),
-		col("detail", "TEXT"), // raw technical detail, shown only behind Details
+		col("detail", "TEXT"), // raw technical detail: written to HOPS's log when raised, never shown in the list
 	}, Keys: []string{"PRIMARY KEY (notice_id, position)"}}
 }
 
@@ -501,7 +501,7 @@ func upgradeChangesTable() Table {
 		atLeast("seq", "INTEGER NOT NULL", 0),
 		choice("kind", "TEXT NOT NULL", ChangeKinds),
 		choice("place_kind", "TEXT", PlaceKinds()), // empty = the whole data
-		col("place_id", "TEXT"),                    // the thing's inner reference (Details only)
+		col("place_id", "TEXT"),                    // the thing's inner reference (HOPS's log only)
 		col("place_name", "TEXT"),                  // its name as it was at the upgrade
 		col("place_dashboard", "TEXT"),
 		col("place_tab", "TEXT"),
@@ -514,7 +514,7 @@ func upgradeChangesTable() Table {
 	cols = append(cols, value("old")...)
 	cols = append(cols, value("new")...)
 	cols = append(cols, atLeast("count", "INTEGER", 1),
-		col("detail", "TEXT"),                            // the raw technical cause (an error's own words), shown only behind Details
+		col("detail", "TEXT"),                            // the raw technical cause (an error's own words), HOPS's log only
 		yesNo("shortened", "INTEGER NOT NULL DEFAULT 0"), // a value too long to keep whole kept its start
 		col("about_at", "INTEGER"))                       // a moment the line names (a backup's made-at; review L16); empty = none
 	return Table{Name: "upgrade_changes", Cols: cols, Keys: []string{"PRIMARY KEY (notice_id, seq)"},

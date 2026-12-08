@@ -11,6 +11,7 @@ import NoticesBanner from './NoticesBanner.svelte';
 import { config, configError, noticesStale, settingsStale } from '$lib/stores/config';
 import { dateStyle, formatDate, backupTime, setHopsTimeZone, UNKNOWN_TIME } from '$lib/utils/dateTime';
 import type { Config } from '$lib/types';
+import type { NoticeLine } from '$lib/generated/wire';
 import { dismissNotice } from '$lib/utils/api';
 import { toast } from '$lib/stores/toast';
 
@@ -234,21 +235,23 @@ describe('settings that may be out of date after a failed return re-read (AU7)',
   });
 });
 
-// Phase 3.6c (owner, 2026-12-05): a notice's list is in the notice, behind "Show the list", each line with its own
-// Details; the notice's own technical words behind Details; a line this page can't read is said.
+// Phase 3.6c (owner, 2026-12-05): a notice's list is in the notice, behind "Show the list"; each line is the reader's
+// sentence alone, with no Details (owner, 2026-12-08: "lets drop the technical details - they add no value to admin");
+// the notice's own technical words behind Details; a line this page can't read is said.
 describe('NoticesBanner: a notice with a list', () => {
   beforeEach(() => {
     dateStyle.set('named');
   });
 
-  it('shows the list in a fold, each line with its own Details, and the notice\'s Details', async () => {
+  it('shows the list in a fold, each line one sentence with no Details, and the notice\'s Details', async () => {
     config.set({
       ...cfg(),
       notices: [{
         id: 'stored-7', text: 'HOPS 3.2 changed how it stores your data. Here is everything that changed, and anything it couldn\'t keep.',
         detail: 'notice detail words',
         lines: [{ text: 'Largest background was at its old default (50 MB), so it now follows HOPS\'s default, 25 MB.' },
-          { text: 'A picture was removed.', detail: 'https://example.com/a.png: 404' }],
+          // A detail an older HOPS may still send on a line is never shown.
+          { text: 'A picture was removed.', detail: 'https://example.com/a.png: 404' } as unknown as NoticeLine],
         linesUnreadable: 1
       }]
     });
@@ -259,7 +262,10 @@ describe('NoticesBanner: a notice with a list', () => {
     expect(items).toHaveLength(2);
     expect(items[0].textContent).toContain("Largest background was at its old default (50 MB), so it now follows HOPS's default, 25 MB.");
     expect(items[0].querySelector('details')).toBeNull();
-    expect(items[1].querySelector('details.problem-details pre')!.textContent).toBe('https://example.com/a.png: 404');
+    expect(items[1].querySelector('details')).toBeNull();
+    expect(items[1].textContent!.trim()).toBe('A picture was removed.');
+    expect(fold.textContent).not.toContain('Details');
+    expect(fold.textContent).not.toContain('example.com');
     // A line this page couldn't read is said outside the fold, so it is seen with the fold closed (review B5).
     const unread = container.querySelector('.server-notice .text > .unreadable-lines')!;
     expect(unread.textContent!.replace(/\s+/g, ' ').trim()).toBe(

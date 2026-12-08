@@ -8,7 +8,7 @@ import (
 )
 
 // The start-up upgrade's own listing lines and notices (phase 2.4), as facts like the rest of the listing
-// (convert_words.go): a kind, the old file in Old, the cause in Field (shown only behind Details), a reason key.
+// (convert_words.go): a kind, the old file in Old, the cause in Field (for HOPS's log only: logListed), a reason key.
 
 // The kinds of what can go wrong after the commit (design §5.2 step 7, §5.3 "old files that couldn't be
 // removed"): the data is converted and in use either way.
@@ -145,7 +145,7 @@ func upgradeWords(c Change) (string, bool) {
 			return "HOPS's data folder: the disk HOPS keeps its data on hadn't room for HOPS to give back the space its old " +
 				"data took. HOPS works as normal; its database is just bigger than it needs to be. " + nothingToDo, true
 		}
-		return "HOPS's data folder: HOPS couldn't give back the space its old data took in its database (Details say why). " +
+		return "HOPS's data folder: HOPS couldn't give back the space its old data took in its database. " +
 			"HOPS works as normal; its database is just bigger than it needs to be. " + nothingToDo, true
 	}
 	return "", false

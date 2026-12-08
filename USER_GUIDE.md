@@ -4413,9 +4413,10 @@ brackets. Click **Show the list** in it to see each change: the ones you
 may want to look at come first, under *You may want to look at*, and the
 rest under *Nothing to do*. Each line starts with where (*Dashboard "Home", tab "Apps"*,
 *Settings*, *Discovery*, *Backups*), says what happened to your things, and
-then says exactly where to click to change it, or *Nothing to do.*
-**Details** beside a line has the technical words, for the few lines where
-they help. The notice stays until you dismiss it, across restarts.
+then says exactly where to click to change it, or *Nothing to do.* Each
+line is one plain sentence; the technical words behind it are in
+**Settings › Logs**, written when HOPS made the change. The notice stays
+until you dismiss it, across restarts.
 
 - **A folder that holds folders may be made bigger, once.** It needs room
   for a folder to open inside it (see [Size and pages](#size-and-pages)).

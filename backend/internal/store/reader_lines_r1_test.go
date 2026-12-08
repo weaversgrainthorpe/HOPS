@@ -18,15 +18,15 @@ const editTile = "open the dashboard, click the pencil in the top bar, then the 
 func TestReaderLineOldFilesNameTheirPlace(t *testing.T) {
 	place := `Settings › Backups lists it under "` + OldFilesHeading + `", with the bin button (Delete)`
 	wantLine(t, Change{Kind: ChangeOldFileNotRemoved, Old: "icons/router.png"},
-		"HOPS's data folder: HOPS couldn't delete a file in HOPS's old icons folder after the upgrade (Details say where "+
-			"it is and why). HOPS never uses it again. To delete it: "+place+".")
+		"HOPS's data folder: HOPS couldn't delete a file in HOPS's old icons folder after the upgrade. "+
+			"HOPS never uses it again. To delete it: "+place+".")
 	wantLine(t, Change{Kind: ChangeCopyUnchecked, Old: "icons/router.png", Reason: reasonChangedSince},
 		"HOPS's data folder: a file in HOPS's old icons folder changed after HOPS read it for the upgrade, so HOPS left it "+
-			"where it was and doesn't use it (Details say where). To use it: Settings › Icons, click Upload icons, and "+
+			"where it was and doesn't use it. To use it: Settings › Icons, click Upload icons, and "+
 			"choose it; otherwise, to delete it: "+place+".")
 	wantLine(t, Change{Kind: ChangeCopyNotRemoved, Old: "pictures/.tmp-1", Reason: reasonThisStart},
 		"HOPS's data folder: HOPS couldn't remove a temporary copy of a picture it made at this start, while copying in "+
-			"the pictures your old data had from websites (Details name it). HOPS doesn't use it and tries again each time "+
+			"the pictures your old data had from websites. HOPS doesn't use it and tries again each time "+
 			`it starts. Nothing to do; if Settings › Backups still lists it under "`+OldFilesHeading+`" after the next `+
 			"start, click the bin button (Delete) on its row there.")
 	for _, c := range []Change{
@@ -40,7 +40,7 @@ func TestReaderLineOldFilesNameTheirPlace(t *testing.T) {
 	}
 	// A backup file that isn't a backup is listed today, below the backups, as a file that isn't in the list.
 	wantLine(t, Change{Kind: ChangeBackupNotRecorded, Old: "hops-backup-x.db", Reason: reasonEmptyFile},
-		"Backups: a file in the backups folder is empty, so it isn't a backup (Details name it). To delete it: "+
+		"Backups: a file in the backups folder is empty, so it isn't a backup. To delete it: "+
 			"Settings › Backups lists it below your backups, as a file that isn't in the list, with the bin button (Delete).")
 }
 
@@ -300,10 +300,10 @@ func TestReaderLinesNameTheBackupByItsTime(t *testing.T) {
 			`Backups: HOPS has no record of which pictures your backup from {backup made} uses, so HOPS keeps every ` +
 				`picture it might need while that backup is kept; this only takes some disk space. Nothing to do.`},
 		{Change{Kind: ChangeBackupUnreadable, Old: "hops-backup-x.db", At: at},
-			`Backups: your backup from {backup made} couldn't be read (Details say why), so it is marked damaged and ` +
+			`Backups: your backup from {backup made} couldn't be read, so it is marked damaged and ` +
 				`can't be restored. To delete it: on Settings › Backups, click the bin button (Delete) on its row.`},
 		{Change{Kind: ChangeBackupUnchecked, Old: "hops-backup-x.db", At: at},
-			`Backups: HOPS couldn't check your backup from {backup made} during the upgrade (Details say why), so it is ` +
+			`Backups: HOPS couldn't check your backup from {backup made} during the upgrade, so it is ` +
 				`listed as usual, not marked damaged; HOPS checks it again if you restore it. Nothing to do.`},
 		{Change{Kind: ChangeBackupPictureUnsure, Old: "hops-backup-x.db", New: "router", Count: 2, At: at},
 			`Backups: your backup from {backup made} uses the picture "router", whose version HOPS couldn't tell when it ` +
@@ -339,8 +339,12 @@ func TestTheBackupsTimeIsStoredWithItsLine(t *testing.T) {
 		t.Fatalf("%v %+v", err, ns)
 	}
 	it := ns[0].Items[0]
-	if it.BackupAt != at || !strings.Contains(it.Words, BackupMomentMark) || !strings.Contains(it.Detail, "hops-backup-x.db") {
+	if it.BackupAt != at || !strings.Contains(it.Words, BackupMomentMark) || it.Detail != "" {
 		t.Fatalf("%+v", it)
+	}
+	// The backup's file is in the line's technical side (HOPS's log), never on screen (fix round 22).
+	if cs := storedChanges(t, db); len(cs) != 1 || !strings.Contains(cs[0].Detail(), "hops-backup-x.db") {
+		t.Fatalf("%+v", cs)
 	}
 }
 

@@ -438,8 +438,8 @@ func TestDataFolderBackgroundsListAndFound(t *testing.T) {
 		t.Fatalf("%q", w)
 	}
 	w := run.words(ChangeFileNotKept)
-	if d := run.details(ChangeFileNotKept); !strings.Contains(w, "HOPS's data folder: a file that isn't a picture in HOPS's old backgrounds folder wasn't kept (Details name it)") ||
-		!strings.Contains(w, "HOPS's data folder: a picture file that nothing used in HOPS's old icons folder wasn't kept (Details name it)") ||
+	if d := run.details(ChangeFileNotKept); !strings.Contains(w, "HOPS's data folder: a file that isn't a picture in HOPS's old backgrounds folder wasn't kept") ||
+		!strings.Contains(w, "HOPS's data folder: a picture file that nothing used in HOPS's old icons folder wasn't kept") ||
 		!strings.Contains(d, "notes.txt") || !strings.Contains(d, "unused.png") || strings.Contains(w, "notes.txt") {
 		t.Fatalf("%q", w)
 	}
@@ -929,10 +929,10 @@ func TestDataFolderUnknownFilesListed(t *testing.T) {
 	// R29 (owner, 2026-12-05): each line says where, in the reader's words, and what HOPS does with it; Details name
 	// each file (never the words).
 	for _, want := range []string{
-		"HOPS's data folder: a file in the backups folder isn't one HOPS knows, so HOPS doesn't use it; HOPS left it where it is (Details name it). Nothing to do",
+		"HOPS's data folder: a file in the backups folder isn't one HOPS knows, so HOPS doesn't use it; HOPS left it where it is. Nothing to do",
 		"in the pictures that came with added backups",
-		"HOPS's data folder: a file in HOPS's data folder isn't one HOPS knows, so HOPS doesn't use it; HOPS left it where it is (Details name it). Nothing to do",
-		"HOPS's data folder: a file in the folder of deleted pictures HOPS kept for backups isn't one HOPS knows, so HOPS doesn't use it; HOPS removes it with that folder (Details name it). Nothing to do",
+		"HOPS's data folder: a file in HOPS's data folder isn't one HOPS knows, so HOPS doesn't use it; HOPS left it where it is. Nothing to do",
+		"HOPS's data folder: a file in the folder of deleted pictures HOPS kept for backups isn't one HOPS knows, so HOPS doesn't use it; HOPS removes it with that folder. Nothing to do",
 	} {
 		if !strings.Contains(w, want) {
 			t.Errorf("not listed: %s\nin %s", want, w)
@@ -968,7 +968,7 @@ func TestDataFolderUnknownFilesListed(t *testing.T) {
 		o2.put("backups/x"+strings.Repeat("y", i), []byte("x"))
 	}
 	run2 := mustConvertFolder(t, o2.read(), nil, nil, nil, nil)
-	if got := run2.of(ChangeFileNotCarried); len(got) != 1 || !strings.Contains(got[0].Words(), "HOPS's data folder: 12 files or folders in the backups folder aren't ones HOPS knows, so HOPS doesn't use them; HOPS left them where they are (Details name some)") {
+	if got := run2.of(ChangeFileNotCarried); len(got) != 1 || !strings.Contains(got[0].Words(), "HOPS's data folder: 12 files or folders in the backups folder aren't ones HOPS knows, so HOPS doesn't use them; HOPS left them where they are") {
 		t.Fatalf("%+v", got)
 	}
 }

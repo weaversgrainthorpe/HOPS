@@ -80,7 +80,7 @@ var oldTables = []oldTable{
 
 // releasedOnceIDs are the one-time records a released HOPS wrote in settings_once (git show
 // v3.1.0:backend/internal/settings/settings.go, line 324: defaultMoveID), each with what it did as the admin
-// knows it (its id is for Details only, R4); a 3.2 build's own aren't carried.
+// knows it (its id is for HOPS's log only, R4); a 3.2 build's own aren't carried.
 var releasedOnceIDs = map[string]string{"upload-defaults-v3": "HOPS's one-time change to the upload size limits"}
 
 // expectedOldTables are the tables each form always has and whose absence matters, so a missing one is

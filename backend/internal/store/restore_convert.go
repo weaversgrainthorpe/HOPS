@@ -130,6 +130,7 @@ func ConvertRestored(ctx context.Context, stagedPath, dataDir, release string, f
 		return nil, err
 	}
 	out.Listed = len(changes)
+	logListed(upgradeNoticeKind, changes)
 	if out.Removed, err = removedAt(ctx, db, now); err != nil {
 		return nil, err
 	}

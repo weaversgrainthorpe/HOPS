@@ -440,8 +440,8 @@ func TestTablesUpgradeNoticesForTheAdmin(t *testing.T) {
 }
 
 // The upgrade's list is on the admin's screen (phase 3.6c; owner, 2026-12-05: in the notice, behind "Show the
-// list"): its lines, each with its technical words behind its own Details; a notices table that can't be read
-// is said, never "no notices".
+// list"): its lines, each the reader's sentence alone with no Details (owner, 2026-12-08); a notices table that
+// can't be read is said, never "no notices".
 func TestTablesUpgradeListIsInItsNotice(t *testing.T) {
 	_, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
 	session := loginTestUser(t, h)
@@ -452,7 +452,8 @@ func TestTablesUpgradeListIsInItsNotice(t *testing.T) {
 		t.Fatalf("the upgrade's notice: %v", n)
 	}
 	for _, l := range lines {
-		if text, _ := l.(map[string]any)["text"].(string); text == "" || !strings.HasSuffix(text, ".") {
+		if text, _ := l.(map[string]any)["text"].(string); text == "" || !strings.HasSuffix(text, ".") ||
+			strings.Contains(text, "Details") || l.(map[string]any)["detail"] != nil {
 			t.Fatalf("a line: %v", l)
 		}
 	}

@@ -38,12 +38,11 @@
   }
 </script>
 
+<!-- A line of a notice's list is the reader's sentence alone, with no Details (owner, 2026-12-08: "lets drop the
+     technical details - they add no value to admin"); its technical side is in HOPS's log. -->
 {#snippet listLine(line: NoticeLine)}
   <li>
     {withLocalTime(withBackupTime(line.text, line.backupAt, line.backupAtText, $dateStyle), line.at, line.atText, 'dateTime', $dateStyle)}
-    {#if line.detail}
-      <details class="problem-details"><summary>Details</summary><pre>{line.detail}</pre></details>
-    {/if}
   </li>
 {/snippet}
 
@@ -95,7 +94,7 @@
       {/if}
       {#if notice.lines?.length}
         <!-- The notice's list (owner, 2026-12-05: in the notice, behind a fold), as the unknown-fields notice
-             shows its list (UnknownFieldsNotice's details.list), each line with its own Details. -->
+             shows its list (UnknownFieldsNotice's details.list), each line one sentence. -->
         <details class="list">
           <summary>Show the list</summary>
           {#if notice.lines.some((l) => l.group)}
@@ -188,8 +187,8 @@
     margin: 0.4rem 0 0;
   }
 
-  /* The list's fold and Details look like every other (app.css details.list, .problem-details); here only where
-     the fold sits, under the notice's words. */
+  /* The list's fold looks like every other (app.css details.list), and the notice's own Details like every other
+     (.problem-details); here only where the fold sits, under the notice's words. */
   .list {
     margin-top: 0.4rem;
   }

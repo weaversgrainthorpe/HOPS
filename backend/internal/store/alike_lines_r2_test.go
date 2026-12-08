@@ -70,8 +70,8 @@ func TestTwoLinesAboutOneTileAreOneLineAboutIt(t *testing.T) {
 	if l.Words != want {
 		t.Fatalf("got\n%s\nwant\n%s", l.Words, want)
 	}
-	if !strings.Contains(l.Detail, "field custom,") && !strings.Contains(l.Detail, "field custom\n") || !strings.Contains(l.Detail, "field custom2") {
-		t.Errorf("each fact's Details aren't kept: %q", l.Detail)
+	if l.Detail != "" {
+		t.Errorf("the line carries Details (each fact is in HOPS's log instead, fix round 22): %q", l.Detail)
 	}
 	for _, w := range listing(t, in.db) {
 		if strings.Contains(w, "each of the") {
@@ -130,21 +130,21 @@ func TestRepeatedFileLinesSayHowMany(t *testing.T) {
 	in.put("icons/readme.txt", []byte("a note"))
 	in.put("icons/list.txt", []byte("another note"))
 	in.mustUpgrade()
-	const want = "HOPS's data folder: 2 files that aren't pictures in HOPS's old icons folder weren't kept (Details name " +
-		"them). Nothing you see has changed. Nothing to do"
+	const want = "HOPS's data folder: 2 files that aren't pictures in HOPS's old icons folder weren't kept. Nothing you " +
+		"see has changed. Nothing to do"
 	l := lineWith(t, in, "that aren't pictures in HOPS's old icons folder")
 	if l.Words != want {
 		t.Fatalf("got\n%s\nwant\n%s", l.Words, want)
 	}
-	if !strings.Contains(l.Detail, "readme.txt") || !strings.Contains(l.Detail, "list.txt") {
-		t.Errorf("Details don't name each: %q", l.Detail)
+	if l.Detail != "" {
+		t.Errorf("the line carries Details (each file is in HOPS's log instead, fix round 22): %q", l.Detail)
 	}
 }
 
 // M2: the last-resort form (a kind with no words for several) says the count before the line's step, never after
 // "Nothing to do", and never "it" beside "each".
 // (Review 3.6c list r2, N2: backups with no time now have words for several. A kind with none, made up here as two
-// lines about several files in one folder, shows the mechanism, its own Details aside dropped.)
+// lines about several files in one folder, shows the mechanism.)
 func TestTheLastResortCountComesBeforeTheStep(t *testing.T) {
 	c := Change{Kind: ChangeFileNotCarried, Field: oldBackupsDir, Count: 5, Old: "a.txt"}
 	items := alikeAsOne([]Change{c, {Kind: ChangeFileNotCarried, Field: oldBackupsDir, Count: 5, Old: "b.txt"}})
@@ -152,8 +152,7 @@ func TestTheLastResortCountComesBeforeTheStep(t *testing.T) {
 		t.Fatalf("%+v", items)
 	}
 	w := items[0].Words
-	if strings.Contains(w, "(Details name some)") || strings.HasSuffix(w, "Details name each") ||
-		!strings.Contains(w, "This happened 2 times; Details name each. Nothing to do") {
+	if strings.Contains(w, "Details") || !strings.Contains(w, "This happened 2 times. Nothing to do") {
 		t.Fatalf("%q", w)
 	}
 }

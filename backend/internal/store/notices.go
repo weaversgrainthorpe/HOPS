@@ -58,8 +58,8 @@ type NoticeKind struct {
 }
 
 // The facts a notice's list holds (NoticeItem.Kind): a picture a restore found missing, by the icon or background
-// that uses it (Subject: its name; Detail: the file's name, and why it couldn't be looked for), so no two lines read
-// the same (review B4).
+// that uses it (Subject: its name; Detail: the file's name, and why it couldn't be looked for, kept with the notice
+// and written to HOPS's log, never shown: fix round 22), so no two lines read the same (review B4).
 const (
 	ItemIconMissing         = "icon-missing"         // the icon's picture file isn't there
 	ItemBackgroundMissing   = "background-missing"   // the background's picture file isn't there
@@ -444,9 +444,9 @@ type NewNotice struct {
 
 // NoticeItem is one entry of a notice's list: a fact (batch-2 review C7), never a sentence.
 type NoticeItem struct {
-	Subject string // a name the fact is about (a file); shown behind Details
+	Subject string // a name the fact is about (an icon's name); its kind's words name it
 	Kind    string // what is true of it: a fact the notice's kind words (NoticeKind.Items)
-	Detail  string // raw technical words, shown only behind Details
+	Detail  string // raw technical words: kept with the notice and written to HOPS's log, never shown (fix round 22)
 	// Words: the line's plain words, made when shown (ListNotices); never stored.
 	Words string
 	// LookAt: a line of the upgrade's list the reader may want to look at (Change.LookAt); never stored.
@@ -639,19 +639,14 @@ func momentMark(ms int64, mark string) string {
 	return mark
 }
 
-// itemWords words a stored fact of a notice's list with its kind's words; the name it is about goes behind
-// Details, with the raw words. A fact the kind doesn't word (a newer HOPS's) is said, never dropped.
+// itemWords words a stored fact of a notice's list with its kind's words (its raw detail is never shown: HOPS's log
+// has it, from when it was raised; fix round 22). A fact the kind doesn't word (a newer HOPS's) is said, never dropped.
 func itemWords(words map[string]func(NoticeItem) string, it NoticeItem) NoticeItem {
-	detail := it.Subject
-	if it.Detail != "" {
-		detail = strings.TrimSpace(detail + ": " + it.Detail)
-	}
 	if w := words[it.Kind]; w != nil {
 		it.Words = w(it)
 	} else {
 		it.Words = "A line this HOPS doesn't recognise (" + quoted(it.Kind) + "); it may come from a newer release of HOPS"
 	}
-	it.Detail = detail
 	return it
 }
 
@@ -749,8 +744,8 @@ func (n ShownNotice) WordsWithoutMoment() string {
 	return unknownKindWords(n.Kind, "")
 }
 
-// alikeAsOne words the ordered lines, and makes lines that would read exactly the same one line, each one's Details
-// kept, so the reader never sees two identical lines (controller, 2026-12-06). Lines about ONE thing (the same inner
+// alikeAsOne words the ordered lines, and makes lines that would read exactly the same one line, so the reader never
+// sees two identical lines (controller, 2026-12-06). Lines about ONE thing (the same inner
 // reference: one tile with two settings HOPS doesn't know) become one line about that thing that says how many
 // (sameThingWords); lines about different things (two tiles named "Untitled" in one folder, both with no address)
 // become one line that names them all ("each of the 2 tiles named "Untitled""), or, when the line names no tile or
@@ -758,10 +753,9 @@ func (n ShownNotice) WordsWithoutMoment() string {
 // 3.6c list fixes, M1).
 func alikeAsOne(ordered []Change) []NoticeItem {
 	type thing struct {
-		c       Change
-		words   string
-		facts   int
-		details []string
+		c     Change
+		words string
+		facts int
 	}
 	type thingKey struct {
 		words    string
@@ -775,10 +769,9 @@ func alikeAsOne(ordered []Change) []NoticeItem {
 		k := thingKey{w, c.At, c.Place.Kind, c.ID}
 		if o, ok := byThing[k]; ok && c.ID != "" {
 			o.facts++
-			o.details = append(o.details, c.Detail())
 			continue
 		}
-		o := &thing{c: c, words: w, facts: 1, details: []string{c.Detail()}}
+		o := &thing{c: c, words: w, facts: 1}
 		if c.ID != "" {
 			byThing[k] = o
 		}
@@ -807,13 +800,10 @@ func alikeAsOne(ordered []Change) []NoticeItem {
 		same = append(same, []*thing{o})
 	}
 	for i, os := range same {
-		var details []string
 		named := true // each a tile or folder of its own (an inner reference), so "each of the N" is true
 		for _, o := range os {
-			details = append(details, o.details...)
 			named = named && o.c.ID != ""
 		}
-		items[i].Detail = strings.Join(details, "\n")
 		if len(os) > 1 {
 			items[i].Words = manyThingsWords(os[0].c, items[i].Words, len(os), named)
 		}

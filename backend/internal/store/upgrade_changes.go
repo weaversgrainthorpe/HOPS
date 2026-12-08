@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +18,7 @@ import (
 // A value (Old, New) is kept as text in one canonical, language-free form, with its kind beside it
 // (ValueKinds), and read back to what it was: text as it was; a number as its digits; yes/no as true or false;
 // a most-per-page or size pair as its two numbers ("2,-": "-" for none); a picture kept inside the data as its
-// size in bytes; any other group (shown only in Details) as its Details text. Each kind's form is a CHECK, so a
+// size in bytes; any other group (for HOPS's log only) as its log text. Each kind's form is a CHECK, so a
 // value that isn't in it is refused, never read as something else.
 
 // shownValue is a group read back as its Details text.
@@ -278,7 +279,7 @@ func readMoved(ctx context.Context, q querier) (map[[2]int64][]MovedItem, error)
 	return out, nil
 }
 
-// upgradeDetail is the Details of the kinds about an old file: its whole path and the cause.
+// upgradeDetail is the technical side (for HOPS's log) of the kinds about an old file: its whole path and the cause.
 func upgradeDetail(c Change) (string, bool) {
 	switch c.Kind {
 	case ChangeOldFileNotRemoved, ChangeCopyUnchecked, ChangeSpaceNotGivenBack, ChangeCopyNotRemoved:
@@ -294,4 +295,17 @@ func movedKind(k string) (string, error) {
 		return k, nil
 	}
 	return "", fmt.Errorf("a moved item's kind %q is not one HOPS names", k)
+}
+
+// listedLineLog is the log message of a line of a list of what changed (logListed).
+const listedLineLog = "a line of HOPS's list of what changed"
+
+// logListed writes each line of a list of what changed (the notice kind's) to HOPS's log, once, when the change is
+// made (after its transaction commits): its words, and its technical side (the inner reference, the field, the
+// values, the cause), which the screen doesn't show (owner, 2026-12-08: "lets drop the technical details - they add
+// no value to admin"; fix round 22). Nothing is lost: whoever looks into a line finds its detail in Settings › Logs.
+func logListed(kind string, changes []Change) {
+	for _, c := range changes {
+		slog.Info(listedLineLog, "component", "upgrade", "list", kind, "line", c.Words(), "detail", c.Detail())
+	}
 }

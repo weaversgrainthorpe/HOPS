@@ -376,6 +376,7 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 		return u.fail(UpgradeFailConvert, err) // this try's copies stay, each under its own fingerprint: used again
 	}
 	res.Converted, res.Listed = true, len(changes)
+	logListed(upgradeNoticeKind, changes)
 	if stoppedAt(stepCommit) {
 		return nil // a test's stop after the commit: the data is converted (the test sees what is left)
 	}
@@ -406,6 +407,7 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 		return nil
 	}
 	if len(u.after) > 0 {
+		logListed(upgradeNoticeKind, u.after) // made whether or not the list can take them
 		if err := u.addToListing(u.after); err != nil {
 			res.NotRecorded = err
 		} else {
@@ -1209,6 +1211,7 @@ func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 	if len(changes) == 0 {
 		return nil
 	}
+	logListed(filesNotRemovedKind, changes) // made whether or not the list can take them
 	return inTxAs(ctx, db, noticeFailed, func(q querier) error {
 		_, err := raiseListing(ctx, q, filesNotRemovedKind, "", now, changes)
 		return err

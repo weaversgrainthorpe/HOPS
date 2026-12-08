@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -378,15 +379,37 @@ func listingLines(t *testing.T, db *sql.DB) []NoticeItem {
 	return out
 }
 
-// listedWith: a line says part, and its Details name detail (a file, a backup: never in the words, R29).
+// listedWith: a line says part, and its technical side (for HOPS's log: logListed) names detail (a file, a backup:
+// never in the words, R29).
 func listedWith(t *testing.T, db *sql.DB, part, detail string) bool {
 	t.Helper()
+	said := false
 	for _, l := range listingLines(t, db) {
-		if strings.Contains(l.Words, part) && strings.Contains(l.Detail, detail) && !strings.Contains(l.Words, detail) {
-			return true
+		if l.Detail != "" {
+			t.Errorf("a line carries Details (fix round 22): %q", l.Detail)
 		}
+		said = said || strings.Contains(l.Words, part) && !strings.Contains(l.Words, detail)
 	}
-	return false
+	return said && slices.ContainsFunc(storedChanges(t, db), func(c Change) bool { return strings.Contains(c.Detail(), detail) })
+}
+
+// storedChanges are every listing's stored lines, each a fact as written (readChanges), in order.
+func storedChanges(t *testing.T, db *sql.DB) []Change {
+	t.Helper()
+	byNotice, err := readChanges(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]int64, 0, len(byNotice))
+	for id := range byNotice {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	var out []Change
+	for _, id := range ids {
+		out = append(out, byNotice[id]...)
+	}
+	return out
 }
 
 func listed(t *testing.T, db *sql.DB, part string) bool {
@@ -440,19 +463,19 @@ func checkUpgraded(t *testing.T, in *oldInst) {
 	if got := listing(t, in.db); len(got) != len(shown) {
 		t.Fatalf("%d lines for %d facts, %d once those that read the same are one", len(got), len(all), len(shown))
 	}
-	// No two lines read the same, and every fact is in exactly one line's Details (a line for several keeps each
-	// one's; review 3.6c list fixes, M1: lines about one thing and lines about several are worded apart).
-	distinct, inDetails := map[string]bool{}, 0
+	// No two lines read the same (review 3.6c list fixes, M1: lines about one thing and lines about several are
+	// worded apart), and no line carries Details: every fact is stored (above), and written to HOPS's log when it was
+	// made (fix round 22; TestEachListedLineIsLoggedWithItsDetail).
+	distinct := map[string]bool{}
 	for _, it := range shown {
 		k := it.Words + "|" + strconv.FormatInt(it.BackupAt, 10)
 		if distinct[k] {
 			t.Fatalf("two lines read the same: %q", it.Words)
 		}
 		distinct[k] = true
-		inDetails += len(strings.Split(it.Detail, "\n"))
-	}
-	if inDetails != len(all) {
-		t.Fatalf("%d facts in the lines' Details, %d facts", inDetails, len(all))
+		if it.Detail != "" {
+			t.Fatalf("a line carries Details: %q", it.Detail)
+		}
 	}
 	// The pictures: each once, each row with its file, each file with its row.
 	for _, p := range [][]byte{mineIcon, beachBg, oldVer, addedPic, pngBytes("https://ok.example.com/o.png"), strayIcon} {
@@ -873,14 +896,15 @@ func TestUpgradeOldFileNotRemoved(t *testing.T) {
 	if !listed(t, in.db, `HOPS couldn't delete a file in the folder of deleted pictures HOPS kept for backups after the upgrade`) {
 		t.Fatalf("not listed: %q", listing(t, in.db))
 	}
+	// The whole file and why are the line's technical side (HOPS's log), never on screen (fix round 22).
 	var details int
-	for _, it := range listingLines(t, in.db) {
-		if strings.HasPrefix(it.Detail, "attic/icons/"+fingerprint(oldVer)+": ") {
+	for _, c := range storedChanges(t, in.db) {
+		if strings.HasPrefix(c.Detail(), "attic/icons/"+fingerprint(oldVer)+": ") {
 			details++
 		}
 	}
 	if details != 1 {
-		t.Fatalf("Details don't name the whole file and why (%d)", details)
+		t.Fatalf("the technical side doesn't name the whole file and why (%d)", details)
 	}
 	if !in.exists("attic/icons/"+fingerprint(oldVer)) || in.exists("icons") || in.exists("attic/index.json") {
 		t.Fatal("removed the wrong things")
@@ -918,7 +942,7 @@ func TestUpgradeCopyMissingKeepsTheOldFile(t *testing.T) {
 			}
 			state := map[string]string{"missing": "is missing", "changed": "is damaged"}[how]
 			if !listedWith(t, in.db, `HOPS's data folder: HOPS's own copy of a file in HOPS's old icons folder `+state+
-				`, so HOPS kept the old file where it was (Details say where). Anything using that icon shows its plain icon. `+
+				`, so HOPS kept the old file where it was. Anything using that icon shows its plain icon. `+
 				`To get it back:`, "a.png") {
 				t.Fatalf("%q", listing(t, in.db))
 			}
@@ -965,11 +989,11 @@ func TestUpgradeNewFormRemovesCopyLeftovers(t *testing.T) {
 	for _, n := range ns {
 		if n.Kind == filesNotRemovedKind {
 			found = len(n.Items) == 1 && strings.Contains(n.Items[0].Words, `HOPS couldn't remove a temporary copy of a picture `+
-				`it made when it last stopped while copying in pictures from websites`) && strings.HasPrefix(n.Items[0].Detail, outsideTempPrefix+"456: ") &&
+				`it made when it last stopped while copying in pictures from websites`) && n.Items[0].Detail == "" &&
 				strings.Contains(n.Words, "couldn't finish tidying up some old files")
 		}
 	}
-	if !found {
+	if !found || !slices.ContainsFunc(storedChanges(t, in.db), func(c Change) bool { return strings.HasPrefix(c.Detail(), outsideTempPrefix+"456: ") }) {
 		t.Fatalf("not said: %+v", ns)
 	}
 	// Its own kind, with true words for a copy made at this start too (batch-2 review W9).
