@@ -11,13 +11,16 @@ import { join, relative, resolve } from 'node:path';
 
 const SRC = resolve(process.cwd(), 'src');
 
-// The scrolling views (file, selector): each scrolls by its nature (a search's results, the dashboard menu, the
-// log viewer, a tree or order to pick in, a script's output), never a list a count or a Delete stands for.
+// The scrolling views (file, selector): exactly the four the owner allowed (owner, 2026-12-08, R24-8: "yes"), each a
+// view that scrolls by its nature, never a list a count or a Delete stands for. Nothing else may join without his yes.
 const SCROLLING_VIEWS: Array<[string, string]> = [
+  // Search results (owner, 2026-12-08, R24-8).
   ['lib/components/SearchModal.svelte', '.search-results'],
+  // The dashboard switcher menu (owner, 2026-12-08, R24-8).
   ['lib/components/Navbar.svelte', '.switcher-menu'],
+  // The "where to" folder tree (owner, 2026-12-08, R24-8).
   ['lib/components/editor/DestinationTree.svelte', '.tree'],
-  ['lib/components/admin/OrderList.svelte', '.list.scroll'],
+  // The Settings › Logs viewer (owner, 2026-12-08, R24-8).
   ['routes/settings/logs/+page.svelte', '.log-box']
 ];
 
@@ -62,6 +65,21 @@ describe('long lists are in the page, never in a box that scrolls on its own', (
       }
     }
     expect(found).toEqual([]);
+  });
+
+  it('allows exactly the four views the owner said yes to', () => {
+    expect(SCROLLING_VIEWS).toHaveLength(4);
+  });
+
+  // Review R24-8: OrderList's own scrolling box was never used (both callers flowed with the page), so it is gone.
+  it('OrderList has no box of its own that scrolls, and no caller asks for one', () => {
+    const list = readFileSync(join(SRC, 'lib/components/admin/OrderList.svelte'), 'utf8');
+    expect(list).not.toMatch(/\bscroll\?:/);
+    expect(list).not.toMatch(/class:scroll/);
+    for (const f of files(SRC).filter((p) => p.endsWith('.svelte'))) {
+      const text = readFileSync(f, 'utf8');
+      if (text.includes('<OrderList')) expect(text, relative(SRC, f)).not.toMatch(/\bscroll=\{/);
+    }
   });
 
   it('each scrolling view still exists, so the list above names only real ones', () => {

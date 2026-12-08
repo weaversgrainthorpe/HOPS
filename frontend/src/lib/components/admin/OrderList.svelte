@@ -60,8 +60,6 @@
     actions?: Snippet<[string]>;
     /** A class on every row (the parent styles it with :global). */
     rowClass?: string;
-    /** The list scrolls in its own box (a long list of short rows); false: it flows with the page. */
-    scroll?: boolean;
     /** False: nothing to order (one row, nothing unsaved): the rows only, without the order controls. */
     ordering?: boolean;
     /** Delete for the ticked rows: shown in the bar while rows are ticked. */
@@ -76,7 +74,7 @@
 
   let {
     order = $bindable(), saved = $bindable(), names, noun, rowAttr, busy, problem = $bindable(), onSave,
-    main, actions, rowClass = '', scroll = true, ordering = true, deleting, pageGuard = true
+    main, actions, rowClass = '', ordering = true, deleting, pageGuard = true
   }: Props = $props();
 
   const nouns = $derived(`${noun}s`);
@@ -290,11 +288,6 @@
     if (!dragId) return;
     e.preventDefault();
     overId = id;
-    if (listEl) {
-      const r = listEl.getBoundingClientRect();
-      if (e.clientY < r.top + 40) listEl.scrollTop -= 20;
-      else if (e.clientY > r.bottom - 40) listEl.scrollTop += 20;
-    }
   }
   function drop(e: DragEvent, id: string) {
     if (!dragId) return;
@@ -346,7 +339,7 @@
   </div>
   {/if}
 
-  <ul class="list" class:scroll bind:this={listEl}>
+  <ul class="list" bind:this={listEl}>
     {#each shown as r (r.id)}
       <li
         class="row {rowClass}"
@@ -403,7 +396,6 @@
   /* The position's problem goes on its own line under the bar. */
   .bar :global(.field-error) { order: 10; flex-basis: 100%; margin: 0; }
   .list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 0.5rem; }
-  .list.scroll { max-height: 60vh; overflow: auto; }
   .row { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--border); }
   .row.sel { background: color-mix(in srgb, var(--accent-solid) 14%, transparent); }
   .row.over { box-shadow: inset 0 3px 0 var(--accent-solid); }

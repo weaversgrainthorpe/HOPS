@@ -449,7 +449,6 @@
       noun="dashboard"
       rowAttr="data-dashboard-row"
       rowClass="dashboard-item"
-      scroll={false}
       ordering={order.length > 1 || dirty}
       busy={saving}
       onSave={save}
