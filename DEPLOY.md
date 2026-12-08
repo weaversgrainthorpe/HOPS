@@ -892,7 +892,8 @@ On **Settings › Backups** you can:
   applies the restore before it opens the database. Changes made in the few seconds before the restart are not
   included. If the restore can't be applied, HOPS keeps running on its
   current data and says so in a notice and on **Settings › Backups**, with
-  why, what to do, and **Details**; the backup's unpacked copy (`hops.db.restore-failed`) is
+  why and what to do (**Settings › Logs** has the technical reason, until
+  HOPS next restarts); the backup's unpacked copy (`hops.db.restore-failed`) is
   listed there as **Restore that failed kept from …**, with the down-arrow button (**Download**) and
   the bin button (**Delete**). A restore that is waiting for a restart can be undone with
   **Cancel the restore**.

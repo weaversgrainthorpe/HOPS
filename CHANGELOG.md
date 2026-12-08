@@ -681,7 +681,7 @@ background picker and message in HOPS look and read the same.
   3.1, although HOPS keeps its file while a backup uses it; a restore that
   brings it back serves it again.
 - **A restore that fails when HOPS restarts says which backup and which
-  step,** what to do, and the technical cause under **Details**, and HOPS
+  step,** and what to do (Settings › Logs has the technical reason), and HOPS
   goes on with the data it had. The backup's unpacked copy is listed on
   Settings › Backups as *Restore that failed kept from …*, with the down-arrow button
   (**Download**) and the bin button (**Delete**). Restoring a backup an older HOPS made says, while HOPS

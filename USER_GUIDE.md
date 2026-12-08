@@ -3605,8 +3605,8 @@ pointer over it.
   the bottom as files that aren't in the list (see below). If the restore
   can't be put in place when HOPS starts, HOPS goes on with the data it had;
   a notice says so, and **Settings › Backups** says *Couldn't restore the
-  backup from* (its time) *when HOPS restarted*, why and what to do, with the
-  technical cause under **Details**. The backup's unpacked copy is listed with the damaged
+  backup from* (its time) *when HOPS restarted*, why and what to do;
+  **Settings › Logs** has the technical reason, until HOPS next restarts. The backup's unpacked copy is listed with the damaged
   copies as **Restore that failed kept from** (its time), with the down-arrow button (**Download**)
   and the bin button (**Delete**); the next restore that fails replaces it.
 - **Clean up now** shows only when it would delete something: the unpinned
@@ -3695,8 +3695,8 @@ What you may see:
   new secret keys and signs everyone out, so the ones in the copy no longer
   work. The page says so as soon as the reset is done; sign in again. A HOPS
   helper's update line copied before then must be copied again from
-  **Settings › HOPS helpers** (paired helpers keep working). **Details** under the result shows SQLite's
-  own report.
+  **Settings › HOPS helpers** (paired helpers keep working). SQLite's own
+  report of the damage is in **Settings › Logs**, until HOPS next restarts.
 - **HOPS couldn't check its database**, with why (for example it was busy,
   or the check took too long). That is never "no problems": click **Check
   database** to try again. Backups and their clean-up go on as always. When
