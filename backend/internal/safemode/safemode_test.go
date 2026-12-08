@@ -267,7 +267,8 @@ func folderState(t *testing.T, dir string) map[string]string {
 
 // Read-only sign-in (owner, 2026-11-30): a visitor sees only that HOPS isn't available, and a Sign in; the
 // admin signs in against the saved password (old form or new), read from the database read-only, and then sees
-// everything: the lead, the files, the steps and the Details. The database file is byte-identical afterwards
+// the lead, the files and the steps (no technical words: owner, 2026-12-08, "failure technical details should go";
+// HOPS's log has them). The database file is byte-identical afterwards
 // and no -wal or -shm is left. A wrong password is said; tries are limited, as the normal sign-in's are.
 func TestSafeModeReadOnlySignIn(t *testing.T) {
 	for _, form := range []struct {
@@ -298,12 +299,18 @@ func TestSafeModeReadOnlySignIn(t *testing.T) {
 		}
 		cookie := signIn(t, h, "admin", "the-admin-password")
 		admin := get(t, h, "/settings", cookie).Body.String()
-		for _, want := range []string{"HOPS can't start safely", u.Lead, "/srv/data/hops.db.pre-apply", "Move hops.db.pre-apply back.", "technical: row 7", "Sign out"} {
+		for _, want := range []string{"HOPS can't start safely", u.Lead, "/srv/data/hops.db.pre-apply", "Move hops.db.pre-apply back.", "Sign out"} {
 			if !strings.Contains(admin, want) {
 				t.Fatalf("%s: the admin wasn't shown %q", form.name, want)
 			}
 		}
-		if api := get(t, h, "/api/health", cookie).Body.String(); !strings.Contains(api, "unsafe-to-start") || !strings.Contains(api, "technical") {
+		for _, never := range []string{"technical: row 7", "<details", "<pre", ">Details<"} {
+			if strings.Contains(admin, never) {
+				t.Fatalf("%s: the admin was shown %q (review R24-2)", form.name, never)
+			}
+		}
+		if api := get(t, h, "/api/health", cookie).Body.String(); !strings.Contains(api, "unsafe-to-start") || strings.Contains(api, "technical") ||
+			strings.Contains(api, `"reason"`) {
 			t.Fatalf("%s admin JSON: %s", form.name, api)
 		}
 		after := folderState(t, filepath.Dir(db))

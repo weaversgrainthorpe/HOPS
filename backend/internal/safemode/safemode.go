@@ -108,8 +108,7 @@ code{background:#1e293b;padding:.1rem .3rem;border-radius:.25rem;word-break:brea
 li{margin:.35rem 0}
 label{display:block;margin:.6rem 0 .2rem}
 input{font:inherit;padding:.4rem;border-radius:.25rem;border:1px solid #64748b;background:#1e293b;color:#e2e8f0;min-width:16rem}
-button{font:inherit;margin-top:.8rem;padding:.45rem 1rem;border-radius:.25rem;border:1px solid #fde68a;background:#fde68a;color:#0f172a;cursor:pointer}
-pre{white-space:pre-wrap;word-break:break-word;background:#1e293b;padding:.6rem;border-radius:.25rem}`
+button{font:inherit;margin-top:.8rem;padding:.45rem 1rem;border-radius:.25rem;border:1px solid #fde68a;background:#fde68a;color:#0f172a;cursor:pointer}`
 
 var page = template.Must(template.New("safe").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -128,7 +127,6 @@ var page = template.Must(template.New("safe").Parse(`<!doctype html>
 <p>Stop HOPS, then:</p>
 <ol>{{range .Steps}}<li>{{.}}</li>{{end}}</ol>
 <p>Every page answers like this until then.</p>
-<details><summary>Details</summary><pre>{{.Msg}}</pre></details>
 <form method="post" action="/safe-mode/sign-out"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Sign out</button></form>
 {{else}}
 <h1>HOPS isn't available right now.</h1>
@@ -227,7 +225,7 @@ func Handler(e *database.UnsafeStartError, opts Options) http.Handler {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		if err := page.Execute(w, map[string]interface{}{"Admin": admin, "CanSignIn": e.DB != "", "Problem": problem, "CSRF": token,
-			"Lead": e.Lead, "What": e.What, "Files": e.Files, "Steps": steps, "Msg": e.Msg}); err != nil {
+			"Lead": e.Lead, "What": e.What, "Files": e.Files, "Steps": steps}); err != nil {
 			slog.Warn("safe-mode: cannot render the help page", "component", "safemode", "error", err)
 		}
 	}
@@ -304,7 +302,9 @@ func Handler(e *database.UnsafeStartError, opts Options) http.Handler {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			body := map[string]interface{}{"status": "unavailable"}
 			if admin {
-				body = map[string]interface{}{"status": "unsafe-to-start", "reason": e.Msg, "files": e.Files, "steps": e.Steps}
+				// No technical words (owner, 2026-12-08: "failure technical details should go"; review R24-2): Msg is
+				// for HOPS's log, where each refusal logs it.
+				body = map[string]interface{}{"status": "unsafe-to-start", "files": e.Files, "steps": e.Steps}
 			}
 			if err := json.NewEncoder(w).Encode(body); err != nil {
 				slog.Warn("safe-mode: cannot write the JSON response", "component", "safemode", "error", err)
