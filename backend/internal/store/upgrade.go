@@ -17,7 +17,6 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
@@ -126,9 +125,10 @@ func (f *UpgradeFailure) Detail() string { return f.Technical }
 func (f *UpgradeFailure) Error() string  { return f.Plain() }
 func (f *UpgradeFailure) Unwrap() error  { return f.Err }
 
-// AsksForReport: what to do is to report the problem (the page then gives the address to report it at).
+// AsksForReport: the upgrade was rejected (owner, 2026-12-08), so the page asks for a report, once, with the address to
+// report it at and where HOPS's log is (review R26-7: the step itself never asks too).
 func (f *UpgradeFailure) AsksForReport() bool {
-	return strings.HasSuffix(f.ToDo, plainerr.ReportWithLogFile)
+	return f.ToDo == UpgradeRejectedToDo
 }
 
 // backupPlace names the safety backup as Settings › Backups shows it (one name, owner 2026-11-28).
@@ -152,15 +152,15 @@ const (
 	upgradeNewerToDo   = "Start the HOPS that last used this data again"
 	upgradeCorruptWhat = "HOPS couldn't read your saved dashboards: they aren't in a form any HOPS wrote, so HOPS " +
 		"didn't change anything"
-	// upgradeCorruptToDo: Restore works while the upgrade has failed (owner's ruling R24-1, 2026-12-08).
-	upgradeCorruptToDo = "To put back a recent backup: on Settings › Backups, click " + database.RestoreButton + " on its " +
-		"row. HOPS restarts, puts that backup in place, and then tries the upgrade again"
-	upgradeNoDocWhat  = "HOPS couldn't find your saved dashboards in its database, so it didn't change anything"
-	upgradeBackupWhat = "HOPS couldn't make the backup before the upgrade, so it didn't change your data; the " +
+	// UpgradeRejectedToDo: an upgrade that can't be made is rejected, leaving the data as it was, and the HOPS the admin
+	// had before still opens it (owner, 2026-12-08: "if they cannot be fixed the import (upgrade) is rejected"; no
+	// Restore-while-failed). The page then asks for a report, once (AsksForReport).
+	UpgradeRejectedToDo = "Start the HOPS you had before again: it still opens your data"
+	upgradeNoDocWhat    = "HOPS couldn't find your saved dashboards in its database, so it didn't change anything"
+	upgradeBackupWhat   = "HOPS couldn't make the backup before the upgrade, so it didn't change your data; the " +
 		"HOPS you had before still opens it"
 	upgradeBackupToDo = "The cause is often a full disk, or HOPS not being allowed to write to its backups folder: put " +
 		"that right, then start HOPS again"
-	upgradeConvertToDo = "The HOPS you had before still opens your data. Please report the problem, " + plainerr.ReportWithLogFile
 	upgradeVersionWhat = "This HOPS doesn't know its own version, so it didn't change your data" // the version: in HOPS's log
 	upgradeVersionToDo = "Install a release of HOPS (from https://github.com/weaversgrainthorpe/HOPS/releases), then start it again"
 	// upgradeUnreadableToDo: HOPS couldn't read part of its own data. Said on the can't-start page, where Settings isn't
@@ -289,7 +289,7 @@ func (u *upgrade) fail(kind string, err error) *UpgradeFailure {
 		f.What, f.ToDo = upgradeBackupWhat, upgradeBackupToDo
 		f.Technical = err.Error()
 	case UpgradeFailConvert:
-		f.ToDo = upgradeConvertToDo
+		f.ToDo = UpgradeRejectedToDo
 	case UpgradeFailUnreadable:
 		f.ToDo = upgradeOldUnreadableToDo
 	}
@@ -577,13 +577,13 @@ func findForm(ctx context.Context, db *sql.DB) (string, configdoc.Obj, error) {
 		return "", nil, &UpgradeFailure{Kind: UpgradeFailNewer, What: upgradeNewerWhat, ToDo: upgradeNewerToDo,
 			Technical: "a dashboards table without data_facts"}
 	case !tables["config"]:
-		return "", nil, &UpgradeFailure{Kind: UpgradeFailUnreadable, What: upgradeNoDocWhat, ToDo: upgradeCorruptToDo,
+		return "", nil, &UpgradeFailure{Kind: UpgradeFailUnreadable, What: upgradeNoDocWhat, ToDo: UpgradeRejectedToDo,
 			Technical: "no config table"}
 	}
 	var raw string
 	err = db.QueryRowContext(ctx, `SELECT data FROM config WHERE id = 1`).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil, &UpgradeFailure{Kind: UpgradeFailUnreadable, What: upgradeNoDocWhat, ToDo: upgradeCorruptToDo,
+		return "", nil, &UpgradeFailure{Kind: UpgradeFailUnreadable, What: upgradeNoDocWhat, ToDo: UpgradeRejectedToDo,
 			Technical: "no config row", Err: err}
 	}
 	if err != nil {
@@ -594,7 +594,7 @@ func findForm(ctx context.Context, db *sql.DB) (string, configdoc.Obj, error) {
 		if err == nil {
 			err = errors.New("the stored dashboards are null")
 		}
-		return "", nil, &UpgradeFailure{Kind: UpgradeFailUnreadable, What: upgradeCorruptWhat, ToDo: upgradeCorruptToDo,
+		return "", nil, &UpgradeFailure{Kind: UpgradeFailUnreadable, What: upgradeCorruptWhat, ToDo: UpgradeRejectedToDo,
 			Technical: "the stored dashboards aren't JSON: " + err.Error(), Err: err}
 	}
 	newer := func(detail string) error {

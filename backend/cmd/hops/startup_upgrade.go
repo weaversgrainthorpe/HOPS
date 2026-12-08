@@ -186,7 +186,7 @@ func failedOutcome(err error) api.UpgradeOutcome {
 	var uf *store.UpgradeFailure
 	if errors.As(err, &uf) {
 		slog.Error("the upgrade didn't happen; HOPS shows why on its start page", "component", "upgrade", "kind", uf.Kind, "error", uf.Detail())
-		return api.UpgradeOutcome{Failed: true, Plain: uf.Plain(), Report: uf.AsksForReport()}
+		return api.UpgradeOutcome{Failed: true, Plain: uf.Plain(), Report: uf.AsksForReport(), Failure: uf}
 	}
 	slog.Error("the upgrade couldn't run", "component", "upgrade", "error", err)
 	plain := "HOPS couldn't check its data before starting, so it didn't change anything. Start HOPS again to try once " +

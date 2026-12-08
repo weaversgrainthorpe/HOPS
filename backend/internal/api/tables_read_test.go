@@ -325,13 +325,13 @@ func TestTablesUpgradeFailureIsTheStartPage(t *testing.T) {
 			t.Fatalf("signed out %s: %d %v", path, code, body)
 		}
 	}
-	// Nothing else is served, read or change. (Restore of a backup is: owner's ruling R24-1, 2026-12-08;
-	// upgrade_failed_restore_test.go. The page's other backup actions are not.)
+	// Nothing else is served, read or change (Restore of a backup neither: owner, 2026-12-08, "lets stop").
 	for _, c := range []struct{ method, path string }{
 		{http.MethodGet, "/api/settings"},
 		{http.MethodGet, "/api/icons"},
 		{http.MethodPut, "/api/settings/display.dateStyle"},
 		{http.MethodPost, "/api/backups"},
+		{http.MethodPost, "/api/backups/some-backup.db.gz"},
 		{http.MethodPost, "/api/backups/upload"},
 		{http.MethodPost, "/api/backups/cleanup"},
 		{http.MethodPatch, "/api/backups/some-backup.db.gz"},

@@ -1,22 +1,20 @@
 package api
 
 import (
-	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
-// Owner's ruling R24-1 (2026-12-08, "b"): while an upgrade has failed, Restore on Settings › Backups works; the chosen
-// backup is put in place at the next start, before HOPS tries the upgrade again. Nothing else opens.
+// The owner's rule for an upgrade (2026-12-08, superseding R24-1 "b": "this restore business is getting completely out
+// of hand ... lets stop"): an upgrade that can't be made is rejected; the data is left as it was, and the HOPS the
+// admin had before still opens it. Nothing opens while the upgrade has failed but reading: no Restore-while-failed.
 
 // failedUpgradeTextFiles are the files whose words the failed-upgrade page shows (the upgrade's What and ToDo, the
 // safety backup's place, the start's own refusals).
@@ -91,8 +89,8 @@ func sourceTexts(t *testing.T, file string) []string {
 }
 
 // Every Settings page the failed-upgrade page's words send the admin to is one HOPS serves while the upgrade has
-// failed, for what the words ask: reading Settings › Backups (the safety backup's place), and Restore on it (review
-// R24-1). A text naming any other Settings page, or asking for something on Settings › Backups the gate refuses, fails.
+// failed, for what the words ask: reading Settings › Backups (the safety backup's place). A text naming any other
+// Settings page, or asking for something there the gate refuses (Restore: owner, 2026-12-08, "lets stop"), fails.
 func TestTheFailedUpgradePageSendsTheAdminOnlyWhereHOPSServes(t *testing.T) {
 	allowed := func(method, path string) bool {
 		return openWhileFailed(httptest.NewRequest(method, path, nil))
@@ -123,17 +121,17 @@ func TestTheFailedUpgradePageSendsTheAdminOnlyWhereHOPSServes(t *testing.T) {
 	}
 }
 
-// What the gate lets through while an upgrade has failed: Restore of a named backup, and nothing else that changes
-// anything (the other backup actions, their sentinels, any other page).
-func TestTheGateOpensOnlyRestoreWhileAnUpgradeHasFailed(t *testing.T) {
+// While an upgrade has failed the gate lets through reading Settings › Backups, and nothing on it that changes
+// anything: no Restore, no other backup action (owner, 2026-12-08: no Restore-while-failed machinery).
+func TestTheGateOpensNoBackupChangeWhileAnUpgradeHasFailed(t *testing.T) {
 	const name = "hops-backup-2026-12-01_06-00-00Z_manual.db.gz"
 	for _, c := range []struct {
 		method, path string
 		open         bool
 	}{
-		{http.MethodPost, "/api/backups/" + name, true},
-		{http.MethodGet, "/api/backups/" + name, true},
 		{http.MethodGet, "/api/backups", true},
+		{http.MethodGet, "/api/backups/" + name, true},
+		{http.MethodPost, "/api/backups/" + name, false}, // Restore
 		{http.MethodPost, "/api/backups", false},
 		{http.MethodPatch, "/api/backups/" + name, false},
 		{http.MethodDelete, "/api/backups/" + name, false},
@@ -141,75 +139,11 @@ func TestTheGateOpensOnlyRestoreWhileAnUpgradeHasFailed(t *testing.T) {
 		{http.MethodPost, "/api/backups/cleanup", false},
 		{http.MethodPost, "/api/backups/check", false},
 		{http.MethodDelete, "/api/backups/pending-restore", false},
-		{http.MethodDelete, "/api/backups/leftover", false},
-		{http.MethodDelete, "/api/backups/damaged-copy", false},
-		{http.MethodPost, "/api/backups/" + name + "/x", false},
 		{http.MethodPost, "/api/restart", false},
-		{http.MethodPost, "/api/config/reset", false},
 	} {
 		if got := openWhileFailed(httptest.NewRequest(c.method, c.path, nil)); got != c.open {
 			t.Errorf("%s %s: open %v, want %v", c.method, c.path, got, c.open)
 		}
-	}
-}
-
-// Restore works while the upgrade has failed: signed in, with the CSRF token, it is staged (applied at the next start,
-// before the upgrade runs again) and HOPS restarts; without the token, or signed out, nothing is staged.
-func TestARestoreWorksWhileTheUpgradeHasFailed(t *testing.T) {
-	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
-	session, csrf := loginTestUserWithCSRF(t, h)
-	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
-	name := made["name"].(string)
-	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: "HOPS couldn't read your saved dashboards"})
-	pending := filepath.Join(r.config.DataDir, "hops.db.restore-pending")
-	notStaged := func(what string) {
-		t.Helper()
-		if _, err := os.Stat(pending); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("%s: a restore was staged (%v)", what, err)
-		}
-	}
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/backups/"+name, strings.NewReader(`{"password":"a-new-password-1"}`)))
-	if w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), "dashboards") {
-		t.Fatalf("signed out: %d %s", w.Code, w.Body.String())
-	}
-	notStaged("signed out")
-	w = httptest.NewRecorder()
-	h.ServeHTTP(w, authedRequest(http.MethodPost, "/api/backups/"+name, strings.NewReader(`{"password":"a-new-password-1"}`), session, ""))
-	if w.Code != http.StatusForbidden {
-		t.Fatalf("no CSRF token: %d %s", w.Code, w.Body.String())
-	}
-	notStaged("no CSRF token")
-	code, b := send(t, h, http.MethodPost, "/api/backups/"+name, map[string]any{"password": "a-new-password-1"}, session, csrf)
-	if code != http.StatusOK || b["restarting"] != true {
-		t.Fatalf("restore: %d %v", code, b)
-	}
-	if _, err := os.Stat(pending); err != nil {
-		t.Fatalf("not staged: %v", err)
-	}
-	select {
-	case <-r.ShutdownRequested():
-	case <-time.After(5 * time.Second):
-		t.Fatal("no restart was asked for")
-	}
-}
-
-// A damaged backup is refused while the upgrade has failed, as at any other time: nothing staged, the same words.
-func TestADamagedBackupIsRefusedWhileTheUpgradeHasFailed(t *testing.T) {
-	r, h, db := tablesInstall(t, "v2_basic.v31.json")
-	session, csrf := loginTestUserWithCSRF(t, h)
-	_, made := send(t, h, http.MethodPost, "/api/backups", nil, session, csrf)
-	name := made["name"].(string)
-	if _, err := db.Exec(`UPDATE backups SET damaged_at = 1800000000000, damage_detail = 'gzip: invalid header' WHERE file_name = ?`, name); err != nil {
-		t.Fatal(err)
-	}
-	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: "HOPS couldn't read your saved dashboards"})
-	code, b := send(t, h, http.MethodPost, "/api/backups/"+name, map[string]any{"password": "a-new-password-1"}, session, csrf)
-	if code != http.StatusUnprocessableEntity || !strings.HasPrefix(fmt_(b["error"]), "This backup is damaged and can't be restored, so nothing was restored.") {
-		t.Fatalf("damaged: %d %v", code, b)
-	}
-	if _, err := os.Stat(filepath.Join(r.config.DataDir, "hops.db.restore-pending")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("a damaged backup was staged: %v", err)
 	}
 }
 

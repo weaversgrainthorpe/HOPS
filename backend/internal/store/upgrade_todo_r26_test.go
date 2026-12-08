@@ -69,25 +69,42 @@ func TestEveryUpgradeFailureLiteralHasItsToDo(t *testing.T) {
 	}
 }
 
-// Dashboards in no form any HOPS wrote: the page says how to put back a backup, with the button's name, and what
-// happens then (owner's ruling R24-1, 2026-12-08: Restore works while an upgrade has failed).
-func TestUnreadableDashboardsSayHowToPutBackABackup(t *testing.T) {
-	db := openTest(t)
-	if _, err := db.Exec(`CREATE TABLE config (id INTEGER PRIMARY KEY, data TEXT)`); err != nil {
-		t.Fatal(err)
+// A rejected upgrade (owner, 2026-12-08: "if they cannot be fixed the import (upgrade) is rejected"; no
+// Restore-while-failed): dashboards in no form any HOPS wrote, none at all, or data the conversion can't take, all say
+// one thing: the data is unchanged, and the HOPS the admin had before still opens it; and they ask for a report, which
+// the page words once, with where HOPS's log is (review R26-7: never a second request inside the step).
+func TestARejectedUpgradeSaysTheOlderHOPSStillOpensTheData(t *testing.T) {
+	refused := func(setup string) *UpgradeFailure {
+		t.Helper()
+		db := openTest(t)
+		if _, err := db.Exec(setup); err != nil {
+			t.Fatal(err)
+		}
+		_, err := FindForm(context.Background(), db)
+		var uf *UpgradeFailure
+		if !errors.As(err, &uf) {
+			t.Fatalf("%s: %v", setup, err)
+		}
+		return uf
 	}
-	if _, err := db.Exec(`INSERT INTO config (id, data) VALUES (1, 'not json')`); err != nil {
-		t.Fatal(err)
-	}
-	_, err := FindForm(context.Background(), db)
-	var uf *UpgradeFailure
-	if !errors.As(err, &uf) {
-		t.Fatalf("%v", err)
-	}
-	plain := uf.Plain()
-	for _, want := range []string{"on Settings › Backups, click " + database.RestoreButton, "HOPS restarts, puts that backup in place, and then tries the upgrade again"} {
-		if !strings.Contains(plain, want) {
-			t.Errorf("%q lacks %q", plain, want)
+	u := &upgrade{release: "3.2.0"}
+	for name, uf := range map[string]*UpgradeFailure{
+		"not json":  refused(`CREATE TABLE config (id INTEGER PRIMARY KEY, data TEXT); INSERT INTO config VALUES (1, 'not json')`),
+		"no row":    refused(`CREATE TABLE config (id INTEGER PRIMARY KEY, data TEXT)`),
+		"no config": refused(`CREATE TABLE icons (id TEXT)`),
+		"convert":   u.fail(UpgradeFailConvert, errors.New("a tile with no kind")),
+	} {
+		plain := uf.Plain()
+		if !strings.HasSuffix(plain, "Start the HOPS you had before again: it still opens your data") {
+			t.Errorf("%s: %q doesn't say the HOPS you had before still opens your data", name, plain)
+		}
+		for _, never := range []string{"Restore", "Settings ›", "report", database.RestoreButton} {
+			if strings.Contains(uf.ToDo, never) {
+				t.Errorf("%s: the step %q has %q", name, uf.ToDo, never)
+			}
+		}
+		if !uf.AsksForReport() {
+			t.Errorf("%s: no report asked for: %q", name, plain)
 		}
 	}
 }

@@ -36,6 +36,9 @@ type UpgradeOutcome struct {
 	Plain  string
 	// Report: what to do is to report the problem, so the page gives the address to report it at.
 	Report bool
+	// Failure: the store's own failure, when it is one: its what and its step said apart, for a start that can't go on
+	// to the page above (review R26-1: data still in its older form has no settings to start with).
+	Failure *store.UpgradeFailure
 	// Notices: what start-up left to say (what went wrong after a conversion committed, a restore's outcome), for
 	// the admin after sign-in: raised in the store's notices (SetUpgradeOutcome); one that can't be is shown for
 	// the run, saying so.
@@ -168,10 +171,9 @@ func (r *Router) gate(next http.Handler) http.Handler {
 }
 
 // openWhileFailed: what a failed start-up upgrade still serves: signing in and out, changing the password, HOPS's health and
-// version (the page's own checks), reading the backups (the start-up page names the safety backup on
-// Settings › Backups), and Restore of a backup there (owner's ruling R24-1, 2026-12-08, "b": the restore is staged and
-// put in place at the next start, before HOPS tries the upgrade again; signed in and with the CSRF token, as always).
-// Nothing else that changes anything.
+// version (the page's own checks), and reading the backups (the start-up page names the safety backup on
+// Settings › Backups). Nothing that changes anything: a rejected upgrade leaves the data as it was, and the HOPS the
+// admin had before still opens it (owner, 2026-12-08: no Restore-while-failed).
 func openWhileFailed(req *http.Request) bool {
 	switch req.URL.Path {
 	// Changing the password too: after `hops reset-password` the admin must change it before being told why
@@ -180,24 +182,7 @@ func openWhileFailed(req *http.Request) bool {
 		return true
 	}
 	read := req.Method == http.MethodGet || req.Method == http.MethodHead
-	if read {
-		return req.URL.Path == "/api/backups" || strings.HasPrefix(req.URL.Path, "/api/backups/")
-	}
-	return req.Method == http.MethodPost && isRestorePath(req.URL.Path)
-}
-
-// isRestorePath: path is POST /api/backups/{name}'s, Restore of the backup name (not one of the page's other actions,
-// which share the path: handleBackupActionsTables).
-func isRestorePath(path string) bool {
-	name, ok := strings.CutPrefix(path, "/api/backups/")
-	if !ok || name == "" || strings.Contains(name, "/") {
-		return false
-	}
-	switch name {
-	case "check", "pending-restore", "damaged-copy", "attic-unknown", "cleanup", "leftover", "upload":
-		return false
-	}
-	return true
+	return read && (req.URL.Path == "/api/backups" || strings.HasPrefix(req.URL.Path, "/api/backups/"))
 }
 
 // handleGetConfigFromTables is GET /api/config (and ?dashboard=) from the tables.

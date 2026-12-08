@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -41,9 +40,10 @@ func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 		!strings.Contains(out.Plain, `"Before the upgrade to 3.2.0" on Settings › Backups`) {
 		t.Fatalf("failure: %+v", out)
 	}
-	// A convert failure asks for a report: the page gives the address.
+	// A rejected upgrade (the HOPS the admin had before still opens the data) asks for a report: the page gives the
+	// address (owner, 2026-12-08).
 	if out := outcomeOf(&store.UpgradeResult{}, &store.UpgradeFailure{Kind: store.UpgradeFailConvert, What: "The upgrade stopped",
-		ToDo: "The HOPS you had before still opens your data. Please report the problem, " + plainerr.ReportWithLogFile}, "3.2.0"); !out.Report {
+		ToDo: store.UpgradeRejectedToDo}, "3.2.0"); !out.Report {
 		t.Fatalf("convert: %+v", out)
 	}
 	if out := outcomeOf(nil, errors.New("boom"), "3.2.0"); !out.Failed || !strings.Contains(logs.String(), "boom") || out.Plain == "" {

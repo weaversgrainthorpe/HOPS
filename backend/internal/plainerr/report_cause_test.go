@@ -146,9 +146,10 @@ func TestReportsWithoutTheirCauseCanFail(t *testing.T) {
 		{"x.go", `package x; const a = "please report it in " + plainerr.ReportWhere + "."`, 1},
 		{"x.go", `package x; const a = "please report it" + plainerr.ReportWithLogs + "."`, 0},
 		{"x.go", `package x; const a = "please report it in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason`, 0},
-		{"internal/store/upgrade.go", `package x; const a = "Please report the problem"`, 1},
-		{"internal/store/upgrade.go", `package x; const a = "Please report the problem, " + plainerr.ReportWithLogFile`, 0},
-		{"internal/store/upgrade.go", `package x; const a = "Please report the problem. " + plainerr.LogsHaveReason`, 1},
+		// The "can't start" page's one request (ReportOnStartPage; the map's entry moved there in review R26-7).
+		{"internal/plainerr/plainerr.go", `package x; const a = "Please report it at x"`, 1},
+		{"internal/plainerr/plainerr.go", `package x; const a = "Please report it at x, " + ReportWithLogFile`, 0},
+		{"internal/plainerr/plainerr.go", `package x; const a = "Please report it at x. " + plainerr.LogsHaveReason`, 1},
 	} {
 		if got := reportsWithoutTheirCause(c.path, []byte(c.src)); len(got) != c.want {
 			t.Errorf("%s: got %d %v, want %d", c.src, len(got), got, c.want)

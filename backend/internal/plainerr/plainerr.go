@@ -80,3 +80,8 @@ const ReportWithLogs = " in " + ReportWhere + ", with what Settings › Logs sho
 // ReportWithLogFile is the same on the can't-start page, where Settings isn't open (review R24-4): HOPS's own log,
 // which the Installation & Deployment Guide's Logs section finds (journalctl, docker logs, the console).
 const ReportWithLogFile = "with HOPS's log: the Installation & Deployment Guide, Logs, says where it is"
+
+// ReportOnStartPage is the one request for a report on a page HOPS shows instead of starting (the "can't start" page),
+// where neither Settings nor About HOPS opens: the address itself, and where HOPS's log is. The failed-upgrade page's
+// report line says the same, with the address as a link (MigrationFailed.svelte; review R26-7).
+const ReportOnStartPage = "Please report it at https://github.com/weaversgrainthorpe/HOPS/issues, " + ReportWithLogFile

@@ -17,6 +17,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
@@ -330,10 +331,17 @@ func reworkSwitch(ctx context.Context, dir, running string, now int64, bm *datab
 		if errors.As(err, &uf) && uf.What != "" {
 			why = uf.What
 		}
-		sw.Unsafe = noOldCopy(dir, newPath, why, msg)
-		if uf != nil && uf.Kind == store.UpgradeFailNewer {
+		switch {
+		case uf != nil && uf.Kind == store.UpgradeFailNewer:
+			sw.Unsafe = noOldCopy(dir, newPath, why, msg)
 			sw.Unsafe.Steps = []string{"1. Stop this preview build, then start the newer HOPS that last used this data folder (" + dir +
 				") again. Nothing in it was changed."}
+		case uf != nil:
+			// Rejected (owner, 2026-12-08): the data is as it was, and the HOPS the admin had before still opens it.
+			sw.Unsafe = rejectedUpgrade(newPath, failed)
+			sw.Unsafe.Msg = msg
+		default:
+			sw.Unsafe = noOldCopy(dir, newPath, why, msg)
 		}
 		return sw, nil
 	case form == store.FormNew:
@@ -351,7 +359,40 @@ func reworkSwitch(ctx context.Context, dir, running string, now int64, bm *datab
 		}
 	}
 	sw.Outcome = upgradeAtStart(ctx, db, dir, running, backup, fetch, now)
+	if sw.Outcome.Failed && form != store.FormNew {
+		// The upgrade of older data was rejected, so the data is still in its older form, with no settings this HOPS
+		// can start on: the start ends here, on the page, in the upgrade's own words (review R26-1: never "HOPS couldn't
+		// read its settings", which is what opening them would say). The copy for the old code goes too (R3).
+		if err := removeCopy(oldPath); err != nil {
+			slog.Warn("couldn't remove the copy for the old storage after a rejected upgrade", "component", "upgrade", "error", err)
+		}
+		sw.Unsafe = rejectedUpgrade(newPath, sw.Outcome)
+	}
 	return sw, nil
+}
+
+// rejectedUpgrade is the "can't start" page for an upgrade that was rejected: what happened as its lead, and its step,
+// then the request for a report when the upgrade asks for one. Settings isn't open on that page, so it names no
+// Settings page, and the report says where HOPS's log is.
+func rejectedUpgrade(newPath string, out api.UpgradeOutcome) *database.UnsafeStartError {
+	why, todo := out.Plain, ""
+	if f := out.Failure; f != nil {
+		why, todo = f.What, f.ToDo
+	}
+	step := "1. Stop this preview build, then start it again."
+	if todo != "" {
+		step = "1. Stop this preview build. " + strings.TrimSuffix(todo, ".") + "."
+	}
+	steps := []string{step}
+	if out.Report {
+		steps = append(steps, "2. "+plainerr.ReportOnStartPage+".")
+	}
+	return &database.UnsafeStartError{
+		Msg:   why,
+		Lead:  "This preview build of HOPS can't start: " + strings.TrimSuffix(why, ".") + ".",
+		Files: []string{newPath},
+		Steps: steps,
+	}
 }
 
 // copyForOldCode makes oldPath a fresh copy of db. An earlier copy is removed first, so a copy that fails
