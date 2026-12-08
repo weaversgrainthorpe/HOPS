@@ -944,6 +944,12 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
   } catch (error) {
     if (mine !== refreshSeq) return; // superseded: the newer read reports its own outcome
     logError('Notices refresh', error);
+    if (error instanceof MigrationFailedError) {
+      // HOPS failed to start (an upgrade, say): the failed page says what failed and what to do. A refresh can't help
+      // until HOPS is started again, so it toasts nothing (review R26-2); the page shows the failed state.
+      noteMigrationFailure(error);
+      return;
+    }
     const why = errorReasonInline(error);
     if (opts.fromReturn) {
       returnReadFailed(why);
