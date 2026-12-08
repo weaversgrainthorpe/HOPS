@@ -12,7 +12,11 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/status"
 )
+
+// lookOnlyChecks: a build without the dev tag has no look-only preview, so its status checks run as set.
+func lookOnlyChecks(*config.Config, *status.Checker) {}
 
 // reworkStart, in a build without the dev tag, runs nothing new (controller, 2026-11-30, Q3): while the data
 // rework's batch 3 is unfinished (until phase 3.12), such a build shows the start-up page saying it can't run

@@ -17,6 +17,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
@@ -263,6 +264,13 @@ func switchFor(ctx context.Context, cfg *config.Config, running string, now int6
 		useSwitchCopy(cfg)
 	}
 	return sw, err
+}
+
+// lookOnlyChecks: in the look-only preview the status checker asks no site, as the copy holds the owner's sites.
+func lookOnlyChecks(cfg *config.Config, c *status.Checker) {
+	if api.LookOnly(cfg) {
+		c.LookOnly()
+	}
 }
 
 // useSwitchCopy points the old code at the switch's copy: main's database and backup manager, the router's

@@ -400,7 +400,7 @@ func (r *Router) startLinkScan(w http.ResponseWriter, req *http.Request) {
 					s.inside.Refused = append(s.inside.Refused, row("", ""))
 				case status.FrameOpens:
 				default:
-					s.inside.Unknown = append(s.inside.Unknown, row(o.Frame.Reason, ""))
+					s.inside.Unknown = append(s.inside.Unknown, row(o.Frame.Then(status.FrameNoOriginInScan).Reason, ""))
 				}
 			}
 		})

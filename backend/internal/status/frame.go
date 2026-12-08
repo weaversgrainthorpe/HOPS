@@ -38,21 +38,35 @@ type FrameVerdict struct {
 }
 
 // The reasons HOPS couldn't check, other than an unreachable site: each a clause the page joins with "because"
-// ("Couldn't check whether this site opens inside HOPS, because …"). The blocked ones are the status badge's own
-// words and place (shown.go).
+// ("Couldn't check whether this site opens inside HOPS, because …"). A blocked address is said as on the status
+// badge (shown.go), with no Settings page: none covers it.
 const (
 	frameUnreadable  = "the site's answer couldn't be read"
 	frameNotWeb      = "only web addresses (http:// or https://) can be checked"
 	frameBadAddress  = "its address isn't valid"
-	frameBlocked     = "HOPS never checks this kind of address (see Settings › Dashboards › Blocked status checks)"
+	frameBlocked     = "HOPS never contacts this kind of address, for safety"
 	frameRedirBlock  = shownRedirectBlock
 	frameTooMany     = "it sent HOPS on to another address too many times"
 	frameRedirNotWeb = "it sent HOPS on to an address that isn't a web address"
-	frameNoOrigin    = "HOPS couldn't tell its own address. Reload the page and choose Inside HOPS again"
+	frameNoOrigin    = "HOPS couldn't tell its own address" // its next step is the place's own (Then)
 	frameNoCause     = "HOPS couldn't connect to it (the details are in Settings › Logs)"
 )
 
 func frameUnknown(why string) FrameVerdict { return FrameVerdict{State: FrameUnknown, Reason: why} }
+
+// The next step after "HOPS couldn't tell its own address", by where the answer is shown (Then).
+const (
+	FrameNoOriginInDialog = "Reload the page and choose Inside HOPS again"
+	FrameNoOriginInScan   = "Reload the page and click Check all links now again"
+)
+
+// Then is v with next, the step that fits where v is shown, added when HOPS couldn't tell its own address.
+func (v FrameVerdict) Then(next string) FrameVerdict {
+	if v.State == FrameUnknown && v.Reason == frameNoOrigin {
+		v.Reason += ". " + next
+	}
+	return v
+}
 
 // CheckFrame asks the site at rawURL whether it lets the page at hopsOrigin
 // ("http://192.168.1.5:8080", the address the admin's browser uses for HOPS)

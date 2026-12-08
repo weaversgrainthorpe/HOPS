@@ -153,7 +153,7 @@ func TestCheckFrame_ThreeAnswers(t *testing.T) {
 		{srv.URL + "/loop", FrameUnknown, "it sent HOPS on to another address too many times"},
 		{srv.URL + "/broken", FrameUnknown, "it sent an error page instead of its own (the service behind it isn't answering, 502), so HOPS couldn't read its answer"},
 		{"http://" + closed + "/", FrameUnknown, "HOPS couldn't reach it (nothing answered at this address, connection refused)"},
-		{"http://169.254.169.254/latest", FrameUnknown, "HOPS never checks this kind of address (see Settings › Dashboards › Blocked status checks)"},
+		{"http://169.254.169.254/latest", FrameUnknown, "HOPS never contacts this kind of address, for safety"},
 		{"ftp://files.example.lan/", FrameUnknown, "only web addresses (http:// or https://) can be checked"},
 		{"ssh://admin@box.example.lan", FrameUnknown, "only web addresses (http:// or https://) can be checked"},
 	}
@@ -231,8 +231,32 @@ func TestFrameReasons_PlainWords(t *testing.T) {
 		t.Errorf("no plain cause: %q", got)
 	}
 	site, _ := url.Parse("http://app.example.lan/")
-	if got := judgeFrame(http.Header{}, site, "::not an origin").Reason; got != "HOPS couldn't tell its own address. Reload the page and choose Inside HOPS again" {
-		t.Errorf("no origin: %q", got)
+	// HOPS couldn't tell its own address: the next step is the place's own (R2-3).
+	noOrigin := judgeFrame(http.Header{}, site, "::not an origin")
+	if got := noOrigin.Then(FrameNoOriginInDialog).Reason; got != "HOPS couldn't tell its own address. Reload the page and choose Inside HOPS again" {
+		t.Errorf("no origin, in the tile dialog: %q", got)
+	}
+	if got := noOrigin.Then(FrameNoOriginInScan).Reason; got != "HOPS couldn't tell its own address. Reload the page and click Check all links now again" {
+		t.Errorf("no origin, in Check all links now: %q", got)
+	}
+	if got := frameFailed("no answer in 10 s").Then(FrameNoOriginInScan).Reason; got != "HOPS couldn't reach it (no answer in 10 s)" {
+		t.Errorf("another reason gained a step: %q", got)
+	}
+}
+
+// A blocked address is said as what it is, never with a pointer to a Settings page that doesn't cover it (R2-2):
+// in the Inside HOPS check's reason and on the tile's status badge.
+func TestBlockedAddress_NamesNoSettingsPage(t *testing.T) {
+	if frameBlocked != "HOPS never contacts this kind of address, for safety" {
+		t.Errorf("check reason: %q", frameBlocked)
+	}
+	if shownBlocked != "Not checked: HOPS never contacts this kind of address, for safety." {
+		t.Errorf("badge: %q", shownBlocked)
+	}
+	for _, s := range []string{frameBlocked, shownBlocked} {
+		if strings.Contains(s, "Settings") {
+			t.Errorf("names a Settings page: %q", s)
+		}
 	}
 }
 

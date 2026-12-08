@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -119,8 +120,6 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"PUT /api/backgrounds/{ref}": true, "DELETE /api/backgrounds/{ref}": true,
 		"POST /api/backgrounds/categories": true, "PUT /api/backgrounds/categories/{ref}": true,
 		"DELETE /api/backgrounds/categories/{ref}": true,
-		// The tile dialog's lookup (it writes nothing; the page's own icon it finds is saved through /api/icons/found).
-		"POST /api/lookup": true,
 		// Phase 3.5: settings (save and Reset of one setting), and syslog's Send a test line (it changes nothing).
 		"PUT /api/settings/{key}": true, "DELETE /api/settings/{key}": true, "POST /api/syslog/test": true,
 		// Phase 3.6a: backups (Create backup, Add from a file, Clean up now, a leftover's Delete, pin, unpin and
@@ -309,11 +308,11 @@ func TestLookOnlyAfterSignInAndCSRF(t *testing.T) {
 	}
 }
 
-// The preview runs on a copy of the owner's data with status checks off, so it contacts none of his sites: the
-// tile dialog's Inside HOPS check is refused with the preview's words, and the site is never asked (IH-1).
+// The preview runs on a copy of the owner's data and contacts none of the sites in it: the tile dialog's Inside
+// HOPS check is refused with the preview's words, and the site is never asked (IH-1).
 func TestLookOnlyRefusesTheInsideHOPSCheck(t *testing.T) {
-	hits := 0
-	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits++ }))
+	var hits atomic.Int32
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
 	t.Cleanup(site.Close)
 	r, h, _ := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
 	r.SetLinkScanner(status.NewChecker(r.db, r.settings))
@@ -323,7 +322,57 @@ func TestLookOnlyRefusesTheInsideHOPSCheck(t *testing.T) {
 	if w.Code == http.StatusOK || !strings.Contains(w.Body.String(), lookOnlyText) {
 		t.Fatalf("answer %d %s, want the look-only refusal", w.Code, w.Body.String())
 	}
-	if hits != 0 {
-		t.Fatalf("the site was asked %d times in the preview", hits)
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("the site was asked %d times in the preview", n)
 	}
 }
+
+// The tile dialog's address lookup (the name and icon, on leaving the Address box) is refused in the preview with
+// its words, and the site is never asked.
+func TestLookOnlyRefusesTheAddressLookup(t *testing.T) {
+	var hits atomic.Int32
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		_, _ = w.Write([]byte("<html><head><title>Site</title></head></html>"))
+	}))
+	t.Cleanup(site.Close)
+	_, h, _ := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
+	session, csrf := loginTestUserWithCSRF(t, h)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest(http.MethodPost, "/api/lookup", strings.NewReader(`{"url":"`+site.URL+`/"}`), session, csrf))
+	if w.Code == http.StatusOK || !strings.Contains(w.Body.String(), lookOnlyText) {
+		t.Fatalf("answer %d %s, want the look-only refusal", w.Code, w.Body.String())
+	}
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("the site was asked %d times in the preview", n)
+	}
+}
+
+// The status checks don't run in the preview (status.Checker.LookOnly), so a tile's badge says so in the preview's
+// words, never the copy's stored result as if it were today's: one tile and a batch, signed in and out.
+func TestLookOnlyStatusBadgeSaysChecksAreOff(t *testing.T) {
+	_, h, db := setupTestRouterCfg(t, "", nil, nil, t.TempDir(), switchCopy, nil)
+	seed(t, db)
+	setTileCheck(t, db, "e1", true)
+	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, detail, last_checked) VALUES ('e1', 'down', 'nothing answered at this address (connection refused)', '2026-11-01T10:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, h)
+	_, one := c.do(http.MethodGet, "/api/status/e1", nil)
+	_, batch := c.do(http.MethodGet, "/api/status?id=e1", nil)
+	statuses, _ := batch["statuses"].(map[string]any)
+	for name, got := range map[string]map[string]any{"one": one, "batch": asObj(statuses["e1"])} {
+		if got["status"] != "unknown" || got["detail"] != lookOnlyStatusText || got["lastChecked"] != nil {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/status/e1", nil))
+	var anon map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &anon)
+	if anon["status"] != "unknown" || anon["detail"] != lookOnlyStatusText {
+		t.Errorf("signed out: %d %v", w.Code, anon)
+	}
+}
+
+func asObj(v any) map[string]any { m, _ := v.(map[string]any); return m }

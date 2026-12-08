@@ -820,6 +820,17 @@ func (r *Router) statusOf(doc configdoc.Obj, entryID string, admin bool) (map[st
 		}, nil
 	}
 
+	// The look-only preview (dev builds): its status checks don't run, so the copy's stored result is never shown.
+	if words := lookOnlyStatus(r.config); words != "" {
+		return map[string]interface{}{
+			"status":          "unknown",
+			"detail":          words,
+			"intervalMinutes": eff.StatusCheckIntervalMinutes,
+			"source":          string(source),
+			"sourceId":        sourceID,
+		}, nil
+	}
+
 	var status string
 	var responseTime sql.NullInt64
 	var lastChecked, detail string
