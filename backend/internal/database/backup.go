@@ -1451,6 +1451,10 @@ var renameFile = os.Rename
 // the named step, as a power cut would, so the next start's recovery is tested.
 var crashAfter func(step string) bool
 
+// SetRestoreCrashAfter sets crashAfter for another package's tests (the store's restore tests stop a start in the
+// middle of its swap); a test seam that does nothing unless a test sets it (tenet 2). nil: no stop.
+func SetRestoreCrashAfter(f func(step string) bool) { crashAfter = f }
+
 var errSimulatedCrash = errors.New("simulated crash")
 
 func crashed(step string) bool { return crashAfter != nil && crashAfter(step) }

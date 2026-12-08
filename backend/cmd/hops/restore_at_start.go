@@ -67,9 +67,6 @@ func reportRestore(db *sql.DB, r restoreAtStart) (unsaved []store.NewNotice, jou
 			slog.Warn("a restore interrupted by a crash or stop was undone; running on the data from before it", "component", "backup")
 			raise(store.NewNotice{Kind: "restore-recovered", Subject: "undone", At: now, Detail: a.Detail})
 		}
-		if a.Applied() && a.Converted != nil && a.Converted.NoBackgroundsList {
-			raise(store.NewNotice{Kind: "restore-backgrounds-kept", At: now})
-		}
 	}
 	for _, n := range r.Notes {
 		n.At = now

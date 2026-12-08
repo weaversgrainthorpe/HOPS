@@ -65,10 +65,6 @@ type CarryResult struct {
 	// RevisionsGuessed: the live highest revision couldn't be read, so the restored revisions were raised by
 	// HOPS's clock in milliseconds, past any revision a save could have reached; said in a notice too.
 	RevisionsGuessed bool
-	// missing: the lines of the notice of missing pictures, each with its file (and why it couldn't be looked for),
-	// written to HOPS's log by ApplyRestore once the restore is in place, never from the carry's transaction, which can
-	// still roll back (review r22, R22-1).
-	missing []NoticeItem
 }
 
 // LostFact is one group of facts (or one picture) that couldn't be read, and why.
@@ -193,8 +189,8 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 		}
 	}
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM once_done WHERE name IN (?, ?)`, onceRestoreConverted, onceRestoreNoBackgroundsList); err != nil {
-		return nil, failure(carryFailed, "removing the conversion's mark from the staged file", err)
+	if err := markNotYetLogged(ctx, tx, now); err != nil {
+		return nil, err
 	}
 	for _, t := range carryClears {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+t); err != nil {
@@ -376,12 +372,53 @@ func replaceWith(tables ...string) func(ctx context.Context, q querier, d groupD
 
 // onceRestoreConverted marks, in a staged file, the conversion of an older backup at its restore (phase 3.6b):
 // its time is the conversion's list of removed pictures (event "restore"), which the carry keeps beside today's
-// lists. The carry removes the mark, so it never outlives the restore.
+// lists. The carry replaces it with onceRestoreNotYetLoggedConverted (same time), so a second carry (a start that
+// stopped after the first carry's commit, before the swap) still keeps that list.
 const onceRestoreConverted = "restore-converted"
 
 // onceRestoreNoBackgroundsList marks, beside onceRestoreConverted, a converted backup made before backups held the
-// backgrounds list (RestoreConversion.NoBackgroundsList); the carry removes it with the other.
+// backgrounds list (RestoreConversion.NoBackgroundsList). The carry raises restore-backgrounds-kept while it is
+// there (each carry: a second carry replaces the install notices the first raised it among), and ApplyRestore
+// removes it with the marks below once the restore is in place.
 const onceRestoreNoBackgroundsList = "restore-no-backgrounds-list"
+
+// What a restore still has to write to HOPS's log once it is in place (review r23, R23-1): the carry writes them in
+// its own transaction, so they land with the restored data or not at all, and ApplyRestore reads them from the live
+// file after the swap (whichever start finishes it), logs, and removes them. onceRestoreNotYetLogged: the missing
+// pictures; onceRestoreNotYetLoggedConverted (at: the conversion's time): the conversion's list too.
+const (
+	onceRestoreNotYetLogged          = "restore-not-yet-logged"
+	onceRestoreNotYetLoggedConverted = "restore-not-yet-logged-converted"
+)
+
+// markNotYetLogged, in the carry's transaction: the conversion's mark becomes "not yet logged, converted" (its time
+// kept), the restore is marked "not yet logged", and a backup made before the backgrounds list says so in its notice.
+// A mark already there (an earlier carry of this staged file) is kept as it was.
+func markNotYetLogged(ctx context.Context, q querier, now int64) error {
+	at, converted, err := DoneOnce(ctx, q, onceRestoreConverted)
+	if err != nil {
+		return err
+	}
+	if converted {
+		if _, err := MarkDoneOnce(ctx, q, onceRestoreNotYetLoggedConverted, at); err != nil {
+			return err
+		}
+		if _, err := q.ExecContext(ctx, `DELETE FROM once_done WHERE name = ?`, onceRestoreConverted); err != nil {
+			return failure(carryFailed, "removing the conversion's mark from the staged file", err)
+		}
+	}
+	if _, err := MarkDoneOnce(ctx, q, onceRestoreNotYetLogged, now); err != nil {
+		return err
+	}
+	_, noList, err := DoneOnce(ctx, q, onceRestoreNoBackgroundsList)
+	if err != nil || !noList {
+		return err
+	}
+	if err := raiseNotice(ctx, q, NewNotice{Kind: "restore-backgrounds-kept", At: now}); err != nil {
+		return failure(carryFailed, "saying the backup was made before the backgrounds list", err)
+	}
+	return nil
+}
 
 // writeRemovals: the staged file's lists of removed pictures are replaced with today's, except the list the
 // conversion of this restore wrote (a power cut between the conversion and the carry's commit converts nothing
@@ -389,6 +426,9 @@ const onceRestoreNoBackgroundsList = "restore-no-backgrounds-list"
 // notice.
 func writeRemovals(ctx context.Context, q querier, d groupData, now int64) error {
 	at, converted, err := DoneOnce(ctx, q, onceRestoreConverted)
+	if err == nil && !converted { // carried before, at a start that stopped before the swap: the mark kept its time
+		at, converted, err = DoneOnce(ctx, q, onceRestoreNotYetLoggedConverted)
+	}
 	if err != nil {
 		return err
 	}
@@ -675,7 +715,6 @@ ORDER BY 1, 3`, func(s scanner) error {
 	if len(items) == 0 {
 		return nil
 	}
-	res.missing = items // each line's file, and why, for HOPS's log once the restore is in place (logRestored)
 	return raiseNotice(ctx, q, NewNotice{Kind: "pictures-missing", Subject: "restore", At: now, Items: items})
 }
 

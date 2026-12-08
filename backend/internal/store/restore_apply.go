@@ -36,7 +36,8 @@ type RestoreApplied struct {
 	database.RestoreResult
 	// Converted: the backup was in an older form, converted (Form) with Listed lines of changes.
 	Converted *RestoreConversion
-	// Carry is what the carry couldn't bring or found missing (nil when no restore was applied at this start).
+	// Carry is what the carry couldn't bring or found missing (nil when this start ran no carry: none staged, or one
+	// completed after a stop during its swap).
 	Carry *CarryResult
 	// At is when it was applied (HOPS's clock, ms).
 	At int64
@@ -75,7 +76,7 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 	r, err := database.RecoverAndApplyRestoreWith(live, prepare)
 	out.RestoreResult = r
 	if err == nil && out.Applied() {
-		logRestored(out)
+		logRestored(ctx, live, release)
 	}
 	if err != nil {
 		var step *RestoreStepFailed
@@ -88,18 +89,62 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 }
 
 // logRestored writes the lines of an applied restore's lists to HOPS's log, once, now that the restored data is in
-// place: its conversion's list, and the pictures it found missing, each with its technical side (the screen shows
-// the reader's sentence alone; fix round 22). A restore that failed or rolled back logs none of them (review r22,
-// R22-1), and a start that stopped before the swap logged nothing, so the start that finishes it logs each once.
-func logRestored(out *RestoreApplied) {
-	if out.Converted != nil {
-		logListed("restore", restoreListName, out.Converted.changes)
+// place: its conversion's list, and the pictures it found missing, each with its technical side (the screen shows the
+// reader's sentence alone; fix round 22). What is still to be logged is read from the restored data itself (the marks
+// the carry wrote in its own transaction; review r23, R23-1), so it holds whichever start finishes the restore: one
+// that stopped before the swap or during it logged nothing, and a restore that failed or rolled back has no marks in
+// place. The marks are removed after the lines are logged; a stop between the two, or a removal that fails, only
+// leaves the marks in the data, where nothing reads them again until another restore's carry, which writes its own.
+// A read or a removal that fails is a warning naming what wasn't logged, or what was left (never silent).
+func logRestored(ctx context.Context, live, release string) {
+	const what = "the restore's list of changes and its missing pictures"
+	uri, err := database.SQLiteFileURI(live, "mode=rw")
+	if err != nil {
+		slog.Warn("couldn't write "+what+" to the log", "component", "restore", "error", err)
+		return
 	}
-	if out.Carry != nil {
-		for _, it := range out.Carry.missing {
-			slog.Warn("a restored icon or background's picture file is missing, or couldn't be looked for", "component", "restore",
-				"kind", it.Kind, "name", it.Subject, "detail", it.Detail)
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		slog.Warn("couldn't write "+what+" to the log", "component", "restore", "error", err)
+		return
+	}
+	defer func() { _ = db.Close() }() // only read and one delete, each checked
+	db.SetMaxOpenConns(1)
+	_, pending, err := DoneOnce(ctx, db, onceRestoreNotYetLogged)
+	if err != nil || !pending {
+		if err != nil {
+			slog.Warn("couldn't write "+what+" to the log", "component", "restore", "error", err)
 		}
+		return
+	}
+	_, converted, err := DoneOnce(ctx, db, onceRestoreNotYetLoggedConverted)
+	if err != nil {
+		slog.Warn("couldn't write the restore's list of changes to the log", "component", "restore", "error", err)
+	} else if converted {
+		changes, err := readListing(ctx, db, upgradeNoticeKind, ReleaseOf(release))
+		if err != nil {
+			slog.Warn("couldn't write the restore's list of changes to the log", "component", "restore", "error", err)
+		}
+		logListed("restore", restoreListName, changes)
+	}
+	err = eachRow(ctx, db, `SELECT i.kind, coalesce(i.subject, ''), coalesce(i.detail, '') FROM notice_items i
+JOIN notices n ON n.id = i.notice_id WHERE n.kind = 'pictures-missing' AND n.subject = 'restore' ORDER BY i.position`,
+		func(s scanner) error {
+			var kind, name, detail string
+			if err := s.Scan(&kind, &name, &detail); err != nil {
+				return err
+			}
+			slog.Warn("a restored icon or background's picture file is missing, or couldn't be looked for", "component", "restore",
+				"kind", kind, "name", name, "detail", detail)
+			return nil
+		})
+	if err != nil {
+		slog.Warn("couldn't write the restore's missing pictures to the log", "component", "restore", "error", err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM once_done WHERE name IN (?, ?, ?)`, onceRestoreNotYetLogged,
+		onceRestoreNotYetLoggedConverted, onceRestoreNoBackgroundsList); err != nil {
+		slog.Warn("the restore's lists are in the log, but HOPS couldn't remove its own note that they were still to be "+
+			"logged; nothing else is affected", "component", "restore", "error", err)
 	}
 }
 

@@ -58,9 +58,6 @@ type RestoreConversion struct {
 	// NoBackgroundsList: the backup was made before backups held the backgrounds list, so the restored list holds
 	// only the backgrounds its picture names name.
 	NoBackgroundsList bool
-	// changes: its list's lines (read back from the staged file when Earlier), written to HOPS's log by ApplyRestore
-	// once the restored data is in place, never before (review r22, R22-1).
-	changes []Change
 }
 
 // ConvertRestored converts the staged file at stagedPath, when it is in an older form, in place: one
@@ -93,10 +90,6 @@ func ConvertRestored(ctx context.Context, stagedPath, dataDir, release string, f
 		}
 		if out.Earlier {
 			if _, out.NoBackgroundsList, err = DoneOnce(ctx, db, onceRestoreNoBackgroundsList); err != nil {
-				return nil, err
-			}
-			// The list the earlier try made, for HOPS's log when the restore is in place (that try logged nothing).
-			if out.changes, err = readListing(ctx, db, upgradeNoticeKind, ReleaseOf(release)); err != nil {
 				return nil, err
 			}
 		}
@@ -136,7 +129,7 @@ func ConvertRestored(ctx context.Context, stagedPath, dataDir, release string, f
 	if err != nil {
 		return nil, err
 	}
-	out.Listed, out.changes = len(changes), changes // logged once the restore is in place (ApplyRestore), never here
+	out.Listed = len(changes) // logged once the restore is in place (ApplyRestore reads them from the live file), never here
 	if out.Removed, err = removedAt(ctx, db, now); err != nil {
 		return nil, err
 	}
