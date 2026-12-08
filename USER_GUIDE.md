@@ -2469,8 +2469,9 @@ When a check fails, hover over the tile's badge to see why:
 | *couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts* | Something else went wrong: **Settings › Logs** has the technical reason, until HOPS next restarts. |
 
 Anyone who isn't signed in sees the same plain words when they hold no
-address (*no answer in 10 s*, *page not found (404)*, *connection
-refused*…), and *couldn't connect* for anything else, so addresses and
+address (*no answer in 10 s*, *page not found (404)*, *the site didn't
+answer, as nothing is listening at that address*…), and *couldn't connect*
+for anything else, so addresses and
 error text never reach people viewing the dashboard. When the page didn't
 contain your text, they see only *Offline*: your text and your list of
 codes are never shown to anyone who isn't signed in.
@@ -2647,7 +2648,10 @@ Both pages are under **Settings › Dashboards**.
 
 Lists tiles whose status check has failed without a break for longer than
 **Treat a link as dead after** (**Settings › Global settings › Status
-checks**; default 1 week). Each has the [row actions](#row-actions):
+checks**; default 1 week). Each row says since when it has failed, and why
+in the same words as its status badge (*Last error: Offline: the site
+didn't answer, as nothing is listening at that address*). Each has the
+[row actions](#row-actions):
 **Locate**, **Edit…** (fix its address, or turn its status check off),
 **Open address** and **Delete**. A tile whose address you change stays
 listed until its next status check answers, and its row says so.
@@ -3755,7 +3759,8 @@ Backgrounds**, where the copies are) and nothing is added to the list.
 If HOPS can't finish (for example, the disk is full), it changes nothing and
 a notice says so, and what, if anything, it couldn't undo. It tries once
 more at the next start, and after that never again by itself: the notice
-then says to fix what **Settings › Logs** names, then remove the pictures on
+then says that **Settings › Logs** has the technical reason: fix that (for
+example, free up disk space), then remove the pictures on
 **Settings › Database** with **Check database** and **Remove them** (which
 fetches nothing). If Your backgrounds can't be changed after the rest was
 saved, the list and a notice name the entries left; **Check database** finds
@@ -4091,7 +4096,9 @@ while a server is saved, and the **Server** row says which.
    change in this group first (the row says so until you do). It sends one
    line to the saved server and says what happened: *Sent a test line to
    192.168.1.5:514 (TCP)*, or exactly why not, for example *Couldn't connect
-   to 192.168.1.5:514: connection refused.* Look for "HOPS test line" on
+   to 192.168.1.5:514: nothing is listening at that address.* (in the same
+   words a tile's status badge uses for the same cause). Look for "HOPS
+   test line" on
    your syslog server.
 6. Changes apply at once; there is no need to restart HOPS. To stop
    sending, clear **Server** and press **Save** (or **Reset to default**,
@@ -4105,8 +4112,8 @@ usual octet-counted framing. Secrets are never sent.
 
 **Settings › Logs** says how sending is going, for example *Sending to
 192.168.1.5:514 (TLS). Last sent 05:52:24.* When HOPS can't send, it says
-since when and why (*Can't reach 192.168.1.5:514 since 05:40 (connection
-refused). 120 lines waiting, 35 dropped.*), and a warning shows at the top
+since when and why (*Can't reach 192.168.1.5:514 since 05:40 (nothing is
+listening at that address). 120 lines waiting, 35 dropped.*), and a warning shows at the top
 of Settings once it has lasted 15 seconds, until it works again. HOPS
 keeps trying by itself. With UDP, a server that is down refuses only every
 other line, so HOPS keeps saying it can't reach it until no line has been
