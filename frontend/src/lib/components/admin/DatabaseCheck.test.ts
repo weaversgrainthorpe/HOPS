@@ -11,6 +11,9 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import DatabaseCheck from './DatabaseCheck.svelte';
 import { getDatabaseCheck, startDatabaseCheck, removeOutsidePictures } from '$lib/utils/api';
 import type { CheckPart, CheckResult, CheckStatus } from '$lib/utils/databaseCheck';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { FINDING_KINDS } from '$lib/generated/lists';
 
 // Task 169: Check database (on Settings › Database since Task 172). Each state is said in plain words; "couldn't check"
 // is never shown as "No problems found"; one check at a time.
@@ -75,6 +78,32 @@ describe('DatabaseCheck', () => {
     render(DatabaseCheck);
     expect((await screen.findByTestId('database-check-couldnt')).textContent).toContain("the pictures at other sites' addresses: HOPS couldn't look for them: the disk");
     expect(screen.queryByTestId('database-check-ok')).toBeNull();
+  });
+
+  // Fix round 23 (C4, the owner's preview: "6 problems" over 5 bullets, the 5th's Details and place out of sight): the
+  // list sat in a box of its own that scrolled, so a problem below its edge showed no sign of being there. Every
+  // problem counted is in the page, each with its Details and its place; the page scrolls, never the list.
+  it('lists every problem it counts, of every kind, each with its Details and place, in the page itself', async () => {
+    const place = (n: number) => ({ kind: 'dashboard', id: `d${n}`, name: `Dash ${n}`, dashboard: `Dash ${n}`, dashboardId: `d${n}`, dashboardPath: `/d${n}` });
+    const findings = FINDING_KINDS.filter((k) => k !== 'damaged').flatMap((kind, k) =>
+      Array.from({ length: 6 }, (_, i) => ({ kind, text: `Problem ${k}-${i}.`, detail: `detail ${k}-${i}`, place: place(k * 10 + i) })));
+    vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ outcome: 'problems', count: findings.length, findings })));
+    render(DatabaseCheck);
+    const box = await screen.findByTestId('database-check-problems');
+    const said = Number(/HOPS found (\d+) problems/.exec(box.textContent ?? '')?.[1]);
+    const items = box.querySelectorAll('ul.findings > li');
+    expect(said).toBe(findings.length);
+    expect(items).toHaveLength(said);
+    items.forEach((li, i) => {
+      expect(li.querySelector('details')?.textContent).toContain(findings[i].detail);
+      expect(li.textContent).toContain(findings[i].place.name);
+    });
+    expect(box.textContent).not.toMatch(/more problems? (isn't|aren't) listed/);
+    // The list is never a box that scrolls inside the page (it would hide the problems below its edge).
+    const css = readFileSync(resolve(process.cwd(), 'src/lib/components/admin/DatabaseCheck.svelte'), 'utf8').split('<style')[1] ?? '';
+    const rule = /\.findings\s*\{([^}]*)\}/.exec(css)?.[1];
+    expect(rule).toBeDefined();
+    expect(rule).not.toMatch(/max-height|overflow-y|overflow:\s*(auto|scroll|hidden)/);
   });
 
   it('no problems: says so, with when it was checked and how', async () => {

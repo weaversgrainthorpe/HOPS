@@ -459,11 +459,11 @@
     color: var(--color-error-text);
   }
 
+  /* Every problem counted is in the page, never in a box that scrolls on its own: one below its edge showed no sign
+     of being there (fix round 23, the owner's preview: "6 problems" over 5 bullets). The page scrolls. */
   .findings {
     margin: 0;
     padding-left: 1.1rem;
-    max-height: 24rem;
-    overflow-y: auto;
     overflow-wrap: anywhere;
   }
 
