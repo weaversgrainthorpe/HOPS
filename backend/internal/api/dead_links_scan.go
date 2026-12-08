@@ -36,6 +36,8 @@ type LinkScanner interface {
 	PlanScan() (status.ScanPlan, error)
 	RunScan(ctx context.Context, tiles []status.ScanTile, workers int, onResult func(i int, o status.ScanOutcome))
 	LocateTiles() (map[string]status.TileNow, error)
+	// CheckFrame: the tile dialog's "does this site open Inside HOPS?" (frame_check.go).
+	CheckFrame(ctx context.Context, rawURL, hopsOrigin string) status.FrameVerdict
 }
 
 // SetLinkScanner wires the status checker in (main.go). Until then the
@@ -92,6 +94,20 @@ type scanFailure struct {
 	// NowURL: the tile's address now (possibly ""), when it differs from
 	// the one tested; nil when it is the same.
 	NowURL *string `json:"nowUrl,omitempty"`
+	// NotInside: (an Inside HOPS row) the tile no longer opens Inside HOPS.
+	NotInside bool `json:"notInside,omitempty"`
+}
+
+// insideHOPS is what the scan found about tiles set to open Inside HOPS: the
+// sites that refuse to be shown inside another page, the ones whose answer
+// couldn't be read, and how many Inside HOPS tiles didn't answer at all
+// (those are in Failed; whether they open inside HOPS couldn't be checked).
+type insideHOPS struct {
+	// Checked: Inside HOPS tiles that answered (their headers were read).
+	Checked    int           `json:"checked"`
+	Refused    []scanFailure `json:"refused"`
+	Unknown    []scanFailure `json:"unknown"`
+	Unanswered int           `json:"unanswered"`
 }
 
 type linkScan struct {
@@ -111,6 +127,7 @@ type linkScan struct {
 	// lateBlockedSSH: of lateBlocked, the ssh:// tiles.
 	lateBlockedSSH int
 	failures       []scanFailure
+	inside         insideHOPS
 	startedAt      time.Time
 	finishedAt     time.Time
 	lastPoll       time.Time
@@ -141,32 +158,42 @@ type scanView struct {
 	// CompareError: the rows couldn't be compared with the current config,
 	// so gone/moved/changed and watched are as of the scan.
 	CompareError string `json:"compareError,omitempty"`
+	// InsideHOPS: the tiles set to open Inside HOPS (never null).
+	InsideHOPS insideHOPS `json:"insideHops"`
+}
+
+// rowsCopy is a sorted deep copy of rows (Order from their index).
+func rowsCopy(rows []scanFailure) []scanFailure {
+	out := make([]scanFailure, len(rows))
+	for i, f := range rows {
+		f.FolderIDs = append([]string{}, f.FolderIDs...)
+		f.Path = append([]string{}, f.Path...)
+		f.Order = f.index
+		out[i] = f
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].index < out[j].index })
+	return out
 }
 
 func (s *linkScan) view() scanView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	failed := make([]scanFailure, len(s.failures))
-	for i, f := range s.failures {
-		f.FolderIDs = append([]string{}, f.FolderIDs...)
-		f.Path = append([]string{}, f.Path...)
-		f.Order = f.index
-		failed[i] = f
-	}
+	failed := rowsCopy(s.failures)
+	inside := insideHOPS{Checked: s.inside.Checked, Unanswered: s.inside.Unanswered,
+		Refused: rowsCopy(s.inside.Refused), Unknown: rowsCopy(s.inside.Unknown)}
 	sshTotal := 0
 	for _, t := range s.plan.Probe {
 		if t.SSH {
 			sshTotal++
 		}
 	}
-	sort.Slice(failed, func(i, j int) bool { return failed[i].index < failed[j].index })
 	nc := s.plan.NotChecked
 	nc.Blocked += s.lateBlocked
 	v := scanView{
 		ID: s.id, State: s.state, StopReason: s.stopReason,
 		Total: len(s.plan.Probe) - s.lateBlocked, Checked: s.checked, Answered: s.checked - len(s.failures),
 		Failed: failed, NotChecked: nc, SSHTotal: sshTotal - s.lateBlockedSSH,
-		StartedAt: hopstime.Stamp(s.startedAt),
+		StartedAt: hopstime.Stamp(s.startedAt), InsideHOPS: inside,
 	}
 	if !s.finishedAt.IsZero() {
 		v.FinishedAt = hopstime.Stamp(s.finishedAt)
@@ -179,7 +206,7 @@ func (s *linkScan) view() scanView {
 // another address carries it (NowURL), and Watched/StoppedBy are current. A
 // running scan is left as it is (it was planned moments ago).
 func compareNow(v scanView, scanner LinkScanner) scanView {
-	if v.State == scanRunning || scanner == nil || len(v.Failed) == 0 {
+	if v.State == scanRunning || scanner == nil || len(v.Failed)+len(v.InsideHOPS.Refused)+len(v.InsideHOPS.Unknown) == 0 {
 		return v
 	}
 	now, err := scanner.LocateTiles()
@@ -188,8 +215,23 @@ func compareNow(v scanView, scanner LinkScanner) scanView {
 		v.CompareError = "couldn't read the dashboards to compare these results with them now"
 		return v
 	}
-	for i := range v.Failed {
-		f := &v.Failed[i]
+	compareRows(v.Failed, now)
+	compareRows(v.InsideHOPS.Refused, now)
+	compareRows(v.InsideHOPS.Unknown, now)
+	for _, rows := range [][]scanFailure{v.InsideHOPS.Refused, v.InsideHOPS.Unknown} {
+		for i := range rows {
+			if t, ok := now[rows[i].ID]; ok && !t.InsideHOPS {
+				rows[i].NotInside = true
+			}
+		}
+	}
+	return v
+}
+
+// compareRows brings rows up to date with the tiles as they are now (compareNow).
+func compareRows(rows []scanFailure, now map[string]status.TileNow) {
+	for i := range rows {
+		f := &rows[i]
 		t, ok := now[f.ID]
 		if !ok {
 			f.Gone, f.Watched, f.StoppedBy = true, false, ""
@@ -207,8 +249,7 @@ func compareNow(v scanView, scanner LinkScanner) scanView {
 		f.TabID, f.FolderIDs, f.Path = t.TabID, append([]string{}, t.FolderIDs...), append([]string{}, t.Path...)
 		f.Watched, f.StoppedBy, f.Order = t.Watched, t.StoppedBy, t.Order
 	}
-	sort.SliceStable(v.Failed, func(i, j int) bool { return v.Failed[i].Order < v.Failed[j].Order })
-	return v
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Order < rows[j].Order })
 }
 
 func sameStrings(a, b []string) bool {
@@ -234,7 +275,7 @@ func (s *linkScan) finish(state, why string) {
 func (r *Router) handleDeadLinksCheckAll(w http.ResponseWriter, req *http.Request) {
 	switch req.Method {
 	case http.MethodPost:
-		r.startLinkScan(w)
+		r.startLinkScan(w, req)
 	case http.MethodGet, http.MethodDelete:
 		r.linkScanMu.Lock()
 		s, scanner := r.linkScan, r.linkScanner
@@ -274,7 +315,7 @@ func (r *Router) handleDeadLinksCheckAll(w http.ResponseWriter, req *http.Reques
 	}
 }
 
-func (r *Router) startLinkScan(w http.ResponseWriter) {
+func (r *Router) startLinkScan(w http.ResponseWriter, req *http.Request) {
 	r.linkScanMu.Lock()
 	scanner := r.linkScanner
 	r.linkScanMu.Unlock()
@@ -287,6 +328,14 @@ func (r *Router) startLinkScan(w http.ResponseWriter) {
 		slog.Error("check all links: cannot load config", "component", "api", "error", err)
 		writeJSONError(w, "HOPS couldn't read your dashboards, so no links were checked. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusServiceUnavailable)
 		return
+	}
+	// Tiles set to Inside HOPS also ask their site whether it lets this
+	// HOPS page show it, in the same one request.
+	hops := hopsOrigin(req, r.isSecureRequest(req))
+	for i := range plan.Probe {
+		if plan.Probe[i].InsideHOPS {
+			plan.Probe[i].Entry.FrameOrigin = hops
+		}
 	}
 	var b [12]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -327,16 +376,33 @@ func (r *Router) startLinkScan(w http.ResponseWriter) {
 				return
 			}
 			s.checked++
-			if o.Up {
+			t := plan.Probe[i]
+			row := func(reason, kind string) scanFailure {
+				return scanFailure{
+					index: i, ID: t.Entry.ID, Name: t.Name, URL: t.Entry.URL,
+					DashboardID: t.DashboardID, DashboardPath: t.DashboardPath, DashboardName: t.DashboardName,
+					TabID: t.TabID, FolderIDs: append([]string{}, t.FolderIDs...), Path: append([]string{}, t.Path...),
+					Reason: reason, Kind: kind, SSH: t.SSH, Watched: t.Watched, StoppedBy: t.StoppedBy,
+				}
+			}
+			if !o.Up {
+				s.failures = append(s.failures, row(o.Reason, o.Kind))
+				if o.Frame != nil {
+					// Listed as didn't answer; whether it opens Inside HOPS couldn't be checked.
+					s.inside.Unanswered++
+				}
 				return
 			}
-			t := plan.Probe[i]
-			s.failures = append(s.failures, scanFailure{
-				index: i, ID: t.Entry.ID, Name: t.Name, URL: t.Entry.URL,
-				DashboardID: t.DashboardID, DashboardPath: t.DashboardPath, DashboardName: t.DashboardName,
-				TabID: t.TabID, FolderIDs: append([]string{}, t.FolderIDs...), Path: t.Path,
-				Reason: o.Reason, Kind: o.Kind, SSH: t.SSH, Watched: t.Watched, StoppedBy: t.StoppedBy,
-			})
+			if o.Frame != nil {
+				s.inside.Checked++
+				switch o.Frame.State {
+				case status.FrameRefuses:
+					s.inside.Refused = append(s.inside.Refused, row("", ""))
+				case status.FrameOpens:
+				default:
+					s.inside.Unknown = append(s.inside.Unknown, row(o.Frame.Then(status.FrameNoOriginInScan).Reason, ""))
+				}
+			}
 		})
 		s.mu.Lock()
 		s.endLocked(scanDone, "")

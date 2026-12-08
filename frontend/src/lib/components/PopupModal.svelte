@@ -4,6 +4,7 @@
   import { focusTrap } from '$lib/utils/focusTrap';
   import { dialogContentKeydown, dialogWindowEscape } from '$lib/utils/dialogKeys';
   import { safeFrameUrl, safeOpenUrl } from '$lib/utils/url';
+  import { portal } from '$lib/utils/portal';
 
   interface Props {
     url: string;
@@ -44,7 +45,8 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="modal-backdrop" onclick={onClose}>
+<!-- Drawn at the top of the page (use:portal, as the shared dialogs are), over the header and the tab bar. -->
+<div class="modal-backdrop" onclick={onClose} use:portal>
   <div
     bind:this={dialogEl}
     class="modal-content"

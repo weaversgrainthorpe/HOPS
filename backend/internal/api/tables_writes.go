@@ -48,11 +48,11 @@ func lookOnlyOpenTransfer(method, path string) bool {
 
 // lookOnlyOpenPictures: method and path are one of the pictures' changes phase 3.4 moved to the new tables
 // (pictures_tables.go), and only those: an upload, a found icon and From address's Add; Edit… and Delete of an
-// icon or background; and Add, Edit… and Delete of an icon or background category. Also the tile dialog's lookup
-// (/api/lookup): it writes nothing, and the page's own icon it finds is saved as a found icon.
+// icon or background; and Add, Edit… and Delete of an icon or background category. Not the tile dialog's lookup
+// (/api/lookup): it would ask a site in the copy of the owner's data, and the preview contacts none of them.
 func lookOnlyOpenPictures(method, path string) bool {
 	switch path {
-	case "/api/lookup", "/api/icons/upload", "/api/icons/found", "/api/icons/from-address", "/api/icon-categories",
+	case "/api/icons/upload", "/api/icons/found", "/api/icons/from-address", "/api/icon-categories",
 		"/api/backgrounds", "/api/backgrounds/from-address", "/api/backgrounds/categories":
 		return method == http.MethodPost
 	}
@@ -74,9 +74,9 @@ func lookOnlyOpenPictures(method, path string) bool {
 }
 
 // tablesChange: the request changes the data in the tables, so HOPS backs it up first. The edit lease (a
-// memory-only mark) and the tile dialog's lookup (it writes nothing) are open in the preview but change no data.
+// memory-only mark) is open in the preview but changes no data.
 func tablesChange(method, path string) bool {
-	if path == "/api/lookup" || strings.HasSuffix(path, "/edit-lease") {
+	if strings.HasSuffix(path, "/edit-lease") {
 		return false
 	}
 	return lookOnlyOpenDashboards(method, path) || lookOnlyOpenTransfer(method, path) || lookOnlyOpenPictures(method, path)

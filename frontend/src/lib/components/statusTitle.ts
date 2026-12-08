@@ -14,7 +14,8 @@ export function statusTitle(s: StatusInfo, disabledText: string): string {
                'Not checked yet';
   const timed = s.status === 'up' && s.responseTime ? `${base} (${s.responseTime} ms)` : base;
   const answered = s.status === 'up' || s.status === 'down' || s.status === 'error';
-  if (!answered || !s.detail) return timed;
+  if (!s.detail) return timed;
+  // A sentence of its own says why, answered or not (the look-only preview's "Not checked: … switched off.").
   if (/^[A-Z]/.test(s.detail)) return s.detail;
-  return `${timed}: ${s.detail}`;
+  return answered ? `${timed}: ${s.detail}` : timed;
 }

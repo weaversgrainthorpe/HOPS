@@ -48,6 +48,10 @@ type ScanTile struct {
 	// "invalid"), or "" when nothing above it does. Turning the tile's own
 	// check On would not make such a tile watched.
 	StoppedBy string
+	// InsideHOPS: the tile is set to open Inside HOPS (a web address). The
+	// scan asks such a site whether it lets HOPS show it, in the same one
+	// request, once the caller sets Entry.FrameOrigin.
+	InsideHOPS bool
 }
 
 // NotChecked counts the tiles a scan does not probe, by why.
@@ -84,6 +88,9 @@ type ScanOutcome struct {
 	// Kind groups the failure for the results list's Reason filter: timeout,
 	// connect, http4, http5 or other.
 	Kind string
+	// Frame: whether the site opens Inside HOPS, when the tile's
+	// Entry.FrameOrigin asked (nil otherwise).
+	Frame *FrameVerdict
 }
 
 // PlanScan reads the stored config and sorts every tile into "probe" or a
@@ -147,6 +154,7 @@ func (c *Checker) PlanScan() (ScanPlan, error) {
 			DashboardID: t.DashboardID, DashboardPath: t.DashboardPath, DashboardName: t.DashboardName,
 			TabID: t.TabID, FolderIDs: t.FolderIDs, Path: t.Path,
 			SSH: isSSH, Watched: t.Watched, StoppedBy: t.StoppedBy,
+			InsideHOPS: !isSSH && t.InsideHOPS,
 		})
 		return true
 	})
@@ -168,6 +176,8 @@ type TileNow struct {
 	Path          []string
 	Watched       bool
 	StoppedBy     string
+	// InsideHOPS: its "When clicked, open" is Inside HOPS.
+	InsideHOPS bool
 	// Order is the tile's place in reading order (dashboard, tab, folders).
 	Order int
 }
@@ -213,7 +223,7 @@ func (c *Checker) tileNow(dash, tab configdoc.Obj, path []configdoc.Obj, node co
 		ID: str(node, "id"), Name: str(node, "name"), URL: strings.TrimSpace(str(node, "url")),
 		DashboardID: str(dash, "id"), DashboardPath: str(dash, "path"), DashboardName: str(dash, "name"),
 		TabID: str(tab, "id"), FolderIDs: folderIDs, Path: names,
-		Watched: on, StoppedBy: stoppedBy, Order: order,
+		Watched: on, StoppedBy: stoppedBy, InsideHOPS: str(node, "openMode") == "iframe", Order: order,
 	}
 }
 
@@ -237,6 +247,10 @@ func (c *Checker) RunScan(ctx context.Context, tiles []ScanTile, workers int, on
 					continue
 				}
 				o := ScanOutcome{Up: res.status == "up", Blocked: res.blocked}
+				if tiles[i].Entry.FrameOrigin != "" {
+					f := res.frame
+					o.Frame = &f
+				}
 				if !o.Up {
 					o.Reason, o.Kind = scanReason(res), scanKind(res)
 					if res.rawLog != "" {

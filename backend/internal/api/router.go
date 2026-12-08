@@ -720,6 +720,9 @@ func (r *Router) setupRoutes() {
 	// The tile dialog's address lookup (admin-only, POST only): fetches one
 	// admin-typed address and suggests a name and icon (lookup_handlers.go).
 	r.handle("/api/lookup", r.protected(r.handleLookup))
+	// The tile dialog's "does this site open Inside HOPS?" (admin-only, POST
+	// only): one guarded request to an admin-typed address (frame_check.go).
+	r.handle("/api/frame-check", r.protected(r.handleFrameCheck))
 
 	// The HOPS helper's own routes: no session, no cookies, exempt from
 	// CSRF (csrf.go helperRoutes). Pairing takes a one-time code; the link,

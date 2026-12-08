@@ -34,6 +34,12 @@ type redirectedKey struct{}
 // non-http(s) target): a GET would meet the same redirects, so no retry.
 var errRedirectPolicy = errors.New("status check")
 
+// The two redirects the checker refuses, each an errRedirectPolicy.
+var (
+	errTooManyRedirects = fmt.Errorf("%w: more than %d redirects", errRedirectPolicy, maxRedirects)
+	errRedirectNotWeb   = fmt.Errorf("%w: redirect to non-http(s) address refused", errRedirectPolicy)
+)
+
 // maxRedirects bounds the redirect hops a status check follows.
 const maxRedirects = 5
 
@@ -63,6 +69,13 @@ type Entry struct {
 	// Rules are the tile's optional status-check rules (timeout, counts-as-up
 	// codes, page-must-contain). Zero value = none.
 	Rules configdoc.StatusRules `json:"-"`
+
+	// FrameOrigin, when set, also asks whether the site lets the HOPS page at
+	// this origin show it Inside HOPS (frame.go): the probe is one GET (body
+	// not read) and its answer's headers decide statusCheckResult.frame. Only
+	// Check all links now (tiles set to Inside HOPS) and the tile dialog set
+	// it; the regular checker never does.
+	FrameOrigin string `json:"-"`
 }
 
 // StatusResult holds the result of a status check
@@ -119,6 +132,10 @@ type Checker struct {
 
 	// health is what the checker reports about itself (health.go).
 	health healthState
+
+	// skipAll and skipFrame are set only by LookOnly (dev builds: the look-only preview): the words for every probe
+	// this Checker then doesn't make, on the badge and as the Inside HOPS check's reason. "" checks as usual.
+	skipAll, skipFrame string
 }
 
 // devLookup is the resolver every new Checker starts with: nil (the system
@@ -164,10 +181,10 @@ func (c *Checker) buildClient() *http.Client {
 				m.Store(true)
 			}
 			if len(via) > maxRedirects {
-				return fmt.Errorf("%w: more than %d redirects", errRedirectPolicy, maxRedirects)
+				return errTooManyRedirects
 			}
 			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-				return fmt.Errorf("%w: redirect to non-http(s) address refused", errRedirectPolicy)
+				return errRedirectNotWeb
 			}
 			// The hop's IP literal (any spelling) is refused here; a
 			// hostname is judged on its resolved IP at dial time.
@@ -331,6 +348,8 @@ type statusCheckResult struct {
 	// redirect to a refused address is not "blocked": the tile's address
 	// answered, so it is a failure.
 	blocked bool
+	// frame: whether the site opens Inside HOPS, when Entry.FrameOrigin asked.
+	frame FrameVerdict
 }
 
 // isFailure: down and error start (or continue) the failing clock; "up"
@@ -346,6 +365,9 @@ type entryBackoff struct {
 }
 
 func (c *Checker) checkAllEntries() {
+	if c.skipAll != "" {
+		return // the look-only preview: no site is asked, and the stored results stay as they are
+	}
 	c.passMu.Lock()
 	defer c.passMu.Unlock()
 
@@ -589,6 +611,10 @@ func (c *Checker) checkEntry(entry Entry) statusCheckResult {
 // checkEntryCtx is checkEntry under a parent context (the Dead links "Check
 // all links now" scan cancels its probes through it).
 func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheckResult {
+	if c.skipAll != "" {
+		// The look-only preview: every probe, whoever asks (the passes, Check all links now, the Inside HOPS check).
+		return statusCheckResult{entryID: entry.ID, status: "unknown", shown: c.skipAll, frame: frameUnknown(c.skipFrame)}
+	}
 	result := statusCheckResult{entryID: entry.ID, status: "up"}
 
 	// ssh:// tiles get a TCP connect check (an HTTP request can't work on them).
@@ -598,11 +624,15 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 
 	// Only http(s) URLs are checkable. Reject other schemes (file://,
 	// gopher://, etc.) outright rather than handing them to the client.
+	askFrame := entry.FrameOrigin != ""
 	parsed, err := url.Parse(entry.URL)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 		result.status = "error"
 		result.detail = "Not an http(s) or ssh address"
 		result.shown = shownNotChecked
+		if askFrame {
+			result.frame = frameUnknown(frameNotWeb)
+		}
 		return result
 	}
 	if err := netguard.CheckHost(parsed.Hostname()); err != nil {
@@ -610,6 +640,9 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 		result.detail = "Refused: " + err.Error()
 		result.shown = shownBlocked
 		result.blocked = true
+		if askFrame {
+			result.frame = frameUnknown(frameBlocked)
+		}
 		return result
 	}
 
@@ -627,8 +660,10 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 	mustContain := entry.Rules.MustContain != ""
 
 	var resp *http.Response
-	if mustContain {
-		// One GET: the body is needed, so HEAD would only waste a request.
+	if mustContain || askFrame {
+		// One GET: the body is needed, so HEAD would only waste a request; or
+		// the frame question, whose headers are a GET's (a browser's window
+		// asks with GET). Without "page must contain" its body is never read.
 		resp, err = c.do(ctx, http.MethodGet, entry.URL)
 	} else {
 		resp, err = c.do(ctx, http.MethodHead, entry.URL)
@@ -651,6 +686,9 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 			result.status = "error"
 			result.detail = "Invalid address: " + invalid.err.Error()
 			result.shown = shownBadAddress
+			if askFrame {
+				result.frame = frameUnknown(frameBadAddress)
+			}
 			return result
 		}
 		result.status = "down"
@@ -672,6 +710,20 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 				result.blocked = true
 			}
 		}
+		if askFrame {
+			switch {
+			case result.blocked:
+				result.frame = frameUnknown(frameBlocked)
+			case errors.Is(err, netguard.ErrBlocked):
+				result.frame = frameUnknown(frameRedirBlock)
+			case errors.Is(err, errTooManyRedirects):
+				result.frame = frameUnknown(frameTooMany)
+			case errors.Is(err, errRedirectNotWeb):
+				result.frame = frameUnknown(frameRedirNotWeb)
+			default:
+				result.frame = frameFailed(result.shown)
+			}
+		}
 		return result
 	}
 	defer resp.Body.Close()
@@ -680,6 +732,14 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 	result.status, result.detail = judgeRules(resp.StatusCode, entry.Rules.UpCodes)
 	result.httpCode = resp.StatusCode
 	result.shown = shownCode(resp.StatusCode, result.status, len(entry.Rules.UpCodes) > 0)
+	if askFrame {
+		if result.status == "up" {
+			result.frame = judgeFrame(resp.Header, resp.Request.URL, entry.FrameOrigin)
+		} else {
+			// An error page (a proxy's 502, a 404) isn't the site's own answer.
+			result.frame = frameErrorPage(result.shown)
+		}
+	}
 	if mustContain && result.status == "up" {
 		// The code passed; now the page text. A failed read is never "text
 		// not found": it is its own, named failure.

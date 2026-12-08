@@ -108,7 +108,7 @@ test.describe('dead-link report', () => {
       reason: "Offline: the name couldn't be found", kind: 'connect', ssh: false, watched: false
     }];
     const base = {
-      id: 'scan1', total: 2, sshTotal: 0, notChecked: { sshScripts: 1, notes: 2, noAddress: 0, notWeb: 0, blocked: 1 },
+      id: 'scan1', total: 2, sshTotal: 0, notChecked: { sshScripts: 1, notes: 2, noAddress: 0, notWeb: 0, blocked: 1 }, insideHops: { checked: 0, refused: [], unknown: [], unanswered: 0 },
       startedAt: new Date().toISOString()
     };
     let polls = 0;
@@ -182,7 +182,7 @@ test.describe('dead-link report', () => {
     const at = new Date().toISOString();
     const last = {
       id: 'scan7', state: 'done', total: 2, sshTotal: 0, checked: 2, answered: 0, startedAt: at, finishedAt: at,
-      notChecked: { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 },
+      notChecked: { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 }, insideHops: { checked: 0, refused: [], unknown: [], unanswered: 0 },
       failed: [
         row(f.id('plain'), 'Plainone', { order: 0, tabId: f.id('t1'), folderIds: [], path: [f.name, 'Main'] }),
         row(f.id('nas'), 'Deadnas', { order: 1, tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'] })
@@ -233,7 +233,7 @@ test.describe('dead-link report', () => {
     });
     const last = {
       id: 'scan9', state: 'done', total: 3, sshTotal: 0, checked: 3, answered: 0, startedAt: at, finishedAt: at,
-      notChecked: { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 },
+      notChecked: { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 }, insideHops: { checked: 0, refused: [], unknown: [], unanswered: 0 },
       failed: [
         row(f.id('nas'), 'Deadnas', { order: 1, moved: true }),
         row(f.id('old'), 'Oldcam', { order: 2, gone: true, reason: 'Offline: no answer in 10 s', kind: 'timeout' }),

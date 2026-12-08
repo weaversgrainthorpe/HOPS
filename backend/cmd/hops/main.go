@@ -339,6 +339,7 @@ func run() bool {
 	// Initialize status checker — interval/timeout come from settings, with
 	// live updates wired so changes apply without a restart.
 	statusChecker := status.NewChecker(db, settingsSvc)
+	lookOnlyChecks(cfg, statusChecker) // the look-only preview (dev builds) asks no site
 	statusChecker.Start()
 	defer statusChecker.Stop()
 

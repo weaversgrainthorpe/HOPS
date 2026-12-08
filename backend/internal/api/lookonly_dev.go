@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
+	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -32,9 +33,10 @@ func tablesHoldData(cfg *config.Config) bool { return cfg != nil && cfg.DBName =
 // Dismiss on a notice (owner, 2026-11-30). Each later phase adds its own area's routes here, and only those
 // (their changes are on lookOnlyAreas, which the banner names).
 //
-// What HOPS does by itself while running goes on: the status checks record their results, and a HOPS helper's
-// last-seen moment is recorded when it calls in. Those are HOPS running, not the admin changing things (owner,
-// 2026-11-30). Since phase 3.6a HOPS backs up the new storage as it always has: when it starts, before each
+// What HOPS does by itself while running goes on: a HOPS helper's last-seen moment is recorded when it calls in.
+// That is HOPS running, not the admin changing things (owner, 2026-11-30). The status checks don't run: the copy
+// holds the owner's sites, and the preview contacts none of them (status.Checker.LookOnly; the badge says so,
+// lookOnlyStatus), nor does the tile dialog's lookup or Inside HOPS check (both refused here). Since phase 3.6a HOPS backs up the new storage as it always has: when it starts, before each
 // change, and it cleans up the older ones (backups_tables.go).
 var lookOnlyOpen = map[string]bool{
 	"/api/auth/login":           true,
@@ -133,6 +135,8 @@ const (
 		"before the move to the new storage, not the dashboards shown."
 	// lookOnlyActionsOff ends a notice whose actions the preview refuses (review 2, N5).
 	lookOnlyActionsOff = "Changes are switched off in this look-only preview."
+	// lookOnlyStatusText is a status-checked tile's badge in the preview: its status checks don't run there.
+	lookOnlyStatusText = status.ShownLookOnly
 )
 
 // lookOnlyRefusal is the refusal for req in the look-only preview, or nil when it may go ahead.
@@ -156,6 +160,15 @@ func (r *Router) lookOnlyRefusal(req *http.Request) *apiError {
 
 // oldDocWriteText refuses a write of the old code's copy of the dashboards while the new tables hold them.
 const oldDocWriteText = lookOnlyText
+
+// lookOnlyStatus is a status-checked tile's badge words in the look-only preview ("" outside it): its checks don't
+// run, so the copy's stored result is never shown as today's.
+func lookOnlyStatus(cfg *config.Config) string {
+	if LookOnly(cfg) {
+		return lookOnlyStatusText
+	}
+	return ""
+}
 
 // lookOnlyLine is the line a notice naming actions adds in the look-only preview ("" outside it).
 func lookOnlyLine(cfg *config.Config) string {

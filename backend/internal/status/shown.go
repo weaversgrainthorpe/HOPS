@@ -21,7 +21,7 @@ import (
 const (
 	shownNotChecked    = "Not checked: only web (http:// or https://) and SSH addresses can be checked. Edit the tile and check its address."
 	shownBadAddress    = "Not checked: this tile's address isn't valid. Edit the tile and check its address."
-	shownBlocked       = "Not checked: HOPS never checks this kind of address (see Settings › Dashboards › Blocked status checks)."
+	shownBlocked       = "Not checked: HOPS never contacts this kind of address, for safety."
 	shownRedirectBlock = "it sent HOPS on to an address HOPS never checks"
 	shownUnknown       = "couldn't connect. Details in Settings › Logs"
 	shownReadFailed    = "the page started to load, then the connection broke"

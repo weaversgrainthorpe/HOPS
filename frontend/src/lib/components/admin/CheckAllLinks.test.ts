@@ -26,7 +26,7 @@ const failure = (id: string, watched = false, stoppedBy?: api.LinkCheckFailure['
 });
 const check = (over: Partial<api.LinkCheck>): api.LinkCheck => ({
   id: 's1', state: 'done', total: 3, checked: 3, sshTotal: 0, answered: 1, failed: [], notChecked: { ...none, notes: 2 },
-  startedAt: '2026-11-11T00:00:00Z', ...over
+  startedAt: '2026-11-11T00:00:00Z', insideHops: { checked: 0, refused: [], unknown: [], unanswered: 0 }, ...over
 });
 
 const layout = () => ({
@@ -430,5 +430,50 @@ describe('Check all links now', () => {
     const kids = vi.mocked(api.saveDashboardV3).mock.calls[0][1].tabs[0].items as unknown as Array<{ id: string; link?: { statusCheck?: boolean } }>;
     expect(kids.find((k) => k.id === 'a')?.link?.statusCheck).toBe(true);
     expect(kids.find((k) => k.id === 'b')?.link?.statusCheck).toBe(true);
+  });
+});
+
+// R3.6-IH: the same check reads whether tiles set to Inside HOPS can open there.
+describe('Check all links now: tiles set to open Inside HOPS', () => {
+  const inside = (over: Partial<api.LinkCheckInside>): api.LinkCheckInside => ({ checked: 0, refused: [], unknown: [], unanswered: 0, ...over });
+
+  it('lists the tiles whose site refuses, with Locate, and those HOPS couldn\'t check, with why', async () => {
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({
+      failed: [failure('b')],
+      insideHops: inside({ checked: 2, refused: [{ ...failure('a'), reason: '' }], unknown: [{ ...failure('c'), reason: "the site's answer couldn't be read" }], unanswered: 1 })
+    }));
+    render(CheckAllLinks);
+    const refused = await screen.findByText('Won’t open inside HOPS');
+    const group = refused.closest('[data-inside-group]') as HTMLElement;
+    expect(group.dataset.insideGroup).toBe('refused');
+    expect(group.textContent).toContain('This tile is set to open Inside HOPS, but its site doesn’t let other pages show it');
+    expect(group.querySelectorAll('[data-inside-row]')).toHaveLength(1);
+    expect([...group.querySelectorAll('button')].some((b) => /Locate/.test(b.textContent ?? '') || b.getAttribute('aria-label') === 'Locate')).toBe(true);
+    const unknown = document.querySelector('[data-inside-group="unknown"]') as HTMLElement;
+    expect(unknown.textContent).toContain("Couldn't check, because the site's answer couldn't be read.");
+    expect(document.querySelector('[data-inside-summary]')?.textContent).toBe(
+      "1 tile set to open Inside HOPS didn't answer (listed above), so HOPS couldn't check whether it opens there."
+    );
+  });
+
+  it('no Inside HOPS tiles: no group and no line', async () => {
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ insideHops: inside({}) }));
+    render(CheckAllLinks);
+    await screen.findByText(/answered/);
+    expect(document.querySelector('[data-inside-group]')).toBeNull();
+    expect(document.querySelector('[data-inside-summary]')).toBeNull();
+  });
+
+  it('a check that stopped early is never an all-clear (review IH-6)', async () => {
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ state: 'stopped', checked: 2, total: 5, insideHops: inside({ checked: 2 }) }));
+    render(CheckAllLinks);
+    await screen.findByText(/Stopped after checking/);
+    expect(document.body.textContent).not.toContain('open there');
+  });
+
+  it('a tile set to open another way since the check says so', async () => {
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ insideHops: inside({ checked: 1, refused: [{ ...failure('a'), notInside: true }] }) }));
+    render(CheckAllLinks);
+    expect((await screen.findByText(/It no longer opens Inside HOPS/)).textContent).toContain('nothing to do');
   });
 });

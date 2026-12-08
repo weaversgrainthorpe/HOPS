@@ -209,6 +209,9 @@ func (f *fakeScanner) LocateTiles() (map[string]status.TileNow, error) {
 	defer f.mu.Unlock()
 	return f.now, f.nowErr
 }
+func (f *fakeScanner) CheckFrame(context.Context, string, string) status.FrameVerdict {
+	return status.FrameVerdict{State: status.FrameUnknown, Reason: "not asked in this test"}
+}
 func (f *fakeScanner) RunScan(_ context.Context, tiles []status.ScanTile, _ int, on func(int, status.ScanOutcome)) {
 	for i := range tiles {
 		on(i, f.outcomes[i])

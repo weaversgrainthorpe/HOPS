@@ -291,9 +291,6 @@
 
     const openMode = entry.link?.openMode ?? 'newtab';
     switch (openMode) {
-      case 'newtab':
-        safeOpenUrl(openUrl, '_blank');
-        break;
       case 'sametab':
         safeOpenUrl(openUrl, '_self');
         break;
@@ -308,7 +305,7 @@
         else showPopupModal = true;
         break;
       default:
-        // Default to new tab if no mode specified
+        // In a new tab, and a tile with no setting.
         safeOpenUrl(openUrl, '_blank');
         break;
     }
@@ -596,7 +593,9 @@
 {/if}
 
 {#if showIframeModal}
-  <IframeModal url={openUrl} title={entry.name} onClose={() => showIframeModal = false} />
+  <!-- Open in a new tab (its "Blank?" line): the tile's own address, as its In a new tab setting opens it. -->
+  <IframeModal url={openUrl} title={entry.name} onClose={() => showIframeModal = false}
+    onNewTab={() => { showIframeModal = false; safeOpenUrl(openUrl, '_blank'); }} />
 {/if}
 
 {#if showPopupModal}
