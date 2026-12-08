@@ -133,7 +133,7 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
 	}
 	// And the routes open on their own (signing in and out, the password, Restart HOPS, Dismiss): exactly these.
-	if got := fmt.Sprint(lookOnlyOpen); got != "map[/api/auth/change-password:true /api/auth/login:true /api/auth/logout:true /api/notices/:true /api/restart:true]" {
+	if got := fmt.Sprint(lookOnlyOpen); got != "map[/api/auth/change-password:true /api/auth/login:true /api/auth/logout:true /api/frame-check:true /api/notices/:true /api/restart:true]" {
 		t.Fatalf("open routes: %s", got)
 	}
 	// Saving a dashboard in the preview goes to the tables, and HOPS backs them up first (phase 3.6a): no warning,

@@ -42,6 +42,9 @@ var lookOnlyOpen = map[string]bool{
 	"/api/auth/change-password": true,
 	"/api/restart":              true,
 	"/api/notices/":             true,
+	// The tile dialog's "does this site open Inside HOPS?" (R3.6-IH): it changes nothing (it asks a site and
+	// reads its answer); it is a POST only for its CSRF check.
+	"/api/frame-check": true,
 }
 
 // lookOnlyAreas are the areas the later phases switched over to the new storage, in the order they came: each
