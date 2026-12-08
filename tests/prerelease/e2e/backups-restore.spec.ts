@@ -275,7 +275,7 @@ c.close()
 			await openBackups();
 			const report = page.locator('.server-notice').filter({ hasText: /HOPS restored a backup \(\d{1,2} \w{3} \d{4}, \d{2}:\d{2}\): / });
 			await expect(report).toHaveCount(1);
-			await expect(report).toContainText(/The same report is in the file "hops-restore-report-\d{4}-\d{2}-\d{2}-\d{6}\.txt", in the reports folder of HOPS's data folder\./);
+			await expect(report).toContainText(/The same report is in the file "hops-restore-report-\d{4}-\d{2}-\d{2}-\d{6}\.txt", in the reports folder of HOPS's data folder \(About HOPS, .+, shows where it is\)\./);
 			await expect(page.locator('.server-notice').filter({ hasText: 'changed how it stores your data' })).toHaveCount(0);
 			await expect(page.locator('.server-notice').filter({ hasText: 'was made before backups held the backgrounds list' })
 				.filter({ hasNotText: 'HOPS restored a backup' })).toHaveCount(0);
@@ -290,7 +290,9 @@ c.close()
 			const [download] = await Promise.all([page.waitForEvent('download'), report.getByRole('button', { name: 'Download' }).click()]);
 			expect(download.suggestedFilename()).toMatch(/^hops-restore-report-\d{4}-\d{2}-\d{2}-\d{6}\.txt$/);
 			const text = fs.readFileSync(await download.path(), 'utf8');
-			expect(text).toMatch(/^HOPS restored a backup \(/);
+			// Round 30 (R29-3): the file says its moment exactly as the notice does (to the minute, no zone name).
+			const shown = (await report.textContent())!.match(/HOPS restored a backup \(([^)]+)\)/)![1];
+			expect(text.startsWith(`HOPS restored a backup (${shown}): `), `the file's lead says "${shown}"`).toBe(true);
 			expect(text).toContain('\nNothing to do\n');
 
 			// Today's backups and their pins stay listed, and the safety backup of how things were is pinned.
