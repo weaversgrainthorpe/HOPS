@@ -316,7 +316,13 @@
                   <li><strong>Inside HOPS</strong> shows the page in a window over the dashboard, handy for a quick look.</li>
                   <li><strong>Ask each time</strong> lets you choose on every click.</li>
                 </ul>
-                <p>Some sites refuse to be shown inside another page: for those, choose In a new tab.</p>
+                <p>Some sites don't let other pages show them, so <strong>Inside HOPS</strong> shows a blank window for them. HOPS tells you which:</p>
+                <ul>
+                  <li>In the tile's dialog: when <strong>Inside HOPS</strong> is chosen, HOPS asks the site and says under <strong>When clicked, open</strong> if it won't open there, or if HOPS couldn't check.</li>
+                  <li>In <strong>Check all links now</strong> (Settings › Dashboards › Dead links): tiles set to Inside HOPS whose site won't open there are listed, with <strong>Locate</strong>.</li>
+                  <li>In the Inside HOPS window: if it stays blank, click <strong>Open in a new tab</strong> at its top.</li>
+                </ul>
+                <p>For a site that won't open inside HOPS, set <strong>When clicked, open</strong> to <strong>In a new tab</strong> or <strong>In this tab</strong>.</p>
               </div>
             </div>
             <div class="feature">

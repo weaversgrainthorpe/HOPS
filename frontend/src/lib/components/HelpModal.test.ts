@@ -106,8 +106,16 @@ describe('HelpModal', () => {
       'In a new tab keeps your dashboard open behind it.',
       'In this tab replaces it.',
       'Inside HOPS shows the page in a window over the dashboard, handy for a quick look.',
-      'Ask each time lets you choose on every click.'
+      'Ask each time lets you choose on every click.',
+      // The owner's addendum (fix round 26), word for word: where HOPS says a site won't open inside it.
+      "In the tile's dialog: when Inside HOPS is chosen, HOPS asks the site and says under When clicked, open if it won't open there, or if HOPS couldn't check.",
+      'In Check all links now (Settings › Dashboards › Dead links): tiles set to Inside HOPS whose site won\'t open there are listed, with Locate.',
+      'In the Inside HOPS window: if it stays blank, click Open in a new tab at its top.'
     ]);
+    const link = textOf(entry(body, 'Where a link opens'));
+    expect(link).toContain("Some sites don't let other pages show them, so Inside HOPS shows a blank window for them. HOPS tells you which:");
+    expect(link).toMatch(/For a site that won't open inside HOPS, set When clicked, open to In a new tab or In this tab\.$/);
+    expect(link).not.toContain('Some sites refuse');
     expect(bullets(entry(body, 'How thorough a scan should be'))).toHaveLength(3);
     expect(bullets(entry(body, 'Bring in dashboards from elsewhere'))).toEqual(['Replace', 'Keep both', 'Skip']);
     expect(textOf(entry(body, 'Your own icons'))).toMatch(/choose from the about [\d,]+ built-in ones or your own/);
