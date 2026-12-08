@@ -52,9 +52,9 @@ func TestARestoreSaysWhatItDidInOneReport(t *testing.T) {
 		lines = append(lines, it.Words)
 	}
 	all := strings.Join(lines, "\n")
-	// Fix round 30 (R29-1): in the upgrade's words.
-	want := `Dashboard "Home", tab "Home": the tile "Plex" used a picture as its icon that HOPS couldn't find among its files, so it ` +
-		`was removed and HOPS now shows its plain icon`
+	// Fix round 30 (R29-1): in the upgrade's words; review r30, R30-6: naming which of your icons it used.
+	want := `Dashboard "Home", tab "Home": the tile "Plex" used your icon "Gone icon", whose picture HOPS couldn't find among its ` +
+		`files, so it was removed and HOPS now shows its plain icon`
 	if !strings.Contains(all, want) {
 		t.Errorf("the report doesn't name the tile made plain:\n%s", all)
 	}

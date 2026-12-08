@@ -32,6 +32,9 @@ var infoKinds = map[string]bool{
 // LookAt is true for a line the reader may want to look at: it changed something they see or use, or asks them to
 // do something (its words have a "To …" step); false for a line that needs nothing from them.
 func (c Change) LookAt() bool {
+	if c.ShowsNow == reasonNothingUsed {
+		return false // an icon or background of yours nothing used: nothing you see changed (review r30, R30-5)
+	}
 	switch c.Kind {
 	case ChangeFolderGrown, ChangeBuiltInMissing, ChangeScansCleared:
 		return true // the owner named these (2026-12-05)

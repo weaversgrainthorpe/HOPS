@@ -55,20 +55,19 @@ INSERT INTO slideshow_pictures (choice_id, position, picture_id) VALUES (2, 0, 2
 	}
 	lines := restoreReportLines(t, ns)
 	all := strings.Join(lines, "\n")
-	const tileSteps = ", so it was removed and HOPS now shows its plain icon. To choose another: open the dashboard, click the " +
-		"pencil in the top bar, then the tile's pencil, and pick an icon"
+	const iconUsed = `used your icon "Gone icon", whose picture HOPS couldn't find among its files, so it was removed and HOPS now ` +
+		`shows its plain icon. To choose another: open the dashboard, click the pencil in the top bar, then `
 	for _, want := range []string{
-		`Dashboard "Home", tab "Home": the tile "Jelly" in the folder "Apps" used a picture as its icon that HOPS couldn't find among its files` + tileSteps,
-		`Dashboard "Home", tab "Home": the tile "Sonarr" in the folder "Apps" used a picture as its icon that HOPS couldn't find among its files` + tileSteps,
-		`Dashboard "Home", tab "Home": the tab used a picture as its icon that HOPS couldn't find among its files, so it was removed and ` +
-			`HOPS now shows its plain icon. To choose another: open the dashboard, click the pencil in the top bar, then the pencil next to ` +
-			`the tab's name, and pick an icon`,
-		`Dashboard "Home": the dashboard's background picture was one HOPS couldn't find among its files, so it was removed and the ` +
-			`dashboard now shows what's behind it. To choose another: open the dashboard, click the pencil in the top bar, then Dashboard ` +
-			`in the bar at the bottom, and choose a background`,
-		`Dashboard "Home", tab "Home": the slideshow of the folder "Apps" used a picture that HOPS couldn't find among its files, so it ` +
-			`was removed and the slideshow goes on without it. To choose another: open the dashboard, click the pencil in the top bar, ` +
-			`then the folder's pencil, and choose a background`,
+		// R30-6: a place names which of your icons or backgrounds it used.
+		`Dashboard "Home", tab "Home": the tile "Jelly" in the folder "Apps" ` + iconUsed + `the tile's pencil, and pick an icon`,
+		`Dashboard "Home", tab "Home": the tile "Sonarr" in the folder "Apps" ` + iconUsed + `the tile's pencil, and pick an icon`,
+		`Dashboard "Home", tab "Home": the tab ` + iconUsed + `the pencil next to the tab's name, and pick an icon`,
+		`Dashboard "Home": the dashboard's background was your background "Gone bg", whose picture HOPS couldn't find among its ` +
+			`files, so it was removed and the dashboard now shows what's behind it. To choose another: open the dashboard, click ` +
+			`the pencil in the top bar, then Dashboard in the bar at the bottom, and choose a background`,
+		`Dashboard "Home", tab "Home": the slideshow of the folder "Apps" used your background "Gone bg", whose picture HOPS ` +
+			`couldn't find among its files, so it was removed and the slideshow goes on without it. To choose another: open the ` +
+			`dashboard, click the pencil in the top bar, then the folder's pencil, and choose a background`,
 		// R29-2: what was removed from Settings, used or not, as the upgrade says it.
 		`Icons: your icon "Gone icon" had lost its picture, so it was removed, and anything that used it now shows its plain icon. ` +
 			`To add it again: Settings › Icons, click Upload icons`,
@@ -106,10 +105,20 @@ func TestARestoreSaysAnUnusedIconItRemovedInTheUpgradesWords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `Icons: your icon "Gone icon" had lost its picture, so it was removed, and anything that used it now shows its plain ` +
-		`icon. To add it again: Settings › Icons, click Upload icons`
-	if lines := restoreReportLines(t, ns); len(lines) == 0 || !strings.Contains(strings.Join(lines, "\n"), want) {
-		t.Errorf("report %q, want the line %q", lines, want)
+	// R30-5: nothing used it, so it is said under Nothing to do.
+	want := `Icons: your icon "Gone icon" had lost its picture, so it was removed. Nothing used it. Nothing to do`
+	r, _ := reportOf(t, ns, RestoreReportKind)
+	found := false
+	for _, it := range r.Items {
+		if it.Words == want {
+			found = true
+			if it.LookAt {
+				t.Errorf("an icon nothing used is under You may want to look at")
+			}
+		}
+	}
+	if !found {
+		t.Errorf("report %q, want the line %q", restoreReportLines(t, ns), want)
 	}
 }
 
@@ -254,5 +263,40 @@ func TestARemovedWebsitePictureSaysWhereItsOldAddressIs(t *testing.T) {
 	missing := Change{Kind: ChangePictureMissing, Place: tile, ID: "l1", Field: "iconUrl", Old: "/icons/p.png", ShowsNow: reasonGenericIcon}
 	if w := missing.Words(); strings.Contains(w, "Removed pictures") {
 		t.Errorf("a missing file's line points at Removed pictures: %q", w)
+	}
+}
+
+// Review r30, R30-5 and R30-6, for the upgrade (one way with the restore): an icon of yours nothing used, removed with its
+// lost picture, is said under Nothing to do; a place that used one of yours names it.
+func TestAnUpgradeSaysAnUnusedIconAsNothingToDoAndNamesTheIconAPlaceUsed(t *testing.T) {
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v3_showcase_export.json",
+		`INSERT INTO icons (id, name, icon, category_id, color, image_url, is_preset) VALUES
+  ('upload-3', 'Lost', '', 'containers', '', '/icons/lost.png', 0), ('upload-4', 'Lost two', '', 'containers', '', '/icons/lost2.png', 0)`)
+	mustExec(t, in.db, `UPDATE config SET data = json_set(data, '$.dashboards[0].tabs[0].root.children[0].iconUrl', '/icons/lost2.png')`)
+	in.mustUpgrade()
+	ns, err := ListNotices(context.Background(), in.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, _ := reportOf(t, ns, upgradeNoticeKind)
+	look := map[string]bool{}
+	var all []string
+	for _, it := range r.Items {
+		look[it.Words] = it.LookAt
+		all = append(all, it.Words)
+	}
+	for w, wantLook := range map[string]bool{
+		`Icons: your icon "Lost" had lost its picture, so it was removed. Nothing used it. Nothing to do`: false,
+		`Icons: your icon "Lost two" had lost its picture, so it was removed, and anything that used it now shows its plain ` +
+			`icon. To add it again: Settings › Icons, click Upload icons`: true,
+	} {
+		got, ok := look[w]
+		if !ok || got != wantLook {
+			t.Errorf("the line %q (there: %v, look at: %v, want %v)\nall:\n%s", w, ok, got, wantLook, strings.Join(all, "\n"))
+		}
+	}
+	if !strings.Contains(strings.Join(all, "\n"), `used your icon "Lost two", whose picture HOPS couldn't find among its files, so `+
+		`it was removed and HOPS now shows its plain icon`) {
+		t.Errorf("the place doesn't name the icon it used:\n%s", strings.Join(all, "\n"))
 	}
 }

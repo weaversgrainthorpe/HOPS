@@ -239,6 +239,9 @@ func slideshowWords(c Change, s some) (string, bool) {
 	pictures := s.of("a", "picture", "pictures")
 	switch c.Kind {
 	case ChangePictureMissing:
+		if yours := yourPictureWords(c); yours != "" && s.one() {
+			return lineAt(c.Place, show+" used "+yours+", whose picture HOPS couldn't find among its files"+gone+". "+another), true
+		}
 		return lineAt(c.Place, show+" used "+pictures+" that HOPS couldn't find among its files"+gone+". "+another), true
 	case ChangePictureUnusable:
 		why := s.pick("wasn't a picture", "weren't pictures") + " HOPS can use"

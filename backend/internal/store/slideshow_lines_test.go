@@ -35,7 +35,8 @@ func TestASlideshowsRepeatedPicturesAreOneLineSayingHowMany(t *testing.T) {
 		slideshowWhere + `used 2 pictures that HOPS couldn't find among its files, so they were removed and the slideshow ` +
 			`goes on without them. ` + chooseOthers,
 		slideshowWhere + `used 2 pictures from websites, and HOPS couldn't copy them (the websites said they aren't ` +
-			`there), so they were removed and the slideshow goes on without them. ` + chooseOthers,
+			`there), so they were removed and the slideshow goes on without them. Their old addresses are on Settings › ` +
+			`Database › Removed pictures. ` + chooseOthers, // review r30, R30-2
 		slideshowWhere + `used 2 pictures from websites. HOPS now keeps its own copies of those pictures, so the ` +
 			`slideshow looks the same and keeps them even when the websites are down. Nothing to do`,
 		slideshowWhere + `had 2 built-in backgrounds that HOPS 3.2 doesn't have, so they were removed and the slideshow ` +

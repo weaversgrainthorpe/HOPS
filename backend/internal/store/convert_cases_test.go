@@ -321,7 +321,8 @@ func TestConvertPictures(t *testing.T) {
 	for id, want := range map[string]string{"c": missing + ", " + plain, "f": missing + ", " + plain,
 		"e": "used a picture as its icon that wasn't a picture HOPS can use, " + plain,
 		"o": "used a picture from its website as its icon. HOPS now keeps its own copy of that picture, so the tile looks the same",
-		"p": "used a picture from a website as its icon, and HOPS couldn't copy it, " + plain,
+		"p": "used a picture from a website as its icon, and HOPS couldn't copy it, so it was removed and HOPS now shows its plain icon. " +
+			"Its old address is on Settings › Database › Removed pictures. To choose another:", // review r30, R30-2
 		"q": "used a picture from a website as its icon that is one of HOPS's own built-in icons, so HOPS now uses its own. The tile looks exactly as before. Nothing to do",
 		"s": "has an icon HOPS 3.2 doesn't have, so it couldn't be shown and HOPS now shows its plain icon. To choose another:"} {
 		field := "iconUrl"

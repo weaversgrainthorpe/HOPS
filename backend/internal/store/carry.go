@@ -769,10 +769,17 @@ func makeMissingPlain(ctx context.Context, q querier, dir string, res *CarryResu
 					return nil, nil, failure(carryFailed, "removing a category nothing uses", err)
 				}
 			}
-			changes = append(changes, Change{Kind: ChangeListPictureMissing, Field: e.list.table, Old: e.name, Cause: name})
+			removed := Change{Kind: ChangeListPictureMissing, Field: e.list.table, Old: e.name, Cause: name}
+			if len(places[e.list.table][e.id]) == 0 {
+				removed.ShowsNow = reasonNothingUsed // nothing used it: nothing to do (review r30, R30-5)
+			}
+			changes = append(changes, removed)
 			for _, u := range places[e.list.table][e.id] {
 				c := madePlain(u, e.list.table == "backgrounds", kinds)
 				c.Cause = name
+				if c.Kind == ChangePictureMissing {
+					c.New = e.name // which of yours it used (review r30, R30-6)
+				}
 				if c.Field == "images" {
 					slideshows = append(slideshows, len(changes))
 				}

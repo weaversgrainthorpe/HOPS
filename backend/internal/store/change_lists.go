@@ -64,7 +64,9 @@ func PlaceKinds() []string {
 }
 
 // ShowsNowChoices are what can show in place of a removed picture (upgrade_changes.shows_now).
-var ShowsNowChoices = []string{reasonGenericIcon, reasonBehind, reasonSlideGone, reasonSlideshowEmpty}
+// reasonNothingUsed: an icon or background of yours removed with its picture that nothing used, so nothing shows
+// differently (review r30, R30-5).
+var ShowsNowChoices = []string{reasonGenericIcon, reasonBehind, reasonSlideGone, reasonSlideshowEmpty, reasonNothingUsed}
 
 // PlaceParts are the parts of a thing a line can be about (empty: the thing itself).
 var PlaceParts = []string{PartBackground, PartColourBackground}

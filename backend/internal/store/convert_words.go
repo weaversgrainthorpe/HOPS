@@ -567,6 +567,19 @@ func chooseAnother(c Change) string {
 	return "To choose another: " + editWords(c.Place) + ", and pick an icon"
 }
 
+// yourPictureWords names the icon or background of yours a removed picture was (New, its name: `your icon "Router"`);
+// "" when it wasn't one of yours with a name.
+func yourPictureWords(c Change) string {
+	name := textOf(c.New)
+	if name == "" {
+		return ""
+	}
+	if isBackgroundField(c) {
+		return "your background " + quotedText(name)
+	}
+	return "your icon " + quotedText(name)
+}
+
 // ownBackground: the line is about a tab's or a dashboard's own background picture, said as "the tab's background
 // picture …" (review 3.6c list r5, R5-3), so a line for several says "each tab's background picture …".
 func ownBackground(c Change) bool {
@@ -657,6 +670,19 @@ func WordsFor(c Change) string {
 		return lineAt(c.Place, pic+" used a picture that is the same as "+quotedText(textOf(c.New))+" in "+yoursList(c)+
 			", so HOPS keeps one copy and uses it here too. "+looksTheSame(c)+". "+nothingToDo)
 	case ChangePictureMissing:
+		// Which of your icons or backgrounds it was, when it was one of yours with a name (review r30, R30-6).
+		if yours := yourPictureWords(c); yours != "" {
+			if ownBackground(c) {
+				return lineAt(c.Place, thingAlone(c.Place)+"'s background was "+yours+", whose picture HOPS couldn't find among "+
+					"its files, so it was removed and "+showsNow(c)+". "+chooseAnother(c))
+			}
+			as := ""
+			if c.Field == "value" {
+				as = " as its background"
+			}
+			return lineAt(c.Place, pic+" used "+yours+as+", whose picture HOPS couldn't find among its files, so it was removed "+
+				"and "+showsNow(c)+". "+chooseAnother(c))
+		}
 		if ownBackground(c) {
 			return lineAt(c.Place, thingAlone(c.Place)+"'s background picture was one HOPS couldn't find among its files, so it "+
 				"was removed and "+showsNow(c)+". "+chooseAnother(c))

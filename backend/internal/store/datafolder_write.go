@@ -39,6 +39,13 @@ type PlannedCopy struct {
 // removedEntry is one picture that couldn't be kept, with where it was used (the removed-pictures list).
 type removedEntry struct{ pic RemovedPicture }
 
+// listedRemoval is an icon or background of yours removed with its picture (FolderConverted.listed).
+type listedRemoval struct {
+	at        int    // its line in Changes
+	key, name string // its removed-pictures key ("<kind>\x00<address shown>") and its name
+	own       string // its own use's place (the list itself), not a use by anything else
+}
+
 // FolderConverted is what Write did, for Pictures and Finish.
 type FolderConverted struct {
 	Changes []Change
@@ -58,8 +65,11 @@ type FolderConverted struct {
 	offeredOutside map[string]*outsideCopy
 	removed        []*removedEntry
 	byAddr         map[string]*removedEntry // "<kind>\x00<address shown>"
-	bgCats         map[string]string        // an old background category's id → its pointer now
-	bgCatNames     map[string]string        // an old background category's id → its name, for a second with that id
+	// listed: each icon or background of yours removed with its picture, its line in Changes and its own use (Your
+	// icons/backgrounds › …), so Finish can say one nothing used as such and name it where it was used (review r30).
+	listed     []listedRemoval
+	bgCats     map[string]string // an old background category's id → its pointer now
+	bgCatNames map[string]string // an old background category's id → its name, for a second with that id
 	// Carried: the older HOPS's backup notices raised as notices (notices()), each with its old sentence as its
 	// technical side, which the upgrade logs once after its commit (fix round 25: no screen shows it).
 	Carried []NewNotice
@@ -202,11 +212,8 @@ func (r *FolderConverted) picture(list, address string) (b []byte, f *oldFile, u
 
 // remove adds a picture that couldn't be kept to the removed-pictures list (once per address), with a use.
 func (r *FolderConverted) remove(kind, address, reason string, use RemovedUse) {
-	addr := shown(address)
-	if f, named := r.df.fromFolder(address); named && f != nil {
-		addr = f.rel
-	}
-	k := kind + "\x00" + addr
+	k := r.removedKey(kind, address)
+	addr := k[len(kind)+1:]
 	e := r.byAddr[k]
 	if e == nil {
 		e = &removedEntry{pic: RemovedPicture{Kind: kind, Address: addr, Reason: reason}}
@@ -216,6 +223,15 @@ func (r *FolderConverted) remove(kind, address, reason string, use RemovedUse) {
 	if use.Place != "" {
 		e.pic.Uses = append(e.pic.Uses, use)
 	}
+}
+
+// removedKey is a removed picture's key in byAddr: its kind and its address as shown (a data-folder file by its path).
+func (r *FolderConverted) removedKey(kind, address string) string {
+	addr := shown(address)
+	if f, named := r.df.fromFolder(address); named && f != nil {
+		addr = f.rel
+	}
+	return kind + "\x00" + addr
 }
 
 // bring brings the picture at address into list through the door, as name in category, at most once per
@@ -320,6 +336,7 @@ func (r *FolderConverted) listRemoved(list, kind, addr, name string, u *unkept, 
 	default:
 		r.note(Change{Kind: ChangeListPictureUnusable, Field: list, Old: name, New: shown(addr), Reason: u.change})
 	}
+	r.listed = append(r.listed, listedRemoval{at: len(r.Changes) - 1, key: r.removedKey(kind, addr), name: name, own: use.Place})
 	r.remove(kind, addr, u.removal, use)
 }
 
@@ -831,7 +848,14 @@ func (r *FolderConverted) needs(id int64, h string, f *oldFile) (bool, error) {
 // removals writes the removed-pictures list for event: the data folder's own, and the dashboards' (each
 // removed outside or missing picture, with every place it was used), and its notice.
 func (r *FolderConverted) removals(event string, docChanges []Change, now int64) error {
-	for _, ch := range docChanges {
+	yours := map[string]string{} // a removed picture's key → the name of your icon or background it was
+	for _, l := range r.listed {
+		if _, ok := yours[l.key]; !ok {
+			yours[l.key] = l.name
+		}
+	}
+	for i := range docChanges {
+		ch := docChanges[i]
 		addr := textOf(ch.Old)
 		if addr == "" || isDataAddress(addr) {
 			continue
@@ -839,6 +863,9 @@ func (r *FolderConverted) removals(event string, docChanges []Change, now int64)
 		kind, list := "icon", "icons"
 		if ch.Field == "value" || ch.Field == "images" {
 			kind, list = "background", "backgrounds"
+		}
+		if name := yours[r.removedKey(kind, addr)]; ch.Kind == ChangePictureMissing && name != "" && textOf(ch.New) == "" {
+			docChanges[i].New = name // which of yours it used (review r30, R30-6)
 		}
 		use := RemovedUse{Dashboard: ch.Place.Dashboard, Place: placeText(ch.Place)}
 		switch ch.Kind {
@@ -859,6 +886,18 @@ func (r *FolderConverted) removals(event string, docChanges []Change, now int64)
 		}
 		if ok {
 			copied[list]++
+		}
+	}
+	// An icon or background of yours that nothing else used: nothing you see changed (review r30, R30-5).
+	for _, l := range r.listed {
+		used := false
+		if e := r.byAddr[l.key]; e != nil {
+			for _, u := range e.pic.Uses {
+				used = used || u.Place != l.own
+			}
+		}
+		if !used {
+			r.Changes[l.at].ShowsNow = reasonNothingUsed
 		}
 	}
 	rem := Removal{At: now, Event: event, CopiedIcons: copied["icons"], CopiedBackgrounds: copied["backgrounds"]}

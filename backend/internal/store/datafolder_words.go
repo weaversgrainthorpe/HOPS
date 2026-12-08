@@ -177,10 +177,16 @@ func folderWords(c Change) (string, bool) {
 		area, one, upload = "Backgrounds", "background", "Settings › Backgrounds, click Upload backgrounds"
 		lost = "anything that used it now shows what's behind it"
 	}
+	// What it did to your things, then what to do: for one nothing used, nothing (review r30, R30-5).
+	removed := func(pointer string) string {
+		if c.ShowsNow == reasonNothingUsed {
+			return "so it was removed. Nothing used it. " + pointer + nothingToDo
+		}
+		return "so it was removed, and " + lost + ". " + pointer + "To add it again: " + upload
+	}
 	switch c.Kind {
 	case ChangeListPictureMissing:
-		return area + ": your " + one + " " + name + " had lost its picture, so it was removed, and " + lost + ". To add it " +
-			"again: " + upload, true
+		return area + ": your " + one + " " + name + " had lost its picture, " + removed(""), true
 	case ChangeListPictureMerged:
 		return area + ": your " + one + "s " + name + " and " + quotedText(textOf(c.New)) + " were exactly the same picture, so " +
 			"they are now one, " + quotedText(textOf(c.New)) + ", and anything that used " + name + " uses it. " + nothingToDo, true
@@ -192,14 +198,13 @@ func folderWords(c Change) (string, bool) {
 		case reasonNotAddress:
 			why = "wasn't at an address HOPS can use"
 		}
-		return area + ": your " + one + " " + name + " " + why + ", so it was removed, and " + lost + ". To add it again: " +
-			upload, true
+		return area + ": your " + one + " " + name + " " + why + ", " + removed(""), true
 	case ChangeListOutsideCopied:
 		return area + ": your " + one + " " + name + " was a picture from a website. HOPS now keeps its own copy, so it " +
 			"looks the same and works even when the website is down. " + nothingToDo, true
 	case ChangeListOutsideRemoved:
 		return area + ": your " + one + " " + name + " was a picture from a website, and HOPS couldn't copy it" +
-			removalWhyBrackets(c.Reason) + ", so it was removed, and " + lost + ". " + oldAddressKept + "To add it again: " + upload, true
+			removalWhyBrackets(c.Reason) + ", " + removed(oldAddressKept), true
 	case ChangeListOutsideBuiltIn:
 		return area + ": your " + one + " " + name + " was a picture from a website that is one of HOPS's own built-in " +
 			"icons, so HOPS now uses its own. It looks the same. " + nothingToDo, true
