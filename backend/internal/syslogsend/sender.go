@@ -352,7 +352,7 @@ func (s *Sender) fail(gen uint64, cfg Config, err error) {
 		// Logged on this computer only (never sent through itself), once per
 		// failure, not once per attempt.
 		slog.WarnContext(logbuf.LocalOnly(context.Background()), "syslog: can't send log lines; they wait (up to 1000) and HOPS keeps trying",
-			"component", "syslog", "server", cfg.Target(), "protocol", cfg.Protocol, "error", detail)
+			"component", "syslog", "server", cfg.Target(), "protocol", cfg.Protocol, "error", detail, "cause", err.Error())
 	}
 }
 

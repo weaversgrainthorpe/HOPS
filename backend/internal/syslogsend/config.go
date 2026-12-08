@@ -320,17 +320,13 @@ func Reason(err error) string {
 	if errors.As(err, &he) {
 		return "the TLS handshake failed"
 	}
-	return lastPart(err.Error())
+	// A cause HOPS has no phrase for: plain words, never the network library's (round 29); the sender's failure line
+	// in HOPS's log carries them.
+	return reasonUnknown
 }
 
-// lastPart is the end of a Go network error ("dial tcp 1.2.3.4:514:
-// connect: something" → "something").
-func lastPart(s string) string {
-	if i := strings.LastIndex(s, ": "); i >= 0 {
-		return s[i+2:]
-	}
-	return s
-}
+// reasonUnknown is Reason for a cause HOPS has no plain phrase for.
+const reasonUnknown = "a fault HOPS has no plain words for (" + plainerr.LogsHaveReason + ")"
 
 // Describe is a failure in a sentence, with what to do where that helps:
 // "Couldn't connect to 192.168.1.5:514: nothing is listening at that address."
@@ -356,7 +352,7 @@ func Describe(c Config, err error) string {
 	case reason == "it didn't answer in TLS":
 		return fmt.Sprintf("Connected to %s, but it didn't answer in TLS. Is that port plain TCP? Choose TCP, or the server's TLS port (usually 6514).", target)
 	case errors.As(err, &he):
-		return fmt.Sprintf("Connected to %s, but the TLS handshake failed: %s.", target, lastPart(he.Error()))
+		return fmt.Sprintf("Connected to %s, but the TLS handshake failed. Check that the port is the server's TLS port (usually 6514). %s.", target, plainerr.LogsHaveReason)
 	case errors.As(err, &we):
 		return fmt.Sprintf("Connected to %s, but sending failed: %s.", target, reason)
 	}

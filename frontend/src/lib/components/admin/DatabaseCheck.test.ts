@@ -183,7 +183,6 @@ describe('DatabaseCheck', () => {
         result({
           outcome: 'damaged',
           physical: 'damaged',
-          damagedReason: "part of the database file can't be read correctly",
           count: 1,
           findings: [{ kind: 'damaged', text: "Part of the database file can't be read correctly.", ...({ detail: 'Tree 5 page 5: btreeInitPage() returns error code 11' } as object) }]
         })
@@ -203,7 +202,7 @@ describe('DatabaseCheck', () => {
     vi.mocked(getDatabaseCheck).mockResolvedValue({
       running: false,
       last: result({ trigger: 'backup', full: false }),
-      damaged: { reason: "part of the database file can't be read correctly", since: '2026-11-24T08:00:00Z', byFull: true }
+      damaged: { since: '2026-11-24T08:00:00Z', byFull: true }
     });
     render(DatabaseCheck);
     const box = await screen.findByTestId('database-check-damaged');
@@ -217,8 +216,8 @@ describe('DatabaseCheck', () => {
   it('damaged: no bracket of the check\'s words, from the record or the last check (review R27-4)', async () => {
     vi.mocked(getDatabaseCheck).mockResolvedValue({
       running: false,
-      last: result({ outcome: 'damaged', physical: 'damaged', damagedReason: 'row 7 missing from index idx_items', count: 0 }),
-      damaged: { reason: 'row 9 missing from index idx_tabs', since: '2026-11-24T08:00:00Z', byFull: true }
+      last: result({ outcome: 'damaged', physical: 'damaged', count: 0, ...({ damagedReason: 'row 7 missing from index idx_items' } as object) }),
+      damaged: { since: '2026-11-24T08:00:00Z', byFull: true, ...({ reason: 'row 9 missing from index idx_tabs' } as object) }
     });
     render(DatabaseCheck);
     const box = await screen.findByTestId('database-check-damaged');

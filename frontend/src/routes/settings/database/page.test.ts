@@ -48,8 +48,8 @@ describe('/settings/database', () => {
 	it('a damaged database points to Settings › Backups to restore', async () => {
 		vi.mocked(getDatabaseCheck).mockResolvedValue({
 			running: false,
-			last: { ...result, outcome: 'damaged', physical: 'damaged', damagedReason: 'part of the file can\'t be read', findings: [{ kind: 'damaged', text: 'X.' }], count: 1 },
-			damaged: { reason: 'part of the file can\'t be read', since: '2026-11-25T08:00:00Z' }
+			last: { ...result, outcome: 'damaged', physical: 'damaged', findings: [{ kind: 'damaged', text: 'X.' }], count: 1 },
+			damaged: { since: '2026-11-25T08:00:00Z' }
 		} as never);
 		render(Page);
 		const box = await screen.findByTestId('database-check-damaged');

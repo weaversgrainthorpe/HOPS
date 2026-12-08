@@ -31,7 +31,6 @@ export interface CheckResult {
 	checkedAt: string;
 	tookMs: number;
 	physical: PhysicalState | string;
-	damagedReason?: string;
 	count: number;
 	findings: CheckFinding[];
 	unchecked?: string[];
@@ -110,7 +109,6 @@ export interface UncheckedBackup {
 
 /** The damage HOPS has on record, whatever the latest check said (a quick check can't see all of it). */
 export interface DamageOnRecord {
-	reason: string;
 	/** When it was first found (UTC). */
 	since: string;
 	byFull?: boolean;
@@ -271,7 +269,6 @@ function parseResult(raw: unknown): CheckResult {
 		checkedAt: o.checkedAt,
 		tookMs: typeof o.tookMs === 'number' ? o.tookMs : 0,
 		physical: typeof o.physical === 'string' ? o.physical : PHYSICAL_STATE.unchecked,
-		...(typeof o.damagedReason === 'string' && o.damagedReason ? { damagedReason: o.damagedReason } : {}),
 		count: o.count,
 		findings: o.findings.map(parseFinding),
 		...(Array.isArray(o.unchecked) ? { unchecked: o.unchecked.filter((u): u is string => typeof u === 'string') } : {}),
@@ -303,8 +300,8 @@ export function parseCheckStatus(raw: unknown): CheckStatus {
 function parseDamage(raw: unknown): { damaged?: DamageOnRecord } {
 	if (raw === undefined || raw === null) return {};
 	const d = raw as Record<string, unknown>;
-	if (typeof d !== 'object' || typeof d.reason !== 'string' || typeof d.since !== 'string') throw new Error(UNREADABLE);
-	return { damaged: { reason: d.reason, since: d.since, ...(d.byFull === true ? { byFull: true } : {}) } };
+	if (typeof d !== 'object' || typeof d.since !== 'string') throw new Error(UNREADABLE);
+	return { damaged: { since: d.since, ...(d.byFull === true ? { byFull: true } : {}) } };
 }
 
 /** When a check ran, in words. */

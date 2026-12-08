@@ -173,3 +173,12 @@ describe('databaseCheck parts', () => {
     ).toBe('problems');
   });
 });
+
+// Round 29 (r28 leftover, no dead fields): the server no longer sends the damage's reason (nothing shows it), so a
+// record of damage with only its time is read, never "couldn't be read".
+describe('the damage on record without a reason (round 29)', () => {
+	it('is read from its time alone', () => {
+		const s = parseCheckStatus({ running: false, last: null, damaged: { since: '2026-12-08T10:00:00Z' } });
+		expect(s.damaged).toEqual({ since: '2026-12-08T10:00:00Z' });
+	});
+});

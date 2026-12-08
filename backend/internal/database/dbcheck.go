@@ -135,8 +135,9 @@ type CheckResult struct {
 	TookMs    int64     `json:"tookMs"`
 	// Physical is PhysicalSound, PhysicalDamaged or PhysicalUnchecked.
 	Physical string `json:"physical"`
-	// DamagedReason is the damage in plain words, for the notice.
-	DamagedReason string `json:"damagedReason,omitempty"`
+	// DamagedReason is the damage in plain words, for the old manager's health record (HOPS's own; never sent: the page
+	// says "HOPS's database is damaged" in its own words, round 29).
+	DamagedReason string `json:"-"`
 	// Count is every problem found; Findings the first maxKeptFindings.
 	Count    int            `json:"count"`
 	Findings []CheckFinding `json:"findings"`
@@ -313,7 +314,8 @@ type CheckStatus struct {
 
 // DamageOnRecord is the damage the check has on record.
 type DamageOnRecord struct {
-	Reason string `json:"reason"`
+	// Reason is the damage in plain words, kept by HOPS; never sent (nothing on the page shows it: round 29).
+	Reason string `json:"-"`
 	// Since is when it was first found (UTC).
 	Since string `json:"since"`
 	// ByFull: only the full check found it (a quick check can't see it).
