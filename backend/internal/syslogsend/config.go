@@ -325,8 +325,9 @@ func Reason(err error) string {
 	return reasonUnknown
 }
 
-// reasonUnknown is Reason for a cause HOPS has no plain phrase for.
-const reasonUnknown = "a fault HOPS has no plain words for (" + plainerr.LogsHaveReason + ")"
+// reasonUnknown is Reason for a cause HOPS has no plain phrase for: the reader's side (review r28-29, R29-9); the
+// technical words are in HOPS's log, which every sentence that says it points at.
+const reasonUnknown = "an unexpected network fault"
 
 // Describe is a failure in a sentence, with what to do where that helps:
 // "Couldn't connect to 192.168.1.5:514: nothing is listening at that address."
@@ -355,6 +356,9 @@ func Describe(c Config, err error) string {
 		return fmt.Sprintf("Connected to %s, but the TLS handshake failed. Check that the port is the server's TLS port (usually 6514). %s.", target, plainerr.LogsHaveReason)
 	case errors.As(err, &we):
 		return fmt.Sprintf("Connected to %s, but sending failed: %s.", target, reason)
+	case reason == reasonUnknown:
+		return fmt.Sprintf("Couldn't connect to %s. Check that Server and Port are your syslog server's, then click Send a test "+
+			"line on Settings › Global settings. %s.", target, plainerr.LogsHaveReason)
 	}
 	return fmt.Sprintf("Couldn't connect to %s: %s.", target, reason)
 }
