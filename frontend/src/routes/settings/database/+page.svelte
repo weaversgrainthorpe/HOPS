@@ -10,7 +10,7 @@
 
 <h2 class="section-title">Database</h2>
 <p class="lede">
-  See whether HOPS's database is sound, and any problems in your saved data, with where each one is. Checking never
-  changes anything. Only Remove them, under Outside pictures, changes something.
+  Check database makes sure your saved dashboards aren't damaged. If something is wrong, it lists each problem and
+  where to find it. Running the check doesn't change anything.
 </p>
 <DatabaseCheck onfinished={() => void refreshServerNotices()} />

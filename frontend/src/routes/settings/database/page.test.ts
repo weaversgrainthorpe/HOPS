@@ -35,7 +35,10 @@ describe('/settings/database', () => {
 		vi.mocked(startDatabaseCheck).mockResolvedValue({ started: true, status: { running: false, last: result } as never });
 		render(Page);
 		expect(screen.getByRole('heading', { name: 'Database', level: 2 })).toBeTruthy();
-		expect(document.querySelector('.lede')?.textContent?.replace(/\s+/g, ' ')).toContain('Checking never changes anything.');
+		// The owner's agreed words (2026-12-08), exactly.
+		expect(document.querySelector('.lede')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			"Check database makes sure your saved dashboards aren't damaged. If something is wrong, it lists each problem and where to find it. Running the check doesn't change anything."
+		);
 		const button = await screen.findByRole('button', { name: /Check database/ });
 		await fireEvent.click(button);
 		expect(await screen.findByTestId('database-check-ok')).toHaveTextContent('No problems found');
