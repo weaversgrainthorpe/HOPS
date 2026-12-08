@@ -42,18 +42,14 @@ const (
 	removalSave       = "save"
 )
 
-// unusableRemoval is the removed-pictures reason and detail for a picture HOPS couldn't use, from the change's
-// reason: the one mapping between the two (the lists' pictures and the dashboards' alike).
-func unusableRemoval(changeReason string) (reason, detail string) {
-	switch changeReason {
-	case reasonTooBig:
-		return removalTooBig, ""
-	case reasonNotAddress:
-		return removalNotPicture, notAddressDetail
-	case reasonEmptyFile:
-		return removalNotPicture, "an empty file"
+// unusableRemoval is the removed-pictures reason for a picture HOPS couldn't use, from the change's reason: the one
+// mapping between the two (the lists' pictures and the dashboards' alike). The change's own line, logged with its
+// reason (logListed), says which of them it was.
+func unusableRemoval(changeReason string) string {
+	if changeReason == reasonTooBig {
+		return removalTooBig
 	}
-	return removalNotPicture, ""
+	return removalNotPicture
 }
 
 // The backups' reasons (BackupReasons) the conversion gives by name.

@@ -38,6 +38,9 @@ func created(t *testing.T) *sql.DB {
 // the code, so a column the code gets wrong (missing, extra, misnamed, wrong type or order) fails.
 // Discovery's scan tables and the detectors came in phase 1.7 (owner, 2026-11-28: "Discovery tables move to
 // phase 1.7"; "Yes, with the scan tables in 1.7").
+// Fix round 28 (owner "ok", 2026-12-08: no dead fields): no column keeps an error's raw words that nothing reads
+// (tile_status.error_detail, removed_pictures.detail and scan.failure_detail went); the cause is written to HOPS's log
+// when it happens.
 var wantTables = map[string]string{
 	// §2.1
 	"dashboards": "id TEXT, name TEXT, path TEXT, position INTEGER, revision INTEGER, admin_only INTEGER, " +
@@ -78,7 +81,7 @@ var wantTables = map[string]string{
 	"slideshow_pictures": "choice_id INTEGER, position INTEGER, picture_id INTEGER",
 	// §2.6
 	"tile_status": "item_id TEXT, checked_at INTEGER, response_ms INTEGER, outcome TEXT, " +
-		"http_code INTEGER, error_detail TEXT, failing_since_at INTEGER",
+		"http_code INTEGER, failing_since_at INTEGER",
 	// §2.7
 	"settings": "id INTEGER, server_port INTEGER, server_listen TEXT, log_level TEXT, " +
 		"login_rate_limit_per_min INTEGER, session_lifetime_hours INTEGER, session_idle_hours INTEGER, " +
@@ -130,11 +133,11 @@ var wantTables = map[string]string{
 	// §2.13
 	"picture_removals": "id INTEGER, happened_at INTEGER, event TEXT, file_name TEXT, copied_icons INTEGER, " +
 		"copied_backgrounds INTEGER",
-	"removed_pictures":     "removal_id INTEGER, position INTEGER, kind TEXT, address TEXT, reason TEXT, detail TEXT",
+	"removed_pictures":     "removal_id INTEGER, position INTEGER, kind TEXT, address TEXT, reason TEXT",
 	"removed_picture_uses": "removal_id INTEGER, position INTEGER, use_no INTEGER, dashboard TEXT, place TEXT",
 	// §2.11 (phase 1.7, with the controller's rulings of 2026-11-28: A–H)
 	"scan": "id INTEGER, source TEXT, ranges TEXT, intensity TEXT, domain_tried TEXT, state TEXT, started_at INTEGER, " +
-		"finished_at INTEGER, progress_total INTEGER, progress_done INTEGER, failure TEXT, failure_detail TEXT, " +
+		"finished_at INTEGER, progress_total INTEGER, progress_done INTEGER, failure TEXT, " +
 		"time_limit_minutes INTEGER, warnings_lost INTEGER, run_token INTEGER, private_entries_left_out INTEGER, file_found INTEGER, file_not_read INTEGER, " +
 		"file_nmap_other INTEGER, file_nmap_skipped INTEGER, file_nmap_unreadable INTEGER, file_caddy_unreadable INTEGER, " +
 		"file_json_unreadable INTEGER, file_npm_unreadable INTEGER, file_caddy_no_sites INTEGER, file_proxy_local INTEGER, " +

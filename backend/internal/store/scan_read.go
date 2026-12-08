@@ -38,7 +38,7 @@ type LatestScan struct {
 	State                                  string
 	StartedAt, FinishedAt                  int64
 	ProgressTotal, ProgressDone            int
-	Failure, FailureDetail                 string
+	Failure                                string
 	TimeLimitMinutes                       int
 	FailureWords                           string // "" unless it failed
 	WarningsLost                           bool
@@ -91,19 +91,19 @@ type ShownResult struct {
 // ReadScan reads the latest scan, whole; nil when there is none (never scanned, or cleared).
 func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 	s := &LatestScan{}
-	var ranges, intensity, domain, failure, detail sql.NullString
+	var ranges, intensity, domain, failure sql.NullString
 	var finished, limit sql.NullInt64
 	var lost, private int
 	f := make([]sql.NullInt64, len(fileFacts))
 	targets := []any{&s.Source, &ranges, &intensity, &domain, &s.State, &s.StartedAt, &finished, &s.ProgressTotal,
-		&s.ProgressDone, &failure, &detail, &limit, &lost, &private}
+		&s.ProgressDone, &failure, &limit, &lost, &private}
 	var cols []string
 	for i, ff := range fileFacts {
 		targets = append(targets, &f[i])
 		cols = append(cols, ff.col)
 	}
 	err := q.QueryRowContext(ctx, `SELECT source, ranges, intensity, domain_tried, state, started_at, finished_at,
-  progress_total, progress_done, failure, failure_detail, time_limit_minutes, warnings_lost, private_entries_left_out, `+strings.Join(cols, ", ")+
+  progress_total, progress_done, failure, time_limit_minutes, warnings_lost, private_entries_left_out, `+strings.Join(cols, ", ")+
 		` FROM scan WHERE id = 1`).Scan(targets...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -112,7 +112,7 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 		return nil, readScanFailed("reading the scan", err)
 	}
 	s.Ranges, s.Intensity, s.DomainTried = ranges.String, intensity.String, domain.String
-	s.FinishedAt, s.Failure, s.FailureDetail, s.TimeLimitMinutes = finished.Int64, failure.String, detail.String, int(limit.Int64)
+	s.FinishedAt, s.Failure, s.TimeLimitMinutes = finished.Int64, failure.String, int(limit.Int64)
 	if s.Failure != "" {
 		s.FailureWords = scanFailureWords(s.Failure, s.TimeLimitMinutes)
 	}

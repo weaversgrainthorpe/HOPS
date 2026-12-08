@@ -236,8 +236,7 @@ func SetScanProgress(ctx context.Context, db *sql.DB, run Run, done, total int) 
 // ScanEnd is how a scan ended.
 type ScanEnd struct {
 	State            string // complete, cancelled or failed
-	Failure          string // a failed scan's ScanFailures kind
-	Detail           string // the raw technical detail, shown only behind Details
+	Failure          string // a failed scan's ScanFailures kind (its technical side goes to HOPS's log where it fails)
 	TimeLimitMinutes int    // a time-limit failure's limit
 	At               int64
 }
@@ -245,15 +244,15 @@ type ScanEnd struct {
 // FinishScan writes the scan's end, only while it is still running: a scan that ended meanwhile is never
 // overwritten (it answers false then).
 func FinishScan(ctx context.Context, db *sql.DB, run Run, e ScanEnd) (bool, error) {
-	ok := (e.State == "complete" || e.State == "cancelled") && e.Failure == "" && e.Detail == "" ||
+	ok := (e.State == "complete" || e.State == "cancelled") && e.Failure == "" ||
 		e.State == "failed" && contains(ScanFailures, e.Failure)
 	if !ok || (e.Failure == "time-limit") != (e.TimeLimitMinutes > 0) || e.At <= 0 {
 		return false, refusedScan(scanBadValue, fmt.Sprintf("end %+v", e))
 	}
 	changed := false
 	err := inRun(ctx, db, run, false, func(q querier) error {
-		r, err := q.ExecContext(ctx, `UPDATE scan SET state = ?, finished_at = ?, failure = ?, failure_detail = ?,
-  time_limit_minutes = ? WHERE id = 1 AND state = 'running'`, e.State, e.At, nullText(e.Failure), nullText(e.Detail),
+		r, err := q.ExecContext(ctx, `UPDATE scan SET state = ?, finished_at = ?, failure = ?,
+  time_limit_minutes = ? WHERE id = 1 AND state = 'running'`, e.State, e.At, nullText(e.Failure),
 			nullCount(e.TimeLimitMinutes))
 		if err != nil {
 			return failure(scanWriteFailed, "writing the scan's end", err)
@@ -837,7 +836,7 @@ type Warning struct {
 	Kind         string
 	Subject      string
 	Count, Total int
-	Detail       string // the raw technical detail
+	Detail       string // a cause its words name, in brackets (warningWordsIn)
 	Known        bool   // read: a kind HOPS names
 	Words        string // read
 }

@@ -13,7 +13,7 @@ func TestARemovalIsListedWithEveryPictureAndUse(t *testing.T) {
 	ctx := context.Background()
 	id, err := RecordRemoval(ctx, db, Removal{At: 9, Event: "import", FileName: "hops-export.json", CopiedIcons: 2,
 		Pictures: []RemovedPicture{
-			{Kind: "icon", Address: "https://example.com/a.png", Reason: "unreached", Detail: "dial tcp",
+			{Kind: "icon", Address: "https://example.com/a.png", Reason: "unreached",
 				Uses: []RemovedUse{{Dashboard: "Home", Place: `tab "Home" › tile "Plex"`}, {Dashboard: "Home", Place: `tab "Media"`}}},
 			{Kind: "background", Address: "b.jpg", Reason: "missing"},
 		}})
@@ -68,13 +68,13 @@ func TestARemovalThatBreaksARuleWritesNothing(t *testing.T) {
 	}
 }
 
-func TestRemovalsKeepEveryDetailInOrderAndEachUseOnItsPicture(t *testing.T) {
+func TestRemovalsKeepEveryPictureInOrderAndEachUseOnItsPicture(t *testing.T) {
 	db := created(t)
 	ctx := context.Background()
 	if _, err := RecordRemoval(ctx, db, Removal{At: 5, Event: "upgrade", Pictures: []RemovedPicture{
-		{Kind: "icon", Address: "a.png", Reason: "missing", Detail: "no file a",
+		{Kind: "icon", Address: "a.png", Reason: "missing",
 			Uses: []RemovedUse{{Dashboard: "One", Place: "first use of a"}}},
-		{Kind: "background", Address: "b.jpg", Reason: "too-big", Detail: "40 MB",
+		{Kind: "background", Address: "b.jpg", Reason: "too-big",
 			Uses: []RemovedUse{{Dashboard: "Two", Place: "first use of b"}, {Dashboard: "Two", Place: "second use of b"}}},
 	}}); err != nil {
 		t.Fatal(err)
@@ -91,8 +91,8 @@ func TestRemovalsKeepEveryDetailInOrderAndEachUseOnItsPicture(t *testing.T) {
 		t.Fatalf("not newest first: %+v", list)
 	}
 	p := list[1].Pictures
-	if len(p) != 2 || p[0].Detail != "no file a" || p[1].Detail != "40 MB" {
-		t.Fatalf("details %+v", p)
+	if len(p) != 2 || p[0].Address != "a.png" || p[0].Reason != "missing" || p[1].Address != "b.jpg" || p[1].Reason != "too-big" {
+		t.Fatalf("pictures %+v", p)
 	}
 	if len(p[0].Uses) != 1 || p[0].Uses[0].Place != "first use of a" ||
 		len(p[1].Uses) != 2 || p[1].Uses[0].Place != "first use of b" || p[1].Uses[1].Place != "second use of b" {

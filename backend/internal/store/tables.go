@@ -366,7 +366,6 @@ func tileStatusTable() Table {
 		atLeast("response_ms", "INTEGER", 0),
 		choice("outcome", "TEXT NOT NULL", StatusOutcomes),
 		between("http_code", "INTEGER", 100, 599),
-		col("error_detail", "TEXT"),        // the raw technical detail, shown only behind Details
 		col("failing_since_at", "INTEGER"), // empty while it isn't failing
 	},
 		Checks: []Check{
@@ -464,7 +463,9 @@ func noticesTable() Table {
 		col("raised_at", "INTEGER NOT NULL"),
 		atLeast("count", "INTEGER", 1),
 		col("about_at", "INTEGER"),
-		col("detail", "TEXT"), // raw technical detail, shown only behind Details
+		// detail: the technical side of the restore's own notices, read back to write it to HOPS's log once the restore
+		// is in place (detailReadLater, logRestored); never shown, and empty for every other kind.
+		col("detail", "TEXT"),
 	}, Keys: []string{"UNIQUE (kind, subject)"},
 		// One notice per kind and subject, "no subject" counted as one: SQL's UNIQUE (kind, subject) lets in any
 		// number of rows with no subject (owner/controller, 2026-11-28, phase 1.6 Q3).
@@ -479,7 +480,7 @@ func noticeItemsTable() Table {
 		// What is true of the subject: a fact the notice's kind words (batch-2 review C7; decision 12, checked by
 		// HOPS's code). The words come from code when shown, never stored.
 		custom("kind", "TEXT NOT NULL", "a fact HOPS's code names, starting with a lower-case letter", "kind GLOB '[a-z]*'"),
-		col("detail", "TEXT"), // raw technical detail: written to HOPS's log when raised, never shown in the list
+		col("detail", "TEXT"), // raw technical detail: written to HOPS's log (a restore's, once it is in place), never shown
 	}, Keys: []string{"PRIMARY KEY (notice_id, position)"}}
 }
 
@@ -587,6 +588,8 @@ func versionCheckTable() Table {
 		oneRow(),
 		col("last_try_at", "INTEGER NOT NULL"),
 		choice("last_try", "TEXT NOT NULL", VersionTries),
+		// failure_detail: the plain words the update check shows for its last failed try (updatecheck's ErrText…, never
+		// a raw error), read back by ReadVersionCheck.
 		col("failure_detail", "TEXT"),
 		col("latest_version", "TEXT"), // from the last check that worked
 		col("latest_url", "TEXT"),
@@ -669,7 +672,6 @@ func removedPicturesTable() Table {
 		choice("kind", "TEXT NOT NULL", PictureKinds),
 		col("address", "TEXT NOT NULL"), // the outside address, or the missing file's name
 		choice("reason", "TEXT NOT NULL", RemovalReasons),
-		col("detail", "TEXT"),
 	}, Keys: []string{"PRIMARY KEY (removal_id, position)"}}
 }
 

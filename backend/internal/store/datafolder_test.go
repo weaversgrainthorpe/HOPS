@@ -121,8 +121,19 @@ func convertFolderIn(t *testing.T, db *sql.DB, df *DataFolder, old *OldConverted
 	}
 	// FindOutside's cross-check: an outside picture the conversion needed that the one try wasn't given.
 	if outside != nil {
-		if n := count(t, db, `SELECT count(*) FROM removed_pictures WHERE detail = 'HOPS didn''t try to copy it'`); n != 0 {
-			t.Errorf("%d outside pictures needed that FindOutside didn't find", n)
+		rows, err := db.Query(`SELECT kind, address FROM removed_pictures WHERE reason = 'other'`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var kind, addr string
+			if err := rows.Scan(&kind, &addr); err != nil {
+				t.Fatal(err)
+			}
+			if outside.why(kind+"s", addr).Detail == "HOPS didn't try to copy it" {
+				t.Errorf("an outside picture needed that FindOutside didn't find: %s", addr)
+			}
 		}
 	}
 	return run, nil
@@ -1069,9 +1080,8 @@ func TestDataFolderOtherAddressForms(t *testing.T) {
 	if strings.Contains(all, "wasn't in HOPS's data folder") {
 		t.Errorf("an address that was never a file said to be missing: %s", all)
 	}
-	wantRows(t, run.db, `SELECT address || ' ' || reason || ' ' || detail FROM removed_pictures ORDER BY address`,
-		"/other/c.png not-picture "+notAddressDetail, "ftp://files.example.com/a.png not-picture "+notAddressDetail,
-		"javascript:x not-picture "+notAddressDetail)
+	wantRows(t, run.db, `SELECT address || ' ' || reason FROM removed_pictures ORDER BY address`,
+		"/other/c.png not-picture", "ftp://files.example.com/a.png not-picture", "javascript:x not-picture")
 }
 
 // Review 1 (F1, F6, F8, F9): released rotation pins (a pre-restore and a pre-factory-reset backup rotated, so

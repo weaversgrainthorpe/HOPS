@@ -184,8 +184,8 @@ func saveManyTx(ctx context.Context, db *sql.DB, writes []Write, unchanged []IDR
 			continue
 		}
 		if _, err := q.ExecContext(ctx, `INSERT OR REPLACE INTO tile_status (item_id, checked_at, response_ms, outcome, http_code,
-  error_detail, failing_since_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, st.id, st.checkedAt, st.responseMS, st.outcome, st.httpCode,
-			st.errorDetail, st.failingSince); err != nil {
+  failing_since_at) VALUES (?, ?, ?, ?, ?, ?)`, st.id, st.checkedAt, st.responseMS, st.outcome, st.httpCode,
+			st.failingSince); err != nil {
 			return nil, failure(saveFailed, "keeping a moved tile's status result", err)
 		}
 	}
@@ -213,7 +213,6 @@ type status struct {
 	checkedAt                          int64
 	responseMS, httpCode, failingSince sql.NullInt64
 	outcome                            string
-	errorDetail                        sql.NullString
 }
 
 // readStatuses reads the status results of the tiles in ids.
@@ -221,8 +220,8 @@ func readStatuses(ctx context.Context, q querier, ids map[string]*Link) ([]statu
 	var out []status
 	for id := range ids {
 		var s status
-		err := q.QueryRowContext(ctx, `SELECT item_id, checked_at, response_ms, outcome, http_code, error_detail, failing_since_at
-  FROM tile_status WHERE item_id = ?`, id).Scan(&s.id, &s.checkedAt, &s.responseMS, &s.outcome, &s.httpCode, &s.errorDetail, &s.failingSince)
+		err := q.QueryRowContext(ctx, `SELECT item_id, checked_at, response_ms, outcome, http_code, failing_since_at
+  FROM tile_status WHERE item_id = ?`, id).Scan(&s.id, &s.checkedAt, &s.responseMS, &s.outcome, &s.httpCode, &s.failingSince)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 		case err != nil:

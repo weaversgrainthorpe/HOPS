@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"path"
@@ -133,17 +134,13 @@ func shown(address string) string { return configdoc.MaskURLSecrets(strings.Trim
 
 // unusable is why a picture HOPS couldn't use can't be kept, its removal reason from the one mapping.
 func unusable(changeReason string) *unkept {
-	reason, detail := unusableRemoval(changeReason)
-	return &unkept{change: changeReason, removal: reason, detail: detail}
+	return &unkept{change: changeReason, removal: unusableRemoval(changeReason)}
 }
 
 // unkept is why a picture can't be kept: the reason its line gives (a change reason; "" for a file that
-// wasn't there), and the removed-pictures list's reason (one of RemovalReasons) and detail.
-type unkept struct{ change, removal, detail string }
-
-// notAddressDetail: the removed-pictures list's detail for an address that is neither a file of HOPS's nor
-// at another website (as today's copy says it, api whyNotAddress).
-const notAddressDetail = "it isn't a web address HOPS can copy a picture from"
+// wasn't there), and the removed-pictures list's reason (one of RemovalReasons). Its technical side, when it has one,
+// is written to HOPS's log where it is found (fix round 28: the list keeps no detail column).
+type unkept struct{ change, removal string }
 
 // picture is one picture to bring in: its bytes (from the old folder or the one-time copy) and the old file
 // they came from, or why it can't be kept.
@@ -169,7 +166,7 @@ func (r *FolderConverted) picture(list, address string) (b []byte, f *oldFile, u
 		c, ok := r.outside.copied(list, address)
 		if !ok {
 			why := r.outside.why(list, address)
-			return nil, nil, &unkept{removal: why.Reason, detail: why.Detail}, nil
+			return nil, nil, &unkept{removal: why.Reason}, nil
 		}
 		b, err := os.ReadFile(c.path) // #nosec G304 -- HOPS's own temporary copy in its data folder
 		if err == nil {
@@ -204,7 +201,7 @@ func (r *FolderConverted) picture(list, address string) (b []byte, f *oldFile, u
 }
 
 // remove adds a picture that couldn't be kept to the removed-pictures list (once per address), with a use.
-func (r *FolderConverted) remove(kind, address, reason, detail string, use RemovedUse) {
+func (r *FolderConverted) remove(kind, address, reason string, use RemovedUse) {
 	addr := shown(address)
 	if f, named := r.df.fromFolder(address); named && f != nil {
 		addr = f.rel
@@ -212,7 +209,7 @@ func (r *FolderConverted) remove(kind, address, reason, detail string, use Remov
 	k := kind + "\x00" + addr
 	e := r.byAddr[k]
 	if e == nil {
-		e = &removedEntry{pic: RemovedPicture{Kind: kind, Address: addr, Reason: reason, Detail: detail}}
+		e = &removedEntry{pic: RemovedPicture{Kind: kind, Address: addr, Reason: reason}}
 		r.byAddr[k] = e
 		r.removed = append(r.removed, e)
 	}
@@ -247,7 +244,9 @@ func (r *FolderConverted) bring(list, address, name, category, addedBy string) (
 	}
 	var refused *Refused
 	if errors.As(err, &refused) {
-		return nil, &unkept{change: reasonNotAPicture, removal: removalNotPicture, detail: refused.Technical}, nil
+		slog.Warn("a picture couldn't be kept: HOPS's check of pictures refused it", "component", "pictures", "list", list,
+			"address", shown(address), "detail", refused.Technical)
+		return nil, &unkept{change: reasonNotAPicture, removal: removalNotPicture}, nil
 	}
 	if err != nil {
 		return nil, nil, err
@@ -321,7 +320,7 @@ func (r *FolderConverted) listRemoved(list, kind, addr, name string, u *unkept, 
 	default:
 		r.note(Change{Kind: ChangeListPictureUnusable, Field: list, Old: name, New: shown(addr), Reason: u.change})
 	}
-	r.remove(kind, addr, u.removal, u.detail, use)
+	r.remove(kind, addr, u.removal, use)
 }
 
 // iconFor is the icon an old icon address now is: an entry brought in (bringing one in if a row of yours
@@ -381,7 +380,7 @@ func (r *FolderConverted) pointAt(table string, id int64, addr string) error {
 			return nil
 		}
 		r.note(Change{Kind: ChangePictureUseLost, Field: table, Old: name.String, New: shown(addr), Reason: u.change})
-		r.remove("icon", addr, u.removal, u.detail, RemovedUse{Place: useWords[table] + " " + quotedText(nameOr(name.String))})
+		r.remove("icon", addr, u.removal, RemovedUse{Place: useWords[table] + " " + quotedText(nameOr(name.String))})
 		return nil
 	}
 	choice, iconID, err := categoryIcon(r.ctx, r.tx, ptr)
@@ -844,13 +843,11 @@ func (r *FolderConverted) removals(event string, docChanges []Change, now int64)
 		use := RemovedUse{Dashboard: ch.Place.Dashboard, Place: placeText(ch.Place)}
 		switch ch.Kind {
 		case ChangeOutsideRemoved:
-			f := r.outside.why(list, addr)
-			r.remove(kind, addr, f.Reason, f.Detail, use)
+			r.remove(kind, addr, r.outside.why(list, addr).Reason, use)
 		case ChangePictureMissing:
-			r.remove(kind, addr, removalMissing, "", use)
+			r.remove(kind, addr, removalMissing, use)
 		case ChangePictureUnusable:
-			reason, detail := unusableRemoval(ch.Reason)
-			r.remove(kind, addr, reason, detail, use)
+			r.remove(kind, addr, unusableRemoval(ch.Reason), use)
 		}
 	}
 	copied := map[string]int{}

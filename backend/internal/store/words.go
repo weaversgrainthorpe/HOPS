@@ -94,7 +94,6 @@ var columnWords = map[string]string{
 	"response_ms":                 "answer time",
 	"outcome":                     "check result",
 	"http_code":                   "status code",
-	"error_detail":                "check's details",
 	"failing_since_at":            "failing time",
 	// A column whose words differ by table.
 	"icons.colour": "icon's colour",

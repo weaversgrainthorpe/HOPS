@@ -74,7 +74,6 @@ func scanTable() (Table, error) {
 		atLeast("progress_total", "INTEGER NOT NULL DEFAULT 0", 0),
 		atLeast("progress_done", "INTEGER NOT NULL DEFAULT 0", 0),
 		choice("failure", "TEXT", ScanFailures),
-		col("failure_detail", "TEXT"), // the raw technical detail, shown only behind Details
 		limit,
 		yesNo("warnings_lost", "INTEGER NOT NULL DEFAULT 0"), // a warning couldn't be saved (ruling G)
 		// The run a worker writes for: a random number that never repeats, also across Clear (review 1, ruling 1).
@@ -99,7 +98,6 @@ func scanTable() (Table, error) {
 		{"finished_at set exactly when the scan isn't running", "(state = 'running') = (finished_at IS NULL)"},
 		{"failure set exactly for a failed scan", "(state = 'failed') = (failure IS NOT NULL)"},
 		{"time_limit_minutes set exactly for a scan that reached its time limit", exactlyFor("time_limit_minutes", "failure IS 'time-limit'")},
-		{"failure_detail only with a failure", "failure_detail IS NULL OR failure IS NOT NULL"},
 		{"progress_done no more than progress_total", "progress_done <= progress_total"},
 		{"private entries left out only of a check of a file", "private_entries_left_out = 0 OR source = 'file'"},
 	}}, nil
@@ -341,7 +339,7 @@ func scanWarningsTable() Table {
 		col("subject", "TEXT"),
 		atLeast("count", "INTEGER", 0),
 		atLeast("total", "INTEGER", 0),
-		col("detail", "TEXT"), // the raw technical detail, shown only behind Details
+		col("detail", "TEXT"), // a cause the warning's words name (warningWordsIn)
 	}}
 }
 

@@ -40,8 +40,7 @@ type Removal struct {
 type RemovedPicture struct {
 	Kind    string // icon or background
 	Address string // the outside address, or the missing file's name
-	Reason  string // one of RemovalReasons
-	Detail  string
+	Reason  string // one of RemovalReasons; its technical side is in HOPS's log, from when it happened
 	Uses    []RemovedUse
 }
 
@@ -76,8 +75,8 @@ VALUES (?, ?, ?, ?, ?)`, r.At, r.Event, nullText(r.FileName), r.CopiedIcons, r.C
 		return 0, failure(removalFailed, "reading the new list's number", err)
 	}
 	for i, p := range r.Pictures {
-		if _, err := q.ExecContext(ctx, `INSERT INTO removed_pictures (removal_id, position, kind, address, reason, detail)
-VALUES (?, ?, ?, ?, ?, ?)`, id, i, p.Kind, p.Address, p.Reason, nullText(p.Detail)); err != nil {
+		if _, err := q.ExecContext(ctx, `INSERT INTO removed_pictures (removal_id, position, kind, address, reason)
+VALUES (?, ?, ?, ?, ?)`, id, i, p.Kind, p.Address, p.Reason); err != nil {
 			return 0, failure(removalFailed, "adding removed picture "+strconv.Itoa(i), err)
 		}
 		for j, u := range p.Uses {
@@ -112,11 +111,11 @@ FROM picture_removals ORDER BY happened_at DESC, id DESC`)
 	if err := rows.Err(); err != nil {
 		return nil, failure(removalReadFailed, "reading the lists", err)
 	}
-	if err := eachRow(ctx, q, `SELECT removal_id, kind, address, reason, coalesce(detail, '') FROM removed_pictures
+	if err := eachRow(ctx, q, `SELECT removal_id, kind, address, reason FROM removed_pictures
 ORDER BY removal_id, position`, func(s scanner) error {
 		var id int64
 		var p RemovedPicture
-		if err := s.Scan(&id, &p.Kind, &p.Address, &p.Reason, &p.Detail); err != nil {
+		if err := s.Scan(&id, &p.Kind, &p.Address, &p.Reason); err != nil {
 			return err
 		}
 		if i, ok := at[id]; ok {

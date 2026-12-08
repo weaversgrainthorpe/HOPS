@@ -12,6 +12,7 @@ import (
 	"hash"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -63,8 +64,16 @@ type OutsideAddresses struct{ Icons, Backgrounds []string }
 
 func (a OutsideAddresses) count() int { return len(a.Icons) + len(a.Backgrounds) }
 
-// outsideFail is why a picture couldn't be copied in.
+// outsideFail is why a picture couldn't be copied in: its reason (one of RemovalReasons), kept for the lists, and its
+// detail, written to HOPS's log when it happens (logOutsideFail), never stored.
 type outsideFail struct{ Reason, Detail string }
+
+// logOutsideFail writes why the picture at address in list couldn't be copied in to HOPS's log, once, when it happens
+// (fix round 28: the removed-pictures list keeps only the reason).
+func logOutsideFail(list, address string, f outsideFail) {
+	slog.Warn("couldn't copy a picture from another website", "component", "pictures", "list", list,
+		"address", shown(address), "reason", f.Reason, "detail", f.Detail)
+}
 
 // outsideCopy is one picture copied in: a temporary file in the data folder, its fingerprint and kind.
 type outsideCopy struct {
@@ -190,8 +199,9 @@ func CopyOutsideOnce(ctx context.Context, db *sql.DB, dir string, addrs OutsideA
 			addrs []string
 		}{{"backgrounds", addrs.Backgrounds}, {"icons", addrs.Icons}} {
 			for _, a := range l.addrs {
-				out.failed[outsideKeyOf(l.list, a)] = outsideFail{Reason: removalOther,
-					Detail: "HOPS tried twice before and doesn't try again by itself"}
+				f := outsideFail{Reason: removalOther, Detail: "HOPS tried twice before and doesn't try again by itself"}
+				out.failed[outsideKeyOf(l.list, a)] = f
+				logOutsideFail(l.list, a, f)
 			}
 		}
 		return out, nil
@@ -249,6 +259,7 @@ func (o *OutsideCopies) fetchAll(parent context.Context, dir, list string, addrs
 				switch {
 				case f != nil && !decided:
 					o.failed[k] = *f
+					logOutsideFail(list, a, *f)
 				case f == nil && (decided || o.closed):
 					_ = os.Remove(c.path) // a copy no one waits for any more: HOPS's own temporary file
 				case f == nil:
@@ -281,6 +292,7 @@ func (o *OutsideCopies) fetchAll(parent context.Context, dir, list string, addrs
 		if _, ok := o.got[k]; !ok {
 			if _, ok := o.failed[k]; !ok {
 				o.failed[k] = outOfTime
+				logOutsideFail(list, a, outOfTime)
 			}
 		}
 	}

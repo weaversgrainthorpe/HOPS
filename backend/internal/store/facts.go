@@ -165,7 +165,7 @@ func ServerSecret(ctx context.Context, db *sql.DB, name string, fresh []byte, at
 type VersionCheck struct {
 	LastTryAt     int64
 	LastTry       string // ok or failed
-	FailureDetail string // the last try's failure (shown behind Details)
+	FailureDetail string // the plain words the update check shows for the last try's failure
 	LatestVersion string // from the last check that worked
 	LatestURL     string
 	LatestKnownAt int64

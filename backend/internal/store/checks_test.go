@@ -39,7 +39,7 @@ var fixture = []string{
 		(2, NULL, 't1', NULL, 'slideshow', NULL, NULL, 1, 'contain', 0.2, 2, 10, 'crossfade', 1.5),
 		(3, NULL, NULL, 'f1', 'colour', '#000', NULL, 1, NULL, NULL, NULL, NULL, NULL, NULL)`,
 	`INSERT INTO slideshow_pictures VALUES (2, 0, 1)`,
-	`INSERT INTO tile_status VALUES ('l1', 1, 20, 'code', 503, 'Service Unavailable', 1)`,
+	`INSERT INTO tile_status VALUES ('l1', 1, 20, 'code', 503, 1)`,
 	`INSERT INTO trusted_proxies VALUES ('192.168.1.0/24')`,
 	`INSERT INTO syslog_certificates VALUES (0, '-----BEGIN CERTIFICATE-----x')`,
 	`INSERT INTO backups VALUES (1, 'hops-backup-2026-11-28_14-02-00Z.db.gz', 1, NULL, 'before-upgrade', '3.2.0', 1, 0, 0, NULL, NULL, 100, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef')`,
@@ -63,7 +63,7 @@ var fixture = []string{
 	`INSERT INTO helper_codes VALUES (x'cc', 1, NULL)`,
 	`INSERT INTO helper_move_keys VALUES ('h1', x'dd')`,
 	`INSERT INTO picture_removals VALUES (1, 1, 'import', 'old.json', 0, 0)`,
-	`INSERT INTO removed_pictures VALUES (1, 0, 'icon', 'https://example.com/a.png', 'missing', NULL)`,
+	`INSERT INTO removed_pictures VALUES (1, 0, 'icon', 'https://example.com/a.png', 'missing')`,
 	`INSERT INTO removed_picture_uses VALUES (1, 0, 0, 'Home', 'tab "Main" › tile "Plex"')`,
 	// §2.11: a thin built-in, a changed built-in stored whole (decision 9) and one of yours.
 	`INSERT INTO detectors VALUES (1, 'core/plex', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 0, NULL, 1, 1),
@@ -72,7 +72,7 @@ var fixture = []string{
 	`INSERT INTO detector_ports VALUES (2, 8989), (3, 8080)`,
 	`INSERT INTO detector_rules VALUES (2, 'path', 0, '/api'), (3, 'body-contains', 0, 'My app')`,
 	`INSERT INTO scan VALUES (1, 'network', '192.168.1.0/24', 'light', 'example.lan', 'failed', 1, 2, 10, 5, 'time-limit',
-		NULL, 30, 0, 77, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
+		30, 0, 77, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
 	`INSERT INTO scan_hosts VALUES ('192.168.1.10', 'nas'), ('192.168.1.11', NULL)`,
 	`INSERT INTO scan_results VALUES (1, '192.168.1.10', 32400, 'http://192.168.1.10:32400/', 2, 'high', 1, 'Plex', 'Films',
 		'icon', 1, 'http://192.168.1.10:32400/favicon.ico', 200, 'nginx', 'title', 'http://nas.example.lan/', 'nas.example.lan', 0,
@@ -265,7 +265,6 @@ var tableCases = []badCase{
 	{"scan: failure set exactly for a failed scan", "scan", "", "state = 'complete'"},
 	{"scan: failure set exactly for a failed scan", "scan", "", "failure = NULL, time_limit_minutes = NULL"},
 	{"scan: time_limit_minutes set exactly for a scan that reached its time limit", "scan", "", "failure = 'shutdown'"},
-	{"scan: failure_detail only with a failure", "scan", "", "state = 'complete', failure = NULL, time_limit_minutes = NULL, failure_detail = 'x'"},
 	{"scan: progress_done no more than progress_total", "scan", "", "progress_done = 11"},
 	{"scan: private entries left out only of a check of a file", "scan", "", "private_entries_left_out = 1"},
 	{"scan_results: a page icon chosen only where the page has one", "scan_results", "id = 2", "edit_icon_choice = 'page'"},
@@ -435,9 +434,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 405: upgrade_change_moved's position, x and y, each at least 0 (Task R3.6b: what a folder made bigger moved);
 	// 407: backup_picture_names' path not blank and picture_sha256 a fingerprint (Task R3.6b fix round, S9).
 	// 408: notice_items.kind, a fact HOPS's code names (Task R3.6c, batch-2 review C7);
-	// 409: upgrade_change_moved.kind, what a folder made bigger moved, named by its kind (Task R3.6c, review L9).
-	if len(names) != 409 {
-		t.Errorf("the schema has %d named rules, the design 409", len(names))
+	// 409: upgrade_change_moved.kind, what a folder made bigger moved, named by its kind (Task R3.6c, review L9);
+	// 408: scan's "failure_detail only with a failure" went with the column (Task R3.6c fix round 28: nothing read it).
+	if len(names) != 408 {
+		t.Errorf("the schema has %d named rules, the design 408", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }
