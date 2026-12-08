@@ -4024,14 +4024,15 @@ many **Lines** and the lowest **Level** to show, then **Refresh**, or tick
 **Settings › Global settings › Server › How much HOPS writes to its log**
 to *Everything* for a while, then back to *Normal*.
 
-**Download JSON Lines** saves the same lines (the **Lines** and **Level**
-you chose) for a log tool: one JSON object per line, with `time` (the full
-date and time), `level`, `message` and each detail of the line as its own
-field. The file is named like `hops-log-2026-11-22-054400.jsonl` (the date
-and time in its name are in the HOPS time zone, as the screen shows them). Its first
-lines, marked `"hops_note": true`, say what the file holds and what is
-missing from it (lines from before HOPS started, lines dropped, levels not
-recorded), the same as the text file's `#` lines. Passwords, sign-in
+**Download JSON** saves the same lines (the **Lines** and **Level** you
+chose) as one JSON file, for a log tool or any JSON viewer. Its `notes`
+say what the file holds and what is missing from it (lines from before
+HOPS started, lines dropped, levels not recorded, or that there are no
+lines), the same as the text file's `#` lines. Its `lines` hold one entry
+per line, with `time` (the full date and time), `level`, `message` and
+each detail of the line as its own field. The file is named like
+`hops-log-2026-11-22-054400.json` (the date and time in its name are in the
+HOPS time zone, as the screen shows them). Passwords, sign-in
 cookies, tokens and other secrets are hidden in both files, as on the page,
 including a password or token written inside a web address.
 

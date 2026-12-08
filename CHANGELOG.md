@@ -531,8 +531,8 @@ background picker and message in HOPS look and read the same.
   editing** takes a dashboard left open somewhere, and that browser keeps
   its unsaved changes. Restore and factory reset are refused, with the
   reason, while a dashboard is being edited.
-- **Logs for your log tools.** Settings › Logs › **Download JSON Lines**
-  saves the lines as JSON Lines, and **Send logs to a syslog server**
+- **Logs for your log tools.** Settings › Logs › **Download JSON**
+  saves the lines as one JSON file, and **Send logs to a syslog server**
   (Settings › Global settings) sends them to your own syslog server over
   UDP, TCP or TLS, checking a TLS server's certificate (add your own
   server's certificate to the list to trust it). It is Off until you save

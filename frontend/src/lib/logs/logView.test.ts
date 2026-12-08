@@ -9,9 +9,9 @@ import {
 	logText,
 	downloadFilename,
 	formatTime,
-	jsonLine,
-	logJsonLines,
-	jsonlFilename,
+	logObject,
+	logJson,
+	jsonFilename,
 	syslogLine,
 	type LogsResponse
 } from './logView';
@@ -144,24 +144,24 @@ describe('logText (Copy / Download)', () => {
 	});
 });
 
-describe('JSON Lines (Download JSON Lines)', () => {
-	it('one JSON object per line: time (RFC 3339), level, message and each attribute as a field', () => {
-		const out = logJsonLines(resp(), 'debug');
-		expect(out.endsWith('\n')).toBe(true);
-		const objs = out.trimEnd().split('\n').map((l) => JSON.parse(l));
-		const notes = objs.filter((o) => o.hops_note === true);
-		const recs = objs.filter((o) => o.hops_note !== true);
-		expect(notes[0].message).toMatch(/^HOPS log: Showing lines since HOPS started at /);
-		expect(recs).toEqual([
+describe('JSON (Download JSON)', () => {
+	// Owner, 2026-12-08: the log's JSON export must be a valid JSON file ("json"): one document, opened by any JSON viewer.
+	it('one valid JSON document: the notes, then the lines, each with time (RFC 3339), level, message and its attributes', () => {
+		const doc = JSON.parse(logJson(resp(), 'debug'));
+		expect(Object.keys(doc)).toEqual(['notes', 'lines']);
+		expect(doc.notes[0]).toMatch(/^HOPS log — Showing lines since HOPS started at /);
+		expect(doc.lines).toEqual([
 			{ time: isoStamp('2026-10-25T09:00:01Z'), level: 'info', message: 'HOPS started', port: '8080' },
 			{ time: isoStamp('2026-10-25T09:00:02Z'), level: 'error', message: 'boom', error: 'disk full now' }
 		]);
-		expect(recs[0].time).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d$/);
+		expect(doc.lines[0].time).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d$/);
 	});
-	it('respects the filter the lines were fetched with, and says what is missing first', () => {
-		const out = logJsonLines(resp({ dropped: 3, level: 'warn', buffered: 5, matching: 2 }), 'warn');
-		const notes = out.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.hops_note);
-		expect(notes.map((n) => n.message)).toEqual(
+	it('its notes are the text file\'s header: the filter the lines were fetched with, and what is missing', () => {
+		const r = resp({ dropped: 3, level: 'warn', buffered: 5, matching: 2 });
+		const { notes } = JSON.parse(logJson(r, 'warn'));
+		const header = logText(r, 'warn').split('\n').filter((l) => l.startsWith('# ')).map((l) => l.slice(2));
+		expect(notes).toEqual(header);
+		expect(notes).toEqual(
 			expect.arrayContaining([
 				'3 older lines were dropped to stay within the last 2,000.',
 				expect.stringMatching(/^Log level is Warn, so info\/debug lines aren't recorded — change it in Settings › Global settings › Server\.$/),
@@ -169,23 +169,21 @@ describe('JSON Lines (Download JSON Lines)', () => {
 			])
 		);
 	});
-	it('an empty list is a note, never an empty file', () => {
-		const out = logJsonLines(resp({ records: [], buffered: 0, matching: 0 }), 'debug');
-		const objs = out.trimEnd().split('\n').map((l) => JSON.parse(l));
-		expect(objs.every((o) => o.hops_note)).toBe(true);
-		expect(objs.some((o) => /^No log lines recorded yet since /.test(o.message))).toBe(true);
+	it('an empty log is still a valid document, its note saying there are no lines', () => {
+		const doc = JSON.parse(logJson(resp({ records: [], buffered: 0, matching: 0 }), 'debug'));
+		expect(doc.lines).toEqual([]);
+		expect(doc.notes.some((n: string) => /^No log lines recorded yet since /.test(n))).toBe(true);
+		expect(doc.notes).toEqual(logText(resp({ records: [], buffered: 0, matching: 0 }), 'debug').split('\n').filter((l) => l.startsWith('# ')).map((l) => l.slice(2)));
 	});
 	it('an attribute named like a field, or twice, is kept under its own name', () => {
-		const o = JSON.parse(
-			jsonLine({ time: '2026-10-25T09:00:01Z', level: 'warn', message: 'm', attrs: [
-				{ key: 'constructor', value: 'c' }, { key: 'toString', value: 's' },
-				{ key: 'message', value: 'inner' }, { key: 'time', value: 't' }, { key: 'k', value: '1' }, { key: 'k', value: '2' }, { key: 'k', value: '3' }
-			] })
-		);
-		expect(o).toEqual({ time: isoStamp('2026-10-25T09:00:01Z'), level: 'warn', message: 'm', constructor: 'c', toString: 's', 'attr.message': 'inner', 'attr.time': 't', k: '1', 'k#2': '2', 'k#3': '3' });
+		const o = logObject({ time: '2026-10-25T09:00:01Z', level: 'warn', message: 'm', attrs: [
+			{ key: 'constructor', value: 'c' }, { key: 'toString', value: 's' }, { key: '__proto__', value: 'p' },
+			{ key: 'message', value: 'inner' }, { key: 'time', value: 't' }, { key: 'k', value: '1' }, { key: 'k', value: '2' }, { key: 'k', value: '3' }
+		] });
+		expect(JSON.parse(JSON.stringify(o))).toEqual({ time: isoStamp('2026-10-25T09:00:01Z'), level: 'warn', message: 'm', constructor: 'c', toString: 's', ['__proto__']: 'p', 'attr.message': 'inner', 'attr.time': 't', k: '1', 'k#2': '2', 'k#3': '3' });
 	});
 	it('the file name says what it is', () => {
-		expect(jsonlFilename(new Date('2026-11-22T05:44:00Z'))).toBe('hops-log-2026-11-22-054400.jsonl');
+		expect(jsonFilename(new Date('2026-11-22T05:44:00Z'))).toBe('hops-log-2026-11-22-054400.json');
 	});
 });
 

@@ -157,7 +157,7 @@ describe('/settings/logs', () => {
 		click.mockRestore();
 	});
 
-	it('Download JSON Lines makes a .jsonl file of the same lines, one JSON object each', async () => {
+	it('Download JSON makes a .json file of the same lines: one valid JSON document', async () => {
 		const create = vi.fn(() => 'blob:x');
 		Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
 		let name = '';
@@ -166,17 +166,17 @@ describe('/settings/logs', () => {
 		});
 		render(Page);
 		await screen.findByRole('log');
-		await fireEvent.click(screen.getByRole('button', { name: /Download JSON Lines/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /^Download JSON$/ }));
 		const blob = (create.mock.calls[0] as unknown as [Blob])[0];
-		expect(blob.type).toContain('application/jsonl');
-		expect(name).toMatch(/^hops-log-\d{4}-\d\d-\d\d-\d{6}\.jsonl$/);
-		const objs = (await blob.text()).trimEnd().split('\n').map((l) => JSON.parse(l));
-		const recs = objs.filter((o) => !o.hops_note);
-		expect(recs.map((o) => [o.level, o.message])).toEqual([
+		expect(blob.type).toContain('application/json');
+		expect(name).toMatch(/^hops-log-\d{4}-\d\d-\d\d-\d{6}\.json$/);
+		const doc = JSON.parse(await blob.text()); // the whole file parses
+		expect(doc.notes[0]).toMatch(/^HOPS log — /);
+		expect(doc.lines.map((o: { level: string; message: string }) => [o.level, o.message])).toEqual([
 			['info', 'HOPS started'],
 			['error', '<b>not html</b>']
 		]);
-		expect(recs[1].error).toBe('x');
+		expect(doc.lines[1].error).toBe('x');
 		click.mockRestore();
 	});
 

@@ -413,7 +413,7 @@
               <Icon icon="mdi:text-box-search-outline" width="24" />
               <div>
                 <strong>Logs</strong>
-                <p>Settings › Logs shows what HOPS has been doing, with Copy, Download text and Download JSON Lines for when you ask for help.</p>
+                <p>Settings › Logs shows what HOPS has been doing, with Copy, Download text and Download JSON for when you ask for help.</p>
               </div>
             </div>
             <div class="feature">

@@ -45,7 +45,7 @@ describe('HelpModal', () => {
     await fireEvent.click(screen.getByRole('button', { name: /Features/ }));
     const text = (container.ownerDocument.body.textContent ?? '').replace(/\s+/g, ' ');
     expect(text).toContain(
-      'Settings › Logs shows what HOPS has been doing, with Copy, Download text and Download JSON Lines for when you ask for help.'
+      'Settings › Logs shows what HOPS has been doing, with Copy, Download text and Download JSON for when you ask for help.'
     );
   });
 

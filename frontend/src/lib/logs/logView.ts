@@ -215,17 +215,17 @@ export function downloadFilename(now: Date = new Date()): string {
 	return downloadName('log', 'txt', { time: true, now });
 }
 
-// ---- JSON Lines (Download JSON Lines) ----
+// ---- JSON (Download JSON) ----
 
-/** The fields every JSON Lines object has; an attribute with one of these names is written as attr.<name>. */
-const JSONL_FIELDS = new Set(['time', 'level', 'message', 'hops_note']);
+/** The fields every line's object has; an attribute with one of these names is written as attr.<name>. */
+const RECORD_FIELDS = new Set(['time', 'level', 'message']);
 
-/** One record as a JSON object: time (RFC 3339, the full instant), level, message, then each attribute as a field. */
-export function jsonLine(r: LogRecord): string {
-	// A null-prototype object: an attribute named "constructor" or "toString" is just a name.
+/** One record as an object: time (RFC 3339, the full instant), level, message, then each attribute as a field. */
+export function logObject(r: LogRecord): Record<string, string> {
+	// A null-prototype object: an attribute named "constructor", "toString" or "__proto__" is just a name.
 	const o: Record<string, string> = Object.assign(Object.create(null) as Record<string, string>, { time: isoStamp(r.time), level: r.level, message: r.message });
 	for (const a of r.attrs) {
-		let key = JSONL_FIELDS.has(a.key) ? `attr.${a.key}` : a.key;
+		let key = RECORD_FIELDS.has(a.key) ? `attr.${a.key}` : a.key;
 		// The same name twice keeps both: the second is name#2, and so on.
 		if (Object.hasOwn(o, key)) {
 			let n = 2;
@@ -234,29 +234,27 @@ export function jsonLine(r: LogRecord): string {
 		}
 		o[key] = a.value;
 	}
-	return JSON.stringify(o);
+	return o;
 }
 
 /**
- * The JSON Lines file: one JSON object per line, the same lines as the page (its Lines and Level
- * choices). What the text file says in its # header (when the lines begin, what is missing) comes
- * first, as objects marked "hops_note": true, timed when the lines were fetched, so nothing is left
- * out silently.
+ * The JSON file (owner, 2026-12-08: a valid JSON file, "json"): one document, { notes, lines }, of the same lines as
+ * the page (its Lines and Level choices). notes are what the text file says in its # header (when the lines begin,
+ * what is missing, or that there are none), so nothing is left out silently; lines are one object per record.
  */
-export function logJsonLines(r: LogsResponse, filter: LogLevel): string {
-	const note = (message: string) => JSON.stringify({ time: isoStamp(r.fetchedAt), level: 'info', message, hops_note: true });
+export function logJson(r: LogsResponse, filter: LogLevel): string {
 	const notes = [
-		`HOPS log: ${sinceLine(r, isoStamp)} Fetched at ${isoStamp(r.fetchedAt)}.`,
+		`HOPS log — ${sinceLine(r, isoStamp)} Fetched at ${isoStamp(r.fetchedAt)}.`,
 		...logNotices(r, filter).map((n) => `${n.text}${n.link ? ` ${n.link.label}.` : ''}`)
 	];
 	const empty = emptyMessage(r, filter, isoStamp);
 	if (empty) notes.push(empty);
-	return [...notes.map(note), ...r.records.map(jsonLine)].join('\n') + '\n';
+	return JSON.stringify({ notes, lines: r.records.map(logObject) }, null, 2) + '\n';
 }
 
-/** hops-log-<date>-<time>.jsonl: the one download name rule, with the time. */
-export function jsonlFilename(now: Date = new Date()): string {
-	return downloadName('log', 'jsonl', { time: true, now });
+/** hops-log-<date>-<time>.json: the one download name rule, with the time. */
+export function jsonFilename(now: Date = new Date()): string {
+	return downloadName('log', 'json', { time: true, now });
 }
 
 // ---- Sending to a syslog server ----

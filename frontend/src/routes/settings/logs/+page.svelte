@@ -16,8 +16,8 @@
     LEVEL_OPTIONS,
     LIMIT_OPTIONS,
     downloadFilename,
-    jsonlFilename,
-    logJsonLines,
+    jsonFilename,
+    logJson,
     syslogLine,
     SYSLOG_SETTINGS_LINK,
     emptyMessage,
@@ -111,10 +111,10 @@
     downloadBlob(new Blob([logText(data, dataLevel)], { type: 'text/plain;charset=utf-8' }), downloadFilename());
   }
 
-  // The same lines as JSON Lines (one JSON object per line), for log tools.
-  function downloadJsonLines() {
+  // The same lines as one JSON document (owner, 2026-12-08: a valid JSON file), for log tools and JSON viewers.
+  function downloadJson() {
     if (!data) return;
-    downloadBlob(new Blob([logJsonLines(data, dataLevel)], { type: 'application/jsonl;charset=utf-8' }), jsonlFilename());
+    downloadBlob(new Blob([logJson(data, dataLevel)], { type: 'application/json;charset=utf-8' }), jsonFilename());
   }
 
   // Sending to the admin's syslog server, when it is on (from the same fetch as the lines).
@@ -163,7 +163,7 @@
     />
     <!-- Two clear buttons, one per format (no download elsewhere offers a format choice to copy). -->
     <Button variant="secondary" size="small" icon="mdi:download" onclick={download} disabled={!data}>Download text</Button>
-    <Button variant="secondary" size="small" icon="mdi:download" onclick={downloadJsonLines} disabled={!data}>Download JSON Lines</Button>
+    <Button variant="secondary" size="small" icon="mdi:download" onclick={downloadJson} disabled={!data}>Download JSON</Button>
   </div>
 </div>
 
