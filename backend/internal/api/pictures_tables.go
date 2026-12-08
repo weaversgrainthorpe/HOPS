@@ -286,6 +286,10 @@ func (r *Router) picturesFromAddress(k pictureRoutes, preview http.HandlerFunc) 
 			return
 		}
 		if body.DataURL == "" {
+			if refusal := r.lookOnlyFetchRefusal(); refusal != nil { // the preview asks no site (fix round 26)
+				writeAPIError(w, refusal)
+				return
+			}
 			b, err := json.Marshal(body)
 			if err != nil {
 				writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't read the address", "Try again.", err)

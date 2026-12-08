@@ -36,7 +36,8 @@ func tablesHoldData(cfg *config.Config) bool { return cfg != nil && cfg.DBName =
 // What HOPS does by itself while running goes on: a HOPS helper's last-seen moment is recorded when it calls in.
 // That is HOPS running, not the admin changing things (owner, 2026-11-30). The status checks don't run: the copy
 // holds the owner's sites, and the preview contacts none of them (status.Checker.LookOnly; the badge says so,
-// lookOnlyStatus), nor does the tile dialog's lookup or Inside HOPS check (both refused here). Since phase 3.6a HOPS backs up the new storage as it always has: when it starts, before each
+// lookOnlyStatus), nor does the tile dialog's lookup or Inside HOPS check (both refused here), nor Icons or Backgrounds › From
+// address's fetch (lookOnlyFetchRefusal). Since phase 3.6a HOPS backs up the new storage as it always has: when it starts, before each
 // change, and it cleans up the older ones (backups_tables.go).
 var lookOnlyOpen = map[string]bool{
 	"/api/auth/login":           true,
@@ -153,6 +154,16 @@ func (r *Router) lookOnlyRefusal(req *http.Request) *apiError {
 		return nil
 	}
 	if lookOnlyOpenPath(path) || lookOnlyAreaOpen(req.Method, path) {
+		return nil
+	}
+	return lookOnlyAnswer(lookOnlyText)
+}
+
+// lookOnlyFetchRefusal refuses, in the preview, a change that would fetch from a site (Icons › From address and
+// Backgrounds › From address, their Preview): the copy holds the owner's sites, and the preview contacts none of them,
+// as the tile dialog's lookup and Inside HOPS check (refused above, with the same words). nil outside the preview.
+func (r *Router) lookOnlyFetchRefusal() *apiError {
+	if !LookOnly(r.config) {
 		return nil
 	}
 	return lookOnlyAnswer(lookOnlyText)

@@ -348,6 +348,34 @@ func TestLookOnlyRefusesTheAddressLookup(t *testing.T) {
 	}
 }
 
+// Icons › From address and Backgrounds › From address fetch the picture from the site: refused in the preview with
+// the same words as the lookup and the Inside HOPS check, and the site is never asked (fix round 26). Adding a picture
+// the browser already holds (a dataUrl) is a pictures change, which phase 3.4 opened, and asks no site.
+func TestLookOnlyRefusesFromAddressFetches(t *testing.T) {
+	for _, path := range []string{"/api/icons/from-address", "/api/backgrounds/from-address"} {
+		t.Run(path, func(t *testing.T) {
+			var hits atomic.Int32
+			png := pngBytes(t)
+			site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				hits.Add(1)
+				w.Header().Set("Content-Type", "image/png")
+				_, _ = w.Write(png)
+			}))
+			t.Cleanup(site.Close)
+			_, h, _ := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
+			session, csrf := loginTestUserWithCSRF(t, h)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, authedRequest(http.MethodPost, path, strings.NewReader(`{"url":"`+site.URL+`/picture.png"}`), session, csrf))
+			if w.Code == http.StatusOK || !strings.Contains(w.Body.String(), lookOnlyText) {
+				t.Fatalf("answer %d %s, want the look-only refusal", w.Code, w.Body.String())
+			}
+			if n := hits.Load(); n != 0 {
+				t.Fatalf("the site was asked %d times in the preview", n)
+			}
+		})
+	}
+}
+
 // The status checks don't run in the preview (status.Checker.LookOnly), so a tile's badge says so in the preview's
 // words, never the copy's stored result as if it were today's: one tile and a batch, signed in and out.
 func TestLookOnlyStatusBadgeSaysChecksAreOff(t *testing.T) {
