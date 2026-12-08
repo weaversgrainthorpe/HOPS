@@ -211,9 +211,10 @@ var noticeKinds = map[string]NoticeKind{
 	}},
 	// About the data (decision 10; controller, review 1, #4): the listing travels with the data it describes, so a
 	// restore brings the restored data's listing and drops the replaced one.
-	upgradeNoticeKind: {About: AboutData, Words: func(n ShownNotice) string {
-		return UpgradeNoticeWords(n.Subject, n.When, len(n.Items), n.LookAt)
-	}, Info: true},
+	// Its list: the listing's lines and the items the upgrade raised (report.go; round 29: one report). Items: init.
+	upgradeNoticeKind: {About: AboutData, Words: reportNoticeWords, Info: true},
+	// A restore's one report (report.go): raised inside the restored data, so it rolls back with it. Items: init.
+	RestoreReportKind: {About: AboutData, Words: reportNoticeWords, Info: true},
 	filesNotRemovedKind: {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS couldn't finish tidying up some old files" + inBrackets(n.When) + ". Each one is listed, with what to do"
 	}},
@@ -226,6 +227,19 @@ var noticeKinds = map[string]NoticeKind{
 		itemSampleDashboard: func(it NoticeItem) string { return "The dashboard " + quoted(it.Subject) },
 		itemSampleRenamed:   func(it NoticeItem) string { return "The dashboard " + quoted(it.Subject) },
 	}, Info: true, Inline: true},
+}
+
+// reportNoticeWords is a report's one line, from how many of its lines are to look at (readyReport).
+func reportNoticeWords(n ShownNotice) string { return ReportWords(n.Kind, n.Subject, n.When, n.LookAt) }
+
+// The reports' items are worded by the folded notices' own kinds (reportItemWords), so they are set here, after
+// noticeKinds is made (a reference inside its own literal would be an initialisation cycle).
+func init() {
+	for _, k := range []string{upgradeNoticeKind, RestoreReportKind} {
+		v := noticeKinds[k]
+		v.Items = reportItemWords()
+		noticeKinds[k] = v
+	}
 }
 
 // lostWords names a group of facts the carry couldn't read (carry.go's carryGroups).
@@ -447,6 +461,9 @@ type NewNotice struct {
 	AboutAt int64  // a moment the words name; 0 for none
 	Detail  string // its technical side: logged once (LogNoticeDetail), never shown; stored only for detailReadLater
 	Items   []NoticeItem
+	// IntoReport: raised by this start's upgrade after its conversion, so said as a line of its report (RaiseIntoReport;
+	// round 29); never stored.
+	IntoReport bool
 }
 
 // NoticeItem is one entry of a notice's list: a fact (batch-2 review C7), never a sentence.
@@ -632,6 +649,9 @@ FROM notices ORDER BY raised_at, id`)
 		out[i].When, out[i].BackupWhen = momentMark(out[i].RaisedAt, MomentMark), momentMark(out[i].AboutAt, BackupMomentMark)
 		// The list first: a notice's words may name its lines (restore-failed).
 		k, ok := noticeKinds[out[i].Kind]
+		if isReport(out[i].Kind) {
+			readyReport(&out[i])
+		}
 		for j, it := range out[i].Items {
 			if it.Words == "" {
 				out[i].Items[j] = itemWords(k.Items, it)

@@ -89,7 +89,11 @@ func (r *Router) raiseStartNotices(ns []store.NewNotice, first int) []notice {
 		if n.At == 0 {
 			n.At = hopstime.NowMillis()
 		}
-		if err := store.RaiseNotice(context.Background(), r.storeDB, n); err != nil {
+		raise := store.RaiseNotice
+		if n.IntoReport {
+			raise = store.RaiseIntoReport // a line of the upgrade's one report (round 29)
+		}
+		if err := raise(context.Background(), r.storeDB, n); err != nil {
 			slog.Error("notices: couldn't record a start-up notice; it is shown until HOPS stops", "component", "upgrade",
 				"notice", n.Kind, "error", err)
 			unsaved = append(unsaved, unsavedNotice(n, err, first+len(unsaved)))

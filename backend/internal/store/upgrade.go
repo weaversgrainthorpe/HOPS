@@ -519,8 +519,19 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	if err := WriteDataFacts(ctx, tx, DataFacts{LastRunVersion: u.release, StatusTrackingSinceAt: oc.StatusTrackingSince}); err != nil {
 		return nil, err
 	}
-	if u.noticeID, err = raiseListing(ctx, tx, upgradeNoticeKind, ReleaseOf(u.release), u.now, changes); err != nil {
+	// Its report (round 29: one report): the listing, and what the conversion raised besides (the pictures it couldn't
+	// keep). A restore's conversion is that restore's report, which its carry finishes (writeRestoreReport).
+	kind, subject := upgradeNoticeKind, ReleaseOf(u.release)
+	if u.restore {
+		kind, subject = RestoreReportKind, ""
+	}
+	if u.noticeID, err = raiseListing(ctx, tx, kind, subject, u.now, changes); err != nil {
 		return nil, err
+	}
+	if !u.restore {
+		if err := foldIntoReport(ctx, tx, u.noticeID); err != nil {
+			return nil, err
+		}
 	}
 	if err := keysSound(ctx, tx); err != nil {
 		return nil, err

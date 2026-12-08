@@ -111,7 +111,7 @@ func logRestored(ctx context.Context, live, release string) {
 	}
 	defer func() { _ = db.Close() }() // only read and one delete, each checked
 	db.SetMaxOpenConns(1)
-	carriedAt, pending, err := DoneOnce(ctx, db, onceRestoreNotYetLogged)
+	_, pending, err := DoneOnce(ctx, db, onceRestoreNotYetLogged)
 	if err != nil || !pending {
 		if err != nil {
 			slog.Warn("couldn't write "+what+" to the log", "component", "restore", "error", err)
@@ -122,41 +122,26 @@ func logRestored(ctx context.Context, live, release string) {
 	if err != nil {
 		slog.Warn("couldn't write the restore's list of changes to the log", "component", "restore", "error", err)
 	} else if converted {
-		changes, err := readListing(ctx, db, upgradeNoticeKind, ReleaseOf(release))
+		changes, err := readListing(ctx, db, RestoreReportKind, "")
 		if err != nil {
 			slog.Warn("couldn't write the restore's list of changes to the log", "component", "restore", "error", err)
 		}
 		logListed("restore", restoreListName, changes)
 	}
+	// The lines of the restore's report (round 29), with their technical side: the pictures it made plain or couldn't
+	// look for, what it couldn't read from the database HOPS had before, and the damage that database had.
 	err = eachRow(ctx, db, `SELECT i.kind, coalesce(i.subject, ''), coalesce(i.detail, '') FROM notice_items i
-JOIN notices n ON n.id = i.notice_id WHERE n.kind = 'pictures-missing' AND n.subject = 'restore' ORDER BY i.position`,
+JOIN notices n ON n.id = i.notice_id WHERE n.kind = ? AND i.kind <> ? ORDER BY i.position`,
 		func(s scanner) error {
-			var kind, name, detail string
-			if err := s.Scan(&kind, &name, &detail); err != nil {
+			var kind, subject, detail string
+			if err := s.Scan(&kind, &subject, &detail); err != nil {
 				return err
 			}
-			slog.Warn("a restored icon or background's picture file is missing, or couldn't be looked for", "component", "restore",
-				"kind", kind, "name", name, "detail", detail)
+			slog.Warn("a line of the restore's report", "component", "restore", "kind", kind, "subject", subject, "detail", detail)
 			return nil
-		})
+		}, RestoreReportKind, ItemReportFile)
 	if err != nil {
-		slog.Warn("couldn't write the restore's missing pictures to the log", "component", "restore", "error", err)
-	}
-	// The carry's own notices (what it couldn't read from the database HOPS had before, and the damage that database
-	// had): their technical side, raised by this restore's carry (at or after its mark), never an earlier restore's
-	// notice it carried (fix round 25: no notice shows it any more).
-	err = eachRow(ctx, db, `SELECT kind, coalesce(subject, ''), coalesce(detail, '') FROM notices
-WHERE kind IN ('restore-facts-lost', 'damaged-before-restore') AND raised_at >= ? ORDER BY id`,
-		func(s scanner) error {
-			var n NewNotice
-			if err := s.Scan(&n.Kind, &n.Subject, &n.Detail); err != nil {
-				return err
-			}
-			LogNoticeDetail("restore", n)
-			return nil
-		}, carriedAt)
-	if err != nil {
-		slog.Warn("couldn't write what the restore couldn't carry to the log", "component", "restore", "error", err)
+		slog.Warn("couldn't write the restore's report to the log", "component", "restore", "error", err)
 	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM once_done WHERE name IN (?, ?, ?)`, onceRestoreNotYetLogged,
 		onceRestoreNotYetLoggedConverted, onceRestoreNoBackgroundsList); err != nil {

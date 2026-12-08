@@ -113,6 +113,18 @@ func reportItemWords() map[string]func(NoticeItem) string {
 
 // readyReport is a report as ListNotices shows it: each item's group, the file's name apart (never a line), and its
 // words from how many lines are to look at.
+// raiseOrReport, inside q: items as lines of the newest report, or, with none (dismissed), notice n of their own.
+func raiseOrReport(ctx context.Context, q querier, items []NoticeItem, n NewNotice) error {
+	id, err := latestReport(ctx, q)
+	if err != nil {
+		return err
+	}
+	if id == 0 {
+		return raiseNotice(ctx, q, n)
+	}
+	return appendReportItems(ctx, q, id, items)
+}
+
 func readyReport(n *ShownNotice) {
 	items := n.Items[:0:0]
 	for _, it := range n.Items {
@@ -184,11 +196,11 @@ func foldIntoReport(ctx context.Context, q querier, id int64) error {
 	return nil
 }
 
-// latestUpgradeReport is the newest upgrade report's id (0: none).
-func latestUpgradeReport(ctx context.Context, q querier) (int64, error) {
+// latestReport is the newest report's id, an upgrade's or a restore's (0: none).
+func latestReport(ctx context.Context, q querier) (int64, error) {
 	var id int64
-	err := q.QueryRowContext(ctx, `SELECT id FROM notices WHERE kind = ? ORDER BY raised_at DESC, id DESC LIMIT 1`,
-		upgradeNoticeKind).Scan(&id)
+	err := q.QueryRowContext(ctx, `SELECT id FROM notices WHERE kind IN (?, ?) ORDER BY raised_at DESC, id DESC LIMIT 1`,
+		upgradeNoticeKind, RestoreReportKind).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
@@ -198,18 +210,11 @@ func latestUpgradeReport(ctx context.Context, q querier) (int64, error) {
 	return id, nil
 }
 
-// RaiseIntoUpgradeReport says n, raised by this start's upgrade after its conversion, as a line of the upgrade's
-// report; when there is no report (it was dismissed), as a notice of its own.
-func RaiseIntoUpgradeReport(ctx context.Context, db *sql.DB, n NewNotice) error {
+// RaiseIntoReport says n, raised by this start's upgrade after its conversion, as a line of its report; when there is
+// no report (it was dismissed), as a notice of its own.
+func RaiseIntoReport(ctx context.Context, db *sql.DB, n NewNotice) error {
 	return inTxAs(ctx, db, noticeFailed, func(q querier) error {
-		id, err := latestUpgradeReport(ctx, q)
-		if err != nil {
-			return err
-		}
-		if id == 0 {
-			return raiseNotice(ctx, q, n)
-		}
-		return appendReportItems(ctx, q, id, []NoticeItem{{Kind: n.Kind, Subject: n.Subject}})
+		return raiseOrReport(ctx, q, []NoticeItem{{Kind: n.Kind, Subject: n.Subject}}, n)
 	})
 }
 

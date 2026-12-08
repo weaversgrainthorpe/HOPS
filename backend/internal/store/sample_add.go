@@ -125,7 +125,8 @@ func addSampleTx(ctx context.Context, tx *sql.Tx, add *Adder, now int64) ([]stri
 	if _, err := MarkDoneOnce(ctx, tx, onceSampleAdded, now); err != nil {
 		return nil, err
 	}
-	if err := raiseNotice(ctx, tx, NewNotice{Kind: "sample-added", At: now, Items: items}); err != nil {
+	// Lines of the upgrade's (or the restore's) report (round 29: one report); a notice of its own only when there is none.
+	if err := raiseOrReport(ctx, tx, items, NewNotice{Kind: "sample-added", At: now, Items: items}); err != nil {
 		return nil, err
 	}
 	return names, nil

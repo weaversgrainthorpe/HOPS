@@ -86,12 +86,12 @@ func outcomeOf(res *store.UpgradeResult, err error, running string) api.UpgradeO
 	if res.NotRecorded != nil {
 		slog.Error("after the upgrade, what went wrong couldn't be listed", "component", "upgrade", "error", res.NotRecorded)
 		out.Notices = append(out.Notices, store.NewNotice{Kind: "upgrade-not-recorded", At: hopstime.NowMillis(),
-			Detail: res.NotRecorded.Error()})
+			Detail: res.NotRecorded.Error(), IntoReport: res.Converted})
 	}
 	if res.TidyNotRecorded != nil {
 		slog.Error("couldn't record that the upgrade's tidy-up is done", "component", "upgrade", "error", res.TidyNotRecorded)
 		out.Notices = append(out.Notices, store.NewNotice{Kind: "upgrade-tidy-not-recorded", At: hopstime.NowMillis(),
-			Detail: res.TidyNotRecorded.Error()})
+			Detail: res.TidyNotRecorded.Error(), IntoReport: res.Converted})
 	}
 	return out
 }

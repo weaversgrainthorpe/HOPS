@@ -43,7 +43,7 @@ import (
 
 // CarrySteps are the carry's steps, in order: a crash test stops after each.
 var CarrySteps = []string{"checked", "read", "backups", "pictures", "notices", "health", "removed-pictures", "version-check",
-	"cleared", "lost-said", "revisions", "missing-pictures", "keys"}
+	"cleared", "lost-said", "revisions", "missing-pictures", "report", "keys"}
 
 // Test seams, nil in HOPS: carryCrashAfter stops the carry dead after the named step, as a power cut would;
 // carryLiveOpened runs on each read-only connection to the live file once it is open.
@@ -224,10 +224,18 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 		return nil, errCarryCrash
 	}
 
-	if err := listMissingPictures(ctx, tx, picturesDir, now, res); err != nil {
+	made, err := makeMissingPlain(ctx, tx, picturesDir, res)
+	if err != nil {
 		return nil, err
 	}
 	if crashedAt("missing-pictures") {
+		return nil, errCarryCrash
+	}
+	// The restore's one report (round 29): what it did, in one notice.
+	if err := writeRestoreReport(ctx, tx, made); err != nil {
+		return nil, err
+	}
+	if crashedAt("report") {
 		return nil, errCarryCrash
 	}
 
@@ -647,14 +655,16 @@ func checkStaged(ctx context.Context, q querier) error {
 	return nil
 }
 
-// listMissingPictures looks for each picture the restored data needs; one whose file isn't there is listed
-// as missing (never cleared, never a failed restore), one that can't be looked for as unchecked; both in a
-// notice in the staged file.
-func listMissingPictures(ctx context.Context, q querier, dir string, now int64, res *CarryResult) error {
-	// An earlier notice of missing pictures, or of the restored data's check, was about other data (R3): this
-	// restore says its own.
+// makeMissingPlain looks for each picture the restored data needs. One whose file isn't there (the backup came
+// without it, or it was lost from the data folder) becomes the plain one (owner "a", 2026-12-08: "those pictures become
+// the plain icon/background, and HOPS lists which tiles/dashboards were affected"): every use of the icon or background
+// that showed it is cleared (an icon back to the plain icon, a background to what's behind), the icon or background
+// goes, and each place is a line of the restore's report, answered here. One that can't be looked for is a line too,
+// left as it is (couldn't check is never missing).
+func makeMissingPlain(ctx context.Context, q querier, dir string, res *CarryResult) ([]NoticeItem, error) {
+	// An earlier notice of missing pictures, or of the restored data's check, was about other data (R3).
 	if _, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind IN (`+sqlList(restoreReplaces)+`)`); err != nil {
-		return failure(carryFailed, "clearing an earlier notice of missing pictures", err)
+		return nil, failure(carryFailed, "clearing an earlier notice of missing pictures", err)
 	}
 	type pic struct{ sha, media string }
 	var pics []pic
@@ -667,55 +677,94 @@ func listMissingPictures(ctx context.Context, q querier, dir string, now int64, 
 		pics = append(pics, p)
 		return nil
 	}); err != nil {
-		return failure(carryFailed, "reading which pictures the restored data needs", err)
+		return nil, failure(carryFailed, "reading which pictures the restored data needs", err)
 	}
-	// Each line names the icon or background that uses the file (review B4): the file's name is only in HOPS's log.
-	type user struct {
-		background bool
-		name       string
+	type entry struct {
+		list pictureList
+		id   int64
+		name string
+		cat  sql.NullInt64
 	}
-	users := map[string][]user{}
-	if err := eachRow(ctx, q, `SELECT 0, picture_sha256, coalesce(name, builtin_key, '') FROM main.icons WHERE picture_sha256 IS NOT NULL
-UNION ALL SELECT 1, picture_sha256, coalesce(name, builtin_key, '') FROM main.backgrounds WHERE picture_sha256 IS NOT NULL
-ORDER BY 1, 3`, func(s scanner) error {
-		var u user
-		var sha string
-		if err := s.Scan(&u.background, &sha, &u.name); err != nil {
-			return err
+	users := map[string][]entry{}
+	for _, l := range []pictureList{iconList, backgroundList} {
+		if err := eachRow(ctx, q, `SELECT id, picture_sha256, coalesce(name, builtin_key, ''), category_id FROM main.`+l.table+
+			` WHERE picture_sha256 IS NOT NULL ORDER BY coalesce(name, builtin_key, ''), id`, func(s scanner) error {
+			e := entry{list: l}
+			var sha string
+			if err := s.Scan(&e.id, &sha, &e.name, &e.cat); err != nil {
+				return err
+			}
+			users[sha] = append(users[sha], e)
+			return nil
+		}); err != nil {
+			return nil, failure(carryFailed, "reading which icons and backgrounds use each picture", err)
 		}
-		users[sha] = append(users[sha], u)
-		return nil
-	}); err != nil {
-		return failure(carryFailed, "reading which icons and backgrounds use each picture", err)
 	}
 	var items []NoticeItem
 	for _, p := range pics {
 		name := fileName(p.sha, p.media)
-		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
-			missing := errors.Is(err, os.ErrNotExist)
-			if missing {
-				res.MissingPictures = append(res.MissingPictures, name)
-			} else {
-				res.UncheckedPictures = append(res.UncheckedPictures, LostFact{name, err.Error()})
-			}
-			for _, u := range users[p.sha] {
-				it := NoticeItem{Subject: u.name, Kind: ItemIconMissing, Detail: name}
-				switch {
-				case missing && u.background:
-					it.Kind = ItemBackgroundMissing
-				case !missing && u.background:
-					it.Kind, it.Detail = ItemBackgroundUnchecked, name+": "+err.Error()
-				case !missing:
-					it.Kind, it.Detail = ItemIconUnchecked, name+": "+err.Error()
+		_, err := os.Stat(filepath.Join(dir, name))
+		switch {
+		case err == nil:
+			continue
+		case !errors.Is(err, os.ErrNotExist):
+			res.UncheckedPictures = append(res.UncheckedPictures, LostFact{name, err.Error()})
+			for _, e := range users[p.sha] {
+				kind := ItemIconUnchecked
+				if e.list.table == "backgrounds" {
+					kind = ItemBackgroundUnchecked
 				}
-				items = append(items, it)
+				items = append(items, NoticeItem{Subject: e.name, Kind: kind, Detail: name + ": " + err.Error()})
+			}
+			continue
+		}
+		res.MissingPictures = append(res.MissingPictures, name)
+		for _, e := range users[p.sha] {
+			uses, err := usesOf(ctx, q, e.list.table, e.id)
+			if err != nil {
+				return nil, failure(carryFailed, "finding where a picture missing from the restore was used", err)
+			}
+			refs, err := referencesTo(e.list.table + "(id)")
+			if err != nil {
+				return nil, failure(carryFailed, "reading what points at "+e.list.table, err)
+			}
+			for _, r := range refs {
+				clear, ok := clearers[r.table+"."+r.column]
+				if !ok {
+					return nil, failure(carryFailed, "making a missing picture plain", fmt.Errorf("no way to clear %s.%s", r.table, r.column))
+				}
+				if err := clear(ctx, q, e.id); err != nil {
+					return nil, failure(carryFailed, "making a missing picture plain in "+r.table, err)
+				}
+			}
+			if _, err := q.ExecContext(ctx, `DELETE FROM `+e.list.table+` WHERE id = ?`, e.id); err != nil {
+				return nil, failure(carryFailed, "removing an icon or background whose picture is missing", err)
+			}
+			if e.cat.Valid {
+				if err := sweepThin(ctx, q, e.list.categories, e.cat.Int64); err != nil {
+					return nil, failure(carryFailed, "removing a category nothing uses", err)
+				}
+			}
+			plain, dropped := ItemIconMadePlain, ItemIconDropped
+			if e.list.table == "backgrounds" {
+				plain, dropped = ItemBackgroundMadePlain, ItemBackgroundDropped
+			}
+			if len(uses) == 0 {
+				items = append(items, NoticeItem{Subject: e.name, Kind: dropped, Detail: name})
+			}
+			for _, u := range uses {
+				items = append(items, NoticeItem{Subject: usePlace(u.Use), Kind: plain, Detail: name})
 			}
 		}
+		refs, err := referencesTo("picture_files(sha256)")
+		if err != nil {
+			return nil, failure(carryFailed, "reading what points at a picture", err)
+		}
+		if _, err := q.ExecContext(ctx, `DELETE FROM picture_files WHERE sha256 = ?1 AND `+unusedWhere(refs), p.sha); err != nil {
+			return nil, failure(carryFailed, "removing a missing picture nothing needs", err)
+		}
 	}
-	if len(items) == 0 {
-		return nil
-	}
-	return raiseNotice(ctx, q, NewNotice{Kind: "pictures-missing", Subject: "restore", At: now, Items: items})
+	return items, nil
 }
 
 // keysHold runs PRAGMA foreign_key_check on the staged file: a broken link refuses the restore.
