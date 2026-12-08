@@ -529,7 +529,7 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 		return nil, err
 	}
 	if !u.restore {
-		if err := foldIntoReport(ctx, tx, u.noticeID); err != nil {
+		if err := foldIntoReport(ctx, tx, u.noticeID, "1"); err != nil { // the conversion has just raised each
 			return nil, err
 		}
 	}

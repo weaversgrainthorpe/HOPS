@@ -52,15 +52,17 @@ func TestARestoreSaysWhatItDidInOneReport(t *testing.T) {
 		lines = append(lines, it.Words)
 	}
 	all := strings.Join(lines, "\n")
-	want := `The tile "Plex" in the "Home" tab on the dashboard "Home" now shows the plain icon: its icon's picture wasn't in the backup or in HOPS's data folder`
+	// Fix round 30 (R29-1): in the upgrade's words.
+	want := `Dashboard "Home", tab "Home": the tile "Plex" used a picture as its icon that HOPS couldn't find among its files, so it ` +
+		`was removed and HOPS now shows its plain icon`
 	if !strings.Contains(all, want) {
 		t.Errorf("the report doesn't name the tile made plain:\n%s", all)
 	}
 	if !strings.Contains(all, "The database HOPS had before the restore was damaged") {
 		t.Errorf("the report doesn't hold the damage the database before had:\n%s", all)
 	}
-	if r.LookAt != 1 {
-		t.Errorf("%d lines to look at, want 1 (the tile)", r.LookAt)
+	if r.LookAt != 2 {
+		t.Errorf("%d lines to look at, want 2 (the tile, and the icon removed from Settings › Icons)", r.LookAt)
 	}
 	// The tile shows the plain icon now: its icon is cleared, and the icon whose picture was missing is gone.
 	wantRows(t, db, `SELECT coalesce(icon_id, 0) FROM items WHERE id = 'l1'`, "0")

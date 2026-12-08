@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 )
 
 // One report after an upgrade or a restore (round 29; owner, 2026-12-08, "One report, not many banners": "if
@@ -34,15 +33,6 @@ const ReportsFolder = "reports"
 // ItemReportFile is a report's file name (Subject), kept with the report; never a line.
 const ItemReportFile = "report-file"
 
-// The facts a restore's report holds about pictures it made plain (Subject: the place, in words made from the names
-// at the restore, as removed pictures' places are) or couldn't look for (Subject: the icon's or background's name).
-const (
-	ItemIconMadePlain       = "icon-made-plain"
-	ItemBackgroundMadePlain = "background-made-plain"
-	ItemIconDropped         = "icon-dropped"       // an icon of yours nothing used (Subject: its name)
-	ItemBackgroundDropped   = "background-dropped" // a background of yours nothing used (Subject: its name)
-)
-
 // reportFolded are the notice kinds an upgrade or a restore raised on their own before round 29: in a report they are
 // items of its list (foldIntoReport), worded by their own kind's words with no moment (the report names it).
 var reportFolded = []string{"restore-facts-lost", "damaged-before-restore", "restore-backgrounds-kept", "pictures-removed",
@@ -52,7 +42,7 @@ var reportFolded = []string{"restore-facts-lost", "damaged-before-restore", "res
 // nothing from them.
 var reportItemLookAt = map[string]bool{
 	"restore-facts-lost": true, "pictures-removed": true, "upgrade-not-recorded": true, "upgrade-tidy-not-recorded": true,
-	ItemIconMadePlain: true, ItemBackgroundMadePlain: true, ItemIconUnchecked: true, ItemBackgroundUnchecked: true,
+	ItemIconUnchecked: true, ItemBackgroundUnchecked: true,
 }
 
 // isReport: kind is a report's.
@@ -75,22 +65,6 @@ func ReportWords(kind, subject, when string, lookAt int) string {
 // reportItemWords words a report's items: its own facts, and each folded notice by its kind's words.
 func reportItemWords() map[string]func(NoticeItem) string {
 	out := map[string]func(NoticeItem) string{
-		ItemIconMadePlain: func(it NoticeItem) string {
-			return capitalised(it.Subject) + " now shows the plain icon: its icon's picture wasn't in the backup or in HOPS's " +
-				"data folder. To choose another, edit it and pick an icon"
-		},
-		ItemBackgroundMadePlain: func(it NoticeItem) string {
-			return capitalised(it.Subject) + " now shows the plain background (what's behind it): its picture wasn't in the " +
-				"backup or in HOPS's data folder. To choose another, edit it and pick a background"
-		},
-		ItemIconDropped: func(it NoticeItem) string {
-			return "Settings › Icons: your icon " + quoted(nameOr(it.Subject)) + " was removed, because its picture wasn't in the " +
-				"backup or in HOPS's data folder. Nothing used it. Nothing to do"
-		},
-		ItemBackgroundDropped: func(it NoticeItem) string {
-			return "Settings › Backgrounds: your background " + quoted(nameOr(it.Subject)) + " was removed, because its picture " +
-				"wasn't in the backup or in HOPS's data folder. Nothing used it. Nothing to do"
-		},
 		ItemIconUnchecked:       uncheckedPictureWords("icon"),
 		ItemBackgroundUnchecked: uncheckedPictureWords("background"),
 		itemSampleDashboard: func(it NoticeItem) string {
@@ -167,13 +141,14 @@ func appendReportItems(ctx context.Context, q querier, id int64, items []NoticeI
 	return nil
 }
 
-// foldIntoReport makes every notice of the folded kinds (reportFolded) an item of report id's list, and deletes it:
-// the event that raised it says it in its report.
-func foldIntoReport(ctx context.Context, q querier, id int64) error {
+// foldIntoReport makes every notice of the folded kinds (reportFolded) that its event raised (raisedBy, an SQL condition
+// on the notice, with args) an item of report id's list, and deletes it: the event that raised it says it in its
+// report. A notice the event didn't raise stays a notice of its own (fix round 30, R29-6).
+func foldIntoReport(ctx context.Context, q querier, id int64, raisedBy string, args ...any) error {
 	var items []NoticeItem
 	var ids []int64
 	err := eachRow(ctx, q, `SELECT id, kind, coalesce(subject, ''), coalesce(detail, '') FROM notices WHERE kind IN (`+
-		sqlList(reportFolded)+`) ORDER BY raised_at, id`, func(s scanner) error {
+		sqlList(reportFolded)+`) AND (`+raisedBy+`) ORDER BY raised_at, id`, func(s scanner) error {
 		var nid int64
 		var it NoticeItem
 		if err := s.Scan(&nid, &it.Kind, &it.Subject, &it.Detail); err != nil {
@@ -181,7 +156,7 @@ func foldIntoReport(ctx context.Context, q querier, id int64) error {
 		}
 		ids, items = append(ids, nid), append(items, it)
 		return nil
-	})
+	}, args...)
 	if err != nil {
 		return failure(reportFailed, "reading the notices to put in the report", err)
 	}
@@ -228,12 +203,16 @@ func SetReportFile(ctx context.Context, db *sql.DB, id int64, name string) error
 	})
 }
 
-// writeRestoreReport, the carry's last step before its keys: this restore's one report. The backup's own report of
-// an earlier restore goes (it was about that restore); this restore's conversion's listing, if it converted the
-// backup, is its report's listing; the items an earlier carry of this staged file recorded (the pictures it made
-// plain: the data already shows them) stay; the notices this carry raised are folded in; then made, the pictures it
-// made plain now. Raised at the restore's mark, so a second carry finds the same report.
-func writeRestoreReport(ctx context.Context, q querier, made []NoticeItem) error {
+// writeRestoreReport, the carry's last step before its keys: this restore's one report, and only this restore's
+// (controller, 2026-12-08, R29-13). The backup's own report of an earlier restore goes (it was about that restore), and
+// so does an upgrade's report the backup holds (the admin saw it at that upgrade); this restore's conversion's listing,
+// if it converted the backup, is its report's listing; the lines an earlier carry of this staged file added to the
+// listing (the pictures it made plain: the data already shows them) stay; the notices this carry raised are folded in,
+// and no other (R29-6); then made, the icons and backgrounds it removed and the places it made plain now, as lines of
+// the listing in the upgrade's words (R29-1, R29-2), and unchecked, the pictures it couldn't look for. A converted
+// backup's "Some pictures couldn't be kept" goes: the conversion's own lines name each picture and place (R29-10).
+// Raised at the restore's mark, so a second carry finds the same report.
+func writeRestoreReport(ctx context.Context, q querier, made []Change, unchecked []NoticeItem) error {
 	at, _, err := DoneOnce(ctx, q, onceRestoreNotYetLogged)
 	if err != nil {
 		return err
@@ -250,6 +229,15 @@ func writeRestoreReport(ctx context.Context, q querier, made []NoticeItem) error
 	}
 	if _, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind = ? AND NOT (`+keep+`)`, args...); err != nil {
 		return failure(carryFailed, "replacing an earlier restore's report", err)
+	}
+	if _, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind = ?`, upgradeNoticeKind); err != nil {
+		return failure(carryFailed, "removing the backup's upgrade report", err)
+	}
+	if converted {
+		if _, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind = 'pictures-removed' AND subject = 'restore' AND raised_at = ?`,
+			convertedAt); err != nil {
+			return failure(carryFailed, "replacing the conversion's removed-pictures notice", err)
+		}
 	}
 	var id int64
 	err = q.QueryRowContext(ctx, `SELECT id FROM notices WHERE kind = ? ORDER BY id LIMIT 1`, RestoreReportKind).Scan(&id)
@@ -268,18 +256,20 @@ func writeRestoreReport(ctx context.Context, q querier, made []NoticeItem) error
 		if _, err := q.ExecContext(ctx, `UPDATE notices SET raised_at = ? WHERE id = ?`, at, id); err != nil {
 			return failure(carryFailed, "dating the restore's report", err)
 		}
-		// Only what the data still shows stays from an earlier carry: the rest is raised again by this one.
-		if _, err := q.ExecContext(ctx, `DELETE FROM notice_items WHERE notice_id = ? AND kind NOT IN (?, ?, ?, ?)`, id,
-			ItemIconMadePlain, ItemBackgroundMadePlain, ItemIconDropped, ItemBackgroundDropped); err != nil {
+		// The listing stays (the conversion's, and what an earlier carry made plain); the rest is raised again.
+		if _, err := q.ExecContext(ctx, `DELETE FROM notice_items WHERE notice_id = ?`, id); err != nil {
 			return failure(carryFailed, "replacing the restore's report", err)
 		}
 	}
-	if err := appendReportItems(ctx, q, id, made); err != nil {
+	var seq int
+	if err := q.QueryRowContext(ctx, `SELECT coalesce(max(seq) + 1, 0) FROM upgrade_changes WHERE notice_id = ?`, id).Scan(&seq); err != nil {
+		return failure(carryFailed, "reading the restore's report", err)
+	}
+	if err := writeChanges(ctx, q, id, seq, made); err != nil {
 		return err
 	}
-	return foldIntoReport(ctx, q, id)
+	if err := appendReportItems(ctx, q, id, unchecked); err != nil {
+		return err
+	}
+	return foldIntoReport(ctx, q, id, `raised_at >= ?`, at)
 }
-
-// usePlace is a use in words, as a report's line names it: `the tile "Plex" in the "Media" tab on the dashboard
-// "Home"`.
-func usePlace(u Use) string { return strings.TrimSpace(u.String()) }

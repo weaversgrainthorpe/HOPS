@@ -118,18 +118,15 @@ func logRestored(ctx context.Context, live, release string) {
 		}
 		return
 	}
-	_, converted, err := DoneOnce(ctx, db, onceRestoreNotYetLoggedConverted)
+	// The restore's listing: its conversion's lines, if it converted the backup, and the icons, backgrounds and places it
+	// made plain (fix round 30), each with its technical side.
+	changes, err := readListing(ctx, db, RestoreReportKind, "")
 	if err != nil {
 		slog.Warn("couldn't write the restore's list of changes to the log", "component", "restore", "error", err)
-	} else if converted {
-		changes, err := readListing(ctx, db, RestoreReportKind, "")
-		if err != nil {
-			slog.Warn("couldn't write the restore's list of changes to the log", "component", "restore", "error", err)
-		}
-		logListed("restore", restoreListName, changes)
 	}
-	// The lines of the restore's report (round 29), each with its technical side, once: the pictures it made plain or
-	// couldn't look for (as before round 29, by kind and name), and each folded notice (what it couldn't read from the
+	logListed("restore", restoreListName, changes)
+	// The other lines of the restore's report (round 29), each with its technical side, once: the pictures it couldn't
+	// look for (by kind and name), and each folded notice (what it couldn't read from the
 	// database HOPS had before, the damage that database had, the backgrounds list kept) as its own notice was.
 	err = eachRow(ctx, db, `SELECT i.kind, coalesce(i.subject, ''), coalesce(i.detail, '') FROM notice_items i
 JOIN notices n ON n.id = i.notice_id WHERE n.kind = ? AND i.kind <> ? ORDER BY i.position`,
@@ -139,9 +136,8 @@ JOIN notices n ON n.id = i.notice_id WHERE n.kind = ? AND i.kind <> ? ORDER BY i
 				return err
 			}
 			switch kind {
-			case ItemIconMadePlain, ItemBackgroundMadePlain, ItemIconDropped, ItemBackgroundDropped, ItemIconUnchecked,
-				ItemBackgroundUnchecked:
-				slog.Warn("a restored icon or background's picture file is missing, or couldn't be looked for", "component",
+			case ItemIconUnchecked, ItemBackgroundUnchecked:
+				slog.Warn("HOPS couldn't look for a restored icon or background's picture file", "component",
 					"restore", "kind", kind, "name", subject, "detail", detail)
 			case "":
 				// a line of the conversion's list: logged with it (logListed, above)

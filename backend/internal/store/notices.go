@@ -86,7 +86,8 @@ func missingPictureWords(what string) func(NoticeItem) string {
 
 func uncheckedPictureWords(what string) func(NoticeItem) string {
 	return func(it NoticeItem) string {
-		return "HOPS couldn't look for the picture file of " + pictureNamed(what, it.Subject) + ", so it may be missing"
+		return "HOPS couldn't look for the picture file of " + pictureNamed(what, it.Subject) + ", so it may be missing. To check: " +
+			"Settings › Database, click Check database"
 	}
 }
 

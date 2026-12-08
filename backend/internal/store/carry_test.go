@@ -222,15 +222,17 @@ JOIN removed_picture_uses u ON u.removal_id = r.id`, "upgrade|https://example.co
 	wantRows(t, db, `SELECT latest_version, latest_known_at FROM version_check`, "3.3.0|80")
 	// Notices: live's install and unknown kinds (live wins on the same kind and subject); the backup's data
 	// notices and unknown kinds stay; the backup's stale install notice and live's data notice don't; live's
-	// pictures-missing goes: this restore's one report (round 29) says what it did, the icon it removed (nothing used
-	// it) and the damage the database before it had.
+	// pictures-missing goes: this restore's one report (round 29) says what it did: the damage the database before it
+	// had, and (a line of its listing, in the upgrade's words: fix round 30) the icon it removed, which nothing used.
 	wantRows(t, db, `SELECT n.kind, n.subject, coalesce(group_concat(i.subject), '') FROM notices n
 LEFT JOIN notice_items i ON i.notice_id = n.id WHERE n.kind <> 'damaged-before-restore' GROUP BY n.id ORDER BY n.kind, n.subject`,
 		"from-the-future|x|future item", "older-unknown|same|", "older-unknown|staged only|",
-		"restore-failed|hops-backup-live-1.db.gz|live item", "restore-report||Gone icon,full-check",
+		"restore-failed|hops-backup-live-1.db.gz|live item", "restore-report||full-check",
 		"sample-added|Old dashboard|")
 	wantRows(t, db, `SELECT i.kind, i.subject FROM notice_items i JOIN notices n ON n.id = i.notice_id
-WHERE n.kind = 'restore-report' ORDER BY i.position`, "icon-dropped|Gone icon", "damaged-before-restore|full-check")
+WHERE n.kind = 'restore-report' ORDER BY i.position`, "damaged-before-restore|full-check")
+	wantRows(t, db, `SELECT c.kind, c.old_value FROM upgrade_changes c JOIN notices n ON n.id = c.notice_id
+WHERE n.kind = 'restore-report' ORDER BY c.seq`, ChangeListPictureMissing+"|Gone icon")
 	// Rolled back with the data: dashboards, icons, data facts, paired helpers (decision 10); the admin is the
 	// one the restore wrote.
 	wantRows(t, db, `SELECT id FROM dashboards ORDER BY id`, "d1", "d2")

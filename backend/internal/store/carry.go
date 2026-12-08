@@ -227,7 +227,7 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 		return nil, errCarryCrash
 	}
 
-	made, err := makeMissingPlain(ctx, tx, picturesDir, res)
+	made, unchecked, err := makeMissingPlain(ctx, tx, picturesDir, res)
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +235,7 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 		return nil, errCarryCrash
 	}
 	// The restore's one report (round 29): what it did, in one notice.
-	if err := writeRestoreReport(ctx, tx, made); err != nil {
+	if err := writeRestoreReport(ctx, tx, made, unchecked); err != nil {
 		return nil, err
 	}
 	if crashedAt("report") {
@@ -662,12 +662,14 @@ func checkStaged(ctx context.Context, q querier) error {
 // without it, or it was lost from the data folder) becomes the plain one (owner "a", 2026-12-08: "those pictures become
 // the plain icon/background, and HOPS lists which tiles/dashboards were affected"): every use of the icon or background
 // that showed it is cleared (an icon back to the plain icon, a background to what's behind), the icon or background
-// goes, and each place is a line of the restore's report, answered here. One that can't be looked for is a line too,
-// left as it is (couldn't check is never missing).
-func makeMissingPlain(ctx context.Context, q querier, dir string, res *CarryResult) ([]NoticeItem, error) {
+// goes, and both are said as the upgrade says them (fix round 30, R29-1 and R29-2; tenet 12): the icon or background
+// removed from Settings, used or not, and each place now plain, as changes of the restore's report's listing (its
+// place, worded by WordsFor), answered here. One that can't be looked for is a line too, left as it is (couldn't check
+// is never missing).
+func makeMissingPlain(ctx context.Context, q querier, dir string, res *CarryResult) ([]Change, []NoticeItem, error) {
 	// An earlier notice of missing pictures, or of the restored data's check, was about other data (R3).
 	if _, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind IN (`+sqlList(restoreReplaces)+`)`); err != nil {
-		return nil, failure(carryFailed, "clearing an earlier notice of missing pictures", err)
+		return nil, nil, failure(carryFailed, "clearing an earlier notice of missing pictures", err)
 	}
 	type pic struct{ sha, media string }
 	var pics []pic
@@ -680,7 +682,7 @@ func makeMissingPlain(ctx context.Context, q querier, dir string, res *CarryResu
 		pics = append(pics, p)
 		return nil
 	}); err != nil {
-		return nil, failure(carryFailed, "reading which pictures the restored data needs", err)
+		return nil, nil, failure(carryFailed, "reading which pictures the restored data needs", err)
 	}
 	type entry struct {
 		list pictureList
@@ -700,10 +702,32 @@ func makeMissingPlain(ctx context.Context, q querier, dir string, res *CarryResu
 			users[sha] = append(users[sha], e)
 			return nil
 		}); err != nil {
-			return nil, failure(carryFailed, "reading which icons and backgrounds use each picture", err)
+			return nil, nil, failure(carryFailed, "reading which icons and backgrounds use each picture", err)
 		}
 	}
+	// Where each icon and background is used, read before any is cleared (the screens' own place queries).
+	places := map[string]map[int64][]UsePlace{}
+	for _, l := range []pictureList{iconList, backgroundList} {
+		ps, err := placesOf(ctx, q, l.table)
+		if err != nil {
+			return nil, nil, failure(carryFailed, "finding where a picture missing from the restore was used", err)
+		}
+		places[l.table] = ps
+	}
+	kinds := map[string]string{}
+	if err := eachRow(ctx, q, `SELECT id, kind FROM main.items`, func(s scanner) error {
+		var id, kind string
+		if err := s.Scan(&id, &kind); err != nil {
+			return err
+		}
+		kinds[id] = kind
+		return nil
+	}); err != nil {
+		return nil, nil, failure(carryFailed, "reading the restored tiles and folders", err)
+	}
+	var changes []Change
 	var items []NoticeItem
+	var slideshows []int // changes about a slideshow's picture: whether the slideshow is left empty is known at the end
 	for _, p := range pics {
 		name := fileName(p.sha, p.media)
 		_, err := os.Stat(filepath.Join(dir, name))
@@ -723,51 +747,102 @@ func makeMissingPlain(ctx context.Context, q querier, dir string, res *CarryResu
 		}
 		res.MissingPictures = append(res.MissingPictures, name)
 		for _, e := range users[p.sha] {
-			uses, err := usesOf(ctx, q, e.list.table, e.id)
-			if err != nil {
-				return nil, failure(carryFailed, "finding where a picture missing from the restore was used", err)
-			}
 			refs, err := referencesTo(e.list.table + "(id)")
 			if err != nil {
-				return nil, failure(carryFailed, "reading what points at "+e.list.table, err)
+				return nil, nil, failure(carryFailed, "reading what points at "+e.list.table, err)
 			}
 			for _, r := range refs {
 				clear, ok := clearers[r.table+"."+r.column]
 				if !ok {
-					return nil, failure(carryFailed, "making a missing picture plain", fmt.Errorf("no way to clear %s.%s", r.table, r.column))
+					return nil, nil, failure(carryFailed, "making a missing picture plain", fmt.Errorf("no way to clear %s.%s", r.table, r.column))
 				}
 				if err := clear(ctx, q, e.id); err != nil {
-					return nil, failure(carryFailed, "making a missing picture plain in "+r.table, err)
+					return nil, nil, failure(carryFailed, "making a missing picture plain in "+r.table, err)
 				}
 			}
 			if _, err := q.ExecContext(ctx, `DELETE FROM `+e.list.table+` WHERE id = ?`, e.id); err != nil {
-				return nil, failure(carryFailed, "removing an icon or background whose picture is missing", err)
+				return nil, nil, failure(carryFailed, "removing an icon or background whose picture is missing", err)
 			}
 			if e.cat.Valid {
+				// Only a built-in category's unchanged record goes (it still shows, as HOPS's own); one of yours stays.
 				if err := sweepThin(ctx, q, e.list.categories, e.cat.Int64); err != nil {
-					return nil, failure(carryFailed, "removing a category nothing uses", err)
+					return nil, nil, failure(carryFailed, "removing a category nothing uses", err)
 				}
 			}
-			plain, dropped := ItemIconMadePlain, ItemIconDropped
-			if e.list.table == "backgrounds" {
-				plain, dropped = ItemBackgroundMadePlain, ItemBackgroundDropped
-			}
-			if len(uses) == 0 {
-				items = append(items, NoticeItem{Subject: e.name, Kind: dropped, Detail: name})
-			}
-			for _, u := range uses {
-				items = append(items, NoticeItem{Subject: usePlace(u.Use), Kind: plain, Detail: name})
+			changes = append(changes, Change{Kind: ChangeListPictureMissing, Field: e.list.table, Old: e.name, Cause: name})
+			for _, u := range places[e.list.table][e.id] {
+				c := madePlain(u, e.list.table == "backgrounds", kinds)
+				c.Cause = name
+				if c.Field == "images" {
+					slideshows = append(slideshows, len(changes))
+				}
+				changes = append(changes, c)
 			}
 		}
 		refs, err := referencesTo("picture_files(sha256)")
 		if err != nil {
-			return nil, failure(carryFailed, "reading what points at a picture", err)
+			return nil, nil, failure(carryFailed, "reading what points at a picture", err)
 		}
 		if _, err := q.ExecContext(ctx, `DELETE FROM picture_files WHERE sha256 = ?1 AND `+unusedWhere(refs), p.sha); err != nil {
-			return nil, failure(carryFailed, "removing a missing picture nothing needs", err)
+			return nil, nil, failure(carryFailed, "removing a missing picture nothing needs", err)
 		}
 	}
-	return items, nil
+	// A slideshow left with none of its pictures went (clearSlides): what's behind shows, as the upgrade says it.
+	for _, i := range slideshows {
+		col := map[string]string{PlaceDashboard: "dashboard_id", PlaceTab: "tab_id"}[changes[i].Place.Kind]
+		if col == "" {
+			col = "folder_id"
+		}
+		var n int
+		if err := q.QueryRowContext(ctx, `SELECT count(*) FROM background_choices WHERE `+col+` = ? AND kind = 'slideshow'`,
+			changes[i].ID).Scan(&n); err != nil {
+			return nil, nil, failure(carryFailed, "reading what a slideshow has left", err)
+		}
+		if n == 0 {
+			changes[i].ShowsNow = reasonSlideshowEmpty
+		}
+	}
+	return changes, items, nil
+}
+
+// madePlain is a use of an icon or background whose picture is missing as the upgrade's line for it: a place on a
+// dashboard (its icon, its background, a picture of its slideshow) as the conversion's ChangePictureMissing, a
+// category, a detector or a scan's result as ChangePictureUseLost. kinds: each item's kind (a tile, a note, a script
+// tile, a folder).
+func madePlain(u UsePlace, background bool, kinds map[string]string) Change {
+	var p Place
+	switch u.Kind {
+	case UseIconCategory:
+		return Change{Kind: ChangePictureUseLost, Field: IconCategories, Old: u.Name}
+	case UseBackgroundCategory:
+		return Change{Kind: ChangePictureUseLost, Field: BackgroundCategories, Old: u.Name}
+	case UseDetectorCategory:
+		return Change{Kind: ChangePictureUseLost, Field: DiscoveryCategories, Old: u.Name}
+	case UseDetector:
+		return Change{Kind: ChangePictureUseLost, Field: "detectors", Old: u.Name}
+	case UseScanResult:
+		return Change{Kind: ChangePictureUseLost, Field: "scan_results", Old: u.Name}
+	case UseDashboard:
+		p = Place{Kind: PlaceDashboard, Dashboard: u.Dashboard}
+	case UseTab:
+		p = Place{Kind: PlaceTab, Dashboard: u.Dashboard, Tab: u.Name}
+	default:
+		p = Place{Kind: kinds[u.ID], Name: u.Name, Dashboard: u.Dashboard, Tab: u.Tab}
+		if p.Kind == "" {
+			p.Kind = KindLink
+		}
+		if len(u.Folders) > 0 {
+			p.Folder = u.Folders[len(u.Folders)-1]
+		}
+	}
+	c := Change{Kind: ChangePictureMissing, Place: p, ID: u.ID, Field: "iconUrl", ShowsNow: reasonGenericIcon}
+	switch {
+	case background && u.Slideshow:
+		c.Place.Part, c.Field, c.ShowsNow = PartBackground, "images", reasonSlideGone
+	case background:
+		c.Place.Part, c.Field, c.ShowsNow = PartBackground, "value", reasonBehind
+	}
+	return c
 }
 
 // keysHold runs PRAGMA foreign_key_check on the staged file: a broken link refuses the restore.

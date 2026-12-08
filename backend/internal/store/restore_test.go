@@ -371,8 +371,17 @@ func TestARestoreStoppedAfterItsConversionKeepsTheConversionsListAtTheNextStart(
 WHERE p.event = 'restore' AND p.happened_at = 1700000000000 AND r.address LIKE '%icons/a.png'`); n != 1 {
 		t.Fatal("the conversion's list of removed pictures didn't survive the carry at the next start")
 	}
-	if n := count(t, live, reportLinesCount+`'pictures-removed' AND i.subject = 'restore'`); n != 1 {
-		t.Fatalf("%d lines of the restore's report say it removed pictures, want 1", n)
+	// Fix round 30 (R29-10): the conversion's own lines name each picture it couldn't keep, so the report doesn't
+	// repeat them in a "Some pictures couldn't be kept" line, nor in a notice of its own.
+	if n := count(t, live, reportLinesCount+`'pictures-removed' AND i.subject = 'restore'`); n != 0 {
+		t.Fatalf("%d lines of the restore's report repeat that it removed pictures, want none", n)
+	}
+	if n := count(t, live, `SELECT count(*) FROM notices WHERE kind = 'pictures-removed'`); n != 0 {
+		t.Fatalf("%d removed-pictures notices of their own beside the report", n)
+	}
+	if n := count(t, live, `SELECT count(*) FROM upgrade_changes c JOIN notices n ON n.id = c.notice_id
+WHERE n.kind = ? AND c.kind IN (?, ?)`, RestoreReportKind, ChangePictureMissing, ChangeListPictureMissing); n == 0 {
+		t.Fatal("the restore's report doesn't name the pictures its conversion couldn't keep")
 	}
 	if n := count(t, live, `SELECT count(*) FROM once_done WHERE name = ?`, onceRestoreConverted); n != 0 {
 		t.Fatal("the conversion's mark outlived the restore")

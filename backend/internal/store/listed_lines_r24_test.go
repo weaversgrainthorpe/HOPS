@@ -117,10 +117,20 @@ func TestARestoreOfABackupWithItsOwnUpgradeListLogsNoneOfIt(t *testing.T) {
 	if err != nil || !applied.Applied() {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
+	// Round 30: the restore's own listing (the icon it removed) is logged; the backup's upgrade list never is.
+	own := Change{Kind: ChangeBackupPictureGone, Old: "hops-backup-a.db", New: "router"}.Words()
+	logged := 0
 	for _, r := range records() {
-		if r["msg"] == listedLineLog {
+		if r["msg"] != listedLineLog {
+			continue
+		}
+		logged++
+		if r["line"] == own {
 			t.Errorf("a line of the backup's own upgrade list is logged as the restore's: %v", r["line"])
 		}
+	}
+	if logged == 0 {
+		t.Error("nothing of the restore's own listing is logged: the check would pass on anything")
 	}
 	live := openLiveDB(t, dir)
 	if n := count(t, live, `SELECT count(*) FROM once_done WHERE name LIKE 'restore-%'`); n != 0 {

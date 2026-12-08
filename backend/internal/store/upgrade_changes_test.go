@@ -181,9 +181,10 @@ func TestEveryReasonIsListed(t *testing.T) {
 	}
 }
 
-// The upgrade listing is about the data (decision 10; review 1, #4): a restore brings the restored data's own
-// listing, with every line, and the replaced data's listing goes with it.
-func TestARestoreBringsTheRestoredDatasListing(t *testing.T) {
+// Controller, 2026-12-08 (review r28-29, R29-13; "One report, not many banners"): restoring a backup shows only that
+// restore's report. The upgrade's report a backup holds (it was the admin's at that upgrade) is dropped with its list,
+// and today's isn't carried either: it is about the data the restore replaced.
+func TestARestoreDropsAnyUpgradeReport(t *testing.T) {
 	dir := t.TempDir()
 	f := newCarryFilesIn(t, dir)
 	live := openFile(t, f.live, "_pragma=foreign_keys(1)")
@@ -206,15 +207,15 @@ func TestARestoreBringsTheRestoredDatasListing(t *testing.T) {
 	closeDB(t, staged)
 	mustCarry(t, f)
 	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
-	got := listingLines(t, db)
-	lines, _ = orderLines(lines) // the lines to look at first (R3.6c)
-	if len(got) != 2 || got[0].Words != lines[0].Words() || got[1].Words != lines[1].Words() {
-		t.Fatalf("%+v", got)
+	if n := count(t, db, `SELECT count(*) FROM notices WHERE kind = ?`, upgradeNoticeKind); n != 0 {
+		t.Fatalf("%d upgrade reports after the restore, want none", n)
 	}
-	if n := count(t, db, `SELECT count(*) FROM upgrade_changes`); n != 2 {
-		t.Fatalf("%d lines: the replaced data's listing came across", n)
+	// The restore's own listing only (the icon it removed, whose picture was missing).
+	if n := count(t, db, `SELECT count(*) FROM upgrade_changes c JOIN notices n ON n.id = c.notice_id WHERE n.kind <> ?`,
+		RestoreReportKind); n != 0 {
+		t.Fatalf("%d lines of another listing came across", n)
 	}
-	// A backup keeps its data's listing (the scrub leaves out only notices about the install).
+	// A backup keeps its data's notices (the scrub leaves out only notices about the install).
 	if !slices.Contains(installKinds(), filesNotRemovedKind) || slices.Contains(installKinds(), upgradeNoticeKind) {
 		t.Fatalf("install kinds %v", installKinds())
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -55,16 +56,23 @@ func wantEachLoggedOnce(t *testing.T, logged map[string]int, cs []Change) {
 	}
 }
 
+// pictureFileNamed finds a picture file's name in the pictures folder (its fingerprint, then its type).
+var pictureFileNamed = regexp.MustCompile(`[0-9a-f]{64}\.[a-z]+`)
+
 // missingLogged counts the logged lines of a restore's missing pictures (any component; component checked).
 func missingLogged(t *testing.T, records []map[string]any) int {
 	t.Helper()
 	n := 0
 	for _, r := range records {
-		switch r["kind"] {
-		case ItemIconMissing, ItemBackgroundMissing, ItemIconUnchecked, ItemBackgroundUnchecked,
-			// Round 29: a restore makes each missing picture's places plain (or removes an icon or background nothing
-			// used) and its report says so; the log keeps each line's technical side, as before.
-			ItemIconMadePlain, ItemBackgroundMadePlain, ItemIconDropped, ItemBackgroundDropped:
+		// Round 30: a restore removes each icon or background whose picture file is missing, a line of its listing in
+		// the upgrade's words ("had lost its picture"), logged with its technical side: the missing file, by its name in
+		// the pictures folder (a conversion's own line of that kind names the old address instead).
+		line, _ := r["line"].(string)
+		detail, _ := r["detail"].(string)
+		listed := r["msg"] == listedLineLog && strings.Contains(line, "had lost its picture") && pictureFileNamed.MatchString(detail)
+		switch {
+		case listed, r["kind"] == ItemIconMissing, r["kind"] == ItemBackgroundMissing, r["kind"] == ItemIconUnchecked,
+			r["kind"] == ItemBackgroundUnchecked:
 			n++
 			if r["component"] != "restore" {
 				t.Errorf("a missing picture logged under component %v, want restore", r["component"])
