@@ -139,7 +139,7 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (
 		if err := safety(); err != nil {
 			detail := "data_facts.last_run_version " + f.LastRunVersion + ": " + cerr.Error() + "; the safety backup: " + err.Error()
 			slog.Error("the safety backup before using this data couldn't be made; HOPS didn't change it", "component", "upgrade", "detail", detail)
-			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(unknownRecordText, plainerr.Reason(err)), Detail: detail}, true
+			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(unknownRecordText, plainerr.Reason(err))}, true
 		}
 	case c < 0:
 		return newerDataOutcome(running, f.LastRunVersion, "data_facts.last_run_version "+f.LastRunVersion), true
@@ -148,7 +148,7 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (
 			detail := "data_facts.last_run_version " + f.LastRunVersion + ", this HOPS " + running + "; the safety backup: " + err.Error()
 			slog.Error("the safety backup before using this data couldn't be made; HOPS didn't change it", "component", "upgrade", "detail", detail)
 			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(safetyBackupFailedText, version.Release(running),
-				version.Release(f.LastRunVersion), plainerr.Reason(err)), Detail: detail}, true
+				version.Release(f.LastRunVersion), plainerr.Reason(err))}, true
 		}
 	}
 	return api.UpgradeOutcome{}, false
@@ -178,7 +178,7 @@ func newerDataOutcome(running, last, detail string) api.UpgradeOutcome {
 		named = " (" + last + ")"
 	}
 	slog.Error("this data was last used by a newer HOPS; HOPS didn't change it", "component", "upgrade", "running", running, "detail", detail)
-	return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(newerDataText, named, running), Detail: detail}
+	return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(newerDataText, named, running)}
 }
 
 // failedOutcome is a refused or failed upgrade as the start-up page says it: the upgrade's own words.
@@ -186,7 +186,7 @@ func failedOutcome(err error) api.UpgradeOutcome {
 	var uf *store.UpgradeFailure
 	if errors.As(err, &uf) {
 		slog.Error("the upgrade didn't happen; HOPS shows why on its start page", "component", "upgrade", "kind", uf.Kind, "error", uf.Detail())
-		return api.UpgradeOutcome{Failed: true, Plain: uf.Plain(), Detail: uf.Detail(), Report: uf.AsksForReport()}
+		return api.UpgradeOutcome{Failed: true, Plain: uf.Plain(), Report: uf.AsksForReport()}
 	}
 	slog.Error("the upgrade couldn't run", "component", "upgrade", "error", err)
 	plain := "HOPS couldn't check its data before starting, so it didn't change anything. Start HOPS again to try once " +
@@ -195,7 +195,7 @@ func failedOutcome(err error) api.UpgradeOutcome {
 	if errors.As(err, &p) {
 		plain = p.Plain()
 	}
-	return api.UpgradeOutcome{Failed: true, Plain: plain, Detail: err.Error()}
+	return api.UpgradeOutcome{Failed: true, Plain: plain}
 }
 
 // fetchOutsidePicture is the one-time copy's fetch (tenet 10): HOPS's guarded lookup client, streamed (never

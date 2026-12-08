@@ -565,9 +565,10 @@ func TestDataFolderBackupNotices(t *testing.T) {
 	// Review S3: an older HOPS's restore that failed is kept by a cause of its own (worded as an older HOPS's, never
 	// as one this HOPS doesn't recognise), at the moment it happened (never the upgrade's), with no backup moment (not
 	// known); an interrupted restore keeps its own moment too.
-	wantRows(t, run.db, `SELECT kind || ' ' || coalesce(subject, '-') || ' ' || raised_at || ' ' || coalesce(about_at, '-') || ' ' || detail
+	// Their reasons are logged once the upgrade commits (LogNoticeDetail, upgrade.go), never stored (review R24-7).
+	wantRows(t, run.db, `SELECT kind || ' ' || coalesce(subject, '-') || ' ' || raised_at || ' ' || coalesce(about_at, '-') || ' ' || coalesce(detail, '-')
 FROM notices ORDER BY kind`,
-		"restore-failed older-hops 1767319445000 - the file was damaged", "restore-recovered undone 1767323045000 - An interrupted restore was undone: …")
+		"restore-failed older-hops 1767319445000 - -", "restore-recovered undone 1767323045000 - -")
 	shown, err := ListNotices(context.Background(), run.db)
 	if err != nil {
 		t.Fatal(err)

@@ -16,6 +16,7 @@ import (
 // What went wrong after a committed conversion is a notice the admin sees, never only a log line; a failure
 // is the start-up page with the upgrade's own words.
 func TestUpgradeOutcomeSaysEverything(t *testing.T) {
+	logs := captureStartLogs(t) // a failure's technical words: in HOPS's log only (review R24-7)
 	out := outcomeOf(&store.UpgradeResult{Form: "3.0-3.1", Converted: true,
 		NotRecorded: errors.New("disk I/O error"), TidyNotRecorded: errors.New("database is locked")}, nil, "3.2.0")
 	if out.Failed || len(out.Notices) != 2 {
@@ -36,7 +37,7 @@ func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 	}
 	f := &store.UpgradeFailure{Kind: store.UpgradeFailConvert, What: "The upgrade stopped", BackupHolds: true,
 		Release: "3.2.0", ToDo: "Please report it", Technical: "row 4"}
-	if out := outcomeOf(&store.UpgradeResult{}, f, "3.2.0"); !out.Failed || out.Plain != f.Plain() || out.Detail != "row 4" || out.Report ||
+	if out := outcomeOf(&store.UpgradeResult{}, f, "3.2.0"); !out.Failed || out.Plain != f.Plain() || !strings.Contains(logs.String(), "row 4") || out.Report ||
 		!strings.Contains(out.Plain, `"Before the upgrade to 3.2.0" on Settings › Backups`) {
 		t.Fatalf("failure: %+v", out)
 	}
@@ -45,7 +46,7 @@ func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 		ToDo: "The HOPS you had before still opens your data. Please report the problem, " + plainerr.ReportWithLogFile}, "3.2.0"); !out.Report {
 		t.Fatalf("convert: %+v", out)
 	}
-	if out := outcomeOf(nil, errors.New("boom"), "3.2.0"); !out.Failed || out.Detail != "boom" || out.Plain == "" {
+	if out := outcomeOf(nil, errors.New("boom"), "3.2.0"); !out.Failed || !strings.Contains(logs.String(), "boom") || out.Plain == "" {
 		t.Fatalf("other: %+v", out)
 	}
 }

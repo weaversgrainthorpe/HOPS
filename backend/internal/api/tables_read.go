@@ -29,11 +29,11 @@ import (
 
 // UpgradeOutcome is what start-up's upgrade left for the admin to see.
 type UpgradeOutcome struct {
-	// Failed: the upgrade was refused or failed, so no dashboard is served; the start-up page says Plain
-	// (what happened, whether the safety backup holds a copy, what to do) to everyone, and Detail (the
-	// technical words, which can name the data folder) to a signed-in admin only.
-	Failed        bool
-	Plain, Detail string
+	// Failed: the upgrade was refused or failed, so no dashboard is served; the start-up page says Plain (what
+	// happened, whether the safety backup holds a copy, what to do) to the signed-in admin only. The technical words
+	// are logged where the failure happens (owner, 2026-12-08: "failure technical details should go"; review R24-7).
+	Failed bool
+	Plain  string
 	// Report: what to do is to report the problem, so the page gives the address to report it at.
 	Report bool
 	// Notices: what start-up left to say (what went wrong after a conversion committed, a restore's outcome), for

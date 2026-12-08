@@ -95,7 +95,7 @@ func TestPromoteBumpsRevision(t *testing.T) {
 }
 
 func TestPromote_MigrationFailed503(t *testing.T) {
-	router, db := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Detail: "boom"})
+	router, db := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true})
 	c := newClient(t, router)
 	scanID, rid := seedScan(t, db)
 	var before string

@@ -17,8 +17,8 @@ import (
 
 // Notices and one-time records (design §2.9; plan phase 1.6). A notice is a fact: its kind and values
 // (a subject the words name, a moment, a count, its technical side, and a list). The technical side is never shown
-// (owner, 2026-12-08: "failure technical details should go"): it is kept with the notice and written to HOPS's log
-// once, when what the notice tells of has happened (LogNoticeDetail).
+// (owner, 2026-12-08: "failure technical details should go"): it is written to HOPS's log once, when what the notice
+// tells of has happened (LogNoticeDetail), and kept with the notice only for the kinds read back later (detailReadLater).
 // The words come from code when it is shown (owner, item 5: "Store the fact, word it when shown"), so a
 // wording fix reaches old notices. Dismiss deletes the row. A notice about a condition (the database is
 // damaged, a backup can't be read) is never stored: it is worked out from its fact each time.
@@ -445,7 +445,7 @@ type NewNotice struct {
 	Subject string // a name the words use; "" for none
 	At      int64  // when it was raised (HOPS's clock, ms)
 	AboutAt int64  // a moment the words name; 0 for none
-	Detail  string // its technical side: kept with the notice and logged once (LogNoticeDetail), never shown
+	Detail  string // its technical side: logged once (LogNoticeDetail), never shown; stored only for detailReadLater
 	Items   []NoticeItem
 }
 
@@ -502,6 +502,10 @@ func LogNoticeDetail(component string, n NewNotice) {
 	slog.Warn(noticeDetailLog, "component", component, "notice", n.Kind, "subject", n.Subject, "detail", n.Detail)
 }
 
+// detailReadLater are the kinds whose technical words are read back after they are raised: the restore's own notices,
+// raised inside the carry's transaction in the staged file, are logged once the restore is in place (logRestored).
+var detailReadLater = map[string]bool{"restore-facts-lost": true, "damaged-before-restore": true}
+
 // RaiseNotice records a notice, in a transaction of its own (raiseNotice inside a caller's).
 func RaiseNotice(ctx context.Context, db *sql.DB, n NewNotice) error {
 	return inTxAs(ctx, db, noticeFailed, func(q querier) error { return raiseNotice(ctx, q, n) })
@@ -522,6 +526,11 @@ func raiseNotice(ctx context.Context, q querier, n NewNotice) error {
 	}
 	if n.At <= 0 {
 		return failure(noticeFailed, "raising a "+n.Kind+" notice", errors.New("no time it was raised"))
+	}
+	// The technical words are stored only for the kinds HOPS reads them back from (review R24-7): every other kind's
+	// are logged where it is raised (LogNoticeDetail), and a stored copy would only travel, unread, into every backup.
+	if !detailReadLater[n.Kind] {
+		n.Detail = ""
 	}
 	// "subject IS ?": the table's UNIQUE (kind, subject) lets two rows with no subject in (SQL's NULLs are
 	// all different), so the code keeps it to one.

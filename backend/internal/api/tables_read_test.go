@@ -312,7 +312,7 @@ func TestTablesUpgradeFailureIsTheStartPage(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	plain := `The upgrade stopped and changed nothing. A copy of your data from before the upgrade is in the backup ` +
 		`named "Before the upgrade to 3.2.0" on Settings › Backups`
-	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: plain, Detail: "/data/folder/hops.db: row 7"})
+	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: plain})
 	session, csrf := loginTestUserWithCSRF(t, h) // signing in still works
 	code, body, _ := getJSON(t, h, "/api/config?dashboard=", session)
 	if code != http.StatusServiceUnavailable || body["error"] != "migration_failed" || body["kind"] != UpgradeFailedKind ||
@@ -364,7 +364,7 @@ func TestTablesUpgradeFailureAfterAPasswordReset(t *testing.T) {
 	if _, err := r.db.Exec(`UPDATE users SET password_hash = ?, must_change_password = 1 WHERE username = 'admin'`, temp); err != nil {
 		t.Fatal(err)
 	}
-	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: "The upgrade stopped and changed nothing", Detail: "row 7"})
+	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: "The upgrade stopped and changed nothing"})
 	login := func(password string) (string, string) {
 		body, _ := json.Marshal(map[string]string{"username": "admin", "password": password})
 		w := httptest.NewRecorder()

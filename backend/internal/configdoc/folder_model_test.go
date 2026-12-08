@@ -281,11 +281,12 @@ func TestMigrateWithBackup_StaleLayoutVersionFailsVisibly(t *testing.T) {
 			db := newStoreDB(t)
 			orig := snapshot2(doc)
 			seed(t, db, orig)
+			logs := captureLogs(t)
 			res, backedUp, err := MigrateWithBackup(db, func(string) error { return nil })
 			if err != nil || backedUp {
 				t.Fatalf("err=%v backedUp=%v", err, backedUp)
 			}
-			if !res.Failed || !strings.Contains(res.Detail, "layout version") {
+			if !res.Failed || !strings.Contains(loggedFailure(logs), "layout version") {
 				t.Fatalf("res = %+v, want a visible layout-version failure", res)
 			}
 			if rawRow(t, db) != orig || archiveCount(t, db) != 0 {

@@ -116,7 +116,7 @@ func TestGetConfig_ReturnsV3Dashboards(t *testing.T) {
 }
 
 func TestGetConfig_MigrationFailed503(t *testing.T) {
-	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Detail: "boom"})
+	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true})
 	c := newClient(t, router)
 	for _, tc := range []struct{ m, p string }{
 		{"GET", "/api/config"}, {"POST", "/api/dashboards"}, {"PUT", "/api/dashboards/order"},
@@ -140,7 +140,7 @@ func TestMigrationHint_Kinds(t *testing.T) {
 	if migrationHint(configdoc.MigrationFailConvert) != migrationBackupHint {
 		t.Error("convert should keep the pre-v3 backup hint")
 	}
-	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: configdoc.MigrationFailCorrupt, Detail: "stored config is not valid JSON"})
+	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: configdoc.MigrationFailCorrupt})
 	code, resp := newClient(t, router).do("GET", "/api/config", nil)
 	if code != 503 || resp["kind"] != "corrupt" || resp["backupHint"] != corrupt {
 		t.Fatalf("GET /api/config: %d %v", code, resp)
@@ -148,7 +148,7 @@ func TestMigrationHint_Kinds(t *testing.T) {
 }
 
 func TestPutDashboard_MigrationFailedLeavesRowUntouched(t *testing.T) {
-	router, db := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Detail: "boom"})
+	router, db := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true})
 	var before string
 	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before)
 	c := newClient(t, router)

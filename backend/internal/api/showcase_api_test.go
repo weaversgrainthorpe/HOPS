@@ -104,7 +104,7 @@ func TestDeleteDashboard(t *testing.T) {
 }
 
 func TestDeleteDashboard_MigrationFailed503(t *testing.T) {
-	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Detail: "boom"})
+	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true})
 	c := newClient(t, router)
 	code, resp := c.do("DELETE", "/api/dashboards/d1?revision=1", nil)
 	if code != 503 || resp["error"] != "migration_failed" {

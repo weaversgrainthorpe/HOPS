@@ -202,7 +202,7 @@ func TestExportEnvelope_Shape(t *testing.T) {
 }
 
 func TestExportImport_MigrationFailed503(t *testing.T) {
-	router, db := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Detail: "boom"})
+	router, db := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true})
 	c := newClient(t, router)
 	var before string
 	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before)

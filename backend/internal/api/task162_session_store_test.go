@@ -316,7 +316,7 @@ func TestSessionStoreFailureOtherCallers(t *testing.T) {
 	check("change-password", serve(authedRequest(http.MethodPost, "/api/auth/change-password", strings.NewReader(`{"oldPassword":"admin","newPassword":"something-new"}`), token, csrf)), "error")
 
 	// The migration guard (a failed migration): the same 503, never the viewer's text.
-	rt.migration = configdoc.MigrationResult{Failed: true, Kind: "unreadable", Detail: "the stored config is damaged"}
+	rt.migration = configdoc.MigrationResult{Failed: true, Kind: "unreadable"}
 	gw := httptest.NewRecorder()
 	gr := authedRequest(http.MethodGet, "/api/config", nil, token, "")
 	if rt.migrationGuard(gw, gr) {

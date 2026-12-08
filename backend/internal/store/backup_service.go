@@ -73,7 +73,7 @@ type RotationFailure struct {
 	Reason    string
 	UpgradeTo string
 	Why       string // plain
-	Detail    string
+	Detail    string // technical: logged once, when the clean-up fails (noteRotation)
 }
 
 // RotationDone is what a clean-up did.
@@ -90,8 +90,7 @@ type RotationDone struct {
 // couldn't be deleted (Failed). It goes when a later clean-up finishes.
 type RotationFact struct {
 	At      int64
-	Why     string // set when the clean-up couldn't run at all
-	Detail  string
+	Why     string // set when the clean-up couldn't run at all (its technical side is logged as it fails)
 	Failed  []RotationFailure
 	Deleted int // how many it did delete
 }
@@ -667,12 +666,21 @@ func rotationFailedWords(done *RotationDone) string {
 // time zone (hopstime.Words).
 func backupMadeWords(ms int64) string { return hopstime.Words(time.UnixMilli(ms)) }
 
+// noteRotation keeps what a clean-up couldn't do as a fact (Settings › Backups and a notice say it in plain words), and
+// logs its technical side once, as it fails, whichever clean-up it was (after a backup, after a save, the daily one,
+// Clean up now; review R24-7).
 func (s *BackupService) noteRotation(done *RotationDone, err error) {
 	var fact *RotationFact
 	switch {
 	case err != nil:
-		fact = &RotationFact{At: s.now(), Why: plainOf(err), Detail: err.Error()}
+		slog.Warn("the clean-up of old backups couldn't run; it tries again after the next backup, and within a day",
+			"component", "backup", "why", plainOf(err), "error", err)
+		fact = &RotationFact{At: s.now(), Why: plainOf(err)}
 	case done != nil && len(done.Failed) > 0:
+		for _, f := range done.Failed {
+			slog.Warn("the clean-up couldn't delete an old backup; it is still listed on Settings › Backups",
+				"component", "backup", "backup", f.FileName, "why", f.Why, "error", f.Detail)
+		}
 		fact = &RotationFact{At: s.now(), Failed: slices.Clone(done.Failed), Deleted: len(done.Deleted)}
 	}
 	s.mu.Lock()

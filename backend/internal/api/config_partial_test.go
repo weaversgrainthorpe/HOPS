@@ -300,10 +300,9 @@ func TestConfigPartial_Gzip(t *testing.T) {
 // error, which can name the data folder); the admin gets the words, the kind and the hint, and no technical words
 // (owner, 2026-12-08: "failure technical details should go"; they are in HOPS's log).
 func TestConfigPartial_MigrationGuard(t *testing.T) {
-	const raw = "pre-migration backup failed: open /srv/hops-data/backups/x.db: permission denied"
 	for _, kind := range []string{"", configdoc.MigrationFailBackup, configdoc.MigrationFailLayout, configdoc.MigrationFailLayoutUpgrade,
 		configdoc.MigrationFailLayoutUpgradeBackup, configdoc.MigrationFailCorrupt, UpgradeFailedKind} {
-		router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: kind, Detail: raw})
+		router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: kind})
 		for _, p := range []string{"/api/config", "/api/config?dashboard=d1", "/api/config/dashboard/d1"} {
 			code, v := anonJSON(t, router, p)
 			if code != 503 || len(v) != 2 || v["error"] != unavailableCode || v["status"] != float64(503) {

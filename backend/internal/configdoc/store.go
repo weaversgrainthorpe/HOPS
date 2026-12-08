@@ -56,7 +56,6 @@ type MigrationResult struct {
 	Migrated bool     // true if a v2 doc was converted this start
 	Failed   bool     // true if the stored doc could not be migrated
 	Kind     string   // why it failed: one of the MigrationFail* kinds
-	Detail   string   // human-readable failure reason
 	Renames  []Rename // duplicate ids renamed by this start's migration
 	// SizeChanges are v2 tiles whose unknown size this start set to Medium
 	//; the router shows them as a one-time notice.
@@ -191,7 +190,7 @@ func MigrateOnStartup(db *sql.DB) (MigrationResult, error) {
 
 func failed(kind, detail string) MigrationResult {
 	slog.Error("config v2→v3 migration FAILED; stored config left untouched", "component", "configdoc", "detail", detail)
-	return MigrationResult{Failed: true, Kind: kind, Detail: detail}
+	return MigrationResult{Failed: true, Kind: kind}
 }
 
 // UpgradeStoredLayout converts a stored layoutVersion 2 document (3.0.x and
@@ -256,7 +255,7 @@ func UpgradeStoredLayout(db *sql.DB) (MigrationResult, error) {
 
 func failedLayoutUpgrade(detail string) MigrationResult {
 	slog.Error("config layout upgrade FAILED; stored config left untouched", "component", "configdoc", "detail", detail)
-	return MigrationResult{Failed: true, Kind: MigrationFailLayoutUpgrade, Detail: detail}
+	return MigrationResult{Failed: true, Kind: MigrationFailLayoutUpgrade}
 }
 
 // postBackupFailure reports a database error that struck after the protected
@@ -265,7 +264,7 @@ func failedLayoutUpgrade(detail string) MigrationResult {
 func postBackupFailure(kind string, err error) MigrationResult {
 	detail := fmt.Sprintf("database error while converting: %v", err)
 	slog.Error("config conversion hit a database error after the backup; stored config left as it was", "component", "configdoc", "detail", detail)
-	return MigrationResult{Failed: true, Kind: kind, Detail: detail}
+	return MigrationResult{Failed: true, Kind: kind}
 }
 
 // MigrateWithBackup brings the stored document to this build's form, taking
@@ -295,7 +294,7 @@ func MigrateWithBackup(db *sql.DB, backup func(reason string) error) (res Migrat
 			if berr := backup(BackupReasonPreLayoutUpgrade); berr != nil {
 				detail := fmt.Sprintf("pre-upgrade backup failed: %v", berr)
 				slog.Error("config layout upgrade not attempted: the backup before it failed; stored config left untouched", "component", "configdoc", "detail", detail)
-				return MigrationResult{Failed: true, Kind: MigrationFailLayoutUpgradeBackup, Detail: detail}, false, nil
+				return MigrationResult{Failed: true, Kind: MigrationFailLayoutUpgradeBackup}, false, nil
 			}
 			res, err = UpgradeStoredLayout(db)
 			if err != nil {
@@ -325,7 +324,7 @@ func MigrateWithBackup(db *sql.DB, backup func(reason string) error) (res Migrat
 		detail := "stored config is not in this build's layout form: " + verr.Error() +
 			". Pre-release v3 data has no update path; move the database aside and import a v2 export instead."
 		slog.Error("stored config layout version mismatch; stored config left untouched", "component", "configdoc", "detail", detail)
-		return MigrationResult{Failed: true, Kind: MigrationFailLayout, Detail: detail}, backedUp, nil
+		return MigrationResult{Failed: true, Kind: MigrationFailLayout}, backedUp, nil
 	}
 	return res, backedUp, nil
 }

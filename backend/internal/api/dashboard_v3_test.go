@@ -406,7 +406,7 @@ func TestV3Routes_AuthCSRFAndDispatch(t *testing.T) {
 }
 
 func TestV3Routes_MigrationFailed503(t *testing.T) {
-	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Detail: "boom"})
+	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true})
 	c := newClient(t, router)
 	for _, rt := range []struct{ method, path string }{
 		{"POST", "/api/dashboards"}, {"PUT", "/api/dashboards/order"}, {"POST", "/api/dashboards/transfer"},

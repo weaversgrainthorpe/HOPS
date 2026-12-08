@@ -319,7 +319,7 @@ func reworkSwitch(ctx context.Context, dir, running string, now int64, bm *datab
 		// finding 5): it may be days old, or another data folder's. It is removed, and HOPS serves only the
 		// page that says why.
 		failed := failedOutcome(err)
-		msg := failed.Plain + " (" + failed.Detail + ")"
+		msg := failed.Plain // its technical words are logged by failedOutcome
 		if rmErr := removeCopy(oldPath); rmErr != nil {
 			msg += "; the earlier copy for the old storage couldn't be removed either: " + rmErr.Error()
 		}

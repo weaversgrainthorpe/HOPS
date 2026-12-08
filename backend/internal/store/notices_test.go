@@ -48,10 +48,11 @@ func TestRaisingANoticeAgainUpdatesItsOneRow(t *testing.T) {
 	if a.Count != 2 || a.RaisedAt != 11 {
 		t.Errorf("raised twice: %+v", a)
 	}
-	// The technical side is kept with the notice as last raised (never shown: fix round 25).
-	var kept string
-	if err := db.QueryRow(`SELECT detail FROM notices WHERE subject = 'hops-backup-a.db.gz'`).Scan(&kept); err != nil || kept != "step b" {
-		t.Errorf("kept detail %q %v", kept, err)
+	// The technical side is never shown (fix round 25), and for this kind never stored either: it is logged where it is
+	// raised (review R24-7; rotation_logged_r26_test.go has the kinds that keep it).
+	var kept sql.NullString
+	if err := db.QueryRow(`SELECT detail FROM notices WHERE subject = 'hops-backup-a.db.gz'`).Scan(&kept); err != nil || kept.Valid {
+		t.Errorf("kept detail %q %v", kept.String, err)
 	}
 	if e := byS[""]; e.Count != 2 || e.RaisedAt != 20 {
 		t.Errorf("no subject, raised twice: %+v", e)

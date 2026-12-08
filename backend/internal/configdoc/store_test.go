@@ -114,6 +114,7 @@ func TestMigrateOnStartup_AlreadyV3(t *testing.T) {
 }
 
 func TestMigrateOnStartup_VerifyFailureWritesNothing(t *testing.T) {
+	logs := captureLogs(t)
 	db := newStoreDB(t)
 	// Duplicate ids are now renamed, so use an id Verify must reject: an
 	// entry whose id is not a string converts but cannot be verified.
@@ -128,8 +129,8 @@ func TestMigrateOnStartup_VerifyFailureWritesNothing(t *testing.T) {
 	if !res.Failed || res.Migrated {
 		t.Fatalf("result = %+v, want Failed", res)
 	}
-	if !strings.Contains(res.Detail, "verification failed") || !strings.Contains(res.Detail, "want non-empty string") {
-		t.Fatalf("Detail %q does not describe the bad id", res.Detail)
+	if !strings.Contains(loggedFailure(logs), "verification failed") || !strings.Contains(loggedFailure(logs), "want non-empty string") {
+		t.Fatalf("Detail %q does not describe the bad id", loggedFailure(logs))
 	}
 	if rawRow(t, db) != bad {
 		t.Fatal("stored row was modified")
@@ -140,13 +141,14 @@ func TestMigrateOnStartup_VerifyFailureWritesNothing(t *testing.T) {
 }
 
 func TestMigrateOnStartup_InvalidJSONFails(t *testing.T) {
+	logs := captureLogs(t)
 	db := newStoreDB(t)
 	seed(t, db, `{not json`)
 	res, err := MigrateOnStartup(db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Failed || res.Detail == "" {
+	if !res.Failed || loggedFailure(logs) == "" {
 		t.Fatalf("result = %+v, want Failed with detail", res)
 	}
 	if rawRow(t, db) != `{not json` || archiveCount(t, db) != 0 {
@@ -215,6 +217,7 @@ func TestMigrateWithBackup_V2BacksUpFirst(t *testing.T) {
 }
 
 func TestMigrateWithBackup_BackupFailureBlocksMigration(t *testing.T) {
+	logs := captureLogs(t)
 	db := newStoreDB(t)
 	orig := v2Bytes(t)
 	seed(t, db, orig)
@@ -223,7 +226,7 @@ func TestMigrateWithBackup_BackupFailureBlocksMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Kind "backup" makes the page say no copy was saved (it must never claim one was).
-	if !res.Failed || backedUp || res.Kind != MigrationFailBackup || !strings.Contains(res.Detail, "backup") || !strings.Contains(res.Detail, "disk full") {
+	if !res.Failed || backedUp || res.Kind != MigrationFailBackup || !strings.Contains(loggedFailure(logs), "backup") || !strings.Contains(loggedFailure(logs), "disk full") {
 		t.Fatalf("res=%+v backedUp=%v", res, backedUp)
 	}
 	if rawRow(t, db) != orig || archiveCount(t, db) != 0 {
@@ -234,6 +237,7 @@ func TestMigrateWithBackup_BackupFailureBlocksMigration(t *testing.T) {
 // A stored config that is not valid JSON is not known to be v2, so no pre-v3
 // backup is taken; Kind "corrupt" keeps the page from claiming one exists.
 func TestMigrateWithBackup_CorruptConfig(t *testing.T) {
+	logs := captureLogs(t)
 	db := newStoreDB(t)
 	seed(t, db, "{not json")
 	called := false
@@ -241,7 +245,7 @@ func TestMigrateWithBackup_CorruptConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Failed || res.Kind != MigrationFailCorrupt || backedUp || called || !strings.Contains(res.Detail, "not valid JSON") {
+	if !res.Failed || res.Kind != MigrationFailCorrupt || backedUp || called || !strings.Contains(loggedFailure(logs), "not valid JSON") {
 		t.Fatalf("res=%+v backedUp=%v backupCalled=%v", res, backedUp, called)
 	}
 	if rawRow(t, db) != "{not json" || archiveCount(t, db) != 0 {
@@ -436,6 +440,7 @@ func TestMigrateWithBackup_UpgradesV2LayoutWithBackup(t *testing.T) {
 }
 
 func TestMigrateWithBackup_BackupFailsNothingWritten(t *testing.T) {
+	logs := captureLogs(t)
 	db := newStoreDB(t)
 	orig := snapshot2(layout31Doc())
 	seed(t, db, orig)
@@ -444,7 +449,7 @@ func TestMigrateWithBackup_BackupFailsNothingWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Its own kind: the page must not claim a copy was saved.
-	if !res.Failed || backedUp || res.Kind != MigrationFailLayoutUpgradeBackup || !strings.Contains(res.Detail, "disk full") || res.LayoutUpgraded {
+	if !res.Failed || backedUp || res.Kind != MigrationFailLayoutUpgradeBackup || !strings.Contains(loggedFailure(logs), "disk full") || res.LayoutUpgraded {
 		t.Fatalf("res=%+v backedUp=%v", res, backedUp)
 	}
 	if rawRow(t, db) != orig || archiveCount(t, db) != 0 {
@@ -460,6 +465,7 @@ func TestMigrateWithBackup_BackupFailsNothingWritten(t *testing.T) {
 // An upgrade that cannot be made (or does not verify) writes nothing, names
 // the cause with kind layout-upgrade, and the next start tries again.
 func TestMigrateWithBackup_UpgradeFailsNothingWritten(t *testing.T) {
+	logs := captureLogs(t)
 	db := newStoreDB(t)
 	bad := layout31Doc()
 	bad["dashboards"].([]any)[1].(Obj)["tabs"] = "not a list"
@@ -470,7 +476,7 @@ func TestMigrateWithBackup_UpgradeFailsNothingWritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Failed || res.Kind != MigrationFailLayoutUpgrade || !strings.Contains(res.Detail, "tabs") || res.LayoutUpgraded || called != 1 {
+	if !res.Failed || res.Kind != MigrationFailLayoutUpgrade || !strings.Contains(loggedFailure(logs), "tabs") || res.LayoutUpgraded || called != 1 {
 		t.Fatalf("res=%+v called=%d", res, called)
 	}
 	if rawRow(t, db) != orig || archiveCount(t, db) != 0 {
@@ -540,6 +546,7 @@ func TestUpgradeStoredLayout_CurrentIsNoop(t *testing.T) {
 // failure, not an error (main would exit and a supervisor would loop, taking
 // a new protected copy each time).
 func TestMigrateWithBackup_DBErrorAfterBackupIsAFailure(t *testing.T) {
+	logs := captureLogs(t)
 	cases := map[string]struct {
 		seedData string
 		kind     string
@@ -558,7 +565,7 @@ func TestMigrateWithBackup_DBErrorAfterBackupIsAFailure(t *testing.T) {
 			if err != nil {
 				t.Fatalf("a post-backup DB error must not be returned as an error: %v", err)
 			}
-			if !res.Failed || res.Kind != c.kind || !backedUp || !strings.Contains(res.Detail, "database error") {
+			if !res.Failed || res.Kind != c.kind || !backedUp || !strings.Contains(loggedFailure(logs), "database error") {
 				t.Fatalf("res=%+v backedUp=%v", res, backedUp)
 			}
 			if rawRow(t, db) != c.seedData {
@@ -573,6 +580,7 @@ func TestMigrateWithBackup_DBErrorAfterBackupIsAFailure(t *testing.T) {
 // archived), the failure is a layout-upgrade one, and its detail speaks of
 // before/after, not of v2/v3.
 func TestMigrateWithBackup_UpgradeVerifyRejectsNothingWritten(t *testing.T) {
+	logs := captureLogs(t)
 	db := newStoreDB(t)
 	bad := layout31Doc()
 	delete(bad["dashboards"].([]any)[1].(Obj), "id")
@@ -588,11 +596,11 @@ func TestMigrateWithBackup_UpgradeVerifyRejectsNothingWritten(t *testing.T) {
 	if !res.Failed || res.Kind != MigrationFailLayoutUpgrade || res.LayoutUpgraded || !backedUp {
 		t.Fatalf("res=%+v backedUp=%v", res, backedUp)
 	}
-	if !strings.Contains(res.Detail, "did not verify") || !strings.Contains(res.Detail, "before dashboard[1] has no string id") {
-		t.Errorf("Detail %q does not name the rejected dashboard", res.Detail)
+	if !strings.Contains(loggedFailure(logs), "did not verify") || !strings.Contains(loggedFailure(logs), "before dashboard[1] has no string id") {
+		t.Errorf("Detail %q does not name the rejected dashboard", loggedFailure(logs))
 	}
-	if strings.Contains(res.Detail, "v2") || strings.Contains(res.Detail, "v3") {
-		t.Errorf("Detail %q speaks of v2/v3 for a layout upgrade", res.Detail)
+	if strings.Contains(loggedFailure(logs), "v2") || strings.Contains(loggedFailure(logs), "v3") {
+		t.Errorf("Detail %q speaks of v2/v3 for a layout upgrade", loggedFailure(logs))
 	}
 	if rawRow(t, db) != orig {
 		t.Error("stored row changed")
