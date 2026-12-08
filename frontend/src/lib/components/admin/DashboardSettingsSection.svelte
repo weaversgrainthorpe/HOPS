@@ -27,7 +27,7 @@
     MigrationFailedError,
     type EffectiveDashboardSettings
   } from '$lib/utils/api';
-  import { migrationFailure } from '$lib/stores/config';
+  import { noteMigrationFailure } from '$lib/stores/config';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
   import { contextForTab, gateSetting, type GateSetting } from '$lib/editor/statusChecks';
   import { unitText, withUnit, parseAmount, zeroOffOnAmount, amountProblem, numberWidth, type UnitWord } from '$lib/settings/units';
@@ -120,7 +120,7 @@
       originalGate = gateSetting(original.statusChecksEnabled);
       gate = originalGate;
     } catch (e) {
-      if (e instanceof MigrationFailedError) migrationFailure.set(e.detail);
+      if (e instanceof MigrationFailedError) noteMigrationFailure(e);
       loadError = errorReason(e);
     } finally {
       loading = false;

@@ -214,7 +214,7 @@
 
   // Delete a damaged stored row (by its id, which is never shown: it is named by its name when
   // that much could be read). The row could not be read, so it cannot be edited; deleting is the
-  // way out. The technical reason stays behind the row's Details.
+  // way out. The technical reason is in HOPS's log alone (fix round 25).
   function problemLabel(p: DetectorProblem): string {
     return p.name?.trim() ? `the unreadable detector "${p.name.trim()}"` : 'an unreadable detector';
   }
@@ -454,14 +454,22 @@
 
   {#if problems.length > 0}
     <div class="alert-error notice problems" role="alert">
-      <b>{problems.length === 1 ? '1 saved detector' : `${formatCount(problems.length)} saved detectors`} can't be read</b>
-      and {problems.length === 1 ? 'is' : 'are'} skipped by scans. Delete {problems.length === 1 ? 'it' : 'them'} to clear this message.
+      <!-- What it means and what to do, in plain words; the technical reason is in HOPS's log alone (owner, 2026-12-08:
+           "failure technical details should go"; fix round 25). -->
+      {#if problems.length === 1}
+        <b>1 saved detector can't be read</b>: its saved settings are damaged, so scans skip it. Delete it to clear this
+        message, then click Add detector at the top of the page to add it again if you still need it.
+      {:else}
+        <b>{formatCount(problems.length)} saved detectors can't be read</b>: their saved settings are damaged, so scans skip
+        them. Delete them to clear this message, then click Add detector at the top of the page to add again any you still
+        need.
+      {/if}
+      Settings › Logs has the technical reason, until HOPS next restarts.
       <ul>
         {#each problems as p, i (p.id)}
           <li>
             {p.name?.trim() ? `"${p.name.trim()}"` : `Unreadable detector ${i + 1}`}
             <ActionButton action="delete" small ariaLabel="Delete {p.name?.trim() ? `the unreadable detector ${p.name.trim()}` : `unreadable detector ${i + 1}`}" onclick={() => handleDeleteProblem(p)} />
-            <details class="problem-details"><summary>Details</summary><pre>{p.reason}</pre></details>
           </li>
         {/each}
       </ul>

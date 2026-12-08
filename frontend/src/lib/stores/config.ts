@@ -203,7 +203,7 @@ export const configError = writable<string | null>(null);
 // that was NOT saved can never look saved.
 export const saveConflict = writable<{ dashboardId: string } | null>(null);
 
-// Set (to the server's detail text) while the stored config failed to
+// Set (to the failure's plain message, never technical words) while the stored config failed to
 // migrate to v3 and the server refuses config-touching requests (HTTP 503).
 export const migrationFailure = writable<string | null>(null);
 /** Why the migration failed (MigrationFailedError.kind), so the page gives advice that helps. */
@@ -218,7 +218,7 @@ export function noteMigrationFailure(error: MigrationFailedError) {
   migrationFailureKind.set(error.kind);
   migrationFailureHint.set(error.hint ?? '');
   migrationFailureReport.set(error.report === true);
-  migrationFailure.set(error.detail);
+  migrationFailure.set(error.message);
 }
 
 /**

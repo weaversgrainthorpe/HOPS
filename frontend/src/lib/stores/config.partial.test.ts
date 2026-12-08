@@ -779,7 +779,7 @@ describe('showing a kept copy', () => {
   it('a failed migration leaves nothing held, so no saved-copy banner over it', async () => {
     getConfig.mockResolvedValue(keptWhole());
     await loadConfig();
-    getConfig.mockRejectedValue(new api.MigrationFailedError('broken'));
+    getConfig.mockRejectedValue(new api.MigrationFailedError('corrupt'));
     await loadConfig();
     expect(get(config)).toBeNull();
     expect(get(showingKept)).toBe(false);

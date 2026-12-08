@@ -803,20 +803,12 @@
         <!-- A damaged database, or a restore that failed, is a failure, not a warning: the shared .alert-error. -->
         <div class="alert-error action-error" role="alert" data-problem-kind={p.kind}>
           {problemText(p)}
-          {#if p.detail}
-            <!-- The technical cause, as Settings › Database shows a problem's (DatabaseCheck's problem-details). -->
-            <details class="problem-details"><summary>Details</summary><pre>{p.detail}</pre></details>
-          {/if}
         </div>
       {:else}
         <div class="problem status-banner boxed" role="alert" data-problem-kind={p.kind}>
           <Icon icon="mdi:alert-outline" width="18" />
           <div class="problem-text">
             <span>{problemText(p)}</span>
-            {#if p.detail}
-              <!-- The technical cause behind Details, as on a failure (review S7). -->
-              <details class="problem-details"><summary>Details</summary><pre>{p.detail}</pre></details>
-            {/if}
           </div>
         </div>
       {/if}

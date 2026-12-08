@@ -194,7 +194,8 @@ describe('/ (the home page)', () => {
 		migrationFailure.set('could not migrate: bad tile');
 		render(Page);
 		expect(screen.getByRole('heading', { name: /couldn't update your saved dashboards to this version/ })).toBeTruthy();
-		expect(screen.getByText('could not migrate: bad tile')).toBeTruthy();
+		// No technical words on the page (fix round 25): they are in HOPS's log.
+		expect(screen.queryByText(/could not migrate/)).toBeNull();
 		expect(screen.getByText(/go back to HOPS 2\.2\.1/)).toBeTruthy();
 		const link = screen.getByRole('link', { name: /Settings › Backups/ });
 		expect(link.getAttribute('href')).toBe('/settings');

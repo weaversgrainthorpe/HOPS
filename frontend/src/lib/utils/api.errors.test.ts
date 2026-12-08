@@ -39,11 +39,14 @@ describe('fetchAPI error mapping', () => {
     expect(err.message).toBe('/a is already the address of "a"; choose another.');
   });
 
-  it('maps 503 migration_failed to MigrationFailedError', async () => {
+  // Fix round 25 (owner, 2026-12-08: "failure technical details should go"): the error carries the plain message, the
+  // kind and the hint; technical words an older server sent are never read.
+  it('maps 503 migration_failed to MigrationFailedError, with no technical words', async () => {
     respond(503, { error: 'migration_failed', detail: 'bad row', backupHint: 'x' });
     const err = await getConfig().catch((e: unknown) => e) as MigrationFailedError;
     expect(err).toBeInstanceOf(MigrationFailedError);
-    expect(err.detail).toBe('bad row');
+    expect([err.message, err.hint]).toEqual(["HOPS couldn't update your saved dashboards to this version", 'x']);
+    expect(JSON.stringify({ ...err, message: err.message })).not.toContain('bad row');
   });
 
   // R2 "Who is told why" (owner, 2026-11-30): a visitor is sent only "unavailable"; the page then says only that.
@@ -51,7 +54,7 @@ describe('fetchAPI error mapping', () => {
     respond(503, { error: 'unavailable', status: 503 });
     const err = await getConfig().catch((e: unknown) => e) as MigrationFailedError;
     expect(err).toBeInstanceOf(MigrationFailedError);
-    expect([err.kind, err.detail, err.hint, err.report, err.message]).toEqual(['unavailable', '', '', false, "HOPS isn't available right now."]);
+    expect([err.kind, err.hint, err.report, err.message]).toEqual(['unavailable', '', false, "HOPS isn't available right now."]);
   });
 
   it('carries the upgrade\'s ask for a report', async () => {
@@ -87,11 +90,11 @@ describe('GET /api/config', () => {
 
   // A line's list keeps only the reader's sentence (owner, 2026-12-08: "lets drop the technical details - they add no
   // value to admin"): a field the page doesn't show (here a detail) is not kept; the notice's own Details are.
-  it('keeps a notice\'s Details and its list, a line without Details (fix round 22); a line it can\'t read is counted, never dropped silently', async () => {
+  it('keeps a notice\'s list, with no Details on the notice (fix round 25) or a line (fix round 22); a line it can\'t read is counted, never dropped silently', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     respond(200, { ...doc, notices: [{ id: 'stored-1', text: 'Changed.', detail: 'why', lines: [
       { text: 'One.', detail: 'd1' }, { text: 'Two.', at: '2026-12-06T10:00:00Z', atText: '10:00' }, { detail: 'no text' }, 5] }] });
-    expect(await getConfig()).toEqual({ ...doc, notices: [{ id: 'stored-1', text: 'Changed.', detail: 'why', lines: [
+    expect(await getConfig()).toEqual({ ...doc, notices: [{ id: 'stored-1', text: 'Changed.', lines: [
       { text: 'One.' }, { text: 'Two.', at: '2026-12-06T10:00:00Z', atText: '10:00' }], linesUnreadable: 2 }] });
     // Written to the console as well, as an unreadable notice is (review B5).
     expect(err).toHaveBeenCalledWith(expect.stringContaining(': unreadable notice lines'), [{ detail: 'no text' }, 5]);

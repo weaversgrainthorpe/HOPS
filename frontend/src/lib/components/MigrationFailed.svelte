@@ -18,7 +18,9 @@
   // do"). The server sends anyone else no words, kind or hint ('unavailable'); they see only that HOPS isn't
   // available, and a Sign in.
   const seesMessage = $derived((signedIn || ($isAuthenticated && !$mustChangePassword)) && $migrationFailureKind !== 'unavailable');
-  const fixCause = 'Fix the cause in the message above (often disk space, or HOPS not being allowed to write to its backups folder)';
+  // No message above to point at (owner, 2026-12-08: "failure technical details should go"; they are in HOPS's log): the
+  // likely cause, said here.
+  const fixCause = 'The cause is often a full disk, or HOPS not being allowed to write to its backups folder: put that right';
   const reportsHere = $derived($migrationFailureKind !== 'upgrade' || $migrationFailureReport);
 
   let signingIn = $state(false);
@@ -62,14 +64,8 @@
   </p>
   {#if $migrationFailureKind === 'upgrade'}
     <!-- The start-up upgrade to the new tables (data rework): its own words say what happened, whether the
-         safety backup holds a copy, and what to do; the technical words are behind Details. -->
+         safety backup holds a copy, and what to do; the technical words are in HOPS's log, never on the page. -->
     <p>{$migrationFailureHint || 'HOPS stopped before changing your data.'}</p>
-    {#if $migrationFailure}
-      <!-- The one Details look (app.css .problem-details), as on Settings › Backups and › Database. -->
-      <details class="problem-details"><summary>Details</summary><pre>{$migrationFailure}</pre></details>
-    {/if}
-  {:else if $migrationFailure}
-    <pre class="detail">{$migrationFailure}</pre>
   {/if}
   {#if $migrationFailureKind === 'upgrade'}
     <!-- said above -->
@@ -93,7 +89,7 @@
       untouched, and HOPS 3.1 opens it as before. {fixCause}, then start HOPS again.
     </p>
   {:else if $migrationFailureKind === 'layout'}
-    <p>This data is from a pre-release build of HOPS 3, which has no update path. The message above says what to do.</p>
+    <p>This data is from a pre-release build of HOPS 3, which this HOPS has no update path from, so HOPS changed nothing. To keep using this data, start the HOPS build that last used it.</p>
   {:else}
     <p>
       To keep using HOPS meanwhile, go back to HOPS 2.2.1. Before upgrading, HOPS saved a
@@ -104,7 +100,7 @@
   {#if reportsHere}
   <!-- Where to report, wherever the page asks for a report (R5); it opens in this tab (R8: the owner's "no new tab"). -->
   <p data-testid="report-line">
-    {$migrationFailureKind === 'upgrade' ? 'Report it at' : 'Please report the problem, with the message above, at'}
+    {$migrationFailureKind === 'upgrade' ? 'Report it at' : 'Please report the problem at'}
     <a href="https://github.com/weaversgrainthorpe/HOPS/issues">github.com/weaversgrainthorpe/HOPS/issues</a>.
   </p>
   {/if}
@@ -151,17 +147,6 @@
     font-size: 1.4rem;
     margin: 0.75rem 0;
     color: var(--color-error-text);
-  }
-
-  .detail {
-    text-align: left;
-    white-space: pre-wrap;
-    word-break: break-word;
-    background: var(--bg-primary);
-    border: 1px solid var(--border);
-    padding: 0.75rem;
-    border-radius: 0.25rem;
-    font-size: var(--font-small);
   }
 
 </style>

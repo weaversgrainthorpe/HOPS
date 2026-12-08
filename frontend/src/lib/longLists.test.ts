@@ -18,8 +18,7 @@ const SCROLLING_VIEWS: Array<[string, string]> = [
   ['lib/components/Navbar.svelte', '.switcher-menu'],
   ['lib/components/editor/DestinationTree.svelte', '.tree'],
   ['lib/components/admin/OrderList.svelte', '.list.scroll'],
-  ['routes/settings/logs/+page.svelte', '.log-box'],
-  ['app.css', '.problem-details pre']
+  ['routes/settings/logs/+page.svelte', '.log-box']
 ];
 
 function files(dir: string): string[] {

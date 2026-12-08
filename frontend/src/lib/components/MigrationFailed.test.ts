@@ -14,17 +14,20 @@ describe('MigrationFailed advice', () => {
   });
 
   // The start-up upgrade to the new tables (data rework phase 3.1): its own words (what, the safety backup,
-  // what to do); the technical words only behind Details, for the admin; no other kind's advice.
-  it('a refused or failed upgrade: its own words, the details behind Details', () => {
+  // what to do); no Details (owner, 2026-12-08: "failure technical details should go"; fix round 25): the technical
+  // words are in HOPS's log, and the page shows none even if it has some; no other kind's advice.
+  it('a refused or failed upgrade: its own words, and no Details', () => {
     const words = 'The upgrade stopped and changed nothing. A copy of your data from before the upgrade is in the backup ' +
-      'named "Before the upgrade to 3.2.0" on Settings › Backups. Please report the problem, with the Details';
+      'named "Before the upgrade to 3.2.0" on Settings › Backups. Please report the problem';
     migrationFailure.set('row 7: no kind row');
     migrationFailureKind.set('upgrade');
     migrationFailureHint.set(words);
-    render(MigrationFailed, { signedIn: true });
+    const { container } = render(MigrationFailed, { signedIn: true });
     expect(screen.getByText(words)).toBeTruthy();
-    const details = screen.getByText('Details').closest('details');
-    expect(details?.textContent).toContain('row 7: no kind row');
+    expect(container.querySelector('details')).toBeNull();
+    expect(container.querySelector('pre')).toBeNull();
+    expect(container.textContent).not.toContain('row 7: no kind row');
+    expect(container.textContent).not.toContain('Details');
     expect(screen.queryByText(/2\.2\.1/)).toBeNull();
     expect(screen.queryByText(/github\.com\/weaversgrainthorpe/)).toBeNull();
   });
@@ -32,7 +35,7 @@ describe('MigrationFailed advice', () => {
   it('a failed upgrade that asks for a report: where, in this tab', () => {
     migrationFailure.set('row 7: no kind row');
     migrationFailureKind.set('upgrade');
-    migrationFailureHint.set('The upgrade stopped and changed nothing. Please report the problem, with the Details');
+    migrationFailureHint.set('The upgrade stopped and changed nothing. Please report the problem');
     migrationFailureReport.set(true);
     const { container } = render(MigrationFailed, { signedIn: true });
     const link = screen.getByRole('link', { name: 'github.com/weaversgrainthorpe/HOPS/issues' });
@@ -63,7 +66,10 @@ describe('MigrationFailed advice', () => {
   it('a failed conversion: back to 2.2.1 with the pre-v3 backup', () => {
     migrationFailure.set('conversion failed: bad tile');
     migrationFailureKind.set('convert');
-    render(MigrationFailed, { signedIn: true });
+    const { container } = render(MigrationFailed, { signedIn: true });
+    // No box of technical words (fix round 25): they are in HOPS's log.
+    expect(container.querySelector('pre')).toBeNull();
+    expect(container.textContent).not.toContain('bad tile');
     expect(screen.getByText(/go back to HOPS 2\.2\.1/)).toBeTruthy();
     // One name (owner, 2026-11-28): the copy is the upgrade backup, named by its words on Settings › Backups.
     expect(screen.getByText(/complete copy of your HOPS 2 data/).textContent).toContain(`Settings › Backups, the one named Before the upgrade to ${__APP_VERSION__}`);
@@ -82,7 +88,10 @@ describe('MigrationFailed advice', () => {
     migrationFailure.set('stored config is not in this build\'s layout form');
     migrationFailureKind.set('layout');
     render(MigrationFailed, { signedIn: true });
-    expect(screen.getByText(/pre-release build of HOPS 3/)).toBeTruthy();
+    expect(screen.getByText(/pre-release build of HOPS 3/).textContent).toBe(
+      'This data is from a pre-release build of HOPS 3, which this HOPS has no update path from, so HOPS changed nothing. ' +
+      'To keep using this data, start the HOPS build that last used it.');
+    expect(screen.queryByText(/message above/)).toBeNull();
     expect(screen.queryByText(/go back to HOPS 2\.2\.1/)).toBeNull();
   });
 
@@ -107,7 +116,8 @@ describe('MigrationFailed advice', () => {
     expect(
       screen.getByText('HOPS 3.1 still opens your data as before, so you can go back to it until this is fixed.')
     ).toBeTruthy();
-    expect(screen.getByText(/Please report the problem, with the message above/)).toBeTruthy();
+    expect(screen.getByTestId('report-line').textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      'Please report the problem at github.com/weaversgrainthorpe/HOPS/issues.');
     expect(screen.getByRole('link', { name: 'github.com/weaversgrainthorpe/HOPS/issues' }).getAttribute('target')).toBeNull();
     expect(screen.queryByText(/2\.2\.1/)).toBeNull();
     expect(screen.queryByText(/complete copy of your HOPS 2 data/)).toBeNull();
@@ -123,10 +133,15 @@ describe('MigrationFailed advice', () => {
     expect(screen.queryByText(/complete copy of your HOPS 2 data/)).toBeNull();
   });
 
-  it('signed in: the message above', () => {
+  // Fix round 25: no message above to point at (the technical words are in HOPS's log): the page says the likely cause
+  // and what to do itself.
+  it('signed in: the likely cause and what to do, never "the message above"', () => {
     migrationFailure.set('pre-migration backup failed: disk full');
     migrationFailureKind.set('layout-upgrade-backup');
     const { container } = render(MigrationFailed, { signedIn: true });
-    expect(container.textContent).toMatch(/Fix the cause in the message above/);
+    expect(container.textContent).toContain('The cause is often a full disk, or HOPS not being allowed to write to its ' +
+      'backups folder: put that right, then start HOPS again.');
+    expect(container.textContent).not.toMatch(/message above/);
+    expect(container.querySelector('pre')).toBeNull();
   });
 });

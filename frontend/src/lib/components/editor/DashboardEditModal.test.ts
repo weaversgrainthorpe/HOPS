@@ -547,12 +547,12 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 
 	it('routes a migration failure to the migrationFailure store', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.MigrationFailedError('boom'));
+		vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.MigrationFailedError('corrupt'));
 		await openSettings();
 		await screen.findByText('Wait for an answer for');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Check every'));
 		await save();
-		await waitFor(() => expect(get(migrationFailure)).toBe('boom'));
+		await waitFor(() => expect(get(migrationFailure)).toBe("HOPS couldn't update your saved dashboards to this version"));
 	});
 
 	it('shows an inline error when loading fails, not default rows; the Settings tab says so', async () => {

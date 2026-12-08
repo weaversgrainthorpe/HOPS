@@ -82,11 +82,12 @@ describe('DatabaseCheck', () => {
 
   // Fix round 23 (C4, the owner's preview: "6 problems" over 5 bullets, the 5th's Details and place out of sight): the
   // list sat in a box of its own that scrolled, so a problem below its edge showed no sign of being there. Every
-  // problem counted is in the page, each with its Details and its place; the page scrolls, never the list.
-  it('lists every problem it counts, of every kind, each with its Details and place, in the page itself', async () => {
+  // problem counted is in the page, each with its words and its place, and no Details (fix round 25); the page
+  // scrolls, never the list.
+  it('lists every problem it counts, of every kind, each with its words and place and no Details, in the page itself', async () => {
     const place = (n: number) => ({ kind: 'dashboard', id: `d${n}`, name: `Dash ${n}`, dashboard: `Dash ${n}`, dashboardId: `d${n}`, dashboardPath: `/d${n}` });
     const findings = FINDING_KINDS.filter((k) => k !== 'damaged').flatMap((kind, k) =>
-      Array.from({ length: 6 }, (_, i) => ({ kind, text: `Problem ${k}-${i}.`, detail: `detail ${k}-${i}`, place: place(k * 10 + i) })));
+      Array.from({ length: 6 }, (_, i) => ({ kind, text: `Problem ${k}-${i}.`, place: place(k * 10 + i), ...({ detail: `detail ${k}-${i}` } as object) })));
     vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ outcome: 'problems', count: findings.length, findings })));
     render(DatabaseCheck);
     const box = await screen.findByTestId('database-check-problems');
@@ -95,7 +96,9 @@ describe('DatabaseCheck', () => {
     expect(said).toBe(findings.length);
     expect(items).toHaveLength(said);
     items.forEach((li, i) => {
-      expect(li.querySelector('details')?.textContent).toContain(findings[i].detail);
+      expect(li.textContent).toContain(findings[i].text);
+      expect(li.querySelector('details')).toBeNull();
+      expect(li.textContent).not.toMatch(/detail \d+-\d+/);
       expect(li.textContent).toContain(findings[i].place.name);
     });
     expect(box.textContent).not.toMatch(/more problems? (isn't|aren't) listed/);
@@ -149,8 +152,8 @@ describe('DatabaseCheck', () => {
   });
 
   // Review 3.6c list r5, R5-5b: a link between two of HOPS's own lists is said in the admin's words; HOPS's names for
-  // those lists are only under Details.
-  it('a link problem in lists the admin never sees by name: plain words, the lists under Details', async () => {
+  // those lists are only in HOPS's log (fix round 25: no Details).
+  it('a link problem in lists the admin never sees by name: plain words, no Details', async () => {
     vi.mocked(getDatabaseCheck).mockResolvedValue(
       idle(
         result({
@@ -160,7 +163,7 @@ describe('DatabaseCheck', () => {
             {
               kind: 'link',
               text: "1 record HOPS keeps is linked to one that isn't there, so it may be missing from what HOPS shows. Nothing was changed. If something you made is missing or wrong, restore a backup made before this check: on Settings › Backups, click the circular-arrow button (Restore) on its row. Otherwise there is nothing to do.",
-              detail: 'HOPS\'s "edit_leases" list, linked to its "dashboards" list'
+              ...({ detail: 'HOPS\'s "edit_leases" list, linked to its "dashboards" list' } as object)
             }
           ]
         })
@@ -169,12 +172,12 @@ describe('DatabaseCheck', () => {
     render(DatabaseCheck);
     const list = await screen.findByTestId('database-check-problems');
     expect(list.querySelector('.finding-text')!.textContent).toBe("1 record HOPS keeps is linked to one that isn't there, so it may be missing from what HOPS shows. Nothing was changed. If something you made is missing or wrong, restore a backup made before this check: on Settings › Backups, click the circular-arrow button (Restore) on its row. Otherwise there is nothing to do.");
-    const details = list.querySelector('details.problem-details')!;
-    expect(details.querySelector('summary')!.textContent).toBe('Details');
-    expect(details.querySelector('pre')!.textContent).toContain('edit_leases');
+    expect(list.querySelector('details')).toBeNull();
+    expect(list.querySelector('pre')).toBeNull();
+    expect(list.textContent).not.toContain('edit_leases');
   });
 
-  it('damaged: the shared error look, plain words first, SQLite report under Details', async () => {
+  it('damaged: the shared error look, plain words, no Details (SQLite\'s report is in HOPS\'s log)', async () => {
     vi.mocked(getDatabaseCheck).mockResolvedValue(
       idle(
         result({
@@ -182,7 +185,7 @@ describe('DatabaseCheck', () => {
           physical: 'damaged',
           damagedReason: "part of the database file can't be read correctly",
           count: 1,
-          findings: [{ kind: 'damaged', text: "Part of the database file can't be read correctly.", detail: 'Tree 5 page 5: btreeInitPage() returns error code 11' }]
+          findings: [{ kind: 'damaged', text: "Part of the database file can't be read correctly.", ...({ detail: 'Tree 5 page 5: btreeInitPage() returns error code 11' } as object) }]
         })
       )
     );
@@ -190,8 +193,10 @@ describe('DatabaseCheck', () => {
     const box = await screen.findByTestId('database-check-damaged');
     expect(box.classList.contains('alert-error')).toBe(true);
     expect(box.textContent).toMatch(/^\s*HOPS's database is damaged/);
-    expect(box.querySelector('details summary')?.textContent).toBe('Details');
-    expect(box.querySelector('details pre')?.textContent).toContain('btreeInitPage');
+    expect(box.querySelector('details')).toBeNull();
+    expect(box.querySelector('pre')).toBeNull();
+    expect(box.textContent).not.toContain('Details');
+    expect(box.textContent).not.toContain('btreeInitPage');
   });
 
   it('damage on record shows as damaged even when the latest (quick) check passed (review I3)', async () => {

@@ -6,7 +6,7 @@
    *   - no problems: said with the date and time it was checked;
    *   - problems: each one in plain words, with where it is as THE "used by" rows (UsagePlaces: Locate,
    *     and Edit… on a tile);
-   *   - damaged: the shared .alert-error, with SQLite's own report under "Details";
+   *   - damaged: the shared .alert-error, in plain words (SQLite's own report is in HOPS's log: fix round 25);
    *   - couldn't check: said as such, never as "no problems" (backups it couldn't check included, Task 187);
    *   - a damaged backup (Check database's sixth part, Task 187): a warning card naming where it is marked;
    *   - pictures at outside addresses (its fifth part, Task 195): listed with where they are used (THE places
@@ -223,9 +223,6 @@
             Not checked, because the file is damaged: {last?.skipped?.join(' and ')}.
           {/if}
         </p>
-        {#each damage.filter((f) => f.detail) as f, i (i)}
-          <details class="problem-details"><summary>Details</summary><pre>{f.detail}</pre></details>
-        {/each}
       </div>
     {:else if view === 'couldnt' && last}
       <div class="status-banner boxed check-status" role="alert" data-testid="database-check-couldnt">
@@ -286,9 +283,6 @@
           {#each others as f, i (i)}
             <li data-finding-kind={f.kind}>
               <span class="finding-text">{f.text}</span>
-              {#if f.detail}
-                <details class="problem-details"><summary>Details</summary><pre>{f.detail}</pre></details>
-              {/if}
               {#if f.place}
                 <UsagePlaces indent={false} places={[iconPlace(f.place, i)]} placesLabel={`Where problem ${i + 1} is`} onplacechanged={load} />
               {/if}

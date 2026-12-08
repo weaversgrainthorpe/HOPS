@@ -236,18 +236,20 @@ describe('settings that may be out of date after a failed return re-read (AU7)',
 
 // Phase 3.6c (owner, 2026-12-05): a notice's list is in the notice, behind "Show the list"; each line is the reader's
 // sentence alone, with no Details (owner, 2026-12-08: "lets drop the technical details - they add no value to admin");
-// the notice's own technical words behind Details; a line this page can't read is said.
+// the notice has no Details either (owner, 2026-12-08: "failure technical details should go"; fix round 25); a line
+// this page can't read is said.
 describe('NoticesBanner: a notice with a list', () => {
   beforeEach(() => {
     dateStyle.set('named');
   });
 
-  it('shows the list in a fold, each line one sentence with no Details, and the notice\'s Details', async () => {
+  it('shows the list in a fold, each line one sentence with no Details, and the notice has no Details', async () => {
     config.set({
       ...cfg(),
       notices: [{
         id: 'stored-7', text: 'HOPS 3.2 changed how it stores your data. Here is everything that changed, and anything it couldn\'t keep.',
-        detail: 'notice detail words',
+        // An answer that still carries technical words (an older HOPS sent them): the page never shows them.
+        ...({ detail: 'notice detail words' } as object),
         lines: [{ text: 'Largest background was at its old default (50 MB), so it now follows HOPS\'s default, 25 MB.' },
           { text: 'A picture was removed.' }],
         linesUnreadable: 1
@@ -269,8 +271,10 @@ describe('NoticesBanner: a notice with a list', () => {
     expect(unread.textContent!.replace(/\s+/g, ' ').trim()).toBe(
       "1 line of this notice's list couldn't be read by this page, so it isn't shown. Reload the page. If this stays, " +
       'this page may be from another version of HOPS: reload without the saved copy, Ctrl+Shift+R (Cmd+Shift+R on a Mac).');
-    const own = container.querySelector('.server-notice .text > details.problem-details pre');
-    expect(own!.textContent).toBe('notice detail words');
+    expect(container.querySelector('.server-notice details.problem-details')).toBeNull();
+    expect(container.querySelector('.server-notice pre')).toBeNull();
+    expect(container.querySelector('.server-notice')!.textContent).not.toContain('Details');
+    expect(container.querySelector('.server-notice')!.textContent).not.toContain('notice detail words');
     // Dismissible (a stored notice).
     expect(screen.getByRole('button', { name: /dismiss/i })).toBeInTheDocument();
   });

@@ -225,9 +225,9 @@ describe('global Settings save', () => {
 
 describe('loadConfig', () => {
   it('sets migrationFailure on MigrationFailedError', async () => {
-    vi.mocked(api.getConfig).mockRejectedValue(new api.MigrationFailedError('boom'));
+    vi.mocked(api.getConfig).mockRejectedValue(new api.MigrationFailedError('corrupt'));
     await loadConfig();
-    expect(get(migrationFailure)).toBe('boom');
+    expect(get(migrationFailure)).toBe("HOPS couldn't update your saved dashboards to this version");
     expect(get(config)).toBeNull();
   });
 
@@ -448,10 +448,10 @@ describe('saveDashboardDetails with settings: one write (review M-2)', () => {
   });
 
   it('a migration failure is routed to migrationFailure and leaves the store alone', async () => {
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.MigrationFailedError('boom'));
+    vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.MigrationFailedError('corrupt'));
     const before = JSON.stringify(get(config));
-    await expect(saveDashboardDetails('a', { settings: { statusChecksEnabled: false } })).rejects.toThrow('boom');
-    expect(get(migrationFailure)).toBe('boom');
+    await expect(saveDashboardDetails('a', { settings: { statusChecksEnabled: false } })).rejects.toThrow("HOPS couldn't update your saved dashboards to this version");
+    expect(get(migrationFailure)).toBe("HOPS couldn't update your saved dashboards to this version");
     expect(JSON.stringify(get(config))).toBe(before);
   });
 });

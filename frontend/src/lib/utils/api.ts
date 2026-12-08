@@ -176,10 +176,10 @@ export const UNAVAILABLE_TEXT = "HOPS isn't available right now.";
 
 /**
  * 503 migration_failed: the stored config could not be migrated to v3 (or the start-up upgrade failed). Anyone but
- * the signed-in admin gets 503 unavailable instead, with no words, kind or hint: kind 'unavailable' here.
+ * the signed-in admin gets 503 unavailable instead, with no words, kind or hint: kind 'unavailable' here. No technical
+ * words are sent (owner, 2026-12-08: "failure technical details should go"; they are in HOPS's log).
  */
 export class MigrationFailedError extends Error {
-  detail: string;
   /**
    * Why: 'convert' (v2 data untouched, pre-v3 backup saved), 'backup' (no backup, nothing converted), 'layout'
    * (pre-release v3 data), 'upgrade' (the start-up upgrade to the new tables, said in `hint`); '' if not said.
@@ -189,10 +189,9 @@ export class MigrationFailedError extends Error {
   hint: string;
   /** The upgrade's words ask for a report: the page gives where. */
   report: boolean;
-  constructor(detail: string, kind = '', hint = '', report = false) {
-    super(detail || (kind === 'unavailable' ? UNAVAILABLE_TEXT : "HOPS couldn't update your saved dashboards. See Settings › Logs."));
+  constructor(kind = '', hint = '', report = false) {
+    super(kind === 'unavailable' ? UNAVAILABLE_TEXT : "HOPS couldn't update your saved dashboards to this version");
     this.name = 'MigrationFailedError';
-    this.detail = detail;
     this.kind = kind;
     this.hint = hint;
     this.report = report;
@@ -352,11 +351,11 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
         throw new CategoryNotEmptyError(serverMsg || 'This category still has backgrounds.', parsedBody.pictureCount);
       }
       if (response.status === 503 && parsedBody?.error === 'migration_failed') {
-        throw new MigrationFailedError(typeof parsedBody.detail === 'string' ? parsedBody.detail : '', typeof parsedBody.kind === 'string' ? parsedBody.kind : '',
+        throw new MigrationFailedError(typeof parsedBody.kind === 'string' ? parsedBody.kind : '',
           typeof parsedBody.backupHint === 'string' ? parsedBody.backupHint : '', parsedBody.report === true);
       }
       if (response.status === 503 && parsedBody?.error === 'unavailable') {
-        throw new MigrationFailedError('', 'unavailable');
+        throw new MigrationFailedError('unavailable');
       }
       // HOPS marks a refusal only a bug in this page can cause with code developer_refusal (Invalid
       // JSON, a missing id): the user gets the plain sentence, the server's words go to the console.
@@ -649,7 +648,7 @@ function readConfigDocument(resp: any, what: string): Config {
     );
     out.notices = good.map((n) => {
       const raw = n as { level?: unknown; sticky?: unknown; at?: unknown; atText?: unknown; backupAt?: unknown; backupAtText?: unknown;
-        link?: { href?: unknown; label?: unknown }; links?: unknown; detail?: unknown; lines?: unknown };
+        link?: { href?: unknown; label?: unknown }; links?: unknown; lines?: unknown };
       // The notice's list (the upgrade's, phase 3.6c): a line this build can't read is counted, never dropped silently.
       const rawLines: unknown[] = Array.isArray(raw.lines) ? raw.lines : raw.lines === undefined ? [] : [raw.lines];
       let linesGroupUnknown = 0;
@@ -697,8 +696,6 @@ function readConfigDocument(resp: any, what: string): Config {
         // The settings page the notice can be acted on from (the banner draws only /settings/ links).
         ...(typeof raw.link?.href === 'string' && typeof raw.link?.label === 'string' ? { link: { href: raw.link.href, label: raw.link.label } } : {}),
         ...(links.length > 0 ? { links } : {}),
-        // The technical words, behind Details.
-        ...(typeof raw.detail === 'string' && raw.detail ? { detail: raw.detail } : {}),
         ...(lines.length > 0 ? { lines } : {}),
         ...(linesUnreadable > 0 ? { linesUnreadable } : {}),
         ...(linesGroupUnknown > 0 ? { linesGroupUnknown } : {})
@@ -2368,7 +2365,6 @@ export interface DetectorProblem {
   id: string;
   /** Its name, when that much of the row could be read. */
   name?: string;
-  reason: string;
 }
 
 export async function listDetectors(): Promise<{ detectors: DiscoveryDetector[]; problems?: DetectorProblem[] }> {

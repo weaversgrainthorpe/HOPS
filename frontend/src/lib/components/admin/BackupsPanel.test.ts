@@ -859,20 +859,24 @@ describe('BackupsPanel', () => {
     )).toBeTruthy();
   });
 
-  // The lead is said once, and the technical cause is behind Details, on a warning as on a failure (review S7).
-  it("the picture clean-up that couldn't run at all is said as such, with its cause behind Details", async () => {
+  // The lead is said once (review S7), with no Details: the technical cause is in HOPS's log (owner, 2026-12-08: "failure
+  // technical details should go"; fix round 25).
+  it("the picture clean-up that couldn't run at all is said as such, with no Details", async () => {
     listed({
       backups: [backup],
       problems: [{ kind: 'picture-sweep', at: '2026-10-25T10:00:00Z', reason: "it couldn't read or change its list of pictures. It tries again at the next clean-up, and at the latest within a day",
-        detail: "couldn't read the pictures table: SQL logic error" }]
+        // Technical words an older HOPS sent: never shown.
+        ...({ detail: "couldn't read the pictures table: SQL logic error" } as object) }]
     });
     render(BackupsPanel);
     const text = await screen.findByText(
       `HOPS couldn't clear out the picture files it no longer needs (${formatDate('2026-10-25T10:00:00Z', 'dateTime')}): it couldn't read or change its list of pictures. It tries again at the next clean-up, and at the latest within a day.`
     );
     const row = text.closest('[data-problem-kind="picture-sweep"]')!;
-    expect(row.querySelector('details.problem-details summary')!.textContent).toBe('Details');
-    expect(row.querySelector('details.problem-details pre')!.textContent).toBe("couldn't read the pictures table: SQL logic error");
+    expect(row.querySelector('details')).toBeNull();
+    expect(row.querySelector('pre')).toBeNull();
+    expect(row.textContent).not.toContain('Details');
+    expect(row.textContent).not.toContain('SQL logic error');
   });
 
   it('leftover pictures that could not be looked for are shown as an error, never as none', async () => {
@@ -1032,19 +1036,22 @@ describe('BackupsPanel', () => {
 // Task 169 review M2: a damaged copy downloads scrubbed when the damage allows; otherwise only
 // after a plain warning that it holds sign-in records and secret keys.
 // 3.6b browser review S6, N6, server S5: a restore that failed at a restart names the backup by its time, leads
-// with what failed, shows the technical cause under Details, in the failure look.
+// with what failed, in the failure look; no Details (fix round 25: the technical cause is in HOPS's log).
 describe('BackupsPanel: a restore that failed at a restart', () => {
-  it('reads "Couldn\'t restore the backup from <time> when HOPS restarted (<at>): …", with Details, as a failure', async () => {
+  it('reads "Couldn\'t restore the backup from <time> when HOPS restarted (<at>): …", with no Details, as a failure', async () => {
     listed({ backups: [backup], problems: [{ kind: 'restore-failed', at: '2026-12-05T10:00:00Z', backupAt: '2026-12-04T09:30:15Z',
       reason: "HOPS couldn't put it in place of today's data. HOPS is running on the data it had before",
-      detail: 'swap: cannot put the restored database in place: permission denied' }] });
+      ...({ detail: 'swap: cannot put the restored database in place: permission denied' } as object) }] });
     render(BackupsPanel);
     const box = await screen.findByText(/^Couldn't restore the backup from /);
     const alert = box.closest('[data-problem-kind="restore-failed"]');
     expect(alert?.classList.contains('alert-error')).toBe(true);
     expect(alert?.textContent).toContain(`Couldn't restore the backup from ${backupTime('2026-12-04T09:30:15Z')} when HOPS restarted`);
     expect(alert?.textContent).toContain("HOPS is running on the data it had before.");
-    expect(alert?.querySelector('details.problem-details pre')?.textContent).toBe('swap: cannot put the restored database in place: permission denied');
+    expect(alert?.querySelector('details')).toBeNull();
+    expect(alert?.querySelector('pre')).toBeNull();
+    expect(alert?.textContent).not.toContain('Details');
+    expect(alert?.textContent).not.toContain('permission denied');
   });
 });
 

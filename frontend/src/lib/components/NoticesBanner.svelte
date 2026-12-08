@@ -71,10 +71,6 @@
       {:else if typeof notice.link?.href === 'string' && notice.link.href.startsWith('/settings/')}
         <a class="notice-link" href={notice.link.href}>{notice.link.label}</a>
       {/if}
-      {#if notice.detail}
-        <!-- The technical words, as Settings › Database and › Backups show a problem's (problem-details). -->
-        <details class="problem-details"><summary>Details</summary><pre>{notice.detail}</pre></details>
-      {/if}
       {#if notice.linesUnreadable}
         <!-- Said outside the fold, so it is seen with the fold closed (review B5). -->
         <span class="unreadable-lines">
@@ -187,8 +183,8 @@
     margin: 0.4rem 0 0;
   }
 
-  /* The list's fold looks like every other (app.css details.list), and the notice's own Details like every other
-     (.problem-details); here only where the fold sits, under the notice's words. */
+  /* The list's fold looks like every other (app.css details.list); here only where the fold sits, under the notice's
+     words. */
   .list {
     margin-top: 0.4rem;
   }

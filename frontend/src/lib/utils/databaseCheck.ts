@@ -19,8 +19,6 @@ import {
 export interface CheckFinding {
 	kind: FindingKind | string;
 	text: string;
-	/** SQLite's own report (damage only), shown under "Details". */
-	detail?: string;
 	/** Where it is, for Locate and Edit… (a tile, folder, tab or dashboard). */
 	place?: IconUse;
 }
@@ -144,7 +142,6 @@ function parseFinding(raw: unknown): CheckFinding {
 	return {
 		kind: o.kind,
 		text: o.text,
-		...(typeof o.detail === 'string' && o.detail ? { detail: o.detail } : {}),
 		// A place this page can't read is left out (the text still says what is wrong), never guessed.
 		...(isIconUse(o.place) ? { place: o.place } : {})
 	};

@@ -116,16 +116,22 @@ describe('Manage detectors', () => {
     await waitFor(() => expect(m.deleteDetector).toHaveBeenCalledWith('pihole'));
   });
 
-  it('shows damaged stored detectors by name (never the id), the reason under Details, and a Delete that calls DELETE by id', async () => {
+  // Fix round 25 (owner, 2026-12-08: "failure technical details should go"): what it means is said in plain words, with
+  // no Details; the server sends no technical reason (it is in HOPS's log).
+  it('shows damaged stored detectors by name (never the id), what it means in plain words, no Details, and a Delete that calls DELETE by id', async () => {
     const { confirm } = await import('$lib/stores/confirmModal');
-    m.listDetectors.mockResolvedValue({ detectors: [], problems: [{ id: 'user/broken', reason: 'bad json in row' }, { id: 'user/odd', name: 'My NAS', reason: 'bad ports' }] });
+    m.listDetectors.mockResolvedValue({ detectors: [], problems: [{ id: 'user/broken' }, { id: 'user/odd', name: 'My NAS' }] });
     m.deleteDetector.mockResolvedValue(undefined);
     render(Page);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).not.toContain('user/broken');
     expect(alert.textContent).toContain('Unreadable detector 1');
     expect(alert.textContent).toContain('"My NAS"');
-    expect(alert.querySelector('details')!.textContent).toContain('bad json in row');
+    expect(alert.querySelector('details')).toBeNull();
+    expect(alert.textContent!.replace(/\s+/g, ' ')).toContain(
+      "2 saved detectors can't be read: their saved settings are damaged, so scans skip them. Delete them to clear this " +
+      'message, then click Add detector at the top of the page to add again any you still need. Settings › Logs has the ' +
+      'technical reason, until HOPS next restarts.');
     await fireEvent.click(screen.getByRole('button', { name: 'Delete unreadable detector 1' }));
     await waitFor(() => expect(m.deleteDetector).toHaveBeenCalledWith('user/broken'));
     expect(vi.mocked(confirm).mock.calls.at(-1)![0].title).toBe('Delete an unreadable detector?');

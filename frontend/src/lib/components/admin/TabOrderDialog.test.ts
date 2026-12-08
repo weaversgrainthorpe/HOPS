@@ -486,11 +486,11 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
     });
 
     it('a failed migration shows the migration-failed page state and keeps the order', async () => {
-      save.mockRejectedValue(new api.MigrationFailedError('bad config', 'corrupt'));
+      save.mockRejectedValue(new api.MigrationFailedError('corrupt'));
       open();
       await fireEvent.click(btn('Move t1 down'));
       await fireEvent.click(btn('Save'));
-      await waitFor(() => expect(get(migrationFailure)).toBe('bad config'));
+      await waitFor(() => expect(get(migrationFailure)).toBe("HOPS couldn't update your saved dashboards to this version"));
       expect(get(migrationFailureKind)).toBe('corrupt');
       expect(screen.getByRole('alert').textContent).toContain('Your order is kept');
       expect(rows()[0]).toBe('t2');
