@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -49,7 +50,7 @@ const (
 	frameTooMany     = "it sent HOPS on to another address too many times"
 	frameRedirNotWeb = "it sent HOPS on to an address that isn't a web address"
 	frameNoOrigin    = "HOPS couldn't tell its own address" // its next step is the place's own (Then)
-	frameNoCause     = "HOPS couldn't connect to it (the details are in Settings › Logs)"
+	frameNoCause     = "HOPS couldn't connect to it (" + plainerr.LogsHaveReason + ")"
 )
 
 func frameUnknown(why string) FrameVerdict { return FrameVerdict{State: FrameUnknown, Reason: why} }
@@ -83,13 +84,19 @@ func (c *Checker) CheckFrame(ctx context.Context, rawURL, hopsOrigin string) Fra
 		}
 	}
 	res := c.checkEntryCtx(ctx, Entry{URL: rawURL, TimeoutSeconds: timeout, FrameOrigin: hopsOrigin})
-	if res.rawLog != "" {
-		// The reason points to Settings › Logs: the line is there (as the scan and the status checks log it).
+	if raw := res.rawLog; raw != "" || (res.frame.State == FrameUnknown && res.status == "down" && res.detail != "") {
+		// Its technical cause, once: for no plain cause the reason points to Settings › Logs, and the line is there (as
+		// the scan and the status checks log it); for a plain one (nothing listening, no answer in time…) the raw
+		// error is there too (fix round 26).
 		addr := rawURL
 		if u, err := url.Parse(rawURL); err == nil {
 			addr = u.Redacted()
 		}
-		slog.Warn("inside HOPS check: a site failed with no plain cause", "component", "status", "address", addr, "error", res.rawLog)
+		msg := "inside HOPS check: a site failed with no plain cause"
+		if raw == "" {
+			raw, msg = res.detail, "inside HOPS check: a site couldn't be reached"
+		}
+		slog.Warn(msg, "component", "status", "address", addr, "error", raw)
 	}
 	if res.frame.State == "" {
 		// Every path of the probe sets an answer when asked; never "fine" by default.
@@ -111,7 +118,20 @@ func frameFailed(shown string) FrameVerdict {
 	if shown == "" || shown == shownUnknown {
 		return frameUnknown(frameNoCause)
 	}
+	if why, ok := frameConnectWords[shown]; ok {
+		return frameUnknown(why)
+	}
 	return frameUnknown("HOPS couldn't reach it (" + unbracket(shown) + ")")
+}
+
+// frameConnectWords are the reasons for a connection that failed in a known way, by the badge's words for it: said
+// for the reader, with no network term (fix round 26: never "connection refused"); the raw cause is logged once
+// (CheckFrame).
+var frameConnectWords = map[string]string{
+	shownRefused:         "the site didn't answer: nothing is listening at that address",
+	shownReset:           "the site cut the connection off before it answered",
+	shownHostUnreachable: "HOPS can't reach that address from the computer it runs on",
+	shownNetUnreachable:  "HOPS can't reach that network from the computer it runs on",
 }
 
 // frameErrorPage is the answer for a site that sent an error page (shown:

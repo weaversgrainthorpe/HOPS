@@ -2,9 +2,11 @@ package status
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -152,7 +154,7 @@ func TestCheckFrame_ThreeAnswers(t *testing.T) {
 		{srv.URL + "/garbled", FrameUnknown, "the site's answer couldn't be read"},
 		{srv.URL + "/loop", FrameUnknown, "it sent HOPS on to another address too many times"},
 		{srv.URL + "/broken", FrameUnknown, "it sent an error page instead of its own (the service behind it isn't answering, 502), so HOPS couldn't read its answer"},
-		{"http://" + closed + "/", FrameUnknown, "HOPS couldn't reach it (nothing answered at this address, connection refused)"},
+		{"http://" + closed + "/", FrameUnknown, "the site didn't answer: nothing is listening at that address"},
 		{"http://169.254.169.254/latest", FrameUnknown, "HOPS never contacts this kind of address, for safety"},
 		{"ftp://files.example.lan/", FrameUnknown, "only web addresses (http:// or https://) can be checked"},
 		{"ssh://admin@box.example.lan", FrameUnknown, "only web addresses (http:// or https://) can be checked"},
@@ -227,7 +229,7 @@ func TestFrameReasons_PlainWords(t *testing.T) {
 	if got := frameFailed("no answer in 10 s").Reason; got != "HOPS couldn't reach it (no answer in 10 s)" {
 		t.Errorf("timeout: %q", got)
 	}
-	if got := frameFailed(shownUnknown).Reason; got != "HOPS couldn't connect to it (the details are in Settings › Logs)" {
+	if got := frameFailed(shownUnknown).Reason; got != "HOPS couldn't connect to it (Settings › Logs has the technical reason, until HOPS next restarts)" {
 		t.Errorf("no plain cause: %q", got)
 	}
 	site, _ := url.Parse("http://app.example.lan/")
@@ -266,10 +268,59 @@ func TestCheckFrame_LogsAFailureWithNoPlainCause(t *testing.T) {
 	c, _, _ := newTestChecker(t, `{"dashboards":[]}`)
 	logs := captureLogs(t)
 	got := c.CheckFrame(context.Background(), srv.URL+"/cut", testHOPS)
-	if got.State != FrameUnknown || got.Reason != "HOPS couldn't connect to it (the details are in Settings › Logs)" {
+	if got.State != FrameUnknown || got.Reason != "HOPS couldn't connect to it (Settings › Logs has the technical reason, until HOPS next restarts)" {
 		t.Fatalf("got %+v", got)
 	}
 	if line := logs.String(); !strings.Contains(line, "inside HOPS check") || !strings.Contains(line, srv.URL+"/cut") || !strings.Contains(line, "error=") {
 		t.Errorf("log = %q", line)
+	}
+}
+
+// Fix round 26 (owner): every reason HOPS couldn't check a site is in plain words, never a network term or a raw error
+// ("connection refused", "reset", "unreachable"); the raw cause is in HOPS's log, once.
+func TestFrameReasons_NoNetworkTerms(t *testing.T) {
+	technical := regexp.MustCompile(`(?i)refused|reset|unreachable|dial|tcp|eof|errno|connect:`)
+	for _, c := range []struct{ shown, want string }{ // shown: the badge's words for each cause (shownFail)
+		{"no answer in 10 s", "HOPS couldn't reach it (no answer in 10 s)"},
+		{"the name couldn't be found", "HOPS couldn't reach it (the name couldn't be found)"},
+		{"the name couldn't be looked up", "HOPS couldn't reach it (the name couldn't be looked up)"},
+		{"nothing answered at this address (connection refused)", "the site didn't answer: nothing is listening at that address"},
+		{"the connection was cut off (connection reset)", "the site cut the connection off before it answered"},
+		{"the address can't be reached (host unreachable)", "HOPS can't reach that address from the computer it runs on"},
+		{"the network can't be reached (network unreachable)", "HOPS can't reach that network from the computer it runs on"},
+		{shownUnknown, frameNoCause},
+	} {
+		got := frameFailed(c.shown).Reason
+		if got != c.want {
+			t.Errorf("%q: %q, want %q", c.shown, got, c.want)
+		}
+		if technical.MatchString(got) {
+			t.Errorf("%q: a network term: %q", c.shown, got)
+		}
+	}
+	for _, s := range []string{frameUnreadable, frameNotWeb, frameBadAddress, frameBlocked, frameRedirBlock, frameTooMany,
+		frameRedirNotWeb, frameNoOrigin, frameNoCause} {
+		if technical.MatchString(s) {
+			t.Errorf("a network term: %q", s)
+		}
+	}
+}
+
+// A site where nothing listens: the reason says so plainly, and the raw cause is logged once.
+func TestCheckFrame_NothingListeningIsSaidPlainlyAndLoggedOnce(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := "http://" + ln.Addr().String() + "/"
+	ln.Close()
+	c, _, _ := newTestChecker(t, `{"dashboards":[]}`)
+	logs := captureLogs(t)
+	got := c.CheckFrame(context.Background(), addr, testHOPS)
+	if got.State != FrameUnknown || got.Reason != "the site didn't answer: nothing is listening at that address" {
+		t.Fatalf("got %+v", got)
+	}
+	if n := strings.Count(logs.String(), "inside HOPS check"); n != 1 || !strings.Contains(logs.String(), "refused") {
+		t.Errorf("logged %d times: %q", n, logs.String())
 	}
 }

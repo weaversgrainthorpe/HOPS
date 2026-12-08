@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // The text a tile's status badge shows (status_cache.detail, served by
@@ -23,8 +24,13 @@ const (
 	shownBadAddress    = "Not checked: this tile's address isn't valid. Edit the tile and check its address."
 	shownBlocked       = "Not checked: HOPS never contacts this kind of address, for safety."
 	shownRedirectBlock = "it sent HOPS on to an address HOPS never checks"
-	shownUnknown       = "couldn't connect. Details in Settings › Logs"
+	shownUnknown       = "couldn't connect. " + plainerr.LogsHaveReason
 	shownReadFailed    = "the page started to load, then the connection broke"
+	// The badge's words for a connection that failed in a known way (shownFail): Offline: <words>.
+	shownRefused         = "nothing answered at this address (connection refused)"
+	shownReset           = "the connection was cut off (connection reset)"
+	shownHostUnreachable = "the address can't be reached (host unreachable)"
+	shownNetUnreachable  = "the network can't be reached (network unreachable)"
 	// ShownMustContainMiss is the badge text when a page lacks the text the
 	// tile looks for; a signed-out viewer sees a plain "Offline" instead.
 	ShownMustContainMiss = "the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)"
@@ -91,13 +97,13 @@ func shownFail(err error, timeout time.Duration) (string, bool) {
 	case causeNameLookup:
 		return "the name couldn't be looked up", true
 	case causeRefused:
-		return "nothing answered at this address (connection refused)", true
+		return shownRefused, true
 	case causeReset:
-		return "the connection was cut off (connection reset)", true
+		return shownReset, true
 	case causeHostUnreachable:
-		return "the address can't be reached (host unreachable)", true
+		return shownHostUnreachable, true
 	case causeNetUnreachable:
-		return "the network can't be reached (network unreachable)", true
+		return shownNetUnreachable, true
 	}
 	return shownUnknown, false
 }

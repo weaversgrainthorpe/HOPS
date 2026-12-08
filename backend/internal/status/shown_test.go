@@ -23,7 +23,7 @@ func TestShownFail_PlainCauses(t *testing.T) {
 		{fmt.Errorf(`Head "http://192.0.2.5:8080": dial tcp 192.0.2.5:8080: %w`, syscall.ECONNREFUSED), "nothing answered at this address (connection refused)", true},
 		{&net.DNSError{Err: "no such host", Name: "nas.example.lan", IsNotFound: true}, "the name couldn't be found", true},
 		{context.DeadlineExceeded, "no answer in 10 s", true},
-		{errors.New("tls: something odd"), "couldn't connect. Details in Settings › Logs", false},
+		{errors.New("tls: something odd"), "couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts", false},
 	} {
 		got, known := shownFail(tc.err, 10*time.Second)
 		if got != tc.want || known != tc.known {
@@ -89,7 +89,7 @@ func TestPruneForgetsRawLogMemory(t *testing.T) {
 }
 
 // A real pass (checkAllEntries) logs the raw error of a failure whose badge
-// says "Details in Settings › Logs" (Task 117: the batched save never did, so
+// points at Settings › Logs (Task 117: the batched save never did, so
 // the badge pointed at a log line that wasn't there).
 func TestCheckAllEntries_LogsRawFailureTheBadgePointsTo(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

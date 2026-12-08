@@ -2466,7 +2466,7 @@ When a check fails, hover over the tile's badge to see why:
 | *it answered 404, which isn't in this tile's "Only these answer codes" list* | The code isn't on the tile's own list. |
 | *the page doesn't contain the text this tile looks for* | The page loaded, but your text wasn't in its first 256 KB. |
 | *the page started to load, then the connection broke* | The connection worked, but the page couldn't be read. |
-| *couldn't connect. Details in Settings › Logs* | Something else went wrong: **Settings › Logs** has the details. |
+| *couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts* | Something else went wrong: **Settings › Logs** has the technical reason, until HOPS next restarts. |
 
 Anyone who isn't signed in sees the same plain words when they hold no
 address (*no answer in 10 s*, *page not found (404)*, *connection

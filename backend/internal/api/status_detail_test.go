@@ -67,7 +67,8 @@ func TestGetStatus_DetailIsTrimmedForSignedOutViewers(t *testing.T) {
 		{"nothing answered at this address (connection refused)", "nothing answered at this address (connection refused)"},
 		{"the name couldn't be found", "the name couldn't be found"},
 		{"Not checked: HOPS never contacts this kind of address, for safety.", "couldn't connect"},
-		{"couldn't connect. Details in Settings › Logs", "couldn't connect"},
+		{"couldn't connect. Details in Settings › Logs", "couldn't connect"}, // a row saved before review R24-10
+		{"couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts", "couldn't connect"},
 		{"timed out after 5 s", "couldn't connect"}, // an old row's raw wording
 		{"HTTP 404 at http://10.0.0.5/x", "couldn't connect"},
 	} {
