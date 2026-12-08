@@ -42,7 +42,7 @@
   import { deleteReportTiles, whereIsTile, reportPath } from '$lib/editor/reportActions';
   import type { RowChange } from './ReportRowActions.svelte';
   import ReportRow from '$lib/components/shared/ReportRow.svelte';
-  import { insideRefusedText, insideSummaryText, insideUnknownText } from '$lib/utils/frameCheck';
+  import { insideRefusedText, insideSummaryText, insideUnknownRow, insideUnknownText } from '$lib/utils/frameCheck';
 
   let { onwatched }: { onwatched?: () => void } = $props();
 
@@ -401,7 +401,7 @@
 
   const where = (f: LinkCheckFailure) => reportPath(f.path);
   const inside = $derived(check?.insideHops);
-  const insideSummary = $derived(inside ? insideSummaryText(inside) : '');
+  const insideSummary = $derived(inside && check ? insideSummaryText(inside, check.state === 'done') : '');
 
   function stoppedText(f: LinkCheckFailure): string {
     switch (f.stoppedBy) {
@@ -706,7 +706,7 @@
         <ReportRow name={f.name} path={where(f)} tile={f} address={f.url} gone={goneWhy(f)} onchanged={rowChanged} faded={!!f.gone}
           data-inside-row={f.id}>
           <span class="detail"><code>{f.url}</code></span>
-          {#if kind === 'unknown'}<span class="detail" data-reason>{f.reason || NO_REASON}</span>{/if}
+          {#if kind === 'unknown'}<span class="detail" data-reason>{insideUnknownRow(f.reason)}</span>{/if}
           {#if f.gone}
             <span class="note" data-gone>Deleted after this check ran: there is nothing to locate, edit or delete.</span>
           {/if}

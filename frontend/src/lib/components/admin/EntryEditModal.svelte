@@ -192,6 +192,9 @@
     frameAsk = null;
     frameShown = null;
     resetScript(entry);
+    // A tile already set to Inside HOPS: ask once as the dialog opens, so the line says the answer (the admin's
+    // own action, opening its dialog).
+    untrack(checkFrameNow);
     // The form as opened: Duplicate copies the SAVED tile, so it waits while this differs.
     baseline = untrack(formSnapshot);
   });
@@ -545,7 +548,7 @@
     if (!changed || (frameFor === url && frameShown)) return;
     void askFrame(url).then((line) => {
       const text = line.verdict ? frameNotice(name, line.verdict) : frameAskFailedNotice(name, line.why ?? '');
-      if (text) toast.warning(text);
+      if (text) toast.warning(text, 0); // stays until dismissed, as HOPS's other notices that need action do
     });
   }
 

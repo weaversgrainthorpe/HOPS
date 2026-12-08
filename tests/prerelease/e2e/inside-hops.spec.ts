@@ -4,11 +4,11 @@ import { createServer as createNetServer, type AddressInfo } from 'node:net';
 import { getCsrfToken, seedDashboard } from '../helpers';
 import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
-// R3.6-IH: a tile set to open Inside HOPS whose site doesn't let other pages show it. HOPS asks the site (a local
-// test site here: one that refuses with X-Frame-Options DENY, one that doesn't, and a closed port) and says so in
-// the tile's dialog and the Inside HOPS window; Check all links now's answer is mocked, as in dead-links.spec.ts
-// (the look-only preview refuses starting a check; the server's side is internal/api/frame_check_test.go). Nothing
-// leaves this machine.
+// R3.6-IH: a tile set to open Inside HOPS whose site doesn't let other pages show it: said in Check all links now,
+// in the tile's dialog and in the Inside HOPS window. The look-only preview (every dev build on this branch) refuses
+// both checks, as it contacts none of the owner's sites, so their answers are mocked here, as in dead-links.spec.ts;
+// the server's side is proved by internal/status/frame_test.go and internal/api/frame_check_test.go. The window
+// opens a local test site. Nothing leaves this machine.
 
 let site: Server;
 let base = '';
@@ -53,7 +53,8 @@ async function setup(page: Page, context: BrowserContext) {
   const tabs: WireTab[] = [{ stopsStatusChecks: false, id: `${p}-t1`, name: 'Main', items: [
     tile('refuser', 'Refuser', `${base}/deny`, 'iframe', 0),
     tile('fine', 'Fine', `${base}/ok`, 'iframe', 6),
-    tile('away', 'Faraway', `http://${closed}/`, 'iframe', 12)
+    tile('away', 'Faraway', `http://${closed}/`, 'iframe', 12),
+    tile('asker', 'Asker', `${base}/ok`, 'popup', 18)
   ] }];
   const name = `Inside ${p}`;
   const d = await seedDashboard(page, context, name, `/${p}`, tabs);
@@ -74,6 +75,14 @@ async function mockCheck(page: Page, f: Awaited<ReturnType<typeof setup>>) {
     insideHops: { checked: 2, refused: [row('refuser', 'Refuser', `${base}/deny`, '')], unknown: [], unanswered: 1 },
     startedAt: new Date().toISOString(), finishedAt: new Date().toISOString()
   };
+  // The tile dialog's check: Refuser's site refuses; Faraway can't be reached.
+  await page.route('**/api/frame-check', (r) => {
+    const url = (r.request().postDataJSON() as { url: string }).url;
+    const body = url.endsWith('/deny')
+      ? { state: 'refuses' }
+      : { state: 'unknown', reason: "HOPS couldn't reach it (nothing answered at this address, connection refused)" };
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
   await page.route('**/api/dead-links/check-all**', (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r.request().method() === 'GET' && !r.request().url().includes('id=') ? { last: null } : answer) })
   );
@@ -124,7 +133,7 @@ for (const mode of ['light', 'dark'] as const) {
     await how.selectOption('newtab');
     await how.selectOption('iframe');
     await expect(line).toHaveText(
-      "Couldn't check whether this site opens inside HOPS: HOPS couldn't reach it: nothing answered at this address (connection refused). If its window stays blank, choose In a new tab or In this tab."
+      "Couldn't check whether this site opens inside HOPS, because HOPS couldn't reach it (nothing answered at this address, connection refused). If its window stays blank, choose In a new tab or In this tab."
     );
     await how.scrollIntoViewIfNeeded();
     await shot(page, `dialog-couldnt-check-${mode}`);
@@ -139,5 +148,50 @@ for (const mode of ['light', 'dark'] as const) {
     // The window's own entrance has ended (finished, or replaced), so the picture shows it where it stays.
     await win.evaluate((el) => Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished)));
     await shot(page, `window-blank-line-${mode}`);
+    await win.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Open Asker' }).click();
+    await expect(win.locator('#popup-modal-title')).toHaveText('Asker');
+    await win.evaluate((el) => Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    await shot(page, `window-ask-each-time-${mode}`);
+  });
+}
+
+// The Inside HOPS and Ask each time windows are drawn over the whole page, above the header and the tab bar: their
+// title, Close and bottom edge are on screen and belong to the window, at a desktop, a smaller and a phone size
+// (review IH-2).
+for (const [w, h] of [[1280, 720], [1024, 768], [390, 844]] as const) {
+  test(`the Inside HOPS and Ask each time windows sit above the header, whole on screen (${w}×${h})`, async ({ page, context }) => {
+    const f = await setup(page, context);
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto(f.path);
+    for (const [tile, title] of [['Refuser', 'iframe-modal-title'], ['Asker', 'popup-modal-title']] as const) {
+      await page.getByRole('button', { name: `Open ${tile}` }).click();
+      const win = page.getByRole('dialog');
+      await expect(win.locator(`#${title}`)).toHaveText(tile);
+      await win.evaluate((el) => Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+      const box = (await win.boundingBox())!;
+      expect(box.x, 'left edge on screen').toBeGreaterThanOrEqual(0);
+      expect(box.y, 'top edge on screen').toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, 'right edge on screen').toBeLessThanOrEqual(w);
+      expect(box.y + box.height, 'bottom edge on screen').toBeLessThanOrEqual(h);
+      const centre = async (l: import('@playwright/test').Locator) => {
+        const b = (await l.boundingBox())!;
+        return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+      };
+      const points = {
+        title: await centre(win.locator(`#${title}`)),
+        close: await centre(win.getByRole('button', { name: 'Close' })),
+        bottom: { x: box.x + box.width / 2, y: box.y + box.height - 3 }
+      };
+      for (const [what, pt] of Object.entries(points)) {
+        const inWindow = await win.evaluate((el, p) => {
+          const hit = document.elementFromPoint(p.x, p.y);
+          return !!hit && el.contains(hit);
+        }, pt);
+        expect(inWindow, `${tile}: the window's ${what} is on top`).toBe(true);
+      }
+      await win.getByRole('button', { name: 'Close' }).click();
+      await expect(win).toHaveCount(0);
+    }
   });
 }

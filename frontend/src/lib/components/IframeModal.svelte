@@ -4,6 +4,7 @@
   import { dialogContentKeydown, dialogWindowEscape } from '$lib/utils/dialogKeys';
   import Button from '$lib/components/shared/Button.svelte';
   import { safeFrameUrl } from '$lib/utils/url';
+  import { portal } from '$lib/utils/portal';
   import { FRAME_BLANK_HINT } from '$lib/utils/frameCheck';
 
   interface Props {
@@ -20,7 +21,12 @@
   const frameSrc = $derived(safeFrameUrl(url));
 
   // A site that doesn't let other pages show it leaves the window blank, and the page can't tell: one line says
-  // so, with the way out (the tile's own address in a new tab, as its "In a new tab" setting would open it).
+  // so, with the way out (the tile's own address in a new tab, as its "In a new tab" setting would open it). Only
+  // for a site outside HOPS: HOPS never opens itself in a new tab (R8).
+  // safeFrameUrl gives either a HOPS page ('/…') or an http(s) address it has already read.
+  const outside = $derived(
+    !!frameSrc && !frameSrc.startsWith('/') && new URL(frameSrc).origin !== location.origin
+  );
 
   let dialogEl = $state<HTMLElement>();
   // Escape: the content element handles it (dialogKeys); window is the fallback for focus outside.
@@ -32,7 +38,8 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="modal-backdrop" onclick={onClose}>
+<!-- Drawn at the top of the page (use:portal, as the shared dialogs are), over the header and the tab bar. -->
+<div class="modal-backdrop" onclick={onClose} use:portal>
   <div
     bind:this={dialogEl}
     class="modal-content"
@@ -49,7 +56,7 @@
       <CloseButton onclick={onClose} />
     </div>
 
-    {#if frameSrc}
+    {#if outside}
       <p class="blank-hint" data-testid="frame-blank-hint">
         <span>{FRAME_BLANK_HINT}</span>
         <Button variant="secondary" size="small" onclick={onNewTab}>Open in a new tab</Button>

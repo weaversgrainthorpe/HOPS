@@ -450,7 +450,7 @@ describe('Check all links now: tiles set to open Inside HOPS', () => {
     expect(group.querySelectorAll('[data-inside-row]')).toHaveLength(1);
     expect([...group.querySelectorAll('button')].some((b) => /Locate/.test(b.textContent ?? '') || b.getAttribute('aria-label') === 'Locate')).toBe(true);
     const unknown = document.querySelector('[data-inside-group="unknown"]') as HTMLElement;
-    expect(unknown.textContent).toContain("the site's answer couldn't be read");
+    expect(unknown.textContent).toContain("Couldn't check, because the site's answer couldn't be read.");
     expect(document.querySelector('[data-inside-summary]')?.textContent).toBe(
       "1 tile set to open Inside HOPS didn't answer (listed above), so HOPS couldn't check whether it opens there."
     );
@@ -462,6 +462,13 @@ describe('Check all links now: tiles set to open Inside HOPS', () => {
     await screen.findByText(/answered/);
     expect(document.querySelector('[data-inside-group]')).toBeNull();
     expect(document.querySelector('[data-inside-summary]')).toBeNull();
+  });
+
+  it('a check that stopped early is never an all-clear (review IH-6)', async () => {
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ state: 'stopped', checked: 2, total: 5, insideHops: inside({ checked: 2 }) }));
+    render(CheckAllLinks);
+    await screen.findByText(/Stopped after checking/);
+    expect(document.body.textContent).not.toContain('open there');
   });
 
   it('a tile set to open another way since the check says so', async () => {

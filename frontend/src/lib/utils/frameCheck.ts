@@ -7,7 +7,7 @@
 import type { FrameVerdict, LinkCheckInside } from './api';
 import { countWords, formatCount } from './formatCount';
 import { named } from './untitled';
-import { NO_REASON_SHORT } from './errors';
+import { NO_REASON_SHORT, endSentence } from './errors';
 
 /** What to do when a site won't open inside HOPS: the dialog's own choices. */
 const FIX = 'choose In a new tab or In this tab';
@@ -28,15 +28,18 @@ export function frameLine(v: FrameVerdict): FrameLine {
     case 'refuses':
       return { text: `This site doesn't let other pages show it, so Inside HOPS shows a blank window. To open it, ${FIX}.`, warn: true };
   }
-  return { text: `Couldn't check whether this site opens inside HOPS: ${v.reason || NO_REASON_SHORT}. If its window stays blank, ${FIX}.`, warn: true };
+  return { text: `Couldn't check whether this site opens inside HOPS, because ${because(v)}. If its window stays blank, ${FIX}.`, warn: true };
 }
 
-/** A failed request's reason, as a clause (signed out is said in words). */
-const askWhy = (why: string) => (why === 'SESSION_EXPIRED' ? 'you are signed out. Sign in again to check it' : why.trim().replace(/\.+$/, '') || NO_REASON_SHORT);
+/** HOPS's reason for "couldn't check", a clause that follows "because". */
+const because = (v: FrameVerdict) => v.reason?.trim() || NO_REASON_SHORT;
+
+/** Why HOPS couldn't be asked, as its own sentence (HOPS's words; signed out said in words). */
+const askWhy = (why: string) => endSentence(why === 'SESSION_EXPIRED' ? 'You are signed out: sign in again to check it' : why.trim() || NO_REASON_SHORT);
 
 /** The dialog's line when HOPS couldn't be asked at all (signed out, HOPS unreachable…): `why` is the plain reason. */
 export function frameAskFailed(why: string): FrameLine {
-  return { text: `Couldn't check whether this site opens inside HOPS: ${askWhy(why)}. If its window stays blank, ${FIX}.`, warn: true };
+  return { text: `Couldn't check whether this site opens inside HOPS. ${askWhy(why)} If its window stays blank, ${FIX}.`, warn: true };
 }
 
 /**
@@ -50,12 +53,12 @@ export function frameNotice(name: string, v: FrameVerdict): string {
   if (v.state === 'refuses') {
     return `${tile} won't open inside HOPS: its site doesn't let other pages show it, so its window stays blank. To fix it, ${edit}.`;
   }
-  return `Couldn't check whether ${tile} opens inside HOPS: ${v.reason || NO_REASON_SHORT}. If its window stays blank, ${edit}.`;
+  return `Couldn't check whether ${tile} opens inside HOPS, because ${because(v)}. If its window stays blank, ${edit}.`;
 }
 
 /** The notice when HOPS couldn't be asked after Save. */
 export function frameAskFailedNotice(name: string, why: string): string {
-  return `Couldn't check whether "${named(name)}" opens inside HOPS: ${askWhy(why)}. If its window stays blank, edit the tile and set "When clicked, open" to In a new tab or In this tab.`;
+  return `Couldn't check whether "${named(name)}" opens inside HOPS. ${askWhy(why)} If its window stays blank, edit the tile and set "When clicked, open" to In a new tab or In this tab.`;
 }
 
 /** Check all links now: the group of tiles whose site won't open inside HOPS, its explanation. */
@@ -75,10 +78,16 @@ export function insideUnknownText(n: number): string {
  * Check all links now: one line about the tiles set to open Inside HOPS beyond the two groups: how many didn't answer
  * (they are in the list above) and, when nothing needs attention, that the rest open. '' when there are none.
  */
-export function insideSummaryText(i: LinkCheckInside): string {
+/** Check all links now: a row of the "couldn't check" group, its reason as a sentence. */
+export function insideUnknownRow(reason: string): string {
+  return `Couldn't check, because ${reason.trim() || NO_REASON_SHORT}.`;
+}
+
+/** `done`: the check finished; a check still running, cancelled or stopped is never an all-clear. */
+export function insideSummaryText(i: LinkCheckInside, done: boolean): string {
   const parts: string[] = [];
   const fine = i.checked - i.refused.length - i.unknown.length;
-  if (fine > 0 && i.refused.length + i.unknown.length === 0) {
+  if (done && fine > 0 && i.refused.length + i.unknown.length === 0) {
     parts.push(
       fine === 1
         ? 'As far as HOPS can tell, the 1 tile set to open Inside HOPS opens there.'

@@ -58,11 +58,13 @@ describe('EntryEditModal Inside HOPS check', () => {
   });
 
   it("couldn't check says so and why; opens says so plainly", async () => {
-    frame.mockResolvedValueOnce({ state: 'unknown', reason: "HOPS couldn't reach it: the name couldn't be found" });
+    frame.mockResolvedValueOnce({ state: 'unknown', reason: "HOPS couldn't reach it (the name couldn't be found)" });
     open(tile());
     await tick();
     await choose('iframe');
-    await waitFor(() => expect(line().textContent).toContain("Couldn't check whether this site opens inside HOPS: HOPS couldn't reach it: the name couldn't be found."));
+    await waitFor(() => expect(line().textContent).toBe(
+      "Couldn't check whether this site opens inside HOPS, because HOPS couldn't reach it (the name couldn't be found). If its window stays blank, choose In a new tab or In this tab."
+    ));
     frame.mockResolvedValueOnce({ state: 'opens' });
     await fireEvent.input(screen.getByLabelText('Address *'), { target: { value: 'https://wiki.example.lan/' } });
     await fireEvent.blur(screen.getByLabelText('Address *'));
@@ -79,7 +81,7 @@ describe('EntryEditModal Inside HOPS check', () => {
     open(tile());
     await tick();
     await choose('iframe');
-    await waitFor(() => expect(line().textContent).toContain("Couldn't check whether this site opens inside HOPS: HOPS could not be reached."));
+    await waitFor(() => expect(line().textContent).toContain("Couldn't check whether this site opens inside HOPS. HOPS could not be reached."));
   });
 
   it('saved before the answer came: an answer that needs attention comes as a notice', async () => {
@@ -93,16 +95,29 @@ describe('EntryEditModal Inside HOPS check', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave).toHaveBeenCalledTimes(1);
     resolve({ state: 'refuses' });
-    await waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining('"NAS" won\'t open inside HOPS')));
+    // It stays until dismissed, as HOPS's other notices that need action do (review IH-7).
+    await waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining('"NAS" won\'t open inside HOPS'), 0));
     expect(frame).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
 
-  it('an existing Inside HOPS tile saved unchanged asks nothing', async () => {
+  it("opening a tile already set to Inside HOPS asks once and says the answer; Save adds no notice (review IH-8)", async () => {
+    frame.mockResolvedValue({ state: 'refuses' });
+    const warn = vi.spyOn(toast, 'warning');
     const { onSave } = open(tile('iframe'));
-    await tick();
+    await waitFor(() => expect(line().textContent).toContain("This site doesn't let other pages show it"));
+    expect(frame).toHaveBeenCalledWith('https://nas.example.lan/');
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave).toHaveBeenCalledTimes(1);
+    expect(frame).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('opening a tile set another way asks nothing', async () => {
+    open(tile('newtab'));
+    await tick();
     expect(frame).not.toHaveBeenCalled();
+    expect(line().textContent).toBe('');
   });
 });
