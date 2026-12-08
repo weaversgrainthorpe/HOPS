@@ -1,7 +1,7 @@
 // Review B7 (R3.6c round 3; tenet 12 "shared rather than copied"): a problem's or notice's technical words behind
 // Details (details.problem-details) and a notice's list behind a fold (details.list) have one look, written once in
 // app.css. A component says only where its fold sits (a margin above it, a line of its own, its text alignment),
-// never the look itself (the words' size, wrapping, the box, the list's height and scrolling).
+// never the look itself (the words' size, wrapping, the box; a list is never capped or scrolled: Long lists).
 // The owner's ruling (2026-12-05, "The rulebook's box"): the technical words are the UI rulebook's code block (entry 9),
 // a <pre> on --bg-primary that scrolls inside itself, in every place that has Details.
 import { describe, it, expect } from 'vitest';
@@ -35,7 +35,8 @@ describe('one Details look and one list fold (review B7)', () => {
     expect(pre).toMatch(/white-space: pre;/);
     expect(pre).toMatch(/max-height: \d/);
     expect(body('details.list')).toMatch(/font-size: var\(--font-small\)/);
-    expect(body('details.list ul')).toMatch(/max-height: 12rem/);
+    // Every line of a list fold is in the page (owner, 2026-12-08, Long lists: app.css); never a box that scrolls.
+    expect(body('details.list ul')).not.toMatch(/max-height|overflow-y|overflow:\s*(auto|scroll|hidden)/);
   });
 
   it('every component that draws one keeps no copy of the look', () => {
