@@ -519,7 +519,7 @@ func TestDataFolderBackups(t *testing.T) {
 	every := sorted(fingerprint(live), fingerprint(oldVer), fingerprint(spare), fingerprint(staged))
 	same(needs(upgrade), every, "the backup whose record can't be read")
 	same(needs(odd), every, "the backup with no record")
-	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, `Backups: your backup from {backup made} uses the picture "gone.png", which HOPS couldn't find, so restoring that backup would show it as missing. Nothing to do now`) ||
+	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, `Backups: your backup from {backup made} uses the picture "gone.png", which HOPS couldn't find. If you restore it, what used that picture shows the plain icon or background, and the restore's report says where. Nothing to do now`) ||
 		!strings.Contains(run.details(ChangeBackupPictureGone), startup) || !strings.Contains(run.details(ChangeBackupPictureGone), "gone.png") {
 		t.Fatalf("%q", w)
 	}

@@ -701,7 +701,7 @@ func WordsFor(c Change) string {
 			"of that picture, so "+thingAlone(c.Place)+" looks the same and "+keeps+" even when the website is down. "+nothingToDo)
 	case ChangeOutsideRemoved:
 		return lineAt(c.Place, pic+" used a picture from a website as "+pictureWhat(c.Field)+", and HOPS couldn't copy it"+
-			removalWhyBrackets(c.Reason)+", so it was removed and "+showsNow(c)+". "+chooseAnother(c))
+			removalWhyBrackets(c.Reason)+", so it was removed and "+showsNow(c)+". "+oldAddressKept+chooseAnother(c))
 	case ChangeOutsideBuiltIn:
 		return lineAt(c.Place, pic+" used a picture from a website as "+pictureWhat(c.Field)+" that is one of HOPS's own "+
 			"built-in icons, so HOPS now uses its own. "+looksTheSame(c)+". "+nothingToDo)

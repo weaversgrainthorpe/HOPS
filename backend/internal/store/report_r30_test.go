@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 )
@@ -208,5 +209,50 @@ func TestARestoresPlacesOffADashboardSayWhereAndHow(t *testing.T) {
 		if w := c.Words(); !strings.HasPrefix(w, want) || !c.LookAt() {
 			t.Errorf("%s: %q (look at: %v), want it to start %q", kind, w, c.LookAt(), want)
 		}
+	}
+}
+
+// Review r30, R30-1: the upgrade's line about a backup's missing picture says what a restore of it now does, in the
+// words Add a backup from a file uses for the same fact (tenet 12); nothing is said to show "as missing" any more.
+func TestABackupsMissingPictureSaysWhatARestoreDoes(t *testing.T) {
+	several := alikeAsOne([]Change{{Kind: ChangeBackupPictureGone, Old: "a.db", New: "router", At: 5},
+		{Kind: ChangeBackupPictureGone, Old: "b.db", New: "router", At: 5}})
+	want := `Backups: 2 of your backups from ` + BackupMomentMark + ` use the picture "router", which HOPS couldn't find. ` +
+		`If you restore one of them, what used that picture shows the plain icon or background, and the restore's report ` +
+		`says where. Nothing to do now`
+	if len(several) != 1 || several[0].Words != want {
+		t.Errorf("got  %+v\nwant %q", several, want)
+	}
+	b, err := os.ReadFile("counted_words.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "as missing") {
+		t.Errorf("counted_words.go still says a restore shows a picture \"as missing\"")
+	}
+}
+
+// Review r30, R30-2: a picture from a website HOPS couldn't copy says where its old address is kept, so the reader can
+// find it again; a missing file's line doesn't (Removed pictures adds nothing for it).
+func TestARemovedWebsitePictureSaysWhereItsOldAddressIs(t *testing.T) {
+	const where = "Its old address is on Settings › Database › Removed pictures. "
+	tile := Place{Kind: KindLink, Name: "Plex", Dashboard: "Home", Tab: "Main"}
+	for _, c := range []Change{
+		{Kind: ChangeOutsideRemoved, Place: tile, ID: "l1", Field: "iconUrl", Old: "https://x.example.com/p.png", Reason: "unreached", ShowsNow: reasonGenericIcon},
+		{Kind: ChangeListOutsideRemoved, Field: "icons", Old: "Plex", New: "https://x.example.com/p.png", Reason: "unreached"},
+		{Kind: ChangeListOutsideRemoved, Field: "backgrounds", Old: "Sea", New: "https://x.example.com/s.jpg", Reason: "unreached"},
+	} {
+		if w := c.Words(); !strings.Contains(w, where+"To ") {
+			t.Errorf("%s: %q doesn't say where the old address is, before its step", c.Kind, w)
+		}
+	}
+	slide := Change{Kind: ChangeOutsideRemoved, Place: Place{Kind: PlaceDashboard, Dashboard: "Home", Part: PartBackground}, ID: "d1",
+		Field: "images", Old: "https://x.example.com/s.jpg", Reason: "unreached", ShowsNow: reasonSlideGone}
+	if w := slide.Words(); !strings.Contains(w, where+"To ") {
+		t.Errorf("a slideshow's: %q", w)
+	}
+	missing := Change{Kind: ChangePictureMissing, Place: tile, ID: "l1", Field: "iconUrl", Old: "/icons/p.png", ShowsNow: reasonGenericIcon}
+	if w := missing.Words(); strings.Contains(w, "Removed pictures") {
+		t.Errorf("a missing file's line points at Removed pictures: %q", w)
 	}
 }

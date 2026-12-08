@@ -294,8 +294,8 @@ func TestReaderLinesNameTheBackupByItsTime(t *testing.T) {
 		want string
 	}{
 		{Change{Kind: ChangeBackupPictureGone, Old: "hops-backup-x.db", New: "router", At: at},
-			`Backups: your backup from {backup made} uses the picture "router", which HOPS couldn't find, so restoring ` +
-				`that backup would show it as missing. Nothing to do now.`},
+			`Backups: your backup from {backup made} uses the picture "router", which HOPS couldn't find. If you restore it, ` +
+				`what used that picture shows the plain icon or background, and the restore's report says where. Nothing to do now.`},
 		{Change{Kind: ChangeBackupPicturesUnknown, Old: "hops-backup-x.db", Reason: reasonNoRecord, At: at},
 			`Backups: HOPS has no record of which pictures your backup from {backup made} uses, so HOPS keeps every ` +
 				`picture it might need while that backup is kept; this only takes some disk space. Nothing to do.`},

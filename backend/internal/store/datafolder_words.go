@@ -161,6 +161,13 @@ func removalBracket(reason string) string {
 	return " (" + why + ")"
 }
 
+// removedPicturesPlace keeps each picture from a website HOPS couldn't copy: its old address, why, where it was used.
+const removedPicturesPlace = "Settings › Database › Removed pictures"
+
+// oldAddressKept says where a picture from a website HOPS couldn't copy can be found again (review r30, R30-2): the
+// one place that keeps its old address. A missing file's line doesn't say it (the list adds nothing for one).
+const oldAddressKept = "Its old address is on " + removedPicturesPlace + ". "
+
 // folderWords words this file's kinds; false for a kind that isn't one of them.
 func folderWords(c Change) (string, bool) {
 	name := quotedText(nameOr(textOf(c.Old)))
@@ -192,7 +199,7 @@ func folderWords(c Change) (string, bool) {
 			"looks the same and works even when the website is down. " + nothingToDo, true
 	case ChangeListOutsideRemoved:
 		return area + ": your " + one + " " + name + " was a picture from a website, and HOPS couldn't copy it" +
-			removalWhyBrackets(c.Reason) + ", so it was removed, and " + lost + ". To add it again: " + upload, true
+			removalWhyBrackets(c.Reason) + ", so it was removed, and " + lost + ". " + oldAddressKept + "To add it again: " + upload, true
 	case ChangeListOutsideBuiltIn:
 		return area + ": your " + one + " " + name + " was a picture from a website that is one of HOPS's own built-in " +
 			"icons, so HOPS now uses its own. It looks the same. " + nothingToDo, true

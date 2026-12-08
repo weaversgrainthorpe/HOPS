@@ -97,12 +97,12 @@ func countedWords(c Change, n int) (string, bool) {
 			"\" after the next start, click " + database.DeleteButton + " on " + s.pick("its row there", "each one's row there"), true
 	case ChangeOldVersionUnusable:
 		return "Backups: " + s.of("an", "older version of a picture", "older versions of pictures") + " HOPS kept for your " +
-			"backups " + s.pick("was", "were") + " damaged, so " + s.pick("it wasn't", "they weren't") + " kept. Restoring a " +
-			"backup that used " + s.pick("it", "one of them") + " would show that picture as missing. Nothing to do now", true
+			"backups " + s.pick("was", "were") + " damaged, so " + s.pick("it wasn't", "they weren't") + " kept. If you restore a " +
+			"backup that used " + s.pick("it", "one of them") + ", " + restoreShowsPlain + ". Nothing to do now", true
 	case ChangeOldVersionMissing:
 		return "Backups: " + s.of("an", "older version", "older versions") + " of the picture " +
 			quotedText(nameOr(textOf(c.Old))) + " that HOPS kept for your backups " + s.pick("wasn't", "weren't") + " there, " +
-			"so restoring a backup that used " + s.pick("it", "one of them") + " would show that picture as missing. Nothing " +
+			"so if you restore a backup that used " + s.pick("it", "one of them") + ", " + restoreShowsPlain + ". Nothing " +
 			"to do now", true
 	case ChangeNoticeFieldNotCarried:
 		return "Backups: HOPS's old saved notices about backups held " + s.pick("something", counted.Text(n)+" things") +
@@ -137,15 +137,15 @@ func countedWords(c Change, n int) (string, bool) {
 	case ChangeBackupPictureGone:
 		// With no time, the line says how Settings › Backups shows such a backup, so the reader can find it (review r22,
 		// R22-4: its file's name is in HOPS's log only).
+		// What a restore of it does, in Add a backup from a file's words for the same fact (review r30, R30-1; tenet 12).
+		restore := "Backups: " + yourBackups(c, s) + " " + s.pick("uses", "use") + " the picture " +
+			quotedText(nameOr(textOf(c.New))) + ", which HOPS couldn't find. If you restore " + s.pick("it", "one of them") +
+			", " + restoreShowsPlain
 		if c.At == 0 {
-			return "Backups: " + yourBackups(c, s) + " " + s.pick("uses", "use") + " the picture " +
-				quotedText(nameOr(textOf(c.New))) + ", which HOPS couldn't find, so restoring " + s.pick("it", "one of them") +
-				" would show that picture as missing (Settings › Backups shows a backup with no time in its name at the time " +
-				"its file was last saved). Nothing to do now", true
+			return restore + " (Settings › Backups shows a backup with no time in its name at the time its file was last " +
+				"saved). Nothing to do now", true
 		}
-		return "Backups: " + yourBackups(c, s) + " " + s.pick("uses", "use") + " the picture " +
-			quotedText(nameOr(textOf(c.New))) + ", which HOPS couldn't find, so restoring " +
-			s.pick("that backup", "one of them") + " would show it as missing. Nothing to do now", true
+		return restore + ". Nothing to do now", true
 	case ChangeBackupPictureUnsure:
 		// Counted words, never "all 2 versions" or "the 1 version" (review 3.6c list r3, P6).
 		versions := "all " + counted.Text(c.Count) + " versions it has of it"
@@ -259,7 +259,8 @@ func slideshowWords(c Change, s some) (string, bool) {
 		return lineAt(c.Place, show+" used "+used+" that "+why+gone+". "+another), true
 	case ChangeOutsideRemoved:
 		return lineAt(c.Place, show+" used "+s.of("a", "picture from a website", "pictures from websites")+", and HOPS "+
-			"couldn't copy "+s.it()+removalWhyBracketsOf(c.Reason, s)+gone+". "+another), true
+			"couldn't copy "+s.it()+removalWhyBracketsOf(c.Reason, s)+gone+". "+s.pick("Its old address is", "Their old addresses are")+
+			" on "+removedPicturesPlace+". "+another), true
 	case ChangeOutsideCopied:
 		return lineAt(c.Place, show+" used "+s.of("a", "picture from a website", "pictures from websites")+". HOPS now "+
 			"keeps its own "+s.pick("copy of that picture", "copies of those pictures")+", so the slideshow looks the same "+
@@ -342,6 +343,10 @@ func uploadWords(rel string, s some) string {
 	return "Settings › Icons, click Upload icons, and choose " + s.it()
 }
 
+// restoreShowsPlain is what a restore does with a picture its backup uses that HOPS no longer has, in Add a backup from
+// a file's words for the same fact (review r30, R30-1; tenet 12).
+const restoreShowsPlain = "what used that picture shows the plain icon or background, and the restore's report says where"
+
 // copyLostWords says what shows now, and what to do, when HOPS's copies of old picture files are lost.
 func copyLostWords(rel string, s some) string {
 	switch {
@@ -352,8 +357,8 @@ func copyLostWords(rel string, s some) string {
 		return "Anything using " + s.pick("that background", "those backgrounds") + " shows what's behind it. To get " +
 			s.it() + " back: " + uploadWords(rel, s)
 	}
-	return s.pick("It is", "They are") + " only needed to restore an older backup, which would then show " +
-		s.pick("the picture", "those pictures") + " as missing. Nothing to do now; once you no longer need that backup, to " +
+	return s.pick("It is", "They are") + " only needed to restore an older backup; without " + s.it() + ", " +
+		restoreShowsPlain + ". Nothing to do now; once you no longer need that backup, to " +
 		"delete the old " + s.pick("file", "files") + ": " + oldFilesListed(s)
 }
 

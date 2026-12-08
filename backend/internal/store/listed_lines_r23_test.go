@@ -272,15 +272,15 @@ func TestTheLineWithNoWordsSaysToReportIt(t *testing.T) {
 // A backup's missing picture with no time names what Settings › Backups shows for such a backup (R22-4).
 func TestABackupPictureGoneWithNoTimeSaysWhereItIs(t *testing.T) {
 	one := alikeAsOne([]Change{{Kind: ChangeBackupPictureGone, Old: "hops-backup-a.db", New: "router"}})
-	want := `Backups: one of your backups uses the picture "router", which HOPS couldn't find, so restoring it would show ` +
-		`that picture as missing (Settings › Backups shows a backup with no time in its name at the time its file was last ` +
+	want := `Backups: one of your backups uses the picture "router", which HOPS couldn't find. If you restore it, what used ` +
+		`that picture shows the plain icon or background, and the restore's report says where (Settings › Backups shows a backup with no time in its name at the time its file was last ` +
 		`saved). Nothing to do now`
 	if len(one) != 1 || one[0].Words != want {
 		t.Errorf("one:\ngot  %+v\nwant %q", one, want)
 	}
 	several := alikeAsOne([]Change{{Kind: ChangeBackupPictureGone, Old: "a.db", New: "router"}, {Kind: ChangeBackupPictureGone, Old: "b.db", New: "router"}})
-	want = `Backups: 2 of your backups use the picture "router", which HOPS couldn't find, so restoring one of them would ` +
-		`show that picture as missing (Settings › Backups shows a backup with no time in its name at the time its file ` +
+	want = `Backups: 2 of your backups use the picture "router", which HOPS couldn't find. If you restore one of them, ` +
+		`what used that picture shows the plain icon or background, and the restore's report says where (Settings › Backups shows a backup with no time in its name at the time its file ` +
 		`was last saved). Nothing to do now`
 	if len(several) != 1 || several[0].Words != want {
 		t.Errorf("several:\ngot  %+v\nwant %q", several, want)
