@@ -266,9 +266,9 @@ func TestAddedBackupWarningSaysWhatARestoreDoesWithMissingPictures(t *testing.T)
 		want string
 	}{
 		{AddedBackup{}, ""},
-		{AddedBackup{PicturesLeftOut: 1}, "1 picture it uses wasn't in the file whole, so HOPS kept the backup without it. If you restore it, " +
+		{AddedBackup{PicturesLeftOut: 1}, "1 picture it uses was missing or damaged in the file, so HOPS kept the backup without it. If you restore it, " +
 			"what used that picture shows the plain icon or background, and the restore's report says where"},
-		{AddedBackup{PicturesLeftOut: 3}, "3 pictures it uses weren't in the file whole, so HOPS kept the backup without them. If you restore it, " +
+		{AddedBackup{PicturesLeftOut: 3}, "3 pictures it uses were missing or damaged in the file, so HOPS kept the backup without them. If you restore it, " +
 			"what used those pictures shows the plain icon or background, and the restore's report says where"},
 		{AddedBackup{NoPictures: true}, "This file holds no pictures. If you restore it, any icon or background it uses that HOPS " +
 			"doesn't have shows the plain icon or background, and the restore's report says where"},

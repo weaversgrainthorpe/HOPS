@@ -1177,10 +1177,10 @@ func AddedWarning(a *AddedBackup) string {
 	case a.NoPictures:
 		return "This file holds no pictures. If you restore it, any icon or background it uses that HOPS doesn't have " + after
 	case a.PicturesLeftOut == 1:
-		return "1 picture it uses wasn't in the file whole, so HOPS kept the backup without it. If you restore it, what used " +
+		return "1 picture it uses was missing or damaged in the file, so HOPS kept the backup without it. If you restore it, what used " +
 			"that picture " + after
 	case a.PicturesLeftOut > 1:
-		return counted.Text(a.PicturesLeftOut) + " pictures it uses weren't in the file whole, so HOPS kept the backup without " +
+		return counted.Text(a.PicturesLeftOut) + " pictures it uses were missing or damaged in the file, so HOPS kept the backup without " +
 			"them. If you restore it, what used those pictures " + after
 	}
 	return ""
