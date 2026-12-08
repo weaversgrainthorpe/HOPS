@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,6 +65,10 @@ type CarryResult struct {
 	// RevisionsGuessed: the live highest revision couldn't be read, so the restored revisions were raised by
 	// HOPS's clock in milliseconds, past any revision a save could have reached; said in a notice too.
 	RevisionsGuessed bool
+	// missing: the lines of the notice of missing pictures, each with its file (and why it couldn't be looked for),
+	// written to HOPS's log by ApplyRestore once the restore is in place, never from the carry's transaction, which can
+	// still roll back (review r22, R22-1).
+	missing []NoticeItem
 }
 
 // LostFact is one group of facts (or one picture) that couldn't be read, and why.
@@ -672,12 +675,7 @@ ORDER BY 1, 3`, func(s scanner) error {
 	if len(items) == 0 {
 		return nil
 	}
-	// Each line's file, and why it couldn't be looked for, are HOPS's log's (the list shows the reader's sentence
-	// alone; fix round 22).
-	for _, it := range items {
-		slog.Warn("a restored icon or background's picture file is missing, or couldn't be looked for", "component", "restore",
-			"kind", it.Kind, "name", it.Subject, "detail", it.Detail)
-	}
+	res.missing = items // each line's file, and why, for HOPS's log once the restore is in place (logRestored)
 	return raiseNotice(ctx, q, NewNotice{Kind: "pictures-missing", Subject: "restore", At: now, Items: items})
 }
 

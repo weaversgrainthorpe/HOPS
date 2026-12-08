@@ -4415,9 +4415,11 @@ may want to look at come first, under *You may want to look at*, and the
 rest under *Nothing to do*. Each line starts with where (*Dashboard "Home", tab "Apps"*,
 *Settings*, *Discovery*, *Backups*), says what happened to your things, and
 then says exactly where to click to change it, or *Nothing to do.* Each
-line is one plain sentence; the technical words behind it are in
-**Settings › Logs**, written when HOPS made the change. The notice stays
-until you dismiss it, across restarts.
+line is in plain words only; the technical words behind it were written to
+HOPS's log when HOPS made the change (**Settings › Logs** shows them until
+HOPS next restarts; the computer's own system log, and your syslog server if
+HOPS sends its logs to one, keep them). The notice stays until you dismiss
+it, across restarts.
 
 - **A folder that holds folders may be made bigger, once.** It needs room
   for a folder to open inside it (see [Size and pages](#size-and-pages)).

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -298,14 +299,40 @@ func movedKind(k string) (string, error) {
 }
 
 // listedLineLog is the log message of a line of a list of what changed (logListed).
-const listedLineLog = "a line of HOPS's list of what changed"
+const listedLineLog = "a line of a list of what changed"
 
-// logListed writes each line of a list of what changed (the notice kind's) to HOPS's log, once, when the change is
-// made (after its transaction commits): its words, and its technical side (the inner reference, the field, the
-// values, the cause), which the screen doesn't show (owner, 2026-12-08: "lets drop the technical details - they add
-// no value to admin"; fix round 22). Nothing is lost: whoever looks into a line finds its detail in Settings › Logs.
-func logListed(kind string, changes []Change) {
+// The lists of what changed, by their names in HOPS's log (plain words: R29; review r22, R22-6).
+const (
+	upgradeListName = "the upgrade's list"
+	restoreListName = "the restore's list"
+	tidyUpListName  = "the tidy-up list"
+)
+
+// logListed writes each line of a list of what changed to HOPS's log, once, when what it tells of has happened (the
+// upgrade's after its commit, the tidy-up's after it tidied, a restore's once the restored data is in place:
+// ApplyRestore): its words, and its technical side (the inner reference, the field, the values, the cause), which the
+// screen doesn't show (owner, 2026-12-08: "lets drop the technical details - they add no value to admin"; fix round
+// 22). component is "upgrade", "restore" or "tidy-up"; list is the list's name in plain words (upgradeListName,
+// restoreListName, tidyUpListName; review r22, R22-6).
+func logListed(component, list string, changes []Change) {
 	for _, c := range changes {
-		slog.Info(listedLineLog, "component", "upgrade", "list", kind, "line", c.Words(), "detail", c.Detail())
+		slog.Info(listedLineLog, "component", component, "list", list, "line", c.Words(), "detail", c.Detail())
 	}
+}
+
+// readListing is the stored list of the notice of kind and subject (none: nil), each fact as written.
+func readListing(ctx context.Context, q querier, kind, subject string) ([]Change, error) {
+	var id int64
+	err := q.QueryRowContext(ctx, `SELECT id FROM notices WHERE kind = ? AND subject IS ?`, kind, nullText(subject)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, failure(noticeReadFailed, "reading the "+kind+" notice", err)
+	}
+	all, err := readChanges(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return all[id], nil
 }

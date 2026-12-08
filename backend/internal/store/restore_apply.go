@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"path/filepath"
 	"strings"
 
@@ -73,6 +74,9 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 	}
 	r, err := database.RecoverAndApplyRestoreWith(live, prepare)
 	out.RestoreResult = r
+	if err == nil && out.Applied() {
+		logRestored(out)
+	}
 	if err != nil {
 		var step *RestoreStepFailed
 		var unsafe *database.UnsafeStartError
@@ -81,6 +85,22 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 		}
 	}
 	return out, err
+}
+
+// logRestored writes the lines of an applied restore's lists to HOPS's log, once, now that the restored data is in
+// place: its conversion's list, and the pictures it found missing, each with its technical side (the screen shows
+// the reader's sentence alone; fix round 22). A restore that failed or rolled back logs none of them (review r22,
+// R22-1), and a start that stopped before the swap logged nothing, so the start that finishes it logs each once.
+func logRestored(out *RestoreApplied) {
+	if out.Converted != nil {
+		logListed("restore", restoreListName, out.Converted.changes)
+	}
+	if out.Carry != nil {
+		for _, it := range out.Carry.missing {
+			slog.Warn("a restored icon or background's picture file is missing, or couldn't be looked for", "component", "restore",
+				"kind", it.Kind, "name", it.Subject, "detail", it.Detail)
+		}
+	}
 }
 
 // The causes a restore the start couldn't apply is kept by (the restore-failed notice's subject; owner's

@@ -453,6 +453,9 @@ type NoticeItem struct {
 	LookAt bool
 	// BackupAt: the backup's made-at the line's words name at BackupMomentMark (Change.At; 0 for none).
 	BackupAt int64
+	// facts: how many stored facts the line stands for (alikeAsOne merges those that read the same); never stored
+	// or sent.
+	facts int
 }
 
 // ShownNotice is a stored notice with its words.
@@ -793,10 +796,11 @@ func alikeAsOne(ordered []Change) []NoticeItem {
 		k := key{o.words, o.c.At}
 		if i, ok := at[k]; ok {
 			same[i] = append(same[i], o)
+			items[i].facts += o.facts
 			continue
 		}
 		at[k] = len(items)
-		items = append(items, NoticeItem{Words: o.words, LookAt: o.c.LookAt(), BackupAt: o.c.At})
+		items = append(items, NoticeItem{Words: o.words, LookAt: o.c.LookAt(), BackupAt: o.c.At, facts: o.facts})
 		same = append(same, []*thing{o})
 	}
 	for i, os := range same {

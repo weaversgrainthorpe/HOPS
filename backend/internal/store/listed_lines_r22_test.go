@@ -80,6 +80,9 @@ func TestEachListedLineIsLoggedWithItsDetail(t *testing.T) {
 			continue
 		}
 		n++
+		if r["component"] != "upgrade" || r["list"] != upgradeListName {
+			t.Errorf("logged as component %v, list %v: want upgrade, %q", r["component"], r["list"], upgradeListName)
+		}
 		line, _ := r["line"].(string)
 		detail, _ := r["detail"].(string)
 		logged[line+"\x00"+detail]++
@@ -102,11 +105,16 @@ func TestEachListedLineIsLoggedWithItsDetail(t *testing.T) {
 }
 
 // A restore's list of pictures it found missing shows each icon or background by its name alone; the file's name
-// (and why one couldn't be looked for) is written to HOPS's log, once, when the restore finds it.
+// (and why one couldn't be looked for) is written to HOPS's log, once, when the restore is in place.
 func TestAMissingPicturesLinesFileIsLogged(t *testing.T) {
 	records := logRecords(t)
-	f := newCarryFiles(t)
-	res := mustCarry(t, f)
+	dir := t.TempDir()
+	newCarryFilesIn(t, dir)
+	applied, err := ApplyRestore(t.Context(), dir, "3.2.0", unreached) // logged once the restore is in place (r23)
+	if err != nil || applied.Carry == nil {
+		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
+	}
+	res := applied.Carry
 	if len(res.MissingPictures) != 1 {
 		t.Fatalf("missing %v: the check would pass on anything", res.MissingPictures)
 	}

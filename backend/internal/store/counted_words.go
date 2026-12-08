@@ -135,6 +135,14 @@ func countedWords(c Change, n int) (string, bool) {
 			s.pick("it", "they") + " might need while " + s.pick("that backup is", "those backups are") + " kept; this " +
 			"only takes some disk space. " + nothingToDo, true
 	case ChangeBackupPictureGone:
+		// With no time, the line says how Settings › Backups shows such a backup, so the reader can find it (review r22,
+		// R22-4: its file's name is in HOPS's log only).
+		if c.At == 0 {
+			return "Backups: " + yourBackups(c, s) + " " + s.pick("uses", "use") + " the picture " +
+				quotedText(nameOr(textOf(c.New))) + ", which HOPS couldn't find, so restoring " + s.pick("it", "one of them") +
+				" would show that picture as missing (Settings › Backups shows a backup with no time in its name at the time " +
+				"its file was last saved). Nothing to do now", true
+		}
 		return "Backups: " + yourBackups(c, s) + " " + s.pick("uses", "use") + " the picture " +
 			quotedText(nameOr(textOf(c.New))) + ", which HOPS couldn't find, so restoring " +
 			s.pick("that backup", "one of them") + " would show it as missing. Nothing to do now", true

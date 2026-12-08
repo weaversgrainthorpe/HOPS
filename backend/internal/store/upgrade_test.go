@@ -383,14 +383,18 @@ func listingLines(t *testing.T, db *sql.DB) []NoticeItem {
 // never in the words, R29).
 func listedWith(t *testing.T, db *sql.DB, part, detail string) bool {
 	t.Helper()
-	said := false
 	for _, l := range listingLines(t, db) {
 		if l.Detail != "" {
 			t.Errorf("a line carries Details (fix round 22): %q", l.Detail)
 		}
-		said = said || strings.Contains(l.Words, part) && !strings.Contains(l.Words, detail)
+		if strings.Contains(l.Words, detail) {
+			t.Errorf("a line names %q, which is for HOPS's log only: %q", detail, l.Words)
+		}
 	}
-	return said && slices.ContainsFunc(storedChanges(t, db), func(c Change) bool { return strings.Contains(c.Detail(), detail) })
+	// One fact both says part and names detail (review r22, R22-3c: never part from one fact, detail from another).
+	return slices.ContainsFunc(storedChanges(t, db), func(c Change) bool {
+		return strings.Contains(c.Words(), part) && strings.Contains(c.Detail(), detail)
+	})
 }
 
 // storedChanges are every listing's stored lines, each a fact as written (readChanges), in order.
@@ -462,6 +466,15 @@ func checkUpgraded(t *testing.T, in *oldInst) {
 	shown := alikeAsOne(ordered)
 	if got := listing(t, in.db); len(got) != len(shown) {
 		t.Fatalf("%d lines for %d facts, %d once those that read the same are one", len(got), len(all), len(shown))
+	}
+	// Merging the lines that read the same never drops a fact: the facts the shown lines stand for add up to every
+	// fact stored (review r22, R22-3b).
+	standFor := 0
+	for _, it := range shown {
+		standFor += it.facts
+	}
+	if standFor != len(all) {
+		t.Fatalf("the shown lines stand for %d facts, %d are stored", standFor, len(all))
 	}
 	// No two lines read the same (review 3.6c list fixes, M1: lines about one thing and lines about several are
 	// worded apart), and no line carries Details: every fact is stored (above), and written to HOPS's log when it was
