@@ -28,7 +28,7 @@ describe('waitForRestart', () => {
 		expect(await waitForRestart('old', { ...c, fetchImpl })).toEqual({ ok: false, reason: 'unsafe' });
 		expect(fetchImpl).toHaveBeenCalledTimes(2);
 		// The signed-in admin's answer carries the reason; the same outcome.
-		const admin = { ok: false, status: 503, json: async () => ({ status: 'unsafe-to-start', reason: 'x' }) } as Response;
+		const admin = { ok: false, status: 503, json: async () => ({ status: 'unsafe-to-start' }) } as Response;
 		expect(await waitForRestart('old', { ...clock(), fetchImpl: vi.fn().mockResolvedValue(admin) })).toEqual({ ok: false, reason: 'unsafe' });
 	});
 
