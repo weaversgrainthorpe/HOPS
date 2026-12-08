@@ -331,8 +331,8 @@ var Definitions = []Definition{
 	},
 	{
 		Key: KeyFoldersAnimatedBackgrounds, Type: "bool", Default: "true",
-		Description: "Lets folders play video or animated-GIF backgrounds. Untick to show them still (kinder to slow devices). " +
-			"A dashboard can choose differently in its settings.",
+		Description: "Lets a folder's slideshow background move from picture to picture. Untick to keep each folder on its " +
+			"first picture, still, which is kinder to slow devices. A dashboard can choose differently in its settings.",
 	},
 	// Movement in HOPS: the editor's drop and merge animations, the
 	// script-run and helper spinners, the HOPS helpers page flourishes and

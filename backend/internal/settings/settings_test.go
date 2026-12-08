@@ -1142,3 +1142,17 @@ func TestDashboardStartingPointsSayADashboardCanChooseDifferently(t *testing.T) 
 		}
 	}
 }
+
+// Moving folder backgrounds says what it does now, from the reader's side: a folder's slideshow moves from picture to
+// picture, or stays on its first (owner, 2026-12-08: "i dont recall videos ever been mentioned. drop references to it").
+func TestMovingFolderBackgroundsSaysWhatItDoes(t *testing.T) {
+	d, ok := Lookup(KeyFoldersAnimatedBackgrounds)
+	if !ok {
+		t.Fatal("no Moving folder backgrounds setting")
+	}
+	const want = "Lets a folder's slideshow background move from picture to picture. Untick to keep each folder on its first " +
+		"picture, still, which is kinder to slow devices. A dashboard can choose differently in its settings."
+	if d.Description != want {
+		t.Errorf("got  %q\nwant %q", d.Description, want)
+	}
+}
