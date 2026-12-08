@@ -27,39 +27,78 @@ describe('HelpModal', () => {
     expect(row).toHaveTextContent(/All, Tabs, Folders and Tiles/);
   });
 
-  it('says when HOPS takes a backup, where to manage backups, that it never holds the password, and that it is not encrypted', async () => {
+  // Fix round 24 (owner, 2026-12-08: "help looks ok"; "talk about what hops does now"; options one per bullet): the
+  // Features tab is the approved draft, grouped by what you want to do, word for word.
+  const features = async () => {
     vi.stubGlobal('__APP_VERSION__', 'test');
     const { container } = render(HelpModal, { onClose: () => {} });
     await fireEvent.click(screen.getByRole('button', { name: /Features/ }));
-    const text = (container.ownerDocument.body.textContent ?? '').replace(/\s+/g, ' ');
-    expect(text).toContain(
-      "HOPS takes a backup when it starts, before each change is saved, and before an upgrade, a restore or a factory reset. Restore or download backups, or add one from a file, in Settings › Backups. A backup never holds the admin password: Restore asks for a new one. A downloaded backup isn't encrypted and holds any password typed into a tile's address, so keep it somewhere private. HOPS keeps every backup you pin, plus your newest N others. N is Number of backups kept: 100 unless you change it in Settings › Global settings › Backups. The pin is on each backup's row."
-    );
-    expect(text).not.toMatch(/of every kind together|kept until you delete it\. Before/);
+    return container.ownerDocument.body;
+  };
+  const textOf = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const entry = (body: HTMLElement, title: string) => {
+    const strong = [...body.querySelectorAll('.feature strong')].find((s) => textOf(s) === title);
+    expect(strong, title).toBeDefined();
+    return strong!.parentElement!;
+  };
+  const bullets = (el: Element) => [...el.querySelectorAll('li')].map(textOf);
+
+  it('groups Features by what you want to do, in the draft\'s order', async () => {
+    const body = await features();
+    expect([...body.querySelectorAll('.help-section h3')].map(textOf)).toEqual([
+      'Set up your dashboards', 'Find things to add', 'Make it look right', 'Find and open things fast',
+      'Know when something is down', 'Keep your work safe', 'Fix problems', 'Who can see and change what'
+    ]);
+    const text = textOf(body);
+    expect(text).not.toMatch(/\[\[|\[number|to add:|Background options|Tile features|In settings/);
   });
 
-  // Review 3.6c list r11, R11-11 (R29 4): the Logs line names the buttons Settings › Logs has.
-  it('names the Logs page\'s own buttons', async () => {
-    vi.stubGlobal('__APP_VERSION__', 'test');
-    const { container } = render(HelpModal, { onClose: () => {} });
-    await fireEvent.click(screen.getByRole('button', { name: /Features/ }));
-    const text = (container.ownerDocument.body.textContent ?? '').replace(/\s+/g, ' ');
+  it('says when HOPS takes a backup, what Restore and the pin do, and how many it keeps, one option per bullet', async () => {
+    const body = await features();
+    const e = entry(body, 'Backups happen by themselves');
+    const text = textOf(e);
+    expect(text).toContain('You have nothing to set up. HOPS takes a backup:');
+    expect(bullets(e)).toEqual([
+      'when it starts',
+      'before each change is saved',
+      'before you install a new version, restore a backup or use Factory reset.',
+      "A backup's Restore button (the circular arrow) puts everything back as it was then. It asks you for a new admin password, since backups never hold one.",
+      'Before a big change, pin the newest backup (the pin on its row) to keep it until you delete it.'
+    ]);
     expect(text).toContain(
-      'Settings › Logs shows what HOPS has been doing, with Copy, Download text and Download JSON for when you ask for help.'
+      'HOPS keeps the newest others up to Number of backups kept (100 unless you change it in Settings › Global settings › Backups) and deletes older unpinned ones.'
+    );
+    const copy = entry(body, 'Keep a copy somewhere else');
+    expect(textOf(copy)).toContain(
+      "Keep the file somewhere private, away from the HOPS computer: it isn't encrypted and holds any password you typed into a tile's address."
     );
   });
 
-  // Review 3.6c list r20, R20-2 (R29 4, tenet 12): About HOPS's line says where it is the one way (ABOUT_BUTTON_WHERE),
-  // as About HOPS may be in the bar's ☰ menu on a phone or a crowded bar, and the dot can be on ☰ too.
-  it("says where About HOPS is the one way, with the dot on ⓘ or on ☰", async () => {
-    vi.stubGlobal('__APP_VERSION__', 'test');
-    const { container } = render(HelpModal, { onClose: () => {} });
-    await fireEvent.click(screen.getByRole('button', { name: /Features/ }));
-    const text = (container.ownerDocument.body.textContent ?? '').replace(/\s+/g, ' ');
+  // Review 3.6c list r11, R11-11 (R29 4): the Logs entry names the buttons Settings › Logs has.
+  it("names the Logs page's own buttons", async () => {
+    const e = entry(await features(), 'Logs');
+    expect(bullets(e)).toContain('When you ask for help, use Copy, Download text or Download JSON.');
+  });
+
+  // Review 3.6c list r20, R20-2 (R29 4, tenet 12): About HOPS's entry says where it is the one way (ABOUT_BUTTON_WHERE).
+  it('says where About HOPS is the one way, with the dot on ⓘ or on ☰', async () => {
+    const e = entry(await features(), 'What version am I on?');
     const want =
-      "About HOPS (the ⓘ in the top bar, or in its ☰ menu) shows this HOPS's version, its data folder, and what the last Check now found out about a newer HOPS on GitHub, and when, with a link to what's new and how to upgrade. A dot on ⓘ (or on ☰, when About HOPS is in its menu) means that check found one. HOPS never checks GitHub by itself: only an admin pressing Check now asks. It sends nothing about you; GitHub sees this server's IP address.";
-    expect(text).toContain(want);
-    expect(text).not.toContain('The ⓘ button in the top bar');
-    everyLine('Help, About HOPS', want);
+      "About HOPS (the ⓘ in the top bar, or in its ☰ menu) shows this HOPS's version. When signed in, Check now asks GitHub whether there is a newer one, with a link to what's new and how to upgrade; a dot on ⓘ (or ☰) means there is. HOPS never checks by itself.";
+    expect(textOf(e)).toContain(want);
+    everyLine('Help, What version am I on?', want);
+  });
+
+  it('lists each option of an entry as its own bullet', async () => {
+    const body = await features();
+    expect(bullets(entry(body, 'Where a link opens'))).toEqual([
+      'In a new tab keeps your dashboard open behind it.',
+      'In this tab replaces it.',
+      'Inside HOPS shows the page in a window over the dashboard, handy for a quick look.',
+      'Ask each time lets you choose on every click.'
+    ]);
+    expect(bullets(entry(body, 'How thorough a scan should be'))).toHaveLength(3);
+    expect(bullets(entry(body, 'Bring in dashboards from elsewhere'))).toEqual(['Replace', 'Keep both', 'Skip']);
+    expect(textOf(entry(body, 'Your own icons'))).toMatch(/choose from the about [\d,]+ built-in ones or your own/);
   });
 });

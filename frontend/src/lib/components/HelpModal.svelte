@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ICON_PARTS_WORDS, ICON_TOTAL_ABOUT } from '$lib/icons/iconCountWords';
+  import { ICON_TOTAL_ABOUT } from '$lib/icons/iconCountWords';
   import Icon from '@iconify/svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
   import { ABOUT_BUTTON_WHERE } from '$lib/utils/reportWhere';
@@ -269,243 +269,470 @@
 
       {:else if activeTab === 'features'}
         <div class="help-section">
-          <h3>Background options</h3>
+          <h3>Set up your dashboards</h3>
 
           <div class="feature-list">
             <div class="feature">
-              <Icon icon="mdi:image" width="24" />
+              <Icon icon="mdi:view-dashboard-outline" width="24" />
               <div>
-                <strong>Single image</strong>
-                <p>Pick a background from the built-in gallery or upload your own. A background can go behind the whole dashboard, behind one tab, or inside one folder.</p>
+                <strong>Dashboards for different jobs</strong>
+                <p>Keep one dashboard for each job (home, media, network…), each at its own address. Add one with <strong>New dashboard</strong> on Settings › Dashboards. Each dashboard's row has buttons to:</p>
+                <ul>
+                  <li>edit it</li>
+                  <li>duplicate it</li>
+                  <li>export it</li>
+                  <li>show its QR code</li>
+                  <li>delete it</li>
+                </ul>
+                <p>The dashboard at the top of the list is the one HOPS opens first. To change the order:</p>
+                <ul>
+                  <li>drag rows by their handle, or use their arrows</li>
+                  <li>then click <strong>Save</strong> under the list.</li>
+                </ul>
               </div>
             </div>
-            <div class="feature">
-              <Icon icon="mdi:view-carousel" width="24" />
-              <div>
-                <strong>Slideshow</strong>
-                <p>Create rotating background slideshows with multiple images.</p>
-              </div>
-            </div>
-            <div class="feature">
-              <Icon icon="mdi:movie" width="24" />
-              <div>
-                <strong>Transitions</strong>
-                <p>Choose from crossfade, slide, zoom, blur, flip, Ken Burns, random, and more.</p>
-              </div>
-            </div>
-            <div class="feature">
-              <Icon icon="mdi:upload" width="24" />
-              <div>
-                <strong>Upload backgrounds</strong>
-                <p>Upload your own backgrounds (JPEG, PNG, GIF, WebP) for dashboards, tabs and folders, or add one by its web address with From address: HOPS fetches it once and keeps its own copy. A background that comes as a web address on another site (in an imported file, a restored backup, or from an older HOPS) is copied into HOPS by HOPS itself, once, when that data arrives; one it couldn't copy is removed (the place shows what's behind it) and listed with why on Settings › Database › Removed pictures. HOPS never tries again by itself: copy it in with From address to use it. Settings › Backgrounds lists every background, with where each is used and your own categories.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="help-section">
-          <h3>Tile features</h3>
-
-          <div class="feature-list">
             <div class="feature">
               <Icon icon="mdi:console" width="24" />
               <div>
-                <strong>Tile types</strong>
-                <p>A Link opens an address. An SSH tile opens your computer's SSH app. An SSH script tile runs a script on one of your computers and shows what it prints. A Note is text only, with no link.</p>
-              </div>
-            </div>
-            <div class="feature">
-              <Icon icon="mdi:script-text-play-outline" width="24" />
-              <div>
-                <strong>SSH script tiles and HOPS helpers</strong>
-                <p>In Settings › HOPS helpers, click Add a computer and run the one line it gives you on that computer. Its scripts are the files in its HOPS actions folder. Make an SSH script tile, choose the computer and the script, and click the tile to run it; the tile shows whether its computer is connected. HOPS holds no SSH keys or passwords. A new script tile can be run only by someone signed in, unless you choose Anyone who can see this dashboard under Who can run it.</p>
+                <strong>Kinds of tile</strong>
+                <p>When you add or edit a tile, <strong>Tile type</strong> chooses what a click does:</p>
+                <ul>
+                  <li><strong>Link</strong> opens a web page.</li>
+                  <li><strong>SSH</strong> opens your computer's SSH app.</li>
+                  <li><strong>SSH script</strong> runs a script on one of your computers and shows what it prints.</li>
+                  <li><strong>Note</strong> is text only, in a shape such as a sticky note or a speech bubble.</li>
+                </ul>
+                <p>Type a Link's address and leave the box: HOPS fills in its name and icon when it recognises the page, and never over ones you've chosen.</p>
               </div>
             </div>
             <div class="feature">
               <Icon icon="mdi:link-variant" width="24" />
               <div>
-                <strong>When clicked, open</strong>
-                <p>Open links in a new tab, in this tab, inside HOPS over the dashboard, or ask each time.</p>
+                <strong>Where a link opens</strong>
+                <p>In the tile's dialog, <strong>When clicked, open</strong> chooses:</p>
+                <ul>
+                  <li><strong>In a new tab</strong> keeps your dashboard open behind it.</li>
+                  <li><strong>In this tab</strong> replaces it.</li>
+                  <li><strong>Inside HOPS</strong> shows the page in a window over the dashboard, handy for a quick look.</li>
+                  <li><strong>Ask each time</strong> lets you choose on every click.</li>
+                </ul>
+                <p>Some sites refuse to be shown inside another page: for those, choose In a new tab.</p>
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:home-switch-outline" width="24" />
+              <Icon icon="mdi:script-text-play-outline" width="24" />
               <div>
-                <strong>Home & away addresses</strong>
-                <p>Give a tile an Away address (for example through a VPN) and a Home / Away button appears in the top bar. Each browser chooses which address its tiles open.</p>
+                <strong>Run scripts on your own computers</strong>
+                <p>An SSH script tile runs a script on one of your computers with a click, for example to restart a service. To set one up:</p>
+                <ul>
+                  <li>In Settings › HOPS helpers, click <strong>Add a computer</strong> and run the one command it gives you on that computer.</li>
+                  <li>Put your scripts in its HOPS actions folder.</li>
+                  <li>Add an SSH script tile and choose the computer and the script.</li>
+                </ul>
+                <p>In the tile's dialog you can choose:</p>
+                <ul>
+                  <li>to be asked before it runs</li>
+                  <li>to see what it prints</li>
+                  <li>to stop it after a set time.</li>
+                </ul>
+                <p>HOPS holds no SSH keys or passwords.</p>
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:heart-pulse" width="24" />
+              <Icon icon="mdi:bookmark-plus-outline" width="24" />
               <div>
-                <strong>Status checks</strong>
-                <p>Turn a tile's status check On and it shows a badge: Online (with the response time), Offline or Answering with an error. Hover over the badge to see why. New tiles start Off. Dashboards, tabs and folders can turn status checks Off for every tile inside them, and Settings › Global settings › Status checks can turn them Off everywhere; one level set to Off stops every check beneath it. Settings › Dashboards › Blocked status checks lists tiles that are On but stopped that way. A tile's own rules (how long to wait, which answers count as up, and text the page must contain) are in its dialog under Status check.</p>
-              </div>
-            </div>
-            <div class="feature">
-              <Icon icon="mdi:apps" width="24" />
-              <div>
-                <strong>Icons</strong>
-                <p>{ICON_TOTAL_ABOUT} icons are built in, and all of them work with no internet: {ICON_PARTS_WORDS}. HOPS keeps every one of them and never fetches an icon from the internet. An icon name you type (such as mdi:server) must be from these sets: names from other icon sets can't be used. Add your own in Settings › Icons: upload one, or use From address (HOPS fetches it once and keeps its own copy). An icon that comes as a web address on another site (in an imported file, a restored backup, or from an older HOPS) is copied into your icons (Uploads) by HOPS itself, once, when that data arrives. If the address is one of the Dashboard Icons that come with HOPS, HOPS uses its own copy. HOPS never shows a picture from another site: one it couldn't copy is removed (it shows HOPS's plain icon) and listed with why and where it was used on Settings › Database › Removed pictures. HOPS never tries again by itself: copy it in with From address to use it. Settings › Icons is one list of your own icons and the built-in ones (the icon picker is the same list): <strong>Source</strong> chooses All icons, Yours, All built-in or one set, each row says what it is (such as <em>Built-in · Material Design</em>), and <strong>Sort by</strong> offers <strong>Best match</strong> while you search. Every app icon is in one of HOPS's categories, chosen from the Dashboard Icons project's own categories or HOPS's list of app names; the rest are in <strong>Other apps</strong>, and an app's light and dark versions go with it. <strong>Category</strong> lists only the categories that have icons in the chosen Source; when that Source is Material Design or Font Awesome, it lists that set's own categories instead. Categories are added, changed and deleted with <strong>Manage categories</strong> on Settings › Icons.</p>
+                <strong>Add tiles quickly</strong>
+                <ul>
+                  <li><strong>Discovery</strong> finds what's running on your home network (see Find things to add, below).</li>
+                  <li><strong>Add to HOPS bookmark</strong>: drag the button from Settings › Dashboards › Add to HOPS bookmark to your browser's bookmarks bar. On any tool's page, click the bookmark: HOPS opens with a new tile already filled in, and you choose where it goes. It's the quickest way to add things Discovery can't find.</li>
+                  <li><strong>Import</strong> brings in dashboards from another HOPS or from Homer, Dashy or Heimdall (see Keep your work safe, below).</li>
+                </ul>
               </div>
             </div>
           </div>
         </div>
 
         <div class="help-section">
-          <h3>In settings</h3>
+          <h3>Find things to add</h3>
 
           <div class="feature-list">
             <div class="feature">
               <Icon icon="mdi:radar" width="24" />
               <div>
-                <strong>Network discovery</strong>
-                <p>Point HOPS at your home network and let it find what's already running. Tell it which addresses to look at (a range like 192.168.1.1-254, a whole network like 192.168.1.0/24, or single addresses, in any mix), pick how thorough to be, and it comes back with a list of everything it spotted. Tick through what you actually want and HOPS adds them to your dashboard, in sensible folders. Scan again later to see what's new, changed or gone. Open <strong>Settings › Discovery</strong>. It's a head start, not magic — what it finds depends on your network and what's blocking it, so expect a few misses and a few false matches. Nothing lands on your dashboard until you accept it.</p>
-                <p>Each thing it finds has a category, and each category becomes a folder when you add its tiles. To add, rename or delete a category, click <strong>Manage categories</strong> on <strong>Settings › Discovery › Detectors</strong>. A category can have its own icon.</p>
-                <p>If you also reach your sites by name through your own domain (a reverse proxy, for example), type it in <strong>Your domain</strong> on <strong>Settings › Discovery › New scan</strong>, for example example.com. A scan then uses a machine's link by name when the same app answers there, and each row says what happened.</p>
-                <p>A found site that is already a tile on one of your dashboards stays in the list, unticked, marked <strong>Already a tile</strong>. Click the mark to see which tiles use it, and <strong>Locate</strong> to go to one. A site is already on your dashboards when a tile there has the same web address.</p>
-                <p><em>Running HOPS in Docker? By default, Docker containers can't "see" the kinds of broadcasts smart TVs, Sonos, and AirPlay use to announce themselves — that's a Docker quirk, not a HOPS one. Port scanning and subdomain lookups still work fine. For full coverage on Linux, run with <code>network_mode: host</code>. The Installation &amp; Deployment Guide has the full picture.</em></p>
+                <strong>Scan your network (Discovery)</strong>
+                <p>Let HOPS find the web apps, NAS drives, printers and other devices already on your network, so you don't type them in one by one:</p>
+                <ul>
+                  <li>On Settings › Discovery, click <strong>New scan</strong>.</li>
+                  <li>Type the addresses to look at (for example 192.168.1.1-254) and choose how thorough.</li>
+                  <li>Tick what you want in the results and click <strong>Add … to dashboard</strong>; each kind of thing gets its own folder.</li>
+                </ul>
+                <p>Nothing is added until you tick it. It's a head start, not a full list: expect a few misses and a few wrong guesses.</p>
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:bookmark-plus-outline" width="24" />
+              <Icon icon="mdi:tune" width="24" />
               <div>
-                <strong>Add to HOPS bookmark</strong>
-                <p>Drag the Add to HOPS button from Settings › Dashboards › Add to HOPS bookmark to your bookmarks bar. Click it on any service's page and HOPS opens with a new tile filled in; pick where it goes from the tree of your dashboards, tabs and folders.</p>
+                <strong>How thorough a scan should be</strong>
+                <ul>
+                  <li><strong>Light</strong> (the default) is fast and finds most things.</li>
+                  <li><strong>Thorough</strong> also finds services on unusual ports, but is slower and can upset some smart-home devices.</li>
+                  <li><strong>Listen only</strong> touches nothing and finds only devices that announce themselves.</li>
+                </ul>
+                <p>If HOPS runs in Docker, Listen only finds almost nothing unless HOPS's container uses the host's network (on Linux); the Installation &amp; Deployment Guide shows the setting. Light and Thorough still find most web services either way, but miss devices that only announce themselves.</p>
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:sort" width="24" />
+              <Icon icon="mdi:file-search-outline" width="24" />
               <div>
-                <strong>Dashboard order</strong>
-                <p>Put your dashboards in order in Settings › Dashboards: use the arrow buttons on a dashboard's row, drag the row by its handle, tick rows (Tick all ticks them all) and move them together, or click Sort by name, then click Save under the list. The top dashboard is the one HOPS opens first, and the dashboard menu in the top bar uses the same order.</p>
+                <strong>Already have a list of your sites?</strong>
+                <ul>
+                  <li>Settings › Discovery › <strong>Sites from a file</strong> checks the addresses in a file you already have, such as exported browser bookmarks or your reverse proxy's settings, the same way a scan does.</li>
+                  <li>If you also open your sites by name through your own domain, type it in <strong>Your domain</strong> on the New scan page, so tiles get those names instead of bare addresses.</li>
+                </ul>
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:qrcode" width="24" />
+              <Icon icon="mdi:refresh" width="24" />
               <div>
-                <strong>QR codes</strong>
-                <p>Generate a scannable QR for any dashboard from Settings › Dashboards — open it on a phone or tablet without typing its address.</p>
+                <strong>Scan again later</strong>
+                <ul>
+                  <li>Open a scan on Settings › Discovery and click <strong>Re-scan</strong> to see what's new or changed.</li>
+                  <li>Anything you already have as a tile stays in the list, unticked, marked <strong>Already a tile</strong>.</li>
+                  <li>If HOPS doesn't recognise something of yours, Settings › Discovery › <strong>Diagnostics</strong> lists what it couldn't name, and <strong>Create detector</strong> teaches it.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="help-section">
+          <h3>Make it look right</h3>
+
+          <div class="feature-list">
+            <div class="feature">
+              <Icon icon="mdi:theme-light-dark" width="24" />
+              <div>
+                <strong>Themes and text size</strong>
+                <p>Click <strong>Theme settings</strong> (the sun, moon or half-and-half button in the top bar) to choose a brightness mode and one of 8 colour themes:</p>
+                <ul>
+                  <li><strong>Dark</strong></li>
+                  <li><strong>Light</strong></li>
+                  <li><strong>Auto</strong> follows your device, so it goes dark when the device does.</li>
+                </ul>
+                <p>The two <strong>A</strong> buttons in the top bar make text smaller or bigger (on a phone, they're in the ☰ menu).</p>
+                <p>Both are kept in this browser only, so a wall screen and your laptop can each have their own.</p>
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:link" width="24" />
+              <Icon icon="mdi:image" width="24" />
               <div>
-                <strong>Dead links & duplicates</strong>
-                <p>Settings › Dashboards › Dead links lists tiles whose status check has kept failing (for a week, by default); Check all links now tests every link tile once and can turn status checks on for the ones that didn't answer. Duplicates lists tiles that point at the same address and can merge them, showing what it would keep first.</p>
+                <strong>Backgrounds</strong>
+                <p>Put a picture, a colour or a slideshow behind a whole dashboard, one tab, or inside one folder:</p>
+                <ul>
+                  <li>For the dashboard: in edit mode click <strong>Dashboard</strong> in the toolbar, then <strong>Background</strong>.</li>
+                  <li>For a tab or folder: right-click it, choose its <strong>Edit…</strong>, then <strong>Background…</strong>.</li>
+                </ul>
+                <p>For the picture:</p>
+                <ul>
+                  <li>use a built-in background</li>
+                  <li>upload your own (JPEG, PNG, GIF or WebP)</li>
+                  <li>or add one with <strong>From address</strong>.</li>
+                </ul>
+                <p>A slideshow changes picture as often as you choose, with the transition effect you pick.</p>
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:backup-restore" width="24" />
+              <Icon icon="mdi:apps" width="24" />
               <div>
-                <strong>Automatic backups</strong>
-                <p>HOPS takes a backup when it starts, before each change is saved, and before an upgrade, a restore or a factory reset. Restore or download backups, or add one from a file, in Settings › Backups. A backup never holds the admin password: Restore asks for a new one. A downloaded backup isn't encrypted and holds any password typed into a tile's address, so keep it somewhere private. HOPS keeps every backup you pin, plus your newest N others. N is Number of backups kept: 100 unless you change it in Settings › Global settings › Backups. The pin is on each backup's row. Before every backup HOPS checks its database, and it never backs up a damaged one; Check database, in Settings › Database, runs the full check, checks every backup, and lists what it checked, part by part.</p>
-              </div>
-            </div>
-            <div class="feature">
-              <Icon icon="mdi:swap-horizontal" width="24" />
-              <div>
-                <strong>Import / Export</strong>
-                <p>Export one dashboard or all of them; exports carry their uploaded icons and backgrounds. Import from HOPS, Homer, Dashy, or Heimdall configs. A dashboard with a name you already have asks Replace, Keep both or Skip, and anything that can't be brought across is listed.</p>
-              </div>
-            </div>
-            <div class="feature">
-              <Icon icon="mdi:text-box-search-outline" width="24" />
-              <div>
-                <strong>Logs</strong>
-                <p>Settings › Logs shows what HOPS has been doing, with Copy, Download text and Download JSON for when you ask for help.</p>
+                <strong>Your own icons</strong>
+                <p>Every tile, folder, tab and dashboard can have an icon:</p>
+                <ul>
+                  <li>In its dialog, click the icon to choose from the {ICON_TOTAL_ABOUT.toLowerCase()} built-in ones or your own, or upload one there.</li>
+                  <li>To add your own in bulk, use <strong>Upload</strong> or <strong>From address</strong> on Settings › Icons.</li>
+                </ul>
+                <p>All icons are kept inside HOPS, so they show even with no internet.</p>
               </div>
             </div>
             <div class="feature">
               <Icon icon="mdi:shape-outline" width="24" />
               <div>
-                <strong>Icon and background categories</strong>
-                <p>Sort your icons and backgrounds into categories. To add, rename or delete one, click <strong>Manage categories</strong> on <strong>Settings › Icons</strong> or <strong>Settings › Backgrounds</strong>. A category can have its own icon.</p>
+                <strong>Find your icons and backgrounds again</strong>
+                <p>Settings › Icons and Settings › Backgrounds list every one, built-in and yours, with the tiles, folders, tabs and dashboards that use each, so you can see what a change or a delete will affect. Group your own with <strong>Manage categories</strong> at the top of either page.</p>
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:restart" width="24" />
+              <Icon icon="mdi:calendar-clock" width="24" />
               <div>
-                <strong>Restart HOPS</strong>
-                <p>The Restart HOPS button is on Settings › Global settings; it says whether everything you saved is now in use. Listen on and Port are checked before they are saved.</p>
+                <strong>Dates, times and time zone</strong>
+                <ul>
+                  <li>Choose how dates look in Settings › Global settings › Look &amp; motion › <strong>Date and time style</strong>.</li>
+                  <li>HOPS shows every time in one time zone, for everyone, whatever device they look on; it starts as the time zone of the computer HOPS runs on.</li>
+                  <li>To change it, open Settings › Global settings › <strong>Time zone</strong>, click your area on the map, then click <strong>Save</strong>.</li>
+                </ul>
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:information-outline" width="24" />
+              <Icon icon="mdi:page-layout-header" width="24" />
               <div>
-                <strong>About HOPS</strong>
-                <p>About HOPS ({ABOUT_BUTTON_WHERE}) shows this HOPS's version, its data folder, and what the last Check now found out about a newer HOPS on GitHub, and when, with a link to what's new and how to upgrade. A dot on ⓘ (or on ☰, when About HOPS is in its menu) means that check found one. HOPS never checks GitHub by itself: only an admin pressing Check now asks. It sends nothing about you; GitHub sees this server's IP address.</p>
+                <strong>Keep the tabs in view</strong>
+                <p>On a long dashboard the tabs, and Recently used, stay at the top while you scroll. To let them scroll away, untick Settings › Global settings › Look &amp; motion › <strong>Keep the tabs and Recently used at the top while scrolling</strong>.</p>
               </div>
             </div>
+          </div>
+        </div>
+
+        <div class="help-section">
+          <h3>Find and open things fast</h3>
+
+          <div class="feature-list">
             <div class="feature">
-              <Icon icon="mdi:account-key-outline" width="24" />
+              <Icon icon="mdi:magnify" width="24" />
               <div>
-                <strong>Who can do what</strong>
-                <p>Anyone who can reach HOPS can view every dashboard. Changing anything, and running an SSH script tile (unless its admin allows visitors), needs the admin password.</p>
-              </div>
-            </div>
-            <div class="feature">
-              <Icon icon="mdi:shield-key" width="24" />
-              <div>
-                <strong>Security</strong>
-                <p>Your password is stored scrambled, never as plain text. Sign-ins are protected so other websites can't act as you. HOPS asks you to change the starting password the first time you sign in. Signing out, or changing the password, signs that browser out. Forgotten the password? Run the HOPS program with <code>reset-password</code> on the computer that runs it (see Forgot password? when signing in).</p>
-              </div>
-            </div>
-            <div class="feature">
-              <Icon icon="mdi:theme-light-dark" width="24" />
-              <div>
-                <strong>Themes</strong>
-                <p>8 presets with dark, light, and auto modes — including gradient themes. Dashboards and Settings both use it. Each browser keeps its own choice.</p>
-              </div>
-            </div>
-            <div class="feature">
-              <Icon icon="mdi:format-size" width="24" />
-              <div>
-                <strong>Text size</strong>
-                <p>Make text bigger or smaller with the two A buttons (Decrease text size, Increase text size) in the top bar (on a phone, in its ☰ menu), on dashboards and in Settings alike. Each browser remembers its own size.</p>
+                <strong>Search</strong>
+                <p>Click <strong>Search</strong> in the top bar, or press <kbd>/</kbd>, to find any tab, folder or tile on this dashboard or all of them:</p>
+                <ul>
+                  <li><strong>Enter</strong> opens the result.</li>
+                  <li><strong>Locate</strong> takes you to where it is used.</li>
+                </ul>
               </div>
             </div>
             <div class="feature">
               <Icon icon="mdi:history" width="24" />
               <div>
                 <strong>Recently used</strong>
-                <p>Turn on Recently used in Theme settings (the sun, moon or half-and-half button in the top bar) for a row of the tiles you open most. It is kept in this browser only.</p>
+                <p>Turn on <strong>Recently used</strong> in Theme settings for a row of the tiles you open most, above the tabs. It's kept in this browser only; <strong>Clear history</strong> there empties it.</p>
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:page-layout-header" width="24" />
+              <Icon icon="mdi:home-switch-outline" width="24" />
               <div>
-                <strong>Tabs at the top</strong>
-                <p>On a long dashboard the tabs stay at the top while you scroll, and so does Recently used, except on a short screen (a phone, or a short window), where only the tabs stay. Turn it off in Settings › Global settings › Look & motion › Keep the tabs and Recently used at the top while scrolling.</p>
+                <strong>Home and away addresses</strong>
+                <p>If you reach a service differently when you're out (through a VPN or Tailscale, say), give its tile an <strong>Away address</strong>. A <strong>Home / Away</strong> button then appears in the top bar: click it to choose which address this browser's tiles open. Other browsers keep their own choice.</p>
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:calendar-clock" width="24" />
+              <Icon icon="mdi:cellphone" width="24" />
               <div>
-                <strong>Dates and times</strong>
-                <p>Every date and time in HOPS looks the same way, in one HOPS time zone for everyone, whatever the time zone of the device they are looking on. Choose how in Settings › Global settings › Look & motion › Date and time style: 18 Nov 2026, 14:02 (the default), 18/11/2026 14:02, 2026-11-18 14:02 or Nov 18, 2026, 2:02 PM.</p>
-                <p>HOPS takes its time zone from the computer it runs on. To change it, open Settings › Global settings › Time zone, click your time zone on the map under the row (or its hour along the bottom; where the window is too narrow for the map, choose it in the drop-down there), then click Save on the row. The row then says its hour and HOPS's time now there, for example "UTC+1 · 14:02 now", and pointing at an hour on the map shows the time there; if places on that hour differ, tick or untick Change the clock for summer time under the map. A click on your own area keeps its own summer time, and is the way to get it where places on one hour change their clocks on different dates.</p>
+                <strong>On a phone</strong>
+                <p>Phones show your dashboards; to change them, use a tablet or computer. To open a dashboard on a phone without typing:</p>
+                <ul>
+                  <li>Click its <strong>Show QR code</strong> button on Settings › Dashboards.</li>
+                  <li>Scan the code with the phone's camera.</li>
+                  <li>Use your browser's <strong>Add to Home Screen</strong> to open it from an icon.</li>
+                </ul>
               </div>
             </div>
           </div>
         </div>
 
         <div class="help-section">
-          <h3>On mobile</h3>
+          <h3>Know when something is down</h3>
 
           <div class="feature-list">
             <div class="feature">
-              <Icon icon="mdi:cellphone" width="24" />
+              <Icon icon="mdi:heart-pulse" width="24" />
               <div>
-                <strong>View only on phones</strong>
-                <p>On a phone, HOPS shows your dashboards. To change them, use a tablet or computer.</p>
+                <strong>Status checks</strong>
+                <p>Turn a tile's <strong>Status check</strong> On in its dialog and it shows whether the service is answering:</p>
+                <ul>
+                  <li><strong>Online</strong></li>
+                  <li><strong>Offline</strong></li>
+                  <li><strong>Answering with an error</strong></li>
+                </ul>
+                <p>Point at the badge to see why.</p>
+                <p>New tiles start Off:</p>
+                <ul>
+                  <li>Turn it on for services you care about, and HOPS checks them every few minutes (Settings › Global settings › Status checks › <strong>Check every</strong>).</li>
+                  <li>Leave it off and HOPS contacts nothing.</li>
+                </ul>
+                <p>To stop checks for many tiles at once:</p>
+                <ul>
+                  <li>For everything in a dashboard, tab or folder, set its own Status checks to Off.</li>
+                  <li>Settings › Global settings › Status checks turns them off everywhere.</li>
+                </ul>
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:qrcode-scan" width="24" />
+              <Icon icon="mdi:link" width="24" />
               <div>
-                <strong>Quick mobile access</strong>
-                <p>Use the QR code feature in Settings › Dashboards to open any dashboard on your phone — without typing its address. Then use your browser's Add to Home Screen to open HOPS from its own icon.</p>
+                <strong>Dead links and duplicates</strong>
+                <p>On Settings › Dashboards:</p>
+                <ul>
+                  <li><strong>Dead links</strong> lists tiles whose status check has failed non-stop for a week (you can change how long), so you can fix or delete them.</li>
+                  <li><strong>Check all links now</strong>, on the Dead links page, tests every link tile once, even ones without a status check.</li>
+                  <li><strong>Duplicates</strong> lists tiles that point at the same address and can merge them into one.</li>
+                  <li><strong>Blocked status checks</strong> lists tiles whose check is On but turned off by their dashboard, tab or folder.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="help-section">
+          <h3>Keep your work safe</h3>
+
+          <div class="feature-list">
+            <div class="feature">
+              <Icon icon="mdi:backup-restore" width="24" />
+              <div>
+                <strong>Backups happen by themselves</strong>
+                <p>You have nothing to set up. HOPS takes a backup:</p>
+                <ul>
+                  <li>when it starts</li>
+                  <li>before each change is saved</li>
+                  <li>before you install a new version, restore a backup or use Factory reset.</li>
+                </ul>
+                <p>On Settings › Backups:</p>
+                <ul>
+                  <li>A backup's <strong>Restore</strong> button (the circular arrow) puts everything back as it was then. It asks you for a new admin password, since backups never hold one.</li>
+                  <li>Before a big change, pin the newest backup (the pin on its row) to keep it until you delete it.</li>
+                </ul>
+                <p>HOPS keeps the newest others up to <strong>Number of backups kept</strong> (100 unless you change it in Settings › Global settings › Backups) and deletes older unpinned ones.</p>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:download" width="24" />
+              <div>
+                <strong>Keep a copy somewhere else</strong>
+                <ul>
+                  <li>The <strong>Download</strong> button (the down arrow) on a backup's row saves it as a file.</li>
+                  <li>To bring it back, use <strong>Add a backup from a file</strong>, then <strong>Restore</strong>.</li>
+                </ul>
+                <p>Keep the file somewhere private, away from the HOPS computer: it isn't encrypted and holds any password you typed into a tile's address.</p>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:swap-horizontal" width="24" />
+              <div>
+                <strong>Backup or export: which one?</strong>
+                <ul>
+                  <li>Choose a <strong>backup</strong> to keep or move your whole HOPS: every dashboard plus your settings, icons, backgrounds and Discovery.</li>
+                  <li>Choose <strong>Export</strong> (Settings › Dashboards: <strong>Export all</strong>, or the export button on one dashboard's row) to share or copy dashboards only; Import adds them beside the dashboards another HOPS already has, without touching its settings.</li>
+                </ul>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:import" width="24" />
+              <div>
+                <strong>Bring in dashboards from elsewhere</strong>
+                <p>Click <strong>Import</strong> on Settings › Dashboards and choose a HOPS export, or a Homer, Dashy or Heimdall file. If a dashboard has the same name as one you have, choose:</p>
+                <ul>
+                  <li><strong>Replace</strong></li>
+                  <li><strong>Keep both</strong></li>
+                  <li><strong>Skip</strong></li>
+                </ul>
+                <p>When it's done, HOPS lists anything it can't bring across, so you know what to add by hand.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="help-section">
+          <h3>Fix problems</h3>
+
+          <div class="feature-list">
+            <div class="feature">
+              <Icon icon="mdi:shield-key" width="24" />
+              <div>
+                <strong>Check database</strong>
+                <p>Check database makes sure your saved dashboards aren't damaged. If something is wrong, it lists each problem and where to find it. Running the check doesn't change anything. It's on Settings › Database.</p>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:image-off-outline" width="24" />
+              <div>
+                <strong>Pictures HOPS couldn't add</strong>
+                <p>HOPS shows only pictures it holds itself. When a dashboard you import, or a backup you restore, points at an icon or background on another website, HOPS adds its own copy; when it can't, that place shows HOPS's plain icon (or, for a background, what's behind it). Settings › Database › <strong>Removed pictures</strong> lists each one with why and where it's used. To put it back:</p>
+                <ul>
+                  <li>Add the picture with <strong>From address</strong> on Settings › Icons or Settings › Backgrounds.</li>
+                  <li>Choose it in each place listed (<strong>Locate</strong> takes you there).</li>
+                  <li>Delete the list when you're done.</li>
+                </ul>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:text-box-search-outline" width="24" />
+              <div>
+                <strong>Logs</strong>
+                <p>Settings › Logs shows what HOPS has been doing since it last started:</p>
+                <ul>
+                  <li>To see only problems, set <strong>Level</strong> to <strong>Warnings and errors</strong>.</li>
+                  <li>When you ask for help, use <strong>Copy</strong>, <strong>Download text</strong> or <strong>Download JSON</strong>.</li>
+                  <li>If you're chasing a fault, set Settings › Global settings › Server › <strong>How much HOPS writes to its log</strong> to Everything for a while (it writes much more), then back to Normal.</li>
+                  <li>To keep your logs on your own log server as well, fill in Settings › Global settings › <strong>Send logs to a syslog server</strong>.</li>
+                </ul>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:restart" width="24" />
+              <div>
+                <strong>Restart HOPS</strong>
+                <p>Some settings, such as the port, apply only after a restart; they're marked <strong>Applies after restart</strong>. Until then HOPS keeps using the old value. Click <strong>Restart HOPS</strong> on Settings › Global settings; your dashboards aren't changed.</p>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:refresh" width="24" />
+              <div>
+                <strong>Start again</strong>
+                <p>Settings › <strong>Factory reset</strong> deletes every dashboard, tab, folder and tile and puts back HOPS's starting dashboards. Your settings, icons, backgrounds and scans stay, and HOPS takes a safety backup first, so you can restore it from Settings › Backups. Which to choose:</p>
+                <ul>
+                  <li><strong>Factory reset</strong> to clear out your dashboards.</li>
+                  <li><strong>Restore</strong> a backup to go back to how things were on a given day.</li>
+                </ul>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:information-outline" width="24" />
+              <div>
+                <strong>What version am I on?</strong>
+                <p>About HOPS ({ABOUT_BUTTON_WHERE}) shows this HOPS's version. When signed in, <strong>Check now</strong> asks GitHub whether there is a newer one, with a link to what's new and how to upgrade; a dot on ⓘ (or ☰) means there is. HOPS never checks by itself.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="help-section">
+          <h3>Who can see and change what</h3>
+
+          <div class="feature-list">
+            <div class="feature">
+              <Icon icon="mdi:account-key-outline" width="24" />
+              <div>
+                <strong>Viewers and the admin</strong>
+                <ul>
+                  <li>Anyone who can open HOPS can see your dashboards, except one set to <strong>Admin only</strong> (Edit dashboard › Settings).</li>
+                  <li>Changing anything needs the admin password.</li>
+                  <li>An SSH script tile runs only for someone signed in, unless you choose <strong>Anyone who can see this dashboard</strong> under <strong>Who can run it</strong> in its dialog.</li>
+                </ul>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:monitor" width="24" />
+              <div>
+                <strong>A screen everyone can see</strong>
+                <p>For a wall screen or a family tablet, untick Settings › Global settings › Look &amp; motion › <strong>Show the edit and Settings buttons to visitors</strong> for a tidier top bar. It only hides them: to sign in, go to your HOPS address followed by /settings.</p>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:shield-key" width="24" />
+              <div>
+                <strong>Your password</strong>
+                <ul>
+                  <li>Change it on Settings › Password; that signs you out on every other browser and device.</li>
+                  <li>How long you stay signed in is set in Settings › Global settings › Sign-in &amp; security.</li>
+                  <li>Forgotten it? On the sign-in window, open <strong>Forgot password?</strong>: it says what to run on the computer that runs HOPS.</li>
+                </ul>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:cloud-off-outline" width="24" />
+              <div>
+                <strong>When the HOPS server is down</strong>
+                <ul>
+                  <li>Opened with https://, each browser keeps a copy of your dashboards and can still show them while the server is down.</li>
+                  <li>Opened with http://, browsers keep no copy.</li>
+                </ul>
+                <p>About HOPS says whether this browser has one; while you're signed in it keeps none, so your settings stay private.</p>
               </div>
             </div>
           </div>
@@ -646,11 +873,23 @@
     color: var(--text-primary);
   }
 
-  .feature p {
+  .feature p,
+  .feature ul {
     margin: 0;
     font-size: var(--font-small);
     color: var(--text-secondary);
     line-height: 1.4;
+  }
+
+  /* An entry's options, one per bullet (owner, 2026-12-08), a little apart from the words around them. */
+  .feature ul {
+    padding-left: 1.25rem;
+  }
+
+  .feature p + ul,
+  .feature ul + p,
+  .feature p + p {
+    margin-top: 0.4rem;
   }
 
   .version {
