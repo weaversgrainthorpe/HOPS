@@ -313,9 +313,10 @@ func TestAnOldBackupWithNoPictureNamesListsItsPicturesAsRemoved(t *testing.T) {
 WHERE p.event = 'restore' AND r.address LIKE '%icons/a.png'`); n != 1 {
 		t.Fatal("the picture the copy couldn't name isn't listed as removed by the restore")
 	}
-	// Round 29: said in the restore's one report, never a notice of its own.
-	if w := reportLineWords(t, live, "pictures-removed"); !strings.Contains(w, "Some pictures couldn't be kept") {
-		t.Fatalf("the restore's report doesn't say pictures were removed: %q", w)
+	// Fix round 30 (R29-10): the conversion's own lines name the picture (below), so the report doesn't repeat it in a
+	// "Some pictures couldn't be kept" line; nor is it a notice of its own.
+	if w := reportLineWords(t, live, "pictures-removed"); w != "" {
+		t.Fatalf("the restore's report repeats that pictures were removed: %q", w)
 	}
 	if strings.Contains(strings.Join(rowsText(t, live, `SELECT kind FROM notices`), ","), "pictures-removed") {
 		t.Fatal("a notice of its own says pictures were removed")
