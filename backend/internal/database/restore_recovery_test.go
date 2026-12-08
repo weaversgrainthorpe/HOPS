@@ -410,6 +410,10 @@ func TestUnsafeStartStepsTailored(t *testing.T) {
 	if !strings.Contains(u.Msg, "Nothing was deleted") {
 		t.Error("message doesn't say nothing was deleted")
 	}
+	// Review R26-8: the steps say when to stop HOPS (the page adds no "Stop HOPS, then:" of its own): first, and once.
+	if !strings.HasPrefix(u.Steps[0], "1. stop HOPS") || strings.Count(strings.ToLower(steps), "stop") != 1 {
+		t.Errorf("stopping HOPS isn't the first step, once:\n%s", steps)
+	}
 }
 
 // Review N-1: start-up runs RaiseFloorFromOutgoing before RecoverAndApplyRestore (main.go). After

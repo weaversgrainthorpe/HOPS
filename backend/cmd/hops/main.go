@@ -128,7 +128,7 @@ func run() bool {
 				Msg:   msg,
 				Lead:  "HOPS 3 keeps its data in a \"data\" folder next to the program, and there is no database there. There is one where HOPS 2 kept it, so HOPS has not started with a new, empty one.",
 				Files: []string{filepath.Join(old, "hops.db")},
-				Steps: []string{"1. Start HOPS with --data " + old + " (for a service, add it to the command line in the service file)."},
+				Steps: []string{"1. Stop HOPS, then start it with --data " + old + " (for a service, add it to the command line in the service file)."},
 			})
 			return false
 		}

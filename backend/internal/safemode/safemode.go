@@ -124,9 +124,8 @@ var page = template.Must(template.New("safe").Parse(`<!doctype html>
 <h2>Files present</h2>
 <ul>{{range .Files}}<li><code>{{.}}</code></li>{{end}}</ul>
 <h2>To recover</h2>
-<p>Stop HOPS, then:</p>
 <ol>{{range .Steps}}<li>{{.}}</li>{{end}}</ol>
-<p>Every page answers like this until then.</p>
+<p>Every page answers like this until the steps are done.</p>
 <form method="post" action="/safe-mode/sign-out"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Sign out</button></form>
 {{else}}
 <h1>HOPS isn't available right now.</h1>

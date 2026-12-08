@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -515,5 +516,25 @@ func TestRestartMarkReadInEveryForm(t *testing.T) {
 		if !TakeRestartMark(dir, now.Add(5*time.Second)) {
 			t.Errorf("mark %q: not read as a fresh restart", mark)
 		}
+	}
+}
+
+// Review R26-8: the page adds no "Stop HOPS, then:" of its own above the steps (each page's own steps say when to
+// stop: a fixed line contradicted or repeated them), and its closing line names what "then" was.
+func TestThePageAddsNoStopOfItsOwn(t *testing.T) {
+	u := &database.UnsafeStartError{
+		Msg:   "this preview build can't start",
+		Lead:  "This preview build of HOPS can't start: HOPS couldn't read your saved dashboards.",
+		Files: []string{"/srv/hops/data/hops.db"},
+		Steps: []string{"1. Stop this preview build. Start the HOPS you had before again: it still opens your data."},
+		DB:    oldFormDB(t),
+	}
+	h := Handler(u, Options{})
+	page := get(t, h, "/", signIn(t, h, "admin", "the-admin-password")).Body.String()
+	if n := len(regexp.MustCompile(`(?i)\bstop\b`).FindAllString(page, -1)); n != 1 {
+		t.Errorf("the page says stop %d times, want once (the step's own):\n%s", n, page)
+	}
+	if !strings.Contains(page, "Every page answers like this until the steps are done.") {
+		t.Errorf("no closing line naming the steps:\n%s", page)
 	}
 }

@@ -1506,8 +1506,8 @@ func unsafeStart(dbPath, what string) error {
 			asides = append(asides, suf)
 		}
 	}
-	// Steps for exactly the files present.
-	var steps []string
+	// Steps for exactly the files present, after stopping HOPS (the page adds no "stop" of its own; review R26-8).
+	steps := []string{"stop HOPS"}
 	if len(asides) > 0 {
 		for _, suf := range asides {
 			if exists(dbPath + suf) {
@@ -1532,7 +1532,7 @@ func unsafeStart(dbPath, what string) error {
 	}
 	return &UnsafeStartError{
 		Msg: fmt.Sprintf("HOPS will not start: a restore was interrupted and %s. Nothing was deleted. Files present: %s. "+
-			"To recover, stop HOPS, then: %s.", what, strings.Join(present, ", "), strings.Join(steps, "; ")),
+			"To recover: %s.", what, strings.Join(present, ", "), strings.Join(steps, "; ")),
 		Files: present,
 		Steps: steps,
 		What:  what,
