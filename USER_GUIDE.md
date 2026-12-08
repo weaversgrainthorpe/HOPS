@@ -3612,9 +3612,10 @@ pointer over it.
   made; each icon or background whose picture was in neither the backup nor
   HOPS's data folder, which is removed from **Settings › Icons** or
   **Settings › Backgrounds**, and each tile, folder, tab or dashboard that used
-  it, by dashboard, tab, folder and tile name (it now shows the plain icon, or
-  what's behind it for a background), with the clicks to choose another, in
-  the same words as an upgrade's report; anything of today's HOPS couldn't
+  it, by dashboard, tab, folder and tile name, naming which of your icons or
+  backgrounds it used (it now shows the plain icon, or what's behind it for a
+  background), with the clicks to choose another, in the same words as an
+  upgrade's report (one nothing used is under *Nothing to do*); anything of today's HOPS couldn't
   carry over; and any damage the data had before the restore. Only this
   restore's report is shown: an upgrade's report the backup holds isn't. **Download** saves the same report as a
   text file, and HOPS also writes it to the `reports` folder of its data
@@ -3765,13 +3766,20 @@ first start after an update or a restore, or an import), HOPS tries once
 to copy each icon or background at a web address on another site into
 HOPS, and never again by itself. The ones it couldn't copy are removed and
 listed on **Settings › Database › Removed pictures** (in the Settings menu,
-under **Database**). The next time you sign in, wherever you are, a short
-message says so, with **Open the list**. In Settings, a notice says how many
-were copied in (and where they went) and how many were removed, with a link
-straight to that page; dismiss it once read. An import says the same in its
-result straight away. When HOPS only copied pictures in and removed none,
-the notice says so (with links to **Settings › Icons** or **Settings ›
-Backgrounds**, where the copies are) and nothing is added to the list.
+under **Database**).
+
+- **After an update or a restore**, its report names each picture HOPS
+  couldn't keep and each place that used it, and says that the picture's
+  old address is on **Removed pictures**. A picture it copied in has its
+  own line saying HOPS now keeps its own copy.
+- **After an import**, its result says so straight away. The next time you
+  sign in, wherever you are, a short message says so, with **Open the
+  list**. In Settings, a notice says how many were copied in (and where
+  they went) and how many were removed, with a link straight to that page;
+  dismiss it once read. When the import only copied pictures in and removed
+  none, the notice says so (with links to **Settings › Icons** or
+  **Settings › Backgrounds**, where the copies are) and nothing is added to
+  the list.
 
 If HOPS can't finish (for example, the disk is full), it changes nothing and
 a notice says so, and what, if anything, it couldn't undo. It tries once
