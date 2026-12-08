@@ -52,8 +52,8 @@ describe('Inside HOPS check wording', () => {
     expect(insideRefusedText(2)).toContain('These tiles are set to open Inside HOPS');
     expect(insideUnknownText(2)).toContain("HOPS couldn't tell whether these tiles open inside HOPS");
     expect(insideUnknownRow("the site's answer couldn't be read")).toBe("Couldn't check, because the site's answer couldn't be read.");
-    expect(insideUnknownRow("HOPS couldn't tell its own address. Reload the page and click Check all links now again")).toBe(
-      "Couldn't check, because HOPS couldn't tell its own address. Reload the page and click Check all links now again."
+    expect(insideUnknownRow("HOPS couldn't tell its own address. Reload the page and click Check again")).toBe(
+      "Couldn't check, because HOPS couldn't tell its own address. Reload the page and click Check again."
     );
     const none = { checked: 0, refused: [], unknown: [], unanswered: 0 };
     expect(insideSummaryText(none, true)).toBe('');

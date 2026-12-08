@@ -81,7 +81,7 @@ type ScanOutcome struct {
 	// failure instead (the tile's address answered).
 	Blocked bool
 	// Reason is the tile badge's own words, after its status ("Offline:
-	// nothing answered at this address (connection refused)", "Answering
+	// the site didn't answer, as nothing is listening at that address", "Answering
 	// with an error: page not found (404)"): never a raw error, which goes to
 	// the log when it has no plain cause.
 	Reason string

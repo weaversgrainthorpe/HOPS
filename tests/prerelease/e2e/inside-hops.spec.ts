@@ -71,7 +71,7 @@ async function mockCheck(page: Page, f: Awaited<ReturnType<typeof setup>>) {
   });
   const answer = {
     id: 'scan1', state: 'done', total: 3, sshTotal: 0, checked: 3, answered: 2,
-    failed: [{ ...row('away', 'Faraway', `http://${closed}/`, 'Offline: nothing answered at this address (connection refused)'), kind: 'connect' }],
+    failed: [{ ...row('away', 'Faraway', `http://${closed}/`, "Offline: the site didn't answer, as nothing is listening at that address"), kind: 'connect' }],
     notChecked: { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 },
     insideHops: { checked: 2, refused: [row('refuser', 'Refuser', `${base}/deny`, '')], unknown: [], unanswered: 1 },
     startedAt: new Date().toISOString(), finishedAt: new Date().toISOString()
@@ -81,7 +81,7 @@ async function mockCheck(page: Page, f: Awaited<ReturnType<typeof setup>>) {
     const url = (r.request().postDataJSON() as { url: string }).url;
     const body = url.endsWith('/deny')
       ? { state: 'refuses' }
-      : { state: 'unknown', reason: "HOPS couldn't reach it (nothing answered at this address, connection refused)" };
+      : { state: 'unknown', reason: "the site didn't answer, as nothing is listening at that address" };
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
   await page.route('**/api/dead-links/check-all**', (r) =>
@@ -141,7 +141,7 @@ for (const mode of ['light', 'dark'] as const) {
     await how.selectOption('newtab');
     await how.selectOption('iframe');
     await expect(line).toHaveText(
-      "Couldn't check whether this site opens inside HOPS, because HOPS couldn't reach it (nothing answered at this address, connection refused). If its window stays blank, choose In a new tab or In this tab."
+      "Couldn't check whether this site opens inside HOPS, because the site didn't answer, as nothing is listening at that address. If its window stays blank, choose In a new tab or In this tab."
     );
     await how.scrollIntoViewIfNeeded();
     await shot(page, `dialog-couldnt-check-${mode}`);

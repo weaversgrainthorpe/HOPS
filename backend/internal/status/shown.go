@@ -15,7 +15,7 @@ import (
 
 // The text a tile's status badge shows (status_cache.detail, served by
 // /api/status): plain words, never a Go error. A lower-case clause follows
-// the badge's own word ("Offline: nothing answered at this address"); a
+// the badge's own word ("Offline: the site didn't answer, as nothing is listening at that address"); a
 // sentence that starts with a capital letter stands alone ("Not checked: …").
 // The raw error stays in status_failing.last_error (the Dead links report's
 // "Last error") and, when no plain cause is known, in the log.
@@ -26,11 +26,12 @@ const (
 	shownRedirectBlock = "it sent HOPS on to an address HOPS never checks"
 	shownUnknown       = "couldn't connect. " + plainerr.LogsHaveReason
 	shownReadFailed    = "the page started to load, then the connection broke"
-	// The badge's words for a connection that failed in a known way (shownFail): Offline: <words>.
-	shownRefused         = "nothing answered at this address (connection refused)"
-	shownReset           = "the connection was cut off (connection reset)"
-	shownHostUnreachable = "the address can't be reached (host unreachable)"
-	shownNetUnreachable  = "the network can't be reached (network unreachable)"
+	// The badge's words for a connection that failed in a known way (shownFail): Offline: <words>. The same words are
+	// the Inside HOPS check's reason (frameFailed): one plain wording per cause, with no network term (review R26-5).
+	shownRefused         = "the site didn't answer, as nothing is listening at that address"
+	shownReset           = "the site cut the connection off before it answered"
+	shownHostUnreachable = "HOPS can't reach that address from the computer it runs on"
+	shownNetUnreachable  = "HOPS can't reach that network from the computer it runs on"
 	// ShownMustContainMiss is the badge text when a page lacks the text the
 	// tile looks for; a signed-out viewer sees a plain "Offline" instead.
 	ShownMustContainMiss = "the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)"
@@ -139,7 +140,7 @@ func shownCode(code int, status string, custom bool) string {
 
 // publicShownRe matches the badge texts that carry no address: a signed-out
 // viewer may see them as they are.
-var publicShownRe = regexp.MustCompile(`^(no answer in \d+ s|asks for a sign-in \(\d+\)|page not found \(404\)|the service [^()]* \(5\d\d\)|it answered with error code \d+|it answered \d+, which isn't in this tile's "Only these answer codes" list|the name couldn't be (found|looked up)|nothing answered at this address \(connection refused\)|the connection was cut off \(connection reset\)|the (address|network) can't be reached \((host|network) unreachable\))$`)
+var publicShownRe = regexp.MustCompile(`^(no answer in \d+ s|asks for a sign-in \(\d+\)|page not found \(404\)|the service [^()]* \(5\d\d\)|it answered with error code \d+|it answered \d+, which isn't in this tile's "Only these answer codes" list|the name couldn't be (found|looked up)|the site didn't answer, as nothing is listening at that address|the site cut the connection off before it answered|HOPS can't reach that (address|network) from the computer it runs on)$`)
 
 // PublicDetail is a badge text as a signed-out viewer may see it: a fixed
 // text with no address as it is, "" (a plain status, no detail) for a "page

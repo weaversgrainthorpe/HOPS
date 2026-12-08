@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -20,7 +21,7 @@ func TestShownFail_PlainCauses(t *testing.T) {
 		want  string
 		known bool
 	}{
-		{fmt.Errorf(`Head "http://192.0.2.5:8080": dial tcp 192.0.2.5:8080: %w`, syscall.ECONNREFUSED), "nothing answered at this address (connection refused)", true},
+		{fmt.Errorf(`Head "http://192.0.2.5:8080": dial tcp 192.0.2.5:8080: %w`, syscall.ECONNREFUSED), "the site didn't answer, as nothing is listening at that address", true},
 		{&net.DNSError{Err: "no such host", Name: "nas.example.lan", IsNotFound: true}, "the name couldn't be found", true},
 		{context.DeadlineExceeded, "no answer in 10 s", true},
 		{errors.New("tls: something odd"), "couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts", false},
@@ -122,5 +123,24 @@ func TestCheckAllEntries_LogsRawFailureTheBadgePointsTo(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "status check failed") || !strings.Contains(logs.String(), "tile=on") {
 		t.Fatalf("the badge points to Settings › Logs but nothing was logged:\n%s", logs.String())
+	}
+}
+
+// Review R26-5 (R4, owner: "failure technical details should go", tenet 12): a connection that failed in a known way
+// has one plain wording, with no network term, on the tile's badge (signed-out viewers see it as it is) and as the
+// Inside HOPS check's reason alike.
+func TestAFailedConnectionHasOneWordingOnTheBadgeAndInTheCheck(t *testing.T) {
+	technical := regexp.MustCompile(`(?i)refused|reset|unreachable|dial|tcp|errno`)
+	for _, errno := range []syscall.Errno{syscall.ECONNREFUSED, syscall.ECONNRESET, syscall.EHOSTUNREACH, syscall.ENETUNREACH} {
+		shown, known := shownFail(fmt.Errorf("dial tcp 192.0.2.5:8080: %w", errno), 10*time.Second)
+		if !known || technical.MatchString(shown) {
+			t.Errorf("%v: the badge says %q", errno, shown)
+		}
+		if got := PublicDetail(shown); got != shown {
+			t.Errorf("%v: a signed-out viewer gets %q, want %q", errno, got, shown)
+		}
+		if got := frameFailed(shown).Reason; got != shown {
+			t.Errorf("%v: the Inside HOPS check says %q, the badge %q", errno, got, shown)
+		}
 	}
 }

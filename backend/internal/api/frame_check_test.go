@@ -89,7 +89,7 @@ func TestFrameCheck_SaysWhetherASiteOpensInsideHOPS(t *testing.T) {
 		t.Errorf("SAMEORIGIN, same origin: %+v", v)
 	}
 	if _, v := frameCall(t, h, tok, csrf, "", "http://"+closed+"/"); v.State != status.FrameUnknown ||
-		v.Reason != "the site didn't answer: nothing is listening at that address" {
+		v.Reason != "the site didn't answer, as nothing is listening at that address" {
 		t.Errorf("can't reach: %+v", v)
 	}
 	// Signed out: refused, nothing asked.

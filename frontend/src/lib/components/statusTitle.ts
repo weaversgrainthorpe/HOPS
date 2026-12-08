@@ -2,7 +2,7 @@ import type { StatusInfo } from '$lib/stores/status';
 
 /**
  * A tile badge's tooltip. The server's `detail` is plain words (status/shown.go): a lower-case
- * clause follows the badge's word ("Offline: nothing answered at this address"), a sentence that
+ * clause follows the badge's word ("Offline: the site didn't answer, as nothing is listening at that address"), a sentence that
  * starts with a capital stands alone ("Not checked: this tile's address isn't valid…").
  */
 export function statusTitle(s: StatusInfo, disabledText: string): string {

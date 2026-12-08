@@ -195,10 +195,10 @@ func TestRunScan_OutcomesAndNoHistory(t *testing.T) {
 	if o := got["five"]; o.Up || o.Reason != "Offline: the service says it's unavailable (503)" || o.Kind != "http5" {
 		t.Errorf("five: %+v", o)
 	}
-	if o := got["gone"]; o.Up || o.Reason != "Offline: nothing answered at this address (connection refused)" || o.Kind != "connect" || strings.Contains(o.Reason, "dial tcp") {
+	if o := got["gone"]; o.Up || o.Reason != "Offline: the site didn't answer, as nothing is listening at that address" || o.Kind != "connect" || strings.Contains(o.Reason, "dial tcp") {
 		t.Errorf("gone: %+v", o)
 	}
-	if o := got["ssh"]; o.Up || o.Reason != "Offline: nothing answered at this address (connection refused)" {
+	if o := got["ssh"]; o.Up || o.Reason != "Offline: the site didn't answer, as nothing is listening at that address" {
 		t.Errorf("ssh (TCP connect to a closed port): %+v", o)
 	}
 	if hidden.Load() != 1 || !got["hidden"].Up {

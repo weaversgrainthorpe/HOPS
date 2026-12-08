@@ -237,7 +237,7 @@ test.describe('dead-link report', () => {
       failed: [
         row(f.id('nas'), 'Deadnas', { order: 1, moved: true }),
         row(f.id('old'), 'Oldcam', { order: 2, gone: true, reason: 'Offline: no answer in 10 s', kind: 'timeout' }),
-        row(f.id('plain'), 'Plainone', { order: 0, tabId: f.id('t1'), folderIds: [], path: [f.name, 'Main'], reason: 'Offline: nothing answered at this address (connection refused)', kind: 'connect' })
+        row(f.id('plain'), 'Plainone', { order: 0, tabId: f.id('t1'), folderIds: [], path: [f.name, 'Main'], reason: "Offline: the site didn't answer, as nothing is listening at that address", kind: 'connect' })
       ]
     };
     await page.route('**/api/dead-links/check-all**', (r) =>

@@ -97,10 +97,10 @@ func TestCheckAll_ReportsFailuresAndWhatWasNotChecked(t *testing.T) {
 		len(f.Path) != 3 || f.Path[2] != "Servers" || f.Watched {
 		t.Errorf("first failure = %+v", f)
 	}
-	if f := v.Failed[1]; f.ID != "gone" || f.Reason != "Offline: nothing answered at this address (connection refused)" || f.Kind != "connect" {
+	if f := v.Failed[1]; f.ID != "gone" || f.Reason != "Offline: the site didn't answer, as nothing is listening at that address" || f.Kind != "connect" {
 		t.Errorf("second failure = %+v", f)
 	}
-	if f := v.Failed[2]; f.ID != "box" || !f.SSH || f.Reason != "Offline: nothing answered at this address (connection refused)" {
+	if f := v.Failed[2]; f.ID != "box" || !f.SSH || f.Reason != "Offline: the site didn't answer, as nothing is listening at that address" {
 		t.Errorf("ssh failure = %+v", f)
 	}
 	if v.NotChecked.Notes != 1 || v.NotChecked.Blocked != 0 || v.FinishedAt == "" {

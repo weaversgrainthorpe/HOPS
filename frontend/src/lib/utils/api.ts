@@ -2528,7 +2528,7 @@ export interface LinkCheckFailure {
   folderIds: string[];
   /** Names from the dashboard down to the tile's folder: dashboard, tab, folders. */
   path: string[];
-  /** The tile badge's words: "Offline: nothing answered at this address (connection refused)"… */
+  /** The tile badge's words: "Offline: the site didn't answer, as nothing is listening at that address"… */
   reason: string;
   /** Only in an older kept check: the full error. Never shown. */
   detail?: string;

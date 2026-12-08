@@ -154,7 +154,7 @@ func TestCheckFrame_ThreeAnswers(t *testing.T) {
 		{srv.URL + "/garbled", FrameUnknown, "the site's answer couldn't be read"},
 		{srv.URL + "/loop", FrameUnknown, "it sent HOPS on to another address too many times"},
 		{srv.URL + "/broken", FrameUnknown, "it sent an error page instead of its own (the service behind it isn't answering, 502), so HOPS couldn't read its answer"},
-		{"http://" + closed + "/", FrameUnknown, "the site didn't answer: nothing is listening at that address"},
+		{"http://" + closed + "/", FrameUnknown, "the site didn't answer, as nothing is listening at that address"},
 		{"http://169.254.169.254/latest", FrameUnknown, "HOPS never contacts this kind of address, for safety"},
 		{"ftp://files.example.lan/", FrameUnknown, "only web addresses (http:// or https://) can be checked"},
 		{"ssh://admin@box.example.lan", FrameUnknown, "only web addresses (http:// or https://) can be checked"},
@@ -238,7 +238,7 @@ func TestFrameReasons_PlainWords(t *testing.T) {
 	if got := noOrigin.Then(FrameNoOriginInDialog).Reason; got != "HOPS couldn't tell its own address. Reload the page and choose Inside HOPS again" {
 		t.Errorf("no origin, in the tile dialog: %q", got)
 	}
-	if got := noOrigin.Then(FrameNoOriginInScan).Reason; got != "HOPS couldn't tell its own address. Reload the page and click Check all links now again" {
+	if got := noOrigin.Then(FrameNoOriginInScan).Reason; got != "HOPS couldn't tell its own address. Reload the page and click Check again" {
 		t.Errorf("no origin, in Check all links now: %q", got)
 	}
 	if got := frameFailed("no answer in 10 s").Then(FrameNoOriginInScan).Reason; got != "HOPS couldn't reach it (no answer in 10 s)" {
@@ -284,10 +284,10 @@ func TestFrameReasons_NoNetworkTerms(t *testing.T) {
 		{"no answer in 10 s", "HOPS couldn't reach it (no answer in 10 s)"},
 		{"the name couldn't be found", "HOPS couldn't reach it (the name couldn't be found)"},
 		{"the name couldn't be looked up", "HOPS couldn't reach it (the name couldn't be looked up)"},
-		{"nothing answered at this address (connection refused)", "the site didn't answer: nothing is listening at that address"},
-		{"the connection was cut off (connection reset)", "the site cut the connection off before it answered"},
-		{"the address can't be reached (host unreachable)", "HOPS can't reach that address from the computer it runs on"},
-		{"the network can't be reached (network unreachable)", "HOPS can't reach that network from the computer it runs on"},
+		{shownRefused, "the site didn't answer, as nothing is listening at that address"},
+		{shownReset, "the site cut the connection off before it answered"},
+		{shownHostUnreachable, "HOPS can't reach that address from the computer it runs on"},
+		{shownNetUnreachable, "HOPS can't reach that network from the computer it runs on"},
 		{shownUnknown, frameNoCause},
 	} {
 		got := frameFailed(c.shown).Reason
@@ -317,7 +317,7 @@ func TestCheckFrame_NothingListeningIsSaidPlainlyAndLoggedOnce(t *testing.T) {
 	c, _, _ := newTestChecker(t, `{"dashboards":[]}`)
 	logs := captureLogs(t)
 	got := c.CheckFrame(context.Background(), addr, testHOPS)
-	if got.State != FrameUnknown || got.Reason != "the site didn't answer: nothing is listening at that address" {
+	if got.State != FrameUnknown || got.Reason != "the site didn't answer, as nothing is listening at that address" {
 		t.Fatalf("got %+v", got)
 	}
 	if n := strings.Count(logs.String(), "inside HOPS check"); n != 1 || !strings.Contains(logs.String(), "refused") {

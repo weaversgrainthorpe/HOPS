@@ -58,7 +58,7 @@ func frameUnknown(why string) FrameVerdict { return FrameVerdict{State: FrameUnk
 // The next step after "HOPS couldn't tell its own address", by where the answer is shown (Then).
 const (
 	FrameNoOriginInDialog = "Reload the page and choose Inside HOPS again"
-	FrameNoOriginInScan   = "Reload the page and click Check all links now again"
+	FrameNoOriginInScan   = "Reload the page and click Check again" // the results stay after a reload, so the button reads Check again (review R26-11)
 )
 
 // Then is v with next, the step that fits where v is shown, added when HOPS couldn't tell its own address.
@@ -118,21 +118,16 @@ func frameFailed(shown string) FrameVerdict {
 	if shown == "" || shown == shownUnknown {
 		return frameUnknown(frameNoCause)
 	}
-	if why, ok := frameConnectWords[shown]; ok {
-		return frameUnknown(why)
+	if frameConnectWords[shown] {
+		return frameUnknown(shown)
 	}
 	return frameUnknown("HOPS couldn't reach it (" + unbracket(shown) + ")")
 }
 
-// frameConnectWords are the reasons for a connection that failed in a known way, by the badge's words for it: said
-// for the reader, with no network term (fix round 26: never "connection refused"); the raw cause is logged once
-// (CheckFrame).
-var frameConnectWords = map[string]string{
-	shownRefused:         "the site didn't answer: nothing is listening at that address",
-	shownReset:           "the site cut the connection off before it answered",
-	shownHostUnreachable: "HOPS can't reach that address from the computer it runs on",
-	shownNetUnreachable:  "HOPS can't reach that network from the computer it runs on",
-}
+// frameConnectWords are the badge's words for a connection that failed in a known way: plain, with no network term, so
+// the check says them as they are (review R26-5: one wording per cause, on the badge and in the check alike); the raw
+// cause is logged once (CheckFrame).
+var frameConnectWords = map[string]bool{shownRefused: true, shownReset: true, shownHostUnreachable: true, shownNetUnreachable: true}
 
 // frameErrorPage is the answer for a site that sent an error page (shown:
 // the badge's words for its code).

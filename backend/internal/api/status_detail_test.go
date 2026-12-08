@@ -64,7 +64,7 @@ func TestGetStatus_DetailIsTrimmedForSignedOutViewers(t *testing.T) {
 		{"the service says it's unavailable (503)", "the service says it's unavailable (503)"},
 		{"asks for a sign-in (401)", "asks for a sign-in (401)"},
 		{"page not found (404)", "page not found (404)"},
-		{"nothing answered at this address (connection refused)", "nothing answered at this address (connection refused)"},
+		{"the site didn't answer, as nothing is listening at that address", "the site didn't answer, as nothing is listening at that address"},
 		{"the name couldn't be found", "the name couldn't be found"},
 		{"Not checked: HOPS never contacts this kind of address, for safety.", "couldn't connect"},
 		{"couldn't connect. Details in Settings › Logs", "couldn't connect"}, // a row saved before review R24-10
