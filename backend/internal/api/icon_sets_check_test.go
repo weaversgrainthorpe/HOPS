@@ -81,7 +81,7 @@ func TestIconRouteFailure_RaisesTheNotice(t *testing.T) {
 		Error string `json:"error"`
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &out)
-	if out.Error != "Couldn't read the Material Design icons that come with HOPS. See Settings › Logs." {
+	if out.Error != "Couldn't read the Material Design icons that come with HOPS. Reload the page; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts)." {
 		t.Errorf("route error %q", out.Error)
 	}
 	if strings.Contains(out.Error, "flate") || strings.Contains(out.Error, "block") {

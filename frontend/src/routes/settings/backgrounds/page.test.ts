@@ -577,14 +577,14 @@ describe('Settings › Backgrounds when the backgrounds could not be read', () =
 	});
 
 	it('a usage error that already ends a sentence gets no second full stop', async () => {
-		api.getPictureUsage.mockRejectedValue(new Error("Couldn't read the dashboards: the stored settings are damaged. See Settings › Logs."));
+		api.getPictureUsage.mockRejectedValue(new Error("Couldn't read the dashboards: the stored settings are damaged. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts)."));
 		render(Page);
 		const banner = await waitFor(() => {
 			const a = screen.getAllByRole('alert').find((x) => x.textContent?.includes('where the backgrounds are used'));
 			expect(a).toBeTruthy();
 			return a!;
 		});
-		expect(banner.textContent).toContain('See Settings › Logs. Deleting still checks first.');
+		expect(banner.textContent).toContain('(until HOPS next restarts). Deleting still checks first.');
 		expect(banner.textContent).not.toContain('..');
 	});
 

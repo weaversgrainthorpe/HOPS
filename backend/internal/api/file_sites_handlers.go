@@ -152,7 +152,7 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 	id, busy, err := r.startFileCheck(req, discovery.PlanFromExtracted(ex), notes)
 	if err != nil {
 		slog.Error("discovery: couldn't start a file check", "component", "discovery", "error", err)
-		writeJSONError(w, plainFailureNext("HOPS couldn't start checking the addresses", err, "Give it the file again; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("HOPS couldn't start checking the addresses", err, "Give it the file again; "+plainerr.IfItKeepsHappening+"."), http.StatusInternalServerError)
 		return
 	}
 	if busy {

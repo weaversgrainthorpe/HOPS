@@ -32,7 +32,7 @@ func TestWritePlainError_LogsRawAnswersPlain(t *testing.T) {
 	var body map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &body)
 	msg, _ := body["error"].(string)
-	if w.Code != 500 || msg != "Couldn't create the backup: the disk is full. See Settings › Logs." {
+	if w.Code != 500 || msg != "Couldn't create the backup: the disk is full. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts)." {
 		t.Fatalf("%d %q", w.Code, msg)
 	}
 	if strings.Contains(msg, "/var/lib") || strings.Contains(msg, "no space left") {
@@ -48,10 +48,10 @@ func TestPlainFailure_Causes(t *testing.T) {
 		err  error
 		want string
 	}{
-		{fmt.Errorf("write x: %w", fs.ErrPermission), "Couldn't save: HOPS isn't allowed to use a file in its data folder. See Settings › Logs."},
-		{errors.New("database or disk is full"), "Couldn't save: the disk is full. See Settings › Logs."},
-		{errors.New("vacuum into: unable to open database file: out of memory (14)"), "Couldn't save: HOPS couldn't create a file it needs (it may not be allowed to write to that folder). See Settings › Logs."},
-		{errors.New("json: cannot unmarshal number into Go value"), "Couldn't save. See Settings › Logs."},
+		{fmt.Errorf("write x: %w", fs.ErrPermission), "Couldn't save: HOPS isn't allowed to use a file in its data folder. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts)."},
+		{errors.New("database or disk is full"), "Couldn't save: the disk is full. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts)."},
+		{errors.New("vacuum into: unable to open database file: out of memory (14)"), "Couldn't save: HOPS couldn't create a file it needs (it may not be allowed to write to that folder). Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts)."},
+		{errors.New("json: cannot unmarshal number into Go value"), "Couldn't save. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts)."},
 	} {
 		if got := plainFailure("Couldn't save", tc.err); got != tc.want {
 			t.Errorf("%v: got %q, want %q", tc.err, got, tc.want)
@@ -69,7 +69,7 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// C1 (fix round 1): a pictures failure that says "see Settings › Logs" has
+// C1 (fix round 1): a pictures failure that asks for a report with what Settings › Logs shows has
 // written the raw cause there, and says what was being attempted.
 func TestBackgroundsLoadFailureIsLogged(t *testing.T) {
 	dir := t.TempDir()
@@ -81,7 +81,7 @@ func TestBackgroundsLoadFailureIsLogged(t *testing.T) {
 	c := newClient(t, h)
 	code, resp := c.do("GET", "/api/backgrounds", nil)
 	msg, _ := resp["error"].(string)
-	if code != 500 || !strings.HasPrefix(msg, "Couldn't load your backgrounds") || !strings.Contains(msg, "see Settings › Logs") {
+	if code != 500 || !strings.HasPrefix(msg, "Couldn't load your backgrounds") || !strings.Contains(msg, "if it keeps happening, please report it") {
 		t.Fatalf("%d %q", code, msg)
 	}
 	if !strings.Contains(buf.String(), "level=ERROR") || !strings.Contains(buf.String(), "Couldn't load your backgrounds") || !strings.Contains(buf.String(), "is a directory") {
@@ -89,7 +89,7 @@ func TestBackgroundsLoadFailureIsLogged(t *testing.T) {
 	}
 }
 
-// C1: a Discovery failure that says "see Settings › Logs" has logged its cause.
+// C1: a Discovery failure that asks for a report with what Settings › Logs shows has logged its cause.
 func TestDiscoveryScanFailureIsLogged(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
@@ -99,7 +99,7 @@ func TestDiscoveryScanFailureIsLogged(t *testing.T) {
 	buf := captureLog(t)
 	code, resp := c.do("POST", "/api/discovery/scans/s1/cancel", nil)
 	msg, _ := resp["error"].(string)
-	if code != 500 || !strings.Contains(msg, "see Settings › Logs") {
+	if code != 500 || !strings.Contains(msg, "if it keeps happening, please report it") {
 		t.Fatalf("%d %q", code, msg)
 	}
 	if !strings.Contains(buf.String(), "level=ERROR") || !strings.Contains(buf.String(), "no such table") {

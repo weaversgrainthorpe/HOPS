@@ -203,7 +203,7 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 	if err != nil {
 		r.discoveryOrch.Release()
 		slog.Error("discovery: failed to create scan", "component", "discovery", "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't start the scan", err, "See Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("Couldn't start the scan", err, plainerr.TryAgain), http.StatusInternalServerError)
 		return
 	}
 
@@ -247,7 +247,7 @@ func (r *Router) handleDiscoveryDiagnostics(w http.ResponseWriter, req *http.Req
 	if err != nil {
 		slog.Error("discovery: failed to list unidentified results",
 			"component", "discovery", "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't load the diagnostics", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("Couldn't load the diagnostics", err, plainerr.ReloadAgain), http.StatusInternalServerError)
 		return
 	}
 	out := map[string]interface{}{"unidentified": rows}
@@ -257,7 +257,7 @@ func (r *Router) handleDiscoveryDiagnostics(w http.ResponseWriter, req *http.Req
 	if err != nil {
 		slog.Error("discovery: failed to compute detection summary",
 			"component", "discovery", "error", err)
-		out["summaryError"] = plainFailureNext("Couldn't count the detections", err, "Reload the page; if it keeps happening, see Settings › Logs.")
+		out["summaryError"] = plainFailureNext("Couldn't count the detections", err, plainerr.ReloadAgain)
 	} else {
 		out["summary"] = summary
 	}
@@ -282,14 +282,14 @@ func gatewayMissingText(scan *discovery.Scan) string {
 	case scan.State == discovery.StateFailed || scan.State == discovery.StateCancelled:
 		return "This scan stopped before HOPS saved what it found on this computer's gateway."
 	}
-	return "HOPS couldn't save what it found on this computer's gateway for this scan. Run the scan again; if it keeps happening, see Settings › Logs."
+	return "HOPS couldn't save what it found on this computer's gateway for this scan. Run the scan again; " + plainerr.IfItKeepsHappening + "."
 }
 
 // diagnosticsLeftOut adds leftOutScan and leftOut (or leftOutError, never an
 // empty list in its place) for scanID, or for the newest scan when it is "".
 // No scan at all gives neither: the page says there is none yet.
 func (r *Router) diagnosticsLeftOut(scanID string, out map[string]interface{}) {
-	const next = "Reload the page; if it keeps happening, see Settings › Logs."
+	const next = plainerr.ReloadAgain
 	var scan *discovery.Scan
 	if scanID == "" {
 		scans, err := r.discoveryStore.ListScans()
@@ -359,7 +359,7 @@ func (r *Router) diagnosticsLeftOut(scanID string, out map[string]interface{}) {
 }
 
 // stuckWordsFailed: a scan with no worker couldn't be marked failed.
-const stuckWordsFailed = "A scan below shows as running or pending, but HOPS isn't working on it, and HOPS couldn't mark it as stopped. Reload the page; if it keeps happening, see Settings › Logs."
+const stuckWordsFailed = "A scan below shows as running or pending, but HOPS isn't working on it, and HOPS couldn't mark it as stopped. Reload the page; " + plainerr.IfItKeepsHappening + "."
 
 // settleStuck marks each listed scan left pending or running with no worker
 // as failed (Orchestrator.SettleStuck); the words for any it couldn't, or "".
@@ -382,7 +382,7 @@ func (r *Router) handleListScans(w http.ResponseWriter, _ *http.Request) {
 	scans, err := r.discoveryStore.ListScans()
 	if err != nil {
 		slog.Error("discovery: failed to list scans", "component", "discovery", "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't load the scans", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("Couldn't load the scans", err, plainerr.ReloadAgain), http.StatusInternalServerError)
 		return
 	}
 	// Per-scan "+N / -M since the previous scan". A scan whose comparison
@@ -429,7 +429,7 @@ func diffFailureReason(err error) string {
 	if why == "" {
 		why = "HOPS couldn't read one of the two results"
 	}
-	return why + ". Reload the page; if it keeps happening, see Settings › Logs."
+	return why + ". Reload the page; " + plainerr.IfItKeepsHappening + "."
 }
 
 // handleScanDiff: GET /api/discovery/scans/{id}/diff — what is new, changed
@@ -458,14 +458,14 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 			return
 		}
 		slog.Error("discovery: failed to get scan", "component", "discovery", "scan_id", scanID, "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't load the scan", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("Couldn't load the scan", err, plainerr.ReloadAgain), http.StatusInternalServerError)
 		return
 	}
 	// Task 119: pending or running with no worker is marked failed, with
 	// why, as the list does, so its page never shows it running for ever.
 	stuckWarning := ""
 	if r.settleStuck([]*discovery.Scan{scan}) != "" {
-		stuckWarning = "HOPS isn't working on this " + jobWord(scan) + " any more, but couldn't mark it as stopped. Reload the page; if it keeps happening, see Settings › Logs."
+		stuckWarning = "HOPS isn't working on this " + jobWord(scan) + " any more, but couldn't mark it as stopped. Reload the page; " + plainerr.IfItKeepsHappening + "."
 	}
 	// Cursor-based delta polling: the curate UI polls every 1s during
 	// a running scan. Without the cursor, each poll re-fetches every
@@ -478,7 +478,7 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 	results, err := r.discoveryStore.ListResultsSince(scanID, since)
 	if err != nil {
 		slog.Error("discovery: failed to list scan results", "component", "discovery", "scan_id", scanID, "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't load the scan's results", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("Couldn't load the scan's results", err, plainerr.ReloadAgain), http.StatusInternalServerError)
 		return
 	}
 	// Each row's icon is the one its tile gets: the rule of the tile dialog's
@@ -500,7 +500,7 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 	}
 	if gwHost, note, err := r.discoveryStore.ScanGatewayNote(scanID); err != nil {
 		slog.Error("discovery: failed to read the scan's gateway", "component", "discovery", "scan_id", scanID, "error", err)
-		warnings = append(warnings, "HOPS couldn't read which of these addresses is this computer's gateway, so its rows don't say so. Reload the page; if it keeps happening, see Settings › Logs.")
+		warnings = append(warnings, "HOPS couldn't read which of these addresses is this computer's gateway, so its rows don't say so. Reload the page; "+plainerr.IfItKeepsHappening+".")
 	} else if note != "" {
 		for _, res := range results {
 			if res.Host == gwHost {
@@ -546,7 +546,7 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 	if scan.Intensity == discovery.IntensityFile {
 		if notes, err := r.discoveryStore.FileCheckNotes(scanID, since == ""); err != nil {
 			slog.Error("discovery: failed to read a file check's counts", "component", "discovery", "scan_id", scanID, "error", err)
-			resp["fileNotesError"] = plainFailureNext("Couldn't load how many addresses this check found and skipped", err, "Reload the page; if it keeps happening, see Settings › Logs.")
+			resp["fileNotesError"] = plainFailureNext("Couldn't load how many addresses this check found and skipped", err, plainerr.ReloadAgain)
 		} else {
 			resp["fileNotes"] = notes
 		}
@@ -555,7 +555,7 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 	// links to Diagnostics. A count that can't be read is said, never 0.
 	if n, err := r.discoveryStore.CountLeftOut(scanID); err != nil {
 		slog.Error("discovery: failed to count the addresses left out", "component", "discovery", "scan_id", scanID, "error", err)
-		resp["leftOutError"] = plainFailureNext("Couldn't count the answers that weren't web pages", err, "Reload the page; if it keeps happening, see Settings › Logs.")
+		resp["leftOutError"] = plainFailureNext("Couldn't count the answers that weren't web pages", err, plainerr.ReloadAgain)
 	} else {
 		resp["leftOutCount"] = n
 	}
@@ -571,7 +571,7 @@ func (r *Router) handleCancelScan(w http.ResponseWriter, _ *http.Request, scanID
 			writeJSONError(w, "That scan is no longer there. Reload the page.", http.StatusNotFound)
 			return
 		}
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load the scan", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load the scan", plainerr.ReloadAgain, err)
 		return
 	}
 	// Task 119: the answer says what really happened, so the page never says
@@ -590,7 +590,7 @@ func (r *Router) handleCancelScan(w http.ResponseWriter, _ *http.Request, scanID
 	settled, err := r.discoveryOrch.SettleStuck(scan)
 	if err != nil {
 		slog.Error("discovery: failed to mark a scan with no worker as failed", "component", "discovery", "scan_id", scanID, "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't mark the "+job+" as stopped", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("Couldn't mark the "+job+" as stopped", err, plainerr.ReloadAgain), http.StatusInternalServerError)
 		return
 	}
 	if !settled {
@@ -626,7 +626,7 @@ func (r *Router) handleDeleteScan(w http.ResponseWriter, _ *http.Request, scanID
 			writeJSONError(w, "That scan is no longer there. Reload the page.", http.StatusNotFound)
 			return
 		}
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load the scan", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load the scan", plainerr.ReloadAgain, err)
 		return
 	}
 	if !isTerminalState(scan.State) {
@@ -643,7 +643,7 @@ func (r *Router) handleDeleteScan(w http.ResponseWriter, _ *http.Request, scanID
 	}
 	if err := r.discoveryStore.DeleteScan(scanID); err != nil {
 		slog.Error("discovery: failed to delete scan", "component", "discovery", "scan_id", scanID, "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't delete the scan", err, "See Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("Couldn't delete the scan", err, plainerr.TryAgain), http.StatusInternalServerError)
 		return
 	}
 	// Drop the in-memory warnings list — keeping it leaks memory for
@@ -675,7 +675,7 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 			writeResultsGone(w, r.goneResultsText(scanID, []string{resultID}), http.StatusNotFound)
 			return
 		}
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load that result", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load that result", plainerr.ReloadAgain, err)
 		return
 	}
 
@@ -735,7 +735,7 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 				writeResultsGone(w, r.goneResultsText(scanID, []string{resultID}), http.StatusNotFound)
 				return
 			}
-			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the category", "See Settings › Logs.", err)
+			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the category", plainerr.TryAgain, err)
 			return
 		}
 	}
@@ -801,7 +801,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 			writeJSONError(w, "That scan is no longer there. Reload the page.", http.StatusNotFound)
 			return
 		}
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load the scan", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load the scan", plainerr.ReloadAgain, err)
 		return
 	}
 	if scan.State != discovery.StateComplete && scan.State != discovery.StateCancelled {
@@ -823,7 +823,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 				gone = append(gone, rid)
 				continue
 			}
-			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load that result", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load that result", plainerr.ReloadAgain, err)
 			return
 		}
 		// The old copy's mark (until phase 3.7); on the tables "added" is worked out live (promoteInTables).
@@ -853,7 +853,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 	// The merged category list: each folder made is named and iconned from it.
 	cats, err := r.discoveryCategoryList()
 	if err != nil {
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't read the discovery categories, so nothing was added", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't read the discovery categories, so nothing was added", plainerr.ReloadAgain, err)
 		return
 	}
 	if r.storeDB != nil { // the tables hold the dashboards (phase 3.3): one save there, no mark

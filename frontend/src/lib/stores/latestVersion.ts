@@ -78,7 +78,9 @@ export function showsNewerDot(view: LatestView, admin: boolean): boolean {
 	return admin && view.kind === 'answer' && view.answer.state === 'newer';
 }
 
-export const ABOUT_LABEL = 'About HOPS';
+// Defined beside the report wording that is built on it (utils/reportWhere.ts, which imports nothing, so the error
+// words can use it without an import cycle).
+export { ABOUT_LABEL } from '$lib/utils/reportWhere';
 export const ABOUT_LABEL_NEWER = 'About HOPS — a newer version is available';
 
 /**

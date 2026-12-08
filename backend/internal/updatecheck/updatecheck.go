@@ -72,7 +72,7 @@ const (
 	ErrTextNoRoute     = "couldn't reach GitHub (no network route to it; is this server online?)"
 	ErrTextCert        = "couldn't reach GitHub (GitHub's certificate couldn't be checked; is the server's clock right, or is a proxy in the way?)"
 	ErrTextTimeout     = "GitHub didn't answer within 10 seconds"
-	ErrTextBlocked     = "HOPS didn't contact GitHub, because it never connects to that kind of address. See Settings › Logs"
+	ErrTextBlocked     = "HOPS didn't contact GitHub, because this computer gave its name an address HOPS never connects to. Check the name server this computer uses, then click Check now again"
 	ErrTextRateLimited = "GitHub is limiting how often it can be asked. Try again in an hour"
 	ErrTextUnreadable  = "GitHub's answer couldn't be read"
 	ErrTextNoClient    = "this HOPS has no way to reach GitHub (a fault in HOPS)"

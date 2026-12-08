@@ -10,6 +10,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Task 166 fix round (owner, 2026-11-25): addresses an import brought in before HOPS stripped keys may
@@ -116,5 +117,5 @@ func (r *Router) storedKeysProblemNotice() (notice, bool) {
 		return notice{}, false
 	}
 	return notice{ID: noticeStoredKeysUnchecked, Level: "warning", Sticky: true,
-		Text: r.storedKeysProblem + ". It tries again when HOPS next starts; if this stays, see Settings › Logs."}, true
+		Text: r.storedKeysProblem + ". It tries again when HOPS next starts; " + plainerr.IfItKeepsHappening + "."}, true
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
   import { config, configError, noticesStale, settingsStale, dismissServerNotice } from '$lib/stores/config';
   import { toast } from '$lib/stores/toast';
   import { isBackendOffline } from '$lib/stores/backendStatus';
@@ -159,7 +160,7 @@
     <Icon icon="mdi:alert-outline" width="20" />
     <div class="text">
       {countWords(unreadable, 'notice')} from HOPS couldn't be read by this page, so
-      {unreadable === 1 ? 'it is' : 'they are'} not shown. Reload the page; if this stays, see Settings › Logs.
+      {unreadable === 1 ? 'it is' : 'they are'} not shown. Reload the page; {IF_IT_KEEPS_HAPPENING}.
     </div>
   </div>
 {/if}

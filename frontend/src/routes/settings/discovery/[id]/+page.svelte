@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { LOGS_HAVE_REASON } from '$lib/utils/reportWhere';
+  import { LOGS_HAVE_REASON, IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
   import { formatDate, dateStyle, isKnownTime } from '$lib/utils/dateTime';
   import { formatCount } from '$lib/utils/formatCount';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
@@ -675,7 +675,7 @@
     const safety = setTimeout(() => {
       if (resolved) return;
       rescanning = false;
-      toast.error("The new scan didn't start in time. Click Re-scan again; if it keeps happening, see Settings › Logs.");
+      toast.error(`The new scan didn't start in time. Click Re-scan again; ${IF_IT_KEEPS_HAPPENING}.`);
     }, 15_000);
     try {
       const fresh = await createScan({

@@ -6,6 +6,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -30,8 +31,8 @@ func (r *Router) statusNotices(now time.Time) []notice {
 		since := store.MomentMark
 		out = append(out, withMoment(notice{
 			ID: "status-save-failed",
-			Text: fmt.Sprintf("HOPS couldn't save status check results (since %s: %s). Status badges may be out of date; "+
-				"see Settings › Logs. This goes once a save works.", since, h.SaveError),
+			Text: fmt.Sprintf("HOPS couldn't save status check results (since %s: %s). Status badges may be out of date. "+
+				"This goes once a save works; "+plainerr.IfItKeepsHappening+".", since, h.SaveError),
 			Level:  "warning",
 			Sticky: true,
 		}, h.SaveErrorAt))
@@ -43,7 +44,7 @@ func (r *Router) statusNotices(now time.Time) []notice {
 		out = append(out, withMoment(notice{
 			ID: "status-checks-paused",
 			Text: fmt.Sprintf("Status checks are paused: HOPS couldn't read your dashboards (since %s: %s). "+
-				"Status dots are not being updated; see Settings › Logs. This goes once HOPS can read them again.", since, h.LoadError),
+				"Status dots are not being updated. This goes once HOPS can read them again; "+plainerr.IfItKeepsHappening+".", since, h.LoadError),
 			Level:  "warning",
 			Sticky: true,
 		}, h.LoadErrorAt))

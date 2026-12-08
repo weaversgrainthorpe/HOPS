@@ -73,7 +73,7 @@ describe('oversize uploads', () => {
 		const r = new Response(JSON.stringify({ error: 'This file is 3 MB, but the largest icon file allowed is 2 MB.', status: 413 }), { status: 413 });
 		expect(await uploadErrorMessage(r, "Couldn't upload the file")).toBe('This file is 3 MB, but the largest icon file allowed is 2 MB.');
 		expect(await uploadErrorMessage(new Response('', { status: 413 }), "Couldn't upload the file")).toBe('That file is bigger than the upload limit.');
-		expect(await uploadErrorMessage(new Response('boom', { status: 500 }), "Couldn't upload the file")).toBe("Couldn't upload the file: HOPS hit a problem. See Settings › Logs for what happened.");
+		expect(await uploadErrorMessage(new Response('boom', { status: 500 }), "Couldn't upload the file")).toBe("Couldn't upload the file: HOPS hit a problem. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).");
 	});
 });
 

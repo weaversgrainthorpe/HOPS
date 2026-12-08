@@ -31,7 +31,7 @@
   import { paginate, readPageSize } from '$lib/utils/pager';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, updatingText, START_REFUSED_TEXT, type RestartRuntime } from '$lib/settings/restartHops';
-  import { ABOUT_BUTTON_WHERE } from '$lib/utils/reportWhere';
+  import { ABOUT_BUTTON_WHERE, REPORT_WHERE } from '$lib/utils/reportWhere';
 
   /**
    * What Add a backup from a file takes: a HOPS backup (.zip), an older database file (.db), or a compressed
@@ -56,7 +56,7 @@
   /** The empty list while the start-up backup runs: now, or (past a few minutes) since when. */
   function startupBackupText(): string {
     if (startupPendingLate) {
-      return `HOPS has been making a backup (the one it takes at start-up) since ${when(startupPendingSince)}. If it doesn't finish, see Settings › Logs.`;
+      return `HOPS has been making a backup (the one it takes at start-up) since ${when(startupPendingSince)}. If it doesn't finish, please report it in ${REPORT_WHERE}, with what Settings › Logs shows (until HOPS next restarts).`;
     }
     return 'HOPS is making a backup now (the one it takes at start-up)… Reload this page in a moment to see it.';
   }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
   import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import { iconBackdrop } from '$lib/icons/iconVariant';
@@ -297,7 +298,7 @@
   });
 
   const previewMessage = $derived(
-    previewState === 'failed' ? "Preview unavailable: HOPS couldn't send this icon. Reload the page; if it stays, see Settings › Logs."
+    previewState === 'failed' ? `Preview unavailable: HOPS couldn't send this icon. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`
     : previewState === 'unknown' ? 'No preview: not a known icon name.'
     : previewState === 'nolist' ? "No preview: the list of icon names couldn't be loaded. Reload the page."
     : previewState === 'notIncluded' ? notIncludedWords(iconSearch.trim())

@@ -99,8 +99,7 @@ func (r *Router) raiseStartNotices(ns []store.NewNotice, first int) []notice {
 }
 
 // noticesUnreadableText is said when the store's notices can't be read (never "no notices").
-const noticesUnreadableText = "HOPS couldn't read its notices, so some may be missing here. Reload the page; if it keeps " +
-	"happening, see Settings › Logs."
+const noticesUnreadableText = "HOPS couldn't read its notices, so some may be missing here. " + plainerr.ReloadAgain
 
 // tablesNoticeList is the admin's notices on the tables path (see above), in the order they show.
 func (r *Router) tablesNoticeList(now time.Time) []notice {
@@ -322,7 +321,7 @@ func (r *Router) dismissStored(w http.ResponseWriter, req *http.Request, id stri
 		writeJSONError(w, noticeGoneText, http.StatusNotFound)
 	case err != nil:
 		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't hide the notice",
-			"Try again; if it keeps happening, see Settings › Logs.", err, "notice", id)
+			plainerr.TryAgain, err, "notice", id)
 	default:
 		writeJSONSuccess(w)
 	}

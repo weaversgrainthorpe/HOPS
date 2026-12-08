@@ -276,7 +276,7 @@ describe('IconEditModal: the live preview asks HOPS, never the internet (Task 17
 			await waitFor(
 				() =>
 					expect(document.getElementById('icon-preview-status')?.textContent).toBe(
-						"Preview unavailable: HOPS couldn't send this icon. Reload the page; if it stays, see Settings › Logs."
+						"Preview unavailable: HOPS couldn't send this icon. Reload the page; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts)."
 					),
 				{ timeout: 3000 }
 			);

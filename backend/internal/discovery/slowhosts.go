@@ -46,7 +46,7 @@ const (
 const warnSlowHostNotSaved = "HOPS ran out of time on some addresses, or some ports stopped answering, but it couldn't save which, so Settings › Discovery › Diagnostics doesn't show them. " + plainerr.LogsHaveReason + "."
 
 // WarnSlowHostsUnread: the scan's slow machines couldn't be read.
-const WarnSlowHostsUnread = "HOPS couldn't read which addresses it ran out of time on. Reload the page; if it keeps happening, see Settings › Logs."
+const WarnSlowHostsUnread = "HOPS couldn't read which addresses it ran out of time on. Reload the page; " + plainerr.IfItKeepsHappening + "."
 
 // maxNamedAddresses: the warning names this many addresses, then "and N more".
 const maxNamedAddresses = 5

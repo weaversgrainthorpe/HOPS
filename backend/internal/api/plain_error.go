@@ -12,9 +12,6 @@ import (
 // in its data folder: what to check, and where to find the folder.
 const checkDataFolder = "Check that HOPS can read and write its data folder (About HOPS, " + plainerr.AboutButtonWhere + ", shows where it is)."
 
-// seeLogs is where a plain failure points for the technical detail.
-const seeLogs = plainerr.SeeLogs
-
 // plainCause names a Go error's cause in plain words, or "" (plainerr.Cause).
 func plainCause(err error) string { return plainerr.Cause(err) }
 
@@ -22,11 +19,11 @@ func plainCause(err error) string { return plainerr.Cause(err) }
 // when one is known, then where to look: never the raw Go error, which the
 // caller logs (writePlainError does both).
 func plainFailure(lead string, err error) string {
-	return plainFailureNext(lead, err, seeLogs)
+	return plainFailureNext(lead, err, plainerr.TryAgain)
 }
 
 // plainFailureNext is plainFailure with its own next step (for example
-// "Reload the page; if it keeps happening, see Settings › Logs.").
+// plainerr.ReloadAgain).
 func plainFailureNext(lead string, err error, next string) string {
 	lead = strings.TrimRight(strings.TrimSpace(lead), ".:")
 	if c := plainCause(err); c != "" {

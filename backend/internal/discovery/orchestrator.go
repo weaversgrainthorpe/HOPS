@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"log/slog"
 	"net"
 	"net/url"
@@ -20,6 +19,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -258,7 +258,7 @@ func (o *Orchestrator) SavedWarnings(sc *Scan) ScanWarnings {
 		if _, logged := o.readFailLogged.LoadOrStore(sc.ID, true); !logged {
 			slog.Error("discovery: couldn't read a scan's warnings", "component", "discovery", "scan_id", sc.ID, "error", err)
 		}
-		out.Warnings = append(out.Warnings, "HOPS couldn't read the warnings saved with this scan, so some may be missing here. Reload the page; if it keeps happening, see Settings › Logs.")
+		out.Warnings = append(out.Warnings, "HOPS couldn't read the warnings saved with this scan, so some may be missing here. Reload the page; "+plainerr.IfItKeepsHappening+".")
 	}
 	out.Warnings = append(out.Warnings, saved...)
 	for _, w := range o.Warnings(sc.ID) {
@@ -574,7 +574,7 @@ func (o *Orchestrator) runScan(scanID string) {
 		if !errors.Is(err, sql.ErrNoRows) {
 			// Still there but unreadable: its page says why it never ran (L7),
 			// beside the "stopped" words SettleStuck gives it.
-			o.addWarning(scanID, "HOPS couldn't read this scan when it was about to start, so it didn't run. To run it again, click Edit & re-scan above (for a check of a file, click Check a file). If it keeps happening, see Settings › Logs.")
+			o.addWarning(scanID, "HOPS couldn't read this scan when it was about to start, so it didn't run. To run it again, click Edit & re-scan above (for a check of a file, click Check a file); "+plainerr.IfItKeepsHappening+".")
 		}
 		return
 	}

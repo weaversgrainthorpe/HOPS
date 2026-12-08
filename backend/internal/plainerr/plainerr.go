@@ -10,9 +10,6 @@ import (
 	"syscall"
 )
 
-// SeeLogs is where a plain failure points for the technical detail.
-const SeeLogs = "See Settings › Logs."
-
 // LogsHaveReason is where a message whose failure has a technical side points for it, said one way everywhere (owner,
 // 2026-12-08: "failure technical details should go"; fix round 25): no screen shows a Details fold any more, and
 // Settings › Logs keeps HOPS's log lines only until HOPS next restarts, so the words say so. A message shown while
@@ -76,6 +73,17 @@ func Reason(err error) string {
 // ReportWithLogs. Since the Details folds went (owner, 2026-12-08), the cause is only in HOPS's log, which Settings ›
 // Logs shows until HOPS next restarts.
 const ReportWithLogs = " in " + ReportWhere + ", with what Settings › Logs shows (until HOPS next restarts)"
+
+// IfItKeepsHappening is the one request for a report after a step the reader can take (review R26-4; tenet 12): "see
+// Settings › Logs" named nothing to do, and the lines are gone at the next restart. The browser's twin is
+// IF_IT_KEEPS_HAPPENING (lib/utils/reportWhere.ts).
+const IfItKeepsHappening = "if it keeps happening, please report it" + ReportWithLogs
+
+// TryAgain is the next step after an action that failed: do it again, and report it if it keeps happening.
+const TryAgain = "Try again; " + IfItKeepsHappening + "."
+
+// ReloadAgain is the next step after a page couldn't load or read something: reload, and report it if it keeps happening.
+const ReloadAgain = "Reload the page; " + IfItKeepsHappening + "."
 
 // ReportWithLogFile is the same on the can't-start page, where Settings isn't open (review R24-4): HOPS's own log,
 // which the Installation & Deployment Guide's Logs section finds (journalctl, docker logs, the console).

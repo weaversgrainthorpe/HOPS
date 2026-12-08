@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // csrfStaleText is the refusal for a request whose CSRF token is missing or
@@ -172,7 +174,7 @@ func (r *Router) checkCSRF(w http.ResponseWriter, req *http.Request) bool {
 	}
 	if err != nil {
 		slog.Error("CSRF check: session key unavailable", "component", "auth", "error", err)
-		writeJSONError(w, "HOPS couldn't check this page's sign-in, so the change was refused. See Settings › Logs.", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't check this page's sign-in, so the change was refused. "+plainerr.ReloadAgain, http.StatusInternalServerError)
 		return false
 	}
 	if subtle.ConstantTimeCompare([]byte(want), []byte(header)) != 1 {

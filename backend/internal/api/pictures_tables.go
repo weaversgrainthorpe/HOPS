@@ -15,6 +15,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -67,7 +68,7 @@ func pictureError(w http.ResponseWriter, err error, what string) {
 		writeJSONError(w, sentence(failure.Plain()), http.StatusInternalServerError)
 		return
 	}
-	writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't "+what, "Reload the page; if it keeps happening, see Settings › Logs.", err)
+	writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't "+what, plainerr.ReloadAgain, err)
 }
 
 // ---- the list and where used --------------------------------------------------------------------------------

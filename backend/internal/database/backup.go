@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -25,6 +24,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 const (
@@ -1114,7 +1114,7 @@ func (bm *BackupManager) noteOverNumber() {
 	defer bm.mu.Unlock()
 	if err != nil {
 		bm.overNumber = &BackupProblem{Kind: ProblemOverNumber, At: time.Now().UTC(), Reason: "HOPS couldn't count its backups (" + plainerr.Reason(err) +
-			"), so it deleted none. Reload Settings › Backups; if this stays, see Settings › Logs."}
+			"), so it deleted none. Reload Settings › Backups; " + plainerr.IfItKeepsHappening + "."}
 		return
 	}
 	bm.overNumber = nil

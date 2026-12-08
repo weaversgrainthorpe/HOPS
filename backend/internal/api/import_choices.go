@@ -570,5 +570,6 @@ func heimdallDatabaseProblem(err error) string {
 	case errors.Is(err, converters.ErrDamagedDatabase):
 		return "This database file is damaged or incomplete, so HOPS can't read it. If it is Heimdall's app.sqlite, stop Heimdall, copy the file again and import the copy. A HOPS backup is restored in Settings › Backups, not imported here."
 	}
-	return "HOPS couldn't read this database file: " + err.Error() + ". See Settings › Logs."
+	slog.Warn("couldn't read a database file given to import", "component", "import", "error", err)
+	return "HOPS couldn't read this database file, so nothing was imported. Check that it is Heimdall's app.sqlite, copied whole, then give it to HOPS again."
 }

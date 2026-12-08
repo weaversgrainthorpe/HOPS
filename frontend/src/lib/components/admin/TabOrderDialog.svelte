@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
   import { errorReasonInline } from '$lib/utils/errors';
   import { countWords } from '$lib/utils/formatCount';
   // THE Tab order dialog (Task 147): a list for big reorders of one dashboard's tabs (moving one tab
@@ -138,7 +139,7 @@
       if (e instanceof ConflictError) await afterConflict();
       else if (e instanceof MigrationFailedError) {
         noteMigrationFailure(e);
-        problem = "Not saved: HOPS couldn't read your saved dashboards. Your order is kept. Reload the page; if it keeps happening, see Settings › Logs.";
+        problem = `Not saved: HOPS couldn't read your saved dashboards. Your order is kept. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`;
       } else problem = `Not saved: ${errorReasonInline(e)}. Your order is kept.`;
     } finally {
       busy = false;

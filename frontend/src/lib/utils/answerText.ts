@@ -1,8 +1,9 @@
 // The words for a failed HTTP answer, for every client call: HOPS's own message when it sent one,
 // else a plain sentence by status. Never the HTTP status text ("Internal Server Error").
+import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
 
 /** The plain refusal for a request HOPS found malformed (a bug in this page, not the user's doing). */
-export const REFUSED_AS_INVALID = 'HOPS refused that as not valid. Reload the page and try again; if it keeps happening, see Settings › Logs.';
+export const REFUSED_AS_INVALID = `HOPS refused that as not valid. Reload the page and try again; ${IF_IT_KEEPS_HAPPENING}.`;
 /** The code HOPS puts on a refusal only a bug in a page can cause (writeDevRefusal on the server). */
 export const DEVELOPER_REFUSAL_CODE = 'developer_refusal';
 
@@ -30,7 +31,7 @@ export function statusFallbackText(status: number): string {
   if (status === 409) return 'This was changed somewhere else since the page loaded. Reload the page and try again.';
   if (status === 413) return 'That file is bigger than HOPS accepts. Choose a smaller file, or raise the limit in Settings › Global settings › Uploads.';
   if (status === 429) return 'HOPS is getting too many requests from this browser. Wait a minute, then try again.';
-  if (status >= 500) return 'HOPS hit a problem. See Settings › Logs for what happened.';
+  if (status >= 500) return `HOPS hit a problem. Try again; ${IF_IT_KEEPS_HAPPENING}.`;
   return 'HOPS refused that change. Reload the page and try again.';
 }
 

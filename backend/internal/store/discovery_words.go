@@ -357,7 +357,7 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Start a new scan and type it again in Your domain. " + plainerr.LogsHaveReason + "."
 	},
 	"scan-unreadable": func(Warning, warningContext) string {
-		return "HOPS couldn't read this scan when it was about to start, so it didn't run. To run it again, click Edit & re-scan above (for a check of a file, click Check a file). If it keeps happening, see Settings › Logs."
+		return "HOPS couldn't read this scan when it was about to start, so it didn't run. To run it again, click Edit & re-scan above (for a check of a file, click Check a file); " + plainerr.IfItKeepsHappening + "."
 	},
 	"targets-unusable": func(w Warning, _ warningContext) string {
 		return "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan" + reasonIn(w.Detail) + ". Click New scan in Settings › Discovery and type the addresses again."

@@ -224,7 +224,7 @@ describe("Diagnostics › This computer's gateway: why a newer scan has none (Ta
     statePage.url = new URL('http://localhost/settings/discovery/diagnostics');
   });
   it("says the server's reason (a save that failed), never \"older versions\"", async () => {
-    const why = "HOPS couldn't save what it found on this computer's gateway for this scan. Run the scan again; if it keeps happening, see Settings › Logs.";
+    const why = "HOPS couldn't save what it found on this computer's gateway for this scan. Run the scan again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).";
     m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [], gatewayMissing: why });
     render(Page);
     const box = await screen.findByTestId('gateway-missing');

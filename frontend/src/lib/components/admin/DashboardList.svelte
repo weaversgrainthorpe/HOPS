@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
   import { errorReasonInline } from '$lib/utils/errors';
   import { countWords } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
@@ -161,7 +162,7 @@
       toast.success('Saved the dashboard order');
     } catch (e) {
       problem = e instanceof MigrationFailedError
-        ? "Not saved: HOPS couldn't read your saved dashboards. Your order is kept. Reload the page; if it keeps happening, see Settings › Logs."
+        ? `Not saved: HOPS couldn't read your saved dashboards. Your order is kept. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`
         : `Not saved: ${errorReasonInline(e)}. Your order is kept.`;
       if (!(e instanceof MigrationFailedError)) await afterRefusal(attempt);
     } finally {

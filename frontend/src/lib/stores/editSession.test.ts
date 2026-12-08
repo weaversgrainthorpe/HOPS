@@ -1145,10 +1145,10 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 
 	it('a server error HOPS wrote itself (5xx with its error body) is said, and Undo stays offered to try again', async () => {
 		const m = moved();
-		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(withHopsAnswer(new Error('HOPS hit a problem. See Settings › Logs for what happened.')), 500));
+		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(withHopsAnswer(new Error('HOPS hit a problem. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).')), 500));
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
-		expect(err.mock.calls.at(-1)![0]).toBe("Can't undo the move: HOPS hit a problem. See Settings › Logs for what happened. The tile is still on O \u203a OT.");
+		expect(err.mock.calls.at(-1)![0]).toBe("Can't undo the move: HOPS hit a problem. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts). The tile is still on O \u203a OT.");
 		expect(get(session)!.crossMove).toBe(m);
 		expect(get(crossMoveUndoable)).toBe(true);
 	});
@@ -1161,7 +1161,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		['a 502 even with a JSON error body', 502, true]
 	])('%s is an UNKNOWN result: its Undo goes, it says so and reloads (never "still on")', async (_name, status, body) => {
 		const m = moved();
-		const e = new Error('HOPS hit a problem. See Settings › Logs for what happened.');
+		const e = new Error('HOPS hit a problem. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).');
 		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(body ? withHopsAnswer(e) : e, status));
 		vi.mocked(api.getConfig).mockClear();
 		const err = vi.spyOn(toast, 'error');

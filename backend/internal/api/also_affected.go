@@ -7,6 +7,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // GET /api/also-affected (admin): who else a restart, a restore or a factory
@@ -56,7 +57,7 @@ func (r *Router) handleAlsoAffected(w http.ResponseWriter, req *http.Request) {
 	used, err := r.authService.OtherSignIns(session)
 	if err != nil {
 		slog.Error("couldn't read the other sign-ins", "component", "auth", "error", err)
-		writeJSONError(w, "HOPS couldn't tell who else is signed in. Try again; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't tell who else is signed in. Try again; "+plainerr.IfItKeepsHappening+".", http.StatusInternalServerError)
 		return
 	}
 	out := alsoAffected{OtherSignIns: make([]otherSignIn, 0, len(used)), Editing: []editingNow{}}

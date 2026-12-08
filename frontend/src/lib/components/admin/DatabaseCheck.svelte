@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
   import { CHECK_TRIGGERS, FINDING_KIND, PHYSICAL_STATE } from '$lib/generated/lists';
   /**
    * Check database on Settings › Database (Task 169; its own page since Task 172): the row with the last
@@ -231,7 +232,7 @@
           HOPS couldn't finish checking its database ({when(last.checkedAt)}), so this is not "no problems":
           {uncheckedList(last, $dateStyle).join('; ') || (last.dataChecked ? 'a part of the check didn\'t run' : "HOPS's own data wasn't checked (HOPS was still starting)")}.
           {#if last.physical === PHYSICAL_STATE.unchecked}HOPS still makes its backups, and marks each one on Settings › Backups as made while it couldn't check.{:else}The database file itself was checked and is sound.{/if}
-          Click Check database to try again; if this keeps happening, see Settings › Logs.
+          Click Check database to try again; {IF_IT_KEEPS_HAPPENING}.
         </span>
       </div>
     {:else if view === 'outside' && last}

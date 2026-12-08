@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // POST /api/backgrounds/from-address: "From address" for backgrounds, on
@@ -167,7 +168,7 @@ func (r *Router) addBackgroundFromAddress(w http.ResponseWriter, dataURL, name, 
 	saved, created, status, words, err := r.saveAddressBackground(data, ext, name, category)
 	if status != 0 {
 		if err != nil {
-			writePlainErrorNext(w, status, words, "See Settings › Logs.", err)
+			writePlainErrorNext(w, status, words, plainerr.TryAgain, err)
 		} else {
 			writeJSONError(w, words, status)
 		}

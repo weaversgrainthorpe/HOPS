@@ -1,4 +1,6 @@
-import { ABOUT_LABEL } from '$lib/stores/latestVersion';
+/** The About HOPS button's name (Navbar, re-exported by stores/latestVersion). This file imports nothing, so the error
+ * words (utils/errors.ts, utils/answerText.ts) can use its constants without an import cycle. */
+export const ABOUT_LABEL = 'About HOPS';
 
 /** About HOPS's link to the issues page (AboutModal). */
 export const REPORT_ISSUE_LABEL = 'Report issue';
@@ -29,3 +31,10 @@ export const REPORT_WITH_LOG_FILE = "with HOPS's log: the Installation & Deploym
  * (reportWhere.test.ts).
  */
 export const LOGS_HAVE_REASON = 'Settings › Logs has the technical reason, until HOPS next restarts';
+
+/**
+ * The one request for a report after a step the reader can take (review R26-4, tenet 12): "see Settings › Logs" named
+ * nothing to do, and the lines are gone at the next restart. The server's twin is plainerr.IfItKeepsHappening
+ * (reportWhere.test.ts).
+ */
+export const IF_IT_KEEPS_HAPPENING = `if it keeps happening, please report it in ${REPORT_WHERE}, with what Settings › Logs shows (until HOPS next restarts)`;

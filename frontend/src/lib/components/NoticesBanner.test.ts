@@ -96,7 +96,7 @@ describe('NoticesBanner: never presents doubtful notices as fresh', () => {
   it('says when notices from the server could not be read', () => {
     config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [], notices: [], noticesUnreadable: 2 });
     render(NoticesBanner);
-    expect(screen.getByRole('alert').textContent).toMatch(/2 notices from HOPS couldn't be read[\s\S]*see Settings › Logs/i);
+    expect(screen.getByRole('alert').textContent).toMatch(/2 notices from HOPS couldn't be read[\s\S]*Reload the page; if it keeps happening, please report it in About HOPS[\s\S]*with what Settings › Logs shows/i);
   });
 });
 

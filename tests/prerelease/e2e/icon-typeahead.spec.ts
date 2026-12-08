@@ -244,7 +244,7 @@ test.describe('icon type-ahead', () => {
 		await field.focus();
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.type('mdi:account-cowboy-hat');
-		await expect(page.locator('#icon-preview-status')).toHaveText("Preview unavailable: HOPS couldn't send this icon. Reload the page; if it stays, see Settings › Logs.", { timeout: 15_000 });
+		await expect(page.locator('#icon-preview-status')).toHaveText("Preview unavailable: HOPS couldn't send this icon. Reload the page; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).", { timeout: 15_000 });
 		await expect(page.locator('.icon-preview svg')).toHaveCount(0);
 		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
 		// Each suggestion's key (its label is the icon's name, R3.4).

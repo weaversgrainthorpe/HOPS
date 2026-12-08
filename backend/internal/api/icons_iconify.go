@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // iconSubsetForTest is a test seam: nil (and unused) unless a test sets it, to make a lookup fail.
@@ -60,7 +61,7 @@ func (r *Router) serveIconifySet(w http.ResponseWriter, req *http.Request) {
 		// Never only logged (R2): the admin's sticky notice names the set (iconSetsNotice); the why is in the log.
 		r.iconSetsBad.add(prefix)
 		slog.Error("a built-in icon set can't be read; its icons show HOPS's plain icon", "component", "icons", "set", prefix, "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't read the "+iconsets.Phrase(prefix)+" that come with HOPS", nil, seeLogs), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("Couldn't read the "+iconsets.Phrase(prefix)+" that come with HOPS", nil, plainerr.ReloadAgain), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

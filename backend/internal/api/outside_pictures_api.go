@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -103,7 +104,7 @@ func (r *Router) handleRemovedPicturesItem(w http.ResponseWriter, req *http.Requ
 	res, err := r.db.Exec(`DELETE FROM removed_pictures WHERE id = ?`, id)
 	if err != nil {
 		slog.Error("removed pictures: couldn't delete a list", "component", "pictures", "id", id, "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't delete the list", err, "Try again; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("Couldn't delete the list", err, plainerr.TryAgain), http.StatusInternalServerError)
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
@@ -147,7 +148,7 @@ func (r *Router) removedNotices() []notice {
 		slog.Error("removed pictures: couldn't read the list for the notice", "component", "pictures", "error", err)
 		l := noticeLink{Href: removedListHref, Label: removedListPlace}
 		return append(out, notice{ID: noticeRemovedPrefix + "unreadable", Level: "warning", Sticky: true,
-			Text: plainFailureNext("HOPS couldn't read its list of pictures it removed because it couldn't copy them in", err, "Open "+removedListPlace+" to try again; see Settings › Logs."),
+			Text: plainFailureNext("HOPS couldn't read its list of pictures it removed because it couldn't copy them in", err, "Open "+removedListPlace+" to try again; "+plainerr.IfItKeepsHappening+"."),
 			Link: &l, Links: []noticeLink{l}})
 	}
 	for i := len(recs) - 1; i >= 0; i-- { // oldest first, as they happened
@@ -338,7 +339,7 @@ func (r *Router) handleRemoveOutside(w http.ResponseWriter, req *http.Request) {
 	res, err := r.runStoredPass(eventCheck, false, only, 0)
 	if err != nil {
 		slog.Error("remove outside pictures: couldn't finish; nothing was changed", "component", "pictures", "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't remove the pictures, so nothing was changed", err, "Try again; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("Couldn't remove the pictures, so nothing was changed", err, plainerr.TryAgain), http.StatusInternalServerError)
 		return
 	}
 	// After a start's pass gave up (F1), the admin's Remove them finishes the job: done, and the notice goes.
@@ -349,7 +350,7 @@ func (r *Router) handleRemoveOutside(w http.ResponseWriter, req *http.Request) {
 			if err := markOutsideDone(r.db); err != nil {
 				slog.Error("remove outside pictures: couldn't mark the one-time copy done", "component", "pictures", "error", err)
 				r.outsideProblem = plainFailureNext("The pictures from other sites were removed, but HOPS couldn't note that its one-time copy is finished", err,
-					"It notes it when HOPS next starts; see Settings › Logs.")
+					"It notes it when HOPS next starts; "+plainerr.IfItKeepsHappening+".")
 			} else {
 				r.outsideProblem = ""
 			}

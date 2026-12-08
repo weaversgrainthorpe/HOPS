@@ -14,6 +14,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Task 195: the ONE try. When old data arrives (the first start after an upgrade from data that could
@@ -483,7 +484,7 @@ func (r *Router) changeBackgroundsAfter(c pictureChange, recordID int64) {
 		what = strings.Join(left, ", ")
 	}
 	note := plainFailureNext("HOPS couldn't change Your backgrounds", err, "So these stayed as they were: "+what+
-		". Settings › Database › Check database finds them, and Remove them removes them; see Settings › Logs.")
+		". Settings › Database › Check database finds them, and Remove them removes them; "+plainerr.IfItKeepsHappening+".")
 	if recordID > 0 {
 		b, _ := json.Marshal([]string{note})
 		if _, uerr := r.db.Exec(`UPDATE removed_pictures SET notes = ? WHERE id = ?`, string(b), recordID); uerr != nil {
@@ -531,7 +532,7 @@ func outsidePassState(q configdoc.Querier) (string, error) {
 
 // Words for the start's notice when the pass couldn't finish (F1: each true for its state).
 const (
-	outsideTriesOnceMore = " HOPS tries once more when it next starts (Settings › Global settings › Restart HOPS); see Settings › Logs."
+	outsideTriesOnceMore = " HOPS tries once more when it next starts (Settings › Global settings › Restart HOPS); if it doesn't work then, please report it" + plainerr.ReportWithLogs + "."
 	outsideGivesUp       = " HOPS won't try again by itself. Fix what Settings › Logs names (for example, free up disk space), then remove these pictures without fetching anything: on Settings › Database, click Check database, then Remove them."
 )
 
@@ -543,7 +544,7 @@ func (r *Router) outsidePicturesAtStart() {
 	if err != nil {
 		slog.Error("outside pictures: couldn't read whether the one-time copy has run", "component", "pictures", "error", err)
 		r.outsideProblem = plainFailureNext("HOPS couldn't read whether it has already copied in the pictures from other sites that its data may hold", err,
-			"So it didn't try, and nothing was changed. It looks again when HOPS next starts; see Settings › Logs.")
+			"So it didn't try, and nothing was changed. It looks again when HOPS next starts; "+plainerr.IfItKeepsHappening+".")
 		return
 	}
 	event, attempt := "", 1
@@ -587,7 +588,7 @@ func (r *Router) outsidePicturesAtStart() {
 			r.outsideProblem = lead + " As this was a restore, HOPS may not try again by itself. To remove those pictures without fetching anything: on Settings › Database, click Check database, then Remove them."
 			return
 		}
-		r.outsideProblem = lead + " It tries when HOPS next starts; see Settings › Logs."
+		r.outsideProblem = lead + " It tries when HOPS next starts; " + plainerr.IfItKeepsHappening + "."
 		return
 	}
 	undo := ""
@@ -617,7 +618,7 @@ func (r *Router) outsideGivenUp() {
 		if err := markOutsideDone(r.db); err != nil {
 			slog.Error("outside pictures: none left, but couldn't mark the one-time copy done", "component", "pictures", "error", err)
 			r.outsideProblem = plainFailureNext("No pictures from other sites are stored any more, but HOPS couldn't note that its one-time copy is finished", err,
-				"It looks again when HOPS next starts; see Settings › Logs.")
+				"It looks again when HOPS next starts; "+plainerr.IfItKeepsHappening+".")
 		}
 	default:
 		still := "1 picture is still stored as it was."

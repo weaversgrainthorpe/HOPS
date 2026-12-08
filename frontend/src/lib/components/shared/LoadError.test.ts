@@ -41,7 +41,7 @@ describe('LoadError (the one "couldn\'t load" look, audit E1)', () => {
 
   it('an empty reason still says something', () => {
     render(LoadError, { what: 'the scans', error: '', onretry: () => {} });
-    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the scans: HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs.");
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the scans: HOPS didn't say why. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).");
   });
 });
 

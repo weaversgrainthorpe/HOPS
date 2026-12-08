@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
 )
 
@@ -326,7 +327,7 @@ func (r *Router) startLinkScan(w http.ResponseWriter, req *http.Request) {
 	plan, err := scanner.PlanScan()
 	if err != nil {
 		slog.Error("check all links: cannot load config", "component", "api", "error", err)
-		writeJSONError(w, "HOPS couldn't read your dashboards, so no links were checked. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusServiceUnavailable)
+		writeJSONError(w, "HOPS couldn't read your dashboards, so no links were checked. Reload the page; "+plainerr.IfItKeepsHappening+".", http.StatusServiceUnavailable)
 		return
 	}
 	// Tiles set to Inside HOPS also ask their site whether it lets this
@@ -339,7 +340,7 @@ func (r *Router) startLinkScan(w http.ResponseWriter, req *http.Request) {
 	}
 	var b [12]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't start the check", "Try again; if it keeps happening, see Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't start the check", plainerr.TryAgain, err)
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())

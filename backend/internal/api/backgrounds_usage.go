@@ -12,6 +12,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Settings › Backgrounds: where each background picture is used, and the
@@ -227,7 +228,7 @@ func (r *Router) handleBackgroundUsage(w http.ResponseWriter, req *http.Request)
 	}
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your backgrounds", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your backgrounds", plainerr.ReloadAgain, err)
 		return
 	}
 	files, filesErr := r.backgroundFiles(bgData.Images)

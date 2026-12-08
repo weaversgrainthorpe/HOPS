@@ -16,9 +16,17 @@ import (
 // Logs)") are gone, and the words are written once: in Go as the constant, in the browser as its twin LOGS_HAVE_REASON
 // (lib/utils/reportWhere.ts). A next step that sends the reader there ("if it keeps happening, see Settings › Logs") is
 // a step, not this statement, and stays.
+//
+// Review R26-4 (tenet 12, R29 7): "see Settings › Logs" is no step either: it names nothing the reader can do, and
+// the lines are gone at the next restart. A message gives a real step instead (try again, reload, the place to change
+// it) and, if it keeps happening, the one request for a report (IfItKeepsHappening, the browser's twin
+// IF_IT_KEEPS_HAPPENING); or, where it only says where the reason is, LogsHaveReason.
 
 // oldLogPointer is any of the older ways of pointing at the log.
 var oldLogPointer = regexp.MustCompile(`(?i)details? (are |is )?in Settings › Logs`)
+
+// seeTheLogs is the pointer that is no step (review R26-4), however it is cased or ended.
+var seeTheLogs = regexp.MustCompile(`(?i)\bsee Settings › Logs\b`)
 
 // logPointerWords are LogsHaveReason's own words, which only its definition and its browser twin may spell out.
 const logPointerWords = "Settings › Logs has the technical reason"
@@ -32,8 +40,12 @@ func otherLogPointers(rel, text string) []string {
 	var bad []string
 	for i, line := range strings.Split(text, "\n") {
 		at := rel + ":" + strconv.Itoa(i+1) + ": " + strings.TrimSpace(line)
+		t := strings.TrimSpace(line)
+		comment := strings.HasPrefix(t, "//") || strings.HasPrefix(t, "*") || strings.HasPrefix(t, "/*") || strings.HasPrefix(t, "<!--")
 		if oldLogPointer.MatchString(line) {
 			bad = append(bad, "an older log pointer: "+at)
+		} else if !comment && seeTheLogs.MatchString(line) {
+			bad = append(bad, "sends the reader to the log as a step (\"see Settings › Logs\"): "+at)
 		} else if strings.Contains(line, logPointerWords) && !logPointerHomes[rel] {
 			bad = append(bad, "spells out LogsHaveReason instead of using it: "+at)
 		}
@@ -95,7 +107,11 @@ func TestOtherLogPointersCanFail(t *testing.T) {
 		{"x.go", `const a = "It failed. Details are in Settings › Logs."`, 1},
 		{"x.go", `return "a read failed (details in Settings › Logs)"`, 1},
 		{"x.go", `return "the details are in Settings › Logs"`, 1},
-		{"x.ts", `'HOPS hit a problem. See Settings › Logs for what happened.'`, 0},
+		{"x.ts", `'HOPS hit a problem. See Settings › Logs for what happened.'`, 1},
+		{"x.go", `"Reload the page; if it keeps happening, see Settings › Logs."`, 1},
+		{"x.go", `const SeeLogs = "See Settings › Logs."`, 1},
+		{"x.go", `	// Reload the page; if it keeps happening, see Settings › Logs.`, 0},
+		{"x.go", `"Reload the page; " + plainerr.IfItKeepsHappening + "."`, 0},
 		{"x.svelte", `Settings › Logs has the technical reason, until HOPS next restarts.`, 1},
 		{"x.go", `const a = "It failed. " + plainerr.LogsHaveReason + "."`, 0},
 		{"backend/internal/plainerr/plainerr.go", `const LogsHaveReason = "Settings › Logs has the technical reason, until HOPS next restarts"`, 0},
@@ -103,5 +119,16 @@ func TestOtherLogPointersCanFail(t *testing.T) {
 		if got := otherLogPointers(c.rel, c.text); len(got) != c.want {
 			t.Errorf("%s: got %v, want %d", c.text, got, c.want)
 		}
+	}
+}
+
+// The steps a message ends with (review R26-4): the one request for a report, built on ReportWithLogs.
+func TestTheStepsEndInTheOneReportRequest(t *testing.T) {
+	want := "if it keeps happening, please report it in " + ReportWhere + ", with what Settings › Logs shows (until HOPS next restarts)"
+	if IfItKeepsHappening != want {
+		t.Errorf("IfItKeepsHappening = %q, want %q", IfItKeepsHappening, want)
+	}
+	if TryAgain != "Try again; "+want+"." || ReloadAgain != "Reload the page; "+want+"." {
+		t.Errorf("TryAgain = %q, ReloadAgain = %q", TryAgain, ReloadAgain)
 	}
 }

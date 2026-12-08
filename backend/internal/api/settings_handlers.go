@@ -12,6 +12,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -63,7 +64,7 @@ func settingsError(w http.ResponseWriter, err error, what, key string) {
 		writeJSONError(w, sentence(failure.Plain()), http.StatusInternalServerError)
 		return
 	}
-	writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't "+what, "Reload the page; if it keeps happening, see Settings › Logs.", err)
+	writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't "+what, plainerr.ReloadAgain, err)
 }
 
 // settingRefusalWords is a refused save's words with the setting named first, by the label its row has on

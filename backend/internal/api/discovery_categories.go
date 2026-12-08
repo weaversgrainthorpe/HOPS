@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Discovery categories (admin-only):
@@ -188,7 +189,7 @@ func writeDiscoveryCategoryError(w http.ResponseWriter, what string, err error) 
 		writeJSONError(w, err.Error(), http.StatusBadRequest)
 	default:
 		slog.Error("discovery: category "+what+" failed", "component", "discovery", "error", err)
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't "+what+" the category", "See Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't "+what+" the category", plainerr.TryAgain, err)
 	}
 }
 

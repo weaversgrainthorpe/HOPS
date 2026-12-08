@@ -426,7 +426,7 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 		// Every notice is shown meanwhile; the admin is told why hidden ones came back (Task 162, L5).
 		out = append(out, notice{
 			ID:     "dismissed-notices-unreadable",
-			Text:   "HOPS couldn't read which notices you hid, so notices you hid may show again. This goes once HOPS can read them; see Settings › Logs.",
+			Text:   "HOPS couldn't read which notices you hid, so notices you hid may show again. This goes once HOPS can read them. " + plainerr.ReloadAgain,
 			Level:  "warning",
 			Sticky: true,
 			Link:   logsPageLink,
@@ -490,7 +490,7 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 		if !known {
 			// Can't tell whether it is one: never "That's no longer on HOPS" for a read failure.
 			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't hide the notice: HOPS couldn't read its saved notices",
-				"Try again; if it keeps happening, see Settings › Logs.", armedErr, "notice", id)
+				plainerr.TryAgain, armedErr, "notice", id)
 			return
 		}
 		slog.Error("notices: cannot read the saved notices; hiding a known one anyway", "component", "api", "notice", id, "error", armedErr)
@@ -501,7 +501,7 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 	}
 	if _, err := r.db.Exec(`INSERT OR IGNORE INTO dismissed_notices (id) VALUES (?)`, id); err != nil {
 		slog.Error("notices: cannot store dismissal", "component", "api", "notice", id, "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't hide the notice", err, "Try again; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("Couldn't hide the notice", err, plainerr.TryAgain), http.StatusInternalServerError)
 		return
 	}
 	r.notices.dismiss(id)

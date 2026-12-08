@@ -17,6 +17,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -143,7 +144,7 @@ func (r *Router) copyBackgroundIn(ctx context.Context, raw string) copyOutcome {
 		if serr != nil {
 			slog.Error("background copy: could not save the picture", "component", "backgrounds", "host", u.Hostname(), "error", serr)
 		}
-		return copyOutcome{Kind: whySave, Reason: "HOPS couldn't save its copy (" + strings.TrimSuffix(words, ".") + "; see Settings › Logs)"}
+		return copyOutcome{Kind: whySave, Reason: "HOPS couldn't save its copy (" + strings.TrimSuffix(words, ".") + "; " + plainerr.LogsHaveReason + ")"}
 	}
 	return copyOutcome{URL: saved.URL, Created: created}
 }

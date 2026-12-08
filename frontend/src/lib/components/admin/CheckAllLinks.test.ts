@@ -84,7 +84,7 @@ describe('Check all links now', () => {
     vi.mocked(api.startLinkCheck).mockRejectedValue(new Error(''));
     render(CheckAllLinks);
     await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
-    expect((await screen.findByRole('alert')).textContent).toBe("Couldn't start the check: HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs.");
+    expect((await screen.findByRole('alert')).textContent).toBe("Couldn't start the check: HOPS didn't say why. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).");
   });
 
   it('a cancel that fails with no words from HOPS has one full stop (Task 72 fix round 1, I-2)', async () => {
@@ -95,7 +95,7 @@ describe('Check all links now', () => {
     render(CheckAllLinks);
     await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
     await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
-    await vi.waitFor(() => expect(seen).toContain("Couldn't cancel the check: HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs."));
+    await vi.waitFor(() => expect(seen).toContain("Couldn't cancel the check: HOPS didn't say why. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts)."));
     unsub();
   });
 

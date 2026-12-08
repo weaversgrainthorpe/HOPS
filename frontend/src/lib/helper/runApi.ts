@@ -16,6 +16,7 @@ import { SSEParser, type SSEMessage } from './sse';
 import { withCSRFHeader } from '$lib/utils/api';
 import { REFUSED_AS_INVALID } from '$lib/utils/answerText';
 import { formatDuration } from '$lib/utils/dateTime';
+import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
 
 
 /**
@@ -144,15 +145,15 @@ export const RUN_ERROR_MESSAGES: Record<RunErrorCode, string> = {
 	'run-unknown': "HOPS doesn't have this run any more: it ended over 10 minutes ago, or HOPS restarted.",
 	'tile-unknown': "This tile isn't on that dashboard any more. Reload the page.",
 	'not-a-script-tile': "This tile doesn't name a script to run. Edit the tile and choose one.",
-	'config-unreadable': "HOPS can't read its dashboards right now, so it can't run this. See Settings › Logs.",
+	'config-unreadable': `HOPS can't read its dashboards right now, so it can't run this. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`,
 	'json-only': 'HOPS refused the request: this page sent it in a form HOPS doesn\'t take. Reload the page.',
 	'bad-request': REFUSED_AS_INVALID,
-	'server-error': "HOPS hit a problem running this. See Settings › Logs.",
+	'server-error': `HOPS hit a problem running this. Try again; ${IF_IT_KEEPS_HAPPENING}.`,
 	'dashboard-unknown': "This dashboard isn't on HOPS any more. Reload the page.",
 	'sign-in-unreadable': "HOPS couldn't check your sign-in because it couldn't read its database, so nothing was run. Reload the page in a minute.",
 	csrf: "HOPS refused this because the page's sign-in check is out of date. Reload the page and try again.",
 	unreachable: "HOPS couldn't be reached. Check the connection to HOPS, then try again.",
-	http: "HOPS gave an answer this page didn't understand. Reload the page; if it keeps happening, see Settings › Logs.",
+	http: `HOPS gave an answer this page didn't understand. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`,
 	'stream-lost': "HOPS stopped sending this run's output and couldn't be asked again. The script may still be running.",
 	'display-failed': "This page couldn't show the run's output. The script carries on; reload the page to see it again."
 };

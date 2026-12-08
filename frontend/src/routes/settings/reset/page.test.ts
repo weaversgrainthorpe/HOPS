@@ -90,7 +90,7 @@ describe('/settings/reset', () => {
 		closeConfirmModal(true);
 		await waitFor(() => expect(seen.some((t) => t.startsWith('error:'))).toBe(true));
 		unsub();
-		expect(seen.find((t) => t.startsWith('error:'))).toBe("error:Couldn't do the factory reset: HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs. Nothing was changed.");
+		expect(seen.find((t) => t.startsWith('error:'))).toBe("error:Couldn't do the factory reset: HOPS didn't say why. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts). Nothing was changed.");
 	});
 
 	it('done but the reload failed: says exactly that, not "reset failed"', async () => {

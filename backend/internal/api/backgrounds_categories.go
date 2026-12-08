@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Background categories (Settings › Backgrounds' Manage categories dialog), checked as Settings › Icons checks its categories (icons_manage.go):
@@ -130,7 +131,7 @@ func (r *Router) handleBackgroundCategories(w http.ResponseWriter, req *http.Req
 	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your backgrounds", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your backgrounds", plainerr.ReloadAgain, err)
 		return
 	}
 	if req.Method == http.MethodGet {
@@ -184,7 +185,7 @@ func (r *Router) handleBackgroundCategories(w http.ResponseWriter, req *http.Req
 	cat := BackgroundCategory{ID: id, Name: name, Icon: icon}
 	bgData.Categories = append(bgData.Categories, cat)
 	if err := r.saveBackgroundData(bgData); err != nil {
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the change to your backgrounds", "See Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the change to your backgrounds", plainerr.TryAgain, err)
 		return
 	}
 	writeJSON(w, cat)
@@ -215,7 +216,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your backgrounds", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your backgrounds", plainerr.ReloadAgain, err)
 		return
 	}
 	at := backgroundCategoryIndex(bgData, categoryID)
@@ -258,7 +259,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 			bgData.Categories[at].Icon = icon
 		}
 		if err := r.saveBackgroundData(bgData); err != nil {
-			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the change to your backgrounds", "See Settings › Logs.", err)
+			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the change to your backgrounds", plainerr.TryAgain, err)
 			return
 		}
 		writeJSONSuccess(w)
@@ -300,7 +301,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 	}
 	bgData.Categories = append(bgData.Categories[:at], bgData.Categories[at+1:]...)
 	if err := r.saveBackgroundData(bgData); err != nil {
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the change to your backgrounds", "See Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the change to your backgrounds", plainerr.TryAgain, err)
 		return
 	}
 	writeJSON(w, map[string]any{"success": true, "moved": count})

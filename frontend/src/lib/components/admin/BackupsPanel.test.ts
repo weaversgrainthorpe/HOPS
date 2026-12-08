@@ -222,7 +222,7 @@ describe('BackupsPanel', () => {
     const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
     listed({ backups: [], problems: [], startupPending: true, startupPendingSince: since, startupPendingLate: true });
     render(BackupsPanel);
-    const text = await screen.findByText(/^HOPS has been making a backup \(the one it takes at start-up\) since .+\. If it doesn't finish, see Settings › Logs\.$/);
+    const text = await screen.findByText(/^HOPS has been making a backup \(the one it takes at start-up\) since .+\. If it doesn't finish, please report it in About HOPS \(the ⓘ in the top bar, or in its ☰ menu\) › Report issue, with what Settings › Logs shows \(until HOPS next restarts\)\.$/);
     expect(text).toBeTruthy();
   });
 

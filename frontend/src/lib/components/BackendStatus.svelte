@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
   import { onMount, onDestroy } from 'svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { get } from 'svelte/store';
@@ -110,7 +111,7 @@
         <span>No reply in {formatDuration(BACKEND_PROBE_TIMEOUT_MS)}</span>
         <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {:else if $backendStatus.status === 'error'}
-        <span>{$backendStatus.problem ?? 'HOPS answered with an error. See Settings › Logs.'}</span>
+        <span>{$backendStatus.problem ?? `HOPS answered with an error. Reload the page; ${IF_IT_KEEPS_HAPPENING}.`}</span>
         <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {/if}
     </div>

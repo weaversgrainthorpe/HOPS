@@ -280,13 +280,13 @@ describe('getBackendVersion', () => {
 describe('exportConfig failure text', () => {
 	afterEach(() => vi.unstubAllGlobals());
 	it("HOPS's JSON error is the reason", async () => {
-		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: "HOPS couldn't read your saved dashboards, so nothing was exported. See Settings › Logs." }), { status: 500, statusText: 'Internal Server Error' })));
-		await expect(exportConfig('json', 'all-dashboards')).rejects.toThrow("HOPS couldn't read your saved dashboards, so nothing was exported. See Settings › Logs.");
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: "HOPS couldn't read your saved dashboards, so nothing was exported. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts)." }), { status: 500, statusText: 'Internal Server Error' })));
+		await expect(exportConfig('json', 'all-dashboards')).rejects.toThrow("HOPS couldn't read your saved dashboards, so nothing was exported. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).");
 	});
 	it('no words of its own: a plain sentence, not statusText', async () => {
 		vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>bad gateway</html>', { status: 502, statusText: 'Bad Gateway' })));
 		const err = await exportConfig('json').catch((e: Error) => e);
-		expect((err as Error).message).toBe('HOPS hit a problem. See Settings › Logs for what happened.');
+		expect((err as Error).message).toBe('HOPS hit a problem. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).');
 		expect((err as Error).message).not.toContain('Bad Gateway');
 	});
 });

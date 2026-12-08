@@ -1,4 +1,5 @@
 // Standardized error handling utilities
+import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
 
 /**
  * An answer that means the backend can't be reached, not that it answered: a proxy in front of it
@@ -30,7 +31,7 @@ export function logWarn(message: string): void {
  * The one sentence for a failure HOPS gave no words for (an empty answer, a dropped connection): every
  * screen uses this, never its own "the request failed" or "HOPS gave no reason".
  */
-export const NO_REASON = "HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs.";
+export const NO_REASON = `HOPS didn't say why. Try again; ${IF_IT_KEEPS_HAPPENING}.`;
 
 /**
  * NO_REASON's first clause alone, for a reason shown in brackets while the page is already trying again
