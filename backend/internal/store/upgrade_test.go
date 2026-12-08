@@ -466,7 +466,11 @@ func checkUpgraded(t *testing.T, in *oldInst) {
   WHERE n.kind = 'upgrade-changes'`); n != len(all) {
 		t.Fatalf("%d rows for %d facts read back", n, len(all))
 	}
-	ordered, _ := orderLines(all)
+	where, err := readPlaceOrder(context.Background(), in.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ordered, _ := orderLines(all, where)
 	shown := alikeAsOne(ordered)
 	// (The report's other lines, round 29, are the notices the upgrade folded in, such as the pictures it couldn't
 	// keep: not upgrade_changes rows.)

@@ -608,9 +608,15 @@ FROM notices ORDER BY raised_at, id`)
 	if err != nil {
 		return nil, err
 	}
+	var where placeOrder
+	if len(lines) > 0 {
+		if where, err = readPlaceOrder(ctx, q); err != nil {
+			return nil, err
+		}
+	}
 	for id, cs := range lines {
 		if i, ok := at[id]; ok {
-			ordered, _ := orderLines(cs)
+			ordered, _ := orderLines(cs, where)
 			items := alikeAsOne(ordered)
 			out[i].Items = append(out[i].Items, items...)
 			for _, it := range items {

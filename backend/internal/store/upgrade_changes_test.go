@@ -41,7 +41,11 @@ func sameLines(t *testing.T, db *sql.DB, changes []Change) {
 	got := roundTrip(t, db, changes)
 	// R3.6c (owner, 2026-12-05, "Header + order"): the lines to look at are shown first, each group in the order
 	// the upgrade found them; lines that read the same are one (controller, 2026-12-06).
-	changes, _ = orderLines(changes)
+	where, err := readPlaceOrder(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes, _ = orderLines(changes, where)
 	for i := range changes {
 		for _, v := range []any{changes[i].Old, changes[i].New} {
 			if s, ok := v.(string); ok && len([]rune(s)) > maxValueRunes {

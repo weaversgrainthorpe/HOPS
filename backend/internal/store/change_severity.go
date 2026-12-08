@@ -1,6 +1,12 @@
 package store
 
-import "github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+import (
+	"context"
+	"slices"
+	"sort"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+)
 
 // How much each line of the upgrade's list matters to the reader (Ruling R29; owner, 2026-12-05, "Header + order":
 // lines to look at first, then the information-only ones, each ending "Nothing to do."). Two classes, one per kind
@@ -76,8 +82,12 @@ func (c Change) LookAt() bool {
 // detectorOrCategory: an entry of these lists can be made again, so its line says how.
 func detectorOrCategory(table string) bool { return table == "user_detectors" }
 
-// orderLines puts the lines to look at first, each group in the order the upgrade found them, and says how many.
-func orderLines(cs []Change) (ordered []Change, lookAt int) {
+// orderLines puts the lines to look at first and says how many; within each group, one order for every report, the
+// upgrade's and a restore's alike (controller, 2026-12-08, fix round 30; tenet 12): the lines about the pictures
+// themselves (Icons: …, Backgrounds: …) first, then the lines about no place, then the places in the order the screens
+// show them (where: by dashboard, then tab, then each folder holding it, then itself), then the places no longer
+// there; otherwise in the order they were found.
+func orderLines(cs []Change, where placeOrder) (ordered []Change, lookAt int) {
 	for _, c := range cs {
 		if c.LookAt() {
 			ordered = append(ordered, c)
@@ -89,5 +99,120 @@ func orderLines(cs []Change) (ordered []Change, lookAt int) {
 			ordered = append(ordered, c)
 		}
 	}
+	sortLines(ordered[:lookAt], where)
+	sortLines(ordered[lookAt:], where)
 	return ordered, lookAt
+}
+
+// sortLines orders one group of lines (orderLines), keeping the found order among equals.
+func sortLines(cs []Change, where placeOrder) {
+	rank := func(c Change) int {
+		switch {
+		case c.Place.Kind == "" && (c.Field == "icons" || c.Field == "backgrounds"):
+			return 0 // the picture itself, on Settings › Icons or Backgrounds
+		case c.Place.Kind == "":
+			return 1
+		case where.of(c) != nil:
+			return 2
+		}
+		return 3 // a place no longer there, or never on a screen
+	}
+	sort.SliceStable(cs, func(i, j int) bool {
+		ri, rj := rank(cs[i]), rank(cs[j])
+		if ri != rj || ri != 2 {
+			return ri < rj
+		}
+		return slices.Compare(where.of(cs[i]), where.of(cs[j])) < 0
+	})
+}
+
+// placeOrder is where each dashboard, tab, tile and folder is on the screens, by its kind and id: its dashboard's
+// position, its tab's, each folder's holding it (outermost first), then its own. A thing's own place comes before
+// what it holds (a shorter path first).
+type placeOrder map[string][]int
+
+func (w placeOrder) of(c Change) []int {
+	switch c.Place.Kind {
+	case PlaceDashboard:
+		return w["d\x00"+c.ID]
+	case PlaceTab:
+		return w["t\x00"+c.ID]
+	}
+	return w["i\x00"+c.ID]
+}
+
+// readPlaceOrder reads the positions of every dashboard, tab, tile and folder as they are now (placeOrder).
+func readPlaceOrder(ctx context.Context, q querier) (placeOrder, error) {
+	w := placeOrder{}
+	type item struct {
+		tab, parent string
+		pos         int
+	}
+	tabs := map[string][2]any{}
+	items := map[string]item{}
+	if err := eachRow(ctx, q, `SELECT id, position FROM dashboards`, func(s scanner) error {
+		var id string
+		var pos int
+		if err := s.Scan(&id, &pos); err != nil {
+			return err
+		}
+		w["d\x00"+id] = []int{pos}
+		return nil
+	}); err != nil {
+		return nil, failure(noticeReadFailed, "reading where the dashboards are", err)
+	}
+	if err := eachRow(ctx, q, `SELECT id, dashboard_id, position FROM tabs`, func(s scanner) error {
+		var id, dash string
+		var pos int
+		if err := s.Scan(&id, &dash, &pos); err != nil {
+			return err
+		}
+		tabs[id] = [2]any{dash, pos}
+		return nil
+	}); err != nil {
+		return nil, failure(noticeReadFailed, "reading where the tabs are", err)
+	}
+	for id, t := range tabs {
+		if d := w["d\x00"+t[0].(string)]; d != nil {
+			w["t\x00"+id] = []int{d[0], t[1].(int)}
+		}
+	}
+	if err := eachRow(ctx, q, `SELECT id, coalesce(tab_id, ''), coalesce(parent_folder_id, ''), position FROM items`,
+		func(s scanner) error {
+			var id string
+			var it item
+			if err := s.Scan(&id, &it.tab, &it.parent, &it.pos); err != nil {
+				return err
+			}
+			items[id] = it
+			return nil
+		}); err != nil {
+		return nil, failure(noticeReadFailed, "reading where the tiles and folders are", err)
+	}
+	var path func(id string, depth int) []int
+	path = func(id string, depth int) []int {
+		if p, ok := w["i\x00"+id]; ok {
+			return p
+		}
+		it, ok := items[id]
+		if !ok || depth > len(items) {
+			return nil
+		}
+		var up []int
+		if it.parent != "" {
+			up = path(it.parent, depth+1)
+		} else {
+			up = w["t\x00"+it.tab]
+		}
+		if up == nil {
+			return nil
+		}
+		p := append(append([]int(nil), up...), it.pos)
+		w["i\x00"+id] = p
+		return p
+	}
+	for id := range items {
+		path(id, 0)
+	}
+	return w, nil
 }
