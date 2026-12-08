@@ -245,7 +245,7 @@ func TestTheTidyUpLinesAreLoggedOnce(t *testing.T) {
 func TestTheLineWithNoWordsSaysToReportIt(t *testing.T) {
 	got := WordsFor(Change{Kind: "no-such-kind"})
 	want := "Your dashboards: HOPS changed something it has no words for here. This is a fault in HOPS, not something you did: please report it in " +
-		"About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. Nothing to do"
+		"About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. Nothing else to do"
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}

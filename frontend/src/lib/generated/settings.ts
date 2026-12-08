@@ -244,7 +244,7 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     type: "bool",
     default: "true",
     restartRequired: false,
-    description: "Lets a folder's slideshow background move from picture to picture. Untick to keep each folder on its first picture, still, which is kinder to slow devices. A dashboard can choose differently in its settings.",
+    description: "Lets a folder's slideshow background move from picture to picture. Untick to show only the first picture of each folder slideshow, which is kinder to slow devices. A dashboard can choose differently in its settings.",
   },
   {
     key: "display.animations",

@@ -1150,8 +1150,8 @@ func TestMovingFolderBackgroundsSaysWhatItDoes(t *testing.T) {
 	if !ok {
 		t.Fatal("no Moving folder backgrounds setting")
 	}
-	const want = "Lets a folder's slideshow background move from picture to picture. Untick to keep each folder on its first " +
-		"picture, still, which is kinder to slow devices. A dashboard can choose differently in its settings."
+	const want = "Lets a folder's slideshow background move from picture to picture. Untick to show only the first picture of " +
+		"each folder slideshow, which is kinder to slow devices. A dashboard can choose differently in its settings."
 	if d.Description != want {
 		t.Errorf("got  %q\nwant %q", d.Description, want)
 	}
