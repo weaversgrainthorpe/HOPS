@@ -17,6 +17,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
@@ -126,7 +127,9 @@ func (f *UpgradeFailure) Error() string  { return f.Plain() }
 func (f *UpgradeFailure) Unwrap() error  { return f.Err }
 
 // AsksForReport: what to do is to report the problem (the page then gives the address to report it at).
-func (f *UpgradeFailure) AsksForReport() bool { return f.ToDo == upgradeConvertToDo }
+func (f *UpgradeFailure) AsksForReport() bool {
+	return strings.HasSuffix(f.ToDo, plainerr.ReportWithLogFile)
+}
 
 // backupPlace names the safety backup as Settings › Backups shows it (one name, owner 2026-11-28).
 func backupPlace(release string) string {
@@ -157,7 +160,7 @@ const (
 		"HOPS you had before still opens it"
 	upgradeBackupToDo = "The cause is often a full disk, or HOPS not being allowed to write to its backups folder: put " +
 		"that right, then start HOPS again"
-	upgradeConvertToDo = "The HOPS you had before still opens your data. Please report the problem"
+	upgradeConvertToDo = "The HOPS you had before still opens your data. Please report the problem, " + plainerr.ReportWithLogFile
 	upgradeVersionWhat = "This HOPS doesn't know its own version, so it didn't change your data" // the version: in HOPS's log
 	upgradeVersionToDo = "Install a release of HOPS (from https://github.com/weaversgrainthorpe/HOPS/releases), then start it again"
 	// upgradeUnreadableToDo: HOPS couldn't read part of its own data. Said on the can't-start page, where Settings isn't

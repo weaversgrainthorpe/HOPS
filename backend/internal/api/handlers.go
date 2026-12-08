@@ -1630,7 +1630,7 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 	// The Sample must pass the same checks as a save, or nothing is reset.
 	if err := sampleSaveProblem(r.settings); err != nil {
 		slog.Error("factory reset refused: the built-in Sample fails the save checks", "component", "api", "error", err)
-		writeJSONError(w, plainFailureNext(factoryResetSampleLead, err, "See Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, factoryResetSampleRefusal, http.StatusInternalServerError)
 		return
 	}
 
@@ -2058,8 +2058,9 @@ func verifyProblems(err error) string {
 	return err.Error()
 }
 
-// factoryResetSampleLead is Factory reset's refusal when the built-in Sample fails HOPS's own check.
-const factoryResetSampleLead = "Factory reset didn't run (nothing was changed): HOPS's starting Sample dashboard is damaged in this version. Please report it in " + plainerr.ReportWhere
+// factoryResetSampleRefusal is Factory reset's refusal when the built-in Sample fails HOPS's own check.
+// It asks for a report with where the cause is (review R24-4): checkSample logged it.
+const factoryResetSampleRefusal = "Factory reset didn't run (nothing was changed): HOPS's starting Sample dashboard is damaged in this version. Please report it" + plainerr.ReportWithLogs + "."
 
 // Test seam (tenet 2: nil, and doing nothing, unless a test sets it): importMigrationCheckForTest stands in for HOPS's
 // own check of a HOPS 2 dashboard's conversion at import (VerifyMigrationFull), so a test can make it fail.

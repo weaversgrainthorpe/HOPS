@@ -71,3 +71,12 @@ func Reason(err error) string {
 	}
 	return "the details are in Settings › Logs"
 }
+
+// ReportWithLogs is the one way a report is asked for while Settings is open (review R24-4): "please report it" +
+// ReportWithLogs. Since the Details folds went (owner, 2026-12-08), the cause is only in HOPS's log, which Settings ›
+// Logs shows until HOPS next restarts.
+const ReportWithLogs = " in " + ReportWhere + ", with what Settings › Logs shows (until HOPS next restarts)"
+
+// ReportWithLogFile is the same on the can't-start page, where Settings isn't open (review R24-4): HOPS's own log,
+// which the Installation & Deployment Guide's Logs section finds (journalctl, docker logs, the console).
+const ReportWithLogFile = "with HOPS's log: the Installation & Deployment Guide, Logs, says where it is"

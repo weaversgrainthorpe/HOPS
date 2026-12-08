@@ -78,7 +78,7 @@ func reportsWithoutWhere(path string, src []byte) []string {
 			}
 			j = k
 		}
-		if names["ReportWhere"] {
+		if names["ReportWhere"] || names["ReportWithLogs"] { // ReportWithLogs is built on ReportWhere (review R24-4)
 			continue
 		}
 		if want, ok := reportsOnTheCantStartPage[path]; ok && strings.Contains(v, want) {

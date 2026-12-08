@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -294,9 +293,9 @@ func TestAddTilesFaultIsPlain(t *testing.T) {
 
 // R18-1: Factory reset refused for a damaged Sample says where to report it.
 func TestFactoryResetSampleRefusalSaysWhere(t *testing.T) {
-	got := plainFailureNext(factoryResetSampleLead, errors.New("a stand-in problem"), "See Settings › Logs.")
+	got := factoryResetSampleRefusal
 	t.Logf("FACTORY RESET refusal (the Sample fails HOPS's own check): %s", got)
-	const want = "Factory reset didn't run (nothing was changed): HOPS's starting Sample dashboard is damaged in this version. Please report it in " + r19Where + ". See Settings › Logs."
+	const want = "Factory reset didn't run (nothing was changed): HOPS's starting Sample dashboard is damaged in this version. Please report it in " + r19Where + ", with what Settings › Logs shows (until HOPS next restarts)."
 	if got != want {
 		t.Errorf("got %q\nwant %q", got, want)
 	}

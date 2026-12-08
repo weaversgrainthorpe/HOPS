@@ -560,7 +560,7 @@ func (c *checker) note(w string, n *Note) {
 
 // couldntCheckWords is a check's words for a value HOPS has no rule for: a fault in HOPS.
 func couldntCheckWords(what string) string {
-	return "HOPS couldn't check its " + what + "; please report this in " + plainerr.ReportWhere
+	return "HOPS couldn't check its " + what + "; please report this" + plainerr.ReportWithLogs
 }
 
 // col checks value against the rule of table.column (the schema's own Col, so the rule is written

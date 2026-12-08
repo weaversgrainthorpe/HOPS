@@ -116,8 +116,10 @@ describe('MigrationFailed advice', () => {
     expect(
       screen.getByText('HOPS 3.1 still opens your data as before, so you can go back to it until this is fixed.')
     ).toBeTruthy();
+    // The cause is only in HOPS's log, and Settings may not open: the line says where the log is (review R24-4).
     expect(screen.getByTestId('report-line').textContent!.replace(/\s+/g, ' ').trim()).toBe(
-      'Please report the problem at github.com/weaversgrainthorpe/HOPS/issues.');
+      "Please report the problem at github.com/weaversgrainthorpe/HOPS/issues, with HOPS's log: the Installation & Deployment Guide, Logs, says where it is.");
+    expect(screen.getByTestId('report-line').textContent).not.toContain('Settings › Logs');
     expect(screen.getByRole('link', { name: 'github.com/weaversgrainthorpe/HOPS/issues' }).getAttribute('target')).toBeNull();
     expect(screen.queryByText(/2\.2\.1/)).toBeNull();
     expect(screen.queryByText(/complete copy of your HOPS 2 data/)).toBeNull();

@@ -66,7 +66,7 @@ func refusedScan(what, detail string) *Refused {
 }
 
 const scanBadValue = "it holds a value HOPS doesn't know. This is a fault in HOPS: restart HOPS from Settings › Global " +
-	"settings, and if it keeps happening, please report it in " + plainerr.ReportWhere
+	"settings, and if it keeps happening, please report it" + plainerr.ReportWithLogs
 
 // FileFacts are what a file check's upload read from its file (today's FileUploadNotes).
 type FileFacts struct {

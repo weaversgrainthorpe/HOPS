@@ -5,6 +5,7 @@
   import Icon from '@iconify/svelte';
   import Button from './shared/Button.svelte';
   import LoginDialog from './LoginDialog.svelte';
+  import { REPORT_WITH_LOG_FILE } from '$lib/utils/reportWhere';
 
   interface Props {
     /** Signed in on Settings: link straight to the Backups page. */
@@ -101,7 +102,8 @@
   <!-- Where to report, wherever the page asks for a report (R5); it opens in this tab (R8: the owner's "no new tab"). -->
   <p data-testid="report-line">
     {$migrationFailureKind === 'upgrade' ? 'Report it at' : 'Please report the problem at'}
-    <a href="https://github.com/weaversgrainthorpe/HOPS/issues">github.com/weaversgrainthorpe/HOPS/issues</a>.
+    <a href="https://github.com/weaversgrainthorpe/HOPS/issues">github.com/weaversgrainthorpe/HOPS/issues</a>{#if $migrationFailureKind !== 'upgrade'}, {REPORT_WITH_LOG_FILE}{/if}.
+    <!-- The upgrade's own words already say where HOPS's log is (store.upgradeConvertToDo; review R24-4). -->
   </p>
   {/if}
   <p>

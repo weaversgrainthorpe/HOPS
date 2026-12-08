@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -41,7 +42,7 @@ func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 	}
 	// A convert failure asks for a report: the page gives the address.
 	if out := outcomeOf(&store.UpgradeResult{}, &store.UpgradeFailure{Kind: store.UpgradeFailConvert, What: "The upgrade stopped",
-		ToDo: "The HOPS you had before still opens your data. Please report the problem"}, "3.2.0"); !out.Report {
+		ToDo: "The HOPS you had before still opens your data. Please report the problem, " + plainerr.ReportWithLogFile}, "3.2.0"); !out.Report {
 		t.Fatalf("convert: %+v", out)
 	}
 	if out := outcomeOf(nil, errors.New("boom"), "3.2.0"); !out.Failed || out.Detail != "boom" || out.Plain == "" {

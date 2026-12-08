@@ -11,10 +11,10 @@ func TestStoreReportsSayWhere(t *testing.T) {
 	const where = "About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue"
 	_, todo := restoreCauseWords(RestoreStepConvert)
 	for _, c := range []struct{ what, got, want string }{
-		{"a scan holding a value HOPS doesn't know", scanBadValue, "it holds a value HOPS doesn't know. This is a fault in HOPS: restart HOPS from Settings › Global settings, and if it keeps happening, please report it in " + where},
-		{"a restore's conversion failed (the notice)", todo, "Choose another backup on Settings › Backups, and please report this one in " + where},
-		{"a restore's conversion failed", restoreConvertFailed, "the backup is from an older HOPS, and HOPS couldn't convert it to the form it uses now, so nothing was restored. Choose another backup on Settings › Backups, and please report this one in " + where},
-		{"a value HOPS has no rule for", couldntCheckWords("address"), "HOPS couldn't check its address; please report this in " + where},
+		{"a scan holding a value HOPS doesn't know", scanBadValue, "it holds a value HOPS doesn't know. This is a fault in HOPS: restart HOPS from Settings › Global settings, and if it keeps happening, please report it in " + where + ", with what Settings › Logs shows (until HOPS next restarts)"},
+		{"a restore's conversion failed (the notice)", todo, "Choose another backup on Settings › Backups, and please report this one in " + where + ", with what Settings › Logs shows (until HOPS next restarts)"},
+		{"a restore's conversion failed", restoreConvertFailed, "the backup is from an older HOPS, and HOPS couldn't convert it to the form it uses now, so nothing was restored. Choose another backup on Settings › Backups, and please report this one in " + where + ", with what Settings › Logs shows (until HOPS next restarts)"},
+		{"a value HOPS has no rule for", couldntCheckWords("address"), "HOPS couldn't check its address; please report this in " + where + ", with what Settings › Logs shows (until HOPS next restarts)"},
 	} {
 		t.Logf("REPORT (%s): %s", c.what, c.got)
 		if c.got != c.want {
@@ -29,7 +29,7 @@ func TestRestoreThatCantConvertNoticeWhole(t *testing.T) {
 	const where = "About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue"
 	const rest = "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now. HOPS is still running on " +
 		"the data it had before. Choose another backup on Settings › Backups, and please report this one in " +
-		where + ". The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with the down-arrow button (Download) and the bin button (Delete)."
+		where + ", with what Settings › Logs shows (until HOPS next restarts). The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with the down-arrow button (Download) and the bin button (Delete)."
 	at := time.Date(2026, 12, 7, 16, 0, 0, 0, time.UTC).Unix()
 	made := time.Date(2025, 11, 30, 6, 0, 0, 0, time.UTC).Unix()
 	kept := []NoticeItem{{Subject: "x", Kind: itemCopyKept}}

@@ -1030,18 +1030,27 @@ With no `hops.db` at all, HOPS starts fresh with the Sample dashboard and
 
 ### Logs
 
-**Settings › Logs** shows what HOPS has been doing, with **Copy** and
-**Download .txt** for when you ask for help. The same lines go to:
+**Settings › Logs** shows what HOPS has been doing since it last started,
+with **Copy**, **Download text** and **Download JSON** for when you ask for
+help. It keeps the lines only until HOPS next restarts, and it can't be
+opened when HOPS can't start. HOPS's log is also kept outside HOPS, where
+you started it:
 
-```bash
-# install.sh / systemd service
-sudo journalctl -u hops -f
+- **Linux install script, Proxmox container, or your own systemd unit:**
+  on the computer that runs HOPS (in the Proxmox container: `pct enter <ID>`
+  on the host first), open a terminal and run
+  `journalctl -u hops --since today` (with `sudo` in front if you aren't
+  root).
+- **Docker:** in the folder with your `docker-compose.yml`, run
+  `docker compose logs hops`.
+- **Windows (NSSM):** the file you named with `AppStdout` (for example
+  `C:\hops\logs\hops.log`). Without it, Windows keeps no copy: set it as in
+  [Windows (NSSM)](#windows-nssm) step 3, then restart the service.
+- **macOS, or run by hand:** the terminal window HOPS runs in (or the
+  file your launchd job's `StandardOutPath` names).
 
-# Docker
-docker compose logs -f
-
-# Run by hand: the terminal
-```
+When you report a problem, include the lines from around the time it
+happened.
 
 ---
 

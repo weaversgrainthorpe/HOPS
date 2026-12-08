@@ -156,7 +156,7 @@ WHERE p.event = 'restore' AND p.happened_at = ? ORDER BY r.position`, func(s sca
 
 // restoreConvertFailed: the conversion of an older backup at its restore failed.
 const restoreConvertFailed = "the backup is from an older HOPS, and HOPS couldn't convert it to the form it uses now, so " +
-	"nothing was restored. Choose another backup on Settings › Backups, and please report this one in " + plainerr.ReportWhere
+	"nothing was restored. Choose another backup on Settings › Backups, and please report this one" + plainerr.ReportWithLogs
 
 // restoredFolder is the "old data folder" of a restored backup: its picture names (each found in HOPS's
 // pictures folder by its fingerprint) and its backgrounds list, read from the staged copy.
