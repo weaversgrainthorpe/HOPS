@@ -487,6 +487,10 @@ type ShownNotice struct {
 	Words      string
 	// LookAt: how many lines of the upgrade's list the reader may want to look at; they come first in Items.
 	LookAt int
+	// Report: an upgrade's or a restore's one report (round 29); ReportFile: its file's name in the reports folder
+	// ("" when none was written yet).
+	Report     bool
+	ReportFile string
 }
 
 // noticeDetailLog is the log message of a notice's technical side (LogNoticeDetail).

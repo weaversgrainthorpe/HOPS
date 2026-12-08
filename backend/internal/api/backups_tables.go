@@ -663,10 +663,8 @@ func (r *Router) handleUploadBackupTables(w http.ResponseWriter, req *http.Reque
 	} else {
 		out.Count = cnt
 	}
-	// A damaged or incomplete archive was refused above; only a bare database (no pictures in it) is warned of.
-	if res.NoPictures {
-		out.Warning = database.LegacyUploadWarning
-	}
+	// Pictures it couldn't bring (a bare database holds none): kept without them, and said (owner "a", 2026-12-08).
+	out.Warning = store.AddedWarning(res)
 	writeJSON(w, out)
 }
 

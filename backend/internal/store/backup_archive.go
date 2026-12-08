@@ -12,11 +12,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
@@ -439,6 +441,10 @@ type AddedBackup struct {
 	NoPictures bool
 	// Pictures: how many pictures came with it.
 	Pictures int
+	// PicturesLeftOut: how many pictures the backup uses that it couldn't bring (missing from the file, broken, not a
+	// real picture, or not matching its record): it is kept without them, and a restore shows the plain icon or
+	// background in their place and lists where (owner "a", 2026-12-08).
+	PicturesLeftOut int
 	// OldForm: the backup is from an earlier HOPS ("" when it is in this HOPS's form); a restore converts it.
 	OldForm string
 	// MadeAtUnknown: the file didn't say when the backup was made (or said a time still to come): it is listed as
@@ -533,6 +539,27 @@ type addInput struct {
 	format  int   // the archive's format (0 for a bare database)
 	// pictures: the archive's picture entries, with the fingerprint its manifest gives each.
 	pictures []archivePicture
+	// leftOut: the archive's pictures it doesn't bring whole (missing from it, or not matching its manifest), each
+	// with why, for HOPS's log; the backup is kept without them (owner "a", 2026-12-08).
+	leftOut []leftOutPicture
+}
+
+// leftOutPicture is a picture an added backup couldn't bring, and why (for HOPS's log only).
+type leftOutPicture struct{ name, why string }
+
+// changedDetail is what exactly a damaged-or-incomplete refusal found, for HOPS's log.
+func changedDetail(err error) string {
+	var nu *NotUsableBackup
+	if errors.As(err, &nu) && nu.Err != nil {
+		return nu.Err.Error()
+	}
+	return err.Error()
+}
+
+// isChangedArchive: err is the damaged-or-incomplete refusal (a picture's own fault, when about a picture).
+func isChangedArchive(err error) bool {
+	var nu *NotUsableBackup
+	return errors.As(err, &nu) && nu.Why == archiveChanged
 }
 
 type archivePicture struct {
@@ -568,18 +595,27 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 		if err != nil {
 			return nil, failure(addFromFileFailed, "reading which pictures the backup needs", err)
 		}
-	} else if len(in.pictures) > 0 && in.format == archiveFormatOld {
-		// Only an archive an earlier HOPS made names its pictures by their old addresses. HOPS's own download
-		// (format 2) names them by fingerprint, and the backup's copy already carries its names from when it was
-		// first added: never written over, so a downloaded old backup comes back as it went.
-		if err := writeOldPictureNames(ctx, in.plain, in.pictures); err != nil {
-			return nil, err
-		}
 	}
-	// The archive's pictures are checked against its manifest before the duplicate check below, so a damaged copy of
-	// a backup HOPS lists is refused as damaged, never as one HOPS already has (the controller's ruling on review N1).
+	// The archive's pictures are checked against its manifest: one that doesn't match is left out, and the backup comes
+	// without it (owner "a", 2026-12-08).
+	whole := in.pictures[:0:0]
 	for _, p := range in.pictures {
 		if err := checkArchivePicture(p); err != nil {
+			if !isChangedArchive(err) {
+				return nil, err
+			}
+			in.leftOut = append(in.leftOut, leftOutPicture{p.entry.Name, changedDetail(err)})
+			continue
+		}
+		whole = append(whole, p)
+	}
+	in.pictures = whole
+	if form != FormNew && len(in.pictures) > 0 && in.format == archiveFormatOld {
+		// Only an archive an earlier HOPS made names its pictures by their old addresses. HOPS's own download
+		// (format 2) names them by fingerprint, and the backup's copy already carries its names from when it was
+		// first added: never written over, so a downloaded old backup comes back as it went. A picture left out has
+		// no name, so the restore's conversion finds it missing and says where it was used.
+		if err := writeOldPictureNames(ctx, in.plain, in.pictures); err != nil {
 			return nil, err
 		}
 	}
@@ -622,12 +658,19 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 		return nil, failure(addFromFileFailed, "putting the backup in place", err)
 	}
 	var id int64
+	var leftOut []leftOutPicture
+	var usedLeftOut int
 	err = s.pictures.withPicturesAs(ctx, s.db, addFromFileFailed, "adding the backup's pictures", func(tx *sql.Tx, add *Adder) error {
+		leftOut, usedLeftOut = append([]leftOutPicture(nil), in.leftOut...), 0
 		have := map[string]bool{}
 		for _, p := range in.pictures {
 			path, size, err := unpackArchivePicture(p, work)
 			if err != nil {
-				return err
+				if !isChangedArchive(err) {
+					return err
+				}
+				leftOut = append(leftOut, leftOutPicture{p.entry.Name, changedDetail(err)})
+				continue
 			}
 			_, kerr := add.KeptFile(path, p.sha, size)
 			_ = os.Remove(path) // copied in (or refused); the work folder goes too, when the add ends
@@ -636,9 +679,9 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 				if !errors.As(kerr, &refused) { // a failure of HOPS's own, not a refusal of the picture itself
 					return kerr
 				}
-				// Something that isn't a real picture: the backup is damaged, and nothing of it is kept (the
-				// transaction rolls back, and its file is removed below).
-				return changedArchive("%s isn't a picture HOPS can use: %s", p.entry.Name, refused.Detail())
+				// Something that isn't a real picture: left out, and the backup comes without it (owner "a", 2026-12-08).
+				leftOut = append(leftOut, leftOutPicture{p.entry.Name, "it isn't a picture HOPS can use: " + refused.Detail()})
+				continue
 			}
 			have[p.sha] = true
 			out.Pictures++
@@ -653,13 +696,12 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 				switch {
 				case n == 1:
 					record = append(record, sha)
-				case !in.bare:
-					// An archive holds every picture its backup uses (or its manifest says it was made without one,
-					// refused above): one that isn't there, nor in HOPS, makes it incomplete.
-					return changedArchive("the backup uses a picture the archive doesn't hold (%s)", sha)
+				default:
+					// Neither the archive nor HOPS holds it (or a bare database, which holds no pictures): the backup
+					// comes without it, and a restore shows the plain icon or background in its place and lists where
+					// (owner "a", 2026-12-08).
+					usedLeftOut++
 				}
-				// A bare database holds no pictures (its warning says so): one HOPS doesn't have shows as missing
-				// after a restore.
 			}
 		} else {
 			for sha := range have {
@@ -683,6 +725,16 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 		return nil, err
 	}
 	out.Backup = *b
+	// How many pictures it uses that it couldn't bring: in this HOPS's form, the ones it uses that neither the file
+	// nor HOPS has; in an older form, the file's own pictures it couldn't bring (its conversion finds the rest).
+	out.PicturesLeftOut = usedLeftOut
+	if form != FormNew {
+		out.PicturesLeftOut = len(leftOut)
+	}
+	for _, l := range leftOut { // logged once, here; the restore's report says where each was used
+		slog.Warn("an added backup came without one of its pictures; a restore shows the plain icon or background in its place",
+			"component", "backup", "backup", name, "picture", l.name, "why", l.why)
+	}
 	return out, nil
 }
 
@@ -871,7 +923,12 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 			return changedArchive("the manifest lists %q twice", f.Path)
 		}
 		if entries[f.Path] == nil {
-			return changedArchive("the manifest lists %q but the archive doesn't have it", f.Path)
+			if f.Path == archiveDBName {
+				return changedArchive("the manifest lists %q but the archive doesn't have it", f.Path)
+			}
+			// A picture the archive doesn't hold: left out (owner "a", 2026-12-08).
+			in.leftOut = append(in.leftOut, leftOutPicture{f.Path, "the manifest lists it but the archive doesn't have it"})
+			continue
 		}
 		listed[f.Path] = f
 	}
@@ -880,10 +937,9 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 			return changedArchive("the archive has %q, which its manifest doesn't list", name)
 		}
 	}
-	if len(man.Missing) > 0 {
-		// The HOPS that made it didn't have these pictures' files: the backup is incomplete (owner, 2026-12-08).
-		return changedArchive("the manifest says it was made without %d of its pictures (%s)", len(man.Missing),
-			trunc(strings.Join(man.Missing[:min(len(man.Missing), maxListedInAnswers)], ", ")))
+	for _, m := range man.Missing {
+		// The HOPS that made it didn't have this picture's file: the backup comes without it (owner "a", 2026-12-08).
+		in.leftOut = append(in.leftOut, leftOutPicture{m, "the HOPS that made the backup didn't have its file"})
 	}
 	if err := extractChecked(entries[archiveDBName], listed[archiveDBName], in.plain, lim.Total, words); err != nil {
 		return err
@@ -898,14 +954,17 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 			continue
 		}
 		if man.FormatVersion == archiveFormatNow {
-			// The name says the fingerprint; it must be the one the manifest gives.
+			// The name says the fingerprint; it must be the one the manifest gives, else the picture is left out.
 			if sha, _, _ := strings.Cut(strings.TrimPrefix(name, archivePictures), "."); sha != listed[name].SHA256 {
-				return changedArchive("the archive's picture %q isn't named by its fingerprint (the archive was changed or damaged)", name)
+				in.leftOut = append(in.leftOut, leftOutPicture{name, "it isn't named by its fingerprint (changed or damaged)"})
+				continue
 			}
 		}
 		f := entries[name]
 		if int64(f.UncompressedSize64) != listed[name].Size {
-			return changedArchive("%s is %d bytes but the manifest says %d (the archive was changed or damaged)", name, f.UncompressedSize64, listed[name].Size)
+			in.leftOut = append(in.leftOut, leftOutPicture{name, fmt.Sprintf("it is %d bytes but the manifest says %d (changed or damaged)",
+				f.UncompressedSize64, listed[name].Size)})
+			continue
 		}
 		// No limit of its own (owner, 2026-12-08): the whole archive's contents are within the file's limit (checked
 		// above), and each picture is read through with at most its listed size plus one byte.
@@ -1108,4 +1167,21 @@ func readHead(path string, n int) ([]byte, error) {
 		return nil, err
 	}
 	return head[:got], nil
+}
+
+// AddedWarning is what Add a backup from a file says of pictures the backup couldn't bring ("" when it came whole):
+// how many, what a restore does with them, and where it says which (owner "a", 2026-12-08; R29).
+func AddedWarning(a *AddedBackup) string {
+	const after = "shows the plain icon or background, and the restore's report says where"
+	switch {
+	case a.NoPictures:
+		return "This file holds no pictures. If you restore it, any icon or background it uses that HOPS doesn't have " + after
+	case a.PicturesLeftOut == 1:
+		return "1 picture it uses wasn't in the file whole, so HOPS kept the backup without it. If you restore it, what used " +
+			"that picture " + after
+	case a.PicturesLeftOut > 1:
+		return counted.Text(a.PicturesLeftOut) + " pictures it uses weren't in the file whole, so HOPS kept the backup without " +
+			"them. If you restore it, what used those pictures " + after
+	}
+	return ""
 }

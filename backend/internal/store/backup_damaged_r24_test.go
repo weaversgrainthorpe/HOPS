@@ -54,20 +54,48 @@ func TestTheDamagedBackupWordsSayWhatToDo(t *testing.T) {
 	}
 }
 
-// A manifest that lists a picture as not in the archive (the HOPS that made it didn't have its file): damaged.
-func TestABackupMadeWithoutOneOfItsPicturesIsRefusedAsDamaged(t *testing.T) {
+// Round 29 (owner "a", 2026-12-08, narrowing the ruling above): "a HOPS backup whose listed picture is missing,
+// broken or doesn't match is ACCEPTED: those pictures become the plain icon/background, and HOPS lists which
+// tiles/dashboards were affected and logs it. A backup is refused only when its data itself ... is damaged and can't be
+// repaired." Adding it stores it, without those pictures; the restore's report says where they were used.
+
+// wantAddedWithout: added and listed, with leftOut pictures left out, none of the shas in HOPS.
+func wantAddedWithout(t *testing.T, f *backupFixture, added *AddedBackup, err error, leftOut int, shas ...string) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("AddFromFile: %v (%s); want it accepted", err, detailOf(err))
+	}
+	if added.PicturesLeftOut != leftOut {
+		t.Errorf("PicturesLeftOut %d, want %d", added.PicturesLeftOut, leftOut)
+	}
+	if n := count(t, f.db, `SELECT count(*) FROM backups WHERE file_name = ?`, added.Backup.FileName); n != 1 {
+		t.Errorf("the backup isn't listed")
+	}
+	for _, sha := range shas {
+		if n := count(t, f.db, `SELECT count(*) FROM picture_files WHERE sha256 = ?`, sha); n != 0 {
+			t.Errorf("the left-out picture %s is in HOPS", sha[:8])
+		}
+	}
+}
+
+// A manifest that lists a picture as not in the archive (the HOPS that made it didn't have its file): accepted.
+func TestABackupMadeWithoutOneOfItsPicturesIsAccepted(t *testing.T) {
 	f := newBackupFixture(t)
 	b := f.make(t, backupByYou)
 	e := zipEntries(t, buildArchive(t, f, b.FileName))
-	setManifest(t, e, func(m *ArchiveManifest) { m.Missing = append(m.Missing, "pictures/"+strings.Repeat("a", 64)+".png") })
-	mustExec(t, f.db, `DELETE FROM backups`) // so the archive isn't a duplicate of a listed backup
-	files := backupFilesIn(t, f.s.Dir())
-	_, err := f.s.AddFromFile(context.Background(), bytes.NewReader(rezip(t, e)), testLimits)
-	wantRefusedAsDamaged(t, f, err, "says it was made without", 0, files)
+	pic := "pictures/" + f.sha + ".png"
+	delete(e, pic)
+	setManifest(t, e, func(m *ArchiveManifest) {
+		m.Files = slices.DeleteFunc(m.Files, func(a ArchiveFile) bool { return a.Path == pic })
+		m.Missing = append(m.Missing, pic)
+	})
+	other := newBackupFixtureWithout(t)
+	added, err := other.s.AddFromFile(context.Background(), bytes.NewReader(rezip(t, e)), testLimits)
+	wantAddedWithout(t, other, added, err, 1, f.sha)
 }
 
-// A picture inside the archive that isn't a real picture (its manifest matches it): damaged, never skipped.
-func TestABackupHoldingSomethingThatIsntAPictureIsRefusedAsDamaged(t *testing.T) {
+// A picture inside the archive that isn't a real picture (its manifest matches it): left out, the backup accepted.
+func TestABackupHoldingSomethingThatIsntAPictureIsAcceptedWithoutIt(t *testing.T) {
 	f := newBackupFixture(t)
 	b := f.make(t, backupByYou)
 	e := zipEntries(t, buildArchive(t, f, b.FileName))
@@ -83,14 +111,14 @@ func TestABackupHoldingSomethingThatIsntAPictureIsRefusedAsDamaged(t *testing.T)
 			}
 		}
 	})
-	mustExec(t, f.db, `DELETE FROM backups`)
-	files := backupFilesIn(t, f.s.Dir())
-	_, err := f.s.AddFromFile(context.Background(), bytes.NewReader(rezip(t, e)), testLimits)
-	wantRefusedAsDamaged(t, f, err, "isn't a picture HOPS can use", 0, files)
+	other := newBackupFixtureWithout(t)
+	added, err := other.s.AddFromFile(context.Background(), bytes.NewReader(rezip(t, e)), testLimits)
+	// The backup uses the router picture, which neither the archive (it holds the notes instead) nor HOPS has.
+	wantAddedWithout(t, other, added, err, 1, fingerprint(fake), f.sha)
 }
 
-// A backup in this HOPS's form whose database uses a picture that isn't in the archive (nor in HOPS): incomplete.
-func TestABackupWithoutAPictureItUsesIsRefusedAsDamaged(t *testing.T) {
+// A backup in this HOPS's form whose database uses a picture that isn't in the archive (nor in HOPS): accepted.
+func TestABackupWithoutAPictureItUsesIsAccepted(t *testing.T) {
 	f := newBackupFixture(t)
 	ctx := context.Background()
 	extra := pngBytes("extra")
@@ -108,9 +136,73 @@ func TestABackupWithoutAPictureItUsesIsRefusedAsDamaged(t *testing.T) {
 		m.Files = slices.DeleteFunc(m.Files, func(a ArchiveFile) bool { return a.Path == gone })
 	})
 	other := newBackupFixture(t) // has the router picture, not the extra one
-	files := backupFilesIn(t, other.s.Dir())
-	_, err := other.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
-	wantRefusedAsDamaged(t, other, err, "uses a picture the archive doesn't hold", 0, files)
+	added, err := other.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
+	wantAddedWithout(t, other, added, err, 1, fingerprint(extra))
+}
+
+// A picture changed after the manifest was written (its size or fingerprint no longer match, or its name isn't its
+// fingerprint): left out, the backup accepted; the other pictures come in.
+func TestABackupWithABrokenPictureIsAcceptedWithoutIt(t *testing.T) {
+	f := newBackupFixture(t)
+	b := f.make(t, backupByYou)
+	raw := buildArchive(t, f, b.FileName)
+	pic := "pictures/" + f.sha + ".png"
+	for _, c := range []struct {
+		name   string
+		change func(e map[string][]byte)
+	}{
+		{"its bytes changed", func(e map[string][]byte) { e[pic] = append([]byte{}, e[pic]...); e[pic][len(e[pic])-1] ^= 0xff }},
+		{"its size changed", func(e map[string][]byte) { e[pic] = append(append([]byte{}, e[pic]...), 'x') }},
+		{"a manifest entry the archive doesn't hold", func(e map[string][]byte) { delete(e, pic) }},
+		{"not named by its fingerprint", func(e map[string][]byte) {
+			other := "pictures/" + strings.Repeat("b", 64) + ".png"
+			e[other] = e[pic]
+			delete(e, pic)
+			setManifest(t, e, func(m *ArchiveManifest) {
+				for i := range m.Files {
+					if m.Files[i].Path == pic {
+						m.Files[i].Path = other
+					}
+				}
+			})
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := zipEntries(t, raw)
+			c.change(e)
+			other := newBackupFixtureWithout(t)
+			added, err := other.s.AddFromFile(context.Background(), bytes.NewReader(rezip(t, e)), testLimits)
+			wantAddedWithout(t, other, added, err, 1, f.sha)
+		})
+	}
+}
+
+// Still refused as damaged: hops.db listed but not in the archive, or changed.
+func TestABackupWithoutItsDatabaseIsStillRefusedAsDamaged(t *testing.T) {
+	f := newBackupFixture(t)
+	b := f.make(t, backupByYou)
+	raw := buildArchive(t, f, b.FileName)
+	mustExec(t, f.db, `DELETE FROM backups`)
+	files := backupFilesIn(t, f.s.Dir())
+	e := zipEntries(t, raw)
+	e[archiveDBName] = append([]byte{}, e[archiveDBName]...)
+	e[archiveDBName][100] ^= 0xff
+	_, err := f.s.AddFromFile(context.Background(), bytes.NewReader(rezip(t, e)), testLimits)
+	wantRefusedAsDamaged(t, f, err, "doesn't match its SHA-256", 0, files)
+	e = zipEntries(t, raw)
+	delete(e, archiveDBName)
+	_, err = f.s.AddFromFile(context.Background(), bytes.NewReader(rezip(t, e)), testLimits)
+	wantRefusedAsDamaged(t, f, err, "no hops.db", 0, files)
+}
+
+// newBackupFixtureWithout is a fixture whose HOPS has no pictures at all (so a picture an archive leaves out is in
+// neither).
+func newBackupFixtureWithout(t *testing.T) *backupFixture {
+	t.Helper()
+	f := newBackupFixture(t)
+	mustExec(t, f.db, `DELETE FROM icons WHERE builtin_key IS NULL`)
+	mustExec(t, f.db, `DELETE FROM picture_files`)
+	return f
 }
 
 // A picture inside a backup larger than an icon or background may be when added on its own is kept: the whole file's
@@ -164,4 +256,25 @@ func oldFormDatabase(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return raw
+}
+
+// Round 29: what Add a backup from a file says of the pictures it couldn't bring, from the reader's side (R29): how
+// many, what a restore does with them, and that the restore's report says where. Nothing for a backup that came whole.
+func TestAddedBackupWarningSaysWhatARestoreDoesWithMissingPictures(t *testing.T) {
+	for _, c := range []struct {
+		a    AddedBackup
+		want string
+	}{
+		{AddedBackup{}, ""},
+		{AddedBackup{PicturesLeftOut: 1}, "1 picture it uses wasn't in the file whole, so HOPS kept the backup without it. If you restore it, " +
+			"what used that picture shows the plain icon or background, and the restore's report says where"},
+		{AddedBackup{PicturesLeftOut: 3}, "3 pictures it uses weren't in the file whole, so HOPS kept the backup without them. If you restore it, " +
+			"what used those pictures shows the plain icon or background, and the restore's report says where"},
+		{AddedBackup{NoPictures: true}, "This file holds no pictures. If you restore it, any icon or background it uses that HOPS " +
+			"doesn't have shows the plain icon or background, and the restore's report says where"},
+	} {
+		if got := AddedWarning(&c.a); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.a, got, c.want)
+		}
+	}
 }

@@ -193,11 +193,11 @@ func TestAFileThatIsntAUsableBackupIsRefusedSayingWhich(t *testing.T) {
 	// The archives below hold the same database as b, which is listed: each one's own refusal is what is said (the
 	// file's checks come before the duplicate check).
 
-	// A picture changed after the manifest was written.
+	// Its database changed after the manifest was written (a picture that changed is left out instead: round 29,
+	// TestABackupWithABrokenPictureIsAcceptedWithoutIt).
 	e := entries()
-	pic := "pictures/" + f.sha + ".png"
-	e[pic] = append([]byte{}, e[pic]...)
-	e[pic][len(e[pic])-1] ^= 0xff
+	e[archiveDBName] = append([]byte{}, e[archiveDBName]...)
+	e[archiveDBName][100] ^= 0xff
 	_, err = f.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
 	wantChanged(t, err, "doesn't match its SHA-256 in the manifest")
 
@@ -534,9 +534,8 @@ func TestADamagedCopyOfAListedBackupIsRefusedAsDamaged(t *testing.T) {
 	ctx := context.Background()
 	b := f.make(t, backupByYou)
 	e := zipEntries(t, buildArchive(t, f, b.FileName))
-	pic := "pictures/" + f.sha + ".png"
-	e[pic] = append([]byte{}, e[pic]...)
-	e[pic][len(e[pic])-1] ^= 0xff
+	e[archiveDBName] = append([]byte{}, e[archiveDBName]...) // its database damaged (a picture's damage is left out: round 29)
+	e[archiveDBName][100] ^= 0xff
 	_, err := f.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
 	wantChanged(t, err, "doesn't match its SHA-256 in the manifest")
 }
