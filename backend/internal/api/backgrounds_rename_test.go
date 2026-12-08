@@ -152,14 +152,14 @@ func TestRenameUploadedBackgroundCategory(t *testing.T) {
 			t.Fatal("want an error")
 		}
 		r := &Router{bgRenameErr: errors.New("boom")}
-		if n, ok := r.bgRenameNotice(); !ok || !strings.Contains(n.Detail, "boom") || n.Level != "warning" ||
+		if n, ok := r.bgRenameNotice(); !ok || strings.Contains(n.Text, "boom") || n.Level != "warning" ||
 			!strings.Contains(n.Text, "Then restart HOPS (Settings › Global settings › Restart HOPS).") || !strings.Contains(n.Text, "About HOPS") {
 			t.Fatalf("notice = %+v", n)
 		}
 	})
 
-	// Review 3.6c list r7, R7-3: plain words in the text, never Go's error or a path; those are behind Details.
-	t.Run("a failed rename's notice says why in plain words, with the raw error behind Details", func(t *testing.T) {
+	// Review 3.6c list r7, R7-3: plain words in the text, never Go's error or a path; those are in HOPS's log (fix round 25).
+	t.Run("a failed rename's notice says why in plain words, never the raw error", func(t *testing.T) {
 		path := "/srv/hops-data/backgrounds.json"
 		err := fmt.Errorf("couldn't read %s to rename the Uploaded background category: %w", path,
 			&os.PathError{Op: "open", Path: path, Err: os.ErrPermission})
@@ -168,7 +168,7 @@ func TestRenameUploadedBackgroundCategory(t *testing.T) {
 			`to use a file in its data folder. Your backgrounds are fine; the category keeps its old name. Check that HOPS ` +
 			`can read and write its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is). Then restart HOPS ` +
 			`(Settings › Global settings › Restart HOPS).`
-		if !ok || n.Text != want || n.Detail != err.Error() {
+		if !ok || n.Text != want {
 			t.Fatalf("notice:\n got %+v\nwant text %q", n, want)
 		}
 		for _, raw := range []string{path, "open ", "permission denied"} {

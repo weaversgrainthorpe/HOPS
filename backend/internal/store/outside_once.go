@@ -159,8 +159,8 @@ func ownDashboardIcon(address string) (string, bool) {
 
 // outsideCopyFailed: the try couldn't be recorded, so nothing was fetched.
 const outsideCopyFailed = "HOPS couldn't note that it is copying in the pictures your old data holds at other " +
-	"websites, so it fetched nothing and changed nothing. Open Details to see why, then restart HOPS from Settings › " +
-	"Global settings to try again"
+	"websites, so it fetched nothing and changed nothing. To try again, start HOPS again; if it happens again, check that " +
+	"the disk HOPS keeps its data on has room"
 
 // CopyOutsideOnce copies in, once, the pictures at addrs, recording the try in db (the old database) before
 // fetching anything; each copy is a temporary file in dir (the data folder). It never fetches a third time:

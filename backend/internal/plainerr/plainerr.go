@@ -13,6 +13,12 @@ import (
 // SeeLogs is where a plain failure points for the technical detail.
 const SeeLogs = "See Settings › Logs."
 
+// LogsHaveReason is where a message whose failure has a technical side points for it, said one way everywhere (owner,
+// 2026-12-08: "failure technical details should go"; fix round 25): no screen shows a Details fold any more, and
+// Settings › Logs keeps HOPS's log lines only until HOPS next restarts, so the words say so. A message shown while
+// HOPS can't open Settings (the can't-start page) never uses it.
+const LogsHaveReason = "Settings › Logs has the technical reason, until HOPS next restarts"
+
 // AboutButtonWhere is where About HOPS is opened, said one way everywhere (review 3.6c list r19, R19-1; R5, tenet 12):
 // its ⓘ button is in the top bar, and moves into the bar's ☰ menu when the bar is short of room (Navbar's helpInMenu).
 // The browser's twin is ABOUT_BUTTON_WHERE (lib/utils/reportWhere.ts), checked to be the same words.

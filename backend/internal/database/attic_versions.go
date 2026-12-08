@@ -221,7 +221,7 @@ func (bm *BackupManager) rebuildIndexLocked(cause string, files []atticFile) (at
 	if err := bm.saveIndexLocked(idx); err != nil {
 		return fail(err)
 	}
-	// Counted words that agree with the count, and the file's place under Details (review 3.6c list r4, R4-4).
+	// Counted words that agree with the count; the file's place only in HOPS's log (review 3.6c list r4, R4-4; fix round 25).
 	reason := fmt.Sprintf("HOPS's list of older copies of pictures kept for older backups was %s; HOPS rebuilt it from the backups' records", cause)
 	if n := len(idx.Unknown); n > 0 {
 		reason += ". " + counted.Words(n, "older copy of a picture couldn't be matched to its name, so HOPS keeps it for now. It is cleared",
@@ -229,9 +229,9 @@ func (bm *BackupManager) rebuildIndexLocked(cause string, files []atticFile) (at
 			" automatically once every backup has a record of its images and every image the dashboards use is in place, or you can " +
 			"clear " + map[bool]string{true: "it", false: "them"}[n == 1] + " with \"Delete leftover pictures\" in Settings › Backups"
 	}
-	slog.Warn("attic index rebuilt", "component", "backup", "cause", cause, "unknown", len(idx.Unknown))
+	slog.Warn("attic index rebuilt", "component", "backup", "cause", cause, "unknown", len(idx.Unknown), "file", bm.indexPath())
 	bm.mu.Lock()
-	bm.indexRebuilt = &BackupProblem{Kind: ProblemAtticIndexRebuilt, At: time.Now(), Reason: reason, Detail: "The list's file: " + bm.indexPath()}
+	bm.indexRebuilt = &BackupProblem{Kind: ProblemAtticIndexRebuilt, At: time.Now(), Reason: reason}
 	bm.saveNoticesLocked()
 	bm.mu.Unlock()
 	return idx, nil
@@ -1098,13 +1098,12 @@ func (bm *BackupManager) atticLarge(files []atticFile) *BackupProblem {
 			}
 		}
 	}
-	return &BackupProblem{Kind: ProblemAtticLarge, At: time.Now(), Reason: atticLargeWords(formatBytes(total), len(files), unknown),
-		Detail: "The folder: " + bm.AtticDir()}
+	return &BackupProblem{Kind: ProblemAtticLarge, At: time.Now(), Reason: atticLargeWords(formatBytes(total), len(files), unknown)}
 }
 
 // atticLargeWords: the older copies of pictures kept for older backups take size (n copies, unknown of them not matched
-// to a name), from the admin's side: counted words that agree with each count, the folder only under Details (review
-// 3.6c list r5, R5-5a).
+// to a name), from the admin's side: counted words that agree with each count, and no folder's place (review 3.6c list
+// r5, R5-5a; fix round 25: no Details).
 func atticLargeWords(size string, n, unknown int) string {
 	w := "Older copies of pictures kept for older backups take " + size + " (" + counted.Words(n, "copy", "copies") +
 		"). They are kept because backups still use them; they are removed automatically once no backup does, so " +

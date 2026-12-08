@@ -145,12 +145,12 @@ func (r *Router) bgRenameNotice() (notice, bool) {
 	if r.bgRenameErr == nil {
 		return notice{}, false
 	}
-	// Plain words in the text; Go's error, with its path, only behind Details (review 3.6c list r7, R7-3).
+	// Plain words in the text; Go's error, with its path, only in HOPS's log, where the start wrote it (review 3.6c list
+	// r7, R7-3; fix round 25: no Details).
 	return notice{
 		ID: noticeBgRename,
 		Text: "HOPS couldn't rename the background category \"Uploaded\" to \"Uploads\" when it started: " + plainerr.Reason(r.bgRenameErr) +
 			". Your backgrounds are fine; the category keeps its old name. " + checkDataFolder + " Then " + restartHow + ".",
-		Detail: r.bgRenameErr.Error(),
 		Level:  "warning",
 	}, true
 }

@@ -252,7 +252,7 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 			lu = v2LayoutForTest(lu)
 		}
 		if err != nil {
-			return nil, nil, convertRefusal("the HOPS 2 data", "HOPS couldn't convert it (Details say why)", err.Error())
+			return nil, nil, convertRefusal("the HOPS 2 data", "HOPS couldn't convert it", err.Error())
 		}
 		// A repeated inner reference given a new one: nothing a person keeps or shares holds these, and nothing they
 		// see changes, so the upgrade's list says nothing of it (review 3.6c list r5, R5-2; Ruling R29); the log keeps it.
@@ -264,7 +264,7 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 		}
 		out = append(out, layoutChanges(lu)...) // the HOPS 2 converter's closing layout upgrade (NC3)
 		if doc, err = configdoc.JSONForm(v3); err != nil {
-			return nil, nil, convertRefusal("the HOPS 2 data", "HOPS couldn't convert it (Details say why)", err.Error())
+			return nil, nil, convertRefusal("the HOPS 2 data", "HOPS couldn't convert it", err.Error())
 		}
 	}
 	v, ok := configdoc.LayoutVersionOf(doc)
@@ -282,7 +282,7 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 			up, err = configdoc.JSONForm(up)
 		}
 		if err != nil {
-			return nil, nil, convertRefusal("the HOPS 3.0 or 3.1 data", "HOPS couldn't convert it (Details say why)", err.Error())
+			return nil, nil, convertRefusal("the HOPS 3.0 or 3.1 data", "HOPS couldn't convert it", err.Error())
 		}
 		return up, append(out, layoutChanges(lu)...), nil
 	}
@@ -347,7 +347,7 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 		return nil, convertRefusal("", "its dashboards aren't a list HOPS can read", fmt.Sprintf("dashboards is %T", raw))
 	}
 	if err := configdoc.VerifyIDs(doc); err != nil {
-		return nil, convertRefusal("", "it isn't laid out the way HOPS 3.2 keeps it (Details say where)", err.Error())
+		return nil, convertRefusal("", "it isn't laid out the way HOPS 3.2 keeps it", err.Error())
 	}
 	c := &converter{add: add, pics: pics, done: map[string]resolved{}, placeOf: map[string]Place{},
 		pathWhy: map[string]string{}}
@@ -1248,8 +1248,7 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 }
 
 // convertFailed: the conversion couldn't finish, so nothing was changed.
-const convertFailed = "The conversion stopped and changed nothing, so HOPS keeps your data as it was. Open Details " +
-	"to see what HOPS couldn't do"
+const convertFailed = "The conversion stopped and changed nothing, so HOPS keeps your data as it was"
 
 // ---- folders ----------------------------------------------------------------------------------
 

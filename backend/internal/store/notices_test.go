@@ -45,8 +45,13 @@ func TestRaisingANoticeAgainUpdatesItsOneRow(t *testing.T) {
 		byS[n.Subject] = n
 	}
 	a := byS["hops-backup-a.db.gz"]
-	if a.Count != 2 || a.RaisedAt != 11 || a.Detail != "step b" {
+	if a.Count != 2 || a.RaisedAt != 11 {
 		t.Errorf("raised twice: %+v", a)
+	}
+	// The technical side is kept with the notice as last raised (never shown: fix round 25).
+	var kept string
+	if err := db.QueryRow(`SELECT detail FROM notices WHERE subject = 'hops-backup-a.db.gz'`).Scan(&kept); err != nil || kept != "step b" {
+		t.Errorf("kept detail %q %v", kept, err)
 	}
 	if e := byS[""]; e.Count != 2 || e.RaisedAt != 20 {
 		t.Errorf("no subject, raised twice: %+v", e)
@@ -101,7 +106,7 @@ func TestAnUnknownKindIsKeptAndShownNeverDropped(t *testing.T) {
 		t.Fatalf("dropped: %+v", list)
 	}
 	n := list[0]
-	if n.Known || !strings.Contains(n.Words, "a notice this HOPS doesn't recognise") || n.Detail != "raw words" ||
+	if n.Known || !strings.Contains(n.Words, "a notice this HOPS doesn't recognise") || strings.Contains(n.Words, "raw words") ||
 		len(n.Items) != 1 || n.Kind != "from-the-future" {
 		t.Fatalf("%+v", n)
 	}
@@ -132,7 +137,7 @@ func TestAKnownNoticesWordsComeFromCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !list[0].Known || !strings.Contains(list[0].Words, "hops-backup-a.db.gz") || strings.Contains(list[0].Words, "staged file unreadable") {
-		t.Fatalf("words %q (the detail is shown only behind Details)", list[0].Words)
+		t.Fatalf("words %q (the technical side is never shown)", list[0].Words)
 	}
 }
 
@@ -256,7 +261,7 @@ func TestANoticesListHoldsFactsWordedWhenShown(t *testing.T) {
 }
 
 // Phase 3.6c (owner's ruling): a restore the start couldn't apply is kept by its cause, one of a fixed list worded
-// from code; a cause this HOPS doesn't know is said plainly, with Details.
+// from code; a cause this HOPS doesn't know is said plainly, with how to try again.
 func TestEveryRestoreCauseHasWords(t *testing.T) {
 	for _, c := range []string{RestoreStepConvert, RestoreStepCarry, RestoreStepSwap, causeConvertNoAdmin, causeFileGone,
 		causeFileUnopenable, causeRecordsRefused, causeNotHOPS, causeDamaged, causeUnreadable, causeWrongForm, causeNoAdmin,
@@ -266,7 +271,7 @@ func TestEveryRestoreCauseHasWords(t *testing.T) {
 		}
 	}
 	w := RestoreFailedReason(ShownNotice{Kind: "restore-failed", Subject: "newer-cause"})
-	if !strings.Contains(w, `for a reason this HOPS doesn't recognise ("newer-cause"). HOPS is still running on the data it had before. Open Details to see why`) {
+	if !strings.Contains(w, `for a reason this HOPS doesn't recognise ("newer-cause"). HOPS is still running on the data it had before. To try again: on Settings › Backups click the circular-arrow button (Restore) on a backup's row`) {
 		t.Fatalf("unknown cause: %q", w)
 	}
 }
@@ -289,7 +294,7 @@ func TestARestoreFailedNoticeReplacesTheEarlierOne(t *testing.T) {
 		t.Fatalf("%d notices: %v", len(list), err)
 	}
 	n := list[0]
-	if n.Subject != RestoreStepSwap || n.AboutAt != 5 || !n.Inline || n.Info || !strings.HasPrefix(n.Detail, "swap: ") ||
+	if n.Subject != RestoreStepSwap || n.AboutAt != 5 || !n.Inline || n.Info || strings.Contains(n.Words, "swap: ") ||
 		!strings.HasSuffix(n.Words, "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with the down-arrow button (Download) and the bin button (Delete)") {
 		t.Fatalf("%+v", n)
 	}
@@ -350,7 +355,7 @@ func TestARestoreFailedNoticeLeadsWithTheCauseThenThatHOPSRunsOn(t *testing.T) {
 		if runs <= 0 {
 			t.Fatalf("%s: %q", c, w)
 		}
-		for _, todo := range []string{"Please report", "Restart HOPS", "Choose another backup", "To try again", "Open Details"} {
+		for _, todo := range []string{"Please report", "Restart HOPS", "Choose another backup", "To try again", "Settings › Logs"} {
 			if i := strings.Index(w, todo); i >= 0 && i < runs {
 				t.Errorf("%s: what to do (%q) comes before the state: %q", c, todo, w)
 			}

@@ -149,15 +149,19 @@ const (
 	upgradeNewerToDo   = "Start the HOPS that last used this data again"
 	upgradeCorruptWhat = "HOPS couldn't read your saved dashboards: they aren't in a form any HOPS wrote, so HOPS " +
 		"didn't change anything"
-	upgradeCorruptToDo = "Restore a recent backup on Settings › Backups; Details say what HOPS found"
+	upgradeCorruptToDo = "Restore a recent backup on Settings › Backups"
 	upgradeNoDocWhat   = "HOPS couldn't find your saved dashboards in its database, so it didn't change anything"
 	upgradeBackupWhat  = "HOPS couldn't make the backup before the upgrade, so it didn't change your data; the " +
 		"HOPS you had before still opens it"
-	upgradeBackupToDo = "Open Details to see why (often disk space, or HOPS not being allowed to write to its " +
-		"backups folder), fix it, then start HOPS again"
-	upgradeConvertToDo    = "The HOPS you had before still opens your data. Please report the problem, with the Details"
-	upgradeVersionWhat    = "This HOPS doesn't know its own version, so it didn't change your data" // the version: in Details
+	upgradeBackupToDo = "The cause is often a full disk, or HOPS not being allowed to write to its backups folder: put " +
+		"that right, then start HOPS again"
+	upgradeConvertToDo    = "The HOPS you had before still opens your data. Please report the problem"
+	upgradeVersionWhat    = "This HOPS doesn't know its own version, so it didn't change your data" // the version: in HOPS's log
 	upgradeVersionToDo    = "Install a release of HOPS (from https://github.com/weaversgrainthorpe/HOPS/releases), then start it again"
+	// upgradeUnreadableToDo: HOPS couldn't read part of its own data. Said on the can't-start page, where Settings isn't
+	// open, so it never points at a Settings page (fix round 25).
+	upgradeUnreadableToDo = "Start HOPS again to try once more. If it happens again, check that HOPS is allowed to read " +
+		"its data folder and that the disk it is on is working"
 	upgradeBackupGoneToDo = "Start HOPS again: it makes the backup again. If this keeps happening, check that HOPS can " +
 		"write to its backups folder and that the disk has room"
 	// upgradeWriteFailed: the one transaction couldn't be started or committed.
@@ -225,8 +229,7 @@ func Upgrade(ctx context.Context, db *sql.DB, dataDir, release string, backup Sa
 		f, err := ReadDataFacts(ctx, db)
 		if err != nil {
 			return res, &UpgradeFailure{Kind: UpgradeFailUnreadable, What: "HOPS couldn't read which HOPS last used this " +
-				"data, so it didn't change anything", ToDo: "Open Details to see why, then restart HOPS from Settings › " +
-				"Global settings", Technical: technicalOf(err), Err: err}
+				"data, so it didn't change anything", ToDo: upgradeUnreadableToDo, Technical: technicalOf(err), Err: err}
 		}
 		if c, err := version.CompareRelease(f.LastRunVersion, release); err == nil && c > 0 {
 			res.NewerData = true
@@ -258,6 +261,8 @@ type upgrade struct {
 	plan     []PlannedCopy
 	noticeID int64
 	after    []Change // what went wrong after the commit, for the listing
+	// carried: the older HOPS's notices the write raised, logged once after the commit (FolderConverted.Carried).
+	carried []NewNotice
 	// restore: an older backup converted in its staged file at a restore (restore_convert.go): its pictures are
 	// already HOPS's own (df comes from the names inside the copy), and its admin is the Restore dialog's.
 	restore bool
@@ -377,6 +382,11 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	}
 	res.Converted, res.Listed = true, len(changes)
 	logListed("upgrade", upgradeListName, changes) // committed: the change is made
+	if !u.restore { // a restore's conversion has no older notices to carry (only a data folder holds them)
+		for _, n := range u.carried {
+			LogNoticeDetail("upgrade", n)
+		}
+	}
 	if stoppedAt(stepCommit) {
 		return nil // a test's stop after the commit: the data is converted (the test sees what is left)
 	}
@@ -462,6 +472,7 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
+	u.carried = fr.Carried
 	// Never two categories with one name: a category of yours carried with a built-in's name, or with another of
 	// yours, is renamed for the release it came from, and listed (R3.6c round 2).
 	var renamed []Change
@@ -524,8 +535,7 @@ func FindForm(ctx context.Context, db *sql.DB) (string, error) {
 func findForm(ctx context.Context, db *sql.DB) (string, configdoc.Obj, error) {
 	unreadable := func(what string, err error) error {
 		return &UpgradeFailure{Kind: UpgradeFailUnreadable, What: "HOPS couldn't read " + what + ", so it didn't change " +
-			"anything", ToDo: "Open Details to see why, then restart HOPS from Settings › Global settings",
-			Technical: err.Error(), Err: err}
+			"anything", ToDo: upgradeUnreadableToDo, Technical: err.Error(), Err: err}
 	}
 	rows, err := db.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\'`)
 	if err != nil {

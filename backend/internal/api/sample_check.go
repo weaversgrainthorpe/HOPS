@@ -78,12 +78,12 @@ func (r *Router) sampleNotice() (notice, bool) {
 	if r.sampleErr == nil {
 		return notice{}, false
 	}
-	// Plain words, where to report it, and the raw error only behind Details (review 3.6c list r7, R7-4).
+	// Plain words, where to report it; the raw error only in HOPS's log, where checkSample wrote it (review 3.6c list r7,
+	// R7-4; fix round 25: no Details).
 	return notice{
 		ID: noticeSampleInvalid,
 		Text: "The built-in Sample dashboard in this build fails HOPS's own checks, so Factory reset is refused until a " +
 			"fixed build is installed. Your own dashboards are not affected. Please report it in " + plainerr.ReportWhere + ".",
-		Detail: r.sampleErr.Error(),
 		Level:  "warning",
 		Sticky: true,
 	}, true

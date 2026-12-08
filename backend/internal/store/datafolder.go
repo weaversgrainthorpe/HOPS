@@ -43,10 +43,11 @@ import (
 //
 // Only released shapes are read (R22). The start-up upgrade runs it (upgrade.go; wired into HOPS in phase 3.1).
 
-// dataFolderUnreadable: part of the data folder couldn't be read (which, in Details).
+// dataFolderUnreadable: part of the data folder couldn't be read (which, in HOPS's log). Said on the can't-start page,
+// where Settings isn't open, so it never points at a Settings page (fix round 25).
 const dataFolderUnreadable = "HOPS couldn't read part of the folder it keeps its data in, so it changed nothing and " +
-	"keeps your data as it was. Open Details to see which file or folder, make sure HOPS can read it, then restart " +
-	"HOPS from Settings › Global settings"
+	"keeps your data as it was. Make sure HOPS is allowed to read every file and folder in its data folder, then start " +
+	"HOPS again"
 
 // The old data folder's names (released: git show v3.1.0:backend/internal/api/handlers.go,
 // database/attic.go, database/attic_versions.go, database/backup.go).

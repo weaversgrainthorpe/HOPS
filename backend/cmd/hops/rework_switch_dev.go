@@ -67,9 +67,10 @@ func reworkStart(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, r
 		// The restored database is checked at the start that applied it (the 1.6 review).
 		if n, err := store.CheckRestored(ctx, sw.Store, hopstime.NowMillis()); err != nil && n != nil {
 			// Its outcome couldn't be recorded: said for this run instead, under its own kind (reportRestore; review
-			// S1), with why it couldn't be recorded behind Details.
+			// S1). CheckRestored has logged what it found, and why it couldn't be recorded is logged here, so the
+			// note carries no technical side to log again (fix round 25).
 			slog.Error("couldn't record the restored database's check at start", "component", "backup", "notice", n.Kind, "error", err)
-			n.Detail = strings.TrimPrefix(n.Detail+"; recording this notice: "+err.Error(), "; ")
+			n.Detail = ""
 			restored.Notes = append(restored.Notes, *n)
 		}
 	}

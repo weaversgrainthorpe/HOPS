@@ -64,12 +64,14 @@ func reportRestore(db *sql.DB, r restoreAtStart) (unsaved []store.NewNotice, jou
 			slog.Warn("a restore interrupted by a crash or stop was completed at this start", "component", "backup")
 			raise(store.NewNotice{Kind: "restore-recovered", Subject: "applied", At: now})
 		case database.OutcomeUndone:
-			slog.Warn("a restore interrupted by a crash or stop was undone; running on the data from before it", "component", "backup")
+			slog.Warn("a restore interrupted by a crash or stop was undone; running on the data from before it", "component", "backup",
+				"detail", a.Detail)
 			raise(store.NewNotice{Kind: "restore-recovered", Subject: "undone", At: now, Detail: a.Detail})
 		}
 	}
 	for _, n := range r.Notes {
 		n.At = now
+		store.LogNoticeDetail("restore", n) // the notice says it in plain words; its technical side is for the log
 		raise(n)
 	}
 	return unsaved, journalLeft

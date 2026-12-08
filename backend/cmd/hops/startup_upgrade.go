@@ -105,7 +105,7 @@ const (
 		"safety backup before using it, and that backup couldn't be made (%s). HOPS didn't change your data. Check " +
 		"that the disk HOPS keeps its data on has room and that HOPS may write to its backups folder, then start " +
 		"HOPS again"
-	// unknownRecordText: the value recorded is in Details only (review 1, finding 16b).
+	// unknownRecordText: the value recorded is in HOPS's log only (review 1, finding 16b; fix round 25).
 	unknownRecordText = "HOPS couldn't tell which HOPS last used this data, so it makes a safety backup before using " +
 		"it, and that backup couldn't be made (%s). HOPS didn't change your data. Check that the disk HOPS keeps " +
 		"its data on has room and that HOPS may write to its backups folder, then start HOPS again"
@@ -137,16 +137,18 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (
 	switch {
 	case cerr != nil:
 		if err := safety(); err != nil {
-			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(unknownRecordText, plainerr.Reason(err)),
-				Detail: "data_facts.last_run_version " + f.LastRunVersion + ": " + cerr.Error() + "; the safety backup: " + err.Error()}, true
+			detail := "data_facts.last_run_version " + f.LastRunVersion + ": " + cerr.Error() + "; the safety backup: " + err.Error()
+			slog.Error("the safety backup before using this data couldn't be made; HOPS didn't change it", "component", "upgrade", "detail", detail)
+			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(unknownRecordText, plainerr.Reason(err)), Detail: detail}, true
 		}
 	case c < 0:
 		return newerDataOutcome(running, f.LastRunVersion, "data_facts.last_run_version "+f.LastRunVersion), true
 	case c > 0:
 		if err := safety(); err != nil {
+			detail := "data_facts.last_run_version " + f.LastRunVersion + ", this HOPS " + running + "; the safety backup: " + err.Error()
+			slog.Error("the safety backup before using this data couldn't be made; HOPS didn't change it", "component", "upgrade", "detail", detail)
 			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(safetyBackupFailedText, version.Release(running),
-				version.Release(f.LastRunVersion), plainerr.Reason(err)), Detail: "data_facts.last_run_version " + f.LastRunVersion +
-				", this HOPS " + running + "; the safety backup: " + err.Error()}, true
+				version.Release(f.LastRunVersion), plainerr.Reason(err)), Detail: detail}, true
 		}
 	}
 	return api.UpgradeOutcome{}, false
@@ -175,6 +177,7 @@ func newerDataOutcome(running, last, detail string) api.UpgradeOutcome {
 	if last != "" {
 		named = " (" + last + ")"
 	}
+	slog.Error("this data was last used by a newer HOPS; HOPS didn't change it", "component", "upgrade", "running", running, "detail", detail)
 	return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(newerDataText, named, running), Detail: detail}
 }
 
@@ -186,7 +189,8 @@ func failedOutcome(err error) api.UpgradeOutcome {
 		return api.UpgradeOutcome{Failed: true, Plain: uf.Plain(), Detail: uf.Detail(), Report: uf.AsksForReport()}
 	}
 	slog.Error("the upgrade couldn't run", "component", "upgrade", "error", err)
-	plain := "HOPS couldn't check its data before starting, so it didn't change anything. Details say why"
+	plain := "HOPS couldn't check its data before starting, so it didn't change anything. Start HOPS again to try once " +
+		"more. If it happens again, check that HOPS is allowed to read its data folder and that the disk it is on is working"
 	var p interface{ Plain() string }
 	if errors.As(err, &p) {
 		plain = p.Plain()

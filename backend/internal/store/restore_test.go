@@ -200,14 +200,14 @@ func TestAFailedApplyKeepsTodaysDataAndSetsTheStageAsideWithItsJournal(t *testin
 	}
 	// The admin's words: which step's refusal, that nothing changed, and where the file was kept.
 	// The admin's words lead with the step (3.6b review S6), then why, that HOPS runs on its data, and where the
-	// copy is; the technical cause is kept for Details (S5); the backup is named by its time.
-	// Phase 3.6c (owner's ruling): the notice keeps the cause as a fact worded from code, the raw error behind Details.
+	// copy is; the technical cause is for the log (S5; fix round 25: never shown); the backup is named by its time.
+	// Phase 3.6c (owner's ruling): the notice keeps the cause as a fact worded from code.
 	if n := restoreFailedShown(t, f.db, err, b.MadeAt); n.Subject != causeNoAdmin || !strings.HasPrefix(n.Words,
 		"Couldn't restore the backup from "+n.BackupWhen+" when HOPS restarted ("+n.When+"): the backup's file has no admin "+
 			"account. HOPS is still running on the data it had before. To try again: on Settings › Backups, click the "+
 			"circular-arrow button (Restore) on the backup's row; HOPS then asks for a new password. ") || n.BackupWhen == "" || n.When == "" ||
 		!strings.HasSuffix(n.Words, "The backup's unpacked copy is kept in the list on Settings › Backups as \"Restore that failed\", with the down-arrow button (Download) and the bin button (Delete)") ||
-		strings.Contains(n.Words, "nothing was restored") || n.AboutAt != b.MadeAt || !strings.HasPrefix(n.Detail, "carry: ") {
+		strings.Contains(n.Words, "nothing was restored") || n.AboutAt != b.MadeAt || strings.Contains(n.Words, "carry: ") {
 		t.Fatalf("notice: %+v", n)
 	}
 	if d := RestoreFailedDetail(err); !strings.HasPrefix(d, "carry: ") || len(d) <= len("carry: ") {
@@ -508,7 +508,7 @@ func TestARestoreWhoseConversionFailsKeepsTodaysDataAndSaysSo(t *testing.T) {
 	}
 	w := RestoreFailedReason(Shown(RestoreFailedNotice(err, 0, 1)))
 	if !strings.HasPrefix(w, "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now. "+
-		"HOPS is still running on the data it had before. Choose another backup on Settings › Backups, and please report this one, with the Details, in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue") ||
+		"HOPS is still running on the data it had before. Choose another backup on Settings › Backups, and please report this one in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue") ||
 		strings.Contains(w, "nothing was restored") {
 		t.Fatalf("words: %q", w)
 	}

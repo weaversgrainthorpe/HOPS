@@ -297,7 +297,8 @@ func TestConfigPartial_Gzip(t *testing.T) {
 
 // F5 (pentest 2026-11-21) and R2 "Who is told why" (owner, 2026-11-30): for EVERY kind of failed start-up, a
 // signed-out caller is sent only that HOPS isn't available: no failure words, kind or hint (never the raw
-// error, which can name the data folder); the admin gets everything.
+// error, which can name the data folder); the admin gets the words, the kind and the hint, and no technical words
+// (owner, 2026-12-08: "failure technical details should go"; they are in HOPS's log).
 func TestConfigPartial_MigrationGuard(t *testing.T) {
 	const raw = "pre-migration backup failed: open /srv/hops-data/backups/x.db: permission denied"
 	for _, kind := range []string{"", configdoc.MigrationFailBackup, configdoc.MigrationFailLayout, configdoc.MigrationFailLayoutUpgrade,
@@ -310,7 +311,7 @@ func TestConfigPartial_MigrationGuard(t *testing.T) {
 			}
 		}
 		c := newClient(t, router)
-		if code, v := c.do("GET", "/api/config", nil); code != 503 || v["error"] != "migration_failed" || v["detail"] != raw ||
+		if code, v := c.do("GET", "/api/config", nil); code != 503 || v["error"] != "migration_failed" || v["detail"] != nil ||
 			v["kind"] != kind || (kind != UpgradeFailedKind && v["backupHint"] == "") {
 			t.Errorf("%q admin: %d %v", kind, code, v)
 		}

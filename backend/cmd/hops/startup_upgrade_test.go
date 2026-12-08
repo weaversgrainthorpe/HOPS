@@ -20,12 +20,13 @@ func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 	if out.Failed || len(out.Notices) != 2 {
 		t.Fatalf("%+v", out)
 	}
-	// Facts, worded when shown (phase 3.6c): the cause behind Details.
+	// Facts, worded when shown (phase 3.6c); the cause is for the log alone (fix round 25), kept with the notice.
 	if w := store.Shown(out.Notices[0]); !strings.Contains(w.Words, "couldn't note what went wrong after the conversion") ||
-		w.Detail != "disk I/O error" {
+		out.Notices[0].Detail != "disk I/O error" || strings.Contains(w.Words, "disk I/O error") {
 		t.Fatalf("%+v", w)
 	}
-	if w := store.Shown(out.Notices[1]); !strings.Contains(w.Words, "tidies up again when it next starts") || w.Detail != "database is locked" {
+	if w := store.Shown(out.Notices[1]); !strings.Contains(w.Words, "tidies up again when it next starts") ||
+		out.Notices[1].Detail != "database is locked" || strings.Contains(w.Words, "database is locked") {
 		t.Fatalf("%+v", w)
 	}
 	if out := outcomeOf(&store.UpgradeResult{Form: store.FormNew, NewerData: true}, nil, "3.2.0"); !out.Failed ||
@@ -40,7 +41,7 @@ func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 	}
 	// A convert failure asks for a report: the page gives the address.
 	if out := outcomeOf(&store.UpgradeResult{}, &store.UpgradeFailure{Kind: store.UpgradeFailConvert, What: "The upgrade stopped",
-		ToDo: "The HOPS you had before still opens your data. Please report the problem, with the Details"}, "3.2.0"); !out.Report {
+		ToDo: "The HOPS you had before still opens your data. Please report the problem"}, "3.2.0"); !out.Report {
 		t.Fatalf("convert: %+v", out)
 	}
 	if out := outcomeOf(nil, errors.New("boom"), "3.2.0"); !out.Failed || out.Detail != "boom" || out.Plain == "" {

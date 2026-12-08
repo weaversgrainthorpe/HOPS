@@ -41,11 +41,11 @@ func (r *Router) startBackups() {
 	// can't be read waits a day from now (never deletes on a guess), and a notice and Settings › Backups say so and
 	// until when (review S5).
 	until, err := store.FirstCleanupWaitUntil(context.Background(), r.storeDB)
-	r.cleanupWaitUnread = ""
+	r.cleanupWaitUnread = false
 	if err != nil {
 		logRaw("backups: couldn't read when the backup settings became one number; the first clean-up waits a day", err)
 		until = hopstime.NowMillis() + store.FirstCleanupWait
-		r.cleanupWaitUnread = storePlainDetail(err)
+		r.cleanupWaitUnread = true
 	}
 	r.backups.SetCleanupWait(until)
 }
@@ -172,8 +172,8 @@ func backupFactProblems(f store.BackupFacts) []database.BackupProblem {
 		// with the moment and the count; the reason is why, and what to do.
 		p := database.BackupProblem{Kind: ProblemPictureSweep, At: time.UnixMilli(sw.At)}
 		if sw.Failed != "" {
-			// The lead ("HOPS couldn't clear out …") is the page's; the cause is behind Details (review S7).
-			p.Reason, p.Detail = sweepFailedWhy, sweepFailedDetail(sw)
+			// The lead ("HOPS couldn't clear out …") is the page's; the cause is in HOPS's log (logged as it failed).
+			p.Reason = sweepFailedWhy
 		} else {
 			p.Count = len(sw.NotRemoved)
 			p.Reason = sweepAdvice(sw.NotRemoved[0].Why)
@@ -251,7 +251,7 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	out.Retention = store.BackupRetention{Count: keep.Count, Unusable: unusableWordsIf(keep.Unusable, keep.Count)}
 	if facts.CleanupWaitUntil > now.UnixMilli() {
 		out.Retention.CleanupWaitUntil = hopstime.MillisText(facts.CleanupWaitUntil)
-		out.Retention.CleanupWaitUnread = r.cleanupWaitUnread != ""
+		out.Retention.CleanupWaitUnread = r.cleanupWaitUnread
 	}
 	// What the old code still keeps (the database's health, until phase 3.6d) and what the backup service couldn't
 	// do, in one list.
@@ -292,7 +292,7 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	out.Problems = append(make([]store.BackupProblem, 0, len(problems)), r.storedRestoreProblems(req.Context())...)
 	for _, p := range problems {
 		sent := store.BackupProblem{Kind: p.Kind, Trigger: p.Trigger, At: hopstime.Stamp(p.At),
-			Reason: p.Reason, Count: p.Count, FileUnchecked: p.FileUnchecked, Detail: p.Detail, BackupAt: p.BackupAt}
+			Reason: p.Reason, Count: p.Count, FileUnchecked: p.FileUnchecked, BackupAt: p.BackupAt}
 		if rf := facts.Rotation; p.Kind == database.ProblemRotationFailed && rf != nil && len(rf.Failed) > 0 {
 			sent.Backups = notDeleted(rf.Failed)
 		}
@@ -416,13 +416,6 @@ func (r *Router) handleBackupActionsTables(w http.ResponseWriter, req *http.Requ
 // files it no longer needs (<when>): ".
 const sweepFailedWhy = "it couldn't read or change its list of pictures. It tries again at the next clean-up, and at the latest within a day"
 
-// sweepFailedDetail is the technical words of a sweep that couldn't run, for Details.
-func sweepFailedDetail(sw *store.SweepFact) string {
-	if sw.Detail == "" {
-		return sw.Failed
-	}
-	return sw.Failed + ": " + sw.Detail
-}
 
 // sweepFactNotice is the admin's notice for what the picture sweep couldn't do (phase 3.6c): sticky, it goes when a
 // sweep works. It shows on every Settings page, so it says where to go and what to click, never "below" (review S6,
@@ -438,7 +431,6 @@ func sweepFactNotice(f store.BackupFacts) (notice, bool) {
 	switch {
 	case sw.Failed != "":
 		n.Text = "HOPS couldn't clear out the picture files it no longer needs (" + words + "): " + sweepFailedWhy + "."
-		n.Detail = sweepFailedDetail(sw)
 	case len(sw.NotRemoved) == 0:
 		return notice{}, false
 	default:

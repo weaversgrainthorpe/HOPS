@@ -59,6 +59,9 @@ type FolderConverted struct {
 	byAddr         map[string]*removedEntry // "<kind>\x00<address shown>"
 	bgCats         map[string]string        // an old background category's id → its pointer now
 	bgCatNames     map[string]string        // an old background category's id → its name, for a second with that id
+	// Carried: the older HOPS's backup notices raised as notices (notices()), each with its old sentence as its
+	// technical side, which the upgrade logs once after its commit (fix round 25: no screen shows it).
+	Carried []NewNotice
 }
 
 func (r *FolderConverted) note(ch Change) { r.Changes = append(r.Changes, ch) }
@@ -538,7 +541,7 @@ func (r *FolderConverted) notices() error {
 	}
 	now := hopstime.NowMillis()
 	// Each keeps the moment it happened (not the upgrade's: review S3), and no other moment (an older HOPS didn't
-	// keep when the backup it restored was made); its old sentence is the Detail.
+	// keep when the backup it restored was made); its old sentence is the Detail, logged after the commit (Carried).
 	raise := func(p *oldProblem, kind, subject string) error {
 		if p == nil {
 			return nil
@@ -547,7 +550,12 @@ func (r *FolderConverted) notices() error {
 		if !p.At.IsZero() && p.At.UnixMilli() > 0 {
 			at = p.At.UnixMilli()
 		}
-		return raiseNotice(r.ctx, r.tx, NewNotice{Kind: kind, Subject: subject, At: at, Detail: p.Reason})
+		n := NewNotice{Kind: kind, Subject: subject, At: at, Detail: p.Reason}
+		if err := raiseNotice(r.ctx, r.tx, n); err != nil {
+			return err
+		}
+		r.Carried = append(r.Carried, n)
+		return nil
 	}
 	if err := raise(n.Restore, "restore-failed", causeOlderHOPS); err != nil {
 		return err

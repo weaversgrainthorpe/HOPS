@@ -141,9 +141,6 @@ func (r *Router) handleDiscoveryDetectorsItem(w http.ResponseWriter, req *http.R
 // loggedDetectorProblems holds the unreadable detectors already logged (id and raw reason).
 var loggedDetectorProblems sync.Map
 
-// unreadableDetectorText is why a saved detector is listed as unreadable, in plain words.
-const unreadableDetectorText = "Its saved settings are damaged, so HOPS can't read them. The technical details are in Settings › Logs."
-
 func (r *Router) handleListDetectors(w http.ResponseWriter, _ *http.Request) {
 	stored, problems, err := r.discoveryStore.ListDetectors()
 	if err != nil {
@@ -194,14 +191,13 @@ func (r *Router) handleListDetectors(w http.ResponseWriter, _ *http.Request) {
 	if problems == nil {
 		problems = []discovery.DetectorProblem{}
 	}
-	// Each reason reaches the page in plain words; the raw error goes to the log (plain-words audit 3
-	// PW3-29), where the page's words point.
+	// The page says what an unreadable detector means in plain words; the raw error goes to the log alone, never
+	// sent (plain-words audit 3 PW3-29; owner, 2026-12-08, "failure technical details should go": fix round 25).
 	for i := range problems {
 		// Logged once per detector and reason while HOPS runs, not on every visit (fix round 1, M6).
 		if _, seen := loggedDetectorProblems.LoadOrStore(problems[i].ID+"\x00"+problems[i].Reason, true); !seen {
 			slog.Error("discovery: a saved detector can't be read", "component", "discovery", "id", problems[i].ID, "error", problems[i].Reason)
 		}
-		problems[i].Reason = unreadableDetectorText
 	}
 	cats, err := r.discoveryCategoryList()
 	if err != nil {

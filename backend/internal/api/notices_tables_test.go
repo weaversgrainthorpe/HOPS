@@ -16,8 +16,8 @@ import (
 
 // Phase 3.6c: the picture sweep's facts (Swept.Failed, NotRemoved) are a notice too, with the link to where the files
 // are listed with Delete; sticky (it goes when a sweep works). The banner shows on every page, so it never says
-// "below", and it says what to do (review S6, B10); a sweep that couldn't run says its lead once and keeps the raw
-// cause behind Details (S7).
+// "below", and it says what to do (review S6, B10); a sweep that couldn't run says its lead once, and its raw cause is
+// in HOPS's log, never sent (S7; fix round 25, the store's TestASweepThatCouldntRunIsLoggedOnce).
 func TestThePictureSweepsFactsAreANotice(t *testing.T) {
 	when := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
 	at := when.UnixMilli()
@@ -31,27 +31,26 @@ func TestThePictureSweepsFactsAreANotice(t *testing.T) {
 		return out
 	}
 	for _, c := range []struct {
-		fact         store.SweepFact
-		want, detail string
+		fact store.SweepFact
+		want string
 	}{
 		{store.SweepFact{At: at, NotRemoved: files(1)}, "A picture file HOPS no longer needs couldn't be deleted (" + words + "): " + why +
-			". Once that is put right, delete it on Settings › Backups: click Delete leftover pictures.", ""},
+			". Once that is put right, delete it on Settings › Backups: click Delete leftover pictures."},
 		{store.SweepFact{At: at, NotRemoved: files(1234)}, "1,234 picture files HOPS no longer needs couldn't be deleted (" + words + "): " +
-			why + ". Once that is put right, delete them on Settings › Backups: click Delete leftover pictures.", ""},
-		{store.SweepFact{At: at, Failed: "couldn't read the pictures table", Detail: "SQL logic error"},
+			why + ". Once that is put right, delete them on Settings › Backups: click Delete leftover pictures."},
+		{store.SweepFact{At: at, Failed: "couldn't read the pictures table"},
 			"HOPS couldn't clear out the picture files it no longer needs (" + words + "): it couldn't read or change its list " +
-				"of pictures. It tries again at the next clean-up, and at the latest within a day.",
-			"couldn't read the pictures table: SQL logic error"},
+				"of pictures. It tries again at the next clean-up, and at the latest within a day."},
 	} {
 		n, ok := sweepFactNotice(store.BackupFacts{Sweep: &c.fact})
-		if !ok || n.Text != c.want || n.Detail != c.detail || !n.Sticky || n.Level != "warning" || n.Link != backupsPageLink ||
+		if !ok || n.Text != c.want || !n.Sticky || n.Level != "warning" || n.Link != backupsPageLink ||
 			n.At != hopstime.Stamp(when) || n.AtText != words {
-			t.Fatalf("got %+v\nwant %q (detail %q)", n, c.want, c.detail)
+			t.Fatalf("got %+v\nwant %q", n, c.want)
 		}
-		// Settings › Backups words its own row, above the list it points at: the raw cause is behind its Details too.
+		// Settings › Backups words its own row, above the list it points at, never with the raw cause.
 		for _, p := range backupFactProblems(store.BackupFacts{Sweep: &c.fact}) {
 			if p.Kind == ProblemPictureSweep && c.fact.Failed != "" &&
-				(p.Detail != c.detail || strings.Contains(p.Reason, "HOPS couldn't read")) {
+				(strings.Contains(p.Reason, "pictures table") || strings.Contains(p.Reason, "HOPS couldn't read")) {
 				t.Fatalf("the page's row: %+v", p)
 			}
 		}
@@ -212,7 +211,7 @@ func TestTheOldPicturePassesSayNothingOnTheTablesPath(t *testing.T) {
 }
 
 // When HOPS can't read whether an upgrade's one-day wait applies, it waits a day to be safe and says so: a sticky
-// notice with the cause behind Details, and Settings › Backups says it too, never the upgrade's words (review S5,
+// notice whose cause is in HOPS's log, and Settings › Backups says it too, never the upgrade's words (review S5,
 // B14); the upgrade's list doesn't claim the wait either.
 func TestAnUnreadableCleanupWaitIsSaid(t *testing.T) {
 	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
@@ -234,7 +233,7 @@ func TestAnUnreadableCleanupWaitIsSaid(t *testing.T) {
 			wait = &ns[i]
 		}
 	}
-	if wait == nil || !wait.Sticky || wait.Level != "warning" || wait.Detail == "" || wait.AtText == "" ||
+	if wait == nil || !wait.Sticky || wait.Level != "warning" || wait.AtText == "" ||
 		wait.Text != "HOPS couldn't read whether an upgrade's one-day wait before the first automatic clean-up of your backups "+
 			"applies, so its automatic clean-ups wait until "+wait.AtText+" to be safe. The details are in Settings › Logs." {
 		t.Fatalf("%+v", wait)

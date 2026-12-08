@@ -263,10 +263,8 @@ func (ck *docCheck) dashboard(doc, d configdoc.Obj) {
 	ck.usePictures(d)
 	id, _ := d["id"].(string)
 	if _, _, err := prepareDashboardWrite(doc, id, d, d["revision"]); err != nil {
-		if text, detail := saveRefusalFinding(err); text != "" {
-			f := dataFinding(text, &place)
-			f.Detail = detail
-			ck.emit(f)
+		if text := saveRefusalFinding(err); text != "" {
+			ck.emit(dataFinding(text, &place))
 		}
 	}
 	if ck.r.settings != nil {
@@ -353,15 +351,15 @@ func needsAddress(n configdoc.Obj) bool {
 }
 
 // checkFaultFindingText is the Database check's finding for a dashboard HOPS's own check refuses with problems that
-// aren't in plain words: a fault in HOPS. The problems are behind its Details and in the log (review 3.6c list r17,
-// R17-2; R29, R4).
-const checkFaultFindingText = "This dashboard couldn't be saved as it is now: HOPS's own check found something in it that HOPS can't put right, so any change you make to it will be refused. This is a fault in HOPS, not something you did: please report it, with the Details below, in " + plainerr.ReportWhere + "."
+// aren't in plain words: a fault in HOPS. The problems are in HOPS's log, written as the check finds them (review 3.6c
+// list r17, R17-2; R29, R4; fix round 25: no Details).
+const checkFaultFindingText = "This dashboard couldn't be saved as it is now: HOPS's own check found something in it that HOPS can't put right, so any change you make to it will be refused. This is a fault in HOPS, not something you did: please report it in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."
 
-// saveRefusalFinding is the Database check's finding for a dashboard a save would refuse, and the technical words for
-// its Details: told apart by the refusal's type, not its words. The duplicate ids are left out (duplicates says them in
+// saveRefusalFinding is the Database check's finding for a dashboard a save would refuse: told apart by the refusal's
+// type, not its words. The duplicate ids are left out (duplicates says them in
 // plain words with where each one is); "" when nothing else is left. A refusal in plain words is said as the editor
-// would say it; HOPS's own check's other problems are checkFaultFindingText, the problems behind Details and logged.
-func saveRefusalFinding(err error) (text, detail string) {
+// would say it; HOPS's own check's other problems are checkFaultFindingText, the problems logged.
+func saveRefusalFinding(err error) string {
 	var ve *configdoc.VerifyError
 	if errors.As(err, &ve) {
 		var kept []string
@@ -377,12 +375,12 @@ func saveRefusalFinding(err error) (text, detail string) {
 		}
 		switch {
 		case len(kept) == 0:
-			return "", ""
+			return ""
 		case !plain:
 			slog.Warn("database check: a dashboard fails HOPS's own check", "component", "backup", "problems", strings.Join(kept, "; "))
-			return checkFaultFindingText, strings.Join(kept, "; ")
+			return checkFaultFindingText
 		}
-		return "This dashboard couldn't be saved as it is now. A save says: " + strings.TrimRight(strings.Join(kept, " "), ".") + ".", ""
+		return "This dashboard couldn't be saved as it is now. A save says: " + strings.TrimRight(strings.Join(kept, " "), ".") + "."
 	}
 	msg := err.Error()
 	var ae *apiError
@@ -392,7 +390,7 @@ func saveRefusalFinding(err error) (text, detail string) {
 			msg = d
 		}
 	}
-	return "This dashboard couldn't be saved as it is now. A save says: " + strings.TrimRight(msg, ".") + ".", ""
+	return "This dashboard couldn't be saved as it is now. A save says: " + strings.TrimRight(msg, ".") + "."
 }
 
 // pictureFields checks the pictures o shows: its icon and its background

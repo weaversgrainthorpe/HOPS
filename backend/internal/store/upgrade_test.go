@@ -678,7 +678,7 @@ func TestUpgradeSafetyBackupFails(t *testing.T) {
 		t.Fatalf("%#v", err)
 	}
 	if p := f.Plain(); !strings.Contains(p, "couldn't make the backup before the upgrade, so it didn't change your data") ||
-		!strings.Contains(p, "fix it, then start HOPS again") || strings.Contains(p, "A copy of your data") {
+		!strings.Contains(p, "put that right, then start HOPS again") || strings.Contains(p, "A copy of your data") {
 		t.Fatalf("%q", p)
 	}
 	if !strings.Contains(f.Detail(), "no room on the disk") {

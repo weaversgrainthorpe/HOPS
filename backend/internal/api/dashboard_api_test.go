@@ -123,7 +123,7 @@ func TestGetConfig_MigrationFailed503(t *testing.T) {
 		{"GET", "/api/dashboards/d1/settings"}, {"PUT", "/api/dashboards/d1"},
 	} {
 		code, resp := c.do(tc.m, tc.p, map[string]interface{}{"dashboards": []interface{}{}})
-		if code != 503 || resp["error"] != "migration_failed" || resp["detail"] != "boom" ||
+		if code != 503 || resp["error"] != "migration_failed" || resp["detail"] != nil ||
 			resp["backupHint"] != migrationBackupHint {
 			t.Fatalf("%s %s: %d %v", tc.m, tc.p, code, resp)
 		}

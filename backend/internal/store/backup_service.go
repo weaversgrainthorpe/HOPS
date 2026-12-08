@@ -61,7 +61,7 @@ type BackupFact struct {
 	Reason string // the backup's reason (BackupReasons)
 	At     int64
 	Why    string // plain words
-	Detail string // technical, behind Details
+	Detail string // technical, for HOPS's log
 }
 
 // RotationFailure is an old backup the clean-up couldn't delete.
@@ -101,8 +101,7 @@ type RotationFact struct {
 // pictures folder, and listed with Delete). It goes when a later sweep finishes.
 type SweepFact struct {
 	At         int64
-	Failed     string // plain: the sweep couldn't run at all
-	Detail     string
+	Failed     string // plain: the sweep couldn't run at all (its technical side is logged as it fails)
 	NotRemoved []NotRemoved
 }
 
@@ -111,7 +110,7 @@ type SweepFact struct {
 type UncheckedFact struct {
 	At     int64
 	Why    string // plain
-	Detail string // technical, behind Details
+	Detail string // technical, for HOPS's log
 	// FileUnchecked: the check of the database file itself couldn't run (a new backup may be damaged).
 	FileUnchecked bool
 }
@@ -204,6 +203,9 @@ func (s *BackupService) noteMade(reason string, err error) {
 		case errors.As(err, &f):
 			fact.Detail = f.Technical
 		}
+		// Its technical side, once, as it fails: Settings › Backups and a notice say it in plain words (fix round 25).
+		slog.Warn("a backup couldn't be made", "component", "backup", "reason", reason, "kind", fact.Kind, "why", fact.Why,
+			"detail", fact.Detail)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -691,7 +693,10 @@ func (s *BackupService) sweep(ctx context.Context) *Swept {
 	if sw.Failed != nil || len(sw.NotRemoved) > 0 {
 		fact = &SweepFact{At: s.now(), NotRemoved: slices.Clone(sw.NotRemoved)}
 		if sw.Failed != nil {
-			fact.Failed, fact.Detail = sw.Failed.What, sw.Failed.Technical
+			fact.Failed = sw.Failed.What
+			// Its technical side, once, as it fails (Settings › Backups and a notice say it in plain words; fix round 25).
+			slog.Warn("the picture sweep couldn't run; it tries again at the next clean-up", "component", "backup",
+				"what", sw.Failed.What, "detail", sw.Failed.Technical)
 		}
 	}
 	s.mu.Lock()

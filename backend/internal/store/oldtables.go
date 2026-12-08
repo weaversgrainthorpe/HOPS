@@ -122,8 +122,7 @@ func oldTableUnreadable(table string) string {
 	if what == "" {
 		what = "records"
 	}
-	return "HOPS couldn't read its old table of " + what + ", so it changed nothing and keeps your data as it was. " +
-		"Open Details to see why" // the table's name is in Details
+	return "HOPS couldn't read its old table of " + what + ", so it changed nothing and keeps your data as it was" // the table's name: in HOPS's log
 }
 
 // ReadOldTables reads every old table q holds, each by name, into memory. A table that is there but lacks a

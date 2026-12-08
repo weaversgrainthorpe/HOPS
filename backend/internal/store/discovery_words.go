@@ -27,7 +27,7 @@ func scanFailureWords(kind string, minutes int) string {
 	switch kind {
 	case "invalid-targets":
 		return "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan. Click New scan in Settings › " +
-			"Discovery and type the addresses again. Open Details to see why"
+			"Discovery and type the addresses again"
 	case "shutdown":
 		return "The scan was stopped because HOPS shut down, so it didn't finish. Start it again"
 	case "time-limit":
@@ -432,7 +432,7 @@ func warningWordsIn(w Warning, c warningContext) (string, bool) {
 		return f(w, c), true
 	}
 	return "This is a warning this HOPS doesn't recognise (its kind is " + quoted(w.Kind) + "); it may come from a newer " +
-		"release of HOPS. Its details are below", false
+		"release of HOPS, which can say what it means. Nothing to do", false
 }
 
 func warningWords(w Warning) (string, bool) { return warningWordsIn(w, warningContext{}) }

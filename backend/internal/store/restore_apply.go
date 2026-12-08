@@ -89,7 +89,8 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 }
 
 // logRestored writes the lines of an applied restore's lists to HOPS's log, once, now that the restored data is in
-// place: its conversion's list, and the pictures it found missing, each with its technical side (the screen shows the
+// place: its conversion's list, the pictures it found missing, and what its carry couldn't read, each with its
+// technical side (the screen shows the
 // reader's sentence alone; fix round 22). What is still to be logged is read from the restored data itself (the marks
 // the carry wrote in its own transaction; review r23, R23-1), so it holds whichever start finishes the restore: one
 // that stopped before the swap or during it logged nothing, and a restore that failed or rolled back has no marks in
@@ -110,7 +111,7 @@ func logRestored(ctx context.Context, live, release string) {
 	}
 	defer func() { _ = db.Close() }() // only read and one delete, each checked
 	db.SetMaxOpenConns(1)
-	_, pending, err := DoneOnce(ctx, db, onceRestoreNotYetLogged)
+	carriedAt, pending, err := DoneOnce(ctx, db, onceRestoreNotYetLogged)
 	if err != nil || !pending {
 		if err != nil {
 			slog.Warn("couldn't write "+what+" to the log", "component", "restore", "error", err)
@@ -141,6 +142,22 @@ JOIN notices n ON n.id = i.notice_id WHERE n.kind = 'pictures-missing' AND n.sub
 	if err != nil {
 		slog.Warn("couldn't write the restore's missing pictures to the log", "component", "restore", "error", err)
 	}
+	// The carry's own notices (what it couldn't read from the database HOPS had before, and the damage that database
+	// had): their technical side, raised by this restore's carry (at or after its mark), never an earlier restore's
+	// notice it carried (fix round 25: no notice shows it any more).
+	err = eachRow(ctx, db, `SELECT kind, coalesce(subject, ''), coalesce(detail, '') FROM notices
+WHERE kind IN ('restore-facts-lost', 'damaged-before-restore') AND raised_at >= ? ORDER BY id`,
+		func(s scanner) error {
+			var n NewNotice
+			if err := s.Scan(&n.Kind, &n.Subject, &n.Detail); err != nil {
+				return err
+			}
+			LogNoticeDetail("restore", n)
+			return nil
+		}, carriedAt)
+	if err != nil {
+		slog.Warn("couldn't write what the restore couldn't carry to the log", "component", "restore", "error", err)
+	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM once_done WHERE name IN (?, ?, ?)`, onceRestoreNotYetLogged,
 		onceRestoreNotYetLoggedConverted, onceRestoreNoBackgroundsList); err != nil {
 		slog.Warn("the restore's lists are in the log, but HOPS couldn't remove its own note that they were still to be "+
@@ -149,7 +166,7 @@ JOIN notices n ON n.id = i.notice_id WHERE n.kind = 'pictures-missing' AND n.sub
 }
 
 // The causes a restore the start couldn't apply is kept by (the restore-failed notice's subject; owner's
-// R3.6c ruling: a fixed list worded from code, the raw error behind Details). A step's own name is the cause when
+// R3.6c ruling: a fixed list worded from code; the raw error in HOPS's log). A step's own name is the cause when
 // nothing more is known.
 const (
 	causeConvertNoAdmin = "convert-no-admin" // the backup's admin account couldn't be kept by its conversion
@@ -176,7 +193,7 @@ func restoreCauseWords(cause string) (why, todo string) {
 	switch cause {
 	case RestoreStepConvert:
 		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now",
-			another + ", and please report this one, with the Details, in " + plainerr.ReportWhere
+			another + ", and please report this one in " + plainerr.ReportWhere
 	case causeConvertNoAdmin:
 		return "HOPS couldn't convert it from the older HOPS that made it to the form HOPS uses now: " + restoreConvertNoAdmin,
 			restoreAgainAsks
@@ -203,8 +220,8 @@ func restoreCauseWords(cause string) (why, todo string) {
 	case causeBrokenLinks:
 		return "the backup's data has links that don't hold", another
 	case causeOlderHOPS:
-		return "the HOPS you had before this upgrade couldn't apply it", "Open Details to see what it said; to try again, " +
-			"on Settings › Backups click " + database.RestoreButton + " on a backup's row"
+		return "the HOPS you had before this upgrade couldn't apply it", "Settings › Logs has what it said, until HOPS next " +
+			"restarts. To try again: on Settings › Backups click " + database.RestoreButton + " on a backup's row"
 	}
 	return "", ""
 }
@@ -254,7 +271,7 @@ func restoreFailure(err error) (cause string, items []NoticeItem) {
 
 // RaiseRestoreFailed records the restore the start couldn't apply as the one restore-failed notice (an earlier
 // one goes: it is about an earlier try): its cause, when the backup was made (madeAt, 0: not known), and the
-// technical cause behind Details.
+// technical cause, kept with it (the start logged it: restore_at_start.go).
 func RaiseRestoreFailed(ctx context.Context, db *sql.DB, err error, madeAt, now int64) error {
 	n := RestoreFailedNotice(err, madeAt, now)
 	return inTxAs(ctx, db, noticeFailed, func(q querier) error {
@@ -277,7 +294,9 @@ func RestoreFailedNotice(err error, madeAt, now int64) NewNotice {
 func RestoreFailedReason(n ShownNotice) string {
 	why, todo := restoreCauseWords(n.Subject)
 	if why == "" {
-		why, todo = "HOPS couldn't apply it, for a reason this HOPS doesn't recognise"+inBrackets(quotedOrNone(n.Subject)), "Open Details to see why"
+		// Raised by a newer HOPS (one that knows this cause), so this HOPS's log has nothing about it: say how to try again.
+		why, todo = "HOPS couldn't apply it, for a reason this HOPS doesn't recognise"+inBrackets(quotedOrNone(n.Subject)),
+			"To try again: on Settings › Backups click "+database.RestoreButton+" on a backup's row"
 	}
 	w := why + ". HOPS is still running on the data it had before"
 	if todo != "" {
@@ -289,8 +308,8 @@ func RestoreFailedReason(n ShownNotice) string {
 	return w
 }
 
-// RestoreFailedDetail is the technical cause of a restore the start couldn't apply, for the log and the Details
-// the admin sees beside the words (3.6b review S5): the step, then the innermost technical text.
+// RestoreFailedDetail is the technical cause of a restore the start couldn't apply, for the log (3.6b review S5; no
+// screen shows it: owner, 2026-12-08): the step, then the innermost technical text.
 func RestoreFailedDetail(err error) string {
 	step := RestoreStepSwap
 	var sf *RestoreStepFailed
@@ -315,6 +334,7 @@ func CheckRestored(ctx context.Context, db *sql.DB, now int64) (*NewNotice, erro
 	switch {
 	case err != nil:
 		n = NewNotice{Kind: "restored-unchecked", At: now, Detail: err.Error()}
+		LogNoticeDetail("restore", n)
 	case len(problems) == 0:
 		return nil, nil
 	default:
@@ -323,6 +343,7 @@ func CheckRestored(ctx context.Context, db *sql.DB, now int64) (*NewNotice, erro
 		if err := RecordDatabaseDamage(ctx, db, now, "start-check", detail); err != nil {
 			n.Subject, n.Detail = "unrecorded", detail+"; recording it: "+err.Error()
 		}
+		LogNoticeDetail("restore", n)
 	}
 	return &n, RaiseNotice(ctx, db, n)
 }

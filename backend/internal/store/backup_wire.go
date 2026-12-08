@@ -111,8 +111,6 @@ type BackupProblem struct {
 	// Backups: the old backups a clean-up couldn't delete (a rotation-failed problem), each as the page names a
 	// backup; Count is then how many others it did delete.
 	Backups []BackupNotDeleted `json:"backups,omitempty"`
-	// Detail: the technical cause, shown under Details (a restore that failed at a restart).
-	Detail string `json:"detail,omitempty"`
 	// BackupAt: when the backup a failed restore was of was made (UTC, ending in Z), "" when not known.
 	BackupAt string `json:"backupAt,omitempty"`
 }

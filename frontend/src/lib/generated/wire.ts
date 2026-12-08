@@ -495,7 +495,6 @@ export interface BackupProblem {
   count?: number;
   fileUnchecked?: boolean;
   backups?: BackupNotDeleted[];
-  detail?: string;
   backupAt?: string;
 }
 
@@ -642,7 +641,6 @@ export interface Notice {
   atText?: string;
   backupAt?: string;
   backupAtText?: string;
-  detail?: string;
   lines?: NoticeLine[];
 }
 

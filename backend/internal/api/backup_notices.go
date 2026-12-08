@@ -104,11 +104,7 @@ func backupRefusedWhat(trigger string) string {
 // when it happened in the HOPS time zone; the notice also carries that moment
 // (RFC 3339), so the page shows it in the Date and time style.
 func backupProblemNotice(p database.BackupProblem) notice {
-	n := backupProblemWords(p)
-	if n.Detail == "" {
-		n.Detail = p.Detail // the technical words (a file's place), behind Details, never in the words (review 3.6c list r5, R5-5a)
-	}
-	return withMoment(n, p.At)
+	return withMoment(backupProblemWords(p), p.At)
 }
 
 // backupProblemWords is the notice for one problem, marking where its moment goes (store.MomentMark).

@@ -303,7 +303,8 @@ func TestTablesReadDamagedDashboardIsSaid(t *testing.T) {
 }
 
 // An upgrade refused or failed: the start-up page's answer to every dashboard read and write. The admin is told
-// everything (the upgrade's own words, the technical words); anyone else only that HOPS isn't available (R2 "Who
+// what happened in the upgrade's own words, with no technical words (owner, 2026-12-08: "failure technical details
+// should go"; HOPS's log has them); anyone else only that HOPS isn't available (R2 "Who
 // is told why", owner 2026-11-30). And HOPS serves nothing else (review 1, finding 3): signing in, its health,
 // and reading the backups the page names, but no other read and no change, so nothing is written to data the
 // next start replaces.
@@ -315,7 +316,7 @@ func TestTablesUpgradeFailureIsTheStartPage(t *testing.T) {
 	session, csrf := loginTestUserWithCSRF(t, h) // signing in still works
 	code, body, _ := getJSON(t, h, "/api/config?dashboard=", session)
 	if code != http.StatusServiceUnavailable || body["error"] != "migration_failed" || body["kind"] != UpgradeFailedKind ||
-		body["backupHint"] != plain || body["detail"] != "/data/folder/hops.db: row 7" {
+		body["backupHint"] != plain || body["detail"] != nil {
 		t.Fatalf("admin: %d %v", code, body)
 	}
 	for _, path := range []string{"/api/config?dashboard=", "/api/config", "/api/settings", "/api/icons", "/api/notices/x"} {
@@ -389,14 +390,14 @@ func TestTablesUpgradeFailureAfterAPasswordReset(t *testing.T) {
 		t.Fatalf("change: %d %s", w.Code, w.Body.String())
 	}
 	session, _ = login("the-admins-own-password")
-	if _, body, _ := getJSON(t, h, "/api/config?dashboard=", session); body["error"] != "migration_failed" || body["detail"] != "row 7" {
+	if _, body, _ := getJSON(t, h, "/api/config?dashboard=", session); body["error"] != "migration_failed" || body["detail"] != nil {
 		t.Fatalf("after the change: %v", body)
 	}
 }
 
 // What went wrong after a committed conversion: a notice the admin sees after sign-in; never a viewer. It is
 // kept until the admin dismisses it, so a restart before the admin signs in doesn't lose it (review 1, finding
-// 15): since phase 3.6c a row of the store's notices, worded when shown, its cause behind Details; Dismiss
+// 15): since phase 3.6c a row of the store's notices, worded when shown, its cause never sent (fix round 25); Dismiss
 // deletes the row, and nothing goes to the old code's armed or dismissed notices.
 func TestTablesUpgradeNoticesForTheAdmin(t *testing.T) {
 	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
@@ -408,7 +409,7 @@ func TestTablesUpgradeNoticesForTheAdmin(t *testing.T) {
 	session, csrf := loginTestUserWithCSRF(t, h)
 	_, body, _ = getJSON(t, h, "/api/config?dashboard=", session)
 	n := noticeWithText(t, body, "and it is in use, but it couldn't note what went wrong")
-	if !strings.HasPrefix(fmt.Sprint(n["id"]), storedNoticePrefix) || n["detail"] != "disk I/O error" || n["sticky"] == true {
+	if !strings.HasPrefix(fmt.Sprint(n["id"]), storedNoticePrefix) || n["detail"] != nil || n["sticky"] == true {
 		t.Fatalf("%v", n)
 	}
 	again, h2 := restartRouterInDir(t, r.db, r.config.DataDir)

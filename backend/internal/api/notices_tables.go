@@ -40,7 +40,7 @@ const storedNoticePrefix = "stored-"
 // when its backup was made), and it carries those moments, so the page shows each in the Date and time style and a
 // notice that has waited months never reads as new (review S4, B1).
 func storedNotice(n store.ShownNotice) notice {
-	out := notice{ID: storedNoticePrefix + strconv.FormatInt(n.ID, 10), Text: sentence(n.Words), Detail: n.Detail}
+	out := notice{ID: storedNoticePrefix + strconv.FormatInt(n.ID, 10), Text: sentence(n.Words)}
 	if !n.Info {
 		out.Level = "warning"
 	}
@@ -111,7 +111,7 @@ func (r *Router) tablesNoticeList(now time.Time) []notice {
 	if err != nil {
 		logRaw("notices: couldn't read the store's notices", err)
 		out = append(out, notice{ID: "notices-unreadable", Level: "warning", Sticky: true, Text: noticesUnreadableText,
-			Detail: storePlainDetail(err), Link: logsPageLink})
+			Link: logsPageLink})
 	}
 	for _, n := range stored {
 		w := storedNotice(n)
@@ -192,7 +192,7 @@ func (r *Router) journalLeftNotice() (notice, bool) {
 	if _, err := os.Lstat(database.RestoreJournalPath(store.LiveDBPath(r.config.DataDir))); errors.Is(err, fs.ErrNotExist) {
 		return notice{}, false
 	}
-	return notice{ID: "restore-journal-left", Level: "warning", Sticky: true, Link: logsPageLink, Detail: r.upgrade.RestoreJournalLeft,
+	return notice{ID: "restore-journal-left", Level: "warning", Sticky: true, Link: logsPageLink,
 		Text: "HOPS couldn't tidy up after the last restore. A new restore may be refused until it can; HOPS tries " +
 			"again before the next restore and at each start. The details are in Settings › Logs."}, true
 }
@@ -200,7 +200,7 @@ func (r *Router) journalLeftNotice() (notice, bool) {
 // cleanupWaitUnreadNotice: HOPS couldn't read whether an upgrade's one-day wait applies, so the automatic clean-ups
 // wait a day to be safe; said until the wait is over (review S5).
 func (r *Router) cleanupWaitUnreadNotice(now time.Time) (notice, bool) {
-	if r.cleanupWaitUnread == "" || r.backups == nil {
+	if !r.cleanupWaitUnread || r.backups == nil {
 		return notice{}, false
 	}
 	until := r.backups.Facts().CleanupWaitUntil
@@ -210,26 +210,17 @@ func (r *Router) cleanupWaitUnreadNotice(now time.Time) (notice, bool) {
 	at := time.UnixMilli(until)
 	words := store.MomentMark // the page puts the moment there
 	return withMoment(notice{ID: "backup-cleanup-wait-unread", Level: "warning", Sticky: true, Link: logsPageLink,
-		Detail: r.cleanupWaitUnread,
 		Text: "HOPS couldn't read whether an upgrade's one-day wait before the first automatic clean-up of your backups " +
 			"applies, so its automatic clean-ups wait until " + words + " to be safe. The details are in Settings › Logs."}, at), true
 }
 
-// storePlainDetail is the technical words of a store failure, for Details.
-func storePlainDetail(err error) string {
-	var d interface{ Detail() string }
-	if errors.As(err, &d) {
-		return d.Detail()
-	}
-	return err.Error()
-}
 
 // firstCleanupLine: while the backups' automatic clean-ups wait after the move to one backup number (Task 172),
 // the upgrade's list says until when, and how many of the oldest backups the first one will delete (worked out now:
 // the list's own lines are the upgrade's facts), from the reader's side (R29). lookAt: it will delete some, or HOPS
 // couldn't work out how many, so the reader may want to pin a backup first.
 func (r *Router) firstCleanupLine(now time.Time) (line noticeLine, lookAt, ok bool) {
-	if r.backups == nil || r.cleanupWaitUnread != "" {
+	if r.backups == nil || r.cleanupWaitUnread {
 		return noticeLine{}, false, false // a wait HOPS couldn't read is its own notice (cleanupWaitUnreadNotice)
 	}
 	until := r.backups.Facts().CleanupWaitUntil
@@ -297,7 +288,7 @@ func (r *Router) storedRestoreProblems(ctx context.Context) []store.BackupProble
 	}
 	var out []store.BackupProblem
 	for _, n := range stored {
-		p := store.BackupProblem{Kind: n.Kind, At: hopstime.Stamp(time.UnixMilli(n.RaisedAt)), Detail: n.Detail}
+		p := store.BackupProblem{Kind: n.Kind, At: hopstime.Stamp(time.UnixMilli(n.RaisedAt))}
 		switch n.Kind {
 		case database.ProblemRestoreFailed:
 			p.Reason = store.RestoreFailedReason(n)

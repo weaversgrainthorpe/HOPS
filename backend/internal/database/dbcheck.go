@@ -117,8 +117,6 @@ type CheckFinding struct {
 	Kind string `json:"kind"`
 	// Text says what is wrong, in plain words.
 	Text string `json:"text"`
-	// Detail is the technical words (SQLite's own report for damage; HOPS's own names of two linked lists), for a "Details" fold.
-	Detail string `json:"detail,omitempty"`
 	// Place is where it is (a dashboard, tab, folder or tile, by name and
 	// id), for Locate and Edit…: set by the data checker.
 	Place any `json:"place,omitempty"`
@@ -482,7 +480,8 @@ func (c *checkRun) emit(f CheckFinding) {
 	}
 }
 
-// damaged records the file as damaged, in plain words, with SQLite's report.
+// damaged records the file as damaged, in plain words; SQLite's report goes to HOPS's log, once, as the check finds
+// it (Settings › Database shows no Details: owner, 2026-12-08, "failure technical details should go").
 func (c *checkRun) damaged(reason, detail string) {
 	if c.res.Physical == PhysicalDamaged {
 		return // said once: the first part that found it
@@ -491,7 +490,8 @@ func (c *checkRun) damaged(reason, detail string) {
 	if c.res.DamagedReason == "" {
 		c.res.DamagedReason = reason
 	}
-	c.emit(CheckFinding{Kind: FindingDamaged, Text: capitalizeFirst(reason) + ".", Detail: detail})
+	slog.Error("database check: what SQLite reports about the damage", "component", "backup", "reason", reason, "detail", detail)
+	c.emit(CheckFinding{Kind: FindingDamaged, Text: capitalizeFirst(reason) + "."})
 }
 
 // couldnt records that part couldn't run. An error SQLite calls damage is
@@ -932,7 +932,12 @@ func foreignKeyCheck(ctx context.Context, q CheckQuerier, emit func(CheckFinding
 	}
 	for _, p := range order {
 		text, detail := linkText(p.table, p.parent, counts[p])
-		emit(CheckFinding{Kind: FindingLink, Text: text, Detail: detail})
+		if detail != "" {
+			// HOPS's own names of the two lists: in HOPS's log, once, as the check finds them (no Details on screen).
+			slog.Warn("database check: records linked to ones that aren't there", "component", "backup", "lists", detail,
+				"count", counts[p])
+		}
+		emit(CheckFinding{Kind: FindingLink, Text: text})
 	}
 	return nil
 }
@@ -957,7 +962,8 @@ const DeleteButton = "the bin button (Delete)"
 const DownloadButton = "the down-arrow button (Download)"
 
 // linkText says n records of table point at missing records of parent, in the admin's words and the one number style;
-// for lists the admin never sees by name, HOPS's own names for them go only under Details (review 3.6c list r5, R5-5b).
+// for lists the admin never sees by name, HOPS's own names for them (detail) go only to HOPS's log (review 3.6c list r5,
+// R5-5b; fix round 25).
 func linkText(table, parent string, n int) (text, detail string) {
 	w, ok := linkWords[table+"\x00"+parent]
 	if !ok && parent == "scans" && scanTables[table] {

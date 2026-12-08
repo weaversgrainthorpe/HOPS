@@ -36,8 +36,6 @@ type Notice struct {
 	// backup's time is, with its seconds (owner, 2026-12-05).
 	BackupAt     string `json:"backupAt,omitempty"`
 	BackupAtText string `json:"backupAtText,omitempty"`
-	// Detail: the technical words, shown behind Details ("" for none).
-	Detail string `json:"detail,omitempty"`
 	// Lines: the notice's list (the upgrade's, a restore's), shown behind "Show the list": each line the reader's
 	// sentence alone, with no Details (owner, 2026-12-08: "lets drop the technical details - they add no value to
 	// admin"); a line's technical side is in HOPS's log.

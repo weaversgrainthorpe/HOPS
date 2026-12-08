@@ -551,21 +551,21 @@ func TestMoveWithCompanionsDropsAStaleCompanionAtTheTarget(t *testing.T) {
 	}
 }
 
-// A restore that failed at a start keeps its technical cause (shown under Details) and when its backup was made,
-// in UTC with a Z, across a restart (3.6b reviews S5, S13).
-func TestARestoreFailureKeepsItsDetailAndItsBackupsTime(t *testing.T) {
+// A restore that failed at a start keeps its words and when its backup was made, in UTC with a Z, across a restart
+// (3.6b reviews S5, S13; its technical cause is in HOPS's log, never on screen: fix round 25).
+func TestARestoreFailureKeepsItsWordsAndItsBackupsTime(t *testing.T) {
 	bm, dbPath := setupBackupTest(t)
 	if err := os.MkdirAll(bm.backupDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	m := NewBackupManager(dbPath)
-	m.RecordRestoreFailureWords("HOPS couldn't put it in place of today's data", "swap: rename: permission denied", 1764927015000)
+	m.RecordRestoreFailureWords("HOPS couldn't put it in place of today's data", 1764927015000)
 	again := NewBackupManager(dbPath)
 	for _, p := range again.Problems() {
 		if p.Kind != ProblemRestoreFailed {
 			continue
 		}
-		if p.Detail != "swap: rename: permission denied" || p.BackupAt != "2025-12-05T09:30:15Z" || p.At.Location().String() != "UTC" {
+		if p.Reason != "HOPS couldn't put it in place of today's data" || p.BackupAt != "2025-12-05T09:30:15Z" || p.At.Location().String() != "UTC" {
 			t.Fatalf("kept: %+v", p)
 		}
 		return

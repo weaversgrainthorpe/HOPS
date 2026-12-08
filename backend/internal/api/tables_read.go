@@ -98,7 +98,7 @@ func picturesAtStart(db *sql.DB, dir, extra string) *notice {
 func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
 	r.upgrade = o
 	if o.Failed {
-		r.migration = configdoc.MigrationResult{Failed: true, Kind: UpgradeFailedKind, Detail: o.Detail}
+		r.migration = configdoc.MigrationResult{Failed: true, Kind: UpgradeFailedKind} // its technical side is logged where it failed
 	}
 	r.RaiseStartNotices(o.Notices)
 }

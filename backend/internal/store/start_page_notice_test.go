@@ -16,7 +16,7 @@ import (
 func TestTheStartPageNoticeSaysWhatEachAddressMeant(t *testing.T) {
 	const start = `While HOPS was starting (` + MomentMark + `), it couldn't read the port saved in its settings, so its ` +
 		`"HOPS is updating" page answered on port `
-	const again = `; if you see this again after an upgrade or a restore, open Details to see why`
+	const again = `; if you see this again after an upgrade or a restore, Settings › Logs has the technical reason, until HOPS next restarts`
 	all := func(p int) StartPageWhere { return StartPageWhere{Port: p, Listen: "all"} }
 	local := func(p int) StartPageWhere { return StartPageWhere{Port: p, Listen: "local"} }
 	host := func(p int) StartPageWhere { return StartPageWhere{Port: p, Listen: StartPageHostGiven} }

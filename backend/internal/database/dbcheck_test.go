@@ -69,8 +69,8 @@ func TestCheck_DamagedPageIsFound(t *testing.T) {
 		if res.Outcome != CheckDamaged || res.Physical != "damaged" {
 			t.Fatalf("full=%v: outcome %q physical %q, want damaged: %+v", full, res.Outcome, res.Physical, res)
 		}
-		if res.Count == 0 || res.Findings[0].Kind != FindingDamaged || res.Findings[0].Detail == "" {
-			t.Fatalf("full=%v: want a damage finding with SQLite's report under Details: %+v", full, res.Findings)
+		if res.Count == 0 || res.Findings[0].Kind != FindingDamaged {
+			t.Fatalf("full=%v: want a damage finding (SQLite's report is in HOPS's log): %+v", full, res.Findings)
 		}
 		if !strings.HasPrefix(res.Findings[0].Text, "Part of the database file") {
 			t.Errorf("full=%v: plain words first, got %q", full, res.Findings[0].Text)

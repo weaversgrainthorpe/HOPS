@@ -213,7 +213,7 @@ func TestDatabaseCheckOfHOPSsOwnCheckIsPlain(t *testing.T) {
 	ck := &docCheck{r: r, emit: func(f database.CheckFinding) { found = append(found, f) }, dataDir: r.config.DataDir,
 		pictures: map[string]string{}, counts: &database.DataCounts{}}
 	ck.dashboard(configdoc.Obj(m), configdoc.Obj(d))
-	const want = "This dashboard couldn't be saved as it is now: HOPS's own check found something in it that HOPS can't put right, so any change you make to it will be refused. This is a fault in HOPS, not something you did: please report it, with the Details below, in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue."
+	const want = "This dashboard couldn't be saved as it is now: HOPS's own check found something in it that HOPS can't put right, so any change you make to it will be refused. This is a fault in HOPS, not something you did: please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. Settings › Logs has the technical reason, until HOPS next restarts."
 	var got *database.CheckFinding
 	for i := range found {
 		if strings.Contains(found[i].Text, "couldn't be saved") {
@@ -228,9 +228,6 @@ func TestDatabaseCheckOfHOPSsOwnCheckIsPlain(t *testing.T) {
 		t.Errorf("got %q\nwant %q", got.Text, want)
 	}
 	noDeveloperWords(t, "check", got.Text)
-	if !strings.Contains(got.Detail, r18Problem) {
-		t.Errorf("Details: %q", got.Detail)
-	}
 	loggedOnce(t, "check", logs, r18Problem)
 	if strings.Contains(logs.String(), "component=editor") {
 		t.Errorf("logged as the editor's:\n%s", logs.String())

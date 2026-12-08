@@ -17,9 +17,9 @@ import (
 // address to report at under its own words (MigrationFailed.svelte's report line), as these two do.
 var reportsOnTheCantStartPage = map[string]string{
 	// The start-up upgrade's "what to do" (AsksForReport: the page adds the address).
-	"internal/store/upgrade.go": "Please report the problem, with the Details",
+	"internal/store/upgrade.go": "Please report the problem",
 	// The 3.0/3.1 layout upgrade's hint (migrationHint), shown only on the can't-start page.
-	"internal/api/dashboard_handlers.go": "please report the detail shown here",
+	"internal/api/dashboard_handlers.go": "please report the problem",
 }
 
 var asksForAReport = regexp.MustCompile(`(?i)\b(report (it|this|them|the problem|the detail)|raise an issue)\b`)

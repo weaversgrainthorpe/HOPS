@@ -104,9 +104,9 @@ type Router struct {
 	outsideHeld      bool            // the one-time copy waited: this start's upgrade backup failed (Task 199 review 1, I1)
 	picNotes         pictureNotes    // the pass's leftover notices (outside_pictures_api.go)
 	bgRenameErr      error           // why the Uploaded → Uploads background category rename failed, or nil (backgrounds_rename.go)
-	// cleanupWaitUnread: why HOPS couldn't read whether an upgrade's wait before the first backup clean-up applies
-	// ("" when it could): it waits a day to be safe, and says so (backups_tables.go startBackups).
-	cleanupWaitUnread string
+	// cleanupWaitUnread: HOPS couldn't read whether an upgrade's wait before the first backup clean-up applies (the
+	// reason is in HOPS's log): it waits a day to be safe, and says so (backups_tables.go startBackups).
+	cleanupWaitUnread bool
 	cleanupStop       chan struct{} // stops the daily backup cleanup
 	sizeNotes         sizeNoteState // tiles whose unknown size became Medium (notices.go)
 	grownNotes        sizeNoteState // folders the move to 3.2 made bigger (notices.go, ruling E)

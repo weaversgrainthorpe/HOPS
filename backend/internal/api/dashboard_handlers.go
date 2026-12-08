@@ -33,9 +33,9 @@ func migrationHint(kind string) string {
 	case configdoc.MigrationFailBackup:
 		return "HOPS could not save a copy of your HOPS 2 data first, so it converted nothing; the data is untouched and HOPS 2.2.1 opens it as before"
 	case configdoc.MigrationFailLayout:
-		return "this is data from a pre-release HOPS 3 build, which has no update path; see the detail"
+		return "this is data from a pre-release HOPS 3 build, which this HOPS has no update path from, so it changed nothing"
 	case configdoc.MigrationFailLayoutUpgrade:
-		return "HOPS could not convert your dashboards to the new layout. Nothing was changed; a copy was saved first (" + upgradeBackupPlace + "). HOPS 3.1 still opens your data as before; please report the detail shown here"
+		return "HOPS could not convert your dashboards to the new layout. Nothing was changed; a copy was saved first (" + upgradeBackupPlace + "). HOPS 3.1 still opens your data as before; please report the problem"
 	case configdoc.MigrationFailLayoutUpgradeBackup:
 		return "HOPS could not save a copy of your data first, so it converted nothing; your data is untouched and HOPS 3.1 opens it as before"
 	case configdoc.MigrationFailCorrupt:
@@ -108,9 +108,10 @@ func writeAPIError(w http.ResponseWriter, err error) {
 
 // migrationGuard writes the 503 for a failed start-up (a migration or an upgrade) and returns false when it
 // failed. Every endpoint touching the config doc calls it. Only the signed-in admin is told what happened (the
-// kind, the detail, which can name the data folder, and what will help); anyone else is sent only that HOPS
-// isn't available ("unavailable", no words, kind or hint: owner, 2026-11-30, R2 "Who is told why"), and the
-// page says so with a Sign in.
+// kind and what will help, in plain words; the technical words are in HOPS's log, written when it failed, never sent:
+// owner, 2026-12-08, "failure technical details should go"); anyone else is sent only that HOPS isn't available
+// ("unavailable", no words, kind or hint: owner, 2026-11-30, R2 "Who is told why"), and the page says so with a
+// Sign in.
 func (r *Router) migrationGuard(w http.ResponseWriter, req *http.Request) bool {
 	if !r.migration.Failed {
 		return true
@@ -129,7 +130,6 @@ func (r *Router) migrationGuard(w http.ResponseWriter, req *http.Request) bool {
 		"error":      "migration_failed",
 		"status":     http.StatusServiceUnavailable,
 		"kind":       r.migration.Kind,
-		"detail":     r.migration.Detail,
 		"backupHint": r.migrationHintFor(r.migration.Kind),
 	}
 	if r.migration.Kind == UpgradeFailedKind && r.upgrade.Report {

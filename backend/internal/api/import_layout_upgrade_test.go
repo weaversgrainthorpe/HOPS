@@ -235,7 +235,7 @@ func TestMigrationHint_LayoutUpgrade(t *testing.T) {
 	}
 	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: configdoc.MigrationFailLayoutUpgrade, Detail: "layout upgrade failed: x"})
 	code, resp := newClient(t, router).do("GET", "/api/config", nil)
-	if code != 503 || resp["kind"] != "layout-upgrade" || resp["backupHint"] != up || resp["detail"] != "layout upgrade failed: x" {
+	if code != 503 || resp["kind"] != "layout-upgrade" || resp["backupHint"] != up || resp["detail"] != nil {
 		t.Fatalf("GET /api/config: %d %v", code, resp)
 	}
 }

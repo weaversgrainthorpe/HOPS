@@ -526,25 +526,30 @@ func TestNothingToMatchDetectorOffOnAndDelete(t *testing.T) {
 	}
 }
 
-// PW3-29: an unreadable saved detector is listed with a plain reason; the raw error goes to the log.
-func TestListDetectorsUnreadableReasonIsPlain(t *testing.T) {
+// PW3-29, fix round 25 (owner, 2026-12-08: "failure technical details should go"): an unreadable saved detector is
+// listed by its id and name alone (the page says what that means in plain words); its raw error goes to the log, once
+// while HOPS runs, however often the page is opened.
+func TestListDetectorsUnreadableIsLoggedNotSent(t *testing.T) {
 	h, db := setupTestRouter(t)
 	c := newClient(t, h)
 	if _, err := db.Exec(`INSERT INTO user_detectors (id, name, ports, enabled) VALUES ('user/broken', 'Broken', '[not json', 1)`); err != nil {
 		t.Fatal(err)
 	}
+	logs := captureLog(t)
 	raw := detectorListRaw(t, c)
+	_ = detectorListRaw(t, c)
 	var resp struct {
-		Problems []struct {
-			ID     string `json:"id"`
-			Reason string `json:"reason"`
-		} `json:"problems"`
+		Problems []map[string]any `json:"problems"`
 	}
 	if err := json.Unmarshal([]byte(raw), &resp); err != nil || len(resp.Problems) != 1 {
 		t.Fatalf("problems: %s %v", raw, err)
 	}
-	if resp.Problems[0].Reason != unreadableDetectorText {
-		t.Errorf("reason = %q", resp.Problems[0].Reason)
+	if p := resp.Problems[0]; p["id"] != "user/broken" || p["name"] != "Broken" || len(p) != 2 {
+		t.Errorf("problem sent = %v, want its id and name alone", p)
+	}
+	loggedOnce(t, "the unreadable detector", logs, `msg="discovery: a saved detector can't be read"`)
+	if !strings.Contains(logs.String(), "id=user/broken") {
+		t.Errorf("the log doesn't name the detector:\n%s", logs.String())
 	}
 }
 

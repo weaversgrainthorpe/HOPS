@@ -1086,6 +1086,7 @@ func TestLostAtticIndexIsRebuiltAndNothingIsLost(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, damage := range []string{"missing", "damaged"} {
+		logs := captureLogs(t)
 		idxPath := filepath.Join(filepath.Dir(dbPath), "attic", "index.json")
 		if damage == "missing" {
 			os.Remove(idxPath)
@@ -1110,11 +1111,15 @@ func TestLostAtticIndexIsRebuiltAndNothingIsLost(t *testing.T) {
 		if !hasProblem(bm, ProblemAtticIndexRebuilt, "1 older copy of a picture couldn't be matched to its name, so HOPS keeps it for now.") {
 			t.Fatalf("%s: no visible notice: %+v", damage, bm.Problems())
 		}
-		// The file's place on disk is technical: under Details, never in the words.
+		// The file's place on disk is technical: in HOPS's log, written once when the list is rebuilt, never in the
+		// words (owner, 2026-12-08: "failure technical details should go"; fix round 25).
 		for _, p := range bm.Problems() {
-			if p.Kind == ProblemAtticIndexRebuilt && (strings.Contains(p.Reason, "index.json") || !strings.Contains(p.Detail, "index.json")) {
-				t.Fatalf("%s: the file's place in the words, or not under Details: %+v", damage, p)
+			if p.Kind == ProblemAtticIndexRebuilt && strings.Contains(p.Reason, "index.json") {
+				t.Fatalf("%s: the file's place in the words: %+v", damage, p)
 			}
+		}
+		if n := strings.Count(logs.String(), "attic index rebuilt"); n != 1 || !strings.Contains(logs.String(), idxPath) {
+			t.Fatalf("%s: the rebuild is logged %d times, or without the list's file (%s): %s", damage, n, idxPath, logs.String())
 		}
 		bm.DismissProblem(ProblemAtticIndexRebuilt)
 	}
