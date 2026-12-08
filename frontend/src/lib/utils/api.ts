@@ -656,7 +656,7 @@ function readConfigDocument(resp: any, what: string): Config {
       const lines = rawLines.filter(
         (l): l is { text: string } => !!l && typeof (l as { text?: unknown }).text === 'string'
       ).map((l) => {
-        // A line is its words alone (owner, 2026-12-08: no Details on a list); a detail an older HOPS sends is not kept.
+        // A line keeps only the fields this page shows (owner, 2026-12-08: no Details on a list).
         const rl = l as { text: string; at?: unknown; atText?: unknown; backupAt?: unknown; backupAtText?: unknown; group?: unknown };
         // The upgrade's two groups (look at / nothing to do, review 3.6c list): a line whose group this build doesn't
         // know goes under "You may want to look at" (the safe side: it may ask something of the reader), is counted,

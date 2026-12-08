@@ -7,6 +7,7 @@ import {
 	emptyMessage,
 	sinceLine,
 	logText,
+	logNotes,
 	downloadFilename,
 	formatTime,
 	logObject,
@@ -174,6 +175,15 @@ describe('JSON (Download JSON)', () => {
 		expect(doc.lines).toEqual([]);
 		expect(doc.notes.some((n: string) => /^No log lines recorded yet since /.test(n))).toBe(true);
 		expect(doc.notes).toEqual(logText(resp({ records: [], buffered: 0, matching: 0 }), 'debug').split('\n').filter((l) => l.startsWith('# ')).map((l) => l.slice(2)));
+	});
+	// Review r22, R22-8 (tenet 12: shared, not copied): the header is made once, by logNotes, for both files.
+	it('both files\' notes come from the one logNotes: the text file\'s "# " lines, the JSON file\'s notes', () => {
+		for (const [r, f] of [[resp({ dropped: 3, level: 'warn', buffered: 5, matching: 2 }), 'warn'], [resp({ records: [], buffered: 0, matching: 0 }), 'debug']] as const) {
+			const notes = logNotes(r, f);
+			expect(notes.length).toBeGreaterThan(0);
+			expect(JSON.parse(logJson(r, f)).notes).toEqual(notes);
+			expect(logText(r, f).split('\n').filter((l) => l.startsWith('# '))).toEqual(notes.map((n) => `# ${n}`));
+		}
 	});
 	it('an attribute named like a field, or twice, is kept under its own name', () => {
 		const o = logObject({ time: '2026-10-25T09:00:01Z', level: 'warn', message: 'm', attrs: [

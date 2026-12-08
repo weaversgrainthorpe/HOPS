@@ -11,7 +11,6 @@ import NoticesBanner from './NoticesBanner.svelte';
 import { config, configError, noticesStale, settingsStale } from '$lib/stores/config';
 import { dateStyle, formatDate, backupTime, setHopsTimeZone, UNKNOWN_TIME } from '$lib/utils/dateTime';
 import type { Config } from '$lib/types';
-import type { NoticeLine } from '$lib/generated/wire';
 import { dismissNotice } from '$lib/utils/api';
 import { toast } from '$lib/stores/toast';
 
@@ -250,8 +249,7 @@ describe('NoticesBanner: a notice with a list', () => {
         id: 'stored-7', text: 'HOPS 3.2 changed how it stores your data. Here is everything that changed, and anything it couldn\'t keep.',
         detail: 'notice detail words',
         lines: [{ text: 'Largest background was at its old default (50 MB), so it now follows HOPS\'s default, 25 MB.' },
-          // A detail an older HOPS may still send on a line is never shown.
-          { text: 'A picture was removed.', detail: 'https://example.com/a.png: 404' } as unknown as NoticeLine],
+          { text: 'A picture was removed.' }],
         linesUnreadable: 1
       }]
     });

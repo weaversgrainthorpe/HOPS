@@ -198,16 +198,24 @@ export function emptyMessage(r: LogsResponse, filter: LogLevel, when: When = for
 }
 
 /**
- * The text for Copy and Download: a header saying what the lines are, then one line per record. Every
- * moment is a full instant (isoStamp, to the millisecond with the zone's offset), whatever the Date and
- * time style, so the file reads, sorts and searches the same for everyone.
+ * What a downloaded or copied log says about its lines, made once for every file (review r22, R22-8: tenet 12):
+ * when they begin and when they were fetched, each honesty notice (with its link's label), and, when there are no
+ * lines, why. Every moment is a full instant (isoStamp, to the millisecond with the zone's offset), whatever the Date
+ * and time style, so the file reads, sorts and searches the same for everyone.
  */
-export function logText(r: LogsResponse, filter: LogLevel): string {
-	const notices = logNotices(r, filter).map((n) => `# ${n.text}${n.link ? ` ${n.link.label}` : ''}${n.link ? '.' : ''}`);
-	const head = [`# HOPS log — ${sinceLine(r, isoStamp)} Fetched at ${isoStamp(r.fetchedAt)}.`, ...notices];
+export function logNotes(r: LogsResponse, filter: LogLevel): string[] {
+	const notes = [
+		`HOPS log — ${sinceLine(r, isoStamp)} Fetched at ${isoStamp(r.fetchedAt)}.`,
+		...logNotices(r, filter).map((n) => `${n.text}${n.link ? ` ${n.link.label}.` : ''}`)
+	];
 	const empty = emptyMessage(r, filter, isoStamp);
-	const body = empty ? [`# ${empty}`] : r.records.map(formatLine);
-	return [...head, ...body].join('\n') + '\n';
+	if (empty) notes.push(empty);
+	return notes;
+}
+
+/** The text for Copy and Download: the notes (logNotes), each after "# ", then one line per record. */
+export function logText(r: LogsResponse, filter: LogLevel): string {
+	return [...logNotes(r, filter).map((n) => `# ${n}`), ...r.records.map(formatLine)].join('\n') + '\n';
 }
 
 /** hops-log-<date>-<time>.txt: the one download name rule, with the time (several a day are likely). */
@@ -243,13 +251,7 @@ export function logObject(r: LogRecord): Record<string, string> {
  * what is missing, or that there are none), so nothing is left out silently; lines are one object per record.
  */
 export function logJson(r: LogsResponse, filter: LogLevel): string {
-	const notes = [
-		`HOPS log — ${sinceLine(r, isoStamp)} Fetched at ${isoStamp(r.fetchedAt)}.`,
-		...logNotices(r, filter).map((n) => `${n.text}${n.link ? ` ${n.link.label}.` : ''}`)
-	];
-	const empty = emptyMessage(r, filter, isoStamp);
-	if (empty) notes.push(empty);
-	return JSON.stringify({ notes, lines: r.records.map(logObject) }, null, 2) + '\n';
+	return JSON.stringify({ notes: logNotes(r, filter), lines: r.records.map(logObject) }, null, 2) + '\n';
 }
 
 /** hops-log-<date>-<time>.json: the one download name rule, with the time. */

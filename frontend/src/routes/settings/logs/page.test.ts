@@ -168,7 +168,7 @@ describe('/settings/logs', () => {
 		await screen.findByRole('log');
 		await fireEvent.click(screen.getByRole('button', { name: /^Download JSON$/ }));
 		const blob = (create.mock.calls[0] as unknown as [Blob])[0];
-		expect(blob.type).toContain('application/json');
+		expect(blob.type).toBe('application/json;charset=utf-8');
 		expect(name).toMatch(/^hops-log-\d{4}-\d\d-\d\d-\d{6}\.json$/);
 		const doc = JSON.parse(await blob.text()); // the whole file parses
 		expect(doc.notes[0]).toMatch(/^HOPS log — /);
