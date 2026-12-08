@@ -40,6 +40,11 @@ type Notice struct {
 	// sentence alone, with no Details (owner, 2026-12-08: "lets drop the technical details - they add no value to
 	// admin"); a line's technical side is in HOPS's log.
 	Lines []NoticeLine `json:"lines,omitempty"`
+	// Report: the notice is the one report of an upgrade or a restore (round 29): its list is shown behind "Show the
+	// report", with Download (GET /api/notices/{id}/report).
+	Report bool `json:"report,omitempty"`
+	// ReportFile: the name of the report's file in the reports folder of HOPS's data folder (the Download's name).
+	ReportFile string `json:"reportFile,omitempty"`
 }
 
 // NoticeLink is a labelled link to a page of HOPS (drawn as text and a link, never from markup in the notice).
@@ -71,6 +76,9 @@ const (
 
 // LineGroups are the upgrade's list's groups, in the order the page shows them (generated to the browser).
 var LineGroups = []string{LineGroupLookAt, LineGroupNothingToDo}
+
+// LineGroupHeadings are the groups' small headings, on the page and in a report's file (generated to the browser).
+var LineGroupHeadings = map[string]string{LineGroupLookAt: "You may want to look at", LineGroupNothingToDo: "Nothing to do"}
 
 // LineGroup is the group of a line of the upgrade's list.
 func LineGroup(lookAt bool) string {

@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-vi.mock('$lib/utils/api', () => ({ dismissNotice: vi.fn(), getConfig: vi.fn() }));
+vi.mock('$lib/utils/api', () => ({ dismissNotice: vi.fn(), getConfig: vi.fn(), downloadNoticeReport: vi.fn() }));
+vi.mock('$lib/utils/download', async (orig) => ({ ...(await orig<typeof import('$lib/utils/download')>()), downloadBlob: vi.fn() }));
 vi.mock('$lib/utils/errors', async (orig) => ({ ...(await orig<typeof import('$lib/utils/errors')>()), logError: vi.fn() }));
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
@@ -11,7 +12,8 @@ import NoticesBanner from './NoticesBanner.svelte';
 import { config, configError, noticesStale, settingsStale } from '$lib/stores/config';
 import { dateStyle, formatDate, backupTime, setHopsTimeZone, UNKNOWN_TIME } from '$lib/utils/dateTime';
 import type { Config } from '$lib/types';
-import { dismissNotice } from '$lib/utils/api';
+import { dismissNotice, downloadNoticeReport } from '$lib/utils/api';
+import { downloadBlob } from '$lib/utils/download';
 import { toast } from '$lib/stores/toast';
 
 const notices = [
@@ -430,3 +432,61 @@ describe('the group heading look', () => {
   });
 });
 
+
+// Round 29 (owner, 2026-12-08, "One report, not many banners"): an upgrade's or a restore's one notice holds its report
+// behind "Show the report", in the two groups, with Download (the Logs page's way: the text as a file).
+describe('NoticesBanner: a report', () => {
+  beforeEach(() => {
+    vi.mocked(downloadNoticeReport).mockReset();
+    vi.mocked(downloadBlob).mockReset();
+    noticesStale.set(null);
+  });
+
+  const report = {
+    id: 'stored-3', report: true, reportFile: 'hops-upgrade-report-2026-12-08-175302.txt',
+    text: 'HOPS upgraded your data to 3.2.0: 1 thing to look at. The same report is in the file "hops-upgrade-report-2026-12-08-175302.txt", in the reports folder of HOPS\'s data folder.',
+    lines: [{ text: 'Look.', group: 'look-at' as const }, { text: 'Fine.', group: 'nothing-to-do' as const }]
+  };
+
+  it('shows the report behind "Show the report", in its groups, with Download', async () => {
+    const blob = new Blob(['the report']);
+    vi.mocked(downloadNoticeReport).mockResolvedValue({ blob, name: report.reportFile });
+    config.set({ ...cfg(), notices: [report] });
+    const { container } = render(NoticesBanner);
+    const fold = container.querySelector('details.list')!;
+    expect(fold.querySelector('summary')!.textContent).toBe('Show the report');
+    expect([...fold.querySelectorAll('.line-group-heading')].map((h) => h.textContent!.trim())).toEqual(['You may want to look at', 'Nothing to do']);
+    await fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(downloadNoticeReport).toHaveBeenCalledWith('stored-3');
+    expect(downloadBlob).toHaveBeenCalledWith(blob, report.reportFile);
+    // Dismissible, as every stored notice is.
+    expect(screen.getByRole('button', { name: /dismiss/i })).toBeInTheDocument();
+  });
+
+  it('a report with nothing to do has no fold, and still its Download', () => {
+    config.set({ ...cfg(), notices: [{ ...report, text: 'HOPS restored a backup: nothing for you to do.', lines: undefined }] });
+    const { container } = render(NoticesBanner);
+    expect(container.querySelector('details.list')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument();
+  });
+
+  it('a download that fails says so, and the report stays', async () => {
+    const err = vi.spyOn(toast, 'error');
+    vi.mocked(downloadNoticeReport).mockRejectedValue(new Error('HOPS hit an error'));
+    config.set({ ...cfg(), notices: [report] });
+    render(NoticesBanner);
+    await fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await new Promise((r) => setTimeout(r, 0));
+    await tick();
+    expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't download the report: /));
+    expect(downloadBlob).not.toHaveBeenCalled();
+  });
+
+  it('a notice that is not a report keeps "Show the list" and has no Download', () => {
+    config.set({ ...cfg(), notices: [{ id: 'stored-4', text: 'The restore kept these.', lines: [{ text: 'One.' }] }] });
+    const { container } = render(NoticesBanner);
+    expect(container.querySelector('details.list summary')!.textContent).toBe('Show the list');
+    expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
+  });
+});

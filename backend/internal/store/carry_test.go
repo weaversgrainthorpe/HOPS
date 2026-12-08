@@ -172,6 +172,15 @@ func detailOf(err error) string {
 	return err.Error()
 }
 
+// reportLines and reportLinesCount read the restore's report's lines of one kind (round 29: what the carry raised as a
+// notice of its own before is a line of that report).
+const (
+	reportLines = `SELECT i.subject FROM notice_items i JOIN notices n ON n.id = i.notice_id WHERE n.kind = 'restore-report'
+AND i.kind = `
+	reportLinesCount = `SELECT count(*) FROM notice_items i JOIN notices n ON n.id = i.notice_id WHERE n.kind = 'restore-report'
+AND i.kind = `
+)
+
 func mustCarry(t *testing.T, f carryFiles) *CarryResult {
 	t.Helper()
 	res, err := Carry(context.Background(), f.staged, f.live, f.pictures)
@@ -198,28 +207,34 @@ func TestTheCarryKeepsTodaysFactsAndRollsTheDataBack(t *testing.T) {
 		"1|hops-backup-live-1.db.gz|1|1111", "2|hops-backup-live-2.db.gz|0|2222")
 	wantRows(t, db, `SELECT backup_id, picture_sha256 FROM backup_pictures ORDER BY 1`, "1|"+sha2, "2|"+sha1)
 	wantRows(t, db, `SELECT backup_id, path, picture_sha256 FROM backup_picture_names`, "1|icons/router.png|"+sha2)
-	// Pictures: every live row (sha4: nothing needs it, the sweep decides that, not the carry), plus the one the
-	// restored data needs that live doesn't have.
-	wantRows(t, db, `SELECT sha256 FROM picture_files ORDER BY 1`, sha1, sha2, sha3, sha4)
+	// Pictures: every live row (sha4: nothing needs it, the sweep decides that, not the carry). The restored icon
+	// whose file is in neither the backup nor the data folder (sha3) is left out (round 29, owner "a"): nothing used
+	// it, so its icon goes and its row with it.
+	wantRows(t, db, `SELECT sha256 FROM picture_files ORDER BY 1`, sha1, sha2, sha4)
 	// Health: the full check and the damage were the replaced database's, so both are cleared (rulings 2, R2-1)
-	// and the damage kept as history in a notice.
+	// and the damage kept as history: a line of the restore's one report (round 29), with its technical side.
 	wantRows(t, db, `SELECT count(*) FROM db_health`, "0") // never fully checked, not known to be damaged
-	wantRows(t, db, `SELECT subject, about_at, detail FROM notices WHERE kind = 'damaged-before-restore'`, "full-check|55|page 7")
+	wantRows(t, db, `SELECT count(*) FROM notices WHERE kind = 'damaged-before-restore'`, "0")
+	wantRows(t, db, `SELECT i.subject, i.detail FROM notice_items i JOIN notices n ON n.id = i.notice_id
+WHERE n.kind = 'restore-report' AND i.kind = 'damaged-before-restore'`, "full-check|page 7")
 	wantRows(t, db, `SELECT r.event, p.address, u.place FROM picture_removals r JOIN removed_pictures p ON p.removal_id = r.id
 JOIN removed_picture_uses u ON u.removal_id = r.id`, "upgrade|https://example.com/x.png|tab \"Home\"")
 	wantRows(t, db, `SELECT latest_version, latest_known_at FROM version_check`, "3.3.0|80")
 	// Notices: live's install and unknown kinds (live wins on the same kind and subject); the backup's data
 	// notices and unknown kinds stay; the backup's stale install notice and live's data notice don't; live's
-	// pictures-missing is replaced by this restore's own.
+	// pictures-missing goes: this restore's one report (round 29) says what it did, the icon it removed (nothing used
+	// it) and the damage the database before it had.
 	wantRows(t, db, `SELECT n.kind, n.subject, coalesce(group_concat(i.subject), '') FROM notices n
 LEFT JOIN notice_items i ON i.notice_id = n.id WHERE n.kind <> 'damaged-before-restore' GROUP BY n.id ORDER BY n.kind, n.subject`,
 		"from-the-future|x|future item", "older-unknown|same|", "older-unknown|staged only|",
-		"pictures-missing|restore|Gone icon",
-		"restore-failed|hops-backup-live-1.db.gz|live item", "sample-added|Old dashboard|")
+		"restore-failed|hops-backup-live-1.db.gz|live item", "restore-report||Gone icon,full-check",
+		"sample-added|Old dashboard|")
+	wantRows(t, db, `SELECT i.kind, i.subject FROM notice_items i JOIN notices n ON n.id = i.notice_id
+WHERE n.kind = 'restore-report' ORDER BY i.position`, "icon-dropped|Gone icon", "damaged-before-restore|full-check")
 	// Rolled back with the data: dashboards, icons, data facts, paired helpers (decision 10); the admin is the
 	// one the restore wrote.
 	wantRows(t, db, `SELECT id FROM dashboards ORDER BY id`, "d1", "d2")
-	wantRows(t, db, `SELECT name FROM icons ORDER BY id`, "Old icon", "Gone icon")
+	wantRows(t, db, `SELECT name FROM icons ORDER BY id`, "Old icon") // "Gone icon": its picture is gone, nothing used it
 	wantRows(t, db, `SELECT last_run_version FROM data_facts`, "3.2.0")
 	wantRows(t, db, `SELECT username, password_hash FROM admin`, "admin|new-hash")
 	wantRows(t, db, `SELECT id FROM helpers`, "hold")
@@ -232,7 +247,7 @@ LEFT JOIN notice_items i ON i.notice_id = n.id WHERE n.kind <> 'damaged-before-r
 	wantRows(t, db, `SELECT id, revision > 10 FROM dashboards ORDER BY id`, "d1|1", "d2|1")
 	wantRows(t, db, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
 
-	// The restored icon whose file is gone: listed as missing, not a failure, never cleared.
+	// The restored icon whose file is gone: counted as missing, not a failure.
 	if !slices.Equal(res.MissingPictures, []string{sha3 + ".png"}) {
 		t.Fatalf("missing %v", res.MissingPictures)
 	}
@@ -455,22 +470,31 @@ func TestTodaysFactsThatCantBeReadAreSaidAndTheRestoreGoesAhead(t *testing.T) {
 		t.Fatalf("lost %v", got)
 	}
 	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
-	// As the restored backup had them (none), and said in a notice, one per fact lost.
+	// As the restored backup had them (none), and said in the restore's report, one line per fact lost.
 	wantRows(t, db, `SELECT count(*) FROM backups`, "0")
 	wantRows(t, db, `SELECT count(*) FROM version_check`, "0")
-	wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'restore-facts-lost' ORDER BY subject`, "backups", "version-check")
+	wantRows(t, db, reportLines+`'restore-facts-lost' ORDER BY i.subject`, "backups", "version-check")
 	// The rest carried as usual.
-	wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'damaged-before-restore'`, "full-check")
+	wantRows(t, db, reportLines+`'damaged-before-restore'`, "full-check")
 	wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'restore-failed'`, "hops-backup-live-1.db.gz")
 	wantRows(t, db, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
 	list, err := ListNotices(context.Background(), db)
 	if err != nil {
 		t.Fatal(err)
 	}
+	said := 0
 	for _, n := range list {
-		if n.Kind == "restore-facts-lost" && (!n.Known || !strings.Contains(n.Words, "couldn't be read")) {
-			t.Errorf("words %q", n.Words)
+		for _, it := range n.Items {
+			if it.Kind == "restore-facts-lost" {
+				said++
+				if n.Kind != RestoreReportKind || !strings.Contains(it.Words, "couldn't be read") || !it.LookAt {
+					t.Errorf("%s: words %q, look at %v", n.Kind, it.Words, it.LookAt)
+				}
+			}
 		}
+	}
+	if said != 2 {
+		t.Errorf("%d report lines say what couldn't be read, want 2", said)
 	}
 }
 
@@ -513,8 +537,8 @@ func TestADamagedPageInTodaysDatabaseLosesOnlyThatFact(t *testing.T) {
 				t.Fatalf("lost %v", got)
 			}
 			db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
-			wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'restore-facts-lost'`, group)
-			wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'damaged-before-restore'`, "full-check") // another group, carried
+			wantRows(t, db, reportLines+`'restore-facts-lost'`, group)
+			wantRows(t, db, reportLines+`'damaged-before-restore'`, "full-check") // another group, carried
 			wantRows(t, db, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
 		})
 	}
@@ -527,7 +551,7 @@ func TestADamagedPageInTodaysDatabaseLosesOnlyThatFact(t *testing.T) {
 		}
 		db := openFile(t, f.staged, "")
 		wantRows(t, db, `SELECT id, revision > 1000000 FROM dashboards ORDER BY id`, "d1|1", "d2|1")
-		wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'restore-facts-lost'`, "save-counts")
+		wantRows(t, db, reportLines+`'restore-facts-lost'`, "save-counts")
 	})
 }
 
@@ -547,7 +571,7 @@ func TestALiveFileThatCantBeReadAtAllLosesEveryFactAndTheRestoreGoesAhead(t *tes
 	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 	// The live highest revision couldn't be read: the revisions are still raised past any it could have been.
 	wantRows(t, db, `SELECT id, revision > 1000000 FROM dashboards ORDER BY id`, "d1|1", "d2|1")
-	wantRows(t, db, `SELECT count(*) FROM notices WHERE kind = 'restore-facts-lost'`, "7") // six groups and the save counts
+	wantRows(t, db, reportLinesCount+`'restore-facts-lost'`, "7") // six groups and the save counts
 }
 
 func TestTheCarryReadsALiveFileLeftWithItsWriteAheadLog(t *testing.T) {
@@ -624,6 +648,13 @@ INSERT INTO icons (id, picture_sha256, name, category_id, added_by, added_at) VA
 INSERT INTO background_categories (id, name, position) VALUES (5, 'holiday', 0);
 INSERT INTO backgrounds (id, picture_sha256, name, category_id, added_by, added_at) VALUES (5, '`+sha2+`', 'Beach', 5, 'upload', 1);`)
 	closeDB(t, live)
+	// Their files are in the pictures folder (round 29: a picture in neither the backup nor the folder is made plain,
+	// and its icon or background goes).
+	for _, name := range []string{sha4 + ".png", sha2 + ".jpg"} {
+		if err := os.WriteFile(filepath.Join(f.pictures, name), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	staged := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 	mustExec(t, staged, `
 INSERT INTO icon_categories (id, name, position) VALUES (2, 'Trips', 1);

@@ -26,6 +26,7 @@ import { leaseRefusalText } from './editLeaseText';
 import { IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE } from './reportWhere';
 import { dateStyleValue, formatDuration, formatTimeOrDateTime, isKnownTime, noteServerDateHeader } from './dateTime';
 import { formatCount } from '$lib/utils/formatCount';
+import { downloadName } from './download';
 import { notDeletedWords, alreadyHadWords, BackupAlreadyHadError } from './backupRetention';
 
 const API_BASE = '/api';
@@ -649,7 +650,7 @@ function readConfigDocument(resp: any, what: string): Config {
     );
     out.notices = good.map((n) => {
       const raw = n as { level?: unknown; sticky?: unknown; at?: unknown; atText?: unknown; backupAt?: unknown; backupAtText?: unknown;
-        link?: { href?: unknown; label?: unknown }; links?: unknown; lines?: unknown };
+        link?: { href?: unknown; label?: unknown }; links?: unknown; lines?: unknown; report?: unknown; reportFile?: unknown };
       // The notice's list (the upgrade's, phase 3.6c): a line this build can't read is counted, never dropped silently.
       const rawLines: unknown[] = Array.isArray(raw.lines) ? raw.lines : raw.lines === undefined ? [] : [raw.lines];
       let linesGroupUnknown = 0;
@@ -699,7 +700,10 @@ function readConfigDocument(resp: any, what: string): Config {
         ...(links.length > 0 ? { links } : {}),
         ...(lines.length > 0 ? { lines } : {}),
         ...(linesUnreadable > 0 ? { linesUnreadable } : {}),
-        ...(linesGroupUnknown > 0 ? { linesGroupUnknown } : {})
+        ...(linesGroupUnknown > 0 ? { linesGroupUnknown } : {}),
+        // An upgrade's or a restore's one report (round 29): Show the report and Download; its file's name.
+        ...(raw.report === true ? { report: true } : {}),
+        ...(raw.report === true && typeof raw.reportFile === 'string' ? { reportFile: raw.reportFile } : {})
       };
     });
     const bad = list.length - good.length;
@@ -714,6 +718,21 @@ function readConfigDocument(resp: any, what: string): Config {
 /** POST /api/notices/{id}/dismiss: the dismissal is stored, so the notice stays gone. */
 export async function dismissNotice(id: string): Promise<void> {
   await fetchAPI(`/notices/${encodeURIComponent(id)}/dismiss`, { method: 'POST' });
+}
+
+/**
+ * GET /api/notices/{id}/report: an upgrade's or a restore's report as plain text (Download), with the name the
+ * server gives its file (as the file in the reports folder of HOPS's data folder is named).
+ */
+export async function downloadNoticeReport(id: string): Promise<{ blob: Blob; name: string }> {
+  const response = await fetch(`${API_BASE}/notices/${encodeURIComponent(id)}/report`, { credentials: 'same-origin' });
+  if (response.status === 401) {
+    noteSessionExpired();
+    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
+  }
+  if (!response.ok) throw withHttpStatus(new Error(await failedAnswerText(response)), response.status);
+  const named = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '');
+  return { blob: await response.blob(), name: named ? named[1] : downloadName('report', 'txt', { time: true }) };
 }
 
 export async function getStatus(entryId: string) {

@@ -128,8 +128,9 @@ func logRestored(ctx context.Context, live, release string) {
 		}
 		logListed("restore", restoreListName, changes)
 	}
-	// The lines of the restore's report (round 29), with their technical side: the pictures it made plain or couldn't
-	// look for, what it couldn't read from the database HOPS had before, and the damage that database had.
+	// The lines of the restore's report (round 29), each with its technical side, once: the pictures it made plain or
+	// couldn't look for (as before round 29, by kind and name), and each folded notice (what it couldn't read from the
+	// database HOPS had before, the damage that database had, the backgrounds list kept) as its own notice was.
 	err = eachRow(ctx, db, `SELECT i.kind, coalesce(i.subject, ''), coalesce(i.detail, '') FROM notice_items i
 JOIN notices n ON n.id = i.notice_id WHERE n.kind = ? AND i.kind <> ? ORDER BY i.position`,
 		func(s scanner) error {
@@ -137,7 +138,16 @@ JOIN notices n ON n.id = i.notice_id WHERE n.kind = ? AND i.kind <> ? ORDER BY i
 			if err := s.Scan(&kind, &subject, &detail); err != nil {
 				return err
 			}
-			slog.Warn("a line of the restore's report", "component", "restore", "kind", kind, "subject", subject, "detail", detail)
+			switch kind {
+			case ItemIconMadePlain, ItemBackgroundMadePlain, ItemIconDropped, ItemBackgroundDropped, ItemIconUnchecked,
+				ItemBackgroundUnchecked:
+				slog.Warn("a restored icon or background's picture file is missing, or couldn't be looked for", "component",
+					"restore", "kind", kind, "name", subject, "detail", detail)
+			case "":
+				// a line of the conversion's list: logged with it (logListed, above)
+			default:
+				LogNoticeDetail("restore", NewNotice{Kind: kind, Subject: subject, Detail: detail})
+			}
 			return nil
 		}, RestoreReportKind, ItemReportFile)
 	if err != nil {

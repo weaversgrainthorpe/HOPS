@@ -313,12 +313,16 @@ func TestAnOldBackupWithNoPictureNamesListsItsPicturesAsRemoved(t *testing.T) {
 WHERE p.event = 'restore' AND r.address LIKE '%icons/a.png'`); n != 1 {
 		t.Fatal("the picture the copy couldn't name isn't listed as removed by the restore")
 	}
-	if !strings.Contains(strings.Join(rowsText(t, live, `SELECT kind FROM notices`), ","), "pictures-removed") {
-		t.Fatal("no notice says pictures were removed")
+	// Round 29: said in the restore's one report, never a notice of its own.
+	if w := reportLineWords(t, live, "pictures-removed"); !strings.Contains(w, "Some pictures couldn't be kept") {
+		t.Fatalf("the restore's report doesn't say pictures were removed: %q", w)
 	}
-	// Said to the admin after the restart by the restored data's own notices (phase 3.6c): the conversion's list,
-	// which says the reader's icon lost its picture (R29: the file's name is in Details only), and the picture removed.
-	if w := shownLines(t, live, UpgradeNoticeKind); !strings.Contains(w, `Icons: your icon "Mine" had lost its picture, so it was removed`) ||
+	if strings.Contains(strings.Join(rowsText(t, live, `SELECT kind FROM notices`), ","), "pictures-removed") {
+		t.Fatal("a notice of its own says pictures were removed")
+	}
+	// Said to the admin after the restart by the restore's one report (round 29): the conversion's list, which says
+	// the reader's icon lost its picture (R29: the file's name is in HOPS's log only), and the picture removed.
+	if w := shownLines(t, live, RestoreReportKind); !strings.Contains(w, `Icons: your icon "Mine" had lost its picture, so it was removed`) ||
 		strings.Contains(w, "a.png") {
 		t.Fatalf("the conversion's list doesn't name the picture: %q", w)
 	}
@@ -367,8 +371,8 @@ func TestARestoreStoppedAfterItsConversionKeepsTheConversionsListAtTheNextStart(
 WHERE p.event = 'restore' AND p.happened_at = 1700000000000 AND r.address LIKE '%icons/a.png'`); n != 1 {
 		t.Fatal("the conversion's list of removed pictures didn't survive the carry at the next start")
 	}
-	if n := count(t, live, `SELECT count(*) FROM notices WHERE kind = 'pictures-removed' AND subject = 'restore'`); n != 1 {
-		t.Fatal("no notice says the restore removed pictures")
+	if n := count(t, live, reportLinesCount+`'pictures-removed' AND i.subject = 'restore'`); n != 1 {
+		t.Fatalf("%d lines of the restore's report say it removed pictures, want 1", n)
 	}
 	if n := count(t, live, `SELECT count(*) FROM once_done WHERE name = ?`, onceRestoreConverted); n != 0 {
 		t.Fatal("the conversion's mark outlived the restore")
@@ -547,14 +551,35 @@ func TestARestoreThatCouldntReadTodaysBackupsSaysSoTruly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Said by the restore-facts-lost notice (phase 3.6c: the notes that repeated it are gone), with what to do.
+	// Said by the restore's report (round 29; phase 3.6c: the notes that repeated it are gone), with what to do.
 	_ = applied
-	if w := shownWords(t, openLiveDB(t, f.dir), "restore-facts-lost"); !strings.Contains(w, "Your list of backups, their "+
+	if w := reportLineWords(t, openLiveDB(t, f.dir), "restore-facts-lost"); !strings.Contains(w, "Your list of backups, their "+
 		"pins and which pictures they need couldn't be read from the database HOPS had before the restore") ||
 		!strings.Contains(w, "Settings › Backups lists each one under the list, as a file that isn't in it. To use one again, "+
 			"click the down-arrow button (Download) on its row, then add the file with Add a backup from a file") {
 		t.Fatalf("notice: %q", w)
 	}
+}
+
+// reportLineWords is the words of the lines of kind in db's restore report, joined (round 29).
+func reportLineWords(t *testing.T, db *sql.DB, kind string) string {
+	t.Helper()
+	ns, err := ListNotices(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, n := range ns {
+		if n.Kind != RestoreReportKind {
+			continue
+		}
+		for _, it := range n.Items {
+			if it.Kind == kind {
+				out = append(out, it.Words)
+			}
+		}
+	}
+	return strings.Join(out, " | ")
 }
 
 // shownWords is the words of db's notices of kind, joined.

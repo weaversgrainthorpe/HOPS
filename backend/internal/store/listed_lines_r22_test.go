@@ -120,7 +120,8 @@ func TestAMissingPicturesLinesFileIsLogged(t *testing.T) {
 	}
 	n := 0
 	for _, r := range records() {
-		if r["kind"] == ItemIconMissing && r["name"] == "Gone icon" {
+		// Round 29: the icon nothing used is removed with its missing picture (its report line says so).
+		if r["kind"] == ItemIconDropped && r["name"] == "Gone icon" {
 			n++
 			if r["detail"] != res.MissingPictures[0] {
 				t.Errorf("logged %v, want the file %s", r["detail"], res.MissingPictures[0])

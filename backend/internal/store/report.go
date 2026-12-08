@@ -111,8 +111,6 @@ func reportItemWords() map[string]func(NoticeItem) string {
 	return out
 }
 
-// readyReport is a report as ListNotices shows it: each item's group, the file's name apart (never a line), and its
-// words from how many lines are to look at.
 // raiseOrReport, inside q: items as lines of the newest report, or, with none (dismissed), notice n of their own.
 func raiseOrReport(ctx context.Context, q querier, items []NoticeItem, n NewNotice) error {
 	id, err := latestReport(ctx, q)
@@ -125,6 +123,8 @@ func raiseOrReport(ctx context.Context, q querier, items []NoticeItem, n NewNoti
 	return appendReportItems(ctx, q, id, items)
 }
 
+// readyReport is a report as ListNotices shows it: each item's group, the file's name apart (never a line), and its
+// words from how many lines are to look at.
 func readyReport(n *ShownNotice) {
 	items := n.Items[:0:0]
 	for _, it := range n.Items {

@@ -120,17 +120,18 @@ func TestReaderLineLeftovers(t *testing.T) {
 			"Nothing you see has changed. Nothing to do.")
 }
 
-// The notice's lead (owner, 2026-12-05, "Header + order": "yes, ok"), counts in the one number style.
+// The notice's lead (round 29, the report's one line: the brief's "HOPS upgraded your data to 3.2.0 (7 Dec 2026,
+// 17:53): 3 things to look at."), counts in the one number style.
 func TestReaderLead(t *testing.T) {
 	for _, tc := range []struct {
-		lines, lookAt int
-		want          string
+		lookAt int
+		want   string
 	}{
-		{11, 4, "HOPS 3.2.0 changed how it stores your data ({when}): 11 changes. 4 you may want to look at; the rest need nothing from you"},
-		{6, 0, "HOPS 3.2.0 changed how it stores your data ({when}): 6 changes, none need anything from you"},
-		{1234, 2, "HOPS 3.2.0 changed how it stores your data ({when}): 1,234 changes. 2 you may want to look at; the rest need nothing from you"},
+		{4, "HOPS upgraded your data to 3.2.0 ({when}): 4 things to look at"},
+		{0, "HOPS upgraded your data to 3.2.0 ({when}): nothing for you to do"},
+		{1234, "HOPS upgraded your data to 3.2.0 ({when}): 1,234 things to look at"},
 	} {
-		if got := UpgradeNoticeWords("3.2.0", MomentMark, tc.lines, tc.lookAt); got != tc.want {
+		if got := ReportWords(upgradeNoticeKind, "3.2.0", MomentMark, tc.lookAt); got != tc.want {
 			t.Errorf("got  %q\nwant %q", got, tc.want)
 		}
 	}
@@ -168,7 +169,8 @@ func TestReaderOrderLookAtFirst(t *testing.T) {
 	if got := strings.Join(first, " | "); got != `Discovery | Dashboard "Home", tab "Apps" | Tidy-up | Signing in` {
 		t.Fatalf("order: %s", got)
 	}
-	if want := "HOPS 3.2.0 changed how it stores your data ({when}): 4 changes. 2 you may want to look at; the rest need nothing from you"; n.Words != want {
+	// Round 29: the upgrade's one report says how many things are to look at.
+	if want := "HOPS upgraded your data to 3.2.0 ({when}): 2 things to look at"; n.Words != want {
 		t.Fatalf("lead %q", n.Words)
 	}
 }

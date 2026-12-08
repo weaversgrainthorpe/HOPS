@@ -444,9 +444,13 @@ func checkUpgraded(t *testing.T, in *oldInst) {
 	if len(listing(t, in.db)) == 0 {
 		t.Fatal("no listing")
 	}
-	// The lines are facts, worded when shown: no stored sentence.
-	if n := count(t, in.db, `SELECT count(*) FROM notice_items i JOIN notices n ON n.id = i.notice_id WHERE n.kind = 'upgrade-changes'`); n != 0 {
-		t.Fatalf("%d lines stored as sentences", n)
+	// The lines are facts, worded when shown: no stored sentence. The report's own lines (round 29: what the upgrade
+	// said in notices of their own before, such as the pictures it couldn't keep) are facts of a kind it words too.
+	words := reportItemWords()
+	for _, k := range rowsText(t, in.db, `SELECT i.kind FROM notice_items i JOIN notices n ON n.id = i.notice_id WHERE n.kind = 'upgrade-changes'`) {
+		if words[k] == nil {
+			t.Fatalf("a line stored as a sentence, or of a kind the report doesn't word: %q", k)
+		}
 	}
 	// Every row is shown: a line of its own, or folded into the one line of those that read the same
 	// (alikeAsOne; controller, 2026-12-06).
@@ -464,7 +468,15 @@ func checkUpgraded(t *testing.T, in *oldInst) {
 	}
 	ordered, _ := orderLines(all)
 	shown := alikeAsOne(ordered)
-	if got := listing(t, in.db); len(got) != len(shown) {
+	// (The report's other lines, round 29, are the notices the upgrade folded in, such as the pictures it couldn't
+	// keep: not upgrade_changes rows.)
+	var got []NoticeItem
+	for _, l := range listingLines(t, in.db) {
+		if l.Kind == "" {
+			got = append(got, l)
+		}
+	}
+	if len(got) != len(shown) {
 		t.Fatalf("%d lines for %d facts, %d once those that read the same are one", len(got), len(all), len(shown))
 	}
 	// Merging the lines that read the same never drops a fact: the facts the shown lines stand for add up to every

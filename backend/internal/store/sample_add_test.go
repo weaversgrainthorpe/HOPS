@@ -3,8 +3,10 @@ package store
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,22 +15,39 @@ import (
 // The 3.2 Sample once (R3.6c fix round 2, review S9; CHANGELOG 3.2 "A new Sample": "An upgrade adds both once,
 // beside your own (as Sample 3.2 and Admin tools 3.2 if those names are taken)"). The upgrade of a released
 // form records that the Sample is due, in its transaction; AddSampleIfDue then adds the Sample and Admin tools
-// dashboards in a transaction of their own, records it, and raises the sample-added notice naming them.
+// dashboards in a transaction of their own, records it, and says so: round 29, a line for each in the newest report
+// (the upgrade's, or the restore's), a sample-added notice only when there is no report.
 
-func sampleNotice(t *testing.T, in *oldInst) (ShownNotice, int) {
+// sampleLines are the words of the report lines naming the dashboards added (of reportKind), and how many
+// sample-added notices of their own db has.
+func sampleLines(t *testing.T, db *sql.DB, reportKind string) ([]string, int) {
 	t.Helper()
-	ns, err := ListNotices(context.Background(), in.db)
+	ns, err := ListNotices(context.Background(), db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var found ShownNotice
-	n := 0
+	var lines []string
+	own := 0
 	for _, x := range ns {
 		if x.Kind == "sample-added" {
-			found, n = x, n+1
+			own++
+		}
+		if x.Kind != reportKind {
+			continue
+		}
+		for _, it := range x.Items {
+			if it.Kind == itemSampleDashboard || it.Kind == itemSampleRenamed {
+				lines = append(lines, it.Words)
+			}
 		}
 	}
-	return found, n
+	return lines, own
+}
+
+// sampleLine is the report's line for a dashboard added under its own name.
+func sampleLine(name string) string {
+	return `Dashboards: HOPS added the dashboard "` + name + `", which shows what's new in HOPS 3.2. To change or delete it: ` +
+		`Settings › Dashboards. Nothing else to do`
 }
 
 func TestTheUpgradeAddsTheSampleOnce(t *testing.T) {
@@ -49,10 +68,9 @@ func TestTheUpgradeAddsTheSampleOnce(t *testing.T) {
 	if n := count(t, in.db, `SELECT count(*) FROM tabs t JOIN dashboards d ON d.id = t.dashboard_id WHERE d.name = 'Sample'`); n != 5 {
 		t.Fatalf("the Sample has %d tabs", n)
 	}
-	n, shown := sampleNotice(t, in)
-	if shown != 1 || n.Words != `HOPS 3.2 added 2 dashboards that show what's new (`+n.When+`): "Sample" and "Admin tools". `+
-		`Change them or delete them on Settings › Dashboards` {
-		t.Fatalf("%d notices: %q", shown, n.Words)
+	lines, own := sampleLines(t, in.db, upgradeNoticeKind)
+	if own != 0 || !slices.Equal(lines, []string{sampleLine("Sample"), sampleLine("Admin tools")}) {
+		t.Fatalf("%d notices of their own; the upgrade's report says %q", own, lines)
 	}
 
 	// A second start adds nothing, and raises nothing again.
@@ -80,11 +98,11 @@ func TestTheSampleIsAddedBesideDashboardsWithItsNames(t *testing.T) {
 		t.Fatalf("added %q: %v", names, err)
 	}
 	wantRows(t, in.db, `SELECT path FROM dashboards WHERE name = 'Sample 3.2'`, "/sample-3-2")
-	n, _ := sampleNotice(t, in)
-	if n.Words != `HOPS 3.2 added 2 dashboards that show what's new (`+n.When+`): "Sample 3.2" and "Admin tools". `+
-		`"Sample 3.2" has "3.2" in its name because you already had a dashboard with its name or address. `+
-		`Change them or delete them on Settings › Dashboards` {
-		t.Fatalf("%q", n.Words)
+	lines, own := sampleLines(t, in.db, upgradeNoticeKind)
+	if want := []string{`Dashboards: HOPS added the dashboard "Sample 3.2", which shows what's new in HOPS 3.2. It has "3.2" ` +
+		`in its name because you already had a dashboard with its name or address. To change or delete it: Settings › ` +
+		`Dashboards. Nothing else to do`, sampleLine("Admin tools")}; own != 0 || !slices.Equal(lines, want) {
+		t.Fatalf("%d notices of their own; the upgrade's report says %q", own, lines)
 	}
 }
 
@@ -164,8 +182,9 @@ func TestRestoringABackupFromBefore32AddsTheSampleAgain(t *testing.T) {
 	if n := count(t, live, `SELECT count(*) FROM dashboards WHERE name IN ('Sample', 'Admin tools')`); n != 2 {
 		t.Fatalf("%d of the two dashboards", n)
 	}
-	if n := count(t, live, `SELECT count(*) FROM notices WHERE kind = 'sample-added'`); n != 1 {
-		t.Fatalf("%d sample-added notices", n)
+	// Said in the restore's one report (round 29).
+	if lines, own := sampleLines(t, live, RestoreReportKind); own != 0 || !slices.Equal(lines, []string{sampleLine("Sample"), sampleLine("Admin tools")}) {
+		t.Fatalf("%d sample-added notices of their own; the restore's report says %q", own, lines)
 	}
 	// The next start adds nothing more.
 	if again, err := AddSampleIfDue(ctx, live, f.dir, f.now+1); err != nil || len(again) != 0 {

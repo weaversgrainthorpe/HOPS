@@ -450,6 +450,10 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 	rest := strings.TrimPrefix(req.URL.Path, "/api/notices/")
 	id, action, ok := strings.Cut(rest, "/")
+	if ok && action == "report" && req.Method == http.MethodGet && noticeIDPattern.MatchString(id) {
+		r.serveReport(w, req, id) // a report's Download (round 29)
+		return
+	}
 	if !ok || action != "dismiss" {
 		writeJSONError(w, "That's no longer on HOPS. Reload the page.", http.StatusNotFound)
 		return

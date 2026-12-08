@@ -642,6 +642,8 @@ export interface Notice {
   backupAt?: string;
   backupAtText?: string;
   lines?: NoticeLine[];
+  report?: boolean;
+  reportFile?: string;
 }
 
 /** Go: store.NoticeLink */

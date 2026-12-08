@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
@@ -283,31 +282,6 @@ func lostOutcome(group string) string {
 			"before the restore, reload that page before you save"
 	}
 	return "they are as the restored backup had them"
-}
-
-// UpgradeNoticeWords are the upgrade's one notice (design §5.3; owner, 2026-12-05, "Header + order": "yes, ok"):
-// what changed, when (in the HOPS time zone, as ShownNotice.When), how many lines its list has (lines: the lines it
-// shows, the worked-out ones included; review B15) and how many of them the reader may want to look at (lookAt, shown
-// first). Counts in the one number style.
-func UpgradeNoticeWords(release, when string, lines, lookAt int) string {
-	w := "HOPS " + release + " changed how it stores your data" + inBrackets(when)
-	if release == "" {
-		w = "HOPS changed how it stores your data" + inBrackets(when)
-	}
-	switch {
-	case lines == 0:
-		return w + "; none of it needs anything from you" // still says how much it matters (review L18)
-	case lookAt == 0 && lines == 1:
-		return w + ": 1 change, which needs nothing from you"
-	case lookAt == 0:
-		return w + ": " + countOf(lines, "change") + ", none need anything from you"
-	case lines == 1:
-		return w + ": 1 change, which you may want to look at"
-	case lookAt >= lines:
-		return w + ": " + countOf(lines, "change") + ". You may want to look at each of them"
-	}
-	return w + ": " + countOf(lines, "change") + ". " + counted.Text(lookAt) + " you may want to look at; the rest need " +
-		"nothing from you"
 }
 
 // oldScreens names the screens still on the old storage until their phases (3.7 to 3.10; 3.6b review N2).

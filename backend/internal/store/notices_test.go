@@ -405,33 +405,23 @@ func TestAMissingPictureLineNamesItsIconOrBackground(t *testing.T) {
 	}
 }
 
-// Review B15, then R3.6c (owner's approved lead, 2026-12-05): the upgrade's one notice says how long its list is and
-// how many of its lines the reader may want to look at.
-func TestTheUpgradeNoticeSaysHowManyChanges(t *testing.T) {
-	if w := UpgradeNoticeWords("3.2.0", "", 12, 3); w != "HOPS 3.2.0 changed how it stores your data: 12 changes. 3 you may "+
-		"want to look at; the rest need nothing from you" {
-		t.Fatalf("%q", w)
-	}
-	if w := UpgradeNoticeWords("3.2.0", "", 12, 0); w != "HOPS 3.2.0 changed how it stores your data: 12 changes, none "+
-		"need anything from you" {
-		t.Fatalf("%q", w)
-	}
-	if w := UpgradeNoticeWords("", "", 1, 0); w != "HOPS changed how it stores your data: 1 change, which needs nothing from you" {
-		t.Fatalf("%q", w)
-	}
-	// No lines at all: the lead still says nothing needs the reader (review 3.6c list, L18).
-	if w := UpgradeNoticeWords("3.2.0", "", 0, 0); w != "HOPS 3.2.0 changed how it stores your data; none of it needs anything from you" {
-		t.Fatalf("%q", w)
-	}
-	if w := UpgradeNoticeWords("3.2.0", "", 1, 1); w != "HOPS 3.2.0 changed how it stores your data: 1 change, which you may want to look at" {
-		t.Fatalf("%q", w)
-	}
-	if w := UpgradeNoticeWords("3.2.0", "", 5, 5); w != "HOPS 3.2.0 changed how it stores your data: 5 changes. You may want to look at each of them" {
-		t.Fatalf("%q", w)
-	}
-	// Each form as the reader sees it (steps-3.6c.md "Every line, as the reader sees it").
-	for _, c := range [][2]int{{11, 4}, {6, 0}, {1, 0}, {1, 1}, {5, 5}, {0, 0}} {
-		t.Logf("LEAD %d changes, %d to look at: %s.", c[0], c[1], UpgradeNoticeWords("3.2.0", MomentMark, c[0], c[1]))
+// Review B15, then round 29: the report's one line says what happened and how many things the reader may want to
+// look at, or that there is nothing to do; never an empty count.
+func TestTheReportSaysHowManyThingsToLookAt(t *testing.T) {
+	for _, tc := range []struct {
+		kind, subject string
+		lookAt        int
+		want          string
+	}{
+		{upgradeNoticeKind, "3.2.0", 3, "HOPS upgraded your data to 3.2.0: 3 things to look at"},
+		{upgradeNoticeKind, "3.2.0", 0, "HOPS upgraded your data to 3.2.0: nothing for you to do"},
+		{upgradeNoticeKind, "", 1, "HOPS upgraded your data: 1 thing to look at"},
+		{RestoreReportKind, "", 5, "HOPS restored a backup: 5 things to look at"},
+		{RestoreReportKind, "", 0, "HOPS restored a backup: nothing for you to do"},
+	} {
+		if w := ReportWords(tc.kind, tc.subject, "", tc.lookAt); w != tc.want {
+			t.Errorf("%q, want %q", w, tc.want)
+		}
 	}
 }
 

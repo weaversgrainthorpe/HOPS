@@ -6,13 +6,13 @@
   import { logError, errorReason } from '$lib/utils/errors';
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import Button from '$lib/components/shared/Button.svelte';
+  import { downloadNoticeReport } from '$lib/utils/api';
+  import { downloadBlob } from '$lib/utils/download';
   import { withLocalTime, withBackupTime, dateStyle } from '$lib/utils/dateTime';
   import { countWords } from '$lib/utils/formatCount';
-  import { LINE_GROUPS, type LineGroup } from '$lib/generated/lists';
+  import { LINE_GROUPS, LINE_GROUP_HEADINGS } from '$lib/generated/lists';
   import type { NoticeLine } from '$lib/generated/wire';
-
-  // The two small headings of the upgrade's list (owner, 2026-12-05).
-  const groupHeadings: Record<LineGroup, string> = { 'look-at': 'You may want to look at', 'nothing-to-do': 'Nothing to do' };
 
   // The server's notices (`notices`, e.g. a backup problem): Dismiss is stored on the server (POST), so the notice
   // hides only once that succeeded. (HOPS 2's mixed-up ids, told apart at the upgrade, change nothing a person keeps or
@@ -24,6 +24,23 @@
   // HOPS not answering at all is said once, by the page's outage notice, not here as well.
   let styleNotLoaded = $derived($config === null && $configError !== null && !$isBackendOffline);
   let dismissing = $state<Record<string, boolean>>({});
+
+  // A report's Download (round 29), as the Logs page downloads its text: the same words as the file in the reports
+  // folder of HOPS's data folder, named as that file.
+  let downloading = $state<Record<string, boolean>>({});
+  async function download(id: string) {
+    if (downloading[id]) return;
+    downloading[id] = true;
+    try {
+      const { blob, name } = await downloadNoticeReport(id);
+      downloadBlob(blob, name);
+    } catch (e) {
+      logError('Download report', e);
+      toast.error(`Couldn't download the report: ${errorReason(e)}`);
+    } finally {
+      downloading[id] = false;
+    }
+  }
 
   async function dismiss(id: string) {
     if (dismissing[id]) return;
@@ -93,7 +110,7 @@
         <!-- The notice's list (owner, 2026-12-05: in the notice, behind a fold), as the unknown-fields notice
              shows its list (UnknownFieldsNotice's details.list), each line one sentence. -->
         <details class="list">
-          <summary>Show the list</summary>
+          <summary>{notice.report ? 'Show the report' : 'Show the list'}</summary>
           {#if notice.lines.some((l) => l.group)}
             {@const ungrouped = notice.lines.filter((l) => !l.group)}
             <div class="line-groups">
@@ -104,7 +121,7 @@
               {@const inGroup = notice.lines.filter((l) => l.group === group)}
               {#if inGroup.length}
                 <div class="line-group">
-                  <strong class="line-group-heading">{groupHeadings[group]}</strong>
+                  <strong class="line-group-heading">{LINE_GROUP_HEADINGS[group]}</strong>
                   <ul>
                     {#each inGroup as line, i (i)}{@render listLine(line)}{/each}
                   </ul>
@@ -124,6 +141,11 @@
             </ul>
           {/if}
         </details>
+      {/if}
+      {#if notice.report}
+        <div class="report-actions">
+          <Button variant="secondary" size="small" icon="mdi:download" loading={downloading[notice.id]} onclick={() => download(notice.id)}>Download</Button>
+        </div>
       {/if}
       {#if $noticesStale}
         <em class="stale">This notice may be out of date: it couldn't be refreshed after your last change ({$noticesStale}). Reload the page to update it.</em>
@@ -187,6 +209,11 @@
   /* The list's fold looks like every other (app.css details.list); here only where the fold sits, under the notice's
      words. */
   .list {
+    margin-top: 0.4rem;
+  }
+
+  /* A report's Download sits under its fold, as the fold sits under the words. */
+  .report-actions {
     margin-top: 0.4rem;
   }
 

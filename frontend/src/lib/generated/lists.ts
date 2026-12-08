@@ -140,6 +140,12 @@ export const DETECTOR_RULE_KINDS: readonly DetectorRuleKind[] = ["path", "body-c
 export type BackupReason = "startup" | "before-save" | "by-you" | "added" | "before-restore" | "before-factory-reset" | "before-upgrade";
 export const BACKUP_REASONS: readonly BackupReason[] = ["startup", "before-save", "by-you", "added", "before-restore", "before-factory-reset", "before-upgrade"];
 
+/** Each group's small heading, on the page and in a report's file. (Go: store.LineGroupHeadings) */
+export const LINE_GROUP_HEADINGS: Readonly<Record<LineGroup, string>> = {
+  "look-at": "You may want to look at",
+  "nothing-to-do": "Nothing to do",
+};
+
 /** The folder shapes that draw a tab, so only these have a tab position (decision 4). (Go: store.FolderShapesWithTab) */
 export const FOLDER_SHAPES_WITH_TAB: readonly FolderShape[] = ["simple-tab","folder-flat","folder-paper","folder-outline","folder-cartoon","folder-open"];
 

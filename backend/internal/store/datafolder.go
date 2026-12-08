@@ -630,9 +630,10 @@ func (df *DataFolder) listUnknown() error {
 	isDir := func(e os.DirEntry) bool { return e.IsDir() }
 	checks := []check{
 		{"", func(e os.DirEntry) bool {
-			// pictures/ is HOPS's own name, read on its own (readNewPictures; review r2, N1).
+			// pictures/ is HOPS's own name, read on its own (readNewPictures; review r2, N1); reports/ holds the
+			// reports of upgrades and restores (round 29), which the upgrade leaves where they are.
 			return releasedTopNames[e.Name()] || strings.HasPrefix(e.Name(), outsideTempPrefix) ||
-				(isDir(e) && e.Name() == newPicturesDir)
+				(isDir(e) && (e.Name() == newPicturesDir || e.Name() == ReportsFolder))
 		}},
 		{oldAtticDir, func(e os.DirEntry) bool {
 			return (isDir(e) && (e.Name() == oldIconsDir || e.Name() == oldBackgroundsDir)) || e.Name() == oldAtticIndex

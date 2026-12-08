@@ -109,3 +109,14 @@ func TestTheReportsLeadSaysHowManyThingsToLookAt(t *testing.T) {
 		}
 	}
 }
+
+// The reports folder is HOPS's own (round 29): a data folder that holds it (an earlier upgrade's report, HOPS 3.1's
+// data put back under it) never lists it as a file HOPS doesn't know.
+func TestTheReportsFolderIsOneHOPSKnows(t *testing.T) {
+	o := newOldFolder(t)
+	o.put(ReportsFolder+"/hops-upgrade-report-2026-12-08-175302.txt", []byte("HOPS upgraded your data to 3.2.0"))
+	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
+	if got := run.of(ChangeFileNotCarried); len(got) != 0 {
+		t.Fatalf("listed: %s", run.words(ChangeFileNotCarried))
+	}
+}

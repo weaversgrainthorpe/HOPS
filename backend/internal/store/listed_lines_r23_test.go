@@ -60,7 +60,11 @@ func missingLogged(t *testing.T, records []map[string]any) int {
 	t.Helper()
 	n := 0
 	for _, r := range records {
-		if r["kind"] == ItemIconMissing || r["kind"] == ItemBackgroundMissing || r["kind"] == ItemIconUnchecked || r["kind"] == ItemBackgroundUnchecked {
+		switch r["kind"] {
+		case ItemIconMissing, ItemBackgroundMissing, ItemIconUnchecked, ItemBackgroundUnchecked,
+			// Round 29: a restore makes each missing picture's places plain (or removes an icon or background nothing
+			// used) and its report says so; the log keeps each line's technical side, as before.
+			ItemIconMadePlain, ItemBackgroundMadePlain, ItemIconDropped, ItemBackgroundDropped:
 			n++
 			if r["component"] != "restore" {
 				t.Errorf("a missing picture logged under component %v, want restore", r["component"])
@@ -181,7 +185,13 @@ func TestAnAppliedRestoreLogsEachMissingPictureOnce(t *testing.T) {
 				mustCarry(t, f)
 			}
 			applied, err := ApplyRestore(context.Background(), dir, "3.2.0", unreached)
-			if err != nil || !applied.Applied() || applied.Carry == nil || len(applied.Carry.MissingPictures) != 1 {
+			// Round 29: the carry kept at the start that stopped already made the missing picture plain, so the
+			// carry again finds none missing; its report line is kept, and logged once.
+			want := 1
+			if stopped {
+				want = 0
+			}
+			if err != nil || !applied.Applied() || applied.Carry == nil || len(applied.Carry.MissingPictures) != want {
 				t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 			}
 			if n := missingLogged(t, records()); n != 1 {

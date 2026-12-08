@@ -451,7 +451,7 @@ func TestTablesUpgradeListIsInItsNotice(t *testing.T) {
 	_, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
 	session := loginTestUser(t, h)
 	_, body, _ := getJSON(t, h, "/api/config?dashboard=", session)
-	n := noticeWithText(t, body, "changed how it stores your data")
+	n := noticeWithText(t, body, "HOPS upgraded your data to") // its one report (round 29)
 	lines, _ := n["lines"].([]any)
 	if len(lines) == 0 || n["level"] != nil {
 		t.Fatalf("the upgrade's notice: %v", n)

@@ -98,6 +98,21 @@ func lists(f *file) error {
 			return err
 		}
 	}
+	// Each group's small heading, on the page and in a report's file (round 29): one heading per group, none other.
+	if len(store.LineGroupHeadings) != len(store.LineGroups) {
+		return fmt.Errorf("store.LineGroupHeadings has %d headings for %d groups", len(store.LineGroupHeadings), len(store.LineGroups))
+	}
+	f.line("")
+	f.line("/** Each group's small heading, on the page and in a report's file. (Go: store.LineGroupHeadings) */")
+	f.line("export const LINE_GROUP_HEADINGS: Readonly<Record<LineGroup, string>> = {")
+	for _, g := range store.LineGroups {
+		h, ok := store.LineGroupHeadings[g]
+		if !ok || h == "" {
+			return fmt.Errorf("store.LineGroupHeadings has no heading for %q", g)
+		}
+		f.line("  %s: %s,", js(g), js(h))
+	}
+	f.line("};")
 	if !contains(store.FolderShapes, configdoc.ShapeCreated) {
 		return fmt.Errorf("configdoc.ShapeCreated %q is not a folder shape", configdoc.ShapeCreated)
 	}

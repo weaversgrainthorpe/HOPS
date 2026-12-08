@@ -800,7 +800,7 @@ func TestBackupsTablesFirstCleanUpWaitsADayOnlyAfterTheMove(t *testing.T) {
 	}
 	// And says so (phase 3.6c): the upgrade's list says until when, and how many the first clean-up deletes.
 	_, cfg, _ := getJSON(t, h2, "/api/config?dashboard=", loginTestUser(t, h2))
-	up := noticeWithText(t, cfg, "changed how it stores your data")
+	up := noticeWithText(t, cfg, "HOPS upgraded your data to") // its one report (round 29)
 	var line map[string]any
 	for _, l := range up["lines"].([]any) {
 		if m := l.(map[string]any); strings.HasPrefix(fmt.Sprint(m["text"]), "Backups: the first automatic clean-up of your backups waits until ") {

@@ -315,6 +315,17 @@ func TestTheJournalLeftNoticeGoesWithTheFile(t *testing.T) {
 
 // The upgrade's notice counts the lines its list shows, the worked-out one included (review B15): here the upgrade
 // moved the backup settings to one number, so the list says when the first clean-up runs.
+// lookAtLead is how a report's lead ends for k lines to look at (round 29: store.ReportWords).
+func lookAtLead(k int) string {
+	switch k {
+	case 0:
+		return ": nothing for you to do."
+	case 1:
+		return ": 1 thing to look at."
+	}
+	return fmt.Sprintf(": %d things to look at.", k)
+}
+
 func TestTheUpgradeNoticeCountsEveryLineItShows(t *testing.T) {
 	r, _, storeDB := tablesInstall(t, "v2_basic.v31.json")
 	if _, err := store.MarkDoneOnce(context.Background(), storeDB, "first-cleanup-wait", hopstime.NowMillis()); err != nil {
@@ -322,11 +333,18 @@ func TestTheUpgradeNoticeCountsEveryLineItShows(t *testing.T) {
 	}
 	r.startBackups()
 	for _, n := range r.tablesNoticeList(time.Now()) {
-		if strings.Contains(n.Text, "changed how it stores your data") {
+		if n.Report {
 			if last := n.Lines[len(n.Lines)-1]; !strings.HasPrefix(last.Text, "Backups: the first automatic clean-up of your backups waits until") {
 				t.Fatalf("no worked-out line: %+v", n.Lines)
 			}
-			if want := fmt.Sprintf(": %d changes", len(n.Lines)); !strings.Contains(n.Text, want) {
+			// Round 29: the report's lead counts the lines to look at, the worked-out one among them when it is.
+			look := 0
+			for _, l := range n.Lines {
+				if l.Group == store.LineGroupLookAt {
+					look++
+				}
+			}
+			if want := lookAtLead(look); !strings.Contains(n.Text, want) {
 				t.Fatalf("%q doesn't say %q", n.Text, want)
 			}
 			return
@@ -382,7 +400,7 @@ func TestTheFirstCleanUpLineJoinsTheLinesToLookAt(t *testing.T) {
 				t.Fatalf("the fixture's list needs lines of both kinds: %d to look at of %d", k, n)
 			}
 			for _, w := range r.tablesNoticeList(time.Now()) {
-				if !strings.Contains(w.Text, "changed how it stores your data") {
+				if !w.Report {
 					continue
 				}
 				if len(w.Lines) != n+1 {
@@ -405,7 +423,7 @@ func TestTheFirstCleanUpLineJoinsTheLinesToLookAt(t *testing.T) {
 				if !strings.Contains(w.Lines[at].Text, tc.says) || w.Lines[at].Group != group {
 					t.Fatalf("%q (group %q) doesn't say %q in group %q", w.Lines[at].Text, w.Lines[at].Group, tc.says, group)
 				}
-				if lead := fmt.Sprintf(": %d changes. %d you may want to look at; ", n+1, wantK); !strings.Contains(w.Text, lead) {
+				if lead := lookAtLead(wantK); !strings.Contains(w.Text, lead) {
 					t.Fatalf("%q doesn't say %q", w.Text, lead)
 				}
 				// The list as the reader sees it (steps-3.6c.md "Every line, as the reader sees it").
@@ -439,11 +457,11 @@ func TestTheUpgradesLinesSayTheirGroup(t *testing.T) {
 		}
 	}
 	for _, w := range r.tablesNoticeList(time.Now()) {
-		if !strings.Contains(w.Text, "changed how it stores your data") {
+		if !w.Report {
 			if strings.HasPrefix(w.ID, "stored-") {
 				for _, l := range w.Lines {
 					if l.Group != "" {
-						t.Fatalf("a list that isn't the upgrade's has groups: %+v", w)
+						t.Fatalf("a list that isn't a report has groups: %+v", w)
 					}
 				}
 			}

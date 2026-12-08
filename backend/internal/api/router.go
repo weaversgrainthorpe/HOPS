@@ -151,6 +151,11 @@ type Router struct {
 	inUse             map[string]string // restart settings as read at start (server_state.go)
 	trustedInUse      []string          // the trusted proxy addresses as read at start
 	serving           Serving           // the address HOPS listens on (server_state.go)
+
+	// The reports whose file couldn't be written at this start (their notices say so), and those written whose name
+	// couldn't be kept with them (reports.go; set only at start, before HOPS serves).
+	reportUnwritten  map[int64]error
+	reportNameUnkept map[int64]string
 }
 
 // CloseStreams ends every long-lived response (helper links, run event

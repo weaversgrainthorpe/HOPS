@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  saveDashboardV3, transferNodes, LIGHT_READ_TIMEOUT_MS, getConfig, getConfigFor, getDashboard, dismissNotice, createDashboard, reorderDashboards, promoteScan, ConflictError, MigrationFailedError
+  saveDashboardV3, transferNodes, LIGHT_READ_TIMEOUT_MS, getConfig, getConfigFor, getDashboard, dismissNotice, downloadNoticeReport, createDashboard, reorderDashboards, promoteScan, ConflictError, MigrationFailedError
 } from './api';
 import type { TreeDashboard } from '$lib/types/layout';
 import { savedDashboard } from '$lib/utils/api';
@@ -114,6 +114,31 @@ describe('GET /api/config', () => {
       { text: 'C.', group: 'look-at' }], linesGroupUnknown: 1 }] });
     expect(err).toHaveBeenCalledWith(expect.stringContaining(': unknown notice line group'), 'sideways');
     err.mockRestore();
+  });
+
+  // Round 29: an upgrade's or a restore's one report, and its file's name (Download names the file so).
+  it('keeps that a notice is a report, and its file\'s name', async () => {
+    respond(200, { ...doc, notices: [{ id: 'stored-3', text: 'Upgraded.', report: true, reportFile: 'hops-upgrade-report-2026-12-08-175302.txt' },
+      { id: 'stored-4', text: 'Odd.', report: 'yes', reportFile: 7 }] });
+    expect(await getConfig()).toEqual({ ...doc, notices: [
+      { id: 'stored-3', text: 'Upgraded.', report: true, reportFile: 'hops-upgrade-report-2026-12-08-175302.txt' },
+      { id: 'stored-4', text: 'Odd.' }] });
+  });
+
+  // Round 29: a report's Download, named as the server names its file.
+  it('downloads a report with the name the server gives it', async () => {
+    const blob = new Blob(['the report']);
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, blob: async () => blob,
+      headers: new Headers({ 'Content-Disposition': 'attachment; filename="hops-restore-report-2026-12-08-101500.txt"' }) });
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await downloadNoticeReport('stored-3')).toEqual({ blob, name: 'hops-restore-report-2026-12-08-101500.txt' });
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/notices\/stored-3\/report$/);
+  });
+
+  it('a report the server no longer has fails with its words', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, headers: new Headers(),
+      text: async () => JSON.stringify({ error: "That's no longer on HOPS. Reload the page." }) }));
+    await expect(downloadNoticeReport('stored-3')).rejects.toThrow("That's no longer on HOPS. Reload the page.");
   });
 
   it('keeps a failed restore\'s backup moment and a notice\'s several links (review S4; Task 156)', async () => {

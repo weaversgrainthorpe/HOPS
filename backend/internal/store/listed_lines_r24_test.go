@@ -44,8 +44,12 @@ func wantRestoreToldOnce(t *testing.T, f *backupFixture, records []map[string]an
 		t.Errorf("the missing picture is logged %d times, want once", n)
 	}
 	live := openLiveDB(t, f.dir)
-	if n := count(t, live, `SELECT count(*) FROM notices WHERE kind = 'restore-backgrounds-kept'`); n != 1 {
-		t.Errorf("%d notices say the backup was made before the backgrounds list, want 1", n)
+	// Round 29: said once, as a line of the restore's one report (never a notice of its own).
+	if n := count(t, live, reportLinesCount+`'restore-backgrounds-kept'`); n != 1 {
+		t.Errorf("%d report lines say the backup was made before the backgrounds list, want 1", n)
+	}
+	if n := count(t, live, `SELECT count(*) FROM notices WHERE kind = 'restore-backgrounds-kept'`); n != 0 {
+		t.Errorf("%d notices of their own say the backup was made before the backgrounds list, want none", n)
 	}
 	if n := count(t, live, `SELECT count(*) FROM once_done WHERE name LIKE 'restore-%'`); n != 0 {
 		t.Errorf("%d restore marks outlived the restore", n)

@@ -104,6 +104,9 @@ func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
 		r.migration = configdoc.MigrationResult{Failed: true, Kind: UpgradeFailedKind} // its technical side is logged where it failed
 	}
 	r.RaiseStartNotices(o.Notices)
+	if r.storeDB != nil {
+		r.writeReports() // everything this start says is raised: its reports are whole (round 29)
+	}
 }
 
 // RaiseStartNotices records notices start-up has to say in the store; one it can't record is shown for this run. Start

@@ -41,7 +41,7 @@ const storedNoticePrefix = "stored-"
 // when its backup was made), and it carries those moments, so the page shows each in the Date and time style and a
 // notice that has waited months never reads as new (review S4, B1).
 func storedNotice(n store.ShownNotice) notice {
-	out := notice{ID: storedNoticePrefix + strconv.FormatInt(n.ID, 10), Text: sentence(n.Words)}
+	out := notice{ID: storedNoticePrefix + strconv.FormatInt(n.ID, 10), Text: sentence(n.Words), Report: n.Report}
 	if !n.Info {
 		out.Level = "warning"
 	}
@@ -54,7 +54,7 @@ func storedNotice(n store.ShownNotice) notice {
 	if !n.Inline {
 		for _, it := range n.Items {
 			line := noticeLine{Text: sentence(it.Words)}
-			if n.Kind == store.UpgradeNoticeKind {
+			if n.Report {
 				line.Group = store.LineGroup(it.LookAt) // under its small heading (owner, 2026-12-06)
 			}
 			if it.BackupAt != 0 && strings.Contains(line.Text, store.BackupMomentMark) {
@@ -118,22 +118,9 @@ func (r *Router) tablesNoticeList(now time.Time) []notice {
 			Link: logsPageLink})
 	}
 	for _, n := range stored {
-		w := storedNotice(n)
-		switch n.Kind {
-		case store.UpgradeNoticeKind:
-			// The worked-out line is a line of the list like the others, so the notice's counts include it (review
-			// B15), in its group: with the lines to look at when it asks something of the reader (R29).
-			if line, lookAt, ok := r.firstCleanupLine(now); ok {
-				at := len(w.Lines)
-				if lookAt {
-					at = n.LookAt
-					n.LookAt++
-				}
-				w.Lines = append(w.Lines[:at], append([]noticeLine{line}, w.Lines[at:]...)...)
-				w.Text = sentence(store.UpgradeNoticeWords(n.Subject, n.When, len(w.Lines), n.LookAt))
-			}
-		case restoredDamagedKind:
-			r.restoredDamaged(&w, n)
+		w := r.wireStored(n, now)
+		if n.Report {
+			r.withReportFile(&w, n)
 		}
 		out = append(out, w)
 	}
@@ -166,6 +153,29 @@ func (r *Router) tablesNoticeList(now time.Time) []notice {
 		}
 	}
 	return out
+}
+
+// wireStored is stored notice n as the page shows it now (its file's sentence aside: withReportFile), and as a
+// report's file and Download write it.
+func (r *Router) wireStored(n store.ShownNotice, now time.Time) notice {
+	w := storedNotice(n)
+	switch n.Kind {
+	case store.UpgradeNoticeKind:
+		// The worked-out line is a line of the list like the others, so the report's count includes it (review B15),
+		// in its group: with the lines to look at when it asks something of the reader (R29).
+		if line, lookAt, ok := r.firstCleanupLine(now); ok {
+			at := len(w.Lines)
+			if lookAt {
+				at = n.LookAt
+				n.LookAt++
+			}
+			w.Lines = append(w.Lines[:at], append([]noticeLine{line}, w.Lines[at:]...)...)
+			w.Text = sentence(store.ReportWords(n.Kind, n.Subject, n.When, n.LookAt))
+		}
+	case restoredDamagedKind:
+		r.restoredDamaged(&w, n)
+	}
+	return w
 }
 
 // restoredDamagedKind: the check at start found damage in the restored database (store.CheckRestored).
