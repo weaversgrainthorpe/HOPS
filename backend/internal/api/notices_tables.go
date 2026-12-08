@@ -214,7 +214,6 @@ func (r *Router) cleanupWaitUnreadNotice(now time.Time) (notice, bool) {
 			"applies, so its automatic clean-ups wait until " + words + " to be safe. The details are in Settings › Logs."}, at), true
 }
 
-
 // firstCleanupLine: while the backups' automatic clean-ups wait after the move to one backup number (Task 172),
 // the upgrade's list says until when, and how many of the oldest backups the first one will delete (worked out now:
 // the list's own lines are the upgrade's facts), from the reader's side (R29). lookAt: it will delete some, or HOPS

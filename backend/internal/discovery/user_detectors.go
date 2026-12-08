@@ -379,7 +379,7 @@ type DetectorProblem struct {
 	ID string `json:"id"`
 	// Name is the detector's name when that much of the row could be read;
 	// the page names it by this, never by the id.
-	Name   string `json:"name,omitempty"`
+	Name string `json:"name,omitempty"`
 	// Reason is the technical read error, for HOPS's log alone: never sent (fix round 25).
 	Reason string `json:"-"`
 }

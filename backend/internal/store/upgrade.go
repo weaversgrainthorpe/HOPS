@@ -155,9 +155,9 @@ const (
 		"HOPS you had before still opens it"
 	upgradeBackupToDo = "The cause is often a full disk, or HOPS not being allowed to write to its backups folder: put " +
 		"that right, then start HOPS again"
-	upgradeConvertToDo    = "The HOPS you had before still opens your data. Please report the problem"
-	upgradeVersionWhat    = "This HOPS doesn't know its own version, so it didn't change your data" // the version: in HOPS's log
-	upgradeVersionToDo    = "Install a release of HOPS (from https://github.com/weaversgrainthorpe/HOPS/releases), then start it again"
+	upgradeConvertToDo = "The HOPS you had before still opens your data. Please report the problem"
+	upgradeVersionWhat = "This HOPS doesn't know its own version, so it didn't change your data" // the version: in HOPS's log
+	upgradeVersionToDo = "Install a release of HOPS (from https://github.com/weaversgrainthorpe/HOPS/releases), then start it again"
 	// upgradeUnreadableToDo: HOPS couldn't read part of its own data. Said on the can't-start page, where Settings isn't
 	// open, so it never points at a Settings page (fix round 25).
 	upgradeUnreadableToDo = "Start HOPS again to try once more. If it happens again, check that HOPS is allowed to read " +
@@ -382,7 +382,7 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	}
 	res.Converted, res.Listed = true, len(changes)
 	logListed("upgrade", upgradeListName, changes) // committed: the change is made
-	if !u.restore { // a restore's conversion has no older notices to carry (only a data folder holds them)
+	if !u.restore {                                // a restore's conversion has no older notices to carry (only a data folder holds them)
 		for _, n := range u.carried {
 			LogNoticeDetail("upgrade", n)
 		}

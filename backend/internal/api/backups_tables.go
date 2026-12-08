@@ -416,7 +416,6 @@ func (r *Router) handleBackupActionsTables(w http.ResponseWriter, req *http.Requ
 // files it no longer needs (<when>): ".
 const sweepFailedWhy = "it couldn't read or change its list of pictures. It tries again at the next clean-up, and at the latest within a day"
 
-
 // sweepFactNotice is the admin's notice for what the picture sweep couldn't do (phase 3.6c): sticky, it goes when a
 // sweep works. It shows on every Settings page, so it says where to go and what to click, never "below" (review S6,
 // B10); the count is in the page's number style.

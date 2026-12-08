@@ -151,6 +151,6 @@ func (r *Router) bgRenameNotice() (notice, bool) {
 		ID: noticeBgRename,
 		Text: "HOPS couldn't rename the background category \"Uploaded\" to \"Uploads\" when it started: " + plainerr.Reason(r.bgRenameErr) +
 			". Your backgrounds are fine; the category keeps its old name. " + checkDataFolder + " Then " + restartHow + ".",
-		Level:  "warning",
+		Level: "warning",
 	}, true
 }
