@@ -37,6 +37,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -896,7 +897,7 @@ func (r *fileCheckRun) saveFailed(err error) {
 	r.mu.Unlock()
 	if first {
 		slog.Error("discovery: file check couldn't save what it found", "component", "discovery", "scan_id", r.scanID, "error", err)
-		r.o.addWarning(r.scanID, "HOPS couldn't save some of what this check found, so the lists below may be missing addresses. Details are in Settings › Logs.")
+		r.o.addWarning(r.scanID, "HOPS couldn't save some of what this check found, so the lists below may be missing addresses. "+plainerr.LogsHaveReason+".")
 	}
 }
 
@@ -995,7 +996,7 @@ func (r *fileCheckRun) sayOutcome(noted bool) {
 	}
 	if lost := s.Found - s.Accounted(); lost != 0 {
 		slog.Error("discovery: file check counts don't add up", "component", "discovery", "scan_id", id, "found", s.Found, "accounted", s.Accounted())
-		o.addWarning(id, fmt.Sprintf("HOPS lost count of %s from your file, so the groups below don't add up. Details are in Settings › Logs.", counted.Words(max(lost, -lost), "address", "addresses")))
+		o.addWarning(id, fmt.Sprintf("HOPS lost count of %s from your file, so the groups below don't add up. "+plainerr.LogsHaveReason+".", counted.Words(max(lost, -lost), "address", "addresses")))
 	}
 }
 
@@ -1028,7 +1029,7 @@ func (r *fileCheckRun) saveSummary(ctx context.Context) bool {
 
 // fileCheckCountsNotKept: the check's counts couldn't be kept with it (what
 // it found is then said in the warnings).
-const fileCheckCountsNotKept = "HOPS couldn't save this check's counts, so this page can't show its groups. Details are in Settings › Logs."
+const fileCheckCountsNotKept = "HOPS couldn't save this check's counts, so this page can't show its groups. " + plainerr.LogsHaveReason + "."
 
 // AddWarning adds a warning to a scan's results page (the API's own
 // problems with a scan it started, said where the scan's are).

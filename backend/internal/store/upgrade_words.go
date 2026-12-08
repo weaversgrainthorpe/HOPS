@@ -97,7 +97,7 @@ var startPageForThat = map[string]string{settings.ListenAll: "for every device t
 // startPagePortWords: what the page's address meant for the reader's browsers, and that there is nothing to do. A
 // subject it can't read (only a damaged row could hold one) is said without an address, never a wrong one.
 func startPagePortWords(n ShownNotice) string {
-	const again = "; if you see this again after an upgrade or a restore, " + plainerr.LogsHaveReason
+	const again = "; if you see this again after an upgrade or a restore, please report it" + plainerr.ReportWithLogs // a step to take (review R24-10)
 	const server = "Settings › Global settings › Server › "
 	portLabel, listenLabel := SettingLabel(settings.KeyServerPort), SettingLabel(settings.KeyServerListen)
 	choice := func(c string) string { return settingChoiceWords[settings.KeyServerListen][c] }

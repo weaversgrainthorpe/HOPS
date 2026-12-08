@@ -215,7 +215,7 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 	answer := createScanAnswer{Scan: scan}
 	if _, err := r.settings.Set(req.Context(), settings.KeyDiscoveryDomain, domain); err != nil {
 		slog.Error("discovery: couldn't remember the scan's domain", "component", "discovery", "scan_id", scan.ID, "error", err)
-		answer.DomainNotRemembered = "The scan started, but HOPS couldn't remember its domain for your next scan, so type it again next time. Details are in Settings › Logs."
+		answer.DomainNotRemembered = "The scan started, but HOPS couldn't remember its domain for your next scan, so type it again next time. " + plainerr.LogsHaveReason + "."
 	}
 
 	// Set Content-Type BEFORE WriteHeader — once status line is sent,
@@ -906,7 +906,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 
 // addTilesFaultText is Add's refusal when the dashboard with the new tiles fails HOPS's own check: a fault in HOPS
 // (review 3.6c list r18, R18-6).
-const addTilesFaultText = "Adding the tiles stopped, nothing was added: HOPS's own check found something in the dashboard with these tiles that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in " + plainerr.ReportWhere + ". The details are in Settings › Logs."
+const addTilesFaultText = "Adding the tiles stopped, nothing was added: HOPS's own check found something in the dashboard with these tiles that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."
 
 // promoteInto adds one tile per result to the target in stored (in place) and
 // returns the response body. It is repeatable (no side effects beyond stored).
@@ -1266,7 +1266,7 @@ var interfaceAddrs = net.InterfaceAddrs
 // Why New scan's Addresses box starts empty (Task 161): the interfaces
 // couldn't be read, or none has a home-network address.
 const (
-	cidrProblemUnreadable = "HOPS couldn't read this computer's network addresses. Type yours in, e.g. 192.168.1.0/24. Details are in Settings › Logs."
+	cidrProblemUnreadable = "HOPS couldn't read this computer's network addresses. Type yours in, e.g. 192.168.1.0/24. " + plainerr.LogsHaveReason + "."
 	cidrProblemNone       = "This computer has no address on a home network (like 192.168.x.x or 10.x.x.x), so HOPS can't suggest one. Type the addresses to scan, e.g. 192.168.1.0/24."
 )
 

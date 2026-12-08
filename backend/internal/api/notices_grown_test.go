@@ -161,7 +161,7 @@ func TestArmedNoticeWriteFailureSaid(t *testing.T) {
 			}
 			// F7 (pentest 2026-11-21): plain words, never SQLite's own text.
 			if strings.Contains(strings.ToLower(text), "sql") || strings.Contains(text, "no such table") ||
-				!strings.Contains(text, "the details are in Settings › Logs") {
+				!strings.Contains(text, "Settings › Logs has the technical reason, until HOPS next restarts") {
 				t.Fatalf("the notice carries raw error text: %q", text)
 			}
 			return

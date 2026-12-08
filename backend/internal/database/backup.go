@@ -356,7 +356,7 @@ func (bm *BackupManager) loadNotices() {
 	if err := json.Unmarshal(raw, &pn); err != nil {
 		slog.Error("the saved backup notices are damaged", "component", "backup", "error", err)
 		bm.noticesLoadErr = &BackupProblem{Kind: ProblemNoticesUnreadable, At: time.Now(),
-			Reason: "the saved backup notices are damaged (the details are in Settings › Logs); a notice may be missing"}
+			Reason: "the saved backup notices are damaged (" + plainerr.LogsHaveReason + "); a notice may be missing"}
 		return
 	}
 	bm.restore, bm.recovered, bm.restoreImages, bm.indexRebuilt = pn.Restore, pn.Recovered, pn.Images, pn.Index
@@ -557,7 +557,7 @@ func (bm *BackupManager) RecordJournalLeft(reason string) {
 	slog.Error("the restore journal couldn't be removed", "component", "backup",
 		"file", bm.dbPath+restoreJournalSuffix, "error", reason)
 	bm.journalErr = &BackupProblem{Kind: ProblemJournalLeft, At: time.Now(),
-		Reason: "HOPS couldn't tidy up after the last restore (details in Settings › Logs). A new restore may be refused " +
+		Reason: "HOPS couldn't tidy up after the last restore (" + plainerr.LogsHaveReason + "). A new restore may be refused " +
 			"until it can; HOPS tries again before the next restore and at each start"}
 }
 

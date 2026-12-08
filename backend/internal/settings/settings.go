@@ -24,6 +24,7 @@ import (
 	"sync"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 )
 
@@ -914,7 +915,7 @@ func validate(def Definition, value string) error {
 	default:
 		// Said where the page points (Settings › Logs), with the setting and its kind (fix round 1, M3).
 		slog.Error("settings: a setting has a kind HOPS doesn't know", "component", "settings", "key", def.Key, "type", def.Type)
-		return errors.New("HOPS can't save this setting because of a fault in HOPS, not anything you typed. The details are in Settings › Logs.")
+		return errors.New("HOPS can't save this setting because of a fault in HOPS, not anything you typed. " + plainerr.LogsHaveReason + ".")
 	}
 	return nil
 }

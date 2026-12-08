@@ -136,7 +136,7 @@ func TestSaveRefusalOfHOPSsOwnCheckIsPlain(t *testing.T) {
 	code, resp := v3Put(c, "d1", d, 1)
 	msg, _ := resp["error"].(string)
 	t.Logf("SAVE refusal (HOPS's own check): %s", msg)
-	const want = "Couldn't save the dashboard, nothing was changed: HOPS's own check found something in it that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and make the change again, and if it happens again, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. The details are in Settings › Logs."
+	const want = "Couldn't save the dashboard, nothing was changed: HOPS's own check found something in it that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and make the change again, and if it happens again, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. Settings › Logs has the technical reason, until HOPS next restarts."
 	if code != 400 || msg != want {
 		t.Errorf("got %d %q\nwant %q", code, msg, want)
 	}
@@ -242,7 +242,7 @@ func TestDiscoveryRowCheckOfHOPSsOwnCheckIsPlain(t *testing.T) {
 	got := rowTileProblem(tile)
 	full := rowTileRefusal("Proxmox", "https://192.0.2.30:8006/", got).body["error"].(string)
 	t.Logf("DISCOVERY refusal (HOPS's own check): %s", full)
-	const want = `The settings for "Proxmox" at https://192.0.2.30:8006/ were refused: HOPS's own check found something in them that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. The details are in Settings › Logs.`
+	const want = `The settings for "Proxmox" at https://192.0.2.30:8006/ were refused: HOPS's own check found something in them that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. Settings › Logs has the technical reason, until HOPS next restarts.`
 	if full != want {
 		t.Errorf("got %q\nwant %q", full, want)
 	}
@@ -263,7 +263,7 @@ func TestImportMergeCheckIsPlain(t *testing.T) {
 	err := &configdoc.VerifyError{Problems: []string{`duplicate id "t1" (tab[0] "Main" child[0] and tab[1] "Lab" child[2])`}}
 	msg := mergeCheckRefusal(fmt.Errorf("wrapped: %w", err)).body["error"].(string)
 	t.Logf("IMPORT refusal (the check of every dashboard with these added): %s", msg)
-	const want = "Not imported: HOPS's own check of your dashboards with these added found something HOPS can't put right. This is a fault in HOPS, not in your file: please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. The details are in Settings › Logs. Nothing was imported."
+	const want = "Not imported: HOPS's own check of your dashboards with these added found something HOPS can't put right. This is a fault in HOPS, not in your file: please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. Settings › Logs has the technical reason, until HOPS next restarts. Nothing was imported."
 	if msg != want {
 		t.Errorf("got %q\nwant %q", msg, want)
 	}

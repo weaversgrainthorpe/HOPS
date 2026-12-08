@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // A machine a scan ran out of time on, or whose ports stopped answering
@@ -41,7 +43,7 @@ const (
 
 // warnSlowHostNotSaved: a slow machine HOPS couldn't save, so neither the
 // warning nor Diagnostics can name it.
-const warnSlowHostNotSaved = "HOPS ran out of time on some addresses, or some ports stopped answering, but it couldn't save which, so Settings › Discovery › Diagnostics doesn't show them. Details are in Settings › Logs."
+const warnSlowHostNotSaved = "HOPS ran out of time on some addresses, or some ports stopped answering, but it couldn't save which, so Settings › Discovery › Diagnostics doesn't show them. " + plainerr.LogsHaveReason + "."
 
 // WarnSlowHostsUnread: the scan's slow machines couldn't be read.
 const WarnSlowHostsUnread = "HOPS couldn't read which addresses it ran out of time on. Reload the page; if it keeps happening, see Settings › Logs."

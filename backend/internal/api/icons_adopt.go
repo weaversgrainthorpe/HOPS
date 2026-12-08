@@ -15,6 +15,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Every file in <data>/icons is one of the user's icons: it has an icons row,
@@ -164,13 +165,13 @@ func (r *Router) adoptOrphanIconsLocked() ([]string, map[string]string, string) 
 	}
 	if err != nil {
 		slog.Error("icons: could not read the icons folder to add its files to the library", "component", "icons", "dir", dir, "error", err)
-		return nil, failed, "the folder can't be read: " + plainOr(err, "details in Settings › Logs")
+		return nil, failed, "the folder can't be read: " + plainOr(err, plainerr.LogsHaveReason)
 	}
 
 	// The image URLs and ids that already have a row.
 	libraryErr := func(err error) ([]string, map[string]string, string) {
 		slog.Error("icons: could not read the icon library to add files to it", "component", "icons", "error", err)
-		return nil, failed, "HOPS couldn't read Your icons: " + plainOr(err, "details in Settings › Logs")
+		return nil, failed, "HOPS couldn't read Your icons: " + plainOr(err, plainerr.LogsHaveReason)
 	}
 	have := map[string]bool{}
 	ids := map[string]bool{}
@@ -247,7 +248,7 @@ func (r *Router) adoptOrphanIconsLocked() ([]string, map[string]string, string) 
 			why := errEmptyIconFile.Error()
 			if !errors.Is(err, errEmptyIconFile) {
 				logRaw("icons: an icon file can't be read", err, "file", name)
-				why = plainOr(err, "details in Settings › Logs")
+				why = plainOr(err, plainerr.LogsHaveReason)
 			}
 			failed[name] = "it can't be read: " + why
 			continue
@@ -271,7 +272,7 @@ func (r *Router) adoptOrphanIconsLocked() ([]string, map[string]string, string) 
 			id, iconName, database.UploadsCategoryID, url,
 		); err != nil {
 			logRaw("icons: an icon file couldn't be added", err, "file", name)
-			failed[name] = "it couldn't be added to Your icons: " + plainOr(err, "details in Settings › Logs")
+			failed[name] = "it couldn't be added to Your icons: " + plainOr(err, plainerr.LogsHaveReason)
 			continue
 		}
 		ids[id] = true

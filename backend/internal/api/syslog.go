@@ -11,6 +11,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
@@ -118,7 +119,7 @@ func (r *Router) syslogNotice(now time.Time) (notice, bool) {
 	}
 	return withMoment(notice{
 		ID:     "syslog-failing",
-		Text:   text + " HOPS keeps trying. Details are in Settings › Logs.",
+		Text:   text + " HOPS keeps trying. " + plainerr.LogsHaveReason + ".",
 		Level:  "warning",
 		Sticky: true,
 		Link:   logsPageLink,

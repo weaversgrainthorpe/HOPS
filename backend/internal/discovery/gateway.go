@@ -18,6 +18,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Task 116: a Light or Thorough scan also checks this computer's default
@@ -71,7 +72,7 @@ const (
 // Why the gateway wasn't found, in plain words (Problem).
 const (
 	gatewayNoRoute     = "This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway)."
-	gatewayUnreadable  = "HOPS couldn't read this computer's network routes. Details are in Settings › Logs."
+	gatewayUnreadable  = "HOPS couldn't read this computer's network routes. " + plainerr.LogsHaveReason + "."
 	gatewayUnsupported = "HOPS can't look up the gateway on this kind of computer."
 	gatewayNeverScans  = "Its address, %s, is one HOPS never scans (link-local, multicast, reserved or unspecified)."
 	// gatewayNotHome: the gateway is a public address (a hosted server, a
@@ -548,7 +549,7 @@ func gatewayPortsFor(inRange bool, scanPorts []int) []int {
 func (o *Orchestrator) saveGateway(g *ScanGateway) {
 	if err := o.store.SetScanGateway(g); err != nil {
 		slog.Error("discovery: failed to save the gateway check", "component", "discovery", "scan_id", g.ScanID, "error", err)
-		o.addWarning(g.ScanID, "HOPS couldn't save what it found on this computer's gateway, so Settings › Discovery › Diagnostics may not say it. Details are in Settings › Logs.")
+		o.addWarning(g.ScanID, "HOPS couldn't save what it found on this computer's gateway, so Settings › Discovery › Diagnostics may not say it. "+plainerr.LogsHaveReason+".")
 	}
 }
 

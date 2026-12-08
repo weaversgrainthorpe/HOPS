@@ -18,6 +18,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // The database check (Task 169). HOPS checks its own live database in three
@@ -534,11 +535,11 @@ func checkErrWords(err error) string {
 	s := strings.ToLower(err.Error())
 	switch {
 	case strings.Contains(s, "unable to open database file") || strings.Contains(s, "no such file"):
-		return "HOPS couldn't open its database file (details in Settings › Logs)"
+		return "HOPS couldn't open its database file (" + plainerr.LogsHaveReason + ")"
 	case strings.Contains(s, "permission denied"):
 		return "HOPS isn't allowed to read its database file"
 	}
-	return "a read failed (details in Settings › Logs)"
+	return "a read failed (" + plainerr.LogsHaveReason + ")"
 }
 
 // Check parts, as the page names them.

@@ -235,7 +235,7 @@ func TestAnUnreadableCleanupWaitIsSaid(t *testing.T) {
 	}
 	if wait == nil || !wait.Sticky || wait.Level != "warning" || wait.AtText == "" ||
 		wait.Text != "HOPS couldn't read whether an upgrade's one-day wait before the first automatic clean-up of your backups "+
-			"applies, so its automatic clean-ups wait until "+wait.AtText+" to be safe. The details are in Settings › Logs." {
+			"applies, so its automatic clean-ups wait until "+wait.AtText+" to be safe. Settings › Logs has the technical reason, until HOPS next restarts." {
 		t.Fatalf("%+v", wait)
 	}
 	session := loginTestUser(t, h)

@@ -102,7 +102,7 @@ func (r *Router) SetSampleAddProblem(err error) {
 		slog.Error("couldn't add the Sample dashboards", "component", "api", "error", err)
 		r.sampleAddProblem = plainCause(err)
 		if r.sampleAddProblem == "" {
-			r.sampleAddProblem = "the details are in Settings › Logs"
+			r.sampleAddProblem = plainerr.LogsHaveReason
 		}
 	}
 }

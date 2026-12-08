@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // CategoryKeywords maps category IDs to keywords for matching icon names
@@ -177,7 +179,7 @@ func ImportDashboardIcons(db *sql.DB, iconsFS fs.FS) (notice string, err error) 
 	if rerr := resortAppIcons(db, rules, files, shipped); rerr != nil {
 		slog.Error("the app icons couldn't be re-sorted; they keep the categories they had", "component", "icons", "error", rerr)
 		failed := "HOPS couldn't sort its app icons into categories when it started (" + rerr.Error() + "). They keep the categories " +
-			"they had, and HOPS tries again at the next start. The details are in Settings › Logs"
+			"they had, and HOPS tries again at the next start. " + plainerr.LogsHaveReason
 		if notice != "" {
 			notice += ". " + failed
 		} else {

@@ -32,7 +32,7 @@ describe('retentionSentence', () => {
 		expect(retentionSentence({ count: 20, cleanupWaitUntil: '2026-11-26T09:00:00Z', cleanupWaitUnread: true }, when)).toBe(
 			"HOPS keeps every backup you pin, plus your newest 20 others. HOPS couldn't read whether an upgrade's one-day wait " +
 				'before the first automatic clean-up applies, so its automatic clean-ups wait until <2026-11-26T09:00:00Z> to be ' +
-				'safe; the details are in Settings › Logs.'
+				'safe; Settings › Logs has the technical reason, until HOPS next restarts.'
 		);
 	});
 	it('never says "kept until you delete it" as a label, nor the old settings', () => {

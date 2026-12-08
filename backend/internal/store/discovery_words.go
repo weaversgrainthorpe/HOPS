@@ -10,6 +10,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Discovery's words (owner, item 5: "Store the fact, word it when shown"; words.go's pattern): every kind is
@@ -109,7 +110,7 @@ func gatewayProblemWords(problem, address string) string {
 	case "no-route":
 		return "This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway)."
 	case "unreadable":
-		return "HOPS couldn't read this computer's network routes. Details are in Settings › Logs."
+		return "HOPS couldn't read this computer's network routes. " + plainerr.LogsHaveReason + "."
 	case "unsupported":
 		return "HOPS can't look up the gateway on this kind of computer."
 	case "test-build-off":
@@ -282,7 +283,7 @@ const PrivateEntriesWords = "This check is from a backup you restored. Backups d
 	"Discovery › Sites from a file to see them"
 
 // WarningsLostWords: a warning of this scan couldn't be saved, so some may be missing (warnings_lost).
-const WarningsLostWords = "HOPS couldn't save all of this scan's warnings, so some may be missing below. Details are in Settings › Logs."
+const WarningsLostWords = "HOPS couldn't save all of this scan's warnings, so some may be missing below. " + plainerr.LogsHaveReason + "."
 
 // warningContext is what some warnings' words need beyond their own values: the scan's noun, and a file
 // check's counts (worked out from its rows, ruling H).
@@ -353,7 +354,7 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "Your detector " + quoted(w.Subject) + " was skipped: one of its patterns can't be used. Fix it in Settings › Discovery › Detectors."
 	},
 	"domain-unusable": func(Warning, warningContext) string {
-		return "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Start a new scan and type it again in Your domain. Details are in Settings › Logs."
+		return "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Start a new scan and type it again in Your domain. " + plainerr.LogsHaveReason + "."
 	},
 	"scan-unreadable": func(Warning, warningContext) string {
 		return "HOPS couldn't read this scan when it was about to start, so it didn't run. To run it again, click Edit & re-scan above (for a check of a file, click Check a file). If it keeps happening, see Settings › Logs."
@@ -368,28 +369,28 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return discovery.NameLinkAdded(w.Count)
 	},
 	"tile-not-marked": func(w Warning, _ warningContext) string {
-		return "HOPS couldn't mark the tile " + quoted(w.Subject) + " as having a name another machine also has. Open that tile on your dashboard and check its link. Details are in Settings › Logs."
+		return "HOPS couldn't mark the tile " + quoted(w.Subject) + " as having a name another machine also has. Open that tile on your dashboard and check its link. " + plainerr.LogsHaveReason + "."
 	},
 	"left-out-not-saved": func(Warning, warningContext) string {
-		return "HOPS couldn't save some of the addresses it left out (they answered, but not with a web page), so Settings › Discovery › Diagnostics may not show them all. Details are in Settings › Logs."
+		return "HOPS couldn't save some of the addresses it left out (they answered, but not with a web page), so Settings › Discovery › Diagnostics may not show them all. " + plainerr.LogsHaveReason + "."
 	},
 	"result-not-saved": func(Warning, warningContext) string {
-		return "HOPS couldn't save some of the sites it found. Details are in Settings › Logs."
+		return "HOPS couldn't save some of the sites it found. " + plainerr.LogsHaveReason + "."
 	},
 	"gateway-not-saved": func(Warning, warningContext) string {
-		return "HOPS couldn't save what it found on this computer's gateway, so Settings › Discovery › Diagnostics may not say it. Details are in Settings › Logs."
+		return "HOPS couldn't save what it found on this computer's gateway, so Settings › Discovery › Diagnostics may not say it. " + plainerr.LogsHaveReason + "."
 	},
 	"slow-host-not-saved": func(Warning, warningContext) string {
-		return "HOPS ran out of time on some addresses, or some ports stopped answering, but it couldn't save which, so Settings › Discovery › Diagnostics doesn't show them. Details are in Settings › Logs."
+		return "HOPS ran out of time on some addresses, or some ports stopped answering, but it couldn't save which, so Settings › Discovery › Diagnostics doesn't show them. " + plainerr.LogsHaveReason + "."
 	},
 	"progress-not-saved": func(_ Warning, c warningContext) string {
-		return "HOPS couldn't save this " + c.noun + "'s progress while it ran, so the list and the progress bar may not have shown it moving. Its results are here as it found them. Details are in Settings › Logs."
+		return "HOPS couldn't save this " + c.noun + "'s progress while it ran, so the list and the progress bar may not have shown it moving. Its results are here as it found them. " + plainerr.LogsHaveReason + "."
 	},
 	"file-no-plan": func(Warning, warningContext) string {
 		return "HOPS no longer has the addresses from this file (it keeps them only while the check runs), so nothing was checked. Give it the file again on Settings › Discovery › Sites from a file."
 	},
 	"file-entries-not-saved": func(Warning, warningContext) string {
-		return "HOPS couldn't save some of what this check found, so the lists below may be missing addresses. Details are in Settings › Logs."
+		return "HOPS couldn't save some of what this check found, so the lists below may be missing addresses. " + plainerr.LogsHaveReason + "."
 	},
 	"file-counts": func(_ Warning, c warningContext) string {
 		// A group with no count (a restored check, whose backup didn't keep it) is "an unknown number", never 0 (R2).
@@ -413,13 +414,13 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 			g(discovery.FileGroupNotRead, "wasn't read", "weren't read", "weren't read") + "."
 	},
 	"file-count-lost": func(w Warning, _ warningContext) string {
-		return "HOPS lost count of " + counted.Words(w.Count, "address", "addresses") + " from your file, so the groups below don't add up. Details are in Settings › Logs."
+		return "HOPS lost count of " + counted.Words(w.Count, "address", "addresses") + " from your file, so the groups below don't add up. " + plainerr.LogsHaveReason + "."
 	},
 	"file-counts-not-kept": func(Warning, warningContext) string {
-		return "HOPS couldn't save this check's counts, so this page can't show its groups. Details are in Settings › Logs."
+		return "HOPS couldn't save this check's counts, so this page can't show its groups. " + plainerr.LogsHaveReason + "."
 	},
 	"upload-notes-not-kept": func(Warning, warningContext) string {
-		return "HOPS couldn't save what it read from your file (how many addresses it found), so this page can't say it. Details are in Settings › Logs."
+		return "HOPS couldn't save what it read from your file (how many addresses it found), so this page can't say it. " + plainerr.LogsHaveReason + "."
 	},
 }
 

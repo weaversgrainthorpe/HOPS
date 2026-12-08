@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { LOGS_HAVE_REASON } from '$lib/utils/reportWhere';
   /**
    * Where every address of a file went (Task 142): the number found in the file, then each place an
    * address can be, with its count, adding up to it. The rows are the results list itself (those already
@@ -76,7 +77,7 @@
         {/each}
       </ul>
       {#if !acc.addsUp}
-        <p class="warn" role="alert" data-testid="file-not-adding-up">These don't add up to the {formatCount(acc.found)} in your file: some rows may have been removed, or HOPS lost count. Details are in Settings › Logs.</p>
+        <p class="warn" role="alert" data-testid="file-not-adding-up">These don't add up to the {formatCount(acc.found)} in your file: some rows may have been removed, or HOPS lost count. {LOGS_HAVE_REASON}.</p>
       {/if}
       {#each extra as line (line)}<p class="muted">{line}</p>{/each}
     </div>

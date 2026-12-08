@@ -134,7 +134,7 @@ func (r *Router) checkStoredData(ctx context.Context, q database.CheckQuerier, e
 	}
 	if bgErr != nil {
 		return &database.PlainCheckError{Words: "HOPS couldn't read its list of backgrounds (Settings › Backgrounds), so the categories of your background " +
-			"pictures weren't checked (details in Settings › Logs)"}
+			"pictures weren't checked (" + plainerr.LogsHaveReason + ")"}
 	}
 	return nil
 }
@@ -593,7 +593,7 @@ func (r *Router) picturesFromTables(ctx context.Context, emit func(database.Chec
 	if err != nil {
 		slog.Warn("database check: couldn't check the pictures", "component", "backup", "error", err)
 		return &database.PlainCheckError{Words: "HOPS couldn't check its pictures (Settings › Icons and Settings › Backgrounds), so a " +
-			"missing picture file or a built-in this HOPS doesn't have wasn't looked for (details in Settings › Logs)"}
+			"missing picture file or a built-in this HOPS doesn't have wasn't looked for (" + plainerr.LogsHaveReason + ")"}
 	}
 	for _, p := range c.Missing {
 		emit(dataFinding(sentence(p.Plain(true)), nil))
@@ -733,9 +733,9 @@ func addFileToZip(zw *zip.Writer, path, inside string) error {
 func (r *Router) renewKeysAfterDamagedCopy() string {
 	if err := database.RenewSecretsAndSignOut(r.db); err != nil {
 		slog.Error("couldn't replace the server keys after keeping a damaged copy", "component", "auth", "error", err)
-		r.backupManager.NoteKeysRenewed("HOPS couldn't replace its secret keys, so the copy still holds ones that work: don't share it (details in Settings › Logs).")
+		r.backupManager.NoteKeysRenewed("HOPS couldn't replace its secret keys, so the copy still holds ones that work: don't share it (" + plainerr.LogsHaveReason + ").")
 		return "Factory reset done. HOPS kept a copy of the old, damaged database (Settings › Backups lists it), but it couldn't make new secret keys, " +
-			"so that copy still holds ones that work: don't share it. Details are in Settings › Logs."
+			"so that copy still holds ones that work: don't share it. " + plainerr.LogsHaveReason + "."
 	}
 	r.csrfKeyMu.Lock()
 	r.csrfKey = nil

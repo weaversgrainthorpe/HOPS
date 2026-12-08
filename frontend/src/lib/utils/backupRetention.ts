@@ -3,6 +3,7 @@ import { formatCount } from './formatCount';
 import type { BackupReason } from '$lib/generated/lists';
 import type { BackupNotDeleted, BackupNamed } from '$lib/generated/wire';
 import { backupTime, type DateStyle } from './dateTime';
+import { LOGS_HAVE_REASON } from '$lib/utils/reportWhere';
 
 /**
  * THE name of the Restore button on a backup's row on Settings › Backups in an instruction. The button shows only
@@ -40,7 +41,7 @@ export function retentionSentence(r: BackupRetention, when: (iso: string) => str
 	// A wait HOPS couldn't read is a day's wait to be safe: said as such, never as the upgrade's (review S5, B14).
 	if (r.cleanupWaitUntil && r.cleanupWaitUnread) {
 		kept += " HOPS couldn't read whether an upgrade's one-day wait before the first automatic clean-up applies, so its " +
-			`automatic clean-ups wait until ${when(r.cleanupWaitUntil)} to be safe; the details are in Settings › Logs.`;
+			`automatic clean-ups wait until ${when(r.cleanupWaitUntil)} to be safe; ${LOGS_HAVE_REASON}.`;
 	} else if (r.cleanupWaitUntil) kept += ` The first clean-up after the upgrade waits until ${when(r.cleanupWaitUntil)}.`;
 	// A number HOPS can't use: said first, in the start-up notice's own sentence, which the server sends with the
 	// retention whenever the number can't be used (backend backupCountUnusableWords; one wording, one source, tenet 12).

@@ -22,6 +22,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // The one list of icons and the one list of backgrounds (owner 2026-11-29: "there is only one set of results";
@@ -253,12 +254,12 @@ var (
 
 // setCategoriesProblem is said when the sets' own categories can't be read (R2: never "in no category").
 const setCategoriesProblem = "HOPS couldn't read the categories of the Material Design and Font Awesome icons that come " +
-	"with it, so they can't be listed by those categories. Every icon still works. The details are in Settings › Logs"
+	"with it, so they can't be listed by those categories. Every icon still works. " + plainerr.LogsHaveReason
 
 // setsUnreadProblem names the built-in sets HOPS couldn't read (R3.4 review S7): the rest of the list is whole.
 func setsUnreadProblem(labels []string) string {
 	return "HOPS couldn't read these icons that come with it, so they aren't listed: " + strings.Join(labels, ", ") +
-		". Everything else is listed. The details are in Settings › Logs"
+		". Everything else is listed. " + plainerr.LogsHaveReason
 }
 
 // finish works out what the catalogue keeps besides its entries: the index by key and the counts.

@@ -29,7 +29,7 @@ func checkIconSetNotice(t *testing.T, r *Router, wantSets string) {
 	}
 	want := "HOPS couldn't read some of the icons that come with it: " + wantSets +
 		". Tiles, folders and tabs that use them show HOPS's plain icon instead. Reinstall HOPS the way you installed it; " +
-		"if that doesn't fix it, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. The details are in Settings › Logs."
+		"if that doesn't fix it, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. Settings › Logs has the technical reason, until HOPS next restarts."
 	if n.Text != want {
 		t.Errorf("notice:\n got %q\nwant %q", n.Text, want)
 	}

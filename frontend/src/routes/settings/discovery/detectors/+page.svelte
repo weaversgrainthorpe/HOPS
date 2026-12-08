@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { LOGS_HAVE_REASON } from '$lib/utils/reportWhere';
   import { iconSrc, showChosenIcon } from '$lib/utils/packagedIcon';
   import { countWords, formatCount } from '$lib/utils/formatCount';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
@@ -464,7 +465,7 @@
         them. Delete them to clear this message, then click Add detector at the top of the page to add again any you still
         need.
       {/if}
-      Settings › Logs has the technical reason, until HOPS next restarts.
+      {LOGS_HAVE_REASON}.
       <ul>
         {#each problems as p, i (p.id)}
           <li>

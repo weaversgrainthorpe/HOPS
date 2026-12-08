@@ -69,7 +69,7 @@ func Reason(err error) string {
 	if c := Cause(err); c != "" {
 		return c
 	}
-	return "the details are in Settings › Logs"
+	return LogsHaveReason
 }
 
 // ReportWithLogs is the one way a report is asked for while Settings is open (review R24-4): "please report it" +

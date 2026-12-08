@@ -22,3 +22,10 @@ export const REPORT_WHERE = `${ABOUT_LABEL} (${ABOUT_BUTTON_WHERE}) › ${REPORT
  * R24-4): the failure's cause is only in that log. The server's twin is plainerr.ReportWithLogFile (reportWhere.test.ts).
  */
 export const REPORT_WITH_LOG_FILE = "with HOPS's log: the Installation & Deployment Guide, Logs, says where it is";
+
+/**
+ * Where a failure's technical reason is, said one way everywhere (review R24-10, tenet 12): Settings › Logs keeps HOPS's
+ * log lines only until HOPS next restarts, so the words say so. The server's twin is plainerr.LogsHaveReason
+ * (reportWhere.test.ts).
+ */
+export const LOGS_HAVE_REASON = 'Settings › Logs has the technical reason, until HOPS next restarts';

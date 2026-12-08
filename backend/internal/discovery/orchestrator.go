@@ -223,11 +223,11 @@ func (o *Orchestrator) progressNotSaved(scanID, noun string, err error) {
 }
 
 // WarnProgressNotSaved: a scan's state or progress couldn't be saved.
-const WarnProgressNotSaved = "HOPS couldn't save this scan's progress while it ran, so the list and the progress bar may not have shown it moving. Its results are here as it found them. Details are in Settings › Logs."
+const WarnProgressNotSaved = "HOPS couldn't save this scan's progress while it ran, so the list and the progress bar may not have shown it moving. Its results are here as it found them. " + plainerr.LogsHaveReason + "."
 
 // WarningsNotSaved: a scan's warning couldn't be saved with it, so it lasts
 // only until HOPS restarts.
-const WarningsNotSaved = "HOPS couldn't save this scan's warnings with it, so they will be gone if HOPS restarts. Details are in Settings › Logs."
+const WarningsNotSaved = "HOPS couldn't save this scan's warnings with it, so they will be gone if HOPS restarts. " + plainerr.LogsHaveReason + "."
 
 // ScanWarnings is what a scan's results page says about its warnings.
 type ScanWarnings struct {
@@ -286,7 +286,7 @@ func (o *Orchestrator) leaveOut(scanID string, l *LeftOut) {
 	if err := o.store.InsertLeftOut(l); err != nil {
 		slog.Error("discovery: failed to save an address left out", "component", "discovery",
 			"scan_id", scanID, "host", l.Host, "port", l.Port, "error", err)
-		o.addWarning(scanID, "HOPS couldn't save some of the addresses it left out (they answered, but not with a web page), so Settings › Discovery › Diagnostics may not show them all. Details are in Settings › Logs.")
+		o.addWarning(scanID, "HOPS couldn't save some of the addresses it left out (they answered, but not with a web page), so Settings › Discovery › Diagnostics may not show them all. "+plainerr.LogsHaveReason+".")
 	}
 }
 
@@ -303,7 +303,7 @@ func (o *Orchestrator) saveResult(scanID string, r *Result) {
 
 // warnResultNotSaved: a result HOPS found but couldn't save (the file
 // check says the same).
-const warnResultNotSaved = "HOPS couldn't save some of the sites it found. Details are in Settings › Logs."
+const warnResultNotSaved = "HOPS couldn't save some of the sites it found. " + plainerr.LogsHaveReason + "."
 
 // Warnings returns a snapshot of the per-scan warning list. Caller-
 // owned; safe to mutate.
@@ -398,7 +398,7 @@ func (o *Orchestrator) Start() {
 		slog.Error("discovery: failed to mark the scans a restart interrupted",
 			"component", "discovery", "error", err)
 		o.mu.Lock()
-		o.startProblem = "HOPS couldn't check for scans that a restart interrupted, so a scan below may show as running or pending although it has stopped. Click its Cancel, then delete it and start a new one. Details are in Settings › Logs."
+		o.startProblem = "HOPS couldn't check for scans that a restart interrupted, so a scan below may show as running or pending although it has stopped. Click its Cancel, then delete it and start a new one. " + plainerr.LogsHaveReason + "."
 		o.mu.Unlock()
 	} else if n > 0 {
 		slog.Warn("discovery: scans interrupted by a restart marked failed", "component", "discovery", "scans", n)
@@ -555,7 +555,7 @@ func (o *Orchestrator) scanDomain(scanID string, scan *Scan) string {
 	}
 	if err := settings.CheckDomain(domain); err != nil {
 		slog.Error("discovery: the scan's domain isn't a domain", "component", "discovery", "scan_id", scanID, "error", err)
-		o.addWarning(scanID, "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Start a new scan and type it again in Your domain. Details are in Settings › Logs.")
+		o.addWarning(scanID, "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Start a new scan and type it again in Your domain. "+plainerr.LogsHaveReason+".")
 		return ""
 	}
 	return domain
@@ -786,7 +786,7 @@ func (o *Orchestrator) runScan(scanID string) {
 func unmarkedWarnings(names []string) []string {
 	out := make([]string, 0, len(names))
 	for _, n := range names {
-		out = append(out, fmt.Sprintf("HOPS couldn't mark the tile %q as having a name another machine also has. Open that tile on your dashboard and check its link. Details are in Settings › Logs.", n))
+		out = append(out, fmt.Sprintf("HOPS couldn't mark the tile %q as having a name another machine also has. Open that tile on your dashboard and check its link. "+plainerr.LogsHaveReason+".", n))
 	}
 	return out
 }
@@ -1990,10 +1990,10 @@ func NewID() string {
 func NameLinkNotReverted(n int) string {
 	if n == 1 {
 		return "1 result still uses its link by name, although another machine has the same name: HOPS couldn't change it " +
-			"back to the address. Change it in the Tile address box. Details are in Settings › Logs."
+			"back to the address. Change it in the Tile address box. " + plainerr.LogsHaveReason + "."
 	}
 	return counted.Text(n) + " results still use their link by name, although another machine has the same name: HOPS " +
-		"couldn't change them back to the address. Change them in the Tile address box. Details are in Settings › Logs."
+		"couldn't change them back to the address. Change them in the Tile address box. " + plainerr.LogsHaveReason + "."
 }
 
 // NameLinkAdded is the warning for n results already added as a tile with a link by name another machine also has.

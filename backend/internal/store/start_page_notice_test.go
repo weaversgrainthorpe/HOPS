@@ -2,6 +2,8 @@ package store
 
 import (
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Review review-3.6c-list-r2.md N1 (brief, list fix round 3): the admin's notice when the "HOPS is updating" page
@@ -16,7 +18,8 @@ import (
 func TestTheStartPageNoticeSaysWhatEachAddressMeant(t *testing.T) {
 	const start = `While HOPS was starting (` + MomentMark + `), it couldn't read the port saved in its settings, so its ` +
 		`"HOPS is updating" page answered on port `
-	const again = `; if you see this again after an upgrade or a restore, Settings › Logs has the technical reason, until HOPS next restarts`
+	// Review R24-10: a step the reader can take if it happens again, not only where its reason is.
+	const again = `; if you see this again after an upgrade or a restore, please report it` + plainerr.ReportWithLogs
 	all := func(p int) StartPageWhere { return StartPageWhere{Port: p, Listen: "all"} }
 	local := func(p int) StartPageWhere { return StartPageWhere{Port: p, Listen: "local"} }
 	host := func(p int) StartPageWhere { return StartPageWhere{Port: p, Listen: StartPageHostGiven} }

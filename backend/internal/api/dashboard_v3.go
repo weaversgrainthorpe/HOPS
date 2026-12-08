@@ -92,7 +92,7 @@ func pathClash(stored configdoc.Obj, selfID, p string) *apiError {
 // checkFaultSaveText is the save's refusal when HOPS's own check finds something that isn't in plain words: a fault in
 // HOPS (or a hand-made request), never something the admin did in the editor. The check's own problems (ids, keys,
 // placements) go to the log, never on screen (review 3.6c list r17, R17-2; R29, R4).
-const checkFaultSaveText = "Couldn't save the dashboard, nothing was changed: HOPS's own check found something in it that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and make the change again, and if it happens again, please report it in " + plainerr.ReportWhere + ". The details are in Settings › Logs."
+const checkFaultSaveText = "Couldn't save the dashboard, nothing was changed: HOPS's own check found something in it that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and make the change again, and if it happens again, please report it in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."
 
 // verifyErr maps a VerifyDashboard failure to a visible 400 (checkRefusal).
 func verifyErr(err error) *apiError {

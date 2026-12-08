@@ -72,7 +72,7 @@ func (r *Router) iconSetsNotice() (notice, bool) {
 		ID: noticeIconSetsDamaged,
 		Text: "HOPS couldn't read some of the icons that come with it: " + sets +
 			". Tiles, folders and tabs that use them show HOPS's plain icon instead. Reinstall HOPS the way you installed it; " +
-			"if that doesn't fix it, please report it in " + plainerr.ReportWhere + ". The details are in Settings › Logs.",
+			"if that doesn't fix it, please report it in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + ".",
 		Level:  "warning",
 		Sticky: true,
 		Link:   logsPageLink,
@@ -107,7 +107,7 @@ func (r *Router) iconSetCategoriesNotice() (notice, bool) {
 		Text: "HOPS couldn't read the categories of the Material Design and Font Awesome icons that come with it, so " +
 			"Settings › Icons and the icon picker can't show those icons by their categories. Every icon still works. " +
 			"Reinstall HOPS the way you installed it; if that doesn't fix it, please report it in " + plainerr.ReportWhere + ". " +
-			"The details are in Settings › Logs.",
+			plainerr.LogsHaveReason + ".",
 		Level:  "warning",
 		Sticky: true,
 		Link:   logsPageLink,

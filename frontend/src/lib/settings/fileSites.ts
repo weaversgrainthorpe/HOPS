@@ -3,6 +3,7 @@
 // because it is 0 when 0 is itself the news (an upload that found nothing).
 import { formatCount } from '$lib/utils/formatCount';
 import type { FileCheckNotes, FileGroup, FileGroupList, FileSitesUpload } from '$lib/utils/api';
+import { LOGS_HAVE_REASON } from '$lib/utils/reportWhere';
 
 /** "1 address" / "12 addresses". */
 export function addresses(n: number): string {
@@ -222,7 +223,7 @@ export function warningsNotKeptText(kind: string | undefined, s: { intensity?: s
 	if (kind === 'older')
 		return `This ${file ? 'check' : 'scan'} is from an older HOPS, which didn't keep a ${file ? 'check' : 'scan'}'s warnings after a restart, so any it had aren't shown here. If something looks missing, ${again}.`;
 	if (kind === 'some-lost')
-		return `HOPS couldn't save some of this ${file ? 'check' : 'scan'}'s warnings, so any it had may not all be shown here. If something looks missing, ${again}. Details are in Settings › Logs.`;
+		return `HOPS couldn't save some of this ${file ? 'check' : 'scan'}'s warnings, so any it had may not all be shown here. If something looks missing, ${again}. ${LOGS_HAVE_REASON}.`;
 	return '';
 }
 

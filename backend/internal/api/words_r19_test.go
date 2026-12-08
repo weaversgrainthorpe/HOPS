@@ -80,7 +80,7 @@ func TestRestoreRefusalOfHOPSsOwnCheckSaysWhatNext(t *testing.T) {
 	code, resp := c.do("POST", "/api/backups/"+crafted, restoreBody)
 	msg, _ := resp["error"].(string)
 	t.Logf("RESTORE refusal (HOPS's own check): %s", msg)
-	const want = "This backup can't be restored (its dashboards don't pass HOPS's own check), so nothing was restored. Choose another backup to restore, and please report this one in " + r19Where + ". The details are in Settings › Logs."
+	const want = "This backup can't be restored (its dashboards don't pass HOPS's own check), so nothing was restored. Choose another backup to restore, and please report this one in " + r19Where + ". Settings › Logs has the technical reason, until HOPS next restarts."
 	if code != http.StatusUnprocessableEntity || msg != want {
 		t.Errorf("got %d %q\nwant %q", code, msg, want)
 	}
@@ -132,7 +132,7 @@ func TestUploadRefusalOfHOPSsOwnCheckSaysWhatNext(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &resp)
 	msg, _ := resp["error"].(string)
 	t.Logf("UPLOAD refusal (HOPS's own check): %s", msg)
-	const want = "This file can't be used as a backup: its dashboards don't pass HOPS's own check. Nothing was stored. Please report it in " + r19Where + ". The details are in Settings › Logs."
+	const want = "This file can't be used as a backup: its dashboards don't pass HOPS's own check. Nothing was stored. Please report it in " + r19Where + ". Settings › Logs has the technical reason, until HOPS next restarts."
 	if w.Code != http.StatusUnprocessableEntity || msg != want {
 		t.Errorf("got %d %q\nwant %q", w.Code, msg, want)
 	}
@@ -148,7 +148,7 @@ func r19Fault(configdoc.Obj) error {
 	return &configdoc.VerifyError{Problems: []string{`tile "Proxmox" ("` + rowCheckID + `"): kind is "box", want "tile"`}}
 }
 
-const r19DiscoveryFault = `The settings for "Proxmox" at https://192.0.2.30:8006/ were refused: HOPS's own check found something in them that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in ` + r19Where + `. The details are in Settings › Logs.`
+const r19DiscoveryFault = `The settings for "Proxmox" at https://192.0.2.30:8006/ were refused: HOPS's own check found something in them that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in ` + r19Where + `. Settings › Logs has the technical reason, until HOPS next restarts.`
 
 // R18-2: Edit… › Save on a Discovery row, and Add, with a fault in HOPS: no "change it"; a field problem keeps its hint.
 func TestDiscoveryFaultHasNoChangeIt(t *testing.T) {
@@ -209,7 +209,7 @@ func TestHOPS2ConversionCheckFailureIsHOPSsFault(t *testing.T) {
 	code, res := newClient(t, router).importFile(data)
 	msg, _ := res["error"].(string)
 	t.Logf("IMPORT refusal (HOPS's own conversion of a HOPS 2 file fails its check): %s", msg)
-	const want = `Not imported: the dashboard "Sample (Imported)" didn't come through unchanged: HOPS's own check of the converted dashboard found a problem HOPS can't put right. This is a fault in HOPS, not in your file: please report it in ` + r19Where + `. The details are in Settings › Logs. Nothing was imported.`
+	const want = `Not imported: the dashboard "Sample (Imported)" didn't come through unchanged: HOPS's own check of the converted dashboard found a problem HOPS can't put right. This is a fault in HOPS, not in your file: please report it in ` + r19Where + `. Settings › Logs has the technical reason, until HOPS next restarts. Nothing was imported.`
 	if code != 400 || msg != want {
 		t.Errorf("got %d %q\nwant %q", code, msg, want)
 	}
@@ -235,7 +235,7 @@ func TestOldDocumentSaveFaultIsPlain(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &resp)
 	msg, _ := resp["error"].(string)
 	t.Logf("SAVE refusal (the old document, HOPS's own check of every id): %s", msg)
-	const want = "Couldn't save the change, nothing was changed: HOPS's own check found something in your dashboards that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and try again, and if it happens again, please report it in " + r19Where + ". The details are in Settings › Logs."
+	const want = "Couldn't save the change, nothing was changed: HOPS's own check found something in your dashboards that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and try again, and if it happens again, please report it in " + r19Where + ". Settings › Logs has the technical reason, until HOPS next restarts."
 	if w.Code != 400 || msg != want {
 		t.Errorf("got %d %q\nwant %q", w.Code, msg, want)
 	}
@@ -257,7 +257,7 @@ func TestDuplicateFaultIsPlain(t *testing.T) {
 	code, resp := c.do("POST", "/api/dashboards/d1/duplicate", nil)
 	msg, _ := resp["error"].(string)
 	t.Logf("DUPLICATE refusal (HOPS's own check): %s", msg)
-	const want = "Not duplicated: HOPS's own check found something in the copy that HOPS can't put right, so no copy was made. This is a fault in HOPS, not something you did: please report it in " + r19Where + ". The details are in Settings › Logs."
+	const want = "Not duplicated: HOPS's own check found something in the copy that HOPS can't put right, so no copy was made. This is a fault in HOPS, not something you did: please report it in " + r19Where + ". Settings › Logs has the technical reason, until HOPS next restarts."
 	if code != 400 || msg != want {
 		t.Errorf("got %d %q\nwant %q", code, msg, want)
 	}
@@ -280,7 +280,7 @@ func TestAddTilesFaultIsPlain(t *testing.T) {
 	code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody(rid))
 	msg, _ := resp["error"].(string)
 	t.Logf("DISCOVERY refusal, adding the tiles (HOPS's own check): %s", msg)
-	const want = "Adding the tiles stopped, nothing was added: HOPS's own check found something in the dashboard with these tiles that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in " + r19Where + ". The details are in Settings › Logs."
+	const want = "Adding the tiles stopped, nothing was added: HOPS's own check found something in the dashboard with these tiles that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in " + r19Where + ". Settings › Logs has the technical reason, until HOPS next restarts."
 	if code != 400 || msg != want {
 		t.Errorf("got %d %q\nwant %q", code, msg, want)
 	}
@@ -311,7 +311,7 @@ func TestIconSetNoticesSayWhereToReport(t *testing.T) {
 	for _, n := range []func() (notice, bool){r.iconSetsNotice, r.iconSetCategoriesNotice} {
 		got, ok := n()
 		t.Logf("NOTICE (an icon set can't be read): %s", got.Text)
-		if !ok || !strings.HasSuffix(got.Text, "if that doesn't fix it, please report it in "+r19Where+". The details are in Settings › Logs.") {
+		if !ok || !strings.HasSuffix(got.Text, "if that doesn't fix it, please report it in "+r19Where+". Settings › Logs has the technical reason, until HOPS next restarts.") {
 			t.Errorf("got %v %q", ok, got.Text)
 		}
 	}

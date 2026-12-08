@@ -14,6 +14,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -76,7 +77,7 @@ func unsavedNotice(n store.NewNotice, why error, i int) notice {
 	if n.Kind == restoredDamagedKind {
 		out.Level = "error" // damage found, and not even recorded: a failure, as the stored one is (review R2, round 3)
 	}
-	out.Text += " (HOPS couldn't save this notice, so it is shown only until HOPS stops: " + plainOr(why, "the details are in Settings › Logs") + ".)"
+	out.Text += " (HOPS couldn't save this notice, so it is shown only until HOPS stops: " + plainOr(why, plainerr.LogsHaveReason) + ".)"
 	return out
 }
 
@@ -194,7 +195,7 @@ func (r *Router) journalLeftNotice() (notice, bool) {
 	}
 	return notice{ID: "restore-journal-left", Level: "warning", Sticky: true, Link: logsPageLink,
 		Text: "HOPS couldn't tidy up after the last restore. A new restore may be refused until it can; HOPS tries " +
-			"again before the next restore and at each start. The details are in Settings › Logs."}, true
+			"again before the next restore and at each start. " + plainerr.LogsHaveReason + "."}, true
 }
 
 // cleanupWaitUnreadNotice: HOPS couldn't read whether an upgrade's one-day wait applies, so the automatic clean-ups
@@ -211,7 +212,7 @@ func (r *Router) cleanupWaitUnreadNotice(now time.Time) (notice, bool) {
 	words := store.MomentMark // the page puts the moment there
 	return withMoment(notice{ID: "backup-cleanup-wait-unread", Level: "warning", Sticky: true, Link: logsPageLink,
 		Text: "HOPS couldn't read whether an upgrade's one-day wait before the first automatic clean-up of your backups " +
-			"applies, so its automatic clean-ups wait until " + words + " to be safe. The details are in Settings › Logs."}, at), true
+			"applies, so its automatic clean-ups wait until " + words + " to be safe. " + plainerr.LogsHaveReason + "."}, at), true
 }
 
 // firstCleanupLine: while the backups' automatic clean-ups wait after the move to one backup number (Task 172),

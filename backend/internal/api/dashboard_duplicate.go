@@ -46,7 +46,7 @@ func (r *Router) handleDuplicateDashboard(w http.ResponseWriter, id string) {
 
 // duplicateFaultText is Duplicate's refusal when the copy fails HOPS's own check: a fault in HOPS (review 3.6c list r18,
 // R18-6).
-const duplicateFaultText = "Not duplicated: HOPS's own check found something in the copy that HOPS can't put right, so no copy was made. This is a fault in HOPS, not something you did: please report it in " + plainerr.ReportWhere + ". The details are in Settings › Logs."
+const duplicateFaultText = "Not duplicated: HOPS's own check found something in the copy that HOPS can't put right, so no copy was made. This is a fault in HOPS, not something you did: please report it in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."
 
 // duplicateDashboard builds the copy of src (not yet stored): fresh ids, copy name, free path.
 func duplicateDashboard(stored, src configdoc.Obj) (configdoc.Obj, *apiError) {

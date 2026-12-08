@@ -1159,7 +1159,7 @@ describe('/settings/icons', () => {
 			// TestIconSetCategoriesUnreadableIsAStickyNotice).
 			it("a set's categories that could not be read are said (the server's words, pointing to Settings › Logs), with no Retry; never an empty list or 0 counts", async () => {
 				server.problem =
-					"HOPS couldn't read the categories of the Material Design and Font Awesome icons that come with it, so they can't be listed by those categories. Every icon still works. The details are in Settings › Logs";
+					"HOPS couldn't read the categories of the Material Design and Font Awesome icons that come with it, so they can't be listed by those categories. Every icon still works. Settings › Logs has the technical reason, until HOPS next restarts";
 				render(Page);
 				await list();
 				await chooseSource('mdi');

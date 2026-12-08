@@ -654,7 +654,7 @@ func checkRefusedNext(err error, restore bool) string {
 	case !errors.As(err, &ve):
 		return ""
 	case restore:
-		return " Choose another backup to restore, and please report this one in " + plainerr.ReportWhere + ". The details are in Settings › Logs."
+		return " Choose another backup to restore, and please report this one in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."
 	}
-	return " Please report it in " + plainerr.ReportWhere + ". The details are in Settings › Logs."
+	return " Please report it in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."
 }

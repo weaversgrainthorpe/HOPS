@@ -29,7 +29,7 @@ var rowCheckForTest func(configdoc.Obj) error
 
 // rowCheckFault is rowTileProblem's answer when HOPS's own check finds something no field of the tile dialog holds: a
 // fault in HOPS, which the admin can't change, so its refusal has no "change it" (review 3.6c list r18, R18-1, R18-2).
-const rowCheckFault = "HOPS's own check found something in them that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in " + plainerr.ReportWhere + ". The details are in Settings › Logs"
+const rowCheckFault = "HOPS's own check found something in them that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason
 
 // rowTileProblem returns why tile can't be saved, in the dialog's words, or "": rowCheckFault when the admin can't
 // change what caused it, any other answer when a field of the dialog can.

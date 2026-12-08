@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { LOGS_HAVE_REASON } from '$lib/utils/reportWhere';
   import { formatDate, dateStyle, isKnownTime } from '$lib/utils/dateTime';
   import { formatCount } from '$lib/utils/formatCount';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
@@ -57,9 +58,9 @@
   import type { TileItem } from '$lib/types';
   // Task 161 (M3, fix round M-d): a row whose saved changes, or what HOPS found for it, couldn't be read back
   // says which, in its own words.
-  const OVERRIDES_UNREADABLE = "HOPS couldn't read the changes you made to this row, so it shows what HOPS found. Make your changes again before adding it. Details are in Settings › Logs.";
+  const OVERRIDES_UNREADABLE = "HOPS couldn't read the changes you made to this row, so it shows what HOPS found. Make your changes again before adding it. " + LOGS_HAVE_REASON + '.';
   const foundUnreadable = (file: boolean) =>
-    `HOPS couldn't read some of what it found for this row (such as its icon and other paths), so they aren't shown. ${file ? 'Give HOPS the file again in Settings › Discovery › Sites from a file' : 'Click Re-scan above'} to find them again. Details are in Settings › Logs.`;
+    `HOPS couldn't read some of what it found for this row (such as its icon and other paths), so they aren't shown. ${file ? 'Give HOPS the file again in Settings › Discovery › Sites from a file' : 'Click Re-scan above'} to find them again. ${LOGS_HAVE_REASON}.`;
 
   const scanId = $derived(page.params.id ?? '');
 
