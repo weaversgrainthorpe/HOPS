@@ -29,7 +29,8 @@ const itemsCTE = `WITH RECURSIVE climb(start, extra, cur, tab) AS (
   SELECT i.id, x.extra, i.parent_folder_id, i.tab_id FROM items i JOIN (%s) x ON x.item = i.id
   UNION ALL
   SELECT c.start, c.extra, p.parent_folder_id, p.tab_id FROM climb c JOIN items p ON p.id = c.cur WHERE c.tab IS NULL)
-SELECT d.id, d.name, i.kind, i.name, t.name, c.extra FROM climb c JOIN items i ON i.id = c.start
+SELECT d.id, d.name, i.kind, i.name, t.name, c.extra, f.id IS NOT NULL, coalesce(f.name, '') FROM climb c
+  JOIN items i ON i.id = c.start LEFT JOIN items f ON f.id = i.parent_folder_id
   JOIN tabs t ON t.id = c.tab JOIN dashboards d ON d.id = t.dashboard_id WHERE c.tab IS NOT NULL
   ORDER BY d.position, t.position, i.id`
 
@@ -43,11 +44,16 @@ func itemUses(ctx context.Context, q querier, pick string, id any, place func(it
 	defer rows.Close()
 	var out []use
 	for rows.Next() {
-		var dashID, dash, kind, name, tab, extra string
-		if err := rows.Scan(&dashID, &dash, &kind, &name, &tab, &extra); err != nil {
+		var dashID, dash, kind, name, tab, extra, folder string
+		var inFolder bool
+		if err := rows.Scan(&dashID, &dash, &kind, &name, &tab, &extra, &inFolder, &folder); err != nil {
 			return nil, err
 		}
+		// Dashboard › tab › folder › tile (round 29): an item in a folder names the folder it is in.
 		item := fmt.Sprintf("the %s %q in the %q tab", kindWord(kind), nameOr(name), nameOr(tab))
+		if inFolder {
+			item = fmt.Sprintf("the %s %q in the folder %q in the %q tab", kindWord(kind), nameOr(name), nameOr(folder), nameOr(tab))
+		}
 		out = append(out, use{Use{Dashboard: dash, Place: place(item, extra)}, dashID})
 	}
 	return out, rows.Err()

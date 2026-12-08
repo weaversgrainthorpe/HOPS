@@ -60,7 +60,7 @@ func TestWhereUsed(t *testing.T) {
 		`the "One" tab on the dashboard "Home"`,
 		`the icon category "Mine"`,
 		`the tile "A" in the "One" tab on the dashboard "Home"`,
-		`the tile "C" in the "One" tab on the dashboard "Home"`,
+		`the tile "C" in the folder "F" in the "One" tab on the dashboard "Home"`, // round 29: the folder it is in
 	}
 	if got := useStrings(uses); !slices.Equal(got, want) {
 		t.Fatalf("icon used:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
