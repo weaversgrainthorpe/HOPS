@@ -316,7 +316,7 @@ func TestTablesUpgradeFailureIsTheStartPage(t *testing.T) {
 	session, csrf := loginTestUserWithCSRF(t, h) // signing in still works
 	code, body, _ := getJSON(t, h, "/api/config?dashboard=", session)
 	if code != http.StatusServiceUnavailable || body["error"] != "migration_failed" || body["kind"] != UpgradeFailedKind ||
-		body["backupHint"] != plain || body["detail"] != nil {
+		body["backupHint"] != plain+"." || body["detail"] != nil {
 		t.Fatalf("admin: %d %v", code, body)
 	}
 	for _, path := range []string{"/api/config?dashboard=", "/api/config", "/api/settings", "/api/icons", "/api/notices/x"} {
@@ -325,13 +325,17 @@ func TestTablesUpgradeFailureIsTheStartPage(t *testing.T) {
 			t.Fatalf("signed out %s: %d %v", path, code, body)
 		}
 	}
-	// Nothing else is served, read or change.
+	// Nothing else is served, read or change. (Restore of a backup is: owner's ruling R24-1, 2026-12-08;
+	// upgrade_failed_restore_test.go. The page's other backup actions are not.)
 	for _, c := range []struct{ method, path string }{
 		{http.MethodGet, "/api/settings"},
 		{http.MethodGet, "/api/icons"},
 		{http.MethodPut, "/api/settings/display.dateStyle"},
 		{http.MethodPost, "/api/backups"},
-		{http.MethodPost, "/api/backups/some-backup.db.gz"},
+		{http.MethodPost, "/api/backups/upload"},
+		{http.MethodPost, "/api/backups/cleanup"},
+		{http.MethodPatch, "/api/backups/some-backup.db.gz"},
+		{http.MethodDelete, "/api/backups/some-backup.db.gz"},
 		{http.MethodPost, "/api/icon-categories"},
 	} {
 		w := httptest.NewRecorder()

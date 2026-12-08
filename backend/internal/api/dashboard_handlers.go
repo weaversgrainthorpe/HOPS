@@ -132,6 +132,11 @@ func (r *Router) migrationGuard(w http.ResponseWriter, req *http.Request) bool {
 		"kind":       r.migration.Kind,
 		"backupHint": r.migrationHintFor(r.migration.Kind),
 	}
+	if r.migration.Kind == UpgradeFailedKind {
+		// The upgrade's words end bare (they are also put inside other sentences): the page shows them as a sentence
+		// (review R24-6).
+		body["backupHint"] = sentence(r.upgrade.Plain)
+	}
 	if r.migration.Kind == UpgradeFailedKind && r.upgrade.Report {
 		body["report"] = true // the upgrade's words ask for a report: the page gives where
 	}

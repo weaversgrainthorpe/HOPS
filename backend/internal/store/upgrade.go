@@ -149,9 +149,11 @@ const (
 	upgradeNewerToDo   = "Start the HOPS that last used this data again"
 	upgradeCorruptWhat = "HOPS couldn't read your saved dashboards: they aren't in a form any HOPS wrote, so HOPS " +
 		"didn't change anything"
-	upgradeCorruptToDo = "Restore a recent backup on Settings › Backups"
-	upgradeNoDocWhat   = "HOPS couldn't find your saved dashboards in its database, so it didn't change anything"
-	upgradeBackupWhat  = "HOPS couldn't make the backup before the upgrade, so it didn't change your data; the " +
+	// upgradeCorruptToDo: Restore works while the upgrade has failed (owner's ruling R24-1, 2026-12-08).
+	upgradeCorruptToDo = "To put back a recent backup: on Settings › Backups, click " + database.RestoreButton + " on its " +
+		"row. HOPS restarts, puts that backup in place, and then tries the upgrade again"
+	upgradeNoDocWhat  = "HOPS couldn't find your saved dashboards in its database, so it didn't change anything"
+	upgradeBackupWhat = "HOPS couldn't make the backup before the upgrade, so it didn't change your data; the " +
 		"HOPS you had before still opens it"
 	upgradeBackupToDo = "The cause is often a full disk, or HOPS not being allowed to write to its backups folder: put " +
 		"that right, then start HOPS again"
@@ -162,7 +164,10 @@ const (
 	// open, so it never points at a Settings page (fix round 25).
 	upgradeUnreadableToDo = "Start HOPS again to try once more. If it happens again, check that HOPS is allowed to read " +
 		"its data folder and that the disk it is on is working"
-	upgradeBackupGoneToDo = "Start HOPS again: it makes the backup again. If this keeps happening, check that HOPS can " +
+	// upgradeOldUnreadableToDo: HOPS couldn't read part of the old data it was upgrading (review R24-3): nothing changed,
+	// so the HOPS the admin had before still opens it.
+	upgradeOldUnreadableToDo = upgradeUnreadableToDo + ". The HOPS you had before still opens your data"
+	upgradeBackupGoneToDo    = "Start HOPS again: it makes the backup again. If this keeps happening, check that HOPS can " +
 		"write to its backups folder and that the disk has room"
 	// upgradeWriteFailed: the one transaction couldn't be started or committed.
 	upgradeWriteFailed = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS couldn't " +
@@ -282,6 +287,8 @@ func (u *upgrade) fail(kind string, err error) *UpgradeFailure {
 		f.Technical = err.Error()
 	case UpgradeFailConvert:
 		f.ToDo = upgradeConvertToDo
+	case UpgradeFailUnreadable:
+		f.ToDo = upgradeOldUnreadableToDo
 	}
 	return f
 }

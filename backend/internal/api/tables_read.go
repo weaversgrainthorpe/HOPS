@@ -168,8 +168,10 @@ func (r *Router) gate(next http.Handler) http.Handler {
 }
 
 // openWhileFailed: what a failed start-up upgrade still serves: signing in and out, changing the password, HOPS's health and
-// version (the page's own checks), and reading the backups (the start-up page names the safety backup on
-// Settings › Backups). Nothing that changes anything.
+// version (the page's own checks), reading the backups (the start-up page names the safety backup on
+// Settings › Backups), and Restore of a backup there (owner's ruling R24-1, 2026-12-08, "b": the restore is staged and
+// put in place at the next start, before HOPS tries the upgrade again; signed in and with the CSRF token, as always).
+// Nothing else that changes anything.
 func openWhileFailed(req *http.Request) bool {
 	switch req.URL.Path {
 	// Changing the password too: after `hops reset-password` the admin must change it before being told why
@@ -178,7 +180,24 @@ func openWhileFailed(req *http.Request) bool {
 		return true
 	}
 	read := req.Method == http.MethodGet || req.Method == http.MethodHead
-	return read && (req.URL.Path == "/api/backups" || strings.HasPrefix(req.URL.Path, "/api/backups/"))
+	if read {
+		return req.URL.Path == "/api/backups" || strings.HasPrefix(req.URL.Path, "/api/backups/")
+	}
+	return req.Method == http.MethodPost && isRestorePath(req.URL.Path)
+}
+
+// isRestorePath: path is POST /api/backups/{name}'s, Restore of the backup name (not one of the page's other actions,
+// which share the path: handleBackupActionsTables).
+func isRestorePath(path string) bool {
+	name, ok := strings.CutPrefix(path, "/api/backups/")
+	if !ok || name == "" || strings.Contains(name, "/") {
+		return false
+	}
+	switch name {
+	case "check", "pending-restore", "damaged-copy", "attic-unknown", "cleanup", "leftover", "upload":
+		return false
+	}
+	return true
 }
 
 // handleGetConfigFromTables is GET /api/config (and ?dashboard=) from the tables.
