@@ -198,7 +198,7 @@ describe('/ (the home page)', () => {
 		expect(screen.queryByText(/could not migrate/)).toBeNull();
 		expect(screen.getByText(/go back to HOPS 2\.2\.1/)).toBeTruthy();
 		const link = screen.getByRole('link', { name: /Settings › Backups/ });
-		expect(link.getAttribute('href')).toBe('/settings');
+		expect(link.getAttribute('href')).toBe('/settings/backups'); // review R26-6: the link goes to the page it names
 		expect(screen.queryByText('No dashboards yet')).toBeNull();
 		expect(gotoMock).not.toHaveBeenCalled();
 	});

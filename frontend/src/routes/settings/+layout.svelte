@@ -251,7 +251,7 @@
 
       {#if $migrationFailure}
         <!-- On top: the stored config could not be migrated; Backups is the remedy. -->
-        <MigrationFailed onSettingsPage signedIn={ready} />
+        <MigrationFailed onSettingsPage signedIn={ready} onBackupsPage={$page.url.pathname === '/settings/backups'} />
       {/if}
 
       {#if $isBackendOffline && !$sessionUnsettled}

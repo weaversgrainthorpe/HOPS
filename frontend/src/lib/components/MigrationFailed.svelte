@@ -12,8 +12,10 @@
     signedIn?: boolean;
     /** Shown on Settings itself (signed out): its own sign-in is on this page, so no Sign in here. */
     onSettingsPage?: boolean;
+    /** Shown on Settings › Backups itself: the backups are listed below, so no link to the page it is on (review R26-6). */
+    onBackupsPage?: boolean;
   }
-  let { signedIn = false, onSettingsPage = false }: Props = $props();
+  let { signedIn = false, onSettingsPage = false, onBackupsPage = false }: Props = $props();
   // Only the signed-in admin is told why HOPS is unavailable (owner, 2026-11-30, R2 "Who is told why": "end
   // users have no thought, care or need to know anything about why the system is unavailable - only admins
   // do"). The server sends anyone else no words, kind or hint ('unavailable'); they see only that HOPS isn't
@@ -99,20 +101,20 @@
     </p>
   {/if}
   {#if reportsHere}
-  <!-- Where to report, wherever the page asks for a report (R5); it opens in this tab (R8: the owner's "no new tab"). -->
+  <!-- Where to report, wherever the page asks for a report (R5), in one sentence with where HOPS's log is (review R26-7:
+       the upgrade's own step never asks too; plainerr.ReportOnStartPage says the same on the "can't start" page). It
+       opens in this tab (R8: the owner's "no new tab"). -->
   <p data-testid="report-line">
-    {$migrationFailureKind === 'upgrade' ? 'Report it at' : 'Please report the problem at'}
-    <a href="https://github.com/weaversgrainthorpe/HOPS/issues">github.com/weaversgrainthorpe/HOPS/issues</a>{#if $migrationFailureKind !== 'upgrade'}, {REPORT_WITH_LOG_FILE}{/if}.
-    <!-- The upgrade's own words already say where HOPS's log is (store.upgradeConvertToDo; review R24-4). -->
+    Please report it at
+    <a href="https://github.com/weaversgrainthorpe/HOPS/issues">github.com/weaversgrainthorpe/HOPS/issues</a>, {REPORT_WITH_LOG_FILE}.
   </p>
   {/if}
   <p>
-    {#if signedIn}
-      Your backups are also listed in <a class="settings-link" href="/settings/backups">Settings › Backups</a>.
-    {:else if onSettingsPage}
-      Your backups are listed under Backups on this page.
+    <!-- One place, said where it is (review R26-6, R5): the link always goes to Settings › Backups itself. -->
+    {#if onBackupsPage}
+      Your backups are listed below.
     {:else}
-      Your backups are listed in <a class="settings-link" href="/settings">Settings › Backups</a>.
+      Your backups are listed in <a class="settings-link" href="/settings/backups">Settings › Backups</a>.
     {/if}
   </p>
 </main>

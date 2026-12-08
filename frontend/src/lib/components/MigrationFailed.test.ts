@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/svelte';
 import MigrationFailed from './MigrationFailed.svelte';
 import { migrationFailure, migrationFailureKind, migrationFailureHint, migrationFailureReport } from '$lib/stores/config';
+import { isAuthenticated } from '$lib/stores/auth';
 
 // The page's advice must fit why the migration failed: never claim a backup that wasn't taken.
 describe('MigrationFailed advice', () => {
@@ -118,7 +119,7 @@ describe('MigrationFailed advice', () => {
     ).toBeTruthy();
     // The cause is only in HOPS's log, and Settings may not open: the line says where the log is (review R24-4).
     expect(screen.getByTestId('report-line').textContent!.replace(/\s+/g, ' ').trim()).toBe(
-      "Please report the problem at github.com/weaversgrainthorpe/HOPS/issues, with HOPS's log: the Installation & Deployment Guide, Logs, says where it is.");
+      "Please report it at github.com/weaversgrainthorpe/HOPS/issues, with HOPS's log: the Installation & Deployment Guide, Logs, says where it is.");
     expect(screen.getByTestId('report-line').textContent).not.toContain('Settings › Logs');
     expect(screen.getByRole('link', { name: 'github.com/weaversgrainthorpe/HOPS/issues' }).getAttribute('target')).toBeNull();
     expect(screen.queryByText(/2\.2\.1/)).toBeNull();
@@ -145,5 +146,45 @@ describe('MigrationFailed advice', () => {
       'backups folder: put that right, then start HOPS again.');
     expect(container.textContent).not.toMatch(/message above/);
     expect(container.querySelector('pre')).toBeNull();
+  });
+
+  // Review R26-7 (R29 4): a failed conversion asks for a report once, in one sentence, with where HOPS's log is; the
+  // upgrade's own step ends at "it still opens your data".
+  it('a failed conversion: its words, then one request for a report, with where the log is', () => {
+    migrationFailure.set('x');
+    migrationFailureKind.set('upgrade');
+    migrationFailureHint.set('The conversion stopped and changed nothing, so HOPS keeps your data as it was. Start the HOPS you had before again: it still opens your data.');
+    migrationFailureReport.set(true);
+    const { container } = render(MigrationFailed, { signedIn: true });
+    const text = container.textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('The conversion stopped and changed nothing, so HOPS keeps your data as it was. Start the HOPS you had before again: it still opens your data. ' +
+      "Please report it at github.com/weaversgrainthorpe/HOPS/issues, with HOPS's log: the Installation & Deployment Guide, Logs, says where it is.");
+    expect(text.match(/report/gi)).toHaveLength(1);
+  });
+
+  // Review R26-6 (R5): the link to the backups goes to Settings › Backups itself, wherever the page is shown; on that
+  // page the line says they are listed below.
+  it('the backups line links to Settings › Backups, from the dashboard page and from another Settings page', () => {
+    isAuthenticated.set(true); // the dashboard page shows the page with no props: the admin is signed in
+    migrationFailure.set('x');
+    migrationFailureKind.set('upgrade');
+    migrationFailureHint.set('This data was last used by a newer HOPS (9.0.0), so this HOPS (3.2.0) didn\'t change it. Start the newer HOPS again.');
+    for (const props of [{}, { signedIn: true, onSettingsPage: true }]) {
+      const { container, unmount } = render(MigrationFailed, props);
+      const link = screen.getByRole('link', { name: 'Settings › Backups' });
+      expect(link.getAttribute('href')).toBe('/settings/backups');
+      expect(container.textContent).not.toMatch(/also listed/);
+      unmount();
+    }
+    isAuthenticated.set(false);
+  });
+
+  it('on Settings › Backups itself: the backups are listed below, with no link to the page it is on', () => {
+    migrationFailure.set('x');
+    migrationFailureKind.set('upgrade');
+    migrationFailureHint.set('This data was last used by a newer HOPS (9.0.0), so this HOPS (3.2.0) didn\'t change it. Start the newer HOPS again.');
+    const { container } = render(MigrationFailed, { signedIn: true, onSettingsPage: true, onBackupsPage: true });
+    expect(container.textContent).toContain('Your backups are listed below.');
+    expect(screen.queryByRole('link', { name: 'Settings › Backups' })).toBeNull();
   });
 });
