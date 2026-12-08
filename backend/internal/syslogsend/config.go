@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // The protocols the admin can choose.
@@ -276,7 +277,8 @@ type writeError struct{ err error }
 func (e *writeError) Error() string { return e.err.Error() }
 func (e *writeError) Unwrap() error { return e.err }
 
-// Reason is a failure in a few plain words, for "(connection refused)".
+// Reason is a failure in a few plain words, for "(nothing is listening at that address)": a failed connection in the
+// shared phrase for its cause (plainerr's Net… words; review R27-2).
 func Reason(err error) string {
 	var dnsErr *net.DNSError
 	var unknown x509.UnknownAuthorityError
@@ -291,9 +293,9 @@ func Reason(err error) string {
 		return "an address HOPS never sends to"
 	case errors.As(err, &dnsErr):
 		if dnsErr.IsNotFound {
-			return "no server by that name"
+			return plainerr.NetNameNotFound
 		}
-		return "the name couldn't be looked up"
+		return plainerr.NetNameNotLookedUp
 	case errors.As(err, &unknown):
 		return "its certificate isn't trusted"
 	case errors.As(err, &hostErr):
@@ -306,11 +308,11 @@ func Reason(err error) string {
 	case errors.As(err, &recErr):
 		return "it didn't answer in TLS"
 	case errors.Is(err, syscall.ECONNREFUSED):
-		return "connection refused"
+		return plainerr.NetNothingListening
 	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
-		return "no route to it"
+		return plainerr.NetCantReach
 	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE):
-		return "the server closed the connection"
+		return "the server " + plainerr.NetCutOff
 	case errors.As(err, &ne) && ne.Timeout(), errors.Is(err, context.DeadlineExceeded):
 		return "no answer within 5 seconds"
 	}
@@ -331,7 +333,7 @@ func lastPart(s string) string {
 }
 
 // Describe is a failure in a sentence, with what to do where that helps:
-// "Couldn't connect to 192.168.1.5:514: connection refused."
+// "Couldn't connect to 192.168.1.5:514: nothing is listening at that address."
 func Describe(c Config, err error) string {
 	target := c.Target()
 	reason := Reason(err)

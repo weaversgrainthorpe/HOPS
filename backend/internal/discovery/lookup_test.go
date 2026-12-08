@@ -125,7 +125,7 @@ func TestLookup_UnreachableIsNotEmpty(t *testing.T) {
 	addr := l.Addr().String()
 	l.Close()
 	r = lookupOf(t, "http://"+addr+"/", LookupDeps{})
-	if r.Reached || r.Error != "nothing answered on that port (connection refused)" || r.Name != "" || r.NameSource != "" {
+	if r.Reached || r.Error != "nothing is listening at that address" || r.Name != "" || r.NameSource != "" {
 		t.Errorf("closed port: %+v, want not reached, the reason in words and no suggestion", r)
 	}
 }
@@ -309,15 +309,15 @@ func TestLookup_ErrorsInWords(t *testing.T) {
 	}()
 	r := lookupOf(t, "http://"+l.Addr().String()+"/", LookupDeps{})
 	// A hang-up reaches the client as EOF ("…without an answer") or, when the close
-	// races the request write, as a reset ("the server closed the connection"): both
+	// races the request write, as a reset ("the server cut the connection off before it answered"): both
 	// are true words for it, so either is right (it was ~1 in 30 the reset).
-	if r.Reached || (r.Error != "the server closed the connection without an answer" && r.Error != "the server closed the connection") {
+	if r.Reached || (r.Error != "the server closed the connection without an answer" && r.Error != "the server cut the connection off before it answered") {
 		t.Errorf("hang-up: %+v", r)
 	}
 	// When the close lands while the request is still being written, it is a
 	// broken pipe: the same hang-up, said the same way.
 	pipe := &net.OpError{Op: "write", Net: "tcp", Err: os.NewSyscallError("write", syscall.EPIPE)}
-	if got := lookupErrorText(pipe); got != "the server closed the connection" {
+	if got := lookupErrorText(pipe); got != "the server cut the connection off before it answered" {
 		t.Errorf("broken pipe: lookup says %q", got)
 	}
 	if got := fetchFailWords(pipe); got != "the server closed the connection" {
@@ -326,7 +326,7 @@ func TestLookup_ErrorsInWords(t *testing.T) {
 	// net/http's own words for a hang-up before any answer (seen about 1 in
 	// 4 under -race): the same.
 	idle := &url.Error{Op: "Get", URL: "http://127.0.0.1/", Err: errors.New("http: server closed idle connection")}
-	if got := lookupErrorText(idle); got != "the server closed the connection" {
+	if got := lookupErrorText(idle); got != "the server cut the connection off before it answered" {
 		t.Errorf("closed idle connection: lookup says %q", got)
 	}
 	if got := fetchFailWords(idle); got != "the server closed the connection" {
@@ -352,7 +352,7 @@ func TestLookup_ErrorsInWords(t *testing.T) {
 		err  error
 		want string
 	}{
-		{fmt.Errorf("x: %w", syscall.ECONNRESET), "the server closed the connection"},
+		{fmt.Errorf("x: %w", syscall.ECONNRESET), "the server cut the connection off before it answered"},
 		{&url.Error{Op: "Get", URL: "http://x", Err: io.ErrUnexpectedEOF}, "the server closed the connection without an answer"},
 		{&url.Error{Op: "Get", URL: "http://x", Err: lookupSaid("more than 3 redirects")}, "more than 3 redirects"},
 		{errors.New("net/http: some internal thing: 0xdeadbeef"), "the server did not answer properly"},

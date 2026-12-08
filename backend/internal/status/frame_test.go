@@ -286,8 +286,7 @@ func TestFrameReasons_NoNetworkTerms(t *testing.T) {
 		{"the name couldn't be looked up", "HOPS couldn't reach it (the name couldn't be looked up)"},
 		{shownRefused, "the site didn't answer, as nothing is listening at that address"},
 		{shownReset, "the site cut the connection off before it answered"},
-		{shownHostUnreachable, "HOPS can't reach that address from the computer it runs on"},
-		{shownNetUnreachable, "HOPS can't reach that network from the computer it runs on"},
+		{shownUnreachable, "HOPS can't reach that address from the computer it runs on"},
 		{shownUnknown, frameNoCause},
 	} {
 		got := frameFailed(c.shown).Reason

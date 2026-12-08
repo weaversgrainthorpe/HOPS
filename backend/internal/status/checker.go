@@ -326,13 +326,9 @@ type statusCheckResult struct {
 	entryID      string
 	status       string
 	responseTime int64
-	// detail says why a check failed ("HTTP 404", the dial error, …); it is
-	// kept as the tile's last error in status_failing.
+	// detail says why a check failed ("HTTP 404", the dial error, …), for
+	// HOPS's log only (rawLog); the screens show shown's words (reportWords).
 	detail string
-	// reason is a short plain-words class of a failed request ("connection
-	// refused", "name not found (DNS)", …) when one applies; "" otherwise
-	// (detail then says it all). Only the Dead links scan shows it.
-	reason string
 	// shown is what the tile's badge says (status_cache.detail): plain
 	// words, never the raw error (see shown.go).
 	shown string
@@ -693,7 +689,6 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 		}
 		result.status = "down"
 		result.detail = failText(err, timeout)
-		result.reason = reasonOf(err, timeout)
 		result.cause = failCauseOf(err)
 		if shown, known := shownFail(err, timeout); known {
 			result.shown = shown
@@ -704,7 +699,6 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 			if redirected.Load() {
 				// The tile's own address answered and sent us to one HOPS
 				// never contacts: a failure, as the regular check says.
-				result.reason = "redirected to an address HOPS never contacts"
 				result.shown = shownRedirectBlock
 			} else {
 				result.blocked = true
@@ -859,7 +853,6 @@ func (c *Checker) checkTCP(parent context.Context, entry Entry) statusCheckResul
 	if err != nil {
 		result.status = "down"
 		result.detail = failText(err, timeout)
-		result.reason = reasonOf(err, timeout)
 		result.cause = failCauseOf(err)
 		if shown, known := shownFail(err, timeout); known {
 			result.shown = shown
@@ -983,7 +976,7 @@ func (c *Checker) saveBatch(results []statusCheckResult, now time.Time) error {
 		case isFailure(r.status):
 			_, err = tx.Exec(`INSERT INTO status_failing (entry_id, since, last_error, last_checked) VALUES (?, ?, ?, ?)
 				ON CONFLICT(entry_id) DO UPDATE SET last_error = excluded.last_error, last_checked = excluded.last_checked`,
-				r.entryID, at, r.detail, at)
+				r.entryID, at, reportWords(r), at)
 		}
 		if err != nil {
 			tx.Rollback() // #nosec G104 -- Rollback on an error path; the original error is returned

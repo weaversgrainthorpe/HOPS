@@ -28,6 +28,19 @@ var oldLogPointer = regexp.MustCompile(`(?i)details? (are |is )?in Settings › 
 // seeTheLogs is the pointer that is no step (review R26-4), however it is cased or ended.
 var seeTheLogs = regexp.MustCompile(`(?i)\bsee Settings › Logs\b`)
 
+// otherPointer is every other way of pointing at the log (review R27-3): "Settings › Logs says/has/lists/names …",
+// "… is in Settings › Logs", "see HOPS's log" or "see the log", "open Settings › Logs". A line that only says where the
+// reason is uses LogsHaveReason; a step is a real one, with IfItKeepsHappening (or, where Settings may not open,
+// ReportWithLogFile).
+var otherPointer = regexp.MustCompile(`(?i)Settings › Logs (says|has|lists|names)\b|\bis in Settings › Logs|\bsee (HOPS's |the )?logs?\b|\bopen Settings › Logs`)
+
+// reportByHand is IfItKeepsHappening's request written out by hand instead of using it (review R27-3).
+var reportByHand = regexp.MustCompile(`with what Settings › Logs shows`)
+
+// logCommands are the commands that show HOPS's log on its computer: no screen shows them (review R27-3); the
+// Installation & Deployment Guide's Logs section has them (LogFileWhere).
+var logCommands = regexp.MustCompile(`journalctl|docker logs`)
+
 // logPointerWords are LogsHaveReason's own words, which only its definition and its browser twin may spell out.
 const logPointerWords = "Settings › Logs has the technical reason"
 
@@ -46,8 +59,16 @@ func otherLogPointers(rel, text string) []string {
 			bad = append(bad, "an older log pointer: "+at)
 		} else if !comment && seeTheLogs.MatchString(line) {
 			bad = append(bad, "sends the reader to the log as a step (\"see Settings › Logs\"): "+at)
-		} else if strings.Contains(line, logPointerWords) && !logPointerHomes[rel] {
-			bad = append(bad, "spells out LogsHaveReason instead of using it: "+at)
+		} else if strings.Contains(line, logPointerWords) {
+			if !logPointerHomes[rel] {
+				bad = append(bad, "spells out LogsHaveReason instead of using it: "+at)
+			}
+		} else if !comment && otherPointer.MatchString(line) {
+			bad = append(bad, "points at the log another way (use LogsHaveReason, or a step with IfItKeepsHappening): "+at)
+		} else if !comment && reportByHand.MatchString(line) && !logPointerHomes[rel] {
+			bad = append(bad, "writes IfItKeepsHappening's request out by hand: "+at)
+		} else if !comment && logCommands.MatchString(line) {
+			bad = append(bad, "shows a command for the log on screen (say LogFileWhere instead): "+at)
 		}
 	}
 	return bad
@@ -115,6 +136,20 @@ func TestOtherLogPointersCanFail(t *testing.T) {
 		{"x.svelte", `Settings › Logs has the technical reason, until HOPS next restarts.`, 1},
 		{"x.go", `const a = "It failed. " + plainerr.LogsHaveReason + "."`, 0},
 		{"backend/internal/plainerr/plainerr.go", `const LogsHaveReason = "Settings › Logs has the technical reason, until HOPS next restarts"`, 0},
+		// Review R27-3: the other spellings.
+		{"x.ts", `"click Edit icon. Settings › Logs says why HOPS couldn't read them."`, 1},
+		{"x.go", `return "… import the new file. Where each problem is in the file is in Settings › Logs"`, 1},
+		{"x.go", `"Settings › Logs has what it said, until HOPS next restarts."`, 1},
+		{"x.go", `Reason: reason + " (the list is in Settings › Logs)"}`, 1},
+		{"x.go", `" HOPS won't try again by itself. Fix what Settings › Logs names (for example, free up disk space)"`, 1},
+		{"x.go", `"HOPS couldn't check this line. See HOPS's log (Settings › Logs)."`, 1},
+		{"x.go", `writeCode(w, 500, "server-error", "HOPS couldn't rename it. See HOPS's log.")`, 1},
+		{"x.svelte", `<p>Sign in and open Settings › Logs, or see the log on the computer running HOPS.</p>`, 1},
+		{"x.svelte", "`If it doesn't finish, please report it in ${REPORT_WHERE}, with what Settings › Logs shows (until HOPS next restarts).`", 1},
+		{"x.svelte", `The full log is kept on the computer running HOPS (Linux: journalctl -u hops; Docker: docker logs hops).`, 1},
+		{"frontend/src/lib/utils/reportWhere.ts", "export const IF_IT_KEEPS_HAPPENING = `if it keeps happening, please report it in ${REPORT_WHERE}, with what Settings › Logs shows (until HOPS next restarts)`;", 0},
+		{"x.ts", `'Settings › Logs shows how sending is going.'`, 0},
+		{"x.go", `	// the cause is in Settings › Logs, never in the answer`, 0},
 	} {
 		if got := otherLogPointers(c.rel, c.text); len(got) != c.want {
 			t.Errorf("%s: got %v, want %d", c.text, got, c.want)
@@ -130,5 +165,51 @@ func TestTheStepsEndInTheOneReportRequest(t *testing.T) {
 	}
 	if TryAgain != "Try again; "+want+"." || ReloadAgain != "Reload the page; "+want+"." {
 		t.Errorf("TryAgain = %q, ReloadAgain = %q", TryAgain, ReloadAgain)
+	}
+}
+
+// Review R27-2 (tenet 12): the plain words for a failed connection are written once, here, and every place that says
+// one (the tile badge, Check all links and Dead links, the Inside HOPS check, Discovery, syslog) uses them.
+func TestNetWordsAreWrittenOnce(t *testing.T) {
+	phrases := []string{"nothing is listening at that address", "cut the connection off before it answered",
+		"can't reach that address from the computer it runs on", "the name couldn't be found", "the name couldn't be looked up"}
+	repo := filepath.Join("..", "..", "..")
+	files := 0
+	err := filepath.WalkDir(filepath.Join(repo, "backend"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == "testdata" {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		files++
+		rel, _ := filepath.Rel(repo, p)
+		if filepath.ToSlash(rel) == "backend/internal/plainerr/plainerr.go" {
+			return nil
+		}
+		for i, line := range strings.Split(string(b), "\n") {
+			if t := strings.TrimSpace(line); strings.HasPrefix(t, "//") {
+				continue
+			}
+			for _, ph := range phrases {
+				if strings.Contains(line, ph) {
+					t.Errorf("%s:%d spells out %q instead of using plainerr's words", filepath.ToSlash(rel), i+1, ph)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files < 300 {
+		t.Fatalf("read only %d files: the walk is wrong", files)
 	}
 }

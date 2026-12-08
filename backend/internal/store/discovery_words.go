@@ -135,15 +135,15 @@ func noAnswerWords(cause string) string {
 	case "timeout":
 		return "no answer within " + hopstime.DurationWords(discovery.LookupTimeout)
 	case "name-not-found":
-		return "the name could not be found"
+		return plainerr.NetNameNotFound
 	case "blocked":
 		return "HOPS does not connect to that kind of address"
 	case "refused":
-		return "nothing answered on that port (connection refused)"
+		return plainerr.NetNothingListening
 	case "unreachable":
-		return "the address is not reachable from the HOPS server"
+		return plainerr.NetCantReach
 	case "closed":
-		return "the server closed the connection"
+		return "the server " + plainerr.NetCutOff
 	case "closed-no-answer":
 		return "the server closed the connection without an answer"
 	case "plain-http":

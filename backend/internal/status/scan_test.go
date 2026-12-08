@@ -279,10 +279,12 @@ func TestRunScan_BoundedConcurrency(t *testing.T) {
 	}
 }
 
-func TestReasonOf_DNS(t *testing.T) {
+// A name that doesn't exist reads in the shared plain phrase (reasonOf, its old "name not found (DNS)", went unused:
+// fix round 28).
+func TestShownFail_DNS(t *testing.T) {
 	err := &net.DNSError{Err: "no such host", Name: "x.invalid", IsNotFound: true}
-	if got := reasonOf(err, time.Second); got != "name not found (DNS)" {
-		t.Errorf("reason = %q", got)
+	if got, known := shownFail(err, time.Second); !known || got != "the name couldn't be found" {
+		t.Errorf("shown = %q (known %v)", got, known)
 	}
 }
 
@@ -374,8 +376,8 @@ func TestScanReasonUsesTheBadgeWords(t *testing.T) {
 		{statusCheckResult{status: "down", detail: "dial tcp: weird", rawLog: "dial tcp: weird"}, "Offline: " + shownUnknown, "other"},
 	}
 	for _, c := range cases {
-		if got := scanReason(c.res); got != c.want {
-			t.Errorf("scanReason(%+v) = %q, want %q", c.res, got, c.want)
+		if got := reportWords(c.res); got != c.want {
+			t.Errorf("reportWords(%+v) = %q, want %q", c.res, got, c.want)
 		}
 		if got := scanKind(c.res); got != c.kind {
 			t.Errorf("scanKind(%+v) = %q, want %q", c.res, got, c.kind)

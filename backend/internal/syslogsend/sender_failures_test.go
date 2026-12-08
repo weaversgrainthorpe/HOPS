@@ -80,7 +80,7 @@ func TestUDPToADownServerStaysFailingAndSaysSoOnce(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	st := s.Status()
-	if st.Reason != "connection refused" || st.MaybeLost == 0 {
+	if st.Reason != "nothing is listening at that address" || st.MaybeLost == 0 {
 		t.Fatalf("status %+v: the lines that seemed to go must be counted as maybe lost", st)
 	}
 	if n := countMessages(buf, "syslog: can't send"); n != 1 {

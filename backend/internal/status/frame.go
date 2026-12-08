@@ -127,7 +127,7 @@ func frameFailed(shown string) FrameVerdict {
 // frameConnectWords are the badge's words for a connection that failed in a known way: plain, with no network term, so
 // the check says them as they are (review R26-5: one wording per cause, on the badge and in the check alike); the raw
 // cause is logged once (CheckFrame).
-var frameConnectWords = map[string]bool{shownRefused: true, shownReset: true, shownHostUnreachable: true, shownNetUnreachable: true}
+var frameConnectWords = map[string]bool{shownRefused: true, shownReset: true, shownUnreachable: true}
 
 // frameErrorPage is the answer for a site that sent an error page (shown:
 // the badge's words for its code).

@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
@@ -252,7 +251,7 @@ func (c *Checker) RunScan(ctx context.Context, tiles []ScanTile, workers int, on
 					o.Frame = &f
 				}
 				if !o.Up {
-					o.Reason, o.Kind = scanReason(res), scanKind(res)
+					o.Reason, o.Kind = reportWords(res), scanKind(res)
 					if res.rawLog != "" {
 						slog.Warn("check all links: a tile failed with no plain cause", "component", "status", "tile", res.entryID, "error", res.rawLog)
 					}
@@ -273,22 +272,6 @@ feed:
 	wg.Wait()
 }
 
-// scanReason is a failed check's row text in Check all links: the badge's
-// status word and its words (shown.go), or a "Not checked: …" sentence alone.
-func scanReason(res statusCheckResult) string {
-	shown := res.shown
-	if shown == "" {
-		shown = shownUnknown
-	}
-	if first := shown[0]; first >= 'A' && first <= 'Z' {
-		return shown
-	}
-	if res.status == "error" {
-		return "Answering with an error: " + shown
-	}
-	return "Offline: " + shown
-}
-
 // scanKind is a failed check's group for the Reason filter: by its answer
 // code when it answered (so "Only these answer codes" refusals group by code
 // too), else by the cause of the failure.
@@ -306,29 +289,4 @@ func scanKind(res statusCheckResult) string {
 		return "connect"
 	}
 	return "other"
-}
-
-// reasonOf names a failed request's cause in plain words, or "" when it is
-// none of the common ones (the full error then says it). It shares one
-// classifier (failCauseOf) with the badge's text (shownFail).
-func reasonOf(err error, timeout time.Duration) string {
-	switch failCauseOf(err) {
-	case causeTimeout:
-		return timedOutText(timeout)
-	case causeBlocked:
-		return "refused: blocked address"
-	case causeNameNotFound:
-		return "name not found (DNS)"
-	case causeNameLookup:
-		return "name lookup failed (DNS)"
-	case causeRefused:
-		return "connection refused"
-	case causeReset:
-		return "connection reset"
-	case causeHostUnreachable:
-		return "host unreachable"
-	case causeNetUnreachable:
-		return "network unreachable"
-	}
-	return ""
 }

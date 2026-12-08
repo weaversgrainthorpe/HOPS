@@ -17,8 +17,9 @@ import (
 // /api/status): plain words, never a Go error. A lower-case clause follows
 // the badge's own word ("Offline: the site didn't answer, as nothing is listening at that address"); a
 // sentence that starts with a capital letter stands alone ("Not checked: …").
-// The raw error stays in status_failing.last_error (the Dead links report's
-// "Last error") and, when no plain cause is known, in the log.
+// The Dead links report's "Last error" (status_failing.last_error) is the same
+// words with the status word (reportWords); the raw error, when no plain cause
+// is known, is in the log, once.
 const (
 	shownNotChecked    = "Not checked: only web (http:// or https://) and SSH addresses can be checked. Edit the tile and check its address."
 	shownBadAddress    = "Not checked: this tile's address isn't valid. Edit the tile and check its address."
@@ -27,11 +28,11 @@ const (
 	shownUnknown       = "couldn't connect. " + plainerr.LogsHaveReason
 	shownReadFailed    = "the page started to load, then the connection broke"
 	// The badge's words for a connection that failed in a known way (shownFail): Offline: <words>. The same words are
-	// the Inside HOPS check's reason (frameFailed): one plain wording per cause, with no network term (review R26-5).
-	shownRefused         = "the site didn't answer, as nothing is listening at that address"
-	shownReset           = "the site cut the connection off before it answered"
-	shownHostUnreachable = "HOPS can't reach that address from the computer it runs on"
-	shownNetUnreachable  = "HOPS can't reach that network from the computer it runs on"
+	// the Inside HOPS check's reason (frameFailed), and Discovery and syslog say each cause in the same phrase
+	// (plainerr's Net… words): one plain wording per cause, with no network term (reviews R26-5, R27-2).
+	shownRefused     = "the site didn't answer, as " + plainerr.NetNothingListening
+	shownReset       = "the site " + plainerr.NetCutOff
+	shownUnreachable = plainerr.NetCantReach
 	// ShownMustContainMiss is the badge text when a page lacks the text the
 	// tile looks for; a signed-out viewer sees a plain "Offline" instead.
 	ShownMustContainMiss = "the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)"
@@ -43,7 +44,7 @@ func shownTimedOut(timeout time.Duration) string {
 }
 
 // failCause is the one classification of a failed request, shared by the
-// Dead links reason (reasonOf) and the badge text (shownFail).
+// badge text (shownFail) and the Reason filter of Check all links (scanKind).
 type failCause int
 
 const (
@@ -94,17 +95,15 @@ func shownFail(err error, timeout time.Duration) (string, bool) {
 	case causeBlocked:
 		return shownBlocked, true
 	case causeNameNotFound:
-		return "the name couldn't be found", true
+		return plainerr.NetNameNotFound, true
 	case causeNameLookup:
-		return "the name couldn't be looked up", true
+		return plainerr.NetNameNotLookedUp, true
 	case causeRefused:
 		return shownRefused, true
 	case causeReset:
 		return shownReset, true
-	case causeHostUnreachable:
-		return shownHostUnreachable, true
-	case causeNetUnreachable:
-		return shownNetUnreachable, true
+	case causeHostUnreachable, causeNetUnreachable:
+		return shownUnreachable, true
 	}
 	return shownUnknown, false
 }
@@ -140,7 +139,9 @@ func shownCode(code int, status string, custom bool) string {
 
 // publicShownRe matches the badge texts that carry no address: a signed-out
 // viewer may see them as they are.
-var publicShownRe = regexp.MustCompile(`^(no answer in \d+ s|asks for a sign-in \(\d+\)|page not found \(404\)|the service [^()]* \(5\d\d\)|it answered with error code \d+|it answered \d+, which isn't in this tile's "Only these answer codes" list|the name couldn't be (found|looked up)|the site didn't answer, as nothing is listening at that address|the site cut the connection off before it answered|HOPS can't reach that (address|network) from the computer it runs on)$`)
+var publicShownRe = regexp.MustCompile(`^(no answer in \d+ s|asks for a sign-in \(\d+\)|page not found \(404\)|the service [^()]* \(5\d\d\)|it answered with error code \d+|it answered \d+, which isn't in this tile's "Only these answer codes" list|` +
+	regexp.QuoteMeta(plainerr.NetNameNotFound) + `|` + regexp.QuoteMeta(plainerr.NetNameNotLookedUp) + `|` + regexp.QuoteMeta(shownRefused) +
+	`|` + regexp.QuoteMeta(shownReset) + `|` + regexp.QuoteMeta(shownUnreachable) + `)$`)
 
 // PublicDetail is a badge text as a signed-out viewer may see it: a fixed
 // text with no address as it is, "" (a plain status, no detail) for a "page
@@ -154,4 +155,20 @@ func PublicDetail(detail string) string {
 		return detail
 	}
 	return "couldn't connect"
+}
+
+// reportWords is a failed check's words in Check all links' rows and the Dead links report's "Last error": the badge's
+// status word and its words, or a "Not checked: …" sentence alone (review R27-1: never the raw error).
+func reportWords(res statusCheckResult) string {
+	shown := res.shown
+	if shown == "" {
+		shown = shownUnknown
+	}
+	if first := shown[0]; first >= 'A' && first <= 'Z' {
+		return shown
+	}
+	if res.status == "error" {
+		return "Answering with an error: " + shown
+	}
+	return "Offline: " + shown
 }

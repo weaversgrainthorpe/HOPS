@@ -23,6 +23,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Address lookup (batch T): the tile dialog's "fill in Name and Icon from the
@@ -562,17 +563,17 @@ func lookupErrorText(err error) string {
 	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err):
 		return "no answer within " + hopstime.DurationWords(LookupTimeout)
 	case errors.As(err, &dnsErr):
-		return "the name could not be found"
+		return plainerr.NetNameNotFound
 	case errors.Is(err, netguard.ErrBlocked):
 		return "HOPS does not connect to that kind of address"
 	case errors.Is(err, syscall.ECONNREFUSED):
-		return "nothing answered on that port (connection refused)"
+		return plainerr.NetNothingListening
 	case errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH):
-		return "the address is not reachable from the HOPS server"
+		return plainerr.NetCantReach
 	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || serverHungUp(err):
 		// EPIPE, or net/http's "server closed idle connection": the server
 		// hung up before it answered, while the request was still being sent.
-		return "the server closed the connection"
+		return "the server " + plainerr.NetCutOff
 	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
 		return "the server closed the connection without an answer"
 	case strings.Contains(err.Error(), "server gave HTTP response to HTTPS client"):

@@ -58,8 +58,8 @@ func TestFailingSince_PersistsAcrossCheckerRestart(t *testing.T) {
 	if since != t0.Format(time.RFC3339) {
 		t.Fatalf("since = %q, want %q", since, t0.Format(time.RFC3339))
 	}
-	if lastErr != "HTTP 500" {
-		t.Fatalf("last error = %q, want HTTP 500", lastErr)
+	if lastErr != "Offline: the service hit a problem (500)" { // the badge's words (review R27-1)
+		t.Fatalf("last error = %q, want the badge's words", lastErr)
 	}
 
 	// Restart: a fresh checker over the same DB, two days later.
@@ -99,10 +99,10 @@ func TestFailingSince_UnknownIsIgnored(t *testing.T) {
 	if _, _, ok := failingRow(t, db, "on"); ok {
 		t.Fatal("an unknown result started the clock")
 	}
-	c.saveResults([]statusCheckResult{{entryID: "on", status: "down", detail: "refused"}}, t0)
+	c.saveResults([]statusCheckResult{{entryID: "on", status: "down", shown: shownRefused}}, t0)
 	c.saveResults([]statusCheckResult{{entryID: "on", status: "checking"}}, t0.Add(time.Hour))
 	since, lastErr, ok := failingRow(t, db, "on")
-	if !ok || since != t0.Format(time.RFC3339) || lastErr != "refused" {
+	if !ok || since != t0.Format(time.RFC3339) || lastErr != "Offline: "+shownRefused {
 		t.Fatalf("a checking result changed the clock: since=%q err=%q present=%v", since, lastErr, ok)
 	}
 }

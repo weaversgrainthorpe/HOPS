@@ -182,7 +182,7 @@ func TestSyslogTestLineUsesTheSavedSettings(t *testing.T) {
 
 	// Nothing listening any more: why, in words.
 	code, res = postSyslogTest(t, router, session, csrf)
-	if code != 200 || res.OK || res.Text != "Couldn't connect to 127.0.0.1:"+port+": connection refused." {
+	if code != 200 || res.OK || res.Text != "Couldn't connect to 127.0.0.1:"+port+": nothing is listening at that address." {
 		t.Fatalf("refused: %d %+v", code, res)
 	}
 }

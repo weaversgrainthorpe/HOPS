@@ -530,8 +530,8 @@ func TestReconnectsAfterTheServerComesBack(t *testing.T) {
 	s.Enqueue(record(t, slog.LevelInfo, "while down 2"))
 	eventually(t, "failing", func() bool { return s.Status().Failing() })
 	st := s.Status()
-	if st.Reason != "connection refused" || st.Waiting != 2 ||
-		st.Detail != fmt.Sprintf("Couldn't connect to 127.0.0.1:%d: connection refused.", port) {
+	if st.Reason != "nothing is listening at that address" || st.Waiting != 2 ||
+		st.Detail != fmt.Sprintf("Couldn't connect to 127.0.0.1:%d: nothing is listening at that address.", port) {
 		t.Fatalf("failing status %+v", st)
 	}
 
@@ -661,7 +661,7 @@ func TestTestLineResultMessages(t *testing.T) {
 	port := portOf(l.Addr())
 	l.Close()
 	res := SendTest(ctx, Config{Host: "127.0.0.1", Port: port, Protocol: ProtoTCP}, "box")
-	if want := fmt.Sprintf("Couldn't connect to 127.0.0.1:%d: connection refused.", port); res.OK || res.Text != want {
+	if want := fmt.Sprintf("Couldn't connect to 127.0.0.1:%d: nothing is listening at that address.", port); res.OK || res.Text != want {
 		t.Fatalf("refused: %+v, want %q", res, want)
 	}
 	// TCP: listening.
@@ -685,7 +685,7 @@ func TestTestLineResultMessages(t *testing.T) {
 	uport := portOf(pc2.LocalAddr())
 	pc2.Close()
 	res = SendTest(ctx, Config{Host: "127.0.0.1", Port: uport, Protocol: ProtoUDP}, "box")
-	if res.OK || !strings.Contains(res.Text, "connection refused") {
+	if res.OK || !strings.Contains(res.Text, "nothing is listening at that address") {
 		t.Fatalf("udp refused: %+v", res)
 	}
 	// TLS port that speaks plain TCP.
@@ -704,7 +704,7 @@ func TestTestLineResultMessages(t *testing.T) {
 	}
 	defer func() { testLookup = nil }()
 	res = SendTest(ctx, Config{Host: "nothere.example.lan", Port: 514, Protocol: ProtoTCP}, "box")
-	if res.OK || res.Text != `Couldn't find the server "nothere.example.lan": no server by that name. Check the spelling in Server, or type its address (like 192.168.1.5).` {
+	if res.OK || res.Text != `Couldn't find the server "nothere.example.lan": the name couldn't be found. Check the spelling in Server, or type its address (like 192.168.1.5).` {
 		t.Fatalf("dns: %+v", res)
 	}
 	// Not set up.

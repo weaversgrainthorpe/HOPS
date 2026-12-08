@@ -85,11 +85,39 @@ const TryAgain = "Try again; " + IfItKeepsHappening + "."
 // ReloadAgain is the next step after a page couldn't load or read something: reload, and report it if it keeps happening.
 const ReloadAgain = "Reload the page; " + IfItKeepsHappening + "."
 
+// LogFileWhere is where HOPS's log on its own computer is found, said one way (review R27-3): the Installation &
+// Deployment Guide's Logs section has the commands, so no screen shows them. The browser's twin is LOG_FILE_WHERE.
+const LogFileWhere = "the Installation & Deployment Guide, Logs, says where it is"
+
 // ReportWithLogFile is the same on the can't-start page, where Settings isn't open (review R24-4): HOPS's own log,
 // which the Installation & Deployment Guide's Logs section finds (journalctl, docker logs, the console).
-const ReportWithLogFile = "with HOPS's log: the Installation & Deployment Guide, Logs, says where it is"
+const ReportWithLogFile = "with HOPS's log: " + LogFileWhere
+
+// IssuesAddress is where a fault in HOPS is reported, for a request made where About HOPS's Report issue isn't the way.
+const IssuesAddress = "https://github.com/weaversgrainthorpe/HOPS/issues"
 
 // ReportOnStartPage is the one request for a report on a page HOPS shows instead of starting (the "can't start" page),
 // where neither Settings nor About HOPS opens: the address itself, and where HOPS's log is. The failed-upgrade page's
 // report line says the same, with the address as a link (MigrationFailed.svelte; review R26-7).
-const ReportOnStartPage = "Please report it at https://github.com/weaversgrainthorpe/HOPS/issues, " + ReportWithLogFile
+const ReportOnStartPage = "Please report it at " + IssuesAddress + ", " + ReportWithLogFile
+
+// IfItKeepsHappeningWithLogFile is IfItKeepsHappening where Settings › Logs can't be opened (signing in failed; review
+// R27-3): About HOPS opens from the top bar when signed out too, and the log is the one on HOPS's computer. The
+// browser's twin is IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE.
+const IfItKeepsHappeningWithLogFile = "if it keeps happening, please report it in " + ReportWhere + ", " + ReportWithLogFile
+
+// The plain words for a connection that failed in a known way, one phrase per cause, written once and used by every
+// place that says one: the tile badge, Check all links and Dead links, the Inside HOPS check, Discovery and syslog
+// (review R27-2; tenet 12, R4). None names a network term.
+const (
+	// NetNothingListening: the connection was refused.
+	NetNothingListening = "nothing is listening at that address"
+	// NetCutOff: the connection was reset; it follows who cut it off ("the site", "the server").
+	NetCutOff = "cut the connection off before it answered"
+	// NetCantReach: no route to the address or its network, from HOPS's computer.
+	NetCantReach = "HOPS can't reach that address from the computer it runs on"
+	// NetNameNotFound: the name server says there is no such name.
+	NetNameNotFound = "the name couldn't be found"
+	// NetNameNotLookedUp: the name couldn't be looked up (the name server didn't answer, say).
+	NetNameNotLookedUp = "the name couldn't be looked up"
+)

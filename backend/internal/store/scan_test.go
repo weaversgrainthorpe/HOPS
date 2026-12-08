@@ -321,7 +321,7 @@ func TestTheScansListsRoundTripAsRows(t *testing.T) {
 	}
 	want := map[string]string{
 		"192.168.1.10:80":       "films.example.lan",
-		"http://192.168.1.12/":  "nothing answered on that port (connection refused) (its name old.example.lan gave no site, so HOPS checked this address instead)",
+		"http://192.168.1.12/":  "nothing is listening at that address (its name old.example.lan gave no site, so HOPS checked this address instead)",
 		"http://192.168.1.13/":  "Sends visitors to 192.168.1.14, which didn't answer (no answer within 5 seconds)",
 		"http://192.168.1.10/b": "Not checked: offered in the address box of http://192.168.1.10/a",
 	}
