@@ -2420,7 +2420,7 @@ tiles open.
 A status check asks a tile's service, every few minutes, whether it is up,
 and shows a small badge on the tile: *Online* (with the response time),
 *Offline* or *Answering with an error*. Hover over the badge to see why, in
-plain words (for example *Offline: nothing answered at this address*).
+plain words (for example *Offline: the site didn't answer, as nothing is listening at that address*).
 
 - **What counts as up.** The check asks whether the service is reachable
   and answering. Self-signed HTTPS certificates (Proxmox, UniFi, TrueNAS and
@@ -2671,8 +2671,8 @@ and so does leaving the page.
   **Blocked** means an address HOPS never contacts (link-local, cloud
   metadata and similar): a fixed safety rule, not a setting.
 - Each tile that didn't answer shows where it lives, its address and why,
-  in the same words as its status badge (*Offline: nothing answered at this
-  address (connection refused)*, *Offline: no answer in 10 s*, *Answering
+  in the same words as its status badge (*Offline: the site didn't answer,
+  as nothing is listening at that address*, *Offline: no answer in 10 s*, *Answering
   with an error: page not found (404)*…), with the [row actions](#row-actions). A tile whose
   address you change with **Edit…** says so (check again to test the new
   one); a deleted one leaves the list.
@@ -4608,8 +4608,9 @@ built-in backgrounds all show with no internet.
 Every built-in icon works with no internet, so a missing one is never about
 the internet. HOPS shows its plain icon when the name isn't one of the sets
 that come with HOPS (the icon editor says which sets can be used), or when
-HOPS couldn't send the icon (reload the page; if it stays, see **Settings ›
-Logs**). Click **Edit…** on the tile and pick another icon from **Browse**, or
+HOPS couldn't send the icon (reload the page; if it keeps happening, please
+report it in **About HOPS › Report issue**, with what **Settings › Logs**
+shows). Click **Edit…** on the tile and pick another icon from **Browse**, or
 upload your own.
 
 **An import failed.**
