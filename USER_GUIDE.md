@@ -291,7 +291,7 @@ Delete either from **Settings › Dashboards** when you're done with them. A
 [factory reset](#factory-reset) brings them back.
 
 **Upgrading to 3.2** adds these two dashboards once, beside your own, and
-says so in a notice. If you already have a dashboard called *Sample* (or one
+the upgrade's report says so. If you already have a dashboard called *Sample* (or one
 at the address `/sample`), the new one is *Sample 3.2* at `/sample-3-2`;
 *Admin tools* likewise becomes *Admin tools 3.2*. Your own dashboards are not
 changed. If you delete them, they don't come back, unless you restore a
@@ -3552,9 +3552,12 @@ pointer over it.
   whatever its name, is refused and nothing is added: HOPS names the one it
   has (*HOPS already has this backup: 5 Dec 2026, 06:23:11 (You made it).*). Files bigger than **Largest backup you can upload** (500 MB by
   default) are refused, and so is a `.db.gz` that unpacks to more than that; that is the one size limit, and a
-  picture inside a backup is never refused for its size. A `.zip` that is damaged or incomplete (a picture
-  missing from inside it, or something in it that isn't a real picture) is refused and nothing is added: use an
-  undamaged copy, for example download it again from the HOPS it came from. A backup with a password in it (from
+  picture inside a backup is never refused for its size. A `.zip` with a picture missing from inside it, or
+  something in it that isn't a whole picture, is added without that picture, and says so (for example *1 picture
+  it uses wasn't in the file whole, so HOPS kept the backup without it.*): if you restore it, each tile, folder,
+  tab or dashboard that used that picture shows the plain icon or background, and the restore's report names
+  each one. A `.zip` whose data is missing or damaged, or that can't be unpacked, is refused and nothing is added:
+  use an undamaged copy, for example download it again from the HOPS it came from. A backup with a password in it (from
   HOPS 3.1 or older) is accepted, and its password is dropped.
 - **Restore** opens a dialog. A backup never holds the admin password, so it
   asks for the password to sign in with afterwards, twice (8 to 72
@@ -3601,12 +3604,23 @@ pointer over it.
   its first start after a restore, HOPS tries once to copy into HOPS any
   icon or background in the restored data that is at a web address on
   another site, and removes the ones it can't (see [Pictures HOPS
-  removed](#pictures-hops-removed)). Once HOPS is back, notices at the top of
-  every Settings page say what the restore did: a converted backup brings its own
-  upgrade notice (**Show the list** names each change), and any icon or
-  background whose picture it couldn't bring back is named. If HOPS couldn't read its list of backups
-  from the data it had, a notice says so, and the backup files are listed at
-  the bottom as files that aren't in the list (see below). If the restore
+  removed](#pictures-hops-removed)). Once HOPS is back, one notice at the top of
+  every Settings page says what the restore did, for example *HOPS restored a
+  backup (…): 2 things to look at.*, or *nothing for you to do*. Click **Show
+  the report** in it to see each thing, under *You may want to look at* and
+  *Nothing to do*: for a backup an older HOPS made, each change converting it
+  made; each tile, folder, tab or dashboard whose icon or background picture
+  was in neither the backup nor HOPS's data folder, by dashboard, tab, folder
+  and tile name (it now shows the plain icon, or what's behind it for a
+  background); anything of today's HOPS couldn't carry over; and any damage
+  the data had before the restore. **Download** saves the same report as a
+  text file, and HOPS also writes it to the `reports` folder of its data
+  folder, named like `hops-restore-report-2026-12-08-101500.txt`; the notice
+  names the file, or says HOPS couldn't save it there (the report on screen is
+  whole either way). Backups don't hold these report files. If HOPS couldn't
+  read its list of backups from the data it had, the report says so, and the
+  backup files are listed at the bottom as files that aren't in the list (see
+  below). If the restore
   can't be put in place when HOPS starts, HOPS goes on with the data it had;
   a notice says so, and **Settings › Backups** says *Couldn't restore the
   backup from* (its time) *when HOPS restarted*, why and what to do;
@@ -3823,8 +3837,8 @@ keep the newest* (10 unless you changed it), no more than your *Never keep
 more than*. HOPS 3.2 doesn't keep backups by age, so if *Also keep every
 backup newer than* was on, older backups beyond that number will be deleted;
 pin any you want to keep. (Since 3.2, backups you pin don't count: see
-[Retention](#retention).) The upgrade's list (in its notice, under **Show
-the list**) says the three became one, the number, and that keeping by age
+[Retention](#retention).) The upgrade's report (in its notice, under **Show
+the report**) says the three became one, the number, and that keeping by age
 has gone when it was on. That first clean-up
 waits a day after the upgrade, so you can raise the number, pin backups, or
 download them, first. Until then the list says until when the first clean-up
@@ -4415,14 +4429,20 @@ dashboards look as they did: every folder and tile is in the same place at
 the same size, and your folders keep showing their tiles and folders all at the same
 size. The folders that were open inside other folders are closed (in 3.1
 they always showed as their folder tile anyway). A few things do change, and
-**one notice lists everything the upgrade changed**, at the top of every
-Settings page (the gear) once you sign in. It starts with how many changes
-there are and how many you may want to look at, for example *HOPS 3.2.0
-changed how it stores your data (…): 11 changes. 4 you may want to look at;
-the rest need nothing from you.*, with the upgrade's date and time in the
-brackets. Click **Show the list** in it to see each change: the ones you
-may want to look at come first, under *You may want to look at*, and the
-rest under *Nothing to do*. Each line starts with where (*Dashboard "Home", tab "Apps"*,
+**one notice, the upgrade's report, says everything the upgrade did**, at the
+top of every Settings page (the gear) once you sign in. It says how many
+things you may want to look at, for example *HOPS upgraded your data to
+3.2.0 (…): 4 things to look at.*, with the upgrade's date and time in the
+brackets, or *nothing for you to do*. Click **Show the report** in it to see
+each thing: the ones you may want to look at come first, under *You may want
+to look at*, and the rest under *Nothing to do*. The report also names the
+dashboards the upgrade added (see [The Sample](#the-sample)) and
+any picture it couldn't keep. **Download** saves the same report as a text
+file, and HOPS also writes it to the `reports` folder of its data folder,
+named like `hops-upgrade-report-2026-12-08-175302.txt`; the notice names the
+file, or says HOPS couldn't save it there (the report on screen is whole
+either way, and HOPS tries again when it next starts). Backups don't hold
+these report files. Each line starts with where (*Dashboard "Home", tab "Apps"*,
 *Settings*, *Discovery*, *Backups*), says what happened to your things, and
 then says exactly where to click to change it, or *Nothing to do.* Each
 line is in plain words only; the technical words behind it were written to
@@ -4541,10 +4561,10 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 - **Settings** (port, log level, uploads and so on) carry over. Upload
   limits still at the old HOPS 2 defaults move to the new ones (25 MB for
   backgrounds, 2 MB for icons); limits you had changed are kept. The
-  upgrade's one notice, at the top of every Settings page (the gear) once you
-  sign in, lists each limit it moved, from what to what, and one line says
-  the settings you had changed are kept as you set them: click **Show the
-  list** in it.
+  upgrade's report, the one notice at the top of every Settings page (the gear)
+  once you sign in, lists each limit it moved, from what to what, and one line
+  says the settings you had changed are kept as you set them: click **Show the
+  report** in it.
 - **Settings with no HOPS 3 equivalent** (a light/dark mode, custom CSS,
   search shortcut or default dashboard you had changed) can't come across.
   The same list names each one and what to do instead: the light/dark mode

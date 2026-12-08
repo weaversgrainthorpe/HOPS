@@ -200,8 +200,9 @@ c.commit()
 			// Owner, 2026-12-05 ("Lines in the list"): the move is a line of the upgrade's list, in its one notice behind
 			// "Show the list", with the same facts: which limit moved, from what to what, and that the limits the admin
 			// had changed were left (the icon limit has no line of its own). R3.6c (Ruling R29): the reader's words,
-			// where first, then what to do; the one settings line says the admin's own were kept.
-			const notice = page.locator('.server-notice').filter({ hasText: 'changed how it stores your data' });
+			// where first, then what to do; the one settings line says the admin's own were kept. Round 29: the list is
+			// the upgrade's one report, behind "Show the report".
+			const notice = page.locator('.server-notice').filter({ hasText: 'HOPS upgraded your data to' });
 			const lines = notice.locator('details.list li');
 			// Owner, 2026-12-05: the list's two small headings, each over its own lines.
 			const group = (heading: string) =>
@@ -210,7 +211,7 @@ c.commit()
 			const left = 'The settings you had changed are kept as you set them. Nothing to do.';
 			async function saysTheMove() {
 				await expect(notice).toHaveCount(1);
-				await notice.getByText('Show the list', { exact: true }).click();
+				await notice.getByText('Show the report', { exact: true }).click();
 				await expect(lines.filter({ hasText: moved })).toHaveCount(1);
 				await expect(lines.filter({ hasText: left })).toHaveCount(1);
 				await expect(lines.filter({ hasText: '"Largest icon"' })).toHaveCount(0);

@@ -22,10 +22,17 @@ background picker and message in HOPS look and read the same.
   (see the [Installation & Deployment Guide](DEPLOY.md#upgrading-from-30-or-31)).
 - **Everyone is signed out once,** so sign-ins kept in older backups can't
   be used.
-- **Everything the upgrade changed is in one notice,** dismissed once. It
-  says how many changes there are and how many you may want to look at;
-  click **Show the list** to see each change, those first, under *You may
-  want to look at*, and the rest under *Nothing to do*. Each line says
+- **Everything the upgrade did is in one report,** one notice dismissed
+  once. It says how many things you may want to look at (*HOPS upgraded
+  your data to 3.2.0 (…): 4 things to look at.*), or that there is nothing
+  for you to do; click **Show the report** to see each thing, those first,
+  under *You may want to look at*, and the rest under *Nothing to do*: each
+  change, the dashboards it added, and any picture it couldn't keep.
+  **Download** saves the report as a text file, and HOPS also writes it to
+  the `reports` folder of its data folder
+  (`hops-upgrade-report-<date>-<time>.txt`), which the notice names. Restoring
+  a backup gives one report the same way (`hops-restore-report-…`), with
+  everything the restore did. Each line says
   where (your dashboard and tab, or the Settings page), what happened to your
   things, and exactly where to click to change it, or *Nothing to do*.
   Settings still at an older default follow HOPS's new one (each listed, old
@@ -80,7 +87,7 @@ background picker and message in HOPS look and read the same.
   every restore does, and never uses the password inside it. Such a backup
   doesn't hold the backgrounds list, so after restoring it Settings ›
   Backgrounds keeps today's list, with any background its dashboards use
-  added in the Uploads category, and a notice says so.
+  added in the Uploads category, and the restore's report says so.
 - **Service logs carry UTC.** Lines in HOPS's own service log (journalctl,
   docker logs) and in the HOPS helper's helper.log carry UTC, marked with a
   *Z*, where they were in the computer's own time zone.
@@ -675,8 +682,10 @@ background picker and message in HOPS look and read the same.
 - **A restore keeps today's list of backups and their pins,** and the icons
   and backgrounds you added since the backup: they stay on Settings › Icons
   and Settings › Backgrounds, in their categories. Ones you deleted since
-  come back. Once HOPS is back, Settings › Backups names any picture the
-  restored data uses that HOPS doesn't have.
+  come back. Once HOPS is back, the restore's report names each tile,
+  folder, tab and dashboard whose picture was in neither the backup nor
+  HOPS's data folder, by dashboard, tab, folder and tile; it now shows the
+  plain icon, or what's behind it for a background.
 - **A deleted icon's or background's address answers "not found",** as in
   3.1, although HOPS keeps its file while a backup uses it; a restore that
   brings it back serves it again.
@@ -702,6 +711,8 @@ background picker and message in HOPS look and read the same.
   (**Restore**) on its row. The backup it adds
   is pinned. A file holding the same data as a backup already in the list,
   whatever its name, is refused, naming that backup, and nothing is added.
+  A `.zip` with a picture missing or broken is added without that picture,
+  and says so; one whose data is missing or damaged is refused.
 - **Nothing in the backups folder is hidden.** A backup file there that
   isn't in HOPS's list of backups is listed below the backups by its file
   name, with the down-arrow button (**Download**, to add it back with **Add a backup from a file**)

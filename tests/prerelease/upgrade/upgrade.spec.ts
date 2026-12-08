@@ -1907,8 +1907,11 @@ test('a 3.1.0 backup restores in the candidate through the Restore dialog, with 
 	expect(await comparedTrees(), "the restored dashboards are 3.1.0's backup, upgraded").toEqual(upgraded);
 	// The backup holds no backgrounds list (3.1.0 didn't keep one in backups): said, not silent.
 	const cfg = (await (await api.call('GET', '/api/config')).json()) as any;
-	expect((cfg.notices ?? []).some((n: { text: string }) => n.text.includes('made before backups held the backgrounds list')),
-		`the backgrounds-list notice shows (notices: ${(cfg.notices ?? []).map((n: { text: string }) => n.text).join(' | ')})`).toBe(true);
+	// Round 29: a line of the restore's one report (never a notice of its own).
+	const reportLines = (cfg.notices ?? []).filter((n: { report?: boolean }) => n.report)
+		.flatMap((n: { lines?: { text: string }[] }) => (n.lines ?? []).map((l) => l.text));
+	expect(reportLines.some((t: string) => t.includes('made before backups held the backgrounds list')),
+		`the restore's report says the backgrounds list (lines: ${reportLines.join(' | ')})`).toBe(true);
 	await stop();
 	result(`restore of 3.1.0's own backup ${name31}: restored through the dialog, new password signs in, ${upgraded.length} dashboards as upgraded`);
 });

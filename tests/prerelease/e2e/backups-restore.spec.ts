@@ -201,8 +201,9 @@ c.commit()
 		await expect(failed).toContainText('HOPS is still running on the data it had before.');
 		// Phase 3.6c: the store's notice, kept by its cause; its copy's line names where the copy is listed.
 		await expect(failed).toContainText('kept in the list on Settings › Backups as "Restore that failed", with the down-arrow button (Download) and the bin button (Delete)');
-		await failed.getByText('Details').click();
-		await expect(failed.locator('pre')).not.toBeEmpty();
+		// No Details fold (owner, 2026-12-08: "lets drop the technical details"): the technical side is in HOPS's log.
+		await expect(failed.getByText('Details', { exact: true })).toHaveCount(0);
+		await expect(failed.locator('pre')).toHaveCount(0);
 		const kept = backupsDialog().locator('[data-damaged-copy="hops.db.restore-failed"]');
 		await expect(kept).toContainText(/^Restore that failed kept from /);
 		await expect(kept.getByRole('button', { name: /^Download Restore that failed kept from/ })).toBeVisible();
@@ -267,20 +268,30 @@ c.close()
 			expect(names).not.toContain('Still here after a failed restore');
 			expect(names).not.toContain('Kept in the backup');
 
-			// Phase 3.6c: the restored data's own notices say what happened, on the screen. The conversion's list, in its
-			// notice behind "Show the list", names the folder made bigger and what it moved down; and today's
-			// backgrounds list is kept, said once.
+			// Round 29 (owner, 2026-12-08, "One report, not many banners"): the restore says what it did in ONE notice,
+			// its report behind "Show the report", with Download and a file in the reports folder. The conversion's
+			// list names the folder made bigger and what it moved down; that today's backgrounds list is kept is a line
+			// of the same report, not a notice of its own.
 			await openBackups();
-			const upgrade = page.locator('.server-notice').filter({ hasText: 'changed how it stores your data' });
-			await expect(upgrade).toHaveCount(1);
-			await upgrade.getByText('Show the list', { exact: true }).click();
-			const grown = upgrade.locator('details.list li').filter({ hasText: '"Tight"' }).filter({ hasText: 'so it is now a little' });
+			const report = page.locator('.server-notice').filter({ hasText: /HOPS restored a backup \(\d{1,2} \w{3} \d{4}, \d{2}:\d{2}\): / });
+			await expect(report).toHaveCount(1);
+			await expect(report).toContainText(/The same report is in the file "hops-restore-report-\d{4}-\d{2}-\d{2}-\d{6}\.txt", in the reports folder of HOPS's data folder\./);
+			await expect(page.locator('.server-notice').filter({ hasText: 'changed how it stores your data' })).toHaveCount(0);
+			await expect(page.locator('.server-notice').filter({ hasText: 'was made before backups held the backgrounds list' })
+				.filter({ hasNotText: 'HOPS restored a backup' })).toHaveCount(0);
+			await report.getByText('Show the report', { exact: true }).click();
+			const grown = report.locator('details.list li').filter({ hasText: '"Tight"' }).filter({ hasText: 'so it is now a little' });
 			await expect(grown).toHaveCount(1);
 			await expect(grown).toContainText('Beside');
 			await expect(grown).toContainText('Below');
-			// Its words name when it was raised, in the Date and time style (review S4).
-			await expect(page.locator('.server-notice').filter({ hasText:
-				/The backup you restored \(\d{1,2} \w{3} \d{4}, \d{2}:\d{2}\) was made before backups held the backgrounds list, so Settings › Backgrounds keeps today's list/ })).toHaveCount(1);
+			await expect(report.locator('details.list li').filter({ hasText:
+				"was made before backups held the backgrounds list, so Settings › Backgrounds keeps today's list" })).toHaveCount(1);
+			// Download gives the same report as a text file, named as the file in the reports folder.
+			const [download] = await Promise.all([page.waitForEvent('download'), report.getByRole('button', { name: 'Download' }).click()]);
+			expect(download.suggestedFilename()).toMatch(/^hops-restore-report-\d{4}-\d{2}-\d{2}-\d{6}\.txt$/);
+			const text = fs.readFileSync(await download.path(), 'utf8');
+			expect(text).toMatch(/^HOPS restored a backup \(/);
+			expect(text).toContain('\nNothing to do\n');
 
 			// Today's backups and their pins stay listed, and the safety backup of how things were is pinned.
 			const after = (await list()).backups;
