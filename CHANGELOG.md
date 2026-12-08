@@ -682,9 +682,10 @@ background picker and message in HOPS look and read the same.
 - **A restore keeps today's list of backups and their pins,** and the icons
   and backgrounds you added since the backup: they stay on Settings › Icons
   and Settings › Backgrounds, in their categories. Ones you deleted since
-  come back. Once HOPS is back, the restore's report names each tile,
-  folder, tab and dashboard whose picture was in neither the backup nor
-  HOPS's data folder, by dashboard, tab, folder and tile; it now shows the
+  come back. Once HOPS is back, the restore's report names, in an upgrade
+  report's words, each icon or background whose picture was in neither the
+  backup nor HOPS's data folder (it is removed) and each tile, folder, tab and
+  dashboard that used it, by dashboard, tab, folder and tile; it now shows the
   plain icon, or what's behind it for a background.
 - **A deleted icon's or background's address answers "not found",** as in
   3.1, although HOPS keeps its file while a backup uses it; a restore that

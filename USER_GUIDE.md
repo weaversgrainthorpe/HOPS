@@ -3554,7 +3554,7 @@ pointer over it.
   default) are refused, and so is a `.db.gz` that unpacks to more than that; that is the one size limit, and a
   picture inside a backup is never refused for its size. A `.zip` with a picture missing from inside it, or
   something in it that isn't a whole picture, is added without that picture, and says so (for example *1 picture
-  it uses wasn't in the file whole, so HOPS kept the backup without it.*): if you restore it, each tile, folder,
+  it uses was missing or damaged in the file, so HOPS kept the backup without it.*): if you restore it, each tile, folder,
   tab or dashboard that used that picture shows the plain icon or background, and the restore's report names
   each one. A `.zip` whose data is missing or damaged, or that can't be unpacked, is refused and nothing is added:
   use an undamaged copy, for example download it again from the HOPS it came from. A backup with a password in it (from
@@ -3609,13 +3609,16 @@ pointer over it.
   backup (…): 2 things to look at.*, or *nothing for you to do*. Click **Show
   the report** in it to see each thing, under *You may want to look at* and
   *Nothing to do*: for a backup an older HOPS made, each change converting it
-  made; each tile, folder, tab or dashboard whose icon or background picture
-  was in neither the backup nor HOPS's data folder, by dashboard, tab, folder
-  and tile name (it now shows the plain icon, or what's behind it for a
-  background); anything of today's HOPS couldn't carry over; and any damage
-  the data had before the restore. **Download** saves the same report as a
+  made; each icon or background whose picture was in neither the backup nor
+  HOPS's data folder, which is removed from **Settings › Icons** or
+  **Settings › Backgrounds**, and each tile, folder, tab or dashboard that used
+  it, by dashboard, tab, folder and tile name (it now shows the plain icon, or
+  what's behind it for a background), with the clicks to choose another, in
+  the same words as an upgrade's report; anything of today's HOPS couldn't
+  carry over; and any damage the data had before the restore. Only this
+  restore's report is shown: an upgrade's report the backup holds isn't. **Download** saves the same report as a
   text file, and HOPS also writes it to the `reports` folder of its data
-  folder, named like `hops-restore-report-2026-12-08-101500.txt`; the notice
+  folder (**About HOPS** shows where that is), named like `hops-restore-report-2026-12-08-101500.txt`; the notice
   names the file, or says HOPS couldn't save it there (the report on screen is
   whole either way). Backups don't hold these report files. If HOPS couldn't
   read its list of backups from the data it had, the report says so, and the
@@ -4438,8 +4441,9 @@ each thing: the ones you may want to look at come first, under *You may want
 to look at*, and the rest under *Nothing to do*. The report also names the
 dashboards the upgrade added (see [The Sample](#the-sample)) and
 any picture it couldn't keep. **Download** saves the same report as a text
-file, and HOPS also writes it to the `reports` folder of its data folder,
-named like `hops-upgrade-report-2026-12-08-175302.txt`; the notice names the
+file, and HOPS also writes it to the `reports` folder of its data folder
+(**About HOPS** shows where that is), with the same words and times as on
+screen, named like `hops-upgrade-report-2026-12-08-175302.txt`; the notice names the
 file, or says HOPS couldn't save it there (the report on screen is whole
 either way, and HOPS tries again when it next starts). Backups don't hold
 these report files. Each line starts with where (*Dashboard "Home", tab "Apps"*,
