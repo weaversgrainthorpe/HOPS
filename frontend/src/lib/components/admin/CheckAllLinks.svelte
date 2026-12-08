@@ -42,6 +42,7 @@
   import { deleteReportTiles, whereIsTile, reportPath } from '$lib/editor/reportActions';
   import type { RowChange } from './ReportRowActions.svelte';
   import ReportRow from '$lib/components/shared/ReportRow.svelte';
+  import { insideRefusedText, insideSummaryText, insideUnknownText } from '$lib/utils/frameCheck';
 
   let { onwatched }: { onwatched?: () => void } = $props();
 
@@ -286,7 +287,12 @@
   function dropRows(ids: Iterable<string>) {
     const gone = new Set(ids);
     if (!check || gone.size === 0) return;
-    check = { ...check, failed: check.failed.filter((f) => !gone.has(f.id)) };
+    const keep = (l: LinkCheckFailure[]) => l.filter((f) => !gone.has(f.id));
+    check = {
+      ...check,
+      failed: keep(check.failed),
+      insideHops: { ...check.insideHops, refused: keep(check.insideHops.refused), unknown: keep(check.insideHops.unknown) }
+    };
     const next = { ...ticked };
     for (const id of gone) delete next[id];
     ticked = next;
@@ -301,23 +307,30 @@
     if (!check) return;
     const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
     const gone: string[] = [];
+    const follow = (f: LinkCheckFailure): LinkCheckFailure => {
+      if (f.gone) return f;
+      const p = whereIsTile(f.id);
+      if (!p) {
+        gone.push(f.id);
+        return { ...f, gone: true };
+      }
+      const moved = p.dashboard.id !== f.dashboardId || p.tabId !== f.tabId || !sameList(p.folderIds, f.folderIds);
+      const url = p.tile.link?.url ?? '';
+      return {
+        ...f, name: p.tile.name ?? f.name, dashboardId: p.dashboard.id, dashboardName: p.dashboard.name,
+        dashboardPath: p.dashboard.path, tabId: p.tabId, folderIds: p.folderIds, path: p.path,
+        moved: f.moved || moved, nowUrl: url !== f.url ? url : undefined
+      };
+    };
+    const followInside = (f: LinkCheckFailure): LinkCheckFailure => {
+      const n = follow(f);
+      return n.gone ? n : { ...n, notInside: whereIsTile(f.id)?.tile.link?.openMode !== 'iframe' };
+    };
+    const inside = check.insideHops;
     check = {
       ...check,
-      failed: check.failed.map((f) => {
-        if (f.gone) return f;
-        const p = whereIsTile(f.id);
-        if (!p) {
-          gone.push(f.id);
-          return { ...f, gone: true };
-        }
-        const moved = p.dashboard.id !== f.dashboardId || p.tabId !== f.tabId || !sameList(p.folderIds, f.folderIds);
-        const url = p.tile.link?.url ?? '';
-        return {
-          ...f, name: p.tile.name ?? f.name, dashboardId: p.dashboard.id, dashboardName: p.dashboard.name,
-          dashboardPath: p.dashboard.path, tabId: p.tabId, folderIds: p.folderIds, path: p.path,
-          moved: f.moved || moved, nowUrl: url !== f.url ? url : undefined
-        };
-      })
+      failed: check.failed.map(follow),
+      insideHops: { ...inside, refused: inside.refused.map(followInside), unknown: inside.unknown.map(followInside) }
     };
     if (gone.some((id) => ticked[id])) {
       const next = { ...ticked };
@@ -331,6 +344,15 @@
     if (!check) return;
     if (c.kind === 'deleted') return dropRows([c.id]);
     if (c.kind === 'gone' || c.kind === 'conflict') return syncWithDashboards();
+    const after = c.after;
+    // An Inside HOPS row follows the edit too: another address isn't tested yet; another way of opening is said.
+    const editedInside = (f: LinkCheckFailure): LinkCheckFailure => {
+      if (f.id !== c.id) return f;
+      const url = after.link?.url ?? '';
+      return { ...f, name: after.name ?? f.name, nowUrl: url !== f.url ? url : undefined, notInside: after.link?.openMode !== 'iframe' };
+    };
+    const i = check.insideHops;
+    check = { ...check, insideHops: { ...i, refused: i.refused.map(editedInside), unknown: i.unknown.map(editedInside) } };
     check = {
       ...check,
       failed: check.failed.map((f) => {
@@ -378,6 +400,8 @@
   }
 
   const where = (f: LinkCheckFailure) => reportPath(f.path);
+  const inside = $derived(check?.insideHops);
+  const insideSummary = $derived(inside ? insideSummaryText(inside) : '');
 
   function stoppedText(f: LinkCheckFailure): string {
     switch (f.stoppedBy) {
@@ -660,8 +684,46 @@
       </div>
       {/if}
     {/if}
+
+    <!-- Tiles set to open Inside HOPS (R3.6-IH): the same request read the site's answer. Those whose site doesn't let
+         other pages show it, then those HOPS couldn't tell about; each group only when it has a tile. -->
+    {#if inside && inside.refused.length > 0}
+      {@render insideGroup('Won’t open inside HOPS', insideRefusedText(inside.refused.length), inside.refused, 'refused')}
+    {/if}
+    {#if inside && inside.unknown.length > 0}
+      {@render insideGroup('Couldn’t check whether these open inside HOPS', insideUnknownText(inside.unknown.length), inside.unknown, 'unknown')}
+    {/if}
+    {#if insideSummary}<p class="muted" data-inside-summary>{insideSummary}</p>{/if}
   {/if}
 </div>
+
+{#snippet insideGroup(title: string, explain: string, list: LinkCheckFailure[], kind: 'refused' | 'unknown')}
+  <div class="report-group" data-inside-group={kind}>
+    <div class="head"><strong>{title}</strong></div>
+    <p class="muted">{explain}</p>
+    <ul class="report-rows" aria-label={title}>
+      {#each list as f (f.id)}
+        <ReportRow name={f.name} path={where(f)} tile={f} address={f.url} gone={goneWhy(f)} onchanged={rowChanged} faded={!!f.gone}
+          data-inside-row={f.id}>
+          <span class="detail"><code>{f.url}</code></span>
+          {#if kind === 'unknown'}<span class="detail" data-reason>{f.reason || NO_REASON}</span>{/if}
+          {#if f.gone}
+            <span class="note" data-gone>Deleted after this check ran: there is nothing to locate, edit or delete.</span>
+          {/if}
+          {#if f.moved && !f.gone}
+            <span class="note" data-moved>Moved since the check: it is now in {where(f)}, and Locate goes there.</span>
+          {/if}
+          {#if f.nowUrl !== undefined && !f.gone}
+            <span class="note" data-now-url>Its address changed since the check: now <code>{f.nowUrl || '(none)'}</code>. Check again to test it.</span>
+          {/if}
+          {#if f.notInside && !f.gone}
+            <span class="note" data-not-inside>It no longer opens Inside HOPS, so this doesn't affect it now: nothing to do.</span>
+          {/if}
+        </ReportRow>
+      {/each}
+    </ul>
+  </div>
+{/snippet}
 
 <style>
   .check-all {
@@ -700,6 +762,12 @@
   }
   .headline {
     font-weight: 600;
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    align-items: baseline;
   }
   .provenance {
     margin-top: 0.75rem;

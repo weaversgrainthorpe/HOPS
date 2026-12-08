@@ -13,7 +13,7 @@ const fail = (id: string) => ({
 });
 const check = (over: Partial<LinkCheck>): LinkCheck => ({
   id: 'x', state: 'done', total: 0, checked: 0, sshTotal: 0, answered: 0, failed: [], notChecked: none,
-  startedAt: '2026-11-11T00:00:00Z', ...over
+  insideHops: { checked: 0, refused: [], unknown: [], unanswered: 0 }, startedAt: '2026-11-11T00:00:00Z', ...over
 });
 
 describe('summaryText', () => {

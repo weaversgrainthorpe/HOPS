@@ -100,7 +100,8 @@ const failure = (id: string, name: string): api.LinkCheckFailure => ({
 });
 const lastCheck = (failed: api.LinkCheckFailure[]): api.LinkCheck => ({
   id: 's1', state: 'done', total: 2, checked: 2, sshTotal: 0, answered: 0, failed,
-  notChecked: { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 }, startedAt: '2026-11-12T00:00:00Z'
+  notChecked: { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 }, startedAt: '2026-11-12T00:00:00Z',
+  insideHops: { checked: 0, refused: [], unknown: [], unanswered: 0 }
 });
 
 /** The element `sel` matches, once drawn (waitFor retries only on a throw). */

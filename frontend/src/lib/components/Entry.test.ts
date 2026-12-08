@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { readFileSync } from 'node:fs';
@@ -526,5 +526,23 @@ describe('Entry: a drooping Pinned note', () => {
       expect(box(container).style.transform).toBe('');
       unmount();
     }
+  });
+});
+
+// R3.6-IH: the Inside HOPS window's "Blank?" line opens the tile's own address in a new tab, and closes the window.
+describe('Entry: Inside HOPS', () => {
+  it("Open in a new tab opens the tile's address in a new tab and closes the window", async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    render(Entry, { entry: { ...entry, name: 'Framed', link: { url: 'https://nas.example.lan/', statusCheck: false, openMode: 'iframe' } } });
+    await tick();
+    await fireEvent.click(screen.getByText('Framed'));
+    await tick();
+    expect(screen.getByRole('dialog').textContent).toContain('Blank? This site may not allow being shown inside HOPS.');
+    expect(open).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Open in a new tab' }));
+    expect(open).toHaveBeenCalledWith('https://nas.example.lan/', '_blank', 'noopener,noreferrer');
+    await tick();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    open.mockRestore();
   });
 });

@@ -2552,6 +2552,19 @@ export interface LinkCheckFailure {
   moved?: boolean;
   /** …the tile's address now, when it isn't the one tested. */
   nowUrl?: string;
+  /** (An Inside HOPS row) the tile no longer opens Inside HOPS. */
+  notInside?: boolean;
+}
+
+/**
+ * The tiles set to open Inside HOPS, from a check: those whose site doesn't let other pages show it, those whose
+ * answer couldn't be read (`reason` says why), and how many didn't answer at all (listed with `failed`).
+ */
+export interface LinkCheckInside {
+  checked: number;
+  refused: LinkCheckFailure[];
+  unknown: LinkCheckFailure[];
+  unanswered: number;
 }
 
 /** The tiles a scan did not probe, by why. */
@@ -2581,11 +2594,14 @@ export interface LinkCheck {
   finishedAt?: string;
   /** A kept check couldn't be compared with the dashboards now (gone/moved/watched are as of the check). */
   compareError?: string;
+  /** The tiles set to open Inside HOPS. */
+  insideHops: LinkCheckInside;
 }
 
 function linkCheckOf(resp: unknown): LinkCheck {
   const v = resp as LinkCheck | null;
-  if (!v || typeof v.id !== 'string' || typeof v.state !== 'string' || !Array.isArray(v.failed) || !v.notChecked) {
+  if (!v || typeof v.id !== 'string' || typeof v.state !== 'string' || !Array.isArray(v.failed) || !v.notChecked ||
+    !v.insideHops || !Array.isArray(v.insideHops.refused) || !Array.isArray(v.insideHops.unknown)) {
     throw new Error('the server sent an unreadable answer');
   }
   return v;
@@ -2608,4 +2624,20 @@ export async function getLinkCheck(id: string): Promise<LinkCheck> {
 
 export async function cancelLinkCheck(id: string): Promise<LinkCheck> {
   return linkCheckOf(await fetchAPI(`/dead-links/check-all?id=${encodeURIComponent(id)}`, { method: 'DELETE' }));
+}
+
+/**
+ * Whether a site lets HOPS show it Inside HOPS: opens (as far as HOPS can tell), refuses, or HOPS couldn't check
+ * (`reason`, a lower-case clause in plain words).
+ */
+export interface FrameVerdict {
+  state: 'opens' | 'refuses' | 'unknown';
+  reason?: string;
+}
+
+/** The tile dialog's check (POST /api/frame-check): HOPS asks the site once and reads its answer's headers. */
+export async function checkFrame(url: string): Promise<FrameVerdict> {
+  const v = (await fetchAPI('/frame-check', { method: 'POST', body: JSON.stringify({ url }) })) as FrameVerdict | null;
+  if (!v || (v.state !== 'opens' && v.state !== 'refuses' && v.state !== 'unknown')) throw new Error('the server sent an unreadable answer');
+  return v;
 }

@@ -20,7 +20,11 @@
   import ColourBlock from '../editor/ColourBlock.svelte';
   import TileIconField from './TileIconField.svelte';
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
-  import { lookupAddress, addFoundIcon } from '$lib/utils/api';
+  import { lookupAddress, addFoundIcon, checkFrame, type FrameVerdict } from '$lib/utils/api';
+  import { FRAME_CHECKING, frameAskFailed, frameAskFailedNotice, frameLine, frameNotice, type FrameLine } from '$lib/utils/frameCheck';
+  import { errorReasonInline } from '$lib/utils/errors';
+  import { toast } from '$lib/stores/toast';
+  import { safeFrameUrl } from '$lib/utils/url';
   import { addPictureEntry } from '$lib/stores/editSession';
   import { NO_ICON, hasIcon } from '$lib/icons/iconPointer';
   import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, withHttps, type Suggested } from '$lib/utils/addressLookup';
@@ -184,6 +188,9 @@
     suggested = null;
     lookupStatus = '';
     lookupFailed = false;
+    frameFor = '';
+    frameAsk = null;
+    frameShown = null;
     resetScript(entry);
     // The form as opened: Duplicate copies the SAVED tile, so it waits while this differs.
     baseline = untrack(formSnapshot);
@@ -470,6 +477,7 @@
     if (full !== null) link.url = full;
     urlShowError = true;
     void lookUpAddress();
+    checkFrameNow();
   }
 
   /**
@@ -485,6 +493,60 @@
       e.preventDefault();
       void lookUpAddress();
     }
+  }
+
+  // Inside HOPS (R3.6-IH): some sites don't let other pages show them, and the window then stays blank with nothing
+  // to say why. When Inside HOPS is chosen (or the address is left while it is), HOPS asks the site once and reads its
+  // answer: it opens, it doesn't (say so, and what to choose instead), or HOPS couldn't check (and why). Never blocks
+  // saving. Saved before the answer came (or without one): the answer comes as a notice when it needs attention.
+  /** The address the last check was for ('' = none), its answer as it will be shown, and the request itself. */
+  let frameFor = $state('');
+  let frameShown = $state<FrameLine | null>(null);
+  /** HOPS's answer as the dialog line, with the answer itself (or why HOPS couldn't be asked). */
+  type FrameAnswer = FrameLine & { verdict?: FrameVerdict; why?: string };
+  let frameAsk: Promise<FrameAnswer> | null = null;
+  /** The address to ask about: a web address, while Inside HOPS is chosen for a link tile; else null. */
+  function frameTarget(): string | null {
+    if (kind !== 'link' || openMode !== 'iframe' || sshLike) return null;
+    const url = safeFrameUrl((link.url ?? '').trim());
+    return url && /^https?:\/\//i.test(url) ? url : null; // a HOPS page (/…) is HOPS's own: nothing to ask
+  }
+  /** Asks HOPS about `url` (once per address), showing the line while the dialog is open. */
+  function askFrame(url: string) {
+    if (frameFor === url && frameAsk) return frameAsk;
+    frameFor = url;
+    frameShown = null;
+    const ask: Promise<FrameAnswer> = checkFrame(url).then(
+      (v): FrameAnswer => ({ ...frameLine(v), verdict: v }),
+      (e): FrameAnswer => ({ ...frameAskFailed(errorReasonInline(e)), why: errorReasonInline(e) })
+    );
+    frameAsk = ask;
+    void ask.then((line) => {
+      if (frameAsk === ask && frameFor === url) frameShown = { text: line.text, warn: line.warn };
+    });
+    return ask;
+  }
+  /** Inside HOPS chosen, or the address left: ask when there is something new to ask; otherwise the line goes. */
+  function checkFrameNow() {
+    const url = frameTarget();
+    if (!url) {
+      frameFor = '';
+      frameAsk = null;
+      frameShown = null;
+      return;
+    }
+    if (url !== frameFor) void askFrame(url);
+  }
+  /** Save: the answer the admin hasn't seen yet comes as a notice (only when it needs attention). */
+  function frameAfterSave(name: string) {
+    const url = frameTarget();
+    if (!url) return;
+    const changed = openMode !== (entry.link?.openMode ?? 'newtab') || url !== safeFrameUrl((entry.link?.url ?? '').trim());
+    if (!changed || (frameFor === url && frameShown)) return;
+    void askFrame(url).then((line) => {
+      const text = line.verdict ? frameNotice(name, line.verdict) : frameAskFailedNotice(name, line.why ?? '');
+      if (text) toast.warning(text);
+    });
   }
 
   function pickKind() {
@@ -649,6 +711,7 @@
     }
     // A tile that was another kind loses that kind's own part (cleared, so the save removes it).
     addPickedIcon();
+    if (!isNote && !forRow) frameAfterSave(editedEntry.name ?? '');
     onSave(withCleared(editedEntry, fieldsForType(editedEntry, editedEntry.kind)), sizePicked ? { size: sizeValue as TileSize } : {});
   }
 
@@ -1243,12 +1306,14 @@
               </select>
               <small id="openMode-ssh">SSH tiles open your computer's SSH app, so they can't open inside HOPS.</small>
             {:else}
-              <select id="openMode" bind:value={openMode}>
+              <select id="openMode" bind:value={openMode} onchange={checkFrameNow} aria-describedby="openMode-frame">
                 <option value="newtab">In a new tab</option>
                 <option value="sametab">In this tab</option>
                 <option value="iframe">Inside HOPS (in a window over the dashboard)</option>
                 <option value="popup">Ask each time (new tab or this tab)</option>
               </select>
+              <p id="openMode-frame" class="lookup-status" class:busy={frameFor !== '' && !frameShown} class:warn={frameShown?.warn}
+                role="status" data-testid="open-frame-check">{frameFor !== '' && openMode === 'iframe' ? (frameShown?.text ?? FRAME_CHECKING) : ''}</p>
             {/if}
           </div>
         {/if}
@@ -1425,6 +1490,10 @@
   /* Kept rendered when empty (a live region must exist before its text changes); it takes no room then. */
   .lookup-status.failed {
     color: var(--color-error-text);
+  }
+  /* Inside HOPS won't work, or couldn't be checked: worth the admin's attention, not an error. */
+  .lookup-status.warn {
+    color: var(--color-warning-text);
   }
 
   .modal-actions {
