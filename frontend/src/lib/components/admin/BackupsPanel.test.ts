@@ -165,6 +165,19 @@ describe('BackupsPanel', () => {
     expect(await screen.findByText(/HOPS couldn't make its start-up backup .*permission denied/)).toBeTruthy();
   });
 
+  // Review R26-3 (owner, 2026-12-08: "failure technical details should go"): a backup refused because the database is
+  // damaged says so, with no brackets of what SQLite's check found (that is in HOPS's log).
+  it('a backup refused because the database is damaged: no brackets of the check\'s words', async () => {
+    listed({
+      backups: [backup],
+      problems: [{ kind: 'backup-refused-damaged', trigger: 'startup', at: '2026-10-25T09:00:00Z', reason: '' }]
+    });
+    render(BackupsPanel);
+    const line = await screen.findByText(/wasn't made .*because HOPS's database is damaged/);
+    expect(line.textContent).toMatch(/because HOPS's database is damaged\. HOPS kept every older backup\./);
+    expect(line.textContent).not.toContain('()');
+  });
+
   // Review 3.6c list r19, R19-1 (R5, tenet 12): the clean-up that couldn't delete says where About HOPS is the one way
   // (the ⓘ in the top bar, or in its ☰ menu when the bar is short of room).
   it('a clean-up of deleted pictures that failed says where the data folder is shown, the one way', async () => {

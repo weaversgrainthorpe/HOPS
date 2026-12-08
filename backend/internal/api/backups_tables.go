@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"log/slog"
 	"net/http"
 	"os"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -80,7 +80,7 @@ func (r *Router) withBackupBefore(req *http.Request) (*http.Request, func(ctx co
 		const lead = "Your change was made, but HOPS couldn't make the backup it takes before each change"
 		switch {
 		case errors.As(err, &damaged):
-			warning = lead + ": its database is damaged (" + damaged.Detail + "). " +
+			warning = lead + ": its database is damaged. " + // what the check found: in HOPS's log (review R26-3)
 				"Restore a recent backup on Settings › Backups (the red notice there says which)."
 		case errors.As(err, &busy):
 			warning = "Your change was made, but HOPS didn't make the backup it takes before each change: " + busy.Error() +
@@ -210,7 +210,7 @@ func (r *Router) handleBackupsTables(w http.ResponseWriter, req *http.Request) {
 		made, err := r.backups.Make(req.Context(), store.BackupByYou, "")
 		var damaged *store.DatabaseDamaged
 		if errors.As(err, &damaged) {
-			writeJSONError(w, damagedBackupText(&database.DamagedError{Reason: damaged.Detail}), http.StatusConflict)
+			writeJSONError(w, damagedBackupText(), http.StatusConflict)
 			return
 		}
 		if err != nil {

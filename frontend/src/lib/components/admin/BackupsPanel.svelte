@@ -733,7 +733,7 @@
     if (p.kind === BACKUP_PROBLEMS.backupSkippedBusy) return `HOPS didn't make a backup before a save (${at}): ${p.reason}, so the save went ahead without one. The next save makes one.`;
     if (p.kind === BACKUP_PROBLEMS.backupRefused) {
       const which = p.trigger === REASON.startup ? 'The backup HOPS takes when it starts' : p.trigger === REASON.beforeSave ? 'The backup HOPS takes before each save (the change was saved)' : p.trigger === REASON.byYou ? 'The backup you asked for' : p.trigger === REASON.beforeUpgrade ? 'The safety backup before the upgrade' : 'A backup';
-      return `${which} wasn't made (${at}), because HOPS's database is damaged (${p.reason}). HOPS kept every older backup.`;
+      return `${which} wasn't made (${at}), because HOPS's database is damaged. HOPS kept every older backup.`; // what the check found: in HOPS's log (review R26-3)
     }
     const what =
       p.trigger === REASON.startup ? 'its start-up backup' :

@@ -198,7 +198,9 @@ func (s *BackupService) noteMade(reason string, err error) {
 		case errors.As(err, &busy):
 			fact.Kind, fact.Why = BackupFactBusy, busy.Error()
 		case errors.As(err, &damaged):
-			fact.Kind, fact.Why = BackupFactDamaged, damaged.Detail
+			// The page says "HOPS's database is damaged" from the kind; what the check found is only logged (below, and
+			// where it was found), never shown (review R26-3).
+			fact.Kind, fact.Why = BackupFactDamaged, ""
 		case errors.As(err, &f):
 			fact.Detail = f.Technical
 		}

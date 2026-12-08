@@ -722,3 +722,20 @@ func TestAnUnpinnedUpgradeBackupIsNeverReused(t *testing.T) {
 		t.Fatalf("after unpinning: %v reused=%v %+v", err, reused, again)
 	}
 }
+
+// Review R26-3: a backup refused because the database is damaged keeps no SQLite words in its fact (Settings › Backups
+// says "HOPS's database is damaged" from it); they are in HOPS's log, from where the damage was found.
+func TestARefusedBackupsFactCarriesNoCheckWords(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	if err := RecordDatabaseDamage(ctx, f.db, 5, "full-check", "row 7 missing from index sqlite_autoindex_tiles_1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Make(ctx, backupStartup, ""); err == nil {
+		t.Fatal("a damaged database was backed up")
+	}
+	fact := f.s.Facts().Backup
+	if fact == nil || fact.Kind != BackupFactDamaged || strings.Contains(fact.Why, "row 7") {
+		t.Fatalf("fact = %+v", fact)
+	}
+}

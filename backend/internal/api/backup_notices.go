@@ -68,10 +68,12 @@ func damagedNoticeText(reason, since string) string {
 		"Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.", reason, since)
 }
 
-// damagedBackupText is the manual backup's refusal while the database is damaged.
-func damagedBackupText(e *database.DamagedError) string {
-	return fmt.Sprintf("No backup was made: HOPS's database is damaged (%s), and a backup of it would be damaged too. Every older backup is kept. "+
-		"Restore a recent one: in the list below, click "+database.RestoreButton+" on the row of one made before the time the red notice at the top of the page gives.", e.Reason)
+// damagedBackupText is the manual backup's refusal while the database is damaged. What the check found is not said
+// here (review R26-3; owner, 2026-12-08: "failure technical details should go"): it is in HOPS's log, from where the
+// damage was found, and Settings › Database lists it.
+func damagedBackupText() string {
+	return "No backup was made: HOPS's database is damaged, and a backup of it would be damaged too. Every older backup is kept. " +
+		"Restore a recent one: in the list below, click " + database.RestoreButton + " on the row of one made before the time the red notice at the top of the page gives."
 }
 
 // backupRefusedWhat names the backup that wasn't made.
@@ -234,8 +236,9 @@ func backupProblemWords(p database.BackupProblem) notice {
 			Link:  backupsPageLink,
 		}
 	case database.ProblemBackupRefused:
-		text = fmt.Sprintf("%s wasn't made (%s), because HOPS's database is damaged (%s). HOPS kept every older backup. "+
-			"Restore a recent one: on Settings › Backups, click "+database.RestoreButton+" on the row of the one you want.", backupRefusedWhat(p.Trigger), at, p.Reason)
+		// What the check found is in HOPS's log, not here (review R26-3).
+		text = fmt.Sprintf("%s wasn't made (%s), because HOPS's database is damaged. HOPS kept every older backup. "+
+			"Restore a recent one: on Settings › Backups, click "+database.RestoreButton+" on the row of the one you want.", backupRefusedWhat(p.Trigger), at)
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "error", Sticky: true, Link: backupsPageLink}
 	case database.ProblemNoticesUnsaved:
 		text = fmt.Sprintf("%s (%s). Check that HOPS can write to its backups folder.", capitalize(p.Reason), at)

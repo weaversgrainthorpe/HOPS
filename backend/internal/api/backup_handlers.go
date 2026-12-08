@@ -114,8 +114,9 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 		backupPath := made.Path
 		var damaged *database.DamagedError
 		if errors.As(err, &damaged) {
-			// Refused on purpose (Task 169): the reason, and what to do, in the dialog.
-			writeJSONError(w, damagedBackupText(damaged), http.StatusConflict)
+			// Refused on purpose (Task 169): what to do, in the dialog; what the check found, in the log (review R26-3).
+			slog.Warn("no backup made: the database is damaged", "component", "backup", "detail", damaged.Reason)
+			writeJSONError(w, damagedBackupText(), http.StatusConflict)
 			return
 		}
 		if err != nil {
