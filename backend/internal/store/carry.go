@@ -29,12 +29,15 @@ import (
 //     database's; review 1, ruling 2; review 2, R2-1), the damage kept as history in a notice. A staged file that can't take a
 //     group is refused, naming the backup;
 //  4. cleared:  sign-ins, secrets and status results emptied, whether or not the backup was scrubbed (R17, R3);
-//  5. lost-said: a notice for each group lost, and for the save counts if they were guessed;
+//  5. lost-said: a line of the restore's report for each group lost, and for the save counts if they were guessed;
 //  6. revisions: every restored dashboard's revision raised past the live highest;
 //  7. missing-pictures: an earlier notice of missing pictures goes (R3), and a picture the restored data
-//     needs whose file isn't on disk is listed afresh (Check database offers Remove later): never cleared,
-//     never a failed restore;
-//  8. keys:     PRAGMA foreign_key_check; then commit.
+//     needs whose file isn't on disk (in neither the backup nor the data folder) is made plain (round 29, owner
+//     "a"): each use cleared, the icon or background gone, each place a line of the restore's report; one that
+//     can't be looked for is a line too, left as it is; never a failed restore;
+//  8. report:   the restore's one report (writeRestoreReport): its conversion's list, the lines above, and the
+//     notices this carry raised folded in;
+//  9. keys:     PRAGMA foreign_key_check; then commit.
 //
 // A crash at any step leaves the live file untouched (it is only read) and the staged file without any of
 // the carry (the transaction never committed; a power cut's hot journal is rolled back when the file is next
