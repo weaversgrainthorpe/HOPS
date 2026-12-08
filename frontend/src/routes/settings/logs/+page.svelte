@@ -1,5 +1,6 @@
 <script lang="ts">
   import { dateStyle } from '$lib/utils/dateTime';
+  import { LOG_FILE_WHERE } from '$lib/utils/reportWhere';
   import { countWords } from '$lib/utils/formatCount';
   import Icon from '@iconify/svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
@@ -126,7 +127,7 @@
 </header>
 <p class="lede">
   What HOPS has noted since it last started (up to the last {data?.capacity ?? 2000} lines). Passwords and other secrets
-  are hidden. The full log is kept on the computer running HOPS (Linux: journalctl -u hops; Docker: docker logs hops).
+  are hidden. The full log is kept on the computer running HOPS: {LOG_FILE_WHERE}.
 </p>
 
 <div class="controls">

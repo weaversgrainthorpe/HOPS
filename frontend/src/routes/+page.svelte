@@ -11,6 +11,7 @@
   import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '$lib/stores/phoneScreen';
   import ViewerNotice from '$lib/components/ViewerNotice.svelte';
   import { visibleDashboards } from '$lib/stores/viewerVisible';
+  import { REPORT_WITH_LOG_FILE } from '$lib/utils/reportWhere';
 
   // "/" shows a dashboard: it forwards to the first one, in display order (for someone not signed in, or on a
   // narrow screen, the first that isn't Admin only: viewerVisible, Task 93). The admin
@@ -47,7 +48,12 @@
       {#if $backendStatus.status === 'offline'}
         <p class="muted">The HOPS server can't be reached. Check that it's running and your network is up.</p>
       {:else if $backendStatus.status === 'error'}
-        <p class="muted">The HOPS server was reached but answered with an error. Sign in and open Settings › Logs, or see the log on the computer running HOPS (Linux: journalctl -u hops; Docker: docker logs hops).</p>
+        <!-- Settings may not open while the server answers with errors, so the report request says where HOPS's log is,
+             as the can't-start page does (review R27-3). -->
+        <p class="muted">
+          The HOPS server was reached but answered with an error. Click Retry. If it keeps happening, please report it at
+          <a href="https://github.com/weaversgrainthorpe/HOPS/issues">github.com/weaversgrainthorpe/HOPS/issues</a>, {REPORT_WITH_LOG_FILE}.
+        </p>
       {/if}
       <div class="actions">
         <ActionButton action="retry" onclick={() => { backendStatus.check(); void loadConfig({ dashboard: '' }); }} />

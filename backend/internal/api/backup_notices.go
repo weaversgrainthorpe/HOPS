@@ -63,9 +63,12 @@ var databasePageLink = &noticeLink{Href: "/settings/database", Label: "Settings 
 
 // damagedNoticeText is THE words for a damaged database (Task 169): the
 // notice, and a manual backup's refusal. since is when it was first found.
-func damagedNoticeText(reason, since string) string {
-	return fmt.Sprintf("HOPS's database is damaged (%s). Restore a recent backup: on Settings › Backups, click "+database.RestoreButton+" on the row of one from before %s. "+
-		"Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.", reason, since)
+// What the check found is not said here (review R27-4; owner, 2026-12-08:
+// "failure technical details should go"): HOPS's log has it, from where the
+// damage was found, and Settings › Database lists it.
+func damagedNoticeText(since string) string {
+	return fmt.Sprintf("HOPS's database is damaged. Restore a recent backup: on Settings › Backups, click "+database.RestoreButton+" on the row of one from before %s. "+
+		"Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.", since)
 }
 
 // damagedBackupText is the manual backup's refusal while the database is damaged. What the check found is not said
@@ -176,7 +179,7 @@ func backupProblemWords(p database.BackupProblem) notice {
 		// Red (Task 169): HOPS keeps running, so the admin can reach the restore.
 		return notice{
 			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
-			Text:   damagedNoticeText(p.Reason, at),
+			Text:   damagedNoticeText(at),
 			Level:  "error",
 			Sticky: true,
 			Link:   backupsPageLink,

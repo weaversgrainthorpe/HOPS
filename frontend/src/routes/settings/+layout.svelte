@@ -250,7 +250,8 @@
       {/if}
 
       {#if $migrationFailure}
-        <!-- On top: the stored config could not be migrated; Backups is the remedy. -->
+        <!-- On top: the stored data could not be upgraded, and HOPS changed nothing; the page says what to do (start the
+             HOPS you had before), and Settings › Backups lists the backups to download. -->
         <MigrationFailed onSettingsPage signedIn={ready} onBackupsPage={$page.url.pathname === '/settings/backups'} />
       {/if}
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { REPORT_WHERE, REPORT_ISSUE_LABEL, ABOUT_BUTTON_WHERE, REPORT_WITH_LOG_FILE, LOGS_HAVE_REASON, IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
+import { REPORT_WHERE, REPORT_ISSUE_LABEL, ABOUT_BUTTON_WHERE, REPORT_WITH_LOG_FILE, LOGS_HAVE_REASON, IF_IT_KEEPS_HAPPENING, LOG_FILE_WHERE, IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE } from '$lib/utils/reportWhere';
 
 // Review 3.6c list r18, R18-1 (R29 7, R5, tenet 12): every message that asks the reader to report a problem says where,
 // in one wording, one source per side: REPORT_WHERE here, plainerr.ReportWhere on the server (the same words).
@@ -96,6 +96,19 @@ describe('where to report a problem', () => {
     // The one request for a report after a step the reader can take (review R26-4).
     expect(goConst(go, 'IfItKeepsHappening')).toBe(IF_IT_KEEPS_HAPPENING);
     expect(IF_IT_KEEPS_HAPPENING).toBe(`if it keeps happening, please report it in ${REPORT_WHERE}, with what Settings › Logs shows (until HOPS next restarts)`);
+  });
+
+  // Review R27-3: where HOPS's log is on its computer, said one way (no command on screen), and the one report request
+  // where Settings › Logs can't be opened (signing in failed).
+  it('where the log file is, and the request that names it, are the same words on both sides', () => {
+    const go = readFileSync(GO, 'utf8');
+    expect(LOG_FILE_WHERE).toBe('the Installation & Deployment Guide, Logs, says where it is');
+    expect(REPORT_WITH_LOG_FILE).toBe(`with HOPS's log: ${LOG_FILE_WHERE}`);
+    expect(IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE).toBe(
+      `if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with HOPS's log: the Installation & Deployment Guide, Logs, says where it is`
+    );
+    expect(goConst(go, 'LogFileWhere')).toBe(LOG_FILE_WHERE);
+    expect(goConst(go, 'IfItKeepsHappeningWithLogFile')).toBe(IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE);
   });
 
   it('every browser message that asks for a report says where', () => {

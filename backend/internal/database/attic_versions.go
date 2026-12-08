@@ -895,7 +895,7 @@ func (bm *BackupManager) failedProblem(failed []string) *BackupProblem {
 	if c := plainerr.Cause(errors.New(list)); c != "" {
 		reason += ": " + c
 	}
-	return &BackupProblem{Kind: ProblemAtticDeleteFailed, At: time.Now(), Reason: reason + " (the list is in Settings › Logs)"}
+	return &BackupProblem{Kind: ProblemAtticDeleteFailed, At: time.Now(), Reason: reason + "; " + plainerr.LogsHaveReason}
 }
 
 func pluralThings(n int) string { return counted.Words(n, "source", "sources") }

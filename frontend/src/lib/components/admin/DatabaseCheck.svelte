@@ -214,7 +214,7 @@
     {#if view === 'damaged'}
       <div class="alert-error" role="alert" data-testid="database-check-damaged">
         <p>
-          HOPS's database is damaged ({damaged?.reason ?? last?.damagedReason ?? 'part of the file can\'t be read'}). Restore a recent
+          HOPS's database is damaged. Restore a recent
           backup: on <a href="/settings/backups">Settings › Backups</a>, click {RESTORE_BUTTON} on the row of one made before {damaged ? when(damaged.since) : 'the damage was found'}.
           Until then HOPS keeps running, makes no new backups and deletes no old ones. Nothing was changed.
           {#if damaged?.byFull && last && last.physical === PHYSICAL_STATE.sound}

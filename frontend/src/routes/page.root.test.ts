@@ -13,6 +13,9 @@ vi.mock('$lib/utils/api', async () => ({
 import { goto } from '$app/navigation';
 import { config, configLoading, configError, migrationFailure } from '$lib/stores/config';
 import { isAuthenticated } from '$lib/stores/auth';
+import { backendStatus } from '$lib/stores/backendStatus';
+import { getBackendVersion } from '$lib/utils/api';
+import { REPORT_WITH_LOG_FILE } from '$lib/utils/reportWhere';
 import Page from './+page.svelte';
 import type { Config } from '$lib/types';
 
@@ -201,5 +204,24 @@ describe('/ (the home page)', () => {
 		expect(link.getAttribute('href')).toBe('/settings/backups'); // review R26-6: the link goes to the page it names
 		expect(screen.queryByText('No dashboards yet')).toBeNull();
 		expect(gotoMock).not.toHaveBeenCalled();
+	});
+
+	// Review R27-3: the server answered with an error, so Settings may not open: a real step, then the one report request
+	// that says where HOPS's log is (as the can't-start page does), never a command or "open Settings › Logs".
+	it('the server answered with an error: Retry, then the report request with where the log is', async () => {
+		vi.mocked(getBackendVersion).mockResolvedValueOnce({} as never);
+		await backendStatus.check();
+		configError.set("HOPS couldn't load your dashboards.");
+		configLoading.set(false);
+		render(Page);
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent).toContain(
+			`The HOPS server was reached but answered with an error. Click Retry. If it keeps happening, please report it at github.com/weaversgrainthorpe/HOPS/issues, ${REPORT_WITH_LOG_FILE}.`
+		);
+		expect(alert.textContent).not.toMatch(/journalctl|docker logs|open Settings › Logs/);
+		expect(screen.getByRole('link', { name: 'github.com/weaversgrainthorpe/HOPS/issues' }).getAttribute('href')).toBe(
+			'https://github.com/weaversgrainthorpe/HOPS/issues'
+		);
+		backendStatus.reset();
 	});
 });

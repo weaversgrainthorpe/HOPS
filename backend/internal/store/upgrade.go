@@ -149,9 +149,10 @@ func ReleaseOf(v string) string {
 const (
 	upgradeNewerWhat = "This data was last used by a HOPS this one doesn't know (perhaps a newer one), so HOPS " +
 		"didn't change it"
-	upgradeNewerToDo   = "Start the HOPS that last used this data again"
-	upgradeCorruptWhat = "HOPS couldn't read your saved dashboards: they aren't in a form any HOPS wrote, so HOPS " +
-		"didn't change anything"
+	upgradeNewerToDo = "Start the HOPS that last used this data again"
+	// upgradeCorruptWhat: why they can't be read is in the log (Technical); saying no HOPS wrote them would contradict
+	// UpgradeRejectedToDo (review R27-5).
+	upgradeCorruptWhat = "HOPS couldn't read your saved dashboards, so it didn't change anything"
 	// UpgradeRejectedToDo: an upgrade that can't be made is rejected, leaving the data as it was, and the HOPS the admin
 	// had before still opens it (owner, 2026-12-08: "if they cannot be fixed the import (upgrade) is rejected"; no
 	// Restore-while-failed). The page then asks for a report, once (AsksForReport).

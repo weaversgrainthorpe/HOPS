@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io"
 	"log/slog"
 	"net/http"
@@ -103,7 +104,7 @@ func (r *Router) helperAuth(w http.ResponseWriter, req *http.Request) (helpers.H
 	}
 	if err != nil {
 		slog.Error("helper credential check failed", "component", "helpers", "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't check the helper's credential. See HOPS's log.")
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't check the helper's credential. "+plainerr.TryAgain)
 		return h, false
 	}
 	return h, true
@@ -148,7 +149,7 @@ func (r *Router) handleHelperPair(w http.ResponseWriter, req *http.Request) {
 	}
 	if err != nil {
 		slog.Error("helper pairing failed", "component", "helpers", "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the pairing. See HOPS's log.")
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the pairing. "+plainerr.TryAgain)
 		return
 	}
 	if id == body.HelperID {
@@ -285,7 +286,7 @@ func (r *Router) handleHelperReport(w http.ResponseWriter, req *http.Request) {
 		hello.Name, hello.HelperID, hello.MoveProof = "", "", ""
 		if err := r.helperStore.SaveHello(h.ID, hello, now); err != nil {
 			slog.Error("couldn't store a helper's hello", "component", "helpers", "helper", h.ID, "error", err)
-			writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the hello. See HOPS's log.")
+			writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the hello. "+plainerr.TryAgain)
 			return
 		}
 		gen := r.helperReg.Hello(h.ID, hello.Link)
@@ -304,7 +305,7 @@ func (r *Router) handleHelperReport(w http.ResponseWriter, req *http.Request) {
 		}
 		if err := r.helperStore.SaveActions(h.ID, l, now); err != nil {
 			slog.Error("couldn't store a helper's actions", "component", "helpers", "helper", h.ID, "error", err)
-			writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the actions. See HOPS's log.")
+			writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the actions. "+plainerr.TryAgain)
 			return
 		}
 		r.helperReg.Deliver(h.ID, rep.Actions.ID, helpers.Listing(l))
@@ -378,7 +379,7 @@ func (r *Router) handleHelpersList(w http.ResponseWriter, req *http.Request) {
 	list, err := r.helperStore.List()
 	if err != nil {
 		slog.Error("couldn't list helpers", "component", "helpers", "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read its list of computers. See HOPS's log.")
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read its list of computers. "+plainerr.ReloadAgain)
 		return
 	}
 	out := make([]helperView, 0, len(list))
@@ -423,7 +424,7 @@ func (r *Router) handleHelperCode(w http.ResponseWriter) {
 	code, exp, err := r.helperStore.MintCode(now)
 	if err != nil {
 		slog.Error("couldn't make a pairing code", "component", "helpers", "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't make a pairing code. See HOPS's log.")
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't make a pairing code. "+plainerr.TryAgain)
 		return
 	}
 	slog.Info("pairing code made", "component", "helpers", "expires", hopstime.Stamp(exp))
@@ -448,12 +449,12 @@ func (r *Router) handleHelperRename(w http.ResponseWriter, req *http.Request, id
 		return
 	case err != nil:
 		slog.Error("couldn't rename a helper", "component", "helpers", "helper", id, "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't rename it. See HOPS's log.")
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't rename it. "+plainerr.TryAgain)
 		return
 	}
 	h, err := r.helperStore.Get(id)
 	if err != nil {
-		writeCode(w, http.StatusInternalServerError, "server-error", "Renamed, but HOPS couldn't read it back. See HOPS's log.")
+		writeCode(w, http.StatusInternalServerError, "server-error", "Renamed, but HOPS couldn't read it back. "+plainerr.ReloadAgain)
 		return
 	}
 	writeJSON(w, helperView{Helper: h, Online: r.helperReg.Online(id)})
@@ -468,7 +469,7 @@ func (r *Router) handleHelperRemove(w http.ResponseWriter, req *http.Request, id
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("couldn't read the dashboards to check which tiles use a helper", "component", "helpers", "helper", id, "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't check which tiles use this computer, so it was not removed. See HOPS's log.")
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't check which tiles use this computer, so it was not removed. "+plainerr.TryAgain)
 		return
 	}
 	if n := tilesRunningOn(doc, id); n > 0 && req.URL.Query().Get("force") != "1" {
@@ -526,7 +527,7 @@ func (r *Router) removeHelperWith(w http.ResponseWriter, id string, remove func(
 		return false
 	case err != nil:
 		slog.Error("couldn't remove a helper", "component", "helpers", "helper", id, "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't remove it. See HOPS's log.")
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't remove it. "+plainerr.TryAgain)
 		return false
 	}
 	r.helperReg.Forget(id)
@@ -575,7 +576,7 @@ func (r *Router) handleHelperActions(w http.ResponseWriter, req *http.Request, i
 	}
 	if err != nil {
 		slog.Error("couldn't read a helper", "component", "helpers", "helper", id, "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read that computer. See HOPS's log.")
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read that computer. "+plainerr.ReloadAgain)
 		return
 	}
 	var problem string
@@ -606,7 +607,7 @@ func (r *Router) handleHelperActions(w http.ResponseWriter, req *http.Request, i
 	l, at, err := r.helperStore.Actions(id)
 	if err != nil {
 		slog.Error("couldn't read a helper's last actions", "component", "helpers", "helper", id, "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read that computer's last actions. See HOPS's log.")
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read that computer's last actions. "+plainerr.ReloadAgain)
 		return
 	}
 	if l == nil {

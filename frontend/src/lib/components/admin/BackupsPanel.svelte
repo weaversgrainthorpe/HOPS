@@ -31,7 +31,7 @@
   import { paginate, readPageSize } from '$lib/utils/pager';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, updatingText, START_REFUSED_TEXT, type RestartRuntime } from '$lib/settings/restartHops';
-  import { ABOUT_BUTTON_WHERE, REPORT_WHERE } from '$lib/utils/reportWhere';
+  import { ABOUT_BUTTON_WHERE, IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
 
   /**
    * What Add a backup from a file takes: a HOPS backup (.zip), an older database file (.db), or a compressed
@@ -56,7 +56,7 @@
   /** The empty list while the start-up backup runs: now, or (past a few minutes) since when. */
   function startupBackupText(): string {
     if (startupPendingLate) {
-      return `HOPS has been making a backup (the one it takes at start-up) since ${when(startupPendingSince)}. If it doesn't finish, please report it in ${REPORT_WHERE}, with what Settings › Logs shows (until HOPS next restarts).`;
+      return `HOPS has been making a backup (the one it takes at start-up) since ${when(startupPendingSince)}. Reload this page in a few minutes; ${IF_IT_KEEPS_HAPPENING}.`;
     }
     return 'HOPS is making a backup now (the one it takes at start-up)… Reload this page in a moment to see it.';
   }
@@ -721,7 +721,7 @@
     if (p.kind === BACKUP_PROBLEMS.upgradeBackupFailed) return `HOPS couldn't make the safety backup before the upgrade (${at}): ${p.reason}. HOPS tries again each time it starts. Check the free disk space and that HOPS can write to its backups folder, then restart HOPS (Settings › Global settings › Restart HOPS).`;
     if (p.kind === BACKUP_PROBLEMS.restoreRecovered || p.kind === BACKUP_PROBLEMS.noticesUnreadable || p.kind === BACKUP_PROBLEMS.noticesUnsaved || p.kind === BACKUP_PROBLEMS.journalLeft || p.kind === BACKUP_PROBLEMS.tempFilesLeft) return `${p.reason} (${at}).`;
     // The database check (Task 169): the same words as the notices.
-    if (p.kind === BACKUP_PROBLEMS.databaseDamaged) return `HOPS's database is damaged (${p.reason}). Restore a recent backup: in the list below, click ${RESTORE_BUTTON} on the row of one from before ${at}. Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.`;
+    if (p.kind === BACKUP_PROBLEMS.databaseDamaged) return `HOPS's database is damaged. Restore a recent backup: in the list below, click ${RESTORE_BUTTON} on the row of one from before ${at}. Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.`;
     if (p.kind === BACKUP_PROBLEMS.databaseProblems) return `HOPS found ${p.reason} in its saved data when it checked its database (${at}). Settings › Database lists them. Nothing was changed, and backups are still made.`;
     if (p.kind === BACKUP_PROBLEMS.databaseUnchecked) return `HOPS couldn't check its database ${p.trigger === CHECK_TRIGGERS.beforeBackup ? 'before a backup' : p.trigger === CHECK_TRIGGERS.byButton ? 'with Check database' : p.trigger === CHECK_TRIGGERS.afterSave ? 'after a save' : 'when it started'} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === CHECK_TRIGGERS.beforeBackup ? " HOPS made the backup anyway, and marked it in the list below as made while it couldn't check." : ''}${p.fileUnchecked ? '' : ' The database file itself was checked and is sound.'} To check again, click Check database on Settings › Database.`;
     if (p.kind === BACKUP_PROBLEMS.damagedCopyKept) return `${p.reason} (${at})`;

@@ -362,3 +362,18 @@ describe('addFoundIcon checks its answer', () => {
 		}
 	});
 });
+
+// Review R27-3: signing in failed, so Settings › Logs can't be opened: a real step, then the one report request that says
+// where HOPS's log is, never a command on screen.
+describe('login: HOPS hit a problem', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	it('asks to try again, then for a report with where the log is', async () => {
+		const { login } = await import('./api');
+		const { IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE } = await import('./reportWhere');
+		vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })));
+		const err = await login('admin', 'pw').catch((e: Error) => e);
+		expect((err as Error).message).toBe(`Sign-in failed: HOPS hit a problem. Try again; ${IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE}.`);
+		expect((err as Error).message).toContain('About HOPS');
+		expect((err as Error).message).not.toMatch(/journalctl|docker logs|see the log/);
+	});
+});

@@ -1,4 +1,5 @@
 import { formatCount, countWords } from './formatCount';
+import { LOGS_HAVE_REASON } from './reportWhere';
 /** Response of POST /api/config/import. */
 export interface ImportResult {
   success: boolean;
@@ -191,7 +192,7 @@ export function allSkipped(choices: (ImportChoice | null)[]): boolean {
 export const ICON_MATCH_FAILED =
   "Auto-match icons didn't run, because HOPS couldn't read its own icons, so the new tiles keep the icons the file gave " +
   'them. To give a tile a better icon: open its dashboard, click the pencil in the top bar, then the tile\'s pencil, and ' +
-  "click Edit icon. Settings › Logs says why HOPS couldn't read them.";
+  `click Edit icon. ${LOGS_HAVE_REASON}.`;
 
 /*
  * The Import dialog's lines are in three groups, by what each needs from the admin (R29 severity; review 3.6c list r9,

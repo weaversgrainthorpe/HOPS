@@ -212,6 +212,20 @@ describe('DatabaseCheck', () => {
     expect(screen.queryByTestId('database-check-ok')).toBeNull();
   });
 
+  // Review R27-4 (owner, 2026-12-08: "failure technical details should go"): "HOPS's database is damaged" reads the same
+  // on every row and page, with no bracket of what the check found (HOPS's log has it; the findings list says it plainly).
+  it('damaged: no bracket of the check\'s words, from the record or the last check (review R27-4)', async () => {
+    vi.mocked(getDatabaseCheck).mockResolvedValue({
+      running: false,
+      last: result({ outcome: 'damaged', physical: 'damaged', damagedReason: 'row 7 missing from index idx_items', count: 0 }),
+      damaged: { reason: 'row 9 missing from index idx_tabs', since: '2026-11-24T08:00:00Z', byFull: true }
+    });
+    render(DatabaseCheck);
+    const box = await screen.findByTestId('database-check-damaged');
+    expect(box.textContent).toMatch(/^\s*HOPS's database is damaged\.\s+Restore a recent/);
+    expect(box.textContent).not.toContain('missing from index');
+  });
+
   it("a check that didn't reach HOPS's own data is never No problems found (review N2)", async () => {
     vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ trigger: 'backup', full: false, dataChecked: false })));
     render(DatabaseCheck);

@@ -235,7 +235,8 @@ describe('BackupsPanel', () => {
     const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
     listed({ backups: [], problems: [], startupPending: true, startupPendingSince: since, startupPendingLate: true });
     render(BackupsPanel);
-    const text = await screen.findByText(/^HOPS has been making a backup \(the one it takes at start-up\) since .+\. If it doesn't finish, please report it in About HOPS \(the ⓘ in the top bar, or in its ☰ menu\) › Report issue, with what Settings › Logs shows \(until HOPS next restarts\)\.$/);
+    // Review R27-3: a real step, then the one report request (IF_IT_KEEPS_HAPPENING), never written out by hand.
+    const text = await screen.findByText(/^HOPS has been making a backup \(the one it takes at start-up\) since .+\. Reload this page in a few minutes; if it keeps happening, please report it in About HOPS \(the ⓘ in the top bar, or in its ☰ menu\) › Report issue, with what Settings › Logs shows \(until HOPS next restarts\)\.$/);
     expect(text).toBeTruthy();
   });
 
@@ -1149,6 +1150,9 @@ describe('BackupsPanel: the database check lives on Settings › Database', () =
     render(BackupsPanel);
     const damaged = await screen.findByText(/^HOPS's database is damaged/);
     expect(damaged.textContent).toContain('What the check found is on Settings › Database.');
+    // Review R27-4: no bracket of the check's words, as on every other row and page.
+    expect(damaged.textContent).toMatch(/^HOPS's database is damaged\. Restore a recent backup/);
+    expect(damaged.textContent).not.toContain("part of the file can't be read");
     // Review 3.6c list r7, R7-7: the icon-only Restore button is named by its look, with its name in brackets.
     expect(damaged.textContent).toContain('Restore a recent backup: in the list below, click the circular-arrow button (Restore) on the row of one from before ');
     const unchecked = screen.getByText(/^HOPS couldn't check its database before a backup/);

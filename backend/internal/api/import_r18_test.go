@@ -182,7 +182,7 @@ func TestImportOwnFileRefusedByTheCheckIsPlain(t *testing.T) {
 	code, res := newClient(t, router).importFile(file)
 	msg, _ := res["error"].(string)
 	t.Logf("IMPORT refusal (a HOPS file HOPS's own check refuses): %s", msg)
-	const want = `Not imported: the dashboard "First" is damaged in this file: it has settings HOPS can't use, which HOPS itself never writes, so the file may have been changed by hand. Export the dashboard again from the HOPS it came from and import the new file. Where each problem is in the file is in Settings › Logs. Nothing was imported.`
+	const want = `Not imported: the dashboard "First" is damaged in this file: it has settings HOPS can't use, which HOPS itself never writes, so the file may have been changed by hand. Export the dashboard again from the HOPS it came from and import the new file. Settings › Logs has the technical reason, until HOPS next restarts. Nothing was imported.`
 	if code != 400 || msg != want {
 		t.Errorf("got %d %q\nwant %q", code, msg, want)
 	}

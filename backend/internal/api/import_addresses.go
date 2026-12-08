@@ -217,7 +217,7 @@ func importCheckProblem(dashboard string, err error, ownFile bool) string {
 	if ownFile {
 		if isVE {
 			slog.Warn("import refused: a dashboard in the file fails HOPS's own check", "component", "import", "dashboard", dashboard, "problems", strings.Join(ve.Problems, "; "))
-			return "it has settings HOPS can't use, which HOPS itself never writes, so the file may have been changed by hand. Export the dashboard again from the HOPS it came from and import the new file. Where each problem is in the file is in Settings › Logs"
+			return "it has settings HOPS can't use, which HOPS itself never writes, so the file may have been changed by hand. Export the dashboard again from the HOPS it came from and import the new file. " + plainerr.LogsHaveReason
 		}
 		return strings.ReplaceAll(err.Error(), "configdoc: ", "")
 	}

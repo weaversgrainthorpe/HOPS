@@ -229,13 +229,13 @@ func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string, s
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("script run: can't read the dashboards", "component", "helpers", "error", err)
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now, so it can't run this. See HOPS's log.")
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now, so it can't run this. Try again in a moment.")
 		return helpers.TileRef{}, false
 	}
 	// An admin-only dashboard's tiles are unknown to a viewer (admin_only.go; the tables decide once they hold it).
 	if doc, err = r.viewerDoc(context.Background(), doc, signedIn); err != nil {
 		slog.Error("script run: can't read the dashboards", "component", "helpers", "error", err)
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now, so it can't run this. See HOPS's log.")
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now, so it can't run this. Try again in a moment.")
 		return helpers.TileRef{}, false
 	}
 	var tile configdoc.Obj
@@ -370,13 +370,13 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("script tile dots: can't read the dashboards", "component", "helpers", "error", err)
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. See HOPS's log.")
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. Reload the page in a moment.")
 		return
 	}
 	// An admin-only dashboard is unknown to a viewer (admin_only.go; the tables decide once they hold it).
 	if doc, err = r.viewerDoc(req.Context(), doc, by.SignedIn); err != nil {
 		slog.Error("script tile dots: can't read the dashboards", "component", "helpers", "error", err)
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. See HOPS's log.")
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. Reload the page in a moment.")
 		return
 	}
 	var tiles []helpers.TileRef
@@ -409,7 +409,7 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 	states, err := r.helperRuns.ComputerStates(tiles, by)
 	if err != nil {
 		slog.Error("script tile dots: can't read the helpers", "component", "helpers", "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read its computers. See HOPS's log.")
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read its computers. Reload the page in a moment.")
 		return
 	}
 	writeJSON(w, map[string]any{"tiles": states})

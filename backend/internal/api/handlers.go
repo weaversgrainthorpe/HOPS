@@ -363,7 +363,7 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 	}
 	if err != nil {
 		slog.Error("login failed", "component", "auth", "error", err)
-		writeJSONError(w, "Sign-in failed: HOPS couldn't record your sign-in. Try again; if it keeps failing, see the log on the computer running HOPS (Linux: journalctl -u hops; Docker: docker logs hops).", http.StatusInternalServerError)
+		writeJSONError(w, "Sign-in failed: HOPS couldn't record your sign-in. Try again; "+plainerr.IfItKeepsHappeningWithLogFile+".", http.StatusInternalServerError)
 		return
 	}
 

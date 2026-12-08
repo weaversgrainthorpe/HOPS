@@ -220,8 +220,7 @@ func restoreCauseWords(cause string) (why, todo string) {
 	case causeBrokenLinks:
 		return "the backup's data has links that don't hold", another
 	case causeOlderHOPS:
-		return "the HOPS you had before this upgrade couldn't apply it", "Settings › Logs has what it said, until HOPS next " +
-			"restarts. To try again: on Settings › Backups click " + database.RestoreButton + " on a backup's row"
+		return "the HOPS you had before this upgrade couldn't apply it", plainerr.LogsHaveReason + ". To try again: on Settings › Backups click " + database.RestoreButton + " on a backup's row"
 	}
 	return "", ""
 }

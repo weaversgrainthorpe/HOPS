@@ -533,7 +533,7 @@ func outsidePassState(q configdoc.Querier) (string, error) {
 // Words for the start's notice when the pass couldn't finish (F1: each true for its state).
 const (
 	outsideTriesOnceMore = " HOPS tries once more when it next starts (Settings › Global settings › Restart HOPS); if it doesn't work then, please report it" + plainerr.ReportWithLogs + "."
-	outsideGivesUp       = " HOPS won't try again by itself. Fix what Settings › Logs names (for example, free up disk space), then remove these pictures without fetching anything: on Settings › Database, click Check database, then Remove them."
+	outsideGivesUp       = " HOPS won't try again by itself. " + plainerr.LogsHaveReason + ": fix that (for example, free up disk space), then remove these pictures without fetching anything: on Settings › Database, click Check database, then Remove them."
 )
 
 // outsidePicturesAtStart runs the pass when old data has arrived (NewRouter, before HOPS serves a page):

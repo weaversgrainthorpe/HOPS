@@ -23,6 +23,7 @@ import { KEPT_HEADER, isKept, noteKept } from './swCache';
 import { isBackendDownStatus } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAsset } from './exportResult';
 import { leaseRefusalText } from './editLeaseText';
+import { IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE } from './reportWhere';
 import { dateStyleValue, formatDuration, formatTimeOrDateTime, isKnownTime, noteServerDateHeader } from './dateTime';
 import { formatCount } from '$lib/utils/formatCount';
 import { notDeletedWords, alreadyHadWords, BackupAlreadyHadError } from './backupRetention';
@@ -830,7 +831,7 @@ export async function login(username: string, password: string): Promise<{ mustC
     throw new LoginError('rate-limited', 'Too many sign-in attempts. Wait a minute and try again.');
   }
   if (!response.ok) {
-    throw new LoginError('unknown', 'Sign-in failed: HOPS hit a problem. Try again; if it keeps failing, see the log on the computer running HOPS (Linux: journalctl -u hops; Docker: docker logs hops).');
+    throw new LoginError('unknown', `Sign-in failed: HOPS hit a problem. Try again; ${IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE}.`);
   }
   const resp = await response.json();
   return { mustChangePassword: resp.mustChangePassword === true };

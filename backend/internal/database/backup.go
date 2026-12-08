@@ -1506,27 +1506,28 @@ func unsafeStart(dbPath, what string) error {
 			asides = append(asides, suf)
 		}
 	}
-	// Steps for exactly the files present, after stopping HOPS (the page adds no "stop" of its own; review R26-8).
-	steps := []string{"stop HOPS"}
+	// Steps for exactly the files present, after stopping HOPS (the page adds no "stop" of its own; review R26-8), each
+	// starting with a capital as every can't-start page's steps do (review R27-6).
+	steps := []string{"Stop HOPS"}
 	if len(asides) > 0 {
 		for _, suf := range asides {
 			if exists(dbPath + suf) {
-				steps = append(steps, fmt.Sprintf("move %s out of the way (e.g. rename it to %s.unknown)", dbPath+suf, dbPath+suf))
+				steps = append(steps, fmt.Sprintf("Move %s out of the way (e.g. rename it to %s.unknown)", dbPath+suf, dbPath+suf))
 			}
 		}
 		for _, suf := range asides {
-			steps = append(steps, fmt.Sprintf("rename %s to %s (this is the data you had before the restore)", dbPath+preApplySuffix+suf, dbPath+suf))
+			steps = append(steps, fmt.Sprintf("Rename %s to %s (this is the data you had before the restore)", dbPath+preApplySuffix+suf, dbPath+suf))
 		}
 	} else if exists(dbPath) {
-		steps = append(steps, fmt.Sprintf("check that %s is the data you want HOPS to use (keep a copy of it first)", dbPath))
+		steps = append(steps, fmt.Sprintf("Check that %s is the data you want HOPS to use (keep a copy of it first)", dbPath))
 	}
 	if exists(PendingRestorePath(dbPath)) {
-		steps = append(steps, fmt.Sprintf("rename %s to %s to keep it (you can restore again later)", PendingRestorePath(dbPath), dbPath+FailedRestoreSuffix))
+		steps = append(steps, fmt.Sprintf("Rename %s to %s to keep it (you can restore again later)", PendingRestorePath(dbPath), dbPath+FailedRestoreSuffix))
 	}
 	if exists(dbPath + restoreJournalSuffix) {
-		steps = append(steps, fmt.Sprintf("delete %s", dbPath+restoreJournalSuffix))
+		steps = append(steps, fmt.Sprintf("Delete %s", dbPath+restoreJournalSuffix))
 	}
-	steps = append(steps, "start HOPS again")
+	steps = append(steps, "Start HOPS again")
 	for n := range steps {
 		steps[n] = fmt.Sprintf("%d. %s", n+1, steps[n])
 	}

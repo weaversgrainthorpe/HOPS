@@ -26,7 +26,7 @@ describe('importProblems', () => {
     expect(p[2]).toBe(
       "Auto-match icons didn't run, because HOPS couldn't read its own icons, so the new tiles keep the icons the file gave " +
         "them. To give a tile a better icon: open its dashboard, click the pencil in the top bar, then the tile's pencil, and " +
-        "click Edit icon. Settings › Logs says why HOPS couldn't read them."
+        "click Edit icon. Settings › Logs has the technical reason, until HOPS next restarts."
     );
     expect(p[2]).toBe(ICON_MATCH_FAILED);
     // Review 3.6c list r9, R9-5: every line the page makes ends with a full stop.
@@ -156,3 +156,13 @@ describe('previewReading', () => {
     expect(importNothingToDo({ success: true, message: 'ok', assetsUnused: null })).toEqual([]);
   });
 });
+
+// Review R27-3: a line that only says where the reason is says it the one way (LOGS_HAVE_REASON).
+describe('ICON_MATCH_FAILED (review R27-3)', () => {
+  it('points at the log the one way', async () => {
+    const { LOGS_HAVE_REASON } = await import('$lib/utils/reportWhere');
+    expect(ICON_MATCH_FAILED.endsWith(`click Edit icon. ${LOGS_HAVE_REASON}.`)).toBe(true);
+    expect(ICON_MATCH_FAILED).not.toContain('says why');
+  });
+});
+

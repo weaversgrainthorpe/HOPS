@@ -127,7 +127,7 @@ func (r *Router) dashboardHiddenFromViewer(w http.ResponseWriter, dashboardID st
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("admin-only check: can't read the dashboards", "component", "api", "error", err)
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. See HOPS's log.")
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. Reload the page in a moment.")
 		return false, false
 	}
 	if r.storeDB != nil {
@@ -135,7 +135,7 @@ func (r *Router) dashboardHiddenFromViewer(w http.ResponseWriter, dashboardID st
 		index, err := store.Index(context.Background(), r.storeDB)
 		if err != nil {
 			slog.Error("admin-only check: can't read the dashboards", "component", "api", "error", err)
-			writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. See HOPS's log.")
+			writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. Reload the page in a moment.")
 			return false, false
 		}
 		for _, e := range index {

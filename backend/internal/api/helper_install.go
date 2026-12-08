@@ -22,6 +22,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/helperbundle"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
@@ -70,7 +71,7 @@ const (
 	helperUpdateOldText  = "This update line is over an hour old, or isn't from this HOPS. Get a new one in HOPS: Settings › HOPS helpers."
 	helperBothText       = "This line has both a pairing code and an update key. Copy the line again from HOPS: Settings › HOPS helpers."
 	helperNoAddressText  = "HOPS has no address for helpers yet. Set it in HOPS: Settings › HOPS helpers › Add a computer."
-	helperCheckFailText  = "HOPS couldn't check this line. See HOPS's log (Settings › Logs)."
+	helperCheckFailText  = "HOPS couldn't check this line. " + plainerr.TryAgain
 	helperDownloadNeeds  = "This download needs a line from HOPS that is under an hour old: Settings › HOPS helpers › Add a computer."
 	helperAddressBadText = "The HOPS address for helpers must be a full http:// or https:// address, like http://hops.example.lan:8080, with nothing after the address but an optional path."
 )
@@ -359,7 +360,7 @@ func (r *Router) handleHelperInstallScript(w http.ResponseWriter, req *http.Requ
 	var buf bytes.Buffer
 	if err := tmpl.Execute(&buf, data); err != nil {
 		slog.Error("couldn't make an install script", "component", "helpers", "error", err)
-		refuse(http.StatusInternalServerError, "HOPS couldn't make the install script. See HOPS's log (Settings › Logs).")
+		refuse(http.StatusInternalServerError, "HOPS couldn't make the install script. "+plainerr.TryAgain)
 		return
 	}
 	plainText(w, http.StatusOK, buf.String())
@@ -432,7 +433,7 @@ func (r *Router) handleHelperDownload(w http.ResponseWriter, req *http.Request) 
 	rc, err := r.helperBundle.Open(f)
 	if err != nil {
 		slog.Error("couldn't open a HOPS helper download", "component", "helpers", "file", f.Name, "error", err)
-		plainText(w, http.StatusInternalServerError, "HOPS can't read the HOPS helper download "+f.Name+". See HOPS's log (Settings › Logs).\n")
+		plainText(w, http.StatusInternalServerError, "HOPS can't read the HOPS helper download "+f.Name+". "+plainerr.TryAgain+"\n")
 		return
 	}
 	defer rc.Close()
@@ -492,7 +493,7 @@ func (r *Router) handleHelperInstallInfo(w http.ResponseWriter) {
 	addr, err := r.helperAddress()
 	if err != nil {
 		slog.Error("couldn't read the HOPS address for helpers", "component", "helpers", "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read the HOPS address for helpers. See HOPS's log.")
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read the HOPS address for helpers. "+plainerr.ReloadAgain)
 		return
 	}
 	out.HelperAddress = addr
@@ -509,7 +510,7 @@ func (r *Router) handleHelperInstallInfo(w http.ResponseWriter) {
 	secret, err := r.helperUpdateSecret()
 	if err != nil {
 		slog.Error("couldn't load the update-key secret", "component", "helpers", "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't make an update line. See HOPS's log.")
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't make an update line. "+plainerr.TryAgain)
 		return
 	}
 	exp := time.Now().Add(helperUpdateLife).UTC().Truncate(time.Second)
@@ -533,7 +534,7 @@ func (r *Router) handleHelperAddress(w http.ResponseWriter, req *http.Request) {
 	}
 	if err := r.setHelperAddress(addr); err != nil {
 		slog.Error("couldn't save the HOPS address for helpers", "component", "helpers", "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't save the address. See HOPS's log.")
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't save the address. "+plainerr.TryAgain)
 		return
 	}
 	slog.Info("HOPS address for helpers set", "component", "helpers", "address", addr)

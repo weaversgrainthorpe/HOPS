@@ -276,7 +276,7 @@ const linesWord = (n: number) => countWords(n, 'line');
 
 /**
  * The sender's state on Settings › Logs: "Sending to 192.168.1.5:514 (TLS). Last sent 05:52:24." or
- * "Can't reach 192.168.1.5:514 since 05:40 (connection refused). 120 lines waiting, 35 dropped."
+ * "Can't reach 192.168.1.5:514 since 05:40 (nothing is listening at that address). 120 lines waiting, 35 dropped."
  */
 export function syslogLine(st: SyslogStatus, when: When): SyslogLine {
 	if (st.failingSince) {

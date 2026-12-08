@@ -20,10 +20,23 @@ export const ABOUT_BUTTON_WHERE = 'the ⓘ in the top bar, or in its ☰ menu';
 export const REPORT_WHERE = `${ABOUT_LABEL} (${ABOUT_BUTTON_WHERE}) › ${REPORT_ISSUE_LABEL}`;
 
 /**
+ * Where HOPS's log on its own computer is found, said one way (review R27-3): the Installation & Deployment Guide's Logs
+ * section has the commands, so no screen shows them. The server's twin is plainerr.LogFileWhere (reportWhere.test.ts).
+ */
+export const LOG_FILE_WHERE = 'the Installation & Deployment Guide, Logs, says where it is';
+
+/**
  * Where HOPS's log is, for a report asked for on the can't-start page, where Settings › Logs can't be opened (review
  * R24-4): the failure's cause is only in that log. The server's twin is plainerr.ReportWithLogFile (reportWhere.test.ts).
  */
-export const REPORT_WITH_LOG_FILE = "with HOPS's log: the Installation & Deployment Guide, Logs, says where it is";
+export const REPORT_WITH_LOG_FILE = `with HOPS's log: ${LOG_FILE_WHERE}`;
+
+/**
+ * The one request for a report where Settings › Logs can't be opened (signing in failed; review R27-3): About HOPS
+ * opens from the top bar when signed out too, and the log is the one on HOPS's computer. The server's twin is
+ * plainerr.IfItKeepsHappeningWithLogFile (reportWhere.test.ts).
+ */
+export const IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE = `if it keeps happening, please report it in ${REPORT_WHERE}, ${REPORT_WITH_LOG_FILE}`;
 
 /**
  * Where a failure's technical reason is, said one way everywhere (review R24-10, tenet 12): Settings › Logs keeps HOPS's

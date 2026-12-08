@@ -394,25 +394,31 @@ func TestUnsafeStartStepsTailored(t *testing.T) {
 	}
 	steps := strings.Join(u.Steps, "\n")
 	for _, want := range []string{
-		"rename " + dbPath + preApplySuffix + "-wal to " + dbPath + "-wal",
-		"rename " + PendingRestorePath(dbPath) + " to " + dbPath + FailedRestoreSuffix,
-		"delete " + dbPath + restoreJournalSuffix,
-		"start HOPS again",
+		"Rename " + dbPath + preApplySuffix + "-wal to " + dbPath + "-wal",
+		"Rename " + PendingRestorePath(dbPath) + " to " + dbPath + FailedRestoreSuffix,
+		"Delete " + dbPath + restoreJournalSuffix,
+		"Start HOPS again",
 	} {
 		if !strings.Contains(steps, want) {
 			t.Errorf("missing step %q in:\n%s", want, steps)
 		}
 	}
 	// hops.db was moved back, so it is not a step to rename it; and .pre-apply (main) isn't present.
-	if strings.Contains(steps, "rename "+dbPath+preApplySuffix+" to") {
+	if strings.Contains(steps, "Rename "+dbPath+preApplySuffix+" to") {
 		t.Errorf("step for a file that isn't there:\n%s", steps)
 	}
 	if !strings.Contains(u.Msg, "Nothing was deleted") {
 		t.Error("message doesn't say nothing was deleted")
 	}
 	// Review R26-8: the steps say when to stop HOPS (the page adds no "Stop HOPS, then:" of its own): first, and once.
-	if !strings.HasPrefix(u.Steps[0], "1. stop HOPS") || strings.Count(strings.ToLower(steps), "stop") != 1 {
+	if !strings.HasPrefix(u.Steps[0], "1. Stop HOPS") || strings.Count(strings.ToLower(steps), "stop") != 1 {
 		t.Errorf("stopping HOPS isn't the first step, once:\n%s", steps)
+	}
+	// Review R27-6 (tenet 12, one look): each step starts with a capital, as every other can't-start page's steps do.
+	for _, s := range u.Steps {
+		if _, rest, _ := strings.Cut(s, ". "); rest == "" || rest[0] < 'A' || rest[0] > 'Z' {
+			t.Errorf("a step that doesn't start with a capital: %q", s)
+		}
 	}
 }
 
