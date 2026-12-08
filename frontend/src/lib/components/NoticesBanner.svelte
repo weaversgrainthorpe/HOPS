@@ -193,19 +193,12 @@
     margin-top: 0.4rem;
   }
 
-  /* The groups scroll as one, as a list fold's one list does (app.css details.list ul): one scroll area, not one
-     per group. A group's heading and its spacing are app.css's .line-group (shared with the Import dialog); the
-     lines with no group sit as far from the groups above them. */
+  /* Every line in the page, as a list fold's one list is (app.css: Long lists). A group's heading and its spacing
+     are app.css's .line-group (shared with the Import dialog); the lines with no group sit as far from the groups
+     above them. */
   .line-groups {
     margin-top: 0.4rem;
-    max-height: 12rem;
-    overflow-y: auto;
     overflow-wrap: anywhere;
-  }
-
-  .line-groups ul {
-    max-height: none;
-    overflow-y: visible;
   }
 
   .line-groups > * + ul {

@@ -1014,17 +1014,21 @@ button[aria-busy="true"]:disabled {
   line-height: 1.4;
 }
 
+/* Long lists (owner, 2026-12-08: "every list is shown in full in the page and the page scrolls; nothing is hidden in
+   a box that scrolls on its own"; review r23, R23-3): a list of findings, problems, notices, changes, places or what
+   a Delete removes never caps its height or scrolls inside itself; the page (or a dialog's body) scrolls instead.
+   Only views that scroll by their nature do (a search's results, a menu, the log viewer, a tree or order to pick
+   in); frontend/src/lib/longLists.test.ts fails on any other. */
+
 /* THE list behind a fold in a notice (review B7): <details class="list"><summary>Show …</summary><ul>…</ul>
-   (the unknown-settings notice's "Show which", the notices' "Show the list"): small text, and a long list
-   scrolls inside itself. Where the fold sits is its notice's own layout. */
+   (the unknown-settings notice's "Show which", the notices' "Show the list"): small text, every line in the page
+   (Long lists, above). Where the fold sits is its notice's own layout. */
 details.list {
   font-size: var(--font-small);
 }
 details.list ul {
   margin: 0.4rem 0 0;
   padding-left: 1.25rem; /* the card's own indent (.status-banner.boxed.lines ul; review 3.6c list r12, R12-10) */
-  max-height: 12rem;
-  overflow-y: auto;
   overflow-wrap: anywhere;
 }
 
@@ -1171,8 +1175,6 @@ details.list ul {
 .cleanup-preview ul {
   margin: 0 0 0.75rem;
   padding-left: 1.1rem;
-  max-height: 12rem;
-  overflow-y: auto;
   overflow-wrap: anywhere;
 }
 

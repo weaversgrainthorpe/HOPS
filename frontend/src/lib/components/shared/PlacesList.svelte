@@ -40,9 +40,7 @@
 <style>
   .places {
     margin: 0;
-    padding-left: 1.2rem;
-    max-height: 40vh;
-    overflow: auto;
+    padding-left: 1.2rem; /* every place in the page or the dialog's body (app.css: Long lists) */
     color: var(--text-primary);
     overflow-wrap: anywhere;
   }
