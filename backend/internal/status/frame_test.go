@@ -52,6 +52,11 @@ func TestJudgeFrame_ReadsTheHeadersAsABrowserDoes(t *testing.T) {
 		{"CSP without frame-ancestors: XFO decides", []string{"DENY"}, []string{"default-src 'self'"}, testHOPS, FrameRefuses},
 		{"an unreadable source", nil, []string{"frame-ancestors http://[::1"}, testHOPS, FrameUnknown},
 		{"an unreadable source after one that lets HOPS in", nil, []string{"frame-ancestors * http://[::1"}, testHOPS, FrameOpens},
+		// A source with a path: CSP 3 compares it with the ancestor's path ("/"), so a browser refuses it: never "opens".
+		{"frame-ancestors names HOPS with a path", nil, []string{"frame-ancestors http://192.168.1.5:8080/app"}, testHOPS, FrameUnknown},
+		{"frame-ancestors names HOPS with the path /", nil, []string{"frame-ancestors http://192.168.1.5:8080/"}, testHOPS, FrameOpens},
+		// An empty member is kept (the HTML standard): two members with sameorigin refuse, even on the site's own origin.
+		{"SAMEORIGIN with an empty member, same origin", []string{"SAMEORIGIN, "}, nil, "https://nas.example.lan", FrameRefuses},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -106,6 +111,14 @@ func frameServer(t *testing.T) (*httptest.Server, func() []string) {
 			http.Redirect(w, r, "/loop", http.StatusFound)
 		case "/broken":
 			w.WriteHeader(http.StatusBadGateway)
+		case "/cut":
+			// The connection breaks mid-reply: a failure with no plain cause.
+			hj, _ := w.(http.Hijacker)
+			conn, buf, _ := hj.Hijack()
+			_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n")
+			_ = buf.Flush()
+			conn.Close()
+			return
 		case "/login":
 			w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 			w.WriteHeader(http.StatusUnauthorized)
@@ -138,9 +151,9 @@ func TestCheckFrame_ThreeAnswers(t *testing.T) {
 		{srv.URL + "/login", FrameRefuses, ""},
 		{srv.URL + "/garbled", FrameUnknown, "the site's answer couldn't be read"},
 		{srv.URL + "/loop", FrameUnknown, "it sent HOPS on to another address too many times"},
-		{srv.URL + "/broken", FrameUnknown, "it answered with an error: the service behind it isn't answering (502)"},
-		{"http://" + closed + "/", FrameUnknown, "HOPS couldn't reach it: nothing answered at this address (connection refused)"},
-		{"http://169.254.169.254/latest", FrameUnknown, "HOPS never contacts this kind of address (link-local, cloud metadata and similar), a fixed safety rule"},
+		{srv.URL + "/broken", FrameUnknown, "it sent an error page instead of its own (the service behind it isn't answering, 502), so HOPS couldn't read its answer"},
+		{"http://" + closed + "/", FrameUnknown, "HOPS couldn't reach it (nothing answered at this address, connection refused)"},
+		{"http://169.254.169.254/latest", FrameUnknown, "HOPS never checks this kind of address (see Settings › Dashboards › Blocked status checks)"},
 		{"ftp://files.example.lan/", FrameUnknown, "only web addresses (http:// or https://) can be checked"},
 		{"ssh://admin@box.example.lan", FrameUnknown, "only web addresses (http:// or https://) can be checked"},
 	}
@@ -206,5 +219,33 @@ func TestRunScan_AsksInsideHOPSTilesInTheSameRequest(t *testing.T) {
 	now, err := c.LocateTiles()
 	if err != nil || !now["framed"].InsideHOPS || now["tab"].InsideHOPS {
 		t.Errorf("LocateTiles: %v %+v", err, now)
+	}
+}
+
+// The reason a site HOPS couldn't check gives, in plain words, for each way it fails (IH-5).
+func TestFrameReasons_PlainWords(t *testing.T) {
+	if got := frameFailed("no answer in 10 s").Reason; got != "HOPS couldn't reach it (no answer in 10 s)" {
+		t.Errorf("timeout: %q", got)
+	}
+	if got := frameFailed(shownUnknown).Reason; got != "HOPS couldn't connect to it (the details are in Settings › Logs)" {
+		t.Errorf("no plain cause: %q", got)
+	}
+	site, _ := url.Parse("http://app.example.lan/")
+	if got := judgeFrame(http.Header{}, site, "::not an origin").Reason; got != "HOPS couldn't tell its own address. Reload the page and choose Inside HOPS again" {
+		t.Errorf("no origin: %q", got)
+	}
+}
+
+// A failure with no plain cause points to Settings › Logs, and the log has the line (IH-4).
+func TestCheckFrame_LogsAFailureWithNoPlainCause(t *testing.T) {
+	srv, _ := frameServer(t)
+	c, _, _ := newTestChecker(t, `{"dashboards":[]}`)
+	logs := captureLogs(t)
+	got := c.CheckFrame(context.Background(), srv.URL+"/cut", testHOPS)
+	if got.State != FrameUnknown || got.Reason != "HOPS couldn't connect to it (the details are in Settings › Logs)" {
+		t.Fatalf("got %+v", got)
+	}
+	if line := logs.String(); !strings.Contains(line, "inside HOPS check") || !strings.Contains(line, srv.URL+"/cut") || !strings.Contains(line, "error=") {
+		t.Errorf("log = %q", line)
 	}
 }

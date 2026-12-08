@@ -726,7 +726,7 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 			result.frame = judgeFrame(resp.Header, resp.Request.URL, entry.FrameOrigin)
 		} else {
 			// An error page (a proxy's 502, a 404) isn't the site's own answer.
-			result.frame = frameUnknown("it answered with an error: " + result.shown)
+			result.frame = frameErrorPage(result.shown)
 		}
 	}
 	if mustContain && result.status == "up" {

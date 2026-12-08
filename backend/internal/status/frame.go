@@ -2,6 +2,7 @@ package status
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -36,16 +37,19 @@ type FrameVerdict struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// The reasons HOPS couldn't check, other than an unreachable site.
+// The reasons HOPS couldn't check, other than an unreachable site: each a clause the page joins with "because"
+// ("Couldn't check whether this site opens inside HOPS, because …"). The blocked ones are the status badge's own
+// words and place (shown.go).
 const (
 	frameUnreadable  = "the site's answer couldn't be read"
 	frameNotWeb      = "only web addresses (http:// or https://) can be checked"
 	frameBadAddress  = "its address isn't valid"
-	frameBlocked     = "HOPS never contacts this kind of address (link-local, cloud metadata and similar), a fixed safety rule"
-	frameRedirBlock  = "it sent HOPS on to an address HOPS never contacts"
+	frameBlocked     = "HOPS never checks this kind of address (see Settings › Dashboards › Blocked status checks)"
+	frameRedirBlock  = shownRedirectBlock
 	frameTooMany     = "it sent HOPS on to another address too many times"
 	frameRedirNotWeb = "it sent HOPS on to an address that isn't a web address"
-	frameNoOrigin    = "HOPS couldn't tell its own address"
+	frameNoOrigin    = "HOPS couldn't tell its own address. Reload the page and choose Inside HOPS again"
+	frameNoCause     = "HOPS couldn't connect to it (the details are in Settings › Logs)"
 )
 
 func frameUnknown(why string) FrameVerdict { return FrameVerdict{State: FrameUnknown, Reason: why} }
@@ -65,6 +69,14 @@ func (c *Checker) CheckFrame(ctx context.Context, rawURL, hopsOrigin string) Fra
 		}
 	}
 	res := c.checkEntryCtx(ctx, Entry{URL: rawURL, TimeoutSeconds: timeout, FrameOrigin: hopsOrigin})
+	if res.rawLog != "" {
+		// The reason points to Settings › Logs: the line is there (as the scan and the status checks log it).
+		addr := rawURL
+		if u, err := url.Parse(rawURL); err == nil {
+			addr = u.Redacted()
+		}
+		slog.Warn("inside HOPS check: a site failed with no plain cause", "component", "status", "address", addr, "error", res.rawLog)
+	}
 	if res.frame.State == "" {
 		// Every path of the probe sets an answer when asked; never "fine" by default.
 		return frameUnknown(frameUnreadable)
@@ -79,12 +91,28 @@ func webAddress(raw string) bool {
 }
 
 // frameFailed is the answer for a probe that got no usable answer: the
-// clause the tile's badge would show, after "HOPS couldn't reach it".
+// clause the tile's badge would show, in brackets after "HOPS couldn't
+// reach it" (its own brackets become a comma).
 func frameFailed(shown string) FrameVerdict {
-	if shown == "" {
-		shown = shownUnknown
+	if shown == "" || shown == shownUnknown {
+		return frameUnknown(frameNoCause)
 	}
-	return frameUnknown("HOPS couldn't reach it: " + shown)
+	return frameUnknown("HOPS couldn't reach it (" + unbracket(shown) + ")")
+}
+
+// frameErrorPage is the answer for a site that sent an error page (shown:
+// the badge's words for its code).
+func frameErrorPage(shown string) FrameVerdict {
+	return frameUnknown("it sent an error page instead of its own (" + unbracket(shown) + "), so HOPS couldn't read its answer")
+}
+
+// unbracket turns the badge's "words (detail)" into "words, detail", for a
+// clause that is itself in brackets.
+func unbracket(s string) string {
+	if i := strings.LastIndex(s, " ("); i > 0 && strings.HasSuffix(s, ")") {
+		return s[:i] + ", " + s[i+2:len(s)-1]
+	}
+	return s
 }
 
 // origin is a scheme, host and port, lower case, with the scheme's default
@@ -137,10 +165,9 @@ func judgeFrame(h http.Header, site *url.URL, hops string) FrameVerdict {
 func judgeXFO(values []string, hops, site origin) FrameVerdict {
 	set := map[string]bool{}
 	for _, v := range values {
+		// An empty member is kept, as the HTML standard keeps it ("SAMEORIGIN, " is two values).
 		for _, p := range strings.Split(v, ",") {
-			if p = strings.ToLower(strings.TrimSpace(p)); p != "" {
-				set[p] = true
-			}
+			set[strings.ToLower(strings.TrimSpace(p))] = true
 		}
 	}
 	if len(set) > 1 {
@@ -232,7 +259,9 @@ func allowsAncestor(sources []string, hops, site origin) ancestorAnswer {
 			}
 		default:
 			m := cspHostSource.FindStringSubmatch(s)
-			if m == nil {
+			if m == nil || (m[4] != "" && m[4] != "/") {
+				// A path other than "/": CSP 3 compares it with HOPS's page's path, which
+				// HOPS can't know here, so it can't tell (never "opens").
 				unreadable = true
 				continue
 			}

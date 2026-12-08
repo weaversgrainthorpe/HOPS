@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
+	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -133,7 +134,7 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
 	}
 	// And the routes open on their own (signing in and out, the password, Restart HOPS, Dismiss): exactly these.
-	if got := fmt.Sprint(lookOnlyOpen); got != "map[/api/auth/change-password:true /api/auth/login:true /api/auth/logout:true /api/frame-check:true /api/notices/:true /api/restart:true]" {
+	if got := fmt.Sprint(lookOnlyOpen); got != "map[/api/auth/change-password:true /api/auth/login:true /api/auth/logout:true /api/notices/:true /api/restart:true]" {
 		t.Fatalf("open routes: %s", got)
 	}
 	// Saving a dashboard in the preview goes to the tables, and HOPS backs them up first (phase 3.6a): no warning,
@@ -305,5 +306,24 @@ func TestLookOnlyAfterSignInAndCSRF(t *testing.T) {
 	h.ServeHTTP(w, req)
 	if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "look") {
 		t.Fatalf("a change with no CSRF token: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// The preview runs on a copy of the owner's data with status checks off, so it contacts none of his sites: the
+// tile dialog's Inside HOPS check is refused with the preview's words, and the site is never asked (IH-1).
+func TestLookOnlyRefusesTheInsideHOPSCheck(t *testing.T) {
+	hits := 0
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits++ }))
+	t.Cleanup(site.Close)
+	r, h, _ := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
+	r.SetLinkScanner(status.NewChecker(r.db, r.settings))
+	session, csrf := loginTestUserWithCSRF(t, h)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest(http.MethodPost, "/api/frame-check", strings.NewReader(`{"url":"`+site.URL+`/"}`), session, csrf))
+	if w.Code == http.StatusOK || !strings.Contains(w.Body.String(), lookOnlyText) {
+		t.Fatalf("answer %d %s, want the look-only refusal", w.Code, w.Body.String())
+	}
+	if hits != 0 {
+		t.Fatalf("the site was asked %d times in the preview", hits)
 	}
 }
