@@ -74,16 +74,16 @@ export function insideUnknownText(n: number): string {
   return `HOPS couldn't tell whether ${n === 1 ? 'this tile opens' : 'these tiles open'} inside HOPS (the reason is under each). If a window stays blank, click Edit… and set "When clicked, open" to In a new tab or In this tab.`;
 }
 
-/**
- * Check all links now: one line about the tiles set to open Inside HOPS beyond the two groups: how many didn't answer
- * (they are in the list above) and, when nothing needs attention, that the rest open. '' when there are none.
- */
 /** Check all links now: a row of the "couldn't check" group, its reason as a sentence. */
 export function insideUnknownRow(reason: string): string {
   return `Couldn't check, because ${reason.trim() || NO_REASON_SHORT}.`;
 }
 
-/** `done`: the check finished; a check still running, cancelled or stopped is never an all-clear. */
+/**
+ * Check all links now: one line about the tiles set to open Inside HOPS beyond the two groups: how many didn't answer
+ * (they are in the list above) and, when nothing needs attention, that the rest open. '' when there are none.
+ * `done`: the check finished; a check still running, cancelled or stopped is never an all-clear.
+ */
 export function insideSummaryText(i: LinkCheckInside, done: boolean): string {
   const parts: string[] = [];
   const fine = i.checked - i.refused.length - i.unknown.length;

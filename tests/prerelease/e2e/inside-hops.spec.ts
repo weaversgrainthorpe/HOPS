@@ -6,7 +6,8 @@ import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib
 
 // R3.6-IH: a tile set to open Inside HOPS whose site doesn't let other pages show it: said in Check all links now,
 // in the tile's dialog and in the Inside HOPS window. The look-only preview (every dev build on this branch) refuses
-// both checks, as it contacts none of the owner's sites, so their answers are mocked here, as in dead-links.spec.ts;
+// both checks, as it contacts none of the sites in its copy of the owner's data, so their answers are mocked here, as
+// in dead-links.spec.ts;
 // the server's side is proved by internal/status/frame_test.go and internal/api/frame_check_test.go. The window
 // opens a local test site. Nothing leaves this machine.
 
@@ -124,6 +125,13 @@ for (const mode of ['light', 'dark'] as const) {
       "This site doesn't let other pages show it, so Inside HOPS shows a blank window. To open it, choose In a new tab or In this tab."
     );
     await how.scrollIntoViewIfNeeded();
+    // The choice and its line take the section's full width, as every field with a line under it (Address): the
+    // chosen text isn't cut, and the line isn't squeezed into a narrow column (review R2-1).
+    const fits = await how.evaluate((el) => el.scrollWidth <= el.clientWidth);
+    expect(fits, 'the chosen text in "When clicked, open" is cut').toBe(true);
+    const lineBox = (await line.boundingBox())!;
+    const urlBox = (await dialog.locator('#url').boundingBox())!;
+    expect(Math.abs(lineBox.width - urlBox.width), `line ${lineBox.width} px, Address ${urlBox.width} px`).toBeLessThanOrEqual(1);
     await shot(page, `dialog-wont-open-${mode}`);
     await dialog.getByRole('button', { name: 'Cancel' }).click();
 

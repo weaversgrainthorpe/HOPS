@@ -1301,7 +1301,8 @@
           <!-- A Discovery row: these are set on the tile once it is added (until Discovery moves to the new storage, 3.7). -->
           <p class="hint full-width" data-testid="row-link-settings-note">How it opens, its away address, its status check and its icon are set once it is added: on its dashboard, in edit mode, right-click the tile and choose its Edit…</p>
         {:else if !isNote}
-          <div class="form-group">
+          <!-- Full width, as every field with a line under it (Address): the longest choice fits, and its line isn't squeezed. -->
+          <div class="form-group full-width">
             <label for="openMode">When clicked, open</label>
             {#if sshLike}
               <select id="openMode" disabled aria-describedby="openMode-ssh">
