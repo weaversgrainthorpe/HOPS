@@ -74,7 +74,7 @@ describe('HOPS never opens itself in a new tab', () => {
   // this tab, '_self'); a new call fails until it is checked and listed.
   it('every safeOpenUrl call is a listed one, each opening an address outside HOPS', () => {
     const CHECKED: Record<string, number> = {
-      'lib/components/Entry.svelte': 3, // the tile's own address: new tab twice (its setting), this tab once
+      'lib/components/Entry.svelte': 3, // the tile's own address: its In a new tab setting, the Inside HOPS window's Open in a new tab, and In this tab
       'lib/components/PopupModal.svelte': 2, // the tile's own address: Open in new tab, Open in this tab
       'lib/components/SearchModal.svelte': 1, // a tile found by Search: its own open setting
       'lib/editor/reportActions.ts': 1, // a report row's tile address
