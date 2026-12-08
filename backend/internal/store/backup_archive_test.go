@@ -20,7 +20,7 @@ import (
 
 // The download archive and Add a backup from a file (plan phase 3.6a).
 
-var testLimits = UploadLimits{Total: 64 << 20, Icon: 1 << 20, Background: 8 << 20}
+var testLimits = UploadLimits{Total: 64 << 20}
 
 func buildArchive(t *testing.T, f *backupFixture, name string) []byte {
 	t.Helper()
@@ -134,7 +134,7 @@ func TestABackupDownloadsWithItsPicturesAndComesBackWithItsOwnTime(t *testing.T)
 	}
 	a := added.Backup
 	if a.Reason != backupAdded || !a.Pinned || a.MadeAt != b.MadeAt || a.AddedAt <= b.MadeAt || added.NoPictures ||
-		added.Pictures != 1 || len(added.Missing) != 0 || len(added.Skipped) != 0 || added.OldForm != "" {
+		added.Pictures != 1 || added.OldForm != "" {
 		t.Fatalf("added: %+v (the made-at time must be the backup's own: %d)", added, b.MadeAt)
 	}
 	if !strings.HasSuffix(a.FileName, "_uploaded.db.gz") {

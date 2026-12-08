@@ -95,12 +95,14 @@ func notUsable(format string, a ...any) error {
 	return &NotUsableBackup{Why: fmt.Sprintf(format, a...)}
 }
 
-// archiveChanged is the one plain sentence for an archive HOPS made that has been changed or damaged since; what
-// exactly is wrong is technical, kept in the error (the log) only (R4).
-const archiveChanged = "it was changed or damaged after HOPS made it. On the HOPS that made it, click " + database.DownloadButton +
-	" on the backup's row again"
+// archiveChanged is the one plain sentence for a backup archive that is damaged or incomplete (changed after HOPS
+// made it, a picture missing from inside it, something in it that isn't a real picture: owner, 2026-12-08, "if a
+// backup is corrupt it should be declared such and not be imported"); what exactly is wrong is technical, kept in the
+// error (the log) only (R4).
+const archiveChanged = "it is damaged or incomplete. Use an undamaged copy: for example, download it again from the HOPS it " +
+	"came from (on that HOPS's Settings › Backups, click " + database.DownloadButton + " on the backup's row) and add that file"
 
-// changedArchive refuses an archive that was changed or damaged; format and a say what exactly, for the log.
+// changedArchive refuses an archive that is damaged or incomplete; format and a say what exactly, for the log.
 func changedArchive(format string, a ...any) error {
 	return &NotUsableBackup{Why: archiveChanged, Err: fmt.Errorf(format, a...)}
 }
@@ -421,11 +423,11 @@ func scrubOldForm(ctx context.Context, path string) error {
 
 // ---- Add a backup from a file ----------------------------------------------------------------------------
 
-// UploadLimits are the size limits of Add a backup from a file (Settings › Global settings › Uploads).
+// UploadLimits are the size limits of Add a backup from a file (Settings › Global settings › Uploads). A picture
+// inside a backup has no limit of its own (owner, 2026-12-08: "restore should override these limits"): the whole
+// file's is the one limit.
 type UploadLimits struct {
-	Total      int64 // the whole file, and what it unpacks to; 0: adding backups is switched off
-	Icon       int64 // one picture of an icon (format 1)
-	Background int64 // one picture of a background (format 1)
+	Total int64 // the whole file, and what it unpacks to; 0: adding backups is switched off
 	// SizeWords says a size in words ("25 MB"), as the Settings page says it.
 	SizeWords func(int64) string
 }
@@ -437,10 +439,6 @@ type AddedBackup struct {
 	NoPictures bool
 	// Pictures: how many pictures came with it.
 	Pictures int
-	// Missing: pictures the backup needs that didn't come with it and HOPS doesn't have (at most 200 named).
-	Missing []string
-	// Skipped: pictures in the file that weren't taken, each with why (too large, not a usable picture).
-	Skipped []string
 	// OldForm: the backup is from an earlier HOPS ("" when it is in this HOPS's form); a restore converts it.
 	OldForm string
 	// MadeAtUnknown: the file didn't say when the backup was made (or said a time still to come): it is listed as
@@ -535,15 +533,12 @@ type addInput struct {
 	format  int   // the archive's format (0 for a bare database)
 	// pictures: the archive's picture entries, with the fingerprint its manifest gives each.
 	pictures []archivePicture
-	missing  []string
-	skipped  []string
-	zr       *zip.Reader
 }
 
 type archivePicture struct {
 	entry *zip.File
 	sha   string
-	limit int64
+	limit int64 // its size as the manifest lists it: it is read through with at most one byte more
 }
 
 // addDatabase checks, scrubs, compresses and records the plain database in, with its pictures.
@@ -555,7 +550,7 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 	if _, err := scrubAnyForm(ctx, in.plain); err != nil {
 		return nil, err
 	}
-	out := &AddedBackup{NoPictures: in.bare, Skipped: in.skipped}
+	out := &AddedBackup{NoPictures: in.bare}
 	if form != FormNew {
 		out.OldForm = form
 	}
@@ -630,24 +625,20 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 	err = s.pictures.withPicturesAs(ctx, s.db, addFromFileFailed, "adding the backup's pictures", func(tx *sql.Tx, add *Adder) error {
 		have := map[string]bool{}
 		for _, p := range in.pictures {
-			path, size, why, err := unpackArchivePicture(p, work)
+			path, size, err := unpackArchivePicture(p, work)
 			if err != nil {
 				return err
 			}
-			if why == "" {
-				_, kerr := add.KeptFile(path, p.sha, size)
-				_ = os.Remove(path) // copied in (or refused); the work folder goes too, when the add ends
-				if kerr != nil {
-					var refused *Refused
-					if !errors.As(kerr, &refused) { // a failure of HOPS's own, not a refusal of the picture itself
-						return kerr
-					}
-					why = "isn't a usable picture"
+			_, kerr := add.KeptFile(path, p.sha, size)
+			_ = os.Remove(path) // copied in (or refused); the work folder goes too, when the add ends
+			if kerr != nil {
+				var refused *Refused
+				if !errors.As(kerr, &refused) { // a failure of HOPS's own, not a refusal of the picture itself
+					return kerr
 				}
-			}
-			if why != "" {
-				out.Skipped = append(out.Skipped, p.entry.Name+" ("+why+")")
-				continue
+				// Something that isn't a real picture: the backup is damaged, and nothing of it is kept (the
+				// transaction rolls back, and its file is removed below).
+				return changedArchive("%s isn't a picture HOPS can use: %s", p.entry.Name, refused.Detail())
 			}
 			have[p.sha] = true
 			out.Pictures++
@@ -659,17 +650,21 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 				if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM picture_files WHERE sha256 = ?`, sha).Scan(&n); err != nil {
 					return failure(addFromFileFailed, "checking the backup's pictures", err)
 				}
-				if n == 1 {
+				switch {
+				case n == 1:
 					record = append(record, sha)
-				} else if len(out.Missing) < maxListedInAnswers {
-					out.Missing = append(out.Missing, sha)
+				case !in.bare:
+					// An archive holds every picture its backup uses (or its manifest says it was made without one,
+					// refused above): one that isn't there, nor in HOPS, makes it incomplete.
+					return changedArchive("the backup uses a picture the archive doesn't hold (%s)", sha)
 				}
+				// A bare database holds no pictures (its warning says so): one HOPS doesn't have shows as missing
+				// after a restore.
 			}
 		} else {
 			for sha := range have {
 				record = append(record, sha)
 			}
-			out.Missing = in.missing
 		}
 		var rerr error
 		id, rerr = recordBackupIn(ctx, tx, NewBackup{FileName: name, MadeAt: madeAt, AddedAt: now, Reason: backupAdded,
@@ -688,7 +683,6 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 		return nil, err
 	}
 	out.Backup = *b
-	slices.Sort(out.Skipped)
 	return out, nil
 }
 
@@ -886,11 +880,10 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 			return changedArchive("the archive has %q, which its manifest doesn't list", name)
 		}
 	}
-	for i, m := range man.Missing {
-		if i >= maxListedInAnswers {
-			break
-		}
-		in.missing = append(in.missing, trunc(m))
+	if len(man.Missing) > 0 {
+		// The HOPS that made it didn't have these pictures' files: the backup is incomplete (owner, 2026-12-08).
+		return changedArchive("the manifest says it was made without %d of its pictures (%s)", len(man.Missing),
+			trunc(strings.Join(man.Missing[:min(len(man.Missing), maxListedInAnswers)], ", ")))
 	}
 	if err := extractChecked(entries[archiveDBName], listed[archiveDBName], in.plain, lim.Total, words); err != nil {
 		return err
@@ -904,12 +897,6 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 		if name == archiveDBName || name == archiveManifest {
 			continue
 		}
-		limit := max(lim.Icon, lim.Background)
-		if strings.HasPrefix(name, "icons/") {
-			limit = lim.Icon
-		} else if strings.HasPrefix(name, "backgrounds/") {
-			limit = lim.Background
-		}
 		if man.FormatVersion == archiveFormatNow {
 			// The name says the fingerprint; it must be the one the manifest gives.
 			if sha, _, _ := strings.Cut(strings.TrimPrefix(name, archivePictures), "."); sha != listed[name].SHA256 {
@@ -917,14 +904,12 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 			}
 		}
 		f := entries[name]
-		if limit <= 0 || f.UncompressedSize64 > uint64(limit) {
-			in.skipped = append(in.skipped, name+" (larger than the "+words(limit)+" allowed for a picture)")
-			continue
-		}
 		if int64(f.UncompressedSize64) != listed[name].Size {
 			return changedArchive("%s is %d bytes but the manifest says %d (the archive was changed or damaged)", name, f.UncompressedSize64, listed[name].Size)
 		}
-		in.pictures = append(in.pictures, archivePicture{entry: f, sha: listed[name].SHA256, limit: limit})
+		// No limit of its own (owner, 2026-12-08): the whole archive's contents are within the file's limit (checked
+		// above), and each picture is read through with at most its listed size plus one byte.
+		in.pictures = append(in.pictures, archivePicture{entry: f, sha: listed[name].SHA256, limit: listed[name].Size})
 	}
 	return nil
 }
@@ -1038,25 +1023,25 @@ func extractChecked(f *zip.File, want ArchiveFile, dst string, limit int64, word
 	return nil
 }
 
-// unpackArchivePicture writes one picture of an archive to a new file in work (at most its limit), working out
+// unpackArchivePicture writes one picture of an archive to a new file in work (at most its listed size), working out
 // its fingerprint as it goes, and checks it against the manifest: nothing is held in memory but a small buffer
-// (Pi Zero, tenet 4). path: the file, for the caller to remove; why: it is skipped, with the reason; err: the
-// archive can't be used at all (or the file couldn't be written).
-func unpackArchivePicture(p archivePicture, work string) (path string, size int64, why string, err error) {
+// (Pi Zero, tenet 4). path: the file, for the caller to remove; err: the archive can't be used at all (or the file
+// couldn't be written).
+func unpackArchivePicture(p archivePicture, work string) (path string, size int64, err error) {
 	rc, err := p.entry.Open()
 	if err != nil {
-		return "", 0, "", changedArchiveErr(p.entry.Name+" can't be read from the archive", err)
+		return "", 0, changedArchiveErr(p.entry.Name+" can't be read from the archive", err)
 	}
 	defer func() { _ = rc.Close() }() // read only
 	out, err := os.CreateTemp(work, "picture-*")
 	if err != nil {
-		return "", 0, "", failure(addFromFileFailed, "making room for "+p.entry.Name, err)
+		return "", 0, failure(addFromFileFailed, "making room for "+p.entry.Name, err)
 	}
 	path = out.Name()
-	fail := func(e error) (string, int64, string, error) {
+	fail := func(e error) (string, int64, error) {
 		_ = out.Close()     // already failing
 		_ = os.Remove(path) // the work folder goes too, when the add ends
-		return "", 0, "", e
+		return "", 0, e
 	}
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(rc, p.limit+1))
@@ -1069,21 +1054,17 @@ func unpackArchivePicture(p archivePicture, work string) (path string, size int6
 	}
 	if err := out.Close(); err != nil {
 		_ = os.Remove(path) // the work folder goes too, when the add ends
-		return "", 0, "", failure(addFromFileFailed, "unpacking "+p.entry.Name, err)
+		return "", 0, failure(addFromFileFailed, "unpacking "+p.entry.Name, err)
 	}
-	if n > p.limit {
-		_ = os.Remove(path) // skipped; the work folder goes too, when the add ends
-		return "", 0, "larger than is allowed for a picture", nil
-	}
-	if hex.EncodeToString(h.Sum(nil)) != p.sha {
+	if n != p.limit || hex.EncodeToString(h.Sum(nil)) != p.sha {
 		_ = os.Remove(path) // refused; the work folder goes too, when the add ends
-		return "", 0, "", changedArchive("%s doesn't match its SHA-256 in the manifest (the archive was changed or damaged)", p.entry.Name)
+		return "", 0, changedArchive("%s doesn't match its size and SHA-256 in the manifest (the archive was changed or damaged)", p.entry.Name)
 	}
-	return path, n, "", nil
+	return path, n, nil
 }
 
-// checkArchivePicture reads one picture of an archive through, without keeping it, and checks it against the
-// manifest; one larger than its limit is left for the unpack to skip, saying so.
+// checkArchivePicture reads one picture of an archive through (at most its listed size plus one byte), without
+// keeping it, and checks it against the manifest.
 func checkArchivePicture(p archivePicture) error {
 	rc, err := p.entry.Open()
 	if err != nil {
@@ -1095,7 +1076,7 @@ func checkArchivePicture(p archivePicture) error {
 	if err != nil {
 		return changedArchiveErr(p.entry.Name+" is damaged in the archive", err)
 	}
-	if n <= p.limit && hex.EncodeToString(h.Sum(nil)) != p.sha {
+	if n != p.limit || hex.EncodeToString(h.Sum(nil)) != p.sha {
 		return changedArchive("%s doesn't match its SHA-256 in the manifest (the archive was changed or damaged)", p.entry.Name)
 	}
 	return nil

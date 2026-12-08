@@ -172,13 +172,11 @@ type BackupCount struct {
 
 // BackupAdded is POST /api/backups/upload.
 type BackupAdded struct {
-	Success bool     `json:"success"`
-	Name    string   `json:"name"`
-	Images  int      `json:"images"`
-	Missing []string `json:"missing,omitempty"`
-	Skipped []string `json:"skipped,omitempty"`
-	Message string   `json:"message"`
-	Warning string   `json:"warning,omitempty"`
+	Success bool   `json:"success"`
+	Name    string `json:"name"`
+	Images  int    `json:"images"`
+	Message string `json:"message"`
+	Warning string `json:"warning,omitempty"`
 	// MadeAtUnknown: the file didn't say when the backup was made (said on its row; counted as the oldest).
 	MadeAtUnknown bool         `json:"madeAtUnknown,omitempty"`
 	Count         *BackupCount `json:"count,omitempty"`

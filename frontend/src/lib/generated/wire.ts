@@ -555,8 +555,6 @@ export interface BackupAdded {
   success: boolean;
   name: string;
   images: number;
-  missing?: string[];
-  skipped?: string[];
   message: string;
   warning?: string;
   madeAtUnknown?: boolean;

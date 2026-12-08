@@ -19,7 +19,7 @@ func TestDownloadInstructionsNameTheDownArrowButton(t *testing.T) {
 		"the backups list lost": {lostOutcome("backups"),
 			"To use one again, click " + database.DownloadButton + " on its row, then add the file with Add a backup from a file"},
 		"an archive changed": {archiveChanged,
-			"it was changed or damaged after HOPS made it. On the HOPS that made it, click " + database.DownloadButton + " on the backup's row again"},
+			"on that HOPS's Settings › Backups, click " + database.DownloadButton + " on the backup's row"},
 	} {
 		if !strings.Contains(c.text, c.want) || regexp.MustCompile(`(its|with|click) Download\b|Download or delete|Download the backup`).MatchString(c.text) {
 			t.Errorf("%s:\n got %q\nwant it to hold %q", name, c.text, c.want)

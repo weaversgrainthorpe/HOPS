@@ -638,11 +638,10 @@ func (r *Router) handleUploadBackupTables(w http.ResponseWriter, req *http.Reque
 		return
 	}
 	defer file.Close()
+	// One limit, the whole file's: a picture inside a backup is never refused for its size (owner, 2026-12-08).
 	res, err := r.backups.AddFromFile(req.Context(), file, store.UploadLimits{
-		Total:      int64(r.settings.Int(uploadBackup.key)),
-		Icon:       r.archivedPictureLimit("icons"),
-		Background: r.archivedPictureLimit("backgrounds"),
-		SizeWords:  formatMB,
+		Total:     int64(r.settings.Int(uploadBackup.key)),
+		SizeWords: formatMB,
 	})
 	if err != nil {
 		var dup *store.DuplicateBackup
@@ -665,7 +664,7 @@ func (r *Router) handleUploadBackupTables(w http.ResponseWriter, req *http.Reque
 		writeJSONError(w, "Couldn't store the uploaded backup: "+storePlain(err), http.StatusInternalServerError)
 		return
 	}
-	out := store.BackupAdded{Success: true, Name: res.Backup.FileName, Images: res.Pictures, Missing: res.Missing, Skipped: res.Skipped,
+	out := store.BackupAdded{Success: true, Name: res.Backup.FileName, Images: res.Pictures,
 		MadeAtUnknown: res.MadeAtUnknown, Message: "Backup uploaded. It is listed with the others; restore it from there when you want to."}
 	if cnt, cerr := r.backupCount(req.Context()); cerr != nil {
 		logRaw("backups: couldn't count the backups after an add", cerr)
@@ -673,17 +672,10 @@ func (r *Router) handleUploadBackupTables(w http.ResponseWriter, req *http.Reque
 	} else {
 		out.Count = cnt
 	}
-	var warnings []string
-	switch {
-	case res.NoPictures:
-		warnings = append(warnings, database.LegacyUploadWarning)
-	case len(res.Missing) > 0:
-		warnings = append(warnings, fmt.Sprintf("This backup was made without %s it uses; they will show as missing after a restore", counted.Words(len(res.Missing), "picture", "pictures")))
+	// A damaged or incomplete archive was refused above; only a bare database (no pictures in it) is warned of.
+	if res.NoPictures {
+		out.Warning = database.LegacyUploadWarning
 	}
-	if len(res.Skipped) > 0 {
-		warnings = append(warnings, fmt.Sprintf("%s in this backup %s left out, and will show as missing after a restore: %s", counted.Words(len(res.Skipped), "picture", "pictures"), map[bool]string{true: "was", false: "were"}[len(res.Skipped) == 1], strings.Join(res.Skipped, "; ")))
-	}
-	out.Warning = strings.Join(warnings, ". ")
 	writeJSON(w, out)
 }
 

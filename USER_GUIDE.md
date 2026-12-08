@@ -3547,8 +3547,11 @@ pointer over it.
   circular-arrow button (**Restore**) on its row. A file holding the same data as a backup already in the list,
   whatever its name, is refused and nothing is added: HOPS names the one it
   has (*HOPS already has this backup: 5 Dec 2026, 06:23:11 (You made it).*). Files bigger than **Largest backup you can upload** (500 MB by
-  default) are refused, and so is a `.db.gz` that unpacks to more than that. A backup with a password in it (from HOPS 3.1 or older) is
-  accepted, and its password is dropped.
+  default) are refused, and so is a `.db.gz` that unpacks to more than that; that is the one size limit, and a
+  picture inside a backup is never refused for its size. A `.zip` that is damaged or incomplete (a picture
+  missing from inside it, or something in it that isn't a real picture) is refused and nothing is added: use an
+  undamaged copy, for example download it again from the HOPS it came from. A backup with a password in it (from
+  HOPS 3.1 or older) is accepted, and its password is dropped.
 - **Restore** opens a dialog. A backup never holds the admin password, so it
   asks for the password to sign in with afterwards, twice (8 to 72
   characters, fewer if it has accents or emoji); **Restore** stays dimmed until both boxes match. Its *Also
