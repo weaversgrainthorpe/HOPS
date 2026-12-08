@@ -15,6 +15,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -40,8 +41,8 @@ func reportFileName(n store.ShownNotice) string {
 	return hopstime.DownloadName(reportWhat(n), "txt", time.UnixMilli(n.RaisedAt), true, "report")
 }
 
-// reportsWhere is the reports folder, as the reader knows it.
-const reportsWhere = "the reports folder of HOPS's data folder"
+// reportsWhere is the reports folder, as the reader knows it, and where to find it (R5; review r28-29, R29-7).
+const reportsWhere = "the reports folder of HOPS's data folder (About HOPS, " + plainerr.AboutButtonWhere + ", shows where it is)"
 
 // withReportFile ends report w's words with what it says about its file: where it is, that it couldn't be saved
 // there (a warning: the report on screen is whole, and Download keeps a copy), or that it is no longer there.
@@ -73,10 +74,11 @@ func (r *Router) withReportFile(w *notice, n store.ShownNotice) {
 }
 
 // reportText is report w as plain text, in the words the page shows: the lead, then each group under its heading,
-// one line each; every moment written out in the HOPS time zone.
-func reportText(w notice) string {
+// one line each; every moment as the page shows it (controller, 2026-12-08, R29-3): the one formatter's words in the
+// Date and time style (style), in the HOPS time zone, to the minute, a backup's time with its seconds; no zone name.
+func reportText(w notice, style string) string {
 	var b strings.Builder
-	b.WriteString(withMoments(w.Text, w.At, w.AtText, w.BackupAt, w.BackupAtText))
+	b.WriteString(withMoments(w.Text, w.At, w.AtText, w.BackupAt, w.BackupAtText, style))
 	b.WriteString("\n")
 	for _, g := range store.LineGroups {
 		var lines []string
@@ -91,23 +93,24 @@ func reportText(w notice) string {
 		b.WriteString("\n" + store.LineGroupHeadings[g] + "\n")
 		for _, l := range w.Lines {
 			if l.Group == g {
-				b.WriteString("- " + withMoments(l.Text, l.At, l.AtText, l.BackupAt, l.BackupAtText) + "\n")
+				b.WriteString("- " + withMoments(l.Text, l.At, l.AtText, l.BackupAt, l.BackupAtText, style) + "\n")
 			}
 		}
 	}
 	return b.String()
 }
 
-// withMoments puts each moment the words carry a mark for in its place, written out (hopstime.Words).
-func withMoments(text, at, atText, backupAt, backupAtText string) string {
-	for _, m := range [][2]string{{at, atText}, {backupAt, backupAtText}} {
+// withMoments puts each moment the words carry a mark for in its place, as the page puts it (withLocalTime,
+// withBackupTime): the moment to the minute, a backup's with its seconds, in style (hopstime.FormatMoment).
+func withMoments(text, at, atText, backupAt, backupAtText, style string) string {
+	for _, m := range [][3]string{{at, atText, hopstime.ShapeDateTime}, {backupAt, backupAtText, hopstime.ShapeDateTimeSeconds}} {
 		if m[0] == "" || m[1] == "" {
 			continue
 		}
 		// HOPS made the moment (hopstime.Stamp), so it always reads back; were it not to, the mark would stay rather
 		// than a wrong moment.
 		if t, ok := hopstime.Parse(m[0]); ok {
-			text = strings.ReplaceAll(text, m[1], hopstime.Words(t))
+			text = strings.ReplaceAll(text, m[1], hopstime.FormatMoment(t, m[2], style))
 		}
 	}
 	return text
@@ -132,7 +135,7 @@ func (r *Router) writeReports() {
 		}
 		name := reportFileName(n)
 		if err := writeReportFile(filepath.Join(r.config.DataDir, store.ReportsFolder), name,
-			reportText(r.wireStored(n, time.Now()))); err != nil {
+			reportText(r.wireStored(n, time.Now()), r.settings.Text(settings.KeyDisplayDateStyle))); err != nil {
 			slog.Error("reports: couldn't write a report's file; its notice says so", "component", "upgrade", "file", name,
 				"error", err)
 			r.reportUnwritten[n.ID] = err
@@ -196,7 +199,7 @@ func (r *Router) serveReport(w http.ResponseWriter, req *http.Request, id string
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", reportFileName(n)))
 		w.Header().Set("Cache-Control", "no-store")
-		if _, err := w.Write([]byte(reportText(r.wireStored(n, time.Now())))); err != nil {
+		if _, err := w.Write([]byte(reportText(r.wireStored(n, time.Now()), r.settings.Text(settings.KeyDisplayDateStyle)))); err != nil {
 			slog.Warn("reports: the report's download stopped", "component", "api", "notice", id, "error", err)
 		}
 		return

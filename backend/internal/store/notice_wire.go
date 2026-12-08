@@ -43,8 +43,9 @@ type Notice struct {
 	// Report: the notice is the one report of an upgrade or a restore (round 29): its list is shown behind "Show the
 	// report", with Download (GET /api/notices/{id}/report).
 	Report bool `json:"report,omitempty"`
-	// ReportFile: the name of the report's file in the reports folder of HOPS's data folder (the Download's name).
-	ReportFile string `json:"reportFile,omitempty"`
+	// ReportFile: the name of the report's file in the reports folder of HOPS's data folder, for the server alone: the
+	// notice's words name it, and the Download is named by the server (review r28-29, R29-8: never a field no page reads).
+	ReportFile string `json:"-"`
 }
 
 // NoticeLink is a labelled link to a page of HOPS (drawn as text and a link, never from markup in the notice).

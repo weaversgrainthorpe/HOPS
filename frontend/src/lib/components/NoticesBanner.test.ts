@@ -442,15 +442,16 @@ describe('NoticesBanner: a report', () => {
     noticesStale.set(null);
   });
 
+  const reportFile = 'hops-upgrade-report-2026-12-08-175302.txt';
   const report = {
-    id: 'stored-3', report: true, reportFile: 'hops-upgrade-report-2026-12-08-175302.txt',
+    id: 'stored-3', report: true,
     text: 'HOPS upgraded your data to 3.2.0: 1 thing to look at. The same report is in the file "hops-upgrade-report-2026-12-08-175302.txt", in the reports folder of HOPS\'s data folder.',
     lines: [{ text: 'Look.', group: 'look-at' as const }, { text: 'Fine.', group: 'nothing-to-do' as const }]
   };
 
   it('shows the report behind "Show the report", in its groups, with Download', async () => {
     const blob = new Blob(['the report']);
-    vi.mocked(downloadNoticeReport).mockResolvedValue({ blob, name: report.reportFile });
+    vi.mocked(downloadNoticeReport).mockResolvedValue({ blob, name: reportFile });
     config.set({ ...cfg(), notices: [report] });
     const { container } = render(NoticesBanner);
     const fold = container.querySelector('details.list')!;
@@ -459,7 +460,7 @@ describe('NoticesBanner: a report', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Download' }));
     await new Promise((r) => setTimeout(r, 0));
     expect(downloadNoticeReport).toHaveBeenCalledWith('stored-3');
-    expect(downloadBlob).toHaveBeenCalledWith(blob, report.reportFile);
+    expect(downloadBlob).toHaveBeenCalledWith(blob, reportFile);
     // Dismissible, as every stored notice is.
     expect(screen.getByRole('button', { name: /dismiss/i })).toBeInTheDocument();
   });

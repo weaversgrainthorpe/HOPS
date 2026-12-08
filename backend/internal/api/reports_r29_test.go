@@ -65,7 +65,7 @@ func TestTheReportIsWrittenToAFileInTheDataFolder(t *testing.T) {
 	if !upgradeReportName.MatchString(rep.ReportFile) {
 		t.Fatalf("file name %q", rep.ReportFile)
 	}
-	if !strings.HasSuffix(rep.Text, ` The same report is in the file "`+rep.ReportFile+`", in the reports folder of HOPS's data folder.`) {
+	if !strings.HasSuffix(rep.Text, ` The same report is in the file "`+rep.ReportFile+`", in `+reportsWhere+`.`) {
 		t.Fatalf("the notice doesn't say the file and folder: %q", rep.Text)
 	}
 	if rep.Level != "" {
@@ -136,7 +136,7 @@ func TestAReportFileRemovedSinceIsSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	rep = theReport(t, r.tablesNoticeList(time.Now()))
-	if !strings.Contains(rep.Text, `The report's file "`+rep.ReportFile+`" is no longer in the reports folder of HOPS's data folder`) {
+	if !strings.Contains(rep.Text, `The report's file "`+rep.ReportFile+`" is no longer in `+reportsWhere) {
 		t.Fatalf("%q", rep.Text)
 	}
 }

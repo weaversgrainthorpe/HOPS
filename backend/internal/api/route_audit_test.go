@@ -103,7 +103,7 @@ var routeClasses = map[string]routeRule{
 	"/api/config/export":            {class: classProtected, reason: "exports the full config (admin)"},
 	"/api/config/import":            {class: classProtected, reason: "replaces the config (admin)"},
 	"/api/config/reset":             {class: classProtected, reason: "wipes the config (admin)"},
-	"/api/notices/":                 {class: classProtected, reason: "dismisses one-time admin notices"},
+	"/api/notices/":                 {class: classProtected, reason: "dismisses one-time admin notices; GET …/report downloads an upgrade's or a restore's report"},
 	"/api/backups":                  {class: classProtected, reason: "list/create backups (admin)"},
 	"/api/backups/":                 {class: classProtected, reason: "download/restore/delete/upload/cleanup backups (admin)"},
 	"/api/settings":                 {class: classProtected, reason: "lists app settings (admin)"},

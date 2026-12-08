@@ -116,12 +116,13 @@ describe('GET /api/config', () => {
     err.mockRestore();
   });
 
-  // Round 29: an upgrade's or a restore's one report, and its file's name (Download names the file so).
-  it('keeps that a notice is a report, and its file\'s name', async () => {
+  // Round 29: an upgrade's or a restore's one report. Fix round 30 (R29-8): its file's name is in its words and in the
+  // Download's own name, so a reportFile field (an older server's) is never kept.
+  it('keeps that a notice is a report, and no file name field', async () => {
     respond(200, { ...doc, notices: [{ id: 'stored-3', text: 'Upgraded.', report: true, reportFile: 'hops-upgrade-report-2026-12-08-175302.txt' },
       { id: 'stored-4', text: 'Odd.', report: 'yes', reportFile: 7 }] });
     expect(await getConfig()).toEqual({ ...doc, notices: [
-      { id: 'stored-3', text: 'Upgraded.', report: true, reportFile: 'hops-upgrade-report-2026-12-08-175302.txt' },
+      { id: 'stored-3', text: 'Upgraded.', report: true },
       { id: 'stored-4', text: 'Odd.' }] });
   });
 

@@ -650,7 +650,7 @@ function readConfigDocument(resp: any, what: string): Config {
     );
     out.notices = good.map((n) => {
       const raw = n as { level?: unknown; sticky?: unknown; at?: unknown; atText?: unknown; backupAt?: unknown; backupAtText?: unknown;
-        link?: { href?: unknown; label?: unknown }; links?: unknown; lines?: unknown; report?: unknown; reportFile?: unknown };
+        link?: { href?: unknown; label?: unknown }; links?: unknown; lines?: unknown; report?: unknown };
       // The notice's list (the upgrade's, phase 3.6c): a line this build can't read is counted, never dropped silently.
       const rawLines: unknown[] = Array.isArray(raw.lines) ? raw.lines : raw.lines === undefined ? [] : [raw.lines];
       let linesGroupUnknown = 0;
@@ -701,9 +701,8 @@ function readConfigDocument(resp: any, what: string): Config {
         ...(lines.length > 0 ? { lines } : {}),
         ...(linesUnreadable > 0 ? { linesUnreadable } : {}),
         ...(linesGroupUnknown > 0 ? { linesGroupUnknown } : {}),
-        // An upgrade's or a restore's one report (round 29): Show the report and Download; its file's name.
+        // An upgrade's or a restore's one report (round 29): Show the report and Download (its file's name is in its words).
         ...(raw.report === true ? { report: true } : {}),
-        ...(raw.report === true && typeof raw.reportFile === 'string' ? { reportFile: raw.reportFile } : {})
       };
     });
     const bad = list.length - good.length;
