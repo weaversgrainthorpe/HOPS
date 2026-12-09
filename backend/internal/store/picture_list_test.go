@@ -53,8 +53,11 @@ func TestListIconsIsOneMixedList(t *testing.T) {
 			t.Errorf("source %q counts %d, want %d", s.Key, s.Count, n)
 		}
 	}
-	if keys := len(both.Sources); keys != 3+4 { // All, Yours, All built-in, then app, mdi, simple-icons, font-awesome
+	if keys := len(both.Sources); keys != 3+5 { // All, Yours, All built-in, then app, mdi, simple-icons, font-awesome, iconoir
 		t.Errorf("%d sources: %+v", keys, both.Sources)
+	}
+	if s := both.Sources[len(both.Sources)-1]; s.Key != "iconoir" || s.Label != "Iconoir" || s.Count != 1671 {
+		t.Errorf("last source %+v, want Iconoir's 1,671 icons", s)
 	}
 	// The first choice is "All" (the page says "All icons" or "All backgrounds"), never "Both" (owner 2026-12-04).
 	if s := both.Sources[0]; s.Key != SourceBoth || s.Label != "All" {
@@ -87,6 +90,25 @@ func TestListIconsIsOneMixedList(t *testing.T) {
 	}
 	if len(simple.SetCategories) != 0 || len(simple.Rows) != 1 || simple.Rows[0].SetCategories[0] != OtherSetCategory {
 		t.Fatalf("Simple Icons: %+v", simple)
+	}
+	// Iconoir is listed by its package's own categories (Task R3.6c-IC), and its own "Other" is the one "Other".
+	iconoir, err := p.ListIcons(ctx, db, PictureListQuery{Source: "iconoir", Search: "internet"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r = rowNamed(t, iconoir, "iconoir:internet")
+	if !r.BuiltIn || r.Source != "iconoir" || len(r.SetCategories) == 0 || r.SetCategories[0] != "Communication" {
+		t.Fatalf("iconoir row %+v", r)
+	}
+	seen := map[string]bool{}
+	for _, c := range iconoir.SetCategories {
+		if seen[c.Name] {
+			t.Fatalf("Iconoir's set category %q listed twice: %+v", c.Name, iconoir.SetCategories)
+		}
+		seen[c.Name] = true
+	}
+	if len(iconoir.SetCategories) < 40 || !seen["Communication"] || !seen[OtherSetCategory] {
+		t.Fatalf("Iconoir's own categories: %+v", iconoir.SetCategories)
 	}
 }
 

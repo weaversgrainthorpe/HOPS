@@ -108,7 +108,9 @@ func TestIconSetCategoriesUnreadableIsAStickyNotice(t *testing.T) {
 	if got == nil || !got.Sticky || got.Level != "warning" {
 		t.Fatalf("notice = %+v, want a sticky warning", got)
 	}
-	if !strings.Contains(got.Text, "Settings › Icons") || strings.Contains(got.Text, "gzip") {
+	// Every set with categories of its own is named, Iconoir too (Task R3.6c-IC).
+	if !strings.Contains(got.Text, "Settings › Icons") || strings.Contains(got.Text, "gzip") ||
+		!strings.Contains(got.Text, "the Material Design, Font Awesome and Iconoir icons") {
 		t.Errorf("notice text %q", got.Text)
 	}
 	r2, _, db2 := setupTestRouterCore(t, "", nil, nil, t.TempDir())

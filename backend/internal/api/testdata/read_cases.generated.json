@@ -3921,6 +3921,9 @@
       "ref": "app:tp-link"
      },
      {
+      "ref": "iconoir:internet"
+     },
+     {
       "ref": "mdi:filmstrip"
      },
      {
@@ -4435,6 +4438,7 @@
          "showTitle": true,
          "stopsStatusChecks": false
         },
+        "icon": "iconoir:internet",
         "id": "group-1767758203176-iysv2",
         "kind": "folder",
         "name": "internet",
@@ -4604,6 +4608,7 @@
          "showTitle": true,
          "stopsStatusChecks": false
         },
+        "icon": "iconoir:internet",
         "id": "group-1779143500733-39emdd",
         "kind": "folder",
         "name": "internet",

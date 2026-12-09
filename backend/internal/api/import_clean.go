@@ -190,7 +190,7 @@ func (c importCleanup) lines(dashboards int) []string {
 		if n == 1 {
 			each = "it is"
 		}
-		out = append(out, fmt.Sprintf("Not brought in: %s, because %s from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons and Font Awesome can be used): %s. %s",
+		out = append(out, fmt.Sprintf("Not brought in: %s, because %s from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons, Font Awesome and Iconoir can be used): %s. %s",
 			counted.Words(n, "icon", "icons"), each, list(c.iconSets, func(p cleanedPlace) string { return label(p) + " (" + trunc(p.detail, 60) + ")" }), iconSetsNow(c.iconSets)))
 	}
 	return out

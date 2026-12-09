@@ -784,7 +784,7 @@ func (r *Router) setupRoutes() {
 
 	// Serve dashboard icons (from homarr-labs/dashboard-icons)
 	r.handle("/api/icons/dashboard/", r.serveDashboardIcons)
-	// Every built-in icon set's icons (Material Design, Simple Icons, Font Awesome), in the Iconify API's form (icons_iconify.go). Public, like
+	// Every built-in icon set's icons (Material Design, Simple Icons, Font Awesome, Iconoir), in the Iconify API's form (icons_iconify.go). Public, like
 	// the Dashboard Icons: a tile's icon must draw for a visitor, and the answer carries no names.
 	r.handle("/api/icons/iconify/", r.serveIconifySet)
 

@@ -181,6 +181,15 @@ func TestIconNameFromAnotherSet(t *testing.T) {
 	if s, _ := json.Marshal(storedDoc(t, db)); strings.Contains(string(s), "logos:docker") {
 		t.Error("an icon from another set was stored")
 	}
+	// An Iconoir icon is built in, so an import brings it in (Task R3.6c-IC).
+	tile["icon"] = "iconoir:internet"
+	file, _ = json.Marshal(env)
+	if code, resp := c.importFile(file); code != 200 || strings.Contains(fmt.Sprint(resp["notCarried"]), "iconoir:internet") {
+		t.Fatalf("import with an Iconoir icon: %d %v", code, resp)
+	}
+	if s, _ := json.Marshal(storedDoc(t, db)); !strings.Contains(string(s), "iconoir:internet") {
+		t.Error("the Iconoir icon wasn't stored")
+	}
 
 	d := v3Body(t, c, "d1")
 	_, st := seededFolderAndTile(d)
@@ -189,24 +198,32 @@ func TestIconNameFromAnotherSet(t *testing.T) {
 	code, out := v3Put(c, "d1", d, 1)
 	msg, _ := out["error"].(string)
 	if code != 400 || !strings.Contains(msg, `The icon "twemoji:rocket" of tile "`+st["name"].(string)+`" can't be used`) ||
-		!strings.Contains(msg, "only names starting mdi:") {
+		!strings.Contains(msg, "only names starting mdi:") || !strings.Contains(msg, "or iconoir: (Iconoir) can be used") {
 		t.Fatalf("save with another set's icon: %d %v", code, out)
 	}
 	st["icon"] = "fa6-brands:docker"
 	if code, out := v3Put(c, "d1", d, 1); code != 200 {
 		t.Fatalf("save with a Font Awesome icon: %d %v", code, out)
 	}
+	// Iconoir is built in (Task R3.6c-IC, owner 2026-12-09): a save with one of its icons is accepted.
+	d = v3Body(t, c, "d1")
+	_, st = seededFolderAndTile(d)
+	st["icon"] = "iconoir:internet"
+	delete(st, "iconUrl")
+	if code, out := v3Put(c, "d1", d, 2); code != 200 {
+		t.Fatalf("save with an Iconoir icon: %d %v", code, out)
+	}
 
 	// Stored before Task 166: kept while unchanged.
 	doc := storedDoc(t, db)
-	textNode(doc, 0, "tile")["icon"] = "iconoir:internet"
+	textNode(doc, 0, "tile")["icon"] = "logos:docker"
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
 	}
 	d = v3Body(t, c, "d1")
 	folder, _ := seededFolderAndTile(d)
 	folder["name"] = "Renamed again"
-	if code, out := v3Put(c, "d1", d, 2); code != 200 {
+	if code, out := v3Put(c, "d1", d, 3); code != 200 {
 		t.Fatalf("save keeping a stored icon: %d %v", code, out)
 	}
 }

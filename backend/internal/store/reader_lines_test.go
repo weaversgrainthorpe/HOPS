@@ -104,13 +104,19 @@ func TestReaderLineOutsideCopied(t *testing.T) {
 			`Nothing to do.`)
 }
 
-// Line 10, a built-in icon from a collection HOPS no longer has.
+// Line 10, an icon from a set HOPS doesn't include. Task R3.6c-IC (owner, 2026-12-09): the line says the true reason,
+// that the older HOPS fetched it from the internet (3.0 and 3.1 drew any Iconify set that way), which HOPS never
+// does now; never "hasn't included since 3.0". The release is named when HOPS can tell it.
 func TestReaderLineBuiltInMissing(t *testing.T) {
-	wantLine(t, Change{Kind: ChangeBuiltInMissing, Place: Place{Kind: KindFolder, Name: "Tools", Dashboard: "Home", Tab: "Apps"},
-		Field: "icon", Old: "iconoir:tools", ShowsNow: reasonGenericIcon},
-		`Dashboard "Home", tab "Apps": the folder "Tools" has an icon from a collection HOPS hasn't included since 3.0, `+
-			`so it couldn't be shown and HOPS now shows its plain icon. To choose another: open the dashboard, click the `+
-			`pencil in the top bar, then the folder's pencil, and pick an icon.`)
+	folder := Place{Kind: KindFolder, Name: "Tools", Dashboard: "Home", Tab: "Apps"}
+	const step = `To choose another: open the dashboard, click the pencil in the top bar, then the folder's pencil, and pick an icon.`
+	wantLine(t, Change{Kind: ChangeBuiltInMissing, Place: folder, Field: "icon", Old: "logos:docker", New: "3.1",
+		ShowsNow: reasonGenericIcon},
+		`Dashboard "Home", tab "Apps": the folder "Tools" used an icon that HOPS 3.1 fetched from the internet, which `+
+			`HOPS never does now, so it shows its plain icon. `+step)
+	wantLine(t, Change{Kind: ChangeBuiltInMissing, Place: folder, Field: "icon", Old: "logos:docker", ShowsNow: reasonGenericIcon},
+		`Dashboard "Home", tab "Apps": the folder "Tools" used an icon that your older HOPS fetched from the internet, `+
+			`which HOPS never does now, so it shows its plain icon. `+step)
 }
 
 // Line 11, HOPS 2's leftovers.

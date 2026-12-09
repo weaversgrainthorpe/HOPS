@@ -139,7 +139,7 @@ func TestALeftOutTileIsNamedInQuotes(t *testing.T) {
 func TestIconSetLineNamesTheRealButtons(t *testing.T) {
 	// Review 3.6c list r14, R14-3 (R29 4, tenet 12): the line names only the kinds it lost an icon from, "it" for
 	// one and "each" for several, with "To choose …:" and a colon as every picture line.
-	const lead = "because %s from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons and Font Awesome can be used): "
+	const lead = "because %s from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons, Font Awesome and Iconoir can be used): "
 	const top = "open the dashboard, click the pencil in the top bar, then "
 	tile := cleanedPlace{dashboard: "Home", kind: "tile", name: "Docker", detail: "logos:docker"}
 	tile2 := cleanedPlace{dashboard: "Home", kind: "tile", name: "Git", detail: "logos:git"}

@@ -116,11 +116,11 @@ func TestLinksWithNoAddress(t *testing.T) {
 // A picture that can't be kept is nothing chosen: HOPS's plain icon, never No icon (controller's
 // correction, per the owner's ruling for removed pictures), on a folder or tab as on a tile.
 func TestRemovedIconIsGenericEverywhere(t *testing.T) {
-	got := mustConvert(t, doc3(t, folder3("f", "0", `"icon": "iconoir:internet"`, ""), ""), nil)
+	got := mustConvert(t, doc3(t, folder3("f", "0", `"icon": "logos:docker"`, ""), ""), nil)
 	if ic := itemOf(t, got, "f").Icon; ic != "" {
 		t.Fatalf("icon %q, want nothing chosen", ic)
 	}
-	if w := changeOf(t, got, "f", "icon").Words(); !strings.Contains(w, "HOPS now shows its plain icon. To choose another:") {
+	if w := changeOf(t, got, "f", "icon").Words(); !strings.Contains(w, "so it shows its plain icon. To choose another:") {
 		t.Fatalf("%q", w)
 	}
 }

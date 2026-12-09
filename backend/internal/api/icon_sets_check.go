@@ -104,7 +104,7 @@ func (r *Router) iconSetCategoriesNotice() (notice, bool) {
 	}
 	return notice{
 		ID: noticeIconSetCategories,
-		Text: "HOPS couldn't read the categories of the Material Design and Font Awesome icons that come with it, so " +
+		Text: "HOPS couldn't read the categories of the Material Design, Font Awesome and Iconoir icons that come with it, so " +
 			"Settings › Icons and the icon picker can't show those icons by their categories. Every icon still works. " +
 			"Reinstall HOPS the way you installed it; if that doesn't fix it, please report it in " + plainerr.ReportWhere + ". " +
 			plainerr.LogsHaveReason + ".",

@@ -741,11 +741,14 @@ func WordsFor(c Change) string {
 			}
 			return lineAt(c.Place, pic+" "+what+" that HOPS 3.2 doesn't have, so it was removed and "+showsNow(c)+". "+chooseAnother(c))
 		}
-		icon := "an icon from a collection HOPS hasn't included since 3.0"
-		if set, _, _ := strings.Cut(strings.TrimSpace(key), ":"); set+":" == appPrefix || iconsets.IsPrefix(set) {
-			icon = "an icon HOPS 3.2 doesn't have"
+		if !builtInSet(key) {
+			// A set HOPS doesn't include: every released HOPS fetched such an icon from the internet (Task R3.6c-IC,
+			// owner 2026-12-09); the release is New (namedRelease), "your older HOPS" when HOPS couldn't tell it.
+			return lineAt(c.Place, pic+" used an icon that "+olderHOPSRelease(textOf(c.New))+" fetched from the "+
+				"internet, which HOPS never does now, so it shows its plain icon. "+chooseAnother(c))
 		}
-		return lineAt(c.Place, pic+" has "+icon+", so it couldn't be shown and HOPS now shows its plain icon. "+chooseAnother(c))
+		return lineAt(c.Place, pic+" has an icon HOPS 3.2 doesn't have, so it couldn't be shown and HOPS now shows its "+
+			"plain icon. "+chooseAnother(c))
 	case ChangeUnknownValue:
 		w := thing + " had " + what + " set to a value HOPS doesn't know"
 		if reason != "" {
@@ -834,7 +837,12 @@ func unknownFieldWords(c Change, n int) string {
 // olderHOPS names the release the old data came from (Old; controller, 2026-12-06, review L14 and Q2): "HOPS 3.0";
 // "your HOPS 2"; "an earlier build of HOPS 3.2"; "your older HOPS" when HOPS couldn't tell which (OldConverted.Release).
 func olderHOPS(c Change) string {
-	switch r := textOf(c.Old); r {
+	return olderHOPSRelease(textOf(c.Old))
+}
+
+// olderHOPSRelease is olderHOPS for a release line given on its own (OldConverted.Release).
+func olderHOPSRelease(r string) string {
+	switch r {
 	case "":
 		return "your older HOPS"
 	case releaseHOPS2:
@@ -1064,6 +1072,13 @@ func GrownWords(ow, oh, nw, nh int) (short, bigger string) {
 }
 
 func textOf(v any) string { s, _ := v.(string); return s }
+
+// builtInSet reports whether an icon key is of a set HOPS includes (an app icon, or one of iconsets.Prefixes): a key of
+// any other set is one an older HOPS fetched from the internet.
+func builtInSet(key string) bool {
+	set, _, _ := strings.Cut(strings.TrimSpace(key), ":")
+	return set+":" == appPrefix || iconsets.IsPrefix(set)
+}
 
 // builtInWords names a built-in icon or background by its key (or an old preset address) as the icon lists do: its
 // set's name and the icon's own ("Material Design icon "home"", "app icon "plex"", "built-in background "beach""),

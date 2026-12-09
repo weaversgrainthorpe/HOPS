@@ -689,9 +689,9 @@ func TestConvertMeaningFieldByField(t *testing.T) {
 // unless it held nothing (an empty note address, which loses nothing). "NEEDS:" rows are the link tiles
 // with no address (kept, listed: owner, 2026-11-29) and dashboards with no address (/<id>, listed:
 // controller, 2026-11-29).
+// (The mapper also named real_weavers' two folders' iconoir:internet icons: Iconoir is built in since Task R3.6c-IC,
+// owner 2026-12-09, so they are kept, not dropped: TestConvertKeepsIconoirIcons.)
 var mapperDrops = [][3]string{
-	{"real_weavers", "group-1767758203176-iysv2", "icon"},
-	{"real_weavers", "group-1779143500733-39emdd", "icon"},
 	{"v2_basic.v31", "d1", "NEEDS:path"},
 	{"v2_basic.v31", "d1", "futureKey"},
 	{"v2_basic.v31", "d1", "slug"},
@@ -783,6 +783,22 @@ func TestConvertListsEveryMapperDrop(t *testing.T) {
 				t.Errorf("leftovers listed: %d, the mapper named %d", leftovers, n)
 			}
 		})
+	}
+}
+
+// Task R3.6c-IC (owner, 2026-12-09: "i suggest we include it"): the folders whose iconoir:internet the mapper once
+// named as dropped keep it, and nothing about their icons is listed.
+func TestConvertKeepsIconoirIcons(t *testing.T) {
+	got := mustConvert(t, rawFixture(t, "configdoc/testdata/real_weavers.json"), nil)
+	for _, id := range []string{"group-1767758203176-iysv2", "group-1779143500733-39emdd"} {
+		if ic := itemOf(t, got, id).Icon; ic != "iconoir:internet" {
+			t.Errorf("%s: icon %q, want iconoir:internet kept", id, ic)
+		}
+		for _, c := range got.conv.Changes {
+			if c.ID == id && c.Field == "icon" {
+				t.Errorf("%s: its icon is listed: %q", id, c.Words())
+			}
+		}
 	}
 }
 

@@ -19,8 +19,8 @@ import (
 // admin changed. So a new release's names and pictures reach every install.
 //
 // What it reads:
-//   - icon-set icons, "<set>:<name>" (mdi, simple-icons, fa6-solid, fa6-regular, fa6-brands): the
-//     names list embedded with the sets (iconnames, about 15,000 names), loaded once on first use. One
+//   - icon-set icons, "<set>:<name>" (mdi, simple-icons, fa6-solid, fa6-regular, fa6-brands, iconoir): the
+//     names list embedded with the sets (iconnames, about 22,000 names), loaded once on first use. One
 //     of HOPS's picks (database.BuiltInIconPicks) has HOPS's name and one of HOPS's categories; any other
 //     set icon is listed by its set's own categories (iconsets.CategoriesOf), or in "Other" within its
 //     set (owner 2026-11-29);
@@ -54,7 +54,7 @@ type BuiltIn struct {
 	Categories []string
 	Address    string // where HOPS serves its picture; "" for a set icon, drawn from its set by key
 	// Source is the Source it is listed under: "app" (an app icon), a set's ("mdi", "simple-icons",
-	// "font-awesome": iconsets.SourceOf) or "preset" (a background).
+	// "font-awesome", "iconoir": iconsets.SourceOf) or "preset" (a background).
 	Source string
 }
 

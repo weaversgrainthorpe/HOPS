@@ -253,7 +253,7 @@ var (
 )
 
 // setCategoriesProblem is said when the sets' own categories can't be read (R2: never "in no category").
-const setCategoriesProblem = "HOPS couldn't read the categories of the Material Design and Font Awesome icons that come " +
+const setCategoriesProblem = "HOPS couldn't read the categories of the Material Design, Font Awesome and Iconoir icons that come " +
 	"with it, so they can't be listed by those categories. Every icon still works. " + plainerr.LogsHaveReason
 
 // setsUnreadProblem names the built-in sets HOPS couldn't read (R3.4 review S7): the rest of the list is whole.
@@ -743,7 +743,10 @@ func (p *Pictures) listing(ctx context.Context, db *sql.DB, l pictureList, cat *
 	// The chosen set's own categories.
 	setNames, err := iconsets.CategoryNames(q.Source)
 	if err == nil && len(setNames) > 0 {
-		for _, n := range append(setNames, OtherSetCategory) {
+		if !slices.Contains(setNames, OtherSetCategory) { // a set with an "Other" of its own (Iconoir) lists it once
+			setNames = append(setNames, OtherSetCategory)
+		}
+		for _, n := range setNames {
 			out.SetCategories = append(out.SetCategories, ListSetCategory{Name: n, Count: counts.perSet[n]})
 		}
 	}

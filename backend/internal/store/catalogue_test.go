@@ -19,6 +19,7 @@ func TestBuiltInIconsFromTheBinary(t *testing.T) {
 		{"mdi:home", "Home", ""},                  // an icon-set icon: no category
 		{"fa6-brands:docker", "Docker", ""},       // another set
 		{"simple-icons:proxmox", "Proxmox", ""},   // and another
+		{"iconoir:internet", "Internet", ""},      // and Iconoir (Task R3.6c-IC)
 		{"app:plex", "Plex", "media"},             // an app icon, in the category HOPS's rules give it
 		{"app:plex-light", "Plex Light", "media"}, // a light copy: its logo's category
 		{"app:home-assistant", "Home Assistant", "automation"},
@@ -34,7 +35,7 @@ func TestBuiltInIconsFromTheBinary(t *testing.T) {
 	if b, _, _ := BuiltInIcon("app:plex"); b.Address != assets.DashboardIconURL("plex") {
 		t.Errorf("app:plex's picture is at %q", b.Address)
 	}
-	for _, key := range []string{"mdi:no-such-icon-here", "iconoir:box", "app:no-such-app-here", "app:", "yours:1", "home",
+	for _, key := range []string{"mdi:no-such-icon-here", "iconoir:no-such-icon-here", "logos:box", "app:no-such-app-here", "app:", "yours:1", "home",
 		"preset:network-grid.jpg", "", "mdi:", "app:../etc/passwd", "app:Plex"} {
 		if _, ok, err := BuiltInIcon(key); ok || err != nil {
 			t.Errorf("BuiltInIcon(%q) = %v, %v; want unknown, no error", key, ok, err)
@@ -113,7 +114,7 @@ func TestBuiltInNameNeverStored(t *testing.T) {
 func TestSaveRefusesAnUnknownBuiltIn(t *testing.T) {
 	runRefusals(t, []refusalCase{
 		{"unknown set icon", func(d *Dashboard) { d.Tabs[0].Items[0].Icon = "mdi:no-such-icon-here" }, `the tile "A"`, "its icon isn't one HOPS has"},
-		{"unknown set", func(d *Dashboard) { d.Tabs[0].Icon = "iconoir:box" }, `the "One" tab`, "its icon isn't one HOPS has"},
+		{"unknown set", func(d *Dashboard) { d.Tabs[0].Icon = "logos:box" }, `the "One" tab`, "its icon isn't one HOPS has"},
 		{"unknown app icon", func(d *Dashboard) { d.Tabs[0].Items[0].Icon = "app:no-such-app-here" }, `the tile "A"`, "its icon isn't one HOPS has"},
 		{"unknown preset", func(d *Dashboard) { d.Background.Images[0] = "preset:a.jpg" }, "the dashboard \"Home\"'s background",
 			"isn't one of HOPS's backgrounds"},
