@@ -134,7 +134,7 @@ func TestUpgradeFrom31ListsEachFolderTextColour(t *testing.T) {
 	doc := textColourDoc(t)
 	media := doc["dashboards"].([]any)[0].(configdoc.Obj)["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj)
 	tile := media["content"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj)
-	tile["name"], tile["iconUrl"] = "Riverside Rovers", "https://club.example.com/img/icon_auto.png"
+	tile["name"], tile["iconUrl"] = "Club", "https://club.example.com/img/icon_auto.png"
 	raw, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
