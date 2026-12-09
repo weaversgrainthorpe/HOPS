@@ -93,7 +93,7 @@ var (
 	// HealthChecks: the outcome of the last full Check database.
 	HealthChecks = []string{"sound", "damaged", "couldnt-check"}
 	// DamageFoundBy: which check found the database damaged.
-	DamageFoundBy = []string{"full-check", "start-check", "backup-check"}
+	DamageFoundBy = []string{"full-check", "start-check", "backup-check", "save-check"}
 	// VersionTries: how the last version check went.
 	VersionTries = []string{"ok", "failed"}
 	// RemovalEvents: what removed outside or missing pictures.

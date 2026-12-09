@@ -39,6 +39,12 @@ describe('databaseCheck parts', () => {
     expect(s.last?.parts?.[1].counts?.pictures).toBe(3);
   });
 
+  // Review 3.6d D10: what the checks couldn't record is read as HOPS sent it; none is absent.
+  it("reads what the checks couldn't record", () => {
+    expect(parseCheckStatus({ running: false, last: null, notRecorded: 'HOPS couldn\'t record it.' }).notRecorded).toBe("HOPS couldn't record it.");
+    expect('notRecorded' in parseCheckStatus({ running: false, last: null })).toBe(false);
+  });
+
   it('a running check without a part it knows has no progress words', () => {
     expect(runningPartText({ runningPart: 1, runningParts: 4, runningPartName: 'mystery' })).toBeNull();
     expect(runningPartText({})).toBeNull();

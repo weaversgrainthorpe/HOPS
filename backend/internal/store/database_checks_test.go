@@ -146,3 +146,66 @@ func TestOnlyOneCheckRunsAtATime(t *testing.T) {
 		t.Fatal("still running after it ended")
 	}
 }
+
+// Review 3.6d D5: damage the quick check after a save finds is recorded as found then, and worded so, never "when
+// HOPS started".
+func TestDamageTheCheckAfterASaveFindsIsRecordedAsFoundThen(t *testing.T) {
+	f := checkFixture(t)
+	c := f.s.Checks()
+	dropTable(t, f, "trusted_proxies")
+	mustRun(t, c, false, database.CheckAfterSave)
+	h := health(t, f)
+	if h.DamagedAt == 0 || h.DamagedFoundBy != "save-check" {
+		t.Fatalf("health %+v: want damage found by the check after a save", h)
+	}
+	if got := foundByWords(h.DamagedFoundBy); got != "found by the check after a save" {
+		t.Fatalf("%q", got)
+	}
+}
+
+// Review 3.6d D10: what a check couldn't write to the database's record is said on Settings › Database (the status),
+// never only logged, and goes once a later check records it.
+func TestWhatACheckCouldntRecordIsSaid(t *testing.T) {
+	f := checkFixture(t)
+	c := f.s.Checks()
+	// (a) The full check's time can't be written.
+	mustExec(t, f.db, `CREATE TRIGGER no_full_i BEFORE INSERT ON db_health BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	mustExec(t, f.db, `CREATE TRIGGER no_full_u BEFORE UPDATE ON db_health BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	mustRun(t, c, true, database.CheckByButton)
+	st, err := c.Status(bg)
+	if err != nil || st.NotRecorded != fullNotRecordedText {
+		t.Fatalf("status %+v, %v: want the full check's time said as not recorded", st, err)
+	}
+	mustExec(t, f.db, `DROP TRIGGER no_full_i`)
+	mustExec(t, f.db, `DROP TRIGGER no_full_u`)
+	mustRun(t, c, true, database.CheckByButton)
+	if st, _ := c.Status(bg); st.NotRecorded != "" || st.LastFullAt == "" {
+		t.Fatalf("status %+v: recorded now, so nothing to say", st)
+	}
+	// (b) A sound check can't take the damage on record away: the red notice may stay, and the page says why.
+	if err := RecordDatabaseDamage(bg, f.db, 5, "start-check", "page 3"); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, f.db, `CREATE TRIGGER no_clear BEFORE UPDATE ON db_health BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	mustRun(t, c, false, database.CheckAfterSave)
+	st, _ = c.Status(bg)
+	if st.Damaged == nil || st.NotRecorded != clearNotRecordedText {
+		t.Fatalf("status %+v: want the damage still on record and why", st)
+	}
+	mustExec(t, f.db, `DROP TRIGGER no_clear`)
+	mustRun(t, c, false, database.CheckAfterSave)
+	if st, _ := c.Status(bg); st.Damaged != nil || st.NotRecorded != "" {
+		t.Fatalf("status %+v: cleared now, so nothing to say", st)
+	}
+	// (c) The record can't be read while clearing: said the same way (the notice may stay).
+	f2 := checkFixture(t)
+	c2 := f2.s.Checks()
+	mustExec(t, f2.db, `ALTER TABLE db_health RENAME COLUMN damage_detail TO detail_gone`) // the record can't be read; every table is there
+	mustRun(t, c2, false, database.CheckAfterSave)
+	c2.mu.Lock()
+	got := c2.notRecordedLocked()
+	c2.mu.Unlock()
+	if got != clearNotRecordedText {
+		t.Fatalf("%q", got)
+	}
+}

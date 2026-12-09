@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,6 +40,12 @@ type DatabaseChecks struct {
 	wg             sync.WaitGroup
 	last           *database.CheckResult
 	unrecorded     string // damage found that db_health couldn't record ("" none)
+	// fullNotRecorded: when the latest full check ran couldn't be written to db_health, so the page's "Last full
+	// check" is an earlier one (said on Settings › Database until a full check's time is written).
+	fullNotRecorded bool
+	// clearNotRecorded: a sound check couldn't take the damage on record away (or couldn't read it to see), so the
+	// red notice may stay (said on Settings › Database until a later check settles it).
+	clearNotRecorded bool
 	facts          CheckFacts
 	notUpgraded    bool
 }
@@ -156,16 +163,22 @@ func partsOf(trigger string) int {
 func (h *DatabaseChecks) execute(ctx context.Context, full bool, trigger string) database.CheckResult {
 	defer h.wg.Done()
 	res := h.check(full, trigger).Run(ctx)
-	unrecorded := h.record(res)
+	rec := h.record(res)
 	h.mu.Lock()
 	r := res
 	h.last = &r
 	h.noteFactsLocked(res)
 	switch {
-	case unrecorded != "":
-		h.unrecorded = unrecorded
+	case rec.unrecorded != "":
+		h.unrecorded = rec.unrecorded
 	case res.Physical == database.PhysicalSound:
 		h.unrecorded = ""
+	}
+	if rec.fullTried {
+		h.fullNotRecorded = rec.fullFailed
+	}
+	if rec.healthSettled {
+		h.clearNotRecorded = rec.clearFailed
 	}
 	h.running, h.cancel = false, nil
 	h.part, h.parts, h.partName = 0, 0, ""
@@ -218,10 +231,21 @@ func (h *DatabaseChecks) Stop() {
 	h.wg.Wait()
 }
 
-// record writes what res found about the database file to db_health. It answers the damage it couldn't record
-// ("" when recorded, or none found).
-func (h *DatabaseChecks) record(res database.CheckResult) string {
+// recorded is what record could and couldn't write to db_health.
+type recorded struct {
+	unrecorded string // the damage found that couldn't be recorded ("" when recorded, or none found)
+	// fullTried: the check was a full one whose time is recorded; fullFailed: that write failed.
+	fullTried, fullFailed bool
+	// healthSettled: the check settled what db_health says about damage (found it, or found the file sound);
+	// clearFailed: a sound check couldn't take the damage on record away, or couldn't read it to see.
+	healthSettled, clearFailed bool
+}
+
+// record writes what res found about the database file to db_health. What it couldn't write is answered, for the
+// page to say (never only the log: review 3.6d D10).
+func (h *DatabaseChecks) record(res database.CheckResult) recorded {
 	ctx := context.Background()
+	var out recorded
 	at := res.CheckedAt.UnixMilli()
 	if at <= 0 {
 		at = hopstime.NowMillis()
@@ -231,20 +255,20 @@ func (h *DatabaseChecks) record(res database.CheckResult) string {
 		if res.Physical == database.PhysicalDamaged {
 			outcome = "damaged"
 		}
+		out.fullTried = true
 		if err := RecordFullCheck(ctx, h.db, at, outcome); err != nil {
-			// The page's "last full check" then says the earlier one; logged, the result itself is shown.
 			slog.Error("database check: couldn't record when the full check ran", "component", "backup", "error", err)
+			out.fullFailed = true
 		}
 	}
 	switch res.Physical {
 	case database.PhysicalDamaged:
-		foundBy := "start-check"
-		if res.Full {
-			foundBy = "full-check"
-		}
+		out.healthSettled = true // the damage is said (recorded, or kept here as unrecorded)
+		foundBy := damageFoundBy(res)
 		if err := RecordDatabaseDamage(ctx, h.db, at, foundBy, res.DamagedReason); err != nil {
 			slog.Error("database check: couldn't record that the database is damaged", "component", "backup", "error", err)
-			return res.DamagedReason
+			out.unrecorded = res.DamagedReason
+			return out
 		}
 		if res.Full {
 			if err := markDamageFullOnly(ctx, h.db); err != nil {
@@ -256,15 +280,55 @@ func (h *DatabaseChecks) record(res database.CheckResult) string {
 		if err != nil {
 			slog.Error("database check: couldn't read the database's health to clear damage a sound check no longer finds",
 				"component", "backup", "error", err)
-			return ""
+			out.healthSettled, out.clearFailed = true, true
+			return out
 		}
-		if hl.DamagedAt != 0 && (res.Full || hl.DamagedFoundBy != "full-check") {
+		if hl.DamagedAt != 0 && !res.Full && hl.DamagedFoundBy == "full-check" {
+			return out // only a full check can clear it: nothing settled
+		}
+		out.healthSettled = true
+		if hl.DamagedAt != 0 {
 			if err := ClearDatabaseDamage(ctx, h.db); err != nil {
 				slog.Error("database check: couldn't clear the damage a sound check no longer finds", "component", "backup", "error", err)
+				out.clearFailed = true
 			}
 		}
 	}
-	return ""
+	return out
+}
+
+// damageFoundBy is which check found the damage res found, as db_health records it (review 3.6d D5: the quick check
+// after a save is its own, never "when HOPS started").
+func damageFoundBy(res database.CheckResult) string {
+	switch {
+	case res.Full:
+		return "full-check"
+	case res.Trigger == database.CheckAfterSave:
+		return "save-check"
+	}
+	return "start-check"
+}
+
+// The words Settings › Database shows for what a check couldn't record (review 3.6d D10).
+const (
+	fullNotRecordedText = "HOPS couldn't record when the latest Check database ran, so the \"Last full check\" time " +
+		"shown is an earlier one. Nothing else is affected. HOPS records it at the next Check database; if this keeps " +
+		"happening, check the disk HOPS keeps its data on has room."
+	clearNotRecordedText = "A check found the database file sound, but HOPS couldn't update its record of damage, so " +
+		"a red notice saying the database is damaged may stay. Click Check database to try again; if it keeps " +
+		"happening, restart HOPS from Settings › Global settings."
+)
+
+// notRecordedLocked is what the checks couldn't record, in words ("" none). h.mu is held.
+func (h *DatabaseChecks) notRecordedLocked() string {
+	var out []string
+	if h.clearNotRecorded {
+		out = append(out, clearNotRecordedText)
+	}
+	if h.fullNotRecorded {
+		out = append(out, fullNotRecordedText)
+	}
+	return strings.Join(out, " ")
 }
 
 // markDamageFullOnly records that the full check found the damage on record (so only a full check clears it).
@@ -313,7 +377,7 @@ func (h *DatabaseChecks) Status(ctx context.Context) (database.CheckStatus, erro
 	hl, err := ReadHealth(ctx, h.db)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := database.CheckStatus{Running: h.running, Last: h.last}
+	s := database.CheckStatus{Running: h.running, Last: h.last, NotRecorded: h.notRecordedLocked()}
 	if h.running {
 		s.RunningSince = hopstime.Stamp(h.runningSince)
 		s.RunningTrigger, s.RunningFull = h.runningTrigger, h.runningFull

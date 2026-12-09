@@ -361,6 +361,8 @@ func foundByWords(by string) string {
 		return "found when HOPS started"
 	case "backup-check":
 		return "found before a backup"
+	case "save-check":
+		return "found by the check after a save"
 	case "":
 		return ""
 	}

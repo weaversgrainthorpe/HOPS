@@ -312,6 +312,9 @@ type CheckStatus struct {
 	// after a backup, nor by the daily clean-up or Clean up now) until a check
 	// finds it sound or a backup is restored.
 	CleanupHeld bool `json:"cleanupHeld,omitempty"`
+	// NotRecorded: what the checks couldn't write to the database's record (when the full check ran; that a sound
+	// check took the damage away), in plain words, for Settings › Database ("" none; review 3.6d D10).
+	NotRecorded string `json:"notRecorded,omitempty"`
 }
 
 // DamageOnRecord is the damage the check has on record.

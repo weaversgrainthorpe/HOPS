@@ -197,6 +197,13 @@
     <ProgressBar value={(status.runningPart ?? 1) - 1} max={status.runningParts ?? 1} label="Progress of the database check" text={progressText} />
   {/if}
 
+  {#if status?.notRecorded}
+    <div class="status-banner boxed check-status" role="alert" data-testid="database-check-not-recorded">
+      <Icon icon="mdi:alert-outline" width="18" />
+      <span>{status.notRecorded}</span>
+    </div>
+  {/if}
+
   {#if alreadyRunning && running}
     <p class="status-banner boxed tone-info check-status" role="status" data-testid="database-check-already">
       <Icon icon="mdi:information-outline" width="18" />

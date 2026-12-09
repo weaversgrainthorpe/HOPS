@@ -133,6 +133,8 @@ export interface CheckStatus {
 	damaged?: DamageOnRecord;
 	/** The database is damaged, so no older backup is deleted (Task 172: the only hold). */
 	cleanupHeld?: boolean;
+	/** What the checks couldn't write to HOPS's record, in HOPS's words (review 3.6d D10); absent: nothing. */
+	notRecorded?: string;
 }
 
 const UNREADABLE = "HOPS sent a database check this page can't read. Reload the page.";
@@ -262,7 +264,8 @@ export function parseCheckStatus(raw: unknown): CheckStatus {
 		...(typeof o.runningPartName === 'string' && o.runningPartName ? { runningPartName: o.runningPartName } : {}),
 		last: o.last === null || o.last === undefined ? null : parseResult(o.last),
 		...parseDamage(o.damaged),
-		...(o.cleanupHeld === true ? { cleanupHeld: true } : {})
+		...(o.cleanupHeld === true ? { cleanupHeld: true } : {}),
+		...(typeof o.notRecorded === 'string' && o.notRecorded ? { notRecorded: o.notRecorded } : {})
 	};
 }
 

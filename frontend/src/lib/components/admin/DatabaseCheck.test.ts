@@ -191,6 +191,16 @@ describe('DatabaseCheck', () => {
     expect(list.textContent).toContain('HOPS changed nothing and keeps making backups.');
   });
 
+  // Review 3.6d D10: what a check couldn't record is said on this page, in the server's words, never only logged.
+  it("what a check couldn't record is said, as a warning", async () => {
+    const words = 'HOPS couldn\'t record when the latest Check database ran, so the "Last full check" time shown is an earlier one.';
+    vi.mocked(getDatabaseCheck).mockResolvedValue({ running: false, last: result(), notRecorded: words } as CheckStatus);
+    render(DatabaseCheck);
+    const note = await screen.findByTestId('database-check-not-recorded');
+    expect(note.textContent?.replace(/\s+/g, ' ').trim()).toBe(words);
+    expect(note.getAttribute('role')).toBe('alert');
+  });
+
   // Review 3.6c list r5, R5-5b: a link between two of HOPS's own lists is said in the admin's words; HOPS's names for
   // those lists are only in HOPS's log (fix round 25: no Details).
   it('a link problem in lists the admin never sees by name: plain words, no Details', async () => {
