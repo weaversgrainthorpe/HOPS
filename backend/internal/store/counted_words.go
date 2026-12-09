@@ -346,9 +346,13 @@ func uploadWords(rel string, s some) string {
 	return "Settings › Icons, click Upload icons, and choose " + s.it()
 }
 
-// restoreShowsPlain is what a restore does with a picture its backup uses that HOPS no longer has, in Add a backup from
-// a file's words for the same fact (review r30, R30-1; tenet 12).
-const restoreShowsPlain = "what used that picture shows the plain icon or background, and the restore's report says where"
+// restoreShows is what a restore does with a picture its backup uses that HOPS no longer has: written once, for Add a
+// backup from a file's warning (AddedWarning) and the report's lines alike (review r30, R30-1; batch 2026-12-09, B-5;
+// tenet 12).
+const restoreShows = "shows the plain icon or background, and the restore's report says where"
+
+// restoreShowsPlain is restoreShows said of one picture, as the report's lines say it.
+const restoreShowsPlain = "what used that picture " + restoreShows
 
 // copyLostWords says what shows now, and what to do, when HOPS's copies of old picture files are lost.
 func copyLostWords(rel string, s some) string {

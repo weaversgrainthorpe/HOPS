@@ -241,6 +241,33 @@ func TestABackupsMissingPictureSaysWhatARestoreDoes(t *testing.T) {
 	}
 }
 
+// Review batch 2026-12-09, B-5 (tenet 12, shared not copied): what a restore does with a picture HOPS no longer has is
+// written once in the package, so Add a backup from a file's warning and the report's lines can't drift apart.
+func TestWhatARestoreDoesWithAMissingPictureIsWrittenOnce(t *testing.T) {
+	const words = "shows the plain icon or background, and the restore's report says where"
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var in []string
+	for _, e := range entries {
+		n := e.Name()
+		if !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range strings.Count(string(b), `"`+words) + strings.Count(string(b), " "+words+`"`) {
+			in = append(in, n)
+		}
+	}
+	if len(in) != 1 {
+		t.Errorf("the words %q are written %d times (%v), want once", words, len(in), in)
+	}
+}
+
 // Review r30, R30-2: a picture from a website HOPS couldn't copy says where its old address is kept, so the reader can
 // find it again; a missing file's line doesn't (Removed pictures adds nothing for it).
 func TestARemovedWebsitePictureSaysWhereItsOldAddressIs(t *testing.T) {

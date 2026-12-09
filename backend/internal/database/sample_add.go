@@ -91,7 +91,8 @@ func sampleAddedText(added []AddedDashboard) string {
 type SampleAdd struct {
 	// Added is true when this start added the sample dashboards.
 	Added bool
-	// Names are the added dashboards' names, as stored (e.g. "Sample 3.2" when "Sample" was taken).
+	// Names are the added dashboards' names, as stored (e.g. "Sample 3.2", or "Sample 3.2 (2)" when you already had
+	// a dashboard of that name or at its address).
 	Names []string
 }
 

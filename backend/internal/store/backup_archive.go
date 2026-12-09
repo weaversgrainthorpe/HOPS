@@ -1172,7 +1172,7 @@ func readHead(path string, n int) ([]byte, error) {
 // AddedWarning is what Add a backup from a file says of pictures the backup couldn't bring ("" when it came whole):
 // how many, what a restore does with them, and where it says which (owner "a", 2026-12-08; R29).
 func AddedWarning(a *AddedBackup) string {
-	const after = "shows the plain icon or background, and the restore's report says where"
+	const after = restoreShows
 	switch {
 	case a.NoPictures:
 		return "This file holds no pictures. If you restore it, any icon or background it uses that HOPS doesn't have " + after
