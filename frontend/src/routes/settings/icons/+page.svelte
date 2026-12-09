@@ -13,7 +13,7 @@
   // Settings › Icons: THE one list of icons (PictureList, the icon picker's too: one Search, Source, Category and
   // Sort by over every built-in icon and yours, fully mixed), with Upload icons, From address and Manage
   // categories in the title row (THE Manage categories dialog, Task 96, over the icon categories table), then
-  // how many are built in (every one works with no internet: HOPS keeps them all, Task 171).
+  // how many are built in (every one is kept inside HOPS, so it shows with or without the internet: Task 171).
   // Each icon says where it is used, worked out by the server from the dashboard tables; deleting one that is in
   // use lists those places first. Every failure is shown on the page; names are text only.
 
@@ -67,15 +67,16 @@
   <PictureCategoryManager kind="icon" reveal={managing.reveal} onclose={closeManager} />
 {/if}
 
-<section class="block note" aria-labelledby="offline-heading">
-  <h3 id="offline-heading" class="sub-title">Working with no internet</h3>
+<!-- Owner finding (2026-12-09): "Working with no internet" sounded as if something were wrong with the internet; the
+     section says the icons are all inside HOPS (one wording: Help, About and the docs say the same). -->
+<section class="block note" aria-labelledby="inside-heading">
+  <h3 id="inside-heading" class="sub-title">All icons are inside HOPS</h3>
   <p class="offline-note" data-testid="shipped-counts">
     {#if shipped && shipped.app !== undefined && shipped.mdi !== undefined && shipped.simple !== undefined && shipped.fa !== undefined && shipped.iconoir !== undefined}
-      The built-in icons ({formatCount(shipped.app)} app icons, {formatCount(shipped.mdi)} Material Design icons, {formatCount(shipped.simple)} Simple Icons, {formatCount(shipped.fa)} Font Awesome icons and {formatCount(shipped.iconoir)} Iconoir icons) all work with no internet.
+      The built-in icons ({formatCount(shipped.app)} app icons, {formatCount(shipped.mdi)} Material Design icons, {formatCount(shipped.simple)} Simple Icons, {formatCount(shipped.fa)} Font Awesome icons and {formatCount(shipped.iconoir)} Iconoir icons) and your own icons are all kept inside HOPS, so they always show, with or without the internet. Icons can only be chosen from these sets.
     {:else}
-      Every built-in icon works with no internet{#if !shipped && loadError}, but they couldn't be counted ({loadError}){:else if !shipped} (counting them…){:else if uncounted.length}, but the number of {uncounted.join(' and ')} couldn't be counted{/if}.
+      The built-in icons and your own icons are all kept inside HOPS, so they always show, with or without the internet{#if !shipped && loadError}, but the built-in icons couldn't be counted ({loadError}){:else if !shipped} (counting the built-in icons…){:else if uncounted.length}, but the number of {uncounted.join(' and ')} couldn't be counted{/if}. Icons can only be chosen from the sets that come with HOPS.
     {/if}
-    Your own icons are kept in HOPS too. Names from other icon sets can't be used.
   </p>
   {#if bundledCount === 0}
     <p class="field-error" role="alert">HOPS's own symbols didn't load with this page, so each is fetched from HOPS as it shows and may appear slowly. Reload the page. If this stays, reinstall HOPS the way you installed it.</p>

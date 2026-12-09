@@ -456,7 +456,7 @@
                   <li>In its dialog, click the icon to choose from the {ICON_TOTAL_ABOUT.toLowerCase()} built-in ones or your own, or upload one there.</li>
                   <li>To add your own in bulk, use <strong>Upload</strong> or <strong>From address</strong> on Settings › Icons.</li>
                 </ul>
-                <p>All icons are kept inside HOPS, so they show even with no internet.</p>
+                <p>All icons are kept inside HOPS, so they always show, with or without the internet.</p>
               </div>
             </div>
             <div class="feature">

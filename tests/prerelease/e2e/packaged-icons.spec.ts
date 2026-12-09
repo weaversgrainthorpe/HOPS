@@ -13,7 +13,7 @@ import { HOPS_ICON_ROUTE, parseHopsIconRequest, refuseOutsideHops, type HopsIcon
 // no notes"); HOPS's categories for app logos; built-ins get Edit…, never Delete). Checked here: one search across every icon, the
 // Source drop-down, every built-in icon drawn with no internet (Task 171: every address outside HOPS is refused; any
 // icon not in the page is sent by HOPS after a pause, in one batch, or shows "Preview unavailable" when HOPS's icon
-// address fails), the Category list, "where used" for a built-in icon, and the "Working with no internet" note
+// address fails), the Category list, "where used" for a built-in icon, and the "All icons are inside HOPS" note
 // stating the real shipped counts.
 
 type IconifyRequest = HopsIconRequest;
@@ -407,7 +407,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('app:plex');
 	});
 
-	test('the "Working with no internet" note states the real shipped counts', async ({ page }) => {
+	test('the "All icons are inside HOPS" note states the real shipped counts', async ({ page }) => {
 		// The counts are the one list's Source counts (/api/icons/packaged is gone: R3.4 review N1).
 		const apps = await sourceCount(page, 'app');
 		// The real Dashboard Icons collection: over two thousand SVGs, not the library's subset.
@@ -423,8 +423,8 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		const note = page.getByTestId('shipped-counts');
 		await expect(note).toHaveText(
 			`The built-in icons (${fmt(apps)} app icons, ${fmt(visibleIcons('mdi'))} Material Design icons, ` +
-				`${fmt(visibleIcons('simple-icons'))} Simple Icons, ${fmt(fa)} Font Awesome icons and ${fmt(visibleIcons('iconoir'))} Iconoir icons) all work with no internet. ` +
-				"Your own icons are kept in HOPS too. Names from other icon sets can't be used.",
+				`${fmt(visibleIcons('simple-icons'))} Simple Icons, ${fmt(fa)} Font Awesome icons and ${fmt(visibleIcons('iconoir'))} Iconoir icons) and your own icons are all kept inside HOPS, so they always show, with or without the internet. ` +
+				'Icons can only be chosen from these sets.',
 			{ useInnerText: true, timeout: 15_000 }
 		);
 	});

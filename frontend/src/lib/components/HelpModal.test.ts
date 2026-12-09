@@ -38,6 +38,13 @@ describe('HelpModal', () => {
     return container.ownerDocument.body;
   };
   const textOf = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  // Owner finding (2026-12-09): one wording for the icons being inside HOPS, the same as Settings › Icons says.
+  it('says the icons are all kept inside HOPS, in the one wording', async () => {
+    const body = await features();
+    expect(textOf(body)).toContain('All icons are kept inside HOPS, so they always show, with or without the internet.');
+    expect(textOf(body)).not.toContain('even with no internet');
+  });
   const entry = (body: HTMLElement, title: string) => {
     const strong = [...body.querySelectorAll('.feature strong')].find((s) => textOf(s) === title);
     expect(strong, title).toBeDefined();

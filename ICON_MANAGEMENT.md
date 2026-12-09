@@ -1,9 +1,10 @@
 # Icons in HOPS (v3.2.0)
 
 Every tile, folder and tab can have an icon. About 16,940 icons are built
-into HOPS, and all of them work with no internet connection: 2,297 app and
-service icons, about 7,450 Material Design icons, about 3,470 Simple Icons,
-2,060 Font Awesome Free icons and 1,671 Iconoir icons. You can add your own too.
+into HOPS: 2,297 app and service icons, about 7,450 Material Design icons,
+about 3,470 Simple Icons, 2,060 Font Awesome Free icons and 1,671 Iconoir
+icons. You can add your own too. The built-in icons and your own icons are
+all kept inside HOPS, so they always show, with or without the internet.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
@@ -19,12 +20,12 @@ service icons, about 7,450 Material Design icons, about 3,470 Simple Icons,
 | **Iconoir** | All 1,671 [Iconoir](https://iconoir.com/) icons (clean line symbols, names such as `iconoir:internet`). Built into HOPS and served by your HOPS server. Icons by Luca Burgio, MIT License. | No |
 | **Your uploads** | PNG, JPG, GIF, WebP or SVG images you upload. Stored on your HOPS server. | No |
 
-HOPS never needs the internet for an icon: every built-in icon is kept in
-HOPS and sent by your HOPS server, so they all show on a network with no
-internet. A name from an icon set that isn't listed above can't be used: the
-icon editor says so, and HOPS never fetches it. **Settings › Icons › Working
-with no internet** (at the bottom of the page) shows exactly how many icons of
-each kind your HOPS has.
+HOPS never needs the internet for an icon: every built-in icon is kept
+inside HOPS and sent by your HOPS server, so they always show, with or
+without the internet. A name from an icon set that isn't listed above can't
+be used: the icon editor says so, and HOPS never fetches it. **Settings ›
+Icons › All icons are inside HOPS** (at the bottom of the page) shows exactly
+how many icons of each kind your HOPS has.
 
 ## Choosing an icon
 
@@ -67,7 +68,8 @@ Icons** (below), with the same **Search**, **Source**, **Category** and
 - **Search** looks through your own icons and every built-in icon at once:
   Dashboard Icons, the Icon library, Material Design, Simple Icons, Font
   Awesome and Iconoir. The same search finds the same icons as on **Settings › Icons**.
-- Every built-in icon works with no internet, so any of them can be chosen.
+- Every built-in icon is kept inside HOPS, so any of them can be chosen, and
+  it always shows, with or without the internet.
 - **Upload icons** and **From address** add your own. They always go into
   **Uploads in Settings › Icons**, as the line under **Upload** says. To
   move an icon to another category, open **Settings › Icons** and use its
@@ -184,11 +186,13 @@ changed or deleted, but your own icons can go in them.
 Everything built into HOPS: Dashboard Icons, the Icon library, Material
 Design, Simple Icons, Font Awesome and Iconoir, listed with your own icons. **Source**
 narrows the list to one set; **Copy name** copies an icon's name to paste
-into **Edit icon**. Every one of them works with no internet.
+into **Edit icon**. Every one of them is kept inside HOPS, so it always
+shows, with or without the internet.
 
-### Working with no internet
+### All icons are inside HOPS
 
-How many icons of each kind are built in; all of them work with no internet.
+How many icons of each kind are built in. They and your own icons are all
+kept inside HOPS, so they always show, with or without the internet. Icons can only be chosen from these sets.
 The upload size limit is shown under **Upload**.
 
 ## Uploads

@@ -894,7 +894,9 @@ describe('/settings/icons', () => {
 		expect(usedOf(card('Charlie'))).toBe('where used: unknown');
 	});
 
-	it('the offline note links to Global settings › Uploads', async () => {
+	// Owner finding (2026-12-09): "Working with no internet" sounded as if something were wrong with the internet; the
+	// section says the icons are all inside HOPS.
+	it('the "All icons are inside HOPS" note counts every built-in set; the page never says "Working with no internet"', async () => {
 		server.sources = [
 			{ key: '', label: 'All', count: 2069 },
 			{ key: 'yours', label: 'Yours', count: 2 },
@@ -912,9 +914,11 @@ describe('/settings/icons', () => {
 		const note = () => document.querySelector('.offline-note')?.textContent?.replace(/\s+/g, ' ');
 		await waitFor(() =>
 			expect(note()).toContain(
-				'The built-in icons (3 app icons, 3 Material Design icons, 1 Simple Icons, 2,060 Font Awesome icons and 1,671 Iconoir icons) all work with no internet. Your own icons are kept in HOPS too.'
+				'The built-in icons (3 app icons, 3 Material Design icons, 1 Simple Icons, 2,060 Font Awesome icons and 1,671 Iconoir icons) and your own icons are all kept inside HOPS, so they always show, with or without the internet. Icons can only be chosen from these sets.'
 			)
 		);
+		expect(screen.getByRole('heading', { name: 'All icons are inside HOPS' })).toBeTruthy();
+		expect(document.body.textContent).not.toContain('Working with no internet');
 		expect(screen.queryByRole('alert')).toBeNull();
 		// Task 171: no icon needs the internet, so the page never says one does.
 		expect(document.body.textContent).not.toMatch(/Online only|needs the internet|need the internet/);
@@ -935,7 +939,11 @@ describe('/settings/icons', () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Icons' });
 		const note = () => document.querySelector('.offline-note')?.textContent?.replace(/\s+/g, ' ').trim();
-		await waitFor(() => expect(note()).toContain("Every built-in icon works with no internet, but the number of Simple Icons couldn't be counted."));
+		await waitFor(() =>
+			expect(note()).toBe(
+				"The built-in icons and your own icons are all kept inside HOPS, so they always show, with or without the internet, but the number of Simple Icons couldn't be counted. Icons can only be chosen from the sets that come with HOPS."
+			)
+		);
 	});
 
 	it('counts that could not be loaded say so, never 0', async () => {

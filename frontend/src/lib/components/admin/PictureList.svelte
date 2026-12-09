@@ -94,7 +94,7 @@
     busyUploading?: boolean;
     /** Out: the list's categories as the server sent them (Manage categories reads them). */
     categories?: ListCategory[];
-    /** Out: the built-in Sources with their counts (Settings › Icons' "Working with no internet"). */
+    /** Out: the built-in Sources with their counts (Settings › Icons' "All icons are inside HOPS"). */
     sources?: PictureList['sources'];
     /** Out: why the list couldn't be read ('' when it was): Settings › Icons says its counts couldn't be worked out. */
     loadError?: string;

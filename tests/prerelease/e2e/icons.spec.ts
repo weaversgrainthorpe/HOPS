@@ -447,7 +447,7 @@ test.describe('Settings › Icons', () => {
 		await openIcons(page);
 		// The exact counts are checked in packaged-icons.spec.ts.
 		// The page's words since Task 171: every set by name, counts by pattern.
-		await expect(page.getByTestId('shipped-counts')).toContainText(/The built-in icons \([\d,]+ app icons, [\d,]+ Material Design icons, [\d,]+ Simple Icons, [\d,]+ Font Awesome icons and [\d,]+ Iconoir icons\) all work with no internet/);
+		await expect(page.getByTestId('shipped-counts')).toContainText(/The built-in icons \([\d,]+ app icons, [\d,]+ Material Design icons, [\d,]+ Simple Icons, [\d,]+ Font Awesome icons and [\d,]+ Iconoir icons\) and your own icons are all kept inside HOPS, so they always show, with or without the internet/);
 		await page.getByRole('link', { name: 'Settings › Global settings › Uploads' }).click();
 		await expect(page).toHaveURL(/\/settings\/global#uploads$/);
 		await expect(page.getByRole('heading', { name: 'Uploads' })).toBeVisible();

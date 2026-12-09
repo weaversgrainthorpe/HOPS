@@ -841,8 +841,8 @@ yet) opens the icon editor:
   the Icon library, Material Design, Simple Icons, Font Awesome and Iconoir), so the
   picker finds exactly what **Settings › Icons** finds. Click **Choose** on an
   icon to use it; the **×** at the top right closes the picker without
-  choosing. Every built-in icon is kept in HOPS, so all of them show on a
-  network with no internet.
+  choosing. Every built-in icon is kept inside HOPS, so they always show,
+  with or without the internet.
   You can manage your own icons right there, the same way as in **Settings ›
   Icons**: **Edit…** renames an icon or changes its category, and
   **Delete** deletes it (if it is used somewhere, every place is listed
@@ -890,14 +890,13 @@ icons are never changed. The pickers still list every version.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
-**Icons with no internet.** About 16,940 icons are built into HOPS, and all of them
-work with no internet connection: 2,297 app and service icons (the Dashboard
-Icons set: logos for homelab apps, some with light and dark versions), about
-7,450 Material Design icons, about 3,470 Simple Icons (brand logos), all
-2,060 Font Awesome Free icons (solid, regular and brands) and all 1,671 Iconoir
-icons (clean line symbols). HOPS keeps every
-one of them and never fetches an icon from the internet. Uploaded icons are
-stored on your HOPS server. Names from other icon sets can't be used. A
+**All icons are inside HOPS.** About 16,940 icons are built into HOPS: 2,297
+app and service icons (the Dashboard Icons set: logos for homelab apps, some
+with light and dark versions), about 7,450 Material Design icons, about 3,470
+Simple Icons (brand logos), all 2,060 Font Awesome Free icons (solid, regular
+and brands) and all 1,671 Iconoir icons (clean line symbols). The built-in
+icons and your own icons are all kept inside HOPS, so they always show, with or without the internet; HOPS never fetches an icon from
+the internet. Uploaded icons are stored on your HOPS server. Names from other icon sets can't be used. A
 picture you add is always kept in HOPS. Upload one and it is uploaded and
 used. Add one **From address** and HOPS fetches it once and keeps its own
 copy. When an icon arrives as a web address on another site (an imported
@@ -4646,7 +4645,7 @@ The edit toolbar says when one can't be loaded. Choose another under
 built-in backgrounds all show with no internet.
 
 **An icon shows HOPS's plain icon.**
-Every built-in icon works with no internet, so a missing one is never about
+Every built-in icon is kept inside HOPS, so a missing one is never about
 the internet. HOPS shows its plain icon when the name isn't one of the sets
 that come with HOPS (the icon editor says which sets can be used), or when
 HOPS couldn't send the icon (reload the page; if it keeps happening, please
