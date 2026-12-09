@@ -110,7 +110,7 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
   dashboards at all, the page shows **Create your first dashboard**
   instead.
 - **Import** and **Export all**: see [Import and export](#import-and-export).
-- **Dashboard order** (with two or more dashboards): the list itself sets
+- **Dashboard order** (with 2 or more dashboards): the list itself sets
   it, with one **Save**; see [Dashboard order](#dashboard-order).
 - Each dashboard in the list has these buttons (they work straight away;
   only the order waits for **Save**):
@@ -167,7 +167,7 @@ its own pages: `/add`, `/admin`, `/settings`, `/api`, `/icons`,
 
 For moving a tab a long way, or rearranging many, use the **Tab order**
 dialog (dragging tabs on the dashboard is still the quick way for a small
-move). It lists every tab with its position. It opens from two places, looks
+move). It lists every tab with its position. It opens from 2 places, looks
 and works the same in both, and only **Save** differs:
 
 - **In edit mode**: right-click a tab and choose **Tab order…**. The dialog
@@ -262,15 +262,15 @@ somewhere else, the last **Save** wins.
 ### The Sample
 
 A fresh install opens on the **Sample 3.2** dashboard, a tour of what HOPS 3.2
-can do, at the address `/sample-3-2`, with five tabs:
+can do, at the address `/sample-3-2`, with 5 tabs:
 
-- **Home**: five tidy folders of well-known public sites (search, news,
+- **Home**: 5 tidy folders of well-known public sites (search, news,
   watch and listen, social, learning), a *My homelab* folder with made-up
   examples, and a note about the tiles.
 - **Homelab**: a fuller homelab layout (media, network, storage,
   monitoring, smart home and alerts). Its addresses are made up (names
   ending `.lan`), so these tiles don't go anywhere.
-- **Tiles**: all five sizes, tiles that open in a new tab, in this tab,
+- **Tiles**: all 5 sizes, tiles that open in a new tab, in this tab,
   inside HOPS or ask each time, [home and away](#home-and-away)
   addresses, an SSH tile and a script tile (both made up; a script tile
   needs a HOPS helper, see [SSH script tiles](#ssh-script-tiles)), and a
@@ -291,7 +291,7 @@ marked **Admin only**, so only you see it, when signed in to HOPS.
 Delete either from **Settings › Dashboards** when you're done with them. A
 [factory reset](#factory-reset) brings them back.
 
-**Upgrading to 3.2** adds these two dashboards once, beside your own, with
+**Upgrading to 3.2** adds these 2 dashboards once, beside your own, with
 the same names, and the upgrade's report says so in one line. If you already
 have a dashboard with one of those names or addresses, the new one gets the
 next free one, such as *Sample 3.2 (2)* at `/sample-3-2-2`, and the same line
@@ -320,7 +320,7 @@ loaded, and say so.
 
 In [edit mode](#the-editor), the **Dashboard** button in the toolbar opens
 **Edit dashboard**; the pencil on **Settings › Dashboards** opens the same
-dialog. It has four parts:
+dialog. It has 4 parts:
 
 - **Name**: the dashboard's **Dashboard name** and its **Address** (the URL
   path, such as `/home`; see the path rules under
@@ -391,7 +391,7 @@ away with the page, untick **Settings › Global settings › Look & motion ›
 Keep the tabs and Recently used at the top while scrolling**.
 
 The tabs always stay on one row. When they don't all fit, the row scrolls
-sideways and four arrows appear at its ends: **«** and **»** jump to the
+sideways and 4 arrows appear at its ends: **«** and **»** jump to the
 first and last tab, **‹** and **›** move about one screenful. The arrows only
 scroll the row; they never change the open tab. You can also scroll with the
 mouse wheel or by swiping, and the open tab is always scrolled into view.
@@ -450,7 +450,7 @@ typed is lost.
 A dashboard holds at most 200 tabs.
 
 Tabs and folders are both ways to organise. Some people give each area its
-own tab; others keep one tab and use folders; many mix the two.
+own tab; others keep one tab and use folders; many mix both.
 
 ---
 
@@ -490,9 +490,9 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 | | **Text opacity** | Fades the folder's name. |
 | | **Icon opacity** | Fades the folder's own icon (shown when it has one, or shows *A folder icon* when closed). The icons of what's inside are never faded. |
 | **Display** | **Starts** | *Open* or *Minimised*: how a folder on a tab looks when anyone opens the page (opening or minimising it while you look lasts that visit only). |
-| | **Size when minimised** | The five sizes, as for a tile: its folder tile's size on the tab, and inside a folder whose tiles are each at their own size. |
+| | **Size when minimised** | The 5 sizes, as for a tile: its folder tile's size on the tab, and inside a folder whose tiles are each at their own size. |
 | | **When open, its tiles are** | *Each at its own size*: every tile and folder inside keeps its own **Size**. *All the same size*: every tile inside is shown at the **Contents size** below. A folder you make starts with each at its own size; a folder from 3.1 or earlier keeps all the same size, so it looks as it did. |
-| | **Contents size** | The five sizes. Used when everything inside is the same size. |
+| | **Contents size** | The 5 sizes. Used when everything inside is the same size. |
 | | **Show title bar** | Untick for a folder without a title bar. |
 | | **Status checks for tiles in this folder** | **On** or **Off**. Off stops every check inside. See [Status checks](#status-checks). |
 | **Background** | **Background…** | A background or slideshow inside the folder. See [Folder backgrounds](#folder-backgrounds). |
@@ -538,12 +538,12 @@ place after it where it fits, and the tiles and folders after it move along.
 - **Click its name to minimise it** (or press Enter on it), the same as its
   **Minimise** button and the **Minimise** menu item. Minimising a folder
   also minimises every folder open inside it.
-- **Tiles keep their size at every level.** A Medium tile three folders
+- **Tiles keep their size at every level.** A Medium tile 3 folders
   down is as big as a Medium tile on the tab.
 - **It takes only the room it needs.** A folder inside a folder shows at
   most 4 × 3 of its tiles at a time (its *maximum*, which you can change; see
   [Size and pages](#size-and-pages)). With fewer, it opens smaller: a folder
-  of two tiles opens as a small folder of two. With more, it pages, with
+  of 2 tiles opens as a small folder of 2. With more, it pages, with
   its page arrows in its title bar.
 - **An open folder takes one place in the folder it is in.** If it doesn't fit
   on its folder's page after the tiles and folders before it, it is on the next page,
@@ -554,7 +554,7 @@ place after it where it fits, and the tiles and folders after it move along.
   in another browser, they are closed. An empty folder says *Empty folder*.
 
 Folders nest up to 12 levels deep. Every level is one more click to reach
-a tile, so we suggest no more than three; [Search](#search) finds things at
+a tile, so we suggest no more than 3; [Search](#search) finds things at
 any depth, and opens the folders and pages that hold what you picked.
 
 ### Size and pages
@@ -649,7 +649,7 @@ Windows Terminal) before SSH tiles open anything.
 | **Colour** › **Text colour** | all | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | **Colour** › **Text opacity** | all | Fades the text. |
 | **Colour** › **Icon opacity** | Link, SSH | Fades the icon. The status badge is never faded. |
-| **Size** | all | A slider with five stops: *Small*, *Small+*, *Medium* (default), *Medium+*, *Large* (under **Icon**; on an SSH tile it is under **Display**). See [Sizes and the grid](#sizes-and-the-grid). |
+| **Size** | all | A slider with 5 stops: *Small*, *Small+*, *Medium* (default), *Medium+*, *Large* (under **Icon**; on an SSH tile it is under **Display**). See [Sizes and the grid](#sizes-and-the-grid). |
 | **Display** › **When clicked, open** | Link | See [When clicked, open](#open-modes). SSH tiles always open in your SSH app. |
 | **Status check** | Link, SSH | **On** or **Off** (Off by default). See [Status checks](#status-checks). |
 | **Move or copy** › **Move or copy to…** | all | See [Move or copy to…](#move-or-copy-to). |
@@ -735,7 +735,7 @@ it does nothing.
 row: in edit mode, drag its right edge (or select it and press Shift+Right
 or Shift+Left). Its height follows its text: HOPS makes it just tall enough
 for its heading and text, with a little room to spare, so that it fits on
-any computer screen down to 1280 px wide. On a computer the text-size
+any computer screen down to 1,280 px wide. On a computer the text-size
 buttons don't change a wide note's text, as for other tiles, so it fits for
 everyone who views it. The height changes again when you change the note's
 width, text, icon or look. To make a wide note square again, pick a
@@ -750,7 +750,7 @@ appears in the note's corner: click it to read all of the text.
 
 - **Rounded**: a rounded box, the same as a folder's Rounded look (default);
 - **Speech bubble**: a rounded box with a tail at the bottom left;
-- **Thought bubble**: a cloud with two small circles trailing below it;
+- **Thought bubble**: a cloud with 2 small circles trailing below it;
 - **Sticky note**: yellow paper (or the note's colour) with a folded corner;
 - **Pinned note**: paper with a pin pushed into it at the top;
 - **Taped note**: paper held on with see-through tape;
@@ -768,7 +768,7 @@ just below the shapes:
 
 When you pick **Taped note**, a **Tape** choice appears instead: **Top** (one
 strip across the top, the default), **Top corners** (a short strip across
-each top corner) or **All corners** (a strip across each of the four
+each top corner) or **All corners** (a strip across each of the 4
 corners).
 
 The pin or tape sits across the note's top edge, partly above it, as a
@@ -796,9 +796,9 @@ these choices, so they are still there when you switch back.
 
 ### Sizes and the grid
 
-Every tile and folder has one of five sizes, chosen on a single slider in
+Every tile and folder has one of 5 sizes, chosen on a single slider in
 its dialog: *Small*, *Small+*, *Medium*, *Medium+* and *Large*. They are
-square, and each step is a little bigger than the last (a Large is four
+square, and each step is a little bigger than the last (a Large is 4
 times as wide as a Small). Inside a folder, each tile and folder keeps its own size,
 or all of them are shown at the folder's **Contents size** (see **When
 open, its tiles are** in [The folder dialog](#the-folder-dialog)). To make a
@@ -937,7 +937,7 @@ mixed together, with one row of controls at the top. The icon picker
   Dashboard Icons project's own category where it clearly fits one, else
   HOPS's own list of app names, else **Other apps**; an app's light and
   dark versions go with it. HOPS also puts some Material Design and Font
-  Awesome icons in its categories (an icon can be in two, such as a
+  Awesome icons in its categories (an icon can be in 2, such as a
   database in both *Databases* and *Storage*). A category with no icons
   in the chosen Source is left out of the list; **Uploads** and
   **Discovered** always show under **All icons** and **Yours**.
@@ -965,8 +965,8 @@ icon there and the tile moves under its new icon). A folder, tab or
 dashboard says what it is, with **Locate**. So does a category (icon,
 background or Discovery) or a detector that shows the
 icon: its **Locate** opens the Settings page where it is listed (for a
-category, that page's **Manage categories** dialog, with it marked). An icon used in more than five
-places lists the first five, then **Show all 12** (and **Show fewer**). If
+category, that page's **Manage categories** dialog, with it marked). An icon used in more than 5
+places lists the first 5, then **Show all 12** (and **Show fewer**). If
 HOPS couldn't work out where icons are used, a red message says so at the
 top, each icon says *where used: unknown*, and nothing is listed. An icon
 whose file HOPS couldn't check says *Couldn't check the file*.
@@ -1014,7 +1014,7 @@ away; close the dialog with the **×** at its top right.
 - **Delete** asks where its icons should go first, so no icon is lost.
 
 **Manage categories** on Settings › Backgrounds and on Settings › Discovery ›
-Detectors works the same way. The three
+Detectors works the same way. The 3
 lists are separate: an icon category and a background category can share a
 name, and changing or deleting one leaves the others as they are.
 
@@ -1069,7 +1069,7 @@ and runs a script only when one of your tiles asks for it.
 
 ### Adding a computer
 
-**Settings › HOPS helpers** starts with how it works, in three steps: add a
+**Settings › HOPS helpers** starts with how it works, in 3 steps: add a
 computer, put scripts in its HOPS actions folder, make a tile.
 
 Click **Add a computer**. It goes step by step:
@@ -1148,11 +1148,11 @@ itself up to date (there's nothing to refresh):
   *Online*, *Offline · last seen …*, or *Online · update needed*.
 - One line with its system, who **scripts run as**, its helper version and
   the day it was added.
-- When two computers have the same name and system (for example after you
+- When 2 computers have the same name and system (for example after you
   uninstall the helper and add the computer again), the older one says
   *Another computer named '…' was added after this one (on 13 Nov 2026,
   06:08). If it's the same computer, this one is out of date: remove it.*,
-  with **Remove this one**. HOPS never removes it by itself, because two
+  with **Remove this one**. HOPS never removes it by itself, because 2
   computers can share a name.
 - Its scripts, listed straight away, with the folder they're in. While the
   computer is offline you see the last list HOPS saw, marked *Last known*,
@@ -1237,11 +1237,11 @@ A `.sh` or `.command` file that isn't marked executable is run by `sh`,
 whatever its `#!` line says. To have its `#!` line used (zsh, bash,
 python), mark it executable: `chmod +x file`.
 
-Hidden files are skipped, and so are two files with the same name (for
+Hidden files are skipped, and so are 2 files with the same name (for
 example `backup.sh` and `backup.bat`): the computer's entry under **Your
 computers** says why.
 
-The first install puts four example scripts in a folder it makes, so you
+The first install puts 4 example scripts in a folder it makes, so you
 have something to try at once. They have the same names on every computer
 (`.sh` on Linux and macOS; `.bat` or `.ps1` on Windows), and none of them
 changes anything:
@@ -1604,7 +1604,7 @@ too.
 ### The ticked row
 
 All the editing controls are in one bar, floating at the bottom of the
-screen. As soon as you tick a tile or folder (or select two or more), a
+screen. As soon as you tick a tile or folder (or select 2 or more), a
 second row appears in that bar, **above** its usual row (**Add tile** …
 **Save**). It starts with how many are ticked, always the same as the
 ticks you can see, then what they are: *3 ticked: 3 tiles*, *1 ticked:
@@ -1623,9 +1623,9 @@ you can do to a selection never depends on where you ask.
 | **Paste** | Pastes beside the first ticked tile or folder, or into it when it is a folder (in the menu: beside the tile or folder you right-clicked, or into it). On a tab, "beside" means the nearest free space to that tile or folder; in a folder, right after it. Tiles and folders copied on another dashboard go to the end of the tab or folder instead. Hover over it to see where. Greyed out, saying why, while there is nothing to paste, and on the very tiles and folders you just cut (right-click where they should go instead, or press **Ctrl+V**). |
 | **Move or copy to…** | Opens the **Move or copy** dialog: any tab or folder, on this dashboard or another. See [Move or copy to…](#move-or-copy-to). |
 | **Make a folder** | Puts the ticked tiles and folders in a new folder, where the first of them was, in reading order. A message offers **Undo**. On a tab the folder has the dashboard's **Size for new tiles and folders**; inside a folder, it follows the folder's sizes, as when you drag a tile onto another. |
-| **Size ▾** | Sets every ticked tile, and every tile inside a ticked folder, to one of the five sizes. The folders keep their own size, and tiles in a folder whose tiles are all the same size stay as they are; the message says how many were left and why. Tiles and folders next to them move aside, as when you edit one tile. In the menu, **Size** opens its sizes in place (**Back** returns). |
+| **Size ▾** | Sets every ticked tile, and every tile inside a ticked folder, to one of the 5 sizes. The folders keep their own size, and tiles in a folder whose tiles are all the same size stay as they are; the message says how many were left and why. Tiles and folders next to them move aside, as when you edit one tile. In the menu, **Size** opens its sizes in place (**Back** returns). |
 | **Status checks ▾** | **On** or **Off** for every ticked tile with a link, and every tile with a link inside a ticked folder. Notes, SSH script tiles, tiles without a link and empty folders are skipped, and the message counts them. A folder's own **Status checks for tiles in this folder** setting is left as it is. If a folder, tab or dashboard (or the global setting) still stops a check, the message says so. |
-| **Delete** | Asks once, naming what goes: *Delete these 4 tiles?* with their names (the first five, then *and N more*), and how many tiles any ticked folders hold. One **Undo** brings them all back, and the message after it offers **Undo** too. The **Delete** key does the same. With several ticked it says what goes, for example **Delete 2 tiles** or **Delete 1 tile and 1 folder**. |
+| **Delete** | Asks once, naming what goes: *Delete these 4 tiles?* with their names (the first 5, then *and N more*), and how many tiles any ticked folders hold. One **Undo** brings them all back, and the message after it offers **Undo** too. The **Delete** key does the same. With several ticked it says what goes, for example **Delete 2 tiles** or **Delete 1 tile and 1 folder**. |
 | **Untick all (Esc)** | Unticks everything. Your changes stay: it is not **Discard**, which throws away unsaved changes. |
 
 Every action is one step for **Undo**, and every tile or folder it skips is named in
@@ -1679,7 +1679,7 @@ went), so the bar is always about one kind.
   why.
 - **Escape** or **Untick all (Esc)** unticks them.
 
-On the narrowest screens, the smallest folders can't fit three or more
+On the narrowest screens, the smallest folders can't fit 3 or more
 warnings in their title bar while editing: the last one runs past the
 folder's edge. Widen the folder, or the window, to see them all.
 
@@ -1734,12 +1734,12 @@ editing](#touch-editing)):
 | A tile | **Edit…**, **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), then the [selection's actions](#the-ticked-row): **Cut**, **Copy**, **Paste** (beside it), **Move or copy to…**, **Make a folder**, **Size**, **Status checks**, **Delete** |
 | A folder | **Edit…**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), **Select everything in …**, **Take everything out, then delete folder** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
 | Any of several selected tiles and folders | The selection's actions, the same as the ticked row's: they act on the whole selection |
-| Any other tile or folder while something is ticked (one inside a ticked folder too) | Two headed parts, and nothing is unticked. Under its name (*"Kilo"*): **Edit Kilo…**, **Open**/**Minimise** for a folder, **Copy Kilo**, **Size of Kilo**, **Status checks for Kilo**, **Tick Kilo** (not for one inside a ticked folder: it goes with its folder) and **Delete Kilo**; these act on it alone and leave the ticks as they are. Under *The 2 ticked: …*: **Cut the 2 ticked**, **Copy the 2 ticked**, **Move or copy the 2 ticked…**, **Make a folder of the 2 ticked**, **Size of the 2 ticked**, **Status checks for the 2 ticked**, **Delete the 2 ticked** and **Untick all** |
+| Any other tile or folder while something is ticked (one inside a ticked folder too) | 2 headed parts, and nothing is unticked. Under its name (*"Kilo"*): **Edit Kilo…**, **Open**/**Minimise** for a folder, **Copy Kilo**, **Size of Kilo**, **Status checks for Kilo**, **Tick Kilo** (not for one inside a ticked folder: it goes with its folder) and **Delete Kilo**; these act on it alone and leave the ticks as they are. Under *The 2 ticked: …*: **Cut the 2 ticked**, **Copy the 2 ticked**, **Move or copy the 2 ticked…**, **Make a folder of the 2 ticked**, **Size of the 2 ticked**, **Status checks for the 2 ticked**, **Delete the 2 ticked** and **Untick all** |
 | Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select everything on …** (the tab) |
 | Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here** (into the folder), then the folder's own actions and the selection's actions, without a second **Paste** |
 | A tab's name | **Edit…**, **Tick** (ticks it, when no tab is ticked yet), **Select everything on …**, **Select all tabs** (unless every tab is ticked), then the tabs' actions: **Move or copy to…**, **Duplicate**, **Delete** |
 | Any of several ticked tabs | The tabs' actions, the same as the ticked row's: **Move or copy to…**, **Duplicate**, **Delete N tabs** |
-| Another tab's name while tabs are ticked | Two headed parts, and nothing is unticked. Under its name (*"Home"*): **Edit Home…**, **Tick Home**, **Delete Home** (a dashboard always keeps at least one tab). Under *The 2 ticked: 2 tabs*: **Move or copy the 2 ticked tabs…**, **Duplicate the 2 ticked tabs**, **Delete the 2 ticked tabs** and **Untick all** |
+| Another tab's name while tabs are ticked | 2 headed parts, and nothing is unticked. Under its name (*"Home"*): **Edit Home…**, **Tick Home**, **Delete Home** (a dashboard always keeps at least one tab). Under *The 2 ticked: 2 tabs*: **Move or copy the 2 ticked tabs…**, **Duplicate the 2 ticked tabs**, **Delete the 2 ticked tabs** and **Untick all** |
 
 **Take everything out, then delete folder** moves everything in the folder out to where the
 folder sits (its tab, or the folder around it), then deletes the empty
@@ -2004,7 +2004,7 @@ first.*
 Save or discard there, and leave edit mode, then try again. Edit mode with
 no unsaved changes counts too. It stops counting by itself:
 
-- within two minutes when that tab is closed, the computer goes to sleep,
+- within 2 minutes when that tab is closed, the computer goes to sleep,
   or that browser signs out (a sign-out frees it at once);
 - when nothing has been changed there for longer than the dashboard's edit
   idle timeout (**Leave edit mode after**), even with the tab still
@@ -2063,8 +2063,8 @@ HOPS keeps trying every minute.
 
 Folders opening and closing, page turns and deletes are animated, so you
 can see what changed. In edit mode, a tile dropped into a folder flies into
-it, two tiles merged into a folder are drawn together, and **Duplicate**
-splits the tile or folder in two: it pinches in the middle and the copy pulls
+it, 2 tiles merged into a folder are drawn together, and **Duplicate**
+splits the tile or folder into 2: it pinches in the middle and the copy pulls
 away into its place (if the copy lands on another page of a folder, the
 folder turns to that page). Animations take about 1.5 to 2 seconds, slow
 enough to follow. A few small ones are quicker: switching tabs slides
@@ -2082,7 +2082,7 @@ They never delay your change.
 Every date and time in HOPS looks the same way: on the Backups list, in
 Logs, in Discovery, in About HOPS and in every message. A date reads
 *18 Nov 2026*, a date and time *18 Nov 2026, 14:02*, and a time on its own
-*14:02*. Seconds show in two places only, and always there: each line in
+*14:02*. Seconds show in 2 places only, and always there: each line in
 **Settings › Logs** shows its time with seconds (*14:02:33*), with its date
 in front when it isn't from today; and a backup's time always has its
 seconds (*18 Nov 2026, 14:02:33*), wherever it is said: its row on
@@ -2244,7 +2244,7 @@ For a slideshow, click backgrounds to add them to **Selected images**, then
 set:
 
 - **Rotation interval**: how many seconds each background shows, from 5 to
-  3600 (a number outside that is refused, and the box says the range);
+  3,600 (a number outside that is refused, and the box says the range);
 - **Transition effect**: Crossfade, Slide, Slide up, Slide down, Zoom in,
   Zoom out, Fade black, Blur, Flip, Swirl, Wipe, Curtain, Circle, Diamond,
   Dissolve, Flash, Glitch, Ken Burns, Instant, or Random;
@@ -2280,8 +2280,8 @@ Icons**.
   check its file, the line says so. Under that line, every dashboard, tab and folder
   that uses the background is always listed, each on its own small used-by
   line (*Home*, *Home › Media*, *Home › Media › Services*) with **Locate**
-  and **Edit…**. More than five places:
-  the first five, then **Show all 12** (and **Show fewer**). If HOPS
+  and **Edit…**. More than 5 places:
+  the first 5, then **Show all 12** (and **Show fewer**). If HOPS
   couldn't work out where backgrounds are used, a red message says so and each
   background says *where used: unknown*.
 - **Upload backgrounds** (the same button as **Upload icons**) adds one or
@@ -2336,7 +2336,7 @@ A folder's colour and opacity are set in the folder dialog under
 **Colour**; **Background…** is for backgrounds only. A folder slideshow plays
 only while **Moving folder backgrounds** is on (the default; **Settings ›
 Global settings › Look & motion**, or per dashboard in **Dashboard ›
-Settings**). At most four folders animate at once, the ones taking up most
+Settings**). At most 4 folders animate at once, the ones taking up most
 of the screen. On a device that asks for reduced motion, slideshows show
 their first background, still.
 
@@ -2440,7 +2440,7 @@ plain words (for example *Offline: the site didn't answer, as nothing is listeni
 ### Rules for one tile
 
 Some services need more than the default check. When a tile's **Status
-check** is **On**, its dialog shows three optional settings. Leave them
+check** is **On**, its dialog shows 3 optional settings. Leave them
 alone and the tile is checked exactly as described above.
 
 - **Wait for an answer for** (in seconds). For a service that is slow to
@@ -2562,7 +2562,7 @@ Click **Search** or press `/`.
 - Under the switch, chips pick what to show: **All**, **Tabs**,
   **Folders** and **Tiles**. Each chip shows how many results match what
   you typed, even while it is off. Click **Tabs**, **Folders** or
-  **Tiles** to turn it on or off; **All** turns all three on. One stays
+  **Tiles** to turn it on or off; **All** turns all 3 on. One stays
   on: you can't turn off the last one (its tooltip says so). The chips
   are buttons, so **Tab** and **Shift**+**Tab** reach them, and **Space**
   or **Enter** turns one on or off; you are then back in the search box.
@@ -2799,7 +2799,7 @@ set to *On*), it is a thick, still outline for 3 seconds instead.
 ## Network Discovery
 
 HOPS can scan your network for services with a web page and add the ones
-you pick as tiles. Open **Settings › Discovery**. It has four pages:
+you pick as tiles. Open **Settings › Discovery**. It has 4 pages:
 **Discovery** (your scans), **Sites from a file**, **Detectors** and
 **Diagnostics**.
 
@@ -2945,7 +2945,7 @@ A scan then tries `https://<machine name>.<your domain>/` for each machine it
 found that has a name: a machine named `proxmox.internal` gets
 `https://proxmox.example.com/` tried. HOPS uses that link only when it answers
 and it is the same app as on the machine's address; otherwise the row keeps
-its address. Each machine only ever gets its own name, so two machines
+its address. Each machine only ever gets its own name, so 2 machines
 running the same app keep their own links. Under each such row's address a
 short line says what happened (for example *proxmox.example.com: same app,
 using it*, *no answer (your DNS server says the name doesn't exist), using the
@@ -2954,7 +2954,7 @@ which is usual when the proxy asks you to sign in first), and a note above
 the list counts them; when no machine had a name, the note says so. A
 machine whose app HOPS doesn't recognise, or a device that only announced
 itself, isn't tried, because HOPS can't tell whether it is the same app; its
-row says so. If two machines turn out to have the same name, neither gets
+row says so. If 2 machines turn out to have the same name, neither gets
 the link, and only one row per machine does. When the row uses
 the name, **Use the address instead** switches
 it back (and **Use *name* instead** switches it again).
@@ -3128,7 +3128,7 @@ What HOPS keeps and checks:
   couldn't be looked up, or addresses that weren't read: any of them might
   be someone's bookmark of a public site.
 - **Big files take a while.** HOPS asks your DNS server at most 15
-  questions a second (two per name), so it doesn't trip Pi-hole's limit:
+  questions a second (2 per name), so it doesn't trip Pi-hole's limit:
   about 7 names a second, so 10,000 names take about 22 minutes. The page
   counts the names looked up so far. Names not reached before **Longest
   scan** (Settings › Global settings › Discovery, 30 minutes unless you
@@ -3226,7 +3226,7 @@ than 200, or if a list has more than 20.
 **Updated in this version since you customised it.** If a new version of
 HOPS changes a built-in detector you had customised, the row says so. Your
 customised copy keeps working and is not changed for you. Click **Compare**
-to see the two side by side, **Keep mine** to dismiss the notice, or **Reset
+to see the 2 side by side, **Keep mine** to dismiss the notice, or **Reset
 to built-in** to take the new built-in version. Editing the detector does
 not clear the notice.
 
@@ -3391,7 +3391,7 @@ Good to know:
   message, saying what to do (export it again, or update HOPS). A file that
   isn't YAML or JSON at all names the line HOPS couldn't read; a file with
   PowerShell's `@'` and `'@` lines around it (from copying a sample out of
-  a PowerShell script) says to delete those two lines; and a file HOPS can
+  a PowerShell script) says to delete those 2 lines; and a file HOPS can
   read that isn't a dashboard file says what HOPS looked for. A Homer, Dashy or
   Heimdall file with nothing in it to import (no services, sections or apps
   with tiles) says it is empty, and **Import** stays off.
@@ -3452,7 +3452,7 @@ Good to know:
 - **The result.** When the import finishes, HOPS says *Imported*, what kind
   of file it was and what it did with each dashboard (*From a HOPS 3 export:
   added 1 dashboard, "Garage"; skipped 1 dashboard, "Home".*), then lists the
-  rest in up to three groups: *Check these* (what didn't come across, such as
+  rest in up to 3 groups: *Check these* (what didn't come across, such as
   a picture it couldn't add, each on its own line saying which tiles, folders,
   tabs or dashboards used it, what they show now and what to do),
   *You may want to look at* (what changed with nothing lost, such as a tile
@@ -3577,7 +3577,7 @@ pointer over it.
   that HOPS converts it first and fetches any pictures it used from other
   addresses, which can take a few minutes. The page waits as long as HOPS
   says it is updating, and says so with how long so far (for example
-  "HOPS is updating (3 minutes so far)."), and up to five minutes with no
+  "HOPS is updating (3 minutes so far)."), and up to 5 minutes with no
   answer from HOPS. A
   browser that opens HOPS meanwhile sees **HOPS is updating**, which reloads
   by itself until HOPS is ready. If
@@ -3683,7 +3683,7 @@ Backups list shows comes from the file itself, in the HOPS time zone.
 ### Checking the database
 
 HOPS checks its own database when it starts and before every backup, in
-three ways: that the file itself can be read, that its records still point
+3 ways: that the file itself can be read, that its records still point
 at each other, and that your saved dashboards pass the same checks a save
 does. The check has its own page, **Settings › Database** (in the Settings
 menu, under **Backups**). **Check database** there, beside the line that
@@ -3698,7 +3698,7 @@ What you may see:
 
 - **No problems found**, with the date and time of the check.
 - **A list of problems** in your saved dashboards, each with where it is
-  (dashboard › tab › folder › tile, by name): for example two items with
+  (dashboard › tab › folder › tile, by name): for example 2 items with
   the same internal name, an icon or background picture that is no longer
   in HOPS, or a link tile with no address. A tile has **Locate** and
   **Edit…**; a dashboard, tab or folder has **Locate**. An amber notice in
@@ -3821,7 +3821,7 @@ kept** others. The number is in **Settings › Global settings › Backups**
 
 | Setting | Default | Range | What it does |
 |---------|---------|-------|--------------|
-| **Number of backups kept** | 100 backups | 3–1000 | How many backups that aren't pinned HOPS keeps. |
+| **Number of backups kept** | 100 backups | 3–1,000 | How many backups that aren't pinned HOPS keeps. |
 
 - A pinned backup is never deleted by HOPS and doesn't count towards the
   number, however many you pin.
@@ -3843,7 +3843,7 @@ notice say so in the same words (*HOPS can't use the saved value of "Number of
 backups kept", so it uses its default, 100.*). Choose a number again in
 **Settings › Global settings › Backups** and click **Save**.
 
-**Upgrading from HOPS 3.0 or 3.1.** Those had three backup settings
+**Upgrading from HOPS 3.0 or 3.1.** Those had 3 backup settings
 (*Always keep the newest*, *Also keep every backup newer than* and *Never
 keep more than*), which only counted automatic backups. HOPS now keeps what
 your old install actually kept: **Number of backups kept** is your *Always
@@ -3852,7 +3852,7 @@ more than*. HOPS 3.2 doesn't keep backups by age, so if *Also keep every
 backup newer than* was on, older backups beyond that number will be deleted;
 pin any you want to keep. (Since 3.2, backups you pin don't count: see
 [Retention](#retention).) The upgrade's report (in its notice, under **Show
-the report**) says the three became one, the number, and that keeping by age
+the report**) says the 3 became one, the number, and that keeping by age
 has gone when it was on. That first clean-up
 waits a day after the upgrade, so you can raise the number, pin backups, or
 download them, first. Until then the list says until when the first clean-up
@@ -3979,8 +3979,8 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | **Uploads** | **Largest background** | 25 MB | Up to 100 MB. Backgrounds inside an import or a backup aren't limited by this. |
 | | **Largest icon** | 2 MB | Up to 10 MB. Icons inside an import or a backup aren't limited by this. |
 | | **Largest import file** | 50 MB | Up to 200 MB. |
-| | **Largest backup you can upload** | 500 MB | Up to 1024 MB. HOPS waits as long as a big file needs. |
-| **Editing** | **Leave edit mode after** | 15 minutes | A tick box; untick it to stay in edit mode until you leave it. A dashboard can choose differently in its settings. |
+| | **Largest backup you can upload** | 500 MB | Up to 1,024 MB. Backups with icons and backgrounds are often over 50 MB; if one of yours is refused as too big, raise this. |
+| **Editing** | **Leave edit mode after** | 15 minutes | A tick box; untick it to stay in edit mode until you leave it. Unsaved changes are never thrown away: HOPS asks whether to save them, discard them or keep editing. A dashboard can choose differently in its settings. |
 | **Status checks** | **Check whether tiles are up** | On | Off: nothing is checked, whatever the dashboards, tabs, folders and tiles say. |
 | | **Check every** | 5 minutes | A tile that keeps failing is checked less often, but never waits more than an hour between checks (or this long, if longer). A dashboard can choose differently in its settings. |
 | | **Wait for an answer for** | 10 seconds | A dashboard can choose differently in its settings, and a tile can set its own wait when you edit it. |
@@ -3989,7 +3989,7 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | | **Time per port** | 1 second | How long a scan waits for each service on each device. |
 | | **Longest scan** | 30 minutes | |
 | **Backups** | **Number of backups kept** | 100 backups | See [Retention](#retention). |
-| **Advanced** (collapsed: click **Show the 4 advanced settings**) | **Wait for a browser to start sending** | 10 seconds | **Applies after restart.** You shouldn't need to change these four. |
+| **Advanced** (collapsed: click **Show the 4 advanced settings**) | **Wait for a browser to start sending** | 10 seconds | **Applies after restart.** You shouldn't need to change these 4. |
 | | **Longest time for a browser to send** | 1 minute | **Applies after restart.** Uploads of backups, imports, icons and backgrounds get the time their size needs instead. |
 | | **Longest time to send a reply** | 2 minutes | **Applies after restart.** Backup downloads and exports get the time their size needs instead. |
 | | **Keep an idle connection open for** | 2 minutes | **Applies after restart.** |
@@ -4148,7 +4148,7 @@ other line, so HOPS keeps saying it can't reach it until no line has been
 refused for 10 seconds, and counts the lines that may not have arrived.
 
 When HOPS starts with sending on, it also sends the lines it wrote while
-starting (before it could connect). When it stops, it spends up to two
+starting (before it could connect). When it stops, it spends up to 2
 seconds sending what is still waiting; anything it couldn't send is noted
 in its own log on this computer. Lines from before you turn sending on are
 not sent.
@@ -4351,12 +4351,12 @@ agrees with the banner.
   as tall as its maximum. If what's inside doesn't all fit, use its page arrows to
   see the rest, as on a bigger screen.
 - Each level open inside another is a little narrower. On the narrowest
-  phones, a folder open more than about seven levels deep has no room left
+  phones, a folder open more than about 7 levels deep has no room left
   in its bar for its page arrows. If it has more tiles than it shows, its
   bar says **› More tiles: minimise a folder above to page this one** instead.
   Tap the note to see its next page (after the last, it goes back to the
   first), or minimise a folder above it to get its arrows back.
-- A few levels deeper still (from ten on a 320-pixel phone), there is no
+- A few levels deeper still (from 10 on a 320-pixel phone), there is no
   room to show a folder at all. Tapping it doesn't open it; HOPS says
   *Too many folders open to show this one here. Minimise one above it.*
   A folder that was open that deep (for example on a wider screen) is
@@ -4410,7 +4410,7 @@ the gear (Settings), even when
 it has no address bar for typing `/settings`.
 
 Installed HOPS before 3.2? Reinstall it to get the new icon (the HOPS
-rabbit under three hop cones, as in the logo).
+rabbit under 3 hop cones, as in the logo).
 
 ### Touch editing
 
@@ -4479,7 +4479,7 @@ it, across restarts.
   added to your uploaded icons (**Settings › Icons**), and the detector still
   uses it. If HOPS can't read the picture, the detector shows the plain icon
   and the list says how to pick another.
-- **The three backup settings become one**, keeping what your old install
+- **The 3 backup settings become one**, keeping what your old install
   kept (see [Retention](#retention)).
 - **The page navigator** of a folder that pages has the new look
   (« ‹ 1 2 3 › »).
@@ -4487,7 +4487,7 @@ it, across restarts.
   folder's `collapsed`, `displayStyle` and `width`, and a tile's
   `_sourceGroupId`) are cleared; the protected backup below keeps the
   originals.
-- **Sample 3.2 and Admin tools 3.2**, two dashboards, are added once, beside
+- **Sample 3.2 and Admin tools 3.2**, 2 dashboards, are added once, beside
   your own dashboards, and the report says so in one line (see [The
   Sample](#the-sample)).
 - **Everyone is signed out once** (see [Password and
@@ -4616,7 +4616,7 @@ first. To avoid it, edit a dashboard in one place at a time.
 **"'Lab' is being edited in another browser (…)".**
 Edit mode is open on that dashboard somewhere else: the message names the
 browser and since when. Save or discard there and leave edit mode, then
-try again. A closed tab or a sleeping computer stops counting within two
+try again. A closed tab or a sleeping computer stops counting within 2
 minutes. See [While a dashboard is being edited](#while-a-dashboard-is-being-edited).
 
 **A change is refused with "Too deep" or "at most".**
@@ -4737,7 +4737,7 @@ See [Troubleshooting](DEPLOY.md#troubleshooting) in the deployment guide.
 
 ## Guided tour
 
-*Appendix. About 75–90 minutes in all, in twelve short parts.*
+*Appendix. About 75–90 minutes in all, in 12 short parts.*
 
 This tour picks up where [Zero to Dashboard Hero](QUICKSTART.md) stops,
 with *My start page* (a Large *Router* tile and a *Watch and read*
@@ -4750,7 +4750,7 @@ Each one links to the full reference above.
 | [1](#tour-1-the-sample) | A feel for what HOPS can do, from the Sample | 5–8 |
 | [2](#tour-2-tabs) | A second tab, and a tile moved onto it | 4 |
 | [3](#tour-3-tick-many-tiles-at-once) | Many tiles changed in one step, and undone | 6–8 |
-| [4](#tour-4-all-five-sizes) | All five sizes, and new tiles at the size you want | 5–6 |
+| [4](#tour-4-all-5-sizes) | All 5 sizes, and new tiles at the size you want | 5–6 |
 | [5](#tour-5-themes-and-backgrounds) | Your own colours and a background | 6 |
 | [6](#tour-6-network-discovery) | HOPS finding the services on your network for you | 10–15 |
 | [7](#tour-7-import) | A dashboard brought in from a file | 5 |
@@ -4772,12 +4772,12 @@ a time.
 Open **Sample 3.2** (the dashboard name in the middle of the top bar is a
 menu of your dashboards).
 
-1. **Home** tab: well-known public sites in five tidy folders, and a *My
+1. **Home** tab: well-known public sites in 5 tidy folders, and a *My
    homelab* folder of made-up examples. The note says how to find your own
    sites.
 2. **Homelab** tab: what a fuller homelab looks like. Its addresses are made
    up, so these tiles don't go anywhere; just look.
-3. **Tiles** tab: all five sizes, and tiles that open in different ways.
+3. **Tiles** tab: all 5 sizes, and tiles that open in different ways.
    Click *Inside HOPS* to open a map in a window over the dashboard. The
    Sample's status checks are off for the whole dashboard. To see the dots
    in *Status dots*: click the pencil in the top bar, then **Dashboard** in
@@ -4815,17 +4815,17 @@ Sample](#the-sample).
 5. Click **Save**.
 
 Some people give each area its own tab; others keep one tab and use
-folders; many mix the two. More: [Tabs](#tabs).
+folders; many mix both. More: [Tabs](#tabs).
 
 ### Tour 3: Tick many tiles at once
 
 *About 6–8 minutes. You get: several tiles changed in one step, and undone.*
 
-Add two or three more tiles first (any sites you like, as in the quick
+Add 2 or 3 more tiles first (any sites you like, as in the quick
 start), so there is something to tick.
 
 1. In edit mode, point at a tile: a round **tick box** appears on its
-   top-left corner. Click it. Tick two more tiles.
+   top-left corner. Click it. Tick 2 more tiles.
 2. A row appears in the editing bar at the bottom, above its usual buttons,
    saying how many are ticked. Click **Size ▾** and choose
    **Small**: every ticked tile shrinks in one step.
@@ -4840,16 +4840,16 @@ Ctrl-click (Cmd-click on a Mac) ticks too, and you can drag all the ticked
 tiles together. More: [Selection](#selection) and [The ticked
 row](#the-ticked-row).
 
-### Tour 4: All five sizes
+### Tour 4: All 5 sizes
 
-*About 5–6 minutes. You get: all five sizes side by side, and new tiles at
+*About 5–6 minutes. You get: all 5 sizes side by side, and new tiles at
 the size you want.*
 
 1. In edit mode, open a tile (its **pencil**, or right-click › **Edit…**).
-2. Move the **Size** slider (under **Icon**) through its five stops:
+2. Move the **Size** slider (under **Icon**) through its 5 stops:
    *Small*, *Small+*, *Medium*, *Medium+* and *Large*. Each step is a
-   little bigger; a Large is four times as wide as a Small. Click **Save**.
-3. Do the same for four more tiles, so you have one of each.
+   little bigger; a Large is 4 times as wide as a Small. Click **Save**.
+3. Do the same for 4 more tiles, so you have one of each.
 4. Folders have a size too: open a folder's dialog and try **Size when
    minimised**.
 5. Click **Dashboard** in the toolbar, open **Settings**, and set **Size for new
@@ -4945,7 +4945,7 @@ command as an administrator. The scripts run as the account that runs it.
    on Windows) and press Enter. It asks for your password, then installs
    the **HOPS helper**.
 4. Back in HOPS, wait until it says the computer *is connected*, then close
-   that note with the **×** at its top right. The install has put four example scripts in the computer's
+   that note with the **×** at its top right. The install has put 4 example scripts in the computer's
    **HOPS actions** folder.
 5. Edit *My start page*. Click **Add tile** and set **Tile type** to **SSH
    script — runs a script on a computer with the HOPS helper**. Choose the

@@ -14,11 +14,11 @@ same machine).
 | Step | What you get | Minutes |
 |---|---|---|
 | [1](#step-1-sign-in-and-make-a-dashboard) | Signed in, with an empty dashboard called *My start page* | 2 |
-| [2](#step-2-add-tiles-by-typing-an-address) | Two tiles that named themselves and found their own icons | 2 |
+| [2](#step-2-add-tiles-by-typing-an-address) | 2 tiles that named themselves and found their own icons | 2 |
 | [3](#step-3-add-one-of-your-own) | A tile for your own router | 1 |
 | [4](#step-4-turn-on-status-checks) | Status checks on every tile, in one go | 1 |
 | [5](#step-5-make-one-tile-bigger) | One big tile for the service you use most | 1 |
-| [6](#step-6-make-a-folder) | Two tiles tidied into a folder | 2 |
+| [6](#step-6-make-a-folder) | 2 tiles tidied into a folder | 2 |
 | [7](#step-7-save-and-open-it-on-your-phone) | Saved, green dots showing, and the page on your phone | 3–4 |
 
 Your first visit lands on the **Sample 3.2** dashboard. Its **Home** tab links
@@ -90,7 +90,7 @@ are the same.
 
 *About 1 minute.* A status check asks each tile's address every few minutes
 whether it is up, and puts a small dot on the tile. Checks are off for a new
-tile, so turn them on for all three at once:
+tile, so turn them on for all 3 at once:
 
 1. Right-click an empty part of the tab (not a tile) and choose **Select
    everything on Home**. Every tile is ticked, and a row appears in the
@@ -104,7 +104,7 @@ shows the rest of it.
 
 ## Step 5: Make one tile bigger
 
-*About 1 minute.* Tiles come in five sizes. There are no corners to drag:
+*About 1 minute.* Tiles come in 5 sizes. There are no corners to drag:
 you choose a size.
 
 1. Point at your *Router* tile (or whatever HOPS named it) and click its
@@ -115,7 +115,7 @@ you choose a size.
 
 ## Step 6: Make a folder
 
-*About 2 minutes.* Drag one tile onto another and hold it there: the two
+*About 2 minutes.* Drag one tile onto another and hold it there: both
 become a folder.
 
 1. Press on the *YouTube* tile and drag it onto the middle of the
@@ -163,7 +163,7 @@ That's it: a live dashboard in about 15 minutes.
 The **[Guided tour](USER_GUIDE.md#guided-tour)** in the User Guide picks up
 from *My start page* and takes about an hour and a quarter (75 to 90
 minutes), in short parts you can do in
-any order: the Sample, tabs, ticking many tiles at once, all five sizes,
+any order: the Sample, tabs, ticking many tiles at once, all 5 sizes,
 themes and backgrounds, Network Discovery, importing from another
 dashboard, SSH script tiles, dead links, backups, your phone and the 3.2
 extras.

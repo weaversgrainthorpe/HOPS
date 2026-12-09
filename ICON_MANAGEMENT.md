@@ -135,8 +135,8 @@ category and, where it isn't clear already, how it came in (**Uploaded**,
   small line, for example *Home › Main › Media*: a tile, folder, tab or
   dashboard, and also a category or detector that shows
   the icon. Each line has **Locate** and, for a tile, **Edit…** to change
-  its icon there. An icon used in more than five places lists the first
-  five, then **Show all**.
+  its icon there. An icon used in more than 5 places lists the first
+  5, then **Show all**.
 - Each row's **Edit…** button lets you change the icon's **Name** and
   **Category**, a built-in icon's too. A built-in icon also has **Copy
   name**, to paste its name into **Edit icon**; only your own icons have
@@ -174,7 +174,7 @@ works exactly the same way:
 - **Delete** asks where its icons should go (**Move its icons to**) first,
   so no icon is lost.
 
-The three lists are separate: an icon category and a background category
+The 3 lists are separate: an icon category and a background category
 can have the same name, and changing or deleting one leaves the other as it
 is. Detectors and scan results share the Discovery categories.
 

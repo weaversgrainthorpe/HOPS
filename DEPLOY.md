@@ -401,7 +401,7 @@ flags. Everything else, the port included, is set in HOPS under
 | `--data <folder>` | a `data` folder next to the HOPS program | The data folder: database, backups and uploads. |
 | `--host <address>` | _(not given)_ | Emergency override only: the address to listen on, in place of **Settings › Global settings › Server › Listen on** (use that setting instead). Kept so older service files with `--host 127.0.0.1` still work; while it is given, the Listen on row says so and can't be changed. Remove it from the service's command line to choose in Settings again. |
 
-`hops --help` lists them, and the two commands: `reset-password` (below)
+`hops --help` lists them, and the 2 commands: `reset-password` (below)
 and `unpack-backup <file.db.gz>`, which unpacks a backup beside it, as
 `unpacked-<its name>.db` (a name Settings › Backups doesn't list), so it can
 be put back by hand (see [Database problems](#database-problems)). Any other flag is an error and HOPS will not
@@ -455,7 +455,7 @@ The groups are:
 - **Server:** **Port HOPS answers on** and **Listen on** (both apply after
   restart; checked before saving, and read-only in a container), **How much
   HOPS writes to its log**.
-- **Advanced** (collapsed): the four HTTP timeouts (apply after restart).
+- **Advanced** (collapsed): the 4 HTTP timeouts (apply after restart).
   Uploads and downloads of backups, imports, icons and backgrounds are not cut off by
   them: each gets the time its size needs.
 
@@ -845,7 +845,7 @@ doesn't copy in or remove pictures from other sites. A restore or factory
 reset whose safety backup fails is refused, and nothing is changed.
 
 **Retention** is one number, **Number of backups kept** (default 100, from 3
-to 1000), in **Settings › Global settings › Backups** (the link on the
+to 1,000), in **Settings › Global settings › Backups** (the link on the
 Backups page goes there). HOPS keeps every backup you pin, plus your newest
 that many others. A new backup is always made; then the unpinned backups
 older than the newest ones kept are deleted. A damaged backup never counts
@@ -861,7 +861,7 @@ the release, **pre-upgrade-to-<version>** in the file name; made by 3.0 or
 3.1: **pre-v3-migration** or **pre-3.2-upgrade**) start pinned: never deleted automatically, and not
 counted. The pin on the right of each row changes it, either way.
 
-Upgrading from 3.0 or 3.1, which had three backup settings: the number
+Upgrading from 3.0 or 3.1, which had 3 backup settings: the number
 becomes what the old install actually kept, its *Always keep the newest*
 (10 unless you changed it), no more than its *Never keep more than*. If
 *Also keep every backup newer than* was on, keeping by age has gone, and

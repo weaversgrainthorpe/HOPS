@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3.2 lets a tile run a script on one of your computers, with no SSH keys or
 passwords kept in HOPS; lets you tick several tiles, folders and tabs and
 act on them at once; opens a folder inside a folder where it sits; adds
-five tile sizes on a finer grid; and makes every list, dialog, icon and
+5 tile sizes on a finer grid; and makes every list, dialog, icon and
 background picker and message in HOPS look and read the same.
 
 ### Upgrading
@@ -66,7 +66,7 @@ background picker and message in HOPS look and read the same.
   add, and says when the file's pictures can't be read.
 - The upgrade clears a few settings left over from HOPS 2 that nothing uses
   any more, so edit mode no longer lists them as unrecognised.
-- **Backups keep one number.** The three backup settings become one,
+- **Backups keep one number.** The 3 backup settings become one,
   **Number of backups kept**: what your old install actually kept, its
   *Always keep the newest* (10 unless you changed it), no more than its
   *Never keep more than*. Keeping by age (*Also keep every backup newer
@@ -109,7 +109,7 @@ background picker and message in HOPS look and read the same.
 - **Folders that open where they sit,** keep the size you gave them, and
   page what doesn't fit. **Fit to contents** makes a folder on a tab just
   big enough.
-- **Five sizes**, from Small to Large, on a finer grid.
+- **5 sizes**, from Small to Large, on a finer grid.
 - **A new Sample** to explore: a calm Home tab of well-known sites, then tabs
   that show what HOPS can do, and a small Admin only dashboard. An upgrade
   adds them once, beside your own dashboards.
@@ -168,7 +168,7 @@ background picker and message in HOPS look and read the same.
 - **The folder is the list.** Every script in the computer's **HOPS
   actions** folder (`~/HOPS actions` on Linux and macOS, `Documents\HOPS
   actions` on Windows) can be picked in the tile dialog. Scripts run as the
-  account that ran the line. A first install adds four harmless examples to
+  account that ran the line. A first install adds 4 harmless examples to
   try at once: *example-say-hello*, *example-system-info*,
   *example-slow-count* and *example-fails*. An update never puts back one
   you deleted.
@@ -257,7 +257,7 @@ background picker and message in HOPS look and read the same.
   tab clears the ticks, so an action only acts on what you can see. Holding
   **Ctrl** to copy works for a group drop, but not to make a folder.
 - **Known limit:** on the narrowest screens, the smallest folders can't fit
-  three or more warnings in their title bar while editing.
+  3 or more warnings in their title bar while editing.
 
 ### Folders and sizes
 
@@ -269,12 +269,12 @@ background picker and message in HOPS look and read the same.
   never makes it bigger or moves what is around it, on any screen; what
   doesn't fit goes on the next page. To show more at once, make the folder
   bigger.
-- **Tiles are the same size at every level.** A tile inside three folders
+- **Tiles are the same size at every level.** A tile inside 3 folders
   is as big as the same tile on the tab.
 - **Every folder pages, at any depth,** with one navigator (« ‹ 1 2 3 › »).
   On the narrowest phones a very deep folder says *More tiles: minimise a
   folder above to page this one*.
-- **Five sizes on one slider:** Small, Small+, Medium, Medium+ and Large,
+- **5 sizes on one slider:** Small, Small+, Medium, Medium+ and Large,
   for tiles and for the contents of folders. Folders can be placed and
   resized in smaller steps, so they line up more closely.
 - **Fit to contents** (a folder's right-click menu, or the bar) makes an
@@ -300,7 +300,7 @@ background picker and message in HOPS look and read the same.
   bubble*, *Sticky note*, *Pinned note*, *Taped note* or *Index card*.
   A pinned note can have a push pin, a round pin or a flat pin in any
   colour, or a brass or silver thumbtack; a taped note's tape can go across
-  the top, the top corners or all four corners. You can also choose which
+  the top, the top corners or all 4 corners. You can also choose which
   side a bubble's tail or bubbles are on, where a pin goes (at the left or
   right, the note can droop from it), and which corner of a sticky note is
   folded.
@@ -405,7 +405,7 @@ background picker and message in HOPS look and read the same.
   Backgrounds) and Discovery categories (Settings › Discovery › Detectors)
   share one **Add a category** form (type a name, then **Add category**) and one **Edit…**
   dialog with **Name** and **Icon**, which opens straight after you add a
-  category so you can choose an icon, or leave it with none; **Edit…** replaces *Rename…*. The three lists are separate from each
+  category so you can choose an icon, or leave it with none; **Edit…** replaces *Rename…*. The 3 lists are separate from each
   other, and detectors and scan results share the Discovery
   categories. A Discovery category's icon shows on scan results and on the
   folder Add to dashboard makes.
@@ -414,7 +414,7 @@ background picker and message in HOPS look and read the same.
   put the icon or background in its **Uploads** category, as the line under
   **Upload** says. To move one to
   another category, click its **Edit…**. You add, change and delete
-  categories on the two Settings pages.
+  categories on the 2 Settings pages.
 - **One Manage categories button:** at the top of **Settings › Icons**,
   **Settings › Backgrounds** and **Settings › Discovery › Detectors**, it
   opens one dialog to add, edit and delete that page's categories (the
@@ -732,15 +732,15 @@ background picker and message in HOPS look and read the same.
   at the top of the page; and a picture file HOPS couldn't delete is counted
   with the leftover pictures, which **Delete leftover pictures** removes in
   one go, saying any it couldn't and why.
-- **A new Sample:** two dashboards, **Sample 3.2**, a tour of what HOPS 3.2
-  can do on five tabs (Home, Homelab, Tiles, Folders and Look), and **Admin
+- **A new Sample:** 2 dashboards, **Sample 3.2**, a tour of what HOPS 3.2
+  can do on 5 tabs (Home, Homelab, Tiles, Folders and Look), and **Admin
   tools 3.2**, which only you see when signed in. A fresh install starts with
   them, an upgrade adds both once, beside your own (a name already taken
   gets the next free one, such as *Sample 3.2 (2)*), and says so in one line
   of its report; a factory reset brings them back. Their status checks are off for each whole
   dashboard, so the Sample contacts no site by itself; its notes say how to
   turn them on.
-- **The new HOPS icon:** the HOPS rabbit under three hop cones. Reinstall
+- **The new HOPS icon:** the HOPS rabbit under 3 hop cones. Reinstall
   HOPS on your phone to get it.
 - **A smaller download:** about 62 MB instead of 91 MB (for a 64-bit PC).
 - **Big transfers finish on slow links:** backups, imports, exports and
@@ -758,7 +758,7 @@ background picker and message in HOPS look and read the same.
   each have one icon, word and look; a button you can't use is dimmed;
   **Cancel** comes before the action.
 - **Dialogs:** one look with a title bar and an icon, closed with the **×**
-  at the top right or Escape; four sizes; buttons at the foot. Every delete
+  at the top right or Escape; 4 sizes; buttons at the foot. Every delete
   question is a normal dialog that names what goes (*Delete "Home"?*).
   Every edit dialog's title names what you are editing (*Edit dashboard:
   Sample*, *Edit tab: Home*, *Edit tile: Jellyfin*, *Edit note: About these
@@ -812,7 +812,7 @@ background picker and message in HOPS look and read the same.
   sign-ins count.
 - **A new password is checked the same way on the page and by HOPS.** The
   page now counts its characters as HOPS does, so a password HOPS would
-  refuse (four emoji, say) is refused before you save, and the rule reads
+  refuse (4 emoji, say) is refused before you save, and the rule reads
   *8 to 72 characters (fewer if it has accents or emoji)*.
 - **A link to a group on Global settings stays on that group** while the
   page finishes loading, instead of jumping away from it.

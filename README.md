@@ -52,7 +52,7 @@ import your existing setup, so trying it doesn't mean starting over.
   you choose **Anyone who can see this dashboard**.
 - **Tick many at once.** Tiles, folders and tabs have tick boxes, and one bar
   at the top deletes, moves, resizes or makes a folder of everything ticked.
-- **Five sizes and a finer grid**, from Small to Large. Your 3.0 and 3.1
+- **5 sizes and a finer grid**, from Small to Large. Your 3.0 and 3.1
   dashboards move over by themselves and look as they did.
 - **Folders that open where they sit.** A folder keeps the size you gave it
   and pages what doesn't fit. **Fit to contents** makes a folder on a tab
@@ -81,12 +81,12 @@ import your existing setup, so trying it doesn't mean starting over.
 - **Phones show your dashboards only.** A phone gets a **☰** menu for text
   size and theme; Settings, editing and signing in need a tablet or
   computer.
-- **A new Sample** shows off HOPS on five tabs (Home, Homelab, Tiles,
+- **A new Sample** shows off HOPS on 5 tabs (Home, Homelab, Tiles,
   Folders and Look), named **Sample 3.2**, with a small **Admin tools 3.2**
   dashboard beside it that only you see when signed in.
 - **Search everything.** Search tabs, folders and tiles on every dashboard.
   Every list says *Found n of m* beside its search box.
-- **One editor at a time.** Two browsers never overwrite each other's work,
+- **One editor at a time.** 2 browsers never overwrite each other's work,
   and **Take over editing** ends an edit left open somewhere else.
 - **Settings you'll use.** **Date and time style**, **Animations**, tabs that
   stay at the top while you scroll, **Restart HOPS**, and **Listen on** and
@@ -116,9 +116,9 @@ See the [Changelog](CHANGELOG.md) for everything.
 HOPS 3 is a big rework of how dashboards are laid out and edited.
 
 - **Folders, and folders inside folders.** Tiles and folders sit anywhere on
-  each tab's grid, in five sizes. A folder can hold tiles, other folders,
+  each tab's grid, in 5 sizes. A folder can hold tiles, other folders,
   or both. Folders page when they're full, can start minimised, and come in
-  seven **Look**s: Rounded, Simple tab, and five folder shapes, with the
+  7 **Look**s: Rounded, Simple tab, and 5 folder shapes, with the
   tab on the left, centre or right.
 - **A new drag-and-drop editor.** Drag tiles and folders around, drop a
   tile on another and hold to make a folder, or drag onto a tab's name to
@@ -182,7 +182,7 @@ HOPS 3 is a big rework of how dashboards are laid out and edited.
     </td>
     <td width="33%" valign="top" align="center">
       <a href="docs/screenshots/folders.png"><img src="docs/screenshots/folders.png" alt="Open folders, folders inside folders, and folder shapes" /></a>
-      <p align="center"><sub><b>Folders</b>: open, nested, and in seven looks</sub></p>
+      <p align="center"><sub><b>Folders</b>: open, nested, and in 7 looks</sub></p>
     </td>
     <td width="33%" valign="top" align="center">
       <a href="docs/screenshots/edit-mode.png"><img src="docs/screenshots/edit-mode.png" alt="Edit mode with the editing toolbar and a selection" /></a>
@@ -331,10 +331,10 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 ### Layout and editing
 - Multiple dashboards, each at its own address (`/home`, `/network`,
   `/media`); a new dashboard's path follows its name
-- Tabs on each dashboard; tiles and folders on each tab's grid, in five
+- Tabs on each dashboard; tiles and folders on each tab's grid, in 5
   sizes: Small, Small+, Medium, Medium+ and Large
 - Folders inside folders (up to 12 levels), paging when full, minimisable,
-  in seven looks with their own colours, text colour, description and
+  in 7 looks with their own colours, text colour, description and
   **Contents size**
 - A minimised folder shows a preview of the icons inside, or its own icon
   (**When minimised, show** in its dialog)
@@ -382,7 +382,7 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   *Dark*. HOPS warns you if your choice would be hard to read
 
 ### Look
-- 8 theme presets with Dark, Light and Auto modes, and four text sizes, chosen
+- 8 theme presets with Dark, Light and Auto modes, and 4 text sizes, chosen
   per browser
 - Backgrounds on the dashboard, each tab and each folder: a colour, an
   image, or a slideshow with 18 transition effects
@@ -397,7 +397,7 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 - **Animations** (tiles flying into folders, spinners, pages gliding): On,
   Always or Off for everyone, in **Settings › Global settings › Look &
   motion**
-- **Date and time style**: one of four, for everyone, all in one HOPS time
+- **Date and time style**: one of 4, for everyone, all in one HOPS time
   zone (taken from the computer HOPS runs on; change it in Settings ›
   Global settings › Time zone)
 - An optional **Recently used** row, and tabs that stay at the top while you
@@ -413,7 +413,7 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   Proxmox, Home Assistant, the *arr apps, UniFi, OPNsense/pfSense, TrueNAS,
   Synology, Vaultwarden, Immich, Grafana, Traefik, AI tools such as Open
   WebUI and ComfyUI, and many more
-- **Three intensities**: *Listen only* finds devices that announce
+- **3 intensities**: *Listen only* finds devices that announce
   themselves on the network, without knocking on any ports. *Light* (the
   default) also knocks on about 65 common ports. *Thorough* knocks on about
   115
