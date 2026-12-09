@@ -174,21 +174,19 @@ func TestTheMovedKindIsStored(t *testing.T) {
 	}
 }
 
-// L10 (owner, 2026-12-06, "ok"): the settings line says "apart from the settings named in other lines" only when the
-// list has other setting lines (a HOPS 2 setting with no HOPS 3 equivalent is one); otherwise the approved words.
+// The settings line (owner, 2026-12-09, "much better", replacing L10's "apart from" form): "Settings: no other
+// changes. Nothing to do." when another line of the same report says a setting changed (the backups line is one: it
+// says what became of Number of backups kept), otherwise "Settings: no changes. Nothing to do."
 func TestReaderLineSettingsBothForms(t *testing.T) {
-	const rest = " The 23 settings you had never changed keep their values, and a later HOPS can now improve them for " +
-		"you. The settings you had changed are kept as you set them. Nothing to do."
-	wantLine(t, Change{Kind: ChangeSettingsAtDefault, Count: 23, New: 2, Old: false}, "Settings: nothing changed."+rest)
-	wantLine(t, Change{Kind: ChangeSettingsAtDefault, Count: 23, New: 2, Old: true},
-		"Settings: apart from the settings named in other lines of this list, nothing changed."+rest)
+	wantLine(t, Change{Kind: ChangeSettingsAtDefault, Count: 23, New: 2, Old: false}, "Settings: no changes. Nothing to do.")
+	wantLine(t, Change{Kind: ChangeSettingsAtDefault, Count: 23, New: 2, Old: true}, "Settings: no other changes. Nothing to do.")
 	line := Change{Kind: ChangeSettingsAtDefault, Count: 23, New: 2, Old: false}
 	for _, tc := range []struct {
 		other Change
 		want  bool
 	}{
 		{Change{Kind: ChangeLeftovers, Count: 2}, false},
-		{Change{Kind: ChangeBackupNumber, Old: "10", New: "10"}, false},
+		{Change{Kind: ChangeBackupNumber, Old: "10", New: "10"}, true},
 		{Change{Kind: ChangeV2Setting, Field: configdoc.V2SearchHotkey, Old: "k"}, true},
 		{Change{Kind: ChangeSettingDefault, Field: "upload.max_bytes_icon"}, true},
 	} {

@@ -208,7 +208,9 @@ c.commit()
 			const group = (heading: string) =>
 				notice.locator('.line-group').filter({ has: page.locator('.line-group-heading', { hasText: heading }) }).locator('li');
 			const moved = `Settings: "Largest background" was at the old default, 50 MB, so it now has HOPS 3.2's default, 25 MB. To change it:`;
-			const left = 'The settings you had changed are kept as you set them. Nothing to do.';
+			// Owner, 2026-12-09 ("much better"): the settings line says only that nothing else changed, as another line
+			// (the limit moved) reports a settings change.
+			const left = 'Settings: no other changes. Nothing to do.';
 			async function saysTheMove() {
 				await expect(notice).toHaveCount(1);
 				await notice.getByText('Show the report', { exact: true }).click();

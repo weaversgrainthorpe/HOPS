@@ -284,25 +284,15 @@ func numberOf(v any) int {
 	return 0
 }
 
-// settingsLineWords is the one settings line (owner, 2026-12-05, line 2: "just as long as it is clear it is just
-// informational and no action needs to be taken"): Count the settings at a default that hasn't changed, New how many
-// the admin had changed and were kept as set, Old whether other lines of the list name settings.
+// settingsLineWords is the one settings line (owner, 2026-12-09, "much better": "too complicated and wordy -
+// simplify"): "Settings: no other changes. Nothing to do" when Old says another line of the report names a setting
+// change (the backups line is one), otherwise "Settings: no changes. Nothing to do". (Count and New, the settings at a
+// default and the ones the admin had changed, are kept in the line's facts; the words no longer count them.)
 func settingsLineWords(c Change) string {
-	w := "Settings: nothing changed."
 	if b, _ := c.Old.(bool); b {
-		w = "Settings: apart from the settings named in other lines of this list, nothing changed."
+		return "Settings: no other changes. " + nothingToDo
 	}
-	switch {
-	case c.Count == 1:
-		w += " The 1 setting you had never changed keeps its value, and a later HOPS can now improve it for you."
-	case c.Count > 1:
-		w += " The " + counted.Text(c.Count) + " settings you had never changed keep their values, and a later HOPS can now " +
-			"improve them for you."
-	}
-	if numberOf(c.New) > 0 {
-		w += " The settings you had changed are kept as you set them."
-	}
-	return w + " " + nothingToDo
+	return "Settings: no changes. " + nothingToDo
 }
 
 // oldWords words this file's kinds; false for a kind that isn't one of them.

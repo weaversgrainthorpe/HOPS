@@ -40,11 +40,10 @@ func TestReaderLineBackups(t *testing.T) {
 	// (review L11, L12).
 }
 
-// Line 2, settings: one line, information only.
+// Line 2, settings: one line, information only (owner, 2026-12-09, "much better": the defaults and changed-by-you
+// sentences go).
 func TestReaderLineSettings(t *testing.T) {
-	wantLine(t, Change{Kind: ChangeSettingsAtDefault, Count: 23, New: 2, Old: false},
-		"Settings: nothing changed. The 23 settings you had never changed keep their values, and a later HOPS can now "+
-			"improve them for you. The settings you had changed are kept as you set them. Nothing to do.")
+	wantLine(t, Change{Kind: ChangeSettingsAtDefault, Count: 23, New: 2, Old: false}, "Settings: no changes. Nothing to do.")
 }
 
 // Line 3, a detector's own picture, kept; and the fallback when it can't be.

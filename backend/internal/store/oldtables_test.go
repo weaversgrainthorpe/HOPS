@@ -271,15 +271,20 @@ UPDATE app_settings SET value = '7' WHERE key = 'status.check_interval_minutes'`
 				// R3.6c (owner, 2026-12-05, line 2): that is said in the one settings line, which knows other lines
 				// name settings.
 				if c := changesOf(out, ChangeSettingsAtDefault); len(c) != 1 || numberOf(c[0].New) != 1 || c[0].Old != true ||
-					!strings.Contains(c[0].Words(), "apart from the settings named in other lines of this list") ||
-					!strings.Contains(c[0].Words(), "The settings you had changed are kept as you set them") {
+					!strings.HasPrefix(c[0].Words(), "Settings: no other changes. Nothing to do") {
 					t.Fatalf("the settings kept: %+v", c)
 				}
 				return
 			}
-			if c := changesOf(out, ChangeSettingsAtDefault); len(c) != 1 || c[0].Old != false ||
-				!strings.HasPrefix(c[0].Words(), "Settings: nothing changed.") {
-				t.Fatalf("no setting moved to a new default, yet: %+v", c)
+			// No "Settings:" line moved a setting; the backups line, when the release had its 3 backup settings, reports
+			// a setting change, so the settings line then says "no other changes" (owner, 2026-12-09).
+			backups := len(changesOf(out, ChangeBackupNumber)) > 0
+			want := "Settings: no changes. Nothing to do"
+			if backups {
+				want = "Settings: no other changes. Nothing to do"
+			}
+			if c := changesOf(out, ChangeSettingsAtDefault); len(c) != 1 || c[0].Old != backups || c[0].Words() != want {
+				t.Fatalf("no setting moved to a new default (backups line %v), yet: %+v", backups, c)
 			}
 			if icon != int64(8388608) {
 				t.Fatalf("8 MB was chosen after 3.0 moved the default: %v", icon)
@@ -303,7 +308,7 @@ func TestSettingsKeptLineCountsOnlySettingsLeftAsTheyWere(t *testing.T) {
 	db = oldDB(t, "v2.2.1", adminRow, clamp, `UPDATE app_settings SET value = '7' WHERE key = 'status.check_timeout_seconds'`)
 	out = mustUpgradeOld(t, db, OldHOPS2)
 	if c := changesOf(out, ChangeSettingsAtDefault); len(c) != 1 || numberOf(c[0].New) != 1 ||
-		!strings.Contains(c[0].Words(), "The settings you had changed are kept as you set them") {
+		c[0].Words() != "Settings: no other changes. Nothing to do" {
 		t.Fatalf("a setting left as it was (7 seconds): %+v", c)
 	}
 }

@@ -1313,13 +1313,14 @@ func styleSheetKept(changes []Change, release string) []Change {
 	return changes
 }
 
-// settingLineKinds are the lines that name a setting (each starts "Settings:" and says what became of it).
+// settingLineKinds are the lines that report a setting change: each "Settings:" line that says what became of a
+// setting, and the backups line, which says what became of Number of backups kept (owner, 2026-12-09).
 var settingLineKinds = map[string]bool{ChangeSettingDefault: true, ChangeSettingClamped: true, ChangeSettingDropped: true,
-	ChangeV2Setting: true}
+	ChangeV2Setting: true, ChangeBackupNumber: true}
 
-// markOtherSettingLines: the one settings line says "apart from the settings named in other lines of this list" only
-// when the list has another setting line (owner, 2026-12-06, "ok": review L10), wherever that line came from (the old
-// tables, or HOPS 2's own settings in the document).
+// markOtherSettingLines: the one settings line says "no other changes" only when the list has another line reporting
+// a setting change (owner, 2026-12-09), wherever that line came from (the old tables, or HOPS 2's own settings in the
+// document).
 func markOtherSettingLines(changes []Change) []Change {
 	others := false
 	for _, c := range changes {
