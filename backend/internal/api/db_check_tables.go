@@ -87,16 +87,18 @@ func waitStartCheck(done <-chan struct{}) {
 	}
 }
 
-// reportOrWaitStartCheck: when this start made a report (it upgraded the data, or applied a restore), the check at
-// start is waited for to its end and what it found is lines of that report (R29-4: never a notice of its own beside
-// it), and its notices then leave that result to the report; otherwise the check is waited for up to startCheckWait,
-// and its notices say what it found. A report the lines couldn't be added to leaves them to the notices (never
-// lost).
+// reportOrWaitStartCheck: when this start made a report (it upgraded the data, or applied a restore: r.upgrade.Reported),
+// the check at start is waited for to its end and what it found is lines of that report (R29-4: never a notice of
+// its own beside it), and its notices then leave that result to the report; otherwise the check is waited for up to
+// startCheckWait, and its notices say what it found. A report the lines couldn't be added to leaves them to the
+// notices (never lost). Whether this start reported is this start's own fact, never "a report has no file yet": a
+// report whose file an earlier start couldn't write keeps no file, and must not take a later start's findings
+// (review 3.6d D3).
 func (r *Router) reportOrWaitStartCheck(done <-chan struct{}) {
 	if done == nil {
 		return
 	}
-	if !r.thisStartReported() {
+	if !r.upgrade.Reported {
 		waitStartCheck(done)
 		return
 	}
@@ -113,21 +115,6 @@ func (r *Router) reportOrWaitStartCheck(done <-chan struct{}) {
 	if ok {
 		r.reportedCheckAt = last.CheckedAt
 	}
-}
-
-// thisStartReported: a report has no file yet, so it is this start's (writeReports writes it next).
-func (r *Router) thisStartReported() bool {
-	stored, err := store.ListNotices(context.Background(), r.storeDB)
-	if err != nil {
-		logRaw("reports: couldn't read the notices to find this start's report", err) // the page says notices are unreadable
-		return false
-	}
-	for _, n := range stored {
-		if n.Report && n.ReportFile == "" {
-			return true
-		}
-	}
-	return false
 }
 
 // recheckTablesAfterChange starts the quick check again after a change to the tables went ahead, while the last

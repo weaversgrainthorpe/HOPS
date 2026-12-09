@@ -189,7 +189,7 @@ func TestACheckThatCouldntRunIsSaidWithWhichPart(t *testing.T) {
 // To look at group, and no notice of its own; a check at another time says it in its notice.
 func TestTheStartCheckOfAnUpgradeIsALineOfItsReport(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
-	r.SetUpgradeOutcome(UpgradeOutcome{})
+	r.SetUpgradeOutcome(UpgradeOutcome{Reported: true}) // the start that upgraded the data
 	session := loginTestUser(t, h)
 	found := r.dbChecks().Facts().Problems
 	ns := noticesByText(t, h, session)
@@ -284,4 +284,44 @@ func TestTheCheckAfterASaveTakesOnThe31Fixture(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 	t.Logf("the quick check after a save on v2_basic.v31: %d ms (%d problems)", res.TookMs, res.Count)
+}
+
+// Review 3.6d D3: "this start's report" is the report this start made (it upgraded the data or applied a restore),
+// never "a report with no file yet": a report whose file couldn't be written at its start keeps no file, and a later
+// ordinary start's findings go to the notices, never into that old report.
+func TestALaterStartsFindingsNeverGoIntoAnOldReportWithNoFile(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	// The reports folder can't be made: a file has its name.
+	if err := os.WriteFile(filepath.Join(r.config.DataDir, store.ReportsFolder), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.SetUpgradeOutcome(UpgradeOutcome{Reported: true}) // the start that upgraded the data
+	session := loginTestUser(t, h)
+	lines := func() int {
+		report := noticeStarting(noticesByText(t, h, session), "HOPS upgraded your data")
+		if report == nil {
+			t.Fatal("no report")
+		}
+		n := 0
+		for _, raw := range report["lines"].([]any) {
+			if strings.HasPrefix(fmt.Sprint(raw.(map[string]any)["text"]), "Your saved data: HOPS checked it when it started") {
+				n++
+			}
+		}
+		return n
+	}
+	if got := lines(); got != 1 {
+		t.Fatalf("the upgrade's report has %d lines of its start check, want 1", got)
+	}
+	if n := noticeStarting(noticesByText(t, h, session), "HOPS found "); n != nil {
+		t.Fatalf("a notice beside the report: %v", n)
+	}
+	r.SetUpgradeOutcome(UpgradeOutcome{}) // an ordinary start; the report's file still can't be written
+	<-waitChecks(r)
+	if got := lines(); got != 1 {
+		t.Fatalf("the old report gained this start's findings: %d lines", got)
+	}
+	if n := noticeStarting(noticesByText(t, h, session), "HOPS found "); n == nil {
+		t.Fatal("this start's problems aren't said in a notice")
+	}
 }

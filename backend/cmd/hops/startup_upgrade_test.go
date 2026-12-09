@@ -18,8 +18,12 @@ func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 	logs := captureStartLogs(t) // a failure's technical words: in HOPS's log only (review R24-7)
 	out := outcomeOf(&store.UpgradeResult{Form: "3.0-3.1", Converted: true,
 		NotRecorded: errors.New("disk I/O error"), TidyNotRecorded: errors.New("database is locked")}, nil, "3.2.0")
-	if out.Failed || len(out.Notices) != 2 {
+	if out.Failed || len(out.Notices) != 2 || !out.Reported {
 		t.Fatalf("%+v", out)
+	}
+	// Review 3.6d D3: a start that converted nothing made no report.
+	if out := outcomeOf(&store.UpgradeResult{Form: store.FormNew}, nil, "3.2.0"); out.Reported {
+		t.Fatalf("an ordinary start: %+v", out)
 	}
 	// Facts, worded when shown (phase 3.6c); the cause is for the log alone (fix round 25), kept with the notice.
 	if w := store.Shown(out.Notices[0]); !strings.Contains(w.Words, "couldn't note what went wrong after the conversion") ||

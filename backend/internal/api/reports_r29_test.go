@@ -114,7 +114,7 @@ func TestAReportThatCouldntBeWrittenSaysSoAndIsStillWhole(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(r.config.DataDir, store.ReportsFolder), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r.SetUpgradeOutcome(UpgradeOutcome{})
+	r.SetUpgradeOutcome(UpgradeOutcome{Reported: true}) // the start that upgraded the data
 	rep := theReport(t, r.tablesNoticeList(time.Now()))
 	if rep.Level != "warning" {
 		t.Fatalf("level %q", rep.Level)

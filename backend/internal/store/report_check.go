@@ -76,9 +76,9 @@ func StartCheckItems(res database.CheckResult) []NoticeItem {
 	return items
 }
 
-// ReportStartCheck adds items, what the check at start found, to this start's report: the newest report, when its
-// file isn't written yet (api's writeReports writes it after this). ok false: this start made no report (the
-// check's notices say what it found).
+// ReportStartCheck adds items, what the check at start found, to this start's report, for a start that made one (the
+// caller knows: it upgraded the data or applied a restore): the newest report, when its file isn't written yet (api's
+// writeReports writes it after this). ok false: there is no such report (the check's notices say what it found).
 func ReportStartCheck(ctx context.Context, db *sql.DB, items []NoticeItem) (ok bool, err error) {
 	err = inTxAs(ctx, db, reportFailed, func(q querier) error {
 		id, err := latestReport(ctx, q)

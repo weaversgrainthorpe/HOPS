@@ -44,6 +44,10 @@ type UpgradeOutcome struct {
 	Notices []store.NewNotice
 	// RestoreJournalLeft: why a restore's journal couldn't be removed ("" when it was): shown while it lasts.
 	RestoreJournalLeft string
+	// Reported: this start made a report: it converted older data (the upgrade's report) or applied a restore (the
+	// restore's report). The check at start is then a line of that report (reportOrWaitStartCheck; review 3.6d D3:
+	// decided by this start, never by a report that has no file yet, which an earlier start may have left).
+	Reported bool
 	// SampleAddProblem: why the 3.2 Sample, due after an upgrade, couldn't be added (nil: added, or none was due).
 	// Shown for the run as the sample-add notice; the next start tries again.
 	SampleAddProblem error

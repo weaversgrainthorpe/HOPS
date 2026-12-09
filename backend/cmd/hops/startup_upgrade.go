@@ -82,6 +82,7 @@ func outcomeOf(res *store.UpgradeResult, err error, running string) api.UpgradeO
 	}
 	if res.Converted {
 		slog.Info("converted the data to its new form", "component", "upgrade", "from", res.Form, "listed", res.Listed)
+		out.Reported = true // the conversion raised its report (the check at start is a line of it)
 	}
 	if res.NotRecorded != nil {
 		slog.Error("after the upgrade, what went wrong couldn't be listed", "component", "upgrade", "error", res.NotRecorded)

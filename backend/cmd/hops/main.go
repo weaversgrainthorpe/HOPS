@@ -191,6 +191,9 @@ func run() bool {
 	unsavedRestore, journalLeft := reportRestore(storeDB, restored)
 	upgradeOutcome.Notices = append(upgradeOutcome.Notices, unsavedRestore...)
 	upgradeOutcome.RestoreJournalLeft = journalLeft
+	if restored.applied() {
+		upgradeOutcome.Reported = true // the restore's report (the check at start is a line of it)
+	}
 
 	// Open the database, changing none of its data yet.
 	db, err := database.Open(dbPath)
