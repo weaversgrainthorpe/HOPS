@@ -152,6 +152,45 @@ describe('DatabaseCheck', () => {
     expect(screen.queryByTestId('database-check-ok')).toBeNull();
   });
 
+  // Review 3.6d D1: the full check goes on after finding damage, so problems can be listed under the red damage; while
+  // the database is damaged HOPS makes no backups, so the problems' heading never says it keeps making them.
+  it('problems under damage: never "keeps making backups"; without damage it says so', async () => {
+    const damagedWithProblem = result({
+      outcome: 'damaged',
+      physical: 'damaged',
+      count: 2,
+      findings: [
+        { kind: 'damaged', text: "Part of the database file can't be read correctly." },
+        { kind: 'data', text: 'A link tile has no address.' }
+      ]
+    });
+    vi.mocked(getDatabaseCheck).mockResolvedValue(idle(damagedWithProblem));
+    const first = render(DatabaseCheck);
+    let list = await screen.findByTestId('database-check-problems');
+    expect(list.textContent).toContain('HOPS found 1 problem in your saved data.');
+    expect(list.textContent).toContain('HOPS changed nothing.');
+    expect(list.textContent).not.toContain('keeps making backups');
+    first.unmount();
+
+    // Damage on record (an earlier check found it), the latest a quick one that can't see it: still no "keeps making".
+    vi.mocked(getDatabaseCheck).mockResolvedValue({
+      running: false,
+      damaged: { since: '2026-11-24T09:00:00Z', byFull: true },
+      last: result({ outcome: 'problems', full: false, count: 1, findings: [{ kind: 'data', text: 'A link tile has no address.' }] })
+    } as CheckStatus);
+    const second = render(DatabaseCheck);
+    list = await screen.findByTestId('database-check-problems');
+    expect(list.textContent).not.toContain('keeps making backups');
+    second.unmount();
+
+    vi.mocked(getDatabaseCheck).mockResolvedValue(
+      idle(result({ outcome: 'problems', count: 1, findings: [{ kind: 'data', text: 'A link tile has no address.' }] }))
+    );
+    render(DatabaseCheck);
+    list = await screen.findByTestId('database-check-problems');
+    expect(list.textContent).toContain('HOPS changed nothing and keeps making backups.');
+  });
+
   // Review 3.6c list r5, R5-5b: a link between two of HOPS's own lists is said in the admin's words; HOPS's names for
   // those lists are only in HOPS's log (fix round 25: no Details).
   it('a link problem in lists the admin never sees by name: plain words, no Details', async () => {
