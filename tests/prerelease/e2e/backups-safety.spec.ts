@@ -195,7 +195,6 @@ c.commit()
 	// Task 169: Check database runs the full check in the real server, and says the result with when.
 	// Task 172: it is on Settings › Database. Task 187: it checks every backup too, as a fifth part.
 	test('Check database is on Settings › Database, runs the full check, checks the backups and says No problems found, with when', async ({}, testInfo) => {
-		test.skip(true, 'Check database moves to the new tables in 3.6c (phase 3.6c)'); // weakened-test: allow owner 2026-12-05: tests 1, 3, 4, 6 on now, this one in 3.6c
 		await page.goto('/settings/backups');
 		await expect(page.locator('#backups').getByRole('button', { name: 'Check database' })).toHaveCount(0);
 		await page.goto('/settings/database');

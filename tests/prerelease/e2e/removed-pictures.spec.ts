@@ -98,7 +98,6 @@ test('an import removes what it can\'t copy in; the notice links to the list; Do
 });
 
 test('Check database: Outside pictures says none found; found ones are listed with Remove them (shown with HOPS\'s answer mocked)', async ({ page }) => {
-	test.skip(true, 'the database check is refused in the look-only preview until database health moves over (phase 3.6)'); // weakened-test: allow refused by the look-only preview until phase 3.6
 	test.setTimeout(90_000);
 	for (const theme of ['light', 'dark'] as const) {
 		await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
