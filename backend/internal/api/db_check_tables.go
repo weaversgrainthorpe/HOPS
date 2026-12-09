@@ -87,6 +87,49 @@ func waitStartCheck(done <-chan struct{}) {
 	}
 }
 
+// reportOrWaitStartCheck: when this start made a report (it upgraded the data, or applied a restore), the check at
+// start is waited for to its end and what it found is lines of that report (R29-4: never a notice of its own beside
+// it), and its notices then leave that result to the report; otherwise the check is waited for up to startCheckWait,
+// and its notices say what it found. A report the lines couldn't be added to leaves them to the notices (never
+// lost).
+func (r *Router) reportOrWaitStartCheck(done <-chan struct{}) {
+	if done == nil {
+		return
+	}
+	if !r.thisStartReported() {
+		waitStartCheck(done)
+		return
+	}
+	<-done
+	last := r.dbChecks().Last()
+	if last == nil || last.Trigger != database.CheckAtStart {
+		return
+	}
+	ok, err := store.ReportStartCheck(context.Background(), r.storeDB, store.StartCheckItems(*last))
+	if err != nil {
+		logRaw("reports: couldn't add what the check at start found to this start's report; its notices say it", err)
+		return
+	}
+	if ok {
+		r.reportedCheckAt = last.CheckedAt
+	}
+}
+
+// thisStartReported: a report has no file yet, so it is this start's (writeReports writes it next).
+func (r *Router) thisStartReported() bool {
+	stored, err := store.ListNotices(context.Background(), r.storeDB)
+	if err != nil {
+		logRaw("reports: couldn't read the notices to find this start's report", err) // the page says notices are unreadable
+		return false
+	}
+	for _, n := range stored {
+		if n.Report && n.ReportFile == "" {
+			return true
+		}
+	}
+	return false
+}
+
 // recheckTablesAfterChange runs the quick check again after a change to the tables went ahead, while the last
 // check found problems in your saved data: the change may have put the last one right, and its notice then goes at
 // once. A check already running may have read the data before the change, so the quick check runs again once it
@@ -130,11 +173,11 @@ func (r *Router) healthProblems(ctx context.Context) (ps []database.BackupProble
 			since = time.Now()
 		}
 		ps = append(ps, database.BackupProblem{Kind: database.ProblemDatabaseDamaged, At: since, Reason: d.Reason})
-	} else if f.Problems > 0 && !unread {
+	} else if f.Problems > 0 && !unread && !f.ProblemsAt.Equal(r.reportedCheckAt) {
 		ps = append(ps, database.BackupProblem{Kind: database.ProblemDatabaseProblems, Trigger: f.ProblemsTrigger,
 			At: f.ProblemsAt, Count: f.Problems, Reason: counted.Words(f.Problems, "problem", "problems")})
 	}
-	if len(f.Unchecked) > 0 {
+	if len(f.Unchecked) > 0 && !f.UncheckedAt.Equal(r.reportedCheckAt) { // this start's report says it, or a notice does
 		ps = append(ps, database.BackupProblem{Kind: database.ProblemDatabaseUnchecked, Trigger: f.UncheckedTrigger,
 			At: f.UncheckedAt, Reason: strings.Join(f.Unchecked, "; "), FileUnchecked: f.FileUnchecked})
 	}

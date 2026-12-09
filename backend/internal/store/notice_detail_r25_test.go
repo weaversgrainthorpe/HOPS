@@ -92,26 +92,6 @@ func TestARolledBackCarryLogsNoNoticeDetail(t *testing.T) {
 	}
 }
 
-// The check of a restored database logs what it found (or why it couldn't check), once, as it raises its notice.
-func TestCheckRestoredLogsWhatItFound(t *testing.T) {
-	records := logRecords(t)
-	db := created(t)
-	damageForQuickCheck(t, db)
-	if n, err := CheckRestored(context.Background(), db, 10); err != nil || n == nil {
-		t.Fatalf("%+v %v", n, err)
-	}
-	logged := noticeDetailsLogged(t, records(), "restore")
-	found := 0
-	for k, n := range logged {
-		if strings.HasPrefix(k, "restored-damaged||") && strings.Contains(k, "zz_damaged") {
-			found += n
-		}
-	}
-	if found != 1 {
-		t.Errorf("the damage found is logged %d times, want once: %v", found, logged)
-	}
-}
-
 // An older HOPS's backup notices that the upgrade carries (a restore that failed, one that was undone) keep its old
 // sentence only in HOPS's log, written once after the upgrade's commit.
 func TestTheUpgradesCarriedNoticesAreLoggedOnce(t *testing.T) {

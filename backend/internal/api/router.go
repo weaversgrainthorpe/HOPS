@@ -65,20 +65,22 @@ type Router struct {
 	db        *sql.DB
 	// storeDB: once start-up converted the data (data rework phase 3.1), the new tables dashboards are read
 	// from (tables_read.go); nil until SetStore. upgrade: what that start-up's upgrade left to say.
-	storeDB        *sql.DB
-	backups        *store.BackupService // Settings › Backups on the backups table (backups_tables.go); nil until SetStore
-	upgrade        UpgradeOutcome
-	picturesNotice *notice                   // pictures whose files are missing, checked at SetStore
-	upgradeUnsaved []notice                  // start-up notices the store couldn't record, shown this run (SetUpgradeOutcome)
-	migration      configdoc.MigrationResult // startup v2→v3 outcome; a failure makes config endpoints return 503
-	authService    *auth.Service
-	config         *config.Config
-	settings       *store.LiveSettings
-	mux            *http.ServeMux
-	routes         []string // every registered pattern, recorded by handle()
-	rateLimiter    *RateLimiter
-	lookupLimiter  *RateLimiter  // POST /api/lookup per client (lookup_handlers.go)
-	lookupSlots    chan struct{} // POST /api/lookup: at most this many at once
+	storeDB *sql.DB
+	backups *store.BackupService // Settings › Backups on the backups table (backups_tables.go); nil until SetStore
+	// reportedCheckAt is when the check at start that this start's report says ended (zero: none reported); its
+	// result is the report's, not the notices' (reportOrWaitStartCheck).
+	reportedCheckAt time.Time
+	upgrade         UpgradeOutcome
+	upgradeUnsaved  []notice                  // start-up notices the store couldn't record, shown this run (SetUpgradeOutcome)
+	migration       configdoc.MigrationResult // startup v2→v3 outcome; a failure makes config endpoints return 503
+	authService     *auth.Service
+	config          *config.Config
+	settings        *store.LiveSettings
+	mux             *http.ServeMux
+	routes          []string // every registered pattern, recorded by handle()
+	rateLimiter     *RateLimiter
+	lookupLimiter   *RateLimiter  // POST /api/lookup per client (lookup_handlers.go)
+	lookupSlots     chan struct{} // POST /api/lookup: at most this many at once
 	// fileUploadSlot: one file upload read at a time (each holds up to 5 MiB
 	// of text, twice, while its addresses are picked out).
 	fileUploadSlot chan struct{}

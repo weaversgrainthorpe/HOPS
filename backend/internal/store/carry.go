@@ -108,9 +108,9 @@ var carryGroups = []carryGroup{
 var carryClears = []string{"sessions", "server_secrets", "tile_status"}
 
 // restoreReplaces are install notices about the restored data's own state: this restore raises its own (the
-// missing pictures here; the check at the start that applies it, CheckRestored), so an earlier one is never carried
-// (R3; review S14).
-var restoreReplaces = []string{"pictures-missing", "restored-damaged", "restored-unchecked"}
+// missing pictures here), so an earlier one is never carried (R3; review S14). What the check at the start that
+// applies it finds is the database check's (phase 3.6d), never a stored notice.
+var restoreReplaces = []string{"pictures-missing"}
 
 // restoreRefused is a carry that couldn't go on: the staged file is the problem (cause, one of restoreCauses);
 // nothing was changed.

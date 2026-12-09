@@ -117,19 +117,6 @@ var noticeKinds = map[string]NoticeKind{
 			return "HOPS couldn't set the backup's unpacked copy aside, so it may try this restore again at the next start"
 		},
 	}, Inline: true},
-	"restored-unchecked": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return "HOPS couldn't check the restored database when it started" + inBrackets(n.When) + ", so it may be damaged without " +
-			"HOPS knowing. To check it now: Settings › Database, click Check database. " + plainerr.LogsHaveReason
-	}},
-	"restored-damaged": {About: AboutInstall, Words: func(n ShownNotice) string {
-		if n.Subject == "unrecorded" {
-			return "HOPS found damage in the restored database when it started" + inBrackets(n.When) + ", and couldn't " +
-				"record it. Restore another " +
-				"backup on Settings › Backups"
-		}
-		return "HOPS found damage in the restored database when it started" + inBrackets(n.When) + ". Restore another " +
-			"backup on Settings › Backups"
-	}},
 	"restore-backgrounds-kept": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "The backup you restored" + inBrackets(n.When) + " was made before backups held the backgrounds list, so Settings › Backgrounds " +
 			"keeps today's list, and any background the restored dashboards use that wasn't in it is added in the " +

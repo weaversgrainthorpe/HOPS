@@ -253,30 +253,6 @@ func TestLookOnlyOldCodeFetchesNoOutsidePictures(t *testing.T) {
 	_ = r
 }
 
-// In the preview, the missing-pictures notice says its actions are switched off; its list is capped, saying how
-// many more (review 2, N5, N10).
-func TestLookOnlyMissingPicturesNotice(t *testing.T) {
-	r, h, storeDB := tablesInstallCfg(t, "v32_dev.json", switchCopy)
-	files, _ := filepath.Glob(filepath.Join(r.config.DataDir, "pictures", "*"))
-	if len(files) < 4 {
-		t.Fatalf("%d picture files", len(files))
-	}
-	for _, f := range files {
-		if err := os.Remove(f); err != nil {
-			t.Fatal(err)
-		}
-	}
-	defer func(n int) { picturesListed = n }(picturesListed)
-	picturesListed = 2
-	r.SetStore(storeDB)
-	_, body, _ := getJSON(t, h, "/api/config?dashboard=", loginTestUser(t, h))
-	text := jsonText(t, body["notices"])
-	if !strings.Contains(text, fmt.Sprintf(". And %d more.", len(files)-2)) || !strings.Contains(text, lookOnlyActionsOff) ||
-		strings.Contains(text, "..") {
-		t.Fatalf("%s", text)
-	}
-}
-
 // The banner is made from the one list of what works: a phase adding an area changes the banner with it.
 func TestLookOnlyBannerFollowsTheList(t *testing.T) {
 	saved := lookOnlyAreas

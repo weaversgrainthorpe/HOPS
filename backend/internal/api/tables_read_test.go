@@ -490,13 +490,16 @@ func mustExecT(t *testing.T, db *sql.DB, q string) {
 	}
 }
 
-// A picture whose file is missing is named in a notice the admin sees (review 1, finding 11: until Check
-// database moves over), never only drawn as the plain icon; every file there, no notice.
+// A picture whose file is missing is found by the check at start (phase 3.6d: it named the picture in a notice of
+// its own until Check database moved to the new tables): one notice says how many problems and where to see them,
+// and Settings › Database names the picture; every file there, no notice. Never only drawn as the plain icon.
 func TestTablesMissingPictureIsSaid(t *testing.T) {
 	r, h, storeDB := tablesInstall(t, "real_weavers.json")
+	laterStart(r)
+	<-waitChecks(r)
 	session := loginTestUser(t, h)
-	if _, body, _ := getJSON(t, h, "/api/config?dashboard=", session); strings.Contains(jsonText(t, body["notices"]), "pictures-missing") {
-		t.Fatalf("every file is there: %v", body["notices"])
+	if r.dbChecks().Facts().Problems != 0 {
+		t.Fatalf("the fixture has problems: %+v", r.dbChecks().Last().Findings)
 	}
 	files, _ := filepath.Glob(filepath.Join(r.config.DataDir, "pictures", "*"))
 	if len(files) == 0 {
@@ -506,9 +509,14 @@ func TestTablesMissingPictureIsSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.SetStore(storeDB) // the next start
-	_, body, _ := getJSON(t, h, "/api/config?dashboard=", session)
-	if text := jsonText(t, body["notices"]); !strings.Contains(text, "pictures-missing") || !strings.Contains(text, "its picture file has gone from HOPS's data folder") {
-		t.Fatalf("%v", body["notices"])
+	laterStart(r)
+	<-waitChecks(r)
+	if n := noticeStarting(noticesByText(t, h, session), "HOPS found 1 problem in your saved data on "); n == nil {
+		t.Fatalf("%v", noticesByText(t, h, session))
+	}
+	_, st := checkStatus(t, h, session)
+	if text := jsonText(t, st["last"]); !strings.Contains(text, "its picture file has gone from HOPS's data folder") {
+		t.Fatalf("%s", text)
 	}
 	if _, body, _ := getJSON(t, h, "/api/config?dashboard=", ""); body["notices"] != nil {
 		t.Fatalf("a viewer was sent notices: %v", body["notices"])
@@ -651,47 +659,4 @@ func oldPictureBytes(t *testing.T, rel string) []byte {
 		t.Fatal(err)
 	}
 	return buf.Bytes()
-}
-
-// Review 3.6c list r7, R7-2: the start-up notice of pictures whose files are missing is counted from every missing
-// picture (not the capped list), says it once, and each line names the page to fix it on.
-func TestTablesMissingPicturesNoticeIsCounted(t *testing.T) {
-	r, _, storeDB := tablesInstall(t, "real_weavers.json")
-	// The fixture is an export, which carries no names for its uploaded icons, so the upgrade names each by its file
-	// (00000000000000000000000000000003). On a real install each has the name it was given on Settings › Icons: give
-	// them such names, so the logged line reads as an admin sees it (round 9 of the 3.6c list fixes, item 6).
-	for file, name := range map[string]string{"00000000000000000000000000000001": "ntfy", "00000000000000000000000000000002": "warp",
-		"00000000000000000000000000000003": "halo", "00000000000000000000000000000004": "hav5", "00000000000000000000000000000005": "vista",
-		"00000000000000000000000000000006": "ulanzi clock"} {
-		mustExecAPI(t, storeDB, `UPDATE icons SET name = '`+name+`' WHERE name = '`+file+`'`)
-	}
-	dir := filepath.Join(r.config.DataDir, "pictures")
-	files, _ := filepath.Glob(filepath.Join(dir, "*"))
-	if len(files) < 3 {
-		t.Fatalf("want 3 picture files, have %d", len(files))
-	}
-	if err := os.Remove(files[0]); err != nil {
-		t.Fatal(err)
-	}
-	one := picturesAtStart(storeDB, dir, "")
-	// Review 3.6c list r9, R9-9: "missing" once (the line says where the file has gone).
-	if one == nil || !strings.HasPrefix(one.Text, "1 picture is missing: ") || strings.Count(one.Text, "missing") != 1 ||
-		strings.Count(one.Text, "HOPS's data folder") != 1 || !strings.Contains(one.Text, " on Settings › ") ||
-		!strings.Contains(one.Text, "or add the same picture again there with Upload ") || strings.Contains(one.Text, "0000000000") {
-		t.Fatalf("one picture: %+v", one)
-	}
-	t.Logf("NOTICE pictures whose files are missing, one picture: %s", one.Text)
-	for _, f := range files[1:3] {
-		if err := os.Remove(f); err != nil {
-			t.Fatal(err)
-		}
-	}
-	defer func(n int) { picturesListed = n }(picturesListed)
-	picturesListed = 1
-	several := picturesAtStart(storeDB, dir, "")
-	if several == nil || !strings.HasPrefix(several.Text, "3 pictures are missing: ") || strings.Count(several.Text, "missing") != 1 || !strings.Contains(several.Text, ". And 2 more.") ||
-		strings.Contains(several.Text, "0000000000") {
-		t.Fatalf("several pictures: %+v", several)
-	}
-	t.Logf("NOTICE pictures whose files are missing, 3 pictures, 1 listed: %s", several.Text)
 }

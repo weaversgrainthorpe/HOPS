@@ -84,12 +84,6 @@ func TestARestoreOfAnOlderBackupGivesTheOldCodesCopyItsOldData(t *testing.T) {
 	if sw.Unsafe != nil || sw.Outcome.Failed {
 		t.Fatalf("the next start: %+v %+v", sw.Unsafe, sw.Outcome)
 	}
-	if n, err := store.CheckRestored(context.Background(), sw.Store, switchNow); err != nil || n != nil {
-		t.Fatalf("the check at start: %+v %v", n, err)
-	}
-	if n := noticeKinds(t, sw.Store); strings.Contains(n, "restored-") {
-		t.Fatalf("the check at start found something: %s", n)
-	}
 }
 
 // A backup in this HOPS's form: the old code's copy keeps its data (said), takes the new admin password, and

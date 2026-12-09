@@ -162,33 +162,6 @@ func TestAStartNoticeRaisedAfterTheOutcomeIsShownBesideIt(t *testing.T) {
 	}
 }
 
-// Review R2 (round 3; S14): damage found in the restored database that couldn't even be recorded is shown for the
-// run as what it is, a failure: red and sticky, like the stored one, never an ordinary warning.
-func TestAnUnsavedRestoredDamagedNoticeIsAFailure(t *testing.T) {
-	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
-	mustExecT(t, storeDB, `CREATE TRIGGER no_notices BEFORE INSERT ON notices BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
-	r.SetUpgradeOutcome(UpgradeOutcome{Notices: []store.NewNotice{{Kind: "restored-damaged", Subject: "unrecorded",
-		At: hopstime.NowMillis(), Detail: "NULL value in t.a"}, {Kind: "restore-recovered", Subject: "applied", At: hopstime.NowMillis()}}})
-	_, body, _ := getJSON(t, h, "/api/config?dashboard=", loginTestUser(t, h))
-	var damaged, other map[string]any
-	for _, raw := range body["notices"].([]any) {
-		n := raw.(map[string]any)
-		switch text := fmt.Sprint(n["text"]); {
-		case strings.HasPrefix(text, "HOPS found damage in the restored database"):
-			damaged = n
-		case strings.HasPrefix(text, "A restore was interrupted"):
-			other = n
-		}
-	}
-	if damaged == nil || damaged["level"] != "error" || damaged["sticky"] != true ||
-		!strings.Contains(fmt.Sprint(damaged["text"]), "HOPS couldn't save this notice") {
-		t.Fatalf("the unsaved damage: %v", damaged)
-	}
-	if other == nil || other["level"] != "warning" || other["sticky"] != true {
-		t.Fatalf("another unsaved notice: %v", other)
-	}
-}
-
 // The old code's passes over its own icons folder and backgrounds list don't run, and say nothing, while the new
 // tables hold the data (review S10): the upgrade removed those files; the pictures are the store's.
 func TestTheOldPicturePassesSayNothingOnTheTablesPath(t *testing.T) {
@@ -243,45 +216,6 @@ func TestAnUnreadableCleanupWaitIsSaid(t *testing.T) {
 	ret, _ := body["retention"].(map[string]any)
 	if ret["cleanupWaitUnread"] != true || ret["cleanupWaitUntil"] == nil {
 		t.Fatalf("%v", body["retention"])
-	}
-}
-
-// A restored-damaged notice is a failure (red) and can't be dismissed while the damage lasts, or while HOPS couldn't
-// record it; once the database's health says it is sound again it can be (review S14).
-func TestARestoredDamagedNoticeIsAFailureWhileTheDamageLasts(t *testing.T) {
-	r, _, storeDB := tablesInstall(t, "v2_basic.v31.json")
-	ctx := context.Background()
-	if err := store.RaiseNotice(ctx, storeDB, store.NewNotice{Kind: "restored-damaged", At: hopstime.NowMillis(), Detail: "page 7"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.RecordDatabaseDamage(ctx, storeDB, hopstime.NowMillis(), "full-check", "page 7"); err != nil {
-		t.Fatal(err)
-	}
-	damaged := func() notice {
-		for _, n := range r.tablesNoticeList(time.Now()) {
-			if strings.HasPrefix(n.Text, "HOPS found damage in the restored database") {
-				return n
-			}
-		}
-		t.Fatal("no restored-damaged notice")
-		return notice{}
-	}
-	if n := damaged(); n.Level != "error" || !n.Sticky {
-		t.Fatalf("while damaged: %+v", n)
-	}
-	if err := store.ClearDatabaseDamage(ctx, storeDB); err != nil {
-		t.Fatal(err)
-	}
-	if n := damaged(); n.Level != "error" || n.Sticky {
-		t.Fatalf("once sound: %+v", n)
-	}
-	if err := store.RaiseNotice(ctx, storeDB, store.NewNotice{Kind: "restored-damaged", Subject: "unrecorded", At: hopstime.NowMillis()}); err != nil {
-		t.Fatal(err)
-	}
-	for _, n := range r.tablesNoticeList(time.Now()) {
-		if strings.Contains(n.Text, "couldn't record it") && !n.Sticky {
-			t.Fatalf("damage HOPS couldn't record: %+v", n)
-		}
 	}
 }
 

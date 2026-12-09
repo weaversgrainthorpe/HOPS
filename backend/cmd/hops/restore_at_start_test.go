@@ -13,8 +13,8 @@ import (
 )
 
 // Review S13 (b), S1: what a start couldn't record about its restore (the notices table refuses writes) is given
-// back to be shown this run, each under its own kind and with its own words: a restore that failed, and damage the
-// check at start found, never turned into "couldn't check".
+// back to be shown this run, each under its own kind and with its own words: a restore that failed, and a note about
+// it (here, a restore HOPS finished).
 func TestARestoreOutcomeThatCouldntBeRecordedIsShownUnderItsOwnKind(t *testing.T) {
 	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "hops.db"))
 	if err != nil {
@@ -29,7 +29,7 @@ func TestARestoreOutcomeThatCouldntBeRecordedIsShownUnderItsOwnKind(t *testing.T
 	}
 	failed := &database.StagedNotUsable{Err: &store.RestoreStepFailed{Step: store.RestoreStepSwap, Err: errors.New("rename: permission denied")}}
 	unsaved, _ := reportRestore(db, restoreAtStart{Err: failed,
-		Notes: []store.NewNotice{{Kind: "restored-damaged", Detail: "NULL value in t.a; recording this notice: disk I/O error"}}})
+		Notes: []store.NewNotice{{Kind: "restore-recovered", Subject: "applied", Detail: "NULL value in t.a; recording this notice: disk I/O error"}}})
 	kinds := map[string]store.ShownNotice{}
 	for _, n := range unsaved {
 		kinds[n.Kind] = store.Shown(n)
@@ -42,9 +42,9 @@ func TestARestoreOutcomeThatCouldntBeRecordedIsShownUnderItsOwnKind(t *testing.T
 		w := f.Words
 		t.Errorf("restore-failed: %q", w)
 	}
-	d := kinds["restored-damaged"]
-	if !strings.HasPrefix(d.Words, "HOPS found damage in the restored database when it started") ||
+	d := kinds["restore-recovered"]
+	if !strings.HasPrefix(d.Words, "A restore was interrupted, and HOPS finished it") ||
 		strings.Contains(d.Words, "NULL value in t.a") || d.RaisedAt == 0 {
-		t.Errorf("restored-damaged: %+v", d)
+		t.Errorf("restore-recovered: %+v", d)
 	}
 }

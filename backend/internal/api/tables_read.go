@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"log/slog"
 	"net/http"
 	"os"
@@ -60,40 +59,6 @@ const UpgradeFailedKind = "upgrade"
 func (r *Router) SetStore(db *sql.DB) {
 	r.storeDB = db
 	r.startBackups()
-	r.picturesNotice = picturesAtStart(db, filepath.Join(r.config.DataDir, "pictures"), lookOnlyLine(r.config))
-}
-
-// picturesListed is how many missing pictures the notice names before "and N more" (R2: a capped list says so).
-var picturesListed = 10 // a variable only so a test can make the cap small
-
-// picturesAtStart is the notice naming the pictures whose files are missing (at most picturesListed, then "and N
-// more"), or what stopped the check; nil when every file is there. extra ends the notice when not empty (the
-// look-only preview's line: its actions are refused there).
-func picturesAtStart(db *sql.DB, dir, extra string) *notice {
-	c, err := store.NewPictures(dir).Check(context.Background(), db, false)
-	if err != nil {
-		slog.Error("couldn't check the pictures' files at start-up", "component", "pictures", "error", err)
-		return &notice{ID: "pictures-not-checked", Level: "warning", Sticky: true,
-			Text: plainFailure("HOPS couldn't check that the pictures your dashboards show have their files, so a missing one shows as the plain icon (or what's behind) without a word. To check again, restart HOPS (Settings › Global settings › Restart HOPS)", err)}
-	}
-	if len(c.Missing) == 0 {
-		return nil
-	}
-	parts := make([]string, 0, picturesListed+1)
-	for i, p := range c.Missing {
-		if i == picturesListed {
-			parts = append(parts, "And "+counted.Text(len(c.Missing)-picturesListed)+" more")
-			break
-		}
-		parts = append(parts, strings.TrimSuffix(p.Plain(true), "."))
-	}
-	slog.Warn("pictures whose files are missing", "component", "pictures", "count", len(c.Missing))
-	// Counted from every missing picture, not the capped list; each line says where it has gone (review 3.6c list r7, R7-2).
-	text := counted.Words(len(c.Missing), "picture is missing: ", "pictures are missing: ") + strings.Join(parts, ". ") + "."
-	if extra != "" {
-		text += " " + extra
-	}
-	return &notice{ID: "pictures-missing", Level: "warning", Sticky: true, Text: text}
 }
 
 // SetUpgradeOutcome hands the router what start-up's upgrade did. A failure stops every dashboard read and
@@ -105,7 +70,7 @@ func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
 	}
 	r.RaiseStartNotices(o.Notices)
 	if r.storeDB != nil {
-		waitStartCheck(r.startTablesCheck())
+		r.reportOrWaitStartCheck(r.startTablesCheck())
 		r.writeReports() // everything this start says is raised: its reports are whole (round 29)
 	}
 }

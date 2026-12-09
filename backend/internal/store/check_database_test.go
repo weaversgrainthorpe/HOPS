@@ -275,3 +275,21 @@ func fixtureIconRef(t *testing.T, f *backupFixture) string {
 	}
 	return fmt.Sprintf("yours:%d", id)
 }
+
+// A file SQLite's own check finds damaged is damage (said once, in plain words; what SQLite reports goes to the log);
+// the quick check stops there, the full check still lists the rest.
+func TestCheckDatabaseOnAFileSQLiteFindsDamagedSaysItIsDamaged(t *testing.T) {
+	f := checkFixture(t)
+	damageForQuickCheck(t, f.db)
+	quick := DatabaseCheck{DB: f.db, Pictures: f.p, Trigger: database.CheckAtStart}.Run(context.Background())
+	if quick.Outcome != database.CheckDamaged || quick.DamagedReason == "" || strings.Contains(quick.DamagedReason, "zz_damaged") {
+		t.Fatalf("quick: %q %q", quick.Outcome, quick.DamagedReason)
+	}
+	if p := partOf(t, quick, database.PartData); p.State != database.PartSkipped {
+		t.Fatalf("quick: data part %+v", p)
+	}
+	full := runCheck(f, true)
+	if full.Outcome != database.CheckDamaged || partOf(t, full, database.PartData).State == database.PartSkipped {
+		t.Fatalf("full: %q, data %+v", full.Outcome, partOf(t, full, database.PartData))
+	}
+}

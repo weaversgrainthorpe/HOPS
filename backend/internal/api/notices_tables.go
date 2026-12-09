@@ -74,9 +74,6 @@ func unsavedNotice(n store.NewNotice, why error, i int) notice {
 	out.ID = "unsaved-" + strconv.Itoa(i) + "-" + n.Kind
 	out.Sticky = true
 	out.Level = "warning"
-	if n.Kind == restoredDamagedKind {
-		out.Level = "error" // damage found, and not even recorded: a failure, as the stored one is (review R2, round 3)
-	}
 	out.Text += " (HOPS couldn't save this notice, so it is shown only until HOPS stops: " + plainOr(why, plainerr.LogsHaveReason) + ".)"
 	return out
 }
@@ -125,9 +122,6 @@ func (r *Router) tablesNoticeList(now time.Time) []notice {
 		out = append(out, w)
 	}
 	out = append(out, r.upgradeUnsaved...)
-	if r.picturesNotice != nil {
-		out = append(out, *r.picturesNotice)
-	}
 	if n, ok := r.journalLeftNotice(); ok {
 		out = append(out, n)
 	}
@@ -172,29 +166,8 @@ func (r *Router) wireStored(n store.ShownNotice, now time.Time) notice {
 			w.Lines = append(w.Lines[:at], append([]noticeLine{line}, w.Lines[at:]...)...)
 			w.Text = sentence(store.ReportWords(n.Kind, n.Subject, n.When, n.LookAt))
 		}
-	case restoredDamagedKind:
-		r.restoredDamaged(&w, n)
 	}
 	return w
-}
-
-// restoredDamagedKind: the check at start found damage in the restored database (store.CheckRestored).
-const restoredDamagedKind = "restored-damaged"
-
-// restoredDamaged makes a restored-damaged notice what it is, a failure: red, and it can't be dismissed while the
-// database's health says it is damaged, or the health can't be read, or HOPS couldn't record the damage at all
-// (review S14). Phase 3.6d's red notice from the database's health replaces it.
-func (r *Router) restoredDamaged(w *notice, n store.ShownNotice) {
-	w.Level = "error"
-	if n.Subject == "unrecorded" {
-		w.Sticky = true
-		return
-	}
-	h, err := store.ReadHealth(context.Background(), r.storeDB)
-	if err != nil {
-		logRaw("notices: couldn't read the database's health for the restored database's damage", err)
-	}
-	w.Sticky = err != nil || h.DamagedAt != 0
 }
 
 // journalLeftNotice: the journal a restore's apply writes couldn't be removed at start, and is still there (worked

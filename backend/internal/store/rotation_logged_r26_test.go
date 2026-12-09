@@ -80,7 +80,7 @@ func TestANoticeKeepsItsTechnicalWordsOnlyWhenTheyAreReadLater(t *testing.T) {
 	for _, c := range []struct {
 		kind string
 		kept bool
-	}{{"restored-unchecked", false}, {"upgrade-not-recorded", false}, {"restore-facts-lost", true}, {"damaged-before-restore", true}} {
+	}{{"upgrade-not-recorded", false}, {"restore-facts-lost", true}, {"damaged-before-restore", true}} {
 		if err := RaiseNotice(ctx, db, NewNotice{Kind: c.kind, At: 1_800_000_000_000, Detail: "disk I/O error"}); err != nil {
 			t.Fatal(err)
 		}

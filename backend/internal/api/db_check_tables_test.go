@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -46,7 +48,7 @@ func noticeStarting(ns []map[string]any, prefix string) map[string]any {
 
 func TestTheStartCheckAndCheckDatabaseReadTheNewTables(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
-	r.SetUpgradeOutcome(UpgradeOutcome{})
+	laterStart(r)
 	<-waitChecks(r)
 	session := loginTestUser(t, h)
 	code, body := checkStatus(t, h, session)
@@ -70,13 +72,20 @@ func TestTheStartCheckAndCheckDatabaseReadTheNewTables(t *testing.T) {
 	}
 }
 
+// laterStart is a start after the one that upgraded the data (its report's file is written): the check's notices say
+// what it finds.
+func laterStart(r *Router) {
+	r.writeReports()
+	r.SetUpgradeOutcome(UpgradeOutcome{})
+}
+
 // waitChecks is a channel closed once the running check (if any) has ended.
 func waitChecks(r *Router) <-chan struct{} { return r.dbChecks().Done() }
 
 func TestProblemsFoundAreOneNoticeInTheOwnersWordsUntilAChangePutsThemRight(t *testing.T) {
 	// The fixture's link tiles with no address are problems (owner, 2026-11-29: kept, and found by the check).
 	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
-	r.SetUpgradeOutcome(UpgradeOutcome{})
+	laterStart(r)
 	<-waitChecks(r)
 	found := r.dbChecks().Facts().Problems
 	if found < 2 {
@@ -107,7 +116,7 @@ func TestProblemsFoundAreOneNoticeInTheOwnersWordsUntilAChangePutsThemRight(t *t
 func TestADamagedDatabaseIsOneRedNoticeForTheAdminOnly(t *testing.T) {
 	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
 	mustExecT(t, storeDB, `DROP TABLE trusted_proxies`) // the fixture's tiles with no address are problems too
-	r.SetUpgradeOutcome(UpgradeOutcome{})
+	laterStart(r)
 	<-waitChecks(r)
 	session := loginTestUser(t, h)
 	ns := noticesByText(t, h, session)
@@ -141,7 +150,7 @@ func TestADamagedDatabaseIsOneRedNoticeForTheAdminOnly(t *testing.T) {
 // The database's record of damage can't be read: the page and the notices say so, never "no problems".
 func TestAHealthRecordThatCantBeReadIsSaidNeverNoProblems(t *testing.T) {
 	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
-	r.SetUpgradeOutcome(UpgradeOutcome{})
+	laterStart(r)
 	<-waitChecks(r)
 	mustExecT(t, storeDB, `DROP TABLE db_health`)
 	session := loginTestUser(t, h)
@@ -158,7 +167,7 @@ func TestAHealthRecordThatCantBeReadIsSaidNeverNoProblems(t *testing.T) {
 // A check that couldn't run says which part and why, at its time, as a notice; never "no problems".
 func TestACheckThatCouldntRunIsSaidWithWhichPart(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
-	r.SetUpgradeOutcome(UpgradeOutcome{})
+	laterStart(r)
 	<-waitChecks(r)
 	r.dbChecks().SetNotUpgraded(true) // as SetUpgradeOutcome does after an upgrade at start that failed
 	if _, err := r.dbChecks().Run(context.Background(), false, database.CheckAtStart); err != nil {
@@ -170,5 +179,48 @@ func TestACheckThatCouldntRunIsSaidWithWhichPart(t *testing.T) {
 	if n == nil || !strings.Contains(fmt.Sprint(n["text"]), "the database file: HOPS couldn't bring your data to this version's form") ||
 		n["at"] == nil {
 		t.Fatalf("%v", ns)
+	}
+}
+
+// R29-4: what the check at the start of an upgrade (or a restore) found is a line of that start's report, in its
+// To look at group, and no notice of its own; a check at another time says it in its notice.
+func TestTheStartCheckOfAnUpgradeIsALineOfItsReport(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	r.SetUpgradeOutcome(UpgradeOutcome{})
+	session := loginTestUser(t, h)
+	found := r.dbChecks().Facts().Problems
+	ns := noticesByText(t, h, session)
+	if n := noticeStarting(ns, "HOPS found "); n != nil {
+		t.Fatalf("a notice of its own beside the report: %v", n)
+	}
+	report := noticeStarting(ns, "HOPS upgraded your data")
+	if report == nil {
+		t.Fatalf("no report: %v", ns)
+	}
+	want := fmt.Sprintf("Your saved data: HOPS checked it when it started and found %d problems. HOPS changed nothing and keeps "+
+		"making backups. To see the problems and what to do: Settings › Database.", found)
+	var line map[string]any
+	for _, raw := range report["lines"].([]any) {
+		if l := raw.(map[string]any); l["text"] == want {
+			line = l
+		}
+	}
+	if line == nil || line["group"] != string(store.LineGroup(true)) || strings.Contains(fmt.Sprint(report["text"]), "nothing for you to do") {
+		t.Fatalf("report %v: want the line %q to look at", report, want)
+	}
+	// Its file has the line too.
+	files, _ := filepath.Glob(filepath.Join(r.config.DataDir, store.ReportsFolder, "*"))
+	if len(files) != 1 {
+		t.Fatalf("report files %v", files)
+	}
+	if b, err := os.ReadFile(files[0]); err != nil || !strings.Contains(string(b), want) {
+		t.Fatalf("the report's file lacks the line: %s %v", b, err)
+	}
+	// A check at another time: its notice says what it found.
+	if _, err := r.dbChecks().Run(context.Background(), false, database.CheckAfterSave); err != nil {
+		t.Fatal(err)
+	}
+	if n := noticeStarting(noticesByText(t, h, session), "HOPS found "); n == nil {
+		t.Fatal("a later check's problems aren't said")
 	}
 }

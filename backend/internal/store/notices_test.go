@@ -301,17 +301,6 @@ func TestARestoreFailedNoticeReplacesTheEarlierOne(t *testing.T) {
 	}
 }
 
-// A sound restored database: the check at start raises nothing.
-func TestCheckRestoredOnASoundDatabaseRaisesNothing(t *testing.T) {
-	db := created(t)
-	if n, err := CheckRestored(context.Background(), db, 10); err != nil || n != nil {
-		t.Fatal(n, err)
-	}
-	if list, err := ListNotices(context.Background(), db); err != nil || len(list) != 0 {
-		t.Fatalf("%+v %v", list, err)
-	}
-}
-
 // A notice that couldn't be recorded is still worded, as it would be shown (Shown), list and all.
 func TestANoticeThatCouldntBeRecordedIsWordedAsShown(t *testing.T) {
 	n := Shown(NewNotice{Kind: "pictures-missing", Subject: "restore", At: 1, Items: []NoticeItem{{Subject: "/a.png", Kind: ItemIconMissing}}})
@@ -441,33 +430,6 @@ func damageForQuickCheck(t *testing.T, db *sql.DB) {
 	mustExec(t, db, `PRAGMA writable_schema = OFF`)
 	if p, err := quickCheck(context.Background(), db); err != nil || len(p) == 0 {
 		t.Fatalf("not damaged: %v %v", p, err)
-	}
-}
-
-// Review S1: damage found at the start that applied a restore, when even its notice can't be recorded, comes back
-// to the caller as THAT notice (damaged, with the check's findings and why it couldn't be recorded), never turned
-// into "HOPS couldn't check".
-func TestCheckRestoredGivesBackTheDamageItCouldntRecord(t *testing.T) {
-	db := created(t)
-	damageForQuickCheck(t, db)
-	// Found and recorded: the notice is stored.
-	n, err := CheckRestored(context.Background(), db, 10)
-	if err != nil || n == nil || n.Kind != "restored-damaged" || !strings.Contains(n.Detail, "zz_damaged") {
-		t.Fatalf("%+v %v", n, err)
-	}
-	h, err := ReadHealth(context.Background(), db)
-	if err != nil || h.DamagedAt != 10 || h.DamagedFoundBy != "start-check" {
-		t.Fatalf("health %+v %v", h, err)
-	}
-	// Found, and the notice can't be recorded: given back, damaged, not "couldn't check".
-	mustExec(t, db, `DELETE FROM notices`)
-	mustExec(t, db, `CREATE TRIGGER zz_refuse BEFORE INSERT ON notices BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`)
-	n, err = CheckRestored(context.Background(), db, 20)
-	if err == nil || n == nil || n.Kind != "restored-damaged" || !strings.Contains(n.Detail, "zz_damaged") {
-		t.Fatalf("%+v %v", n, err)
-	}
-	if w := Shown(*n).Words; !strings.HasPrefix(w, "HOPS found damage in the restored database when it started") {
-		t.Fatalf("%q", w)
 	}
 }
 

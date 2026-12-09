@@ -65,17 +65,8 @@ func reworkStart(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, r
 		runSafeMode(cfg, sw.Unsafe)
 		return nil, out, restored, false
 	}
-	if restored.applied() {
-		// The restored database is checked at the start that applied it (the 1.6 review).
-		if n, err := store.CheckRestored(ctx, sw.Store, hopstime.NowMillis()); err != nil && n != nil {
-			// Its outcome couldn't be recorded: said for this run instead, under its own kind (reportRestore; review
-			// S1). CheckRestored has logged what it found, and why it couldn't be recorded is logged here, so the
-			// note carries no technical side to log again (fix round 25).
-			slog.Error("couldn't record the restored database's check at start", "component", "backup", "notice", n.Kind, "error", err)
-			n.Detail = ""
-			restored.Notes = append(restored.Notes, *n)
-		}
-	}
+	// The restored database is checked by the check at start (the 1.6 review; phase 3.6d: api SetUpgradeOutcome), and
+	// what it finds is a line of the restore's report.
 	return sw.Store, sw.Outcome, restored, true
 }
 

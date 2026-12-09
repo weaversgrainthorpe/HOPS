@@ -623,20 +623,6 @@ func TestAnEarlierMissingPicturesNoticeNeverSurvivesARestore(t *testing.T) {
 	wantRows(t, db, `SELECT count(*) FROM notices WHERE kind = 'pictures-missing'`, "0")
 }
 
-// Review S14: what the check at the start found about the database a restore put in place (damaged, couldn't
-// check) is about that data: a later restore never carries it, so it is never shown about other data (R3). The
-// start that applies the restore checks the new data and says its own.
-func TestAnEarlierRestoredCheckNoticeNeverSurvivesARestore(t *testing.T) {
-	f := newCarryFiles(t)
-	live := openFile(t, f.live, "")
-	mustExec(t, live, `INSERT INTO notices (kind, subject, raised_at, count, detail) VALUES ('restored-damaged', 'unrecorded', 5, 1, 'x'),
-  ('restored-unchecked', NULL, 6, 1, 'y')`)
-	closeDB(t, live)
-	mustCarry(t, f)
-	db := openFile(t, f.staged, "")
-	wantRows(t, db, `SELECT count(*) FROM notices WHERE kind IN ('restored-damaged', 'restored-unchecked')`, "0")
-}
-
 // Review R4 (round 3): the carry finds today's category in the backup ignoring case, as the converter and the
 // Manage categories dialog compare names, so today's pictures join the backup's category of that name and no two
 // categories are left whose names differ only by case. A backup's built-in category the admin gave today's name
