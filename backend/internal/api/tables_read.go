@@ -105,6 +105,7 @@ func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
 	}
 	r.RaiseStartNotices(o.Notices)
 	if r.storeDB != nil {
+		waitStartCheck(r.startTablesCheck())
 		r.writeReports() // everything this start says is raised: its reports are whole (round 29)
 	}
 }

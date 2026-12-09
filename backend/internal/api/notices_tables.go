@@ -272,10 +272,9 @@ func firstCleanupDeletes(n int) string {
 }
 
 // oldManagerStillKinds are the old manager's facts still shown on the tables path, each about what the old code
-// still runs: the database's health (until Check database moves to the new tables, phase 3.6d), and its own
-// database file's start-up facts (until phase 3.12 removes it).
-var oldManagerStillKinds = map[string]bool{database.ProblemDatabaseDamaged: true, database.ProblemDatabaseProblems: true,
-	database.ProblemDatabaseUnchecked: true, database.ProblemTempFilesLeft: true, database.ProblemJournalMode: true,
+// still runs: its own database file's start-up facts (until phase 3.12 removes it). The database's health is the new
+// tables' check's since phase 3.6d (healthProblems).
+var oldManagerStillKinds = map[string]bool{database.ProblemTempFilesLeft: true, database.ProblemJournalMode: true,
 	database.ProblemAppIcons: true}
 
 // oldManagerStill keeps the old manager's problems that are still shown on the tables path (oldManagerStillKinds).

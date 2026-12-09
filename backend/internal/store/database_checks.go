@@ -39,7 +39,60 @@ type DatabaseChecks struct {
 	wg             sync.WaitGroup
 	last           *database.CheckResult
 	unrecorded     string // damage found that db_health couldn't record ("" none)
+	facts          CheckFacts
 	notUpgraded    bool
+}
+
+// CheckFacts are what the checks have on record besides the damage (db_health): the problems in your saved data
+// and its links, and what the latest check couldn't check. A check that couldn't run every part leaves the
+// problems an earlier one found (it didn't look again); damage is said as damage, never also as "couldn't check".
+type CheckFacts struct {
+	Problems        int // 0: none on record
+	ProblemsAt      time.Time
+	ProblemsTrigger string
+	// Unchecked is what the latest check couldn't check, each with why (nil: it checked everything it ran).
+	Unchecked        []string
+	UncheckedAt      time.Time
+	UncheckedTrigger string
+	FileUnchecked    bool // the file itself wasn't checked (so a backup made now may be damaged)
+}
+
+// noteFactsLocked updates the facts from res. h.mu is held.
+func (h *DatabaseChecks) noteFactsLocked(res database.CheckResult) {
+	at := res.CheckedAt
+	others := 0
+	for _, f := range res.Findings {
+		if f.Kind != database.FindingDamaged {
+			others++
+		}
+	}
+	if res.Count > len(res.Findings) { // the rest weren't kept: count them as links and data
+		others += res.Count - len(res.Findings)
+	}
+	ranAll := len(res.Unchecked) == 0 && len(res.Skipped) == 0 && res.DataChecked
+	switch {
+	case others > 0:
+		h.facts.Problems, h.facts.ProblemsAt, h.facts.ProblemsTrigger = others, at, res.Trigger
+	case ranAll:
+		h.facts.Problems, h.facts.ProblemsAt, h.facts.ProblemsTrigger = 0, time.Time{}, ""
+	}
+	switch {
+	case res.Physical == database.PhysicalDamaged || len(res.Unchecked) == 0:
+		h.facts.Unchecked, h.facts.UncheckedAt, h.facts.UncheckedTrigger, h.facts.FileUnchecked = nil, time.Time{}, "", false
+	default:
+		h.facts.Unchecked = append([]string(nil), res.Unchecked...)
+		h.facts.UncheckedAt, h.facts.UncheckedTrigger = at, res.Trigger
+		h.facts.FileUnchecked = res.Physical == database.PhysicalUnchecked
+	}
+}
+
+// Facts are the problems and what couldn't be checked, on record now.
+func (h *DatabaseChecks) Facts() CheckFacts {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	f := h.facts
+	f.Unchecked = append([]string(nil), f.Unchecked...)
+	return f
 }
 
 // Checks is the database check of this backup service's database (one per database, made at the first call).
@@ -107,6 +160,7 @@ func (h *DatabaseChecks) execute(ctx context.Context, full bool, trigger string)
 	h.mu.Lock()
 	r := res
 	h.last = &r
+	h.noteFactsLocked(res)
 	switch {
 	case unrecorded != "":
 		h.unrecorded = unrecorded
@@ -233,20 +287,12 @@ func (h *DatabaseChecks) Unrecorded() string {
 	return h.unrecorded
 }
 
-// HasDataProblems: the last check found problems other than damage (a save may have put them right, so the quick
-// check runs again after it).
+// HasDataProblems: problems in your saved data or its links are on record (a change may have put them right, so
+// the quick check runs again after it).
 func (h *DatabaseChecks) HasDataProblems() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.last == nil {
-		return false
-	}
-	for _, f := range h.last.Findings {
-		if f.Kind != database.FindingDamaged {
-			return true
-		}
-	}
-	return false
+	return h.facts.Problems > 0
 }
 
 // StartNeedsFull: damage only the full check found is on record, so the start runs the full check (a quick one
@@ -274,6 +320,11 @@ func (h *DatabaseChecks) Status(ctx context.Context) (database.CheckStatus, erro
 		s.RunningPart, s.RunningParts, s.RunningPartName = h.part, h.parts, h.partName
 	}
 	if err != nil {
+		// What can still be said is said (damage this run couldn't record); the caller says the rest is unknown.
+		if h.unrecorded != "" && h.last != nil {
+			s.Damaged = &database.DamageOnRecord{Reason: h.unrecorded, Since: hopstime.Stamp(h.last.CheckedAt)}
+			s.CleanupHeld = true
+		}
 		return s, err
 	}
 	if hl.LastFullCheckAt != 0 {
@@ -288,4 +339,16 @@ func (h *DatabaseChecks) Status(ctx context.Context) (database.CheckStatus, erro
 	}
 	s.CleanupHeld = s.Damaged != nil
 	return s, nil
+}
+
+// Done is a channel closed when the running check ends (already closed when none is running).
+func (h *DatabaseChecks) Done() <-chan struct{} {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.running {
+		return h.done
+	}
+	ch := make(chan struct{})
+	close(ch)
+	return ch
 }

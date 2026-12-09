@@ -101,6 +101,9 @@ func (r *Router) withBackupBefore(req *http.Request) (*http.Request, func(ctx co
 		case made != nil:
 			r.backups.ChangeDone(ctx)
 		}
+		if status < http.StatusBadRequest {
+			r.recheckTablesAfterChange() // a problem the change put right: its notice goes at once
+		}
 	}
 	return req.WithContext(context.WithValue(req.Context(), backupWarningKey{}, &warning)), done
 }
@@ -255,7 +258,8 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	}
 	// What the old code still keeps (the database's health, until phase 3.6d) and what the backup service couldn't
 	// do, in one list.
-	problems := append(oldManagerStill(r.backupManager.Problems()), backupFactProblems(facts)...)
+	health, _ := r.healthProblems(req.Context()) // health that can't be read: its notice, at the top of the page
+	problems := append(append(health, oldManagerStill(r.backupManager.Problems())...), backupFactProblems(facts)...)
 	pending := facts.StartupPendingSince != 0
 	if pending {
 		out.StartupPending = true
@@ -334,7 +338,7 @@ func writeBackupStoreError(w http.ResponseWriter, err error, lead string) {
 }
 
 // handleBackupActionsTables serves /api/backups/{name} and its sentinels from the backups table; Check database
-// goes to the old code's handler (phase 3.6c).
+// too (phase 3.6d: db_check_tables.go).
 func (r *Router) handleBackupActionsTables(w http.ResponseWriter, req *http.Request) {
 	name, ok := backupNameFromPath(req.URL.Path)
 	if !ok {
@@ -343,7 +347,7 @@ func (r *Router) handleBackupActionsTables(w http.ResponseWriter, req *http.Requ
 	}
 	switch name {
 	case "check":
-		r.handleBackupActions(w, req) // Check database: still the old code's (phase 3.6c)
+		r.handleDatabaseCheckTables(w, req)
 		return
 	case "pending-restore":
 		r.handlePendingRestoreTables(w, req)

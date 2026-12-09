@@ -227,6 +227,9 @@ func (r *Router) Stop() {
 	if r.backupManager != nil {
 		r.backupManager.StopChecks() // a running database check ends before the database closes
 	}
+	if c := r.dbChecks(); c != nil {
+		c.Stop() // the new tables' check too (phase 3.6d)
+	}
 	r.stopLinkScan()
 }
 
@@ -525,7 +528,9 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	// up to startCheckWait, then carries on while HOPS serves (db_check.go).
 	backupManager.SetDataChecker(r.checkStoredData)
 	backupManager.SetOutsideChecker(r.checkOutsideForDatabase) // Check database's outside pictures (Task 195)
-	r.startDatabaseCheck()
+	if !tablesHoldData(cfg) {
+		r.startDatabaseCheck() // on the new tables, the check at start is the store's (SetUpgradeOutcome; phase 3.6d)
+	}
 
 	// Retention also runs once a day, so a lowered number takes effect even
 	// when no new backup is taken. A failure is recorded as a notice.

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -69,6 +71,18 @@ var databasePageLink = &noticeLink{Href: "/settings/database", Label: "Settings 
 func damagedNoticeText(since string) string {
 	return fmt.Sprintf("HOPS's database is damaged. Restore a recent backup: on Settings › Backups, click "+database.RestoreButton+" on the row of one from before %s. "+
 		"Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.", since)
+}
+
+// databaseProblemsText is the notice for problems the database check found in your saved data (owner's words,
+// 2026-12-08), at the moment at: how many, that HOPS changed nothing and keeps making backups, and where to see them
+// and what to do. Problems found during an upgrade or a restore are lines of that one's report instead (R29).
+func databaseProblemsText(n int, at string) string {
+	them := "the problems"
+	if n == 1 {
+		them = "the problem"
+	}
+	return fmt.Sprintf("HOPS found %s in your saved data on %s. HOPS changed nothing and keeps making backups. To see %s and "+
+		"what to do: Settings › Database.", counted.Words(n, "problem", "problems"), at, them)
 }
 
 // damagedBackupText is the manual backup's refusal while the database is damaged. What the check found is not said
@@ -187,9 +201,8 @@ func backupProblemWords(p database.BackupProblem) notice {
 		}
 	case database.ProblemDatabaseProblems:
 		return notice{
-			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
-			Text: fmt.Sprintf("HOPS found %s in its saved data when it checked its database (%s). Settings › Database lists them, "+
-				"with where each one is. Nothing was changed. Backups are still made: a backup of slightly wrong data is better than none.", p.Reason, at),
+			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			Text:   databaseProblemsText(p.Count, at),
 			Level:  "warning",
 			Sticky: true,
 			Link:   databasePageLink,
@@ -283,6 +296,11 @@ func (r *Router) backupNotices(signedIn bool) []notice {
 		// (sweepFactNotice), not as the page's row.
 		facts := r.backups.Facts()
 		problems = oldManagerStill(problems)
+		health, unread := r.healthProblems(context.Background())
+		if unread {
+			out = append(out, healthUnreadNotice())
+		}
+		problems = append(health, problems...)
 		for _, p := range backupFactProblems(facts) {
 			if p.Kind != ProblemPictureSweep {
 				problems = append(problems, p)

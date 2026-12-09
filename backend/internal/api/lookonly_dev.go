@@ -59,6 +59,7 @@ var lookOnlyAreas = []struct {
 	{"pictures", lookOnlyOpenPictures},                               // phase 3.4
 	{"settings", lookOnlyOpenSettings},                               // phase 3.5
 	{"backups", lookOnlyOpenBackups},                                 // phase 3.6a (restoring one: 3.6b)
+	{"Settings › Database", lookOnlyOpenDatabase},                    // phase 3.6d
 }
 
 // lookOnlyAreaOpen: method and path belong to an area on lookOnlyAreas.
@@ -95,8 +96,19 @@ func lookOnlyBanner() string {
 // lookOnlyOpenBackups: method and path are one of the backups' changes phases 3.6a and 3.6b moved to the backups
 // table (backups_tables.go), and only those: Create backup, pin and unpin, Delete, Add a backup from a file, Clean
 // up now, Delete of a leftover file; restoring a backup (POST /api/backups/{name}), cancelling a waiting restore,
-// and a damaged copy's Delete. Check database stays refused until its own part (3.6c).
+// and a damaged copy's Delete.
 func lookOnlyOpenBackups(method, path string) bool { return backupsChange(method, path) }
+
+// lookOnlyOpenDatabase: Settings › Database's changes phase 3.6d moved to the new tables, and only those: Check
+// database (POST /api/backups/check; it marks a damaged backup in the list) and Delete of a record on Removed
+// pictures.
+func lookOnlyOpenDatabase(method, path string) bool {
+	if path == "/api/backups/check" {
+		return method == http.MethodPost
+	}
+	id, ok := strings.CutPrefix(path, "/api/pictures/removed/")
+	return ok && id != "" && !strings.Contains(id, "/") && method == http.MethodDelete
+}
 
 // lookOnlyOpenSettings: method and path are one of the settings' changes phase 3.5 moved to the one settings row
 // (settings_handlers.go), and only those: saving one setting (PUT) and its Reset (DELETE). Also syslog's Send a
