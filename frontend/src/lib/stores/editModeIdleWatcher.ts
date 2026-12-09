@@ -9,11 +9,11 @@ import { formatMinutes } from '$lib/utils/dateTime';
 
 // Edit-mode idle timeout.
 //
-// The login session itself does NOT auto-expire — admins stay signed in until
-// they click Logout. What DOES auto-expire is "edit mode": if the admin
-// switches it on, walks away, and comes back hours later, they should find
-// HOPS quietly back in view mode rather than still wide-open to accidental
-// edits.
+// Leaving edit mode never signs the admin out: how long a sign-in lasts is
+// Settings › Global settings › Stay signed in for (and Sign out when unused
+// for), which the server applies. What this file ends is "edit mode": if the
+// admin switches it on, walks away, and comes back hours later, they should
+// find HOPS back in view mode rather than still open to accidental edits.
 //
 // "Activity" means any pointer/keyboard interaction anywhere on the page.
 // On every event we extend the deadline; if the deadline passes without

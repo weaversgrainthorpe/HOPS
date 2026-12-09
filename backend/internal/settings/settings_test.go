@@ -1156,3 +1156,36 @@ func TestMovingFolderBackgroundsSaysWhatItDoes(t *testing.T) {
 		t.Errorf("got  %q\nwant %q", d.Description, want)
 	}
 }
+
+// The settings texts of 2026-12-09, word for word as the owner approved them ("yes" / "ok" / "yes please use"): Stay
+// signed in for and Sign out when unused for ("do these 2 options contradict each other?"), Leave edit mode after
+// ("what about unsaved changes?"), Largest backup you can upload, and Number of backups kept ("confusing").
+func TestSettingsTextsOf20261209(t *testing.T) {
+	want := map[string]string{
+		KeyAuthSessionLifetimeHours: "The longest you stay signed in on a browser before HOPS asks for your password again, however much " +
+			"you use it. Applies the next time you sign in; browsers already signed in keep the time they had. Sign out on a " +
+			"browser to end it sooner.",
+		KeyAuthSessionIdleHours: "Ticked: a browser that hasn't saved, deleted or started anything for this long is signed out sooner. " +
+			"Just looking at pages, and status dots updating, don't count. Unticked: only Stay signed in for applies.",
+		KeyUploadMaxBytesBackup: "The biggest backup file that Add a backup from a file (Settings › Backups) accepts. Backups with " +
+			"icons and backgrounds are often over 50 MB. If one of yours is refused as too big, raise this.",
+		KeyEditModeIdleTimeoutMinutes: "If you're editing a dashboard and don't use the page (mouse, keyboard or touch) for this long, " +
+			"HOPS leaves edit mode, so nothing gets changed by accident later. Unsaved changes are never thrown away: HOPS asks " +
+			"whether to save them, discard them or keep editing. You stay signed in. Unticked: you stay in edit mode until you " +
+			"leave it. A dashboard can choose differently in its settings.",
+		KeyBackupCount: "How many backups HOPS keeps, not counting pinned ones. Pin a backup on Settings › Backups to keep it " +
+			"until you delete it. When there are more, HOPS deletes the oldest unpinned ones after each new backup and once a " +
+			"day, or when you click Clean up now on Settings › Backups.",
+	}
+	for _, d := range Definitions {
+		if w, ok := want[d.Key]; ok {
+			if d.Description != w {
+				t.Errorf("%s:\n got %q\nwant %q", d.Key, d.Description, w)
+			}
+			delete(want, d.Key)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("settings not found: %v", want)
+	}
+}

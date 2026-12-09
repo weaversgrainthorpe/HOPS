@@ -186,21 +186,23 @@ var Definitions = []Definition{
 	},
 	{
 		Key: KeyAuthSessionLifetimeHours, Type: "duration_hours", Default: "8760",
-		Description: "How long you stay signed in on a browser before HOPS asks for your password again. Applies the next time you " +
-			"sign in; browsers already signed in keep the time they had. Sign out on a browser to end it sooner.",
+		Description: "The longest you stay signed in on a browser before HOPS asks for your password again, however much you use " +
+			"it. Applies the next time you sign in; browsers already signed in keep the time they had. Sign out on a browser to " +
+			"end it sooner.",
 		Min: 1, Max: 24 * 365 * 5,
 	},
 	{
 		Key: KeyAuthSessionIdleHours, Type: "duration_hours", Default: "0",
-		Description: "Ticked: a browser that hasn't saved, deleted or started anything for this long is signed out. Just looking at " +
-			"pages, and status dots updating, don't count. Unticked: you stay signed in for the full time above.",
+		Description: "Ticked: a browser that hasn't saved, deleted or started anything for this long is signed out sooner. Just " +
+			"looking at pages, and status dots updating, don't count. Unticked: only Stay signed in for applies.",
 		Min: 0, Max: 24 * 365, ZeroOff: true,
 	},
 	{
 		Key: KeyEditModeIdleTimeoutMinutes, Type: "duration_minutes", Default: "15",
-		Description: "If you're editing a dashboard and make no change for this long, HOPS leaves edit mode for you, so nothing gets " +
-			"changed by accident later. You stay signed in. Unticked: you stay in edit mode until you leave it (another browser can " +
-			"still take over editing after an hour without changes). A dashboard can choose differently in its settings.",
+		Description: "If you're editing a dashboard and don't use the page (mouse, keyboard or touch) for this long, HOPS leaves edit " +
+			"mode, so nothing gets changed by accident later. Unsaved changes are never thrown away: HOPS asks whether to save " +
+			"them, discard them or keep editing. You stay signed in. Unticked: you stay in edit mode until you leave it. A " +
+			"dashboard can choose differently in its settings.",
 		Min: 0, Max: 60 * 24, ZeroOff: true,
 	},
 	{
@@ -258,8 +260,8 @@ var Definitions = []Definition{
 	// int (Pi Zero builds).
 	{
 		Key: KeyUploadMaxBytesBackup, Type: "bytes", Default: strconv.Itoa(500 * MB),
-		Description: "Backup files bigger than this are refused by Add a backup from a file, in Settings › Backups. A backup with its icons and backgrounds is often " +
-			"over 50 MB. The file is saved to disk as it arrives, so this doesn't use memory, and HOPS waits as long as a big file needs.",
+		Description: "The biggest backup file that Add a backup from a file (Settings › Backups) accepts. Backups with icons and " +
+			"backgrounds are often over 50 MB. If one of yours is refused as too big, raise this.",
 		Min: 1 * MB, Max: 1024 * MB,
 	},
 	// Backup retention: one number (Task 172; since Task 187, how many
@@ -268,10 +270,9 @@ var Definitions = []Definition{
 	// range); 3.0/3.1's three settings are moved to it once (moveRetention).
 	{
 		Key: KeyBackupCount, Type: "int", Default: "100",
-		Description: "HOPS keeps every backup you pin, plus your newest this many others. Pinned backups (the pin on each row in " +
-			"Settings › Backups) are kept until you delete them and don't count. A new backup is always made; then the backups that " +
-			"aren't pinned and are older than your newest this many are deleted. Applies at the next clean-up (after each new backup, " +
-			"and once a day), or use Clean up now in Settings › Backups.",
+		Description: "How many backups HOPS keeps, not counting pinned ones. Pin a backup on Settings › Backups to keep it until " +
+			"you delete it. When there are more, HOPS deletes the oldest unpinned ones after each new backup and once a day, or " +
+			"when you click Clean up now on Settings › Backups.",
 		Min: 3, Max: 1000,
 	},
 	{
