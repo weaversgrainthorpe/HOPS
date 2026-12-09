@@ -57,6 +57,10 @@ export default defineConfig({
     url: `${BASE_URL}/api/health`,
     timeout: 60_000,
     reuseExistingServer: false,
+    // Stopped with SIGTERM, so start-test-server.sh's clean-up runs and removes its data folder, its helper bundle
+    // folder and its two info files (Playwright's own default is SIGKILL, which nothing can catch: every run left
+    // them behind). SIGKILL follows only if it hasn't finished in 10 s. Proved by e2e/test-server-cleanup.spec.ts.
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
     stdout: 'pipe',
     stderr: 'pipe',
     env: {

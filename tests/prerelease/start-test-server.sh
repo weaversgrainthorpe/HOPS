@@ -2,7 +2,8 @@
 # Start a fresh HOPS process for the pre-release test suite.
 # Picks a clean tempdir for --data so the user's real homelab DB is never
 # touched. Builds the backend on demand if frontend/build or the binary
-# don't exist yet. Cleans up the tempdir on exit.
+# don't exist yet. Cleans up on exit: its data folder, its fake helper bundle folder and its two info
+# files (Playwright stops it with SIGTERM, playwright.config.ts gracefulShutdown, so the trap below runs).
 #
 # HOPS reads its port from the app_settings table (port is a runtime
 # setting, not a CLI flag). We pre-seed that table before launching so
@@ -212,6 +213,7 @@ PYEOF
   log "HOPS helper (dev build) started, pid $HELPER_PID, actions folder $ACTIONS"
 else
   printf '{"skipped":"release build: HOPS has no test pairing hook, so no HOPS helper was started"}\n' >"$HELPER_INFO"
+  log "Release mode: no HOPS helper (a release build has no test pairing hook)"
 fi
 
 wait "$HOPS_PID"

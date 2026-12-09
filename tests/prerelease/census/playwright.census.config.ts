@@ -54,6 +54,8 @@ export default defineConfig({
     url: `${BASE_URL}/api/health`,
     timeout: 120_000,
     reuseExistingServer: false,
+    // SIGTERM, so start-test-server.sh removes what it made (as playwright.config.ts; SIGKILL only after 10 s).
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
     stdout: 'pipe',
     stderr: 'pipe',
     env: { HOPS_TEST_PORT: PORT }
