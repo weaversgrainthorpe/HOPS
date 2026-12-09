@@ -9,7 +9,9 @@ What it reads (HOPS's user-facing words):
     the strings in .ts/.js and the script of .svelte, and the page text of .svelte), tests and generated files left out;
   - the guides: README, QUICKSTART, USER_GUIDE, DEPLOY, ICON_MANAGEMENT (prose only: code blocks and `code` are
     left out);
-  - CHANGELOG.md's unreleased entry only (a released entry is history and is left as it was written).
+  - CHANGELOG.md's unreleased entry only (a released entry is history and is left as it was written);
+  - the site, docs/index.html and docs/compare.html: the text a visitor reads and the alt, title and aria-label
+    words (its <script>, <style>, comments, <pre> and <code> left out).
 
 What it flags:
   - count-in-words: two … ninety-nine (or "a hundred", "a thousand") followed by a word: "three backups",
@@ -22,7 +24,8 @@ What it does NOT catch (say so; review covers it):
     line that ends with "two"), or joined by a hyphen ("two-line name");
   - a number made at run time (`${max}`, %d): the one formatter (formatCount / counted.Text) is the rule there;
   - a number written as a year (1900-2099), or near the word "port" (a port is not a count);
-  - ordinals ("third"), and words spelt out inside a code block or `code` in a guide.
+  - ordinals ("third"), and words spelt out inside a code block or `code` in a guide or <pre>/<code> on the site;
+  - the site's <head> words (its description and the search-engine data), which a visitor doesn't read on the page.
 """
 from __future__ import annotations
 
@@ -50,6 +53,7 @@ SQL = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|CREATE|PRAGMA|ALTER|WHERE)\b")
 
 GUIDES = ["README.md", "QUICKSTART.md", "USER_GUIDE.md", "DEPLOY.md", "ICON_MANAGEMENT.md"]
 CHANGELOG = "CHANGELOG.md"
+SITE = ["docs/index.html", "docs/compare.html"]
 CODE_DIRS = ("frontend/src/", "backend/internal/", "helper/")
 CODE_EXTS = (".go", ".ts", ".js", ".mjs", ".svelte")
 TEST_FILE = re.compile(r"(_test\.go|\.(test|spec)\.[cm]?[jt]sx?)$|/test-support/|/testdata/|/src/test/|"
@@ -72,9 +76,10 @@ ALLOW: list[tuple[str, str, str]] = [
 
 
 def in_scope(files: list[str]) -> tuple[list[str], list[str]]:
-    """(code files, guides) the guard reads, CHANGELOG.md included with the guides when it is there."""
+    """(code files, guides) the guard reads, CHANGELOG.md and the site's pages included with the guides when they
+    are there."""
     code = [p for p in files if p.startswith(CODE_DIRS) and p.endswith(CODE_EXTS) and not TEST_FILE.search(p)]
-    docs = [p for p in GUIDES + [CHANGELOG] if p in files]
+    docs = [p for p in GUIDES + [CHANGELOG] + SITE if p in files]
     return code, docs
 
 
@@ -150,6 +155,28 @@ def _svelte(text: str) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
     return strings, page
 
 
+def _site(text: str) -> list[tuple[int, str]]:
+    """The words a visitor reads on a site page, line by line: the <body>'s text (its script, style, comments, <pre>
+    and <code> out) and its alt, title and aria-label words."""
+    body = text.find("<body")
+    text = _blank(text, 0, body) if body >= 0 else text
+    for pat in (r"<!--.*?-->", r"<script[^>]*>.*?</script>", r"<style[^>]*>.*?</style>", r"<pre[^>]*>.*?</pre>",
+                r"<code[^>]*>.*?</code>"):
+        for m in reversed(list(re.finditer(pat, text, re.S | re.I))):
+            text = _blank(text, m.start(), m.end())
+    out: list[tuple[int, str]] = []
+    for m in re.finditer(r"<[^<>]*>", text):
+        ln = text.count("\n", 0, m.start()) + 1
+        for a in re.finditer(r"\b(title|aria-label|alt)=\"([^\"]*)\"", m.group(0)):
+            out.append((ln + m.group(0).count("\n", 0, a.start()), a.group(2)))
+    prose = re.sub(r"<[^<>]*>", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+    prose = re.sub(r"&(nbsp|#160);", " ", prose)
+    for k, ln in enumerate(prose.split("\n"), 1):
+        if ln.strip():
+            out.append((k, ln))
+    return out
+
+
 def _markdown(text: str, changelog: bool) -> list[tuple[int, str]]:
     """The prose lines of a guide (code blocks, `code`, link targets and HTML tags out); for the changelog, only its
     unreleased entry."""
@@ -204,6 +231,9 @@ def scan_file(rel: str, text: str) -> list[tuple[int, str, str]]:
     if rel.endswith(".md"):
         for ln, s in _markdown(text, rel == CHANGELOG):
             found += _findings(rel, ln, s, numbers=True)
+    elif rel in SITE:
+        for ln, s in _site(text):
+            found += _findings(rel, ln, s, numbers=True)
     elif rel.endswith(".svelte"):
         strings, page = _svelte(text)
         for ln, s in strings:
@@ -241,6 +271,12 @@ MUST_FLAG = [
     ("a big number without its comma", "frontend/src/lib/b.ts", "export const m = 'Can be set from 3 to 1000 backups';\n"),
     ("a big number in a guide", "DEPLOY.md", "Stay signed in for up to 1825 days.\n"),
     ("in the unreleased changelog entry", "CHANGELOG.md", "# Changelog\n\n## [3.2.0] - Unreleased\n\n- Keeps ten backups.\n"),
+    ("a count in words on the site", "docs/index.html",
+     "<!doctype html>\n<html><body>\n<h3>Five sizes, a finer grid</h3>\n</body></html>\n"),
+    ("a count in words in the site's other page", "docs/compare.html",
+     "<!doctype html>\n<html><body>\n<p>All five are good.</p>\n</body></html>\n"),
+    ("a big number in a picture's words on the site", "docs/index.html",
+     '<!doctype html>\n<html><body>\n<img src="a.png" alt="About 1000 icons">\n</body></html>\n'),
 ]
 MUST_NOT_FLAG = [
     ("digits and one-as-a-single", "backend/internal/x/a.go",
@@ -252,4 +288,8 @@ MUST_NOT_FLAG = [
     ("a released changelog entry", "CHANGELOG.md",
      "# Changelog\n\n## [3.2.0] - Unreleased\n\n- Keeps 10 backups.\n\n## [3.1.0] - 2026-11-04\n\n- Three backup settings.\n"),
     ("a code block in a guide", "README.md", "```\nhops --keep three things 1000\n```\n"),
+    ("the site's head, style, script and code", "docs/index.html",
+     '<!doctype html>\n<html><head><meta name="description" content="Two browsers">\n<style>.a { width: 1100px; }</style>'
+     '</head>\n<body>\n<script>const two = "three things";</script>\n<pre><code>ports:\n  - "8080:8080"\n</code></pre>\n'
+     "<p>5 sizes on 5 tabs, about 15,440 icons, since 2026.</p>\n</body></html>\n"),
 ]

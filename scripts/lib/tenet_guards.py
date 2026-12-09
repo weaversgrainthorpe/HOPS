@@ -39,6 +39,7 @@ import posixpath
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -1074,10 +1075,12 @@ def scan_counts_in_digits(root: Path, opts) -> Outcome:
     for rel in code + docs:
         for n, cat, text in counts_in_digits.scan_file(rel, (root / rel).read_text(encoding="utf-8", errors="replace")):
             f.append(Finding(rel, n, cat, text))
-    if not opts.canary and (len(code) < 100 or len(docs) < 6):
-        return Outcome(couldnt=f"read only {len(code)} source files and {len(docs)} guides: HOPS's words aren't all there")
-    return Outcome(f, f"{len(code)} source files (frontend/src, backend/internal, helper), {len(docs)} guides "
-                      f"(CHANGELOG's unreleased entry only); {len(counts_in_digits.ALLOW)} allowed lines, each with its reason")
+    if not opts.canary and (len(code) < 100 or len(docs) < 8):
+        return Outcome(couldnt=f"read only {len(code)} source files and {len(docs)} guides and site pages: HOPS's words "
+                               "aren't all there")
+    return Outcome(f, f"{len(code)} source files (frontend/src, backend/internal, helper), {len(docs)} guides and site "
+                      f"pages (CHANGELOG's unreleased entry only; the site's visible text); "
+                      f"{len(counts_in_digits.ALLOW)} allowed lines, each with its reason")
 
 
 BARE_ADMIN = re.compile(r"""["'`>][^"'`<]*\b(run (it |this |them |the \w+ )?as (an )?administrator|"""
@@ -1574,6 +1577,47 @@ def apply_plant(fe: Path, plant) -> None:
         p.write_text(new)
 
 
+def _exit(signum, _frame) -> None:
+    raise SystemExit(128 + signum)
+
+
+def exit_on_signal() -> None:
+    """A run stopped by SIGTERM or SIGHUP (a hook, a timeout, a closed terminal) exits through Python's own clean-up,
+    as Ctrl-C (SIGINT) already does: every temp folder a `with` made is removed, and a running tool is stopped first
+    (subprocess.run kills its child on the way out). Only SIGKILL can't be caught."""
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _exit)
+
+
+def stopped_run_leftovers() -> str:
+    """Canary for the guards' own clean-up (fix round 2026-12-09): a guard run stopped the way a hook or a timeout
+    stops it (SIGTERM or SIGHUP) must still remove its temp folder. A child Python sets the run's signal handling
+    (exit_on_signal), makes a temp folder named as the canary run's, says where, and waits; it is sent the signal and
+    waited for; the folder must be gone. '' when it is, else what was left."""
+    code = ("import sys, tempfile\n"
+            f"sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})\n"
+            "import tenet_guards\n"
+            "tenet_guards.exit_on_signal()\n"
+            "with tempfile.TemporaryDirectory(prefix='hops-guard-canary-') as d:\n"
+            "    open(d + '/left', 'w').close()\n"
+            "    print(d, flush=True)\n"
+            "    sys.stdin.read()\n")
+    left = []
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        p = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        d = p.stdout.readline().strip()
+        p.send_signal(sig)
+        p.wait(timeout=30)
+        p.stdin.close()
+        p.stdout.close()
+        if not d:
+            left.append(f"{sig.name}: the canary run made no temp folder")
+        elif os.path.exists(d):
+            shutil.rmtree(d, ignore_errors=True)
+            left.append(f"{sig.name}: {d}")
+    return "; ".join(left)
+
+
 def scan_vitest_guards(root: Path, opts) -> Outcome:
     fe = REPO / "frontend"
     if not (fe / "node_modules" / ".bin" / "vitest").exists():
@@ -1602,6 +1646,9 @@ def scan_vitest_guards(root: Path, opts) -> Outcome:
     no_canary = [g for g in VITEST_GUARDS if g not in covered]
     if no_canary:
         return Outcome(couldnt=f"guards with no canary (G1): {', '.join(no_canary)}")
+    left = stopped_run_leftovers()
+    if left:
+        return Outcome(couldnt="GUARD BROKEN: a guard run that is stopped leaves its temp folder behind (" + left + ")")
     with tempfile.TemporaryDirectory(prefix="hops-guard-canary-") as td:
         td = Path(td)
         # G1 first: a throwaway copy with every breach planted; each named test must now FAIL.
@@ -1971,7 +2018,7 @@ GUARDS: list[Guard] = [
            ("a later version", {"USER_GUIDE.md": "This will be added in a future release.\n"}, None)],
           [("a plain sentence", {"USER_GUIDE.md": "This shows soon after you save.\n"}, None)],
           "Finish it, or leave it out; never announce it."),
-    Guard("counts-in-digits", "Ruling R30", "UI, server and helper strings; the guides; CHANGELOG's unreleased entry",
+    Guard("counts-in-digits", "Ruling R30", "UI, server and helper strings; the guides; CHANGELOG's unreleased entry; the site's pages",
           counts_in_digits.__doc__.split("What it does NOT catch (say so; review covers it):")[1].split('"""')[0].strip()
           .replace("\n  - ", " ").replace("\n    ", " ").lstrip("- "),
           scan_counts_in_digits,
@@ -2632,6 +2679,7 @@ def main(argv=None) -> int:
     ap.add_argument("--confirm-approvals", default="", metavar="RANGE",
                     help="pre-push: list each pushed commit's Waiver-Approved trailer and ask the owner to confirm")
     a = ap.parse_args(argv)
+    exit_on_signal()
 
     if a.list:
         for g in GUARDS:
