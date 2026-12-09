@@ -25,15 +25,67 @@ const sampleAddedMarker = "sample-3.2-added"
 // SampleAddedNoticeID is the armed_notices id of the one-time notice that says the sample was added.
 const SampleAddedNoticeID = "sample-3-2-added"
 
-// sampleAddedText is that notice, naming the Sample by its name when it is not "Sample".
-func sampleAddedText(name string) string {
-	if name == sampleName {
-		return "HOPS 3.2 added a new Sample dashboard showing what's new. Delete it any time in Settings › Dashboards."
-	}
-	return fmt.Sprintf("HOPS 3.2 added a new Sample dashboard, %q, showing what's new. Delete it any time in Settings › Dashboards.", name)
+// AddedDashboard is one dashboard the Sample's add put in, as its words name it: Name as stored, Usual the name it
+// ships with (Name differs when the usual name or address was taken), AdminOnly whether only the signed-in admin sees it.
+type AddedDashboard struct {
+	Name, Usual string
+	AdminOnly   bool
 }
 
-const sampleName = "Sample"
+// SampleAddedWords is the one sentence that says which dashboards the Sample's add put in (owner, 2026-12-09: "talk
+// about them in the same sentence rather than as 2 independent things"; Admin tools described truly), without its
+// lead ("HOPS added …" is the caller's) and without a full stop: "2 dashboards: "Sample 3.2", a tour of what HOPS 3.2
+// can do, and "Admin tools 3.2", which only you see when signed in. To change or delete them: Settings › Dashboards.
+// Nothing else to do". A dashboard whose usual name or address was taken is named as added, and why. when (a moment in
+// brackets, or "") goes after the count, or after a single dashboard's name.
+func SampleAddedWords(added []AddedDashboard, when string) string {
+	var each, usual, now []string
+	for _, a := range added {
+		what := "a tour of what HOPS 3.2 can do"
+		if a.AdminOnly {
+			what = "which only you see when signed in"
+		}
+		name := fmt.Sprintf("%q", a.Name)
+		if len(added) == 1 {
+			name += when
+		}
+		each = append(each, name+", "+what)
+		if a.Usual != "" && a.Usual != a.Name {
+			usual, now = append(usual, fmt.Sprintf("%q", a.Usual)), append(now, fmt.Sprintf("%q", a.Name))
+		}
+	}
+	it := "them"
+	w := fmt.Sprintf("%d dashboards%s: ", len(added), when)
+	switch len(added) {
+	case 0: // a notice whose list was lost: still said, never `0 dashboards: .`
+		w = "its Sample dashboards" + when
+	case 1:
+		it, w = "it", "the dashboard "
+	}
+	w += joinAnd(each, ", and ") + ". "
+	switch len(usual) {
+	case 0:
+	case 1:
+		w += "You already had a dashboard called " + usual[0] + " or at its address, so the new one is " + now[0] + ". "
+	default:
+		w += "You already had dashboards called " + joinAnd(usual, " and ") + " or at their addresses, so the new ones are " +
+			joinAnd(now, " and ") + ". "
+	}
+	return w + "To change or delete " + it + ": Settings › Dashboards. Nothing else to do"
+}
+
+// joinAnd is "a", "a<last>b", "a, b<last>c".
+func joinAnd(parts []string, last string) string {
+	if len(parts) < 2 {
+		return strings.Join(parts, "")
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + last + parts[len(parts)-1]
+}
+
+// sampleAddedText is the old storage's notice that the Sample was added: the same sentence as the new storage's.
+func sampleAddedText(added []AddedDashboard) string {
+	return "HOPS added " + SampleAddedWords(added, "") + "."
+}
 
 // SampleAdd is what AddSampleOnce did.
 type SampleAdd struct {
@@ -82,9 +134,28 @@ func addSampleOnceTx(db *sql.DB) (SampleAdd, error) {
 	if err != nil {
 		return SampleAdd{}, fmt.Errorf("couldn't read your dashboards: %w", err)
 	}
+	had, _ := doc["dashboards"].([]any)
+	before := len(had)
 	names, err := AddSampleDashboards(doc)
 	if err != nil {
 		return SampleAdd{}, err
+	}
+	sample, err := SampleDoc()
+	if err != nil {
+		return SampleAdd{}, err
+	}
+	all, _ := doc["dashboards"].([]any)
+	shipped, _ := sample["dashboards"].([]any)
+	var added []AddedDashboard
+	for i, x := range all[before:] { // addSampleDashboards appended them in the Sample's order
+		d, _ := x.(configdoc.Obj)
+		var usual string
+		if i < len(shipped) {
+			s, _ := shipped[i].(configdoc.Obj)
+			usual, _ = s["name"].(string)
+		}
+		admin, _ := d["adminOnly"].(bool)
+		added = append(added, AddedDashboard{Name: names[i], Usual: usual, AdminOnly: admin})
 	}
 	if err := configdoc.Save(tx, doc); err != nil {
 		return SampleAdd{}, fmt.Errorf("couldn't save the dashboards: %w", err)
@@ -92,7 +163,7 @@ func addSampleOnceTx(db *sql.DB) (SampleAdd, error) {
 	if _, err := tx.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, 'done', "+hopstime.SQLNow+")", sampleAddedMarker); err != nil {
 		return SampleAdd{}, fmt.Errorf("couldn't record that it was added: %w", err)
 	}
-	if _, err := tx.Exec("INSERT OR REPLACE INTO armed_notices (id, text) VALUES (?, ?)", SampleAddedNoticeID, sampleAddedText(names[0])); err != nil {
+	if _, err := tx.Exec("INSERT OR REPLACE INTO armed_notices (id, text) VALUES (?, ?)", SampleAddedNoticeID, sampleAddedText(added)); err != nil {
 		return SampleAdd{}, fmt.Errorf("couldn't save its notice: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -175,8 +246,9 @@ func (t *SampleTaken) AddDashboard(name, path string) {
 
 // PlaceSample places every dashboard of sample beside what taken holds (changing sample's dashboards in place)
 // and returns them, with their names (the one rule for the 3.2 sample's one-time add, owner 2026-11-20):
-//   - a name or address already used (any case) becomes "<name> 3.2" and "<path>-3-2" (then
-//     "<name> 3.2 (2)" and "<path>-3-2-2", and so on);
+//   - a name or address already used (any case) takes the next free one: "<name> (2)" and "<path>-2" (then
+//     "<name> (3)" and "<path>-3", and so on); the shipped names already carry "3.2" (owner, 2026-12-09: always
+//     "Sample 3.2" and "Admin tools 3.2");
 //   - ids already used get a "-2" (then "-3" ...) on every id of that dashboard;
 //   - their order follows taken's highest.
 func PlaceSample(sample configdoc.Obj, taken *SampleTaken) ([]any, []string, error) {
@@ -190,16 +262,13 @@ func PlaceSample(sample configdoc.Obj, taken *SampleTaken) ([]any, []string, err
 		}
 		name, _ := d["name"].(string)
 		path, _ := d["path"].(string)
-		for i := 1; names[strings.ToLower(name)] || paths[pathKey(path)]; i++ {
+		for i := 2; names[strings.ToLower(name)] || paths[pathKey(path)]; i++ {
 			if i > 50 {
 				return nil, nil, fmt.Errorf("every name like %q is taken", d["name"])
 			}
 			base, _ := d["name"].(string)
 			bp, _ := d["path"].(string)
-			name, path = base+" 3.2", bp+"-3-2"
-			if i > 1 {
-				name, path = fmt.Sprintf("%s 3.2 (%d)", base, i), fmt.Sprintf("%s-3-2-%d", bp, i)
-			}
+			name, path = fmt.Sprintf("%s (%d)", base, i), fmt.Sprintf("%s-%d", bp, i)
 		}
 		d["name"], d["path"] = name, path
 		names[strings.ToLower(name)], paths[pathKey(path)] = true, true

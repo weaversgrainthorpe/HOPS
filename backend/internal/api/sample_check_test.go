@@ -140,12 +140,12 @@ func TestSampleAddedNotice_ShownUntilDismissed(t *testing.T) {
 	}
 }
 
-// The sample as the one-time add writes it beside an old Sample and Admin tools ("Sample 3.2",
-// /sample-3-2 …), and once more beside those ("Sample 3.2 (2)", /sample-3-2-2 …), passes every
+// The sample as the one-time add writes it beside a Sample 3.2 and Admin tools 3.2 already there ("Sample 3.2 (2)",
+// /sample-3-2-2 …), and once more beside those ("Sample 3.2 (3)", /sample-3-2-3 …), passes every
 // check a save applies, on every dashboard of the document.
 func TestSampleAddedBesideOldSample_PassesSaveChecks(t *testing.T) {
 	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
-	doc, err := database.SampleDoc() // the old pair: well-formed dashboards called Sample and Admin tools
+	doc, err := database.SampleDoc() // the pair already there: Sample 3.2 and Admin tools 3.2
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestSampleAddedBesideOldSample_PassesSaveChecks(t *testing.T) {
 			return true
 		})
 	}
-	for _, want := range []string{"Sample 3.2,Admin tools 3.2", "Sample 3.2 (2),Admin tools 3.2 (2)"} {
+	for _, want := range []string{"Sample 3.2 (2),Admin tools 3.2 (2)", "Sample 3.2 (3),Admin tools 3.2 (3)"} {
 		got, err := database.AddSampleDashboards(doc)
 		if err != nil || strings.Join(got, ",") != want {
 			t.Fatalf("added %v, %v; want %s", got, err, want)
@@ -175,7 +175,7 @@ func TestSampleAddedBesideOldSample_PassesSaveChecks(t *testing.T) {
 		d := x.(configdoc.Obj)
 		all = append(all, d["name"].(string)+" "+d["path"].(string))
 	}
-	if strings.Join(all, ",") != "Sample /sample,Admin tools /admin-tools,Sample 3.2 /sample-3-2,Admin tools 3.2 /admin-tools-3-2,Sample 3.2 (2) /sample-3-2-2,Admin tools 3.2 (2) /admin-tools-3-2-2" {
+	if strings.Join(all, ",") != "Sample 3.2 /sample-3-2,Admin tools 3.2 /admin-tools-3-2,Sample 3.2 (2) /sample-3-2-2,Admin tools 3.2 (2) /admin-tools-3-2-2,Sample 3.2 (3) /sample-3-2-3,Admin tools 3.2 (3) /admin-tools-3-2-3" {
 		t.Fatalf("dashboards = %v", all)
 	}
 }

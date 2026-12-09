@@ -590,7 +590,7 @@ func TestImport_HeimdallTwiceOverSeededDefault(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	before := storedDoc(t, db)
-	if ds := dashList(before); len(ds) != 2 || ds[0]["path"] != "/sample" || ds[1]["path"] != "/admin-tools" {
+	if ds := dashList(before); len(ds) != 2 || ds[0]["path"] != "/sample-3-2" || ds[1]["path"] != "/admin-tools-3-2" {
 		t.Fatalf("expected the seeded Sample and Admin tools, got %d dashboards", len(ds))
 	}
 	for i := 1; i <= 2; i++ {

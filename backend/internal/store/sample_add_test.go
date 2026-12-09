@@ -36,7 +36,7 @@ func sampleLines(t *testing.T, db *sql.DB, reportKind string) ([]string, int) {
 			continue
 		}
 		for _, it := range x.Items {
-			if it.Kind == itemSampleDashboard || it.Kind == itemSampleRenamed {
+			if sampleItemKinds[it.Kind] {
 				lines = append(lines, it.Words)
 			}
 		}
@@ -44,11 +44,10 @@ func sampleLines(t *testing.T, db *sql.DB, reportKind string) ([]string, int) {
 	return lines, own
 }
 
-// sampleLine is the report's line for a dashboard added under its own name.
-func sampleLine(name string) string {
-	return `Dashboards: HOPS added the dashboard "` + name + `", which shows what's new in HOPS 3.2. To change or delete it: ` +
-		`Settings › Dashboards. Nothing else to do`
-}
+// bothAdded is the report's one line for the two dashboards added under their own names (owner, 2026-12-09: "talk
+// about them in the same sentence rather than as 2 independent things"; Admin tools described truly).
+const bothAdded = `Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2 can do, and "Admin tools 3.2", ` +
+	`which only you see when signed in. To change or delete them: Settings › Dashboards. Nothing else to do`
 
 func TestTheUpgradeAddsTheSampleOnce(t *testing.T) {
 	shortBudget(t)
@@ -60,16 +59,16 @@ func TestTheUpgradeAddsTheSampleOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(names, "|") != "Sample|Admin tools" {
+	if strings.Join(names, "|") != "Sample 3.2|Admin tools 3.2" {
 		t.Fatalf("added %q", names)
 	}
 	wantRows(t, in.db, `SELECT name || ' ' || path || ' ' || admin_only FROM dashboards WHERE position >= `+strconv.Itoa(before)+` ORDER BY position`,
-		"Sample /sample 0", "Admin tools /admin-tools 1")
-	if n := count(t, in.db, `SELECT count(*) FROM tabs t JOIN dashboards d ON d.id = t.dashboard_id WHERE d.name = 'Sample'`); n != 5 {
+		"Sample 3.2 /sample-3-2 0", "Admin tools 3.2 /admin-tools-3-2 1")
+	if n := count(t, in.db, `SELECT count(*) FROM tabs t JOIN dashboards d ON d.id = t.dashboard_id WHERE d.name = 'Sample 3.2'`); n != 5 {
 		t.Fatalf("the Sample has %d tabs", n)
 	}
 	lines, own := sampleLines(t, in.db, upgradeNoticeKind)
-	if own != 0 || !slices.Equal(lines, []string{sampleLine("Sample"), sampleLine("Admin tools")}) {
+	if own != 0 || !slices.Equal(lines, []string{bothAdded}) {
 		t.Fatalf("%d notices of their own; the upgrade's report says %q", own, lines)
 	}
 
@@ -80,29 +79,54 @@ func TestTheUpgradeAddsTheSampleOnce(t *testing.T) {
 		t.Fatalf("second start: %q %v", again, err)
 	}
 	// Deleted by the admin, it never comes back.
-	mustExec(t, in.db, `DELETE FROM dashboards WHERE name IN ('Sample', 'Admin tools')`)
+	mustExec(t, in.db, `DELETE FROM dashboards WHERE name IN ('Sample 3.2', 'Admin tools 3.2')`)
 	if again, err := AddSampleIfDue(ctx, in.db, in.dir, oldNow+3); err != nil || len(again) != 0 {
 		t.Fatalf("after a delete: %q %v", again, err)
 	}
 }
 
-// Names and addresses taken: "Sample 3.2" at /sample-3-2 (the old path's one rule), and the notice says why.
+// Names and addresses taken: the existing next-free rule gives "Sample 3.2 (2)" at /sample-3-2-2, and the one line says
+// why (owner, 2026-12-09: the clash rule kept, its words adjusted).
 func TestTheSampleIsAddedBesideDashboardsWithItsNames(t *testing.T) {
 	shortBudget(t)
 	ctx := context.Background()
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	in.mustUpgrade()
-	mustExec(t, in.db, `UPDATE dashboards SET name = 'sample' WHERE position = 0`)
+	mustExec(t, in.db, `UPDATE dashboards SET name = 'sample 3.2' WHERE position = 0`)
 	names, err := AddSampleIfDue(ctx, in.db, in.dir, oldNow+1)
-	if err != nil || strings.Join(names, "|") != "Sample 3.2|Admin tools" {
+	if err != nil || strings.Join(names, "|") != "Sample 3.2 (2)|Admin tools 3.2" {
 		t.Fatalf("added %q: %v", names, err)
 	}
-	wantRows(t, in.db, `SELECT path FROM dashboards WHERE name = 'Sample 3.2'`, "/sample-3-2")
+	wantRows(t, in.db, `SELECT path FROM dashboards WHERE name = 'Sample 3.2 (2)'`, "/sample-3-2-2")
+	wantRows(t, in.db, `SELECT path FROM dashboards WHERE name = 'Admin tools 3.2'`, "/admin-tools-3-2")
 	lines, own := sampleLines(t, in.db, upgradeNoticeKind)
-	if want := []string{`Dashboards: HOPS added the dashboard "Sample 3.2", which shows what's new in HOPS 3.2. It has "3.2" ` +
-		`in its name because you already had a dashboard with its name or address. To change or delete it: Settings › ` +
-		`Dashboards. Nothing else to do`, sampleLine("Admin tools")}; own != 0 || !slices.Equal(lines, want) {
+	if want := []string{`Dashboards: HOPS added 2 dashboards: "Sample 3.2 (2)", a tour of what HOPS 3.2 can do, and "Admin ` +
+		`tools 3.2", which only you see when signed in. You already had a dashboard called "Sample 3.2" or at its address, ` +
+		`so the new one is "Sample 3.2 (2)". To change or delete them: Settings › Dashboards. Nothing else to do`}; own != 0 ||
+		!slices.Equal(lines, want) {
 		t.Fatalf("%d notices of their own; the upgrade's report says %q", own, lines)
+	}
+}
+
+// The line's other forms: one dashboard alone, both renamed, and the notice of its own (no report to say it in).
+func TestTheSampleLineForms(t *testing.T) {
+	one := []NoticeItem{{Subject: "Admin tools 3.2", Kind: itemAdminTools}}
+	if got, want := sampleAddedLine(one), `Dashboards: HOPS added the dashboard "Admin tools 3.2", which only you see when `+
+		`signed in. To change or delete it: Settings › Dashboards. Nothing else to do`; got != want {
+		t.Errorf("one:\n got %q\nwant %q", got, want)
+	}
+	both := []NoticeItem{{Subject: "Sample 3.2 (2)", Kind: itemSampleRenamed}, {Subject: "Admin tools 3.2 (3)", Kind: itemAdminToolsRenamed}}
+	if got, want := sampleAddedLine(both), `Dashboards: HOPS added 2 dashboards: "Sample 3.2 (2)", a tour of what HOPS 3.2 can `+
+		`do, and "Admin tools 3.2 (3)", which only you see when signed in. You already had dashboards called "Sample 3.2" `+
+		`and "Admin tools 3.2" or at their addresses, so the new ones are "Sample 3.2 (2)" and "Admin tools 3.2 (3)". To `+
+		`change or delete them: Settings › Dashboards. Nothing else to do`; got != want {
+		t.Errorf("both renamed:\n got %q\nwant %q", got, want)
+	}
+	n := Shown(NewNotice{Kind: "sample-added", Items: []NoticeItem{{Subject: "Sample 3.2", Kind: itemSampleDashboard},
+		{Subject: "Admin tools 3.2", Kind: itemAdminTools}}})
+	if want := `HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2 can do, and "Admin tools 3.2", which only ` +
+		`you see when signed in. To change or delete them: Settings › Dashboards. Nothing else to do`; n.Words != want {
+		t.Errorf("notice of its own:\n got %q\nwant %q", n.Words, want)
 	}
 }
 
@@ -176,14 +200,14 @@ func TestRestoringABackupFromBefore32AddsTheSampleAgain(t *testing.T) {
 	}
 	live := openLiveDB(t, f.dir)
 	names, err := AddSampleIfDue(ctx, live, f.dir, f.now)
-	if err != nil || strings.Join(names, "|") != "Sample|Admin tools" {
+	if err != nil || strings.Join(names, "|") != "Sample 3.2|Admin tools 3.2" {
 		t.Fatalf("the first start on the restored data added %q (%v)", names, err)
 	}
-	if n := count(t, live, `SELECT count(*) FROM dashboards WHERE name IN ('Sample', 'Admin tools')`); n != 2 {
+	if n := count(t, live, `SELECT count(*) FROM dashboards WHERE name IN ('Sample 3.2', 'Admin tools 3.2')`); n != 2 {
 		t.Fatalf("%d of the two dashboards", n)
 	}
 	// Said in the restore's one report (round 29).
-	if lines, own := sampleLines(t, live, RestoreReportKind); own != 0 || !slices.Equal(lines, []string{sampleLine("Sample"), sampleLine("Admin tools")}) {
+	if lines, own := sampleLines(t, live, RestoreReportKind); own != 0 || !slices.Equal(lines, []string{bothAdded}) {
 		t.Fatalf("%d sample-added notices of their own; the restore's report says %q", own, lines)
 	}
 	// The next start adds nothing more.

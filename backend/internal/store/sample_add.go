@@ -6,13 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
-// The 3.2 Sample once (CHANGELOG 3.2 "A new Sample": "An upgrade adds both once, beside your own (as Sample 3.2 and
-// Admin tools 3.2 if those names are taken)"; R3.6c fix round 2). The old storage's one-time add
+// The 3.2 Sample once (R3.6c fix round 2; owner, 2026-12-09: always "Sample 3.2" and "Admin tools 3.2", the next free
+// name when one is taken, said in one line). The old storage's one-time add
 // (database.AddSampleOnce) on the new tables:
 //   - The upgrade of a released form (HOPS 2, 3.0, 3.1: none had the 3.2 Sample) records onceSampleDue in its own
 //     transaction, from the old data, the one moment HOPS can tell. A 3.2 build's data already has it (a fresh install
@@ -29,12 +30,19 @@ const (
 	onceSampleAdded = "sample-3.2-added"
 )
 
-// The facts of the sample-added notice's list (its words name them, Inline): each added dashboard by its name, and
-// whether its usual name or address was taken (so it carries "3.2").
+// The facts of the sample-added notice's list (its words name them, Inline) and of a report's: each added dashboard by
+// its name, which of the two it is (the tour, or Admin tools: only the signed-in admin sees it), and whether its usual
+// name or address was taken (so it carries the next free name, "Sample 3.2 (2)").
 const (
-	itemSampleDashboard = "sample-dashboard"
-	itemSampleRenamed   = "sample-dashboard-renamed"
+	itemSampleDashboard   = "sample-dashboard"
+	itemSampleRenamed     = "sample-dashboard-renamed"
+	itemAdminTools        = "admin-tools-dashboard"
+	itemAdminToolsRenamed = "admin-tools-dashboard-renamed"
 )
+
+// sampleItemKinds are the facts above: a report says them all in one line (sampleAddedLine).
+var sampleItemKinds = map[string]bool{itemSampleDashboard: true, itemSampleRenamed: true, itemAdminTools: true,
+	itemAdminToolsRenamed: true}
 
 // sampleAddFailed: the add couldn't be done; nothing was added. (The page's notice adds when HOPS tries again.)
 const sampleAddFailed = "HOPS couldn't add its Sample dashboards; your own dashboards are unchanged"
@@ -116,10 +124,7 @@ func addSampleTx(ctx context.Context, tx *sql.Tx, add *Adder, now int64) ([]stri
 		if _, err := saveConverted(ctx, tx, d); err != nil {
 			return nil, err
 		}
-		kind := itemSampleRenamed
-		if shipped[d.Name+"\x00"+d.Path] {
-			kind = itemSampleDashboard
-		}
+		kind := sampleItemKind(d.AdminOnly, !shipped[d.Name+"\x00"+d.Path])
 		items = append(items, NoticeItem{Subject: d.Name, Kind: kind})
 	}
 	if _, err := MarkDoneOnce(ctx, tx, onceSampleAdded, now); err != nil {
@@ -180,31 +185,72 @@ func (noOldPictures) Picture(string, string) (OldPicture, bool, error) {
 	return OldPicture{}, false, nil
 }
 
-// sampleAddedWords: the sample-added notice (Inline: its list is its words).
+// sampleItemKind is the fact for an added dashboard: Admin tools (only the signed-in admin sees it) or the tour, and
+// whether it was renamed.
+func sampleItemKind(adminOnly, renamed bool) string {
+	switch {
+	case adminOnly && renamed:
+		return itemAdminToolsRenamed
+	case adminOnly:
+		return itemAdminTools
+	case renamed:
+		return itemSampleRenamed
+	}
+	return itemSampleDashboard
+}
+
+// renamedSuffix is what the clash rule (database.PlaceSample) puts after a taken name: " (2)", " (3)" …
+var renamedSuffix = regexp.MustCompile(` \(\d+\)$`)
+
+// sampleAdded is items (the sample facts among them) as the shared sentence names them.
+func sampleAdded(items []NoticeItem) []database.AddedDashboard {
+	var out []database.AddedDashboard
+	for _, it := range items {
+		if !sampleItemKinds[it.Kind] {
+			continue
+		}
+		a := database.AddedDashboard{Name: it.Subject, Usual: it.Subject,
+			AdminOnly: it.Kind == itemAdminTools || it.Kind == itemAdminToolsRenamed}
+		if it.Kind == itemSampleRenamed || it.Kind == itemAdminToolsRenamed {
+			a.Usual = renamedSuffix.ReplaceAllString(it.Subject, "")
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// sampleAddedLine is a report's one line for the dashboards added (owner, 2026-12-09: one line, in one sentence).
+func sampleAddedLine(items []NoticeItem) string {
+	return "Dashboards: HOPS added " + database.SampleAddedWords(sampleAdded(items), "")
+}
+
+// sampleAddedWords: the sample-added notice, when there is no report to say it in (Inline: its list is its words).
 func sampleAddedWords(n ShownNotice) string {
-	var quoted, renamed []string
-	for _, it := range n.Items {
-		quoted = append(quoted, `"`+it.Subject+`"`)
-		if it.Kind == itemSampleRenamed {
-			renamed = append(renamed, `"`+it.Subject+`"`)
+	return "HOPS added " + database.SampleAddedWords(sampleAdded(n.Items), inBrackets(n.When))
+}
+
+// sampleLinesAsOne makes a report's sample facts one line (sampleAddedLine), where the first of them was.
+func sampleLinesAsOne(items []NoticeItem) []NoticeItem {
+	var facts []NoticeItem
+	for _, it := range items {
+		if sampleItemKinds[it.Kind] {
+			facts = append(facts, it)
 		}
 	}
-	w := "HOPS 3.2 added " + countOf(len(n.Items), "dashboard") + " that show what's new" + inBrackets(n.When)
-	if len(quoted) > 0 {
-		w += ": " + andList(quoted)
+	if len(facts) < 2 {
+		return items // none, or one: worded by its kind
 	}
-	w += ". "
-	switch len(renamed) {
-	case 0:
-	case 1:
-		w += renamed[0] + ` has "3.2" in its name because you already had a dashboard with its name or address. `
-	default:
-		w += andList(renamed) + ` have "3.2" in their names because you already had dashboards with their names or addresses. `
+	out := items[:0:0]
+	said := false
+	for _, it := range items {
+		if !sampleItemKinds[it.Kind] {
+			out = append(out, it)
+		} else if !said {
+			it.Words, said = sampleAddedLine(facts), true
+			out = append(out, it)
+		}
 	}
-	if len(n.Items) == 1 {
-		return w + "Change it or delete it on Settings › Dashboards"
-	}
-	return w + "Change them or delete them on Settings › Dashboards"
+	return out
 }
 
 // andList is "a", "a and b", "a, b and c".

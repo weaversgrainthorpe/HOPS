@@ -10,9 +10,10 @@ import (
 
 // SampleConfig is the configuration a fresh install starts with (and a
 // factory reset restores): the 3.2 sample (design/specs/2026-11-20-sample-
-// dashboards-design.md). Two native v3 dashboards: Sample, /sample (tabs Home,
-// Homelab, Tiles, Folders and Look: a calm Home of well-known public sites,
-// then HOPS's features), and Admin tools, /admin-tools, Admin only. Every
+// dashboards-design.md). Two native v3 dashboards, always named so (owner,
+// 2026-12-09): Sample 3.2, /sample-3-2 (tabs Home, Homelab, Tiles, Folders and
+// Look: a calm Home of well-known public sites, then HOPS's features), and
+// Admin tools 3.2, /admin-tools-3-2, Admin only. Every
 // internal address is a made-up name under .lan and every public one is a
 // well-known site; status checks are off for both dashboards (only the three
 // Status dots tiles on the Tiles tab have their own check On, for when they

@@ -624,7 +624,7 @@ func TestSwitchAddsTheSampleOnce(t *testing.T) {
 		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
 	}
 	first := names(sw.Store)
-	if len(first) < 3 || strings.Join(first[len(first)-2:], "|") != "Sample|Admin tools" {
+	if len(first) < 3 || strings.Join(first[len(first)-2:], "|") != "Sample 3.2|Admin tools 3.2" {
 		t.Fatalf("dashboards after the first start: %q", first)
 	}
 	_ = sw.Store.Close()
@@ -634,10 +634,8 @@ func TestSwitchAddsTheSampleOnce(t *testing.T) {
 	}
 
 	fresh := runSwitch(t, t.TempDir(), "3.2.0")
-	for _, n := range names(fresh.Store) {
-		if strings.HasSuffix(n, " 3.2") {
-			t.Fatalf("a fresh install got a second Sample: %q", names(fresh.Store))
-		}
+	if got := strings.Join(names(fresh.Store), "|"); got != "Sample 3.2|Admin tools 3.2" {
+		t.Fatalf("a fresh install has %q, want its one Sample 3.2 and Admin tools 3.2", got)
 	}
 }
 
@@ -648,7 +646,7 @@ func TestSwitchSaysWhenTheSampleCantBeAdded(t *testing.T) {
 	sw := runSwitch(t, dir, "3.2.0")
 	// As if the first start's add had failed: not added yet, and adding a dashboard fails.
 	for _, q := range []string{
-		`DELETE FROM dashboards WHERE name IN ('Sample', 'Admin tools')`,
+		`DELETE FROM dashboards WHERE name IN ('Sample 3.2', 'Admin tools 3.2')`,
 		`DELETE FROM once_done WHERE name = 'sample-3.2-added'`,
 		`CREATE TRIGGER refuse_dashboards BEFORE INSERT ON dashboards BEGIN SELECT RAISE(ABORT, 'disk on fire'); END`,
 	} {

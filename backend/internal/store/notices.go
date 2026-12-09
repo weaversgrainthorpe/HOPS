@@ -224,8 +224,10 @@ var noticeKinds = map[string]NoticeKind{
 	StartPagePortKind: {About: AboutInstall, Words: startPagePortWords, Info: true},
 	// The 3.2 Sample's one-time add (sample_add.go); its list is the dashboards added, named in its words.
 	"sample-added": {About: AboutData, Words: sampleAddedWords, Items: map[string]func(NoticeItem) string{
-		itemSampleDashboard: func(it NoticeItem) string { return "The dashboard " + quoted(it.Subject) },
-		itemSampleRenamed:   func(it NoticeItem) string { return "The dashboard " + quoted(it.Subject) },
+		itemSampleDashboard:   func(it NoticeItem) string { return "The dashboard " + quoted(it.Subject) },
+		itemSampleRenamed:     func(it NoticeItem) string { return "The dashboard " + quoted(it.Subject) },
+		itemAdminTools:        func(it NoticeItem) string { return "The dashboard " + quoted(it.Subject) },
+		itemAdminToolsRenamed: func(it NoticeItem) string { return "The dashboard " + quoted(it.Subject) },
 	}, Info: true, Inline: true},
 }
 

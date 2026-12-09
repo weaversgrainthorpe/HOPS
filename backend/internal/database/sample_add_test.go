@@ -78,7 +78,7 @@ func TestAddSampleOnce_Upgrade(t *testing.T) {
 	before := storedDashboards(t, db)[0]
 
 	add, err := AddSampleOnce(db)
-	if err != nil || !add.Added || strings.Join(add.Names, ",") != "Sample,Admin tools" {
+	if err != nil || !add.Added || strings.Join(add.Names, ",") != "Sample 3.2,Admin tools 3.2" {
 		t.Fatalf("AddSampleOnce = %+v, %v", add, err)
 	}
 	ds := storedDashboards(t, db)
@@ -88,7 +88,7 @@ func TestAddSampleOnce_Upgrade(t *testing.T) {
 	if !sameJSON(t, ds[0], before) {
 		t.Fatal("the admin's own dashboard was changed")
 	}
-	if ds[1]["name"] != "Sample" || ds[1]["path"] != "/sample" || ds[2]["name"] != "Admin tools" || ds[2]["path"] != "/admin-tools" || ds[2]["adminOnly"] != true {
+	if ds[1]["name"] != "Sample 3.2" || ds[1]["path"] != "/sample-3-2" || ds[2]["name"] != "Admin tools 3.2" || ds[2]["path"] != "/admin-tools-3-2" || ds[2]["adminOnly"] != true {
 		t.Fatalf("added %v %v and %v %v", ds[1]["name"], ds[1]["path"], ds[2]["name"], ds[2]["path"])
 	}
 	if ds[1]["order"].(float64) <= ds[0]["order"].(float64) || ds[2]["order"].(float64) <= ds[1]["order"].(float64) {
@@ -97,7 +97,7 @@ func TestAddSampleOnce_Upgrade(t *testing.T) {
 	if r := ds[1]["revision"].(float64); r <= 7 {
 		t.Fatalf("the Sample's revision %v is not above the stored highest (7)", r)
 	}
-	if got := armedText(t, db); got != "HOPS 3.2 added a new Sample dashboard showing what's new. Delete it any time in Settings › Dashboards." {
+	if got := armedText(t, db); got != `HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2 can do, and "Admin tools 3.2", which only you see when signed in. To change or delete them: Settings › Dashboards. Nothing else to do.` {
 		t.Fatalf("notice = %q", got)
 	}
 	// Once only: a second start adds nothing.
@@ -109,37 +109,37 @@ func TestAddSampleOnce_Upgrade(t *testing.T) {
 	}
 }
 
-// An existing old Sample keeps its name and path; the new one is "Sample 3.2" at /sample-3-2
-// (and Admin tools likewise), with ids that never clash with the old Sample's.
+// An existing dashboard keeps its name and path; the new one takes the next free name, "Sample 3.2 (2)" at
+// /sample-3-2-2 (and Admin tools likewise), with ids that never clash with the existing ones.
 func TestAddSampleOnce_NameClash(t *testing.T) {
-	old := myDashboard("sample", "sample", "/Sample")
-	admin := myDashboard("admin-tools-3-2", "Tools", "/admin-tools")
+	old := myDashboard("sample", "sample 3.2", "/Sample")
+	admin := myDashboard("admin-tools-3-2", "Tools", "/admin-tools-3-2")
 	db := upgradedDB(t, old, admin)
 	add, err := AddSampleOnce(db)
 	if err != nil || !add.Added {
 		t.Fatalf("AddSampleOnce = %+v, %v", add, err)
 	}
 	ds := storedDashboards(t, db)
-	if len(ds) != 4 || ds[0]["name"] != "sample" || ds[0]["path"] != "/Sample" {
+	if len(ds) != 4 || ds[0]["name"] != "sample 3.2" || ds[0]["path"] != "/Sample" {
 		t.Fatalf("dashboards %v", ds)
 	}
-	if ds[2]["name"] != "Sample 3.2" || ds[2]["path"] != "/sample-3-2" {
-		t.Fatalf("new Sample is %v at %v, want Sample 3.2 at /sample-3-2", ds[2]["name"], ds[2]["path"])
+	if ds[2]["name"] != "Sample 3.2 (2)" || ds[2]["path"] != "/sample-3-2-2" {
+		t.Fatalf("new Sample is %v at %v, want Sample 3.2 (2) at /sample-3-2-2", ds[2]["name"], ds[2]["path"])
 	}
-	if ds[3]["name"] != "Admin tools 3.2" || ds[3]["path"] != "/admin-tools-3-2" {
-		t.Fatalf("new Admin tools is %v at %v, want Admin tools 3.2 at /admin-tools-3-2", ds[3]["name"], ds[3]["path"])
+	if ds[3]["name"] != "Admin tools 3.2 (2)" || ds[3]["path"] != "/admin-tools-3-2-2" {
+		t.Fatalf("new Admin tools is %v at %v, want Admin tools 3.2 (2) at /admin-tools-3-2-2", ds[3]["name"], ds[3]["path"])
 	}
 	if ds[3]["id"] == "admin-tools-3-2" {
 		t.Fatal("the new Admin tools took an id already used")
 	}
-	if got := armedText(t, db); !strings.Contains(got, `"Sample 3.2"`) {
+	if got := armedText(t, db); !strings.Contains(got, `You already had dashboards called "Sample 3.2" and "Admin tools 3.2" or at their addresses, so the new ones are "Sample 3.2 (2)" and "Admin tools 3.2 (2)".`) {
 		t.Fatalf("notice %q does not name the new Sample", got)
 	}
 	// Both names taken too: numbered.
 	doc, _ := configdoc.Load(db)
 	sample, _ := SampleDoc()
 	names, err := addSampleDashboards(doc, sample)
-	if err != nil || strings.Join(names, ",") != "Sample 3.2 (2),Admin tools 3.2 (2)" {
+	if err != nil || strings.Join(names, ",") != "Sample 3.2 (3),Admin tools 3.2 (3)" {
 		t.Fatalf("third copy = %v, %v", names, err)
 	}
 }
@@ -208,7 +208,7 @@ func TestAddSampleOnce_NoDashboards(t *testing.T) {
 	if add, err := AddSampleOnce(db); err != nil || !add.Added {
 		t.Fatalf("AddSampleOnce = %+v, %v", add, err)
 	}
-	if ds := storedDashboards(t, db); len(ds) != 2 || ds[0]["path"] != "/sample" {
+	if ds := storedDashboards(t, db); len(ds) != 2 || ds[0]["path"] != "/sample-3-2" {
 		t.Fatalf("dashboards %v", ds)
 	}
 }
@@ -248,7 +248,7 @@ func TestResetAfterFailedAdd_OnePair(t *testing.T) {
 		t.Fatalf("AddSampleOnce after the reset = %+v, %v; want nothing added", add, err)
 	}
 	ds := storedDashboards(t, db)
-	if len(ds) != 2 || ds[0]["name"] != "Sample" || ds[1]["name"] != "Admin tools" {
+	if len(ds) != 2 || ds[0]["name"] != "Sample 3.2" || ds[1]["name"] != "Admin tools 3.2" {
 		t.Fatalf("after the reset: %d dashboards %v", len(ds), ds)
 	}
 	if armedText(t, db) != "" {

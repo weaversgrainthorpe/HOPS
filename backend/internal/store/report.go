@@ -67,15 +67,9 @@ func reportItemWords() map[string]func(NoticeItem) string {
 	out := map[string]func(NoticeItem) string{
 		ItemIconUnchecked:       uncheckedPictureWords("icon"),
 		ItemBackgroundUnchecked: uncheckedPictureWords("background"),
-		itemSampleDashboard: func(it NoticeItem) string {
-			return "Dashboards: HOPS added the dashboard " + quoted(it.Subject) + ", which shows what's new in HOPS 3.2. To change " +
-				"or delete it: Settings › Dashboards. Nothing else to do"
-		},
-		itemSampleRenamed: func(it NoticeItem) string {
-			return "Dashboards: HOPS added the dashboard " + quoted(it.Subject) + ", which shows what's new in HOPS 3.2. It has " +
-				"\"3.2\" in its name because you already had a dashboard with its name or address. To change or delete it: " +
-				"Settings › Dashboards. Nothing else to do"
-		},
+	}
+	for k := range sampleItemKinds { // one alone; two are one line (readyReport)
+		out[k] = func(it NoticeItem) string { return sampleAddedLine([]NoticeItem{it}) }
 	}
 	for _, k := range reportFolded {
 		out[k] = func(it NoticeItem) string {
@@ -114,7 +108,7 @@ func readyReport(n *ShownNotice) {
 		}
 		items = append(items, it)
 	}
-	n.Items = items
+	n.Items = sampleLinesAsOne(items)
 	n.Report = true
 }
 
