@@ -138,31 +138,32 @@ func classifyCheckErr(ctx context.Context, err error) checkFailure {
 	return checkFailOther
 }
 
-// couldntWords is why a part couldn't run, in plain words, for a failure that isn't damage.
-func (c *checkRun) couldntWords(err error) string {
+// couldnt is why a part couldn't run, for a failure that isn't damage: as a kind (CheckWhy…, the report's typed fact)
+// and in plain words (the page's and the notices' list).
+func (c *checkRun) couldnt(err error) (why, words string) {
 	switch classifyCheckErr(c.ctx, err) {
 	case checkFailBusy:
 		c.busy = true
-		return "HOPS's database was busy"
+		return CheckWhyBusy, "HOPS's database was busy"
 	case checkFailTimeout:
 		c.busy = true
-		return "it didn't finish within " + hopstime.DurationWords(c.timeout) + " (HOPS's database may be busy, or very large)"
+		return CheckWhyTimeout, "it didn't finish within " + hopstime.DurationWords(c.timeout) + " (HOPS's database may be busy, or very large)"
 	}
 	var f *Failure
 	switch {
 	case errors.Is(err, context.Canceled):
-		return "HOPS was stopping"
+		return CheckWhyStopping, "HOPS was stopping"
 	case errors.As(err, &f) && f.Err == nil:
-		return strings.TrimSuffix(f.What, ".")
+		return CheckWhyReadFailed, strings.TrimSuffix(f.What, ".")
 	}
 	s := strings.ToLower(err.Error())
 	switch {
 	case strings.Contains(s, "unable to open database file") || strings.Contains(s, "no such file"):
-		return "HOPS couldn't open its database file (" + plainerr.LogsHaveReason + ")"
+		return CheckWhyNotOpened, "HOPS couldn't open its database file (" + plainerr.LogsHaveReason + ")"
 	case strings.Contains(s, "permission denied"):
-		return "HOPS isn't allowed to read its database file"
+		return CheckWhyNotAllowed, "HOPS isn't allowed to read its database file"
 	}
-	return "a read failed (" + plainerr.LogsHaveReason + ")"
+	return CheckWhyReadFailed, "a read failed (" + plainerr.LogsHaveReason + ")"
 }
 
 // partFailed records that part p couldn't run (words: its name in the Unchecked list), or, when SQLite calls the
@@ -178,8 +179,9 @@ func (c *checkRun) partFailed(p *database.CheckPart, words string, err error) {
 		}
 		return
 	}
-	why := c.couldntWords(err)
+	kind, why := c.couldnt(err)
 	c.res.Unchecked = append(c.res.Unchecked, words+": "+why)
+	c.res.UncheckedFacts = append(c.res.UncheckedFacts, database.UncheckedFact{Part: p.Part, Why: kind, Detail: err.Error()})
 	p.State, p.Reason = database.PartCouldnt, why
 }
 
@@ -238,6 +240,7 @@ func (dc DatabaseCheck) Run(parent context.Context) (res database.CheckResult) {
 	}
 	if dc.NotUpgraded {
 		res.Unchecked = append(res.Unchecked, checkPartFile+": "+dataNotUpgraded)
+		res.UncheckedFacts = append(res.UncheckedFacts, database.UncheckedFact{Part: database.PartFile, Why: CheckWhyNotUpgraded})
 		notRun(dataNotUpgraded, file, tables, links, data)
 		if dc.Backups != nil {
 			extra = []database.CheckPart{{Part: database.PartOutside, State: database.PartCouldnt, Reason: dataNotUpgraded},
@@ -257,6 +260,8 @@ func (dc DatabaseCheck) Run(parent context.Context) (res database.CheckResult) {
 		} else {
 			notRun(checkNotTried, tables, links, data)
 			res.Unchecked = append(res.Unchecked, checkPartLinks+": not checked", checkPartData+": not checked")
+			res.UncheckedFacts = append(res.UncheckedFacts, database.UncheckedFact{Part: database.PartLinks, Why: CheckWhyNotTried},
+				database.UncheckedFact{Part: database.PartData, Why: CheckWhyNotTried})
 		}
 		extra = dc.extraParts(c)
 		return res

@@ -1161,6 +1161,20 @@ describe('BackupsPanel: the database check lives on Settings › Database', () =
     // Task 172: a check that couldn't run holds no clean-up any more, so the page never says it does.
     expect(unchecked.textContent).not.toMatch(/deletes no older backup|clean-up/);
   });
+
+  // Review 3.6d D2: only part of the saved data couldn't be checked, the file itself was: said as the notice and the
+  // start's report say it, never also "doesn't know whether it is sound".
+  it('a check that couldn\'t check part of the saved data says the file is sound, never "doesn\'t know"', async () => {
+    listed({
+      backups: [backup],
+      problems: [{ kind: 'database-unchecked', trigger: 'start', at: '2026-11-25T05:00:00Z', reason: "your saved data: HOPS's database was busy" }]
+    });
+    render(BackupsPanel);
+    const row = await screen.findByText(/^HOPS couldn't check part of its saved data when it started/);
+    expect(row.textContent).toContain("your saved data: HOPS's database was busy. The database file itself was checked and is sound.");
+    expect(row.textContent).not.toContain("doesn't know whether it is sound");
+    expect(row.textContent).toContain('To check again, click Check database on Settings › Database.');
+  });
 });
 
 // Task 172, after Task 187: the keep line's extra words.

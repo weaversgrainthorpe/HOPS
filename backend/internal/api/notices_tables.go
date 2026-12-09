@@ -57,6 +57,10 @@ func storedNotice(n store.ShownNotice) notice {
 			if n.Report {
 				line.Group = store.LineGroup(it.LookAt) // under its small heading (owner, 2026-12-06)
 			}
+			if strings.Contains(line.Text, store.MomentMark) {
+				// A line that names the notice's own moment (the check at start's damage: a backup from before it).
+				line.At, line.AtText = hopstime.Stamp(time.UnixMilli(n.RaisedAt)), store.MomentMark
+			}
 			if it.BackupAt != 0 && strings.Contains(line.Text, store.BackupMomentMark) {
 				// The backup named as Settings › Backups shows it: its time, with its seconds (review L16).
 				line.BackupAt, line.BackupAtText = hopstime.Stamp(time.UnixMilli(it.BackupAt)), store.BackupMomentMark

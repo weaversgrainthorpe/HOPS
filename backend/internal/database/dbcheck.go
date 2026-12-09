@@ -143,6 +143,10 @@ type CheckResult struct {
 	Findings []CheckFinding `json:"findings"`
 	// Unchecked names each part that couldn't run, with why, in plain words.
 	Unchecked []string `json:"unchecked,omitempty"`
+	// UncheckedFacts are Unchecked as facts, for the report of a start that upgraded the data or applied a restore
+	// (review 3.6d D2: typed, worded when shown, the raw words only as the line's technical side): HOPS's own, never
+	// sent.
+	UncheckedFacts []UncheckedFact `json:"-"`
 	// Skipped names the parts not run because the file is damaged: that is
 	// "damaged", never "couldn't check" (review I2).
 	Skipped []string `json:"skipped,omitempty"`
@@ -152,6 +156,12 @@ type CheckResult struct {
 	// Parts is what was checked, part by part, in the order they run: always
 	// all four (file, tables, links, data), each with its own state (Task 178).
 	Parts []CheckPart `json:"parts"`
+}
+
+// UncheckedFact is a part the check couldn't run: which (a CheckPart name), why (a kind the store words), and the raw
+// technical words (logged, never shown).
+type UncheckedFact struct {
+	Part, Why, Detail string
 }
 
 // The check's parts (Task 178), as CheckPart.Part names them.

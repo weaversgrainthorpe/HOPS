@@ -48,7 +48,12 @@ var reportFolded = []string{"restore-facts-lost", "damaged-before-restore", "res
 var reportItemLookAt = map[string]bool{
 	"restore-facts-lost": true, "pictures-removed": true, "upgrade-not-recorded": true, "upgrade-tidy-not-recorded": true,
 	ItemIconUnchecked: true, ItemBackgroundUnchecked: true,
-	ItemCheckProblems: true, ItemCheckDamaged: true, ItemCheckUnchecked: true, // the check at start (report_check.go)
+}
+
+func init() {
+	for _, k := range checkItemKinds() { // the check at start's lines (report_check.go)
+		reportItemLookAt[k] = true
+	}
 }
 
 // isReport: kind is a report's.
@@ -74,7 +79,7 @@ func reportItemWords() map[string]func(NoticeItem) string {
 		ItemIconUnchecked:       uncheckedPictureWords("icon"),
 		ItemBackgroundUnchecked: uncheckedPictureWords("background"),
 	}
-	for k, w := range checkItemWords {
+	for k, w := range checkItemWords() {
 		out[k] = w
 	}
 	for k := range sampleItemKinds { // one alone; two are one line (readyReport)

@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -200,8 +202,8 @@ func TestTheStartCheckOfAnUpgradeIsALineOfItsReport(t *testing.T) {
 	if report == nil {
 		t.Fatalf("no report: %v", ns)
 	}
-	want := fmt.Sprintf("Your saved data: HOPS checked it when it started and found %d problems. HOPS changed nothing and keeps "+
-		"making backups. To see the problems and what to do: Settings › Database.", found)
+	want := fmt.Sprintf("Your saved data: HOPS checked it when it started and found %d problems. The check changed nothing, "+
+		"and HOPS keeps making backups. To see the problems and what to do: Settings › Database.", found)
 	var line map[string]any
 	for _, raw := range report["lines"].([]any) {
 		if l := raw.(map[string]any); l["text"] == want {
@@ -323,5 +325,111 @@ func TestALaterStartsFindingsNeverGoIntoAnOldReportWithNoFile(t *testing.T) {
 	}
 	if n := noticeStarting(noticesByText(t, h, session), "HOPS found "); n == nil {
 		t.Fatal("this start's problems aren't said in a notice")
+	}
+}
+
+// reportLine is the line of report rep (a wire notice) that starts with prefix (nil: none).
+func reportLine(rep map[string]any, prefix string) map[string]any {
+	for _, raw := range rep["lines"].([]any) {
+		if l := raw.(map[string]any); strings.HasPrefix(fmt.Sprint(l["text"]), prefix) {
+			return l
+		}
+	}
+	return nil
+}
+
+// Review 3.6d D11a: the check at the start that applied a restore is a line of the restore's report (the restored data
+// keeps the fixture's tiles with no address), and no notice of its own.
+func TestTheStartCheckOfARestoreIsALineOfItsReport(t *testing.T) {
+	r, _, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	laterStart(r)
+	<-waitChecks(r)
+	ctx := context.Background()
+	made, err := r.backups.Make(ctx, store.BackupByYou, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.backups.StageRestore(ctx, made.Backup.FileName, "$2a$10$restoredrestoredrestoredrestoredrestoredrestored12"); err != nil {
+		t.Fatal(err)
+	}
+	r.dbChecks().Stop()
+	_ = storeDB.Close()
+	dir := r.config.DataDir
+	fetch := func(context.Context, string, io.Writer) error { return io.ErrUnexpectedEOF } // no network in tests
+	applied, err := store.ApplyRestore(ctx, dir, "3.2.0", fetch)
+	if err != nil || !applied.Applied() {
+		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
+	}
+	live, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "hops.db")+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = live.Close() })
+	current, _, err := store.CurrentForm(fixtureDocument(t, "v2_basic.v31.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := json.Marshal(current)
+	r2, h2, _ := setupTestRouterCfg(t, string(cur), nil, nil, dir, nil, live)
+	r2.SetStore(live)
+	r2.SetUpgradeOutcome(UpgradeOutcome{Reported: true}) // the start that applied the restore
+	found := r2.dbChecks().Facts().Problems
+	if found < 2 {
+		t.Fatalf("the restored data's tiles with no address: %d problems", found)
+	}
+	session := loginTestUser(t, h2)
+	ns := noticesByText(t, h2, session)
+	if n := noticeStarting(ns, "HOPS found "); n != nil {
+		t.Fatalf("a notice of its own beside the restore's report: %v", n)
+	}
+	report := noticeStarting(ns, "HOPS restored a backup")
+	if report == nil {
+		t.Fatalf("no restore report: %v", ns)
+	}
+	want := fmt.Sprintf("Your saved data: HOPS checked it when it started and found %d problems. The check changed nothing, "+
+		"and HOPS keeps making backups. To see the problems and what to do: Settings › Database.", found)
+	if l := reportLine(report, "Your saved data: HOPS checked it"); l == nil || l["text"] != want || l["group"] != string(store.LineGroup(true)) {
+		t.Fatalf("report %v: want the line %q to look at", report, want)
+	}
+}
+
+// Review 3.6d D11b: damage the check at an upgrade's start finds is the report's line, saying how to put it right with
+// the report's moment, and exactly one red notice (the standing condition), with no problems notice beside it.
+func TestDamageAtAnUpgradesStartIsItsReportLineAndOneRedNotice(t *testing.T) {
+	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	mustExecT(t, storeDB, `DROP TABLE trusted_proxies`)
+	r.SetUpgradeOutcome(UpgradeOutcome{Reported: true}) // the start that upgraded the data
+	session := loginTestUser(t, h)
+	ns := noticesByText(t, h, session)
+	report := noticeStarting(ns, "HOPS upgraded your data")
+	if report == nil {
+		t.Fatalf("no report: %v", ns)
+	}
+	l := reportLine(report, "Your database: HOPS checked it when it started and found it damaged.")
+	if l == nil || l["group"] != string(store.LineGroup(true)) || l["atText"] != store.MomentMark || l["at"] != report["at"] ||
+		!strings.Contains(fmt.Sprint(l["text"]), "Restore a recent backup: on Settings › Backups, click "+database.RestoreButton+
+			" on the row of one from before "+store.MomentMark+".") {
+		t.Fatalf("report %v: want the damage line, with how to put it right at the report's moment", report)
+	}
+	reds := 0
+	for _, n := range ns {
+		if n["level"] == "error" {
+			reds++
+		}
+	}
+	if reds != 1 || noticeStarting(ns, "HOPS's database is damaged.") == nil {
+		t.Fatalf("%d red notices, want the one: %v", reds, ns)
+	}
+	if n := noticeStarting(ns, "HOPS found "); n != nil {
+		t.Fatalf("a problems notice beside the damage: %v", n)
+	}
+	// The report's file says it with the moment in words.
+	files, _ := filepath.Glob(filepath.Join(r.config.DataDir, store.ReportsFolder, "*"))
+	if len(files) != 1 {
+		t.Fatalf("report files %v", files)
+	}
+	b, err := os.ReadFile(files[0])
+	if err != nil || !strings.Contains(string(b), "found it damaged. Restore a recent backup") || strings.Contains(string(b), store.MomentMark) {
+		t.Fatalf("the report's file: %s %v", b, err)
 	}
 }

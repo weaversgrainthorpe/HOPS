@@ -15,37 +15,121 @@ import (
 
 // The report's lines of the check at start (each one to look at).
 const (
-	ItemCheckProblems  = "check-problems"  // Subject: how many problems, in digits
-	ItemCheckDamaged   = "check-damaged"   // the database file is damaged
-	ItemCheckUnchecked = "check-unchecked" // Subject: what couldn't be checked, each with why ("; " between)
+	ItemCheckProblems = "check-problems" // Subject: how many problems, in digits
+	ItemCheckDamaged  = "check-damaged"  // the database file is damaged
+	// ItemCheckUnchecked starts the kinds of a part the check couldn't run: ItemCheckUnchecked + "-" + why (one of
+	// checkWhys); Subject: the part (a database.CheckPart name); Detail: the raw technical words (review 3.6d D2:
+	// typed facts, worded when shown, C7).
+	ItemCheckUnchecked = "check-unchecked"
 )
 
+// Why a part of the check couldn't run, as the report keeps it (the check's own kinds; worded by checkWhyWords).
+const (
+	CheckWhyBusy        = "busy"         // HOPS's database was busy
+	CheckWhyTimeout     = "timeout"      // the check ran out of time
+	CheckWhyStopping    = "stopping"     // HOPS was stopping
+	CheckWhyNotOpened   = "not-opened"   // the database file couldn't be opened
+	CheckWhyNotAllowed  = "not-allowed"  // HOPS may not read its database file
+	CheckWhyReadFailed  = "read-failed"  // a read failed (its technical side: the line's Detail, in HOPS's log)
+	CheckWhyNotUpgraded = "not-upgraded" // the upgrade at start failed, so the data isn't in this version's form
+	CheckWhyNotTried    = "not-tried"    // an earlier part's failure stopped it
+)
+
+// checkWhys are the reasons a part couldn't run.
+var checkWhys = []string{CheckWhyBusy, CheckWhyTimeout, CheckWhyStopping, CheckWhyNotOpened, CheckWhyNotAllowed,
+	CheckWhyReadFailed, CheckWhyNotUpgraded, CheckWhyNotTried}
+
+// checkWhyWords is why, after "because", in the reader's words: no pointer to Settings › Logs, as the report outlives
+// the log (review 3.6d D2).
+func checkWhyWords(why string) string {
+	switch why {
+	case CheckWhyBusy:
+		return "HOPS's database was busy"
+	case CheckWhyTimeout:
+		return "the check ran out of time, which happens when HOPS's database is busy or very large"
+	case CheckWhyStopping:
+		return "HOPS was stopping"
+	case CheckWhyNotOpened:
+		return "HOPS couldn't open its database file"
+	case CheckWhyNotAllowed:
+		return "HOPS isn't allowed to read its database file"
+	case CheckWhyReadFailed:
+		return "a read of the database failed"
+	case CheckWhyNotUpgraded:
+		return "HOPS couldn't bring your data to this version's form"
+	case CheckWhyNotTried:
+		return "the database file couldn't be checked first"
+	}
+	return "of a reason this HOPS doesn't recognise"
+}
+
+// fileOutPart: part is one the file's soundness rests on (the file, or the tables in it): when it couldn't run,
+// HOPS doesn't know whether the database is sound.
+func fileOutPart(part string) bool { return part == database.PartFile || part == database.PartTables }
+
+// uncheckedLine is the line of a part the check at start couldn't run, for why: the database file wasn't checked (so
+// HOPS doesn't know whether it is sound), or the file was, and only the links or the saved data weren't; said as
+// Settings › Backups says the same fact (tenet 12).
+func uncheckedLine(why string) func(NoticeItem) string {
+	return func(it NoticeItem) string {
+		because := ", because " + checkWhyWords(why)
+		const checkNow = "Settings › Database, click Check database"
+		switch {
+		case fileOutPart(it.Subject) || why == CheckWhyNotTried: // not tried: the file couldn't be checked first
+			return "Your database: HOPS couldn't check it when it started" + because + ", so it doesn't know whether it " +
+				"is sound. To check it now: " + checkNow
+		case it.Subject == database.PartLinks:
+			return "Your saved data: HOPS couldn't check the links between its records when it started" + because +
+				". The database file itself was checked and is sound. To check them now: " + checkNow
+		}
+		return "Your saved data: HOPS couldn't check it when it started" + because + ". The database file itself was " +
+			"checked and is sound. To check it now: " + checkNow
+	}
+}
+
 // checkItemWords are the words of the check's lines.
-var checkItemWords = map[string]func(NoticeItem) string{
-	ItemCheckProblems: func(it NoticeItem) string {
-		n, err := strconv.Atoi(it.Subject)
-		if err != nil || n < 1 {
-			return "Your saved data: HOPS checked it when it started and found problems. HOPS changed nothing and keeps " +
-				"making backups. To see them and what to do: Settings › Database"
-		}
-		them := "the problems"
-		if n == 1 {
-			them = "the problem"
-		}
-		return "Your saved data: HOPS checked it when it started and found " + counted.Words(n, "problem", "problems") +
-			". HOPS changed nothing and keeps making backups. To see " + them + " and what to do: Settings › Database"
-	},
-	ItemCheckDamaged: func(NoticeItem) string {
-		return "Your database: HOPS checked it when it started and found it damaged. Until that is put right HOPS makes " +
-			"no new backups and deletes no old ones; the red notice at the top of the page says how to put it right"
-	},
-	ItemCheckUnchecked: func(it NoticeItem) string {
-		return "Your database: HOPS couldn't check it when it started (" + it.Subject + "), so it doesn't know whether it " +
-			"is sound. To check it now: Settings › Database, click Check database"
-	},
+func checkItemWords() map[string]func(NoticeItem) string {
+	out := map[string]func(NoticeItem) string{
+		ItemCheckProblems: func(it NoticeItem) string {
+			n, err := strconv.Atoi(it.Subject)
+			if err != nil || n < 1 {
+				return "Your saved data: HOPS checked it when it started and found problems. The check changed nothing, " +
+					"and HOPS keeps making backups. To see them and what to do: Settings › Database"
+			}
+			them := "the problems"
+			if n == 1 {
+				them = "the problem"
+			}
+			return "Your saved data: HOPS checked it when it started and found " + counted.Words(n, "problem", "problems") +
+				". The check changed nothing, and HOPS keeps making backups. To see " + them + " and what to do: Settings › Database"
+		},
+		// The red notice's own steps (damagedNoticeText), as the report is read in its downloaded file too, where there
+		// is no red notice (review 3.6d D7): the moment is the report's (MomentMark), the start that found it.
+		ItemCheckDamaged: func(NoticeItem) string {
+			return "Your database: HOPS checked it when it started and found it damaged. Restore a recent backup: on " +
+				"Settings › Backups, click " + database.RestoreButton + " on the row of one from before " + MomentMark +
+				". Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is " +
+				"on Settings › Database"
+		},
+	}
+	for _, why := range checkWhys {
+		out[ItemCheckUnchecked+"-"+why] = uncheckedLine(why)
+	}
+	return out
+}
+
+// checkItemKinds are the kinds of the check's lines (every one to look at).
+func checkItemKinds() []string {
+	var out []string
+	for k := range checkItemWords() {
+		out = append(out, k)
+	}
+	return out
 }
 
 // StartCheckItems are the report's lines for res, the check at start (none: it found nothing and checked it all).
+// A database file that wasn't checked is its one "couldn't check" line (HOPS doesn't know whether the database is
+// sound, so the parts after it add nothing).
 func StartCheckItems(res database.CheckResult) []NoticeItem {
 	if res.Physical == database.PhysicalDamaged {
 		return []NoticeItem{{Kind: ItemCheckDamaged, Subject: "damaged"}}
@@ -63,15 +147,13 @@ func StartCheckItems(res database.CheckResult) []NoticeItem {
 	if others > 0 {
 		items = append(items, NoticeItem{Kind: ItemCheckProblems, Subject: strconv.Itoa(others)})
 	}
-	if len(res.Unchecked) > 0 {
-		subject := ""
-		for i, u := range res.Unchecked {
-			if i > 0 {
-				subject += "; "
-			}
-			subject += u
+	for _, u := range res.UncheckedFacts {
+		if fileOutPart(u.Part) {
+			return append(items, NoticeItem{Kind: ItemCheckUnchecked + "-" + u.Why, Subject: u.Part, Detail: u.Detail})
 		}
-		items = append(items, NoticeItem{Kind: ItemCheckUnchecked, Subject: subject})
+	}
+	for _, u := range res.UncheckedFacts {
+		items = append(items, NoticeItem{Kind: ItemCheckUnchecked + "-" + u.Why, Subject: u.Part, Detail: u.Detail})
 	}
 	return items
 }
