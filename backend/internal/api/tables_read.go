@@ -57,9 +57,9 @@ type UpgradeOutcome struct {
 // upgrade's own (backupHint).
 const UpgradeFailedKind = "upgrade"
 
-// SetStore makes the dashboard reads come from the new tables in db (start-up converted the data), and checks
-// that every picture they point at has its file (review 1, finding 11: until Check database moves over, a
-// missing one is said in a notice, never only drawn as the plain icon).
+// SetStore makes the dashboard reads come from the new tables in db (start-up converted the data) and starts their
+// backups. A picture whose file is missing is found by the check at start (SetUpgradeOutcome; phase 3.6d) and said
+// as its problems are, never only drawn as the plain icon.
 func (r *Router) SetStore(db *sql.DB) {
 	r.storeDB = db
 	r.startBackups()
@@ -420,8 +420,8 @@ var pictureExtTypes = map[string]string{"png": "image/png", "jpg": "image/jpeg",
 // servePictures serves /pictures/<sha256>.<ext> of a picture an icon or background uses from the data folder's pictures/, with today's asset headers
 // (the sandbox CSP; nosniff on every answer, csp.go), so an SVG can never run as a page. Anything not named as
 // HOPS names its pictures is a 404, as is a file that is missing: the page then shows the plain icon (or
-// what's behind), as for a missing uploaded icon today, and the admin's start-up notice names it (SetStore;
-// Check database names it once it moves over to the new tables).
+// what's behind), as for a missing uploaded icon today, and the database check names it, with where it is used
+// (the check at start and Check database: Settings › Database).
 func (r *Router) servePictures(w http.ResponseWriter, req *http.Request) {
 	name := strings.TrimPrefix(req.URL.Path, picturesPrefix)
 	sha, ext, ok := strings.Cut(name, ".")

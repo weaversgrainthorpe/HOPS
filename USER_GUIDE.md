@@ -3703,8 +3703,8 @@ What you may see:
   in HOPS, or a link tile with no address. A tile has **Locate** and
   **Edit…**; a dashboard, tab or folder has **Locate**. An amber notice in
   Settings says how many there are and when HOPS found them (*HOPS found 2
-  problems in your saved data on …. HOPS changed nothing and keeps making
-  backups.*), with where to see them. When HOPS finds them as it starts after
+  problems in your saved data on 9 Dec 2026, 10:15. HOPS changed nothing and
+  keeps making backups.*), with where to see them. When HOPS finds them as it starts after
   an update or a restore, they are a line of that report instead.
 - **A red notice: HOPS's database is damaged.** HOPS keeps running, but it
   makes no new backups and deletes no old ones, so a damaged copy never

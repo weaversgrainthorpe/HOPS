@@ -25,8 +25,8 @@ import (
 // hold the data (SetStore), the list, Create backup, pin, Delete, the download archive, Add a backup from a
 // file, Clean up now and the leftovers are answered by store.BackupService, on hops.db and its backups
 // folder. HOPS backs the tables up when it starts, before each change to them (gate), and cleans up after
-// each backup and once a day. Restoring a backup, Check database and the damaged copies kept aside are still
-// the old code's until their own parts (3.6b, 3.6c).
+// each backup and once a day. Restoring a backup (since 3.6b) and Check database (since 3.6d: db_check_tables.go)
+// are the store's too.
 
 // startBackups takes the data folder's backup service (the one start-up used, so what its backups couldn't do
 // is shown) and ties it to Number of backups kept.
@@ -256,8 +256,8 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 		out.Retention.CleanupWaitUntil = hopstime.MillisText(facts.CleanupWaitUntil)
 		out.Retention.CleanupWaitUnread = r.cleanupWaitUnread
 	}
-	// What the old code still keeps (the database's health, until phase 3.6d) and what the backup service couldn't
-	// do, in one list.
+	// The database's health (the new tables' check), what the old code still keeps about its own file, and what the
+	// backup service couldn't do, in one list.
 	health, _ := r.healthProblems(req.Context()) // health that can't be read: its notice, at the top of the page
 	problems := append(append(health, oldManagerWire(oldManagerStill(r.backupManager.Problems()))...), backupFactProblems(facts)...)
 	pending := facts.StartupPendingSince != 0

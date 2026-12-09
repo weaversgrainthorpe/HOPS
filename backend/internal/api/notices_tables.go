@@ -32,7 +32,8 @@ import (
 //     it clamped or left out;
 //   - the old manager's own reports about its copy of the old data (a restore, its notices file, the HOPS that
 //     last ran it): the store's restore notices say what happened to the data in use. Its database-health facts
-//     stay until Check database moves to the new tables (phase 3.6d).
+//     aren't shown either: since phase 3.6d the database's health is the new tables' check's (healthProblems); only
+//     its own file's start-up facts are (oldManagerStillKinds).
 
 // storedNoticePrefix starts the id of a notice that is a row of the store's notices (its number follows).
 const storedNoticePrefix = "stored-"

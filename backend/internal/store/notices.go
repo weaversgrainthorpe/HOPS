@@ -33,7 +33,8 @@ import (
 //
 // Since phase 3.6c the admin's notices on the new tables come from here (api's notices_tables.go); the old code's
 // armed_notices, dismissed_notices and once_markers are its own, on its copy of the old data, until phase 3.12
-// removes it (the old manager's backups/.notices.json holds only its health facts there until phase 3.6d).
+// removes it (the old manager's backups/.notices.json holds only its health facts about that copy, which the admin's
+// notices no longer show since phase 3.6d: the database's health is db_health's).
 
 // What a notice is about, which decides whether a restore carries it (decision 10).
 const (
