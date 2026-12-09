@@ -425,7 +425,7 @@
                   <li><strong>Light</strong></li>
                   <li><strong>Auto</strong> follows your device, so it goes dark when the device does.</li>
                 </ul>
-                <p>The two <strong>A</strong> buttons in the top bar make text smaller or bigger (on a phone, they're in the ☰ menu).</p>
+                <p>The 2 <strong>A</strong> buttons in the top bar make text smaller or bigger (on a phone, they're in the ☰ menu).</p>
                 <p>Both are kept in this browser only, so a wall screen and your laptop can each have their own.</p>
               </div>
             </div>

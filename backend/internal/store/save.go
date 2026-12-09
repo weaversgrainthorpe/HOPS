@@ -914,7 +914,7 @@ func ruleFromMessage(msg string) string {
 		case "dashboards.path":
 			return "its address is already used by another dashboard; choose another"
 		}
-		return "two of its parts were given the same place; " + reloadAndRetry
+		return "2 of its parts were given the same place; " + reloadAndRetry
 	}
 	if m := notNullFailed.FindStringSubmatch(msg); m != nil {
 		if w, ok := colWords(m[1], m[2]); ok {

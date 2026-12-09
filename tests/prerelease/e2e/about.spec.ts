@@ -8,8 +8,8 @@ import { closeContext } from '../helpers';
 const FEATURES = [
   'Everything set in the browser: no config files',
   'Multiple dashboards, each with its own tabs',
-  'Folders inside folders, in seven looks',
-  'Tiles in five sizes: drag and drop, tick several, undo and redo',
+  'Folders inside folders, in 7 looks',
+  'Tiles in 5 sizes: drag and drop, tick several, undo and redo',
   'Link, SSH, SSH script and note tiles',
   'Run scripts on your computers through the HOPS helper',
   'Search every dashboard; keyboard navigation',

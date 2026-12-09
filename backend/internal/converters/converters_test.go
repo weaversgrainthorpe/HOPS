@@ -57,7 +57,7 @@ func TestDetectFormatProblems(t *testing.T) {
 		problem FormatProblem
 		want    []string
 	}{
-		{"powershell-wrapped Dashy sample", sample, ProblemPowerShell, []string{"PowerShell lines wrapped around it (first and last lines)", "Delete those two lines"}},
+		{"powershell-wrapped Dashy sample", sample, ProblemPowerShell, []string{"PowerShell lines wrapped around it (first and last lines)", "Delete those 2 lines"}},
 		{"powershell, double quotes", []byte("@\"\nsections: []\n\"@\n"), ProblemPowerShell, nil},
 		{"not yaml", []byte("title: ok\nbad: [unclosed\n"), ProblemUnreadable, []string{"HOPS couldn't read line", "isn't YAML or JSON"}},
 		{"tab-indented", []byte("a:\n\tb: 1\n"), ProblemUnreadable, []string{"line 2 (`b: 1`)"}},

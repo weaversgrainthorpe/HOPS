@@ -61,7 +61,7 @@ func formatProblem(data []byte) *FormatError {
 	}
 	if (first == "@'" || first == `@"`) && (strings.HasPrefix(last, "'@") || strings.HasPrefix(last, `"@`)) {
 		return &FormatError{ProblemPowerShell, "This file has PowerShell lines wrapped around it (first and last lines). " +
-			"Delete those two lines, or run it in PowerShell to make the real file, then import that."}
+			"Delete those 2 lines, or run it in PowerShell to make the real file, then import that."}
 	}
 	if first == "" {
 		return &FormatError{ProblemEmpty, "The file is empty: there is nothing in it to import. Choose the file again; if it is empty on disk, save or export it again."}

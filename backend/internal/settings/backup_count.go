@@ -162,7 +162,7 @@ func (s *Service) moveRetention() error {
 		return err
 	}
 	if m.Upgraded {
-		slog.Info("the three backup settings were moved to one, Number of backups kept", "component", "settings",
+		slog.Info("the 3 backup settings were moved to one, Number of backups kept", "component", "settings",
 			"to", m.To, "from_max_count", m.FromMaxCount, "unmapped", m.Unmapped)
 	}
 	s.backupMove = m

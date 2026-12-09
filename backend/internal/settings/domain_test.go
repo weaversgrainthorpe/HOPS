@@ -37,7 +37,7 @@ func TestDiscoveryDomainSetting(t *testing.T) {
 		"exa mple.com":                   "no spaces",
 		"192.0.2.10":                     "an address, not a domain",
 		"*.example.com":                  "without *.",
-		"example..com":                   "two dots together",
+		"example..com":                   "2 dots together",
 		".example.com":                   "start with a dot",
 		"-bad.example.com":               "hyphen",
 		"exa_mple.com":                   `"_" can't be in it`,

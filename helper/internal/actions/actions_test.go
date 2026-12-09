@@ -190,7 +190,7 @@ func testListDuplicateNamesLinux(t *testing.T) {
 	if got := actionMap(l); !equalMaps(got, wantActions) {
 		t.Errorf("actions = %v, want %v", got, wantActions)
 	}
-	const dup = "two files have this name"
+	const dup = "2 files have this name"
 	ig := ignoredMap(l)
 	if ig["backup.sh"] != dup || ig["backup"] != dup {
 		t.Errorf("ignored = %v, want both backup files as %q", ig, dup)
@@ -203,7 +203,7 @@ func testListDuplicateNamesLinux(t *testing.T) {
 
 // Windows names are case-insensitive.
 func testListDuplicateNamesWindows(t *testing.T) {
-	const dup = "two files have this name"
+	const dup = "2 files have this name"
 	wdir := t.TempDir()
 	write(t, wdir, "Backup.bat", 0o644)
 	write(t, wdir, "backup.ps1", 0o644)

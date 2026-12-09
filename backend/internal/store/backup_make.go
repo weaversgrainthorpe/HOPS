@@ -450,7 +450,7 @@ func (s *BackupService) newName(ctx context.Context, madeAt int64, reason, upgra
 			return name, nil
 		}
 	}
-	return "", makeFailed("naming the new backup", errors.New("a thousand backups in one second"))
+	return "", makeFailed("naming the new backup", errors.New("1,000 backups in one second"))
 }
 
 // checkBackupCopy checks the scrubbed copy at path before it is kept: sound, in this HOPS's form, and which

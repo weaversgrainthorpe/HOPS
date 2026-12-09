@@ -116,7 +116,7 @@ func TestImport_CantReadReasons(t *testing.T) {
 		data  []byte
 		wants []string
 	}{
-		"powershell": {sample, []string{"PowerShell lines wrapped around it", "Delete those two lines"}},
+		"powershell": {sample, []string{"PowerShell lines wrapped around it", "Delete those 2 lines"}},
 		"not yaml":   {[]byte("title: x\n\tbad: [\n"), []string{"couldn't read line", "isn't YAML or JSON"}},
 		"empty list": {[]byte("[]"), []string{"empty"}},
 		"empty map":  {[]byte("{}"), []string{"empty"}},

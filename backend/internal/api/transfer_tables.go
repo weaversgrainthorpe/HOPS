@@ -21,7 +21,7 @@ import (
 const (
 	transferSourceGone = "The dashboard you are moving or copying from is no longer on HOPS. Reload the page."
 	transferTargetGone = "The dashboard you are moving or copying to is no longer on HOPS. Reload the page."
-	undoGone           = "Can't undo the move: one of its two dashboards no longer exists. Nothing was changed."
+	undoGone           = "Can't undo the move: one of its 2 dashboards no longer exists. Nothing was changed."
 )
 
 // transferSide is one of the two dashboards as stored, and the revision the page made its change from.

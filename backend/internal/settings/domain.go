@@ -69,7 +69,7 @@ func CheckDomain(v string) error {
 // dots), or "" when it is fine.
 func domainLabelProblem(label string) string {
 	if label == "" {
-		return "A domain can't start with a dot or have two dots together: " + domainExample + "."
+		return "A domain can't start with a dot or have 2 dots together: " + domainExample + "."
 	}
 	if len(label) > 63 {
 		return "Each part of a domain between dots has at most 63 characters."

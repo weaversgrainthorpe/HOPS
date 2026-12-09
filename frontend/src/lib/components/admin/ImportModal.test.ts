@@ -468,7 +468,7 @@ describe('ImportModal preview', () => {
   it("renders the PowerShell-wrapped file as HOPS can't import it, saying why", async () => {
     vi.mocked(api.previewImport).mockRejectedValue(
       httpError(
-        'Not imported: This file has PowerShell lines wrapped around it (first and last lines). Delete those two lines, or run it in PowerShell to make the real file, then import that. Nothing was imported.',
+        'Not imported: This file has PowerShell lines wrapped around it (first and last lines). Delete those 2 lines, or run it in PowerShell to make the real file, then import that. Nothing was imported.',
         400
       )
     );

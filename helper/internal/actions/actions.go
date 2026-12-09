@@ -30,7 +30,7 @@ import (
 const (
 	ReasonNotScript = "not a script type HOPS runs"
 	ReasonHidden    = "hidden file"
-	ReasonDuplicate = "two files have this name"
+	ReasonDuplicate = "2 files have this name"
 	// ReasonUnreadable prefixes the OS error for an entry that can't be
 	// inspected (a broken link, a permission error).
 	ReasonUnreadable = "can't be read: "

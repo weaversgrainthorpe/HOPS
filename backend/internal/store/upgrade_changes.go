@@ -161,7 +161,7 @@ func valueChecks(name string) []Check {
 		{"a number " + name + "_value is a number", k + " IS NOT '" + valueKindNumber + "' OR (" + number(v) + ")"},
 		{"a picture-data " + name + "_value is a size in bytes", k + " IS NOT '" + valueKindPictureData + "' OR (" + v +
 			" GLOB '[0-9]*' AND " + v + " NOT GLOB '*[^0-9]*')"},
-		{"a pair " + name + "_value is two numbers or -, with a comma", k + " NOT IN ('" + valueKindPerPage + "', '" +
+		{"a pair " + name + "_value is 2 numbers or -, with a comma", k + " NOT IN ('" + valueKindPerPage + "', '" +
 			valueKindSize + "') OR (" + v + " GLOB '?*,?*' AND " + v + " NOT GLOB '*[^0-9.eE+,-]*' AND " + v +
 			" NOT GLOB '*,*,*')"},
 	}
