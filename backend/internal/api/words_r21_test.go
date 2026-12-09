@@ -19,7 +19,7 @@ func TestDataFolderNoticesSayWhereAboutIs(t *testing.T) {
 	at := time.Date(2026, 12, 7, 16, 0, 0, 0, time.UTC)
 	const page = "7 Dec 2026, 16:00"
 	shown := func(p database.BackupProblem) string {
-		return strings.ReplaceAll(backupProblemNotice(p).Text, store.MomentMark, page)
+		return strings.ReplaceAll(backupProblemNotice(oldManagerWire([]database.BackupProblem{p})[0]).Text, store.MomentMark, page)
 	}
 
 	attic := shown(database.BackupProblem{Kind: database.ProblemAtticDeleteFailed, At: at, Reason: "the disk is full"})

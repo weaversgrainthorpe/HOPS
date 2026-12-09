@@ -33,7 +33,7 @@ func TestNoticesCarryTheirMoment(t *testing.T) {
 	kinds := []string{database.ProblemBackupFailed, database.ProblemRotationFailed, database.ProblemRestoreFailed,
 		database.ProblemCeilingDeleted, database.ProblemRestoreRecovered, database.ProblemRestoreImages, database.ProblemJournalMode, "something-new"}
 	for _, k := range kinds {
-		n := backupProblemNotice(database.BackupProblem{Kind: k, At: at, Trigger: "startup", Reason: "why it happened"})
+		n := backupProblemNotice(store.BackupProblem{Kind: k, At: hopstime.Stamp(at), Trigger: "startup", Reason: "why it happened"})
 		if n.At != wantAt || n.AtText == "" || !strings.Contains(n.Text, n.AtText) {
 			t.Errorf("%s: at %q, atText %q, text %q", k, n.At, n.AtText, n.Text)
 		}
@@ -68,7 +68,7 @@ func TestNoNoticeWritesItsMomentInWords(t *testing.T) {
 	for _, k := range []string{database.ProblemBackupFailed, database.ProblemRotationFailed, database.ProblemRestoreFailed,
 		database.ProblemCeilingDeleted, database.ProblemRestoreRecovered, database.ProblemRestoreImages, database.ProblemJournalMode,
 		database.ProblemUpgradeBackupFailed, database.ProblemDatabaseDamaged, "something-new"} {
-		check(k, backupProblemNotice(database.BackupProblem{Kind: k, At: at, Trigger: "startup", Reason: "why it happened"}))
+		check(k, backupProblemNotice(store.BackupProblem{Kind: k, At: hopstime.Stamp(at), Trigger: "startup", Reason: "why it happened"}))
 	}
 	n, _ := sweepFactNotice(store.BackupFacts{Sweep: &store.SweepFact{At: at.UnixMilli(), NotRemoved: []store.NotRemoved{{File: "a.png", Why: "w"}}}})
 	check("sweep", n)

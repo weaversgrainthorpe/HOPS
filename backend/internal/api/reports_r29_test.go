@@ -123,8 +123,22 @@ func TestAReportThatCouldntBeWrittenSaysSoAndIsStillWhole(t *testing.T) {
 		!strings.Contains(rep.Text, "Download") {
 		t.Fatalf("doesn't say it: %q", rep.Text)
 	}
-	if len(rep.Lines) != len(before.Lines) {
-		t.Fatalf("%d lines, before %d", len(rep.Lines), len(before.Lines))
+	// Whole: every line it had, plus (since 3.6d) the start check's line, as the fixture has tiles with no address.
+	had := map[string]bool{}
+	for _, l := range rep.Lines {
+		had[l.Text] = true
+	}
+	for _, l := range before.Lines {
+		if !had[l.Text] {
+			t.Fatalf("line lost: %q", l.Text)
+		}
+	}
+	found := false
+	for _, l := range rep.Lines {
+		found = found || strings.HasPrefix(l.Text, "Your saved data: HOPS checked it when it started and found ")
+	}
+	if len(rep.Lines) != len(before.Lines)+1 || !found {
+		t.Fatalf("%d lines, before %d, want the start check's line too: %+v", len(rep.Lines), len(before.Lines), rep.Lines)
 	}
 }
 

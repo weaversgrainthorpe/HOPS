@@ -111,8 +111,10 @@ func TestDatabaseCheck_StoredDataProblems(t *testing.T) {
 	for _, n := range cfg.Notices {
 		if strings.HasPrefix(n.ID, "backup-"+database.ProblemDatabaseProblems) {
 			// Task 172: the problem list is on Settings › Database, and the notice links there.
-			found = n.Level == "warning" && strings.Contains(n.Text, "Settings › Database lists them") &&
-				strings.Contains(n.Text, "Backups are still made") && n.Link != nil && n.Link.Href == "/settings/database"
+			// Task R3.6d: the owner's words (2026-12-08).
+			found = n.Level == "warning" && strings.HasPrefix(n.Text, "HOPS found 3 problems in your saved data on ") &&
+				strings.HasSuffix(n.Text, ". HOPS changed nothing and keeps making backups. To see the problems and what to do: Settings › Database.") &&
+				n.Link != nil && n.Link.Href == "/settings/database"
 		}
 	}
 	if !found {

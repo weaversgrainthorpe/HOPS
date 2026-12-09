@@ -250,6 +250,17 @@ func firstCleanupDeletes(n int) string {
 var oldManagerStillKinds = map[string]bool{database.ProblemTempFilesLeft: true, database.ProblemJournalMode: true,
 	database.ProblemAppIcons: true}
 
+// oldManagerWire is the old manager's problems as the notices and Settings › Backups read problems (the one copy of
+// its fields left: the old manager and this go at phase 3.12).
+func oldManagerWire(ps []database.BackupProblem) []store.BackupProblem {
+	out := make([]store.BackupProblem, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, store.BackupProblem{Kind: p.Kind, Trigger: p.Trigger, At: hopstime.Stamp(p.At), Reason: p.Reason,
+			Count: p.Count, FileUnchecked: p.FileUnchecked, BackupAt: p.BackupAt})
+	}
+	return out
+}
+
 // oldManagerStill keeps the old manager's problems that are still shown on the tables path (oldManagerStillKinds).
 func oldManagerStill(ps []database.BackupProblem) []database.BackupProblem {
 	var out []database.BackupProblem

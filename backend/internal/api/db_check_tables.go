@@ -156,7 +156,7 @@ func (r *Router) recheckTablesAfterChange() {
 // damaged, the problems in your saved data are not said apart (the red notice says the check's list is on
 // Settings › Database, and that HOPS makes no new backups). unread: the database's health couldn't be read, so
 // whether it is damaged can't be said (its own notice; never "not damaged").
-func (r *Router) healthProblems(ctx context.Context) (ps []database.BackupProblem, unread bool) {
+func (r *Router) healthProblems(ctx context.Context) (ps []store.BackupProblem, unread bool) {
 	c := r.dbChecks()
 	if c == nil {
 		return nil, false
@@ -168,18 +168,14 @@ func (r *Router) healthProblems(ctx context.Context) (ps []database.BackupProble
 	}
 	f := c.Facts()
 	if d := st.Damaged; d != nil {
-		since, ok := hopstime.Parse(d.Since)
-		if !ok {
-			since = time.Now()
-		}
-		ps = append(ps, database.BackupProblem{Kind: database.ProblemDatabaseDamaged, At: since, Reason: d.Reason})
+		ps = append(ps, store.BackupProblem{Kind: database.ProblemDatabaseDamaged, At: d.Since, Reason: d.Reason})
 	} else if f.Problems > 0 && !unread && !f.ProblemsAt.Equal(r.reportedCheckAt) {
-		ps = append(ps, database.BackupProblem{Kind: database.ProblemDatabaseProblems, Trigger: f.ProblemsTrigger,
-			At: f.ProblemsAt, Count: f.Problems, Reason: counted.Words(f.Problems, "problem", "problems")})
+		ps = append(ps, store.BackupProblem{Kind: database.ProblemDatabaseProblems, Trigger: f.ProblemsTrigger,
+			At: hopstime.Stamp(f.ProblemsAt), Count: f.Problems, Reason: counted.Words(f.Problems, "problem", "problems")})
 	}
 	if len(f.Unchecked) > 0 && !f.UncheckedAt.Equal(r.reportedCheckAt) { // this start's report says it, or a notice does
-		ps = append(ps, database.BackupProblem{Kind: database.ProblemDatabaseUnchecked, Trigger: f.UncheckedTrigger,
-			At: f.UncheckedAt, Reason: strings.Join(f.Unchecked, "; "), FileUnchecked: f.FileUnchecked})
+		ps = append(ps, store.BackupProblem{Kind: database.ProblemDatabaseUnchecked, Trigger: f.UncheckedTrigger,
+			At: hopstime.Stamp(f.UncheckedAt), Reason: strings.Join(f.Unchecked, "; "), FileUnchecked: f.FileUnchecked})
 	}
 	return ps, unread
 }

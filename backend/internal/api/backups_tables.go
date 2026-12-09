@@ -129,8 +129,8 @@ func backupRow(b store.ListedBackup) store.BackupRow {
 
 // backupFactProblems are the service's facts as the problems Settings › Backups and the notices show, in the
 // kinds they have always had.
-func backupFactProblems(f store.BackupFacts) []database.BackupProblem {
-	var out []database.BackupProblem
+func backupFactProblems(f store.BackupFacts) []store.BackupProblem {
+	var out []store.BackupProblem
 	one := func(b *store.BackupFact, kind string) {
 		if b == nil {
 			return
@@ -138,14 +138,14 @@ func backupFactProblems(f store.BackupFacts) []database.BackupProblem {
 		if kind == "" {
 			kind = b.Kind
 		}
-		out = append(out, database.BackupProblem{Kind: kind, Trigger: b.Reason, At: time.UnixMilli(b.At),
+		out = append(out, store.BackupProblem{Kind: kind, Trigger: b.Reason, At: hopstime.Stamp(time.UnixMilli(b.At)),
 			Reason: strings.TrimSuffix(b.Why, ".")})
 	}
 	one(f.Backup, "")
 	one(f.UpgradeBackup, database.ProblemUpgradeBackupFailed)
 	if u := f.Unchecked; u != nil {
-		out = append(out, database.BackupProblem{Kind: database.ProblemDatabaseUnchecked, Trigger: database.CheckBeforeBackup,
-			At: time.UnixMilli(u.At), Reason: u.Why, FileUnchecked: u.FileUnchecked})
+		out = append(out, store.BackupProblem{Kind: database.ProblemDatabaseUnchecked, Trigger: database.CheckBeforeBackup,
+			At: hopstime.Stamp(time.UnixMilli(u.At)), Reason: u.Why, FileUnchecked: u.FileUnchecked})
 	}
 	if rf := f.Rotation; rf != nil {
 		reason := rf.Why
@@ -167,13 +167,13 @@ func backupFactProblems(f store.BackupFacts) []database.BackupProblem {
 				reason += "; the other " + counted.Text(rf.Deleted) + " were deleted"
 			}
 		}
-		out = append(out, database.BackupProblem{Kind: database.ProblemRotationFailed, At: time.UnixMilli(rf.At), Reason: reason,
-			Count: rf.Deleted})
+		out = append(out, store.BackupProblem{Kind: database.ProblemRotationFailed, At: hopstime.Stamp(time.UnixMilli(rf.At)), Reason: reason,
+			Count: rf.Deleted, Backups: notDeleted(rf.Failed)})
 	}
 	if sw := f.Sweep; sw != nil {
 		// Count: how many picture files it couldn't delete (0: the sweep couldn't run at all). The page leads
 		// with the moment and the count; the reason is why, and what to do.
-		p := database.BackupProblem{Kind: ProblemPictureSweep, At: time.UnixMilli(sw.At)}
+		p := store.BackupProblem{Kind: ProblemPictureSweep, At: hopstime.Stamp(time.UnixMilli(sw.At))}
 		if sw.Failed != "" {
 			// The lead ("HOPS couldn't clear out …") is the page's; the cause is in HOPS's log (logged as it failed).
 			p.Reason = sweepFailedWhy
@@ -259,7 +259,7 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	// What the old code still keeps (the database's health, until phase 3.6d) and what the backup service couldn't
 	// do, in one list.
 	health, _ := r.healthProblems(req.Context()) // health that can't be read: its notice, at the top of the page
-	problems := append(append(health, oldManagerStill(r.backupManager.Problems())...), backupFactProblems(facts)...)
+	problems := append(append(health, oldManagerWire(oldManagerStill(r.backupManager.Problems()))...), backupFactProblems(facts)...)
 	pending := facts.StartupPendingSince != 0
 	if pending {
 		out.StartupPending = true
@@ -278,7 +278,7 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	switch {
 	case list.FolderMissing && len(list.Backups) > 0:
 		// Said whenever the folder is gone, rows or not: every row's file is then missing (B2).
-		problems = append(problems, database.BackupProblem{Kind: ProblemNoBackups, At: now, Reason: "HOPS's backups folder " +
+		problems = append(problems, store.BackupProblem{Kind: ProblemNoBackups, At: hopstime.Stamp(now), Reason: "HOPS's backups folder " +
 			"isn't in its data folder, so none of the backups listed below can be restored or downloaded (" + dataFolderHow +
 			"). If it was moved, or the disk it is on isn't connected, put it back and reload this page. If it is gone for " +
 			"good, Create backup, above, makes the folder again with a new backup."})
@@ -290,18 +290,10 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 			reason = "There are no backups HOPS can restore: the ones listed are files HOPS has no details of, or backups whose " +
 				"file is gone, though HOPS takes one every time it starts and before every save. Create backup, above, makes one now."
 		}
-		problems = append(problems, database.BackupProblem{Kind: ProblemNoBackups, At: now, Reason: reason})
+		problems = append(problems, store.BackupProblem{Kind: ProblemNoBackups, At: hopstime.Stamp(now), Reason: reason})
 	}
 	// The restore's outcome, from the store's notices (phase 3.6c), first.
-	out.Problems = append(make([]store.BackupProblem, 0, len(problems)), r.storedRestoreProblems(req.Context())...)
-	for _, p := range problems {
-		sent := store.BackupProblem{Kind: p.Kind, Trigger: p.Trigger, At: hopstime.Stamp(p.At),
-			Reason: p.Reason, Count: p.Count, FileUnchecked: p.FileUnchecked, BackupAt: p.BackupAt}
-		if rf := facts.Rotation; p.Kind == database.ProblemRotationFailed && rf != nil && len(rf.Failed) > 0 {
-			sent.Backups = notDeleted(rf.Failed)
-		}
-		out.Problems = append(out.Problems, sent)
-	}
+	out.Problems = append(append([]store.BackupProblem{}, r.storedRestoreProblems(req.Context())...), problems...)
 	// Clean up now shows only when it would delete something; a count that can't be worked out isn't sent, and
 	// the page shows the button (its preview says why).
 	if plan, perr := r.backups.Plan(req.Context()); perr == nil {

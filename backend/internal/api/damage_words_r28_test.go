@@ -1,6 +1,8 @@
 package api
 
 import (
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +15,7 @@ import (
 // log has it, from where the damage was found; Settings › Database lists it).
 func TestDamagedNotice_HasNoCheckWords(t *testing.T) {
 	const found = "row 7 missing from index idx_items"
-	n := backupProblemNotice(database.BackupProblem{Kind: database.ProblemDatabaseDamaged, At: time.Unix(1, 0), Reason: found})
+	n := backupProblemNotice(store.BackupProblem{Kind: database.ProblemDatabaseDamaged, At: hopstime.Stamp(time.Unix(1, 0)), Reason: found})
 	if strings.Contains(n.Text, found) || strings.Contains(n.Text, "damaged (") {
 		t.Errorf("the check's words are shown: %q", n.Text)
 	}

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"strings"
 	"testing"
 	"time"
@@ -9,7 +11,7 @@ import (
 )
 
 func TestBackupProblemNotice_JournalMode(t *testing.T) {
-	n := backupProblemNotice(database.BackupProblem{Kind: database.ProblemJournalMode, At: time.Now(),
+	n := backupProblemNotice(store.BackupProblem{Kind: database.ProblemJournalMode, At: hopstime.Stamp(time.Now()),
 		Reason: "the database is using journal mode \"delete\" instead of WAL (data folder /x)"})
 	if n.Level != "warning" || !n.Sticky {
 		t.Errorf("want a sticky warning, got %+v", n)
@@ -22,7 +24,7 @@ func TestBackupProblemNotice_JournalMode(t *testing.T) {
 // Task 154: the app icons' start-up step (a failed re-sort, or Other apps that can't be used) is a
 // sticky warning for the admin, in its own words.
 func TestBackupProblemNotice_AppIcons(t *testing.T) {
-	n := backupProblemNotice(database.BackupProblem{Kind: database.ProblemAppIcons, At: time.Now(),
+	n := backupProblemNotice(store.BackupProblem{Kind: database.ProblemAppIcons, At: hopstime.Stamp(time.Now()),
 		Reason: "HOPS couldn't sort its app icons into categories when it started (disk full)"})
 	if n.Level != "warning" || !n.Sticky {
 		t.Errorf("want a sticky warning, got %+v", n)

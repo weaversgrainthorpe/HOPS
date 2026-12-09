@@ -1,6 +1,8 @@
 package api
 
 import (
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +17,7 @@ func TestRestoreInstructionsNameTheRestoreButton(t *testing.T) {
 		"the damaged-database notice":  damagedNoticeText("1 Dec 2026, 06:00"),
 		"a manual backup's refusal":    damagedBackupText(),
 		"Clean up now's held answer":   cleanupHeldText(nil),
-		"a backup refused, its notice": backupProblemNotice(database.BackupProblem{Kind: database.ProblemBackupRefused, Trigger: "startup", At: time.Unix(1, 0), Reason: "part of the file can't be read"}).Text,
+		"a backup refused, its notice": backupProblemNotice(store.BackupProblem{Kind: database.ProblemBackupRefused, Trigger: "startup", At: hopstime.Stamp(time.Unix(1, 0)), Reason: "part of the file can't be read"}).Text,
 	} {
 		if !strings.Contains(text, "click the circular-arrow button (Restore) on ") || strings.Contains(text, "click Restore") {
 			t.Errorf("%s: %q", name, text)

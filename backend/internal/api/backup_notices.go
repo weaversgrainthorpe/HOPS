@@ -7,10 +7,12 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -122,12 +124,19 @@ func backupRefusedWhat(trigger string) string {
 // backupProblemNotice renders one problem as a warning notice. Its text names
 // when it happened in the HOPS time zone; the notice also carries that moment
 // (RFC 3339), so the page shows it in the Date and time style.
-func backupProblemNotice(p database.BackupProblem) notice {
-	return withMoment(backupProblemWords(p), p.At)
+func backupProblemNotice(p store.BackupProblem) notice {
+	return withMoment(backupProblemWords(p), problemAt(p))
+}
+
+// problemAt is when p happened (HOPS wrote it with hopstime.Stamp, so it always reads back; were it not to, the
+// notice keeps the moment's mark rather than a wrong moment).
+func problemAt(p store.BackupProblem) time.Time {
+	t, _ := hopstime.Parse(p.At)
+	return t
 }
 
 // backupProblemWords is the notice for one problem, marking where its moment goes (store.MomentMark).
-func backupProblemWords(p database.BackupProblem) notice {
+func backupProblemWords(p store.BackupProblem) notice {
 	at := store.MomentMark
 	var text string
 	switch p.Kind {
@@ -144,7 +153,7 @@ func backupProblemWords(p database.BackupProblem) notice {
 	case database.ProblemRestoreFailed:
 		// A report of what happened (the stage is set aside, not retried): dismissible.
 		return notice{
-			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
 			Text: fmt.Sprintf("The restore you asked for couldn't be applied when HOPS restarted (%s): %s. HOPS is still running on "+
 				"the data it had before the restore. You can try the restore again from Settings › Backups.", at, p.Reason),
 			Level: "warning",
@@ -152,7 +161,7 @@ func backupProblemWords(p database.BackupProblem) notice {
 	case database.ProblemCeilingDeleted:
 		// A 3.0/3.1 report carried across the upgrade (Task 172 review #5): dismissible.
 		return notice{
-			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
 			Text: fmt.Sprintf("%s (%s). That was under the old backup settings, before HOPS kept one number, Number of backups kept.",
 				capitalize(p.Reason), at),
 			Level: "warning",
@@ -160,7 +169,7 @@ func backupProblemWords(p database.BackupProblem) notice {
 	case database.ProblemVersionNote:
 		// What HOPS couldn't read or record about the HOPS that last ran (Task 199): dismissible.
 		return notice{
-			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
 			Text:  fmt.Sprintf("%s (%s).", p.Reason, at),
 			Level: "warning",
 			Link:  backupsPageLink,
@@ -168,14 +177,14 @@ func backupProblemWords(p database.BackupProblem) notice {
 	case database.ProblemRestoreRecovered, database.ProblemNoticesUnreadable:
 		// Reports of what happened: dismissible.
 		return notice{
-			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
 			Text:  fmt.Sprintf("%s (%s).", capitalize(p.Reason), at),
 			Level: "warning",
 		}
 	case database.ProblemRestoreImages, database.ProblemAtticIndexRebuilt, database.ProblemRestoreBackgrounds:
 		// A report of what a restore found: dismissible.
 		return notice{
-			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
 			Text:  fmt.Sprintf("%s (%s).", p.Reason, at),
 			Level: "warning",
 		}
@@ -192,7 +201,7 @@ func backupProblemWords(p database.BackupProblem) notice {
 	case database.ProblemDatabaseDamaged:
 		// Red (Task 169): HOPS keeps running, so the admin can reach the restore.
 		return notice{
-			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
 			Text:   damagedNoticeText(at),
 			Level:  "error",
 			Sticky: true,
@@ -201,7 +210,7 @@ func backupProblemWords(p database.BackupProblem) notice {
 		}
 	case database.ProblemDatabaseProblems:
 		return notice{
-			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
 			Text:   databaseProblemsText(p.Count, at),
 			Level:  "warning",
 			Sticky: true,
@@ -228,7 +237,7 @@ func backupProblemWords(p database.BackupProblem) notice {
 				"To check again, click Check database in Settings › Database.", when, at, p.Reason)
 		}
 		return notice{
-			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
 			Text:   text,
 			Level:  "warning",
 			Sticky: true,
@@ -236,17 +245,17 @@ func backupProblemWords(p database.BackupProblem) notice {
 		}
 	case database.ProblemBackupSkippedBusy:
 		text = fmt.Sprintf("HOPS didn't make a backup before a save (%s): %s, so the save went ahead without one. The next save makes one.", at, p.Reason)
-		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
+		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
 	case database.ProblemMarkUnwritten:
-		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: fmt.Sprintf("%s (%s).", p.Reason, at), Level: "warning", Link: backupsPageLink}
+		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()), Text: fmt.Sprintf("%s (%s).", p.Reason, at), Level: "warning", Link: backupsPageLink}
 	case database.ProblemOverNumber:
 		// A state now (not a moment): HOPS couldn't count its backups.
 		text = p.Reason
-		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
+		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
 	case database.ProblemDamagedCopyKept:
 		// A report of what was done: dismissible (the copy itself stays listed on the page).
 		return notice{
-			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
 			Text:  fmt.Sprintf("%s (%s)", p.Reason, at),
 			Level: "warning",
 			Link:  backupsPageLink,
@@ -255,14 +264,14 @@ func backupProblemWords(p database.BackupProblem) notice {
 		// What the check found is in HOPS's log, not here (review R26-3).
 		text = fmt.Sprintf("%s wasn't made (%s), because HOPS's database is damaged. HOPS kept every older backup. "+
 			"Restore a recent one: on Settings › Backups, click "+database.RestoreButton+" on the row of the one you want.", backupRefusedWhat(p.Trigger), at)
-		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "error", Sticky: true, Link: backupsPageLink}
+		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()), Text: text, Level: "error", Sticky: true, Link: backupsPageLink}
 	case database.ProblemNoticesUnsaved:
 		text = fmt.Sprintf("%s (%s). Check that HOPS can write to its backups folder.", capitalize(p.Reason), at)
 	default:
 		text = fmt.Sprintf("A backup problem at %s: %s.", at, p.Reason)
 	}
 	return notice{
-		ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+		ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
 		Text:   text,
 		Level:  "warning",
 		Sticky: true,
@@ -272,7 +281,7 @@ func backupProblemWords(p database.BackupProblem) notice {
 // upgradeFailedText is the notice for the start's safety backup before an upgrade that couldn't be made
 // (Task 199): a backup made later doesn't stand for it; the next start takes it. held: the start's data
 // changes waited for it (review 1, I1), and the notice says which.
-func upgradeFailedText(p database.BackupProblem, at string, held bool) string {
+func upgradeFailedText(p store.BackupProblem, at string, held bool) string {
 	also := ""
 	if held {
 		also = ", so HOPS didn't copy in or remove pictures from other sites either; it does once a backup is made"
@@ -288,14 +297,14 @@ func (r *Router) backupNotices(signedIn bool) []notice {
 		return nil
 	}
 	var out []notice
-	problems := r.backupManager.Problems()
+	problems := oldManagerWire(r.backupManager.Problems())
 	var sweep *notice
 	if r.backups != nil {
 		// The backups of the tables say their own facts; of the old manager's (about its copy of the old data) only
 		// what the old code still runs (oldManagerStill). The picture sweep's is worded for the banner
 		// (sweepFactNotice), not as the page's row.
 		facts := r.backups.Facts()
-		problems = oldManagerStill(problems)
+		problems = oldManagerWire(oldManagerStill(r.backupManager.Problems()))
 		health, unread := r.healthProblems(context.Background())
 		if unread {
 			out = append(out, healthUnreadNotice())

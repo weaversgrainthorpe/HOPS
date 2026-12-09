@@ -7,6 +7,8 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"hash/crc32"
 	"image"
 	"image/color"
@@ -248,7 +250,7 @@ func TestUploadArchiveLegacyAndTampered(t *testing.T) {
 }
 
 func TestRestoreImagesNoticeIsShownAndDismissible(t *testing.T) {
-	n := backupProblemNotice(database.BackupProblem{Kind: database.ProblemRestoreImages, At: time.Now(),
+	n := backupProblemNotice(store.BackupProblem{Kind: database.ProblemRestoreImages, At: hopstime.Stamp(time.Now()),
 		Reason: "After the restore, 1 picture the restored data uses couldn't be found anywhere and will show as broken: icons/x.png"})
 	if n.Sticky || !strings.Contains(n.Text, "icons/x.png") {
 		t.Fatalf("notice %+v", n)
@@ -256,12 +258,12 @@ func TestRestoreImagesNoticeIsShownAndDismissible(t *testing.T) {
 	if kind, ok := dismissibleBackupNotice(n.ID); !ok || kind != database.ProblemRestoreImages {
 		t.Fatal("not dismissible")
 	}
-	ir := backupProblemNotice(database.BackupProblem{Kind: database.ProblemAtticIndexRebuilt, At: time.Now(), Reason: "The attic index was missing; HOPS rebuilt it"})
+	ir := backupProblemNotice(store.BackupProblem{Kind: database.ProblemAtticIndexRebuilt, At: hopstime.Stamp(time.Now()), Reason: "The attic index was missing; HOPS rebuilt it"})
 	if kind, ok := dismissibleBackupNotice(ir.ID); ir.Sticky || !ok || kind != database.ProblemAtticIndexRebuilt || !strings.Contains(ir.Text, "rebuilt") {
 		t.Fatalf("index-rebuilt notice %+v", ir)
 	}
 	for _, k := range []string{database.ProblemAtticBlocked, database.ProblemAtticDeleteFailed, database.ProblemAtticLarge} {
-		n := backupProblemNotice(database.BackupProblem{Kind: k, At: time.Now(), Reason: "why it happened"})
+		n := backupProblemNotice(store.BackupProblem{Kind: k, At: hopstime.Stamp(time.Now()), Reason: "why it happened"})
 		if !n.Sticky || !strings.Contains(strings.ToLower(n.Text), "why it happened") || strings.HasPrefix(n.Text, "A backup problem") {
 			t.Errorf("%s: %+v", k, n)
 		}
