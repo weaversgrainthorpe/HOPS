@@ -197,22 +197,6 @@ func TestReaderLineSettingsBothForms(t *testing.T) {
 	}
 }
 
-// L11: a number brought up to the setting's least says so, and asks nothing ("To keep fewer" can't be done).
-func TestReaderLineBackupsAtTheLeast(t *testing.T) {
-	const how = "Settings › Global settings › Backups › Number of backups kept, change it, and click Save."
-	c := Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "1", New: "3", Release: "3.1"}
-	wantLine(t, c, "Backups: HOPS keeps your newest 3 backups, plus every one you pin. Before, it kept your newest 1, "+
-		"but HOPS now keeps at least 3. HOPS 3.2 sets this with one setting, where 3.1 had several. Nothing to do. To "+
-		"change it: "+how)
-	if c.LookAt() {
-		t.Fatal("it asks nothing")
-	}
-	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "0", New: "3", Release: "3.1"},
-		"Backups: HOPS keeps your newest 3 backups, plus every one you pin. Before, it didn't keep a set number, but "+
-			"HOPS now keeps at least 3. HOPS 3.2 sets this with one setting, where 3.1 had several. Nothing to do. To "+
-			"change it: "+how)
-}
-
 // L12: keeping by age has gone: when the deleting starts, and that pinned ones are kept.
 func TestReaderLineBackupsByAge(t *testing.T) {
 	const how = "Settings › Global settings › Backups › Number of backups kept, change it, and click Save."
@@ -222,13 +206,6 @@ func TestReaderLineBackupsByAge(t *testing.T) {
 			"than 30 days; HOPS 3.2 doesn't keep backups by age, so a day after the upgrade it starts deleting the "+
 			"older ones that aren't pinned. HOPS 3.2 sets this with one setting, where 3.1 had several. To keep a "+
 			"backup: Settings › Backups, click its pin. To change it: "+how)
-	// The number changed as well (brought up to the least): both said.
-	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "1", New: "3", Count: 30,
-		Release: "3.0"},
-		"Backups: HOPS keeps your newest 3 backups, plus every one you pin. Before, it kept your newest 1 and every "+
-			"backup newer than 30 days; HOPS 3.2 doesn't keep backups by age, so a day after the upgrade it starts "+
-			"deleting the older ones that aren't pinned. HOPS 3.2 sets this with one setting, where 3.0 had several. To "+
-			"keep a backup: Settings › Backups, click its pin. To change it: "+how)
 }
 
 // L13: "may look a little different" only for what shows; a length of time says no more than its new value.

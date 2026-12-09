@@ -877,8 +877,9 @@ INSERT OR REPLACE INTO app_settings (key, value) VALUES ('backup.keep_count', '7
 		t.Fatalf("backup count %v", v)
 	}
 	c := changeFor(t, out, ChangeBackupNumber, settings.KeyBackupCount)
-	if w := c.Words(); !strings.Contains(w, "Backups: HOPS keeps your newest 100 backups, plus every one you pin, as before. HOPS 3.2 sets "+
-		"this with one setting, where an earlier build of HOPS 3.2 had several.") || strings.Contains(w, "5000") {
+	// The release it names is not checked: no released HOPS wrote this data (review L2, "impossible cases are not fixed").
+	if w := c.Words(); !strings.Contains(w, "Backups: HOPS keeps your newest 100 backups, plus every one you pin, as before.") ||
+		strings.Contains(w, "5000") {
 		t.Fatalf("%q", w)
 	}
 }

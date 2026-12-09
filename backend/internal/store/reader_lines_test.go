@@ -41,35 +41,7 @@ func TestReaderLineBackups(t *testing.T) {
 	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "25", New: "25", Release: "3.0"},
 		"Backups: HOPS keeps your newest 25 backups, plus every one you pin, as before. HOPS 3.2 sets this with one "+
 			"setting, where 3.0 had several. Nothing to do. To change it: "+how)
-	// HOPS couldn't tell the release.
-	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "10", New: "10"},
-		"Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2 sets this with one "+
-			"setting, where your older HOPS had several. Nothing to do. To change it: "+how)
-	// Brought up to today's least, kept by age, capped, unreadable: TestReaderLineBackupsAtTheLeast,
-	// TestReaderLineBackupsByAge, TestReaderLineBackupsAtTheMost, TestReaderLineBackupsUnreadable.
-}
-
-// The old "Always keep the newest" couldn't be read: the number first, then that it may not be what the admin had.
-func TestReaderLineBackupsUnreadable(t *testing.T) {
-	c := Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "10", New: "10", Reason: reasonUnreadable,
-		Release: "3.1"}
-	wantLine(t, c, "Backups: HOPS keeps your newest 10 backups, plus every one you pin. HOPS couldn't read how many 3.1 "+
-		"kept, so check this is the number you want. HOPS 3.2 sets this with one setting, where 3.1 had several. To "+
-		"change it: Settings › Global settings › Backups › Number of backups kept, change it, and click Save.")
-	if !c.LookAt() {
-		t.Fatal("it asks the admin to check")
-	}
-}
-
-// More than the setting's most (never from released data: 3.0 and 3.1 kept at most 100 by number): the number first,
-// that older ones go, and how to keep one; never "To keep more", which can't be done.
-func TestReaderLineBackupsAtTheMost(t *testing.T) {
-	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "5000", New: "1000", Release: "3.1"},
-		"Backups: HOPS keeps your newest 1,000 backups, plus every one you pin. Before, it kept your newest 5,000, but "+
-			"HOPS now keeps at most 1,000, so a day after the upgrade it starts deleting the older ones that aren't "+
-			"pinned. HOPS 3.2 sets this with one setting, where 3.1 had several. To keep an older backup: Settings › "+
-			"Backups, click its pin. To change it: Settings › Global settings › Backups › Number of backups kept, "+
-			"change it, and click Save.")
+	// Kept by age as well: TestReaderLineBackupsByAge. The other shapes can't come from released data (review L2).
 }
 
 // Line 2, settings: one line, information only (owner, 2026-12-09, "much better": the defaults and changed-by-you

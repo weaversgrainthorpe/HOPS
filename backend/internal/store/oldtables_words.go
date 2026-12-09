@@ -235,56 +235,24 @@ func globalSetting(key string) string {
 const backupNumberHow = "Settings › Global settings › Backups › Number of backups kept, change it, and click Save"
 
 // backupNumberWords is the backups line (owner, 2026-12-09, "yes": "says it used to be 3, its now 10, then 10 is what
-// it was before??"; "too complicated and wordy - simplify"): the number HOPS keeps first, then what changed in plain
-// words, then that one setting does it now where the older release had several (never a bare count of settings, which
-// reads like a count of backups), "Nothing to do" only where true, and the one "To change it" step. New is the number
-// now, Old what the older HOPS kept by number, Count the days "Also keep every backup newer than" kept as well (0:
-// none), Reason unreadable when "Always keep the newest" couldn't be read, Release the release the data came from.
+// it was before??"; "too complicated and wordy - simplify"): the number HOPS keeps first, "as before" (3.0 and 3.1 kept
+// a number from 3 to 100, which 3.2 keeps as it was), then that one setting does it now where the older release had
+// several (never a bare count of settings, which reads like a count of backups), and the one "To change it" step. Two
+// shapes only, both from a plain 3.0 or 3.1 install: the same number, "Nothing to do"; and the same number when
+// "Also keep every backup newer than" kept more by age (Count, its days), which has gone. New is the number, Release
+// the release the data came from.
 func backupNumberWords(c Change) string {
-	n := counted.Text(numberOf(c.New))
-	before := numberOf(c.Old)
-	rel := backupRelease(c.Release)
-	keeps := "Backups: HOPS keeps your newest " + n + " backups, plus every one you pin"
-	several := "HOPS 3.2 sets this with one setting, where " + rel + " had several. "
+	keeps := "Backups: HOPS keeps your newest " + counted.Text(numberOf(c.New)) + " backups, plus every one you pin"
+	several := "HOPS 3.2 sets this with one setting, where " + c.Release + " had several. "
 	change := "To change it: " + backupNumberHow
-	// Review L12: when the deleting starts (the first clean-up waits a day: once_done first-cleanup-wait).
-	const deleting = "so a day after the upgrade it starts deleting the older ones that aren't pinned. "
-	switch {
-	case c.Reason == reasonUnreadable:
-		return keeps + ". HOPS couldn't read how many " + rel + " kept, so check this is the number you want. " + several +
-			change
-	case c.Count > 0:
-		was := "Before, it also kept every backup newer than "
-		if before != numberOf(c.New) {
-			was = "Before, it kept your newest " + counted.Text(before) + " and every backup newer than "
-		}
-		return keeps + ". " + was + hopstime.DurationWords(time.Duration(c.Count)*24*time.Hour) + "; HOPS 3.2 doesn't " +
-			"keep backups by age, " + deleting + several + "To keep a backup: Settings › Backups, click its pin. " + change
-	case before > numberOf(c.New):
-		// Only from data no released HOPS wrote: 3.0 and 3.1 kept at most 100 by number.
-		return keeps + ". Before, it kept your newest " + counted.Text(before) + ", but HOPS now keeps at most " + n + ", " +
-			deleting + several + "To keep an older backup: Settings › Backups, click its pin. " + change
-	case before < numberOf(c.New):
-		// Brought up to the setting's least (review L11): it asks nothing. Never from released data either: 3.0 and 3.1's
-		// least was 3, today's too.
-		was := "Before, it kept your newest " + counted.Text(before)
-		if before == 0 {
-			was = "Before, it didn't keep a set number"
-		}
-		return keeps + ". " + was + ", but HOPS now keeps at least " + n + ". " + several + nothingToDo + ". " + change
+	if c.Count > 0 {
+		// Review L12: when the deleting starts (the first clean-up waits a day: once_done first-cleanup-wait).
+		return keeps + ". Before, it also kept every backup newer than " +
+			hopstime.DurationWords(time.Duration(c.Count)*24*time.Hour) + "; HOPS 3.2 doesn't keep backups by age, so a " +
+			"day after the upgrade it starts deleting the older ones that aren't pinned. " + several +
+			"To keep a backup: Settings › Backups, click its pin. " + change
 	}
 	return keeps + ", as before. " + several + nothingToDo + ". " + change
-}
-
-// backupRelease names the release the old data came from as the backups line says it (owner, 2026-12-09: "where 3.1
-// had several"): its number for 3.0 and 3.1, else as olderHOPSRelease names it ("your older HOPS" when HOPS couldn't
-// tell).
-func backupRelease(r string) string {
-	switch r {
-	case "", releaseHOPS2, releaseHOPS32Dev:
-		return olderHOPSRelease(r)
-	}
-	return r
 }
 
 // numberOf is a stored number (text or number) as an int; 0 for none.

@@ -261,15 +261,14 @@ func (c *oldConv) backupCount(old map[string]string, set map[string]any) error {
 	}
 	keep, hadKeep := old[oldKeyBackupKeepCount]
 	ceiling, hadMax := old[oldKeyBackupMaxCount]
-	n, before, unreadable := settings.OldBackupNumber(keep, ceiling, hadKeep, hadMax, d.Min, d.Max)
+	// Released data always reads (3.0 and 3.1 refused anything but a number from 3 to 100 kept, at most its "Never keep
+	// more than"), so n is what it kept before (review L2: impossible cases are not worded).
+	n, before, _ := settings.OldBackupNumber(keep, ceiling, hadKeep, hadMax, d.Min, d.Max)
 	if strconv.Itoa(n) != strings.TrimSpace(fmt.Sprint(d.Default)) {
 		set[col] = n
 	}
 	ch := Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: strconv.Itoa(n), Old: strconv.Itoa(before),
 		Release: c.out.Release}
-	if unreadable {
-		ch.Reason = reasonUnreadable
-	}
 	if days, err := strconv.Atoi(strings.TrimSpace(old[oldKeyBackupKeepDays])); err == nil && days > 0 {
 		ch.Count = days
 	}

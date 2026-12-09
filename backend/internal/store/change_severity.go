@@ -48,8 +48,7 @@ func (c Change) LookAt() bool {
 	case ChangeAddressGiven:
 		return c.Reason == reasonAddressTakenAgain
 	case ChangeBackupNumber:
-		// Brought up to the least (Old < New) asks nothing (review L11).
-		return c.Reason == reasonUnreadable || c.Count > 0 || numberOf(c.Old) > numberOf(c.New)
+		return c.Count > 0 // keeping by age has gone: "To keep a backup"; the same number asks nothing
 	case ChangeV2Setting:
 		return c.Field != configdoc.V2SearchHotkey // the others changed what the reader sees, and say how (review L5)
 	case ChangeSettingDropped:
