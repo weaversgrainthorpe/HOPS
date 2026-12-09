@@ -186,7 +186,7 @@ func TestReaderLineSettingsBothForms(t *testing.T) {
 		want  bool
 	}{
 		{Change{Kind: ChangeLeftovers, Count: 2}, false},
-		{Change{Kind: ChangeBackupNumber, Old: "10", New: "10"}, true},
+		{Change{Kind: ChangeBackupNumber, New: "10"}, true},
 		{Change{Kind: ChangeV2Setting, Field: configdoc.V2SearchHotkey, Old: "k"}, true},
 		{Change{Kind: ChangeSettingDefault, Field: "upload.max_bytes_icon"}, true},
 	} {
@@ -200,7 +200,7 @@ func TestReaderLineSettingsBothForms(t *testing.T) {
 // L12: keeping by age has gone: when the deleting starts, and that pinned ones are kept.
 func TestReaderLineBackupsByAge(t *testing.T) {
 	const how = "Settings › Global settings › Backups › Number of backups kept, change it, and click Save."
-	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "10", New: "10", Count: 30,
+	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: "10", Count: 30,
 		Release: "3.1"},
 		"Backups: HOPS keeps your newest 10 backups, plus every one you pin. Before, it also kept every backup newer "+
 			"than 30 days; HOPS 3.2 doesn't keep backups by age, so a day after the upgrade it starts deleting the "+

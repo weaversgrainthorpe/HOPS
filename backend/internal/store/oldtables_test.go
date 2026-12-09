@@ -409,7 +409,7 @@ UPDATE app_settings SET value = '20' WHERE key = 'backup.keep_count'`)
 	if v := rowSetting(t, db, "backup_count"); v != int64(20) {
 		t.Fatalf("backup count %v", v)
 	}
-	if c := changeFor(t, out, ChangeBackupNumber, settings.KeyBackupCount); numberOf(c.New) != 20 || numberOf(c.Old) != 20 {
+	if c := changeFor(t, out, ChangeBackupNumber, settings.KeyBackupCount); numberOf(c.New) != 20 || c.Old != nil {
 		t.Fatalf("%+v", c)
 	}
 	for _, c := range out.Changes {
@@ -864,22 +864,5 @@ func TestOldUnreadableWords(t *testing.T) {
 	var f *Failure
 	if !errors.As(err, &f) || strings.Contains(f.What, "(icons)") || strings.Contains(f.What, "Settings") || !strings.Contains(f.Technical, "icons") {
 		t.Fatalf("%+v", err)
-	}
-}
-
-// Review S12: the move to one backup number names the number HOPS uses, never an older value it couldn't keep
-// (3.2-dev data whose own Number of backups kept was out of range).
-func TestTheBackupNumberLineNamesTheNumberInUse(t *testing.T) {
-	db := oldDB(t, "3.2-dev", adminRow, `UPDATE app_settings SET value = '5000' WHERE key = 'backup.count';
-INSERT OR REPLACE INTO app_settings (key, value) VALUES ('backup.keep_count', '7')`)
-	out := mustUpgradeOld(t, db, OldHOPS32Dev)
-	if v := rowSetting(t, db, "backup_count"); v != nil {
-		t.Fatalf("backup count %v", v)
-	}
-	c := changeFor(t, out, ChangeBackupNumber, settings.KeyBackupCount)
-	// The release it names is not checked: no released HOPS wrote this data (review L2, "impossible cases are not fixed").
-	if w := c.Words(); !strings.Contains(w, "Backups: HOPS keeps your newest 100 backups, plus every one you pin, as before.") ||
-		strings.Contains(w, "5000") {
-		t.Fatalf("%q", w)
 	}
 }

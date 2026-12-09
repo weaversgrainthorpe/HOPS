@@ -235,8 +235,8 @@ func oldNumber(d settings.Definition, v string) (int, bool) {
 
 // backupCount: 3.0 and 3.1's three backup settings → Number of backups kept, the number the old settings actually
 // kept (owner, 2026-12-05: "what it actually had"; settings.OldBackupNumber, the one rule, shared with the old
-// code's own move): one line says it all, with the number before and any keeping by age that has gone; the three
-// old settings have no lines of their own. A 3.2 build's data that already has the number keeps it.
+// code's own move): one line says it all, with the number HOPS keeps (the same number the old settings kept) and any
+// keeping by age that has gone; the three old settings have no lines of their own.
 func (c *oldConv) backupCount(old map[string]string, set map[string]any) error {
 	moved := false
 	for _, k := range []string{oldKeyBackupKeepCount, oldKeyBackupKeepDays, oldKeyBackupMaxCount} {
@@ -250,25 +250,15 @@ func (c *oldConv) backupCount(old map[string]string, set map[string]any) error {
 	c.out.BackupSettingsMoved = true
 	d, _ := definitionFor(settings.KeyBackupCount)
 	col := settingColumns[settings.KeyBackupCount]
-	if _, chosen := old[settings.KeyBackupCount]; chosen {
-		// The number in effect (the value set, else the default: never an older value that wasn't kept, review S12).
-		n := fmt.Sprint(d.Default)
-		if v, ok := set[col]; ok {
-			n = fmt.Sprint(v)
-		}
-		c.note(Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: n, Old: n, Release: c.out.Release})
-		return nil
-	}
 	keep, hadKeep := old[oldKeyBackupKeepCount]
 	ceiling, hadMax := old[oldKeyBackupMaxCount]
 	// Released data always reads (3.0 and 3.1 refused anything but a number from 3 to 100 kept, at most its "Never keep
 	// more than"), so n is what it kept before (review L2: impossible cases are not worded).
-	n, before, _ := settings.OldBackupNumber(keep, ceiling, hadKeep, hadMax, d.Min, d.Max)
+	n, _, _ := settings.OldBackupNumber(keep, ceiling, hadKeep, hadMax, d.Min, d.Max)
 	if strconv.Itoa(n) != strings.TrimSpace(fmt.Sprint(d.Default)) {
 		set[col] = n
 	}
-	ch := Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: strconv.Itoa(n), Old: strconv.Itoa(before),
-		Release: c.out.Release}
+	ch := Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: strconv.Itoa(n), Release: c.out.Release}
 	if days, err := strconv.Atoi(strings.TrimSpace(old[oldKeyBackupKeepDays])); err == nil && days > 0 {
 		ch.Count = days
 	}

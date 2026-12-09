@@ -34,11 +34,11 @@ func wantLine(t *testing.T, c Change, want string) {
 func TestReaderLineBackups(t *testing.T) {
 	const how = "Settings › Global settings › Backups › Number of backups kept, change it, and click Save."
 	// As it kept before (3.1's defaults: the newest 10): the owner's approved words, word for word.
-	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "10", New: "10", Release: "3.1"},
+	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: "10", Release: "3.1"},
 		"Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2 sets this with one "+
 			"setting, where 3.1 had several. Nothing to do. To change it: "+how)
 	// The release the old data came from, as the code works it out.
-	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "25", New: "25", Release: "3.0"},
+	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: "25", Release: "3.0"},
 		"Backups: HOPS keeps your newest 25 backups, plus every one you pin, as before. HOPS 3.2 sets this with one "+
 			"setting, where 3.0 had several. Nothing to do. To change it: "+how)
 	// Kept by age as well: TestReaderLineBackupsByAge. The other shapes can't come from released data (review L2).
