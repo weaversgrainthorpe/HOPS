@@ -1065,6 +1065,21 @@ def scan_coming_soon(root: Path, opts) -> Outcome:
                    f"{len(files)} source files, {len(docs)} user docs (CHANGELOG and ROADMAP left out)")
 
 
+import counts_in_digits  # noqa: E402  (scripts/lib, beside this file: the counts-in-digits guard, Ruling R30)
+
+
+def scan_counts_in_digits(root: Path, opts) -> Outcome:
+    code, docs = counts_in_digits.in_scope(repo_files(root))
+    f = []
+    for rel in code + docs:
+        for n, cat, text in counts_in_digits.scan_file(rel, (root / rel).read_text(encoding="utf-8", errors="replace")):
+            f.append(Finding(rel, n, cat, text))
+    if not opts.canary and (len(code) < 100 or len(docs) < 6):
+        return Outcome(couldnt=f"read only {len(code)} source files and {len(docs)} guides: HOPS's words aren't all there")
+    return Outcome(f, f"{len(code)} source files (frontend/src, backend/internal, helper), {len(docs)} guides "
+                      f"(CHANGELOG's unreleased entry only); {len(counts_in_digits.ALLOW)} allowed lines, each with its reason")
+
+
 BARE_ADMIN = re.compile(r"""["'`>][^"'`<]*\b(run (it |this |them |the \w+ )?as (an )?administrator|"""
                         r"""as an administrator|with administrator rights|(use|using|with) sudo)\b""", re.I)
 HOW = re.compile(r"right-click|Start\b|search|Terminal|PowerShell|Command Prompt|sudo \S|click Yes|enter an "
@@ -1956,6 +1971,14 @@ GUARDS: list[Guard] = [
            ("a later version", {"USER_GUIDE.md": "This will be added in a future release.\n"}, None)],
           [("a plain sentence", {"USER_GUIDE.md": "This shows soon after you save.\n"}, None)],
           "Finish it, or leave it out; never announce it."),
+    Guard("counts-in-digits", "Ruling R30", "UI, server and helper strings; the guides; CHANGELOG's unreleased entry",
+          counts_in_digits.__doc__.split("What it does NOT catch (say so; review covers it):")[1].split('"""')[0].strip()
+          .replace("\n  - ", " ").replace("\n    ", " ").lstrip("- "),
+          scan_counts_in_digits,
+          [(why, {rel: text}, None) for why, rel, text in counts_in_digits.MUST_FLAG],
+          [(why, {rel: text}, None) for why, rel, text in counts_in_digits.MUST_NOT_FLAG],
+          "Write the count in digits (3 backups, 2 tiles) and 1,000 or more with its comma (1,825); \"one\" stays a "
+          "word only where it means \"a single\". In code, count through formatCount / counted.Text."),
     Guard("bare-instruction", "Ruling R5", "UI, server and helper strings", "instructions other than admin/sudo ones",
           scan_bare_instruction,
           [("run as administrator, no how", {"frontend/src/a.ts": "export const m = 'Run it as administrator.';\n"}, None)],
