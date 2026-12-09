@@ -597,7 +597,8 @@ func (s *BackupService) SweepBackupTemps() error {
 	var failed []string
 	for _, e := range entries {
 		n := e.Name()
-		if !strings.HasPrefix(n, backupTempPrefix) && !strings.HasPrefix(n, archiveTempPrefix) && !strings.HasPrefix(n, uploadTempPrefix) {
+		if !strings.HasPrefix(n, backupTempPrefix) && !strings.HasPrefix(n, archiveTempPrefix) && !strings.HasPrefix(n, uploadTempPrefix) &&
+			!strings.HasPrefix(n, checkTempPrefix) {
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(s.Dir(), n)); err != nil {

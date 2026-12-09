@@ -212,8 +212,10 @@ type UncheckedBackup struct {
 	// CreatedAt is when it was made, UTC with a Z; "" when its details
 	// couldn't be read (then it has no date to name it by).
 	CreatedAt string `json:"createdAt,omitempty"`
-	// Kind is what made it (BackupInfo.Kind).
+	// Kind is what made it: the backup's stored reason (the new tables), or BackupInfo.Kind (the old manager).
 	Kind string `json:"kind,omitempty"`
+	// UpgradeTo is the version an upgrade backup was made for (the new tables; "" otherwise).
+	UpgradeTo string `json:"upgradeTo,omitempty"`
 	// Rest: the check was stopped, and this stands for the backups not reached.
 	Rest bool `json:"rest,omitempty"`
 	// Why it couldn't be checked, in plain words.

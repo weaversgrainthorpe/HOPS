@@ -385,3 +385,9 @@ func nullMoment(n int64) any {
 	}
 	return n
 }
+
+// ClearBackupDamaged removes a backup's damaged mark: Check database found its file sound.
+func ClearBackupDamaged(ctx context.Context, db *sql.DB, id int64) error {
+	return updateBackup(ctx, db, id, "removing the backup's damaged mark",
+		`UPDATE backups SET damaged_at = NULL, damage_detail = NULL WHERE id = ?`, id)
+}
