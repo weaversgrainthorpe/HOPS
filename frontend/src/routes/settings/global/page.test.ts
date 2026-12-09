@@ -646,7 +646,7 @@ describe('/settings/global tick boxes and units', () => {
 		await waitFor(() => expect(unit.textContent).toBe('seconds'));
 		// The tag and the limits line say the unit too, big values in a bigger unit (the row is changed, so its
 		// tag is "Changed (default …)"; the small print is the range alone).
-		expect(rowOf(read).querySelector('.meta')!.textContent).toBe('Can be set from 1 second up to 1 hour');
+		expect(rowOf(read).querySelector('.meta')!.textContent).toBe('Can be set from 1 second to 1 hour');
 		expect(rowOf(read).querySelector('[data-testid="default-http.read_timeout_seconds"]')).toBeNull();
 		expect(rowOf(read).querySelector('[data-testid="changed-http.read_timeout_seconds"]')!.textContent).toBe('Changed (default 1 minute)');
 		// Counts have a unit too.
@@ -659,7 +659,7 @@ describe('/settings/global tick boxes and units', () => {
 
 	// Ruling R30 (owner, 2026-12-09): the limits line of a count says "3 to 1,000 backups", and 1,000 or more has its
 	// comma (Number of backups kept, owner "yes please use"; Largest backup you can upload, owner "ok": "1,024 MB").
-	it('the limits lines: 3 to 1,000 backups, and up to 1,024 MB', async () => {
+	it('the limits lines, one form "from X to Y": 3 to 1,000 backups, 1 MB to 1,024 MB', async () => {
 		const KEPT = { key: 'backup.count', value: '100', default: '100', type: 'int', min: 3, max: 1000, description: 'Kept', restartRequired: false };
 		const UP = { key: 'upload.max_bytes_backup', value: String(500 * 1048576), default: String(500 * 1048576), type: 'bytes', min: 1048576, max: 1024 * 1048576, description: 'Up', restartRequired: false };
 		listSettings.mockResolvedValue({ settings: [KEPT, UP] });
@@ -667,7 +667,7 @@ describe('/settings/global tick boxes and units', () => {
 		const kept = (await screen.findByLabelText('Number of backups kept')) as HTMLInputElement;
 		expect(rowOf(kept).querySelector('.meta-range')!.textContent).toBe('Can be set from 3 to 1,000 backups');
 		const up = (await screen.findByLabelText('Largest backup you can upload')) as HTMLInputElement;
-		expect(rowOf(up).querySelector('.meta-range')!.textContent).toBe('Can be set from 1 MB up to 1,024 MB');
+		expect(rowOf(up).querySelector('.meta-range')!.textContent).toBe('Can be set from 1 MB to 1,024 MB');
 	});
 
 	it('Stay signed in for uses the hours/days selector: 365 days, never 8760 hours', async () => {
@@ -677,7 +677,7 @@ describe('/settings/global tick boxes and units', () => {
 		const life = (await screen.findByLabelText('Stay signed in for')) as HTMLInputElement;
 		expect(life.value).toBe('365');
 		expect((rowOf(life).querySelector('select') as HTMLSelectElement).value).toBe('days');
-		expect(rowOf(life).querySelector('.meta')!.textContent).toBe('Can be set from 1 hour up to 1,825 days');
+		expect(rowOf(life).querySelector('.meta')!.textContent).toBe('Can be set from 1 hour to 1,825 days');
 		expect(rowOf(life).querySelector(`.label-text [data-testid="changed-${LIFE.key}"]`)!.textContent).toBe('Changed (default 365 days)');
 		expect(rowOf(life).textContent).not.toContain('8760');
 	});
@@ -885,7 +885,7 @@ describe('/settings/global restart, badges and Advanced', () => {
 		// Its only tag is "Default (…)" (nothing is saved for it).
 		expect([...rowOf2(interval).querySelectorAll('.badge')].map((b) => b.textContent?.trim())).toEqual(['Default (5 minutes)']);
 		// Big values in a bigger unit: 1440 minutes is "1 day". The default isn't said twice.
-		expect(rowOf2(interval).querySelector('.meta-range')!.textContent).toBe('Can be set from 1 minute up to 1 day');
+		expect(rowOf2(interval).querySelector('.meta-range')!.textContent).toBe('Can be set from 1 minute to 1 day');
 	});
 
 	it('the default is always on the top line, in the tag beside the name: "Default (…)" or "Changed (default …)"; the small print never says it', async () => {
@@ -897,18 +897,18 @@ describe('/settings/global restart, badges and Advanced', () => {
 		const small = () => row.querySelector('.meta')?.textContent;
 		expect(row.querySelector('[data-testid="default-status.check_interval_minutes"]')!.textContent).toBe('Default (5 minutes)');
 		expect(tags()).toEqual(['Default (5 minutes)']);
-		expect(small()).toBe('Can be set from 1 minute up to 1 day');
+		expect(small()).toBe('Can be set from 1 minute to 1 day');
 		// Typed in, not saved: the tag in the same place says "Changed" and still the default.
 		await fireEvent.input(interval, { target: { value: '7' } });
 		await waitFor(() => expect(tags()).toEqual(['Changed (default 5 minutes)']));
 		const changed = row.querySelector('[data-testid="changed-status.check_interval_minutes"]')!;
 		expect(changed.className).toBe('badge badge--neutral badge--pill');
 		expect(changed.getAttribute('title')).toBe('You have changed this setting here and not saved it yet');
-		expect(small()).toBe('Can be set from 1 minute up to 1 day');
+		expect(small()).toBe('Can be set from 1 minute to 1 day');
 		// Discard: back to "Default (…)".
 		await fireEvent.click(Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Discard')!);
 		await waitFor(() => expect(tags()).toEqual(['Default (5 minutes)']));
-		expect(small()).toBe('Can be set from 1 minute up to 1 day');
+		expect(small()).toBe('Can be set from 1 minute to 1 day');
 		// A saved setting is "Changed", even at the default's own number.
 		const rate = rowOf2(screen.getByLabelText('Failed sign-ins allowed per minute'));
 		expect(rate.querySelector('[data-testid="default-auth.login_rate_limit_per_min"]')).toBeNull();

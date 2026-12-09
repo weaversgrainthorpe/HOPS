@@ -21,7 +21,7 @@
     descId?: string;
     /** Notes and warnings under the explanation (each a `.setting-note`, or a plain line). */
     notes?: Snippet;
-    /** Small print under them (Can be set from … up to …). */
+    /** Small print under them (Can be set from … to …). */
     meta?: Snippet;
     control: Snippet;
     /** The row's buttons (none: no buttons column; the control's column still has its width). */

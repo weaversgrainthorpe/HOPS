@@ -101,7 +101,7 @@ test.describe('Default (…) and Reset to default', () => {
     await expect(changed).toHaveCount(0);
     // The small print is the range alone, in every state.
     const range = (await small.innerText()).trim();
-    expect(range).toMatch(/^Can be set from \d+ backups up to [\d,]+ backups$/);
+    expect(range).toMatch(/^Can be set from \d+ to [\d,]+ backups$/);
     await expect(box).toHaveValue('100');
     await expect(resetToDefault).toBeDisabled();
     expect(await stored(page)).toEqual({ value: '100', chosen: false });
@@ -186,7 +186,7 @@ test.describe('Default (…) and Reset to default', () => {
       const wrapped = tagBox!.y >= nameBox!.y + nameBox!.height - 1;
       // "Default" is said nowhere else in the row's own text: not in the small print, not in a note.
       const small = (await row.locator('.meta').innerText()).trim();
-      expect(small, `${key}: the small print is the range alone`).toMatch(/^(Can be set from .+ (up )?to .+)?$/);
+      expect(small, `${key}: the small print is the range alone`).toMatch(/^(Can be set from .+ to .+)?$/);
       const label = (await row.locator('.row-label').innerText()).replace(words, '');
       const desc = (await row.locator('.desc').innerText());
       // The one exception (owner 2026-12-04): a saved time zone's row says in plain view where its default would come
