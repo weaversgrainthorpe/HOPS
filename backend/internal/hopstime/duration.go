@@ -1,8 +1,9 @@
 package hopstime
 
 import (
-	"strconv"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // DurationWords is THE words for a length of time (owner, 2026-11-28: "One shared wording"): largest
@@ -34,9 +35,7 @@ func DurationWords(d time.Duration) string {
 	}
 }
 
+// countWords is a counted unit in the one number style (Ruling R30): "1 day", "1,825 days".
 func countWords(n int64, word string) string {
-	if n == 1 {
-		return "1 " + word
-	}
-	return strconv.FormatInt(n, 10) + " " + word + "s"
+	return counted.Words(int(n), word, word+"s")
 }

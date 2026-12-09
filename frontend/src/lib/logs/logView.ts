@@ -20,7 +20,7 @@ export const LEVEL_OPTIONS: ReadonlyArray<{ value: LogLevel; label: string }> = 
 export const LIMIT_OPTIONS: ReadonlyArray<{ value: LineLimit; label: string }> = [
 	{ value: 100, label: 'Last 100' },
 	{ value: 500, label: 'Last 500' },
-	{ value: 1000, label: 'Last 1000' },
+	{ value: 1000, label: `Last ${formatCount(1000)}` },
 	{ value: 'all', label: 'All kept lines' }
 ];
 

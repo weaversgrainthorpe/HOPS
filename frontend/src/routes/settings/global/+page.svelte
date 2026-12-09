@@ -25,7 +25,7 @@
     RESTART_TOOLTIP,
     OPTION_LABELS
   } from '$lib/settings/globalGroups';
-  import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem, numberWidth } from '$lib/settings/units';
+  import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem, numberWidth, isCountUnit, withUnit } from '$lib/settings/units';
   import { globalNav, holdDeepLink, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
   import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, updatingText, NOT_ANSWERED_TEXT, START_REFUSED_TEXT, notePortAtLoad, policyCoversPort, watchProbeBlocked } from '$lib/settings/restartHops';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
@@ -331,9 +331,13 @@
   function rangeText(s: Setting): string {
     if (!s.max || isList(s) || isText(s)) return '';
     if (isHoursDays(s)) return `Can be set from ${formatHours(s.min || 1)} up to ${formatHours(s.max)}`;
+    // A count says its unit once, in the one number style: "Can be set from 3 to 1,000 backups" (owner, 2026-12-09).
+    const u = fixedUnit(s);
+    if (u && isCountUnit(u) && !isZeroOff(s)) return `Can be set from ${formatCount(s.min || 1)} to ${withUnit(u, s.max)}`;
     if (fixedUnit(s) || isZeroOff(s)) return `Can be set from ${numberWithUnit(s, isZeroOff(s) ? 1 : s.min || 1)} up to ${numberWithUnit(s, s.max)}`;
     if (s.type === 'bytes') return `Can be set from ${formatMB(s.min || 0)} up to ${formatMB(s.max)}`;
     if (s.enum || s.type === 'bool' || s.type === 'time_zone') return '';
+    // Only the ports are left here: a port is a number, not a count, so it has no thousands comma (8080, 65535).
     return `Can be set from ${s.min || 0} to ${s.max}`;
   }
   // A bool's words beside its checkbox.
@@ -518,7 +522,8 @@
     // HOPS uses (amountProblem: the range, the unit, never rewritten). The server checks again.
     if (usesNumberInput(s) && !isHoursDays(s) && !isZeroOff(s)) {
       const unit = fixedUnit(s);
-      const why = amountProblem(raw, { min: s.min ?? 0, max: s.max || undefined, unit: unit ? `${unit}s` : undefined });
+      // Only the ports have no unit: a port is a number, not a count, so it has no thousands comma.
+      const why = amountProblem(raw, { min: s.min ?? 0, max: s.max || undefined, unit: unit ? `${unit}s` : undefined, plain: !unit });
       if (why) {
         perKeyError[s.key] = why;
         return;

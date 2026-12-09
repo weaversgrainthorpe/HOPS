@@ -1,4 +1,5 @@
 import { formatDuration } from '$lib/utils/dateTime';
+import { formatCount } from '$lib/utils/formatCount';
 
 /**
  * Fixed units of the global settings: the unit is shown as static text after the box (like the byte
@@ -28,9 +29,9 @@ export function unitText(unit: UnitWord, value: unknown): string {
 	return n === 1 ? unit : `${unit}s`;
 }
 
-/** "24 hours", "1 hour": a number with its unit. */
+/** "24 hours", "1 hour", "1,000 backups": a number with its unit, in the one number style. */
 export function withUnit(unit: UnitWord, n: number): string {
-	return `${n} ${unitText(unit, n)}`;
+	return `${formatCount(n)} ${unitText(unit, n)}`;
 }
 
 /** Each time unit and how many of it make the next one up. */
@@ -38,6 +39,11 @@ const BIGGER: Partial<Record<UnitWord, [UnitWord, number]>> = { second: ['minute
 
 /** Each time unit's length in milliseconds. */
 const UNIT_MS: Partial<Record<UnitWord, number>> = { second: 1000, minute: 60_000, hour: 3_600_000, day: 86_400_000 };
+
+/** Whether a unit counts things ("backups", "devices", "sign-ins") rather than measuring a length of time. */
+export function isCountUnit(unit: UnitWord): boolean {
+	return UNIT_MS[unit] === undefined;
+}
 
 /**
  * A number with its unit. A length of time is said in THE words for lengths (formatDuration, the same as
@@ -64,7 +70,7 @@ export function parseAmount(text: unknown, bounds: { max?: number }): AmountPars
 	if (!/^\d+$/.test(raw)) return { ok: false, error: 'Enter a whole number' };
 	const n = Number(raw);
 	if (n < 1) return { ok: false, error: 'Must be at least 1 (untick it to turn it off)' };
-	if (bounds.max && n > bounds.max) return { ok: false, error: `Can be at most ${bounds.max}` };
+	if (bounds.max && n > bounds.max) return { ok: false, error: `Can be at most ${formatCount(bounds.max)}` };
 	return { ok: true, value: n };
 }
 
@@ -92,12 +98,14 @@ export function zeroOffOnAmount(def: { default: string; key?: string }, current?
  */
 export function amountProblem(
 	text: unknown,
-	bounds: { min: number; max?: number; decimal?: boolean; optional?: boolean; unit?: string }
+	bounds: { min: number; max?: number; decimal?: boolean; optional?: boolean; unit?: string; plain?: boolean }
 ): string | null {
 	const raw = text === null || text === undefined ? '' : String(text).trim();
 	if (raw === '' && bounds.optional) return null;
 	const kind = (bounds.decimal ? 'a number' : 'a whole number') + (bounds.unit ? ` of ${bounds.unit}` : '');
-	const range = bounds.max !== undefined ? ` from ${bounds.min} to ${bounds.max}` : `, ${bounds.min} or more`;
+	// The one number style (Ruling R30: "5 to 3,600"); `plain` for a number that isn't a count (a port: 65535).
+	const num = (n: number) => (bounds.plain ? String(n) : formatCount(n));
+	const range = bounds.max !== undefined ? ` from ${num(bounds.min)} to ${num(bounds.max)}` : `, ${num(bounds.min)} or more`;
 	const ok = bounds.decimal ? /^\d+(\.\d+)?$/.test(raw) : /^\d+$/.test(raw);
 	const n = Number(raw);
 	if (!ok || n < bounds.min || (bounds.max !== undefined && n > bounds.max)) return `Enter ${kind}${range}.`;

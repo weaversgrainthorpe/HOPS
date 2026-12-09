@@ -6,6 +6,7 @@
 // as text, capped, and the address and icon must be http(s).
 import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 import { named } from './untitled';
+import { formatCount } from './formatCount';
 
 export const NAME_MAX = 100;
 export const URL_MAX = 2048;
@@ -79,7 +80,7 @@ export function parseAddParams(p: URLSearchParams): AddParams {
 	const rawUrl = (p.get('url') ?? '').trim();
 	let url = '';
 	if (rawUrl) {
-		if (rawUrl.length > URL_MAX) problems.push(`The page address is too long (over ${URL_MAX} characters), so it wasn't filled in.`);
+		if (rawUrl.length > URL_MAX) problems.push(`The page address is too long (over ${formatCount(URL_MAX)} characters), so it wasn't filled in.`);
 		else if (!httpUrl(rawUrl)) problems.push("The page address can't be used: only http:// and https:// addresses can be added this way.");
 		else url = rawUrl;
 	}

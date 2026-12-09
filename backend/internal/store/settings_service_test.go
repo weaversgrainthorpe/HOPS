@@ -172,7 +172,7 @@ func TestSettingRefusalsInPlainWordsChangeNothing(t *testing.T) {
 	cases := []struct{ key, value, words string }{
 		{settings.KeyServerPort, "abc", "Use a whole number from 1 to 65535."},
 		{settings.KeyServerPort, "0", "Use a whole number from 1 to 65535."},
-		{settings.KeyBackupCount, "2", "Use a whole number from 3 to 1000."},
+		{settings.KeyBackupCount, "2", "Use a whole number from 3 to 1,000."},
 		{settings.KeyServerListen, "everywhere", "Choose one of the options in the list."},
 		{settings.KeyStatusChecksEnabled, "1", "Choose On or Off."},
 		{settings.KeyTimeZone, "Nowhere/Atlantis", "HOPS doesn't know that time zone."},

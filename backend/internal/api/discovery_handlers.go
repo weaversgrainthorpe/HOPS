@@ -427,7 +427,7 @@ func (r *Router) handleListScans(w http.ResponseWriter, _ *http.Request) {
 func diffFailureReason(err error) string {
 	why := plainCause(err)
 	if why == "" {
-		why = "HOPS couldn't read one of the two results"
+		why = "HOPS couldn't read one of the 2 results"
 	}
 	return why + ". Reload the page; " + plainerr.IfItKeepsHappening + "."
 }
@@ -791,7 +791,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 		return
 	}
 	if len(body.ResultIDs) > configdoc.MaxDashboardNodes {
-		writeJSONError(w, fmt.Sprintf("That's more than %s tiles. Untick some and add them in two goes.", groupThousands(configdoc.MaxDashboardNodes)), http.StatusBadRequest)
+		writeJSONError(w, fmt.Sprintf("That's more than %s tiles. Untick some and add them in 2 goes.", counted.Text(configdoc.MaxDashboardNodes)), http.StatusBadRequest)
 		return
 	}
 
@@ -1751,14 +1751,4 @@ func (r *Router) noteResultCategories(results []*discovery.Result) *apiError {
 		_, res.CategoryNote = discovery.ResolveCategory(res.Category, cats)
 	}
 	return nil
-}
-
-// groupThousands writes n with a comma between each group of three digits
-// (5000 → "5,000"), as the pages write counts.
-func groupThousands(n int) string {
-	s := strconv.Itoa(n)
-	for i := len(s) - 3; i > 0 && s[i-1] != '-'; i -= 3 {
-		s = s[:i] + "," + s[i:]
-	}
-	return s
 }

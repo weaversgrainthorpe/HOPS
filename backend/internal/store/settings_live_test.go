@@ -99,7 +99,7 @@ func TestLiveSettings_ARefusedSaveChangesNothingAndTellsNobody(t *testing.T) {
 		t.Fatalf("Set(backup count, 2) = %v, want a refusal", err)
 	}
 	// The allowed range, in the setting's own check's words.
-	if plain != "Use a whole number from 3 to 1000." {
+	if plain != "Use a whole number from 3 to 1,000." {
 		t.Errorf("the refusal doesn't give the range: %q", plain)
 	}
 	if l.Int(settings.KeyBackupCount) != 100 || told != 0 {

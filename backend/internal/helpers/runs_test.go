@@ -704,3 +704,10 @@ func TestHelperGoneFlushesDroppedCount(t *testing.T) {
 		t.Errorf("nothing held, still logged: %v", recs)
 	}
 }
+
+// Ruling R30 (owner, 2026-12-09): the trimmed note's size is a count in the one number style.
+func TestTrimNoteCountsInTheOneNumberStyle(t *testing.T) {
+	if got := TrimNote(2048 * 1024); got != "… earlier output trimmed (2,048 KB)" {
+		t.Errorf("TrimNote = %q", got)
+	}
+}

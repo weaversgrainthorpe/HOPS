@@ -626,7 +626,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		const tick = screen.getByLabelText('Leave edit mode after: On') as HTMLInputElement;
 		expect(tick.closest('label')!.textContent!.trim()).toBe('On'); // its name contains the visible word
 		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '99999' } });
-		expect(await screen.findByText(/at most 1440/i)).toBeInTheDocument();
+		expect(await screen.findByText(/at most 1,440/i)).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
 		await fireEvent.click(tick);
 		expect(screen.getByLabelText('Leave edit mode after: Off')).toBeTruthy();

@@ -953,7 +953,7 @@ func TestValidateErrorsNameNoKeys(t *testing.T) {
 			}
 		}
 	}
-	if err := s.Validate(KeyAuthSessionIdleHours, "99999"); err == nil || err.Error() != "Use a whole number of hours from 1 to 8760 (or switch it off)." {
+	if err := s.Validate(KeyAuthSessionIdleHours, "99999"); err == nil || err.Error() != "Use a whole number of hours from 1 to 8,760 (or switch it off)." {
 		t.Errorf("ZeroOff range: %v", err)
 	}
 }
@@ -962,7 +962,7 @@ func TestValidateErrorsNameNoKeys(t *testing.T) {
 // negative number with the plain range, never stores it.
 func TestMinZeroSettingRefusesNegative(t *testing.T) {
 	s := newTestService(t)
-	want := "Use a whole number of hours from 1 to 8760 (or switch it off)."
+	want := "Use a whole number of hours from 1 to 8,760 (or switch it off)."
 	if err := s.Validate(KeyAuthSessionIdleHours, "-5"); err == nil || err.Error() != want {
 		t.Errorf("Validate -5 = %v, want %q", err, want)
 	}

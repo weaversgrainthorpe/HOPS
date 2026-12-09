@@ -29,6 +29,7 @@ export function fieldsForType<T extends Partial<TileItem>>(entry: T, kind: TileI
 
 /** Limits of an SSH script tile: the server's (verify.go), generated. */
 import { SSH_ACTION_MAX_CHARS, SSH_COMPUTER_MAX_CHARS, SSH_STOP_AFTER_MINUTES_MAX } from '$lib/generated/limits';
+import { formatCount } from './formatCount';
 export { SSH_ACTION_MAX_CHARS, SSH_COMPUTER_MAX_CHARS, SSH_STOP_AFTER_MINUTES_MAX };
 
 /**
@@ -51,7 +52,7 @@ export function sshScriptProblems(f: { computer: string; action: string; stopAft
   else if (/[/\\]/.test(f.action)) out.action = "A script name can't contain / or \\: it's a name in the HOPS actions folder, not a path.";
   const m = f.stopAfterMinutes;
   if (m !== undefined && !(Number.isInteger(m) && m >= 1 && m <= SSH_STOP_AFTER_MINUTES_MAX)) {
-    out.stopAfter = `The time limit must be a whole number from 1 to ${SSH_STOP_AFTER_MINUTES_MAX} minutes (${formatDuration(SSH_STOP_AFTER_MINUTES_MAX * 60_000)}).`;
+    out.stopAfter = `The time limit must be a whole number from 1 to ${formatCount(SSH_STOP_AFTER_MINUTES_MAX)} minutes (${formatDuration(SSH_STOP_AFTER_MINUTES_MAX * 60_000)}).`;
   }
   return out;
 }

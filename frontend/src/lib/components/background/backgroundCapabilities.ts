@@ -14,6 +14,8 @@
  *   tab (opacity below 1) uses the dashboard's darkness and blur, so its own are replaced by a note.
  */
 
+import { formatCount } from '$lib/utils/formatCount';
+
 export type BackgroundLevel = 'dashboard' | 'tab' | 'folder';
 export type PictureType = 'none' | 'color' | 'image' | 'slideshow';
 
@@ -149,7 +151,7 @@ export const BACKGROUND_HINTS = {
   opacity: (noun: string) => `Lower lets what is behind this ${noun} show through.`,
   overlayDarkness: 'A dark layer over the background, so tiles and text stay easy to read. Higher is darker.',
   overlayBlur: "Blurs the background behind the tiles, so a busy background doesn't distract. None keeps it sharp.",
-  interval: (min: number, max: number) => `How long each background shows, from ${min} to ${max} seconds.`,
+  interval: (min: number, max: number) => `How long each background shows, from ${formatCount(min)} to ${formatCount(max)} seconds.`,
   transition: 'How one background changes to the next. Instant switches with no effect. Random uses a different effect each time.',
   duration: 'How long the change from one background to the next takes. It does not apply when the effect is Instant.'
 } as const;

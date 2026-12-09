@@ -92,7 +92,7 @@ func TestSettingsKeysDerivedFromSettingKeys(t *testing.T) {
 func TestValidateOverrides(t *testing.T) {
 	svc := newSvc(t)
 	if err := ValidateOverrides(svc, Obj{"statusCheckIntervalMinutes": float64(0)}); err == nil ||
-		err.Error() != `"Check every": Use a whole number of minutes from 1 to 1440.` {
+		err.Error() != `"Check every": Use a whole number of minutes from 1 to 1,440.` {
 		t.Errorf("interval 0: want minimum error, got %v", err)
 	}
 	for k := range SettingKeys {

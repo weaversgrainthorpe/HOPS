@@ -149,14 +149,14 @@ describe('/settings/global: Default (…) and Reset to default', () => {
 
 	it('a refusal that names the setting is shown without the name beside the setting, and once in the toast', async () => {
 		listSettings.mockResolvedValue({ settings: [COUNT] });
-		save.mockRejectedValueOnce(new Error('"Number of backups kept": use a whole number from 3 to 1000.'));
+		save.mockRejectedValueOnce(new Error('"Number of backups kept": use a whole number from 3 to 1,000.'));
 		render(Page);
 		const input = await box();
 		const row = rowOf('backup.count');
 		await fireEvent.input(input, { target: { value: '250' } });
 		await fireEvent.click(button(row, 'Save')!);
-		await waitFor(() => expect(row.querySelector('.field-error')?.textContent).toBe('Use a whole number from 3 to 1000.'));
-		expect(get(toast).filter((t) => t.type === 'error').map((t) => t.message)).toEqual(['Not saved "Number of backups kept": Use a whole number from 3 to 1000.']);
+		await waitFor(() => expect(row.querySelector('.field-error')?.textContent).toBe('Use a whole number from 3 to 1,000.'));
+		expect(get(toast).filter((t) => t.type === 'error').map((t) => t.message)).toEqual(['Not saved "Number of backups kept": Use a whole number from 3 to 1,000.']);
 	});
 
 	it('a Reset that fails is said on the row and in a toast that names the setting; the saved value stays', async () => {
@@ -178,13 +178,13 @@ describe('/settings/global: Default (…) and Reset to default', () => {
 
 	it('a save that fails is said on the row; the row keeps what was typed and is still unsaved', async () => {
 		listSettings.mockResolvedValue({ settings: [COUNT] });
-		save.mockRejectedValueOnce(new Error('Use a whole number from 3 to 1000.'));
+		save.mockRejectedValueOnce(new Error('Use a whole number from 3 to 1,000.'));
 		render(Page);
 		const input = await box();
 		const row = rowOf('backup.count');
 		await fireEvent.input(input, { target: { value: '250' } });
 		await fireEvent.click(button(row, 'Save')!);
-		await waitFor(() => expect(row.textContent).toContain('Use a whole number from 3 to 1000.'));
+		await waitFor(() => expect(row.textContent).toContain('Use a whole number from 3 to 1,000.'));
 		expect(input.value).toBe('250');
 		expect(row.classList.contains('dirty')).toBe(true);
 		await fireEvent.click(button(row, 'Discard')!);

@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // Run statuses HOPS adds to the helper's own (finished, failed, stopped,
@@ -551,7 +553,7 @@ func (r *Runs) Subscribe(runID string, by Caller, after uint64) (replay []Event,
 
 // TrimNote is the text of a trimmed marker.
 func TrimNote(dropped int64) string {
-	return fmt.Sprintf("… earlier output trimmed (%d KB)", (dropped+1023)/1024)
+	return "… earlier output trimmed (" + counted.Text(int((dropped+1023)/1024)) + " KB)"
 }
 
 // Accept takes a helper's reported events. Events for a run HOPS doesn't

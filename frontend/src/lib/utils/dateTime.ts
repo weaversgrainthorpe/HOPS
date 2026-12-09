@@ -29,6 +29,7 @@
  */
 import { writable, readable, get } from 'svelte/store';
 import { createSubscriber } from 'svelte/reactivity';
+import { formatCount } from './formatCount';
 
 export type DateStyle = 'named' | 'numeric' | 'iso' | 'us';
 export type DateShape = 'date' | 'dateTime' | 'time' | 'timeSeconds' | 'dateTimeSeconds';
@@ -442,7 +443,8 @@ export function withBackupTime(text: string, at: unknown, atText: unknown, style
 	return withLocalTime(text, at, atText, 'dateTimeSeconds', style);
 }
 
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+/** A counted unit in the one number style (Ruling R30): "1 day", "1,825 days". */
+const plural = (n: number, w: string) => `${formatCount(n)} ${w}${n === 1 ? '' : 's'}`;
 
 /**
  * THE relative time: "just now", "1 minute ago", "12 minutes ago", "3 hours ago", "2 days ago".

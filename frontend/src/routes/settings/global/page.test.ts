@@ -621,7 +621,7 @@ describe('/settings/global tick boxes and units', () => {
 		await fireEvent.click(edit);
 		const amount = screen.getByLabelText('Leave edit mode after: amount') as HTMLInputElement;
 		const row = rowOf(edit);
-		for (const [v, msg] of [['0', 'at least 1'], ['', 'Enter a number'], ['99999', 'at most 1440']]) {
+		for (const [v, msg] of [['0', 'at least 1'], ['', 'Enter a number'], ['99999', 'at most 1,440']]) {
 			await fireEvent.input(amount, { target: { value: v } });
 			await fireEvent.click(saveOf(row));
 			await waitFor(() => expect(row.textContent).toContain(msg));
@@ -654,7 +654,20 @@ describe('/settings/global tick boxes and units', () => {
 		expect(rowOf(rate).querySelector('.setting-unit')!.textContent).toBe('sign-ins');
 		// Untouched, nothing saved: the tag says the default, and the small print only the range.
 		expect(rowOf(rate).querySelector('[data-testid="default-auth.login_rate_limit_per_min"]')!.textContent).toBe('Default (20 sign-ins)');
-		expect(rowOf(rate).querySelector('.meta-range')!.textContent).toBe('Can be set from 1 sign-in up to 1000 sign-ins');
+		expect(rowOf(rate).querySelector('.meta-range')!.textContent).toBe('Can be set from 1 to 1,000 sign-ins');
+	});
+
+	// Ruling R30 (owner, 2026-12-09): the limits line of a count says "3 to 1,000 backups", and 1,000 or more has its
+	// comma (Number of backups kept, owner "yes please use"; Largest backup you can upload, owner "ok": "1,024 MB").
+	it('the limits lines: 3 to 1,000 backups, and up to 1,024 MB', async () => {
+		const KEPT = { key: 'backup.count', value: '100', default: '100', type: 'int', min: 3, max: 1000, description: 'Kept', restartRequired: false };
+		const UP = { key: 'upload.max_bytes_backup', value: String(500 * 1048576), default: String(500 * 1048576), type: 'bytes', min: 1048576, max: 1024 * 1048576, description: 'Up', restartRequired: false };
+		listSettings.mockResolvedValue({ settings: [KEPT, UP] });
+		render(Page);
+		const kept = (await screen.findByLabelText('Number of backups kept')) as HTMLInputElement;
+		expect(rowOf(kept).querySelector('.meta-range')!.textContent).toBe('Can be set from 3 to 1,000 backups');
+		const up = (await screen.findByLabelText('Largest backup you can upload')) as HTMLInputElement;
+		expect(rowOf(up).querySelector('.meta-range')!.textContent).toBe('Can be set from 1 MB up to 1,024 MB');
 	});
 
 	it('Stay signed in for uses the hours/days selector: 365 days, never 8760 hours', async () => {
@@ -664,7 +677,7 @@ describe('/settings/global tick boxes and units', () => {
 		const life = (await screen.findByLabelText('Stay signed in for')) as HTMLInputElement;
 		expect(life.value).toBe('365');
 		expect((rowOf(life).querySelector('select') as HTMLSelectElement).value).toBe('days');
-		expect(rowOf(life).querySelector('.meta')!.textContent).toBe('Can be set from 1 hour up to 1825 days');
+		expect(rowOf(life).querySelector('.meta')!.textContent).toBe('Can be set from 1 hour up to 1,825 days');
 		expect(rowOf(life).querySelector(`.label-text [data-testid="changed-${LIFE.key}"]`)!.textContent).toBe('Changed (default 365 days)');
 		expect(rowOf(life).textContent).not.toContain('8760');
 	});
@@ -902,7 +915,7 @@ describe('/settings/global restart, badges and Advanced', () => {
 		const saved = rate.querySelector('.label-text [data-testid="changed-auth.login_rate_limit_per_min"]')!;
 		expect(saved.textContent).toBe('Changed (default 20 sign-ins)');
 		expect(saved.getAttribute('title')).toBe('A value is saved for this setting, so HOPS uses it and not its default');
-		expect(rate.querySelector('.meta')!.textContent).toBe('Can be set from 1 sign-in up to 1000 sign-ins');
+		expect(rate.querySelector('.meta')!.textContent).toBe('Can be set from 1 to 1,000 sign-ins');
 		// Reset to default, not saved yet: still "Changed" (the saved value is still the admin's own until Save),
 		// and the row says what Save will do.
 		await fireEvent.click(Array.from(rate.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Reset to default')!);

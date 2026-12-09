@@ -23,6 +23,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
@@ -930,7 +931,7 @@ func rangeText(def Definition) string {
 	unit := ""
 	switch def.Type {
 	case "bytes":
-		return fmt.Sprintf("Use a size from %d MB to %d MB.", lo>>20, hi>>20)
+		return "Use a size from " + counted.Text(lo>>20) + " MB to " + counted.Text(hi>>20) + " MB."
 	case "duration_seconds":
 		unit = " of seconds"
 	case "duration_minutes":
@@ -943,10 +944,15 @@ func rangeText(def Definition) string {
 		// 0 is "off" (its row's tick box), not an amount.
 		lo, off = 1, " (or switch it off)"
 	}
-	if hi == 0 {
-		return fmt.Sprintf("Use a whole number%s of at least %d%s.", unit, lo, off)
+	// A count in the one number style (Ruling R30: "1 to 8,760"); a port is a number, not a count, so it has no comma.
+	num := counted.Text
+	if def.Key == KeyServerPort || def.Key == KeySyslogPort {
+		num = strconv.Itoa
 	}
-	return fmt.Sprintf("Use a whole number%s from %d to %d%s.", unit, lo, hi, off)
+	if hi == 0 {
+		return fmt.Sprintf("Use a whole number%s of at least %s%s.", unit, num(lo), off)
+	}
+	return fmt.Sprintf("Use a whole number%s from %s to %s%s.", unit, num(lo), num(hi), off)
 }
 
 func containsString(haystack []string, needle string) bool {

@@ -474,7 +474,7 @@ describe('BackgroundConfigModal at every level', () => {
     it('the inputs carry the bounds', () => {
       open('tab', { kind: 'slideshow', images: imgs });
       // The interval says its range in its hint (AmountField: text, refused out of range).
-      expect(screen.getByText('How long each background shows, from 5 to 3600 seconds.')).toBeInTheDocument();
+      expect(screen.getByText('How long each background shows, from 5 to 3,600 seconds.')).toBeInTheDocument();
       expect(duration().min).toBe('0.5');
       expect(duration().max).toBe('5');
     });
@@ -491,7 +491,7 @@ describe('BackgroundConfigModal at every level', () => {
       expect(interval().value).toBe('5');
       expect(duration().value).toBe('5');
       expect(screen.getByText(/set to change every 0\.1 seconds, faster than HOPS allows, so it now changes every 5 seconds\. Save to keep that\./i)).toBeInTheDocument();
-      expect(screen.getByText(/set to take 1000000000 seconds, longer than HOPS allows, so it now takes 5 seconds\. Save to keep that\./i)).toBeInTheDocument();
+      expect(screen.getByText(/set to take 1,000,000,000 seconds, longer than HOPS allows, so it now takes 5 seconds\. Save to keep that\./i)).toBeInTheDocument();
       await save();
       expect(onSave).toHaveBeenCalledTimes(1);
       expect(onSave.mock.calls[0][0]).toEqual({ kind: 'slideshow', images: imgs, interval: 5, transitionDuration: 5 });
@@ -505,7 +505,7 @@ describe('BackgroundConfigModal at every level', () => {
       await fireEvent.input(field, { target: { value: typed } });
       expect(field.value).toBe(typed);
       expect(field).toHaveAttribute('aria-invalid', 'true');
-      expect(screen.getAllByText('Enter a whole number of seconds from 5 to 3600.').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Enter a whole number of seconds from 5 to 3,600.').length).toBeGreaterThan(0);
       await save();
       expect(onSave).not.toHaveBeenCalled();
     });
@@ -520,7 +520,7 @@ describe('BackgroundConfigModal at every level', () => {
       expect(onSave).not.toHaveBeenCalled();
       await fireEvent.input(field, { target: { value: '3600' } });
       expect(field).not.toHaveAttribute('aria-invalid', 'true');
-      expect(screen.queryByText('Enter a whole number of seconds from 5 to 3600.')).toBeNull();
+      expect(screen.queryByText('Enter a whole number of seconds from 5 to 3,600.')).toBeNull();
       await save();
       expect(onSave.mock.calls[0][0]).toEqual({ kind: 'slideshow', images: imgs, interval: 3600 });
     });

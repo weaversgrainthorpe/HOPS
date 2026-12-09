@@ -1,5 +1,6 @@
 <script lang="ts">
   import { isWholeDashboard } from '$lib/types/layout';
+  import { formatCount } from '$lib/utils/formatCount';
   import Button from '$lib/components/shared/Button.svelte';
   import { forgetTemporaryFolderViews } from '$lib/stores/folderView';
   import DestinationTree, { type TreeRow } from '$lib/components/editor/DestinationTree.svelte';
@@ -315,7 +316,7 @@
     const cleaned = cleanName(name);
     const address = url.trim();
     if (address.length > URL_MAX) {
-      error = `That address is too long (over ${URL_MAX} characters).`;
+      error = `That address is too long (over ${formatCount(URL_MAX)} characters).`;
       return;
     }
     // Only now, with the checks passed, does the page's own icon become one of your icons; the tile holds its
@@ -447,7 +448,7 @@
     const address = url.trim();
     const tile: TileItem = { ...blankTile(target), name: cleanName(name), link: { statusCheck: false, url: address }, ...iconFields() };
     if (address.length > URL_MAX) {
-      error = `That address is too long (over ${URL_MAX} characters).`;
+      error = `That address is too long (over ${formatCount(URL_MAX)} characters).`;
       return;
     }
     // A parked draft (kept from before a sign-out) comes back into the session first.

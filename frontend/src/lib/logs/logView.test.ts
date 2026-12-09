@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+	LIMIT_OPTIONS,
 	parseLogsResponse,
 	formatLine,
 	formatValue,
@@ -236,5 +237,12 @@ describe('syslogLine (Settings › Logs, sending to a syslog server)', () => {
 		expect(() => parseLogsResponse({ ...resp(), syslog: { target: 1 } })).toThrow();
 		expect(parseLogsResponse({ ...resp(), syslog: { target: 'a:514', protocol: 'udp', waiting: 0, dropped: 0 } }).syslog?.target).toBe('a:514');
 		expect(parseLogsResponse(resp()).syslog).toBeUndefined();
+	});
+});
+
+// Ruling R30 (owner "ok", 2026-12-09): a count of 1,000 or more has its comma, here as everywhere.
+describe('how many lines to show', () => {
+	it('says "Last 1,000", in the one number style', () => {
+		expect(LIMIT_OPTIONS.map((o) => o.label)).toEqual(['Last 100', 'Last 500', 'Last 1,000', 'All kept lines']);
 	});
 });

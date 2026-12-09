@@ -185,9 +185,9 @@ func TestSettingsPage_ASaveOrResetThatFailsKeepsTheStoredValue(t *testing.T) {
 func TestSettingsPage_AWrongValueIsRefusedNamingTheSettingAndItsRange(t *testing.T) {
 	_, c := settingsPage(t)
 	for _, tc := range []struct{ key, value, want string }{
-		{settings.KeyBackupCount, "2", `"Number of backups kept": use a whole number from 3 to 1000.`},
-		{settings.KeyBackupCount, "many", `"Number of backups kept": use a whole number from 3 to 1000.`},
-		{settings.KeyStatusCheckIntervalMinutes, "0", `"Check every": use a whole number of minutes from 1 to 1440.`},
+		{settings.KeyBackupCount, "2", `"Number of backups kept": use a whole number from 3 to 1,000.`},
+		{settings.KeyBackupCount, "many", `"Number of backups kept": use a whole number from 3 to 1,000.`},
+		{settings.KeyStatusCheckIntervalMinutes, "0", `"Check every": use a whole number of minutes from 1 to 1,440.`},
 		{settings.KeyUploadMaxBytesIcon, "1", `"Largest icon": use a size from 1 MB to 10 MB.`},
 		{settings.KeyStatusChecksEnabled, "perhaps", `"Check whether tiles are up": choose On or Off.`},
 		{settings.KeyLogLevel, "loud", `"` + store.SettingLabel(settings.KeyLogLevel) + `": choose one of the options in the list.`},
@@ -208,7 +208,7 @@ func TestSettingsPage_AWrongValueIsRefusedNamingTheSettingAndItsRange(t *testing
 // entry, so it is left as it is.
 func TestSettingRefusalWords(t *testing.T) {
 	for _, tc := range []struct{ key, plain, want string }{
-		{settings.KeyBackupCount, "Use a whole number from 3 to 1000.", `"Number of backups kept": use a whole number from 3 to 1000.`},
+		{settings.KeyBackupCount, "Use a whole number from 3 to 1,000.", `"Number of backups kept": use a whole number from 3 to 1,000.`},
 		{settings.KeyBackupCount, "HOPS can't use that.", `"Number of backups kept": HOPS can't use that.`},
 		{settings.KeyBackupCount, "", ""},
 		{settings.KeyProxyTrustedCIDRs, "192.0.2.9 is in the list twice. Remove one of them.", "192.0.2.9 is in the list twice. Remove one of them."},

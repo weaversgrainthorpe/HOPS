@@ -5,6 +5,7 @@
 
 import { leaseRefusalText } from './editLeaseText';
 import { statusFallbackText, developerRefusalText } from './answerText';
+import { formatCount } from './formatCount';
 
 const API_BASE = '/api';
 
@@ -28,9 +29,9 @@ export function bytesToMBText(bytes: string | number): string {
 	return String(Math.round((n / MB) * 100) / 100);
 }
 
-/** Bytes → "1.5 MB" for messages (one decimal, whole numbers plain), as the server words it. */
+/** Bytes → "1.5 MB", "1,024 MB" for messages (one decimal, whole numbers plain, the one number style), as the server words it. */
 export function formatMB(bytes: number): string {
-	return `${Math.round((bytes / MB) * 10) / 10} MB`;
+	return `${formatCount(Math.round((bytes / MB) * 10) / 10)} MB`;
 }
 
 export type MBParse = { ok: true; bytes: number } | { ok: false; error: string };

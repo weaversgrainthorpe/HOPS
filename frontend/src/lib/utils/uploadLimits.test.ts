@@ -13,6 +13,9 @@ describe('MB conversion', () => {
 		expect(bytesToMBText('5000000')).toBe('4.77');
 		expect(formatMB(2 * MB)).toBe('2 MB');
 		expect(formatMB(1.5 * MB)).toBe('1.5 MB');
+		// Ruling R30 (owner, 2026-12-09): 1,000 or more has its comma ("Largest backup you can upload": up to 1,024 MB).
+		expect(formatMB(1024 * MB)).toBe('1,024 MB');
+		expect(formatMB(1536.5 * MB)).toBe('1,536.5 MB');
 	});
 
 	it('parses MB input into bytes within the bounds', () => {

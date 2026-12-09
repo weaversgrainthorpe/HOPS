@@ -693,7 +693,7 @@
     <p class="hint" id="interval-hint">{BACKGROUND_HINTS.interval(INTERVAL_MIN, INTERVAL_MAX)}</p>
     {#if intervalNormalised !== null}
       <p class="alert-warning field-note" role="status">
-        {#if !intervalUsable}This slideshow's saved interval isn't a number HOPS can use, so it now changes every {clampInterval(background?.interval)} seconds. Save to keep that.{:else}This slideshow was set to change every {intervalNormalised} {Number(intervalNormalised) === 1 ? 'second' : 'seconds'}, {Number(intervalNormalised) < INTERVAL_MIN ? 'faster' : 'slower'} than HOPS allows, so it now changes every {clampInterval(background?.interval)} seconds. Save to keep that.{/if}
+        {#if !intervalUsable}This slideshow's saved interval isn't a number HOPS can use, so it now changes every {clampInterval(background?.interval)} seconds. Save to keep that.{:else}This slideshow was set to change every {formatCount(Number(intervalNormalised))} {Number(intervalNormalised) === 1 ? 'second' : 'seconds'}, {Number(intervalNormalised) < INTERVAL_MIN ? 'faster' : 'slower'} than HOPS allows, so it now changes every {clampInterval(background?.interval)} seconds. Save to keep that.{/if}
       </p>
     {/if}
   </div>
@@ -816,7 +816,7 @@
     />
     {#if durationNormalised !== null}
       <p class="alert-warning field-note" role="status">
-        {#if !durationUsable}This slideshow's saved transition time isn't a number HOPS can use, so it now takes {clampDuration(background?.transitionDuration)} seconds. Save to keep that.{:else}This slideshow's transition was set to take {durationNormalised} {Number(durationNormalised) === 1 ? 'second' : 'seconds'}, {Number(durationNormalised) < DURATION_MIN ? 'shorter' : 'longer'} than HOPS allows, so it now takes {clampDuration(background?.transitionDuration)} seconds. Save to keep that.{/if}
+        {#if !durationUsable}This slideshow's saved transition time isn't a number HOPS can use, so it now takes {clampDuration(background?.transitionDuration)} seconds. Save to keep that.{:else}This slideshow's transition was set to take {formatCount(Number(durationNormalised))} {Number(durationNormalised) === 1 ? 'second' : 'seconds'}, {Number(durationNormalised) < DURATION_MIN ? 'shorter' : 'longer'} than HOPS allows, so it now takes {clampDuration(background?.transitionDuration)} seconds. Save to keep that.{/if}
       </p>
     {/if}
   </div>

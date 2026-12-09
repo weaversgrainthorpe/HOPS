@@ -229,9 +229,9 @@ func TestSettingsPUTRejects_outOfRange(t *testing.T) {
 		{settings.KeyServerPort, "0", "use a whole number from 1 to 65535."},
 		{settings.KeyServerPort, "70000", "use a whole number from 1 to 65535."},
 		{settings.KeyServerPort, "abc", "use a whole number from 1 to 65535."},
-		{settings.KeyAuthLoginRateLimitPerMin, "0", "from 1 to 1000"},
+		{settings.KeyAuthLoginRateLimitPerMin, "0", "from 1 to 1,000"},
 		{settings.KeyAuthSessionLifetimeHours, "999999", "number of hours from 1 to"},
-		{settings.KeyHTTPReadTimeoutSeconds, "-5", "number of seconds from 1 to 3600"},
+		{settings.KeyHTTPReadTimeoutSeconds, "-5", "number of seconds from 1 to 3,600"},
 	}
 	for _, tt := range tests {
 		w := putSetting(t, router, sessionToken, csrfToken, tt.key, tt.value)
