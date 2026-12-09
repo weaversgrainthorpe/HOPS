@@ -90,7 +90,7 @@ test('Settings has the text-size buttons and Theme settings in its bar, and a te
   expect(large.field, `a field's text grows (${small.field} → ${large.field} px)`).toBeGreaterThanOrEqual(small.field * 1.25);
   expect(large.button, `a button's text grows (${small.button} → ${large.button} px)`).toBeGreaterThan(small.button * 1.3);
   // The choice is the same one dashboards use: still Extra large on a dashboard.
-  await page.goto('/sample');
+  await page.goto('/sample-3-2');
   await expect(up(page)).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.style.fontSize)).toBe('20px');
 });
@@ -153,7 +153,7 @@ test('the theme button on Settings changes the one theme: Settings and dashboard
   await expect(dlg).toBeHidden();
   await expect(page.locator('html')).toHaveAttribute('data-theme', other.toLowerCase());
   const settingsBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  await page.goto('/sample');
+  await page.goto('/sample-3-2');
   await expect(page.locator('html')).toHaveAttribute('data-theme', other.toLowerCase());
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'the dashboard has the same page colour').toBe(settingsBg);
   await open(page, '/settings/dashboards', 'Dashboards');

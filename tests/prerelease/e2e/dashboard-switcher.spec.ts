@@ -424,26 +424,26 @@ test.describe('the dashboard switcher', () => {
   // menu still holds.
   test('on a phone (375), a short title is whole and as near the centre as the controls allow — the switcher, signed in and signed out', async ({ page, context, browser }) => {
     await dashboards(page, context, 4);
-    const sample = (await ordered(page)).find((d) => d.name === 'Sample')!;
+    const sample = (await ordered(page)).find((d) => d.name === 'Sample 3.2')!;
     await page.setViewportSize({ width: 1920, height: 900 });
     await page.goto(sample.path);
-    await expect(switcher(page)).toHaveAccessibleName('Sample — switch dashboard');
+    await expect(switcher(page)).toHaveAccessibleName('Sample 3.2 — switch dashboard');
     // A 375 px phone's page (its scrollbar overlays it), not a 375 px window less a desktop scrollbar's gutter.
     // (No editing on a phone: Task 92.)
     await setUsableWidth(page, 375, 800);
     await barHolds(page, 'signed in at 375', { strict: false, maxOff: PHONE_MAX_OFF });
-    await menuHolds(page, listedOn(await ordered(page), true), 'Sample', 'signed in at 375');
+    await menuHolds(page, listedOn(await ordered(page), true), 'Sample 3.2', 'signed in at 375');
     const { page: anon, ctx } = await anonPage(browser);
     try {
       await anon.setViewportSize({ width: 375, height: 800 });
       await anon.goto(sample.path);
       await setUsableWidth(anon, 375, 800);
-      await expect(anon.locator('.navbar .center-title')).toHaveText('Sample');
+      await expect(anon.locator('.navbar .center-title')).toHaveText('Sample 3.2');
       await barHolds(anon, 'signed out at 375', { strict: false, maxOff: PHONE_MAX_OFF });
       // A phone: the switcher for everyone (Task 92), listing every dashboard.
-      await expect(switcher(anon)).toHaveAccessibleName('Sample — switch dashboard');
+      await expect(switcher(anon)).toHaveAccessibleName('Sample 3.2 — switch dashboard');
       // Signed out, an Admin only dashboard (the fresh server's Admin tools) is not listed.
-      await menuHolds(anon, listedOn(await ordered(page), true), 'Sample', 'signed out at 375');
+      await menuHolds(anon, listedOn(await ordered(page), true), 'Sample 3.2', 'signed out at 375');
     } finally {
       await closeContext(ctx);
     }

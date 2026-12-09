@@ -223,7 +223,7 @@ for (const theme of ['dark', 'light'] as const) {
   test(`the Sample's Home note, ${theme}: its box starts at its tile's top, the pin across its top edge`, async ({ page }) => {
     await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
     await page.setViewportSize({ width: 1280, height: 1400 });
-    await page.goto('/sample');
+    await page.goto('/sample-3-2');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     const n = node(page, 's32-note');
     await expect(n).toBeVisible();

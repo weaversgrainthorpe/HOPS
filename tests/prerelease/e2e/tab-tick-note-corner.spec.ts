@@ -263,7 +263,7 @@ test('every paper note has the Rounded corner (8 px) on its paper and its box; t
 test('the Sample, Home and Look tabs, editing on: tab ticks in their corners, paper notes rounded (screenshots)', async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1280, height: 1400 });
-  await page.goto('/sample');
+  await page.goto('/sample-3-2');
   await page.locator('[aria-label="Enter edit mode"]').click();
   await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
   await flourishesDone(page);

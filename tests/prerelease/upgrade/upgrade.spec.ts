@@ -280,7 +280,7 @@ const compared = (d: { id: string }) => !ADDED_SAMPLE.test(d.id) && !skipIds.has
 async function expectSampleAddedOnce(api: Api, label: string, notice: boolean): Promise<void> {
 	const cfg = (await (await api.call('GET', '/api/config')).json()) as any;
 	const added = (cfg.dashboards ?? []).filter((d: any) => ADDED_SAMPLE.test(d.id));
-	expect(added.map((d: any) => d.name.replace(/ 3\.2( \(\d+\))?$/, '')), `${label}: the 3.2 Sample and Admin tools, once`).toEqual(['Sample', 'Admin tools']);
+	expect(added.map((d: any) => d.name.replace(/ \(\d+\)$/, '')), `${label}: the 3.2 Sample and Admin tools, once`).toEqual(['Sample 3.2', 'Admin tools 3.2']);
 	expect(added[1].adminOnly, `${label}: Admin tools is Admin only`).toBe(true);
 	const ids = (cfg.notices ?? []).map((n: any) => n.id);
 	if (!notice) {

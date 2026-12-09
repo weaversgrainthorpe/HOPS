@@ -1386,7 +1386,7 @@ async function showcaseCopy(page: Page, context: BrowserContext) {
 
 /** The Sample dashboard every fresh install starts with (the test server's), as the server reads it, copied. */
 async function sampleCopy(page: Page, context: BrowserContext) {
-  const listed = ((await (await page.request.get('/api/config')).json()).dashboards as { id: string; path: string }[]).find((d) => d.path === '/sample');
+  const listed = ((await (await page.request.get('/api/config')).json()).dashboards as { id: string; path: string }[]).find((d) => d.path === '/sample-3-2');
   expect(listed, 'the test server has the default Sample dashboard').toBeTruthy();
   return importCopy(page, context, await readDashboard(page, listed!.id), 'Sample');
 }

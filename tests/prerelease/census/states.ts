@@ -144,7 +144,7 @@ async function fail(page: Page, pattern: RegExp, status = 500) {
 
 async function sampleId(page: Page): Promise<string> {
   const cfg = await (await page.request.get('/api/config')).json();
-  const d = cfg.dashboards.find((x: { path: string }) => x.path === '/sample');
+  const d = cfg.dashboards.find((x: { path: string }) => x.path === '/sample-3-2');
   if (!d) throw new Error('the seeded Sample dashboard is missing');
   return d.id;
 }
@@ -237,27 +237,27 @@ const deadLink = (extra: Record<string, unknown>) => ({
 
 export const STATES: CensusState[] = [
   // ---- dashboards
-  { id: 'dash-home', kind: 'dashboard', title: 'Sample, Home tab', path: '/sample', setup: (p) => onSample(p) },
-  { id: 'dash-homelab', kind: 'dashboard', title: 'Sample, Homelab tab', path: '/sample', setup: (p) => onSample(p, 'Homelab') },
-  { id: 'dash-tiles', kind: 'dashboard', title: 'Sample, Tiles tab', path: '/sample', setup: (p) => onSample(p, 'Tiles') },
-  { id: 'dash-folders', kind: 'dashboard', title: 'Sample, Folders tab', path: '/sample', setup: (p) => onSample(p, 'Folders') },
-  { id: 'dash-look', kind: 'dashboard', title: 'Sample, Look tab', path: '/sample', setup: (p) => onSample(p, 'Look') },
+  { id: 'dash-home', kind: 'dashboard', title: 'Sample, Home tab', path: '/sample-3-2', setup: (p) => onSample(p) },
+  { id: 'dash-homelab', kind: 'dashboard', title: 'Sample, Homelab tab', path: '/sample-3-2', setup: (p) => onSample(p, 'Homelab') },
+  { id: 'dash-tiles', kind: 'dashboard', title: 'Sample, Tiles tab', path: '/sample-3-2', setup: (p) => onSample(p, 'Tiles') },
+  { id: 'dash-folders', kind: 'dashboard', title: 'Sample, Folders tab', path: '/sample-3-2', setup: (p) => onSample(p, 'Folders') },
+  { id: 'dash-look', kind: 'dashboard', title: 'Sample, Look tab', path: '/sample-3-2', setup: (p) => onSample(p, 'Look') },
   {
-    id: 'dash-folder-open', kind: 'dashboard', title: 'Sample, a folder opened in place', path: '/sample',
+    id: 'dash-folder-open', kind: 'dashboard', title: 'Sample, a folder opened in place', path: '/sample-3-2',
     setup: async (p) => { await onSample(p, 'Folders'); await p.getByRole('button', { name: /^Lab, folder/ }).click(); await settled(p, 600); }
   },
-  { id: 'dash-edit', sizes: EDIT_SIZES, kind: 'dashboard', title: 'Sample in edit mode', path: '/sample', setup: editMode },
+  { id: 'dash-edit', sizes: EDIT_SIZES, kind: 'dashboard', title: 'Sample in edit mode', path: '/sample-3-2', setup: editMode },
   {
     id: 'dash-not-found', kind: 'other page', title: 'A dashboard address that does not exist', path: '/no-such-dashboard',
     setup: (p) => settled(p, 1200)
   },
 
   // ---- dashboard dialogs
-  { id: 'dlg-tile-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit tile', path: '/sample', setup: (p) => editNode(p, 'Reddit', true) },
-  { id: 'dlg-folder-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit folder', path: '/sample', setup: (p) => editNode(p, 'Search') },
+  { id: 'dlg-tile-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit tile', path: '/sample-3-2', setup: (p) => editNode(p, 'Reddit', true) },
+  { id: 'dlg-folder-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit folder', path: '/sample-3-2', setup: (p) => editNode(p, 'Search') },
   {
     // Task 147: the same Tab order dialog, on the draft (right-click a tab › Tab order…).
-    id: 'dlg-tab-order', sizes: EDIT_SIZES, kind: 'dialog', title: 'Tab order (edit mode)', path: '/sample',
+    id: 'dlg-tab-order', sizes: EDIT_SIZES, kind: 'dialog', title: 'Tab order (edit mode)', path: '/sample-3-2',
     setup: async (p) => {
       await editMode(p);
       await p.getByRole('tab', { name: 'Switch to Home tab' }).click({ button: 'right' });
@@ -266,23 +266,23 @@ export const STATES: CensusState[] = [
     }
   },
   {
-    id: 'dlg-tab-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit tab', path: '/sample',
+    id: 'dlg-tab-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit tab', path: '/sample-3-2',
     setup: async (p) => { await editMode(p); await p.getByRole('button', { name: 'Edit Home tab' }).click({ force: true }); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
-    id: 'dlg-add-tile', sizes: EDIT_SIZES, kind: 'dialog', title: 'New tile', path: '/sample',
+    id: 'dlg-add-tile', sizes: EDIT_SIZES, kind: 'dialog', title: 'New tile', path: '/sample-3-2',
     setup: async (p) => { await editMode(p); await p.getByRole('button', { name: 'Add tile' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
-    id: 'dlg-add-folder', sizes: EDIT_SIZES, kind: 'dialog', title: 'New folder', path: '/sample',
+    id: 'dlg-add-folder', sizes: EDIT_SIZES, kind: 'dialog', title: 'New folder', path: '/sample-3-2',
     setup: async (p) => { await editMode(p); await p.getByRole('button', { name: 'Add folder' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
-    id: 'dlg-add-tab', sizes: EDIT_SIZES, kind: 'dialog', title: 'New tab', path: '/sample',
+    id: 'dlg-add-tab', sizes: EDIT_SIZES, kind: 'dialog', title: 'New tab', path: '/sample-3-2',
     setup: async (p) => { await editMode(p); await p.getByRole('button', { name: 'Add tab' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   ...(['Name', 'Header', 'Background', 'Settings'] as const).map((t): CensusState => ({
-    id: `dlg-dashboard-edit-${t.toLowerCase()}`, sizes: EDIT_SIZES, kind: 'dialog', title: `Edit dashboard, ${t}`, path: '/sample',
+    id: `dlg-dashboard-edit-${t.toLowerCase()}`, sizes: EDIT_SIZES, kind: 'dialog', title: `Edit dashboard, ${t}`, path: '/sample-3-2',
     setup: async (p) => {
       await editMode(p);
       await p.getByRole('button', { name: 'Edit dashboard' }).click();
@@ -291,15 +291,15 @@ export const STATES: CensusState[] = [
     }
   })),
   {
-    id: 'dlg-move-copy', sizes: EDIT_SIZES, kind: 'dialog', title: 'Move or copy to…', path: '/sample',
+    id: 'dlg-move-copy', sizes: EDIT_SIZES, kind: 'dialog', title: 'Move or copy to…', path: '/sample-3-2',
     setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Reddit', true); await p.getByRole('menuitem', { name: 'Move or copy to…' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
-    id: 'dlg-icon-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit icon (from the tile dialog)', path: '/sample',
+    id: 'dlg-icon-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit icon (from the tile dialog)', path: '/sample-3-2',
     setup: async (p) => { await editNode(p, 'Reddit', true); await p.getByRole('dialog').getByRole('button', { name: /Edit icon/ }).first().click(); await expect(p.getByRole('dialog')).toHaveCount(2); }
   },
   {
-    id: 'dlg-icon-picker', sizes: EDIT_SIZES, kind: 'dialog', title: 'Icon picker (from Edit icon)', path: '/sample',
+    id: 'dlg-icon-picker', sizes: EDIT_SIZES, kind: 'dialog', title: 'Icon picker (from Edit icon)', path: '/sample-3-2',
     setup: async (p) => {
       await editNode(p, 'Reddit', true);
       await p.getByRole('dialog').getByRole('button', { name: /Edit icon/ }).first().click();
@@ -310,7 +310,7 @@ export const STATES: CensusState[] = [
     }
   },
   {
-    id: 'q-discard', sizes: EDIT_SIZES, kind: 'question', title: 'Discard unsaved changes?', path: '/sample',
+    id: 'q-discard', sizes: EDIT_SIZES, kind: 'question', title: 'Discard unsaved changes?', path: '/sample-3-2',
     setup: async (p) => {
       await editMode(p);
       await contextMenuOn(p, 'Reddit', true);
@@ -321,7 +321,7 @@ export const STATES: CensusState[] = [
     }
   },
   {
-    id: 'q-delete-tile', sizes: EDIT_SIZES, kind: 'question', title: 'Delete a tile? (from the tile dialog)', path: '/sample',
+    id: 'q-delete-tile', sizes: EDIT_SIZES, kind: 'question', title: 'Delete a tile? (from the tile dialog)', path: '/sample-3-2',
     setup: async (p) => {
       await editNode(p, 'Reddit', true);
       await p.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
@@ -330,42 +330,42 @@ export const STATES: CensusState[] = [
   },
 
   // ---- navbar dialogs, menus and pop-ups
-  { id: 'dlg-theme', kind: 'dialog', title: 'Theme settings', path: '/sample', setup: async (p) => { await onSample(p); await p.getByRole('button', { name: 'Theme settings' }).click(); } },
-  { id: 'dlg-help', kind: 'dialog', title: 'Help', path: '/sample', setup: async (p) => { await onSample(p); await p.getByRole('button', { name: 'Help' }).click(); } },
-  { id: 'dlg-about', kind: 'dialog', title: 'About HOPS', path: '/sample', setup: async (p) => { await onSample(p); await p.getByRole('button', { name: /^About HOPS/ }).click(); } },
-  { id: 'dlg-search', kind: 'dialog', title: 'Search', path: '/sample', setup: async (p) => { await onSample(p); await p.getByRole('button', { name: 'Search', exact: true }).click(); await p.keyboard.type('a'); await settled(p, 500); } },
+  { id: 'dlg-theme', kind: 'dialog', title: 'Theme settings', path: '/sample-3-2', setup: async (p) => { await onSample(p); await p.getByRole('button', { name: 'Theme settings' }).click(); } },
+  { id: 'dlg-help', kind: 'dialog', title: 'Help', path: '/sample-3-2', setup: async (p) => { await onSample(p); await p.getByRole('button', { name: 'Help' }).click(); } },
+  { id: 'dlg-about', kind: 'dialog', title: 'About HOPS', path: '/sample-3-2', setup: async (p) => { await onSample(p); await p.getByRole('button', { name: /^About HOPS/ }).click(); } },
+  { id: 'dlg-search', kind: 'dialog', title: 'Search', path: '/sample-3-2', setup: async (p) => { await onSample(p); await p.getByRole('button', { name: 'Search', exact: true }).click(); await p.keyboard.type('a'); await settled(p, 500); } },
   {
-    id: 'nomatch-search', kind: 'empty or no match', title: 'Search, nothing matches', path: '/sample', scope: '[role=dialog]',
+    id: 'nomatch-search', kind: 'empty or no match', title: 'Search, nothing matches', path: '/sample-3-2', scope: '[role=dialog]',
     setup: async (p) => { await onSample(p); await p.getByRole('button', { name: 'Search', exact: true }).click(); await p.keyboard.type('zzqqxx'); await settled(p, 500); }
   },
   {
-    id: 'dlg-export', sizes: EDIT_SIZES, kind: 'dialog', title: 'Export dashboards', path: '/sample',
+    id: 'dlg-export', sizes: EDIT_SIZES, kind: 'dialog', title: 'Export dashboards', path: '/sample-3-2',
     setup: async (p) => { await editMode(p); await p.getByRole('button', { name: 'Export dashboards' }).click(); }
   },
   {
-    id: 'menu-switcher', kind: 'menu', title: 'Dashboard switcher', path: '/sample',
+    id: 'menu-switcher', kind: 'menu', title: 'Dashboard switcher', path: '/sample-3-2',
     setup: async (p) => { await onSample(p); await p.getByRole('button', { name: /switch dashboard/ }).click(); }
   },
-  { id: 'menu-tile', sizes: EDIT_SIZES, kind: 'menu', title: 'Tile menu (edit mode)', path: '/sample', setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Reddit', true); }, atPhone: (p) => contextMenuOn(p, 'Reddit', true) },
-  { id: 'menu-folder', sizes: EDIT_SIZES, kind: 'menu', title: 'Folder menu (edit mode)', path: '/sample', setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Search'); }, atPhone: (p) => contextMenuOn(p, 'Search') },
+  { id: 'menu-tile', sizes: EDIT_SIZES, kind: 'menu', title: 'Tile menu (edit mode)', path: '/sample-3-2', setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Reddit', true); }, atPhone: (p) => contextMenuOn(p, 'Reddit', true) },
+  { id: 'menu-folder', sizes: EDIT_SIZES, kind: 'menu', title: 'Folder menu (edit mode)', path: '/sample-3-2', setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Search'); }, atPhone: (p) => contextMenuOn(p, 'Search') },
   {
-    id: 'menu-tile-size', sizes: EDIT_SIZES, kind: 'menu', title: 'Tile menu, Size sub-menu', path: '/sample',
+    id: 'menu-tile-size', sizes: EDIT_SIZES, kind: 'menu', title: 'Tile menu, Size sub-menu', path: '/sample-3-2',
     setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Reddit', true); await p.getByRole('menuitem', { name: /^Size/ }).click(); await settled(p); },
     atPhone: async (p) => { await contextMenuOn(p, 'Reddit', true); await p.getByRole('menuitem', { name: /^Size/ }).click(); await settled(p); }
   },
   {
-    id: 'menu-tab', sizes: EDIT_SIZES, kind: 'menu', title: 'Tab menu (edit mode)', path: '/sample',
+    id: 'menu-tab', sizes: EDIT_SIZES, kind: 'menu', title: 'Tab menu (edit mode)', path: '/sample-3-2',
     setup: async (p) => { await editMode(p); await p.getByRole('tab', { name: 'Switch to Home tab' }).click({ button: 'right' }); await expect(p.getByRole('menu')).toBeVisible(); },
     atPhone: async (p) => { await p.getByRole('tab', { name: 'Switch to Home tab' }).click({ button: 'right' }); await expect(p.getByRole('menu')).toBeVisible(); }
   },
   {
-    id: 'pop-hover-card', kind: 'pop-up', title: 'Hover card on a tile', path: '/sample', scope: '.hover-card',
+    id: 'pop-hover-card', kind: 'pop-up', title: 'Hover card on a tile', path: '/sample-3-2', scope: '.hover-card',
     setup: async (p) => { await onSample(p); await p.getByRole('button', { name: 'Open Google' }).hover(); await expect(p.locator('.hover-card')).toBeVisible(); await settled(p, 400); }
   },
   {
     // A card with a note line under the description (Google's and Router's cards have only a name and a
     // description): Google served with no address, in the browser only, says it won't open.
-    id: 'pop-hover-card-notes', kind: 'pop-up', title: 'Hover card on a tile, with a note (a tile with no address)', path: '/sample', scope: '.hover-card',
+    id: 'pop-hover-card-notes', kind: 'pop-up', title: 'Hover card on a tile, with a note (a tile with no address)', path: '/sample-3-2', scope: '.hover-card',
     setup: async (p) => {
       await p.route('**/api/config', async (route) => {
         if (route.request().method() !== 'GET') return route.fallback();
@@ -386,7 +386,7 @@ export const STATES: CensusState[] = [
     }
   },
   {
-    id: 'pop-backend', kind: 'pop-up', title: 'Connection status tip', path: '/sample', scope: '[role=tooltip]',
+    id: 'pop-backend', kind: 'pop-up', title: 'Connection status tip', path: '/sample-3-2', scope: '[role=tooltip]',
     setup: async (p) => { await onSample(p); await p.getByRole('button', { name: 'Connected to HOPS' }).click(); }
   },
 
@@ -406,7 +406,7 @@ export const STATES: CensusState[] = [
     setup: async (p) => {
       await sampleId(p);
       await settingsReady(p);
-      await p.locator('[data-dashboard-row]', { has: p.getByText('/sample', { exact: true }) }).locator('[data-tab-order-button]').click();
+      await p.locator('[data-dashboard-row]', { has: p.getByText('/sample-3-2', { exact: true }) }).locator('[data-tab-order-button]').click();
       await expect(p.getByRole('dialog', { name: /^Tab order: / })).toBeVisible();
     }
   },
@@ -452,15 +452,15 @@ export const STATES: CensusState[] = [
   },
   {
     id: 'dlg-qr', sizes: EDIT_SIZES, kind: 'dialog', title: 'QR code', path: '/settings/dashboards',
-    setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Show QR code for Sample' }).click(); await settled(p, 600); }
+    setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Show QR code for Sample 3.2' }).click(); await settled(p, 600); }
   },
   {
     id: 'dlg-dashboard-edit-settings-page', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit dashboard (from Settings › Dashboards)', path: '/settings/dashboards',
-    setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Edit dashboard Sample' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
+    setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Edit dashboard Sample 3.2' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
-    id: 'q-delete-dashboard', sizes: EDIT_SIZES, kind: 'question', title: 'Delete "Sample"?', path: '/settings/dashboards',
-    setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Delete Sample' }).click(); }
+    id: 'q-delete-dashboard', sizes: EDIT_SIZES, kind: 'question', title: 'Delete "Sample 3.2"?', path: '/settings/dashboards',
+    setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Delete Sample 3.2' }).click(); }
   },
   {
     id: 'set-icons-from-address', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Icons, From address panel', path: '/settings/icons',
@@ -519,13 +519,13 @@ export const STATES: CensusState[] = [
     }
   },
   {
-    id: 'toast-error', sizes: EDIT_SIZES, kind: 'toast', title: "Toast: couldn't (the dashboard is being edited elsewhere)", path: '/sample',
+    id: 'toast-error', sizes: EDIT_SIZES, kind: 'toast', title: "Toast: couldn't (the dashboard is being edited elsewhere)", path: '/sample-3-2',
     setup: async (p) => {
       // Another browser holds the edit lease: a second context enters edit mode first.
       const other = await p.context().browser()!.newContext({ storageState: await p.context().storageState() });
       const q = await other.newPage();
       try {
-        await q.goto(new URL('/sample', p.url()).toString());
+        await q.goto(new URL('/sample-3-2', p.url()).toString());
         await editMode(q);
         await onSample(p);
         await p.getByRole('button', { name: 'Enter edit mode' }).click();
@@ -551,7 +551,7 @@ export const STATES: CensusState[] = [
   { id: 'err-helpers', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › HOPS helpers, couldn't load", path: '/settings/helpers', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/helpers(\?|$)/); await p.reload(); await settingsReady(p); } },
   { id: 'err-backups', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › Backups, couldn't load", path: '/settings/backups', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/backups(\?|$)/); await p.reload(); await settingsReady(p); } },
   { id: 'err-logs', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › Logs, couldn't load", path: '/settings/logs', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/logs(\?|$)/); await p.reload(); await settingsReady(p); } },
-  { id: 'err-dashboard', kind: 'load error', title: "Dashboard, couldn't load (the configuration read fails)", path: '/sample', ready: 'button:has-text("Retry")', setup: async (p) => { await fail(p, /\/api\/config(\?|$)/); await p.reload(); await settled(p, 1500); } },
+  { id: 'err-dashboard', kind: 'load error', title: "Dashboard, couldn't load (the configuration read fails)", path: '/sample-3-2', ready: 'button:has-text("Retry")', setup: async (p) => { await fail(p, /\/api\/config(\?|$)/); await p.reload(); await settled(p, 1500); } },
 
 
   // ---- seeded by census-setup.ts (the Census dashboard, an icon in use, a category with icons)
@@ -671,11 +671,11 @@ export const STATES: CensusState[] = [
     }
   },
   {
-    id: 'banner-offline', kind: 'banner', title: "Can't reach the HOPS server (the browser is offline)", path: '/sample', ready: "text=Can't reach the HOPS server",
+    id: 'banner-offline', kind: 'banner', title: "Can't reach the HOPS server (the browser is offline)", path: '/sample-3-2', ready: "text=Can't reach the HOPS server",
     setup: async (p) => { await onSample(p); await p.context().setOffline(true); await expect(p.getByText("Can't reach the HOPS server")).toBeVisible({ timeout: 15_000 }); }
   },
   {
-    id: 'banner-version', kind: 'banner', title: 'This page is an older copy of HOPS (version mismatch)', path: '/sample', ready: '.version-banner',
+    id: 'banner-version', kind: 'banner', title: 'This page is an older copy of HOPS (version mismatch)', path: '/sample-3-2', ready: '.version-banner',
     setup: async (p) => {
       await p.route(/\/api\/version(\?|$)/, async (r) => {
         const real = await r.fetch();
@@ -709,7 +709,7 @@ export const STATES: CensusState[] = [
     }
   },
   {
-    id: 'dlg-forced-password', kind: 'dialog', title: 'Set a new password (forced, as on first sign-in)', path: '/sample',
+    id: 'dlg-forced-password', kind: 'dialog', title: 'Set a new password (forced, as on first sign-in)', path: '/sample-3-2',
     setup: async (p) => {
       await p.route(/\/api\/auth\/check(\?|$)/, async (r) => {
         const real = await r.fetch();
@@ -723,7 +723,7 @@ export const STATES: CensusState[] = [
   // ---- too narrow to edit (Task 109): below 720 px a window can't edit or open Settings, and says so. Each
   // state is set up again at each size (600 px, then a 375 px phone), where the words differ.
   {
-    id: 'narrow-dashboard', sizes: NARROW_SIZES, redoAtPhone: true, kind: 'dashboard', title: "Sample signed in, too narrow to edit: no pencil or gear (at 600 px the note in the pencil's place, pressed)", path: '/sample',
+    id: 'narrow-dashboard', sizes: NARROW_SIZES, redoAtPhone: true, kind: 'dashboard', title: "Sample signed in, too narrow to edit: no pencil or gear (at 600 px the note in the pencil's place, pressed)", path: '/sample-3-2',
     ready: '.tab-canvas .entry',
     setup: async (p) => {
       await onSample(p);
@@ -763,7 +763,7 @@ export const STATES: CensusState[] = [
     }
   },
   {
-    id: 'q-narrow-unsaved', sizes: NARROW_SIZES, redoAtPhone: true, kind: 'question', title: 'Unsaved changes? (the window turned too narrow to edit)', path: '/sample',
+    id: 'q-narrow-unsaved', sizes: NARROW_SIZES, redoAtPhone: true, kind: 'question', title: 'Unsaved changes? (the window turned too narrow to edit)', path: '/sample-3-2',
     setup: async (p) => {
       // Edited at a width that edits, then made narrow: edit mode ends the way Stop editing ends it.
       const size = p.viewportSize()!;
@@ -780,6 +780,6 @@ export const STATES: CensusState[] = [
   },
 
   // ---- signed out
-  { id: 'out-dashboard', kind: 'signed out', title: 'Sample, signed out', path: '/sample', signedOut: true, setup: (p) => onSample(p) },
+  { id: 'out-dashboard', kind: 'signed out', title: 'Sample, signed out', path: '/sample-3-2', signedOut: true, setup: (p) => onSample(p) },
   { id: 'out-sign-in', sizes: EDIT_SIZES, kind: 'signed out', title: 'Sign in (opening Settings signed out)', path: '/settings', signedOut: true, scope: '[role=dialog]', setup: async (p) => { await expect(p.getByRole('dialog', { name: 'Sign in' })).toBeVisible(); } }
 ];

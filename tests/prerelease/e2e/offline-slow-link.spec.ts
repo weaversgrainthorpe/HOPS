@@ -89,7 +89,7 @@ test('a config read slower than the limit shows the marked saved copy, then the 
   const admin = await browser.newContext({ baseURL: SERVER, serviceWorkers: 'block', storageState: { cookies: [], origins: [] } });
   try {
     const page = await ctx.newPage();
-    await page.goto('/sample');
+    await page.goto('/sample-3-2');
     await page.evaluate(() => navigator.serviceWorker.ready);
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
     await page.reload();
@@ -115,7 +115,7 @@ test('a config read slower than the limit shows the marked saved copy, then the 
 
     holdFor = SERVER_ANSWERS_AFTER_MS;
     const started = Date.now();
-    await page.goto('/sample?slow-link');
+    await page.goto('/sample-3-2?slow-link');
 
     // The worker gives up waiting at its limit, before the server and before the app's 60 s.
     const savedCopy = page.getByRole('status').filter({ hasText: 'saved copy' });

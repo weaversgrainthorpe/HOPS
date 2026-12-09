@@ -54,7 +54,7 @@ async function enterEdit(page) {
 const tileNamed = (page, name) => page.locator('[data-node-id]').filter({ has: page.getByText(name, { exact: true }) }).first();
 
 const sample = async (page, tab) => {
-  await page.goto(BASE + '/sample');
+  await page.goto(BASE + '/sample-3-2');
   await page.locator('[data-node-id="sample-ff"]').first().waitFor();
   if (tab) {
     await page.getByRole('tab', { name: new RegExp(tab) }).click();

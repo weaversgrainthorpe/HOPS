@@ -28,15 +28,15 @@ test('a fresh install shows the v3 Sample on every tab with no failed images or 
   });
 
   const cfg = await (await page.request.get('/api/config')).json();
-  expect(cfg.dashboards.map((d: { name: string }) => d.name), 'the fresh server has the Sample and Admin tools').toEqual(['Sample', 'Admin tools']);
+  expect(cfg.dashboards.map((d: { name: string }) => d.name), 'the fresh server has the Sample and Admin tools').toEqual(['Sample 3.2', 'Admin tools 3.2']);
   expect(cfg.dashboards[1].adminOnly, 'Admin tools is Admin only').toBe(true);
   const sample = cfg.dashboards[0];
-  expect(sample.path).toBe('/sample');
+  expect(sample.path).toBe('/sample-3-2');
   const tabs: string[] = sample.tabs.map((t: { name: string }) => t.name);
   expect(tabs, 'the Sample tabs').toEqual(['Home', 'Homelab', 'Tiles', 'Folders', 'Look']);
   expect(new Set(allTiles(sample).map((t) => t.size)), 'the Sample shows all five tile sizes').toEqual(new Set(['small', 'smallplus', 'medium', 'mediumplus', 'large']));
 
-  await page.goto('/sample');
+  await page.goto('/sample-3-2');
   for (const tab of tabs) {
     await page.getByRole('tab', { name: `Switch to ${tab} tab`, exact: true }).click();
     const entries = page.locator('.tab-canvas .entry');

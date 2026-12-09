@@ -27,7 +27,7 @@ const tileNamed = (name) => page.locator('[data-node-id]').filter({ has: page.ge
 
 try {
   // 1. The Sample: tabs, folders, a background.
-  await page.goto(BASE + '/sample');
+  await page.goto(BASE + '/sample-3-2');
   await node('sample-ff').waitFor();
   await page.mouse.move(640, 360);
   await beat(1200);

@@ -191,7 +191,7 @@ test.describe('the edit handle never covers an item\'s centre', () => {
 /** A typical dev set: Sample and Admin tools (the fresh server's), Weavers, v3 Showcase. */
 async function fourDashboards(page: Page, context: BrowserContext) {
   const have = ((await (await page.request.get('/api/config')).json()).dashboards as { name: string }[]).map((d) => d.name);
-  expect(have, 'the fresh test server has its Sample and Admin tools dashboards').toEqual(['Sample', 'Admin tools']);
+  expect(have, 'the fresh test server has its Sample and Admin tools dashboards').toEqual(['Sample 3.2', 'Admin tools 3.2']);
   await plainDash(page, context, 'Weavers');
   return showcase(page, context, 'v3 Showcase');
 }
@@ -305,7 +305,7 @@ test.describe('with room short, the navbar controls go compact — as far as the
     const all = ((await (await page.request.get('/api/config')).json()).dashboards as { name: string; order?: number }[])
       .map((d, i) => ({ d, i, k: typeof d.order === 'number' ? d.order : Infinity }))
       .sort((a, b) => (a.k === b.k ? a.i - b.i : a.k - b.k)).map((x) => x.d.name);
-    expect([...all].sort()).toEqual(['Admin tools', 'Sample', 'Weavers', 'v3 Showcase']);
+    expect([...all].sort()).toEqual(['Admin tools 3.2', 'Sample 3.2', 'Weavers', 'v3 Showcase']);
     await page.goto(sc.path);
     await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
     for (const editing of [false, true]) {
@@ -327,7 +327,7 @@ test.describe('with room short, the navbar controls go compact — as far as the
     const sc = await showcase(page, context, 'v3 Showcase'); // Sample, Admin tools + v3 Showcase
     await page.setViewportSize({ width: 1920, height: 900 });
     await page.goto('/');
-    await expect(page.locator('.navbar .center-title')).toHaveText('Sample');
+    await expect(page.locator('.navbar .center-title')).toHaveText('Sample 3.2');
     await settle(page);
     // 1920, view mode: room to spare — the wordmark, the version and "Sign out" all keep their text.
     await expect(page.locator('.navbar .wordmark')).toBeVisible();
@@ -414,7 +414,7 @@ test.describe('Help and About are never lost when the bar runs out of room', () 
 // Task 193 review F1/F2: the ☰ must not cut a title that was whole before it (69fd596f), measured to the
 // sub-pixel, on a fresh load and after a resize.
 test.describe('the ☰ never cuts a title that fits', () => {
-  test('600 px signed in (Medium, Extra large) "Sample", and 1000 px signed out Extra large with a long name: whole', async ({ page, context, browser }) => {
+  test('600 px signed in (Medium, Extra large) "Sample 3.2", and 1000 px signed out Extra large with a long name: whole', async ({ page, context, browser }) => {
     test.setTimeout(90_000);
     const name = 'The whole house and garden lab dashboard';
     await plainDash(page, context, name);
@@ -426,8 +426,8 @@ test.describe('the ☰ never cuts a title that fits', () => {
     try {
       const visitor = await visitorCtx.newPage();
       const cases = [
-        { who: 'signed in', p: page, path: '/', title: 'Sample', size: 'medium', width: 600 },
-        { who: 'signed in', p: page, path: '/', title: 'Sample', size: 'xlarge', width: 600 },
+        { who: 'signed in', p: page, path: '/', title: 'Sample 3.2', size: 'medium', width: 600 },
+        { who: 'signed in', p: page, path: '/', title: 'Sample 3.2', size: 'xlarge', width: 600 },
         { who: 'signed out', p: visitor, path: longPath, title: name, size: 'xlarge', width: 1000 }
       ];
       for (const c of cases) {

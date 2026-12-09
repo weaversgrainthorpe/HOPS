@@ -760,7 +760,7 @@ function linkTiles(dash: DashDoc, n: number): string[] {
 
 /** The seeded Sample, as the server holds it now (the wire form). */
 async function sampleDoc(page: Page): Promise<{ dash: DashDoc }> {
-  const listed = ((await (await page.request.get('/api/config')).json()).dashboards as { id: string; path: string }[]).find((d) => d.path === '/sample');
+  const listed = ((await (await page.request.get('/api/config')).json()).dashboards as { id: string; path: string }[]).find((d) => d.path === '/sample-3-2');
   expect(listed, 'the seeded Sample is on the server').toBeTruthy();
   return { dash: await readDashboard(page, listed!.id) };
 }

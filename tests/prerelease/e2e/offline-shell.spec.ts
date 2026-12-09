@@ -92,7 +92,7 @@ test('a page opened with the server down shows the app and the banner, then upda
   const admin = await newContext(browser, 'block');
   try {
     const page = await ctx.newPage();
-    await underWorker(page, '/sample');
+    await underWorker(page, '/sample-3-2');
     const firstTile = page.getByRole('button', { name: /^Open / }).first();
     await expect(firstTile).toBeVisible();
     const offline = page.getByRole('status').filter({ hasText: "Can't reach the HOPS server" });
@@ -107,7 +107,7 @@ test('a page opened with the server down shows the app and the banner, then upda
     stopServer();
 
     // A query string no one has opened: the browser's own cache can't answer, only the worker can.
-    const res = await page.goto('/sample?first-offline-page');
+    const res = await page.goto('/sample-3-2?first-offline-page');
     expect(res?.status()).toBe(200);
     await expect(offline).toBeVisible();
     await expect(page.getByRole('button', { name: "Can't reach HOPS" })).toBeVisible();
