@@ -15,7 +15,8 @@ import (
 // Task 156's icon copy, kept for Task 195's one-time pass (outside_pass.go): an icon picture at an
 // outside address is fetched the icon From address way (icons_found.go: discovery.FetchImage, the icon
 // size limit, saveFoundPicture's checks, the 128×128 re-encode, one icon for the same picture twice)
-// into Your icons (Uploads, named after the address). The fetch never holds iconFilesMu.
+// into Your icons (Uploads, named after the first place that uses it, else its address). The fetch
+// never holds iconFilesMu.
 
 // nameFromIconAddress names a copied icon after its address ("Icon" last).
 func nameFromIconAddress(raw string) string {
@@ -25,8 +26,9 @@ func nameFromIconAddress(raw string) string {
 	return "Icon"
 }
 
-// copyIconIn fetches one web address the icon From address way and keeps it in Your icons (Uploads).
-func (r *Router) copyIconIn(ctx context.Context, raw string) copyOutcome {
+// copyIconIn fetches one web address the icon From address way and keeps it in Your icons (Uploads), named name
+// (outsideFound.copyName), or after its address when name is "".
+func (r *Router) copyIconIn(ctx context.Context, raw, name string) copyOutcome {
 	u, err := discovery.ParseLookupURL(raw)
 	if err != nil {
 		return copyOutcome{Kind: whyNotPicture, Reason: whyNotAddress}
@@ -41,7 +43,10 @@ func (r *Router) copyIconIn(ctx context.Context, raw string) copyOutcome {
 	if !lockWithin(ctx, &r.iconFilesMu) {
 		return copyOutcome{Kind: whyTimeout, Reason: whyOutOfTime}
 	}
-	saved, err := r.saveFoundPictureLocked(img.ContentType, img.Data, nameFromIconAddress(raw), pictureSubject, addressIconPrefix, database.UploadsCategoryID)
+	if name == "" {
+		name = nameFromIconAddress(raw)
+	}
+	saved, err := r.saveFoundPictureLocked(img.ContentType, img.Data, name, pictureSubject, addressIconPrefix, database.UploadsCategoryID)
 	r.iconFilesMu.Unlock()
 	if err != nil {
 		return copyOutcome{Kind: whyNotPicture, Reason: "That address isn't a picture HOPS can use as an icon: " + strings.TrimSuffix(err.Error(), ".")}

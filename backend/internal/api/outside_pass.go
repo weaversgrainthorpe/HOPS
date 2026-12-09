@@ -122,7 +122,7 @@ func (r *Router) copyOutside(parent context.Context, f outsideFound, m copyMode)
 		shared, cancel = context.WithTimeout(parent, m.bgBudget)
 		defer cancel()
 	}
-	run := func(picture string, addrs []string, budget time.Duration, copyOne func(context.Context, string) copyOutcome) (copyBatch, map[string]copyOutcome) {
+	run := func(picture string, addrs []string, budget time.Duration, copyIn func(context.Context, string, string) copyOutcome) (copyBatch, map[string]copyOutcome) {
 		failed := map[string]copyOutcome{}
 		fetchable := map[string][]string{} // the address to fetch → the stored addresses written that way
 		var order []string
@@ -153,6 +153,10 @@ func (r *Router) copyOutside(parent context.Context, f outsideFound, m copyMode)
 				defer cancel()
 			}
 			slog.Info("outside pictures: copying "+picture+"s from other sites into HOPS (once)", "component", "pictures", "count", len(order))
+			// Each copy is named after the first place on the screens that uses it (owner, 2026-12-09).
+			copyOne := func(ctx context.Context, u string) copyOutcome {
+				return copyIn(ctx, u, f.copyName(picture, fetchable[u]))
+			}
 			got := copyEach(ctx, order, copyOne)
 			b.Created = got.Created
 			for u, c := range got.Copied {
