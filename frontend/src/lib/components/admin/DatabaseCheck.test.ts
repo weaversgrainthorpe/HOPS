@@ -144,8 +144,9 @@ describe('DatabaseCheck', () => {
     );
     render(DatabaseCheck);
     const list = await screen.findByTestId('database-check-problems');
-    expect(list.textContent).toContain('HOPS found 2 problems in its saved data');
-    expect(list.textContent).toContain('backups are still made');
+    expect(list.textContent).toContain('HOPS found 2 problems in your saved data.');
+    expect(list.textContent).toContain('HOPS changed nothing and keeps making backups.');
+    expect(list.textContent).not.toContain('slightly wrong data');
     expect(list.textContent).toContain('gone.png');
     expect(screen.getByRole('button', { name: 'Locate Home' })).toBeTruthy();
     expect(screen.queryByTestId('database-check-ok')).toBeNull();

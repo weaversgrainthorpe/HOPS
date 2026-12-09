@@ -3702,8 +3702,10 @@ What you may see:
   the same internal name, an icon or background picture that is no longer
   in HOPS, or a link tile with no address. A tile has **Locate** and
   **Edit…**; a dashboard, tab or folder has **Locate**. An amber notice in
-  Settings says how many there are. Backups are still made: a backup of
-  slightly wrong data is better than none.
+  Settings says how many there are and when HOPS found them (*HOPS found 2
+  problems in your saved data on …. HOPS changed nothing and keeps making
+  backups.*), with where to see them. When HOPS finds them as it starts after
+  an update or a restore, they are a line of that report instead.
 - **A red notice: HOPS's database is damaged.** HOPS keeps running, but it
   makes no new backups and deletes no old ones, so a damaged copy never
   pushes out a sound one. Restore a recent backup: on **Settings › Backups**,

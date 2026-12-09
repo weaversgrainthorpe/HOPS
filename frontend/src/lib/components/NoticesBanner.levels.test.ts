@@ -19,7 +19,7 @@ describe('NoticesBanner: levels through the real parser', () => {
       dashboards: [],
       notices: [
         { id: 'backup-database-damaged-1', text: "HOPS's database is damaged (part of the database file can't be read correctly).", level: 'error', sticky: true },
-        { id: 'backup-database-problems-1', text: 'HOPS found 2 problems in its saved data.', level: 'warning', sticky: true }
+        { id: 'backup-database-problems-1', text: 'HOPS found 2 problems in your saved data on 8 Dec 2026, 09:00. HOPS changed nothing and keeps making backups. To see the problems and what to do: Settings › Database.', level: 'warning', sticky: true }
       ]
     };
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })));

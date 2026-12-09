@@ -277,8 +277,7 @@
     {#if last && others.length > 0}
       <div class="check-box check-problems" data-testid="database-check-problems">
         <p>
-          <strong>HOPS found {problemsWords(last.count - damage.length)} in its saved data.</strong> Nothing was changed, and
-          backups are still made: a backup of slightly wrong data is better than none.
+          <strong>HOPS found {problemsWords(last.count - damage.length)} in your saved data.</strong> HOPS changed nothing and keeps making backups.
         </p>
         <ul class="findings">
           {#each others as f, i (i)}
