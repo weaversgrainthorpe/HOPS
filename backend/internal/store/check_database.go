@@ -51,7 +51,7 @@ const maxCheckFindings = 200
 
 // DatabaseCheck is one run of the check on the live database.
 type DatabaseCheck struct {
-	DB       *sql.DB  // the live database (its file is read through a read-only connection of the check's own)
+	DB       *sql.DB   // the live database (its file is read through a read-only connection of the check's own)
 	Pictures *Pictures // the pictures folder
 	// Backups: the backups part runs (Check database); nil leaves it out.
 	Backups *BackupService

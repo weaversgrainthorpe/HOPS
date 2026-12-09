@@ -154,11 +154,12 @@ type BackupService struct {
 	lastStem string
 	lastN    int
 
-	mu    sync.Mutex // the fields below
-	keep  func() BackupKeep
-	hooks BackupHooks
-	facts backupFacts
-	made  map[string]bool // the reasons a backup was made for since HOPS started
+	mu     sync.Mutex // the fields below
+	keep   func() BackupKeep
+	hooks  BackupHooks
+	facts  backupFacts
+	made   map[string]bool // the reasons a backup was made for since HOPS started
+	checks *DatabaseChecks // the database check on this database (Checks)
 }
 
 // BackupKeep is the Number of backups kept setting as the rotation uses it.
