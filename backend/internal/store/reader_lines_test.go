@@ -94,7 +94,7 @@ func TestReaderLineFolderGrown(t *testing.T) {
 // kept"): one line per folder, at its place.
 func TestReaderLineTextColours(t *testing.T) {
 	wantLine(t, Change{Kind: ChangeTextColourShown, Place: Place{Kind: KindFolder, Name: "Media", Dashboard: "Home", Tab: "Apps"},
-		Field: "textColor", Old: "3.1"}, // the owner's data: 3.1 (review L14)
+		Field: "textColor", Release: "3.1"}, // the owner's data: 3.1 (review L14)
 		`Dashboard "Home", tab "Apps": the folder "Media" had a text colour saved that HOPS 3.1 never showed. HOPS 3.2 `+
 			`shows it, so its text may look different. To check or change it: open the dashboard, click the pencil in the `+
 			`top bar, then the folder's pencil, and look at Text colour.`)
@@ -115,7 +115,7 @@ func TestReaderLineOutsideCopied(t *testing.T) {
 func TestReaderLineBuiltInMissing(t *testing.T) {
 	folder := Place{Kind: KindFolder, Name: "Tools", Dashboard: "Home", Tab: "Apps"}
 	const step = `To choose another: open the dashboard, click the pencil in the top bar, then the folder's pencil, and pick an icon.`
-	wantLine(t, Change{Kind: ChangeBuiltInMissing, Place: folder, Field: "icon", Old: "logos:docker", New: "3.1",
+	wantLine(t, Change{Kind: ChangeBuiltInMissing, Place: folder, Field: "icon", Old: "logos:docker", Release: "3.1",
 		ShowsNow: reasonGenericIcon},
 		`Dashboard "Home", tab "Apps": the folder "Tools" used an icon that HOPS 3.1 fetched from the internet, which `+
 			`HOPS never does now, so it shows its plain icon. `+step)

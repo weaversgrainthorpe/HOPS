@@ -169,8 +169,10 @@ type Change struct {
 	// At is a moment the line names (ms UTC; 0 for none): a backup's made-at, so the line names the backup as
 	// Settings › Backups shows it (review L16). Its words carry BackupMomentMark where the page puts it.
 	At int64 `json:"at,omitempty"`
-	// Release is the release line the old data came from (OldConverted.Release: "3.0", "3.1"; "" when HOPS can't
-	// tell), for a line that names it beside its own Old and New: the backups line (owner, 2026-12-09).
+	// Release is the release line the old data came from (OldConverted.Release: "3.0", "3.1", "2"; "" when HOPS
+	// can't tell), for the lines that name it: the backups line, folders closed, a folder's text colour, an icon of a
+	// set HOPS doesn't include. Never stored on a line: the report keeps it once (ItemUpgradedFrom), and readChanges
+	// fills it in (review L1).
 	Release string `json:"release,omitempty"`
 }
 
@@ -746,8 +748,8 @@ func WordsFor(c Change) string {
 		}
 		if !builtInSet(key) {
 			// A set HOPS doesn't include: every released HOPS fetched such an icon from the internet (Task R3.6c-IC,
-			// owner 2026-12-09); the release is New (namedRelease), "your older HOPS" when HOPS couldn't tell it.
-			return lineAt(c.Place, pic+" used an icon that "+olderHOPSRelease(textOf(c.New))+" fetched from the "+
+			// owner 2026-12-09); "your older HOPS" when HOPS couldn't tell the release.
+			return lineAt(c.Place, pic+" used an icon that "+olderHOPS(c)+" fetched from the "+
 				"internet, which HOPS never does now, so it shows its plain icon. "+chooseAnother(c))
 		}
 		return lineAt(c.Place, pic+" has an icon HOPS 3.2 doesn't have, so it couldn't be shown and HOPS now shows its "+
@@ -831,15 +833,10 @@ func unknownFieldWords(c Change, n int) string {
 	return lineAt(c.Place, thingWords(c.Place)+" had "+had+". Nothing you see has changed. "+nothingToDo)
 }
 
-// olderHOPS names the release the old data came from (Old; controller, 2026-12-06, review L14 and Q2): "HOPS 3.0";
-// "your HOPS 2"; "an earlier build of HOPS 3.2"; "your older HOPS" when HOPS couldn't tell which (OldConverted.Release).
+// olderHOPS names the release the old data came from (Release; controller, 2026-12-06, review L14 and Q2): "HOPS
+// 3.0"; "your HOPS 2"; "an earlier build of HOPS 3.2"; "your older HOPS" when HOPS couldn't tell which.
 func olderHOPS(c Change) string {
-	return olderHOPSRelease(textOf(c.Old))
-}
-
-// olderHOPSRelease is olderHOPS for a release line given on its own (OldConverted.Release).
-func olderHOPSRelease(r string) string {
-	switch r {
+	switch r := c.Release; r {
 	case "":
 		return "your older HOPS"
 	case releaseHOPS2:

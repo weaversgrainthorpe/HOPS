@@ -129,7 +129,7 @@ func logRestored(ctx context.Context, live, release string) {
 	// look for (by kind and name), and each folded notice (what it couldn't read from the
 	// database HOPS had before, the damage that database had, the backgrounds list kept) as its own notice was.
 	err = eachRow(ctx, db, `SELECT i.kind, coalesce(i.subject, ''), coalesce(i.detail, '') FROM notice_items i
-JOIN notices n ON n.id = i.notice_id WHERE n.kind = ? AND i.kind <> ? ORDER BY i.position`,
+JOIN notices n ON n.id = i.notice_id WHERE n.kind = ? AND i.kind NOT IN (?, ?) ORDER BY i.position`,
 		func(s scanner) error {
 			var kind, subject, detail string
 			if err := s.Scan(&kind, &subject, &detail); err != nil {
@@ -145,7 +145,7 @@ JOIN notices n ON n.id = i.notice_id WHERE n.kind = ? AND i.kind <> ? ORDER BY i
 				LogNoticeDetail("restore", NewNotice{Kind: kind, Subject: subject, Detail: detail})
 			}
 			return nil
-		}, RestoreReportKind, ItemReportFile)
+		}, RestoreReportKind, ItemReportFile, ItemUpgradedFrom)
 	if err != nil {
 		slog.Warn("couldn't write the restore's report to the log", "component", "restore", "error", err)
 	}

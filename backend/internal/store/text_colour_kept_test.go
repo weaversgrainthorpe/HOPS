@@ -61,7 +61,7 @@ func TestUpgradeKeepsAFolderTextColourAndListsEachFolder(t *testing.T) {
 			t.Errorf("folder %s text colour %q, want %q (kept)", id, c, want)
 		}
 	}
-	changes := namedRelease(got.conv.Changes, "3.1")
+	changes := fromRelease(got.conv.Changes, "3.1")
 	where, err := readPlaceOrder(context.Background(), got.db)
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +111,7 @@ func TestUpgradeFromHOPS2KeepsAGroupTextColour(t *testing.T) {
 	if c := itemOf(t, got, "plain").TextColor; c != "light" {
 		t.Errorf("folder text colour %q, want light (kept)", c)
 	}
-	changes := namedRelease(got.conv.Changes, releaseHOPS2)
+	changes := fromRelease(got.conv.Changes, releaseHOPS2)
 	var lines []string
 	for _, c := range changes {
 		if w := c.Words(); strings.Contains(w, "Text colour") {

@@ -448,7 +448,7 @@ func checkUpgraded(t *testing.T, in *oldInst) {
 	// said in notices of their own before, such as the pictures it couldn't keep) are facts of a kind it words too.
 	words := reportItemWords()
 	for _, k := range rowsText(t, in.db, `SELECT i.kind FROM notice_items i JOIN notices n ON n.id = i.notice_id WHERE n.kind = 'upgrade-changes'`) {
-		if words[k] == nil {
+		if words[k] == nil && k != ItemUpgradedFrom { // the release the data came from: a fact its lines name (review L1)
 			t.Fatalf("a line stored as a sentence, or of a kind the report doesn't word: %q", k)
 		}
 	}

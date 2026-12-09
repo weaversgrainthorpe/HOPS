@@ -26,8 +26,24 @@ func roundTrip(t *testing.T, db *sql.DB, changes []Change) []NoticeItem {
 	ctx := context.Background()
 	mustExec(t, db, `DELETE FROM notices`)
 	err := inTxAs(ctx, db, noticeFailed, func(q querier) error {
-		_, err := raiseListing(ctx, q, upgradeNoticeKind, "3.2.0", oldNow, changes)
-		return err
+		id, err := raiseListing(ctx, q, upgradeNoticeKind, "3.2.0", oldNow, changes)
+		if err != nil {
+			return err
+		}
+		// The release the lines name is the report's one fact, as the upgrade keeps it (review L1).
+		from := ""
+		for _, c := range changes {
+			if c.Release != "" && from != "" && c.Release != from {
+				t.Fatalf("lines from 2 releases, %q and %q, in one report", from, c.Release)
+			}
+			if c.Release != "" {
+				from = c.Release
+			}
+		}
+		if from == "" {
+			return nil
+		}
+		return setReportFact(ctx, q, id, ItemUpgradedFrom, from)
 	})
 	if err != nil {
 		t.Fatalf("storing %d lines: %v", len(changes), err)

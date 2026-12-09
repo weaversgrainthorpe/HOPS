@@ -222,22 +222,22 @@ func TestReaderLineClampedSaysLookOnlyForLooks(t *testing.T) {
 func TestReaderLineNamesTheOldRelease(t *testing.T) {
 	const closed = "Your dashboards: 2 folders inside other folders were closed, because HOPS 3.2 opens a folder inside a " +
 		"folder in place when you click it ("
-	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Old: "3.0"}, closed+"HOPS 3.0 showed it as its folder tile anyway). Nothing to do.")
+	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Release: "3.0"}, closed+"HOPS 3.0 showed it as its folder tile anyway). Nothing to do.")
 	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2}, closed+"your older HOPS showed it as its folder tile anyway). Nothing to do.")
-	shown := func(old any) Change {
+	shown := func(release string) Change {
 		return Change{Kind: ChangeTextColourShown, Place: Place{Kind: KindFolder, Name: "Media", Dashboard: "Home", Tab: "Apps"},
-			Field: "textColor", Old: old}
+			Field: "textColor", Release: release}
 	}
 	const folderHad = `Dashboard "Home", tab "Apps": the folder "Media" had a text colour saved that `
 	const nowShown = " never showed. HOPS 3.2 shows it, so its text may look different. To check or change it: open the " +
 		"dashboard, click the pencil in the top bar, then the folder's pencil, and look at Text colour."
 	wantLine(t, shown("3.1"), folderHad+"HOPS 3.1"+nowShown)
 	wantLine(t, shown("3.0"), folderHad+"HOPS 3.0"+nowShown)
-	wantLine(t, shown(nil), folderHad+"your older HOPS"+nowShown)
+	wantLine(t, shown(""), folderHad+"your older HOPS"+nowShown)
 	// Q2: HOPS 2's data is "your HOPS 2"; M6: a 3.2 development build's is "an earlier build of HOPS 3.2", never "HOPS 3.2
 	// never used … HOPS 3.2 would use it".
-	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Old: "2"}, closed+"your HOPS 2 showed it as its folder tile anyway). Nothing to do.")
-	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Old: "3.2"}, closed+"an earlier build of HOPS 3.2 showed it as its folder tile anyway). Nothing to do.")
+	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Release: "2"}, closed+"your HOPS 2 showed it as its folder tile anyway). Nothing to do.")
+	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Release: "3.2"}, closed+"an earlier build of HOPS 3.2 showed it as its folder tile anyway). Nothing to do.")
 	wantLine(t, shown("3.2"), folderHad+"an earlier build of HOPS 3.2"+nowShown)
 	wantLine(t, shown("2"), folderHad+"your HOPS 2"+nowShown)
 }

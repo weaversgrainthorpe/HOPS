@@ -506,7 +506,7 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 		return nil, err
 	}
 	changes := append(append(append(append([]Change(nil), oc.Changes...), fr.Changes...), renamed...), conv.Changes...)
-	changes = markOtherSettingLines(namedRelease(changes, oc.Release))
+	changes = markOtherSettingLines(fromRelease(changes, oc.Release))
 	if !u.restore {
 		changes = styleSheetKept(changes, ReleaseOf(u.release))
 	}
@@ -527,6 +527,11 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	}
 	if u.noticeID, err = raiseListing(ctx, tx, kind, subject, u.now, changes); err != nil {
 		return nil, err
+	}
+	if oc.Release != "" { // the release the data came from, once, for every line that names it (review L1)
+		if err := setReportFact(ctx, tx, u.noticeID, ItemUpgradedFrom, oc.Release); err != nil {
+			return nil, err
+		}
 	}
 	if !u.restore {
 		// Its "Some pictures couldn't be kept" goes: the listing's own lines name each picture and place (R29-10, for
@@ -1280,24 +1285,12 @@ func fileSHA256(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// namedRelease gives the lines that name the release the old data came from (folders closed, text colours now shown;
-// an icon of a set HOPS doesn't include, which that release fetched from the internet, in New) that release
-// (OldConverted.Release; "" when HOPS can't tell: "your older HOPS"; review L14).
-func namedRelease(changes []Change, release string) []Change {
-	if release == "" {
-		return changes
-	}
-	for i, c := range changes {
-		switch c.Kind {
-		case ChangeInnerClosed, ChangeTextColourShown:
-			if c.Old == nil {
-				changes[i].Old = release
-			}
-		case ChangeBuiltInMissing:
-			if c.New == nil && !builtInSet(textOf(c.Old)) && !isBackgroundField(c) {
-				changes[i].New = release
-			}
-		}
+// fromRelease gives every line, in memory, the release the old data came from (OldConverted.Release; "" when HOPS
+// can't tell: "your older HOPS"; review L14), as readChanges does from the report's one ItemUpgradedFrom fact, so a
+// line logged before it is stored says the same (review L1: the release is never stored on a line).
+func fromRelease(changes []Change, release string) []Change {
+	for i := range changes {
+		changes[i].Release = release
 	}
 	return changes
 }

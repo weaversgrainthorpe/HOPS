@@ -174,12 +174,11 @@ func writeChanges(ctx context.Context, q querier, id int64, seq int, changes []C
 		nv, nk, nCut := storedValue(c.New)
 		if _, err := q.ExecContext(ctx, `INSERT INTO upgrade_changes (notice_id, seq, kind, place_kind, place_id, place_name,
   place_dashboard, place_tab, place_folder, place_part, field, reason, shows_now, old_value, old_kind, new_value, new_kind,
-  count, detail, shortened, about_at, release) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, seq+i, c.Kind,
+  count, detail, shortened, about_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, seq+i, c.Kind,
 			nullText(c.Place.Kind), nullText(c.ID), nullText(c.Place.Name), nullText(c.Place.Dashboard),
 			nullText(c.Place.Tab), nullText(c.Place.Folder), nullText(c.Place.Part), nullText(c.Field), nullText(c.Reason),
 			nullText(c.ShowsNow),
-			ov, ok, nv, nk, nullCount(c.Count), nullText(c.Cause), boolInt(c.Shortened || oCut || nCut), nullMoment(c.At),
-			nullText(c.Release)); err != nil {
+			ov, ok, nv, nk, nullCount(c.Count), nullText(c.Cause), boolInt(c.Shortened || oCut || nCut), nullMoment(c.At)); err != nil {
 			return failure(noticeFailed, "adding the upgrade's list", err)
 		}
 		for j, m := range c.Moved {
@@ -217,17 +216,31 @@ func raiseListing(ctx context.Context, q querier, kind, subject string, at int64
 	return id, replaceChanges(ctx, q, id, changes)
 }
 
-// readChanges is every stored listing line, by notice, in order. A line HOPS can't read back is a failure,
-// never a gap (R2).
+// readChanges is every stored listing line, by notice, in order, each with the release its notice's data came from
+// (Release, from the report's one ItemUpgradedFrom fact: review L1). A line HOPS can't read back is a failure, never a
+// gap (R2).
 func readChanges(ctx context.Context, q querier) (map[int64][]Change, error) {
 	moved, err := readMoved(ctx, q)
 	if err != nil {
 		return nil, err
 	}
+	from := map[int64]string{}
+	err = eachRow(ctx, q, `SELECT notice_id, subject FROM notice_items WHERE kind = ?`, func(s scanner) error {
+		var id int64
+		var r string
+		if err := s.Scan(&id, &r); err != nil {
+			return err
+		}
+		from[id] = r
+		return nil
+	}, ItemUpgradedFrom)
+	if err != nil {
+		return nil, failure(noticeReadFailed, "reading the release the upgrade came from", err)
+	}
 	rows, err := q.QueryContext(ctx, `SELECT notice_id, seq, kind, coalesce(place_kind, ''), coalesce(place_id, ''),
   coalesce(place_name, ''), coalesce(place_dashboard, ''), coalesce(place_tab, ''), coalesce(place_folder, ''),
   coalesce(place_part, ''), coalesce(field, ''), coalesce(reason, ''), coalesce(shows_now, ''), old_value, old_kind, new_value, new_kind,
-  coalesce(count, 0), coalesce(detail, ''), shortened, coalesce(about_at, 0), coalesce(release, '') FROM upgrade_changes ORDER BY notice_id, seq`)
+  coalesce(count, 0), coalesce(detail, ''), shortened, coalesce(about_at, 0) FROM upgrade_changes ORDER BY notice_id, seq`)
 	if err != nil {
 		return nil, failure(noticeReadFailed, "reading the upgrade's lists", err)
 	}
@@ -239,8 +252,7 @@ func readChanges(ctx context.Context, q querier) (map[int64][]Change, error) {
 		var short int
 		var ov, ok, nv, nk sql.NullString
 		if err := rows.Scan(&id, &seq, &c.Kind, &c.Place.Kind, &c.ID, &c.Place.Name, &c.Place.Dashboard, &c.Place.Tab,
-			&c.Place.Folder, &c.Place.Part, &c.Field, &c.Reason, &c.ShowsNow, &ov, &ok, &nv, &nk, &c.Count, &c.Cause, &short, &c.At,
-			&c.Release); err != nil {
+			&c.Place.Folder, &c.Place.Part, &c.Field, &c.Reason, &c.ShowsNow, &ov, &ok, &nv, &nk, &c.Count, &c.Cause, &short, &c.At); err != nil {
 			return nil, failure(noticeReadFailed, "reading a line of the upgrade's list", err)
 		}
 		c.Shortened = short == 1
@@ -251,6 +263,7 @@ func readChanges(ctx context.Context, q querier) (map[int64][]Change, error) {
 			return nil, failure(noticeReadFailed, "reading a line of the upgrade's list", err)
 		}
 		c.Moved = moved[[2]int64{id, seq}]
+		c.Release = from[id]
 		out[id] = append(out[id], c)
 	}
 	if err := rows.Err(); err != nil {

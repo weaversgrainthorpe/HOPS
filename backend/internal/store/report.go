@@ -33,6 +33,11 @@ const ReportsFolder = "reports"
 // ItemReportFile is a report's file name (Subject), kept with the report; never a line.
 const ItemReportFile = "report-file"
 
+// ItemUpgradedFrom is the release the data came from (Subject: "3.0", "3.1", or HOPS 2's "2"), kept once with the report
+// of the upgrade or the restore that converted it; never a line. Every line that names it reads it from here (review
+// L1: a fact of the upgrade, one place).
+const ItemUpgradedFrom = "upgraded-from"
+
 // reportFolded are the notice kinds an upgrade or a restore raised on their own before round 29: in a report they are
 // items of its list (foldIntoReport), worded by their own kind's words with no moment (the report names it).
 var reportFolded = []string{"restore-facts-lost", "damaged-before-restore", "restore-backgrounds-kept", "pictures-removed",
@@ -100,6 +105,9 @@ func readyReport(n *ShownNotice) {
 			n.ReportFile = it.Subject
 			continue
 		}
+		if it.Kind == ItemUpgradedFrom {
+			continue // its lines name it (readChanges)
+		}
 		if it.Kind != "" { // a listing line (no kind) carries its own LookAt
 			it.LookAt = reportItemLookAt[it.Kind]
 			if it.LookAt {
@@ -124,7 +132,7 @@ func appendReportItems(ctx context.Context, q querier, id int64, items []NoticeI
 	}
 	words := reportItemWords()
 	for i, it := range items {
-		if it.Kind != ItemReportFile && words[it.Kind] == nil {
+		if it.Kind != ItemReportFile && it.Kind != ItemUpgradedFrom && words[it.Kind] == nil {
 			return failure(reportFailed, "adding to the report", fmt.Errorf("its fact %q is not one HOPS words", it.Kind))
 		}
 		if _, err := q.ExecContext(ctx, `INSERT INTO notice_items (notice_id, position, subject, kind, detail) VALUES (?, ?, ?, ?, ?)`,
@@ -190,11 +198,16 @@ func RaiseIntoReport(ctx context.Context, db *sql.DB, n NewNotice) error {
 // SetReportFile keeps the name of report id's file with it (written, or tried: the page looks for the file).
 func SetReportFile(ctx context.Context, db *sql.DB, id int64, name string) error {
 	return inTxAs(ctx, db, reportFailed, func(q querier) error {
-		if _, err := q.ExecContext(ctx, `DELETE FROM notice_items WHERE notice_id = ? AND kind = ?`, id, ItemReportFile); err != nil {
-			return failure(reportFailed, "keeping the report's file name", err)
-		}
-		return appendReportItems(ctx, q, id, []NoticeItem{{Kind: ItemReportFile, Subject: name}})
+		return setReportFact(ctx, q, id, ItemReportFile, name)
 	})
+}
+
+// setReportFact keeps report id's one fact of kind (ItemReportFile, ItemUpgradedFrom) as subject, replacing any it had.
+func setReportFact(ctx context.Context, q querier, id int64, kind, subject string) error {
+	if _, err := q.ExecContext(ctx, `DELETE FROM notice_items WHERE notice_id = ? AND kind = ?`, id, kind); err != nil {
+		return failure(reportFailed, "keeping a fact of the report", err)
+	}
+	return appendReportItems(ctx, q, id, []NoticeItem{{Kind: kind, Subject: subject}})
 }
 
 // writeRestoreReport, the carry's last step before its keys: this restore's one report, and only this restore's
@@ -250,8 +263,9 @@ func writeRestoreReport(ctx context.Context, q querier, made []Change, unchecked
 		if _, err := q.ExecContext(ctx, `UPDATE notices SET raised_at = ? WHERE id = ?`, at, id); err != nil {
 			return failure(carryFailed, "dating the restore's report", err)
 		}
-		// The listing stays (the conversion's, and what an earlier carry made plain); the rest is raised again.
-		if _, err := q.ExecContext(ctx, `DELETE FROM notice_items WHERE notice_id = ?`, id); err != nil {
+		// The listing stays (the conversion's, and what an earlier carry made plain), and so does the release its data
+		// came from, which its lines name (review L1); the rest is raised again.
+		if _, err := q.ExecContext(ctx, `DELETE FROM notice_items WHERE notice_id = ? AND kind <> ?`, id, ItemUpgradedFrom); err != nil {
 			return failure(carryFailed, "replacing the restore's report", err)
 		}
 	}
