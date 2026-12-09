@@ -115,10 +115,15 @@ background picker and message in HOPS look and read the same.
   adds them once, beside your own dashboards.
 - **One way to choose an icon or a background.** One icon editor, one list for icons and
   one for backgrounds, **From address** for both, and your own categories.
-- **All 15,000+ built-in icons now work with no internet.** Every Material
+- **All 16,900+ built-in icons now work with no internet.** Every Material
   Design and Simple Icons icon is now built into HOPS, like the Dashboard
   Icons and Font Awesome, so every icon shows on a network with no internet
   and HOPS never fetches an icon from anywhere else.
+- **Iconoir is built in,** all 1,671 of its icons, beside Material Design,
+  Simple Icons and Font Awesome: choose them by name (`iconoir:internet`) or
+  in **Settings › Icons**, listed by Iconoir's own categories. An Iconoir icon
+  you chose in an older HOPS (which fetched it from the internet) is kept when
+  you upgrade, and now comes from HOPS itself.
 - **Discovery recognises more,** by patterns and certificate names, can
   check the sites listed in a file (your bookmarks, for example), and you
   can edit a result before adding it.
@@ -344,7 +349,7 @@ background picker and message in HOPS look and read the same.
 - **One icon editor.** Every icon (tiles, folders, tabs and detectors) is
   chosen in the same editor. Its **Browse** list is
   **Settings › Icons** itself, so the same search finds the same icons,
-  Material Design, Simple Icons and Font Awesome included, and every one of
+  Material Design, Simple Icons, Font Awesome and Iconoir included, and every one of
   them works with no internet.
 - **From address** adds an icon or a background by its web address. HOPS
   keeps its own copy, so it still shows if the website changes or goes
@@ -367,7 +372,9 @@ background picker and message in HOPS look and read the same.
   address (put in by hand) and **Remove them** removes it the same way. A
   save never keeps a picture at another site's address. An icon name must
   come from a set HOPS includes (Material Design, Simple Icons, Font
-  Awesome).
+  Awesome, Iconoir). An icon from any other set, which an older HOPS fetched
+  from the internet, now shows its plain icon, and the upgrade's report names each
+  one.
 - **An import never keeps a password or key from an address.** A tile's
   address, or a picture's, from a Homer, Dashy, Heimdall or HOPS file loses
   any `user:password@` and any part that carries a key or token (such as
