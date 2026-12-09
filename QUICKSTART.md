@@ -21,7 +21,7 @@ same machine).
 | [6](#step-6-make-a-folder) | Two tiles tidied into a folder | 2 |
 | [7](#step-7-save-and-open-it-on-your-phone) | Saved, green dots showing, and the page on your phone | 3–4 |
 
-Your first visit lands on the **Sample** dashboard. Its **Home** tab links
+Your first visit lands on the **Sample 3.2** dashboard. Its **Home** tab links
 to well-known public sites, and its other tabs show off what HOPS can do
 (its *My homelab* folder and the other tabs' homelab addresses are made
 up, so those tiles don't go anywhere).

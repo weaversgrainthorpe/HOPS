@@ -261,7 +261,8 @@ somewhere else, the last **Save** wins.
 
 ### The Sample
 
-A fresh install opens on the **Sample** dashboard, with five tabs:
+A fresh install opens on the **Sample 3.2** dashboard, a tour of what HOPS 3.2
+can do, at the address `/sample-3-2`, with five tabs:
 
 - **Home**: five tidy folders of well-known public sites (search, news,
   watch and listen, social, learning), a *My homelab* folder with made-up
@@ -284,18 +285,19 @@ A fresh install opens on the **Sample** dashboard, with five tabs:
   starts minimised, folder backgrounds and colours, and folders with pages.
 - **Look**: a tab with its own background and its own colours.
 
-A second, small dashboard, **Admin tools**, is marked **Admin only**, so only
-people signed in to HOPS see it.
+A second, small dashboard, **Admin tools 3.2** (`/admin-tools-3-2`), is
+marked **Admin only**, so only you see it, when signed in to HOPS.
 
 Delete either from **Settings › Dashboards** when you're done with them. A
 [factory reset](#factory-reset) brings them back.
 
-**Upgrading to 3.2** adds these two dashboards once, beside your own, and
-the upgrade's report says so. If you already have a dashboard called *Sample* (or one
-at the address `/sample`), the new one is *Sample 3.2* at `/sample-3-2`;
-*Admin tools* likewise becomes *Admin tools 3.2*. Your own dashboards are not
-changed. If you delete them, they don't come back, unless you restore a
-backup made before 3.2: the first start on that data adds them again.
+**Upgrading to 3.2** adds these two dashboards once, beside your own, with
+the same names, and the upgrade's report says so in one line. If you already
+have a dashboard with one of those names or addresses, the new one gets the
+next free one, such as *Sample 3.2 (2)* at `/sample-3-2-2`, and the same line
+says so. Your own dashboards are not changed. If you delete them, they don't
+come back, unless you restore a backup made before 3.2: the first start on
+that data adds them again.
 
 ### Switching dashboards
 
@@ -2555,7 +2557,7 @@ Click **Search** or press `/`.
   dashboards too: HOPS goes to that dashboard.
 - It finds tabs by name, and tiles and folders at any depth, by name,
   description, address or host name. A tab result shows the tab icon and
-  its dashboard (for example **Sample › Folders**); on **This dashboard**
+  its dashboard (for example **Sample 3.2 › Folders**); on **This dashboard**
   it shows just the tab's name.
 - Under the switch, chips pick what to show: **All**, **Tabs**,
   **Folders** and **Tiles**. Each chip shows how many results match what
@@ -4192,7 +4194,7 @@ GitHub sees this server's IP address, as with any website it visits.
 ### Factory reset
 
 **Settings › Factory reset** deletes every dashboard, tab, folder and tile,
-and puts the [Sample](#the-sample) and **Admin tools** back. It asks first (**Reset
+and puts the [Sample 3.2](#the-sample) and **Admin tools 3.2** dashboards back. It asks first (**Reset
 everything**; its *Also affected* line says who else is signed in and what
 is being edited). A safety backup is taken first; if that fails, nothing is
 reset. Your password, Global settings, uploaded icons and backups are not
@@ -4485,8 +4487,9 @@ it, across restarts.
   folder's `collapsed`, `displayStyle` and `width`, and a tile's
   `_sourceGroupId`) are cleared; the protected backup below keeps the
   originals.
-- **The 3.2 Sample and Admin tools** are added once, beside your own
-  dashboards (see [The Sample](#the-sample)).
+- **Sample 3.2 and Admin tools 3.2**, two dashboards, are added once, beside
+  your own dashboards, and the report says so in one line (see [The
+  Sample](#the-sample)).
 - **Everyone is signed out once** (see [Password and
   sessions](#password-and-sessions)).
 - **The icon category *Found on your network* is now *Discovered*** (see
@@ -4766,7 +4769,7 @@ a time.
 
 *About 5–8 minutes. You get: a feel for what HOPS can do.*
 
-Open the **Sample** (the dashboard name in the middle of the top bar is a
+Open **Sample 3.2** (the dashboard name in the middle of the top bar is a
 menu of your dashboards).
 
 1. **Home** tab: well-known public sites in five tidy folders, and a *My
@@ -4790,11 +4793,11 @@ menu of your dashboards).
 7. Click **Search** (or press `/`) and type part of a name: it finds
    tiles and folders at any depth on this dashboard. Press **Enter** to
    open one.
-8. Open the dashboard menu again: **Admin tools** has a small *Admin only*
+8. Open the dashboard menu again: **Admin tools 3.2** has a small *Admin only*
    mark. Only you see it while you're signed in; visitors never do (see
    [A dashboard's own settings](#a-dashboards-own-settings)).
 
-Done with them? Delete the Sample and Admin tools on **Settings ›
+Done with them? Delete Sample 3.2 and Admin tools 3.2 on **Settings ›
 Dashboards**, or keep them to look back at. A [factory reset](#factory-reset)
 brings them back. More: [The
 Sample](#the-sample).

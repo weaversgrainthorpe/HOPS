@@ -82,7 +82,8 @@ import your existing setup, so trying it doesn't mean starting over.
   size and theme; Settings, editing and signing in need a tablet or
   computer.
 - **A new Sample** shows off HOPS on five tabs (Home, Homelab, Tiles,
-  Folders and Look), with a small **Admin tools** dashboard beside it.
+  Folders and Look), named **Sample 3.2**, with a small **Admin tools 3.2**
+  dashboard beside it that only you see when signed in.
 - **Search everything.** Search tabs, folders and tiles on every dashboard.
   Every list says *Found n of m* beside its search box.
 - **One editor at a time.** Two browsers never overwrite each other's work,

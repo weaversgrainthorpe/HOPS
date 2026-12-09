@@ -732,11 +732,12 @@ background picker and message in HOPS look and read the same.
   at the top of the page; and a picture file HOPS couldn't delete is counted
   with the leftover pictures, which **Delete leftover pictures** removes in
   one go, saying any it couldn't and why.
-- **A new Sample:** the **Sample** dashboard has five tabs (Home, Homelab,
-  Tiles, Folders and Look), and a small **Admin tools** dashboard beside it
-  is marked Admin only. An upgrade adds both once, beside your own (as
-  *Sample 3.2* and *Admin tools 3.2* if those names are taken); a factory
-  reset brings them back. Their status checks are off for each whole
+- **A new Sample:** two dashboards, **Sample 3.2**, a tour of what HOPS 3.2
+  can do on five tabs (Home, Homelab, Tiles, Folders and Look), and **Admin
+  tools 3.2**, which only you see when signed in. A fresh install starts with
+  them, an upgrade adds both once, beside your own (a name already taken
+  gets the next free one, such as *Sample 3.2 (2)*), and says so in one line
+  of its report; a factory reset brings them back. Their status checks are off for each whole
   dashboard, so the Sample contacts no site by itself; its notes say how to
   turn them on.
 - **The new HOPS icon:** the HOPS rabbit under three hop cones. Reinstall
