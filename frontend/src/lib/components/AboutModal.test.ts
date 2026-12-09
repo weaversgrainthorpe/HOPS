@@ -32,7 +32,7 @@ const ABOUT_FEATURES = [
   'Home and away addresses',
   '8 theme presets, dark, light or auto, previewed live',
   'Backgrounds and slideshows on dashboards, tabs and folders',
-  'About 15,270 built-in icons, all working with no internet, plus your own',
+  'About 16,940 built-in icons, all working with no internet, plus your own',
   'Text size and Recently used, chosen per browser',
   'Animations and date style, set once for everyone',
   'Status checks you turn on per tile',

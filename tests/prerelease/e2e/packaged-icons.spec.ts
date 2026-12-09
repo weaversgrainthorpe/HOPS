@@ -417,11 +417,13 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		const fa = ['fa6-solid', 'fa6-regular', 'fa6-brands'].reduce((t, p) => t + visibleIcons(p), 0);
 		expect(fa).toBeGreaterThan(1000);
 		expect(await sourceCount(page, 'font-awesome')).toBe(fa);
+		// Iconoir too (Task R3.6c-IC).
+		expect(await sourceCount(page, 'iconoir')).toBe(visibleIcons('iconoir'));
 		await openIcons(page);
 		const note = page.getByTestId('shipped-counts');
 		await expect(note).toHaveText(
 			`The built-in icons (${fmt(apps)} app icons, ${fmt(visibleIcons('mdi'))} Material Design icons, ` +
-				`${fmt(visibleIcons('simple-icons'))} Simple Icons and ${fmt(fa)} Font Awesome icons) all work with no internet. ` +
+				`${fmt(visibleIcons('simple-icons'))} Simple Icons, ${fmt(fa)} Font Awesome icons and ${fmt(visibleIcons('iconoir'))} Iconoir icons) all work with no internet. ` +
 				"Your own icons are kept in HOPS too. Names from other icon sets can't be used.",
 			{ useInnerText: true, timeout: 15_000 }
 		);
