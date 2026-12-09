@@ -114,9 +114,15 @@ function browserLine(raw: string, markup: boolean, file: string): string {
   return '';
 }
 
+/** The generated icon-name list, as browserBreaches names its file. */
+const ICON_NAME_LIST = 'lib/icons/icon-names.ts';
+
 function browserBreaches(sources: Source[]): string[] {
   const bad: string[] = [];
   for (const { name, text } of sources) {
+    // The generated list of the built-in sets' icon names (scripts/generate-icon-bundle.mjs): each is an icon's own
+    // name in its set (Iconoir's "table-2-columns"), never HOPS's words about a grid (Task R3.6c-IC).
+    if (name === ICON_NAME_LIST) continue;
     const svelte = name.endsWith('.svelte');
     let block = '';
     let comment = ''; // the end of a comment that runs over several lines: */ or -->
