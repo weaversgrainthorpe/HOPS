@@ -62,3 +62,37 @@ func TestDashboardIconsStoredPacked(t *testing.T) {
 		}
 	}
 }
+
+// Owner, 2026-12-09 ("ok"): the app icons folder holds only icons, and every one draws something. An empty icon (the
+// old chrome-devtools.svg, a bare <svg …/>) showed a blank tile; a file that isn't an SVG (the old assetgrid.png) was
+// never listed or served, so it only made the binary bigger.
+func TestDashboardIconsAreOnlyIconsThatDrawSomething(t *testing.T) {
+	entries, err := fs.ReadDir(DashboardIcons, "dashboard-icons")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := 0
+	for _, e := range entries {
+		n := e.Name()
+		if !strings.HasSuffix(n, ".svg") {
+			t.Errorf("%s is not an icon (only .svg files belong in dashboard-icons)", n)
+			continue
+		}
+		b, err := DashboardIcons.ReadFile("dashboard-icons/" + n)
+		if err != nil {
+			t.Errorf("%s: %v", n, err)
+			continue
+		}
+		read++
+		s := string(b)
+		start := strings.Index(s, "<svg")
+		end := strings.Index(s[max(start, 0):], ">")
+		if start < 0 || end < 0 || strings.HasSuffix(s[start:start+end], "/") || !strings.Contains(s[start+end:], "</svg>") ||
+			strings.TrimSpace(s[start+end+1:strings.LastIndex(s, "</svg>")]) == "" {
+			t.Errorf("%s draws nothing (an empty <svg>)", n)
+		}
+	}
+	if read < 2000 {
+		t.Fatalf("read only %d icons", read)
+	}
+}

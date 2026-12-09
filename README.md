@@ -387,7 +387,7 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   image, or a slideshow with 18 transition effects
 - About 90 built-in backgrounds that work offline; upload your own,
   or add one by its web address (**From address**)
-- About 16,940 built-in icons, all kept inside HOPS, so they always show, with or without the internet: 2,297
+- About 16,940 built-in icons, all kept inside HOPS, so they always show, with or without the internet: 2,296
   app and service icons (Dashboard Icons, some in light and dark versions),
   about 7,450 Material Design icons, about 3,470 Simple Icons, 2,060 Font
   Awesome Free icons and 1,671 Iconoir icons; your own uploads, or a picture copied in from a web

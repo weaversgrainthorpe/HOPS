@@ -890,7 +890,7 @@ icons are never changed. The pickers still list every version.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
-**All icons are inside HOPS.** About 16,940 icons are built into HOPS: 2,297
+**All icons are inside HOPS.** About 16,940 icons are built into HOPS: 2,296
 app and service icons (the Dashboard Icons set: logos for homelab apps, some
 with light and dark versions), about 7,450 Material Design icons, about 3,470
 Simple Icons (brand logos), all 2,060 Font Awesome Free icons (solid, regular
@@ -4576,8 +4576,8 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   backgrounds, 2 MB for icons); limits you had changed are kept. The
   upgrade's report, the one notice at the top of every Settings page (the gear)
   once you sign in, lists each limit it moved, from what to what, and one line
-  says the settings you had changed are kept as you set them: click **Show the
-  report** in it.
+  says there were no other changes to your settings: click **Show the report**
+  in it.
 - **Settings with no HOPS 3 equivalent** (a light/dark mode, custom CSS,
   search shortcut or default dashboard you had changed) can't come across.
   The same list names each one and what to do instead: the light/dark mode

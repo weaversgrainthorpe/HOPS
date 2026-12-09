@@ -1,7 +1,7 @@
 # Icons in HOPS (v3.2.0)
 
 Every tile, folder and tab can have an icon. About 16,940 icons are built
-into HOPS: 2,297 app and service icons, about 7,450 Material Design icons,
+into HOPS: 2,296 app and service icons, about 7,450 Material Design icons,
 about 3,470 Simple Icons, 2,060 Font Awesome Free icons and 1,671 Iconoir
 icons. You can add your own too. The built-in icons and your own icons are
 all kept inside HOPS, so they always show, with or without the internet.
@@ -12,7 +12,7 @@ all kept inside HOPS, so they always show, with or without the internet.
 
 | Source | What it is | Needs the internet? |
 |--------|------------|---------------------|
-| **Dashboard Icons** | 2,297 app and service logos (Plex, Proxmox, Home Assistant, …), some with light and dark versions, from the [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) collection. Built into HOPS and served by your HOPS server. | No |
+| **Dashboard Icons** | 2,296 app and service logos (Plex, Proxmox, Home Assistant, …), some with light and dark versions, from the [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) collection. Built into HOPS and served by your HOPS server. | No |
 | **Icon library** | Generic icons in the built-in categories (Containers, Media & Streaming, Networking, …). | No |
 | **Font Awesome** | All 2,060 Font Awesome Free 6 icons: 1,402 solid, 163 regular and 495 brands (names such as `fa6-solid:gauge-high`, `fa6-regular:file-lines`, `fa6-brands:github`). Built into HOPS and served by your HOPS server; imports from Homer, Dashy and Heimdall use them. Icons by [Font Awesome Free](https://fontawesome.com/license/free) (Fonticons, Inc.), CC BY 4.0. | No |
 | **Material Design** | All of [Material Design Icons](https://pictogrammers.com/library/mdi/) (about 7,450 everyday symbols, names such as `mdi:server`). Built into HOPS and served by your HOPS server. Icons by Pictogrammers, Apache License 2.0. | No |
