@@ -441,8 +441,8 @@ func TestTheMoveToOneBackupNumberIsALineAndWaitsTheFirstCleanUp(t *testing.T) {
 		form      OldForm
 		set, want string
 	}{
-		{"v3.1.0", OldHOPS3, `UPDATE app_settings SET value = '25' WHERE key = 'backup.keep_count'`, "Yours is now 25"},
-		{"v3.0.1", OldHOPS3, ``, "Yours is now 10"},
+		{"v3.1.0", OldHOPS3, `UPDATE app_settings SET value = '25' WHERE key = 'backup.keep_count'`, "Yours is 25"},
+		{"v3.0.1", OldHOPS3, ``, "Yours is 10"},
 	} {
 		db := oldDB(t, tc.release, adminRow, tc.set)
 		out := mustUpgradeOld(t, db, tc.form)
@@ -878,7 +878,7 @@ INSERT OR REPLACE INTO app_settings (key, value) VALUES ('backup.keep_count', '7
 		t.Fatalf("backup count %v", v)
 	}
 	c := changeFor(t, out, ChangeBackupNumber, settings.KeyBackupCount)
-	if w := c.Words(); !strings.Contains(w, "Yours is now 100: HOPS keeps your newest 100 backups") || strings.Contains(w, "5000") {
+	if w := c.Words(); !strings.Contains(w, "Yours is 100: HOPS keeps your newest 100 backups") || strings.Contains(w, "5000") {
 		t.Fatalf("%q", w)
 	}
 }

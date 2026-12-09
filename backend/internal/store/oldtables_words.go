@@ -240,13 +240,14 @@ const backupNumberHow = "Settings › Global settings › Backups › Number of 
 func backupNumberWords(c Change) string {
 	n := numberOf(c.New)
 	before := numberOf(c.Old)
-	w := "Backups: HOPS 3.2 has one setting for how many backups it keeps, instead of three. "
+	// The words of 2026-12-09 (owner "ok", Ruling R30: counts in digits): "…where 3.1 had 3. Yours is 10: …".
+	w := "Backups: HOPS 3.2 has one setting for how many backups it keeps, where 3.1 had 3. "
 	if c.Reason == reasonUnreadable {
 		return w + "Your old " + settingLabel(oldKeyBackupKeepCount) + " couldn't be read, so yours is now " + counted.Text(n) +
 			", the old default: HOPS keeps your newest " + counted.Text(n) + " backups, plus every one you pin. To keep more or " +
 			"fewer: " + backupNumberHow
 	}
-	w += "Yours is now " + counted.Text(n) + ": HOPS keeps your newest " + counted.Text(n) + " backups, plus every one you pin. "
+	w += "Yours is " + counted.Text(n) + ": HOPS keeps your newest " + counted.Text(n) + " backups, plus every one you pin. "
 	switch {
 	case c.Count > 0:
 		// Review L12: when the deleting starts (the first clean-up waits a day: once_done first-cleanup-wait), and

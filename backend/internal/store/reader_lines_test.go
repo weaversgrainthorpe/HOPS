@@ -33,7 +33,7 @@ func TestReaderLineBackups(t *testing.T) {
 	const how = "Settings › Global settings › Backups › Number of backups kept, change it, and click Save."
 	// As it kept before (3.1's defaults: the newest 10).
 	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "10", New: "10"},
-		"Backups: HOPS 3.2 has one setting for how many backups it keeps, instead of three. Yours is now 10: HOPS keeps "+
+		"Backups: HOPS 3.2 has one setting for how many backups it keeps, where 3.1 had 3. Yours is 10: HOPS keeps "+
 			"your newest 10 backups, plus every one you pin. That is what it kept before. Nothing to do. To keep more or "+
 			"fewer: "+how)
 	// Brought up to today's least (3), and keeping by age gone: TestReaderLineBackupsAtTheLeast, TestReaderLineBackupsByAge

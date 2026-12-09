@@ -201,7 +201,7 @@ func TestReaderLineSettingsBothForms(t *testing.T) {
 func TestReaderLineBackupsAtTheLeast(t *testing.T) {
 	const how = "Settings › Global settings › Backups › Number of backups kept, change it, and click Save."
 	c := Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "1", New: "3"}
-	wantLine(t, c, "Backups: HOPS 3.2 has one setting for how many backups it keeps, instead of three. Yours is now 3: "+
+	wantLine(t, c, "Backups: HOPS 3.2 has one setting for how many backups it keeps, where 3.1 had 3. Yours is 3: "+
 		"HOPS keeps your newest 3 backups, plus every one you pin. Before, it kept your newest 1; HOPS keeps at least 3. "+
 		"Nothing to do. To keep more: "+how)
 	if c.LookAt() {
@@ -212,7 +212,7 @@ func TestReaderLineBackupsAtTheLeast(t *testing.T) {
 // L12: keeping by age has gone: when the deleting starts, and that pinned ones are kept.
 func TestReaderLineBackupsByAge(t *testing.T) {
 	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "10", New: "10", Count: 30},
-		"Backups: HOPS 3.2 has one setting for how many backups it keeps, instead of three. Yours is now 10: HOPS keeps "+
+		"Backups: HOPS 3.2 has one setting for how many backups it keeps, where 3.1 had 3. Yours is 10: HOPS keeps "+
 			"your newest 10 backups, plus every one you pin. Before, it kept your newest 10 and also every backup newer "+
 			"than 30 days; HOPS 3.2 doesn't keep backups by age, so from a day after the upgrade its automatic clean-ups "+
 			"delete the older ones that aren't pinned, beyond your newest 10. To keep a backup: Settings › Backups, click "+
