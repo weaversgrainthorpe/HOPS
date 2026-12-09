@@ -17,4 +17,5 @@ export const ICON_TOTAL_ABOUT = `About ${aboutCount(BUILT_IN_COUNTS.total)}`;
 /** The parts, as Help and the docs list them. */
 export const ICON_PARTS_WORDS =
 	`${formatCount(BUILT_IN_COUNTS.dashboard)} app and service icons (Dashboard Icons), about ${aboutCount(BUILT_IN_COUNTS.mdi)} Material Design icons, ` +
-	`about ${aboutCount(BUILT_IN_COUNTS.simpleIcons)} Simple Icons and ${formatCount(BUILT_IN_COUNTS.fontAwesome)} Font Awesome Free icons`;
+	`about ${aboutCount(BUILT_IN_COUNTS.simpleIcons)} Simple Icons, ${formatCount(BUILT_IN_COUNTS.fontAwesome)} Font Awesome Free icons ` +
+	`and ${formatCount(BUILT_IN_COUNTS.iconoir)} Iconoir icons`;

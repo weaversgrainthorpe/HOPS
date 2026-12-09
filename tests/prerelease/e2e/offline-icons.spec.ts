@@ -47,6 +47,7 @@ const EVERY_SET = [
   { key: 'fas', icon: 'fa6-solid:gauge-high' },
   { key: 'far', icon: 'fa6-regular:file-lines' },
   { key: 'fab', icon: 'fa6-brands:github' },
+  { key: 'ino', icon: 'iconoir:internet' }, // Task R3.6c-IC (owner, 2026-12-09): Iconoir is built in
 ] as const;
 
 let made = '';
@@ -77,7 +78,7 @@ test.afterEach(async ({ page, context }) => {
   expect(r.ok(), await r.text()).toBe(true);
 });
 
-test('every built-in set draws on a dashboard with no internet: Material Design, Simple Icons and Font Awesome, sent by HOPS', async ({ page, context }, testInfo) => {
+test('every built-in set draws on a dashboard with no internet: Material Design, Simple Icons, Font Awesome and Iconoir, sent by HOPS', async ({ page, context }, testInfo) => {
   const outside = await refuseOutsideHops(page, String(testInfo.project.use.baseURL));
   const asked: string[] = [];
   await page.route(HOPS_ICON_ROUTE, (route) => {

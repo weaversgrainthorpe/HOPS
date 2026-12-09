@@ -1,14 +1,18 @@
 import { describe, it, expect, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { render } from '@testing-library/svelte';
+import { render, waitFor } from '@testing-library/svelte';
 import { FA_PREFIXES, HOPS_ICON_PREFIXES, isFontAwesome, hopsIconsUrl, loadHopsIcons, hopsIconsLoader, failedIcons } from './hopsIcons';
 import ColoredIcon from '$lib/components/ColoredIcon.svelte';
 import './offline-bundle';
+import { ICON_NAME_SETS } from '$lib/generated/lists';
+import { registerHopsIcons } from './hopsIcons';
 
 describe('the built-in icon sets (built in, sent by HOPS)', () => {
-	it('knows the sets: Material Design, Simple Icons and Font Awesome', () => {
+	it('knows the sets: Material Design, Simple Icons, Font Awesome and Iconoir', () => {
 		expect([...FA_PREFIXES]).toEqual(['fa6-solid', 'fa6-regular', 'fa6-brands']);
-		expect([...HOPS_ICON_PREFIXES]).toEqual(['mdi', 'simple-icons', 'fa6-solid', 'fa6-regular', 'fa6-brands']);
+		expect([...HOPS_ICON_PREFIXES]).toEqual(['mdi', 'simple-icons', 'fa6-solid', 'fa6-regular', 'fa6-brands', 'iconoir']);
+		// One list: the sets HOPS sends are the sets an icon name may come from (the server's iconsets.Prefixes).
+		expect([...HOPS_ICON_PREFIXES]).toEqual([...ICON_NAME_SETS]);
 		expect(isFontAwesome('fa6-brands:github')).toBe(true);
 		expect(isFontAwesome('mdi:server')).toBe(false);
 		expect(isFontAwesome('fa6-solid')).toBe(false);
@@ -61,5 +65,26 @@ describe('the built-in icon sets (built in, sent by HOPS)', () => {
 			expect(container.querySelector('svg')).not.toBeNull();
 		}
 		failedIcons.set(new Set());
+	});
+
+	// Task R3.6c-IC (owner, 2026-12-09): an Iconoir icon is drawn from HOPS's own answer; nothing is asked of the
+	// internet (the only request is HOPS's own address).
+	it('draws an Iconoir icon from HOPS, asking nothing of the internet', async () => {
+		const asked: string[] = [];
+		const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((async (u: string | URL | Request) => {
+			const url = String(u);
+			asked.push(url);
+			return new Response(JSON.stringify({ prefix: 'iconoir', icons: { internet: { body: '<path d="M1 1h2"/>' } }, width: 24, height: 24 }));
+		}) as typeof fetch);
+		try {
+			registerHopsIcons();
+			const { container } = render(ColoredIcon, { props: { icon: 'iconoir:internet' } });
+			await waitFor(() => expect(container.querySelector('svg')).not.toBeNull());
+			// Earlier tests' icons may still be asked for here; every request is HOPS's own address.
+			expect(asked).toContain('/api/icons/iconify/iconoir.json?icons=internet');
+			for (const u of asked) expect(u.startsWith('/api/icons/iconify/')).toBe(true);
+		} finally {
+			spy.mockRestore();
+		}
 	});
 });

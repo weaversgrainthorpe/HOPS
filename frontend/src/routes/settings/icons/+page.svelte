@@ -38,10 +38,10 @@
   // Each built-in set's count, as the list's Source counts them (none until the list is read).
   const countOf = (key: string) => sources.find((s) => s.key === key)?.count;
   const shipped = $derived(
-    sources.length ? { app: countOf('app'), mdi: countOf('mdi'), simple: countOf('simple-icons'), fa: countOf('font-awesome') } : null
+    sources.length ? { app: countOf('app'), mdi: countOf('mdi'), simple: countOf('simple-icons'), fa: countOf('font-awesome'), iconoir: countOf('iconoir') } : null
   );
   // A set the answer doesn't count (one HOPS couldn't read is left out of the list) is said by name (R3.4 review B15).
-  const SET_NAMES = { app: 'app icons', mdi: 'Material Design icons', simple: 'Simple Icons', fa: 'Font Awesome icons' } as const;
+  const SET_NAMES = { app: 'app icons', mdi: 'Material Design icons', simple: 'Simple Icons', fa: 'Font Awesome icons', iconoir: 'Iconoir icons' } as const;
   const uncounted = $derived(
     shipped ? (Object.keys(SET_NAMES) as (keyof typeof SET_NAMES)[]).filter((k) => shipped[k] === undefined).map((k) => SET_NAMES[k]) : []
   );
@@ -70,8 +70,8 @@
 <section class="block note" aria-labelledby="offline-heading">
   <h3 id="offline-heading" class="sub-title">Working with no internet</h3>
   <p class="offline-note" data-testid="shipped-counts">
-    {#if shipped && shipped.app !== undefined && shipped.mdi !== undefined && shipped.simple !== undefined && shipped.fa !== undefined}
-      The built-in icons ({formatCount(shipped.app)} app icons, {formatCount(shipped.mdi)} Material Design icons, {formatCount(shipped.simple)} Simple Icons and {formatCount(shipped.fa)} Font Awesome icons) all work with no internet.
+    {#if shipped && shipped.app !== undefined && shipped.mdi !== undefined && shipped.simple !== undefined && shipped.fa !== undefined && shipped.iconoir !== undefined}
+      The built-in icons ({formatCount(shipped.app)} app icons, {formatCount(shipped.mdi)} Material Design icons, {formatCount(shipped.simple)} Simple Icons, {formatCount(shipped.fa)} Font Awesome icons and {formatCount(shipped.iconoir)} Iconoir icons) all work with no internet.
     {:else}
       Every built-in icon works with no internet{#if !shipped && loadError}, but they couldn't be counted ({loadError}){:else if !shipped} (counting them…){:else if uncounted.length}, but the number of {uncounted.join(' and ')} couldn't be counted{/if}.
     {/if}

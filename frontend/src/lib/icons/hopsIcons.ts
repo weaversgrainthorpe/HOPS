@@ -1,6 +1,7 @@
 /**
  * Every built-in icon set, sent by HOPS itself (Task 144 for Font Awesome Free, Task 171 for the
- * rest): Material Design Icons, Simple Icons and Font Awesome's three styles. HOPS never fetches an
+ * rest, Task R3.6c-IC for Iconoir): Material Design Icons, Simple Icons, Font Awesome's three styles
+ * and Iconoir. HOPS never fetches an
  * icon from the internet. The page carries only the icons HOPS's own screens use (the offline
  * bundle); every other built-in icon is asked of HOPS when it is first shown
  * (GET /api/icons/iconify/<prefix>.json?icons=a,b), so the first load is no bigger. Registered once,
@@ -26,7 +27,7 @@ function markFailed(prefix: string, names: string[]) {
 export const FA_PREFIXES = ['fa6-solid', 'fa6-regular', 'fa6-brands'] as const;
 
 /** Every set HOPS sends, in the order the icon lists show them. */
-export const HOPS_ICON_PREFIXES = ['mdi', 'simple-icons', ...FA_PREFIXES] as const;
+export const HOPS_ICON_PREFIXES = ['mdi', 'simple-icons', ...FA_PREFIXES, 'iconoir'] as const;
 
 const FA = new Set<string>(FA_PREFIXES);
 

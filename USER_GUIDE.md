@@ -832,12 +832,13 @@ yet) opens the icon editor:
 - Type a name for suggestions (↑/↓ to move, Tab or Enter to accept), for
   example `mdi:server`. Only names from the icon sets that come with HOPS
   work: they start `mdi:` (Material Design Icons), `simple-icons:` (Simple
-  Icons), or `fa6-solid:`, `fa6-regular:` or `fa6-brands:` (Font Awesome).
+  Icons), `fa6-solid:`, `fa6-regular:` or `fa6-brands:` (Font Awesome), or
+  `iconoir:` (Iconoir).
   A name from any other icon set is refused, with that list.
 - **Browse** opens **Choose an icon**: the same list as **Settings › Icons**,
   with the same **Search**, **Source**, **Category** and **Sort by**. A search looks
   through your own icons and every built-in icon at once (Dashboard Icons,
-  the Icon library, Material Design, Simple Icons and Font Awesome), so the
+  the Icon library, Material Design, Simple Icons, Font Awesome and Iconoir), so the
   picker finds exactly what **Settings › Icons** finds. Click **Choose** on an
   icon to use it; the **×** at the top right closes the picker without
   choosing. Every built-in icon is kept in HOPS, so all of them show on a
@@ -889,11 +890,12 @@ icons are never changed. The pickers still list every version.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
-**Icons with no internet.** About 15,270 icons are built into HOPS, and all of them
+**Icons with no internet.** About 16,940 icons are built into HOPS, and all of them
 work with no internet connection: 2,297 app and service icons (the Dashboard
 Icons set: logos for homelab apps, some with light and dark versions), about
-7,450 Material Design icons, about 3,470 Simple Icons (brand logos) and all
-2,060 Font Awesome Free icons (solid, regular and brands). HOPS keeps every
+7,450 Material Design icons, about 3,470 Simple Icons (brand logos), all
+2,060 Font Awesome Free icons (solid, regular and brands) and all 1,671 Iconoir
+icons (clean line symbols). HOPS keeps every
 one of them and never fetches an icon from the internet. Uploaded icons are
 stored on your HOPS server. Names from other icon sets can't be used. A
 picture you add is always kept in HOPS. Upload one and it is uploaded and
@@ -925,7 +927,7 @@ mixed together, with one row of controls at the top. The icon picker
   the box says how many match (*Found n of m*).
 - **Source** chooses whose icons are listed: **All icons** (to start with),
   **Yours**, **All built-in**, or one built-in set (**Dashboard Icons**,
-  **Material Design**, **Simple Icons**, **Font Awesome** and the others),
+  **Material Design**, **Simple Icons**, **Font Awesome** or **Iconoir**),
   each with how many icons it holds.
 - **Category** lists HOPS's categories with how many icons each holds in
   the chosen Source, for example *Media & Streaming (14)*: **Uploads** and
@@ -981,9 +983,9 @@ Both always go into **Uploads**, as the line under **Upload** says: *Uploads
 go into Uploads in Settings › Icons. To move one, open Settings › Icons and
 use its Edit…*. A line there reminds you to add only pictures you have the right to use; HOPS keeps its own copy (the same line is wherever you add a picture, in the pickers too).
 
-Material Design and Font Awesome sort their own icons into categories,
-such as *Weather* or *Animals*. When **Source** is **Material Design** or
-**Font Awesome**, **Category** lists that set's categories instead of
+Material Design, Font Awesome and Iconoir sort their own icons into categories,
+such as *Weather* or *Animals*. When **Source** is **Material Design**,
+**Font Awesome** or **Iconoir**, **Category** lists that set's categories instead of
 HOPS's: A to Z, each with how many icons it holds, for example
 *Weather (159)* in Material Design, ending with *Other* (that set's icons
 in none of its categories). Pick one to show only those icons; it works

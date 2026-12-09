@@ -197,7 +197,7 @@ describe('IconEditModal: only the icon sets HOPS includes', () => {
 		await fireEvent.blur(input);
 		expect(p.onIconChange).not.toHaveBeenCalledWith('logos:docker');
 		expect(document.getElementById('icon-preview-status')?.textContent).toBe(
-			'"logos:docker" can\'t be used. Only icons from the sets that come with HOPS can be used: names starting mdi: (Material Design Icons), simple-icons: (Simple Icons), or fa6-solid:, fa6-regular: or fa6-brands: (Font Awesome). Click Browse to pick one.'
+			'"logos:docker" can\'t be used. Only icons from the sets that come with HOPS can be used: names starting mdi: (Material Design Icons), simple-icons: (Simple Icons), fa6-solid:, fa6-regular: or fa6-brands: (Font Awesome), or iconoir: (Iconoir). Click Browse to pick one.'
 		);
 		expect(document.body.innerHTML).not.toContain('iconify.design');
 		expect(document.body.textContent).toContain('click Browse to pick one of the icons that come with HOPS');

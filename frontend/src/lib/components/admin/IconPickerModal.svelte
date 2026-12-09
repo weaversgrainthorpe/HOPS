@@ -3,7 +3,7 @@
    * THE icon picker ("Choose an icon"), opened only by the one icon editor (IconEditModal, through
    * Browse; a grep guard, oneIconWay.test.ts, keeps it so). It is Settings › Icons' own list (PictureList)
    * in choose mode, so the same search gives the same icons, in the same order: the one list of yours and
-   * every built-in icon (Dashboard Icons, Material Design, Simple Icons and Font Awesome; every one works
+   * every built-in icon (Dashboard Icons, Material Design, Simple Icons, Font Awesome and Iconoir; every one works
    * with no internet). Choose on a row picks it and
    * closes the picker (a click chooses, so there is no Save and no Cancel: the × closes it).
    *

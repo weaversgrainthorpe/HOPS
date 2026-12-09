@@ -902,7 +902,8 @@ describe('/settings/icons', () => {
 			{ key: 'app', label: 'Dashboard Icons', count: 3 },
 			{ key: 'mdi', label: 'Material Design', count: 3 },
 			{ key: 'simple-icons', label: 'Simple Icons', count: 1 },
-			{ key: 'font-awesome', label: 'Font Awesome', count: 2060 }
+			{ key: 'font-awesome', label: 'Font Awesome', count: 2060 },
+			{ key: 'iconoir', label: 'Iconoir', count: 1671 }
 		];
 		render(Page);
 		await screen.findByRole('list', { name: 'Icons' });
@@ -911,7 +912,7 @@ describe('/settings/icons', () => {
 		const note = () => document.querySelector('.offline-note')?.textContent?.replace(/\s+/g, ' ');
 		await waitFor(() =>
 			expect(note()).toContain(
-				'The built-in icons (3 app icons, 3 Material Design icons, 1 Simple Icons and 2,060 Font Awesome icons) all work with no internet. Your own icons are kept in HOPS too.'
+				'The built-in icons (3 app icons, 3 Material Design icons, 1 Simple Icons, 2,060 Font Awesome icons and 1,671 Iconoir icons) all work with no internet. Your own icons are kept in HOPS too.'
 			)
 		);
 		expect(screen.queryByRole('alert')).toBeNull();
@@ -928,7 +929,8 @@ describe('/settings/icons', () => {
 			{ key: 'builtin', label: 'All built-in', count: 2066 },
 			{ key: 'app', label: 'Dashboard Icons', count: 3 },
 			{ key: 'mdi', label: 'Material Design', count: 3 },
-			{ key: 'font-awesome', label: 'Font Awesome', count: 2060 }
+			{ key: 'font-awesome', label: 'Font Awesome', count: 2060 },
+			{ key: 'iconoir', label: 'Iconoir', count: 1671 }
 		];
 		render(Page);
 		await screen.findByRole('list', { name: 'Icons' });

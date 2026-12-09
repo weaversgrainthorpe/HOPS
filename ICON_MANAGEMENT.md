@@ -1,9 +1,9 @@
 # Icons in HOPS (v3.2.0)
 
-Every tile, folder and tab can have an icon. About 15,270 icons are built
+Every tile, folder and tab can have an icon. About 16,940 icons are built
 into HOPS, and all of them work with no internet connection: 2,297 app and
-service icons, about 7,450 Material Design icons, about 3,470 Simple Icons and
-2,060 Font Awesome Free icons. You can add your own too.
+service icons, about 7,450 Material Design icons, about 3,470 Simple Icons,
+2,060 Font Awesome Free icons and 1,671 Iconoir icons. You can add your own too.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
@@ -16,6 +16,7 @@ service icons, about 7,450 Material Design icons, about 3,470 Simple Icons and
 | **Font Awesome** | All 2,060 Font Awesome Free 6 icons: 1,402 solid, 163 regular and 495 brands (names such as `fa6-solid:gauge-high`, `fa6-regular:file-lines`, `fa6-brands:github`). Built into HOPS and served by your HOPS server; imports from Homer, Dashy and Heimdall use them. Icons by [Font Awesome Free](https://fontawesome.com/license/free) (Fonticons, Inc.), CC BY 4.0. | No |
 | **Material Design** | All of [Material Design Icons](https://pictogrammers.com/library/mdi/) (about 7,450 everyday symbols, names such as `mdi:server`). Built into HOPS and served by your HOPS server. Icons by Pictogrammers, Apache License 2.0. | No |
 | **Simple Icons** | All of [Simple Icons](https://simpleicons.org/) (about 3,470 brand logos, names such as `simple-icons:github`). Built into HOPS and served by your HOPS server. CC0 1.0; the logos are their owners' trademarks. | No |
+| **Iconoir** | All 1,671 [Iconoir](https://iconoir.com/) icons (clean line symbols, names such as `iconoir:internet`). Built into HOPS and served by your HOPS server. Icons by Luca Burgio, MIT License. | No |
 | **Your uploads** | PNG, JPG, GIF, WebP or SVG images you upload. Stored on your HOPS server. | No |
 
 HOPS never needs the internet for an icon: every built-in icon is kept in
@@ -34,7 +35,7 @@ dialog has:
 - **The name field.** Type part of a name (`plex`, `router`, `mdi:server`)
   for suggestions. Use ↑ and ↓ to move and Tab or Enter to accept. The
   suggestions cover Dashboard Icons, your uploads, and every name in the
-  Material Design, Simple Icons and Font Awesome sets. Each suggestion shows a
+  Material Design, Simple Icons, Font Awesome and Iconoir sets. Each suggestion shows a
   preview, with or without the internet; one HOPS couldn't send says
   *Preview unavailable* rather than showing a blank.
 - **Browse**, which opens the icon library (see below).
@@ -64,8 +65,8 @@ Icons** (below), with the same **Search**, **Source**, **Category** and
 **Sort by**:
 
 - **Search** looks through your own icons and every built-in icon at once:
-  Dashboard Icons, the Icon library, Material Design, Simple Icons and Font
-  Awesome. The same search finds the same icons as on **Settings › Icons**.
+  Dashboard Icons, the Icon library, Material Design, Simple Icons, Font
+  Awesome and Iconoir. The same search finds the same icons as on **Settings › Icons**.
 - Every built-in icon works with no internet, so any of them can be chosen.
 - **Upload icons** and **From address** add your own. They always go into
   **Uploads in Settings › Icons**, as the line under **Upload** says. To
@@ -100,11 +101,11 @@ together. One toolbar at the top narrows it:
   how many match.
 - **Source**: **All icons**, **Yours**, **All built-in**, or one built-in
   set (**Dashboard Icons**, **Material Design**, **Simple Icons**, **Font
-  Awesome** and the others), each with how many icons it holds.
+  Awesome** or **Iconoir**), each with how many icons it holds.
 - **Category**: one list, each category with how many icons it holds in
   the chosen Source. It lists HOPS's categories (**Uploads** and
   **Discovered** first, then the rest A to Z). When the Source is
-  **Material Design** or **Font Awesome**, it lists that set's own
+  **Material Design**, **Font Awesome** or **Iconoir**, it lists that set's own
   categories instead, with *Other* last. A category with no icons in the
   chosen Source is left out.
 - **Sort by**: **Name**, **Most used** or **Not used first**, and **Best
@@ -181,7 +182,7 @@ changed or deleted, but your own icons can go in them.
 ### Built-in icons
 
 Everything built into HOPS: Dashboard Icons, the Icon library, Material
-Design, Simple Icons and Font Awesome, listed with your own icons. **Source**
+Design, Simple Icons, Font Awesome and Iconoir, listed with your own icons. **Source**
 narrows the list to one set; **Copy name** copies an icon's name to paste
 into **Edit icon**. Every one of them works with no internet.
 

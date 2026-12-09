@@ -1,6 +1,6 @@
 /**
- * The icon sets HOPS includes, chosen by name (owner ruling, 2026-11-24, Task 166): Material Design
- * Icons, Simple Icons and Font Awesome, every one of their icons built into HOPS and sent by HOPS
+ * The icon sets HOPS includes, chosen by name (owner ruling, 2026-11-24, Task 166; Iconoir added
+ * 2026-12-09, Task R3.6c-IC): Material Design Icons, Simple Icons, Font Awesome and Iconoir, every one of their icons built into HOPS and sent by HOPS
  * itself (Task 171, $lib/icons/hopsIcons). A name from any other Iconify set is never fetched: the
  * dialog refuses it, the server refuses a save that adds one, and one already stored shows HOPS's
  * plain icon. The list is the server's (iconsets.Prefixes), generated into $lib/generated/lists.ts.
@@ -15,7 +15,7 @@ const SETS = new Set<string>(ICON_NAME_SETS);
 
 /** Which sets can be used, in plain words (for a refusal: says what to type, and where to pick one). */
 export const ICON_SETS_WORDS =
-	'Only icons from the sets that come with HOPS can be used: names starting mdi: (Material Design Icons), simple-icons: (Simple Icons), or fa6-solid:, fa6-regular: or fa6-brands: (Font Awesome).';
+	'Only icons from the sets that come with HOPS can be used: names starting mdi: (Material Design Icons), simple-icons: (Simple Icons), fa6-solid:, fa6-regular: or fa6-brands: (Font Awesome), or iconoir: (Iconoir).';
 
 /** Whether an Iconify name ("mdi:server") is from a set HOPS includes. A blank name (no icon chosen) counts as fine. */
 export function iconSetIncluded(name: string | null | undefined): boolean {

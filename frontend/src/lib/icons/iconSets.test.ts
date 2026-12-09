@@ -7,14 +7,16 @@ import { drawnIconName, guardIconifyFetch, installIconifyGuard, iconSetIncluded 
 // itself never fetches anything.
 describe('iconSetIncluded', () => {
 	it('is the sets HOPS includes', () => {
-		for (const n of ['', 'mdi:server', 'simple-icons:github', 'fa6-solid:gauge-high', 'fa6-regular:file', 'fa6-brands:docker']) {
+		for (const n of ['', 'mdi:server', 'simple-icons:github', 'fa6-solid:gauge-high', 'fa6-regular:file', 'fa6-brands:docker', 'iconoir:internet']) {
 			expect(iconSetIncluded(n)).toBe(true);
 		}
-		for (const n of ['logos:docker', 'twemoji:rocket', 'iconoir:internet', 'mdi-server', 'server', 'mdi:', ':x', 'fa:home']) {
+		for (const n of ['logos:docker', 'twemoji:rocket', 'mdi-server', 'server', 'mdi:', ':x', 'fa:home']) {
 			expect(iconSetIncluded(n)).toBe(false);
 		}
 		expect(drawnIconName('logos:docker')).toBe('mdi:application');
 		expect(drawnIconName('mdi:server')).toBe('mdi:server');
+		// Iconoir is built in (Task R3.6c-IC, owner 2026-12-09: "i suggest we include it").
+		expect(drawnIconName('iconoir:internet')).toBe('iconoir:internet');
 	});
 
 	it('an old tile that stored an icon service\'s address or name draws HOPS\'s plain icon (Task 171)', async () => {

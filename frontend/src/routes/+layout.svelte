@@ -2,7 +2,7 @@
 	// Register the icons HOPS's own screens use before anything renders, so they draw at once.
 	// See scripts/generate-icon-bundle.mjs and TENETS.md tenets 3 and 10.
 	import '$lib/icons/offline-bundle';
-	// Every other built-in icon (Material Design, Simple Icons, Font Awesome) is sent by HOPS on demand
+	// Every other built-in icon (Material Design, Simple Icons, Font Awesome, Iconoir) is sent by HOPS on demand
 	// (never in the page's own JS, never from the internet: Task 171).
 	import { registerHopsIcons } from '$lib/icons/hopsIcons';
 	import { onMount } from 'svelte';

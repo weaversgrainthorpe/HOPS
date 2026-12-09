@@ -1,4 +1,4 @@
-// The full icon names list (every mdi and simple-icons name, as "prefix:name"), for the icon
+// The full icon names list (every name of each built-in set, as "prefix:name"), for the icon
 // editor's type-ahead and to decide whether a typed name is worth fetching for a preview.
 //
 // The list lives in the generated ./icon-names module, reached only through this dynamic
