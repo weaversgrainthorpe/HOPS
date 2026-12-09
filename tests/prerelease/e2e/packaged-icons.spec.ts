@@ -433,7 +433,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		// The counts are the one list's Source counts: the list's read fails.
 		await page.route(/\/api\/icons(\?.*)?$/, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"embedded files unreadable"}' }));
 		await page.goto('/settings/icons');
-		await expect(page.getByTestId('shipped-counts')).toContainText("but they couldn't be counted");
+		await expect(page.getByTestId('shipped-counts')).toContainText("but the built-in icons couldn't be counted");
 		await expect(page.getByTestId('shipped-counts')).not.toContainText(/\b0 /);
 		await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the icons" })).toBeVisible();
 	});
