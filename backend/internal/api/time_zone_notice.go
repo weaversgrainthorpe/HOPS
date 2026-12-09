@@ -29,11 +29,15 @@ func (r *Router) timeZoneNotice() (notice, bool) {
 	if !st.UsesUTCByDefault() {
 		return notice{}, false
 	}
-	text := "HOPS is using UTC for dates and times. If you aren't in UTC, choose your time zone: Settings › Global " +
-		"settings › Time zone. If UTC is right, save it there and this notice goes."
+	// Why HOPS picked the zone, then what to do (owner finding, 2026-12-09). The computer's zone is UTC here (by
+	// whichever of its names, such as Etc/UTC), so the notice calls it UTC.
+	text := "HOPS is using UTC for dates and times, because that is the time zone of the computer it runs on. If that " +
+		"isn't yours: Settings › Global settings › Time zone, choose yours and click Save. If it is right, click Save " +
+		"there and this notice goes."
 	if st.Computer == "" {
-		text = "HOPS couldn't read the time zone of the computer it runs on, so it is using UTC for dates and times. " +
-			"Choose your time zone: Settings › Global settings › Time zone. If UTC is right, save it there and this notice goes."
+		text = "HOPS couldn't read the time zone of the computer it runs on, so it is using UTC for dates and times. If " +
+			"UTC isn't yours: Settings › Global settings › Time zone, choose yours and click Save. If it is right, click " +
+			"Save there and this notice goes."
 	}
 	return notice{ID: "time-zone-utc", Text: text, Sticky: true, Link: timeZoneLink}, true
 }

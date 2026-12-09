@@ -55,14 +55,19 @@ func TestTimeZone_UTCNoticeUntilSaved(t *testing.T) {
 
 	applyZone(t, "", "Etc/UTC")
 	ns := timeZoneNotices(t, getView(t, c))
-	if len(ns) != 1 || ns[0]["id"] != "time-zone-utc" || ns[0]["sticky"] != true ||
-		!strings.HasPrefix(ns[0]["text"].(string), "HOPS is using UTC for dates and times. If you aren't in UTC, choose your time zone: Settings › Global settings › Time zone.") {
+	// Owner finding, 2026-12-09: the notice says briefly why HOPS picked that zone, and keeps its link.
+	if len(ns) != 1 || ns[0]["id"] != "time-zone-utc" || ns[0]["sticky"] != true || ns[0]["text"] != "HOPS is using UTC "+
+		"for dates and times, because that is the time zone of the computer it runs on. If that isn't yours: Settings › "+
+		"Global settings › Time zone, choose yours and click Save. If it is right, click Save there and this notice goes." ||
+		ns[0]["link"] == nil {
 		t.Fatalf("computer in UTC: notices %v", ns)
 	}
 
 	applyZone(t, "", "")
 	ns = timeZoneNotices(t, getView(t, c))
-	if len(ns) != 1 || !strings.Contains(ns[0]["text"].(string), "couldn't read the time zone of the computer") {
+	if len(ns) != 1 || ns[0]["text"] != "HOPS couldn't read the time zone of the computer it runs on, so it is using UTC "+
+		"for dates and times. If UTC isn't yours: Settings › Global settings › Time zone, choose yours and click Save. If "+
+		"it is right, click Save there and this notice goes." {
 		t.Fatalf("computer zone unreadable: notices %v", ns)
 	}
 
