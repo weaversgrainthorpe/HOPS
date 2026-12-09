@@ -44,12 +44,12 @@ func TestFreshInstall_SeedsNativeV3Sample(t *testing.T) {
 		t.Fatalf("seeded %d dashboards, want 2 (Sample and Admin tools)", len(ds))
 	}
 	d := ds[0].(map[string]any)
-	if d["path"] != "/sample" || d["name"] != "Sample" || d["adminOnly"] != nil {
-		t.Fatalf("first seeded dashboard is %v %v (adminOnly %v), want Sample at /sample for everyone", d["name"], d["path"], d["adminOnly"])
+	if d["path"] != "/sample-3-2" || d["name"] != "Sample 3.2" || d["adminOnly"] != nil {
+		t.Fatalf("first seeded dashboard is %v %v (adminOnly %v), want Sample 3.2 at /sample-3-2 for everyone", d["name"], d["path"], d["adminOnly"])
 	}
 	a := ds[1].(map[string]any)
-	if a["path"] != "/admin-tools" || a["name"] != "Admin tools" || a["adminOnly"] != true {
-		t.Fatalf("second seeded dashboard is %v %v (adminOnly %v), want Admin tools at /admin-tools, Admin only", a["name"], a["path"], a["adminOnly"])
+	if a["path"] != "/admin-tools-3-2" || a["name"] != "Admin tools 3.2" || a["adminOnly"] != true {
+		t.Fatalf("second seeded dashboard is %v %v (adminOnly %v), want Admin tools 3.2 at /admin-tools-3-2, Admin only", a["name"], a["path"], a["adminOnly"])
 	}
 	for _, x := range ds {
 		if err := configdoc.VerifyDashboard(x.(map[string]any)); err != nil {
@@ -161,7 +161,7 @@ func TestSample_TabsAndAdminTools(t *testing.T) {
 	if sample["adminOnly"] != nil {
 		t.Errorf("the Sample is adminOnly %v, want it for everyone", sample["adminOnly"])
 	}
-	if admin["name"] != "Admin tools" || admin["adminOnly"] != true {
+	if admin["name"] != "Admin tools 3.2" || admin["adminOnly"] != true {
 		t.Errorf("second dashboard is %v (adminOnly %v), want Admin tools, Admin only", admin["name"], admin["adminOnly"])
 	}
 	nodes := 0
