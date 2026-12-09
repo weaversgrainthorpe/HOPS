@@ -35,8 +35,8 @@ describe('/settings/reset', () => {
 		expect(screen.getByRole('heading', { name: 'Factory reset', level: 2 })).toBeTruthy();
 		// The page says what the confirm question says, briefly (owner 2026-11-17): a safety backup, and where to restore it.
 		const lede = document.querySelector('.lede') as HTMLElement;
-		// D1: it says what comes back (Sample and Admin tools) and what stays.
-		expect(lede.textContent).toBe("Delete every dashboard, tab, folder and tile and start again with HOPS's starting dashboards, Sample and Admin tools. Your settings, icons, backgrounds, detectors and scans stay as they are. A safety backup is taken first; to get your dashboards back, restore it from Settings › Backups. You'll be asked to confirm before anything is deleted.");
+		// D1: it says what comes back (Sample 3.2 and Admin tools 3.2) and what stays.
+		expect(lede.textContent).toBe("Delete every dashboard, tab, folder and tile and start again with HOPS's starting dashboards, Sample 3.2 and Admin tools 3.2. Your settings, icons, backgrounds, detectors and scans stay as they are. A safety backup is taken first; to get your dashboards back, restore it from Settings › Backups. You'll be asked to confirm before anything is deleted.");
 		expect(screen.getByRole('link', { name: 'Settings › Backups' }).getAttribute('href')).toBe('/settings/backups');
 		const buttons = screen.getAllByRole('button');
 		expect(buttons).toHaveLength(1);
@@ -62,7 +62,7 @@ describe('/settings/reset', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
 		await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
 		const msg = get(confirmModalState).options?.message ?? '';
-		expect(msg).toMatch(/Every dashboard, tab, folder and tile is deleted, and HOPS's starting dashboards, Sample and Admin tools, take their place\. Your settings, icons, backgrounds, detectors and scans stay as they are\./);
+		expect(msg).toMatch(/Every dashboard, tab, folder and tile is deleted, and HOPS's starting dashboards, Sample 3.2 and Admin tools 3.2, take their place\. Your settings, icons, backgrounds, detectors and scans stay as they are\./);
 		expect(msg).not.toMatch(/groups|entries/i);
 		closeConfirmModal(false);
 		await flush();
@@ -91,6 +91,18 @@ describe('/settings/reset', () => {
 		await waitFor(() => expect(seen.some((t) => t.startsWith('error:'))).toBe(true));
 		unsub();
 		expect(seen.find((t) => t.startsWith('error:'))).toBe("error:Couldn't do the factory reset: HOPS didn't say why. Try again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts). Nothing was changed.");
+	});
+
+	it('done: the toast names the dashboards it now has, Sample 3.2 and Admin tools 3.2 (owner, 2026-12-09)', async () => {
+		(api.getConfig as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] });
+		const { seen, unsub } = watchToasts();
+		render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
+		await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(seen.some((t) => t.startsWith('success:'))).toBe(true));
+		unsub();
+		expect(seen.find((t) => t.startsWith('success:'))).toBe('success:Reset the dashboards to Sample 3.2 and Admin tools 3.2');
 	});
 
 	it('done but the reload failed: says exactly that, not "reset failed"', async () => {

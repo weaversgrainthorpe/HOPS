@@ -32,7 +32,7 @@
     if (resetRefused()) return;
     const confirmed = await confirmWithAlsoAffected({
       title: 'Reset all dashboards to the starting ones?',
-      message: "Every dashboard, tab, folder and tile is deleted, and HOPS's starting dashboards, Sample and Admin tools, take their place. Your settings, icons, backgrounds, detectors and scans stay as they are. A safety backup is taken first; if that fails, nothing is reset. You can get your dashboards back only by restoring that safety backup from Settings › Backups.",
+      message: "Every dashboard, tab, folder and tile is deleted, and HOPS's starting dashboards, Sample 3.2 and Admin tools 3.2, take their place. Your settings, icons, backgrounds, detectors and scans stay as they are. A safety backup is taken first; if that fails, nothing is reset. You can get your dashboards back only by restoring that safety backup from Settings › Backups.",
       confirmText: 'Reset all dashboards',
       confirmStyle: 'danger',
     });
@@ -61,12 +61,12 @@
       toast.error(`The factory reset was done, but the dashboards couldn't be reloaded: ${reloadError}. Reload the page.`);
       return;
     }
-    if (!warning) toast.success('Reset the dashboards to Sample and Admin tools');
+    if (!warning) toast.success('Reset the dashboards to Sample 3.2 and Admin tools 3.2');
   }
 </script>
 
 <h2 class="section-title">Factory reset</h2>
-<p class="lede">Delete every dashboard, tab, folder and tile and start again with HOPS's starting dashboards, Sample and Admin tools. Your settings, icons, backgrounds, detectors and scans stay as they are. A safety backup is taken first; to get your dashboards back, restore it from <a href="/settings/backups">Settings › Backups</a>. You'll be asked to confirm before anything is deleted.</p>
+<p class="lede">Delete every dashboard, tab, folder and tile and start again with HOPS's starting dashboards, Sample 3.2 and Admin tools 3.2. Your settings, icons, backgrounds, detectors and scans stay as they are. A safety backup is taken first; to get your dashboards back, restore it from <a href="/settings/backups">Settings › Backups</a>. You'll be asked to confirm before anything is deleted.</p>
 <button
   type="button"
   class="estop"
