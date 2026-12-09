@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
@@ -144,79 +143,10 @@ const (
 type outsideFound struct {
 	Icons       map[string][]iconUse
 	Backgrounds map[string][]bgUse
-	// screen is where each dashboard, tab, tile and folder found is on the screens (screenKey → its dashboard's
-	// position, its tab's, then the item's in the order the tab shows them), so a copy is named after the first
-	// place that uses it (copyName).
-	screen map[string][]int
 }
 
 func newOutsideFound() outsideFound {
-	return outsideFound{Icons: map[string][]iconUse{}, Backgrounds: map[string][]bgUse{}, screen: map[string][]int{}}
-}
-
-// screenKey is a place's key in outsideFound.screen: dashboards, tabs, and items (tiles and folders) by id.
-func screenKey(kind, id string) string {
-	switch kind {
-	case "dashboard", "tab":
-		return kind + "\x00" + id
-	case "tile", "folder":
-		return "item\x00" + id
-	}
-	return "" // not a place on a dashboard (your icon categories, Discovery's, the backgrounds list)
-}
-
-// copyName names the copy of the picture at addrs (one address, as each place stores it) after the first place on
-// the screens that uses it as an icon (picture "icon") or as a background: a tile, folder, tab or dashboard (owner,
-// 2026-12-09: "is icon_auto the best name we could come up with? was there a filename, if not tilename"). "" when no
-// such place uses it, or that place has no name: the copy is then named after its address.
-func (f outsideFound) copyName(picture string, addrs []string) string {
-	var best []int
-	name := ""
-	consider := func(kind, id, n string) {
-		at, ok := f.screen[screenKey(kind, id)]
-		if !ok || (best != nil && slices.Compare(at, best) >= 0) {
-			return
-		}
-		best, name = at, strings.TrimSpace(n)
-	}
-	for _, a := range addrs {
-		if picture == "icon" {
-			for _, u := range f.Icons[a] {
-				consider(u.Kind, u.ID, u.Name)
-			}
-			continue
-		}
-		for _, u := range f.Backgrounds[a] {
-			consider(u.Kind, u.ID, u.Name)
-		}
-	}
-	return name
-}
-
-// noteScreenOrder records where each dashboard, tab and item of doc is on the screens (outsideFound.screen).
-func noteScreenOrder(doc configdoc.Obj, f outsideFound) {
-	dashes, _ := doc["dashboards"].([]any)
-	for di, d := range dashes {
-		dash, _ := d.(configdoc.Obj)
-		if dash == nil {
-			continue
-		}
-		f.screen[screenKey("dashboard", useStr(dash, "id"))] = []int{di}
-		tabs, _ := dash["tabs"].([]any)
-		for ti, t := range tabs {
-			if tab, _ := t.(configdoc.Obj); tab != nil {
-				f.screen[screenKey("tab", useStr(tab, "id"))] = []int{di, ti}
-			}
-		}
-	}
-	seq := 0
-	configdoc.Walk(doc, func(dash, tab configdoc.Obj, _ []configdoc.Obj, node configdoc.Obj) bool {
-		if at, ok := f.screen[screenKey("tab", useStr(tab, "id"))]; ok {
-			f.screen[screenKey("tile", useStr(node, "id"))] = []int{at[0], at[1], seq}
-		}
-		seq++
-		return true
-	})
+	return outsideFound{Icons: map[string][]iconUse{}, Backgrounds: map[string][]bgUse{}}
 }
 
 func (f outsideFound) count() int { return len(f.Icons) + len(f.Backgrounds) }
@@ -249,7 +179,6 @@ func storedBackgroundPictures(raw any) ([]string, bool) {
 // findOutsideInDoc adds every outside picture in doc's dashboards, tabs, folders, tiles and notes: icons
 // (iconUrl, and an icon name field holding an address) and backgrounds (pictures and slideshows).
 func findOutsideInDoc(doc configdoc.Obj, f outsideFound) {
-	noteScreenOrder(doc, f)
 	for u, uses := range iconUsageByURL(doc) {
 		if isOutsidePicture(u) {
 			f.Icons[u] = append(f.Icons[u], uses...)

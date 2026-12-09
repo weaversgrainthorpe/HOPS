@@ -124,8 +124,8 @@ func fetchFailure(err error, largest string, limit int64) copyOutcome {
 }
 
 // copyBackgroundIn fetches one web address the From address way and keeps it as one of Your
-// backgrounds (Uploads), named name (outsideFound.copyName), or after its address when name is "".
-func (r *Router) copyBackgroundIn(ctx context.Context, raw, name string) copyOutcome {
+// backgrounds (Uploads).
+func (r *Router) copyBackgroundIn(ctx context.Context, raw string) copyOutcome {
 	u, err := discovery.ParseLookupURL(raw)
 	if err != nil {
 		return copyOutcome{Kind: whyNotPicture, Reason: whyNotAddress}
@@ -139,10 +139,7 @@ func (r *Router) copyBackgroundIn(ctx context.Context, raw, name string) copyOut
 	if err != nil {
 		return copyOutcome{Kind: whyNotPicture, Reason: "That address isn't a picture HOPS can use as a background: " + strings.TrimSuffix(err.Error(), ".")}
 	}
-	if name == "" {
-		name = nameFromBackgroundAddress(raw)
-	}
-	saved, created, status, words, serr := r.saveAddressBackground(img.Data, ext, name, uploadedBackgroundCategoryID)
+	saved, created, status, words, serr := r.saveAddressBackground(img.Data, ext, nameFromBackgroundAddress(raw), uploadedBackgroundCategoryID)
 	if status != 0 {
 		if serr != nil {
 			slog.Error("background copy: could not save the picture", "component", "backgrounds", "host", u.Hostname(), "error", serr)
