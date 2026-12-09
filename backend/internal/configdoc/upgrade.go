@@ -21,11 +21,16 @@ type LayoutUpgrade struct {
 	InnerFoldersClosed int
 	// LegacyKeysCleared is how many 2.x leftovers (legacyKeys) were removed.
 	LegacyKeysCleared int
-	// TextColorsShown lists, by id, each folder with no colour of its own
-	// whose saved Light or Dark text colour the older HOPS never showed and
+	// TextColorsShown lists, by id, each folder, not an outline, with no
+	// colour of its own whose saved Light or Dark text colour the older HOPS
+	// (3.0, 3.1 or HOPS 2) never showed and
 	// 3.2 shows (textColorNowShown): kept, so the report can name each one
 	// (owner, 2026-12-09, "Folder text colour kept").
 	TextColorsShown []string
+	// TextColorsShownOutline lists, by id, each outline folder with a Light
+	// or Dark text colour, with a colour of its own or not: 3.1 showed it,
+	// 3.0 didn't, and the layout can't tell which wrote it (review L3).
+	TextColorsShownOutline []string
 	// FoldersGrown lists each tab-level folder made bigger, once, because its
 	// doubled box was below the 3.2 minimum (ruling E: a folder holding
 	// folders needs room for one open with a row of its tiles), with the
@@ -49,27 +54,47 @@ func hasOwnColour(n Obj) bool {
 	return ok && strings.TrimSpace(s) != ""
 }
 
-// textColorNowShown reports whether n is a folder with no colour of its own
-// and a Light or Dark textColor. 3.1 (and HOPS 2) drew such a folder's text in
-// the theme's colour whatever textColor said; 3.2 shows it. The upgrade keeps
-// it (owner, 2026-12-09: "no - it keeps it so the colour is shown - yes there
-// should be a note to check"), and names the folder so the report can say its
-// text may look different. Auto looks the same, and a coloured folder's was
-// already shown; tiles and tabs are untouched. A value that is not one of
+// textColorNowShown reports whether n is a folder, not an outline, with no
+// colour of its own and a Light or Dark textColor. 3.0, 3.1 (and HOPS 2) drew
+// such a folder's text in the theme's colour whatever textColor said; 3.2
+// shows it. The upgrade keeps it (owner, 2026-12-09: "no - it keeps it so the
+// colour is shown - yes there should be a note to check"), and names the
+// folder so the report can say its text may look different. Auto looks the
+// same, and a coloured folder's was already shown; tiles and tabs are
+// untouched; an outline is textColorOutline's. A value that is not one of
 // TextColors is kept too, for verify to refuse, naming it, as 3.1 did.
 func textColorNowShown(n Obj) bool {
-	if n["kind"] != "folder" || hasOwnColour(n) {
+	if n["kind"] != "folder" || isOutline(n) || hasOwnColour(n) {
 		return false
 	}
+	return lightOrDark(n)
+}
+
+// textColorOutline reports whether n is an outline folder with a Light or
+// Dark textColor, with a colour of its own or not (review L3): 3.1 drew it as
+// chosen (see-through, so no colour to contrast with), but 3.0 drew no
+// outline's text colour, so 3.2 shows one 3.0 never did. Which release wrote
+// the layout is the store's to tell.
+func textColorOutline(n Obj) bool {
+	return n["kind"] == "folder" && isOutline(n) && lightOrDark(n)
+}
+
+func isOutline(n Obj) bool { return n["shape"] == ShapeOutline }
+
+func lightOrDark(n Obj) bool {
 	tc, _ := n["textColor"].(string)
 	return tc == "light" || tc == "dark"
 }
 
-// noteTextColorShown adds n's id to res when textColorNowShown.
+// noteTextColorShown adds n's id to res when textColorNowShown, or to its
+// outline list when textColorOutline.
 func noteTextColorShown(n Obj, res *LayoutUpgrade) {
-	if textColorNowShown(n) {
-		id, _ := n["id"].(string)
+	id, _ := n["id"].(string)
+	switch {
+	case textColorNowShown(n):
 		res.TextColorsShown = append(res.TextColorsShown, id)
+	case textColorOutline(n):
+		res.TextColorsShownOutline = append(res.TextColorsShownOutline, id)
 	}
 }
 
@@ -130,6 +155,7 @@ func UpgradeLayout(doc Obj) (Obj, LayoutUpgrade, error) {
 		res.InnerFoldersClosed += r.InnerFoldersClosed
 		res.LegacyKeysCleared += r.LegacyKeysCleared
 		res.TextColorsShown = append(res.TextColorsShown, r.TextColorsShown...)
+		res.TextColorsShownOutline = append(res.TextColorsShownOutline, r.TextColorsShownOutline...)
 		res.FoldersGrown = append(res.FoldersGrown, r.FoldersGrown...)
 	}
 	out[LayoutVersionKey] = LayoutVersion

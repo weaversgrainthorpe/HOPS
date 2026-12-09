@@ -264,6 +264,10 @@ const (
 	ShapeConverted = "rounded"
 )
 
+// ShapeOutline is the see-through outline shape (one of FolderShapes), whose
+// text colour 3.0 and 3.1 drew differently (textColorOutline).
+const ShapeOutline = "folder-outline"
+
 // ItemSizes is the fixed list of tile and folder sizes, smallest first.
 var ItemSizes = []string{"small", "smallplus", "medium", "mediumplus", "large"}
 

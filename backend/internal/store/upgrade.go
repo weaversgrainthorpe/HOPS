@@ -506,7 +506,7 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 		return nil, err
 	}
 	changes := append(append(append(append([]Change(nil), oc.Changes...), fr.Changes...), renamed...), conv.Changes...)
-	changes = markOtherSettingLines(fromRelease(changes, oc.Release))
+	changes = markOtherSettingLines(fromRelease(outlineLines(changes, oc.Release), oc.Release))
 	if !u.restore {
 		changes = styleSheetKept(changes, ReleaseOf(u.release))
 	}
@@ -1293,6 +1293,23 @@ func fromRelease(changes []Change, release string) []Change {
 		changes[i].Release = release
 	}
 	return changes
+}
+
+// outlineLines keeps the text-colour lines about outline folders only when the data is 3.0's (review L3: 3.0 drew no
+// outline's text colour, so 3.2 shows one it never did; 3.1 drew Light and Dark on an outline as chosen, so it looks
+// the same, and a release HOPS can't tell gets no line it can't be sure of).
+func outlineLines(changes []Change, release string) []Change {
+	out := changes[:0]
+	for _, c := range changes {
+		if c.outline {
+			if release != release30 {
+				continue
+			}
+			c.outline = false
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // styleSheetKept gives HOPS 2's Custom CSS line the release whose "Before the upgrade to" backup still holds the style

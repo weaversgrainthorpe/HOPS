@@ -146,3 +146,38 @@ func TestConvertV2_InvalidGroupTextColorIsRefusedNotDropped(t *testing.T) {
 		t.Errorf("want a refusal naming #fde68a, got %v", err)
 	}
 }
+
+// Review L3: an outline folder's Light or Dark text depends on the release.
+// 3.1 drew it as chosen, with a colour or without; 3.0 drew no outline's text
+// colour at all, so 3.2 shows one 3.0 never did. The layout upgrade can't tell
+// 3.0 from 3.1, so it names outline folders apart (TextColorsShownOutline),
+// for the store to keep for 3.0 only; never with the others.
+func TestUpgradeLayout_NamesOutlineFolderTextColorsApart(t *testing.T) {
+	doc := layout2Doc()
+	byID := map[string]Obj{}
+	Walk(doc, func(_, _ Obj, _ []Obj, n Obj) bool {
+		if id, ok := n["id"].(string); ok {
+			byID[id] = n
+		}
+		return true
+	})
+	byID["shape-folder-outline"]["textColor"] = "light"                                            // no colour: apart
+	byID["in-folder-outline"]["textColor"], byID["in-folder-outline"]["color"] = "dark", "#3b82f6" // coloured: apart
+	byID["shape-folder-flat"]["textColor"] = "light"                                               // not an outline: with the others
+	byID["in-folder-flat"]["textColor"], byID["in-folder-flat"]["color"] = "dark", "#3b82f6"       // coloured, not an outline: none
+	byID["shape-rounded"]["textColor"] = "auto"                                                    // Auto: none
+	byID["in-rounded"]["textColor"] = "auto"
+	out, res, err := UpgradeLayout(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(res.TextColorsShown, ","); got != "shape-folder-flat" {
+		t.Errorf("TextColorsShown = %v, want [shape-folder-flat]", res.TextColorsShown)
+	}
+	if got := strings.Join(res.TextColorsShownOutline, ","); got != "shape-folder-outline,in-folder-outline" {
+		t.Errorf("TextColorsShownOutline = %v, want [shape-folder-outline in-folder-outline]", res.TextColorsShownOutline)
+	}
+	if err := VerifyLayoutUpgrade(doc, out); err != nil {
+		t.Errorf("the upgrade does not verify: %v", err)
+	}
+}

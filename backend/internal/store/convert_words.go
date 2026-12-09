@@ -98,8 +98,9 @@ const (
 	// ChangeScriptNoComputer: a script tile whose computer HOPS hasn't paired, removed (owner, 2026-11-29:
 	// helpers aren't carried from a 3.2 build's data).
 	ChangeScriptNoComputer = "script-no-computer"
-	// ChangeTextColourShown: a folder with no colour of its own whose saved Light or Dark text colour the older HOPS
-	// never showed, kept so HOPS 3.2 shows it (configdoc's layout upgrade; one per folder; owner, 2026-12-09).
+	// ChangeTextColourShown: a folder whose saved Light or Dark text colour the older HOPS never showed, kept so HOPS
+	// 3.2 shows it (configdoc's layout upgrade; one per folder; owner, 2026-12-09): one with no colour of its own, not
+	// an outline; and, for 3.0's data only, an outline folder, coloured or not (review L3).
 	ChangeTextColourShown = "text-colour-shown"
 	// ChangeAddressHasKey: a tile's address or away address (Field) holds a password or key an older import brought
 	// in (Task 166's one-time check, a line of the upgrade's list since phase 3.6c); kept as it was. Never the key.
@@ -174,6 +175,10 @@ type Change struct {
 	// set HOPS doesn't include. Never stored on a line: the report keeps it once (ItemUpgradedFrom), and readChanges
 	// fills it in (review L1).
 	Release string `json:"release,omitempty"`
+	// outline marks, in memory only, a text-colour line about an outline folder (configdoc's TextColorsShownOutline):
+	// 3.1 showed its text colour and 3.0 didn't, so the upgrade keeps the line only for 3.0's data (outlineLines;
+	// review L3). Never stored: a line that reaches the report is true for its release.
+	outline bool
 }
 
 // MovedItem is an item on the same tab moved down to make room for a folder made bigger: its inner

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -157,4 +158,79 @@ func TestUpgradeFrom31ListsEachFolderTextColour(t *testing.T) {
 	wantRows(t, in.db, `SELECT name || ' ' || coalesce(text_colour, '') FROM items WHERE kind = 'folder' ORDER BY name`,
 		"Inner dark", "Media light", "Outer ", "Plain ", "Tools dark")
 	wantRows(t, in.db, `SELECT name FROM icons WHERE added_by = 'address' ORDER BY name`, "Outside", "icon_auto")
+}
+
+// Review L3: an outline folder's Light or Dark text depends on the release. 3.1 drew it as chosen (see-through: no
+// colour to contrast with), with a colour of its own or not, so 3.2 looks the same and there is no line; 3.0 drew no
+// outline's text colour, so a 3.0 outline folder with Light or Dark gets the line, coloured or not.
+
+// outlineDoc is textColourDoc with 2 outline folders on the tab below the others: "Glass" (no colour, Light text) and
+// "Frame" (coloured, Dark text).
+func outlineDoc(t *testing.T) configdoc.Obj {
+	t.Helper()
+	doc := textColourDoc(t)
+	root := doc["dashboards"].([]any)[0].(configdoc.Obj)["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)
+	add := func(id, name, colour, text string, x int) {
+		f := configdoc.Obj{"id": id, "kind": "folder", "name": name, "display": "expanded", "shape": configdoc.ShapeOutline,
+			"showTitle": true, "size": "medium", "contentSize": "medium", "textColor": text,
+			"placement": configdoc.Obj{"x": float64(x), "y": float64(6), "w": float64(6), "h": float64(6)},
+			"content": configdoc.Obj{"children": []any{configdoc.Obj{"id": id + "-tile", "kind": "tile", "type": "link",
+				"name": id + "-tile", "size": "medium", "url": "https://" + id + ".example.com/", "icon": "mdi:lan",
+				"openMode": "newtab"}}}}
+		if colour != "" {
+			f["color"] = colour
+		}
+		root["children"] = append(root["children"].([]any), f)
+	}
+	add("glass", "Glass", "", "light", 0)
+	add("frame", "Frame", "#3b82f6", "dark", 6)
+	return doc
+}
+
+// upgradedOutlines upgrades outlineDoc in an install of release, at a start, and answers its text colour lines.
+func upgradedOutlines(t *testing.T, release string) (*oldInst, []string) {
+	t.Helper()
+	raw, err := json.Marshal(outlineDoc(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := oldInstall(t, release, "", `INSERT INTO config (id, data) VALUES (1, '`+strings.ReplaceAll(string(raw), "'", "''")+`')`)
+	in.mustUpgrade()
+	var lines []string
+	for _, l := range listing(t, in.db) {
+		if strings.Contains(l, "text colour") {
+			lines = append(lines, l)
+		}
+	}
+	// Kept either way, so 3.2 shows it.
+	wantRows(t, in.db, `SELECT name || ' ' || coalesce(text_colour, '') FROM items WHERE kind = 'folder' ORDER BY name`,
+		"Frame dark", "Glass light", "Inner dark", "Media light", "Outer ", "Plain ", "Tools dark")
+	return in, lines
+}
+
+func TestUpgradeFrom31ListsNoOutlineFolderTextColour(t *testing.T) {
+	_, lines := upgradedOutlines(t, "v3.1.0")
+	want := []string{
+		`Dashboard "Home", tab "Apps": the folder "Media"` + textColourSteps,
+		`Dashboard "Home", tab "Apps": the folder "Inner" in the folder "Outer"` + textColourSteps,
+	}
+	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
+		t.Errorf("text colour lines\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestUpgradeFrom30ListsEachOutlineFolderTextColour(t *testing.T) {
+	_, lines := upgradedOutlines(t, "v3.0.1")
+	steps30 := strings.Replace(textColourSteps, "HOPS 3.1", "HOPS 3.0", 1)
+	want := []string{
+		`Dashboard "Home", tab "Apps": the folder "Media"` + steps30,
+		`Dashboard "Home", tab "Apps": the folder "Inner" in the folder "Outer"` + steps30,
+		`Dashboard "Home", tab "Apps": the folder "Glass"` + steps30,
+		`Dashboard "Home", tab "Apps": the folder "Frame"` + steps30,
+	}
+	slices.Sort(lines)
+	slices.Sort(want)
+	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
+		t.Errorf("text colour lines\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
+	}
 }

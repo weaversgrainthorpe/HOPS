@@ -312,6 +312,9 @@ func layoutChanges(lu configdoc.LayoutUpgrade) []Change {
 	for _, id := range lu.TextColorsShown {
 		out = append(out, Change{Kind: ChangeTextColourShown, ID: id, Field: "textColor"})
 	}
+	for _, id := range lu.TextColorsShownOutline {
+		out = append(out, Change{Kind: ChangeTextColourShown, ID: id, Field: "textColor", outline: true})
+	}
 	if lu.LegacyKeysCleared > 0 {
 		out = append(out, Change{Kind: ChangeLeftovers, Count: lu.LegacyKeysCleared})
 	}

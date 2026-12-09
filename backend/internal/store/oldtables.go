@@ -375,6 +375,9 @@ const (
 	releaseHOPS32Dev = "3.2"
 )
 
+// release30 is HOPS 3.0's release line (3.0.0 and 3.0.1), as oldRelease names it.
+const release30 = "3.0"
+
 // oldRelease tells which release line old data came from (review L14): HOPS 2's form is HOPS 2; a 3.2 build's form is
 // 3.2; 3.0 and 3.1 share one form, told apart by release31Key, when the settings are there to tell ("" when not).
 func oldRelease(d *OldTables) string {
@@ -393,7 +396,7 @@ func oldRelease(d *OldTables) string {
 				return "3.1"
 			}
 		}
-		return "3.0"
+		return release30
 	}
 	return ""
 }
