@@ -125,3 +125,36 @@ func TestUpgradeFromHOPS2KeepsAGroupTextColour(t *testing.T) {
 		t.Fatalf("lines %q, want [%q]", lines, want)
 	}
 }
+
+// End to end, through the start-up upgrade (Upgrade) of a 3.1.0 install (controller, 2026-12-09: the preview's
+// report had no text colour line): the report has one line per folder whose text colour 3.1 never showed, and none
+// for a coloured folder (3.1 showed its text colour) or one set to Auto (it looks the same). A picture copied from a
+// website keeps its file name (owner, 2026-12-09: "if that was the name then that is the name we use").
+func TestUpgradeFrom31ListsEachFolderTextColour(t *testing.T) {
+	doc := textColourDoc(t)
+	media := doc["dashboards"].([]any)[0].(configdoc.Obj)["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj)
+	tile := media["content"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj)
+	tile["name"], tile["iconUrl"] = "Riverside Rovers", "https://club.example.com/img/icon_auto.png"
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := oldInstall(t, "v3.1.0", "", `INSERT INTO config (id, data) VALUES (1, '`+strings.ReplaceAll(string(raw), "'", "''")+`')`)
+	in.mustUpgrade()
+	var lines []string
+	for _, l := range listing(t, in.db) {
+		if strings.Contains(l, "text colour") {
+			lines = append(lines, l)
+		}
+	}
+	want := []string{
+		`Dashboard "Home", tab "Apps": the folder "Media"` + textColourSteps,
+		`Dashboard "Home", tab "Apps": the folder "Inner" in the folder "Outer"` + textColourSteps,
+	}
+	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
+		t.Errorf("text colour lines\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
+	}
+	wantRows(t, in.db, `SELECT name || ' ' || coalesce(text_colour, '') FROM items WHERE kind = 'folder' ORDER BY name`,
+		"Inner dark", "Media light", "Outer ", "Plain ", "Tools dark")
+	wantRows(t, in.db, `SELECT name FROM icons WHERE added_by = 'address' ORDER BY name`, "Outside", "icon_auto")
+}
