@@ -309,8 +309,8 @@ func layoutChanges(lu configdoc.LayoutUpgrade) []Change {
 	if lu.InnerFoldersClosed > 0 {
 		out = append(out, Change{Kind: ChangeInnerClosed, Count: lu.InnerFoldersClosed})
 	}
-	if lu.TextColorsCleared > 0 {
-		out = append(out, Change{Kind: ChangeTextColourCleared, Count: lu.TextColorsCleared})
+	for _, id := range lu.TextColorsShown {
+		out = append(out, Change{Kind: ChangeTextColourShown, ID: id, Field: "textColor"})
 	}
 	if lu.LegacyKeysCleared > 0 {
 		out = append(out, Change{Kind: ChangeLeftovers, Count: lu.LegacyKeysCleared})

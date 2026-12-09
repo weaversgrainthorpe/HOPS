@@ -235,18 +235,22 @@ func TestReaderLineNamesTheOldRelease(t *testing.T) {
 		"folder in place when you click it ("
 	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Old: "3.0"}, closed+"HOPS 3.0 showed it as its folder tile anyway). Nothing to do.")
 	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2}, closed+"your older HOPS showed it as its folder tile anyway). Nothing to do.")
-	const cleared = " never used, because they have no colour of their own. HOPS 3.2 would use it, so it was removed, and " +
-		"these folders look exactly as before. Nothing to do. To give a folder's text a colour, open the folder's pencil " +
-		"and choose Text colour."
-	wantLine(t, Change{Kind: ChangeTextColourCleared, Count: 5, Old: "3.1"}, "Folders: 5 of your folders had a text colour saved that HOPS 3.1"+cleared)
-	wantLine(t, Change{Kind: ChangeTextColourCleared, Count: 5, Old: "3.0"}, "Folders: 5 of your folders had a text colour saved that HOPS 3.0"+cleared)
-	wantLine(t, Change{Kind: ChangeTextColourCleared, Count: 5}, "Folders: 5 of your folders had a text colour saved that your older HOPS"+cleared)
+	shown := func(old any) Change {
+		return Change{Kind: ChangeTextColourShown, Place: Place{Kind: KindFolder, Name: "Media", Dashboard: "Home", Tab: "Apps"},
+			Field: "textColor", Old: old}
+	}
+	const folderHad = `Dashboard "Home", tab "Apps": the folder "Media" had a text colour saved that `
+	const nowShown = " never showed. HOPS 3.2 shows it, so its text may look different. To check or change it: open the " +
+		"dashboard, click the pencil in the top bar, then the folder's pencil, and look at Text colour."
+	wantLine(t, shown("3.1"), folderHad+"HOPS 3.1"+nowShown)
+	wantLine(t, shown("3.0"), folderHad+"HOPS 3.0"+nowShown)
+	wantLine(t, shown(nil), folderHad+"your older HOPS"+nowShown)
 	// Q2: HOPS 2's data is "your HOPS 2"; M6: a 3.2 development build's is "an earlier build of HOPS 3.2", never "HOPS 3.2
 	// never used … HOPS 3.2 would use it".
 	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Old: "2"}, closed+"your HOPS 2 showed it as its folder tile anyway). Nothing to do.")
 	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Old: "3.2"}, closed+"an earlier build of HOPS 3.2 showed it as its folder tile anyway). Nothing to do.")
-	wantLine(t, Change{Kind: ChangeTextColourCleared, Count: 5, Old: "3.2"}, "Folders: 5 of your folders had a text colour saved that an earlier build of HOPS 3.2"+cleared)
-	wantLine(t, Change{Kind: ChangeTextColourCleared, Count: 5, Old: "2"}, "Folders: 5 of your folders had a text colour saved that your HOPS 2"+cleared)
+	wantLine(t, shown("3.2"), folderHad+"an earlier build of HOPS 3.2"+nowShown)
+	wantLine(t, shown("2"), folderHad+"your HOPS 2"+nowShown)
 }
 
 // L14: which release old data came from: 3.1 seeds "display.signed_out_buttons" at every start, 3.0 doesn't have it;

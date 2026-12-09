@@ -21,9 +21,11 @@ type LayoutUpgrade struct {
 	InnerFoldersClosed int
 	// LegacyKeysCleared is how many 2.x leftovers (legacyKeys) were removed.
 	LegacyKeysCleared int
-	// TextColorsCleared is how many folders with no colour of their own had
-	// their textColor removed (dropsTextColor).
-	TextColorsCleared int
+	// TextColorsShown lists, by id, each folder with no colour of its own
+	// whose saved Light or Dark text colour the older HOPS never showed and
+	// 3.2 shows (textColorNowShown): kept, so the report can name each one
+	// (owner, 2026-12-09, "Folder text colour kept").
+	TextColorsShown []string
 	// FoldersGrown lists each tab-level folder made bigger, once, because its
 	// doubled box was below the 3.2 minimum (ruling E: a folder holding
 	// folders needs room for one open with a row of its tiles), with the
@@ -47,37 +49,28 @@ func hasOwnColour(n Obj) bool {
 	return ok && strings.TrimSpace(s) != ""
 }
 
-// dropsTextColor reports whether the upgrade drops n's textColor: n is a
-// folder with a valid textColor (one of TextColors) and no colour of its own.
-// 3.1 drew such a folder's text in the theme's colour whatever textColor said;
-// 3.2 honours Light and Dark there, so dropping it keeps every stored folder
-// looking as it did. A coloured folder keeps it (3.1 honoured it); tiles and
-// tabs are untouched. A value that is not one of TextColors is never dropped:
-// it stays for verify to refuse, naming it, as 3.1 did (never swallowed).
-func dropsTextColor(n Obj) bool {
+// textColorNowShown reports whether n is a folder with no colour of its own
+// and a Light or Dark textColor. 3.1 (and HOPS 2) drew such a folder's text in
+// the theme's colour whatever textColor said; 3.2 shows it. The upgrade keeps
+// it (owner, 2026-12-09: "no - it keeps it so the colour is shown - yes there
+// should be a note to check"), and names the folder so the report can say its
+// text may look different. Auto looks the same, and a coloured folder's was
+// already shown; tiles and tabs are untouched. A value that is not one of
+// TextColors is kept too, for verify to refuse, naming it, as 3.1 did.
+func textColorNowShown(n Obj) bool {
 	if n["kind"] != "folder" || hasOwnColour(n) {
 		return false
 	}
-	tc, ok := n["textColor"].(string)
-	if !ok {
-		return false
-	}
-	for _, a := range TextColors {
-		if tc == a {
-			return true
-		}
-	}
-	return false
+	tc, _ := n["textColor"].(string)
+	return tc == "light" || tc == "dark"
 }
 
-// clearThemedTextColor removes n's textColor when dropsTextColor, and returns
-// how many it removed (0 or 1).
-func clearThemedTextColor(n Obj) int {
-	if !dropsTextColor(n) {
-		return 0
+// noteTextColorShown adds n's id to res when textColorNowShown.
+func noteTextColorShown(n Obj, res *LayoutUpgrade) {
+	if textColorNowShown(n) {
+		id, _ := n["id"].(string)
+		res.TextColorsShown = append(res.TextColorsShown, id)
 	}
-	delete(n, "textColor")
-	return 1
 }
 
 // clearLegacyKeys removes n's legacyKeys and returns how many it removed.
@@ -98,13 +91,13 @@ func clearLegacyKeys(n Obj) int {
 // exactly: every tab-level placement's x, y, w and h doubles (z and every
 // other key stay), every tab's root.columns goes 24 → 48, every folder below
 // tab level is set closed (display "collapsed", no openSize: 3.1 drilled into
-// them), the 2.x leftovers in legacyKeys are removed from every item, the
-// textColor of every folder with no colour of its own is removed
-// (dropsTextColor), every tab-level folder below the 3.2 minimum (ruling E:
+// them), the 2.x leftovers in legacyKeys are removed from every item, each
+// folder whose kept text colour 3.2 now shows is named (textColorNowShown),
+// every tab-level folder below the 3.2 minimum (ruling E:
 // room for a folder inside it open) is made bigger once with its neighbours
 // pushed aside (LayoutUpgrade.FoldersGrown), and layoutVersion becomes 3.
 // Nothing else changes, so a doubled layout draws identically at the same
-// screen size, but for those folders.
+// screen size, but for those folders and the text colours now shown.
 //
 // It is pure: doc is never mutated, the result shares nothing with it, and an
 // error leaves nothing half-done. It refuses a document that is not at
@@ -136,7 +129,7 @@ func UpgradeLayout(doc Obj) (Obj, LayoutUpgrade, error) {
 		res.Dashboards++
 		res.InnerFoldersClosed += r.InnerFoldersClosed
 		res.LegacyKeysCleared += r.LegacyKeysCleared
-		res.TextColorsCleared += r.TextColorsCleared
+		res.TextColorsShown = append(res.TextColorsShown, r.TextColorsShown...)
 		res.FoldersGrown = append(res.FoldersGrown, r.FoldersGrown...)
 	}
 	out[LayoutVersionKey] = LayoutVersion
@@ -192,7 +185,7 @@ func upgradeDashboardInPlace(d Obj, grow bool) (LayoutUpgrade, error) {
 				return res, fmt.Errorf("tabs[%d].children[%d]: %w", j, i, err)
 			}
 			res.LegacyKeysCleared += clearLegacyKeys(km)
-			res.TextColorsCleared += clearThemedTextColor(km)
+			noteTextColorShown(km, &res)
 			if km["kind"] == "folder" {
 				if err := closeInnerFolders(km, &res); err != nil {
 					return res, fmt.Errorf("tabs[%d].children[%d]: %w", j, i, err)
@@ -274,8 +267,8 @@ func doublePlacement(n Obj) error {
 }
 
 // closeInnerFolders sets every folder below f closed, at any depth, drops its
-// openSize, clears every item's legacyKeys and every no-colour folder's
-// textColor, and counts what it changed into res.
+// openSize, clears every item's legacyKeys, names every folder whose text
+// colour 3.2 now shows, and counts what it changed into res.
 func closeInnerFolders(f Obj, res *LayoutUpgrade) error {
 	content, ok := f["content"].(Obj)
 	if !ok {
@@ -291,7 +284,7 @@ func closeInnerFolders(f Obj, res *LayoutUpgrade) error {
 			return fmt.Errorf("content child %d is %T, want object", i, k)
 		}
 		res.LegacyKeysCleared += clearLegacyKeys(km)
-		res.TextColorsCleared += clearThemedTextColor(km)
+		noteTextColorShown(km, res)
 		if km["kind"] != "folder" {
 			continue
 		}
@@ -311,8 +304,7 @@ func closeInnerFolders(f Obj, res *LayoutUpgrade) error {
 // before, independently of UpgradeLayout's code path: it rebuilds the
 // expected document from before by the stated rule (doubled tab-level
 // placements, columns 48, inner folders closed with no openSize, legacyKeys
-// gone, no textColor on a folder with no colour (dropsTextColor) and kept on
-// every other item, layoutVersion 3, every other key and value untouched) and requires equality, so one
+// gone, every textColor kept, layoutVersion 3, every other key and value untouched) and requires equality, so one
 // placement off by one, an added or dropped key, or a changed value is named.
 // It returns a *VerifyError.
 func VerifyLayoutUpgrade(before, after Obj) error {
@@ -386,12 +378,6 @@ func (v *verifier) compareItems(owner, path string, before, after []any, tabLeve
 		}
 		kind, _ := b["kind"].(string)
 		skip = append(skip, legacyKeys[kind]...)
-		if dropsTextColor(b) {
-			skip = append(skip, "textColor")
-			if _, has := a["textColor"]; has {
-				v.add("%s: textColor kept on a folder with no colour of its own (the upgrade drops it)", what)
-			}
-		}
 		v.compareKeys(what, b, a, skip...)
 		v.noExtraKeys(what, b, a, skip...)
 		v.noKeys(what, a, legacyKeys[kind]...)

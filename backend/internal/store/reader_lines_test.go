@@ -86,12 +86,14 @@ func TestReaderLineFolderGrown(t *testing.T) {
 			`taller. Nothing was lost. Nothing to do, but you may want to look at the tab and tidy it.`)
 }
 
-// Line 8, text colours that had no effect.
+// Line 8, a folder's text colour 3.1 never showed, kept so 3.2 shows it (owner, 2026-12-09, "Folder text colour
+// kept"): one line per folder, at its place.
 func TestReaderLineTextColours(t *testing.T) {
-	wantLine(t, Change{Kind: ChangeTextColourCleared, Count: 5, Old: "3.1"}, // the owner's data: 3.1 (review L14)
-		"Folders: 5 of your folders had a text colour saved that HOPS 3.1 never used, because they have no colour of "+
-			"their own. HOPS 3.2 would use it, so it was removed, and these folders look exactly as before. Nothing to do. "+
-			"To give a folder's text a colour, open the folder's pencil and choose Text colour.")
+	wantLine(t, Change{Kind: ChangeTextColourShown, Place: Place{Kind: KindFolder, Name: "Media", Dashboard: "Home", Tab: "Apps"},
+		Field: "textColor", Old: "3.1"}, // the owner's data: 3.1 (review L14)
+		`Dashboard "Home", tab "Apps": the folder "Media" had a text colour saved that HOPS 3.1 never showed. HOPS 3.2 `+
+			`shows it, so its text may look different. To check or change it: open the dashboard, click the pencil in the `+
+			`top bar, then the folder's pencil, and look at Text colour.`)
 }
 
 // Line 9, a tile's picture from its website, now HOPS's own copy.

@@ -78,9 +78,9 @@ var everyLine = []struct {
 	{"inner-closed (release unknown)", Change{Kind: ChangeInnerClosed, Count: 2}},
 	{"inner-closed (HOPS 2)", Change{Kind: ChangeInnerClosed, Count: 2, Old: "2"}},
 	{"inner-closed (3.2-dev only)", Change{Kind: ChangeInnerClosed, Count: 2, Old: "3.2"}},
-	{"text-colour-cleared (3.1)", Change{Kind: ChangeTextColourCleared, Count: 3, Old: "3.1"}},
-	{"text-colour-cleared (one folder, 3.0)", Change{Kind: ChangeTextColourCleared, Count: 1, Old: "3.0"}},
-	{"text-colour-cleared (3.2-dev only)", Change{Kind: ChangeTextColourCleared, Count: 3, Old: "3.2"}},
+	{"text-colour-shown (3.1)", Change{Kind: ChangeTextColourShown, Place: folderPlace, Field: "textColor", Old: "3.1"}},
+	{"text-colour-shown (HOPS 2)", Change{Kind: ChangeTextColourShown, Place: folderPlace, Field: "textColor", Old: "2"}},
+	{"text-colour-shown (3.2-dev only)", Change{Kind: ChangeTextColourShown, Place: folderPlace, Field: "textColor", Old: "3.2"}},
 	// The old tables.
 	{"setting-default", Change{Kind: ChangeSettingDefault, Field: "upload.max_bytes_icon", Old: "8388608", New: "2097152"}},
 	{"settings-at-default", Change{Kind: ChangeSettingsAtDefault, Count: 23, New: 2, Old: false}},

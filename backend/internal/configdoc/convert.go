@@ -313,9 +313,9 @@ func convertGroup(g Obj, p [4]int, path string) (Obj, []SizeChange, error) {
 		tiles = append(tiles, em)
 	}
 	g["kind"] = "folder"
-	// 3.1 ignored a group's text colour when it had no colour of its own; it
-	// is dropped so the folder looks as it did (dropsTextColor).
-	clearThemedTextColor(g)
+	// A group's text colour is kept, also with no colour of its own (which
+	// HOPS 2 never showed): the closing layout upgrade names each such folder
+	// for the report (textColorNowShown).
 	delete(g, "layout")
 	g["size"] = "medium"
 	g["contentSize"] = "medium"

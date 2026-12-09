@@ -489,14 +489,6 @@ func (v *verifier) compareTabs(dashID, dashPath string, a, b Obj) {
 			// display by the converter and must be gone: a stale second copy
 			// could disagree with the v3 field.
 			groupSkip := []string{"entries", "layout", "width", "displayStyle", "collapsed"}
-			// A group with no colour of its own loses its textColor (dropsTextColor:
-			// 3.1 ignored it there); a coloured one keeps it.
-			if dropsTextColor(Obj{"kind": "folder", "color": ga["color"], "textColor": ga["textColor"]}) {
-				groupSkip = append(groupSkip, "textColor")
-				if _, kept := gb["textColor"]; kept {
-					v.add("folder %s: textColor kept on a folder with no colour of its own (the conversion drops it)", gid)
-				}
-			}
 			v.compareKeys("group "+gid, ga, gb, groupSkip...)
 			v.noKeys("folder "+gid, gb, "width", "displayStyle", "collapsed")
 			wantDisplay := "expanded"

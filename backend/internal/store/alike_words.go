@@ -99,8 +99,9 @@ var severalSteps = map[string][]string{
 		"To get them back: pair the computers they ran their scripts on again on Settings › Helpers, then add the script tiles again"},
 	ChangeNoAddress: {"To give it one: ", "To give each an address: "},
 	// "the part after "?" that holds it" is the key: one in each address, so it stays.
-	ChangeAddressHasKey: {"To take it out: ", "To take them out: "},
-	ChangeAddressGiven:  {"To choose another address: ", "To choose other addresses: "},
+	ChangeAddressHasKey:   {"To take it out: ", "To take them out: "},
+	ChangeAddressGiven:    {"To choose another address: ", "To choose other addresses: "},
+	ChangeTextColourShown: {"To check or change it: ", "To check or change them: "},
 	// "look at the tab and tidy it": the one tab they are on, so it stays.
 	ChangeFolderGrown:         {},
 	ChangeListPictureMissing:  {"To add it again: ", "To add them again: "},
@@ -170,7 +171,9 @@ var severalBodies = map[string][]string{
 	ChangeNoAddress:     {"; it was kept as it was", "; each was kept as it was"},
 	ChangeAddressHasKey: {"HOPS hasn't changed it", "HOPS hasn't changed them"},
 	ChangeFolderGrown:   {"so it is now a little", "so each is now a little"},
-	ChangeSizeSet:       {"so it is now Medium", "so each is now Medium"},
+	ChangeTextColourShown: {"HOPS 3.2 shows it, so its text may look different",
+		"HOPS 3.2 shows them, so their text may look different"},
+	ChangeSizeSet: {"so it is now Medium", "so each is now Medium"},
 	ChangeListPictureMissing: {"so it was removed, and anything that used it",
 		"so each was removed, and anything that used one", "so it was removed. Nothing used it", "so each was removed. Nothing used them"},
 	ChangeListPictureUnusable: {"so it was removed, and anything that used it",

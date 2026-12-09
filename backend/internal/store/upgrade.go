@@ -1280,7 +1280,7 @@ func fileSHA256(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// namedRelease gives the lines that name the release the old data came from (folders closed, text colours cleared;
+// namedRelease gives the lines that name the release the old data came from (folders closed, text colours now shown;
 // an icon of a set HOPS doesn't include, which that release fetched from the internet, in New) that release
 // (OldConverted.Release; "" when HOPS can't tell: "your older HOPS"; review L14).
 func namedRelease(changes []Change, release string) []Change {
@@ -1289,7 +1289,7 @@ func namedRelease(changes []Change, release string) []Change {
 	}
 	for i, c := range changes {
 		switch c.Kind {
-		case ChangeInnerClosed, ChangeTextColourCleared:
+		case ChangeInnerClosed, ChangeTextColourShown:
 			if c.Old == nil {
 				changes[i].Old = release
 			}

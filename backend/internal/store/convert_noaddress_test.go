@@ -139,7 +139,7 @@ func TestCurrentFormListsV2LayoutUpgrade(t *testing.T) {
 	want := layoutChanges(lu)
 	n := 0
 	for _, c := range changes {
-		if c.Kind == ChangeFolderGrown || c.Kind == ChangeInnerClosed || c.Kind == ChangeTextColourCleared {
+		if c.Kind == ChangeFolderGrown || c.Kind == ChangeInnerClosed || c.Kind == ChangeTextColourShown {
 			n++
 		}
 	}

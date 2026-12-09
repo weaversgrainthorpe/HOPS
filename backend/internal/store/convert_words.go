@@ -98,9 +98,9 @@ const (
 	// ChangeScriptNoComputer: a script tile whose computer HOPS hasn't paired, removed (owner, 2026-11-29:
 	// helpers aren't carried from a 3.2 build's data).
 	ChangeScriptNoComputer = "script-no-computer"
-	// ChangeTextColourCleared: folders with no colour of their own whose text colour had no effect
-	// (configdoc's layout upgrade; a count).
-	ChangeTextColourCleared = "text-colours-cleared"
+	// ChangeTextColourShown: a folder with no colour of its own whose saved Light or Dark text colour the older HOPS
+	// never showed, kept so HOPS 3.2 shows it (configdoc's layout upgrade; one per folder; owner, 2026-12-09).
+	ChangeTextColourShown = "text-colour-shown"
 	// ChangeAddressHasKey: a tile's address or away address (Field) holds a password or key an older import brought
 	// in (Task 166's one-time check, a line of the upgrade's list since phase 3.6c); kept as it was. Never the key.
 	ChangeAddressHasKey = "address-has-key"
@@ -807,16 +807,10 @@ func WordsFor(c Change) string {
 		return fmt.Sprintf("Your dashboards: %s inside other folders %s closed, because HOPS 3.2 opens a folder inside a "+
 			"folder in place when you click it (%s showed it as its folder tile anyway). %s", countOf(c.Count, "folder"),
 			wasWere(c.Count), olderHOPS(c), nothingToDo)
-	case ChangeTextColourCleared:
-		// Owner, 2026-12-05 (line 8, "ok").
-		if c.Count == 1 {
-			return "Folders: 1 of your folders had a text colour saved that " + olderHOPS(c) + " never used, because it has no colour of " +
-				"its own. HOPS 3.2 would use it, so it was removed, and this folder looks exactly as before. Nothing to do. " +
-				"To give a folder's text a colour, open the folder's pencil and choose Text colour"
-		}
-		return "Folders: " + counted.Text(c.Count) + " of your folders had a text colour saved that " + olderHOPS(c) + " never used, because " +
-			"they have no colour of their own. HOPS 3.2 would use it, so it was removed, and these folders look exactly as " +
-			"before. Nothing to do. To give a folder's text a colour, open the folder's pencil and choose Text colour"
+	case ChangeTextColourShown:
+		// Owner, 2026-12-09 ("Folder text colour kept"): kept, so it is shown, with a note to check.
+		return lineAt(c.Place, thing+" had a text colour saved that "+olderHOPS(c)+" never showed. HOPS 3.2 shows it, so "+
+			"its text may look different. To check or change it: "+editWords(c.Place)+", and look at Text colour")
 	}
 	// A kind with no words is a bug; it is still said, never dropped, with where to report it (the R20 report pattern;
 	// no promise of Settings › Logs, which keeps lines only until HOPS next restarts: review r22, R22-2).
