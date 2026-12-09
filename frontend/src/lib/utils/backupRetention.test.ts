@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { retentionSentence, addedBackupMessage, backupKindWords, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from './backupRetention';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { backupFileWords } from './databaseCheck';
 import type { BackupReason } from '$lib/generated/lists';
 
 const when = (iso: string) => `<${iso}>`;
@@ -61,22 +60,6 @@ describe('backupKindWords', () => {
 	it('names the release a safety backup before an upgrade came before', () => {
 		expect(backupKindWords('before-upgrade', '3.2.1')).toBe('Before the upgrade to 3.2.1');
 		expect(backupKindWords('before-upgrade', '3.2.0-dev.12.0a1b2c3d')).toBe('Before the upgrade to 3.2.0-dev.12.0a1b2c3d');
-	});
-});
-
-describe('backupFileWords (Check database names backups by the word in their file name)', () => {
-	it('words every word, and never shows a raw one', () => {
-		expect(
-			['startup', 'pre-config-update', 'manual', 'uploaded', 'pre-restore', 'pre-factory-reset', 'pre-v3-migration', 'pre-3.2-upgrade', 'my-typed-reason', '', undefined].map((w) => backupFileWords(w))
-		).toEqual([
-			'When HOPS started', 'Before a change', 'You made it', 'Added from a file', 'Before a restore', 'Before a factory reset',
-			'Before the upgrade to HOPS 3', 'Before the upgrade to 3.2', 'You made it', 'Other', 'Other'
-		]);
-	});
-	it('names the upgrade a safety backup came before', () => {
-		expect(backupFileWords('pre-upgrade-to-3.2.1')).toBe('Before the upgrade to 3.2.1');
-		expect(backupFileWords('pre-upgrade-to-3.2.0-dev.12.0a1b2c3d')).toBe('Before the upgrade to 3.2.0-dev.12.0a1b2c3d');
-		expect(backupFileWords('pre-upgrade-to-')).toBe('Other');
 	});
 });
 

@@ -123,7 +123,7 @@ describe('databaseCheck parts', () => {
   it('backups HOPS couldn\'t all check are named by THE backup time (seconds, always), in the Date and time style, and keep the damaged count (review F11, R2-1; owner 2026-12-05)', () => {
     const at = (parts: unknown[], style: 'named' | 'iso' = 'named') =>
       checkedLines(parseCheckStatus({ running: false, last: last({ trigger: 'button', parts }) }).last!, style).find((x) => x.part === 'backups');
-    const one = { createdAt: '2026-11-01T08:37:48Z', kind: 'manual', why: 'the disk is full' };
+    const one = { createdAt: '2026-11-01T08:37:48Z', kind: 'by-you', why: 'the disk is full' };
     const l = at([{ part: 'backups', state: 'couldnt', problems: 2, backupsChecked: 5, reason: "HOPS couldn't check 1 of the backups", uncheckedBackups: [one] }]);
     expect(l?.text).toBe(
       `couldn't check: HOPS couldn't check 1 of the backups: the backup from ${backupTime(one.createdAt, 'named')} (the disk is full). Of the 5 checked, 2 are damaged: they are marked in the list on Settings › Backups`
@@ -143,9 +143,11 @@ describe('databaseCheck parts', () => {
         backupsChecked: 5,
         reason: "HOPS couldn't check 4 of the backups",
         uncheckedBackups: [
-          { createdAt: '2026-11-01T08:37:48Z', kind: 'manual', why: 'a' },
+          { createdAt: '2026-11-01T08:37:48Z', kind: 'by-you', why: 'a' },
           { createdAt: '2026-11-01T08:37:10Z', kind: 'startup', why: 'b' },
-          { createdAt: '2026-11-01T08:37:10Z', kind: 'pre-config-update', why: 'c' },
+          { createdAt: '2026-11-01T08:37:10Z', kind: 'before-save', why: 'c' },
+          { createdAt: '2026-11-01T08:36:00Z', kind: 'before-upgrade', upgradeTo: '3.2.1', why: 'd' },
+          { createdAt: '2026-11-01T08:36:00Z', kind: 'something-new', why: 'e' },
           { why: "its details couldn't be read" },
           { rest: true, why: 'the check was stopped' }
         ]
@@ -154,6 +156,9 @@ describe('databaseCheck parts', () => {
     expect(two).toContain(`the backup from ${backupTime('2026-11-01T08:37:48Z', 'named')} (a)`);
     expect(two).toContain(`the backup from ${backupTime('2026-11-01T08:37:10Z', 'named')} (When HOPS started) (b)`);
     expect(two).toContain(`the backup from ${backupTime('2026-11-01T08:37:10Z', 'named')} (Before a change) (c)`);
+    // What made it: its stored reason, in Settings › Backups' words (one list of words; never a raw word).
+    expect(two).toContain(`the backup from ${backupTime('2026-11-01T08:36:00Z', 'named')} (Before the upgrade to 3.2.1) (d)`);
+    expect(two).toContain(`the backup from ${backupTime('2026-11-01T08:36:00Z', 'named')} (Other) (e)`);
     expect(two).toContain("a backup file (its details couldn't be read) and the rest (the check was stopped)");
     // Sent without the list (or an older HOPS): the reason alone.
     expect(at([{ part: 'backups', state: 'couldnt', problems: 0, backupsChecked: 5, reason: 'x' }])?.text).toBe("couldn't check: x");

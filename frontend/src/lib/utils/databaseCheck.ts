@@ -10,7 +10,8 @@ import { formatCount, countWords } from './formatCount';
 import { NO_REASON_SHORT } from './errors';
 import { tilesWords } from './importResult';
 import { backupTime, type DateStyle } from './dateTime';
-import { BACKUP_FILE_WORDS } from '$lib/generated/lists';
+import { backupKindWords } from './backupRetention';
+import type { BackupReason } from '$lib/generated/lists';
 import {
 	BACKUPS_PART, CHECK_OUTCOME, CHECK_PARTS, CHECK_TRIGGERS, OUTSIDE_PART, PART_STATE, PART_STATES,
 	PHYSICAL_STATE, type CheckOutcome, type CheckPartName, type FindingKind, type PhysicalState
@@ -101,7 +102,10 @@ export interface CheckPart {
 export interface UncheckedBackup {
 	/** When it was made, UTC with a Z; absent when its details couldn't be read. */
 	createdAt?: string;
+	/** What made it: its stored reason (as Settings › Backups names it). */
 	kind?: string;
+	/** The version an upgrade backup was made for. */
+	upgradeTo?: string;
 	/** Stands for the backups the check didn't reach (it was stopped). */
 	rest?: boolean;
 	why: string;
@@ -176,7 +180,7 @@ function parsePart(raw: unknown): CheckPart | null {
 			if (!u || typeof u !== 'object') return [];
 			const x = u as Record<string, unknown>;
 			if (typeof x.why !== 'string') return [];
-			return [{ why: x.why, ...(typeof x.createdAt === 'string' && x.createdAt ? { createdAt: x.createdAt } : {}), ...(typeof x.kind === 'string' ? { kind: x.kind } : {}), ...(x.rest === true ? { rest: true } : {}) }];
+			return [{ why: x.why, ...(typeof x.createdAt === 'string' && x.createdAt ? { createdAt: x.createdAt } : {}), ...(typeof x.kind === 'string' ? { kind: x.kind } : {}), ...(typeof x.upgradeTo === 'string' && x.upgradeTo ? { upgradeTo: x.upgradeTo } : {}), ...(x.rest === true ? { rest: true } : {}) }];
 		});
 	}
 	if (Array.isArray(o.outside)) {
@@ -198,41 +202,6 @@ function parsePart(raw: unknown): CheckPart | null {
 }
 
 /**
- * What made a backup Check database names, from the word in its file's name (Check database lists the backups
- * folder, not HOPS's list of backups): the same words as the backup rows on Settings › Backups, and "Other" for a
- * word HOPS doesn't recognise (never the raw word).
- */
-export function backupFileWords(word: string | undefined): string {
-	switch (word) {
-		case BACKUP_FILE_WORDS.startup:
-			return 'When HOPS started';
-		case BACKUP_FILE_WORDS.beforeChange:
-			return 'Before a change';
-		case BACKUP_FILE_WORDS.uploaded:
-			return 'Added from a file';
-		case BACKUP_FILE_WORDS.beforeRestore:
-			return 'Before a restore';
-		case BACKUP_FILE_WORDS.beforeReset:
-			return 'Before a factory reset';
-		case BACKUP_FILE_WORDS.beforeV3:
-			return 'Before the upgrade to HOPS 3';
-		case BACKUP_FILE_WORDS.before32:
-			return 'Before the upgrade to 3.2';
-		case '':
-		case undefined:
-			return 'Other';
-		default: {
-			if (word.startsWith(BACKUP_FILE_WORDS.upgradePrefix)) {
-				const version = word.slice(BACKUP_FILE_WORDS.upgradePrefix.length);
-				return version ? `Before the upgrade to ${version}` : 'Other';
-			}
-			// "manual", or a reason typed when the backup was asked for: either way, you made it.
-			return 'You made it';
-		}
-	}
-}
-
-/**
  * The backups Check database couldn't check, in words (review 2, R2-1): "the backup from <date>" with THE backup
  * time (backupTime: seconds, always; owner 2026-12-05), as the backup rows name them; two in the same second add
  * what made them.
@@ -243,7 +212,7 @@ function uncheckedWords(list: UncheckedBackup[], style?: DateStyle): string {
 		if (u.rest) return `the rest (${u.why})`;
 		if (!u.createdAt) return `a backup file (${u.why})`;
 		const same = list.filter((o) => o.createdAt && at(o) === at(u)).length;
-		return `the backup from ${at(u)}${same > 1 ? ` (${backupFileWords(u.kind)})` : ''} (${u.why})`;
+		return `the backup from ${at(u)}${same > 1 ? ` (${backupKindWords(u.kind as BackupReason | undefined, u.upgradeTo)})` : ''} (${u.why})`;
 	});
 	if (words.length <= 1) return words.join('');
 	return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;

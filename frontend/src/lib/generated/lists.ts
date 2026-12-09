@@ -158,22 +158,6 @@ export const TILE_SAFE_SCHEMES: readonly string[] = ["http://","https://","ftp:/
 /** The icon sets HOPS includes, in the order the icon lists show them. (Go: iconsets.Prefixes) */
 export const ICON_NAME_SETS = ["mdi","simple-icons","fa6-solid","fa6-regular","fa6-brands","iconoir"] as const;
 
-/**
- * The word in a backup file's name, as Check database names the backups it couldn't check; upgradePrefix
- * and a version is the safety backup before a later upgrade. (Go: database.BackupReasons)
- */
-export const BACKUP_FILE_WORDS = {
-  before32: "pre-3.2-upgrade",
-  beforeChange: "pre-config-update",
-  beforeReset: "pre-factory-reset",
-  beforeRestore: "pre-restore",
-  beforeV3: "pre-v3-migration",
-  manual: "manual",
-  startup: "startup",
-  upgradePrefix: "pre-upgrade-to-",
-  uploaded: "uploaded",
-} as const;
-
 /** Every kind of problem Settings › Backups can show, by a short name. (Go: database.BackupProblemKinds, api.ProblemBackupsUnreadable, api.ProblemNoBackups, api.ProblemPictureSweep) */
 export const BACKUP_PROBLEMS = {
   appIcons: "app-icons",

@@ -105,23 +105,6 @@ func ValidateBackupName(name string) error {
 }
 
 // Problem kinds recorded for the UI (Problems).
-// BackupReasons are the reasons HOPS itself puts in a backup's name, written once here; the
-// browser's words for each (Settings › Backups) use the generated copy,
-// frontend/src/lib/generated/lists.ts BACKUP_REASONS (backend/cmd/twinsgen). The safety backup
-// before a later upgrade is UpgradeReasonPrefix and its version; any other reason is one typed when
-// the backup was asked for.
-var BackupReasons = map[string]string{
-	"startup":       StartupReason,
-	"beforeChange":  ConfigUpdateReason,
-	"uploaded":      UploadedReason,
-	"beforeRestore": RestoreReason,
-	"beforeReset":   FactoryResetReason,
-	"beforeV3":      PreV3MigrationReason,
-	"before32":      PreLayoutUpgradeReason,
-	"manual":        ManualReason,
-	"upgradePrefix": UpgradeReasonPrefix,
-}
-
 const (
 	ProblemBackupFailed   = "backup-failed"
 	ProblemRotationFailed = "rotation-failed"
