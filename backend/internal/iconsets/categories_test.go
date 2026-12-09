@@ -32,7 +32,11 @@ func TestCategoriesOfTheEmbeddedSets(t *testing.T) {
 	if cats, _ := CategoriesOf("simple-icons:github"); len(cats) != 0 {
 		t.Fatalf("a Simple Icons icon has no set category, got %v", cats)
 	}
-	for _, src := range []string{"mdi", "font-awesome"} {
+	// Iconoir's icons have their package's own categories too (Task R3.6c-IC).
+	if cats, err := CategoriesOf("iconoir:internet"); err != nil || len(cats) == 0 || cats[0] != "Communication" {
+		t.Fatalf("iconoir:internet: %v %v, want its categories (Communication)", cats, err)
+	}
+	for _, src := range []string{"mdi", "font-awesome", "iconoir"} {
 		names, err := CategoryNames(src)
 		if err != nil || len(names) < 5 {
 			t.Fatalf("%s: %d categories (%v), want its own", src, len(names), err)

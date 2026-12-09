@@ -10,7 +10,7 @@ func TestCounts(t *testing.T) {
 	for _, tc := range []struct {
 		prefix string
 		want   int
-	}{{"mdi", 7447}, {"simple-icons", 3467}, {"fa6-solid", 1402}, {"fa6-regular", 163}, {"fa6-brands", 495}} {
+	}{{"mdi", 7447}, {"simple-icons", 3467}, {"fa6-solid", 1402}, {"fa6-regular", 163}, {"fa6-brands", 495}, {"iconoir", 1671}} {
 		n, err := Count(tc.prefix)
 		if err != nil {
 			t.Fatal(err)
@@ -81,6 +81,26 @@ func TestSubset_MaterialDesignAndSimpleIcons(t *testing.T) {
 	}
 }
 
+// Task R3.6c-IC (owner, 2026-12-09: "i suggest we include it"): Iconoir is built in, whole, and sent by HOPS
+// itself, like the other sets; the body is the package's own JSON for that icon, at the set's own size.
+func TestSubset_Iconoir(t *testing.T) {
+	out := subset(t, "iconoir", "internet", "home", "no-such-icon")
+	for _, name := range []string{"internet", "home"} {
+		var body struct {
+			Body string `json:"body"`
+		}
+		if err := json.Unmarshal(out.Icons[name], &body); err != nil || !strings.Contains(body.Body, "<path") {
+			t.Errorf("iconoir:%s missing or not an icon: %s", name, out.Icons[name])
+		}
+	}
+	if len(out.NotFound) != 1 || out.NotFound[0] != "no-such-icon" {
+		t.Errorf("not_found = %v", out.NotFound)
+	}
+	if out.Width != 24 || out.Height != 24 {
+		t.Errorf("the set's default size: %d×%d, want 24×24", out.Width, out.Height)
+	}
+}
+
 // The index is sorted and searched by bytes: every name in a pack is found, in its own entry.
 func TestIndexLookup_EveryName(t *testing.T) {
 	for _, prefix := range Prefixes {
@@ -144,7 +164,7 @@ func TestAliasChains_ResolvedToAnIcon(t *testing.T) {
 }
 
 func TestPrefixes_TheSetsHOPSIncludes(t *testing.T) {
-	want := "mdi simple-icons fa6-solid fa6-regular fa6-brands"
+	want := "mdi simple-icons fa6-solid fa6-regular fa6-brands iconoir"
 	if got := strings.Join(Prefixes, " "); got != want {
 		t.Errorf("Prefixes = %q, want %q", got, want)
 	}
@@ -234,6 +254,7 @@ func TestLabelAndPhrase(t *testing.T) {
 		"simple-icons": {"Simple Icons", "Simple Icons"},
 		"fa6-solid":    {"Font Awesome", "Font Awesome icons"},
 		"fa6-brands":   {"Font Awesome", "Font Awesome icons"},
+		"iconoir":      {"Iconoir", "Iconoir icons"},
 	} {
 		if Label(p) != want[0] || Phrase(p) != want[1] {
 			t.Errorf("%s: Label %q Phrase %q", p, Label(p), Phrase(p))

@@ -1,5 +1,5 @@
 // Package iconnames knows every real icon name in the Iconify collections HOPS bundles (mdi,
-// simple-icons and Font Awesome Free's fa6-solid, fa6-regular and fa6-brands), so a saved icon name can be checked before it is stored (Task 80 fix round 1, C5):
+// simple-icons, Font Awesome Free's fa6-solid, fa6-regular and fa6-brands, and iconoir), so a saved icon name can be checked before it is stored (Task 80 fix round 1, C5):
 // "mdi:nope" is well formed but draws nothing. The list is names.txt.gz, written by the frontend's
 // scripts/generate-icon-bundle.mjs (npm run icons:bundle) from the same data as the icon editor's
 // type-ahead, and checked by its --check.

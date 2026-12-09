@@ -1,8 +1,9 @@
 // Package iconsets holds every built-in Iconify icon set whole, inside the HOPS binary, so every one
 // of their icons draws with no internet: Material Design Icons (mdi, Apache-2.0, by Pictogrammers),
-// Simple Icons (simple-icons, CC0-1.0) and Font Awesome Free's fa6-solid, fa6-regular and fa6-brands
-// (icons CC BY 4.0, by Fonticons, Inc.). Font Awesome came first (Task 144); Material Design and
-// Simple Icons joined it in Task 171, when HOPS stopped fetching any icon from the internet.
+// Simple Icons (simple-icons, CC0-1.0), Font Awesome Free's fa6-solid, fa6-regular and fa6-brands
+// (icons CC BY 4.0, by Fonticons, Inc.) and Iconoir (iconoir, MIT, by Luca Burgio). Font Awesome came
+// first (Task 144); Material Design and Simple Icons joined it in Task 171, when HOPS stopped fetching
+// any icon from the internet; Iconoir in Task R3.6c-IC (owner, 2026-12-09: "i suggest we include it").
 //
 // Each set is a HOPS icon pack (sets/<prefix>.pack, written by the frontend's
 // scripts/generate-icon-bundle.mjs with scripts/iconPack.mjs, and checked by its --check): a sorted
@@ -37,17 +38,20 @@ var (
 	faRegularPack string
 	//go:embed sets/fa6-brands.pack
 	faBrandsPack string
+	//go:embed sets/iconoir.pack
+	iconoirPack string
 )
 
 var packs = map[string]*string{
 	"mdi": &mdiPack, "simple-icons": &simpleIconsPack,
 	"fa6-solid": &faSolidPack, "fa6-regular": &faRegularPack, "fa6-brands": &faBrandsPack,
+	"iconoir": &iconoirPack,
 }
 
 // Prefixes are the sets, in the order the icon lists show them. Written once, here: iconnames uses
 // it, and the browser's copy (frontend/src/lib/generated/lists.ts ICON_NAME_SETS) is generated from
 // it (backend/cmd/twinsgen).
-var Prefixes = []string{"mdi", "simple-icons", "fa6-solid", "fa6-regular", "fa6-brands"}
+var Prefixes = []string{"mdi", "simple-icons", "fa6-solid", "fa6-regular", "fa6-brands", "iconoir"}
 
 // MaxIcons is how many icons one request may ask for (a page asks for what it shows, in batches).
 const MaxIcons = 200
@@ -61,12 +65,14 @@ func Label(prefix string) string {
 		return "Simple Icons"
 	case strings.HasPrefix(prefix, "fa6-"):
 		return "Font Awesome"
+	case prefix == "iconoir":
+		return "Iconoir"
 	}
 	return prefix
 }
 
 // Phrase is how a sentence names a set's icons: "Material Design icons", "Simple Icons" (already
-// a plural name), "Font Awesome icons". For the start-up notice and the route's error.
+// a plural name), "Font Awesome icons", "Iconoir icons". For the start-up notice and the route's error.
 func Phrase(prefix string) string {
 	if prefix == "simple-icons" {
 		return "Simple Icons"

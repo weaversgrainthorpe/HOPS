@@ -13,7 +13,7 @@ import (
 )
 
 // The sets' own categories (data rework phase 3.4; owner 2026-11-29: "HOPS's groups + each set's own
-// (Recommended)"): Material Design's and Font Awesome's icons are listed by the categories their packages'
+// (Recommended)"): Material Design's, Font Awesome's and Iconoir's icons are listed by the categories their packages'
 // metadata gives them, nothing guessed. sets/categories.txt.gz is written by the frontend's
 // scripts/generate-icon-bundle.mjs (one line per categorised icon, "prefix:name<TAB>Category<TAB>…", sorted)
 // and checked by its --check; it is read here once, on first use. An icon of a set with categories that is in

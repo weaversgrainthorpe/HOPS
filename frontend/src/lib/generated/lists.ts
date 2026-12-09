@@ -156,7 +156,7 @@ export const SHAPE_CREATED: FolderShape = "folder-flat";
 export const TILE_SAFE_SCHEMES: readonly string[] = ["http://","https://","ftp://","ftps://","ssh://","mailto:"];
 
 /** The icon sets HOPS includes, in the order the icon lists show them. (Go: iconsets.Prefixes) */
-export const ICON_NAME_SETS = ["mdi","simple-icons","fa6-solid","fa6-regular","fa6-brands"] as const;
+export const ICON_NAME_SETS = ["mdi","simple-icons","fa6-solid","fa6-regular","fa6-brands","iconoir"] as const;
 
 /**
  * The word in a backup file's name, as Check database names the backups it couldn't check; upgradePrefix
