@@ -424,7 +424,7 @@ test.describe('Settings › Icons: the built-in icons in the one list', () => {
 		await expect(note).toHaveText(
 			`The built-in icons (${fmt(apps)} app icons, ${fmt(visibleIcons('mdi'))} Material Design icons, ` +
 				`${fmt(visibleIcons('simple-icons'))} Simple Icons, ${fmt(fa)} Font Awesome icons and ${fmt(visibleIcons('iconoir'))} Iconoir icons) and your own icons are all kept inside HOPS, so they always show, with or without the internet. ` +
-				'Icons can only be chosen from these sets.',
+				"Icons from other sets can't be used.",
 			{ useInnerText: true, timeout: 15_000 }
 		);
 	});
