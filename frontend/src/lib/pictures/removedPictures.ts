@@ -76,6 +76,15 @@ export function placesOf(row: RemovedPicture): UsagePlace[] {
 			out.push(iconPlace(u, i));
 		}
 	});
+	(row.uses ?? []).forEach((u, i) => {
+		// A record of names as they were then (the new tables' lists): no Locate, since the place may be gone or renamed.
+		out.push({
+			key: `use:${i}`,
+			kind: 'record',
+			name: u.place.charAt(0).toUpperCase() + u.place.slice(1),
+			path: u.dashboard ? `On the dashboard "${u.dashboard}", named as it was then` : 'Named as it was then'
+		});
+	});
 	(row.backgroundUses ?? []).forEach((u, i) => {
 		const kind = u.kind as string;
 		if (kind === 'background-list') {

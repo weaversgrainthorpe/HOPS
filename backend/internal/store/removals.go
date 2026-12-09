@@ -176,3 +176,6 @@ func eachRow(ctx context.Context, q querier, query string, fn func(s scanner) er
 	}
 	return rows.Err()
 }
+
+// RemovalWhy is why a picture was removed (one of RemovalReasons), in the listing's plain words.
+func RemovalWhy(reason string) string { return removalWhy(reason) }

@@ -57,6 +57,15 @@ describe('removed pictures', () => {
 		expect(lib[0]).toMatchObject({ kind: 'icon-library', name: 'Old', path: 'One of Your icons (removed from Settings › Icons)' });
 	});
 
+	it("the new tables' lists: each place named as it was then, with no Locate", () => {
+		const p = placesOf({ address: 'x', picture: 'icon', uses: [{ dashboard: 'Home', place: 'the tile "Router" on the "Main" tab' }, { place: 'Your icons › "Old"' }] });
+		expect(p.map((x) => [x.name, x.path])).toEqual([
+			['The tile "Router" on the "Main" tab', 'On the dashboard "Home", named as it was then'],
+			['Your icons › "Old"', 'Named as it was then']
+		]);
+		expect(p.some((x) => x.locate || x.tile || x.settingsHref || x.dashboardPath !== undefined)).toBe(false);
+	});
+
 	it('the text file: when (UTC, Z), why and where for each', () => {
 		const t = removedText([rec], '2026-11-27T15:00:00Z');
 		expect(t).toContain('Fetched at 2026-11-27T15:00:00Z (UTC)');
