@@ -48,6 +48,16 @@ type DatabaseChecks struct {
 	clearNotRecorded bool
 	facts          CheckFacts
 	notUpgraded    bool
+	// partHook: a test seam (nil in the product, so it does nothing; tenet 2): told each part as it starts, outside
+	// the lock, so a test can hold a check at a part.
+	partHook func(part string)
+}
+
+// SetPartHook sets the test seam told each part of a check as it starts (tests only; nil in the product).
+func (h *DatabaseChecks) SetPartHook(f func(part string)) {
+	h.mu.Lock()
+	h.partHook = f
+	h.mu.Unlock()
 }
 
 // CheckFacts are what the checks have on record besides the damage (db_health): the problems in your saved data
@@ -143,7 +153,11 @@ func (h *DatabaseChecks) check(full bool, trigger string) DatabaseCheck {
 		OnPart: func(n, of int, name string) {
 			h.mu.Lock()
 			h.part, h.parts, h.partName = n, of, name
+			hook := h.partHook
 			h.mu.Unlock()
+			if hook != nil {
+				hook(name)
+			}
 		}}
 	if trigger == database.CheckByButton {
 		dc.Backups = h.backups

@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -108,6 +110,7 @@ func TestProblemsFoundAreOneNoticeInTheOwnersWordsUntilAChangePutsThemRight(t *t
 	// Put right: the check after the next change finds none, and the notice goes.
 	mustExecT(t, storeDB, `UPDATE link_tiles SET url = 'https://fixed.example.com' WHERE url IS NULL`)
 	r.recheckTablesAfterChange()
+	<-waitChecks(r) // it runs after the change's answer (review 3.6d D4)
 	if n := noticeStarting(noticesByText(t, h, session), "HOPS found "); n != nil {
 		t.Fatalf("the notice stayed: %v", n)
 	}
@@ -223,4 +226,62 @@ func TestTheStartCheckOfAnUpgradeIsALineOfItsReport(t *testing.T) {
 	if n := noticeStarting(noticesByText(t, h, session), "HOPS found "); n == nil {
 		t.Fatal("a later check's problems aren't said")
 	}
+}
+
+// Review 3.6d D4: the quick check again after a save (while problems are on record) runs after the save's answer,
+// never holding it up: with the check held at its data part, the answer still comes, and the check then finishes.
+func TestASavesAnswerDoesntWaitForTheCheckAfterIt(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	laterStart(r)
+	<-waitChecks(r)
+	if !r.dbChecks().HasDataProblems() {
+		t.Fatal("the fixture's tiles with no address: want problems on record, so a save runs the check again")
+	}
+	held, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	r.dbChecks().SetPartHook(func(part string) {
+		if part == database.PartData {
+			once.Do(func() { close(held) })
+			<-release
+		}
+	})
+	session, csrf := loginTestUserWithCSRF(t, h)
+	answered := make(chan int, 1)
+	go func() {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, authedRequest(http.MethodPost, "/api/dashboards", strings.NewReader(`{"name":"Garage","path":"/garage"}`), session, csrf))
+		answered <- w.Code
+	}()
+	select {
+	case <-held:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the save ran no check after it")
+	}
+	select {
+	case code := <-answered:
+		if code != http.StatusOK {
+			t.Fatalf("the save answered %d", code)
+		}
+	case <-time.After(20 * time.Second):
+		close(release)
+		t.Fatal("the save's answer waited for the check after it")
+	}
+	close(release)
+	<-waitChecks(r)
+	if last := r.dbChecks().Last(); last == nil || last.Trigger != database.CheckAfterSave {
+		t.Fatalf("last %+v: want the check after the save, finished", last)
+	}
+}
+
+// Review 3.6d D4: how long the whole-data check takes on the 3.1 fixture (the quick check after a save, while
+// problems are on record), for the report.
+func TestTheCheckAfterASaveTakesOnThe31Fixture(t *testing.T) {
+	r, _, _ := tablesInstall(t, "v2_basic.v31.json")
+	laterStart(r)
+	<-waitChecks(r)
+	res, err := r.dbChecks().Run(context.Background(), false, database.CheckAfterSave)
+	if err != nil || !res.DataChecked {
+		t.Fatalf("%+v %v", res, err)
+	}
+	t.Logf("the quick check after a save on v2_basic.v31: %d ms (%d problems)", res.TookMs, res.Count)
 }

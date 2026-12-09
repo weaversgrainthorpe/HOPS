@@ -130,24 +130,23 @@ func (r *Router) thisStartReported() bool {
 	return false
 }
 
-// recheckTablesAfterChange runs the quick check again after a change to the tables went ahead, while the last
-// check found problems in your saved data: the change may have put the last one right, and its notice then goes at
-// once. A check already running may have read the data before the change, so the quick check runs again once it
-// ends.
+// recheckTablesAfterChange starts the quick check again after a change to the tables went ahead, while the last
+// check found problems in your saved data: the change may have put the last one right, and its notice then goes. It
+// never holds up the change's answer (review 3.6d D4): the check runs in the background, one at a time (the runner's
+// own rule), and says what it finds as every check does (its notices, Settings › Database, Settings › Backups),
+// including that it couldn't check. A check already running may have read the data before the change, so the quick
+// check starts again once that one ends.
 func (r *Router) recheckTablesAfterChange() {
 	c := r.dbChecks()
 	if c == nil || !c.HasDataProblems() {
 		return
 	}
-	started, done := c.Start(false, database.CheckAfterSave)
-	if started {
-		<-done
-		return
+	if started, done := c.Start(false, database.CheckAfterSave); !started {
+		go func() {
+			<-done
+			c.Start(false, database.CheckAfterSave)
+		}()
 	}
-	go func() {
-		<-done
-		c.Start(false, database.CheckAfterSave)
-	}()
 }
 
 // healthProblems are what the database check on the new tables has on record, as the problems Settings › Backups

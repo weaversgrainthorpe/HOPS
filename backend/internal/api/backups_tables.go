@@ -102,7 +102,7 @@ func (r *Router) withBackupBefore(req *http.Request) (*http.Request, func(ctx co
 			r.backups.ChangeDone(ctx)
 		}
 		if status < http.StatusBadRequest {
-			r.recheckTablesAfterChange() // a problem the change put right: its notice goes at once
+			r.recheckTablesAfterChange() // in the background: a problem the change put right, its notice goes
 		}
 	}
 	return req.WithContext(context.WithValue(req.Context(), backupWarningKey{}, &warning)), done
