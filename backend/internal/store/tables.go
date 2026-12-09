@@ -517,7 +517,8 @@ func upgradeChangesTable() Table {
 	cols = append(cols, atLeast("count", "INTEGER", 1),
 		col("detail", "TEXT"),                            // the raw technical cause (an error's own words), HOPS's log only
 		yesNo("shortened", "INTEGER NOT NULL DEFAULT 0"), // a value too long to keep whole kept its start
-		col("about_at", "INTEGER"))                       // a moment the line names (a backup's made-at; review L16); empty = none
+		col("about_at", "INTEGER"),                       // a moment the line names (a backup's made-at; review L16); empty = none
+		col("release", "TEXT"))                           // the release the old data came from, for the backups line; empty = none
 	return Table{Name: "upgrade_changes", Cols: cols, Keys: []string{"PRIMARY KEY (notice_id, seq)"},
 		Checks: append(valueChecks("old"), valueChecks("new")...)}
 }

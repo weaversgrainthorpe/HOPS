@@ -28,16 +28,48 @@ func wantLine(t *testing.T, c Change, want string) {
 	}
 }
 
-// Line 1, backups: the one number is what the old settings actually kept ("what it actually had").
+// Line 1, backups: the one number is what the old settings actually kept ("what it actually had"), said first; the
+// release named where the code works it out (owner "yes", 2026-12-09: "says it used to be 3, its now 10, then 10 is what
+// it was before??").
 func TestReaderLineBackups(t *testing.T) {
 	const how = "Settings › Global settings › Backups › Number of backups kept, change it, and click Save."
-	// As it kept before (3.1's defaults: the newest 10).
+	// As it kept before (3.1's defaults: the newest 10): the owner's approved words, word for word.
+	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "10", New: "10", Release: "3.1"},
+		"Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2 sets this with one "+
+			"setting, where 3.1 had several. Nothing to do. To change it: "+how)
+	// The release the old data came from, as the code works it out.
+	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "25", New: "25", Release: "3.0"},
+		"Backups: HOPS keeps your newest 25 backups, plus every one you pin, as before. HOPS 3.2 sets this with one "+
+			"setting, where 3.0 had several. Nothing to do. To change it: "+how)
+	// HOPS couldn't tell the release.
 	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "10", New: "10"},
-		"Backups: HOPS 3.2 has one setting for how many backups it keeps, where 3.1 had 3. Yours is 10: HOPS keeps "+
-			"your newest 10 backups, plus every one you pin. That is what it kept before. Nothing to do. To keep more or "+
-			"fewer: "+how)
-	// Brought up to today's least (3), and keeping by age gone: TestReaderLineBackupsAtTheLeast, TestReaderLineBackupsByAge
-	// (review L11, L12).
+		"Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2 sets this with one "+
+			"setting, where your older HOPS had several. Nothing to do. To change it: "+how)
+	// Brought up to today's least, kept by age, capped, unreadable: TestReaderLineBackupsAtTheLeast,
+	// TestReaderLineBackupsByAge, TestReaderLineBackupsAtTheMost, TestReaderLineBackupsUnreadable.
+}
+
+// The old "Always keep the newest" couldn't be read: the number first, then that it may not be what the admin had.
+func TestReaderLineBackupsUnreadable(t *testing.T) {
+	c := Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "10", New: "10", Reason: reasonUnreadable,
+		Release: "3.1"}
+	wantLine(t, c, "Backups: HOPS keeps your newest 10 backups, plus every one you pin. HOPS couldn't read how many 3.1 "+
+		"kept, so check this is the number you want. HOPS 3.2 sets this with one setting, where 3.1 had several. To "+
+		"change it: Settings › Global settings › Backups › Number of backups kept, change it, and click Save.")
+	if !c.LookAt() {
+		t.Fatal("it asks the admin to check")
+	}
+}
+
+// More than the setting's most (never from released data: 3.0 and 3.1 kept at most 100 by number): the number first,
+// that older ones go, and how to keep one; never "To keep more", which can't be done.
+func TestReaderLineBackupsAtTheMost(t *testing.T) {
+	wantLine(t, Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, Old: "5000", New: "1000", Release: "3.1"},
+		"Backups: HOPS keeps your newest 1,000 backups, plus every one you pin. Before, it kept your newest 5,000, but "+
+			"HOPS now keeps at most 1,000, so a day after the upgrade it starts deleting the older ones that aren't "+
+			"pinned. HOPS 3.2 sets this with one setting, where 3.1 had several. To keep an older backup: Settings › "+
+			"Backups, click its pin. To change it: Settings › Global settings › Backups › Number of backups kept, "+
+			"change it, and click Save.")
 }
 
 // Line 2, settings: one line, information only (owner, 2026-12-09, "much better": the defaults and changed-by-you

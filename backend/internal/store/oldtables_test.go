@@ -441,19 +441,18 @@ func TestTheMoveToOneBackupNumberIsALineAndWaitsTheFirstCleanUp(t *testing.T) {
 		form      OldForm
 		set, want string
 	}{
-		{"v3.1.0", OldHOPS3, `UPDATE app_settings SET value = '25' WHERE key = 'backup.keep_count'`, "Yours is 25"},
-		{"v3.0.1", OldHOPS3, ``, "Yours is 10"},
+		{"v3.1.0", OldHOPS3, `UPDATE app_settings SET value = '25' WHERE key = 'backup.keep_count'`,
+			"Backups: HOPS keeps your newest 25 backups, plus every one you pin, as before. HOPS 3.2 sets this with one " +
+				"setting, where 3.1 had several. Nothing to do. To change it: " + backupNumberHow},
+		{"v3.0.1", OldHOPS3, ``,
+			"Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2 sets this with one " +
+				"setting, where 3.0 had several. Nothing to do. To change it: " + backupNumberHow},
 	} {
 		db := oldDB(t, tc.release, adminRow, tc.set)
 		out := mustUpgradeOld(t, db, tc.form)
 		c := changeFor(t, out, ChangeBackupNumber, settings.KeyBackupCount)
-		w := c.Words()
-		for _, part := range []string{"Backups: HOPS 3.2 has one setting for how many backups it keeps", tc.want,
-			"plus every one you pin", "That is what it kept before. Nothing to do",
-			"To keep more or fewer: " + backupNumberHow} {
-			if !strings.Contains(w, part) {
-				t.Errorf("%s: %q lacks %q", tc.release, w, part)
-			}
+		if w := c.Words(); w != tc.want {
+			t.Errorf("%s: got\n%s\nwant\n%s", tc.release, w, tc.want)
 		}
 		if !out.BackupSettingsMoved {
 			t.Errorf("%s: the move isn't marked for the first clean-up's wait", tc.release)
@@ -878,7 +877,8 @@ INSERT OR REPLACE INTO app_settings (key, value) VALUES ('backup.keep_count', '7
 		t.Fatalf("backup count %v", v)
 	}
 	c := changeFor(t, out, ChangeBackupNumber, settings.KeyBackupCount)
-	if w := c.Words(); !strings.Contains(w, "Yours is 100: HOPS keeps your newest 100 backups") || strings.Contains(w, "5000") {
+	if w := c.Words(); !strings.Contains(w, "Backups: HOPS keeps your newest 100 backups, plus every one you pin, as before. HOPS 3.2 sets "+
+		"this with one setting, where an earlier build of HOPS 3.2 had several.") || strings.Contains(w, "5000") {
 		t.Fatalf("%q", w)
 	}
 }

@@ -169,6 +169,9 @@ type Change struct {
 	// At is a moment the line names (ms UTC; 0 for none): a backup's made-at, so the line names the backup as
 	// Settings › Backups shows it (review L16). Its words carry BackupMomentMark where the page puts it.
 	At int64 `json:"at,omitempty"`
+	// Release is the release line the old data came from (OldConverted.Release: "3.0", "3.1"; "" when HOPS can't
+	// tell), for a line that names it beside its own Old and New: the backups line (owner, 2026-12-09).
+	Release string `json:"release,omitempty"`
 }
 
 // MovedItem is an item on the same tab moved down to make room for a folder made bigger: its inner

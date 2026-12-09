@@ -256,7 +256,7 @@ func (c *oldConv) backupCount(old map[string]string, set map[string]any) error {
 		if v, ok := set[col]; ok {
 			n = fmt.Sprint(v)
 		}
-		c.note(Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: n, Old: n})
+		c.note(Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: n, Old: n, Release: c.out.Release})
 		return nil
 	}
 	keep, hadKeep := old[oldKeyBackupKeepCount]
@@ -265,7 +265,8 @@ func (c *oldConv) backupCount(old map[string]string, set map[string]any) error {
 	if strconv.Itoa(n) != strings.TrimSpace(fmt.Sprint(d.Default)) {
 		set[col] = n
 	}
-	ch := Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: strconv.Itoa(n), Old: strconv.Itoa(before)}
+	ch := Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: strconv.Itoa(n), Old: strconv.Itoa(before),
+		Release: c.out.Release}
 	if unreadable {
 		ch.Reason = reasonUnreadable
 	}
