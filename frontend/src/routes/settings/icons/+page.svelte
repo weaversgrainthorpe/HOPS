@@ -73,9 +73,9 @@
   <h3 id="inside-heading" class="sub-title">All icons are inside HOPS</h3>
   <p class="offline-note" data-testid="shipped-counts">
     {#if shipped && shipped.app !== undefined && shipped.mdi !== undefined && shipped.simple !== undefined && shipped.fa !== undefined && shipped.iconoir !== undefined}
-      The built-in icons ({formatCount(shipped.app)} app icons, {formatCount(shipped.mdi)} Material Design icons, {formatCount(shipped.simple)} Simple Icons, {formatCount(shipped.fa)} Font Awesome icons and {formatCount(shipped.iconoir)} Iconoir icons) and your own icons are all kept inside HOPS, so they always show, with or without the internet. Icons from other sets can't be used.
+      The built-in icons ({formatCount(shipped.app)} app icons, {formatCount(shipped.mdi)} Material Design icons, {formatCount(shipped.simple)} Simple Icons, {formatCount(shipped.fa)} Font Awesome icons and {formatCount(shipped.iconoir)} Iconoir icons) and your own icons are all kept inside HOPS, so they always show, with or without the internet.
     {:else}
-      The built-in icons and your own icons are all kept inside HOPS, so they always show, with or without the internet{#if !shipped && loadError}, but the built-in icons couldn't be counted ({loadError}){:else if !shipped} (counting the built-in icons…){:else if uncounted.length}, but the number of {uncounted.join(' and ')} couldn't be counted{/if}. Icons from other sets can't be used.
+      The built-in icons and your own icons are all kept inside HOPS, so they always show, with or without the internet{#if !shipped && loadError}, but the built-in icons couldn't be counted ({loadError}){:else if !shipped} (counting the built-in icons…){:else if uncounted.length}, but the number of {uncounted.join(' and ')} couldn't be counted{/if}.
     {/if}
   </p>
   {#if bundledCount === 0}

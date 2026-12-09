@@ -914,9 +914,11 @@ describe('/settings/icons', () => {
 		const note = () => document.querySelector('.offline-note')?.textContent?.replace(/\s+/g, ' ');
 		await waitFor(() =>
 			expect(note()).toContain(
-				"The built-in icons (3 app icons, 3 Material Design icons, 1 Simple Icons, 2,060 Font Awesome icons and 1,671 Iconoir icons) and your own icons are all kept inside HOPS, so they always show, with or without the internet. Icons from other sets can't be used."
+				"The built-in icons (3 app icons, 3 Material Design icons, 1 Simple Icons, 2,060 Font Awesome icons and 1,671 Iconoir icons) and your own icons are all kept inside HOPS, so they always show, with or without the internet."
 			)
 		);
+		// Owner, 2026-12-09: "Icons from other sets can't be used." went, as "negative and irrelevant".
+		expect(note()).not.toContain('other sets');
 		expect(screen.getByRole('heading', { name: 'All icons are inside HOPS' })).toBeTruthy();
 		expect(document.body.textContent).not.toContain('Working with no internet');
 		expect(screen.queryByRole('alert')).toBeNull();
@@ -941,7 +943,7 @@ describe('/settings/icons', () => {
 		const note = () => document.querySelector('.offline-note')?.textContent?.replace(/\s+/g, ' ').trim();
 		await waitFor(() =>
 			expect(note()).toBe(
-				"The built-in icons and your own icons are all kept inside HOPS, so they always show, with or without the internet, but the number of Simple Icons couldn't be counted. Icons from other sets can't be used."
+				"The built-in icons and your own icons are all kept inside HOPS, so they always show, with or without the internet, but the number of Simple Icons couldn't be counted."
 			)
 		);
 	});

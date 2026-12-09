@@ -192,7 +192,7 @@ shows, with or without the internet.
 ### All icons are inside HOPS
 
 How many icons of each kind are built in. They and your own icons are all
-kept inside HOPS, so they always show, with or without the internet. Icons from other sets can't be used.
+kept inside HOPS, so they always show, with or without the internet.
 The upload size limit is shown under **Upload**.
 
 ## Uploads

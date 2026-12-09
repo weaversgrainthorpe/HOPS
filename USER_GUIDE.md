@@ -898,7 +898,7 @@ with light and dark versions), about 7,450 Material Design icons, about 3,470
 Simple Icons (brand logos), all 2,060 Font Awesome Free icons (solid, regular
 and brands) and all 1,671 Iconoir icons (clean line symbols). The built-in
 icons and your own icons are all kept inside HOPS, so they always show, with or without the internet; HOPS never fetches an icon from
-the internet. Uploaded icons are stored on your HOPS server. Icons from other sets can't be used. A
+the internet. Uploaded icons are stored on your HOPS server. A
 picture you add is always kept in HOPS. Upload one and it is uploaded and
 used. Add one **From address** and HOPS fetches it once and keeps its own
 copy. When an icon arrives as a web address on another site (an imported
