@@ -3673,21 +3673,18 @@ older HOPS kept in its data folder (its old icons and backgrounds folders,
 for example) and any temporary copy HOPS couldn't remove, each with its
 name, the folder it is in, its size and the bin button (**Delete**). HOPS no
 longer uses them and never deletes them by itself. Most only take disk
-space, but an old picture HOPS has no copy of its own (the upgrade kept it
+space, but an old icon or background HOPS has no copy of its own (the upgrade kept it
 because HOPS's copy was missing or damaged, or the file had changed) is
 marked *may be the only copy*. To keep one, click the down-arrow button
 (**Download**) on its row, then add the downloaded file on Settings › Icons
 with **Upload icons** (or Settings › Backgrounds with **Upload
-backgrounds**); the downloaded file keeps its own name, so the picture comes
-back with the name it had. Its **Delete** question says the same. A picture
-only one of your older backups used has no **Download**: a restore takes an
-older backup's pictures only from HOPS's own copies, so keeping or deleting
-the file changes nothing for a restore, as its **Delete** question says. A link in an old
-folder is listed as a link, and its **Delete** removes only the link. An old
-folder that is a link HOPS can't follow is listed as that, without
-**Delete**, and its row says why: the disk it is on isn't connected, HOPS
-isn't allowed to open the folder it points to, or HOPS can't open it. Put
-that right, then reload the page. **Delete** asks first, then removes that one file (or empty folder).
+backgrounds**). Its **Delete** question says the same. A picture only an
+older backup used is marked *only an older backup used this* and has no
+**Download**: a restore never uses that file, so deleting it changes
+nothing. A link in an old folder is listed as a link, and its **Delete**
+removes only the link. An old folder that is a link HOPS can't follow is
+listed without **Delete**; its row says why and what to do, then reload the
+page. **Delete** asks first, then removes that one file (or empty folder).
 When a line of an upgrade's or a restore's report says a file was left in
 place, this is where it is. If the list can't be read, the page says so,
 with **Retry**; if a file can't be deleted, the page says
