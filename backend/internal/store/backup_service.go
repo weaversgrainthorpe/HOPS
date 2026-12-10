@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // The backups list, the pin, Delete, the clean-up (rotation) and the picture sweep after it (design §2.8,
@@ -306,8 +307,10 @@ func (s *BackupService) List(ctx context.Context) (*BackupList, error) {
 	return out, nil
 }
 
-const pictureLeftoversFailed = "couldn't look in the pictures folder for files nothing uses. Check that HOPS may " +
-	"read its data folder, then click Retry"
+// pictureLeftoversFailed: the leftover pictures couldn't be looked for. It says HOPS's one data-folder sentence, as the
+// old files' can't-load does (review 3.6e fixes G8; tenet 12).
+const pictureLeftoversFailed = "couldn't look in the pictures folder for files nothing uses. " +
+	plainerr.DataFolderCheckSentence + ", then click Retry"
 
 // pictureLeftovers are the plain files in the pictures folder with no picture_files row. A file an add is
 // still writing (a temporary name) is left out.
