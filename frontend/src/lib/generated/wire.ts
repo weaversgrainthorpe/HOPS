@@ -648,6 +648,8 @@ export interface OldFile {
   folder?: boolean;
   size: number;
   sizeUnknown?: boolean;
+  link?: boolean;
+  unreachable?: boolean;
   ownCopy?: string;
   picture?: string;
 }

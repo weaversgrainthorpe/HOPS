@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -43,11 +44,18 @@ type OldFile struct {
 	Bytes  int64 `json:"size"`
 	// SizeUnknown: its size couldn't be read (Bytes is then 0); it is still listed, with Delete.
 	SizeUnknown bool `json:"sizeUnknown,omitempty"`
+	// Link: a link inside an old folder (review 3.6e fixes G2): listed as a link, never followed; Delete removes only
+	// the link, as the upgrade's clean-up does, never what it points to.
+	Link bool `json:"link,omitempty"`
+	// Unreachable: an old folder at the top of the data folder that is a link to a place HOPS can't reach now (a disk
+	// that isn't connected; review 3.6e fixes G4): HOPS can't list the old files in it, and the link is never offered
+	// for Delete.
+	Unreachable bool `json:"unreachable,omitempty"`
 	// OwnCopy: for a file in one of the old picture folders, whether HOPS holds a sound copy of the same picture
 	// (review 3.6e F3): OwnCopyNone or OwnCopyUnread when the file may be the only copy of a picture, "" otherwise.
 	OwnCopy string `json:"ownCopy,omitempty"`
-	// Picture: which kind of picture the file is ("icon", "background", or "picture" for one an old backup kept),
-	// for a file in one of the old picture folders; "" otherwise.
+	// Picture: which kind of picture the file is ("icon", "background", or "picture" for one an old backup kept), for
+	// a file that may be the only copy of one (OwnCopy set; review 3.6e fixes G1); "" otherwise.
 	Picture string `json:"picture,omitempty"`
 }
 
@@ -132,11 +140,15 @@ func (s *BackupService) OldFiles(ctx context.Context) ([]OldFile, error) {
 			}
 		}
 	}
+	dropped, err := s.droppedByUpgrade(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for i := range out {
 		if err := ctx.Err(); err != nil {
 			return nil, failure(oldFilesFailed, "checking HOPS's own copies of the old pictures", err)
 		}
-		if err := s.ownCopyOf(ctx, &out[i]); err != nil {
+		if err := s.ownCopyOf(ctx, &out[i], dropped); err != nil {
 			return nil, err
 		}
 	}
@@ -144,42 +156,89 @@ func (s *BackupService) OldFiles(ctx context.Context) ([]OldFile, error) {
 	return out, nil
 }
 
-// ownCopyOf fills in f's Picture and OwnCopy when f is a file in one of the old picture folders (never HOPS's own
-// list of deleted pictures, attic/index.json): it is the only copy unless HOPS holds a picture with the same bytes,
-// and that picture's file in pictures/ holds exactly those bytes.
-func (s *BackupService) ownCopyOf(ctx context.Context, f *OldFile) error {
-	if f.Folder || f.Path == oldAtticDir+"/"+oldAtticIndex {
+// ownCopyOf fills in f's Picture and OwnCopy when f may be the only copy of a picture (review 3.6e F3, fixes G1): a
+// plain file in one of the old picture folders (never HOPS's own list of deleted pictures, attic/index.json) whose bytes
+// are a picture HOPS takes (pictureKind, the upgrade's and the door's own test), that HOPS holds no sound copy of (a
+// picture with the same bytes, whose file in pictures/ holds exactly those bytes), and that no line of the upgrade's
+// report called "not kept" (dropped). A file HOPS can't read may be one too (OwnCopyUnread). Anything else (a file that
+// isn't a picture, one the report said wasn't kept) only takes disk space, as its line says.
+func (s *BackupService) ownCopyOf(ctx context.Context, f *OldFile, dropped map[string]bool) error {
+	if f.Folder || f.Link || f.Unreachable || f.Path == oldAtticDir+"/"+oldAtticIndex || dropped[f.Path] {
 		return nil
 	}
+	kind := ""
 	for _, k := range oldPictureKinds {
 		if strings.HasPrefix(f.Path, k.dir+"/") {
-			f.Picture = k.kind
+			kind = k.kind
 		}
 	}
-	if f.Picture == "" {
+	if kind == "" {
 		return nil
 	}
-	sha, err := fileSHA256(filepath.Join(s.dataDir, filepath.FromSlash(f.Path)))
+	// Only a plain file is read, as the upgrade's clean-up reads only those (review 3.6e fixes G2): a pipe or a device
+	// is never opened (opening one can wait for ever, and the whole page with it).
+	p := filepath.Join(s.dataDir, filepath.FromSlash(f.Path))
+	info, err := os.Lstat(p)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil // gone meanwhile
+	case err == nil && !info.Mode().IsRegular():
+		return nil
+	}
+	var sha, media string
+	if err == nil {
+		sha, media, _, err = readFingerprint(p)
+	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil // gone meanwhile: Delete then says the list is up to date
+		return nil // gone meanwhile
 	}
 	if err != nil {
-		f.OwnCopy = OwnCopyUnread
+		f.Picture, f.OwnCopy = kind, OwnCopyUnread
 		return nil
 	}
-	var media string
-	err = s.db.QueryRowContext(ctx, `SELECT media_type FROM picture_files WHERE sha256 = ?`, sha).Scan(&media)
+	if media == "" {
+		return nil // not a picture HOPS takes: only disk space, as the upgrade said of it
+	}
+	var stored string
+	err = s.db.QueryRowContext(ctx, `SELECT media_type FROM picture_files WHERE sha256 = ?`, sha).Scan(&stored)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		f.OwnCopy = OwnCopyNone
-		return nil
 	case err != nil:
 		return failure(oldFilesFailed, "checking HOPS's own copy of "+f.Path, err)
+	default:
+		if got, _, _, err := readFingerprint(filepath.Join(s.dataDir, newPicturesDir, fileName(sha, stored))); err == nil && got == sha {
+			return nil // HOPS's own copy is sound
+		}
 	}
-	if got, err := fileSHA256(filepath.Join(s.dataDir, newPicturesDir, fileName(sha, media))); err != nil || got != sha {
-		f.OwnCopy = OwnCopyNone
-	}
+	f.Picture, f.OwnCopy = kind, OwnCopyNone
 	return nil
+}
+
+// droppedByUpgrade are the old files a line of an upgrade's report (or a later start's) says the upgrade chose not to
+// keep (review 3.6e fixes G1): one it couldn't delete afterwards ("HOPS never uses it again"), and a file of the old
+// icons or backgrounds folder that "wasn't kept. Nothing to do". Read so the list says what those lines say. A report
+// the admin dismissed says nothing any more: its files are then judged by their bytes alone, so a picture HOPS has no
+// copy of is marked, never the other way round.
+func (s *BackupService) droppedByUpgrade(ctx context.Context) (map[string]bool, error) {
+	out := map[string]bool{}
+	err := eachRow(ctx, s.db, `SELECT kind, coalesce(field, ''), coalesce(reason, ''), old_value FROM upgrade_changes
+  WHERE old_kind = ? AND kind IN (?, ?)`, func(sc scanner) error {
+		var kind, field, reason, old string
+		if err := sc.Scan(&kind, &field, &reason, &old); err != nil {
+			return err
+		}
+		switch {
+		case kind == ChangeOldFileNotRemoved:
+			out[old] = true
+		case reason != reasonNotAFile: // ChangeFileNotKept: its Old is a name in the folder its Field names
+			out[field+"/"+old] = true
+		}
+		return nil
+	}, valueKindText, ChangeOldFileNotRemoved, ChangeFileNotKept)
+	if err != nil {
+		return nil, failure(oldFilesFailed, "reading what the upgrade's report says of the old files", err)
+	}
+	return out, nil
 }
 
 // oldFileAt is the old file at rel, nil when it isn't there (gone meanwhile) or is a folder.
@@ -206,9 +265,14 @@ func oldFileOf(rel string, folder bool) OldFile {
 	return OldFile{Path: rel, Name: path.Base(rel), In: in, Folder: folder}
 }
 
+// oldTopFolders are the old roots that are folders at the top of the data folder: one may be a link to a folder on
+// another disk (review 3.6e F11), listed and deleted through the link, which itself is never deleted.
+var oldTopFolders = []string{oldIconsDir, oldBackgroundsDir, oldAtticDir}
+
 // oldFilesUnder lists the files under root (a file or a folder), and each folder in it with nothing in it. An old
 // folder at the top of the data folder that is a link to a folder (on another disk, say: review 3.6e F11) is listed
-// through the link, as DeleteOldFile deletes through it; a link inside an old folder is listed as itself.
+// through the link, as DeleteOldFile deletes through it; one whose folder HOPS can't reach now is one row saying so
+// (review 3.6e fixes G4). A link inside an old folder is listed as a link (G2).
 func (s *BackupService) oldFilesUnder(root string) ([]OldFile, error) {
 	base := filepath.Join(s.dataDir, filepath.FromSlash(root))
 	info, err := os.Lstat(base)
@@ -218,8 +282,12 @@ func (s *BackupService) oldFilesUnder(root string) ([]OldFile, error) {
 		return nil, failure(oldFilesFailed, "reading "+root, err)
 	}
 	walkFrom := base
-	if info.Mode()&fs.ModeSymlink != 0 && !strings.Contains(root, "/") {
-		if t, err := os.Stat(base); err == nil && t.IsDir() {
+	if info.Mode()&fs.ModeSymlink != 0 && slices.Contains(oldTopFolders, root) {
+		t, err := os.Stat(base)
+		switch {
+		case err != nil: // the place it names can't be reached now: can't reach is never "nothing there" (R2)
+			return []OldFile{{Path: root, Name: root, Unreachable: true}}, nil
+		case t.IsDir():
 			walkFrom = base + string(filepath.Separator) // a trailing separator: WalkDir walks the folder the link names
 		}
 	}
@@ -242,6 +310,11 @@ func (s *BackupService) oldFilesUnder(root string) ([]OldFile, error) {
 			return nil
 		}
 		f := oldFileOf(rel, false)
+		if d.Type()&fs.ModeSymlink != 0 {
+			f.Link = true // never followed: Delete removes only the link
+			out = append(out, f)
+			return nil
+		}
 		if info, err := d.Info(); err != nil {
 			f.SizeUnknown = true
 		} else {
@@ -290,20 +363,12 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 	if !isOldFilePath(rel) {
 		return ErrNoLeftover
 	}
-	// Through an os.Root: nothing outside it is reached, even through a link in the path. For a file in an old folder
-	// the root is that folder at the top of the data folder, which may be a link to another disk (the backups folder,
-	// say: review 3.6e F11), as the list reads it; for a file at the top, the data folder itself.
-	top, inTop, nested := strings.Cut(rel, "/")
-	rootDir, name := s.dataDir, filepath.FromSlash(rel)
-	if nested {
-		rootDir, name = filepath.Join(s.dataDir, top), filepath.FromSlash(inTop)
-	}
-	root, err := os.OpenRoot(rootDir)
+	root, name, top, err := s.oldFileRoot(rel)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil // already gone, its folder too
 	}
 	if err != nil {
-		return failure(leftoverDeleteFailed, "opening "+top, err)
+		return err
 	}
 	defer func() { _ = root.Close() }() // only looked at and removed through
 	info, err := root.Lstat(name)
@@ -312,6 +377,8 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 		return nil // already gone: what Delete was for
 	case err != nil:
 		return failure(leftoverDeleteFailed, "finding "+rel, err)
+	case info.Mode()&fs.ModeSymlink != 0 && slices.Contains(oldTopFolders, rel):
+		return ErrNoLeftover // an old folder at the top that is a link is the admin's (review 3.6e fixes G4): never deleted
 	case info.IsDir():
 		f, err := root.Open(name)
 		if err != nil {
@@ -325,9 +392,9 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 		if len(entries) > 0 {
 			return ErrOldFolderNotEmpty // something is in it now: its files are listed one by one
 		}
-	case !info.Mode().IsRegular() && info.Mode()&fs.ModeSymlink == 0:
-		return ErrNoLeftover
 	}
+	// Anything else that isn't a folder (a file, a link, a pipe) is removed as the upgrade's clean-up removes it: a link
+	// as a link (review 3.6e fixes G2), and nothing is opened.
 	if h := s.hook(); h.Remove != nil {
 		err = h.Remove(filepath.Join(s.dataDir, filepath.FromSlash(rel)))
 	} else {
@@ -354,6 +421,37 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 		}
 	}
 	return nil
+}
+
+// ErrOldFolderUnreachable: the old folder a file is in is a link to a place HOPS can't reach now (a disk that isn't
+// connected; review 3.6e fixes G4), so the file couldn't be deleted. Can't reach is never "already gone".
+var ErrOldFolderUnreachable = errors.New("the old folder the file is in is a link to a place HOPS can't reach")
+
+// oldFileRoot opens the os.Root Delete (and Download) reach rel through, and rel's name in it: for a file in an old
+// folder, that folder at the top of the data folder, which may be a link to another disk (the backups folder, say:
+// review 3.6e F11), as the list reads it; for a file at the top, the data folder itself. Nothing outside the root is
+// reached, even through a link in the path. fs.ErrNotExist when the top folder itself is gone; ErrOldFolderUnreachable
+// when it is a link whose place can't be reached now.
+func (s *BackupService) oldFileRoot(rel string) (root *os.Root, name, top string, err error) {
+	top, inTop, nested := strings.Cut(rel, "/")
+	rootDir, name := s.dataDir, filepath.FromSlash(rel)
+	if nested {
+		rootDir, name = filepath.Join(s.dataDir, top), filepath.FromSlash(inTop)
+	}
+	root, err = os.OpenRoot(rootDir)
+	if err == nil {
+		return root, name, top, nil
+	}
+	if !nested {
+		return nil, "", top, failure(leftoverDeleteFailed, "opening the data folder", err)
+	}
+	if info, lerr := os.Lstat(rootDir); lerr == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return nil, "", top, &Failure{What: leftoverDeleteFailed, Technical: "opening " + top + " (a link): " + err.Error(),
+			Err: ErrOldFolderUnreachable} // never fs.ErrNotExist: can't reach is not gone
+	} else if errors.Is(lerr, fs.ErrNotExist) {
+		return nil, "", top, fs.ErrNotExist
+	}
+	return nil, "", top, failure(leftoverDeleteFailed, "opening "+top, err)
 }
 
 // removedTopOldFolder removes an empty old folder at the top of the data folder, never a link (its folder may be on

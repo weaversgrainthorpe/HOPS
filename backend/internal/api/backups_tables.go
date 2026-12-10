@@ -527,6 +527,9 @@ func (r *Router) handleBackupLeftover(w http.ResponseWriter, req *http.Request) 
 		switch {
 		case errors.Is(err, store.ErrOldFolderNotEmpty):
 			writeJSONError(w, oldFolderNotEmptyText, http.StatusConflict)
+		case errors.Is(err, store.ErrOldFolderUnreachable):
+			logRaw("backups: couldn't reach the old folder of an old file", err)
+			writeJSONError(w, oldFolderUnreachableText, http.StatusConflict)
 		case errors.Is(err, store.ErrNoLeftover):
 			writeJSONError(w, leftoverGoneText, http.StatusNotFound)
 		case err != nil:
@@ -578,6 +581,13 @@ const leftoverGoneText = "That file is already gone, or HOPS uses it now, so not
 // the page reads the list again, which lists its files one by one. The page says it of the folder, by its name.
 const oldFolderNotEmptyText = "Couldn't delete the folder: it now has files in it, so HOPS left it as it was. The list below " +
 	"is up to date: its files are listed one by one."
+
+// oldFolderUnreachableText: the old folder the file is in is a link to a place HOPS can't reach now (review 3.6e fixes
+// G4): can't reach is never "Deleted", and the data folder is not what is wrong. The page says it of the file, by its
+// name and folder.
+const oldFolderUnreachableText = "Couldn't delete the file: HOPS can't reach the folder it is in, which is a link to " +
+	"another place (a disk that isn't connected, say), so the file is still there. Check that the disk is connected, then " +
+	"click " + database.DeleteButton + " on its row again."
 
 // The bounds of one request deleting picture files nothing uses.
 const (

@@ -225,22 +225,32 @@ func (df *DataFolder) readJSON(rel string, v any) (bool, error) {
 // failure naming it.
 func (df *DataFolder) fingerprint(rel string) (*oldFile, error) {
 	p := filepath.Join(df.dir, filepath.FromSlash(rel))
-	f, err := os.Open(p) // #nosec G304 -- a file listed in the data folder HOPS is given
+	sha, media, n, err := readFingerprint(p)
 	if err != nil {
 		return nil, failure(dataFolderUnreadable, "reading "+rel, err)
+	}
+	return &oldFile{rel: rel, path: p, sha: sha, media: media, size: n}, nil
+}
+
+// readFingerprint reads the file at p once: its fingerprint, the kind of picture its first bytes are ("" for anything
+// HOPS can't use as a picture, and for an empty file) and its size. The upgrade's reading of the old data folder and
+// Settings › Backups' old files tell a picture the same way (review 3.6e fixes G1).
+func readFingerprint(p string) (sha, media string, n int64, err error) {
+	f, err := os.Open(p) // #nosec G304 -- a file in the data folder HOPS is given
+	if err != nil {
+		return "", "", 0, err
 	}
 	defer func() { _ = f.Close() }() // read only; a read error is returned below
 	h := sha256.New()
 	var head bytes.Buffer
-	n, err := io.Copy(io.MultiWriter(h, &capped{&head, sniffBytes}), f)
+	n, err = io.Copy(io.MultiWriter(h, &capped{&head, sniffBytes}), f)
 	if err != nil {
-		return nil, failure(dataFolderUnreadable, "reading "+rel, err)
+		return "", "", 0, err
 	}
-	media := ""
 	if n > 0 {
 		media = pictureKind(head.Bytes())
 	}
-	return &oldFile{rel: rel, path: p, sha: hex.EncodeToString(h.Sum(nil)), media: media, size: n}, nil
+	return hex.EncodeToString(h.Sum(nil)), media, n, nil
 }
 
 // capped keeps the first max bytes written to it.

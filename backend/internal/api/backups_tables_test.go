@@ -965,3 +965,47 @@ func TestBackupsTablesAnOldFolderThatNowHasFilesIsSaidSo(t *testing.T) {
 		t.Fatalf("got %d %q\nwant %d %q", code, b["error"], http.StatusConflict, want)
 	}
 }
+
+// Review 3.6e fixes G4: Delete of an old file whose old folder is a link to a place HOPS can't reach now says so, and
+// what to do: never "Deleted", never the data folder. (A dev build doesn't list the old folders yet: there the name is
+// refused as one the list never offers.)
+func TestBackupsTablesAnOldFileHOPSCantReachIsNeverDeleted(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	disk := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(disk, "icons"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(disk, "icons", "a.png"), []byte("a"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(disk, "icons"), filepath.Join(r.config.DataDir, "icons")); err != nil {
+		t.Fatal(err)
+	}
+	left, _ := backupsListed(t, h, session)["leftovers"].(map[string]any)
+	listed := false
+	for _, o := range listOf(left, "oldFiles") {
+		listed = listed || o["path"] == "icons/a.png"
+	}
+	away := disk + "-away"
+	if err := os.Rename(disk, away); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Rename(away, disk) })
+	code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", map[string]any{"kind": "old-file", "name": "icons/a.png"}, session, csrf)
+	if !listed {
+		if code != http.StatusNotFound {
+			t.Fatalf("a dev build's old file: %d %v", code, b)
+		}
+		return
+	}
+	want := "Couldn't delete the file: HOPS can't reach the folder it is in, which is a link to another place (a disk that " +
+		"isn't connected, say), so the file is still there. Check that the disk is connected, then click the bin button " +
+		"(Delete) on its row again."
+	if code != http.StatusConflict || b["error"] != want {
+		t.Fatalf("got %d %q\nwant %d %q", code, b["error"], http.StatusConflict, want)
+	}
+	if _, err := os.Stat(filepath.Join(away, "icons", "a.png")); err != nil {
+		t.Fatalf("the file: %v", err)
+	}
+}

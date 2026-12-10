@@ -1048,6 +1048,30 @@ describe('BackupsPanel', () => {
     expect(await screen.findByText(said, { selector: '.alert-error' })).toBeTruthy();
   });
 
+  // Review 3.6e fixes G2: a link inside an old folder is a link: its row says so, and its Delete says it removes only the link.
+  it('a link in an old folder says on its row and in its Delete question that only the link is removed', async () => {
+    const link = { path: 'icons/mine.png', name: 'mine.png', in: 'icons', size: 0, link: true };
+    listed({ backups: [backup], leftovers: { oldFiles: [link], backupFiles: [], pictureFiles: [] } });
+    render(BackupsPanel);
+    const row = (await screen.findByTestId('old-files')).querySelector('[data-old-file="icons/mine.png"]') as HTMLElement;
+    expect(row.textContent?.replace(/\s+/g, ' ')).toContain("mine.png Link · in the folder icons in HOPS's data folder · Delete removes only the link, not what it points to");
+    await fireEvent.click(within(row).getByRole('button', { name: 'Delete "mine.png"' }));
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Delete "mine.png"?', message: "This link is removed from HOPS's data folder; what it points to isn't touched. HOPS no longer uses it. This can't be undone." }));
+  });
+
+  // Review 3.6e fixes G4: an old folder that is a link to a place HOPS can't reach is said so, with what to do, and is
+  // never offered for Delete.
+  it("an old folder linked to a place HOPS can't reach says so, with what to do, and has no Delete", async () => {
+    const away = { path: 'icons', name: 'icons', in: '', size: 0, unreachable: true };
+    listed({ backups: [backup], leftovers: { oldFiles: [away], backupFiles: [], pictureFiles: [] } });
+    render(BackupsPanel);
+    const row = (await screen.findByTestId('old-files')).querySelector('[data-old-file="icons"]') as HTMLElement;
+    expect(row.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      "icons Link to a folder HOPS can't reach · in HOPS's data folder · HOPS can't list the old files in it: check that the disk it is on is connected, then reload the page"
+    );
+    expect(within(row).queryByRole('button')).toBeNull();
+  });
+
   it('old files that could not be looked for are shown as an error, never as none', async () => {
     listed({ backups: [backup], leftovers: { oldFiles: [], oldFilesError: "HOPS couldn't look in its data folder for the old files it no longer uses. Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click Retry.", backupFiles: [], pictureFiles: [] } });
     render(BackupsPanel);

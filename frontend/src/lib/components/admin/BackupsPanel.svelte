@@ -605,6 +605,9 @@
 
   /** Delete's question for one old file: what deleting it loses, and for a picture that may be the only copy, how to keep it. */
   function oldFileQuestion(f: OldFile): string {
+    if (f.link) {
+      return "This link is removed from HOPS's data folder; what it points to isn't touched. HOPS no longer uses it. This can't be undone.";
+    }
     if (!onlyCopy(f)) {
       return `${f.folder ? 'This empty folder' : 'This file'} is removed from HOPS's data folder. HOPS no longer uses it. This can't be undone.`;
     }
@@ -1197,12 +1200,21 @@
             <div class="backup-info">
               <span class="backup-name" title={f.path}>{f.name}</span>
               <span class="backup-meta">
-                {f.folder ? 'Empty folder' : f.sizeUnknown ? "Size unknown (HOPS couldn't read it)" : sizeText(f.size)} &middot; <span class="kept">{oldFileWhere(f)}</span>{#if onlyCopy(f)}{' '}&middot; <span class="kept" data-testid="old-file-only-copy">{onlyCopyNote(f)}</span>{/if}
+                {#if f.unreachable}
+                  <!-- Review 3.6e fixes G4: can't reach is never "nothing there", and the link is never offered for Delete. -->
+                  {"Link to a folder HOPS can't reach"} &middot; <span class="kept">{oldFileWhere(f)}</span> &middot; <span class="kept">HOPS can't list the old files in it: check that the disk it is on is connected, then reload the page</span>
+                {:else if f.link}
+                  {'Link'} &middot; <span class="kept">{oldFileWhere(f)}</span> &middot; <span class="kept">Delete removes only the link, not what it points to</span>
+                {:else}
+                  {f.folder ? 'Empty folder' : f.sizeUnknown ? "Size unknown (HOPS couldn't read it)" : sizeText(f.size)} &middot; <span class="kept">{oldFileWhere(f)}</span>{#if onlyCopy(f)}{' '}&middot; <span class="kept" data-testid="old-file-only-copy">{onlyCopyNote(f)}</span>{/if}
+                {/if}
               </span>
             </div>
-            <div class="backup-actions">
-              <ActionButton action="delete" iconOnly ariaLabel={`Delete "${f.name}"`} busy={busy && actionType === 'delete'} disabled={!!actionInProgress} onclick={() => handleDeleteOldFile(f)} />
-            </div>
+            {#if !f.unreachable}
+              <div class="backup-actions">
+                <ActionButton action="delete" iconOnly ariaLabel={`Delete "${f.name}"`} busy={busy && actionType === 'delete'} disabled={!!actionInProgress} onclick={() => handleDeleteOldFile(f)} />
+              </div>
+            {/if}
           </div>
         {/each}
       </div>

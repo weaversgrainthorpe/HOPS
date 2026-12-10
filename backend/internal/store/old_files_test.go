@@ -195,15 +195,16 @@ func TestOldFilesTheOldCodeStillReadsAreNotListed(t *testing.T) {
 
 // Review 3.6e F3: an old picture file the upgrade kept because HOPS's own copy is missing or damaged, or because the
 // file changed or couldn't be read, may be the only copy of a picture the admin uploaded. The list says so on that
-// row (checking the bytes itself, so it agrees with the report line, also after the report is dismissed); a file whose
-// picture HOPS holds a sound copy of, and a file that isn't a picture, are only disk space.
+// row (checking the bytes itself); a file whose picture HOPS holds a sound copy of, and a file that isn't a picture, are
+// only disk space (review 3.6e fixes G1: what the report says of them is TestOnlyAPictureTheUpgradeKeptIsMarked…).
 func TestAnOldPictureThatMayBeTheOnlyCopyIsSaid(t *testing.T) {
 	f := newBackupFixture(t)
 	ctx := context.Background()
 	putOld(t, f.dir, "icons/router.png", string(pngBytes("router"))) // HOPS's own copy is sound
 	putOld(t, f.dir, "icons/mine.png", string(pngBytes("mine")))     // HOPS keeps no such picture
-	putOld(t, f.dir, "backgrounds/sea.jpg", "sea")
-	putOld(t, f.dir, "attic/icons/x", "x")
+	putOld(t, f.dir, "backgrounds/sea.jpg", "sea") // not a picture (review 3.6e fixes G1): only disk space
+	putOld(t, f.dir, "backgrounds/lake.jpg", string(jpegBytes("lake")))
+	putOld(t, f.dir, "attic/icons/x", string(pngBytes("x")))
 	putOld(t, f.dir, "attic/index.json", "{}")
 	putOld(t, f.dir, "backgrounds.json", "{}")
 	putOld(t, f.dir, "backups/.images/b1/icons/y.png", string(pngBytes("router")))
@@ -220,13 +221,14 @@ func TestAnOldPictureThatMayBeTheOnlyCopyIsSaid(t *testing.T) {
 	}
 	m := byPath()
 	for path, want := range map[string][2]string{
-		"icons/router.png":               {"icon", ""},
+		"icons/router.png":               {"", ""},
 		"icons/mine.png":                 {"icon", OwnCopyNone},
-		"backgrounds/sea.jpg":            {"background", OwnCopyNone},
+		"backgrounds/sea.jpg":            {"", ""},
+		"backgrounds/lake.jpg":           {"background", OwnCopyNone},
 		"attic/icons/x":                  {"picture", OwnCopyNone},
 		"attic/index.json":               {"", ""},
 		"backgrounds.json":               {"", ""},
-		"backups/.images/b1/icons/y.png": {"picture", ""},
+		"backups/.images/b1/icons/y.png": {"", ""},
 	} {
 		if got := [2]string{m[path].Picture, m[path].OwnCopy}; got != want {
 			t.Errorf("%s: picture, ownCopy = %q, want %q", path, got, want)
