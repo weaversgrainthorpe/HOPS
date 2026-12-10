@@ -52,12 +52,25 @@ export function leftoverBackupDownloadName(fileName: string, savedAt: string | u
 }
 
 /**
- * An old picture's download (review 3.6e fixes G9): named by its own name, with today's date and its picture kind's
- * ending, so the downloaded file is easy to find for Upload icons or Upload backgrounds. The server names it the same way.
+ * THE one exception to downloadName (owner, 2026-12-10, review 3.6e-g H1: "a and a"): an old picture downloaded from
+ * Settings › Backups › Old files HOPS no longer uses keeps its own file name ("router.png"), so Upload icons or Upload
+ * backgrounds, which name a picture from its file's name, name it as it was. Only its picture kind's ending (`ext`) is
+ * added when its name ends with another or none, so the upload accepts it. Nothing else HOPS offers is named this way.
+ * Twin of the server's hopstime.OwnNameDownload; shared cases: backend/internal/hopstime/testdata/download_name_cases.json
+ * (ownNameCases).
  */
-export function oldFileDownloadName(f: { name: string; ext?: string; picture?: string }): string {
-  const dot = f.name.lastIndexOf('.');
-  return downloadName(dot > 0 ? f.name.slice(0, dot) : f.name, f.ext || 'bin', { fallback: f.picture });
+export function ownNameDownload(name: string, ext: string): string {
+  const dot = name.lastIndexOf('.');
+  if (dot >= 0) {
+    const end = name.slice(dot + 1).toLowerCase();
+    if (end === ext || (ext === 'jpg' && end === 'jpeg')) return name;
+  }
+  return `${name}.${ext}`;
+}
+
+/** An old picture's download (review 3.6e fixes G9, H1): its own name (ownNameDownload). The server names it the same way. */
+export function oldFileDownloadName(f: { name: string; ext?: string }): string {
+  return ownNameDownload(f.name, f.ext || 'bin');
 }
 
 export function damagedCopyDownloadName(createdAt: string, asItIs: boolean, restoreFailed = false): string {

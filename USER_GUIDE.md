@@ -3678,7 +3678,8 @@ because HOPS's copy was missing or damaged, or the file had changed) is
 marked *may be the only copy*. To keep one, click the down-arrow button
 (**Download**) on its row, then add the downloaded file on Settings › Icons
 with **Upload icons** (or Settings › Backgrounds with **Upload
-backgrounds**); its **Delete** question says the same. A link in an old
+backgrounds**); the downloaded file keeps its own name, so the picture comes
+back with the name it had. Its **Delete** question says the same. A link in an old
 folder is listed as a link, and its **Delete** removes only the link. An old
 folder that is a link to a disk HOPS can't reach (one that isn't connected)
 is listed as that, without **Delete**: connect the disk, then reload the

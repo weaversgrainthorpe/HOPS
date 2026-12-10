@@ -65,3 +65,19 @@ func jsSpace(r rune) bool {
 	}
 	return r >= 0x2000 && r <= 0x200a
 }
+
+// OwnNameDownload is THE one exception to DownloadName (owner, 2026-12-10, review 3.6e-g H1: "a and a"): an old
+// picture downloaded from Settings › Backups › Old files HOPS no longer uses keeps its own file name ("router.png"), so
+// Upload icons or Upload backgrounds, which name a picture from its file's name, name it as it was. Only its picture
+// kind's ending (ext: "png", "jpg" …) is added when its name ends with another or none, so the upload accepts it.
+// Nothing else HOPS offers is named this way. Twin of the browser's ownNameDownload (download.ts); shared cases:
+// backend/internal/hopstime/testdata/download_name_cases.json (ownNameCases).
+func OwnNameDownload(name, ext string) string {
+	if dot := strings.LastIndex(name, "."); dot >= 0 {
+		end := strings.ToLower(name[dot+1:])
+		if end == ext || (ext == "jpg" && end == "jpeg") {
+			return name
+		}
+	}
+	return name + "." + ext
+}

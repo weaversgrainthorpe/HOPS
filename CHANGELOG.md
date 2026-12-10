@@ -742,7 +742,7 @@ background picker and message in HOPS look and read the same.
   about such a file points there. An old picture HOPS has no copy of its own
   is marked *may be the only copy*, with the down-arrow button
   (**Download**), so it can be added again with **Upload icons** or
-  **Upload backgrounds**.
+  **Upload backgrounds**; the downloaded file keeps its own name.
   Deleting one that is already gone just takes it off the list; one that
   can't be deleted says why and what to do.
 - **A new Sample:** 2 dashboards, **Sample 3.2**, a tour of what HOPS 3.2

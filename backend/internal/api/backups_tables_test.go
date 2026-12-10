@@ -1061,8 +1061,7 @@ func TestBackupsTablesAnOldPictureDownloadsAndNothingElse(t *testing.T) {
 		}
 		w := get("icons/router.png", true)
 		if w.Code != http.StatusOK || w.Body.String() != string(pic) ||
-			!strings.Contains(w.Header().Get("Content-Disposition"), `filename="hops-router-`) ||
-			!strings.HasSuffix(w.Header().Get("Content-Disposition"), `.png"`) {
+			w.Header().Get("Content-Disposition") != `attachment; filename=router.png` { // its own name (owner, 2026-12-10, H1)
 			t.Fatalf("download: %d %v %q", w.Code, w.Header(), w.Body.String())
 		}
 	}

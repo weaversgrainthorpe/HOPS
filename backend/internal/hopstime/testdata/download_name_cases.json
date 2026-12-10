@@ -16,5 +16,17 @@
     {"what": "Дом", "ext": "json", "fallback": "dashboard", "at": "2026-11-18T14:03:05Z", "zone": "UTC", "time": false, "name": "hops-dashboard-2026-11-18.json"},
     {"what": "", "ext": "json", "at": "2026-11-18T14:03:05Z", "zone": "UTC", "time": false, "name": "hops-file-2026-11-18.json"},
     {"what": "config", "ext": "json", "at": "2026-11-18T14:03:05Z", "zone": "UTC", "time": false, "name": "hops-config-2026-11-18.json"}
+  ],
+  "ownNameAbout": "The one exception (owner, 2026-12-10, review 3.6e-g H1): an old picture downloaded from Old files HOPS no longer uses keeps its own file name, so Upload icons or Upload backgrounds names it as it was; only its picture kind's ending is added when its name has another or none. Run by hopstime.OwnNameDownload (Go) and ownNameDownload (download.ts).",
+  "ownNameCases": [
+    {"name": "router.png", "ext": "png", "download": "router.png"},
+    {"name": "Router.PNG", "ext": "png", "download": "Router.PNG"},
+    {"name": "Mein Gerät.png", "ext": "png", "download": "Mein Gerät.png"},
+    {"name": "photo.jpeg", "ext": "jpg", "download": "photo.jpeg"},
+    {"name": "photo.JPG", "ext": "jpg", "download": "photo.JPG"},
+    {"name": "lake.webp", "ext": "webp", "download": "lake.webp"},
+    {"name": "x", "ext": "png", "download": "x.png"},
+    {"name": "notes.bin", "ext": "png", "download": "notes.bin.png"},
+    {"name": "logo.png", "ext": "svg", "download": "logo.png.svg"}
   ]
 }

@@ -1032,7 +1032,7 @@ describe('BackupsPanel', () => {
     vi.mocked(downloadBlob).mockClear();
     await fireEvent.click(within(rowOf(icon.path)).getByRole('button', { name: 'Download "mine.png"' }));
     await vi.waitFor(() => expect(downloadOldFile).toHaveBeenCalledWith(icon));
-    await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^hops-mine-\d{4}-\d{2}-\d{2}\.png$/)));
+    await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'mine.png'));
   });
 
   it("an old file HOPS couldn't delete is said by its name and folder, with what to do; it stays listed", async () => {
