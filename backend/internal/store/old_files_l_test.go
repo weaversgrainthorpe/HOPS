@@ -22,14 +22,14 @@ func TestAChangedOrAppearedOldPicturesLineSaysToRenameIt(t *testing.T) {
 			"left it where it was and doesn't use it. To use it, if it is a picture: on Settings › Backups, under \""+
 			OldFilesHeading+"\", first download it (the down-arrow button (Download) on its row), then on Settings › Icons "+
 			"click Upload icons and choose the downloaded file. HOPS doesn't know its name, so Upload icons names it after the "+
-			"file: rename it with its Edit… on Settings › Icons. If it isn't a picture, to delete it: "+place+".")
+			"file: rename it with its Edit… on Settings › Icons. If you don't want it back, to delete it: "+place+".")
 	several, ok := copyUncheckedWords(Change{Kind: ChangeCopyUnchecked, Old: "backgrounds/a.png", Reason: reasonChangedSince}, some{2})
 	want := "HOPS's data folder: 2 files in HOPS's old backgrounds folder changed after HOPS read them for the upgrade, so " +
 		"HOPS left them where they were and doesn't use them. To use them, if they are pictures: on Settings › Backups, " +
 		"under \"" + OldFilesHeading + "\", first download them (the down-arrow button (Download) on each one's row), then " +
 		"on Settings › Backgrounds click Upload backgrounds and choose the downloaded files. HOPS doesn't know their names, " +
-		"so Upload backgrounds names them after the files: rename them with their Edit… on Settings › Backgrounds. If they " +
-		"aren't pictures, to delete them: Settings › Backups lists them under \"" + OldFilesHeading + "\", each with the bin " +
+		"so Upload backgrounds names them after the files: rename them with their Edit… on Settings › Backgrounds. If you don't " +
+		"want them back, to delete them: Settings › Backups lists them under \"" + OldFilesHeading + "\", each with the bin " +
 		"button (Delete)"
 	if !ok || several != want {
 		t.Errorf("several:\n got %q\nwant %q", several, want)

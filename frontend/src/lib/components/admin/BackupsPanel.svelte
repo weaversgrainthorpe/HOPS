@@ -618,7 +618,7 @@
     // shows only on hover (review 3.6e-j L1; its Delete question says why, RENAME_OLD_PICTURE).
     return f.pictureName
       ? `may be the only copy of this ${f.picture}: HOPS has none of its own`
-      : `may be the only copy of this ${f.picture}: HOPS has none of its own, nor its name: rename it after uploading it`;
+      : `may be the only copy of this ${f.picture}: HOPS has no copy of its own and doesn't know its name, so rename it after uploading it`;
   }
 
   /** Delete's question for one old file: what deleting it loses, and for a picture that may be the only copy, how to keep it. */

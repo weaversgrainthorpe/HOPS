@@ -1006,7 +1006,7 @@ describe('BackupsPanel', () => {
     const text = (p: string) => rowOf(p).textContent?.replace(/\s+/g, ' ') ?? '';
     expect(text(sound.path)).not.toContain('only copy');
     // Review 3.6e-j L1: HOPS knows no name for it, so its row says to rename it after uploading it.
-    expect(text(icon.path)).toContain("in the folder icons in HOPS's data folder · may be the only copy of this icon: HOPS has none of its own, nor its name: rename it after uploading it");
+    expect(text(icon.path)).toContain("in the folder icons in HOPS's data folder · may be the only copy of this icon: HOPS has no copy of its own and doesn't know its name, so rename it after uploading it");
     expect(text(bg.path)).toContain("may be the only copy of this background: HOPS couldn't read it to check for its own");
     // Owner 2026-12-10 (review 3.6e-h J5): a picture only an older backup used is never "the only copy": a calm note.
     expect(text(attic.path)).not.toContain('only copy');
@@ -1071,8 +1071,8 @@ describe('BackupsPanel', () => {
     const noteOf = (p: string) => rowOf(p).querySelector('[data-testid="old-file-only-copy"]')?.textContent;
     expect(noteOf(router.path)).toBe('may be the only copy of this icon: HOPS has none of its own');
     expect(noteOf(lake.path)).toBe('may be the only copy of this background: HOPS has none of its own');
-    expect(noteOf(mine.path)).toBe('may be the only copy of this icon: HOPS has none of its own, nor its name: rename it after uploading it');
-    expect(noteOf(sea.path)).toBe('may be the only copy of this background: HOPS has none of its own, nor its name: rename it after uploading it');
+    expect(noteOf(mine.path)).toBe("may be the only copy of this icon: HOPS has no copy of its own and doesn't know its name, so rename it after uploading it");
+    expect(noteOf(sea.path)).toBe("may be the only copy of this background: HOPS has no copy of its own and doesn't know its name, so rename it after uploading it");
     const asked = async (f: { name: string; path: string }, label: string) => {
       vi.mocked(confirm).mockClear();
       await fireEvent.click(within(rowOf(f.path)).getByRole('button', { name: `Delete "${label}"` }));

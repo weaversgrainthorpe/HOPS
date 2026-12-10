@@ -25,7 +25,7 @@ func TestReaderLineOldFilesNameTheirPlace(t *testing.T) {
 			"where it was and doesn't use it. To use it, if it is a picture: on Settings › Backups, under \""+OldFilesHeading+
 			"\", first download it (the down-arrow button (Download) on its row), then on Settings › Icons click Upload icons "+
 			"and choose the downloaded file. HOPS doesn't know its name, so Upload icons names it after the file: rename it "+
-			"with its Edit… on Settings › Icons. If it isn't a picture, to delete it: "+place+".")
+			"with its Edit… on Settings › Icons. If you don't want it back, to delete it: "+place+".")
 	wantLine(t, Change{Kind: ChangeCopyNotRemoved, Old: ".outside-copy-1", Reason: reasonThisStart},
 		"HOPS's data folder: HOPS couldn't remove a temporary copy of a picture it made at this start, while copying in "+
 			"the pictures your old data had from websites. HOPS doesn't use it and tries again each time "+
