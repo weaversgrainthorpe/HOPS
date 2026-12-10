@@ -529,8 +529,9 @@ func (r *Router) handleBackupLeftover(w http.ResponseWriter, req *http.Request) 
 			writeJSONError(w, leftoverGoneText, http.StatusNotFound)
 		case err != nil:
 			logRaw("backups: couldn't delete an old file", err)
-			writeJSONError(w, "Couldn't delete the file: "+store.LeftoverWhy(err)+". Check that HOPS may change its data folder "+
-				"(About HOPS, "+plainerr.AboutButtonWhere+", shows where it is), then click "+database.DeleteButton+" on its row again.", http.StatusInternalServerError)
+			// HOPS's one data-folder sentence (review 3.6e F5; tenet 12), the room advice when the disk is full.
+			writeJSONError(w, "Couldn't delete the file: "+store.LeftoverWhy(err)+". "+plainerr.Capital(plainerr.DataFolderCheckFor(err))+
+				", then click "+database.DeleteButton+" on its row again.", http.StatusInternalServerError)
 		default:
 			writeJSON(w, map[string]interface{}{"success": true})
 		}

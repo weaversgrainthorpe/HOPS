@@ -1027,20 +1027,20 @@ describe('BackupsPanel', () => {
   it("an old file HOPS couldn't delete is said by its name and folder, with what to do; it stays listed", async () => {
     const icon = { path: 'icons/router.png', name: 'router.png', in: 'icons', size: 2048 };
     listed({ backups: [backup], leftovers: { oldFiles: [icon], backupFiles: [], pictureFiles: [] } });
-    vi.mocked(deleteOldFile).mockRejectedValueOnce(new Error("Couldn't delete the file: HOPS isn't allowed to change its data folder. Check that HOPS may change its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click the bin button (Delete) on its row again."));
+    vi.mocked(deleteOldFile).mockRejectedValueOnce(new Error("Couldn't delete the file: HOPS isn't allowed to change its data folder. Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click the bin button (Delete) on its row again."));
     render(BackupsPanel);
     const row = (await screen.findByTestId('old-files')).querySelector('[data-old-file="icons/router.png"]') as HTMLElement;
     await fireEvent.click(within(row).getByRole('button', { name: 'Delete "router.png"' }));
-    const said = "Couldn't delete \"router.png\" in the folder icons in HOPS's data folder: HOPS isn't allowed to change its data folder. Check that HOPS may change its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click the bin button (Delete) on its row again.";
+    const said = "Couldn't delete \"router.png\" in the folder icons in HOPS's data folder: HOPS isn't allowed to change its data folder. Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click the bin button (Delete) on its row again.";
     expect(await screen.findByText(said, { selector: '.alert-error' })).toBeTruthy();
     expect(document.querySelector('[data-old-file="icons/router.png"]')).toBeTruthy();
   });
 
   it('old files that could not be looked for are shown as an error, never as none', async () => {
-    listed({ backups: [backup], leftovers: { oldFiles: [], oldFilesError: "Couldn't look in its data folder for the old files it no longer uses.", backupFiles: [], pictureFiles: [] } });
+    listed({ backups: [backup], leftovers: { oldFiles: [], oldFilesError: "HOPS couldn't look in its data folder for the old files it no longer uses. Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click Retry.", backupFiles: [], pictureFiles: [] } });
     render(BackupsPanel);
     const err = await screen.findByTestId('old-files-error');
-    expect(err.textContent).toContain("Couldn't look in its data folder for the old files it no longer uses.");
+    expect(err.textContent).toContain("HOPS couldn't look in its data folder for the old files it no longer uses. Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click Retry.");
     expect(within(err).getByRole('button', { name: 'Retry the old files' })).toBeTruthy();
     expect(screen.queryByTestId('old-files-heading')).toBeNull();
   });

@@ -912,7 +912,7 @@ func TestBackupsTablesOldFilesAreListedAndDeleted(t *testing.T) {
 	// A delete the disk refuses: why, and what to do; the file stays listed.
 	r.backups.SetHooks(store.BackupHooks{Remove: func(string) error { return &fs.PathError{Op: "remove", Path: tmp, Err: syscall.EACCES} }})
 	code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", map[string]any{"kind": "old-file", "name": tmp}, session, csrf)
-	if want := "Couldn't delete the file: HOPS isn't allowed to change its data folder. Check that HOPS may change its data folder " +
+	if want := "Couldn't delete the file: HOPS isn't allowed to change its data folder. Check that HOPS can use its data folder " +
 		"(About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click the bin button (Delete) on its row again."; code != http.StatusInternalServerError || b["error"] != want {
 		t.Fatalf("a refused delete: %d %v", code, b)
 	}

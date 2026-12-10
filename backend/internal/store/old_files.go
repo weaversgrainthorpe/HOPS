@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Old files HOPS no longer uses (phase 3.6e; review 3.6c list L2; 3.6c dispatch item 10). The upgrade removes the old
@@ -84,8 +86,9 @@ func oldFilesInUse() bool {
 }
 
 // oldFilesFailed: the old files couldn't be looked for (the page's can't-load message, never "none").
-const oldFilesFailed = "couldn't look in its data folder for the old files it no longer uses. Check that HOPS may read its " +
-	"data folder, then click Retry"
+// It names HOPS (review 3.6e F5: no "its" with nothing before it) and says HOPS's one data-folder sentence.
+const oldFilesFailed = "HOPS couldn't look in its data folder for the old files it no longer uses. " +
+	plainerr.DataFolderCheckSentence + ", then click Retry"
 
 // OldFiles lists the old files, sorted by path. A folder or file that can't be looked at is an error (couldn't check),
 // never a shorter list.
