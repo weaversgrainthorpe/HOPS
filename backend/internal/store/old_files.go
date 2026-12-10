@@ -434,11 +434,12 @@ func unreachableWhy(err error) string {
 }
 
 // oldFolderRowWords is what the list's row for a linked old folder HOPS can't follow says, by why (OldFile.UnreachableWords).
+// A link HOPS can't open for any other reason (a link to itself, say) is the link's fault, not the data folder's, so
+// its advice is to check where the link points (review 3.6e-h J3).
 var oldFolderRowWords = map[string]string{
-	FolderAway:   "HOPS can't list the old files in it: check that the disk it is on is connected, then reload the page",
-	FolderDenied: "HOPS isn't allowed to open the folder this link points to, so it can't list the old files in it: check that HOPS may read that folder, then reload the page",
-	FolderUnopened: "HOPS can't open the folder this link points to, so it can't list the old files in it: " +
-		plainerr.DataFolderCheck + ", then reload the page",
+	FolderAway:     "HOPS can't list the old files in it: check that the disk it is on is connected, then reload the page",
+	FolderDenied:   "HOPS isn't allowed to open the folder this links to, so its old files can't be listed: let HOPS read that folder, then reload the page",
+	FolderUnopened: "HOPS can't open the folder this links to (a link to itself, say), so its old files can't be listed: check where the link points, then reload the page",
 }
 
 // OldFolderUnreachableError is ErrOldFolderUnreachable with why (review 3.6e-g H7). It never unwraps to its cause, so a
@@ -464,22 +465,22 @@ func OldFolderUnreachableAnswer(err error, download bool) string {
 	if errors.As(err, &u) {
 		why = u.Why
 	}
-	verb, after, may, button := "delete", "the file is still there", "change", database.DeleteButton
+	// The page puts the file's name and folder in the lead ("Couldn't delete "x.png" in the folder icons in HOPS's data
+	// folder: that folder links to …"); "Couldn't download" already says nothing was downloaded (review 3.6e-h J6).
+	a := actDelete
+	may := "change"
 	if download {
-		verb, after, may, button = "download", "nothing was downloaded", "read", database.DownloadButton
+		a, may = actDownload, "read"
 	}
-	lead := "Couldn't " + verb + " the file: "
-	next := ", then click " + button + " on its row again."
+	lead := "Couldn't " + a.verb + " the file: "
+	next := ", then click " + a.button + " on its row again."
 	switch why {
 	case FolderDenied:
-		return lead + "the folder it is in is a link to another place, and HOPS isn't allowed to open the folder it points " +
-			"to, so " + after + ". Check that HOPS may " + may + " that folder" + next
+		return lead + "HOPS isn't allowed to open the folder that folder links to" + a.after + ". Let HOPS " + may + " it" + next
 	case FolderUnopened:
-		return lead + "the folder it is in is a link to another place, and HOPS can't open the folder it points to, so " +
-			after + ". " + plainerr.DataFolderCheckSentence + next
+		return lead + "HOPS can't open the folder that folder links to" + a.after + ". Check where the link points" + next
 	}
-	return lead + "HOPS can't reach the folder it is in, which is a link to another place (a disk that isn't connected, " +
-		"say), so " + after + ". Check that the disk is connected" + next
+	return lead + "that folder links to a disk HOPS can't reach" + a.after + ". Check that the disk is connected" + next
 }
 
 // isOldFilePath: rel (forward slashes, as OldFiles gives it) is a path OldFiles may list: a temporary copy at the top of
@@ -529,18 +530,18 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil // already gone: what Delete was for
 	case err != nil:
-		return failure(leftoverDeleteFailed, "finding "+rel, err)
+		return failure(actDelete.failed("HOPS couldn't read it", s.linkedTop(rel)), "finding "+rel, err)
 	case info.Mode()&fs.ModeSymlink != 0 && slices.Contains(oldTopFolders, rel):
 		return ErrNoLeftover // an old folder at the top that is a link is the admin's (review 3.6e fixes G4): never deleted
 	case info.IsDir():
 		f, err := root.Open(name)
 		if err != nil {
-			return failure(leftoverDeleteFailed, "reading "+rel, err)
+			return failure(actDelete.failed("HOPS couldn't read it", s.linkedTop(rel)), "reading "+rel, err)
 		}
 		entries, err := f.ReadDir(1)
 		_ = f.Close() // only read
 		if err != nil && !errors.Is(err, io.EOF) {
-			return failure(leftoverDeleteFailed, "reading "+rel, err)
+			return failure(actDelete.failed("HOPS couldn't read it", s.linkedTop(rel)), "reading "+rel, err)
 		}
 		if len(entries) > 0 {
 			return ErrOldFolderNotEmpty // something is in it now: its files are listed one by one
@@ -557,7 +558,7 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 		return nil // gone meanwhile: what Delete was for
 	}
 	if err != nil {
-		return failure(leftoverDeleteFailed, "deleting "+rel, err)
+		return failure(actDelete.failed(deleteRefused(err), s.linkedTop(rel)), "deleting "+rel, err)
 	}
 	// The old folders it leaves empty go too (each is HOPS's old folder, never the data folder or the backups folder),
 	// inside the root it was deleted through; then the old folder at the top, unless it is a link (to another disk:
@@ -581,19 +582,44 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 var ErrOldFolderUnreachable = errors.New("the old folder the file is in is a link to a place HOPS can't reach")
 
 // oldFileAct is what is being done to an old file (Delete or Download), in the words a failure says it with (review
-// 3.6e-g H3): the step they share never says "delete" of a download.
-type oldFileAct struct{ verb, nothing, button string }
+// 3.6e-g H3): the step they share never says "delete" of a download. after is the effect worth saying after why
+// (Delete's "the file is still there"; "Couldn't download" already says nothing was downloaded: review 3.6e-h J6).
+type oldFileAct struct{ verb, after, button string }
 
 var (
-	actDelete   = oldFileAct{"delete", "nothing was deleted", database.DeleteButton}
-	actDownload = oldFileAct{"download", "nothing was downloaded", database.DownloadButton}
+	actDelete   = oldFileAct{"delete", ", so the file is still there", database.DeleteButton}
+	actDownload = oldFileAct{"download", "", database.DownloadButton}
 )
 
-// failed is a's failure for why, with HOPS's one data-folder sentence and the row's button to try again:
-// "couldn't download the file: HOPS couldn't read it, so nothing was downloaded. Check that …, then click … again".
-func (a oldFileAct) failed(why string) string {
-	return "couldn't " + a.verb + " the file: " + why + ", so " + a.nothing + ". " + plainerr.DataFolderCheckSentence +
-		", then click " + a.button + " on its row again"
+// failed is a's failure for why, with what to check and the row's button to try again: "couldn't delete the file: HOPS
+// couldn't delete it, so the file is still there. Check that …, then click … on its row again". What to check is HOPS's
+// one data-folder sentence, or, for a file in an old folder that is a link (linked), the folder the link points to: the
+// file isn't in the data folder (review 3.6e-h J4).
+func (a oldFileAct) failed(why string, linked bool) string {
+	check := plainerr.DataFolderCheckSentence
+	if linked {
+		check = "Check that HOPS can use the folder the link points to"
+	}
+	return "couldn't " + a.verb + " the file: " + why + a.after + ". " + check + ", then click " + a.button + " on its row again"
+}
+
+// deleteRefused is why removing a file failed, in plain words (review 3.6e-h J4): HOPS wasn't allowed to, or the
+// removal failed for another reason.
+func deleteRefused(err error) string {
+	if errors.Is(err, fs.ErrPermission) {
+		return "HOPS wasn't allowed to delete it"
+	}
+	return "HOPS couldn't delete it"
+}
+
+// linkedTop: rel is in an old folder at the top of the data folder that is a link (to another disk, say).
+func (s *BackupService) linkedTop(rel string) bool {
+	top, _, nested := strings.Cut(rel, "/")
+	if !nested {
+		return false
+	}
+	info, err := os.Lstat(filepath.Join(s.dataDir, top))
+	return err == nil && info.Mode()&fs.ModeSymlink != 0
 }
 
 // oldFileRoot opens the os.Root Delete (and Download) reach rel through, and rel's name in it: for a file in an old
@@ -612,15 +638,18 @@ func (s *BackupService) oldFileRoot(rel string, act oldFileAct) (root *os.Root, 
 		return root, name, top, nil
 	}
 	if !nested {
-		return nil, "", top, failure(act.failed("HOPS couldn't open its data folder"), "opening the data folder", err)
+		return nil, "", top, failure(act.failed("HOPS couldn't open the data folder", false), "opening the data folder", err)
 	}
 	if info, lerr := os.Lstat(rootDir); lerr == nil && info.Mode()&fs.ModeSymlink != 0 {
-		return nil, "", top, &Failure{What: act.failed("HOPS can't reach the folder it is in"), Technical: "opening " + top + " (a link): " + err.Error(),
-			Err: &OldFolderUnreachableError{Why: unreachableWhy(err), Err: err}} // never fs.ErrNotExist: can't reach is not gone
+		// Its words are OldFolderUnreachableAnswer's, by why (the api answers with those).
+		why := unreachableWhy(err)
+		return nil, "", top, &Failure{What: "c" + strings.TrimSuffix(OldFolderUnreachableAnswer(&OldFolderUnreachableError{Why: why}, act == actDownload), ".")[1:],
+			Technical: "opening " + top + " (a link): " + err.Error(),
+			Err:       &OldFolderUnreachableError{Why: why, Err: err}} // never fs.ErrNotExist: can't reach is not gone
 	} else if errors.Is(lerr, fs.ErrNotExist) {
 		return nil, "", top, fs.ErrNotExist
 	}
-	return nil, "", top, failure(act.failed("HOPS couldn't open the folder it is in"), "opening "+top, err)
+	return nil, "", top, failure(act.failed("HOPS couldn't open that folder", false), "opening "+top, err)
 }
 
 // removedTopOldFolder removes an empty old folder at the top of the data folder, never a link (its folder may be on
@@ -639,7 +668,8 @@ func (s *BackupService) removedTopOldFolder(top string) bool {
 // in HOPS's data folder can't be chosen from the admin's own computer, so it is downloaded first, from its row under
 // OldFilesHeading, then added on its Settings page. Written once (tenet 12, R28): the report's lines use it, and the
 // browser's Delete question its one-file words (KeepOldPicture). kind is an OldFile's Picture, "icon" or "background";
-// a picture only an older backup used is said by restoreDoesntUse instead (owner, 2026-12-10, review 3.6e-g H4).
+// a picture only an older backup used is said by OldBackupPictureRestore and its report lines instead (owner,
+// 2026-12-10, review 3.6e-g H4).
 func keepOldPictureWords(kind string, s some) string {
 	dl := "first download " + s.it() + " (" + database.DownloadButton + " on " + s.pick("its row", "each one's row") + ")"
 	files := s.pick("file", "files")
@@ -655,19 +685,24 @@ var KeepOldPicture = map[string]string{
 	"icon": keepOldPictureWords("icon", some{1}), "background": keepOldPictureWords("background", some{1}),
 }
 
-// restoreDoesntUse is what an old file only an older backup used (in the folder of deleted pictures HOPS kept for
-// backups, or with an added backup) means for a restore (owner, 2026-12-10, review 3.6e-g H4): a restore of an older
-// backup takes its pictures only from HOPS's own copies (restoredFolder; TestARestoreNeverTakesAPictureFromTheOldFolders),
-// so the file changes nothing for it, and what used a picture HOPS has no copy of restoreShows. Written once: the
-// report's lines and the list's Delete question (OldBackupPictureRestore, the browser's OLD_BACKUP_PICTURE_RESTORE).
-func restoreDoesntUse(s some) string {
-	return "A restore doesn't use " + s.pick("the file", "the files") + ": HOPS restores an older backup's pictures only " +
-		"from its own copies, so keeping or deleting " + s.it() + " changes nothing for a restore; what used a picture HOPS " +
-		"has no copy of " + restoreShows
+// What an old picture file only an older backup used (in the folder of deleted pictures HOPS kept for backups, or with
+// an added backup) means (owner, 2026-12-10, review 3.6e-g H4; shortened, review 3.6e-h): a restore of an older backup
+// takes its pictures only from HOPS's own copies (restoredFolder; TestARestoreNeverTakesAPictureFromTheOldFolders), so
+// the file changes nothing for it, and what used a picture HOPS has no copy of backupPictureShows. Written once: the
+// report's lines (copyUncheckedWords) and the list's Delete question (OldBackupPictureRestore).
+func backupPictureShows(s some) string {
+	return s.pick("shows the plain icon or background in its place", "shows the plain icons or backgrounds in their place")
 }
 
-// OldBackupPictureRestore is restoreDoesntUse for one file (wire.ts: OLD_BACKUP_PICTURE_RESTORE).
-var OldBackupPictureRestore = restoreDoesntUse(some{1})
+// OldBackupPictureRestore is the Delete question's words for an old picture file only an older backup used, by its
+// OwnCopy (wire.ts: OLD_BACKUP_PICTURE_RESTORE): whether HOPS has its own copy doesn't change what the admin does, but
+// only with no copy is the plain icon or background sure.
+var OldBackupPictureRestore = map[string]string{
+	OwnCopyNone: "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing: " +
+		"restoring that backup " + backupPictureShows(some{1}) + " either way, and the restore's report says where",
+	OwnCopyUnread: "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing for " +
+		"a restore",
+}
 
 // OpenOldPicture opens an old picture file for its row's Download (review 3.6e fixes G9): a plain file in one of the old
 // picture folders that the list may offer (isOldFilePath), reached through the same os.Root as Delete, so nothing
@@ -697,19 +732,19 @@ func (s *BackupService) OpenOldPicture(_ context.Context, rel string) (*os.File,
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, "", "", ErrNoLeftover
 	case err != nil:
-		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it"), "finding "+rel, err)
+		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it", s.linkedTop(rel)), "finding "+rel, err)
 	case !info.Mode().IsRegular():
 		return nil, "", "", ErrNoLeftover // a folder, a link or a pipe: never opened
 	}
 	f, err := root.Open(name)
 	if err != nil {
-		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it"), "opening "+rel, err)
+		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it", s.linkedTop(rel)), "opening "+rel, err)
 	}
 	head := make([]byte, sniffBytes)
 	n, err := io.ReadFull(f, head)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
 		_ = f.Close() // only read; the read's error is the one returned
-		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it"), "reading "+rel, err)
+		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it", s.linkedTop(rel)), "reading "+rel, err)
 	}
 	media := ""
 	if n > 0 {
@@ -721,7 +756,7 @@ func (s *BackupService) OpenOldPicture(_ context.Context, rel string) (*os.File,
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		_ = f.Close() // only read; the seek's error is the one returned
-		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it"), "reading "+rel, err)
+		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it", s.linkedTop(rel)), "reading "+rel, err)
 	}
 	return f, kind, mediaExt[media], nil
 }

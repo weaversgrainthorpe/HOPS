@@ -26,7 +26,7 @@ func TestAnOldPictureHOPSCantOpenForDownloadIsSaidAsADownload(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, _, err := f.s.OpenOldPicture(ctx, "icons/mine.png")
-	if w := plainOf(err); w != "couldn't download the file: HOPS couldn't read it, so nothing was downloaded. "+check+
+	if w := plainOf(err); w != "couldn't download the file: HOPS couldn't read it. "+check+
 		", then click the down-arrow button (Download) on its row again" {
 		t.Errorf("a file HOPS can't read: %q", w)
 	}
@@ -37,13 +37,13 @@ func TestAnOldPictureHOPSCantOpenForDownloadIsSaidAsADownload(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(folder, 0o755) })
 	_, _, _, err = f.s.OpenOldPicture(ctx, "icons/mine.png")
-	if w := plainOf(err); w != "couldn't download the file: HOPS couldn't open the folder it is in, so nothing was "+
-		"downloaded. "+check+", then click the down-arrow button (Download) on its row again" {
+	if w := plainOf(err); w != "couldn't download the file: HOPS couldn't open that folder. "+check+
+		", then click the down-arrow button (Download) on its row again" {
 		t.Errorf("a folder HOPS can't open: %q", w)
 	}
 	err = f.s.DeleteOldFile(ctx, "icons/mine.png")
-	if w := plainOf(err); w != "couldn't delete the file: HOPS couldn't open the folder it is in, so nothing was "+
-		"deleted. "+check+", then click the bin button (Delete) on its row again" {
+	if w := plainOf(err); w != "couldn't delete the file: HOPS couldn't open that folder, so the file is still there. "+check+
+		", then click the bin button (Delete) on its row again" {
 		t.Errorf("Delete in a folder HOPS can't open: %q", w)
 	}
 }

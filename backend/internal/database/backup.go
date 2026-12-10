@@ -1885,7 +1885,7 @@ func recoverInterrupted(dbPath string) (RestoreResult, bool, error) {
 			if rerr := os.Remove(pending); rerr != nil { // never retried silently
 				slog.Error("could not remove the undone restore either", "component", "backup", "file", pending, "error", rerr)
 				res.Detail = fmt.Sprintf("The restore that was undone couldn't be put aside or deleted: delete %s from HOPS's data "+
-					"folder (About HOPS, %s, shows where it is)", filepath.Base(pending), plainerr.AboutButtonWhere)
+					"folder %s", filepath.Base(pending), plainerr.DataFolderWhere)
 			} else {
 				res.Detail = "The restore that was undone couldn't be put aside, so it was deleted"
 			}
@@ -2001,8 +2001,7 @@ func (bm *BackupManager) RecordTempFilesLeft(err error) {
 	defer bm.mu.Unlock()
 	bm.tempLeft = &BackupProblem{Kind: ProblemTempFilesLeft, At: time.Now().UTC(),
 		Reason: "HOPS couldn't remove the temporary files an interrupted backup, upload, download or restore left in its data folder (" + plainerr.Reason(err) +
-			"). They take room but change nothing; HOPS tries again when it next starts. If this stays, check that HOPS can use its data folder; " +
-			"About HOPS (" + plainerr.AboutButtonWhere + ") shows where it is"}
+			"). They take room but change nothing; HOPS tries again when it next starts. If this stays, " + plainerr.DataFolderCheck}
 }
 
 // unreadableReason: a backup file that can't be opened (as against damaged).

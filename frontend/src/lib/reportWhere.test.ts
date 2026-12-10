@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { REPORT_WHERE, REPORT_ISSUE_LABEL, ABOUT_BUTTON_WHERE, REPORT_WITH_LOG_FILE, LOGS_HAVE_REASON, IF_IT_KEEPS_HAPPENING, LOG_FILE_WHERE, IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE } from '$lib/utils/reportWhere';
+import { REPORT_WHERE, REPORT_ISSUE_LABEL, ABOUT_BUTTON_WHERE, ABOUT_ICON_WHERE, REPORT_WITH_LOG_FILE, LOGS_HAVE_REASON, IF_IT_KEEPS_HAPPENING, LOG_FILE_WHERE, IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE } from '$lib/utils/reportWhere';
 
 // Review 3.6c list r18, R18-1 (R29 7, R5, tenet 12): every message that asks the reader to report a problem says where,
 // in one wording, one source per side: REPORT_WHERE here, plainerr.ReportWhere on the server (the same words).
@@ -59,7 +59,7 @@ function aboutPlaceRetyped(text: string, file = ''): string[] {
     const t = line.trim();
     if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*') || t.startsWith('<!--')) return;
     if (!ABOUT_PLACE_TYPED.test(line)) return;
-    if (file.endsWith(join('utils', 'reportWhere.ts')) && t === `export const ABOUT_BUTTON_WHERE = '${ABOUT_BUTTON_WHERE}';`) return;
+    if (file.endsWith(join('utils', 'reportWhere.ts')) && t === `export const ABOUT_ICON_WHERE = '${ABOUT_ICON_WHERE}';`) return;
     bad.push(`${i + 1}: ${t}`);
   });
   return bad;
@@ -88,6 +88,7 @@ describe('where to report a problem', () => {
   it("the server's wording is the same words, both constants", () => {
     const go = readFileSync(GO, 'utf8');
     expect(goConst(go, 'AboutButtonWhere')).toBe(ABOUT_BUTTON_WHERE);
+    expect(goConst(go, 'AboutIconWhere')).toBe(ABOUT_ICON_WHERE);
     expect(goConst(go, 'ReportWhere')).toBe(REPORT_WHERE);
     // Where HOPS's log is, for a report from the can't-start page (review R24-4).
     expect(goConst(go, 'ReportWithLogFile')).toBe(REPORT_WITH_LOG_FILE);
@@ -142,7 +143,9 @@ describe('where to report a problem', () => {
     expect(placeJoinedBadly("const a = 'Please report it in ' + REPORT_WHERE;")).toHaveLength(0);
     expect(aboutPlaceRetyped('<p>(About HOPS, the ⓘ in the top bar, shows where it is)</p>')).toHaveLength(1);
     expect(aboutPlaceRetyped("export const ABOUT_BUTTON_WHERE = 'the ⓘ in the top bar, or in its ☰ menu';", 'src/lib/other.ts')).toHaveLength(1);
-    expect(aboutPlaceRetyped("export const ABOUT_BUTTON_WHERE = 'the ⓘ in the top bar, or in its ☰ menu';", join('src', 'lib', 'utils', 'reportWhere.ts'))).toHaveLength(0);
+    expect(aboutPlaceRetyped("export const ABOUT_BUTTON_WHERE = 'the ⓘ in the top bar, or in its ☰ menu';", join('src', 'lib', 'utils', 'reportWhere.ts'))).toHaveLength(1);
+    expect(aboutPlaceRetyped("export const ABOUT_ICON_WHERE = 'ⓘ in the top bar';", join('src', 'lib', 'utils', 'reportWhere.ts'))).toHaveLength(0);
+    expect(aboutPlaceRetyped("export const ABOUT_ICON_WHERE = 'ⓘ in the top bar';", 'src/lib/other.ts')).toHaveLength(1);
     expect(aboutPlaceRetyped('<p>(About HOPS, {ABOUT_BUTTON_WHERE}, shows where it is)</p>')).toHaveLength(0);
     expect(aboutPlaceRetyped('// the ⓘ in the top bar')).toHaveLength(0);
     // Review 3.6c list r20, R20-1: the place however it is typed.

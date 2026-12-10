@@ -421,8 +421,6 @@ func (s *BackupService) Delete(ctx context.Context, name string) (*Swept, error)
 	return s.sweep(ctx), nil
 }
 
-const leftoverDeleteFailed = "couldn't delete the file. " + plainerr.DataFolderCheckSentence + ", then try again"
-
 // ErrNoLeftover: the leftover file isn't there any more, or has a row now.
 var ErrNoLeftover = errors.New("that file isn't there any more; reload the page")
 
@@ -482,7 +480,7 @@ func (s *BackupService) DeletePictureFileWithNoRow(ctx context.Context, name str
 	}
 	var n int
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM picture_files WHERE sha256 = ?`, sha).Scan(&n); err != nil {
-		return failure(leftoverDeleteFailed, "checking nothing uses "+name, err)
+		return failure(actDelete.failed("HOPS couldn't check that nothing uses it", false), "checking nothing uses "+name, err)
 	}
 	if n != 0 {
 		return ErrNoLeftover
@@ -522,11 +520,15 @@ func (s *BackupService) removeLeftover(path string) error {
 	if errors.Is(err, fs.ErrNotExist) || (err == nil && !info.Mode().IsRegular()) {
 		return ErrNoLeftover
 	}
+	// Said as an old file's Delete says it (review 3.6e-h J4, tenet 12): why, the file still there, and the row's
+	// button; the folder the link points to when its folder is a link (the backups folder on another disk, say).
+	dir, lerr := os.Lstat(filepath.Dir(path))
+	linked := lerr == nil && dir.Mode()&fs.ModeSymlink != 0
 	if err != nil {
-		return failure(leftoverDeleteFailed, "finding "+filepath.Base(path), err)
+		return failure(actDelete.failed("HOPS couldn't read it", linked), "finding "+filepath.Base(path), err)
 	}
 	if err := s.remove(path); err != nil {
-		return failure(leftoverDeleteFailed, "deleting "+filepath.Base(path), err)
+		return failure(actDelete.failed(deleteRefused(err), linked), "deleting "+filepath.Base(path), err)
 	}
 	return nil
 }

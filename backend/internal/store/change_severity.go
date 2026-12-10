@@ -73,6 +73,10 @@ func (c Change) LookAt() bool {
 			return true
 		}
 		return false
+	case ChangeCopyUnchecked:
+		// A picture file only an older backup used: HOPS and its restores never use it, so its line says "Nothing to do"
+		// and is one of those (review 3.6e-h: the level agrees with the words, R29 5).
+		return oldPictureKindOf(textOf(c.Old)) != "picture" || c.Reason == reasonUnsure
 	case ChangeOldTableMissing:
 		return c.Field != "server_secrets" && c.Field != "settings_once" && c.Field != "dismissed_notices"
 	case ChangeOldTableEmpty:

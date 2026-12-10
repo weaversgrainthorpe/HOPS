@@ -275,7 +275,7 @@ c.close()
 			await openBackups();
 			const report = page.locator('.server-notice').filter({ hasText: /HOPS restored a backup \(\d{1,2} \w{3} \d{4}, \d{2}:\d{2}\): / });
 			await expect(report).toHaveCount(1);
-			await expect(report).toContainText(/The same report is in the file "hops-restore-report-\d{4}-\d{2}-\d{2}-\d{6}\.txt", in the reports folder of HOPS's data folder \(About HOPS, .+, shows where it is\)\./);
+			await expect(report).toContainText(/The same report is in the file "hops-restore-report-\d{4}-\d{2}-\d{2}-\d{6}\.txt", in the reports folder of HOPS's data folder \(About HOPS, ⓘ in the top bar, shows where\)\./);
 			await expect(page.locator('.server-notice').filter({ hasText: 'changed how it stores your data' })).toHaveCount(0);
 			await expect(page.locator('.server-notice').filter({ hasText: 'was made before backups held the backgrounds list' })
 				.filter({ hasNotText: 'HOPS restored a backup' })).toHaveCount(0);

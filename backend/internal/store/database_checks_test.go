@@ -173,7 +173,7 @@ func TestWhatACheckCouldntRecordIsSaid(t *testing.T) {
 	// (a) The full check's time can't be written. Review 3.6d-fixes E3: on the first Check database ever no "Last full
 	// check" time is shown, so the words never point at an earlier one; the advice is HOPS's one wording for it (tenet 12).
 	const dataFolder = "HOPS records it at the next Check database; if this keeps happening, check that HOPS can use " +
-		"its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is)."
+		"its data folder (About HOPS, ⓘ in the top bar, shows where)."
 	noTime := "HOPS couldn't record when the latest Check database ran, so no \"Last full check\" time is shown. " +
 		"Nothing else is affected. " + dataFolder
 	earlier := "HOPS couldn't record when the latest Check database ran, so the \"Last full check\" time shown is an " +

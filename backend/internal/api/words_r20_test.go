@@ -6,7 +6,7 @@ import "testing"
 // ⓘ in the top bar or in its ☰ menu (Help and About move into ☰ when the bar is short of room).
 func TestDataFolderPointersSayWhereAboutIs(t *testing.T) {
 	for _, c := range []struct{ what, got, want string }{
-		{"check the data folder", checkDataFolder, "Check that HOPS can read and write its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is)."},
+		{"check the data folder", checkDataFolder, "Check that HOPS can read and write its data folder (About HOPS, ⓘ in the top bar, shows where)."},
 		{"where the data folder is shown", dataFolderHow, "About HOPS (the ⓘ in the top bar, or in its ☰ menu) shows where the data folder is"},
 	} {
 		if c.got != c.want {

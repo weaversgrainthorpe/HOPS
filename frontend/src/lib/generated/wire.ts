@@ -16,8 +16,8 @@ export const OWN_COPY = { none: "none", unread: "unread" } as const;
 /** How an old icon or background that may be the only copy is kept, by its picture kind; the report's lines say the same (Go: store.KeepOldPicture). */
 export const KEEP_OLD_PICTURE = { icon: "first download it (the down-arrow button (Download) on its row), then on Settings › Icons click Upload icons and choose the downloaded file", background: "first download it (the down-arrow button (Download) on its row), then on Settings › Backgrounds click Upload backgrounds and choose the downloaded file" } as const;
 
-/** What an old picture only an older backup used means for a restore, for its Delete question; the report's lines say the same (Go: store.OldBackupPictureRestore). */
-export const OLD_BACKUP_PICTURE_RESTORE = "A restore doesn't use the file: HOPS restores an older backup's pictures only from its own copies, so keeping or deleting it changes nothing for a restore; what used a picture HOPS has no copy of shows the plain icon or background, and the restore's report says where";
+/** The Delete question's words for an old picture only an older backup used, by whether HOPS has its own copy (none) or couldn't read the file (unread); the report's lines agree (Go: store.OldBackupPictureRestore). */
+export const OLD_BACKUP_PICTURE_RESTORE = { none: "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing: restoring that backup shows the plain icon or background in its place either way, and the restore's report says where", unread: "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing for a restore" } as const;
 
 /** The kinds of leftover file DELETE /api/backups/leftover takes (Go: store.LeftoverBackupFile, LeftoverPictureFile, LeftoverOldFile). */
 export const LEFTOVER_KINDS = { backupFile: "backup-file", pictureFile: "picture-file", oldFile: "old-file" } as const;

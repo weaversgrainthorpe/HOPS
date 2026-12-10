@@ -505,7 +505,8 @@ func (r *Router) handleBackupLeftover(w http.ResponseWriter, req *http.Request) 
 			writeJSONError(w, leftoverGoneText, http.StatusNotFound)
 		case err != nil:
 			logRaw("backups: couldn't delete a leftover file", err)
-			writeJSONError(w, "Couldn't delete the file: "+storePlain(err), http.StatusInternalServerError)
+			// The store's words are the whole answer, one lead (review 3.6e-h J4): "Couldn't delete the file: why, …".
+			writeJSONError(w, storePlain(err), http.StatusInternalServerError)
 		default:
 			writeJSON(w, map[string]interface{}{"success": true})
 		}
@@ -540,9 +541,9 @@ func (r *Router) handleBackupLeftover(w http.ResponseWriter, req *http.Request) 
 			writeJSONError(w, leftoverGoneText, http.StatusNotFound)
 		case err != nil:
 			logRaw("backups: couldn't delete an old file", err)
-			// HOPS's one data-folder sentence (review 3.6e F5; tenet 12), the room advice when the disk is full.
-			writeJSONError(w, "Couldn't delete the file: "+store.LeftoverWhy(err)+". "+plainerr.Capital(plainerr.DataFolderCheckFor(err))+
-				", then click "+database.DeleteButton+" on its row again.", http.StatusInternalServerError)
+			// The store's words are the whole answer, one lead, as Download's (review 3.6e-h J4): why, the file still
+			// there, what to check (the data folder, or the folder a linked old folder points to) and the row's button.
+			writeJSONError(w, storePlain(err), http.StatusInternalServerError)
 		default:
 			writeJSON(w, map[string]interface{}{"success": true})
 		}
@@ -670,6 +671,14 @@ func (r *Router) handleDownloadBackupTables(w http.ResponseWriter, req *http.Req
 		if errors.As(err, &dmg) {
 			slog.Error("backup download failed: the backup is damaged", "component", "backup", "name", name, "error", err)
 			writeJSONError(w, damagedText, http.StatusUnprocessableEntity)
+			return
+		}
+		if msg := storePlain(err); strings.HasPrefix(msg, "Couldn't ") && !errors.Is(err, store.ErrNoBackup) &&
+			!errors.Is(err, store.ErrNotABackupName) {
+			// The store's words already lead with what failed (review 3.6e-h: "Couldn't download the backup: …"):
+			// one lead, never two stacked.
+			logRaw("Couldn't make the backup file to download", err)
+			writeJSONError(w, msg, http.StatusInternalServerError)
 			return
 		}
 		writeBackupStoreError(w, err, "Couldn't make the backup file to download: ")

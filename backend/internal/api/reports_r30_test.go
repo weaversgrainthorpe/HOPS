@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -72,7 +71,7 @@ func TestTheReportsFileIsInTheDateAndTimeStyle(t *testing.T) {
 // R29-7: the notice says where the reports folder is (About HOPS shows the data folder), when the file is there and
 // when it couldn't be saved.
 func TestTheReportsNoticeSaysWhereTheDataFolderIs(t *testing.T) {
-	where := "(About HOPS, " + plainerr.AboutButtonWhere + ", shows where it is)"
+	where := "(About HOPS, ⓘ in the top bar, shows where)"
 	r, _, _ := tablesInstall(t, "v2_basic.v31.json")
 	r.SetUpgradeOutcome(UpgradeOutcome{})
 	rep := theReport(t, r.tablesNoticeList(time.Now()))

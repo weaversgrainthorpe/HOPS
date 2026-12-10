@@ -129,7 +129,7 @@ func TestAPicturesCheckThatCantReadTheFilesSaysSoInTheStartChecksLine(t *testing
 	if got := words[items[0].Kind](items[0]); got != "Your saved data: HOPS couldn't check it when it started, because HOPS "+
 		"couldn't read the files in its pictures folder. The database file itself was checked and is sound. To check it "+
 		"now: Settings › Database, click Check database; if it can't again, check that HOPS can use its data folder "+
-		"(About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is)" {
+		"(About HOPS, ⓘ in the top bar, shows where)" {
 		t.Errorf("%q", got)
 	}
 }

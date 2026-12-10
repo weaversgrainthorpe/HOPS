@@ -188,7 +188,7 @@ describe('BackupsPanel', () => {
     const text = (await screen.findByText(/^Deleted pictures couldn't be cleaned up \(/)).textContent!;
     expect(text).toMatch(/^Deleted pictures couldn't be cleaned up \(.+\): the disk is full\. /);
     expect(text.replace(/^.*?\): /, '')).toBe(
-      "the disk is full. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is)."
+      "the disk is full. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where)."
     );
   });
 
@@ -921,7 +921,7 @@ describe('BackupsPanel', () => {
     expect(deleteLeftoverPictures).toHaveBeenCalledWith(files);
     // B7: how many went, why the other didn't, and what to do.
     expect(await screen.findByText(
-      "Deleted 1 of 2 leftover pictures. Couldn't delete the other: the disk wouldn't let HOPS delete it. Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click Delete leftover pictures again."
+      "Deleted 1 of 2 leftover pictures. Couldn't delete the other: the disk wouldn't let HOPS delete it. Check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where), then click Delete leftover pictures again."
     )).toBeTruthy();
   });
 
@@ -975,7 +975,7 @@ describe('BackupsPanel', () => {
     expect((await screen.findByTestId('old-files-heading')).textContent).toBe('Old files HOPS no longer uses');
     expect(screen.getByRole('heading', { name: 'Old files HOPS no longer uses' })).toBeTruthy();
     expect(screen.getByTestId('old-files-intro').textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      "Files an older HOPS kept in its data folder, and temporary copies HOPS couldn't remove. HOPS no longer uses them. Most only take disk space, but a picture marked \"may be the only copy\" could be one you still want: its Delete question says what deleting it means. HOPS never deletes them by itself: to delete one, click the bin button (Delete) on its row."
+      "Files an older HOPS kept in its data folder, and temporary copies HOPS couldn't remove. HOPS no longer uses them. Most only take disk space, but a picture marked \"may be the only copy\" could be an icon or background you still want: its Delete question says how to keep it. HOPS never deletes them by itself: to delete one, click the bin button (Delete) on its row."
     );
     const rowOf = (p: string) => document.querySelector(`[data-old-file="${p}"]`) as HTMLElement;
     expect(rowOf(icon.path).textContent?.replace(/\s+/g, ' ')).toContain("router.png 2 KB · in the folder icons in HOPS's data folder");
@@ -995,7 +995,8 @@ describe('BackupsPanel', () => {
     const icon = { path: 'icons/mine.png', name: 'mine.png', in: 'icons', size: 2048, picture: 'icon', ownCopy: 'none', ext: 'png' };
     const bg = { path: 'backgrounds/sea.jpg', name: 'sea.jpg', in: 'backgrounds', size: 4096, picture: 'background', ownCopy: 'unread' };
     const attic = { path: 'attic/icons/x', name: 'x', in: 'attic/icons', size: 10, picture: 'picture', ownCopy: 'none', ext: 'png' };
-    listed({ backups: [backup], leftovers: { oldFiles: [sound, icon, bg, attic], backupFiles: [], pictureFiles: [] } });
+    const atticUnread = { path: 'backups/.images/b1/icons/y', name: 'y', in: 'backups/.images/b1/icons', size: 10, picture: 'picture', ownCopy: 'unread' };
+    listed({ backups: [backup], leftovers: { oldFiles: [sound, icon, bg, attic, atticUnread], backupFiles: [], pictureFiles: [] } });
     vi.mocked(confirm).mockResolvedValue(false);
     onTestFinished(() => void vi.mocked(confirm).mockResolvedValue(true));
     vi.mocked(deleteOldFile).mockClear();
@@ -1006,7 +1007,11 @@ describe('BackupsPanel', () => {
     expect(text(sound.path)).not.toContain('only copy');
     expect(text(icon.path)).toContain("in the folder icons in HOPS's data folder · may be the only copy of this icon: HOPS has none of its own");
     expect(text(bg.path)).toContain("may be the only copy of this background: HOPS couldn't read it to check for its own");
-    expect(text(attic.path)).toContain('may be the only copy of this picture: HOPS has none of its own');
+    // Owner 2026-12-10 (review 3.6e-h J5): a picture only an older backup used is never "the only copy": a calm note.
+    expect(text(attic.path)).not.toContain('only copy');
+    expect(text(attic.path)).toContain("in the folder attic/icons in HOPS's data folder · only an older backup used this; a restore doesn't use it");
+    expect(text(atticUnread.path)).not.toContain('only copy');
+    expect(text(atticUnread.path)).toContain("only an older backup used this; a restore doesn't use it");
     const asked = async (f: { name: string; path: string }) => {
       vi.mocked(confirm).mockClear();
       await fireEvent.click(within(rowOf(f.path)).getByRole('button', { name: `Delete "${f.name}"` }));
@@ -1020,7 +1025,10 @@ describe('BackupsPanel', () => {
       "HOPS couldn't read this file to check whether it has its own copy, so it may be the only copy of a background you uploaded. Delete it only once your backgrounds show as before: deleting it can't be undone."
     );
     expect(await asked(attic)).toBe(
-      "HOPS has no copy of this picture of its own, so this file may be the only copy of a picture one of your older backups used. A restore doesn't use the file: HOPS restores an older backup's pictures only from its own copies, so keeping or deleting it changes nothing for a restore; what used a picture HOPS has no copy of shows the plain icon or background, and the restore's report says where. Deleting it can't be undone."
+      "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing: restoring that backup shows the plain icon or background in its place either way, and the restore's report says where. Deleting it can't be undone."
+    );
+    expect(await asked(atticUnread)).toBe(
+      "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing for a restore. Deleting it can't be undone."
     );
     expect(deleteOldFile).not.toHaveBeenCalled();
     // Review 3.6e fixes G9: a row HOPS has no copy of has Download (the file is in HOPS's data folder, not on the admin's
@@ -1029,6 +1037,7 @@ describe('BackupsPanel', () => {
     expect(within(rowOf(bg.path)).queryByRole('button', { name: /^Download/ })).toBeNull();
     // Owner 2026-12-10 (review 3.6e-g H4): a picture only an older backup used has no Download.
     expect(within(rowOf(attic.path)).queryByRole('button', { name: /^Download/ })).toBeNull();
+    expect(within(rowOf(atticUnread.path)).queryByRole('button', { name: /^Download/ })).toBeNull();
     vi.mocked(downloadOldFile).mockClear();
     vi.mocked(downloadBlob).mockClear();
     await fireEvent.click(within(rowOf(icon.path)).getByRole('button', { name: 'Download "mine.png"' }));
@@ -1039,11 +1048,11 @@ describe('BackupsPanel', () => {
   it("an old file HOPS couldn't delete is said by its name and folder, with what to do; it stays listed", async () => {
     const icon = { path: 'icons/router.png', name: 'router.png', in: 'icons', size: 2048 };
     listed({ backups: [backup], leftovers: { oldFiles: [icon], backupFiles: [], pictureFiles: [] } });
-    vi.mocked(deleteOldFile).mockRejectedValueOnce(new Error("Couldn't delete the file: HOPS isn't allowed to change its data folder. Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click the bin button (Delete) on its row again."));
+    vi.mocked(deleteOldFile).mockRejectedValueOnce(new Error("Couldn't delete the file: HOPS wasn't allowed to delete it, so the file is still there. Check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where), then click the bin button (Delete) on its row again."));
     render(BackupsPanel);
     const row = (await screen.findByTestId('old-files')).querySelector('[data-old-file="icons/router.png"]') as HTMLElement;
     await fireEvent.click(within(row).getByRole('button', { name: 'Delete "router.png"' }));
-    const said = "Couldn't delete \"router.png\" in the folder icons in HOPS's data folder: HOPS isn't allowed to change its data folder. Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click the bin button (Delete) on its row again.";
+    const said = "Couldn't delete \"router.png\" in the folder icons in HOPS's data folder: HOPS wasn't allowed to delete it, so the file is still there. Check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where), then click the bin button (Delete) on its row again.";
     expect(await screen.findByText(said, { selector: '.alert-error' })).toBeTruthy();
     expect(document.querySelector('[data-old-file="icons/router.png"]')).toBeTruthy();
   });
@@ -1051,15 +1060,15 @@ describe('BackupsPanel', () => {
   // Review 3.6e-g H2: a failed Download is said by the file's name and folder, with one lead, as Delete's is.
   it("an old picture HOPS couldn't download is said by its name and folder, with one lead", async () => {
     const icon = { path: 'icons/mine.png', name: 'mine.png', in: 'icons', size: 2048, picture: 'icon', ownCopy: 'none', ext: 'png' };
-    const check = 'Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is)';
+    const check = 'Check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where)';
     const cases = [
       [
-        "Couldn't download the file: HOPS can't reach the folder it is in, which is a link to another place (a disk that isn't connected, say), so nothing was downloaded. Check that the disk is connected, then click the down-arrow button (Download) on its row again.",
-        "Couldn't download \"mine.png\" in the folder icons in HOPS's data folder: HOPS can't reach the folder it is in, which is a link to another place (a disk that isn't connected, say), so nothing was downloaded. Check that the disk is connected, then click the down-arrow button (Download) on its row again.",
+        "Couldn't download the file: that folder links to a disk HOPS can't reach. Check that the disk is connected, then click the down-arrow button (Download) on its row again.",
+        "Couldn't download \"mine.png\" in the folder icons in HOPS's data folder: that folder links to a disk HOPS can't reach. Check that the disk is connected, then click the down-arrow button (Download) on its row again.",
       ],
       [
-        `Couldn't download the file: HOPS couldn't read it, so nothing was downloaded. ${check}, then click the down-arrow button (Download) on its row again.`,
-        `Couldn't download "mine.png" in the folder icons in HOPS's data folder: HOPS couldn't read it, so nothing was downloaded. ${check}, then click the down-arrow button (Download) on its row again.`,
+        `Couldn't download the file: HOPS couldn't read it. ${check}, then click the down-arrow button (Download) on its row again.`,
+        `Couldn't download "mine.png" in the folder icons in HOPS's data folder: HOPS couldn't read it. ${check}, then click the down-arrow button (Download) on its row again.`,
       ],
     ];
     for (const [server, said] of cases) {
@@ -1101,8 +1110,8 @@ describe('BackupsPanel', () => {
   it("an old folder linked to a place HOPS can't reach says so, with what to do, and has no Delete", async () => {
     // Review 3.6e-g H7: each reason said truly, in the server's words.
     const away = { path: 'icons', name: 'icons', in: '', size: 0, unreachable: 'away', unreachableWords: "HOPS can't list the old files in it: check that the disk it is on is connected, then reload the page" };
-    const denied = { path: 'backgrounds', name: 'backgrounds', in: '', size: 0, unreachable: 'denied', unreachableWords: "HOPS isn't allowed to open the folder this link points to, so it can't list the old files in it: check that HOPS may read that folder, then reload the page" };
-    const other = { path: 'attic', name: 'attic', in: '', size: 0, unreachable: 'other', unreachableWords: "HOPS can't open the folder this link points to, so it can't list the old files in it: check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then reload the page" };
+    const denied = { path: 'backgrounds', name: 'backgrounds', in: '', size: 0, unreachable: 'denied', unreachableWords: "HOPS isn't allowed to open the folder this links to, so its old files can't be listed: let HOPS read that folder, then reload the page" };
+    const other = { path: 'attic', name: 'attic', in: '', size: 0, unreachable: 'other', unreachableWords: "HOPS can't open the folder this links to (a link to itself, say), so its old files can't be listed: check where the link points, then reload the page" };
     listed({ backups: [backup], leftovers: { oldFiles: [away, denied, other], backupFiles: [], pictureFiles: [] } });
     render(BackupsPanel);
     await screen.findByTestId('old-files');
@@ -1111,19 +1120,19 @@ describe('BackupsPanel', () => {
       "icons Link to a folder HOPS can't reach · in HOPS's data folder · HOPS can't list the old files in it: check that the disk it is on is connected, then reload the page"
     );
     expect(rowOf('backgrounds').textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      "backgrounds Link to a folder HOPS may not open · in HOPS's data folder · HOPS isn't allowed to open the folder this link points to, so it can't list the old files in it: check that HOPS may read that folder, then reload the page"
+      "backgrounds Link to a folder HOPS may not open · in HOPS's data folder · HOPS isn't allowed to open the folder this links to, so its old files can't be listed: let HOPS read that folder, then reload the page"
     );
     expect(rowOf('attic').textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      "attic Link to a folder HOPS can't open · in HOPS's data folder · HOPS can't open the folder this link points to, so it can't list the old files in it: check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then reload the page"
+      "attic Link to a folder HOPS can't open · in HOPS's data folder · HOPS can't open the folder this links to (a link to itself, say), so its old files can't be listed: check where the link points, then reload the page"
     );
     for (const p of ['icons', 'backgrounds', 'attic']) expect(within(rowOf(p)).queryByRole('button')).toBeNull();
   });
 
   it('old files that could not be looked for are shown as an error, never as none', async () => {
-    listed({ backups: [backup], leftovers: { oldFiles: [], oldFilesError: "HOPS couldn't look in its data folder for the old files it no longer uses. Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click Retry.", backupFiles: [], pictureFiles: [] } });
+    listed({ backups: [backup], leftovers: { oldFiles: [], oldFilesError: "HOPS couldn't look in its data folder for the old files it no longer uses. Check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where), then click Retry.", backupFiles: [], pictureFiles: [] } });
     render(BackupsPanel);
     const err = await screen.findByTestId('old-files-error');
-    expect(err.textContent).toContain("HOPS couldn't look in its data folder for the old files it no longer uses. Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click Retry.");
+    expect(err.textContent).toContain("HOPS couldn't look in its data folder for the old files it no longer uses. Check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where), then click Retry.");
     expect(within(err).getByRole('button', { name: 'Retry the old files' })).toBeTruthy();
     expect(screen.queryByTestId('old-files-heading')).toBeNull();
   });

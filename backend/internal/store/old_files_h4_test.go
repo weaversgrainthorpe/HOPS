@@ -61,40 +61,46 @@ WHERE p.event = 'restore' AND r.address LIKE '%icons/a.png'`); n != 1 {
 // or with an added backup) has no Download and no upload advice: its report line says what a restore really does,
 // and the list's Delete question says the same (OldBackupPictureRestore, the browser's OLD_BACKUP_PICTURE_RESTORE).
 func TestAPictureOnlyAnOlderBackupUsedIsSaidAsARestoreSeesIt(t *testing.T) {
-	const restore = "A restore doesn't use the file: HOPS restores an older backup's pictures only from its own copies, so " +
-		"keeping or deleting it changes nothing for a restore; what used a picture HOPS has no copy of shows the plain " +
-		"icon or background, and the restore's report says where"
-	if OldBackupPictureRestore != restore {
-		t.Fatalf("OldBackupPictureRestore:\n got %q\nwant %q", OldBackupPictureRestore, restore)
+	// Shortened (owner, 2026-12-10, review 3.6e-h): whether HOPS has its own copy doesn't change what the admin does.
+	if want := "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing: " +
+		"restoring that backup shows the plain icon or background in its place either way, and the restore's report says " +
+		"where"; OldBackupPictureRestore[OwnCopyNone] != want {
+		t.Fatalf("OldBackupPictureRestore none:\n got %q\nwant %q", OldBackupPictureRestore[OwnCopyNone], want)
+	}
+	if want := "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing " +
+		"for a restore"; OldBackupPictureRestore[OwnCopyUnread] != want {
+		t.Fatalf("OldBackupPictureRestore unread:\n got %q\nwant %q", OldBackupPictureRestore[OwnCopyUnread], want)
 	}
 	if _, ok := KeepOldPicture["picture"]; ok {
 		t.Fatal("a picture only an older backup used has words for keeping it by Download")
 	}
-	next := ". Nothing to do; if you don't need it, to delete it: Settings › Backups lists it under \"Old files HOPS no " +
-		"longer uses\", with the bin button (Delete)"
-	attic := "a file in the folder of deleted pictures HOPS kept for backups"
+	const free = "Nothing to do; to free the space, delete it on Settings › Backups under \"Old files HOPS no longer uses\""
+	const unused = "HOPS and its restores don't use it. " + free
+	lost := func(state string) string {
+		return "HOPS's data folder: HOPS's copy of a picture an older backup used is " + state + ". Restoring that backup " +
+			"shows the plain icon or background in its place, and the restore's report says where. Nothing to do. The old " +
+			"file left behind isn't used; to free the space, delete it on Settings › Backups under \"Old files HOPS no longer uses\""
+	}
 	for _, c := range []struct {
 		c    Change
 		want string
 	}{
-		{Change{Kind: ChangeCopyUnchecked, Old: "attic/icons/x", Reason: reasonCopyMissing}, "HOPS's data folder: HOPS's own " +
-			"copy of " + attic + " is missing, so HOPS kept the old file where it was. " + restore + next},
-		{Change{Kind: ChangeCopyUnchecked, Old: "attic/icons/x", Reason: reasonCopyDamaged}, "HOPS's data folder: HOPS's own " +
-			"copy of " + attic + " is damaged, so HOPS kept the old file where it was. " + restore + next},
-		{Change{Kind: ChangeCopyUnchecked, Old: "attic/icons/x", Reason: reasonChangedSince}, "HOPS's data folder: " + attic +
-			" changed after HOPS read it for the upgrade, so HOPS left it where it was and doesn't use it. " + restore + next},
+		{Change{Kind: ChangeCopyUnchecked, Old: "attic/icons/x", Reason: reasonCopyMissing}, lost("missing")},
+		{Change{Kind: ChangeCopyUnchecked, Old: "attic/icons/x", Reason: reasonCopyDamaged}, lost("damaged")},
+		{Change{Kind: ChangeCopyUnchecked, Old: "attic/icons/x", Reason: reasonChangedSince}, "HOPS's data folder: a picture " +
+			"file an older backup used changed during the upgrade, so HOPS left it where it was. " + unused},
 		{Change{Kind: ChangeCopyUnchecked, Old: "attic/backgrounds/y", Reason: reasonAppearedSince}, "HOPS's data folder: a " +
-			"file in the folder of deleted pictures HOPS kept for backups appeared after HOPS read the folder for the upgrade, " +
-			"so HOPS left it where it was and doesn't use it. " + restore + next},
+			"picture file an older backup used appeared during the upgrade, so HOPS left it where it was. " + unused},
 		{Change{Kind: ChangeCopyUnchecked, Old: "attic/icons/x", Reason: reasonOldUnreadable}, "HOPS's data folder: HOPS " +
-			"couldn't read " + attic + " to check its own copy, so it left the file where it was and doesn't use it. " +
-			restore + next},
-		{Change{Kind: ChangeCopyUnchecked, Old: "backups/.images/b/icons/z.png", Reason: reasonCopyMissing}, "HOPS's data " +
-			"folder: HOPS's own copy of a picture that came with one of your added backups is missing, so HOPS kept the old " +
-			"file where it was. " + restore + next},
+			"couldn't read a picture file an older backup used, so it left it where it was. " + unused},
+		{Change{Kind: ChangeCopyUnchecked, Old: "backups/.images/b/icons/z.png", Reason: reasonCopyMissing}, lost("missing")},
 	} {
 		if got := WordsFor(c.c); got != c.want {
 			t.Errorf("%s %s:\n got %q\nwant %q", c.c.Old, c.c.Reason, got, c.want)
+		}
+		// Its level agrees with its words: nothing to do (review 3.6e-h, R29 5).
+		if c.c.LookAt() {
+			t.Errorf("%s %s: a line to look at, but it says Nothing to do", c.c.Old, c.c.Reason)
 		}
 	}
 }

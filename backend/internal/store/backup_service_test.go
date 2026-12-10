@@ -227,7 +227,7 @@ func TestABackupHOPSMayNotWriteNamesTheDataFolderNotTheRoom(t *testing.T) {
 	}})
 	_, err := f.s.Make(context.Background(), backupByYou, "")
 	var fail *Failure
-	want := "Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is)"
+	want := "Check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where)"
 	if !errors.As(err, &fail) || !strings.Contains(fail.What, want) || strings.Contains(fail.What, "has room") {
 		t.Fatalf("Make = %v", err)
 	}

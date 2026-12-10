@@ -28,7 +28,7 @@ func TestLeftoverPicturesThatCantBeLookedForSayTheOneDataFolderSentence(t *testi
 		t.Fatal(err)
 	}
 	want := "couldn't look in the pictures folder for files nothing uses. Check that HOPS can use its data folder " +
-		"(About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click Retry"
+		"(About HOPS, ⓘ in the top bar, shows where), then click Retry"
 	if list.PictureFilesError != want {
 		t.Fatalf("words:\n got %q\nwant %q", list.PictureFilesError, want)
 	}

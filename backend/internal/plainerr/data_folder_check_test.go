@@ -34,7 +34,8 @@ func TestTheDiskRoomAdviceIsOnlyForAFullDisk(t *testing.T) {
 			t.Errorf("DataFolderCheckAtStartFor(%v) = %q, want the start page's sentence", err, got)
 		}
 	}
-	if DataFolderCheck != "check that HOPS can use its data folder (About HOPS, "+AboutButtonWhere+", shows where it is)" {
+	// The owner's words (2026-12-10, review 3.6e-h: "shorten everywhere").
+	if DataFolderCheck != "check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where)" {
 		t.Errorf("DataFolderCheck = %q", DataFolderCheck)
 	}
 	if DataFolderCheckSentence != Capital(DataFolderCheck) {

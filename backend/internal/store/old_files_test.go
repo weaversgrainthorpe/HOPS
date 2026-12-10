@@ -145,7 +145,7 @@ func TestAnOldFileThatCantBeDeletedIsSaid(t *testing.T) {
 	if err == nil || errors.Is(err, ErrNoLeftover) {
 		t.Fatalf("= %v", err)
 	}
-	if w := plainOf(err); !strings.Contains(w, "couldn't delete the file. "+plainerr.DataFolderCheckSentence) {
+	if w := plainOf(err); !strings.Contains(w, "couldn't delete the file: HOPS wasn't allowed to delete it, so the file is still there. "+plainerr.DataFolderCheckSentence) {
 		t.Fatalf("words: %q", w)
 	}
 	if LeftoverWhy(err) != "HOPS isn't allowed to change its data folder" {
@@ -174,7 +174,7 @@ func TestOldFilesThatCantBeReadAreNeverNone(t *testing.T) {
 		t.Fatalf("no error: %+v", list)
 	}
 	if w := plainOf(err); w != "HOPS couldn't look in its data folder for the old files it no longer uses. Check that HOPS can "+
-		"use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click Retry" {
+		"use its data folder (About HOPS, ⓘ in the top bar, shows where), then click Retry" {
 		t.Fatalf("words: %q", w)
 	}
 }

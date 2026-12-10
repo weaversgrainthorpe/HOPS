@@ -20,7 +20,15 @@ const LogsHaveReason = "Settings › Logs has the technical reason, until HOPS n
 // AboutButtonWhere is where About HOPS is opened, said one way everywhere (review 3.6c list r19, R19-1; R5, tenet 12):
 // its ⓘ button is in the top bar, and moves into the bar's ☰ menu when the bar is short of room (Navbar's helpInMenu).
 // The browser's twin is ABOUT_BUTTON_WHERE (lib/utils/reportWhere.ts), checked to be the same words.
-const AboutButtonWhere = "the ⓘ in the top bar, or in its ☰ menu"
+const AboutButtonWhere = "the " + AboutIconWhere + ", or in its ☰ menu"
+
+// AboutIconWhere is About HOPS's ⓘ, where it is in the top bar: the place itself, typed once (AboutButtonWhere and
+// DataFolderWhere are built from it). The browser's twin is ABOUT_ICON_WHERE.
+const AboutIconWhere = "ⓘ in the top bar"
+
+// DataFolderWhere is where HOPS's data folder is found, said one short way after the data folder is named (owner,
+// 2026-12-10, review 3.6e-h: "shorten everywhere"): About HOPS shows it. The browser's twin is DATA_FOLDER_WHERE.
+const DataFolderWhere = "(About HOPS, " + AboutIconWhere + ", shows where)"
 
 // ReportWhere is where to report a fault in HOPS, in the one wording every "please report it" uses (review 3.6c list
 // r18, R18-1; r19, R19-1; R29 7, R5, tenet 12): About HOPS's Report issue opens the issues page. A request joins it
@@ -171,10 +179,10 @@ const (
 // page's own sentence stands in for it.
 const (
 	DiskRoomCheck          = "check the disk HOPS keeps its data on has room"
-	DataFolderCheck        = "check that HOPS can use its data folder (About HOPS, " + AboutButtonWhere + ", shows where it is)"
+	DataFolderCheck        = "check that HOPS can use its data folder " + DataFolderWhere
 	DataFolderCheckAtStart = "check that HOPS is allowed to change its data folder and that the disk it is on is working"
 	// DataFolderCheckSentence is DataFolderCheck starting a sentence (a constant, for the words other constants make).
-	DataFolderCheckSentence = "Check that HOPS can use its data folder (About HOPS, " + AboutButtonWhere + ", shows where it is)"
+	DataFolderCheckSentence = "Check that HOPS can use its data folder " + DataFolderWhere
 )
 
 // diskFull: err's cause is known to be a full disk (or a used-up quota).

@@ -25,8 +25,8 @@ func TestDataFolderNoticesSayWhereAboutIs(t *testing.T) {
 	attic := shown(database.BackupProblem{Kind: database.ProblemAtticDeleteFailed, At: at, Reason: "the disk is full"})
 	t.Logf("NOTICE pictures HOPS couldn't clean up: %s", attic)
 	if want := "HOPS couldn't clean up deleted pictures (7 Dec 2026, 16:00): the disk is full. It tries again after the next " +
-		"backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in " +
-		"its ☰ menu, shows where it is)."; attic != want {
+		"backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, " +
+		"shows where)."; attic != want {
 		t.Errorf("pictures HOPS couldn't clean up:\n got %q\nwant %q", attic, want)
 	}
 
@@ -48,8 +48,8 @@ func TestDataFolderNoticesSayWhereAboutIs(t *testing.T) {
 	t.Logf("NOTICE temporary files HOPS couldn't remove: %s", left)
 	if want := "HOPS couldn't remove the temporary files an interrupted backup, upload, download or restore left in its data folder " +
 		"(HOPS isn't allowed to use a file in its data folder). They take room but change nothing; HOPS tries again when it next " +
-		"starts. If this stays, check that HOPS can use its data folder; About HOPS (the ⓘ in the top bar, or in its ☰ menu) shows " +
-		"where it is (7 Dec 2026, 16:00)."; left != want {
+		"starts. If this stays, check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where) (7 Dec 2026, " +
+		"16:00)."; left != want {
 		t.Errorf("temporary files HOPS couldn't remove:\n got %q\nwant %q", left, want)
 	}
 }

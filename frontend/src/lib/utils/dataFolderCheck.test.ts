@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { DATA_FOLDER_CHECK, DATA_FOLDER_CHECK_SENTENCE } from './reportWhere';
+import { DATA_FOLDER_CHECK, DATA_FOLDER_CHECK_SENTENCE, DATA_FOLDER_WHERE } from './reportWhere';
 
 // Review 3.6e-g H6 (tenet 12, R28): HOPS's one data-folder sentence is the same words on both sides.
 const GO = resolve(process.cwd(), '../backend/internal/plainerr/plainerr.go');
@@ -16,9 +16,10 @@ function goValue(src: string, name: string): string {
 describe('the data-folder sentence', () => {
   it('is the server\'s words, both forms', () => {
     const go = readFileSync(GO, 'utf8');
-    expect(DATA_FOLDER_CHECK).toBe('check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is)');
+    expect(DATA_FOLDER_CHECK).toBe('check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where)');
     expect(goValue(go, 'DataFolderCheck')).toBe(DATA_FOLDER_CHECK);
+    expect(goValue(go, 'DataFolderWhere')).toBe(DATA_FOLDER_WHERE);
     expect(goValue(go, 'DataFolderCheckSentence')).toBe(DATA_FOLDER_CHECK_SENTENCE);
-    expect(DATA_FOLDER_CHECK_SENTENCE).toBe('Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is)');
+    expect(DATA_FOLDER_CHECK_SENTENCE).toBe('Check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where)');
   });
 });

@@ -130,7 +130,7 @@ func aboutPlaceRetyped(path string, src []byte) []string {
 		if err != nil || !aboutPlaceTyped.MatchString(v) {
 			continue
 		}
-		if path == "internal/plainerr/plainerr.go" && v == AboutButtonWhereWords {
+		if path == "internal/plainerr/plainerr.go" && v == AboutIconWhereWords {
 			continue
 		}
 		bad = append(bad, t.at+": "+v)
@@ -164,6 +164,9 @@ func scan(path string, src []byte) []scanned {
 }
 
 func TestEveryReportSaysWhere(t *testing.T) {
+	if AboutIconWhere != AboutIconWhereWords || DataFolderWhere != "(About HOPS, "+AboutIconWhereWords+", shows where)" {
+		t.Errorf("AboutIconWhere = %q, DataFolderWhere = %q", AboutIconWhere, DataFolderWhere)
+	}
 	if AboutButtonWhere != AboutButtonWhereWords {
 		t.Errorf("AboutButtonWhere = %q, want %q", AboutButtonWhere, AboutButtonWhereWords)
 	}
@@ -217,6 +220,9 @@ func TestEveryReportSaysWhere(t *testing.T) {
 const (
 	ReportWhereWords      = "About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue"
 	AboutButtonWhereWords = "the ⓘ in the top bar, or in its ☰ menu"
+	// AboutIconWhereWords is the place itself, typed once in plainerr.go (AboutIconWhere; review 3.6e-h, owner
+	// 2026-12-10: the data folder's place is said shorter, from the same words).
+	AboutIconWhereWords = "ⓘ in the top bar"
 )
 
 // The scan catches what it is for, and lets through what it should.
@@ -265,7 +271,9 @@ func TestPlaceScansCanFail(t *testing.T) {
 	}{
 		{"x.go", `package x; const a = "(About HOPS, the ⓘ in the top bar, shows where it is)"`, 1},
 		{"x.go", `package x; const a = "the ⓘ in the top bar, or in its ☰ menu"`, 1},
-		{"internal/plainerr/plainerr.go", `package x; const a = "the ⓘ in the top bar, or in its ☰ menu"`, 0},
+		{"internal/plainerr/plainerr.go", `package x; const a = "the ⓘ in the top bar, or in its ☰ menu"`, 1},
+		{"internal/plainerr/plainerr.go", `package x; const a = "ⓘ in the top bar"`, 0},
+		{"internal/plainerr/plainerr.go", `package x; const a = "(About HOPS, ⓘ in the top bar, shows where)"`, 1},
 		{"internal/plainerr/plainerr.go", `package x; const a = "About HOPS (the ⓘ in the top bar) › Report issue"`, 1},
 		{"x.go", `package x; const a = "(About HOPS, " + plainerr.AboutButtonWhere + ", shows where it is)"`, 0},
 		{"x.go", "package x; // the ⓘ in the top bar\nconst a = 1", 0},

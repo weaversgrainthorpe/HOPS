@@ -99,11 +99,11 @@ func TestALinkedOldFolderHOPSCantFollowSaysWhy(t *testing.T) {
 
 // The words for each reason, exact (review 3.6e-g H7): "connect the disk" only when the place isn't there.
 func TestALinkedOldFolderHOPSCantFollowIsSaidByWhy(t *testing.T) {
-	const check = "Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is)"
+	// Review 3.6e-h J3: a link HOPS can't open for another reason is the link's fault: check where it points.
 	rows := map[string]string{
 		FolderAway:     "HOPS can't list the old files in it: check that the disk it is on is connected, then reload the page",
-		FolderDenied:   "HOPS isn't allowed to open the folder this link points to, so it can't list the old files in it: check that HOPS may read that folder, then reload the page",
-		FolderUnopened: "HOPS can't open the folder this link points to, so it can't list the old files in it: c" + check[1:] + ", then reload the page",
+		FolderDenied:   "HOPS isn't allowed to open the folder this links to, so its old files can't be listed: let HOPS read that folder, then reload the page",
+		FolderUnopened: "HOPS can't open the folder this links to (a link to itself, say), so its old files can't be listed: check where the link points, then reload the page",
 	}
 	for why, w := range rows {
 		if oldFolderRowWords[why] != w {
@@ -111,12 +111,12 @@ func TestALinkedOldFolderHOPSCantFollowIsSaidByWhy(t *testing.T) {
 		}
 	}
 	answers := map[string][2]string{
-		FolderAway: {"Couldn't delete the file: HOPS can't reach the folder it is in, which is a link to another place (a disk that isn't connected, say), so the file is still there. Check that the disk is connected, then click the bin button (Delete) on its row again.",
-			"Couldn't download the file: HOPS can't reach the folder it is in, which is a link to another place (a disk that isn't connected, say), so nothing was downloaded. Check that the disk is connected, then click the down-arrow button (Download) on its row again."},
-		FolderDenied: {"Couldn't delete the file: the folder it is in is a link to another place, and HOPS isn't allowed to open the folder it points to, so the file is still there. Check that HOPS may change that folder, then click the bin button (Delete) on its row again.",
-			"Couldn't download the file: the folder it is in is a link to another place, and HOPS isn't allowed to open the folder it points to, so nothing was downloaded. Check that HOPS may read that folder, then click the down-arrow button (Download) on its row again."},
-		FolderUnopened: {"Couldn't delete the file: the folder it is in is a link to another place, and HOPS can't open the folder it points to, so the file is still there. " + check + ", then click the bin button (Delete) on its row again.",
-			"Couldn't download the file: the folder it is in is a link to another place, and HOPS can't open the folder it points to, so nothing was downloaded. " + check + ", then click the down-arrow button (Download) on its row again."},
+		FolderAway: {"Couldn't delete the file: that folder links to a disk HOPS can't reach, so the file is still there. Check that the disk is connected, then click the bin button (Delete) on its row again.",
+			"Couldn't download the file: that folder links to a disk HOPS can't reach. Check that the disk is connected, then click the down-arrow button (Download) on its row again."},
+		FolderDenied: {"Couldn't delete the file: HOPS isn't allowed to open the folder that folder links to, so the file is still there. Let HOPS change it, then click the bin button (Delete) on its row again.",
+			"Couldn't download the file: HOPS isn't allowed to open the folder that folder links to. Let HOPS read it, then click the down-arrow button (Download) on its row again."},
+		FolderUnopened: {"Couldn't delete the file: HOPS can't open the folder that folder links to, so the file is still there. Check where the link points, then click the bin button (Delete) on its row again.",
+			"Couldn't download the file: HOPS can't open the folder that folder links to. Check where the link points, then click the down-arrow button (Download) on its row again."},
 	}
 	for why, w := range answers {
 		err := &Failure{Err: &OldFolderUnreachableError{Why: why}}

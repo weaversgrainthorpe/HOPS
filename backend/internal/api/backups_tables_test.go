@@ -914,8 +914,8 @@ func TestBackupsTablesOldFilesAreListedAndDeleted(t *testing.T) {
 	// A delete the disk refuses: why, and what to do; the file stays listed.
 	r.backups.SetHooks(store.BackupHooks{Remove: func(string) error { return &fs.PathError{Op: "remove", Path: tmp, Err: syscall.EACCES} }})
 	code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", map[string]any{"kind": "old-file", "name": tmp}, session, csrf)
-	if want := "Couldn't delete the file: HOPS isn't allowed to change its data folder. Check that HOPS can use its data folder " +
-		"(About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click the bin button (Delete) on its row again."; code != http.StatusInternalServerError || b["error"] != want {
+	if want := "Couldn't delete the file: HOPS wasn't allowed to delete it, so the file is still there. Check that HOPS can use its data folder " +
+		"(About HOPS, ⓘ in the top bar, shows where), then click the bin button (Delete) on its row again."; code != http.StatusInternalServerError || b["error"] != want {
 		t.Fatalf("a refused delete: %d %v", code, b)
 	}
 	r.backups.SetHooks(store.BackupHooks{})
@@ -1001,9 +1001,8 @@ func TestBackupsTablesAnOldFileHOPSCantReachIsNeverDeleted(t *testing.T) {
 		}
 		return
 	}
-	want := "Couldn't delete the file: HOPS can't reach the folder it is in, which is a link to another place (a disk that " +
-		"isn't connected, say), so the file is still there. Check that the disk is connected, then click the bin button " +
-		"(Delete) on its row again."
+	want := "Couldn't delete the file: that folder links to a disk HOPS can't reach, so the file is still there. Check that " +
+		"the disk is connected, then click the bin button (Delete) on its row again."
 	if code != http.StatusConflict || b["error"] != want {
 		t.Fatalf("got %d %q\nwant %d %q", code, b["error"], http.StatusConflict, want)
 	}
@@ -1048,14 +1047,13 @@ func TestBackupsTablesAnOldFolderHOPSMayNotOpenIsSaidSo(t *testing.T) {
 	if row == nil { // a dev build doesn't list the old folders yet
 		return
 	}
-	if row["unreachable"] != "denied" || row["unreachableWords"] != "HOPS isn't allowed to open the folder this link "+
-		"points to, so it can't list the old files in it: check that HOPS may read that folder, then reload the page" {
+	if row["unreachable"] != "denied" || row["unreachableWords"] != "HOPS isn't allowed to open the folder this links to, "+
+		"so its old files can't be listed: let HOPS read that folder, then reload the page" {
 		t.Fatalf("the row: %v", row)
 	}
 	code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", map[string]any{"kind": "old-file", "name": "icons/a.png"}, session, csrf)
-	want := "Couldn't delete the file: the folder it is in is a link to another place, and HOPS isn't allowed to open the " +
-		"folder it points to, so the file is still there. Check that HOPS may change that folder, then click the bin " +
-		"button (Delete) on its row again."
+	want := "Couldn't delete the file: HOPS isn't allowed to open the folder that folder links to, so the file is still " +
+		"there. Let HOPS change it, then click the bin button (Delete) on its row again."
 	if code != http.StatusConflict || b["error"] != want {
 		t.Fatalf("Delete: %d %q\nwant %q", code, b["error"], want)
 	}
@@ -1142,8 +1140,8 @@ func TestBackupsTablesAnOldPictureDownloadsAndNothingElse(t *testing.T) {
 		_ = os.Chmod(file, 0o600)
 		var b map[string]any
 		_ = json.Unmarshal(w.Body.Bytes(), &b)
-		want := "Couldn't download the file: HOPS couldn't read it, so nothing was downloaded. Check that HOPS can use its " +
-			"data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click the " +
+		want := "Couldn't download the file: HOPS couldn't read it. Check that HOPS can use its " +
+			"data folder (About HOPS, ⓘ in the top bar, shows where), then click the " +
 			"down-arrow button (Download) on its row again."
 		if w.Code != http.StatusInternalServerError || b["error"] != want {
 			t.Fatalf("unreadable: %d %q\nwant %q", w.Code, b["error"], want)

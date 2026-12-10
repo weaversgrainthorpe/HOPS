@@ -383,8 +383,7 @@ const (
 		"shown is an earlier one. Nothing else is affected. " + fullNotRecordedNext
 	fullNotRecordedNoTimeText = "HOPS couldn't record when the latest Check database ran, so no \"Last full check\" " +
 		"time is shown. Nothing else is affected. " + fullNotRecordedNext
-	fullNotRecordedNext = "HOPS records it at the next Check database; if this keeps happening, check that HOPS can " +
-		"use its data folder (About HOPS, " + plainerr.AboutButtonWhere + ", shows where it is)."
+	fullNotRecordedNext = "HOPS records it at the next Check database; if this keeps happening, " + plainerr.DataFolderCheck + "."
 	clearNotRecordedText = "A check found the database file sound, but HOPS couldn't update its record of damage, so " +
 		"a red notice saying the database is damaged may stay. Click Check database to try again; if it keeps " +
 		"happening, restart HOPS from Settings › Global settings."

@@ -42,7 +42,7 @@ func reportFileName(n store.ShownNotice) string {
 }
 
 // reportsWhere is the reports folder, as the reader knows it, and where to find it (R5; review r28-29, R29-7).
-const reportsWhere = "the reports folder of HOPS's data folder (About HOPS, " + plainerr.AboutButtonWhere + ", shows where it is)"
+const reportsWhere = "the reports folder of HOPS's data folder " + plainerr.DataFolderWhere
 
 // withReportFile ends report w's words with what it says about its file: where it is, that it couldn't be saved
 // there (a warning: the report on screen is whole, and Download keeps a copy), or that it is no longer there.

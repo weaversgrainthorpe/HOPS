@@ -321,16 +321,13 @@ func copyUncheckedWords(c Change, s some) (string, bool) {
 	}
 	it, place := s.it(), oldFilesListed(s)
 	where := s.pick("it where it was", "them where they were")
-	// A file only an older backup used: what it means for a restore, never upload advice (review 3.6e-g H4, H5).
-	backupOnly := oldPictureKindOf(rel) == "picture"
-	backupNext := restoreDoesntUse(s) + ". Nothing to do; if you don't need " + it + ", to delete " + it + ": " + place
+	// A file only an older backup used: what it means for a restore, never upload advice, and nothing to do (review
+	// 3.6e-g H4, H5; shortened, review 3.6e-h).
+	if oldPictureKindOf(rel) == "picture" && c.Reason != reasonUnsure {
+		return backupOnlyWords(c, s), true
+	}
 	switch c.Reason {
 	case reasonOldUnreadable:
-		if backupOnly {
-			return "HOPS's data folder: HOPS couldn't read " + what + " to check its own " + s.pick("copy", "copies") +
-				", so it left the " + s.pick("file where it was", "files where they were") + " and doesn't use " + it + ". " +
-				backupNext, true
-		}
 		return "HOPS's data folder: HOPS couldn't read " + what + " to check its own " + s.pick("copy", "copies") +
 			", so it left the " + s.pick("file where it was", "files where they were") + " and doesn't use " + it +
 			". Once your pictures show as before, to delete " + it + ": " + place, true
@@ -338,10 +335,6 @@ func copyUncheckedWords(c Change, s some) (string, bool) {
 		how := " changed after HOPS read " + it + " for the upgrade"
 		if c.Reason == reasonAppearedSince {
 			how = " appeared after HOPS read the folder for the upgrade"
-		}
-		if backupOnly {
-			return "HOPS's data folder: " + what + how + ", so HOPS left " + where + " and doesn't use " + it + ". " +
-				backupNext, true
 		}
 		// Only a picture is marked "may be the only copy", with Download (review 3.6e fixes G1): "if it is a picture".
 		return "HOPS's data folder: " + what + how + ", so HOPS left " + where + " and doesn't use " + it + ". To use " +
@@ -357,11 +350,35 @@ func copyUncheckedWords(c Change, s some) (string, bool) {
 		state = s.pick("is", "are") + " damaged"
 	}
 	lost := copyLostWords(rel, s)
-	if backupOnly {
-		lost = backupNext
-	}
 	return "HOPS's data folder: HOPS's own " + s.pick("copy", "copies") + " of " + what + " " + state + ", so HOPS kept the " +
 		"old " + s.pick("file where it was", "files where they were") + ". " + lost, true
+}
+
+// backupOnlyWords: old picture files only an older backup used that HOPS kept where they were (ChangeCopyUnchecked),
+// by reason. HOPS and its restores never use them, so there is nothing to do; deleting them only frees the space.
+func backupOnlyWords(c Change, s some) string {
+	it := s.it()
+	files := s.of("a", "picture file an older backup used", "picture files older backups used")
+	left := s.pick("it where it was", "them where they were")
+	free := "Nothing to do; to free the space, delete " + it + " on Settings › Backups under \"" + OldFilesHeading + "\""
+	unused := "HOPS and its restores don't use " + it + ". "
+	switch c.Reason {
+	case reasonOldUnreadable:
+		return "HOPS's data folder: HOPS couldn't read " + files + ", so it left " + left + ". " + unused + free
+	case reasonChangedSince:
+		return "HOPS's data folder: " + files + " changed during the upgrade, so HOPS left " + left + ". " + unused + free
+	case reasonAppearedSince:
+		return "HOPS's data folder: " + files + " appeared during the upgrade, so HOPS left " + left + ". " + unused + free
+	}
+	state := s.pick("is", "are") + " missing"
+	if c.Reason == reasonCopyDamaged {
+		state = s.pick("is", "are") + " damaged"
+	}
+	return "HOPS's data folder: HOPS's " + s.pick("copy of a picture an older backup used", "copies of "+counted.Text(s.n)+
+		" pictures older backups used") + " " + state + ". Restoring " + s.pick("that backup", "those backups") + " " +
+		backupPictureShows(s) + ", and the restore's report says where. Nothing to do. The old " +
+		s.pick("file left behind isn't used", "files left behind aren't used") + "; to free the space, delete " + it +
+		" on Settings › Backups under \"" + OldFilesHeading + "\""
 }
 
 // oldPictureKept is how old picture files left in the old icons or backgrounds folder (rel the first's path) are kept

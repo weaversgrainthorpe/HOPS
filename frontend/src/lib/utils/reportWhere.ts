@@ -8,9 +8,11 @@ export const REPORT_ISSUE_LABEL = 'Report issue';
 /**
  * Where About HOPS is opened, said one way everywhere (review 3.6c list r19, R19-1; R5, tenet 12): its ⓘ button is in
  * the top bar, and moves into the bar's ☰ menu when the bar is short of room (Navbar's helpInMenu). The server's twin
- * is plainerr.AboutButtonWhere, checked to be the same words (reportWhere.test.ts).
+ * is plainerr.AboutButtonWhere, checked to be the same words (reportWhere.test.ts). ABOUT_ICON_WHERE is the place
+ * itself, typed once (plainerr.AboutIconWhere).
  */
-export const ABOUT_BUTTON_WHERE = 'the ⓘ in the top bar, or in its ☰ menu';
+export const ABOUT_ICON_WHERE = 'ⓘ in the top bar';
+export const ABOUT_BUTTON_WHERE = `the ${ABOUT_ICON_WHERE}, or in its ☰ menu`;
 
 /**
  * Where to report a fault in HOPS, in the one wording every "please report it" uses (review 3.6c list r18, R18-1; r19,
@@ -21,10 +23,12 @@ export const REPORT_WHERE = `${ABOUT_LABEL} (${ABOUT_BUTTON_WHERE}) › ${REPORT
 
 /**
  * HOPS's one data-folder sentence, in what-to-do words (review 3.6e-g H6; R29, tenet 12): that HOPS must be able to use
- * its data folder, and where About HOPS says where it is. DATA_FOLDER_CHECK_SENTENCE starts a sentence. The server's
- * twins are plainerr.DataFolderCheck and DataFolderCheckSentence, checked to be the same words (dataFolderCheck.test.ts).
+ * its data folder, and where About HOPS says where it is (DATA_FOLDER_WHERE, shortened: owner, 2026-12-10, review
+ * 3.6e-h). DATA_FOLDER_CHECK_SENTENCE starts a sentence. The server's twins are plainerr.DataFolderWhere,
+ * DataFolderCheck and DataFolderCheckSentence, checked to be the same words (dataFolderCheck.test.ts).
  */
-export const DATA_FOLDER_CHECK = `check that HOPS can use its data folder (${ABOUT_LABEL}, ${ABOUT_BUTTON_WHERE}, shows where it is)`;
+export const DATA_FOLDER_WHERE = `(${ABOUT_LABEL}, ${ABOUT_ICON_WHERE}, shows where)`;
+export const DATA_FOLDER_CHECK = `check that HOPS can use its data folder ${DATA_FOLDER_WHERE}`;
 export const DATA_FOLDER_CHECK_SENTENCE = `C${DATA_FOLDER_CHECK.slice(1)}`;
 
 /**

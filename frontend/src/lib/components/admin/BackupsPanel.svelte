@@ -591,10 +591,17 @@
     return "Link to a folder HOPS can't reach";
   }
 
-  /** An old picture file that may be the only copy of its picture (review 3.6e F3): HOPS has no sound copy of its own,
-   *  or couldn't read the file to tell. The upgrade keeps such a file where it was, and its report line says so. */
-  function onlyCopy(f: OldFile): boolean {
-    return !!f.picture && (f.ownCopy === OWN_COPY.none || f.ownCopy === OWN_COPY.unread);
+  /** An old icon or background file that may be the only copy of its picture (review 3.6e F3): HOPS has no sound copy
+   *  of its own, or couldn't read the file to tell. The upgrade keeps such a file where it was, and its report line says
+   *  so. A picture only an older backup used is never marked so (backupOnly; owner, 2026-12-10, review 3.6e-h J5). */
+  function onlyCopy(f: OldFile): f is OldFile & { picture: 'icon' | 'background' } {
+    return (f.picture === 'icon' || f.picture === 'background') && (f.ownCopy === OWN_COPY.none || f.ownCopy === OWN_COPY.unread);
+  }
+
+  /** An old picture file only an older backup used, that HOPS has no sound copy of (or couldn't read): a restore never
+   *  uses the file, so its row says so calmly, with nothing to do (owner, 2026-12-10, review 3.6e-h J5). */
+  function backupOnly(f: OldFile): f is OldFile & { ownCopy: 'none' | 'unread' } {
+    return f.picture === 'picture' && (f.ownCopy === OWN_COPY.none || f.ownCopy === OWN_COPY.unread);
   }
 
   /** The row's note for an old picture file that may be the only copy of its picture. */
@@ -609,18 +616,15 @@
     if (f.link) {
       return "This link is removed from HOPS's data folder; what it points to isn't touched. HOPS no longer uses it. This can't be undone.";
     }
+    if (backupOnly(f)) {
+      // Only an older backup used it: deleting it changes nothing for a restore, as its report line says (owner,
+      // 2026-12-10, review 3.6e-g H4, 3.6e-h J5). No Download: a restore never uses it.
+      return `${OLD_BACKUP_PICTURE_RESTORE[f.ownCopy]}. Deleting it can't be undone.`;
+    }
     if (!onlyCopy(f)) {
       return `${f.folder ? 'This empty folder' : 'This file'} is removed from HOPS's data folder. HOPS no longer uses it. This can't be undone.`;
     }
-    const uploaded = f.picture === 'icon' ? 'an icon you uploaded' : f.picture === 'background' ? 'a background you uploaded' : 'a picture one of your older backups used';
-    if (f.picture !== 'icon' && f.picture !== 'background') {
-      // Only an older backup used it: what deleting it means for a restore, as its report line says (owner, 2026-12-10,
-      // review 3.6e-g H4). No Download: a restore never takes a picture from it.
-      const why = f.ownCopy === OWN_COPY.unread
-        ? "HOPS couldn't read this file to check whether it has its own copy, so it may be"
-        : 'HOPS has no copy of this picture of its own, so this file may be';
-      return `${why} the only copy of ${uploaded}. ${OLD_BACKUP_PICTURE_RESTORE}. Deleting it can't be undone.`;
-    }
+    const uploaded = f.picture === 'icon' ? 'an icon you uploaded' : 'a background you uploaded';
     if (f.ownCopy === OWN_COPY.unread) {
       // It can't be read, so it can't be downloaded either: as the upgrade's report line says, it goes once the pictures
       // show as before.
@@ -1226,7 +1230,7 @@
       <h3 class="sub-title" data-testid="old-files-heading">{OLD_FILES_HEADING}</h3>
       <p class="intro-line" data-testid="old-files-intro">
         Files an older HOPS kept in its data folder, and temporary copies HOPS couldn't remove. HOPS no longer uses them. Most only take disk
-        space, but a picture marked "may be the only copy" could be one you still want: its Delete question says what deleting it means. HOPS never
+        space, but a picture marked "may be the only copy" could be an icon or background you still want: its Delete question says how to keep it. HOPS never
         deletes them by itself: to delete one, click {DELETE_BUTTON} on its row.
       </p>
       <div class="backup-list" data-testid="old-files">
@@ -1243,7 +1247,7 @@
                 {:else if f.link}
                   {'Link'} &middot; <span class="kept">{oldFileWhere(f)}</span> &middot; <span class="kept">Delete removes only the link, not what it points to</span>
                 {:else}
-                  {f.folder ? 'Empty folder' : f.sizeUnknown ? "Size unknown (HOPS couldn't read it)" : sizeText(f.size)} &middot; <span class="kept">{oldFileWhere(f)}</span>{#if onlyCopy(f)}{' '}&middot; <span class="kept" data-testid="old-file-only-copy">{onlyCopyNote(f)}</span>{/if}
+                  {f.folder ? 'Empty folder' : f.sizeUnknown ? "Size unknown (HOPS couldn't read it)" : sizeText(f.size)} &middot; <span class="kept">{oldFileWhere(f)}</span>{#if onlyCopy(f)}{' '}&middot; <span class="kept" data-testid="old-file-only-copy">{onlyCopyNote(f)}</span>{:else if backupOnly(f)}{' '}&middot; <span class="kept" data-testid="old-file-backup-only">only an older backup used this; a restore doesn't use it</span>{/if}
                 {/if}
               </span>
             </div>
