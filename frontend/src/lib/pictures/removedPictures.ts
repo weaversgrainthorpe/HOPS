@@ -7,7 +7,7 @@
  * page shows it through the shared formatter.
  */
 import type { RemovedPicture, RemovedRecord } from '$lib/utils/api';
-import { iconPlace, backgroundPlace, type UsagePlace } from '$lib/usage/places';
+import { iconPlace, backgroundPlace, pictureBackgroundPlace, type UsagePlace } from '$lib/usage/places';
 import { formatCount } from '$lib/utils/formatCount';
 import { named } from '$lib/utils/untitled';
 import { downloadName } from '$lib/utils/download';
@@ -76,8 +76,17 @@ export function placesOf(row: RemovedPicture): UsagePlace[] {
 			out.push(iconPlace(u, i));
 		}
 	});
+	const today = new Set<string>();
 	(row.uses ?? []).forEach((u, i) => {
-		// A record of names as they were then (the new tables' lists): no Locate, since the place may be gone or renamed.
+		// The new tables' lists (owner, 2026-12-10): a place still there is today's place, with Locate (and Edit… on a
+		// tile or for a background) as the usage screens show it, once (a slideshow may have held the picture twice);
+		// one since deleted is named as it was then.
+		if (u.now) {
+			const p = row.picture === 'background' ? pictureBackgroundPlace(u.now, i) : iconPlace(u.now, i);
+			if (!today.has(p.key)) out.push({ ...p, key: `use:${p.key}` });
+			today.add(p.key);
+			return;
+		}
 		out.push({
 			key: `use:${i}`,
 			kind: 'record',

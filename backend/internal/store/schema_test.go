@@ -133,8 +133,9 @@ var wantTables = map[string]string{
 	// §2.13
 	"picture_removals": "id INTEGER, happened_at INTEGER, event TEXT, file_name TEXT, copied_icons INTEGER, " +
 		"copied_backgrounds INTEGER",
-	"removed_pictures":     "removal_id INTEGER, position INTEGER, kind TEXT, address TEXT, reason TEXT",
-	"removed_picture_uses": "removal_id INTEGER, position INTEGER, use_no INTEGER, dashboard TEXT, place TEXT",
+	"removed_pictures": "removal_id INTEGER, position INTEGER, kind TEXT, address TEXT, reason TEXT",
+	"removed_picture_uses": "removal_id INTEGER, position INTEGER, use_no INTEGER, dashboard TEXT, place TEXT, dashboard_id TEXT, " +
+		"tab_id TEXT, item_id TEXT, row_table TEXT, row_id INTEGER",
 	// §2.11 (phase 1.7, with the controller's rulings of 2026-11-28: A–H)
 	"scan": "id INTEGER, source TEXT, ranges TEXT, intensity TEXT, domain_tried TEXT, state TEXT, started_at INTEGER, " +
 		"finished_at INTEGER, progress_total INTEGER, progress_done INTEGER, failure TEXT, " +

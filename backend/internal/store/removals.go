@@ -10,7 +10,8 @@ import (
 
 // The removed-pictures lists (design §2.13; Task 195, reworked; feature ruling "Removed pictures list"):
 // what an upgrade, a restore, an import or Check database's Remove couldn't keep, and where each was used,
-// as it was then. Carried across a restore (decision 10). Shown on Settings › Database › Removed pictures.
+// named as it was then and with the ids of that thing (RemovalsNow reads them against today's data, for Locate).
+// Carried across a restore (decision 10). Shown on Settings › Database › Removed pictures.
 //
 // Keep rule: kept until the admin deletes it there; a pass that removed nothing writes no row. The list
 // has no cap: it is bounded by what the old data held (new data can't hold an outside picture).
@@ -44,8 +45,20 @@ type RemovedPicture struct {
 	Uses    []RemovedUse
 }
 
-// RemovedUse is where a removed picture was used, made from names at the time (a record, not a reference).
-type RemovedUse struct{ Dashboard, Place string }
+// RemovedUse is where a removed picture was used, made from names at the time, and which thing it was: at most one
+// of DashboardID, TabID and ItemID (a place on a dashboard: the dashboard, a tab, a tile or folder), or RowTable and
+// RowID (a row on a Settings page); none for one of Your icons or Your backgrounds (removed with its picture).
+type RemovedUse struct {
+	Dashboard, Place           string
+	DashboardID, TabID, ItemID string
+	RowTable                   string // one of removedUseRows
+	RowID                      int64
+	// Now is the place as it is today, while it is still there (RemovalsNow only; nil: gone, or not read).
+	Now *UsePlace
+}
+
+// removedUseRows are the Settings pages' rows a removed picture's use can be (useWords names each).
+var removedUseRows = []string{IconCategories, BackgroundCategories, "detectors"}
 
 // RecordRemoval writes a pass's list inside q (the conversion's or the check's own transaction), and
 // returns its id; a pass that removed nothing writes no row and returns 0. All of it, or (q rolled
@@ -80,8 +93,13 @@ VALUES (?, ?, ?, ?, ?)`, id, i, p.Kind, p.Address, p.Reason); err != nil {
 			return 0, failure(removalFailed, "adding removed picture "+strconv.Itoa(i), err)
 		}
 		for j, u := range p.Uses {
-			if _, err := q.ExecContext(ctx, `INSERT INTO removed_picture_uses (removal_id, position, use_no, dashboard, place)
-VALUES (?, ?, ?, ?, ?)`, id, i, j, u.Dashboard, u.Place); err != nil {
+			var row any
+			if u.RowTable != "" {
+				row = u.RowID
+			}
+			if _, err := q.ExecContext(ctx, `INSERT INTO removed_picture_uses (removal_id, position, use_no, dashboard, place,
+  dashboard_id, tab_id, item_id, row_table, row_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, i, j, u.Dashboard, u.Place,
+				nullText(u.DashboardID), nullText(u.TabID), nullText(u.ItemID), nullText(u.RowTable), row); err != nil {
 				return 0, failure(removalFailed, "adding where removed picture "+strconv.Itoa(i)+" was used", err)
 			}
 		}
@@ -125,12 +143,13 @@ ORDER BY removal_id, position`, func(s scanner) error {
 	}); err != nil {
 		return nil, failure(removalReadFailed, "reading the removed pictures", err)
 	}
-	if err := eachRow(ctx, q, `SELECT removal_id, position, dashboard, place FROM removed_picture_uses
+	if err := eachRow(ctx, q, `SELECT removal_id, position, dashboard, place, coalesce(dashboard_id, ''), coalesce(tab_id, ''),
+  coalesce(item_id, ''), coalesce(row_table, ''), coalesce(row_id, 0) FROM removed_picture_uses
 ORDER BY removal_id, position, use_no`, func(s scanner) error {
 		var id int64
 		var pos int
 		var u RemovedUse
-		if err := s.Scan(&id, &pos, &u.Dashboard, &u.Place); err != nil {
+		if err := s.Scan(&id, &pos, &u.Dashboard, &u.Place, &u.DashboardID, &u.TabID, &u.ItemID, &u.RowTable, &u.RowID); err != nil {
 			return err
 		}
 		i, ok := at[id]

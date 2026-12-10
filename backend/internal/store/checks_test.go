@@ -64,7 +64,7 @@ var fixture = []string{
 	`INSERT INTO helper_move_keys VALUES ('h1', x'dd')`,
 	`INSERT INTO picture_removals VALUES (1, 1, 'import', 'old.json', 0, 0)`,
 	`INSERT INTO removed_pictures VALUES (1, 0, 'icon', 'https://example.com/a.png', 'missing')`,
-	`INSERT INTO removed_picture_uses VALUES (1, 0, 0, 'Home', 'tab "Main" › tile "Plex"')`,
+	`INSERT INTO removed_picture_uses VALUES (1, 0, 0, 'Home', 'the icon category "Mine"', NULL, NULL, NULL, 'icon_categories', 1)`,
 	// §2.11: a thin built-in, a changed built-in stored whole (decision 9) and one of yours.
 	`INSERT INTO detectors VALUES (1, 'core/plex', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 0, NULL, 1, 1),
 		(2, 'core/sonarr', 'Sonarr', 'TV', 'icon', 1, 1, '/web', 'high', 1, 1, '0123456789abcdef', 1, 2),
@@ -255,6 +255,10 @@ var tableCases = []badCase{
 	{"helpers: a helper that said hello has connected", "helpers", "", "last_seen_at = NULL"},
 	{"picture_removals: file_name set exactly for an import", "picture_removals", "", "event = 'upgrade'"},
 	{"picture_removals: file_name set exactly for an import", "picture_removals", "", "file_name = NULL"},
+	{"removed_picture_uses: at most one thing", "removed_picture_uses", "", "item_id = 'x1'"},
+	{"removed_picture_uses: at most one thing", "removed_picture_uses", "", "row_table = NULL, row_id = NULL, dashboard_id = 'd1', tab_id = 't1'"},
+	{"removed_picture_uses: row_table and row_id set together", "removed_picture_uses", "", "row_id = NULL"},
+	{"removed_picture_uses: row_table and row_id set together", "removed_picture_uses", "", "row_table = NULL"},
 	// §2.11
 	{"scan: a range and an intensity exactly for a network scan, and Your domain only on one", "scan", "", "intensity = NULL"},
 	{"scan: a range and an intensity exactly for a network scan, and Your domain only on one", "scan", "", "ranges = NULL"},
@@ -436,8 +440,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 408: notice_items.kind, a fact HOPS's code names (Task R3.6c, batch-2 review C7);
 	// 409: upgrade_change_moved.kind, what a folder made bigger moved, named by its kind (Task R3.6c, review L9);
 	// 408: scan's "failure_detail only with a failure" went with the column (Task R3.6c fix round 28: nothing read it).
-	if len(names) != 408 {
-		t.Errorf("the schema has %d named rules, the design 408", len(names))
+	// 411: removed_picture_uses' row_table choice, "at most one thing" and "row_table and row_id set together" (Task
+	// R3.6d, review D6, owner 2026-12-10: Removed pictures keeps Locate).
+	if len(names) != 411 {
+		t.Errorf("the schema has %d named rules, the design 411", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

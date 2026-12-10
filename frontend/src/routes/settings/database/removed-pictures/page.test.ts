@@ -58,6 +58,33 @@ describe('Removed pictures', () => {
 		expect(await (calls[1][0] as Blob).text()).toContain('2026-11-27T14:02:00Z,When HOPS was updated,Icon,https://192.0.2.10/logo.png');
 	});
 
+	// Owner, 2026-12-10 (review 3.6d D6): on the new tables' lists, a place still there has Locate (and Edit… on a
+	// tile) by today's name; one deleted since is named as it was then, with no buttons.
+	it("the new tables' lists: Locate and Edit… for a tile still there, none for one deleted since", async () => {
+		const tables: RemovedRecord = {
+			...rec,
+			rows: [
+				{
+					address: 'https://192.0.2.10/logo.png',
+					why: "The site said this picture isn't there",
+					reason: 'missing',
+					picture: 'icon',
+					uses: [
+						{ dashboard: 'Home', place: 'tab "Main" › tile "Plex"', now: { kind: 'tile', id: 'e1', name: 'Jellyfin', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home', tabId: 't1', tab: 'Main' } },
+						{ dashboard: 'Home', place: 'tab "Main" › tile "Sonarr"' }
+					]
+				}
+			]
+		};
+		vi.mocked(getRemovedPictures).mockResolvedValue({ records: [tables], fetchedAt: 'x' });
+		render(Page);
+		const list = await screen.findByTestId('removed-pictures');
+		expect(screen.getByRole('button', { name: 'Locate Jellyfin' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Edit Jellyfin' })).toBeTruthy();
+		expect(list.textContent).toContain('On the dashboard "Home", named as it was then');
+		expect(screen.queryByRole('button', { name: /Sonarr/ })).toBeNull();
+	});
+
 	it('Delete asks the shared question, deletes and reads the list again', async () => {
 		vi.mocked(getRemovedPictures).mockResolvedValueOnce({ records: [rec], fetchedAt: 'x' }).mockResolvedValueOnce({ records: [], fetchedAt: 'y' });
 		vi.mocked(deleteRemovedPictures).mockResolvedValue();

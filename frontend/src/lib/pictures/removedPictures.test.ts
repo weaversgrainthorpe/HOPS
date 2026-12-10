@@ -57,13 +57,37 @@ describe('removed pictures', () => {
 		expect(lib[0]).toMatchObject({ kind: 'icon-library', name: 'Old', path: 'One of Your icons (removed from Settings › Icons)' });
 	});
 
-	it("the new tables' lists: each place named as it was then, with no Locate", () => {
-		const p = placesOf({ address: 'x', picture: 'icon', uses: [{ dashboard: 'Home', place: 'the tile "Router" on the "Main" tab' }, { place: 'Your icons › "Old"' }] });
+	// Owner, 2026-12-10 (review 3.6d D6): the list keeps Locate (and Edit… on a tile) for every place still there,
+	// by today's names; a place since deleted is named as it was then. (This test asserted no Locate before the ruling.)
+	it("the new tables' lists: a place still there has Locate by today's names; one since deleted is named as it was then", () => {
+		const tile = { kind: 'tile', id: 'e1', name: 'Router', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home', tabId: 't1', tab: 'Main', folderIds: ['g1'], folders: ['Full'] };
+		const p = placesOf({
+			address: 'x',
+			picture: 'icon',
+			uses: [
+				{ dashboard: 'Home', place: 'tab "Main" › folder "Full" › tile "Plex"', now: tile },
+				{ dashboard: 'Home', place: 'tab "Main" › folder "Full" › tile "Plex"', now: tile },
+				{ dashboard: 'Home', place: 'the tile "Router" on the "Main" tab' },
+				{ place: 'Your icons › "Old"' },
+				{ place: 'the icon category "Mine"', now: { kind: 'icon-category', id: 'yours:7', name: 'Mine', dashboardId: '', dashboard: '' } }
+			]
+		});
 		expect(p.map((x) => [x.name, x.path])).toEqual([
+			['Router', 'Home › Main › Full'],
 			['The tile "Router" on the "Main" tab', 'On the dashboard "Home", named as it was then'],
-			['Your icons › "Old"', 'Named as it was then']
+			['Your icons › "Old"', 'Named as it was then'],
+			['Mine', 'Icon category in Settings › Icons']
 		]);
-		expect(p.some((x) => x.locate || x.tile || x.settingsHref || x.dashboardPath !== undefined)).toBe(false);
+		expect(p[0].tile).toMatchObject({ id: 'e1', dashboardPath: '/home', tabId: 't1', folderIds: ['g1'] });
+		expect(p[3].settingsHref).toContain('category=yours%3A7');
+		for (const gone of [p[1], p[2]]) expect(gone.locate || gone.tile || gone.settingsHref || gone.dashboardPath !== undefined).toBeFalsy();
+
+		const bg = placesOf({
+			address: 'y',
+			picture: 'background',
+			uses: [{ dashboard: 'Home', place: 'tab "Main" › background', now: { kind: 'tab', id: 't1', name: 'Main', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home', tabId: 't1', tab: 'Main' } }]
+		});
+		expect(bg[0]).toMatchObject({ name: 'Home › Main', path: 'Tab', locate: { kind: 'tab', id: 't1' }, background: { kind: 'tab', id: 't1' } });
 	});
 
 	it('the text file: when (UTC, Z), why and where for each', () => {

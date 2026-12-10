@@ -3801,8 +3801,11 @@ The page has one list for each time it happened, newest first: when, and
 what brought it (*When HOPS was updated*, *When a backup was restored*, *When
 "home.json" was imported*, or *With Remove them in Check database*). Each
 picture shows its old address (any password or key in it is left out), why
-it was removed, and where it was used (dashboard › tab › folder › tile, or
-a background), with **Locate** (and **Edit…** for a tile). The reasons are
+it was removed, and where it was used (dashboard › tab › folder › tile, a
+background, an icon category or a detector). A place that is still there is
+named as it is now, with **Locate** (and **Edit…** for a tile or a
+background); a place deleted since is named as it was then, with nothing to
+locate. The reasons are
 plain: *The site said this picture isn't there*, *Couldn't reach the site*,
 *That address isn't a picture*, *It is bigger than the largest … allowed*,
 or *Ran out of time*.

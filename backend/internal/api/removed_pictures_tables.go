@@ -12,14 +12,15 @@ import (
 )
 
 // Settings › Database › Removed pictures on the new tables (phase 3.6d): the lists of pictures an upgrade, a restore
-// or an import couldn't keep (store.ListRemovals), each picture with why and where it was used, named as it was then
-// (a record, not a reference: no Locate). The answer keeps the page's shape (removedRecord, removedPicture), with the
-// places as the names they were (uses).
+// or an import couldn't keep (store.RemovalsNow), each picture with why and where it was used. A place still there is
+// sent as today's place (now), so the page offers Locate and Edit… as the usage screens do (owner, 2026-12-10); one
+// since deleted is named as it was then.
 
-// removedUse is where a removed picture was used, as it was named then.
+// removedUse is where a removed picture was used, as it was named then, and today's place while it is there.
 type removedUse struct {
-	Dashboard string `json:"dashboard,omitempty"`
-	Place     string `json:"place"`
+	Dashboard string          `json:"dashboard,omitempty"`
+	Place     string          `json:"place"`
+	Now       *store.UsePlace `json:"now,omitempty"`
 }
 
 // removedPictureTables is one removed picture as the page reads it.
@@ -57,7 +58,7 @@ func (r *Router) handleRemovedPicturesTables(w http.ResponseWriter, req *http.Re
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	list, err := store.ListRemovals(req.Context(), r.storeDB)
+	list, err := store.RemovalsNow(req.Context(), r.storeDB)
 	if err != nil {
 		logRaw("removed pictures: couldn't read the lists", err)
 		writeJSONError(w, storePlain(err), http.StatusInternalServerError)
@@ -72,7 +73,7 @@ func (r *Router) handleRemovedPicturesTables(w http.ResponseWriter, req *http.Re
 			row := removedPictureTables{Address: p.Address, Why: store.RemovalWhy(p.Reason), Reason: p.Reason, Picture: p.Kind,
 				Uses: make([]removedUse, 0, len(p.Uses))}
 			for _, u := range p.Uses {
-				row.Uses = append(row.Uses, removedUse{Dashboard: u.Dashboard, Place: u.Place})
+				row.Uses = append(row.Uses, removedUse{Dashboard: u.Dashboard, Place: u.Place, Now: u.Now})
 			}
 			rec.Rows = append(rec.Rows, row)
 		}

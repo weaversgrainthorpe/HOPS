@@ -397,7 +397,7 @@ func (r *FolderConverted) pointAt(table string, id int64, addr string) error {
 			return nil
 		}
 		r.note(Change{Kind: ChangePictureUseLost, Field: table, Old: name.String, New: shown(addr), Reason: u.change})
-		r.remove("icon", addr, u.removal, RemovedUse{Place: useWords[table] + " " + quotedText(nameOr(name.String))})
+		r.remove("icon", addr, u.removal, RemovedUse{Place: rowUseWords(table, name.String), RowTable: table, RowID: id})
 		return nil
 	}
 	choice, iconID, err := categoryIcon(r.ctx, r.tx, ptr)
@@ -868,6 +868,17 @@ func (r *FolderConverted) removals(event string, docChanges []Change, now int64)
 			docChanges[i].New = name // which of yours it used (review r30, R30-6)
 		}
 		use := RemovedUse{Dashboard: ch.Place.Dashboard, Place: placeText(ch.Place)}
+		// Which thing it is (ch.ID, the thing's own id, kept through the upgrade), so the list can Locate it while
+		// it is still there (owner, 2026-12-10).
+		switch ch.Place.Kind {
+		case PlaceDashboard:
+			use.DashboardID = ch.ID
+		case PlaceTab:
+			use.TabID = ch.ID
+		case "":
+		default:
+			use.ItemID = ch.ID
+		}
 		switch ch.Kind {
 		case ChangeOutsideRemoved:
 			r.remove(kind, addr, r.outside.why(list, addr).Reason, use)

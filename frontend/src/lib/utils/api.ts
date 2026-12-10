@@ -2276,15 +2276,19 @@ export interface RemovedPicture {
   picture: 'icon' | 'background';
   iconUses?: IconUse[];
   backgroundUses?: BackgroundUse[];
-  /** Where it was used, named as it was then (the new tables' lists: a record, so no Locate). */
+  /** Where it was used (the new tables' lists): named as it was then, and today's place while it is still there. */
   uses?: RemovedUse[];
   key?: string;
 }
 
-/** Where a removed picture was used, named as it was then: the dashboard, and the place on it. */
+/**
+ * Where a removed picture was used, named as it was then: the dashboard, and the place on it; `now` is that place
+ * today (today's names, the ids Locate and Edit… need), absent once it is deleted.
+ */
 export interface RemovedUse {
   dashboard?: string;
   place: string;
+  now?: UsePlace;
 }
 
 /** One pass's record: when, what brought it (upgrade, restore, import of `file`, check), what it did. */

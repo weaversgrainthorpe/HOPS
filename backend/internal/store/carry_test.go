@@ -61,7 +61,7 @@ INSERT INTO db_health (id, last_full_check_at, last_full_check, damaged_at, dama
   VALUES (1, 50, 'damaged', 55, 'full-check', 'page 7');
 INSERT INTO picture_removals (id, happened_at, event, copied_icons, copied_backgrounds) VALUES (1, 60, 'upgrade', 1, 0);
 INSERT INTO removed_pictures (removal_id, position, kind, address, reason) VALUES (1, 0, 'icon', 'https://example.com/x.png', 'unreached');
-INSERT INTO removed_picture_uses (removal_id, position, use_no, dashboard, place) VALUES (1, 0, 0, 'Home', 'tab "Home"');
+INSERT INTO removed_picture_uses (removal_id, position, use_no, dashboard, place, tab_id) VALUES (1, 0, 0, 'Home', 'tab "Home"', 'tab-1');
 INSERT INTO notices (id, kind, subject, raised_at, count) VALUES
   (1, 'restore-failed', 'hops-backup-live-1.db.gz', 70, 1), (2, 'sample-added', 'Live dashboard', 71, 1),
   (3, 'from-the-future', 'x', 72, 1), (4, 'older-unknown', 'same', 73, 1), (5, 'pictures-missing', 'restore', 74, 1);
@@ -217,8 +217,9 @@ func TestTheCarryKeepsTodaysFactsAndRollsTheDataBack(t *testing.T) {
 	wantRows(t, db, `SELECT count(*) FROM notices WHERE kind = 'damaged-before-restore'`, "0")
 	wantRows(t, db, `SELECT i.subject, i.detail FROM notice_items i JOIN notices n ON n.id = i.notice_id
 WHERE n.kind = 'restore-report' AND i.kind = 'damaged-before-restore'`, "full-check|page 7")
-	wantRows(t, db, `SELECT r.event, p.address, u.place FROM picture_removals r JOIN removed_pictures p ON p.removal_id = r.id
-JOIN removed_picture_uses u ON u.removal_id = r.id`, "upgrade|https://example.com/x.png|tab \"Home\"")
+	// With the thing it was (owner, 2026-12-10: the list keeps Locate while the place is there).
+	wantRows(t, db, `SELECT r.event, p.address, u.place, u.tab_id FROM picture_removals r JOIN removed_pictures p ON p.removal_id = r.id
+JOIN removed_picture_uses u ON u.removal_id = r.id`, "upgrade|https://example.com/x.png|tab \"Home\"|tab-1")
 	wantRows(t, db, `SELECT latest_version, latest_known_at FROM version_check`, "3.3.0|80")
 	// Notices: live's install and unknown kinds (live wins on the same kind and subject); the backup's data
 	// notices and unknown kinds stay; the backup's stale install notice and live's data notice don't; live's

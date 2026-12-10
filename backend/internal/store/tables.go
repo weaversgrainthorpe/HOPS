@@ -675,7 +675,9 @@ func removedPicturesTable() Table {
 	}, Keys: []string{"PRIMARY KEY (removal_id, position)"}}
 }
 
-// removedPictureUsesTable: where a removed picture was used, as it was then (a record, not a reference).
+// removedPictureUsesTable: where a removed picture was used, as it was then, and which thing that was (owner,
+// 2026-12-10: the list keeps Locate for a place still there). The ids have no foreign key: a record outlives its place,
+// and the list reads each against today's data (RemovalsNow).
 func removedPictureUsesTable() Table {
 	return Table{Name: "removed_picture_uses", Cols: []Col{
 		col("removal_id", "INTEGER NOT NULL"),
@@ -683,6 +685,16 @@ func removedPictureUsesTable() Table {
 		atLeast("use_no", "INTEGER NOT NULL", 0),
 		col("dashboard", "TEXT NOT NULL"),
 		col("place", "TEXT NOT NULL"), // made from names at the time
+		// The thing it was: a dashboard, a tab, or a tile or folder (its own id; empty = none of these).
+		col("dashboard_id", "TEXT"),
+		col("tab_id", "TEXT"),
+		col("item_id", "TEXT"),
+		// Or a row on a Settings page (an icon category, a background category, a detector).
+		choice("row_table", "TEXT", removedUseRows),
+		col("row_id", "INTEGER"),
+	}, Checks: []Check{
+		{"at most one thing", "(dashboard_id IS NOT NULL) + (tab_id IS NOT NULL) + (item_id IS NOT NULL) + (row_id IS NOT NULL) <= 1"},
+		{"row_table and row_id set together", "(row_table IS NULL) = (row_id IS NULL)"},
 	}, Keys: []string{
 		"FOREIGN KEY (removal_id, position) REFERENCES removed_pictures(removal_id, position) ON DELETE CASCADE",
 		"PRIMARY KEY (removal_id, position, use_no)",

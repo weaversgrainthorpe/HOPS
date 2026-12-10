@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,5 +55,56 @@ func TestRemovedPicturesAreReadFromTheNewTables(t *testing.T) {
 	}
 	if _, body, _ := getJSON(t, h, "/api/pictures/removed", session); len(body["records"].([]any)) != 0 {
 		t.Fatalf("%v", body)
+	}
+}
+
+// Removed pictures keeps Locate (owner, 2026-12-10, review 3.6d D6): a place still there is sent as today's place,
+// with today's names and the ids Locate and Edit… need; one since deleted is sent as it was then, with nothing to
+// locate; today's data that can't be read is the list's can't-load answer, never a list of places all gone.
+func TestRemovedPicturesSayTodaysPlaceWhileItIsThere(t *testing.T) {
+	_, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	ctx := context.Background()
+	// The fixture's tile "A" (e1), in the folder "Full" (g1) on the tab "Main" (t1) of "Home" (d1), renamed since.
+	const item, tab, dash = "e1", "t1", "d1"
+	if _, err := storeDB.ExecContext(ctx, `UPDATE items SET name = 'Router' WHERE id = ?`, item); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := storeDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.RecordRemoval(ctx, tx, store.Removal{At: 1_800_000_000_000, Event: "upgrade",
+		Pictures: []store.RemovedPicture{{Kind: "icon", Address: "https://pics.example.com/a.png", Reason: "unreached",
+			Uses: []store.RemovedUse{
+				{Dashboard: "Home", Place: `tab "Main" › folder "Full" › tile "A"`, ItemID: item},
+				{Dashboard: "Home", Place: `tab "Main" › tile "Deleted"`, ItemID: "tile-deleted-since"},
+			}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	session, _ := loginTestUserWithCSRF(t, h)
+	code, body, _ := getJSON(t, h, "/api/pictures/removed", session)
+	if code != http.StatusOK {
+		t.Fatalf("%d %v", code, body)
+	}
+	uses := body["records"].([]any)[0].(map[string]any)["rows"].([]any)[0].(map[string]any)["uses"].([]any)
+	live, gone := uses[0].(map[string]any), uses[1].(map[string]any)
+	now, _ := live["now"].(map[string]any)
+	if now == nil || now["kind"] != "tile" || now["id"] != item || now["name"] != "Router" || now["tabId"] != tab ||
+		now["dashboardId"] != dash || now["dashboardPath"] != "/d1" || fmt.Sprint(now["folderIds"]) != "[g1]" || live["place"] != `tab "Main" › folder "Full" › tile "A"` {
+		t.Fatalf("the tile still there isn't today's place: %v", live)
+	}
+	if _, has := gone["now"]; has || gone["place"] != `tab "Main" › tile "Deleted"` {
+		t.Fatalf("the deleted tile isn't named as it was then: %v", gone)
+	}
+
+	if _, err := storeDB.ExecContext(ctx, `ALTER TABLE items RENAME TO items_gone`); err != nil {
+		t.Fatal(err)
+	}
+	code, body, _ = getJSON(t, h, "/api/pictures/removed", session)
+	if code != http.StatusInternalServerError || !strings.Contains(fmt.Sprint(body["error"]), "Couldn't read the lists of removed pictures") {
+		t.Fatalf("today's places unreadable: %d %v", code, body)
 	}
 }
