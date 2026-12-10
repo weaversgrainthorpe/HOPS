@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // Phase 3.6e (review 3.6c list L2; 3.6c dispatch item 10): Settings › Backups lists, under OldFilesHeading, each old
@@ -202,7 +203,7 @@ func TestAnOldPictureThatMayBeTheOnlyCopyIsSaid(t *testing.T) {
 	ctx := context.Background()
 	putOld(t, f.dir, "icons/router.png", string(pngBytes("router"))) // HOPS's own copy is sound
 	putOld(t, f.dir, "icons/mine.png", string(pngBytes("mine")))     // HOPS keeps no such picture
-	putOld(t, f.dir, "backgrounds/sea.jpg", "sea") // not a picture (review 3.6e fixes G1): only disk space
+	putOld(t, f.dir, "backgrounds/sea.jpg", "sea")                   // not a picture (review 3.6e fixes G1): only disk space
 	putOld(t, f.dir, "backgrounds/lake.jpg", string(jpegBytes("lake")))
 	putOld(t, f.dir, "attic/icons/x", string(pngBytes("x")))
 	putOld(t, f.dir, "attic/index.json", "{}")
@@ -255,6 +256,11 @@ func TestAnOldPictureThatMayBeTheOnlyCopyIsSaid(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.Chmod(locked, 0o600) })
+		// Written since the last look (a new modification time), so it is read again (review 3.6e fixes G3).
+		later := time.Now().Add(time.Minute)
+		if err := os.Chtimes(locked, later, later); err != nil {
+			t.Fatal(err)
+		}
 		if got := byPath()["icons/mine.png"].OwnCopy; got != OwnCopyUnread {
 			t.Errorf("unreadable: ownCopy = %q, want %q", got, OwnCopyUnread)
 		}

@@ -1,6 +1,9 @@
 package store
 
-import "io/fs"
+import (
+	"io/fs"
+	"time"
+)
 
 // What an old moment HOPS can't read becomes: the one rule, written here and nowhere else.
 //
@@ -22,3 +25,8 @@ func backupSavedDate(info fs.FileInfo) int64 { return info.ModTime().UTC().UnixM
 
 // backupSavedDateWords ends the listing's line for a backup that goes by its file's saved date.
 const backupSavedDateWords = "so Settings › Backups shows it at the time its file was last saved"
+
+// changeMark is a file's saved date used only to tell whether the file changed since HOPS last read it (Settings ›
+// Backups' old files, review 3.6e fixes G3): never a moment HOPS shows, stores or compares with its own clock, so the
+// rule above holds. Read here, the one file that may read a file's saved date.
+func changeMark(info fs.FileInfo) time.Time { return info.ModTime() }

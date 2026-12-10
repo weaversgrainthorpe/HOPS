@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Review 3.6e fixes (G1–G9): the old files' list and its sister messages on Settings › Backups.
@@ -140,5 +141,50 @@ func TestOnlyAPictureTheUpgradeKeptIsMarkedMaybeTheOnlyCopy(t *testing.T) {
 		if m[rel] != w {
 			t.Errorf("with the report dismissed, %s: %q, want %q", rel, m[rel], w)
 		}
+	}
+}
+
+// G3: each old file's verdict is remembered by its path, size and modification time, so opening the page again (or a
+// window coming back into focus, or the list read again after each Delete) doesn't read every old picture again. A file
+// that changes is read again.
+func TestAnOldFilesVerdictIsRememberedUntilTheFileChanges(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	pic := pngBytes("mine, and the only copy")
+	putOld(t, f.dir, "icons/mine.png", string(pic))
+	p := filepath.Join(f.dir, "icons", "mine.png")
+	info, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked := func() string {
+		list, err := f.s.OldFiles(ctx)
+		if err != nil || len(list) != 1 {
+			t.Fatalf("%+v %v", list, err)
+		}
+		return list[0].OwnCopy
+	}
+	if got := marked(); got != OwnCopyNone {
+		t.Fatalf("first look: %q", got)
+	}
+	// The same size and modification time, other bytes (not a picture): the remembered verdict stands, so the file
+	// wasn't read again.
+	other := []byte(strings.Repeat("x", len(pic)))
+	if err := os.WriteFile(p, other, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(p, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if got := marked(); got != OwnCopyNone {
+		t.Fatalf("read again although nothing about it changed: %q", got)
+	}
+	// Its modification time changes: it is read again.
+	later := info.ModTime().Add(2 * time.Second)
+	if err := os.Chtimes(p, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if got := marked(); got != "" {
+		t.Fatalf("a changed file wasn't read again: %q", got)
 	}
 }

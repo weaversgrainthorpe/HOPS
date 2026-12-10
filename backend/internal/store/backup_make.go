@@ -168,6 +168,8 @@ type BackupService struct {
 	facts  backupFacts
 	made   map[string]bool // the reasons a backup was made for since HOPS started
 	checks *DatabaseChecks // the database check on this database (Checks)
+
+	oldFacts factsMemo // what reading each old file told (OldFiles; its own lock)
 }
 
 // BackupKeep is the Number of backups kept setting as the rotation uses it.

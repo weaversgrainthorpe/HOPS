@@ -12,6 +12,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
@@ -144,14 +146,16 @@ func (s *BackupService) OldFiles(ctx context.Context) ([]OldFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	seen := map[string]bool{}
 	for i := range out {
 		if err := ctx.Err(); err != nil {
 			return nil, failure(oldFilesFailed, "checking HOPS's own copies of the old pictures", err)
 		}
-		if err := s.ownCopyOf(ctx, &out[i], dropped); err != nil {
+		if err := s.ownCopyOf(ctx, &out[i], dropped, seen); err != nil {
 			return nil, err
 		}
 	}
+	s.oldFacts.keepOnly(seen)
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out, nil
 }
@@ -162,7 +166,7 @@ func (s *BackupService) OldFiles(ctx context.Context) ([]OldFile, error) {
 // picture with the same bytes, whose file in pictures/ holds exactly those bytes), and that no line of the upgrade's
 // report called "not kept" (dropped). A file HOPS can't read may be one too (OwnCopyUnread). Anything else (a file that
 // isn't a picture, one the report said wasn't kept) only takes disk space, as its line says.
-func (s *BackupService) ownCopyOf(ctx context.Context, f *OldFile, dropped map[string]bool) error {
+func (s *BackupService) ownCopyOf(ctx context.Context, f *OldFile, dropped, seen map[string]bool) error {
 	if f.Folder || f.Link || f.Unreachable || f.Path == oldAtticDir+"/"+oldAtticIndex || dropped[f.Path] {
 		return nil
 	}
@@ -187,7 +191,7 @@ func (s *BackupService) ownCopyOf(ctx context.Context, f *OldFile, dropped map[s
 	}
 	var sha, media string
 	if err == nil {
-		sha, media, _, err = readFingerprint(p)
+		sha, media, err = s.oldFacts.of(p, info, seen)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil // gone meanwhile
@@ -206,12 +210,65 @@ func (s *BackupService) ownCopyOf(ctx context.Context, f *OldFile, dropped map[s
 	case err != nil:
 		return failure(oldFilesFailed, "checking HOPS's own copy of "+f.Path, err)
 	default:
-		if got, _, _, err := readFingerprint(filepath.Join(s.dataDir, newPicturesDir, fileName(sha, stored))); err == nil && got == sha {
-			return nil // HOPS's own copy is sound
+		own := filepath.Join(s.dataDir, newPicturesDir, fileName(sha, stored))
+		if oi, err := os.Stat(own); err == nil && oi.Mode().IsRegular() {
+			if got, _, err := s.oldFacts.of(own, oi, seen); err == nil && got == sha {
+				return nil // HOPS's own copy is sound
+			}
 		}
 	}
 	f.Picture, f.OwnCopy = kind, OwnCopyNone
 	return nil
+}
+
+// oldFileFacts is what reading a file told: its fingerprint and the kind of picture it is, as it was at its size and
+// modification time.
+type oldFileFacts struct {
+	size       int64
+	mod        time.Time
+	sha, media string
+}
+
+// factsMemo remembers each old file's oldFileFacts (and of HOPS's own copy it was checked against) by its path, size and
+// modification time (review 3.6e fixes G3): Settings › Backups reads its list on opening, on each return to the window
+// and after each Delete, and on a Pi Zero reading every old picture again each time would take seconds. A file whose
+// size or modification time changed is read again; one no longer listed is forgotten.
+type factsMemo struct {
+	mu sync.Mutex
+	m  map[string]oldFileFacts
+}
+
+// of is p's fingerprint and picture kind (info is p's, just looked at), remembered or read; seen notes p.
+func (m *factsMemo) of(p string, info fs.FileInfo, seen map[string]bool) (sha, media string, err error) {
+	seen[p] = true
+	m.mu.Lock()
+	ff, ok := m.m[p]
+	m.mu.Unlock()
+	if ok && ff.size == info.Size() && ff.mod.Equal(changeMark(info)) {
+		return ff.sha, ff.media, nil
+	}
+	sha, media, _, err = readFingerprint(p)
+	if err != nil {
+		return "", "", err
+	}
+	m.mu.Lock()
+	if m.m == nil {
+		m.m = map[string]oldFileFacts{}
+	}
+	m.m[p] = oldFileFacts{size: info.Size(), mod: changeMark(info), sha: sha, media: media}
+	m.mu.Unlock()
+	return sha, media, nil
+}
+
+// keepOnly forgets every file not in seen.
+func (m *factsMemo) keepOnly(seen map[string]bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for p := range m.m {
+		if !seen[p] {
+			delete(m.m, p)
+		}
+	}
 }
 
 // droppedByUpgrade are the old files a line of an upgrade's report (or a later start's) says the upgrade chose not to
