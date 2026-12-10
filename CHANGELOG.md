@@ -743,8 +743,8 @@ background picker and message in HOPS look and read the same.
   of its own is marked *may be the only copy*, with the down-arrow button
   (**Download**), so it can be added again with **Upload icons** or
   **Upload backgrounds**. The download is named after the picture's name
-  where HOPS still knows it (*Router.png*); where it doesn't, its row's
-  **Delete** question says to rename it after uploading it. A picture only
+  where HOPS still knows it (*Router.png*); where it doesn't, its row says
+  to rename it after uploading it. A picture only
   an older backup used has no **Download**: a restore never uses it.
   Deleting one that is already gone just takes it off the list; one that
   can't be deleted says why and what to do.

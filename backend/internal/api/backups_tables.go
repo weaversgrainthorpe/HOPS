@@ -289,13 +289,13 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	case list.FolderMissing && len(list.Backups) > 0:
 		// Said whenever the folder is gone, rows or not: every row's file is then missing (B2).
 		problems = append(problems, store.BackupProblem{Kind: ProblemNoBackups, At: hopstime.Stamp(now), Reason: "HOPS's backups folder " +
-			"isn't in its data folder, so none of the backups listed below can be restored or downloaded " + plainerr.DataFolderWhere +
-			". If it was moved, or the disk it is on isn't connected, put it back and reload this page. If it is gone for " +
+			"isn't in its data folder " + plainerr.DataFolderWhere + ", so none of the backups listed below can be restored or " +
+			"downloaded. If it was moved, or the disk it is on isn't connected, put it back and reload this page. If it is gone for " +
 			"good, Create backup, above, makes the folder again with a new backup."})
 	case usable == 0 && !pending && facts.Backup == nil:
 		reason := "There are no backups, though HOPS takes one every time it starts and before every save. If you didn't delete them all, check that its backups folder is still in its data folder " + plainerr.DataFolderWhere + ". Create backup, above, makes one now."
 		if list.FolderMissing {
-			reason = "HOPS's backups folder is missing from its data folder, so there are no backups " + plainerr.DataFolderWhere + ". Create backup, above, makes the folder again with a new backup."
+			reason = "HOPS's backups folder is missing from its data folder " + plainerr.DataFolderWhere + ", so there are no backups. Create backup, above, makes the folder again with a new backup."
 		} else if len(list.Backups) > 0 || len(list.FilesWithNoRow) > 0 {
 			reason = "There are no backups HOPS can restore: the ones listed are files HOPS has no details of, or backups whose " +
 				"file is gone, though HOPS takes one every time it starts and before every save. Create backup, above, makes one now."

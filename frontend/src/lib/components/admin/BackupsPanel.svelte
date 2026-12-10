@@ -613,9 +613,12 @@
 
   /** The row's note for an old picture file that may be the only copy of its picture. */
   function onlyCopyNote(f: OldFile): string {
-    return f.ownCopy === OWN_COPY.unread
-      ? `may be the only copy of this ${f.picture}: HOPS couldn't read it to check for its own`
-      : `may be the only copy of this ${f.picture}: HOPS has none of its own`;
+    if (f.ownCopy === OWN_COPY.unread) return `may be the only copy of this ${f.picture}: HOPS couldn't read it to check for its own`;
+    // Where HOPS doesn't know its picture's name, the row itself says to rename it after uploading it: the Download tip
+    // shows only on hover (review 3.6e-j L1; its Delete question says why, RENAME_OLD_PICTURE).
+    return f.pictureName
+      ? `may be the only copy of this ${f.picture}: HOPS has none of its own`
+      : `may be the only copy of this ${f.picture}: HOPS has none of its own, nor its name: rename it after uploading it`;
   }
 
   /** Delete's question for one old file: what deleting it loses, and for a picture that may be the only copy, how to keep it. */
@@ -1147,7 +1150,7 @@
                 <span class="unchecked-note" data-testid="backup-unchecked">Made while HOPS couldn't check its database, so it may hold the same damage.</span>
               {/if}
               {#if backup.fileMissing}
-                <span class="backup-problem" data-testid="backup-file-missing"><Icon icon="mdi:alert-circle-outline" width="16" /> This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back there {DATA_FOLDER_WHERE} and reload this page. If it is gone for good, {DELETE_BUTTON} on this row takes it off the list.</span>
+                <span class="backup-problem" data-testid="backup-file-missing"><Icon icon="mdi:alert-circle-outline" width="16" /> This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back in the backups folder in HOPS's data folder {DATA_FOLDER_WHERE} and reload this page. If it is gone for good, {DELETE_BUTTON} on this row takes it off the list.</span>
               {/if}
             </div>
             <div class="backup-actions">

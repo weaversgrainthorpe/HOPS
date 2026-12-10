@@ -105,10 +105,10 @@ func TestAnOldPictureCarriesItsPicturesNameWhereHOPSKnowsIt(t *testing.T) {
 // in words written once (the browser's RENAME_OLD_PICTURE).
 func TestTheWordsForRenamingAnOldPictureAreWrittenOnce(t *testing.T) {
 	want := map[string]string{
-		"icon": "HOPS doesn't know this icon's name, so Upload icons names it after this file: rename it with its Edit… " +
-			"on Settings › Icons",
-		"background": "HOPS doesn't know this background's name, so Upload backgrounds names it after this file: rename " +
-			"it with its Edit… on Settings › Backgrounds",
+		"icon": "HOPS doesn't know its name, so Upload icons names it after the file: rename it with its Edit… on " +
+			"Settings › Icons",
+		"background": "HOPS doesn't know its name, so Upload backgrounds names it after the file: rename it with its " +
+			"Edit… on Settings › Backgrounds",
 	}
 	for k, w := range want {
 		if RenameOldPicture[k] != w {

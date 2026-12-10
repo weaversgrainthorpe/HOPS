@@ -636,7 +636,7 @@ func listingProblems(backups []database.BackupInfo, listing database.BackupListi
 		}
 		reason := "There are no backups, though HOPS takes one every time it starts and before every save. If you didn't delete them all, check that its backups folder is still in its data folder " + plainerr.DataFolderWhere + ". Create backup, above, makes one now."
 		if listing.FolderMissing {
-			reason = "HOPS's backups folder is missing from its data folder, so there are no backups " + plainerr.DataFolderWhere + ". Create backup, above, makes the folder again with a new backup."
+			reason = "HOPS's backups folder is missing from its data folder " + plainerr.DataFolderWhere + ", so there are no backups. Create backup, above, makes the folder again with a new backup."
 		}
 		out = append(out, database.BackupProblem{Kind: ProblemNoBackups, At: now, Reason: reason})
 	}

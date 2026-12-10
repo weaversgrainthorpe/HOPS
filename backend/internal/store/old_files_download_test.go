@@ -44,7 +44,7 @@ func TestTheWordsForKeepingAnOldPictureAreWrittenOnce(t *testing.T) {
 		{Change{Kind: ChangeCopyUnchecked, Old: "icons/c.png", Reason: reasonAppearedSince}, "HOPS's data folder: a file " +
 			"in HOPS's old icons folder appeared after HOPS read the folder for the upgrade, so HOPS left it where it was " +
 			"and doesn't use it. To use it, if it is a picture: on Settings › Backups, under \"Old files HOPS no longer " +
-			"uses\", " + KeepOldPicture["icon"] + "; otherwise, to delete it: Settings › Backups lists it under \"Old files " +
+			"uses\", " + KeepOldPicture["icon"] + ". " + RenameOldPicture["icon"] + ". If it isn't a picture, to delete it: Settings › Backups lists it under \"Old files " +
 			"HOPS no longer uses\", with the bin button (Delete)"},
 	} {
 		if got := WordsFor(c.c); got != c.want {

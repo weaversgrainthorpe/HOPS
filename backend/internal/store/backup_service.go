@@ -521,7 +521,7 @@ func (s *BackupService) removeLeftover(path string) error {
 		return ErrNoLeftover
 	}
 	// Said as an old file's Delete says it (review 3.6e-h J4, tenet 12): why, the file still there, and the row's
-	// button; the folder the link points to when its folder is a link (the backups folder on another disk, say).
+	// button; the folder that folder links to when its folder is a link (the backups folder on another disk, say).
 	dir, lerr := os.Lstat(filepath.Dir(path))
 	linked := lerr == nil && dir.Mode()&fs.ModeSymlink != 0
 	if err != nil {

@@ -3,8 +3,8 @@ package store
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"io"
 	"io/fs"
@@ -510,13 +510,17 @@ func OldFolderUnreachableAnswer(err error, download bool) string {
 	}
 	lead := "Couldn't " + a.verb + " the file: "
 	next := ", then click " + a.button + " on its row again."
+	after := ""
+	if a.keeps {
+		after = ", so the file is still there"
+	}
 	switch why {
 	case FolderDenied:
-		return lead + "HOPS isn't allowed to open the folder that folder links to" + a.after + ". Let HOPS " + may + " it" + next
+		return lead + "HOPS isn't allowed to open the folder that folder links to" + after + ". Let HOPS " + may + " it" + next
 	case FolderUnopened:
-		return lead + "HOPS can't open the folder that folder links to" + a.after + ". Check where the link points" + next
+		return lead + "HOPS can't open the folder that folder links to" + after + ". Check where the link points" + next
 	}
-	return lead + "that folder links to a disk HOPS can't reach" + a.after + ". Check that the disk is connected" + next
+	return lead + "that folder links to a disk HOPS can't reach" + after + ". Check that the disk is connected" + next
 }
 
 // isOldFilePath: rel (forward slashes, as OldFiles gives it) is a path OldFiles may list: a temporary copy at the top of
@@ -572,12 +576,12 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 	case info.IsDir():
 		f, err := root.Open(name)
 		if err != nil {
-			return failure(actDelete.failed("HOPS couldn't read it", s.linkedTop(rel)), "reading "+rel, err)
+			return failure(actDelete.failedOf("folder", "HOPS couldn't read it", s.linkedTop(rel)), "reading "+rel, err)
 		}
 		entries, err := f.ReadDir(1)
 		_ = f.Close() // only read
 		if err != nil && !errors.Is(err, io.EOF) {
-			return failure(actDelete.failed("HOPS couldn't read it", s.linkedTop(rel)), "reading "+rel, err)
+			return failure(actDelete.failedOf("folder", "HOPS couldn't read it", s.linkedTop(rel)), "reading "+rel, err)
 		}
 		if len(entries) > 0 {
 			return ErrOldFolderNotEmpty // something is in it now: its files are listed one by one
@@ -594,7 +598,11 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 		return nil // gone meanwhile: what Delete was for
 	}
 	if err != nil {
-		return failure(actDelete.failed(deleteRefused(err), s.linkedTop(rel)), "deleting "+rel, err)
+		thing := "file"
+		if info.IsDir() {
+			thing = "folder"
+		}
+		return failure(actDelete.failedOf(thing, deleteRefused(err), s.linkedTop(rel)), "deleting "+rel, err)
 	}
 	// The old folders it leaves empty go too (each is HOPS's old folder, never the data folder or the backups folder),
 	// inside the root it was deleted through; then the old folder at the top, unless it is a link (to another disk:
@@ -618,25 +626,38 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 var ErrOldFolderUnreachable = errors.New("the old folder the file is in is a link to a place HOPS can't reach")
 
 // oldFileAct is what is being done to an old file (Delete or Download), in the words a failure says it with (review
-// 3.6e-g H3): the step they share never says "delete" of a download. after is the effect worth saying after why
+// 3.6e-g H3): the step they share never says "delete" of a download. keeps says the effect worth saying after why
 // (Delete's "the file is still there"; "Couldn't download" already says nothing was downloaded: review 3.6e-h J6).
-type oldFileAct struct{ verb, after, button string }
+type oldFileAct struct {
+	verb   string
+	keeps  bool // the failure says "so the file (folder) is still there"
+	button string
+}
 
 var (
-	actDelete   = oldFileAct{"delete", ", so the file is still there", database.DeleteButton}
-	actDownload = oldFileAct{"download", "", database.DownloadButton}
+	actDelete   = oldFileAct{"delete", true, database.DeleteButton}
+	actDownload = oldFileAct{"download", false, database.DownloadButton}
 )
 
 // failed is a's failure for why, with what to check and the row's button to try again: "couldn't delete the file: HOPS
 // couldn't delete it, so the file is still there. Check that …, then click … on its row again". What to check is HOPS's
-// one data-folder sentence, or, for a file in an old folder that is a link (linked), the folder the link points to: the
+// one data-folder sentence, or, for a file in an old folder that is a link (linked), the folder that folder links to: the
 // file isn't in the data folder (review 3.6e-h J4).
-func (a oldFileAct) failed(why string, linked bool) string {
+func (a oldFileAct) failed(why string, linked bool) string { return a.failedOf("file", why, linked) }
+
+// failedOf is failed said of thing: "file", or "folder" for an empty old folder (review 3.6e-j L3), so the page's lead
+// ("Couldn't delete the folder") and the store's words are one. A linked old folder's place is said as the row's 409
+// says it, "the folder that folder links to" (review 3.6e-j L6).
+func (a oldFileAct) failedOf(thing, why string, linked bool) string {
 	check := plainerr.DataFolderCheckSentence
 	if linked {
-		check = "Check that HOPS can use the folder the link points to"
+		check = "Check that HOPS can use the folder that folder links to"
 	}
-	return "couldn't " + a.verb + " the file: " + why + a.after + ". " + check + ", then click " + a.button + " on its row again"
+	after := ""
+	if a.keeps {
+		after = ", so the " + thing + " is still there"
+	}
+	return "couldn't " + a.verb + " the " + thing + ": " + why + after + ". " + check + ", then click " + a.button + " on its row again"
 }
 
 // deleteRefused is why removing a file failed, in plain words (review 3.6e-h J4): HOPS wasn't allowed to, or the
@@ -721,16 +742,25 @@ var KeepOldPicture = map[string]string{
 	"icon": keepOldPictureWords("icon", some{1}), "background": keepOldPictureWords("background", some{1}),
 }
 
-// RenameOldPicture is what the Delete question of a row marked "may be the only copy" adds when HOPS doesn't know its
-// picture's name (OldFile.PictureName ""), by its Picture kind: the download keeps the file's own name, often the code a
-// released HOPS saved it under, and Upload icons (backgrounds) names a picture after its file, so the admin renames it
-// after uploading it (owner, 2026-12-10, review 3.6e-h J1, "a"). The browser's twin is RENAME_OLD_PICTURE (generated into
-// wire.ts); its Download tip says the same, shorter.
+// renameOldPictureWords is what to do when HOPS doesn't know the name of an old icon or background that may be the only
+// copy (OldFile.PictureName ""; one that changed or appeared during the upgrade never has one): its download keeps the
+// file's own name, often the code a released HOPS saved it under, and Upload icons (backgrounds) names a picture after
+// its file, so the admin renames it after uploading it (owner, 2026-12-10, review 3.6e-h J1, "a"). Written once (tenet
+// 12): the report's lines (copyUncheckedWords) and the row's Delete question (RenameOldPicture) use it; the row's note
+// and Download tip say it shorter. kind is "icon" or "background".
+func renameOldPictureWords(kind string, s some) string {
+	upload, page := "Upload icons", "Settings › Icons"
+	if kind == "background" {
+		upload, page = "Upload backgrounds", "Settings › Backgrounds"
+	}
+	return "HOPS doesn't know " + s.pick("its name", "their names") + ", so " + upload + " names " + s.it() + " after the " +
+		s.pick("file", "files") + ": rename " + s.it() + " with " + s.pick("its", "their") + " Edit… on " + page
+}
+
+// RenameOldPicture is renameOldPictureWords for one file, by its Picture kind: the browser's twin is RENAME_OLD_PICTURE
+// (generated into wire.ts), for the Delete question of a row whose picture's name HOPS doesn't know.
 var RenameOldPicture = map[string]string{
-	"icon": "HOPS doesn't know this icon's name, so Upload icons names it after this file: rename it with its Edit… on " +
-		"Settings › Icons",
-	"background": "HOPS doesn't know this background's name, so Upload backgrounds names it after this file: rename it " +
-		"with its Edit… on Settings › Backgrounds",
+	"icon": renameOldPictureWords("icon", some{1}), "background": renameOldPictureWords("background", some{1}),
 }
 
 // What an old picture file only an older backup used (in the folder of deleted pictures HOPS kept for backups, or with

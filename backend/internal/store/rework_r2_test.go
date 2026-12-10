@@ -163,7 +163,8 @@ func TestUpgradeFileAppearedSinceReading(t *testing.T) {
 	want := `HOPS's data folder: a file in HOPS's old icons folder appeared after HOPS read the folder for the upgrade, so ` +
 		`HOPS left it where it was and doesn't use it. To use it, if it is a picture: on Settings › Backups, under "Old ` +
 		`files HOPS no longer uses", first download it (the down-arrow button (Download) on its row), then on Settings › ` +
-		`Icons click Upload icons and choose the downloaded file; otherwise, to delete it: Settings › Backups lists it under "Old files HOPS no longer uses", with the bin button (Delete)`
+		`Icons click Upload icons and choose the downloaded file. HOPS doesn't know its name, so Upload icons names it after ` +
+		`the file: rename it with its Edit… on Settings › Icons. If it isn't a picture, to delete it: Settings › Backups lists it under "Old files HOPS no longer uses", with the bin button (Delete)`
 	if !listedWith(t, in.db, want, "new.png") {
 		t.Fatalf("%q", listing(t, in.db))
 	}

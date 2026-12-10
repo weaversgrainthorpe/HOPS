@@ -337,9 +337,11 @@ func copyUncheckedWords(c Change, s some) (string, bool) {
 			how = " appeared after HOPS read the folder for the upgrade"
 		}
 		// Only a picture is marked "may be the only copy", with Download (review 3.6e fixes G1): "if it is a picture".
+		// HOPS keeps no picture with these bytes, so it never knows its name: say to rename it (review 3.6e-j L2).
 		return "HOPS's data folder: " + what + how + ", so HOPS left " + where + " and doesn't use " + it + ". To use " +
-			it + ", if " + s.pick("it is a picture", "they are pictures") + ": " + oldPictureKept(rel, s) +
-			"; otherwise, to delete " + it + ": " + place, true
+			it + ", if " + s.pick("it is a picture", "they are pictures") + ": " + oldPictureKept(rel, s) + ". " +
+			renameOldPictureWords(oldPictureKindOf(rel), s) + ". If " + s.pick("it isn't a picture", "they aren't pictures") +
+			", to delete " + it + ": " + place, true
 	case reasonUnsure:
 		return "HOPS's data folder: " + what + " " + s.pick("was", "were") + " still there after an upgrade that stopped " +
 			"partway, and HOPS can't tell whether it chose not to keep " + it + ", so it left " + where + "; HOPS doesn't " +

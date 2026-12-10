@@ -3681,8 +3681,8 @@ with **Upload icons** (or Settings › Backgrounds with **Upload
 backgrounds**). Where HOPS still knows the picture's name, its row shows it
 beside the file's name, *Router (3fa9c0e1….png)*, and the download is named
 after it, *Router.png*, so the upload names it as before. Where HOPS doesn't,
-the download keeps the file's own name: after uploading it, rename it with
-its **Edit…**. Its **Delete** question says the same. A picture only an
+its row says so: the download keeps the file's own name, so after uploading
+it, rename it with its **Edit…**. Its **Delete** question says the same. A picture only an
 older backup used is marked *only an older backup used this* and has no
 **Download**: a restore never uses that file, so deleting it changes
 nothing. A link in an old folder is listed as a link, and its **Delete**

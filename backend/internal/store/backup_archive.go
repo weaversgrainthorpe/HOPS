@@ -124,7 +124,7 @@ type DamagedBackup struct {
 func (e *DamagedBackup) Error() string { return "this backup is damaged: " + e.Err.Error() }
 func (e *DamagedBackup) Unwrap() error { return e.Err }
 
-const archiveFailed = "couldn't make the download, so nothing was downloaded. " +
+const archiveFailed = "couldn't download the backup: HOPS couldn't make its download file. " +
 	plainerr.DataFolderCheckSentence + ", then click " + database.DownloadButton + " on its row again"
 
 // The plain words of a download whose backup file is gone, or can't be read.
@@ -275,9 +275,9 @@ func (s *BackupService) writeArchive(out, plain string, b *Backup, pics []backup
 		}
 		sum := hex.EncodeToString(h.Sum(nil))
 		if wantSHA != "" && sum != wantSHA {
-			return false, failure("couldn't make the download: the picture "+entry+" isn't the picture HOPS recorded "+
-				"(its file was changed). Nothing was downloaded. Run Check database on Settings › Database", "adding "+entry,
-				errors.New("fingerprint "+sum))
+			return false, failure("couldn't download the backup: one of its pictures isn't the picture HOPS recorded "+
+				"(its file was changed). Run Check database on Settings › Database, then click "+database.DownloadButton+
+				" on its row again", "adding "+entry, errors.New("fingerprint "+sum))
 		}
 		man.Files = append(man.Files, ArchiveFile{Path: entry, Size: n, SHA256: sum})
 		return true, nil

@@ -36,7 +36,7 @@ func TestAnOldFilesDeleteThatFailsSaysWhyAndWhereAsItsRowDoes(t *testing.T) {
 		t.Errorf("failed, in the data folder: %q", w)
 	}
 
-	// In an old icons folder that is a link to another place: the folder the link points to.
+	// In an old icons folder that is a link to another place: the folder that folder links to (review 3.6e-j L6).
 	g := newBackupFixture(t)
 	away := t.TempDir()
 	putOld(t, away, "a.png", "a")
@@ -45,7 +45,7 @@ func TestAnOldFilesDeleteThatFailsSaysWhyAndWhereAsItsRowDoes(t *testing.T) {
 	}
 	g.s.SetHooks(BackupHooks{Remove: refused})
 	if w := plainOf(g.s.DeleteOldFile(ctx, "icons/a.png")); w != "couldn't delete the file: HOPS wasn't allowed to delete it, "+
-		"so the file is still there. Check that HOPS can use the folder the link points to"+button {
+		"so the file is still there. Check that HOPS can use the folder that folder links to"+button {
 		t.Errorf("refused, in a linked folder: %q", w)
 	}
 	if _, err := os.Stat(filepath.Join(away, "a.png")); err != nil {

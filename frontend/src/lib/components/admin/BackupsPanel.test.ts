@@ -1005,7 +1005,8 @@ describe('BackupsPanel', () => {
     const rowOf = (p: string) => document.querySelector(`[data-old-file="${p}"]`) as HTMLElement;
     const text = (p: string) => rowOf(p).textContent?.replace(/\s+/g, ' ') ?? '';
     expect(text(sound.path)).not.toContain('only copy');
-    expect(text(icon.path)).toContain("in the folder icons in HOPS's data folder · may be the only copy of this icon: HOPS has none of its own");
+    // Review 3.6e-j L1: HOPS knows no name for it, so its row says to rename it after uploading it.
+    expect(text(icon.path)).toContain("in the folder icons in HOPS's data folder · may be the only copy of this icon: HOPS has none of its own, nor its name: rename it after uploading it");
     expect(text(bg.path)).toContain("may be the only copy of this background: HOPS couldn't read it to check for its own");
     // Owner 2026-12-10 (review 3.6e-h J5): a picture only an older backup used is never "the only copy": a calm note.
     expect(text(attic.path)).not.toContain('only copy');
@@ -1019,7 +1020,7 @@ describe('BackupsPanel', () => {
     };
     expect(await asked(sound)).toBe("This file is removed from HOPS's data folder. HOPS no longer uses it. This can't be undone.");
     expect(await asked(icon)).toBe(
-      "HOPS has no copy of this icon of its own, so this file may be the only copy of an icon you uploaded. To keep it, first download it (the down-arrow button (Download) on its row), then on Settings › Icons click Upload icons and choose the downloaded file. HOPS doesn't know this icon's name, so Upload icons names it after this file: rename it with its Edit… on Settings › Icons. Deleting it can't be undone."
+      "HOPS has no copy of this icon of its own, so this file may be the only copy of an icon you uploaded. To keep it, first download it (the down-arrow button (Download) on its row), then on Settings › Icons click Upload icons and choose the downloaded file. HOPS doesn't know its name, so Upload icons names it after the file: rename it with its Edit… on Settings › Icons. Deleting it can't be undone."
     );
     expect(await asked(bg)).toBe(
       "HOPS couldn't read this file to check whether it has its own copy, so it may be the only copy of a background you uploaded. Delete it only once your backgrounds show as before: deleting it can't be undone."
@@ -1066,6 +1067,12 @@ describe('BackupsPanel', () => {
     expect(nameOf(router.path)).toBe(`Router (${code}.png)`);
     expect(nameOf(lake.path)).toBe(`Rack 2: Lake/Sea* (${code}.jpeg)`);
     expect(nameOf(mine.path)).toBe(`${code}0.png`);
+    // Review 3.6e-j L1: the row itself says to rename a picture whose name HOPS doesn't know; a named one needs nothing.
+    const noteOf = (p: string) => rowOf(p).querySelector('[data-testid="old-file-only-copy"]')?.textContent;
+    expect(noteOf(router.path)).toBe('may be the only copy of this icon: HOPS has none of its own');
+    expect(noteOf(lake.path)).toBe('may be the only copy of this background: HOPS has none of its own');
+    expect(noteOf(mine.path)).toBe('may be the only copy of this icon: HOPS has none of its own, nor its name: rename it after uploading it');
+    expect(noteOf(sea.path)).toBe('may be the only copy of this background: HOPS has none of its own, nor its name: rename it after uploading it');
     const asked = async (f: { name: string; path: string }, label: string) => {
       vi.mocked(confirm).mockClear();
       await fireEvent.click(within(rowOf(f.path)).getByRole('button', { name: `Delete "${label}"` }));
@@ -1077,7 +1084,7 @@ describe('BackupsPanel', () => {
       "HOPS has no copy of this icon of its own, so this file may be the only copy of an icon you uploaded. To keep it, first download it (the down-arrow button (Download) on its row), then on Settings › Icons click Upload icons and choose the downloaded file. Deleting it can't be undone."
     );
     expect(await asked(sea, sea.name)).toBe(
-      "HOPS has no copy of this background of its own, so this file may be the only copy of a background you uploaded. To keep it, first download it (the down-arrow button (Download) on its row), then on Settings › Backgrounds click Upload backgrounds and choose the downloaded file. HOPS doesn't know this background's name, so Upload backgrounds names it after this file: rename it with its Edit… on Settings › Backgrounds. Deleting it can't be undone."
+      "HOPS has no copy of this background of its own, so this file may be the only copy of a background you uploaded. To keep it, first download it (the down-arrow button (Download) on its row), then on Settings › Backgrounds click Upload backgrounds and choose the downloaded file. HOPS doesn't know its name, so Upload backgrounds names it after the file: rename it with its Edit… on Settings › Backgrounds. Deleting it can't be undone."
     );
     const download = (f: { path: string }) => within(rowOf(f.path)).getByRole('button', { name: /^Download/ });
     expect(download(router).getAttribute('title')).toBe('Download, to add it again with Upload icons');
@@ -1139,6 +1146,18 @@ describe('BackupsPanel', () => {
     const row = (await screen.findByTestId('old-files')).querySelector('[data-old-file="attic/backgrounds"]') as HTMLElement;
     await fireEvent.click(within(row).getByRole('button', { name: 'Delete "backgrounds"' }));
     const said = "Couldn't delete \"backgrounds\" in the folder attic in HOPS's data folder: it now has files in it, so HOPS left it as it was. The list below is up to date: its files are listed one by one.";
+    expect(await screen.findByText(said, { selector: '.alert-error' })).toBeTruthy();
+  });
+
+  // Review 3.6e-j L3: an empty old folder whose Delete fails is said of the folder, with one lead.
+  it("an empty old folder HOPS couldn't delete is called a folder, with one lead", async () => {
+    const empty = { path: 'icons/sub', name: 'sub', in: 'icons', folder: true, size: 0 };
+    listed({ backups: [backup], leftovers: { oldFiles: [empty], backupFiles: [], pictureFiles: [] } });
+    vi.mocked(deleteOldFile).mockRejectedValueOnce(new Error("Couldn't delete the folder: HOPS wasn't allowed to delete it, so the folder is still there. Check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where), then click the bin button (Delete) on its row again."));
+    render(BackupsPanel);
+    const row = (await screen.findByTestId('old-files')).querySelector('[data-old-file="icons/sub"]') as HTMLElement;
+    await fireEvent.click(within(row).getByRole('button', { name: 'Delete "sub"' }));
+    const said = "Couldn't delete \"sub\" in the folder icons in HOPS's data folder: HOPS wasn't allowed to delete it, so the folder is still there. Check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where), then click the bin button (Delete) on its row again.";
     expect(await screen.findByText(said, { selector: '.alert-error' })).toBeTruthy();
   });
 
@@ -1214,7 +1233,7 @@ describe('BackupsPanel', () => {
     listed({ backups: [{ ...backup, fileMissing: true }] });
     render(BackupsPanel);
     expect((await screen.findByTestId('backup-file-missing')).textContent).toContain(
-      "This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back there (About HOPS, ⓘ in the top bar, shows where) and reload this page. If it is gone for good, the bin button (Delete) on this row takes it off the list."
+      "This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back in the backups folder in HOPS's data folder (About HOPS, ⓘ in the top bar, shows where) and reload this page. If it is gone for good, the bin button (Delete) on this row takes it off the list."
     );
     expect(screen.queryByRole('link', { name: /^Download the backup from / })).toBeNull();
     expect(screen.getByRole('button', { name: ROW_RESTORE })).toBeDisabled();
