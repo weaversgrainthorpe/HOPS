@@ -32,7 +32,7 @@
   import { paginate, readPageSize } from '$lib/utils/pager';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, updatingText, START_REFUSED_TEXT, type RestartRuntime } from '$lib/settings/restartHops';
-  import { ABOUT_BUTTON_WHERE, IF_IT_KEEPS_HAPPENING, DATA_FOLDER_CHECK, DATA_FOLDER_CHECK_SENTENCE } from '$lib/utils/reportWhere';
+  import { IF_IT_KEEPS_HAPPENING, DATA_FOLDER_CHECK, DATA_FOLDER_CHECK_SENTENCE, DATA_FOLDER_WHERE } from '$lib/utils/reportWhere';
 
   /**
    * What Add a backup from a file takes: a HOPS backup (.zip), an older database file (.db), or a compressed
@@ -998,7 +998,7 @@
         <span>
           HOPS's backups folder holds {notBackupFiles.length === 1 ? 'a folder or link' : `${formatCount(notBackupFiles.length)} folders or links`} named like a backup:
           {notBackupFiles.join(', ')}. HOPS leaves {notBackupFiles.length === 1 ? 'it' : 'them'} alone. Remove {notBackupFiles.length === 1 ? 'it' : 'them'} yourself
-          from the backups folder inside HOPS's data folder (About HOPS, {ABOUT_BUTTON_WHERE}, shows where that is).
+          from the backups folder inside HOPS's data folder {DATA_FOLDER_WHERE}.
         </span>
       </div>
     {/if}
@@ -1136,7 +1136,7 @@
                 <span class="unchecked-note" data-testid="backup-unchecked">Made while HOPS couldn't check its database, so it may hold the same damage.</span>
               {/if}
               {#if backup.fileMissing}
-                <span class="backup-problem" data-testid="backup-file-missing"><Icon icon="mdi:alert-circle-outline" width="16" /> This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back there (About HOPS, {ABOUT_BUTTON_WHERE}, shows where the data folder is) and reload this page. If it is gone for good, {DELETE_BUTTON} on this row takes it off the list.</span>
+                <span class="backup-problem" data-testid="backup-file-missing"><Icon icon="mdi:alert-circle-outline" width="16" /> This backup's file isn't in HOPS's backups folder, so it can't be restored or downloaded. If you moved it, put it back there {DATA_FOLDER_WHERE} and reload this page. If it is gone for good, {DELETE_BUTTON} on this row takes it off the list.</span>
               {/if}
             </div>
             <div class="backup-actions">

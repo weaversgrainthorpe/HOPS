@@ -617,9 +617,6 @@ const (
 	ProblemNoBackups         = "no-backups"
 )
 
-// dataFolderHow says where the data folder is shown, for every "check the folder" message.
-const dataFolderHow = "About HOPS (" + plainerr.AboutButtonWhere + ") shows where the data folder is"
-
 func listingProblems(backups []database.BackupInfo, listing database.BackupListing, known []database.BackupProblem, startupPending bool, now time.Time) []database.BackupProblem {
 	var out []database.BackupProblem
 	if n := len(listing.Unreadable); n > 0 {
@@ -628,7 +625,7 @@ func listingProblems(backups []database.BackupInfo, listing database.BackupListi
 			what = counted.Text(n) + " backup files couldn't be read, so they aren't listed: "
 		}
 		out = append(out, database.BackupProblem{Kind: ProblemBackupsUnreadable, At: now,
-			Reason: what + strings.Join(listing.Unreadable, ", ") + ". Check that HOPS can read its backups folder, in its data folder (" + dataFolderHow + ")."})
+			Reason: what + strings.Join(listing.Unreadable, ", ") + ". Check that HOPS can read its backups folder, in its data folder " + plainerr.DataFolderWhere + "."})
 	}
 	// While the start-up backup is still being made, the page says so instead (startupPending).
 	if len(backups) == 0 && len(listing.Unreadable) == 0 && !startupPending {
@@ -637,9 +634,9 @@ func listingProblems(backups []database.BackupInfo, listing database.BackupListi
 				return out // a failed backup is already said, with its reason
 			}
 		}
-		reason := "There are no backups, though HOPS takes one every time it starts and before every save. If you didn't delete them all, check that its backups folder is still in its data folder (" + dataFolderHow + "). Create backup, above, makes one now."
+		reason := "There are no backups, though HOPS takes one every time it starts and before every save. If you didn't delete them all, check that its backups folder is still in its data folder " + plainerr.DataFolderWhere + ". Create backup, above, makes one now."
 		if listing.FolderMissing {
-			reason = "HOPS's backups folder is missing from its data folder, so there are no backups (" + dataFolderHow + "). Create backup, above, makes the folder again with a new backup."
+			reason = "HOPS's backups folder is missing from its data folder, so there are no backups " + plainerr.DataFolderWhere + ". Create backup, above, makes the folder again with a new backup."
 		}
 		out = append(out, database.BackupProblem{Kind: ProblemNoBackups, At: now, Reason: reason})
 	}

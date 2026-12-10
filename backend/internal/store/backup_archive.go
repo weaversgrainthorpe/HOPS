@@ -125,7 +125,7 @@ func (e *DamagedBackup) Error() string { return "this backup is damaged: " + e.E
 func (e *DamagedBackup) Unwrap() error { return e.Err }
 
 const archiveFailed = "couldn't make the download, so nothing was downloaded. " +
-	plainerr.DataFolderCheckSentence + ", then try again"
+	plainerr.DataFolderCheckSentence + ", then click " + database.DownloadButton + " on its row again"
 
 // The plain words of a download whose backup file is gone, or can't be read.
 const (
