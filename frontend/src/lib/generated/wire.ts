@@ -10,6 +10,9 @@ export const READ_FORMAT = 1;
 /** The heading Settings › Backups lists old files HOPS no longer uses under, as the upgrade's lines name it (Go: store.OldFilesHeading). */
 export const OLD_FILES_HEADING = "Old files HOPS no longer uses";
 
+/** An old file's ownCopy: HOPS has no sound copy of its picture, or couldn't read it to tell (Go: store.OwnCopyNone, OwnCopyUnread). */
+export const OWN_COPY = { none: "none", unread: "unread" } as const;
+
 /** The kinds of leftover file DELETE /api/backups/leftover takes (Go: store.LeftoverBackupFile, LeftoverPictureFile, LeftoverOldFile). */
 export const LEFTOVER_KINDS = { backupFile: "backup-file", pictureFile: "picture-file", oldFile: "old-file" } as const;
 
@@ -645,6 +648,8 @@ export interface OldFile {
   folder?: boolean;
   size: number;
   sizeUnknown?: boolean;
+  ownCopy?: string;
+  picture?: string;
 }
 
 /** Go: store.Notice */

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"io/fs"
@@ -40,6 +41,30 @@ type OldFile struct {
 	Bytes  int64 `json:"size"`
 	// SizeUnknown: its size couldn't be read (Bytes is then 0); it is still listed, with Delete.
 	SizeUnknown bool `json:"sizeUnknown,omitempty"`
+	// OwnCopy: for a file in one of the old picture folders, whether HOPS holds a sound copy of the same picture
+	// (review 3.6e F3): OwnCopyNone or OwnCopyUnread when the file may be the only copy of a picture, "" otherwise.
+	OwnCopy string `json:"ownCopy,omitempty"`
+	// Picture: which kind of picture the file is ("icon", "background", or "picture" for one an old backup kept),
+	// for a file in one of the old picture folders; "" otherwise.
+	Picture string `json:"picture,omitempty"`
+}
+
+// The OwnCopy values (review 3.6e F3). The upgrade keeps an old picture file where it was when HOPS's own copy is
+// missing or damaged, or the file changed or couldn't be read (ChangeCopyUnchecked); such a file may be the only copy
+// of a picture the admin uploaded, so the list never calls it something that only takes disk space. The list checks
+// each one itself (its bytes against HOPS's own copy), so it says the same as the upgrade's report line, also after
+// the report is dismissed.
+const (
+	// OwnCopyNone: HOPS has no sound copy of this file's picture.
+	OwnCopyNone = "none"
+	// OwnCopyUnread: the file couldn't be read, so HOPS can't tell whether it has its own copy.
+	OwnCopyUnread = "unread"
+)
+
+// oldPictureKinds are the old folders that hold pictures, and the kind of picture each holds.
+var oldPictureKinds = []struct{ dir, kind string }{
+	{oldIconsDir, "icon"}, {oldBackgroundsDir, "background"}, {oldAtticDir, "picture"},
+	{oldBackupsDir + "/" + oldStagedImages, "picture"},
 }
 
 // oldFileRoots are the released HOPS's files and folders the upgrade removes (tidyOldFiles' roots).
@@ -104,8 +129,54 @@ func (s *BackupService) OldFiles(ctx context.Context) ([]OldFile, error) {
 			}
 		}
 	}
+	for i := range out {
+		if err := ctx.Err(); err != nil {
+			return nil, failure(oldFilesFailed, "checking HOPS's own copies of the old pictures", err)
+		}
+		if err := s.ownCopyOf(ctx, &out[i]); err != nil {
+			return nil, err
+		}
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out, nil
+}
+
+// ownCopyOf fills in f's Picture and OwnCopy when f is a file in one of the old picture folders (never HOPS's own
+// list of deleted pictures, attic/index.json): it is the only copy unless HOPS holds a picture with the same bytes,
+// and that picture's file in pictures/ holds exactly those bytes.
+func (s *BackupService) ownCopyOf(ctx context.Context, f *OldFile) error {
+	if f.Folder || f.Path == oldAtticDir+"/"+oldAtticIndex {
+		return nil
+	}
+	for _, k := range oldPictureKinds {
+		if strings.HasPrefix(f.Path, k.dir+"/") {
+			f.Picture = k.kind
+		}
+	}
+	if f.Picture == "" {
+		return nil
+	}
+	sha, err := fileSHA256(filepath.Join(s.dataDir, filepath.FromSlash(f.Path)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil // gone meanwhile: Delete then says the list is up to date
+	}
+	if err != nil {
+		f.OwnCopy = OwnCopyUnread
+		return nil
+	}
+	var media string
+	err = s.db.QueryRowContext(ctx, `SELECT media_type FROM picture_files WHERE sha256 = ?`, sha).Scan(&media)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		f.OwnCopy = OwnCopyNone
+		return nil
+	case err != nil:
+		return failure(oldFilesFailed, "checking HOPS's own copy of "+f.Path, err)
+	}
+	if got, err := fileSHA256(filepath.Join(s.dataDir, newPicturesDir, fileName(sha, media))); err != nil || got != sha {
+		f.OwnCopy = OwnCopyNone
+	}
+	return nil
 }
 
 // oldFileAt is the old file at rel, nil when it isn't there (gone meanwhile) or is a folder.

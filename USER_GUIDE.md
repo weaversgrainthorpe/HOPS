@@ -3672,8 +3672,11 @@ At the end of the page, **Old files HOPS no longer uses** lists the files an
 older HOPS kept in its data folder (its old icons and backgrounds folders,
 for example) and any temporary copy HOPS couldn't remove, each with its
 name, the folder it is in, its size and the bin button (**Delete**). HOPS no
-longer uses them and never deletes them by itself; they only take disk
-space. **Delete** asks first, then removes that one file (or empty folder).
+longer uses them and never deletes them by itself. Most only take disk
+space, but an old picture HOPS has no copy of its own (the upgrade kept it
+because HOPS's copy was missing or damaged, or the file had changed) is
+marked *may be the only copy*: its **Delete** question says how to add it to
+HOPS again first. **Delete** asks first, then removes that one file (or empty folder).
 When a line of an upgrade's or a restore's report says a file was left in
 place, this is where it is. If the list can't be read, the page says so,
 with **Retry the old files**; if a file can't be deleted, the page says

@@ -1,7 +1,7 @@
 import { sizeText } from '$lib/backgrounds/backgroundManage';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 
 vi.mock('$lib/utils/api', async (orig) => ({
   ...(await orig<typeof import('$lib/utils/api')>()),
@@ -974,7 +974,7 @@ describe('BackupsPanel', () => {
     expect((await screen.findByTestId('old-files-heading')).textContent).toBe('Old files HOPS no longer uses');
     expect(screen.getByRole('heading', { name: 'Old files HOPS no longer uses' })).toBeTruthy();
     expect(screen.getByTestId('old-files-intro').textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      "Files an older HOPS kept in its data folder, and temporary copies HOPS couldn't remove. HOPS no longer uses them, and they only take disk space. HOPS never deletes them by itself: to delete one, click the bin button (Delete) on its row."
+      "Files an older HOPS kept in its data folder, and temporary copies HOPS couldn't remove. HOPS no longer uses them. Most only take disk space, but a picture marked \"may be the only copy\" could be one you still want: its Delete question says how to keep it. HOPS never deletes them by itself: to delete one, click the bin button (Delete) on its row."
     );
     const rowOf = (p: string) => document.querySelector(`[data-old-file="${p}"]`) as HTMLElement;
     expect(rowOf(icon.path).textContent?.replace(/\s+/g, ' ')).toContain("router.png 2 KB · in the folder icons in HOPS's data folder");
@@ -984,6 +984,44 @@ describe('BackupsPanel', () => {
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Delete "router.png"?', message: "This file is removed from HOPS's data folder. HOPS no longer uses it. This can't be undone." }));
     await vi.waitFor(() => expect(deleteOldFile).toHaveBeenCalledWith(icon));
     await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Deleted "router.png"'));
+  });
+
+  // Review 3.6e F3: an old picture the upgrade kept because HOPS's own copy is missing or damaged (or the file changed,
+  // or couldn't be read) may be the only copy of a picture the admin uploaded: its row and its Delete question say so,
+  // and how to keep it, as the upgrade's report line does. One HOPS holds a sound copy of stays "only disk space".
+  it('an old picture that may be the only copy says so on its row and in its Delete question, with how to keep it', async () => {
+    const sound = { path: 'icons/router.png', name: 'router.png', in: 'icons', size: 2048, picture: 'icon' };
+    const icon = { path: 'icons/mine.png', name: 'mine.png', in: 'icons', size: 2048, picture: 'icon', ownCopy: 'none' };
+    const bg = { path: 'backgrounds/sea.jpg', name: 'sea.jpg', in: 'backgrounds', size: 4096, picture: 'background', ownCopy: 'unread' };
+    const attic = { path: 'attic/icons/x', name: 'x', in: 'attic/icons', size: 10, picture: 'picture', ownCopy: 'none' };
+    listed({ backups: [backup], leftovers: { oldFiles: [sound, icon, bg, attic], backupFiles: [], pictureFiles: [] } });
+    vi.mocked(confirm).mockResolvedValue(false);
+    onTestFinished(() => void vi.mocked(confirm).mockResolvedValue(true));
+    vi.mocked(deleteOldFile).mockClear();
+    render(BackupsPanel);
+    await screen.findByTestId('old-files');
+    const rowOf = (p: string) => document.querySelector(`[data-old-file="${p}"]`) as HTMLElement;
+    const text = (p: string) => rowOf(p).textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(text(sound.path)).not.toContain('only copy');
+    expect(text(icon.path)).toContain("in the folder icons in HOPS's data folder · may be the only copy of this icon: HOPS has none of its own");
+    expect(text(bg.path)).toContain("may be the only copy of this background: HOPS couldn't read it to check for its own");
+    expect(text(attic.path)).toContain('may be the only copy of this picture: HOPS has none of its own');
+    const asked = async (f: { name: string; path: string }) => {
+      vi.mocked(confirm).mockClear();
+      await fireEvent.click(within(rowOf(f.path)).getByRole('button', { name: `Delete "${f.name}"` }));
+      return vi.mocked(confirm).mock.calls[0][0].message;
+    };
+    expect(await asked(sound)).toBe("This file is removed from HOPS's data folder. HOPS no longer uses it. This can't be undone.");
+    expect(await asked(icon)).toBe(
+      "HOPS has no copy of this icon of its own, so this file may be the only copy of an icon you uploaded. To keep using it, first add it to HOPS again: on Settings › Icons, click Upload icons, and choose this file. Deleting it can't be undone."
+    );
+    expect(await asked(bg)).toBe(
+      "HOPS couldn't read this file to check whether it has its own copy, so it may be the only copy of a background you uploaded. To keep using it, first add it to HOPS again: on Settings › Backgrounds, click Upload backgrounds, and choose this file. Deleting it can't be undone."
+    );
+    expect(await asked(attic)).toBe(
+      "HOPS has no copy of this picture of its own, so this file may be the only copy of a picture one of your older backups used. Deleting it can't be undone."
+    );
+    expect(deleteOldFile).not.toHaveBeenCalled();
   });
 
   it("an old file HOPS couldn't delete is said by its name and folder, with what to do; it stays listed", async () => {

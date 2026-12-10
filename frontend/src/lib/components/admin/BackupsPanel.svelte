@@ -17,7 +17,7 @@
     downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, deleteOldFile, type DamagedCopy,
     type BackupRow, type BackupProblem, type BackupRetention, type BackupCleanupPlan, type BackupLeftover, type OldFile
   } from '$lib/utils/api';
-  import { OLD_FILES_HEADING } from '$lib/generated/wire';
+  import { OLD_FILES_HEADING, OWN_COPY } from '$lib/generated/wire';
   import RestoreBackupDialog from './RestoreBackupDialog.svelte';
   import { refreshServerNotices } from '$lib/stores/config';
   import { confirm } from '$lib/stores/confirmModal';
@@ -584,12 +584,46 @@
     return f.in === '' ? "in HOPS's data folder" : `in the folder ${f.in} in HOPS's data folder`;
   }
 
+  /** Where an old icon or background is added to HOPS again (the upgrade's report line says the same). */
+  const ADD_AGAIN: Record<string, string> = {
+    icon: 'on Settings › Icons, click Upload icons, and choose this file',
+    background: 'on Settings › Backgrounds, click Upload backgrounds, and choose this file',
+  };
+
+  /** An old picture file that may be the only copy of its picture (review 3.6e F3): HOPS has no sound copy of its own,
+   *  or couldn't read the file to tell. The upgrade keeps such a file where it was, and its report line says so. */
+  function onlyCopy(f: OldFile): boolean {
+    return !!f.picture && (f.ownCopy === OWN_COPY.none || f.ownCopy === OWN_COPY.unread);
+  }
+
+  /** The row's note for an old picture file that may be the only copy of its picture. */
+  function onlyCopyNote(f: OldFile): string {
+    return f.ownCopy === OWN_COPY.unread
+      ? `may be the only copy of this ${f.picture}: HOPS couldn't read it to check for its own`
+      : `may be the only copy of this ${f.picture}: HOPS has none of its own`;
+  }
+
+  /** Delete's question for one old file: what deleting it loses, and for a picture that may be the only copy, how to keep it. */
+  function oldFileQuestion(f: OldFile): string {
+    if (!onlyCopy(f)) {
+      return `${f.folder ? 'This empty folder' : 'This file'} is removed from HOPS's data folder. HOPS no longer uses it. This can't be undone.`;
+    }
+    const why =
+      f.ownCopy === OWN_COPY.unread
+        ? `HOPS couldn't read this file to check whether it has its own copy, so it`
+        : `HOPS has no copy of this ${f.picture} of its own, so this file`;
+    const add = ADD_AGAIN[f.picture ?? ''];
+    if (add) {
+      return `${why} may be the only copy of ${f.picture === 'icon' ? 'an icon' : 'a background'} you uploaded. To keep using it, first add it to HOPS again: ${add}. Deleting it can't be undone.`;
+    }
+    return `${why} may be the only copy of a picture one of your older backups used. Deleting it can't be undone.`;
+  }
+
   /** Delete of one old file HOPS no longer uses: asked first, as a leftover backup file's Delete is. */
   async function handleDeleteOldFile(f: OldFile) {
-    const what = f.folder ? 'This empty folder' : 'This file';
     const confirmed = await confirm({
       title: `Delete "${f.name}"?`,
-      message: `${what} is removed from HOPS's data folder. HOPS no longer uses it. This can't be undone.`,
+      message: oldFileQuestion(f),
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });
@@ -1150,8 +1184,9 @@
     {:else if oldFiles.length > 0}
       <h3 class="sub-title" data-testid="old-files-heading">{OLD_FILES_HEADING}</h3>
       <p class="intro-line" data-testid="old-files-intro">
-        Files an older HOPS kept in its data folder, and temporary copies HOPS couldn't remove. HOPS no longer uses them, and they only take
-        disk space. HOPS never deletes them by itself: to delete one, click {DELETE_BUTTON} on its row.
+        Files an older HOPS kept in its data folder, and temporary copies HOPS couldn't remove. HOPS no longer uses them. Most only take disk
+        space, but a picture marked "may be the only copy" could be one you still want: its Delete question says how to keep it. HOPS never
+        deletes them by itself: to delete one, click {DELETE_BUTTON} on its row.
       </p>
       <div class="backup-list" data-testid="old-files">
         {#each oldFiles as f (f.path)}
@@ -1160,7 +1195,7 @@
             <div class="backup-info">
               <span class="backup-name" title={f.path}>{f.name}</span>
               <span class="backup-meta">
-                {f.folder ? 'Empty folder' : f.sizeUnknown ? "Size unknown (HOPS couldn't read it)" : sizeText(f.size)} &middot; <span class="kept">{oldFileWhere(f)}</span>
+                {f.folder ? 'Empty folder' : f.sizeUnknown ? "Size unknown (HOPS couldn't read it)" : sizeText(f.size)} &middot; <span class="kept">{oldFileWhere(f)}</span>{#if onlyCopy(f)}{' '}&middot; <span class="kept" data-testid="old-file-only-copy">{onlyCopyNote(f)}</span>{/if}
               </span>
             </div>
             <div class="backup-actions">

@@ -184,3 +184,69 @@ func TestOldFilesTheOldCodeStillReadsAreNotListed(t *testing.T) {
 		t.Fatalf("Delete of a file the old code reads = %v", err)
 	}
 }
+
+// Review 3.6e F3: an old picture file the upgrade kept because HOPS's own copy is missing or damaged, or because the
+// file changed or couldn't be read, may be the only copy of a picture the admin uploaded. The list says so on that
+// row (checking the bytes itself, so it agrees with the report line, also after the report is dismissed); a file whose
+// picture HOPS holds a sound copy of, and a file that isn't a picture, are only disk space.
+func TestAnOldPictureThatMayBeTheOnlyCopyIsSaid(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	putOld(t, f.dir, "icons/router.png", string(pngBytes("router"))) // HOPS's own copy is sound
+	putOld(t, f.dir, "icons/mine.png", string(pngBytes("mine")))     // HOPS keeps no such picture
+	putOld(t, f.dir, "backgrounds/sea.jpg", "sea")
+	putOld(t, f.dir, "attic/icons/x", "x")
+	putOld(t, f.dir, "attic/index.json", "{}")
+	putOld(t, f.dir, "backgrounds.json", "{}")
+	putOld(t, f.dir, "backups/.images/b1/icons/y.png", string(pngBytes("router")))
+	byPath := func() map[string]OldFile {
+		list, err := f.s.OldFiles(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]OldFile{}
+		for _, o := range list {
+			m[o.Path] = o
+		}
+		return m
+	}
+	m := byPath()
+	for path, want := range map[string][2]string{
+		"icons/router.png":               {"icon", ""},
+		"icons/mine.png":                 {"icon", OwnCopyNone},
+		"backgrounds/sea.jpg":            {"background", OwnCopyNone},
+		"attic/icons/x":                  {"picture", OwnCopyNone},
+		"attic/index.json":               {"", ""},
+		"backgrounds.json":               {"", ""},
+		"backups/.images/b1/icons/y.png": {"picture", ""},
+	} {
+		if got := [2]string{m[path].Picture, m[path].OwnCopy}; got != want {
+			t.Errorf("%s: picture, ownCopy = %q, want %q", path, got, want)
+		}
+	}
+	// HOPS's own copy damaged: the old file is now the only sound copy.
+	if err := os.WriteFile(filepath.Join(f.dir, "pictures", f.sha+".png"), []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := byPath()["icons/router.png"].OwnCopy; got != OwnCopyNone {
+		t.Errorf("with HOPS's own copy damaged: ownCopy = %q, want %q", got, OwnCopyNone)
+	}
+	// HOPS's own copy missing.
+	if err := os.Remove(filepath.Join(f.dir, "pictures", f.sha+".png")); err != nil {
+		t.Fatal(err)
+	}
+	if got := byPath()["icons/router.png"].OwnCopy; got != OwnCopyNone {
+		t.Errorf("with HOPS's own copy missing: ownCopy = %q, want %q", got, OwnCopyNone)
+	}
+	// An old file HOPS can't read: it can't tell, so it may be the only copy.
+	if os.Geteuid() != 0 {
+		locked := filepath.Join(f.dir, "icons", "mine.png")
+		if err := os.Chmod(locked, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(locked, 0o600) })
+		if got := byPath()["icons/mine.png"].OwnCopy; got != OwnCopyUnread {
+			t.Errorf("unreadable: ownCopy = %q, want %q", got, OwnCopyUnread)
+		}
+	}
+}

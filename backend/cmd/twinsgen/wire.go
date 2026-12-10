@@ -33,6 +33,9 @@ func wire(f *file) error {
 	f.line("/** The heading Settings › Backups lists old files HOPS no longer uses under, as the upgrade's lines name it (Go: store.OldFilesHeading). */")
 	f.line("export const OLD_FILES_HEADING = %s;", js(store.OldFilesHeading))
 	f.line("")
+	f.line("/** An old file's ownCopy: HOPS has no sound copy of its picture, or couldn't read it to tell (Go: store.OwnCopyNone, OwnCopyUnread). */")
+	f.line("export const OWN_COPY = { none: %s, unread: %s } as const;", js(store.OwnCopyNone), js(store.OwnCopyUnread))
+	f.line("")
 	f.line("/** The kinds of leftover file DELETE /api/backups/leftover takes (Go: store.LeftoverBackupFile, LeftoverPictureFile, LeftoverOldFile). */")
 	f.line("export const LEFTOVER_KINDS = { backupFile: %s, pictureFile: %s, oldFile: %s } as const;", js(store.LeftoverBackupFile), js(store.LeftoverPictureFile), js(store.LeftoverOldFile))
 	for _, r := range wireRoots() {
