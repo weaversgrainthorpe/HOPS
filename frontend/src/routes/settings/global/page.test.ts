@@ -832,6 +832,28 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect(screen.getByTestId('restart-status').textContent).not.toMatch(/hasn't (been seen|heard)/);
 	});
 
+	// Phase 3.6e (3.6c dispatch item 8): a restart that also moves the port while a restore waits. The new start updates
+	// first, and the new-port check sees it doing so: Restart HOPS says it is updating and for how long, never "hasn't
+	// heard from it for a minute", and says where HOPS answers once it is ready.
+	it('a new port where the new start is still updating: says HOPS is updating and for how long, then where it answers', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, value: '9090', inUse: '8080', pendingRestart: true }] });
+		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
+		vi.mocked(waitForRestart).mockResolvedValue({ ok: false, reason: 'timeout' });
+		let onUpdating!: (s: number) => void;
+		let ready!: (ok: boolean) => void;
+		vi.mocked(waitForAddress).mockImplementationOnce((_o, _b, opts) => ((onUpdating = opts!.onUpdating!), new Promise((r) => (ready = r))));
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(onUpdating).toBeTypeOf('function'));
+		onUpdating(75);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toBe('HOPS is updating (1 minute 15 seconds so far).'));
+		expect(screen.getByTestId('restart-status').textContent).not.toMatch(/hasn't (been seen|heard)/);
+		ready(true);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain('HOPS restarted and now answers at its new address'));
+	});
+
 	it('a new port never seen answering: says it should, with the exact steps (never "answers")', async () => {
 		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, value: '9090', inUse: '8080', pendingRestart: true }] });
 		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });

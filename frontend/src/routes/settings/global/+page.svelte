@@ -960,7 +960,9 @@
     const probe = newAddress ? watchProbeBlocked(originAt(location, savedPort)) : null;
     const here = waitForRestart(bootId, { stopped: () => seenAtNew, onUpdating: sayUpdating }).then((o) => ((doneHere = o.ok), o));
     if (newAddress) {
-      await waitForAddress(originAt(location, savedPort), bootId, { stopped: () => doneHere || probe!.blocked() }).then((ok) => (seenAtNew = ok));
+      // While the new start is still updating there (a restore of an older backup waiting, say), its probe says so:
+      // the wait goes on and says for how long, as it does when HOPS answers here (never "hasn't heard from it").
+      await waitForAddress(originAt(location, savedPort), bootId, { stopped: () => doneHere || probe!.blocked(), onUpdating: sayUpdating }).then((ok) => (seenAtNew = ok));
     }
     if (newAddress && probe?.blocked() && !seenAtNew && !doneHere) {
       // The browser refused the check: said at once (never a minute of waiting, never "not seen"). HOPS

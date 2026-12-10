@@ -1,9 +1,12 @@
 package safemode
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"html/template"
+	"image"
+	"image/png"
 	"log/slog"
 	"net"
 	"net/http"
@@ -63,6 +66,13 @@ func UpdatingHandler(started time.Time, now func() time.Time) http.Handler {
 		w.Header().Set("Retry-After", updatingReloadSeconds)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		running := now().Sub(started)
+		if r.URL.Path == restartProbePath && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			w.Header().Set("Content-Type", "image/png")
+			if _, err := w.Write(updatingProbe(running)); err != nil {
+				slog.Warn("updating page: cannot write the restart probe picture", "component", "safemode", "error", err)
+			}
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -84,6 +94,29 @@ func UpdatingHandler(started time.Time, now func() time.Time) http.Handler {
 			slog.Warn("updating page: cannot render the page", "component", "safemode", "error", err)
 		}
 	})
+}
+
+// restartProbePath is the restart probe picture's address (api.handleRestartProbe serves it once HOPS is ready).
+const restartProbePath = "/api/restart-probe.png"
+
+// UpdatingProbeWidth is how wide the restart probe picture is while HOPS updates (phase 3.6e). A page waiting for HOPS
+// at a new port can only show a picture from there, never read it (its content security policy), so the picture's
+// size is the answer: 1 pixel wide once HOPS is ready (api.handleRestartProbe), this wide while it updates, and one
+// pixel taller than the seconds it has been updating, on HOPS's own clock (tenet 13). Twin of the browser's
+// UPDATING_PROBE_WIDTH (restartHops.ts); shared cases: backend/internal/safemode/testdata/updating_words.json.
+const UpdatingProbeWidth = 2
+
+// updatingProbeMaxSeconds caps the picture's height (a day), so it stays small on the smallest computer.
+const updatingProbeMaxSeconds = 24 * 60 * 60
+
+// updatingProbe is the restart probe picture after running time updating.
+func updatingProbe(running time.Duration) []byte {
+	secs := min(max(int(running/time.Second), 0), updatingProbeMaxSeconds)
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewNRGBA(image.Rect(0, 0, UpdatingProbeWidth, secs+1))); err != nil {
+		slog.Warn("updating page: cannot make the restart probe picture", "component", "safemode", "error", err)
+	}
+	return b.Bytes()
 }
 
 // Updating is the updating page while it is served.

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { waitForRestart, waitForAddress, addressAfterRestart, originAt, LOAD_TIMEOUT_MS, restartAndWait, otherRestartWays, requestRestart, currentBootId, NOT_ANSWERED_TEXT, updatingText, UPDATING_LONG_SECONDS, UPDATING_LONG_TEXT } from './restartHops';
+import { waitForRestart, waitForAddress, addressAfterRestart, originAt, LOAD_TIMEOUT_MS, restartAndWait, otherRestartWays, requestRestart, currentBootId, NOT_ANSWERED_TEXT, updatingText, UPDATING_LONG_SECONDS, UPDATING_LONG_TEXT, UPDATING_PROBE_WIDTH } from './restartHops';
 import updatingWords from '../../../../backend/internal/safemode/testdata/updating_words.json';
 
 function clock() {
@@ -91,17 +91,33 @@ describe('addressAfterRestart', () => {
 describe('waitForAddress', () => {
 	it('is true only when the new start\'s probe picture loads from the new address', async () => {
 		const c = clock();
-		const load = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+		const load = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ width: 1, height: 1 });
 		expect(await waitForAddress('http://hops.example.lan:9090', 'abc123', { ...c, load })).toBe(true);
 		expect(load.mock.calls[0][0]).toMatch(/^http:\/\/hops\.example\.lan:9090\/api\/restart-probe\.png\?not=abc123&t=\d+$/);
 	});
 	it('false after the timeout, or when stopped', async () => {
 		const c = clock();
-		expect(await waitForAddress('http://x.example.lan:1', 'b', { ...c, load: async () => false, timeoutMs: 3000 })).toBe(false);
-		const load = vi.fn(async () => false);
+		expect(await waitForAddress('http://x.example.lan:1', 'b', { ...c, load: async () => null, timeoutMs: 3000 })).toBe(false);
+		const load = vi.fn(async () => null);
 		expect(await waitForAddress('http://x.example.lan:1', 'b', { ...clock(), load, stopped: () => true })).toBe(false);
 		expect(load).not.toHaveBeenCalled();
 		expect(originAt({ protocol: 'https:', hostname: 'hops.example.lan' }, 8443)).toBe('https://hops.example.lan:8443');
+	});
+	// Phase 3.6e (3.6c dispatch item 8): a Restart HOPS that also moves the port while a restore waits. The new start
+	// updates first; its probe says so (testdata/updating_words.json's probeWidth wide, 1 pixel taller than its seconds),
+	// so the wait goes on past the timeout and says for how long, then ends when HOPS is ready.
+	it('while the new start is updating there, the wait goes on past the timeout and says for how long', async () => {
+		expect(UPDATING_PROBE_WIDTH).toBe(updatingWords.probeWidth);
+		const load = vi.fn().mockResolvedValueOnce(null);
+		for (let s = 3; s < 13; s++) load.mockResolvedValueOnce({ width: UPDATING_PROBE_WIDTH, height: s + 1 });
+		load.mockResolvedValueOnce({ width: 1, height: 1 });
+		const seen: number[] = [];
+		expect(await waitForAddress('http://hops.example.lan:9090', 'b', { ...clock(), load, timeoutMs: 3000, intervalMs: 1000, onUpdating: (s) => seen.push(s) })).toBe(true);
+		expect(seen).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+		// Updating, then nothing answers: the timeout counts from the last "updating".
+		const silent = vi.fn().mockResolvedValueOnce({ width: UPDATING_PROBE_WIDTH, height: 61 }).mockResolvedValue(null);
+		expect(await waitForAddress('http://hops.example.lan:9090', 'b', { ...clock(), load: silent, timeoutMs: 3000, intervalMs: 1000 })).toBe(false);
+		expect(silent).toHaveBeenCalledTimes(4);
 	});
 	it('a picture that never answers counts as no answer after 3 seconds (a firewall dropping packets)', async () => {
 		vi.useFakeTimers();

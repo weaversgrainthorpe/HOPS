@@ -1,9 +1,12 @@
 package safemode
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"io"
 	"net"
 	"net/http"
@@ -75,6 +78,43 @@ func TestUpdatingPageAnswersEveryPath(t *testing.T) {
 	}
 }
 
+// A Restart HOPS that also moves HOPS to a new port, while a restore waits (phase 3.6e; 3.6c dispatch item 8): the
+// settings page checks the new port with the restart probe picture (it may only show pictures from there, never read
+// it). While the new start updates, the probe is a picture that says so: UpdatingProbeWidth wide, and one pixel taller
+// than the seconds it has been updating (on HOPS's own clock), so the page keeps waiting and says for how long, never
+// "hasn't heard from it for a minute". The ready HOPS's probe is 1 pixel wide (api.handleRestartProbe).
+func TestTheUpdatingPagesProbeSaysItIsUpdatingAndForHowLong(t *testing.T) {
+	started := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	now := started.Add(65 * time.Second)
+	h := UpdatingHandler(started, func() time.Time { return now })
+	probe := func() image.Config {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/restart-probe.png?not=old-boot&t=1", nil))
+		if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/png" || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("the probe: %d %q %q", rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Cache-Control"))
+		}
+		c, err := png.DecodeConfig(bytes.NewReader(rec.Body.Bytes()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	if c := probe(); c.Width != UpdatingProbeWidth || c.Height != 66 {
+		t.Fatalf("after 65 s: %d×%d", c.Width, c.Height)
+	}
+	now = started.Add(48 * time.Hour) // capped: never a picture too big for a small computer
+	if c := probe(); c.Width != UpdatingProbeWidth || c.Height != updatingProbeMaxSeconds+1 {
+		t.Fatalf("after 2 days: %d×%d", c.Width, c.Height)
+	}
+	// Every other /api/ address still answers that it is updating.
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/restart-probe.png.bak", nil))
+	if rec.Code != 503 {
+		t.Fatalf("another address: %d", rec.Code)
+	}
+}
+
 // The panels waiting for a restart say the page's "taking longer" line after the same time (restartHops.ts): both
 // pass testdata/updating_words.json.
 func TestUpdatingWordsShared(t *testing.T) {
@@ -85,12 +125,16 @@ func TestUpdatingWordsShared(t *testing.T) {
 	var w struct {
 		LongAfterSeconds int    `json:"longAfterSeconds"`
 		LongText         string `json:"longText"`
+		ProbeWidth       int    `json:"probeWidth"`
 	}
 	if err := json.Unmarshal(raw, &w); err != nil {
 		t.Fatal(err)
 	}
 	if time.Duration(w.LongAfterSeconds)*time.Second != updatingLong || w.LongText != updatingLongText {
 		t.Fatalf("the page says %q after %s; the shared words say %q after %d s", updatingLongText, updatingLong, w.LongText, w.LongAfterSeconds)
+	}
+	if w.ProbeWidth != UpdatingProbeWidth {
+		t.Fatalf("the updating probe is %d wide; the shared cases say %d", UpdatingProbeWidth, w.ProbeWidth)
 	}
 }
 

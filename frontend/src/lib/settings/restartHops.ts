@@ -101,8 +101,22 @@ export const START_REFUSED_TEXT = "HOPS restarted but couldn't start safely. Rel
 /** How long one picture may take before it counts as "no answer" (a firewall that drops packets would otherwise hold it for minutes). */
 export const LOAD_TIMEOUT_MS = 3_000;
 
-/** Load one picture; true when it loaded (a server answered with it) within LOAD_TIMEOUT_MS. */
-function loadImage(url: string): Promise<boolean> {
+/** A picture that loaded, by its size (what the page can know of a picture from another port). */
+export interface ProbeSeen {
+	width: number;
+	height: number;
+}
+
+/**
+ * How wide the restart probe is while the new start is still updating (an upgrade, or a restore of an older backup,
+ * before it serves): it is then one pixel taller than the seconds it has been updating, on HOPS's clock. Once HOPS is
+ * ready it is 1 pixel wide. Twin of the server's safemode.UpdatingProbeWidth; shared cases:
+ * backend/internal/safemode/testdata/updating_words.json.
+ */
+export const UPDATING_PROBE_WIDTH = 2;
+
+/** Load one picture; its size when it loaded (a server answered with it) within LOAD_TIMEOUT_MS, else null. */
+function loadImage(url: string): Promise<ProbeSeen | null> {
 	return new Promise((resolve) => {
 		const img = new Image();
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -110,7 +124,7 @@ function loadImage(url: string): Promise<boolean> {
 			clearTimeout(timer);
 			img.onload = img.onerror = null;
 			if (!ok) img.src = ''; // stop a load still hanging
-			resolve(ok);
+			resolve(ok ? { width: img.naturalWidth, height: img.naturalHeight } : null);
 		};
 		img.onload = () => done(true);
 		img.onerror = () => done(false);
@@ -122,11 +136,13 @@ function loadImage(url: string): Promise<boolean> {
 export interface ProbeOptions {
 	timeoutMs?: number;
 	intervalMs?: number;
-	load?: (url: string) => Promise<boolean>;
+	load?: (url: string) => Promise<ProbeSeen | null>;
 	sleep?: (ms: number) => Promise<void>;
 	now?: () => number;
 	/** Stop early (the other address answered first). */
 	stopped?: () => boolean;
+	/** Each time the new start answers there that it is still updating: for how long, in seconds on HOPS's clock. */
+	onUpdating?: (seconds: number) => void;
 }
 
 /**
@@ -136,6 +152,8 @@ export interface ProbeOptions {
  * pictures, Task 166): /api/restart-probe.png?not=<the boot id before the restart> is a picture
  * only HOPS serves, and only once it has started again. Another program on that port, or the old HOPS,
  * gives no picture. False when none loaded (or the wait was stopped): never "answers" without seeing it.
+ * While the new start is still updating there, its probe says so (UPDATING_PROBE_WIDTH wide): HOPS is answering, so
+ * the wait goes on, counted again from that answer, and onUpdating says for how long (never "hasn't heard from it").
  */
 export async function waitForAddress(origin: string, oldBootId: string, opts: ProbeOptions = {}): Promise<boolean> {
 	const timeout = opts.timeoutMs ?? 60_000;
@@ -143,11 +161,15 @@ export async function waitForAddress(origin: string, oldBootId: string, opts: Pr
 	const load = opts.load ?? loadImage;
 	const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 	const now = opts.now ?? (() => Date.now());
-	const until = now() + timeout;
+	let until = now() + timeout;
 	while (now() < until && !opts.stopped?.()) {
 		await sleep(interval);
 		if (opts.stopped?.()) return false;
-		if (await load(`${origin}/api/restart-probe.png?not=${encodeURIComponent(oldBootId)}&t=${now()}`)) return true;
+		const seen = await load(`${origin}/api/restart-probe.png?not=${encodeURIComponent(oldBootId)}&t=${now()}`);
+		if (!seen) continue;
+		if (seen.width !== UPDATING_PROBE_WIDTH) return true;
+		until = now() + timeout;
+		opts.onUpdating?.(Math.max(seen.height - 1, 0));
 	}
 	return false;
 }
