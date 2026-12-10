@@ -17,7 +17,9 @@ background picker and message in HOPS look and read the same.
 
 - **Automatic.** Install 3.2 over 3.0 or 3.1 (or 2.x) with the same data
   folder and start it. Your dashboards move to the finer grid by themselves
-  and look as they did. A pinned copy is taken first (*Before the upgrade
+  and look as they did, except a folder whose text colour your old HOPS kept
+  but never showed: HOPS 3.2 shows it, and the report names each such folder
+  and where to check it. A pinned copy is taken first (*Before the upgrade
   to 3.2.0* on Settings › Backups), and going back to 3.1 is a restore of it
   (see the [Installation & Deployment Guide](DEPLOY.md#upgrading-from-30-or-31)).
 - **Everyone is signed out once,** so sign-ins kept in older backups can't
@@ -732,6 +734,13 @@ background picker and message in HOPS look and read the same.
   at the top of the page; and a picture file HOPS couldn't delete is counted
   with the leftover pictures, which **Delete leftover pictures** removes in
   one go, saying any it couldn't and why.
+- **Old files HOPS no longer uses are listed.** At the end of Settings ›
+  Backups, *Old files HOPS no longer uses* lists each file an older HOPS
+  kept in its data folder and each temporary copy HOPS couldn't remove, with
+  its name, the folder it is in, its size and the bin button (**Delete**).
+  HOPS never deletes them by itself, and every line of the upgrade's report
+  about such a file points there. One already gone leaves the list without
+  a fuss; one that can't be deleted says why and what to do.
 - **A new Sample:** 2 dashboards, **Sample 3.2**, a tour of what HOPS 3.2
   can do on 5 tabs (Home, Homelab, Tiles, Folders and Look), and **Admin
   tools 3.2**, which only you see when signed in. A fresh install starts with

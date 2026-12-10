@@ -79,6 +79,10 @@ describe('HelpModal', () => {
     expect(text).toContain(
       'HOPS keeps the newest others up to Number of backups kept (100 unless you change it in Settings › Global settings › Backups) and deletes older unpinned ones.'
     );
+    // 3.6e: the old files list, and that HOPS never deletes them by itself.
+    expect(text).toContain(
+      'At the end of Settings › Backups, Old files HOPS no longer uses lists files an older HOPS kept in its data folder. HOPS never deletes them by itself: to remove one, click Delete (the bin) on its row.'
+    );
     const copy = entry(body, 'Keep a copy somewhere else');
     expect(textOf(copy)).toContain(
       "Keep the file somewhere private, away from the HOPS computer: it isn't encrypted and holds any password you typed into a tile's address."

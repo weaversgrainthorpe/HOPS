@@ -699,6 +699,12 @@ changes on screen: every tile and folder keeps its place and size.
   that copy can't be read, HOPS takes a new one and logs a warning.
 - That backup is never deleted automatically. It is your
   way back to 3.1.0.
+- Once your data is converted, HOPS removes the files 3.1 kept in the data
+  folder that 3.2 no longer uses (the `icons/` and `backgrounds/` folders,
+  `backgrounds.json`, `attic/`), each only once HOPS's own copy of every
+  picture in it is checked. Any file it couldn't remove, or kept because it
+  wasn't sure of it, is a line of the upgrade's report, and Settings ›
+  Backups lists it under *Old files HOPS no longer uses*, with **Delete**.
 - **Everyone is signed out once.** Backups made before 3.2 hold sign-ins,
   so the first 3.2 start ends every sign-in and renews HOPS's secret keys:
   sign-ins kept in older backups, on the HOPS computer or downloaded, can't

@@ -595,6 +595,7 @@
                   <li>Before a big change, pin the newest backup (the pin on its row) to keep it until you delete it.</li>
                 </ul>
                 <p>HOPS keeps the newest others up to <strong>Number of backups kept</strong> (100 unless you change it in Settings › Global settings › Backups) and deletes older unpinned ones.</p>
+                <p>At the end of Settings › Backups, <strong>Old files HOPS no longer uses</strong> lists files an older HOPS kept in its data folder. HOPS never deletes them by itself: to remove one, click <strong>Delete</strong> (the bin) on its row.</p>
               </div>
             </div>
             <div class="feature">
@@ -642,7 +643,7 @@
               <Icon icon="mdi:shield-key" width="24" />
               <div>
                 <strong>Check database</strong>
-                <p>Check database makes sure your saved dashboards aren't damaged. If something is wrong, it lists each problem and where to find it. Running the check doesn't change anything. It's on Settings › Database.</p>
+                <p>Check database makes sure HOPS's database, your saved dashboards and pictures, and every backup aren't damaged. If something is wrong, it lists each problem and where to find it. Running the check doesn't change anything. It's on Settings › Database.</p>
               </div>
             </div>
             <div class="feature">
