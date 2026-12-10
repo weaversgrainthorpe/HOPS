@@ -1082,6 +1082,16 @@ func TestBackupsTablesAnOldPictureDownloadsAndNothingElse(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(dir, "icons", "link.png")); err != nil {
 		t.Fatal(err)
 	}
+	// Review 3.6e-h J2: a picture only an older backup used is never downloaded, real picture or not (owner, 2026-12-10, H4).
+	for _, rel := range []string{"attic/icons/old.png", "backups/.images/b1/icons/old.png"} {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, pic, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	get := func(name string, signedIn bool) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		target := "/api/backups/leftover?kind=old-file&name=" + url.QueryEscape(name)
@@ -1102,7 +1112,8 @@ func TestBackupsTablesAnOldPictureDownloadsAndNothingElse(t *testing.T) {
 			row = o
 		}
 	}
-	refused := []string{"icons/link.png", "icons", "hops.db", "../x", "icons/../hops.db", "/etc/passwd", "backups"}
+	refused := []string{"icons/link.png", "icons", "hops.db", "../x", "icons/../hops.db", "/etc/passwd", "backups",
+		"attic/icons/old.png", "backups/.images/b1/icons/old.png"}
 	if row == nil { // a dev build
 		refused = append(refused, "icons/router.png")
 	} else {

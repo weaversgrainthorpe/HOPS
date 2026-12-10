@@ -63,6 +63,9 @@ func TestOnlyAListedOldPictureCanBeDownloaded(t *testing.T) {
 	putOld(t, f.dir, "icons/sub/x.png", "x")
 	putOld(t, f.dir, "backgrounds.json", "{}")
 	putOld(t, f.dir, "notes.txt", "the admin's own")
+	// Review 3.6e-h J2: a picture only an older backup used is never downloaded, real picture or not (owner, 2026-12-10, H4).
+	putOld(t, f.dir, "attic/icons/old.png", string(pngBytes("an older backup's")))
+	putOld(t, f.dir, "backups/.images/b1/icons/old.png", string(pngBytes("an added backup's")))
 	outside := filepath.Join(t.TempDir(), "secret.png")
 	if err := os.WriteFile(outside, pngBytes("not HOPS's"), 0o600); err != nil {
 		t.Fatal(err)
@@ -80,7 +83,8 @@ func TestOnlyAListedOldPictureCanBeDownloaded(t *testing.T) {
 		t.Fatalf("got %q %q %q", got, kind, ext)
 	}
 	for _, rel := range []string{"icons/link.png", "icons/sub", "icons", "backgrounds.json", "notes.txt", "hops.db",
-		"../x", "icons/../hops.db", "/etc/passwd", "pictures/" + f.sha + ".png", "icons/sub/x.png", "icons/gone.png", ""} {
+		"../x", "icons/../hops.db", "/etc/passwd", "pictures/" + f.sha + ".png", "icons/sub/x.png", "icons/gone.png", "",
+		"attic/icons/old.png", "backups/.images/b1/icons/old.png"} {
 		file, _, _, err := f.s.OpenOldPicture(ctx, rel)
 		if file != nil {
 			_ = file.Close()
