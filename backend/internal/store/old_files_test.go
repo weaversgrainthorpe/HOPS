@@ -258,3 +258,57 @@ func TestAnOldPictureThatMayBeTheOnlyCopyIsSaid(t *testing.T) {
 		}
 	}
 }
+
+// Review 3.6e F11: the backups folder (or another old folder) may be a link to another disk. Its old files are listed,
+// and Delete works through the link, never a row whose Delete fails blaming the disk; Delete still reaches nothing
+// outside the folder the link names: a leaf link is removed as a link, its target untouched, and the linked folder
+// itself (the link) stays.
+func TestOldFilesInAFolderThatIsALinkCanBeDeleted(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	disk := t.TempDir() // another disk
+	putOld(t, disk, "backups/.notices.json", "{}")
+	putOld(t, disk, "backups/hops-backup-2024.db.images.json", "{}")
+	putOld(t, disk, "icons/a.png", "a")
+	putOld(t, disk, "icons/sub/b.png", "b")
+	putOld(t, disk, "elsewhere.txt", "not HOPS's")
+	for _, d := range []string{"backups", "icons"} {
+		if err := os.Symlink(filepath.Join(disk, d), filepath.Join(f.dir, d)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	putOld(t, f.dir, "attic/keep.txt", "k")
+	if err := os.Symlink(filepath.Join(disk, "elsewhere.txt"), filepath.Join(f.dir, "attic", "link")); err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.s.OldFiles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"attic/keep.txt", "attic/link", "backups/.notices.json", "backups/hops-backup-2024.db.images.json",
+		"icons/a.png", "icons/sub/b.png"}
+	if got := oldPaths(list); !slices.Equal(got, want) {
+		t.Fatalf("listed:\n got %q\nwant %q", got, want)
+	}
+	for _, rel := range want {
+		if err := f.s.DeleteOldFile(ctx, rel); err != nil {
+			t.Errorf("Delete %s: %v (%s)", rel, err, plainOf(err))
+		}
+	}
+	if list, err := f.s.OldFiles(ctx); err != nil || len(list) != 0 {
+		t.Fatalf("after Delete: %q %v", oldPaths(list), err)
+	}
+	for _, gone := range []string{"backups/.notices.json", "backups/hops-backup-2024.db.images.json", "icons/a.png", "icons/sub"} {
+		if _, err := os.Lstat(filepath.Join(disk, filepath.FromSlash(gone))); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s on the other disk: %v", gone, err)
+		}
+	}
+	// The links to the other disk stay (HOPS's backups folder, and the old folder's own link), and so do the folders
+	// they name and the leaf link's target.
+	for _, stays := range []string{filepath.Join(f.dir, "backups"), filepath.Join(f.dir, "icons"), filepath.Join(disk, "backups"),
+		filepath.Join(disk, "icons"), filepath.Join(disk, "elsewhere.txt")} {
+		if _, err := os.Lstat(stays); err != nil {
+			t.Errorf("%s: %v", stays, err)
+		}
+	}
+}

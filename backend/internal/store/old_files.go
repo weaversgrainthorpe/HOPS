@@ -206,16 +206,26 @@ func oldFileOf(rel string, folder bool) OldFile {
 	return OldFile{Path: rel, Name: path.Base(rel), In: in, Folder: folder}
 }
 
-// oldFilesUnder lists the files under root (a file or a folder), and each folder in it with nothing in it.
+// oldFilesUnder lists the files under root (a file or a folder), and each folder in it with nothing in it. An old
+// folder at the top of the data folder that is a link to a folder (on another disk, say: review 3.6e F11) is listed
+// through the link, as DeleteOldFile deletes through it; a link inside an old folder is listed as itself.
 func (s *BackupService) oldFilesUnder(root string) ([]OldFile, error) {
 	base := filepath.Join(s.dataDir, filepath.FromSlash(root))
-	if _, err := os.Lstat(base); errors.Is(err, fs.ErrNotExist) {
+	info, err := os.Lstat(base)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	} else if err != nil {
 		return nil, failure(oldFilesFailed, "reading "+root, err)
 	}
+	walkFrom := base
+	if info.Mode()&fs.ModeSymlink != 0 && !strings.Contains(root, "/") {
+		if t, err := os.Stat(base); err == nil && t.IsDir() {
+			walkFrom = base + string(filepath.Separator) // a trailing separator: WalkDir walks the folder the link names
+		}
+	}
 	var out []OldFile
-	err := filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(walkFrom, func(p string, d fs.DirEntry, err error) error {
+		p = filepath.Clean(p)
 		rel, _ := filepath.Rel(s.dataDir, p) // p is under s.dataDir
 		rel = filepath.ToSlash(rel)
 		if err != nil {
@@ -226,7 +236,7 @@ func (s *BackupService) oldFilesUnder(root string) ([]OldFile, error) {
 			if err != nil {
 				return failure(oldFilesFailed, "reading "+rel, err)
 			}
-			if len(entries) == 0 {
+			if len(entries) == 0 && !(p == base && walkFrom != base) { // a linked folder left empty is the admin's link
 				out = append(out, oldFileOf(rel, true))
 			}
 			return nil
@@ -275,12 +285,22 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 	if !isOldFilePath(rel) {
 		return ErrNoLeftover
 	}
-	root, err := os.OpenRoot(s.dataDir) // nothing outside the data folder, even through a link in the path
+	// Through an os.Root: nothing outside it is reached, even through a link in the path. For a file in an old folder
+	// the root is that folder at the top of the data folder, which may be a link to another disk (the backups folder,
+	// say: review 3.6e F11), as the list reads it; for a file at the top, the data folder itself.
+	top, inTop, nested := strings.Cut(rel, "/")
+	rootDir, name := s.dataDir, filepath.FromSlash(rel)
+	if nested {
+		rootDir, name = filepath.Join(s.dataDir, top), filepath.FromSlash(inTop)
+	}
+	root, err := os.OpenRoot(rootDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil // already gone, its folder too
+	}
 	if err != nil {
-		return failure(leftoverDeleteFailed, "opening the data folder", err)
+		return failure(leftoverDeleteFailed, "opening "+top, err)
 	}
 	defer func() { _ = root.Close() }() // only looked at and removed through
-	name := filepath.FromSlash(rel)
 	info, err := root.Lstat(name)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -304,7 +324,7 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 		return ErrNoLeftover
 	}
 	if h := s.hook(); h.Remove != nil {
-		err = h.Remove(filepath.Join(s.dataDir, name))
+		err = h.Remove(filepath.Join(s.dataDir, filepath.FromSlash(rel)))
 	} else {
 		err = root.Remove(name)
 	}
@@ -314,11 +334,31 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 	if err != nil {
 		return failure(leftoverDeleteFailed, "deleting "+rel, err)
 	}
-	// The old folders it leaves empty go too (each is HOPS's old folder, never the data folder or the backups folder).
+	// The old folders it leaves empty go too (each is HOPS's old folder, never the data folder or the backups folder),
+	// inside the root it was deleted through; then the old folder at the top, unless it is a link (to another disk:
+	// the link stays).
 	for dir := path.Dir(rel); dir != "." && dir != oldBackupsDir && isOldFilePath(dir); dir = path.Dir(dir) {
-		if root.Remove(filepath.FromSlash(dir)) != nil {
+		if dir == top {
+			if !s.removedTopOldFolder(top) {
+				break // not empty, a link, or it can't be removed: a real folder is then listed as one with nothing in it
+			}
+			continue
+		}
+		if root.Remove(filepath.FromSlash(strings.TrimPrefix(dir, top+"/"))) != nil {
 			break // not empty, or it can't be removed: then it is listed as a folder with nothing in it
 		}
 	}
 	return nil
+}
+
+// removedTopOldFolder removes an empty old folder at the top of the data folder, never a link (its folder may be on
+// another disk, and the link is the admin's); false when it is still there.
+func (s *BackupService) removedTopOldFolder(top string) bool {
+	root, err := os.OpenRoot(s.dataDir)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = root.Close() }() // only looked at and removed through
+	info, err := root.Lstat(top)
+	return err == nil && info.IsDir() && root.Remove(top) == nil
 }
