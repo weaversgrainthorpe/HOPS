@@ -27,6 +27,10 @@ const AboutButtonWhere = "the ⓘ in the top bar, or in its ☰ menu"
 // with " in " ("please report it in " + ReportWhere), never a colon. The browser's twin is REPORT_WHERE.
 const ReportWhere = "About HOPS (" + AboutButtonWhere + ") › Report issue"
 
+// FaultInHOPS is the one way a fault in HOPS's own code is said (review 3.6e-g H6; tenet 12, R28): never the admin's
+// doing. Every message that says it uses this constant (TestAFaultInHOPSIsSaidOneWayWrittenOnce).
+const FaultInHOPS = "This is a fault in HOPS, not something you did"
+
 // Cause is err's cause in plain words, or "" when it is none of the common
 // ones (only the log then says what happened).
 func Cause(err error) string {

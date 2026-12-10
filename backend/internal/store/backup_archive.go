@@ -132,8 +132,8 @@ const (
 	archiveFileGone = "this backup's file isn't in HOPS's backups folder any more, so nothing was downloaded. If you " +
 		"moved it, put it back there and try again; if it is gone for good, " + database.DeleteButton + " on its row takes it " +
 		"off the list"
-	archiveFileUnreadable = "HOPS isn't allowed to read this backup's file, so nothing was downloaded. Check that HOPS " +
-		"may read its data folder, then try again"
+	archiveFileUnreadable = "HOPS isn't allowed to read this backup's file, so nothing was downloaded. " +
+		plainerr.DataFolderCheckSentence + ", then try again"
 )
 
 // MissingPictures are the pictures the backup needs whose files aren't in the pictures folder now (the

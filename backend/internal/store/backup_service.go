@@ -421,7 +421,7 @@ func (s *BackupService) Delete(ctx context.Context, name string) (*Swept, error)
 	return s.sweep(ctx), nil
 }
 
-const leftoverDeleteFailed = "couldn't delete the file. Check that HOPS may change its data folder, then try again"
+const leftoverDeleteFailed = "couldn't delete the file. " + plainerr.DataFolderCheckSentence + ", then try again"
 
 // ErrNoLeftover: the leftover file isn't there any more, or has a row now.
 var ErrNoLeftover = errors.New("that file isn't there any more; reload the page")

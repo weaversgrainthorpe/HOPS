@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
@@ -119,8 +120,8 @@ const (
 		"backup in Settings › Backups"
 	settingSaveFailed = "couldn't save the setting, nothing was changed. Try again; if it keeps happening, restart " +
 		"HOPS from Settings › Global settings"
-	settingFault = "couldn't save the setting, nothing was changed: this is a fault in HOPS, not anything you " +
-		"typed. If it keeps happening, reinstall this release"
+	settingFault = "couldn't save the setting, nothing was changed. " + plainerr.FaultInHOPS + ". If it keeps " +
+		"happening, reinstall this release"
 	syslogSwitchWords = "Syslog is On while a server is set: type your syslog server's name or address in Server " +
 		"to turn it on, or clear Server to turn it off."
 	safeModeCopyFailed = "couldn't keep a copy of the port and \"Listen on\" for the recovery page (\"HOPS can't " +

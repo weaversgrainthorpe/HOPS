@@ -77,7 +77,7 @@ type Failure struct {
 var errFaultInHOPS = errors.New("a fault in HOPS")
 
 // faultInHOPS is the one way a fault in HOPS is said (as on Settings and every save's refusal).
-const faultInHOPS = "This is a fault in HOPS, not something you did"
+const faultInHOPS = plainerr.FaultInHOPS
 
 // failure is a Failure for what (plain), at step (technical), caused by err.
 func failure(what, step string, err error) *Failure {

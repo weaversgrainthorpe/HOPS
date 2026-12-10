@@ -921,7 +921,7 @@ describe('BackupsPanel', () => {
     expect(deleteLeftoverPictures).toHaveBeenCalledWith(files);
     // B7: how many went, why the other didn't, and what to do.
     expect(await screen.findByText(
-      "Deleted 1 of 2 leftover pictures. Couldn't delete the other: the disk wouldn't let HOPS delete it. Check that HOPS may change its data folder, then click Delete leftover pictures again."
+      "Deleted 1 of 2 leftover pictures. Couldn't delete the other: the disk wouldn't let HOPS delete it. Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click Delete leftover pictures again."
     )).toBeTruthy();
   });
 

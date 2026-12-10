@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Phase 3.6e (review 3.6c list L2; 3.6c dispatch item 10): Settings › Backups lists, under OldFilesHeading, each old
@@ -143,7 +145,7 @@ func TestAnOldFileThatCantBeDeletedIsSaid(t *testing.T) {
 	if err == nil || errors.Is(err, ErrNoLeftover) {
 		t.Fatalf("= %v", err)
 	}
-	if w := plainOf(err); !strings.Contains(w, "couldn't delete the file. Check that HOPS may change its data folder") {
+	if w := plainOf(err); !strings.Contains(w, "couldn't delete the file. "+plainerr.DataFolderCheckSentence) {
 		t.Fatalf("words: %q", w)
 	}
 	if LeftoverWhy(err) != "HOPS isn't allowed to change its data folder" {

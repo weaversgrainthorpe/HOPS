@@ -32,7 +32,7 @@
   import { paginate, readPageSize } from '$lib/utils/pager';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, updatingText, START_REFUSED_TEXT, type RestartRuntime } from '$lib/settings/restartHops';
-  import { ABOUT_BUTTON_WHERE, IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
+  import { ABOUT_BUTTON_WHERE, IF_IT_KEEPS_HAPPENING, DATA_FOLDER_CHECK, DATA_FOLDER_CHECK_SENTENCE } from '$lib/utils/reportWhere';
 
   /**
    * What Add a backup from a file takes: a HOPS backup (.zip), an older database file (.db), or a compressed
@@ -711,7 +711,8 @@
 
   /** Delete leftover pictures stopped partway (B7): how many went, and why the rest didn't. */
   function leftoverPicturesPartway(deleted: number, failed: number, why: string): string {
-    const advice = 'Check that HOPS may change its data folder, then click Delete leftover pictures again.';
+    // HOPS's one data-folder sentence (review 3.6e-g H6; tenet 12).
+    const advice = `${DATA_FOLDER_CHECK_SENTENCE}, then click Delete leftover pictures again.`;
     if (deleted === 0) return `Couldn't delete the ${countWords(failed, 'leftover picture')}: ${why}. ${advice}`;
     const others = failed === 1 ? 'the other' : `the other ${formatCount(failed)}`;
     return `Deleted ${formatCount(deleted)} of ${countWords(deleted + failed, 'leftover picture')}. Couldn't delete ${others}: ${why}. ${advice}`;
@@ -802,7 +803,7 @@
     }
     if (p.kind === BACKUP_PROBLEMS.restoreImages || p.kind === BACKUP_PROBLEMS.restoreBackgrounds) return `${p.reason} (${at}).`;
     if (p.kind === BACKUP_PROBLEMS.atticBlocked) return `Deleted pictures couldn't be cleaned up, so none were deleted (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;
-    if (p.kind === BACKUP_PROBLEMS.atticDeleteFailed) return `Deleted pictures couldn't be cleaned up (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, ${ABOUT_BUTTON_WHERE}, shows where it is).`;
+    if (p.kind === BACKUP_PROBLEMS.atticDeleteFailed) return `Deleted pictures couldn't be cleaned up (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, ${DATA_FOLDER_CHECK}.`;
     if (p.kind === BACKUP_PROBLEMS.atticLarge || p.kind === BACKUP_PROBLEMS.atticIndexRebuilt) return `${p.reason} (${at}).`;
     // A picture file HOPS no longer needs and couldn't delete: HOPS's own sentence; the file is counted below.
     if (p.kind === BACKUP_PROBLEMS.pictureSweep) {

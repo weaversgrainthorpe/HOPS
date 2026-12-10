@@ -824,7 +824,7 @@ func WordsFor(c Change) string {
 	}
 	// A kind with no words is a bug; it is still said, never dropped, with where to report it (the R20 report pattern;
 	// no promise of Settings › Logs, which keeps lines only until HOPS next restarts: review r22, R22-2).
-	return lineAt(c.Place, "HOPS changed something it has no words for here. This is a fault in HOPS, not something you did: "+
+	return lineAt(c.Place, "HOPS changed something it has no words for here. "+plainerr.FaultInHOPS+": "+
 		"please report it in "+plainerr.ReportWhere+". Nothing else to do")
 }
 

@@ -20,6 +20,14 @@ export const ABOUT_BUTTON_WHERE = 'the ⓘ in the top bar, or in its ☰ menu';
 export const REPORT_WHERE = `${ABOUT_LABEL} (${ABOUT_BUTTON_WHERE}) › ${REPORT_ISSUE_LABEL}`;
 
 /**
+ * HOPS's one data-folder sentence, in what-to-do words (review 3.6e-g H6; R29, tenet 12): that HOPS must be able to use
+ * its data folder, and where About HOPS says where it is. DATA_FOLDER_CHECK_SENTENCE starts a sentence. The server's
+ * twins are plainerr.DataFolderCheck and DataFolderCheckSentence, checked to be the same words (dataFolderCheck.test.ts).
+ */
+export const DATA_FOLDER_CHECK = `check that HOPS can use its data folder (${ABOUT_LABEL}, ${ABOUT_BUTTON_WHERE}, shows where it is)`;
+export const DATA_FOLDER_CHECK_SENTENCE = `C${DATA_FOLDER_CHECK.slice(1)}`;
+
+/**
  * Where HOPS's log on its own computer is found, said one way (review R27-3): the Installation & Deployment Guide's Logs
  * section has the commands, so no screen shows them. The server's twin is plainerr.LogFileWhere (reportWhere.test.ts).
  */

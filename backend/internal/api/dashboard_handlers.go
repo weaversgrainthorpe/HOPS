@@ -465,7 +465,7 @@ func (r *Router) updateDoc(w http.ResponseWriter, fn docUpdateFn) {
 
 // computeDocFaultText is the one write path's refusal when HOPS's own check of every id fails: a fault in HOPS (review
 // 3.6c list r18, R18-6).
-const computeDocFaultText = "Couldn't save the change, nothing was changed: HOPS's own check found something in your dashboards that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and try again, and if it happens again, please report it in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."
+const computeDocFaultText = "Couldn't save the change, nothing was changed: HOPS's own check found something in your dashboards that HOPS can't put right. " + plainerr.FaultInHOPS + ": reload the page and try again, and if it happens again, please report it in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."
 
 // computeDoc loads the stored config through tx, runs fn, and verifies the
 // result has a well-formed tree with non-empty, document-wide unique ids, so
