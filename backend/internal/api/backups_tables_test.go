@@ -1012,6 +1012,55 @@ func TestBackupsTablesAnOldFileHOPSCantReachIsNeverDeleted(t *testing.T) {
 	}
 }
 
+// Review 3.6e-g H7: an old folder that is a link to a folder HOPS isn't allowed to open is said so (never "connect the
+// disk"), on its row and in Delete's and Download's answers.
+func TestBackupsTablesAnOldFolderHOPSMayNotOpenIsSaidSo(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Log("running as root: permissions can't be tested")
+		return
+	}
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	private := filepath.Join(t.TempDir(), "private")
+	if err := os.MkdirAll(filepath.Join(private, "icons"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(private, "icons", "a.png"), []byte("a"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(private, "icons"), filepath.Join(r.config.DataDir, "icons")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(private, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(private, 0o755) })
+	left, _ := backupsListed(t, h, session)["leftovers"].(map[string]any)
+	if left["oldFilesError"] != nil {
+		t.Fatalf("the list failed: %v", left["oldFilesError"])
+	}
+	var row map[string]any
+	for _, o := range listOf(left, "oldFiles") {
+		if o["path"] == "icons" {
+			row = o
+		}
+	}
+	if row == nil { // a dev build doesn't list the old folders yet
+		return
+	}
+	if row["unreachable"] != "denied" || row["unreachableWords"] != "HOPS isn't allowed to open the folder this link "+
+		"points to, so it can't list the old files in it: check that HOPS may read that folder, then reload the page" {
+		t.Fatalf("the row: %v", row)
+	}
+	code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", map[string]any{"kind": "old-file", "name": "icons/a.png"}, session, csrf)
+	want := "Couldn't delete the file: the folder it is in is a link to another place, and HOPS isn't allowed to open the " +
+		"folder it points to, so the file is still there. Check that HOPS may change that folder, then click the bin " +
+		"button (Delete) on its row again."
+	if code != http.StatusConflict || b["error"] != want {
+		t.Fatalf("Delete: %d %q\nwant %q", code, b["error"], want)
+	}
+}
+
 // Review 3.6e fixes G9: an old picture that may be the only copy downloads from its row, admin only, as it is, named
 // as every download is; only a listed old picture file, nothing outside the data folder. (A dev build doesn't list the
 // old folders yet: there every name is refused.)

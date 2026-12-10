@@ -50,10 +50,11 @@ type OldFile struct {
 	// Link: a link inside an old folder (review 3.6e fixes G2): listed as a link, never followed; Delete removes only
 	// the link, as the upgrade's clean-up does, never what it points to.
 	Link bool `json:"link,omitempty"`
-	// Unreachable: an old folder at the top of the data folder that is a link to a place HOPS can't reach now (a disk
-	// that isn't connected; review 3.6e fixes G4): HOPS can't list the old files in it, and the link is never offered
-	// for Delete.
-	Unreachable bool `json:"unreachable,omitempty"`
+	// Unreachable: an old folder at the top of the data folder that is a link HOPS can't follow now (review 3.6e fixes
+	// G4), and why (review 3.6e-g H7): FolderAway, FolderDenied or FolderUnopened; "" otherwise. HOPS can't list the
+	// old files in it, and the link is never offered for Delete. UnreachableWords says it on the row.
+	Unreachable      string `json:"unreachable,omitempty"`
+	UnreachableWords string `json:"unreachableWords,omitempty"`
 	// OwnCopy: for a file in one of the old picture folders, whether HOPS holds a sound copy of the same picture
 	// (review 3.6e F3): OwnCopyNone or OwnCopyUnread when the file may be the only copy of a picture, "" otherwise.
 	OwnCopy string `json:"ownCopy,omitempty"`
@@ -170,7 +171,7 @@ func (s *BackupService) OldFiles(ctx context.Context) ([]OldFile, error) {
 // report called "not kept" (dropped). A file HOPS can't read may be one too (OwnCopyUnread). Anything else (a file that
 // isn't a picture, one the report said wasn't kept) only takes disk space, as its line says.
 func (s *BackupService) ownCopyOf(ctx context.Context, f *OldFile, dropped, seen map[string]bool) error {
-	if f.Folder || f.Link || f.Unreachable || f.Path == oldAtticDir+"/"+oldAtticIndex || dropped[f.Path] {
+	if f.Folder || f.Link || f.Unreachable != "" || f.Path == oldAtticDir+"/"+oldAtticIndex || dropped[f.Path] {
 		return nil
 	}
 	kind := ""
@@ -342,25 +343,40 @@ func (s *BackupService) oldFilesUnder(root string) ([]OldFile, error) {
 		return nil, failure(oldFilesFailed, "reading "+root, err)
 	}
 	walkFrom := base
+	// The one row for a linked old folder HOPS can't follow, by why: can't reach is never "nothing there" (R2).
+	unreachable := func(err error) []OldFile {
+		why := unreachableWhy(err)
+		return []OldFile{{Path: root, Name: root, Unreachable: why, UnreachableWords: oldFolderRowWords[why]}}
+	}
 	if info.Mode()&fs.ModeSymlink != 0 && slices.Contains(oldTopFolders, root) {
 		t, err := os.Stat(base)
 		switch {
-		case err != nil: // the place it names can't be reached now: can't reach is never "nothing there" (R2)
-			return []OldFile{{Path: root, Name: root, Unreachable: true}}, nil
+		case err != nil: // the place it names isn't there now, HOPS may not look, or the link loops
+			return unreachable(err), nil
 		case t.IsDir():
 			walkFrom = base + string(filepath.Separator) // a trailing separator: WalkDir walks the folder the link names
 		}
 	}
 	var out []OldFile
+	var linkedUnread error // the folder a linked old folder names couldn't be read (review 3.6e-g H7)
 	err = filepath.WalkDir(walkFrom, func(p string, d fs.DirEntry, err error) error {
 		p = filepath.Clean(p)
 		rel, _ := filepath.Rel(s.dataDir, p) // p is under s.dataDir
 		rel = filepath.ToSlash(rel)
+		linkedTop := p == base && walkFrom != base
 		if err != nil {
+			if linkedTop {
+				linkedUnread = err
+				return filepath.SkipAll
+			}
 			return failure(oldFilesFailed, "reading "+rel, err)
 		}
 		if d.IsDir() {
 			entries, err := os.ReadDir(p)
+			if err != nil && linkedTop {
+				linkedUnread = err
+				return filepath.SkipAll
+			}
 			if err != nil {
 				return failure(oldFilesFailed, "reading "+rel, err)
 			}
@@ -386,7 +402,78 @@ func (s *BackupService) oldFilesUnder(root string) ([]OldFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	if linkedUnread != nil {
+		return unreachable(linkedUnread), nil
+	}
 	return out, nil
+}
+
+// The reasons a linked old folder can't be followed (review 3.6e-g H7), each said truly: the place it names isn't
+// there now (a disk that isn't connected), HOPS isn't allowed to open it, or anything else (a link that loops, say).
+const (
+	FolderAway     = "away"
+	FolderDenied   = "denied"
+	FolderUnopened = "other"
+)
+
+// unreachableWhy is why err kept HOPS from following a linked old folder.
+func unreachableWhy(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return FolderAway
+	case errors.Is(err, fs.ErrPermission):
+		return FolderDenied
+	}
+	return FolderUnopened
+}
+
+// oldFolderRowWords is what the list's row for a linked old folder HOPS can't follow says, by why (OldFile.UnreachableWords).
+var oldFolderRowWords = map[string]string{
+	FolderAway:   "HOPS can't list the old files in it: check that the disk it is on is connected, then reload the page",
+	FolderDenied: "HOPS isn't allowed to open the folder this link points to, so it can't list the old files in it: check that HOPS may read that folder, then reload the page",
+	FolderUnopened: "HOPS can't open the folder this link points to, so it can't list the old files in it: " +
+		plainerr.DataFolderCheck + ", then reload the page",
+}
+
+// OldFolderUnreachableError is ErrOldFolderUnreachable with why (review 3.6e-g H7). It never unwraps to its cause, so a
+// place that isn't there is never taken for a file already gone.
+type OldFolderUnreachableError struct {
+	Why string
+	Err error
+}
+
+func (e *OldFolderUnreachableError) Error() string {
+	if e.Err == nil {
+		return ErrOldFolderUnreachable.Error() + " (" + e.Why + ")"
+	}
+	return ErrOldFolderUnreachable.Error() + " (" + e.Why + "): " + e.Err.Error()
+}
+func (e *OldFolderUnreachableError) Is(target error) bool { return target == ErrOldFolderUnreachable }
+
+// OldFolderUnreachableAnswer is Delete's (or, download, Download's) answer when the old folder a file is in is a link
+// HOPS can't follow now, said by why: "connect the disk" only when the place isn't there.
+func OldFolderUnreachableAnswer(err error, download bool) string {
+	why := FolderAway
+	var u *OldFolderUnreachableError
+	if errors.As(err, &u) {
+		why = u.Why
+	}
+	verb, after, may, button := "delete", "the file is still there", "change", database.DeleteButton
+	if download {
+		verb, after, may, button = "download", "nothing was downloaded", "read", database.DownloadButton
+	}
+	lead := "Couldn't " + verb + " the file: "
+	next := ", then click " + button + " on its row again."
+	switch why {
+	case FolderDenied:
+		return lead + "the folder it is in is a link to another place, and HOPS isn't allowed to open the folder it points " +
+			"to, so " + after + ". Check that HOPS may " + may + " that folder" + next
+	case FolderUnopened:
+		return lead + "the folder it is in is a link to another place, and HOPS can't open the folder it points to, so " +
+			after + ". " + plainerr.DataFolderCheckSentence + next
+	}
+	return lead + "HOPS can't reach the folder it is in, which is a link to another place (a disk that isn't connected, " +
+		"say), so " + after + ". Check that the disk is connected" + next
 }
 
 // isOldFilePath: rel (forward slashes, as OldFiles gives it) is a path OldFiles may list: a temporary copy at the top of
@@ -523,7 +610,7 @@ func (s *BackupService) oldFileRoot(rel string, act oldFileAct) (root *os.Root, 
 	}
 	if info, lerr := os.Lstat(rootDir); lerr == nil && info.Mode()&fs.ModeSymlink != 0 {
 		return nil, "", top, &Failure{What: act.failed("HOPS can't reach the folder it is in"), Technical: "opening " + top + " (a link): " + err.Error(),
-			Err: ErrOldFolderUnreachable} // never fs.ErrNotExist: can't reach is not gone
+			Err: &OldFolderUnreachableError{Why: unreachableWhy(err), Err: err}} // never fs.ErrNotExist: can't reach is not gone
 	} else if errors.Is(lerr, fs.ErrNotExist) {
 		return nil, "", top, fs.ErrNotExist
 	}

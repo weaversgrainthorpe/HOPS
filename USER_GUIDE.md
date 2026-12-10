@@ -3681,9 +3681,10 @@ with **Upload icons** (or Settings › Backgrounds with **Upload
 backgrounds**); the downloaded file keeps its own name, so the picture comes
 back with the name it had. Its **Delete** question says the same. A link in an old
 folder is listed as a link, and its **Delete** removes only the link. An old
-folder that is a link to a disk HOPS can't reach (one that isn't connected)
-is listed as that, without **Delete**: connect the disk, then reload the
-page. **Delete** asks first, then removes that one file (or empty folder).
+folder that is a link HOPS can't follow is listed as that, without
+**Delete**, and its row says why: the disk it is on isn't connected, HOPS
+isn't allowed to open the folder it points to, or HOPS can't open it. Put
+that right, then reload the page. **Delete** asks first, then removes that one file (or empty folder).
 When a line of an upgrade's or a restore's report says a file was left in
 place, this is where it is. If the list can't be read, the page says so,
 with **Retry**; if a file can't be deleted, the page says

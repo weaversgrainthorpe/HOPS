@@ -117,7 +117,7 @@ func TestAnOldFolderLinkedToAPlaceHOPSCantReach(t *testing.T) {
 	if err != nil || len(list) != 1 {
 		t.Fatalf("with the disk away: %+v %v", list, err)
 	}
-	if o := list[0]; o.Path != "icons" || !o.Unreachable || o.Folder || o.Link {
+	if o := list[0]; o.Path != "icons" || o.Unreachable != FolderAway || o.Folder || o.Link {
 		t.Fatalf("the link to a place HOPS can't reach: %+v", o)
 	}
 	if err := f.s.DeleteOldFile(ctx, "icons/a.png"); !errors.Is(err, ErrOldFolderUnreachable) {

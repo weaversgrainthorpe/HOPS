@@ -584,6 +584,13 @@
     return f.in === '' ? "in HOPS's data folder" : `in the folder ${f.in} in HOPS's data folder`;
   }
 
+  /** The row's name for a linked old folder HOPS can't follow, by why (review 3.6e-g H7). */
+  function unreachableLabel(f: OldFile): string {
+    if (f.unreachable === 'denied') return 'Link to a folder HOPS may not open';
+    if (f.unreachable === 'other') return "Link to a folder HOPS can't open";
+    return "Link to a folder HOPS can't reach";
+  }
+
   /** An old picture file that may be the only copy of its picture (review 3.6e F3): HOPS has no sound copy of its own,
    *  or couldn't read the file to tell. The upgrade keeps such a file where it was, and its report line says so. */
   function onlyCopy(f: OldFile): boolean {
@@ -1226,7 +1233,8 @@
               <span class="backup-meta">
                 {#if f.unreachable}
                   <!-- Review 3.6e fixes G4: can't reach is never "nothing there", and the link is never offered for Delete. -->
-                  {"Link to a folder HOPS can't reach"} &middot; <span class="kept">{oldFileWhere(f)}</span> &middot; <span class="kept">HOPS can't list the old files in it: check that the disk it is on is connected, then reload the page</span>
+                  <!-- Review 3.6e-g H7: said by why, in HOPS's words (f.unreachableWords). -->
+                  {unreachableLabel(f)} &middot; <span class="kept">{oldFileWhere(f)}</span> &middot; <span class="kept">{f.unreachableWords}</span>
                 {:else if f.link}
                   {'Link'} &middot; <span class="kept">{oldFileWhere(f)}</span> &middot; <span class="kept">Delete removes only the link, not what it points to</span>
                 {:else}

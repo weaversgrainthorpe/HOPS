@@ -652,7 +652,8 @@ export interface OldFile {
   size: number;
   sizeUnknown?: boolean;
   link?: boolean;
-  unreachable?: boolean;
+  unreachable?: string;
+  unreachableWords?: string;
   ownCopy?: string;
   picture?: string;
   ext?: string;

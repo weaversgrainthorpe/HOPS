@@ -1098,14 +1098,24 @@ describe('BackupsPanel', () => {
   // Review 3.6e fixes G4: an old folder that is a link to a place HOPS can't reach is said so, with what to do, and is
   // never offered for Delete.
   it("an old folder linked to a place HOPS can't reach says so, with what to do, and has no Delete", async () => {
-    const away = { path: 'icons', name: 'icons', in: '', size: 0, unreachable: true };
-    listed({ backups: [backup], leftovers: { oldFiles: [away], backupFiles: [], pictureFiles: [] } });
+    // Review 3.6e-g H7: each reason said truly, in the server's words.
+    const away = { path: 'icons', name: 'icons', in: '', size: 0, unreachable: 'away', unreachableWords: "HOPS can't list the old files in it: check that the disk it is on is connected, then reload the page" };
+    const denied = { path: 'backgrounds', name: 'backgrounds', in: '', size: 0, unreachable: 'denied', unreachableWords: "HOPS isn't allowed to open the folder this link points to, so it can't list the old files in it: check that HOPS may read that folder, then reload the page" };
+    const other = { path: 'attic', name: 'attic', in: '', size: 0, unreachable: 'other', unreachableWords: "HOPS can't open the folder this link points to, so it can't list the old files in it: check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then reload the page" };
+    listed({ backups: [backup], leftovers: { oldFiles: [away, denied, other], backupFiles: [], pictureFiles: [] } });
     render(BackupsPanel);
-    const row = (await screen.findByTestId('old-files')).querySelector('[data-old-file="icons"]') as HTMLElement;
-    expect(row.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+    await screen.findByTestId('old-files');
+    const rowOf = (p: string) => document.querySelector(`[data-old-file="${p}"]`) as HTMLElement;
+    expect(rowOf('icons').textContent?.replace(/\s+/g, ' ').trim()).toBe(
       "icons Link to a folder HOPS can't reach · in HOPS's data folder · HOPS can't list the old files in it: check that the disk it is on is connected, then reload the page"
     );
-    expect(within(row).queryByRole('button')).toBeNull();
+    expect(rowOf('backgrounds').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      "backgrounds Link to a folder HOPS may not open · in HOPS's data folder · HOPS isn't allowed to open the folder this link points to, so it can't list the old files in it: check that HOPS may read that folder, then reload the page"
+    );
+    expect(rowOf('attic').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      "attic Link to a folder HOPS can't open · in HOPS's data folder · HOPS can't open the folder this link points to, so it can't list the old files in it: check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then reload the page"
+    );
+    for (const p of ['icons', 'backgrounds', 'attic']) expect(within(rowOf(p)).queryByRole('button')).toBeNull();
   });
 
   it('old files that could not be looked for are shown as an error, never as none', async () => {
