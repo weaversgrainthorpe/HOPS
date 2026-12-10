@@ -17,7 +17,7 @@
     downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, deleteOldFile, downloadOldFile, type DamagedCopy,
     type BackupRow, type BackupProblem, type BackupRetention, type BackupCleanupPlan, type BackupLeftover, type OldFile
   } from '$lib/utils/api';
-  import { OLD_FILES_HEADING, OWN_COPY, KEEP_OLD_PICTURE } from '$lib/generated/wire';
+  import { OLD_FILES_HEADING, OWN_COPY, KEEP_OLD_PICTURE, OLD_BACKUP_PICTURE_RESTORE } from '$lib/generated/wire';
   import RestoreBackupDialog from './RestoreBackupDialog.svelte';
   import { refreshServerNotices } from '$lib/stores/config';
   import { confirm } from '$lib/stores/confirmModal';
@@ -613,15 +613,22 @@
       return `${f.folder ? 'This empty folder' : 'This file'} is removed from HOPS's data folder. HOPS no longer uses it. This can't be undone.`;
     }
     const uploaded = f.picture === 'icon' ? 'an icon you uploaded' : f.picture === 'background' ? 'a background you uploaded' : 'a picture one of your older backups used';
+    if (f.picture !== 'icon' && f.picture !== 'background') {
+      // Only an older backup used it: what deleting it means for a restore, as its report line says (owner, 2026-12-10,
+      // review 3.6e-g H4). No Download: a restore never takes a picture from it.
+      const why = f.ownCopy === OWN_COPY.unread
+        ? "HOPS couldn't read this file to check whether it has its own copy, so it may be"
+        : 'HOPS has no copy of this picture of its own, so this file may be';
+      return `${why} the only copy of ${uploaded}. ${OLD_BACKUP_PICTURE_RESTORE}. Deleting it can't be undone.`;
+    }
     if (f.ownCopy === OWN_COPY.unread) {
       // It can't be read, so it can't be downloaded either: as the upgrade's report line says, it goes once the pictures
       // show as before.
-      const these = f.picture === 'icon' ? 'icons' : f.picture === 'background' ? 'backgrounds' : 'pictures';
+      const these = f.picture === 'icon' ? 'icons' : 'backgrounds';
       return `HOPS couldn't read this file to check whether it has its own copy, so it may be the only copy of ${uploaded}. Delete it only once your ${these} show as before: deleting it can't be undone.`;
     }
     // How to keep it is the server's words (KEEP_OLD_PICTURE; the upgrade's report lines say the same: review 3.6e fixes G7).
-    const keep = f.picture === 'icon' || f.picture === 'background' ? `To keep it, ${KEEP_OLD_PICTURE[f.picture]}` : `To keep a copy, ${KEEP_OLD_PICTURE.picture}`;
-    return `HOPS has no copy of this ${f.picture} of its own, so this file may be the only copy of ${uploaded}. ${keep}. Deleting it can't be undone.`;
+    return `HOPS has no copy of this ${f.picture} of its own, so this file may be the only copy of ${uploaded}. To keep it, ${KEEP_OLD_PICTURE[f.picture]}. Deleting it can't be undone.`;
   }
 
   /** The server's "Couldn't delete the file: why. What to do." (or download), said of this old file or folder by its name
@@ -650,9 +657,7 @@
 
   /** The Download button's tip for an old picture: what the download is for. */
   function oldFileDownloadTitle(f: OldFile): string {
-    if (f.picture === 'icon') return 'Download, to add it again with Upload icons';
-    if (f.picture === 'background') return 'Download, to add it again with Upload backgrounds';
-    return 'Download, to keep a copy';
+    return f.picture === 'background' ? 'Download, to add it again with Upload backgrounds' : 'Download, to add it again with Upload icons';
   }
 
   /** Delete of one old file HOPS no longer uses: asked first, as a leftover backup file's Delete is. */
@@ -1221,7 +1226,7 @@
       <h3 class="sub-title" data-testid="old-files-heading">{OLD_FILES_HEADING}</h3>
       <p class="intro-line" data-testid="old-files-intro">
         Files an older HOPS kept in its data folder, and temporary copies HOPS couldn't remove. HOPS no longer uses them. Most only take disk
-        space, but a picture marked "may be the only copy" could be one you still want: its Delete question says how to keep it. HOPS never
+        space, but a picture marked "may be the only copy" could be one you still want: its Delete question says what deleting it means. HOPS never
         deletes them by itself: to delete one, click {DELETE_BUTTON} on its row.
       </p>
       <div class="backup-list" data-testid="old-files">
@@ -1244,7 +1249,7 @@
             </div>
             {#if !f.unreachable}
               <div class="backup-actions">
-                {#if f.ownCopy === OWN_COPY.none}
+                {#if f.ownCopy === OWN_COPY.none && (f.picture === 'icon' || f.picture === 'background')}
                   <!-- A button, as a leftover backup file's Download: the file as it is (review 3.6e fixes G9). -->
                   <Button variant="secondary" class="btn-icon" icon="mdi:download" title={oldFileDownloadTitle(f)}
                     ariaLabel={`Download "${f.name}"`} loading={busy && actionType === null} disabled={!!actionInProgress} onclick={() => handleDownloadOldFile(f)} />

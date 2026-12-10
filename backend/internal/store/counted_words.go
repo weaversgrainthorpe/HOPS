@@ -321,8 +321,16 @@ func copyUncheckedWords(c Change, s some) (string, bool) {
 	}
 	it, place := s.it(), oldFilesListed(s)
 	where := s.pick("it where it was", "them where they were")
+	// A file only an older backup used: what it means for a restore, never upload advice (review 3.6e-g H4, H5).
+	backupOnly := oldPictureKindOf(rel) == "picture"
+	backupNext := restoreDoesntUse(s) + ". Nothing to do; if you don't need " + it + ", to delete " + it + ": " + place
 	switch c.Reason {
 	case reasonOldUnreadable:
+		if backupOnly {
+			return "HOPS's data folder: HOPS couldn't read " + what + " to check its own " + s.pick("copy", "copies") +
+				", so it left the " + s.pick("file where it was", "files where they were") + " and doesn't use " + it + ". " +
+				backupNext, true
+		}
 		return "HOPS's data folder: HOPS couldn't read " + what + " to check its own " + s.pick("copy", "copies") +
 			", so it left the " + s.pick("file where it was", "files where they were") + " and doesn't use " + it +
 			". Once your pictures show as before, to delete " + it + ": " + place, true
@@ -330,6 +338,10 @@ func copyUncheckedWords(c Change, s some) (string, bool) {
 		how := " changed after HOPS read " + it + " for the upgrade"
 		if c.Reason == reasonAppearedSince {
 			how = " appeared after HOPS read the folder for the upgrade"
+		}
+		if backupOnly {
+			return "HOPS's data folder: " + what + how + ", so HOPS left " + where + " and doesn't use " + it + ". " +
+				backupNext, true
 		}
 		// Only a picture is marked "may be the only copy", with Download (review 3.6e fixes G1): "if it is a picture".
 		return "HOPS's data folder: " + what + how + ", so HOPS left " + where + " and doesn't use " + it + ". To use " +
@@ -344,19 +356,20 @@ func copyUncheckedWords(c Change, s some) (string, bool) {
 	if c.Reason == reasonCopyDamaged {
 		state = s.pick("is", "are") + " damaged"
 	}
+	lost := copyLostWords(rel, s)
+	if backupOnly {
+		lost = backupNext
+	}
 	return "HOPS's data folder: HOPS's own " + s.pick("copy", "copies") + " of " + what + " " + state + ", so HOPS kept the " +
-		"old " + s.pick("file where it was", "files where they were") + ". " + copyLostWords(rel, s), true
+		"old " + s.pick("file where it was", "files where they were") + ". " + lost, true
 }
 
-// oldPictureKept is how old picture files left in the old icons or backgrounds folder (rel the first's path) are kept:
+// oldPictureKept is how old picture files left in the old icons or backgrounds folder (rel the first's path) are kept
+// (its kind from the list's own table, oldPictureKindOf; review 3.6e-g H5):
 // from their rows under OldFilesHeading, as Settings › Backups' own Delete question says it (keepOldPictureWords; review
 // 3.6e fixes G7, G9).
 func oldPictureKept(rel string, s some) string {
-	kind := "icon"
-	if strings.HasPrefix(rel, oldBackgroundsDir+"/") {
-		kind = "background"
-	}
-	return "on Settings › Backups, under \"" + OldFilesHeading + "\", " + keepOldPictureWords(kind, s)
+	return "on Settings › Backups, under \"" + OldFilesHeading + "\", " + keepOldPictureWords(oldPictureKindOf(rel), s)
 }
 
 // restoreShows is what a restore does with a picture its backup uses that HOPS no longer has: written once, for Add a
@@ -367,19 +380,15 @@ const restoreShows = "shows the plain icon or background, and the restore's repo
 // restoreShowsPlain is restoreShows said of one picture, as the report's lines say it.
 const restoreShowsPlain = "what used that picture " + restoreShows
 
-// copyLostWords says what shows now, and what to do, when HOPS's copies of old picture files are lost.
+// copyLostWords says what shows now, and what to do, when HOPS's copies of old icons or backgrounds are lost (a picture
+// only an older backup used is said by restoreDoesntUse).
 func copyLostWords(rel string, s some) string {
-	switch {
-	case strings.HasPrefix(rel, oldIconsDir+"/"):
-		return "Anything using " + s.pick("that icon", "those icons") + " shows its plain icon. To get " + s.it() + " back: " +
-			oldPictureKept(rel, s)
-	case strings.HasPrefix(rel, oldBackgroundsDir+"/"):
+	if strings.HasPrefix(rel, oldBackgroundsDir+"/") {
 		return "Anything using " + s.pick("that background", "those backgrounds") + " shows what's behind it. To get " +
 			s.it() + " back: " + oldPictureKept(rel, s)
 	}
-	return s.pick("It is", "They are") + " only needed to restore an older backup; without " + s.it() + ", " +
-		restoreShowsPlain + ". Nothing to do now; once you no longer need that backup, to " +
-		"delete the old " + s.pick("file", "files") + ": " + oldFilesListed(s)
+	return "Anything using " + s.pick("that icon", "those icons") + " shows its plain icon. To get " + s.it() + " back: " +
+		oldPictureKept(rel, s)
 }
 
 // oldFileWords names an old file or folder (its path in the data folder) as the admin knows it.

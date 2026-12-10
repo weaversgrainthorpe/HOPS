@@ -975,7 +975,7 @@ describe('BackupsPanel', () => {
     expect((await screen.findByTestId('old-files-heading')).textContent).toBe('Old files HOPS no longer uses');
     expect(screen.getByRole('heading', { name: 'Old files HOPS no longer uses' })).toBeTruthy();
     expect(screen.getByTestId('old-files-intro').textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      "Files an older HOPS kept in its data folder, and temporary copies HOPS couldn't remove. HOPS no longer uses them. Most only take disk space, but a picture marked \"may be the only copy\" could be one you still want: its Delete question says how to keep it. HOPS never deletes them by itself: to delete one, click the bin button (Delete) on its row."
+      "Files an older HOPS kept in its data folder, and temporary copies HOPS couldn't remove. HOPS no longer uses them. Most only take disk space, but a picture marked \"may be the only copy\" could be one you still want: its Delete question says what deleting it means. HOPS never deletes them by itself: to delete one, click the bin button (Delete) on its row."
     );
     const rowOf = (p: string) => document.querySelector(`[data-old-file="${p}"]`) as HTMLElement;
     expect(rowOf(icon.path).textContent?.replace(/\s+/g, ' ')).toContain("router.png 2 KB · in the folder icons in HOPS's data folder");
@@ -1020,14 +1020,15 @@ describe('BackupsPanel', () => {
       "HOPS couldn't read this file to check whether it has its own copy, so it may be the only copy of a background you uploaded. Delete it only once your backgrounds show as before: deleting it can't be undone."
     );
     expect(await asked(attic)).toBe(
-      "HOPS has no copy of this picture of its own, so this file may be the only copy of a picture one of your older backups used. To keep a copy, first download it (the down-arrow button (Download) on its row). Deleting it can't be undone."
+      "HOPS has no copy of this picture of its own, so this file may be the only copy of a picture one of your older backups used. A restore doesn't use the file: HOPS restores an older backup's pictures only from its own copies, so keeping or deleting it changes nothing for a restore; what used a picture HOPS has no copy of shows the plain icon or background, and the restore's report says where. Deleting it can't be undone."
     );
     expect(deleteOldFile).not.toHaveBeenCalled();
     // Review 3.6e fixes G9: a row HOPS has no copy of has Download (the file is in HOPS's data folder, not on the admin's
     // own computer); one it couldn't read, and one with a sound copy, have none.
     expect(within(rowOf(sound.path)).queryByRole('button', { name: /^Download/ })).toBeNull();
     expect(within(rowOf(bg.path)).queryByRole('button', { name: /^Download/ })).toBeNull();
-    expect(within(rowOf(attic.path)).getByRole('button', { name: 'Download "x"' })).toBeTruthy();
+    // Owner 2026-12-10 (review 3.6e-g H4): a picture only an older backup used has no Download.
+    expect(within(rowOf(attic.path)).queryByRole('button', { name: /^Download/ })).toBeNull();
     vi.mocked(downloadOldFile).mockClear();
     vi.mocked(downloadBlob).mockClear();
     await fireEvent.click(within(rowOf(icon.path)).getByRole('button', { name: 'Download "mine.png"' }));

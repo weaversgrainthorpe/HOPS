@@ -3679,7 +3679,10 @@ marked *may be the only copy*. To keep one, click the down-arrow button
 (**Download**) on its row, then add the downloaded file on Settings › Icons
 with **Upload icons** (or Settings › Backgrounds with **Upload
 backgrounds**); the downloaded file keeps its own name, so the picture comes
-back with the name it had. Its **Delete** question says the same. A link in an old
+back with the name it had. Its **Delete** question says the same. A picture
+only one of your older backups used has no **Download**: a restore takes an
+older backup's pictures only from HOPS's own copies, so keeping or deleting
+the file changes nothing for a restore, as its **Delete** question says. A link in an old
 folder is listed as a link, and its **Delete** removes only the link. An old
 folder that is a link HOPS can't follow is listed as that, without
 **Delete**, and its row says why: the disk it is on isn't connected, HOPS

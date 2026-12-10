@@ -20,8 +20,7 @@ func TestTheWordsForKeepingAnOldPictureAreWrittenOnce(t *testing.T) {
 			"icons and choose the downloaded file",
 		"background": "first download it (the down-arrow button (Download) on its row), then on Settings › Backgrounds " +
 			"click Upload backgrounds and choose the downloaded file",
-		"picture": "first download it (the down-arrow button (Download) on its row)",
-	}
+	} // a picture only an older backup used has none: review 3.6e-g H4
 	for k, w := range want {
 		if KeepOldPicture[k] != w {
 			t.Errorf("%s:\n got %q\nwant %q", k, KeepOldPicture[k], w)

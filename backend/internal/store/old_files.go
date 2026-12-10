@@ -83,6 +83,17 @@ var oldPictureKinds = []struct{ dir, kind string }{
 	{oldBackupsDir + "/" + oldStagedImages, "picture"},
 }
 
+// oldPictureKindOf is the kind of picture the old picture folder rel is in holds ("icon", "background", "picture"
+// for one only an older backup used), "" outside them: the one table the list, Download and the report's lines read.
+func oldPictureKindOf(rel string) string {
+	for _, k := range oldPictureKinds {
+		if strings.HasPrefix(rel, k.dir+"/") {
+			return k.kind
+		}
+	}
+	return ""
+}
+
 // oldFileRoots are the released HOPS's files and folders the upgrade removes (tidyOldFiles' roots).
 var oldFileRoots = []string{oldBackgroundsList, oldIconsDir, oldBackgroundsDir, oldAtticDir,
 	oldBackupsDir + "/" + oldNoticesFile, oldBackupsDir + "/" + oldStagedImages}
@@ -174,12 +185,7 @@ func (s *BackupService) ownCopyOf(ctx context.Context, f *OldFile, dropped, seen
 	if f.Folder || f.Link || f.Unreachable != "" || f.Path == oldAtticDir+"/"+oldAtticIndex || dropped[f.Path] {
 		return nil
 	}
-	kind := ""
-	for _, k := range oldPictureKinds {
-		if strings.HasPrefix(f.Path, k.dir+"/") {
-			kind = k.kind
-		}
-	}
+	kind := oldPictureKindOf(f.Path)
 	if kind == "" {
 		return nil
 	}
@@ -629,29 +635,39 @@ func (s *BackupService) removedTopOldFolder(top string) bool {
 	return err == nil && info.IsDir() && root.Remove(top) == nil
 }
 
-// keepOldPictureWords is how old picture files that may be the only copy are kept (review 3.6e fixes G9): a file in
-// HOPS's data folder can't be chosen from the admin's own computer, so it is downloaded first, from its row under
-// OldFilesHeading, then an icon or a background is added on its Settings page. Written once (tenet 12, R28): the
-// report's lines use it, and the browser's Delete question its one-file words (KeepOldPicture). kind is an OldFile's
-// Picture ("icon", "background", or "picture" for one an older backup used, which is only kept as a copy).
+// keepOldPictureWords is how old icons or backgrounds that may be the only copy are kept (review 3.6e fixes G9): a file
+// in HOPS's data folder can't be chosen from the admin's own computer, so it is downloaded first, from its row under
+// OldFilesHeading, then added on its Settings page. Written once (tenet 12, R28): the report's lines use it, and the
+// browser's Delete question its one-file words (KeepOldPicture). kind is an OldFile's Picture, "icon" or "background";
+// a picture only an older backup used is said by restoreDoesntUse instead (owner, 2026-12-10, review 3.6e-g H4).
 func keepOldPictureWords(kind string, s some) string {
 	dl := "first download " + s.it() + " (" + database.DownloadButton + " on " + s.pick("its row", "each one's row") + ")"
 	files := s.pick("file", "files")
-	switch kind {
-	case "icon":
-		return dl + ", then on Settings › Icons click Upload icons and choose the downloaded " + files
-	case "background":
+	if kind == "background" {
 		return dl + ", then on Settings › Backgrounds click Upload backgrounds and choose the downloaded " + files
 	}
-	return dl
+	return dl + ", then on Settings › Icons click Upload icons and choose the downloaded " + files
 }
 
 // KeepOldPicture is keepOldPictureWords for one file, by its Picture kind: the browser's twin is KEEP_OLD_PICTURE
 // (generated into wire.ts), for the Delete question of a row marked "may be the only copy".
 var KeepOldPicture = map[string]string{
 	"icon": keepOldPictureWords("icon", some{1}), "background": keepOldPictureWords("background", some{1}),
-	"picture": keepOldPictureWords("picture", some{1}),
 }
+
+// restoreDoesntUse is what an old file only an older backup used (in the folder of deleted pictures HOPS kept for
+// backups, or with an added backup) means for a restore (owner, 2026-12-10, review 3.6e-g H4): a restore of an older
+// backup takes its pictures only from HOPS's own copies (restoredFolder; TestARestoreNeverTakesAPictureFromTheOldFolders),
+// so the file changes nothing for it, and what used a picture HOPS has no copy of restoreShows. Written once: the
+// report's lines and the list's Delete question (OldBackupPictureRestore, the browser's OLD_BACKUP_PICTURE_RESTORE).
+func restoreDoesntUse(s some) string {
+	return "A restore doesn't use " + s.pick("the file", "the files") + ": HOPS restores an older backup's pictures only " +
+		"from its own copies, so keeping or deleting " + s.it() + " changes nothing for a restore; what used a picture HOPS " +
+		"has no copy of " + restoreShows
+}
+
+// OldBackupPictureRestore is restoreDoesntUse for one file (wire.ts: OLD_BACKUP_PICTURE_RESTORE).
+var OldBackupPictureRestore = restoreDoesntUse(some{1})
 
 // OpenOldPicture opens an old picture file for its row's Download (review 3.6e fixes G9): a plain file in one of the old
 // picture folders that the list may offer (isOldFilePath), reached through the same os.Root as Delete, so nothing
@@ -662,13 +678,10 @@ func (s *BackupService) OpenOldPicture(_ context.Context, rel string) (*os.File,
 	if !isOldFilePath(rel) {
 		return nil, "", "", ErrNoLeftover
 	}
-	kind := ""
-	for _, k := range oldPictureKinds {
-		if strings.HasPrefix(rel, k.dir+"/") {
-			kind = k.kind
-		}
-	}
-	if kind == "" || rel == oldAtticDir+"/"+oldAtticIndex {
+	// Only an icon or a background (owner, 2026-12-10, review 3.6e-g H4): a picture only an older backup used has no
+	// Download, as a restore never takes a picture from it.
+	kind := oldPictureKindOf(rel)
+	if (kind != "icon" && kind != "background") || rel == oldAtticDir+"/"+oldAtticIndex {
 		return nil, "", "", ErrNoLeftover
 	}
 	root, name, _, err := s.oldFileRoot(rel, actDownload)
