@@ -14,9 +14,10 @@
   import {
     EditLeaseError, listBackups, createBackup, restoreBackup, deleteBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, pinBackup,
     backupDownloadUrl, downloadBackupLeftover, checkBackupImages, discardPendingRestore, restartHops, deleteBackupLeftover, deleteLeftoverPictures,
-    downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, type DamagedCopy,
-    type BackupRow, type BackupProblem, type BackupRetention, type BackupCleanupPlan, type BackupLeftover
+    downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, deleteOldFile, type DamagedCopy,
+    type BackupRow, type BackupProblem, type BackupRetention, type BackupCleanupPlan, type BackupLeftover, type OldFile
   } from '$lib/utils/api';
+  import { OLD_FILES_HEADING } from '$lib/generated/wire';
   import RestoreBackupDialog from './RestoreBackupDialog.svelte';
   import { refreshServerNotices } from '$lib/stores/config';
   import { confirm } from '$lib/stores/confirmModal';
@@ -87,6 +88,9 @@
   let notBackupFiles = $state<string[]>([]);
   let leftoverPictures = $state<BackupLeftover[]>([]);
   let leftoverPicturesError = $state('');
+  // Old files HOPS no longer uses (phase 3.6e): what the upgrade's report sends the admin here for, each with Delete.
+  let oldFiles = $state<OldFile[]>([]);
+  let oldFilesError = $state('');
   // Copies of a damaged database kept aside before a restore (Task 169): listed, never hidden.
   let damagedCopies = $state<DamagedCopy[]>([]);
   let damagedCopiesError = $state('');
@@ -153,6 +157,8 @@
       notBackupFiles = result.leftovers.notBackupFiles ?? [];
       leftoverPictures = result.leftovers.pictureFiles;
       leftoverPicturesError = result.leftovers.pictureFilesError ?? '';
+      oldFiles = result.leftovers.oldFiles;
+      oldFilesError = result.leftovers.oldFilesError ?? '';
       damagedCopies = result.damagedCopies ?? [];
       damagedCopiesError = result.damagedCopiesError ?? '';
       // "HOPS didn't restart…" (or a failed Restart HOPS) is about a waiting restore: once HOPS says
@@ -173,6 +179,8 @@
       notBackupFiles = [];
       leftoverPictures = [];
       leftoverPicturesError = '';
+      oldFiles = [];
+      oldFilesError = '';
       damagedCopies = [];
       damagedCopiesError = '';
       cleanupDeletes = null;
@@ -569,6 +577,39 @@
       actionType = null;
     }
     await loadBackups();
+  }
+
+  /** Where an old file is, in HOPS's data folder (its folder's own path there, as the admin finds it on disk). */
+  function oldFileWhere(f: OldFile): string {
+    return f.in === '' ? "in HOPS's data folder" : `in the folder ${f.in} in HOPS's data folder`;
+  }
+
+  /** Delete of one old file HOPS no longer uses: asked first, as a leftover backup file's Delete is. */
+  async function handleDeleteOldFile(f: OldFile) {
+    const what = f.folder ? 'This empty folder' : 'This file';
+    const confirmed = await confirm({
+      title: `Delete "${f.name}"?`,
+      message: `${what} is removed from HOPS's data folder. HOPS no longer uses it. This can't be undone.`,
+      confirmText: 'Delete',
+      confirmStyle: 'danger',
+    });
+    if (!confirmed) return;
+    actionInProgress = f.path;
+    actionType = 'delete';
+    actionError = '';
+    try {
+      await deleteOldFile(f);
+      toast.success(`Deleted "${f.name}"`);
+    } catch (err) {
+      // The server's "Couldn't delete the file: why. What to do." said of this file, by its name.
+      const msg = led("Couldn't delete the file", err);
+      actionError = msg.startsWith("Couldn't delete the file") ? `Couldn't delete "${f.name}" ${oldFileWhere(f)}${msg.slice("Couldn't delete the file".length)}` : msg;
+      toast.error(actionError);
+    } finally {
+      actionInProgress = null;
+      actionType = null;
+    }
+    await loadBackups({ quiet: true });
   }
 
   function handleUnknownPreview() {
@@ -1094,6 +1135,36 @@
               <Button variant="secondary" class="btn-icon" icon="mdi:download" title="Download, to add it back with Add a backup from a file"
                 ariaLabel={`Download "${f.name}"`} loading={busy && actionType === null} disabled={!!actionInProgress} onclick={() => handleDownloadLeftover(f)} />
               <ActionButton action="delete" iconOnly ariaLabel={`Delete "${f.name}"`} busy={busy && actionType === 'delete'} disabled={!!actionInProgress} onclick={() => handleDeleteLeftover(f)} />
+            </div>
+          </div>
+        {/each}
+      </div>
+    {/if}
+
+    <!-- Old files HOPS no longer uses (phase 3.6e): THE backup row, as the leftover backup files above, with Delete only.
+         The upgrade's report sends the admin here by this heading (OLD_FILES_HEADING, from the server's own words). -->
+    {#if oldFilesError}
+      <div data-testid="old-files-error">
+        <LoadError what="the old files HOPS no longer uses" error={oldFilesError} whole retryLabel="Retry the old files" onretry={() => loadBackups({ quiet: true })} />
+      </div>
+    {:else if oldFiles.length > 0}
+      <h3 class="sub-title" data-testid="old-files-heading">{OLD_FILES_HEADING}</h3>
+      <p class="intro-line" data-testid="old-files-intro">
+        Files an older HOPS kept in its data folder, and temporary copies HOPS couldn't remove. HOPS no longer uses them, and they only take
+        disk space. HOPS never deletes them by itself: to delete one, click {DELETE_BUTTON} on its row.
+      </p>
+      <div class="backup-list" data-testid="old-files">
+        {#each oldFiles as f (f.path)}
+          {@const busy = actionInProgress === f.path}
+          <div class="backup-item" class:busy data-old-file={f.path}>
+            <div class="backup-info">
+              <span class="backup-name" title={f.path}>{f.name}</span>
+              <span class="backup-meta">
+                {f.folder ? 'Empty folder' : f.sizeUnknown ? "Size unknown (HOPS couldn't read it)" : sizeText(f.size)} &middot; <span class="kept">{oldFileWhere(f)}</span>
+              </span>
+            </div>
+            <div class="backup-actions">
+              <ActionButton action="delete" iconOnly ariaLabel={`Delete "${f.name}"`} busy={busy && actionType === 'delete'} disabled={!!actionInProgress} onclick={() => handleDeleteOldFile(f)} />
             </div>
           </div>
         {/each}

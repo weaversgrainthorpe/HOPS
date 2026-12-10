@@ -65,7 +65,7 @@ func TestUpgradeEarlierCopyNotRemovedIsListed(t *testing.T) {
 		t.Fatal("removed anyway")
 	}
 	want := "HOPS's data folder: HOPS couldn't delete an unused earlier copy of a picture in HOPS's pictures folder after " +
-		"the upgrade. HOPS never uses it again. To delete it: Settings › Backups lists it under \"Old files HOPS no longer uses\", with the bin button (Delete)"
+		"the upgrade. HOPS never uses it again. To delete it: on Settings › Backups, click Delete leftover pictures" // phase 3.6e: the place that lists it
 	if !listedWith(t, in.db, want, name) {
 		t.Fatalf("not listed: %q", listing(t, in.db))
 	}

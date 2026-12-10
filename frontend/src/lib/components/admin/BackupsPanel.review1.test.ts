@@ -43,7 +43,7 @@ const b = (iso: string, reason: BackupReason, over: Partial<BackupRow> = {}): Ba
 /** The list HOPS answers from now on: what a test sets, over an empty answer. */
 const listed = (over: Partial<BackupsAnswer> = {}) =>
   vi.mocked(listBackups).mockResolvedValue({
-    backups: [], problems: [], retention: { count: 100 }, leftovers: { backupFiles: [], pictureFiles: [] },
+    backups: [], problems: [], retention: { count: 100 }, leftovers: { oldFiles: [], backupFiles: [], pictureFiles: [] },
     pendingRestore: false, startupPending: false, runtime: { container: false, os: 'linux' }, ...over
   });
 

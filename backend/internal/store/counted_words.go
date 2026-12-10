@@ -82,8 +82,12 @@ func countedWords(c Change, n int) (string, bool) {
 		if what == "" {
 			return "", false
 		}
+		place := oldFilesListed(s)
+		if rel := textOf(c.Old); rel == newPicturesDir || strings.HasPrefix(rel, newPicturesDir+"/") {
+			place = leftoverPicturesListed // HOPS's own unused copies are leftover pictures (ruling B21: one Delete for them all)
+		}
 		return "HOPS's data folder: HOPS couldn't delete " + what + " after the upgrade. HOPS never uses " + s.it() +
-			" again. To delete " + s.it() + ": " + oldFilesListed(s), true
+			" again. To delete " + s.it() + ": " + place, true
 	case ChangeCopyUnchecked:
 		return copyUncheckedWords(c, s)
 	case ChangeCopyNotRemoved:
@@ -303,6 +307,10 @@ func oldFilesListed(s some) string {
 	return "Settings › Backups lists " + s.it() + " under \"" + OldFilesHeading + "\", " + s.pick("with", "each with") +
 		" " + database.DeleteButton
 }
+
+// leftoverPicturesListed is where picture files in the pictures folder that nothing uses are deleted (Settings ›
+// Backups' leftover pictures, ruling B21), as the sweep's notice says it.
+const leftoverPicturesListed = "on Settings › Backups, click Delete leftover pictures"
 
 // copyUncheckedWords: old picture files HOPS kept where they were for one reason (ChangeCopyUnchecked).
 func copyUncheckedWords(c Change, s some) (string, bool) {

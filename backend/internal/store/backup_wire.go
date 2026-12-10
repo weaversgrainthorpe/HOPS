@@ -18,6 +18,7 @@ const (
 const (
 	LeftoverBackupFile  = "backup-file"
 	LeftoverPictureFile = "picture-file"
+	LeftoverOldFile     = "old-file" // an old file HOPS no longer uses (OldFiles), named by its path in the data folder
 )
 
 // BackupRow is one backup in the list.
@@ -62,6 +63,10 @@ type BackupLeftovers struct {
 	PictureFiles []BackupLeftover `json:"pictureFiles"`
 	// PictureFilesError: HOPS couldn't look in the pictures folder (plain words); never shown as none.
 	PictureFilesError string `json:"pictureFilesError,omitempty"`
+	// OldFiles: old files HOPS no longer uses, listed under OldFilesHeading (phase 3.6e).
+	OldFiles []OldFile `json:"oldFiles"`
+	// OldFilesError: HOPS couldn't look for them (plain words); never shown as none.
+	OldFilesError string `json:"oldFilesError,omitempty"`
 }
 
 // BackupRetention is Number of backups kept as the clean-up applies it.

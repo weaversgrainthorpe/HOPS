@@ -182,8 +182,8 @@ var everyLine = []struct {
 	{"copy-unchecked (unreadable)", Change{Kind: ChangeCopyUnchecked, Old: "icons/router.png", Reason: reasonOldUnreadable}},
 	{"copy-unchecked (changed since)", Change{Kind: ChangeCopyUnchecked, Old: "icons/router.png", Reason: reasonChangedSince}},
 	{"copy-unchecked (unsure)", Change{Kind: ChangeCopyUnchecked, Old: "icons/router.png", Reason: reasonUnsure}},
-	{"copy-not-removed", Change{Kind: ChangeCopyNotRemoved, Old: "pictures/.tmp-1", Reason: reasonThisStart}},
-	{"copy-not-removed (earlier stop)", Change{Kind: ChangeCopyNotRemoved, Old: "pictures/.tmp-1", Reason: reasonEarlierStop}},
+	{"copy-not-removed", Change{Kind: ChangeCopyNotRemoved, Old: ".outside-copy-1", Reason: reasonThisStart}},
+	{"copy-not-removed (earlier stop)", Change{Kind: ChangeCopyNotRemoved, Old: ".outside-copy-1", Reason: reasonEarlierStop}},
 	{"space-not-given-back", Change{Kind: ChangeSpaceNotGivenBack, Reason: reasonDiskFull}},
 	{"space-not-given-back (other)", Change{Kind: ChangeSpaceNotGivenBack, Reason: reasonVacuumFailed}},
 	// Review 3.6c list r3, P3: every single form N5's one words function per kind makes, so the list shows each.
@@ -362,7 +362,7 @@ var everyMergedLine = []struct {
 	{"copy-unchecked (2 unsure)", []Change{
 		{Kind: ChangeCopyUnchecked, Old: "icons/a.png", Reason: reasonUnsure}, {Kind: ChangeCopyUnchecked, Old: "icons/b.png", Reason: reasonUnsure}}},
 	{"copy-not-removed (2 copies)", []Change{
-		{Kind: ChangeCopyNotRemoved, Old: "pictures/.tmp-1", Reason: reasonThisStart}, {Kind: ChangeCopyNotRemoved, Old: "pictures/.tmp-2", Reason: reasonThisStart}}},
+		{Kind: ChangeCopyNotRemoved, Old: ".outside-copy-1", Reason: reasonThisStart}, {Kind: ChangeCopyNotRemoved, Old: ".outside-copy-2", Reason: reasonThisStart}}},
 	{"old-version-unusable (2)", []Change{
 		{Kind: ChangeOldVersionUnusable, Old: "a"}, {Kind: ChangeOldVersionUnusable, Old: "b"}}},
 	{"notice-field-not-carried (2)", []Change{

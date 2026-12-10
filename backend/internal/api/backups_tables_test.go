@@ -874,3 +874,61 @@ func TestBackupsTablesSayAStoredNoticesMomentOnce(t *testing.T) {
 		t.Fatalf("a moment in words in the answer: %s", all)
 	}
 }
+
+// Phase 3.6e (review 3.6c list L2): the old files HOPS no longer uses are listed with their name and folder, and Delete
+// takes them one at a time; anything else is refused, one already gone is "already gone", and a delete that fails says
+// why and what to do. (Which old files are listed in each build: the store's tests.)
+func TestBackupsTablesOldFilesAreListedAndDeleted(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	tmp := ".outside-copy-77"
+	if err := os.WriteFile(filepath.Join(r.config.DataDir, tmp), []byte("half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldFiles := func() []map[string]any {
+		left, _ := backupsListed(t, h, session)["leftovers"].(map[string]any)
+		if e, _ := left["oldFilesError"].(string); e != "" {
+			t.Fatalf("couldn't list: %s", e)
+		}
+		if _, ok := left["oldFiles"].([]any); !ok {
+			t.Fatalf("no old files list (never left out): %v", left)
+		}
+		return listOf(left, "oldFiles")
+	}
+	var found map[string]any
+	for _, o := range oldFiles() {
+		if o["path"] == tmp {
+			found = o
+		}
+	}
+	if found == nil || found["name"] != tmp || found["in"] != "" || found["size"] != float64(4) {
+		t.Fatalf("the temporary copy: %v", found)
+	}
+	for _, rel := range []string{"hops.db", "../x", "backups"} {
+		if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", map[string]any{"kind": "old-file", "name": rel}, session, csrf); code != http.StatusNotFound {
+			t.Fatalf("delete of %q: %d %v", rel, code, b)
+		}
+	}
+	// A delete the disk refuses: why, and what to do; the file stays listed.
+	r.backups.SetHooks(store.BackupHooks{Remove: func(string) error { return &fs.PathError{Op: "remove", Path: tmp, Err: syscall.EACCES} }})
+	code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", map[string]any{"kind": "old-file", "name": tmp}, session, csrf)
+	if want := "Couldn't delete the file: HOPS isn't allowed to change its data folder. Check that HOPS may change its data folder " +
+		"(About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click the bin button (Delete) on its row again."; code != http.StatusInternalServerError || b["error"] != want {
+		t.Fatalf("a refused delete: %d %v", code, b)
+	}
+	r.backups.SetHooks(store.BackupHooks{})
+	if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", map[string]any{"kind": "old-file", "name": tmp}, session, csrf); code != http.StatusOK {
+		t.Fatalf("delete: %d %v", code, b)
+	}
+	if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", map[string]any{"kind": "old-file", "name": tmp}, session, csrf); code != http.StatusNotFound || b["error"] != leftoverGoneText {
+		t.Fatalf("delete again: %d %v", code, b)
+	}
+	for _, o := range oldFiles() {
+		if o["path"] == tmp {
+			t.Fatalf("still listed: %v", o)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(r.config.DataDir, "hops.db")); err != nil {
+		t.Fatal(err)
+	}
+}

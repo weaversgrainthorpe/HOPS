@@ -250,6 +250,14 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 	for _, f := range list.PictureFiles {
 		out.Leftovers.PictureFiles = append(out.Leftovers.PictureFiles, store.BackupLeftover{Name: f.Name, Size: f.Bytes, SizeUnknown: f.SizeUnknown})
 	}
+	// Old files HOPS no longer uses (phase 3.6e): the ones the upgrade's report sends the admin here for.
+	out.Leftovers.OldFiles = []store.OldFile{}
+	if old, err := r.backups.OldFiles(req.Context()); err != nil {
+		logRaw("backups: couldn't look for the old files HOPS no longer uses", err)
+		out.Leftovers.OldFilesError = sentenceOrEmpty(storePlain(err))
+	} else if old != nil {
+		out.Leftovers.OldFiles = old
+	}
 	keep := r.backups.Keep()
 	out.Retention = store.BackupRetention{Count: keep.Count, Unusable: unusableWordsIf(keep.Unusable, keep.Count)}
 	if facts.CleanupWaitUntil > now.UnixMilli() {
@@ -514,8 +522,20 @@ func (r *Router) handleBackupLeftover(w http.ResponseWriter, req *http.Request) 
 			}
 		}
 		writeJSON(w, out)
+	case store.LeftoverOldFile:
+		err := r.backups.DeleteOldFile(req.Context(), body.Name)
+		switch {
+		case errors.Is(err, store.ErrNoLeftover):
+			writeJSONError(w, leftoverGoneText, http.StatusNotFound)
+		case err != nil:
+			logRaw("backups: couldn't delete an old file", err)
+			writeJSONError(w, "Couldn't delete the file: "+store.LeftoverWhy(err)+". Check that HOPS may change its data folder "+
+				"(About HOPS, "+plainerr.AboutButtonWhere+", shows where it is), then click "+database.DeleteButton+" on its row again.", http.StatusInternalServerError)
+		default:
+			writeJSON(w, map[string]interface{}{"success": true})
+		}
 	default:
-		writeDevRefusal(w, "Say which kind of leftover file to delete: \"backup-file\" or \"picture-file\".", http.StatusBadRequest)
+		writeDevRefusal(w, "Say which kind of leftover file to delete: \"backup-file\", \"picture-file\" or \"old-file\".", http.StatusBadRequest)
 	}
 }
 

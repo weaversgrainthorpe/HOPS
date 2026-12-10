@@ -29,6 +29,12 @@ func wire(f *file) error {
 	f.line("")
 	f.line("/** The format number GET /api/config's answer carries for this wire form (Go: store.ReadFormat). */")
 	f.line("export const READ_FORMAT = %d;", store.ReadFormat)
+	f.line("")
+	f.line("/** The heading Settings › Backups lists old files HOPS no longer uses under, as the upgrade's lines name it (Go: store.OldFilesHeading). */")
+	f.line("export const OLD_FILES_HEADING = %s;", js(store.OldFilesHeading))
+	f.line("")
+	f.line("/** The kinds of leftover file DELETE /api/backups/leftover takes (Go: store.LeftoverBackupFile, LeftoverPictureFile, LeftoverOldFile). */")
+	f.line("export const LEFTOVER_KINDS = { backupFile: %s, pictureFile: %s, oldFile: %s } as const;", js(store.LeftoverBackupFile), js(store.LeftoverPictureFile), js(store.LeftoverOldFile))
 	for _, r := range wireRoots() {
 		if err := wireInterface(f, reflect.TypeOf(r), wireNamed()); err != nil {
 			return err
@@ -99,7 +105,7 @@ func wireRoots() []any {
 		store.BackupsAnswer{}, store.BackupRow{}, store.BackupProblem{}, store.BackupRetention{}, store.BackupLeftovers{},
 		store.BackupLeftover{}, store.DamagedCopy{}, store.BackupMade{}, store.BackupCount{}, store.BackupAdded{},
 		store.BackupPicturesPlan{}, store.BackupDeletion{}, store.BackupCleanupPlan{}, store.BackupCleanupDone{}, store.BackupNotDeleted{}, store.BackupAlreadyHad{}, store.BackupNamed{},
-		store.LeftoversDeleted{}, store.LeftoverNotDeleted{},
+		store.LeftoversDeleted{}, store.LeftoverNotDeleted{}, store.OldFile{},
 		// The admin's notices (GET /api/config's `notices`, review 3.6c B13).
 		store.Notice{}, store.NoticeLink{}, store.NoticeLine{}}
 }

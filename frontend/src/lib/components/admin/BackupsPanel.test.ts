@@ -19,6 +19,7 @@ vi.mock('$lib/utils/api', async (orig) => ({
   downloadBackupLeftover: vi.fn(),
   checkBackupImages: vi.fn(async () => ({ missing: [] })),
   deleteBackupLeftover: vi.fn(async () => {}),
+  deleteOldFile: vi.fn(async () => {}),
   deleteLeftoverPictures: vi.fn(async () => ({ deleted: 0, gone: 0, failed: [] })),
   restartHops: vi.fn(async () => ({ restarting: true, bootId: 'b2', message: '' })),
   getAlsoAffected: vi.fn(async () => ({ otherSignIns: [], editing: [] })),
@@ -48,7 +49,7 @@ vi.mock('$lib/stores/editSession', async (orig) => ({ ...(await orig<typeof impo
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT, UPDATING_LONG_TEXT } from '$lib/settings/restartHops';
 import BackupsPanel from './BackupsPanel.svelte';
-import { downloadBackupLeftover, getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, type BackupsAnswer, type BackupRow } from '$lib/utils/api';
+import { downloadBackupLeftover, getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, deleteOldFile, type BackupsAnswer, type BackupRow } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { anyBeingEditedRefusal } from '$lib/stores/editSession';
@@ -61,7 +62,7 @@ const backup: BackupRow = { name: 'hops-backup-2026-10-25_10-00-00_manual.db', s
 
 /** HOPS's answer to the list (GET /api/backups), with what a test sets over an empty one. */
 const answer = (over: Partial<BackupsAnswer> = {}): BackupsAnswer => ({
-  backups: [], problems: [], retention: { count: 100 }, leftovers: { backupFiles: [], pictureFiles: [] },
+  backups: [], problems: [], retention: { count: 100 }, leftovers: { oldFiles: [], backupFiles: [], pictureFiles: [] },
   pendingRestore: false, startupPending: false, runtime: { container: false, os: 'linux' }, ...over
 });
 /** The list HOPS answers from now on. */
@@ -550,7 +551,7 @@ describe('BackupsPanel', () => {
   // B6: one line, never one line per file.
   for (const [n, words] of [[1, '1 picture file nothing uses, 2 KB, would be deleted for good.'], [1234, '1,234 picture files nothing uses, 2.4 MB in all, would be deleted for good.']] as const) {
     it(`the leftover pictures' preview of ${n}: "${words}"`, async () => {
-      listed({ backups: [backup], leftovers: { backupFiles: [], pictureFiles: Array.from({ length: n }, (_, i) => pictureFile(i)) } });
+      listed({ backups: [backup], leftovers: { oldFiles: [], backupFiles: [], pictureFiles: Array.from({ length: n }, (_, i) => pictureFile(i)) } });
       render(BackupsPanel);
       await fireEvent.click(await screen.findByRole('button', { name: 'Delete leftover pictures' }));
       const region = await screen.findByRole('region', { name: 'Leftover pictures preview' });
@@ -853,7 +854,7 @@ describe('BackupsPanel', () => {
   });
 
   it('counts over 999 are grouped (review 1 of Task 179, finding 2): leftover pictures', async () => {
-    listed({ backups: [backup], leftovers: { backupFiles: [], pictureFiles: Array.from({ length: 1234 }, (_, i) => pictureFile(i)) } });
+    listed({ backups: [backup], leftovers: { oldFiles: [], backupFiles: [], pictureFiles: Array.from({ length: 1234 }, (_, i) => pictureFile(i)) } });
     render(BackupsPanel);
     await screen.findByRole('button', { name: ROW_RESTORE });
     expect(document.body.textContent).toContain('1,234 leftover pictures:');
@@ -894,7 +895,7 @@ describe('BackupsPanel', () => {
   });
 
   it('leftover pictures that could not be looked for are shown as an error, never as none', async () => {
-    listed({ backups: [backup], leftovers: { backupFiles: [], pictureFiles: [], pictureFilesError: "Couldn't look in the pictures folder." } });
+    listed({ backups: [backup], leftovers: { oldFiles: [], backupFiles: [], pictureFiles: [], pictureFilesError: "Couldn't look in the pictures folder." } });
     render(BackupsPanel);
     const err = await screen.findByTestId('leftover-pictures-error');
     expect(err.textContent).toContain("Couldn't look in the pictures folder");
@@ -905,7 +906,7 @@ describe('BackupsPanel', () => {
 
   it('Delete leftover pictures previews first and deletes only after confirming; one that fails is said with how many went', async () => {
     const files = [pictureFile(1), pictureFile(2)];
-    listed({ backups: [backup], leftovers: { backupFiles: [], pictureFiles: files } });
+    listed({ backups: [backup], leftovers: { oldFiles: [], backupFiles: [], pictureFiles: files } });
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: 'Delete leftover pictures' }));
     const region = await screen.findByRole('region', { name: 'Leftover pictures preview' });
@@ -925,7 +926,7 @@ describe('BackupsPanel', () => {
 
   it('Delete leftover pictures that all go says how many', async () => {
     const files = [pictureFile(1), pictureFile(2)];
-    listed({ backups: [backup], leftovers: { backupFiles: [], pictureFiles: files } });
+    listed({ backups: [backup], leftovers: { oldFiles: [], backupFiles: [], pictureFiles: files } });
     vi.mocked(deleteLeftoverPictures).mockResolvedValueOnce({ deleted: 2, gone: 0, failed: [] });
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: 'Delete leftover pictures' }));
@@ -935,7 +936,7 @@ describe('BackupsPanel', () => {
 
   it('a backup file HOPS has no details of is listed with Download (to add it back) and Delete, asked first', async () => {
     const f = { name: 'hops-backup-2026-01-02_03-04-05Z_manual.db.gz', size: 2048 };
-    listed({ backups: [backup], leftovers: { backupFiles: [f], pictureFiles: [] } });
+    listed({ backups: [backup], leftovers: { oldFiles: [], backupFiles: [f], pictureFiles: [] } });
     vi.mocked(deleteBackupLeftover).mockClear();
     render(BackupsPanel);
     const row = (await screen.findByTestId('leftover-backups')).querySelector(`[data-leftover-backup="${f.name}"]`) as HTMLElement;
@@ -961,9 +962,62 @@ describe('BackupsPanel', () => {
     await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith(`Deleted "${f.name}"`));
   });
 
+  // Phase 3.6e (review 3.6c list L2): the place the upgrade's report sends the admin for an old file is there, under
+  // the heading the report names, each file with its name, the folder it is in, and Delete.
+  it('old files HOPS no longer uses are listed under the heading the report names, each with its folder and Delete, asked first', async () => {
+    const icon = { path: 'icons/router.png', name: 'router.png', in: 'icons', size: 2048 };
+    const tmp = { path: '.outside-copy-12', name: '.outside-copy-12', in: '', size: 10 };
+    const empty = { path: 'attic/backgrounds', name: 'backgrounds', in: 'attic', folder: true, size: 0 };
+    listed({ backups: [backup], leftovers: { oldFiles: [tmp, empty, icon], backupFiles: [], pictureFiles: [] } });
+    vi.mocked(deleteOldFile).mockClear();
+    render(BackupsPanel);
+    expect((await screen.findByTestId('old-files-heading')).textContent).toBe('Old files HOPS no longer uses');
+    expect(screen.getByRole('heading', { name: 'Old files HOPS no longer uses' })).toBeTruthy();
+    expect(screen.getByTestId('old-files-intro').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      "Files an older HOPS kept in its data folder, and temporary copies HOPS couldn't remove. HOPS no longer uses them, and they only take disk space. HOPS never deletes them by itself: to delete one, click the bin button (Delete) on its row."
+    );
+    const rowOf = (p: string) => document.querySelector(`[data-old-file="${p}"]`) as HTMLElement;
+    expect(rowOf(icon.path).textContent?.replace(/\s+/g, ' ')).toContain("router.png 2 KB · in the folder icons in HOPS's data folder");
+    expect(rowOf(tmp.path).textContent?.replace(/\s+/g, ' ')).toContain(".outside-copy-12 10 bytes · in HOPS's data folder");
+    expect(rowOf(empty.path).textContent?.replace(/\s+/g, ' ')).toContain("backgrounds Empty folder · in the folder attic in HOPS's data folder");
+    await fireEvent.click(within(rowOf(icon.path)).getByRole('button', { name: 'Delete "router.png"' }));
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Delete "router.png"?', message: "This file is removed from HOPS's data folder. HOPS no longer uses it. This can't be undone." }));
+    await vi.waitFor(() => expect(deleteOldFile).toHaveBeenCalledWith(icon));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Deleted "router.png"'));
+  });
+
+  it("an old file HOPS couldn't delete is said by its name and folder, with what to do; it stays listed", async () => {
+    const icon = { path: 'icons/router.png', name: 'router.png', in: 'icons', size: 2048 };
+    listed({ backups: [backup], leftovers: { oldFiles: [icon], backupFiles: [], pictureFiles: [] } });
+    vi.mocked(deleteOldFile).mockRejectedValueOnce(new Error("Couldn't delete the file: HOPS isn't allowed to change its data folder. Check that HOPS may change its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click the bin button (Delete) on its row again."));
+    render(BackupsPanel);
+    const row = (await screen.findByTestId('old-files')).querySelector('[data-old-file="icons/router.png"]') as HTMLElement;
+    await fireEvent.click(within(row).getByRole('button', { name: 'Delete "router.png"' }));
+    const said = "Couldn't delete \"router.png\" in the folder icons in HOPS's data folder: HOPS isn't allowed to change its data folder. Check that HOPS may change its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click the bin button (Delete) on its row again.";
+    expect(await screen.findByText(said, { selector: '.alert-error' })).toBeTruthy();
+    expect(document.querySelector('[data-old-file="icons/router.png"]')).toBeTruthy();
+  });
+
+  it('old files that could not be looked for are shown as an error, never as none', async () => {
+    listed({ backups: [backup], leftovers: { oldFiles: [], oldFilesError: "Couldn't look in its data folder for the old files it no longer uses.", backupFiles: [], pictureFiles: [] } });
+    render(BackupsPanel);
+    const err = await screen.findByTestId('old-files-error');
+    expect(err.textContent).toContain("Couldn't look in its data folder for the old files it no longer uses.");
+    expect(within(err).getByRole('button', { name: 'Retry the old files' })).toBeTruthy();
+    expect(screen.queryByTestId('old-files-heading')).toBeNull();
+  });
+
+  it('with no old files, there is no heading and no list', async () => {
+    listed({ backups: [backup] });
+    render(BackupsPanel);
+    await screen.findByRole('button', { name: ROW_RESTORE });
+    expect(screen.queryByTestId('old-files-heading')).toBeNull();
+    expect(screen.queryByTestId('old-files')).toBeNull();
+  });
+
   it("a backup file whose size HOPS couldn't read says so (S10), never 0 bytes", async () => {
     const f = { name: 'hops-backup-2026-01-02_03-04-05Z_manual.db.gz', size: 0, sizeUnknown: true };
-    listed({ backups: [backup], leftovers: { backupFiles: [f], pictureFiles: [] } });
+    listed({ backups: [backup], leftovers: { oldFiles: [], backupFiles: [f], pictureFiles: [] } });
     render(BackupsPanel);
     const row = (await screen.findByTestId('leftover-backups')).querySelector(`[data-leftover-backup="${f.name}"]`) as HTMLElement;
     expect(row.textContent).toContain("Size unknown (HOPS couldn't read it)");
@@ -971,7 +1025,7 @@ describe('BackupsPanel', () => {
   });
 
   it('things in the backups folder that are not files are said, never hidden', async () => {
-    listed({ backups: [backup], leftovers: { backupFiles: [], pictureFiles: [], notBackupFiles: ['hops-backup-2026-01-02_03-04-05Z_manual.db.gz'] } });
+    listed({ backups: [backup], leftovers: { oldFiles: [], backupFiles: [], pictureFiles: [], notBackupFiles: ['hops-backup-2026-01-02_03-04-05Z_manual.db.gz'] } });
     render(BackupsPanel);
     expect((await screen.findByTestId('not-backup-files')).textContent?.replace(/\s+/g, ' ')).toContain(
       "HOPS's backups folder holds a folder or link named like a backup: hops-backup-2026-01-02_03-04-05Z_manual.db.gz. HOPS leaves it alone. Remove it yourself from the backups folder inside HOPS's data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where that is)."
@@ -1013,7 +1067,7 @@ describe('BackupsPanel', () => {
     listed({
       backups: [backup],
       problems: [{ kind: 'version-note', at: '2026-11-27T09:00:00Z', reason: 'An old note' }],
-      leftovers: { backupFiles: [{ name: 'hops-backup-2026-01-02_03-04-05Z_manual.db.gz', size: 2048 }], pictureFiles: [pictureFile(1)], notBackupFiles: ['x.db.gz'] }
+      leftovers: { oldFiles: [], backupFiles: [{ name: 'hops-backup-2026-01-02_03-04-05Z_manual.db.gz', size: 2048 }], pictureFiles: [pictureFile(1)], notBackupFiles: ['x.db.gz'] }
     });
     render(BackupsPanel);
     await screen.findByTestId('leftover-backups');

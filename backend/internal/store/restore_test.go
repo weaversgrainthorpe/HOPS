@@ -476,7 +476,7 @@ func TestARestoreGoesAheadWhenTodaysAdminCantBeRead(t *testing.T) {
 // A restore that couldn't be got ready names the disk only when the disk is the cause (3.6b review S12).
 func TestARestoreThatCouldntBeGotReadyNamesTheDiskOnlyWhenItIsTheCause(t *testing.T) {
 	full := stageFailed("unpacking", &fs.PathError{Op: "write", Path: "x", Err: syscall.ENOSPC})
-	if !strings.HasPrefix(full.Plain(), "HOPS couldn't get the backup ready to restore: the disk is full. Check that the disk") {
+	if !strings.HasPrefix(full.Plain(), "HOPS couldn't get the backup ready to restore: the disk is full. Check the disk HOPS keeps its data on has room, then try again") {
 		t.Fatalf("disk full: %q", full.Plain())
 	}
 	other := stageFailed("unpacking", errors.New("something else"))
@@ -688,7 +688,7 @@ func TestDeleteInstructionsNameTheBinButton(t *testing.T) {
 		"a download whose file is gone":  archiveFileGone,
 		"old files, one":                 oldFilesListed(one),
 		"old files, several":             oldFilesListed(two),
-		"a copy not removed":             shownLine(Change{Kind: ChangeCopyNotRemoved, Old: "pictures/.tmp-1", Reason: reasonThisStart}),
+		"a copy not removed":             shownLine(Change{Kind: ChangeCopyNotRemoved, Old: ".outside-copy-1", Reason: reasonThisStart}),
 		"a backup that couldn't be read": shownLine(Change{Kind: ChangeBackupUnreadable, Old: "hops-backup-x.db", At: 1}),
 		"a file that isn't a backup":     shownLine(Change{Kind: ChangeBackupNotRecorded, Old: "hops-backup-x.db", Reason: reasonEmptyFile}),
 		"a failed restore's copy kept":   Shown(NewNotice{Kind: "restore-failed", Subject: causeDamaged, At: 1, Items: []NoticeItem{{Subject: "x", Kind: itemCopyKept}}}).Words,

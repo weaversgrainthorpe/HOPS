@@ -1548,11 +1548,12 @@ export async function getHelperActions(id: string): Promise<ActionsView> {
 // Settings › Backups. The shapes are the server's own (generated), used as they are sent.
 import type {
   BackupsAnswer, BackupRow, BackupProblem, BackupRetention, BackupCount, DamagedCopy, BackupMade, BackupPicturesPlan,
-  BackupCleanupPlan, BackupLeftover, BackupCleanupDone, LeftoversDeleted, BackupNotDeleted, BackupNamed, BackupAlreadyHad
+  BackupCleanupPlan, BackupLeftover, BackupCleanupDone, LeftoversDeleted, BackupNotDeleted, BackupNamed, BackupAlreadyHad, OldFile
 } from '$lib/generated/wire';
+import { LEFTOVER_KINDS } from '$lib/generated/wire';
 export type {
   BackupsAnswer, BackupRow, BackupProblem, BackupRetention, BackupCount, DamagedCopy, BackupLeftovers, BackupLeftover,
-  BackupCleanupPlan, BackupDeletion, BackupCleanupDone, LeftoversDeleted
+  BackupCleanupPlan, BackupDeletion, BackupCleanupDone, LeftoversDeleted, OldFile
 } from '$lib/generated/wire';
 
 /** The count in an add's answer, or null when HOPS couldn't count (or sent one this page can't read). */
@@ -1610,19 +1611,20 @@ export async function listBackups(): Promise<BackupsAnswer> {
   const resp = await fetchAPI('/backups');
   const left = resp?.leftovers;
   if (!resp || !Array.isArray(resp.backups) || !Array.isArray(resp.problems) || !resp.retention || typeof resp.retention.count !== 'number' ||
-      !left || !Array.isArray(left.backupFiles) || !Array.isArray(left.pictureFiles) || !resp.runtime) {
+      !left || !Array.isArray(left.backupFiles) || !Array.isArray(left.pictureFiles) || !Array.isArray(left.oldFiles) || !resp.runtime) {
     throw new Error("HOPS sent a backup list this page can't read. Reload the page.");
   }
   return resp as BackupsAnswer;
 }
 
-/** The kinds of leftover file Settings › Backups deletes (Go: store.LeftoverBackupFile, store.LeftoverPictureFile). */
-export type LeftoverKind = 'backup-file' | 'picture-file';
-
-/** Delete one leftover file: a backup file HOPS has no details of, or a picture file nothing uses. */
+/** Delete one leftover file: a backup file HOPS has no details of. */
 export async function deleteBackupLeftover(file: BackupLeftover): Promise<void> {
-  const kind: LeftoverKind = 'backup-file';
-  await fetchAPI('/backups/leftover', { method: 'DELETE', body: JSON.stringify({ kind, name: file.name }) });
+  await fetchAPI('/backups/leftover', { method: 'DELETE', body: JSON.stringify({ kind: LEFTOVER_KINDS.backupFile, name: file.name }) });
+}
+
+/** Delete one old file HOPS no longer uses (or an empty old folder), named by its path in the data folder. */
+export async function deleteOldFile(file: OldFile): Promise<void> {
+  await fetchAPI('/backups/leftover', { method: 'DELETE', body: JSON.stringify({ kind: LEFTOVER_KINDS.oldFile, name: file.path }) });
 }
 
 /**
@@ -1630,8 +1632,7 @@ export async function deleteBackupLeftover(file: BackupLeftover): Promise<void> 
  * take hundreds of requests). HOPS answers how many went, how many were already gone, and each it couldn't delete.
  */
 export async function deleteLeftoverPictures(files: BackupLeftover[]): Promise<LeftoversDeleted> {
-  const kind: LeftoverKind = 'picture-file';
-  const resp = await fetchAPI('/backups/leftover', { method: 'DELETE', body: JSON.stringify({ kind, names: files.map((f) => f.name) }) });
+  const resp = await fetchAPI('/backups/leftover', { method: 'DELETE', body: JSON.stringify({ kind: LEFTOVER_KINDS.pictureFile, names: files.map((f) => f.name) }) });
   if (!resp || typeof resp.deleted !== 'number' || typeof resp.gone !== 'number' || !Array.isArray(resp.failed)) {
     throw new Error("HOPS didn't say which leftover pictures it deleted. Reload the page to check.");
   }

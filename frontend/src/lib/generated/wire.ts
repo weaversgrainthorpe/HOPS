@@ -7,6 +7,12 @@ import type { BackgroundFit, BackgroundKind, BackupReason, FolderMinimisedIcon, 
 /** The format number GET /api/config's answer carries for this wire form (Go: store.ReadFormat). */
 export const READ_FORMAT = 1;
 
+/** The heading Settings › Backups lists old files HOPS no longer uses under, as the upgrade's lines name it (Go: store.OldFilesHeading). */
+export const OLD_FILES_HEADING = "Old files HOPS no longer uses";
+
+/** The kinds of leftover file DELETE /api/backups/leftover takes (Go: store.LeftoverBackupFile, LeftoverPictureFile, LeftoverOldFile). */
+export const LEFTOVER_KINDS = { backupFile: "backup-file", pictureFile: "picture-file", oldFile: "old-file" } as const;
+
 /** Go: store.WireIndexEntry */
 export interface WireIndexEntry extends IndexEntry {
   display: WireDisplay;
@@ -512,6 +518,8 @@ export interface BackupLeftovers {
   notBackupFiles?: string[];
   pictureFiles: BackupLeftover[];
   pictureFilesError?: string;
+  oldFiles: OldFile[];
+  oldFilesError?: string;
 }
 
 /** Go: store.BackupLeftover */
@@ -627,6 +635,16 @@ export interface LeftoversDeleted {
 export interface LeftoverNotDeleted {
   name: string;
   why: string;
+}
+
+/** Go: store.OldFile */
+export interface OldFile {
+  path: string;
+  name: string;
+  in: string;
+  folder?: boolean;
+  size: number;
+  sizeUnknown?: boolean;
 }
 
 /** Go: store.Notice */
