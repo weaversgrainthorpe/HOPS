@@ -917,7 +917,9 @@ func validate(def Definition, value string) error {
 	default:
 		// Said where the page points (Settings › Logs), with the setting and its kind (fix round 1, M3).
 		slog.Error("settings: a setting has a kind HOPS doesn't know", "component", "settings", "key", def.Key, "type", def.Type)
-		return errors.New("HOPS can't save this setting. " + plainerr.FaultInHOPS + ". " + plainerr.LogsHaveReason + ".")
+		// Where to report it, as its sisters say it (review 3.6e-h J6; R29 7).
+		return errors.New("HOPS can't save this setting. " + plainerr.FaultInHOPS + ": please report it in " + plainerr.ReportWhere +
+			". " + plainerr.LogsHaveReason + ".")
 	}
 	return nil
 }
