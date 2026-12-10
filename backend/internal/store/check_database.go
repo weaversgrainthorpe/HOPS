@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"path/filepath"
 	"sort"
@@ -150,9 +151,14 @@ func (c *checkRun) couldnt(err error) (why, words string) {
 		return CheckWhyTimeout, "it didn't finish within " + hopstime.DurationWords(c.timeout) + " (HOPS's database may be busy, or very large)"
 	}
 	var f *Failure
+	var pathErr *fs.PathError
 	switch {
 	case errors.Is(err, context.Canceled):
 		return CheckWhyStopping, "HOPS was stopping"
+	case errors.As(err, &f) && f.What == picturesCheckFailed && errors.As(err, &pathErr):
+		// The pictures check couldn't look at a picture's file or the folder: nothing in the database failed (review
+		// 3.6d-fixes E1).
+		return CheckWhyPictureFiles, "HOPS couldn't read the files in its pictures folder (" + plainerr.LogsHaveReason + ")"
 	case errors.As(err, &f) && f.Err == nil:
 		return CheckWhyReadFailed, strings.TrimSuffix(f.What, ".")
 	}
@@ -169,7 +175,12 @@ func (c *checkRun) couldnt(err error) (why, words string) {
 // partFailed records that part p couldn't run (words: its name in the Unchecked list), or, when SQLite calls the
 // error damage, that it found the file damaged (it stopped the part's read).
 func (c *checkRun) partFailed(p *database.CheckPart, words string, err error) {
-	slog.Warn("database check: a part couldn't run", "component", "backup", "part", words, "error", err)
+	detail := err.Error()
+	var f *Failure
+	if errors.As(err, &f) { // its Error is its plain words: the technical side is its Detail (review 3.6d-fixes E1)
+		detail = f.Detail()
+	}
+	slog.Warn("database check: a part couldn't run", "component", "backup", "part", words, "error", detail)
 	if classifyCheckErr(c.ctx, err) == checkFailDamaged {
 		was := c.res.Physical == database.PhysicalDamaged
 		c.damaged("part of the database file can't be read", err.Error())
@@ -181,7 +192,7 @@ func (c *checkRun) partFailed(p *database.CheckPart, words string, err error) {
 	}
 	kind, why := c.couldnt(err)
 	c.res.Unchecked = append(c.res.Unchecked, words+": "+why)
-	c.res.UncheckedFacts = append(c.res.UncheckedFacts, database.UncheckedFact{Part: p.Part, Why: kind, Detail: err.Error()})
+	c.res.UncheckedFacts = append(c.res.UncheckedFacts, database.UncheckedFact{Part: p.Part, Why: kind, Detail: detail})
 	p.State, p.Reason = database.PartCouldnt, why
 }
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // What the check at the start that upgraded the data or applied a restore found is a line of that start's report
@@ -25,19 +26,21 @@ const (
 
 // Why a part of the check couldn't run, as the report keeps it (the check's own kinds; worded by checkWhyWords).
 const (
-	CheckWhyBusy        = "busy"         // HOPS's database was busy
-	CheckWhyTimeout     = "timeout"      // the check ran out of time
-	CheckWhyStopping    = "stopping"     // HOPS was stopping
-	CheckWhyNotOpened   = "not-opened"   // the database file couldn't be opened
-	CheckWhyNotAllowed  = "not-allowed"  // HOPS may not read its database file
-	CheckWhyReadFailed  = "read-failed"  // a read failed (its technical side: the line's Detail, in HOPS's log)
-	CheckWhyNotUpgraded = "not-upgraded" // the upgrade at start failed, so the data isn't in this version's form
-	CheckWhyNotTried    = "not-tried"    // an earlier part's failure stopped it
+	CheckWhyBusy       = "busy"        // HOPS's database was busy
+	CheckWhyTimeout    = "timeout"     // the check ran out of time
+	CheckWhyStopping   = "stopping"    // HOPS was stopping
+	CheckWhyNotOpened  = "not-opened"  // the database file couldn't be opened
+	CheckWhyNotAllowed = "not-allowed" // HOPS may not read its database file
+	CheckWhyReadFailed = "read-failed" // a read failed (its technical side: the line's Detail, in HOPS's log)
+	// CheckWhyPictureFiles: the pictures check couldn't read a picture's file or the pictures folder (not the database).
+	CheckWhyPictureFiles = "picture-files"
+	CheckWhyNotUpgraded  = "not-upgraded" // the upgrade at start failed, so the data isn't in this version's form
+	CheckWhyNotTried     = "not-tried"    // an earlier part's failure stopped it
 )
 
 // checkWhys are the reasons a part couldn't run.
 var checkWhys = []string{CheckWhyBusy, CheckWhyTimeout, CheckWhyStopping, CheckWhyNotOpened, CheckWhyNotAllowed,
-	CheckWhyReadFailed, CheckWhyNotUpgraded, CheckWhyNotTried}
+	CheckWhyReadFailed, CheckWhyPictureFiles, CheckWhyNotUpgraded, CheckWhyNotTried}
 
 // checkWhyWords is why, after "because", in the reader's words: no pointer to Settings › Logs, as the report outlives
 // the log (review 3.6d D2).
@@ -55,6 +58,8 @@ func checkWhyWords(why string) string {
 		return "HOPS isn't allowed to read its database file"
 	case CheckWhyReadFailed:
 		return "a read of the database failed"
+	case CheckWhyPictureFiles:
+		return "HOPS couldn't read the files in its pictures folder"
 	case CheckWhyNotUpgraded:
 		return "HOPS couldn't bring your data to this version's form"
 	case CheckWhyNotTried:
@@ -82,8 +87,13 @@ func uncheckedLine(why string) func(NoticeItem) string {
 			return "Your saved data: HOPS couldn't check the links between its records when it started" + because +
 				". The database file itself was checked and is sound. To check them now: " + checkNow
 		}
-		return "Your saved data: HOPS couldn't check it when it started" + because + ". The database file itself was " +
+		line := "Your saved data: HOPS couldn't check it when it started" + because + ". The database file itself was " +
 			"checked and is sound. To check it now: " + checkNow
+		if why == CheckWhyPictureFiles { // the pictures folder is in the data folder: HOPS's one wording for it (tenet 12)
+			line += "; if it can't again, check that HOPS can use its data folder (About HOPS, " + plainerr.AboutButtonWhere +
+				", shows where it is)"
+		}
+		return line
 	}
 }
 

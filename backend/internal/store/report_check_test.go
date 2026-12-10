@@ -1,7 +1,11 @@
 package store
 
 import (
+	"context"
+	"io/fs"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
@@ -13,8 +17,8 @@ func TestTheStartChecksReportLines(t *testing.T) {
 	words := reportItemWords()
 	line := func(it NoticeItem) string { return words[it.Kind](it) }
 	items := StartCheckItems(database.CheckResult{Physical: database.PhysicalSound, Count: 1201,
-		Findings: []database.CheckFinding{{Kind: database.FindingData}},
-		Unchecked: []string{"your saved data: HOPS's database was busy"},
+		Findings:       []database.CheckFinding{{Kind: database.FindingData}},
+		Unchecked:      []string{"your saved data: HOPS's database was busy"},
 		UncheckedFacts: []database.UncheckedFact{{Part: database.PartData, Why: CheckWhyBusy, Detail: "database is locked"}}})
 	if len(items) != 2 || !reportItemLookAt[items[0].Kind] || !reportItemLookAt[items[1].Kind] {
 		t.Fatalf("%+v", items)
@@ -95,6 +99,37 @@ func TestTheStartChecksCouldntCheckLines(t *testing.T) {
 	if got := line(links[0]); got != "Your saved data: HOPS couldn't check the links between its records when it started, "+
 		"because a read of the database failed. The database file itself was checked and is sound. To check them now: "+
 		"Settings › Database, click Check database" {
+		t.Errorf("%q", got)
+	}
+}
+
+// Review 3.6d-fixes E1: when the pictures check couldn't look at a picture's file (the pictures folder not readable),
+// the data part's line says that, never "a read of the database failed" (nothing in the database failed), and the
+// line keeps the technical side (the step and the system's own words) as its Detail, not the plain words again.
+func TestAPicturesCheckThatCantReadTheFilesSaysSoInTheStartChecksLine(t *testing.T) {
+	f := checkFixture(t)
+	f.p.ops.stat = func(path string) (os.FileInfo, error) {
+		return nil, &fs.PathError{Op: "stat", Path: path, Err: syscall.EACCES}
+	}
+	res := DatabaseCheck{DB: f.db, Pictures: f.p, Trigger: database.CheckAtStart}.Run(context.Background())
+	if res.Physical != database.PhysicalSound || len(res.UncheckedFacts) != 1 || res.UncheckedFacts[0].Part != database.PartData {
+		t.Fatalf("physical %q, unchecked %+v: want only the saved data unchecked", res.Physical, res.UncheckedFacts)
+	}
+	if len(res.Unchecked) != 1 || !strings.Contains(res.Unchecked[0], "HOPS couldn't read the files in its pictures folder") {
+		t.Errorf("page words %q: want the pictures folder named", res.Unchecked)
+	}
+	items := StartCheckItems(res)
+	if len(items) != 1 {
+		t.Fatalf("%+v", items)
+	}
+	if d := items[0].Detail; !strings.Contains(d, "looking for a picture's file") || !strings.Contains(d, "permission denied") {
+		t.Errorf("detail %q: want the step and the system's own words", d)
+	}
+	words := reportItemWords()
+	if got := words[items[0].Kind](items[0]); got != "Your saved data: HOPS couldn't check it when it started, because HOPS "+
+		"couldn't read the files in its pictures folder. The database file itself was checked and is sound. To check it "+
+		"now: Settings › Database, click Check database; if it can't again, check that HOPS can use its data folder "+
+		"(About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is)" {
 		t.Errorf("%q", got)
 	}
 }
