@@ -933,3 +933,35 @@ func TestBackupsTablesOldFilesAreListedAndDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Review 3.6e fixes G6: an empty old folder that now has something in it is refused with its own true words, never
+// "already gone, or HOPS uses it now". (A dev build doesn't list the old folders yet: there the name is refused as one
+// the list never offers.)
+func TestBackupsTablesAnOldFolderThatNowHasFilesIsSaidSo(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	dir := filepath.Join(r.config.DataDir, "attic", "backgrounds")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	left, _ := backupsListed(t, h, session)["leftovers"].(map[string]any)
+	listed := false
+	for _, o := range listOf(left, "oldFiles") {
+		listed = listed || o["path"] == "attic/backgrounds"
+	}
+	if err := os.WriteFile(filepath.Join(dir, "new.png"), []byte("n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", map[string]any{"kind": "old-file", "name": "attic/backgrounds"}, session, csrf)
+	if !listed {
+		if code != http.StatusNotFound {
+			t.Fatalf("a dev build's old folder: %d %v", code, b)
+		}
+		return
+	}
+	want := "Couldn't delete the folder: it now has files in it, so HOPS left it as it was. The list below is up to date: " +
+		"its files are listed one by one."
+	if code != http.StatusConflict || b["error"] != want {
+		t.Fatalf("got %d %q\nwant %d %q", code, b["error"], http.StatusConflict, want)
+	}
+}

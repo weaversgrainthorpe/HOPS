@@ -525,6 +525,8 @@ func (r *Router) handleBackupLeftover(w http.ResponseWriter, req *http.Request) 
 	case store.LeftoverOldFile:
 		err := r.backups.DeleteOldFile(req.Context(), body.Name)
 		switch {
+		case errors.Is(err, store.ErrOldFolderNotEmpty):
+			writeJSONError(w, oldFolderNotEmptyText, http.StatusConflict)
 		case errors.Is(err, store.ErrNoLeftover):
 			writeJSONError(w, leftoverGoneText, http.StatusNotFound)
 		case err != nil:
@@ -571,6 +573,11 @@ func (r *Router) downloadBackupLeftover(w http.ResponseWriter, req *http.Request
 
 // leftoverGoneText: the leftover file to delete is already gone, or HOPS uses it now (the page reads the list again).
 const leftoverGoneText = "That file is already gone, or HOPS uses it now, so nothing was deleted. The list below is up to date."
+
+// oldFolderNotEmptyText: an old folder listed as empty now has something in it, so HOPS left it (review 3.6e fixes G6);
+// the page reads the list again, which lists its files one by one. The page says it of the folder, by its name.
+const oldFolderNotEmptyText = "Couldn't delete the folder: it now has files in it, so HOPS left it as it was. The list below " +
+	"is up to date: its files are listed one by one."
 
 // The bounds of one request deleting picture files nothing uses.
 const (

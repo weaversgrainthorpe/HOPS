@@ -1036,6 +1036,18 @@ describe('BackupsPanel', () => {
     expect(document.querySelector('[data-old-file="icons/router.png"]')).toBeTruthy();
   });
 
+  // Review 3.6e fixes G6: an empty old folder that now has files in it is said of the folder, by its name, in HOPS's words.
+  it('an empty old folder that now has files in it is said so, by its name and folder', async () => {
+    const empty = { path: 'attic/backgrounds', name: 'backgrounds', in: 'attic', folder: true, size: 0 };
+    listed({ backups: [backup], leftovers: { oldFiles: [empty], backupFiles: [], pictureFiles: [] } });
+    vi.mocked(deleteOldFile).mockRejectedValueOnce(new Error("Couldn't delete the folder: it now has files in it, so HOPS left it as it was. The list below is up to date: its files are listed one by one."));
+    render(BackupsPanel);
+    const row = (await screen.findByTestId('old-files')).querySelector('[data-old-file="attic/backgrounds"]') as HTMLElement;
+    await fireEvent.click(within(row).getByRole('button', { name: 'Delete "backgrounds"' }));
+    const said = "Couldn't delete \"backgrounds\" in the folder attic in HOPS's data folder: it now has files in it, so HOPS left it as it was. The list below is up to date: its files are listed one by one.";
+    expect(await screen.findByText(said, { selector: '.alert-error' })).toBeTruthy();
+  });
+
   it('old files that could not be looked for are shown as an error, never as none', async () => {
     listed({ backups: [backup], leftovers: { oldFiles: [], oldFilesError: "HOPS couldn't look in its data folder for the old files it no longer uses. Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click Retry.", backupFiles: [], pictureFiles: [] } });
     render(BackupsPanel);

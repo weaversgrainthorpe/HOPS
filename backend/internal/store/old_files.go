@@ -278,9 +278,14 @@ func isOldFilePath(rel string) bool {
 	return dir == oldBackupsDir+"/" && strings.HasSuffix(name, oldImageRecord) && name != oldImageRecord
 }
 
+// ErrOldFolderNotEmpty: an old folder listed as empty now has something in it, so Delete left it (review 3.6e fixes
+// G6); its files are listed one by one.
+var ErrOldFolderNotEmpty = errors.New("that old folder now has files in it")
+
 // DeleteOldFile deletes one listed old file, or an empty old folder, then each old folder it leaves empty. One already
 // gone is done: nil, so the page just drops its row (review 3.6e F7; never a red alert for what the admin wanted).
-// Anything else (a path OldFiles never lists, a folder with something in it) is ErrNoLeftover.
+// A folder that now has something in it is ErrOldFolderNotEmpty; anything else (a path OldFiles never lists) is
+// ErrNoLeftover.
 func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 	if !isOldFilePath(rel) {
 		return ErrNoLeftover
@@ -318,7 +323,7 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 			return failure(leftoverDeleteFailed, "reading "+rel, err)
 		}
 		if len(entries) > 0 {
-			return ErrNoLeftover // something is in it: its files are listed one by one
+			return ErrOldFolderNotEmpty // something is in it now: its files are listed one by one
 		}
 	case !info.Mode().IsRegular() && info.Mode()&fs.ModeSymlink == 0:
 		return ErrNoLeftover

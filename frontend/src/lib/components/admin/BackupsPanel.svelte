@@ -635,9 +635,11 @@
       await deleteOldFile(f);
       toast.success(`Deleted "${f.name}"`);
     } catch (err) {
-      // The server's "Couldn't delete the file: why. What to do." said of this file, by its name.
-      const msg = led("Couldn't delete the file", err);
-      actionError = msg.startsWith("Couldn't delete the file") ? `Couldn't delete "${f.name}" ${oldFileWhere(f)}${msg.slice("Couldn't delete the file".length)}` : msg;
+      // The server's "Couldn't delete the file: why. What to do." (or "the folder", for an empty folder that now has
+      // files in it: review 3.6e fixes G6) said of this file or folder, by its name.
+      const lead = f.folder ? "Couldn't delete the folder" : "Couldn't delete the file";
+      const msg = led(lead, err);
+      actionError = msg.startsWith(lead) ? `Couldn't delete "${f.name}" ${oldFileWhere(f)}${msg.slice(lead.length)}` : msg;
       toast.error(actionError);
     } finally {
       actionInProgress = null;

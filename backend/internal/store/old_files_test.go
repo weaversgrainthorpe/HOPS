@@ -127,7 +127,7 @@ func TestAnOldFileIsDeletedAndNothingElseCanBe(t *testing.T) {
 	}
 	// A folder that isn't empty is never deleted whole: its files are listed one by one.
 	putOld(t, f.dir, "attic/icons/a", "a")
-	if err := f.s.DeleteOldFile(ctx, "attic/icons"); !errors.Is(err, ErrNoLeftover) {
+	if err := f.s.DeleteOldFile(ctx, "attic/icons"); !errors.Is(err, ErrOldFolderNotEmpty) { // review 3.6e fixes G6
 		t.Fatalf("a folder with files in it = %v", err)
 	}
 }
