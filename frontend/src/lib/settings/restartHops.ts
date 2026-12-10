@@ -115,6 +115,16 @@ export interface ProbeSeen {
  */
 export const UPDATING_PROBE_WIDTH = 2;
 
+/**
+ * How wide the restart probe is when the new start couldn't start safely and serves its can't-start page instead (a
+ * restore waiting at the restart that fails, say): HOPS answers there, but not normally (review 3.6e F4). Twin of the
+ * server's safemode.CantStartProbeWidth; shared cases: backend/internal/safemode/testdata/updating_words.json.
+ */
+export const CANT_START_PROBE_WIDTH = 3;
+
+/** What a page says when HOPS restarted at its new address but couldn't start safely there (said with the link). */
+export const START_REFUSED_AT_NEW_TOAST = "HOPS restarted at its new address but couldn't start safely: see Restart HOPS.";
+
 /** Load one picture; its size when it loaded (a server answered with it) within LOAD_TIMEOUT_MS, else null. */
 function loadImage(url: string): Promise<ProbeSeen | null> {
 	return new Promise((resolve) => {
@@ -154,8 +164,9 @@ export interface ProbeOptions {
  * gives no picture. False when none loaded (or the wait was stopped): never "answers" without seeing it.
  * While the new start is still updating there, its probe says so (UPDATING_PROBE_WIDTH wide): HOPS is answering, so
  * the wait goes on, counted again from that answer, and onUpdating says for how long (never "hasn't heard from it").
+ * 'refused' when the new start couldn't start safely and its can't-start page answers (CANT_START_PROBE_WIDTH wide).
  */
-export async function waitForAddress(origin: string, oldBootId: string, opts: ProbeOptions = {}): Promise<boolean> {
+export async function waitForAddress(origin: string, oldBootId: string, opts: ProbeOptions = {}): Promise<boolean | 'refused'> {
 	const timeout = opts.timeoutMs ?? 60_000;
 	const interval = opts.intervalMs ?? 1_000;
 	const load = opts.load ?? loadImage;
@@ -167,6 +178,7 @@ export async function waitForAddress(origin: string, oldBootId: string, opts: Pr
 		if (opts.stopped?.()) return false;
 		const seen = await load(`${origin}/api/restart-probe.png?not=${encodeURIComponent(oldBootId)}&t=${now()}`);
 		if (!seen) continue;
+		if (seen.width === CANT_START_PROBE_WIDTH) return 'refused';
 		if (seen.width !== UPDATING_PROBE_WIDTH) return true;
 		until = now() + timeout;
 		opts.onUpdating?.(Math.max(seen.height - 1, 0));

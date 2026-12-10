@@ -854,6 +854,33 @@ describe('/settings/global restart, badges and Advanced', () => {
 		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain('HOPS restarted and now answers at its new address'));
 	});
 
+	// Review 3.6e F4: the new start updated at the new port, then couldn't start safely (a waiting restore that failed,
+	// say) and serves its can't-start page there, which answers the probe as such. The page says the true state (HOPS
+	// restarted there but couldn't start safely) and where to look, never "hasn't heard from it" or "hasn't been seen".
+	it('a new port where the new start updated, then could not start safely: says so, with where to look', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, value: '9090', inUse: '8080', pendingRestart: true }] });
+		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
+		vi.mocked(waitForRestart).mockResolvedValue({ ok: false, reason: 'timeout' });
+		let onUpdating!: (s: number) => void;
+		let answered!: (o: boolean | 'refused') => void;
+		vi.mocked(waitForAddress).mockImplementationOnce((_o, _b, opts) => ((onUpdating = opts!.onUpdating!), new Promise((r) => (answered = r))));
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(onUpdating).toBeTypeOf('function'));
+		onUpdating(120);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toBe('HOPS is updating (2 minutes so far).'));
+		answered('refused');
+		await waitFor(() => expect(screen.getByTestId('restart-status').getAttribute('role')).toBe('alert'));
+		const status = screen.getByTestId('restart-status');
+		expect(status.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+			"HOPS restarted at its new address, http://localhost:9090/settings/global, but couldn't start safely. Open that address and sign in there to see what happened and what to do."
+		);
+		expect(status.querySelector('a')!.getAttribute('href')).toBe('http://localhost:9090/settings/global');
+		expect(status.textContent).not.toMatch(/hasn't (been seen|heard)/);
+	});
+
 	it('a new port never seen answering: says it should, with the exact steps (never "answers")', async () => {
 		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, value: '9090', inUse: '8080', pendingRestart: true }] });
 		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });

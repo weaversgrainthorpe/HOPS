@@ -1,10 +1,12 @@
 package safemode
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"image/png"
 	"io"
 	"net"
 	"net/http"
@@ -536,5 +538,54 @@ func TestThePageAddsNoStopOfItsOwn(t *testing.T) {
 	}
 	if !strings.Contains(page, "Every page answers like this until the steps are done.") {
 		t.Errorf("no closing line naming the steps:\n%s", page)
+	}
+}
+
+// Review 3.6e F4: a Restart HOPS that moves the port, whose new start is refused (a waiting restore that fails, say),
+// serves the can't-start page at the new port. The settings page checks the new port with the restart probe picture,
+// so the can't-start page answers it with a picture CantStartProbeWidth wide (testdata/updating_words.json's
+// cantStartProbeWidth): HOPS answers, but couldn't start safely, never "hasn't been seen". It tells no one why: the
+// picture is the same for a visitor and the admin, and has nothing in it.
+func TestTheCantStartPagesProbeSaysHOPSCouldntStart(t *testing.T) {
+	u, _ := unsafeState(t)
+	h := Handler(u, Options{})
+	for _, method := range []string{"GET", "HEAD"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(method, "/api/restart-probe.png?not=old-boot&t=1", nil))
+		if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/png" || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s the probe: %d %q %q", method, rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Cache-Control"))
+		}
+		if method == "HEAD" {
+			continue
+		}
+		c, err := png.DecodeConfig(bytes.NewReader(rec.Body.Bytes()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Width != CantStartProbeWidth || c.Height != 1 || CantStartProbeWidth == UpdatingProbeWidth || CantStartProbeWidth == 1 {
+			t.Fatalf("the probe: %d×%d (ready is 1 wide, updating %d)", c.Width, c.Height, UpdatingProbeWidth)
+		}
+	}
+	// Every other /api/ address still says only that HOPS isn't available.
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/restart-probe.png.bak", nil))
+	if rec.Code != 503 || !strings.Contains(rec.Body.String(), `"unavailable"`) {
+		t.Fatalf("another address: %d %s", rec.Code, rec.Body.String())
+	}
+	// POST is not the probe.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/restart-probe.png", nil))
+	if rec.Code != 503 {
+		t.Fatalf("POST: %d", rec.Code)
+	}
+	raw, err := os.ReadFile(filepath.Join("testdata", "updating_words.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w struct {
+		CantStartProbeWidth int `json:"cantStartProbeWidth"`
+	}
+	if err := json.Unmarshal(raw, &w); err != nil || w.CantStartProbeWidth != CantStartProbeWidth {
+		t.Fatalf("the shared cases say %d (%v); the page is %d wide", w.CantStartProbeWidth, err, CantStartProbeWidth)
 	}
 }

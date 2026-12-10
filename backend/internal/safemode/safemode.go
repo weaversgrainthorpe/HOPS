@@ -295,6 +295,15 @@ func Handler(e *database.UnsafeStartError, opts Options) http.Handler {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
+		if isProbe(r) {
+			// A page waiting for HOPS at a new port after Restart HOPS: HOPS answers, but couldn't start safely
+			// (CantStartProbeWidth wide; review 3.6e F4). It tells no one why.
+			w.Header().Set("Content-Type", "image/png")
+			if _, err := w.Write(probePicture(CantStartProbeWidth, 1, "safe-mode")); err != nil {
+				slog.Warn("safe-mode: cannot write the restart probe picture", "component", "safemode", "error", err)
+			}
+			return
+		}
 		admin := signedIn(r)
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Content-Type", "application/json")

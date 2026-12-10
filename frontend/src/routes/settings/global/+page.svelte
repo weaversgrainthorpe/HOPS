@@ -27,7 +27,7 @@
   } from '$lib/settings/globalGroups';
   import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem, numberWidth, isCountUnit, withUnit } from '$lib/settings/units';
   import { globalNav, holdDeepLink, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
-  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, updatingText, NOT_ANSWERED_TEXT, START_REFUSED_TEXT, notePortAtLoad, policyCoversPort, watchProbeBlocked } from '$lib/settings/restartHops';
+  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, updatingText, NOT_ANSWERED_TEXT, START_REFUSED_TEXT, START_REFUSED_AT_NEW_TOAST, notePortAtLoad, policyCoversPort, watchProbeBlocked } from '$lib/settings/restartHops';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import ZoneMap from '$lib/components/settings/ZoneMap.svelte';
@@ -900,6 +900,8 @@
     | { phase: 'done'; text: string }
     | { phase: 'moved'; href: string }
     | { phase: 'unseen'; href: string; oldHref: string; port: number }
+    // refusedAtNew: HOPS answers at its new address, but with its can't-start page (review 3.6e F4).
+    | { phase: 'refusedAtNew'; href: string }
     | { phase: 'started'; href: string; oldHref: string; port: number }
     | { phase: 'failed'; text: string };
   let restart = $state<RestartState>({ phase: 'idle' });
@@ -955,10 +957,10 @@
     // A new port: wait for whichever answers first, the new address (its restart probe picture, which only a
     // new start of HOPS serves) or this one (HOPS had to go back to the last port that worked). Never
     // "answers" without seeing it.
-    let seenAtNew = false;
+    let seenAtNew = false as boolean | 'refused';
     let doneHere = false;
     const probe = newAddress ? watchProbeBlocked(originAt(location, savedPort)) : null;
-    const here = waitForRestart(bootId, { stopped: () => seenAtNew, onUpdating: sayUpdating }).then((o) => ((doneHere = o.ok), o));
+    const here = waitForRestart(bootId, { stopped: () => !!seenAtNew, onUpdating: sayUpdating }).then((o) => ((doneHere = o.ok), o));
     if (newAddress) {
       // While the new start is still updating there (a restore of an older backup waiting, say), its probe says so:
       // the wait goes on and says for how long, as it does when HOPS answers here (never "hasn't heard from it").
@@ -974,7 +976,11 @@
     }
     const outcome = await here;
     probe?.stop();
-    if (seenAtNew && !outcome.ok) {
+    if (seenAtNew === 'refused' && !outcome.ok) {
+      // HOPS answers at the new address, but with its can't-start page: its own page says why, to the admin signed in.
+      restart = { phase: 'refusedAtNew', href: newAddress };
+      toast.error(START_REFUSED_AT_NEW_TOAST);
+    } else if (seenAtNew && !outcome.ok) {
       restart = { phase: 'moved', href: newAddress };
       toast.success('HOPS restarted and answers at its new address');
     } else if (outcome.ok) {
@@ -1162,6 +1168,11 @@
         <p role="status" class="ok" data-testid="restart-status">
           HOPS restarted and now answers at its new address: <a href={restart.href}>{restart.href}</a>. Open it, and update your
           bookmarks.
+        </p>
+      {:else if restart.phase === 'refusedAtNew'}
+        <p role="alert" class="alert-error" data-testid="restart-status">
+          HOPS restarted at its new address, <a href={restart.href}>{restart.href}</a>, but couldn't start safely. Open that address and
+          sign in there to see what happened and what to do.
         </p>
       {:else if restart.phase === 'unseen'}
         <div role="alert" class="alert-error" data-testid="restart-status">

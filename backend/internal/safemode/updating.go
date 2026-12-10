@@ -66,7 +66,7 @@ func UpdatingHandler(started time.Time, now func() time.Time) http.Handler {
 		w.Header().Set("Retry-After", updatingReloadSeconds)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		running := now().Sub(started)
-		if r.URL.Path == restartProbePath && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		if isProbe(r) {
 			w.Header().Set("Content-Type", "image/png")
 			if _, err := w.Write(updatingProbe(running)); err != nil {
 				slog.Warn("updating page: cannot write the restart probe picture", "component", "safemode", "error", err)
@@ -106,17 +106,34 @@ const restartProbePath = "/api/restart-probe.png"
 // UPDATING_PROBE_WIDTH (restartHops.ts); shared cases: backend/internal/safemode/testdata/updating_words.json.
 const UpdatingProbeWidth = 2
 
+// CantStartProbeWidth is how wide the restart probe picture is when the new start couldn't start safely and serves
+// the can't-start page instead (review 3.6e F4): HOPS answers, so the page waiting for it says it restarted but
+// couldn't start safely, and where to look, never "hasn't been seen". It says nothing of why: that is for the signed-in
+// admin on the page itself (R2). Twin of the browser's CANT_START_PROBE_WIDTH (restartHops.ts); shared cases:
+// backend/internal/safemode/testdata/updating_words.json.
+const CantStartProbeWidth = 3
+
+// probePicture is a blank PNG picture w by h pixels.
+func probePicture(w, h int, what string) []byte {
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewNRGBA(image.Rect(0, 0, w, h))); err != nil {
+		slog.Warn(what+": cannot make the restart probe picture", "component", "safemode", "error", err)
+	}
+	return b.Bytes()
+}
+
+// isProbe: r asks for the restart probe picture.
+func isProbe(r *http.Request) bool {
+	return r.URL.Path == restartProbePath && (r.Method == http.MethodGet || r.Method == http.MethodHead)
+}
+
 // updatingProbeMaxSeconds caps the picture's height (a day), so it stays small on the smallest computer.
 const updatingProbeMaxSeconds = 24 * 60 * 60
 
 // updatingProbe is the restart probe picture after running time updating.
 func updatingProbe(running time.Duration) []byte {
 	secs := min(max(int(running/time.Second), 0), updatingProbeMaxSeconds)
-	var b bytes.Buffer
-	if err := png.Encode(&b, image.NewNRGBA(image.Rect(0, 0, UpdatingProbeWidth, secs+1))); err != nil {
-		slog.Warn("updating page: cannot make the restart probe picture", "component", "safemode", "error", err)
-	}
-	return b.Bytes()
+	return probePicture(UpdatingProbeWidth, secs+1, "updating page")
 }
 
 // Updating is the updating page while it is served.

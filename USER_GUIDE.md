@@ -4034,7 +4034,10 @@ HOPS listens on port 8080. To use another port:
    to 65535 always works; lower numbers need special permission). The row
    is marked **Applies after restart**.
 2. Click **Restart HOPS** near the top of the page (or see **Other ways to
-   restart HOPS** there). The page gives you the new address.
+   restart HOPS** there). The page gives you the new address. If HOPS
+   restarts there but can't start safely (a restore that was waiting
+   failed, say), the page says so: open the new address and sign in there
+   to see what happened and what to do.
 3. Open HOPS on the new port, and update your bookmarks.
 
 If, when HOPS starts, the saved port still can't be used (another program

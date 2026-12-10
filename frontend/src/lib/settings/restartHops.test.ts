@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { waitForRestart, waitForAddress, addressAfterRestart, originAt, LOAD_TIMEOUT_MS, restartAndWait, otherRestartWays, requestRestart, currentBootId, NOT_ANSWERED_TEXT, updatingText, UPDATING_LONG_SECONDS, UPDATING_LONG_TEXT, UPDATING_PROBE_WIDTH } from './restartHops';
+import { waitForRestart, waitForAddress, addressAfterRestart, originAt, LOAD_TIMEOUT_MS, restartAndWait, otherRestartWays, requestRestart, currentBootId, NOT_ANSWERED_TEXT, updatingText, UPDATING_LONG_SECONDS, UPDATING_LONG_TEXT, UPDATING_PROBE_WIDTH, CANT_START_PROBE_WIDTH } from './restartHops';
 import updatingWords from '../../../../backend/internal/safemode/testdata/updating_words.json';
 
 function clock() {
@@ -118,6 +118,20 @@ describe('waitForAddress', () => {
 		const silent = vi.fn().mockResolvedValueOnce({ width: UPDATING_PROBE_WIDTH, height: 61 }).mockResolvedValue(null);
 		expect(await waitForAddress('http://hops.example.lan:9090', 'b', { ...clock(), load: silent, timeoutMs: 3000, intervalMs: 1000 })).toBe(false);
 		expect(silent).toHaveBeenCalledTimes(4);
+	});
+	// Review 3.6e F4: the new start updated, then couldn't start safely; its can't-start page answers the probe
+	// (testdata/updating_words.json's cantStartProbeWidth wide), so the wait ends with 'refused', never a timeout.
+	it("the can't-start page's probe ends the wait as 'refused', after updating too", async () => {
+		expect(CANT_START_PROBE_WIDTH).toBe(updatingWords.cantStartProbeWidth);
+		expect(new Set([1, UPDATING_PROBE_WIDTH, CANT_START_PROBE_WIDTH]).size).toBe(3);
+		const load = vi.fn()
+			.mockResolvedValueOnce(null)
+			.mockResolvedValueOnce({ width: UPDATING_PROBE_WIDTH, height: 90 })
+			.mockResolvedValueOnce({ width: CANT_START_PROBE_WIDTH, height: 1 });
+		const seen: number[] = [];
+		expect(await waitForAddress('http://hops.example.lan:9090', 'b', { ...clock(), load, timeoutMs: 3000, intervalMs: 1000, onUpdating: (s) => seen.push(s) })).toBe('refused');
+		expect(seen).toEqual([89]);
+		expect(load).toHaveBeenCalledTimes(3);
 	});
 	it('a picture that never answers counts as no answer after 3 seconds (a firewall dropping packets)', async () => {
 		vi.useFakeTimers();
