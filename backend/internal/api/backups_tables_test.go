@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1007,5 +1008,72 @@ func TestBackupsTablesAnOldFileHOPSCantReachIsNeverDeleted(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(away, "icons", "a.png")); err != nil {
 		t.Fatalf("the file: %v", err)
+	}
+}
+
+// Review 3.6e fixes G9: an old picture that may be the only copy downloads from its row, admin only, as it is, named
+// as every download is; only a listed old picture file, nothing outside the data folder. (A dev build doesn't list the
+// old folders yet: there every name is refused.)
+func TestBackupsTablesAnOldPictureDownloadsAndNothingElse(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	pic := append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), "mine"...)
+	dir := r.config.DataDir
+	if err := os.MkdirAll(filepath.Join(dir, "icons"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "icons", "router.png"), pic, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "secret.png")
+	if err := os.WriteFile(outside, pic, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "icons", "link.png")); err != nil {
+		t.Fatal(err)
+	}
+	get := func(name string, signedIn bool) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		target := "/api/backups/leftover?kind=old-file&name=" + url.QueryEscape(name)
+		if signedIn {
+			h.ServeHTTP(w, authedRequest(http.MethodGet, target, nil, session, csrf))
+		} else {
+			h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, target, nil))
+		}
+		return w
+	}
+	if w := get("icons/router.png", false); w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), "mine") {
+		t.Fatalf("a visitor: %d %q", w.Code, w.Body.String())
+	}
+	left, _ := backupsListed(t, h, session)["leftovers"].(map[string]any)
+	var row map[string]any
+	for _, o := range listOf(left, "oldFiles") {
+		if o["path"] == "icons/router.png" {
+			row = o
+		}
+	}
+	refused := []string{"icons/link.png", "icons", "hops.db", "../x", "icons/../hops.db", "/etc/passwd", "backups"}
+	if row == nil { // a dev build
+		refused = append(refused, "icons/router.png")
+	} else {
+		if row["ownCopy"] != "none" || row["picture"] != "icon" || row["ext"] != "png" {
+			t.Fatalf("the row: %v", row)
+		}
+		w := get("icons/router.png", true)
+		if w.Code != http.StatusOK || w.Body.String() != string(pic) ||
+			!strings.Contains(w.Header().Get("Content-Disposition"), `filename="hops-router-`) ||
+			!strings.HasSuffix(w.Header().Get("Content-Disposition"), `.png"`) {
+			t.Fatalf("download: %d %v %q", w.Code, w.Header(), w.Body.String())
+		}
+	}
+	for _, n := range refused {
+		w := get(n, true)
+		if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "mine") {
+			t.Fatalf("%s: %d %q", n, w.Code, w.Body.String())
+		}
+	}
+	if w := get("icons/gone.png", true); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(),
+		"That file isn't in HOPS's data folder any more, or isn't a picture HOPS can download, so nothing was downloaded. The list below is up to date.") {
+		t.Fatalf("gone: %d %q", w.Code, w.Body.String())
 	}
 }

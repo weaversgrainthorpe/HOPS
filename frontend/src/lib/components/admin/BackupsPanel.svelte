@@ -14,10 +14,10 @@
   import {
     EditLeaseError, listBackups, createBackup, restoreBackup, deleteBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, pinBackup,
     backupDownloadUrl, downloadBackupLeftover, checkBackupImages, discardPendingRestore, restartHops, deleteBackupLeftover, deleteLeftoverPictures,
-    downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, deleteOldFile, type DamagedCopy,
+    downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, deleteOldFile, downloadOldFile, type DamagedCopy,
     type BackupRow, type BackupProblem, type BackupRetention, type BackupCleanupPlan, type BackupLeftover, type OldFile
   } from '$lib/utils/api';
-  import { OLD_FILES_HEADING, OWN_COPY } from '$lib/generated/wire';
+  import { OLD_FILES_HEADING, OWN_COPY, KEEP_OLD_PICTURE } from '$lib/generated/wire';
   import RestoreBackupDialog from './RestoreBackupDialog.svelte';
   import { refreshServerNotices } from '$lib/stores/config';
   import { confirm } from '$lib/stores/confirmModal';
@@ -27,7 +27,7 @@
   import Button from '$lib/components/shared/Button.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
-  import { downloadBlob, backupDownloadName, damagedCopyDownloadName, leftoverBackupDownloadName } from '$lib/utils/download';
+  import { downloadBlob, backupDownloadName, damagedCopyDownloadName, leftoverBackupDownloadName, oldFileDownloadName } from '$lib/utils/download';
   import Pager from '$lib/components/shared/Pager.svelte';
   import { paginate, readPageSize } from '$lib/utils/pager';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
@@ -584,12 +584,6 @@
     return f.in === '' ? "in HOPS's data folder" : `in the folder ${f.in} in HOPS's data folder`;
   }
 
-  /** Where an old icon or background is added to HOPS again (the upgrade's report line says the same). */
-  const ADD_AGAIN: Record<string, string> = {
-    icon: 'on Settings › Icons, click Upload icons, and choose this file',
-    background: 'on Settings › Backgrounds, click Upload backgrounds, and choose this file',
-  };
-
   /** An old picture file that may be the only copy of its picture (review 3.6e F3): HOPS has no sound copy of its own,
    *  or couldn't read the file to tell. The upgrade keeps such a file where it was, and its report line says so. */
   function onlyCopy(f: OldFile): boolean {
@@ -611,15 +605,39 @@
     if (!onlyCopy(f)) {
       return `${f.folder ? 'This empty folder' : 'This file'} is removed from HOPS's data folder. HOPS no longer uses it. This can't be undone.`;
     }
-    const why =
-      f.ownCopy === OWN_COPY.unread
-        ? `HOPS couldn't read this file to check whether it has its own copy, so it`
-        : `HOPS has no copy of this ${f.picture} of its own, so this file`;
-    const add = ADD_AGAIN[f.picture ?? ''];
-    if (add) {
-      return `${why} may be the only copy of ${f.picture === 'icon' ? 'an icon' : 'a background'} you uploaded. To keep using it, first add it to HOPS again: ${add}. Deleting it can't be undone.`;
+    const uploaded = f.picture === 'icon' ? 'an icon you uploaded' : f.picture === 'background' ? 'a background you uploaded' : 'a picture one of your older backups used';
+    if (f.ownCopy === OWN_COPY.unread) {
+      // It can't be read, so it can't be downloaded either: as the upgrade's report line says, it goes once the pictures
+      // show as before.
+      const these = f.picture === 'icon' ? 'icons' : f.picture === 'background' ? 'backgrounds' : 'pictures';
+      return `HOPS couldn't read this file to check whether it has its own copy, so it may be the only copy of ${uploaded}. Delete it only once your ${these} show as before: deleting it can't be undone.`;
     }
-    return `${why} may be the only copy of a picture one of your older backups used. Deleting it can't be undone.`;
+    // How to keep it is the server's words (KEEP_OLD_PICTURE; the upgrade's report lines say the same: review 3.6e fixes G7).
+    const keep = f.picture === 'icon' || f.picture === 'background' ? `To keep it, ${KEEP_OLD_PICTURE[f.picture]}` : `To keep a copy, ${KEEP_OLD_PICTURE.picture}`;
+    return `HOPS has no copy of this ${f.picture} of its own, so this file may be the only copy of ${uploaded}. ${keep}. Deleting it can't be undone.`;
+  }
+
+  /** Download of an old picture that may be the only copy (review 3.6e fixes G9), as a leftover backup file's Download. */
+  async function handleDownloadOldFile(f: OldFile) {
+    actionError = '';
+    actionInProgress = f.path;
+    actionType = null;
+    try {
+      downloadBlob(await downloadOldFile(f), oldFileDownloadName(f));
+    } catch (err) {
+      actionError = led(`Couldn't download "${f.name}"`, err);
+      toast.error(actionError);
+      await loadBackups({ quiet: true });
+    } finally {
+      actionInProgress = null;
+    }
+  }
+
+  /** The Download button's tip for an old picture: what the download is for. */
+  function oldFileDownloadTitle(f: OldFile): string {
+    if (f.picture === 'icon') return 'Download, to add it again with Upload icons';
+    if (f.picture === 'background') return 'Download, to add it again with Upload backgrounds';
+    return 'Download, to keep a copy';
   }
 
   /** Delete of one old file HOPS no longer uses: asked first, as a leftover backup file's Delete is. */
@@ -1212,6 +1230,11 @@
             </div>
             {#if !f.unreachable}
               <div class="backup-actions">
+                {#if f.ownCopy === OWN_COPY.none}
+                  <!-- A button, as a leftover backup file's Download: the file as it is (review 3.6e fixes G9). -->
+                  <Button variant="secondary" class="btn-icon" icon="mdi:download" title={oldFileDownloadTitle(f)}
+                    ariaLabel={`Download "${f.name}"`} loading={busy && actionType === null} disabled={!!actionInProgress} onclick={() => handleDownloadOldFile(f)} />
+                {/if}
                 <ActionButton action="delete" iconOnly ariaLabel={`Delete "${f.name}"`} busy={busy && actionType === 'delete'} disabled={!!actionInProgress} onclick={() => handleDeleteOldFile(f)} />
               </div>
             {/if}

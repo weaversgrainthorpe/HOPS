@@ -20,6 +20,7 @@ vi.mock('$lib/utils/api', async (orig) => ({
   checkBackupImages: vi.fn(async () => ({ missing: [] })),
   deleteBackupLeftover: vi.fn(async () => {}),
   deleteOldFile: vi.fn(async () => {}),
+  downloadOldFile: vi.fn(async () => new Blob(['png'])),
   deleteLeftoverPictures: vi.fn(async () => ({ deleted: 0, gone: 0, failed: [] })),
   restartHops: vi.fn(async () => ({ restarting: true, bootId: 'b2', message: '' })),
   getAlsoAffected: vi.fn(async () => ({ otherSignIns: [], editing: [] })),
@@ -49,7 +50,7 @@ vi.mock('$lib/stores/editSession', async (orig) => ({ ...(await orig<typeof impo
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT, UPDATING_LONG_TEXT } from '$lib/settings/restartHops';
 import BackupsPanel from './BackupsPanel.svelte';
-import { downloadBackupLeftover, getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, deleteOldFile, type BackupsAnswer, type BackupRow } from '$lib/utils/api';
+import { downloadBackupLeftover, getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, deleteBackup, deleteBackupLeftover, deleteLeftoverPictures, deleteOldFile, downloadOldFile, type BackupsAnswer, type BackupRow } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { anyBeingEditedRefusal } from '$lib/stores/editSession';
@@ -991,9 +992,9 @@ describe('BackupsPanel', () => {
   // and how to keep it, as the upgrade's report line does. One HOPS holds a sound copy of stays "only disk space".
   it('an old picture that may be the only copy says so on its row and in its Delete question, with how to keep it', async () => {
     const sound = { path: 'icons/router.png', name: 'router.png', in: 'icons', size: 2048, picture: 'icon' };
-    const icon = { path: 'icons/mine.png', name: 'mine.png', in: 'icons', size: 2048, picture: 'icon', ownCopy: 'none' };
+    const icon = { path: 'icons/mine.png', name: 'mine.png', in: 'icons', size: 2048, picture: 'icon', ownCopy: 'none', ext: 'png' };
     const bg = { path: 'backgrounds/sea.jpg', name: 'sea.jpg', in: 'backgrounds', size: 4096, picture: 'background', ownCopy: 'unread' };
-    const attic = { path: 'attic/icons/x', name: 'x', in: 'attic/icons', size: 10, picture: 'picture', ownCopy: 'none' };
+    const attic = { path: 'attic/icons/x', name: 'x', in: 'attic/icons', size: 10, picture: 'picture', ownCopy: 'none', ext: 'png' };
     listed({ backups: [backup], leftovers: { oldFiles: [sound, icon, bg, attic], backupFiles: [], pictureFiles: [] } });
     vi.mocked(confirm).mockResolvedValue(false);
     onTestFinished(() => void vi.mocked(confirm).mockResolvedValue(true));
@@ -1013,15 +1014,25 @@ describe('BackupsPanel', () => {
     };
     expect(await asked(sound)).toBe("This file is removed from HOPS's data folder. HOPS no longer uses it. This can't be undone.");
     expect(await asked(icon)).toBe(
-      "HOPS has no copy of this icon of its own, so this file may be the only copy of an icon you uploaded. To keep using it, first add it to HOPS again: on Settings › Icons, click Upload icons, and choose this file. Deleting it can't be undone."
+      "HOPS has no copy of this icon of its own, so this file may be the only copy of an icon you uploaded. To keep it, first download it (the down-arrow button (Download) on its row), then on Settings › Icons click Upload icons and choose the downloaded file. Deleting it can't be undone."
     );
     expect(await asked(bg)).toBe(
-      "HOPS couldn't read this file to check whether it has its own copy, so it may be the only copy of a background you uploaded. To keep using it, first add it to HOPS again: on Settings › Backgrounds, click Upload backgrounds, and choose this file. Deleting it can't be undone."
+      "HOPS couldn't read this file to check whether it has its own copy, so it may be the only copy of a background you uploaded. Delete it only once your backgrounds show as before: deleting it can't be undone."
     );
     expect(await asked(attic)).toBe(
-      "HOPS has no copy of this picture of its own, so this file may be the only copy of a picture one of your older backups used. Deleting it can't be undone."
+      "HOPS has no copy of this picture of its own, so this file may be the only copy of a picture one of your older backups used. To keep a copy, first download it (the down-arrow button (Download) on its row). Deleting it can't be undone."
     );
     expect(deleteOldFile).not.toHaveBeenCalled();
+    // Review 3.6e fixes G9: a row HOPS has no copy of has Download (the file is in HOPS's data folder, not on the admin's
+    // own computer); one it couldn't read, and one with a sound copy, have none.
+    expect(within(rowOf(sound.path)).queryByRole('button', { name: /^Download/ })).toBeNull();
+    expect(within(rowOf(bg.path)).queryByRole('button', { name: /^Download/ })).toBeNull();
+    expect(within(rowOf(attic.path)).getByRole('button', { name: 'Download "x"' })).toBeTruthy();
+    vi.mocked(downloadOldFile).mockClear();
+    vi.mocked(downloadBlob).mockClear();
+    await fireEvent.click(within(rowOf(icon.path)).getByRole('button', { name: 'Download "mine.png"' }));
+    await vi.waitFor(() => expect(downloadOldFile).toHaveBeenCalledWith(icon));
+    await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^hops-mine-\d{4}-\d{2}-\d{2}\.png$/)));
   });
 
   it("an old file HOPS couldn't delete is said by its name and folder, with what to do; it stays listed", async () => {

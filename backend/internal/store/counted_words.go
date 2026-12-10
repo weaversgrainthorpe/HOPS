@@ -331,8 +331,10 @@ func copyUncheckedWords(c Change, s some) (string, bool) {
 		if c.Reason == reasonAppearedSince {
 			how = " appeared after HOPS read the folder for the upgrade"
 		}
+		// Only a picture is marked "may be the only copy", with Download (review 3.6e fixes G1): "if it is a picture".
 		return "HOPS's data folder: " + what + how + ", so HOPS left " + where + " and doesn't use " + it + ". To use " +
-			it + ": " + uploadWords(rel, s) + "; otherwise, to delete " + it + ": " + place, true
+			it + ", if " + s.pick("it is a picture", "they are pictures") + ": " + oldPictureKept(rel, s) +
+			"; otherwise, to delete " + it + ": " + place, true
 	case reasonUnsure:
 		return "HOPS's data folder: " + what + " " + s.pick("was", "were") + " still there after an upgrade that stopped " +
 			"partway, and HOPS can't tell whether it chose not to keep " + it + ", so it left " + where + "; HOPS doesn't " +
@@ -346,12 +348,15 @@ func copyUncheckedWords(c Change, s some) (string, bool) {
 		"old " + s.pick("file where it was", "files where they were") + ". " + copyLostWords(rel, s), true
 }
 
-// uploadWords is where pictures from an old folder can be added again.
-func uploadWords(rel string, s some) string {
+// oldPictureKept is how old picture files left in the old icons or backgrounds folder (rel the first's path) are kept:
+// from their rows under OldFilesHeading, as Settings › Backups' own Delete question says it (keepOldPictureWords; review
+// 3.6e fixes G7, G9).
+func oldPictureKept(rel string, s some) string {
+	kind := "icon"
 	if strings.HasPrefix(rel, oldBackgroundsDir+"/") {
-		return "Settings › Backgrounds, click Upload backgrounds, and choose " + s.it()
+		kind = "background"
 	}
-	return "Settings › Icons, click Upload icons, and choose " + s.it()
+	return "on Settings › Backups, under \"" + OldFilesHeading + "\", " + keepOldPictureWords(kind, s)
 }
 
 // restoreShows is what a restore does with a picture its backup uses that HOPS no longer has: written once, for Add a
@@ -367,10 +372,10 @@ func copyLostWords(rel string, s some) string {
 	switch {
 	case strings.HasPrefix(rel, oldIconsDir+"/"):
 		return "Anything using " + s.pick("that icon", "those icons") + " shows its plain icon. To get " + s.it() + " back: " +
-			uploadWords(rel, s)
+			oldPictureKept(rel, s)
 	case strings.HasPrefix(rel, oldBackgroundsDir+"/"):
 		return "Anything using " + s.pick("that background", "those backgrounds") + " shows what's behind it. To get " +
-			s.it() + " back: " + uploadWords(rel, s)
+			s.it() + " back: " + oldPictureKept(rel, s)
 	}
 	return s.pick("It is", "They are") + " only needed to restore an older backup; without " + s.it() + ", " +
 		restoreShowsPlain + ". Nothing to do now; once you no longer need that backup, to " +

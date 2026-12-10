@@ -51,6 +51,15 @@ export function leftoverBackupDownloadName(fileName: string, savedAt: string | u
   return downloadName('backup file', dot >= 0 ? fileName.slice(dot + 1) : 'db', { time: true, now: toMoment(savedAt) ?? undefined });
 }
 
+/**
+ * An old picture's download (review 3.6e fixes G9): named by its own name, with today's date and its picture kind's
+ * ending, so the downloaded file is easy to find for Upload icons or Upload backgrounds. The server names it the same way.
+ */
+export function oldFileDownloadName(f: { name: string; ext?: string; picture?: string }): string {
+  const dot = f.name.lastIndexOf('.');
+  return downloadName(dot > 0 ? f.name.slice(0, dot) : f.name, f.ext || 'bin', { fallback: f.picture });
+}
+
 export function damagedCopyDownloadName(createdAt: string, asItIs: boolean, restoreFailed = false): string {
   const what = restoreFailed ? 'restore that failed' : 'damaged copy';
   return downloadName(asItIs ? `${what} as it is` : what, 'zip', { time: true, now: toMoment(createdAt) ?? undefined });

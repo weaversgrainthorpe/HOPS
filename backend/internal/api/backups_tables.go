@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -475,6 +476,10 @@ func sweepWarning(sw *store.Swept, lead, only string) string {
 // refused, or (for pictures) counted as already gone.
 func (r *Router) handleBackupLeftover(w http.ResponseWriter, req *http.Request) {
 	if req.Method == http.MethodGet {
+		if req.URL.Query().Get("kind") == store.LeftoverOldFile {
+			r.downloadOldPicture(w, req)
+			return
+		}
 		r.downloadBackupLeftover(w, req)
 		return
 	}
@@ -573,6 +578,52 @@ func (r *Router) downloadBackupLeftover(w http.ResponseWriter, req *http.Request
 	w.Header().Set("Cache-Control", "no-store")
 	http.ServeContent(w, req, "", saved, f)
 }
+
+// downloadOldPicture serves GET /api/backups/leftover?kind=old-file&name=…: an old picture file that may be the only
+// copy, as it is in HOPS's data folder, so it can be added again with Upload icons or Upload backgrounds (review 3.6e
+// fixes G9). Only a listed old picture file, read through the same checks as its Delete (store.OpenOldPicture). Named
+// as every download is (hopstime.DownloadName, the browser's oldFileDownloadName): its own name, today's date, its
+// picture kind's ending.
+func (r *Router) downloadOldPicture(w http.ResponseWriter, req *http.Request) {
+	name := req.URL.Query().Get("name")
+	f, kind, ext, err := r.backups.OpenOldPicture(req.Context(), name)
+	switch {
+	case errors.Is(err, store.ErrNoLeftover):
+		writeJSONError(w, oldPictureGoneText, http.StatusNotFound)
+		return
+	case errors.Is(err, store.ErrOldFolderUnreachable):
+		logRaw("backups: couldn't reach the old folder of an old picture", err)
+		writeJSONError(w, oldPictureUnreachableText, http.StatusConflict)
+		return
+	case err != nil:
+		logRaw("backups: couldn't read an old picture file", err)
+		writeJSONError(w, "Couldn't download the file: "+storePlain(err), http.StatusInternalServerError)
+		return
+	}
+	defer func() { _ = f.Close() }() // only read
+	info, err := f.Stat()
+	if err != nil {
+		logRaw("backups: couldn't read an old picture file", err)
+		writeJSONError(w, plainFailureNext("Couldn't download the file", err, "Reload the page and try again."), http.StatusInternalServerError)
+		return
+	}
+	base := path.Base(name)
+	stem := strings.TrimSuffix(base, path.Ext(base))
+	w.Header().Set("Content-Disposition", `attachment; filename="`+hopstime.DownloadName(stem, ext, time.Now(), false, kind)+`"`)
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeContent(w, req, "", info.ModTime(), f)
+}
+
+// oldPictureGoneText: the old picture file to download isn't one HOPS lists any more (the page reads the list again).
+const oldPictureGoneText = "That file isn't in HOPS's data folder any more, or isn't a picture HOPS can download, so " +
+	"nothing was downloaded. The list below is up to date."
+
+// oldPictureUnreachableText: the old folder the picture is in is a link to a place HOPS can't reach now (review 3.6e
+// fixes G4, G9).
+const oldPictureUnreachableText = "Couldn't download the file: HOPS can't reach the folder it is in, which is a link to " +
+	"another place (a disk that isn't connected, say). Check that the disk is connected, then click " +
+	database.DownloadButton + " on its row again."
 
 // leftoverGoneText: the leftover file to delete is already gone, or HOPS uses it now (the page reads the list again).
 const leftoverGoneText = "That file is already gone, or HOPS uses it now, so nothing was deleted. The list below is up to date."

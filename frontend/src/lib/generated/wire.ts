@@ -13,6 +13,9 @@ export const OLD_FILES_HEADING = "Old files HOPS no longer uses";
 /** An old file's ownCopy: HOPS has no sound copy of its picture, or couldn't read it to tell (Go: store.OwnCopyNone, OwnCopyUnread). */
 export const OWN_COPY = { none: "none", unread: "unread" } as const;
 
+/** How an old picture that may be the only copy is kept, by its picture kind; the report's lines say the same (Go: store.KeepOldPicture). */
+export const KEEP_OLD_PICTURE = { icon: "first download it (the down-arrow button (Download) on its row), then on Settings › Icons click Upload icons and choose the downloaded file", background: "first download it (the down-arrow button (Download) on its row), then on Settings › Backgrounds click Upload backgrounds and choose the downloaded file", picture: "first download it (the down-arrow button (Download) on its row)" } as const;
+
 /** The kinds of leftover file DELETE /api/backups/leftover takes (Go: store.LeftoverBackupFile, LeftoverPictureFile, LeftoverOldFile). */
 export const LEFTOVER_KINDS = { backupFile: "backup-file", pictureFile: "picture-file", oldFile: "old-file" } as const;
 
@@ -652,6 +655,7 @@ export interface OldFile {
   unreachable?: boolean;
   ownCopy?: string;
   picture?: string;
+  ext?: string;
 }
 
 /** Go: store.Notice */

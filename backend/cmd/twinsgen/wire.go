@@ -36,6 +36,9 @@ func wire(f *file) error {
 	f.line("/** An old file's ownCopy: HOPS has no sound copy of its picture, or couldn't read it to tell (Go: store.OwnCopyNone, OwnCopyUnread). */")
 	f.line("export const OWN_COPY = { none: %s, unread: %s } as const;", js(store.OwnCopyNone), js(store.OwnCopyUnread))
 	f.line("")
+	f.line("/** How an old picture that may be the only copy is kept, by its picture kind; the report's lines say the same (Go: store.KeepOldPicture). */")
+	f.line("export const KEEP_OLD_PICTURE = { icon: %s, background: %s, picture: %s } as const;", js(store.KeepOldPicture["icon"]), js(store.KeepOldPicture["background"]), js(store.KeepOldPicture["picture"]))
+	f.line("")
 	f.line("/** The kinds of leftover file DELETE /api/backups/leftover takes (Go: store.LeftoverBackupFile, LeftoverPictureFile, LeftoverOldFile). */")
 	f.line("export const LEFTOVER_KINDS = { backupFile: %s, pictureFile: %s, oldFile: %s } as const;", js(store.LeftoverBackupFile), js(store.LeftoverPictureFile), js(store.LeftoverOldFile))
 	for _, r := range wireRoots() {

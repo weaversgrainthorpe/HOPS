@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
@@ -59,6 +60,8 @@ type OldFile struct {
 	// Picture: which kind of picture the file is ("icon", "background", or "picture" for one an old backup kept), for
 	// a file that may be the only copy of one (OwnCopy set; review 3.6e fixes G1); "" otherwise.
 	Picture string `json:"picture,omitempty"`
+	// Ext: the ending a row marked "may be the only copy" (OwnCopyNone) gets when downloaded: its picture kind's ("png").
+	Ext string `json:"ext,omitempty"`
 }
 
 // The OwnCopy values (review 3.6e F3). The upgrade keeps an old picture file where it was when HOPS's own copy is
@@ -217,7 +220,7 @@ func (s *BackupService) ownCopyOf(ctx context.Context, f *OldFile, dropped, seen
 			}
 		}
 	}
-	f.Picture, f.OwnCopy = kind, OwnCopyNone
+	f.Picture, f.OwnCopy, f.Ext = kind, OwnCopyNone, mediaExt[media]
 	return nil
 }
 
@@ -522,3 +525,91 @@ func (s *BackupService) removedTopOldFolder(top string) bool {
 	info, err := root.Lstat(top)
 	return err == nil && info.IsDir() && root.Remove(top) == nil
 }
+
+// keepOldPictureWords is how old picture files that may be the only copy are kept (review 3.6e fixes G9): a file in
+// HOPS's data folder can't be chosen from the admin's own computer, so it is downloaded first, from its row under
+// OldFilesHeading, then an icon or a background is added on its Settings page. Written once (tenet 12, R28): the
+// report's lines use it, and the browser's Delete question its one-file words (KeepOldPicture). kind is an OldFile's
+// Picture ("icon", "background", or "picture" for one an older backup used, which is only kept as a copy).
+func keepOldPictureWords(kind string, s some) string {
+	dl := "first download " + s.it() + " (" + database.DownloadButton + " on " + s.pick("its row", "each one's row") + ")"
+	files := s.pick("file", "files")
+	switch kind {
+	case "icon":
+		return dl + ", then on Settings › Icons click Upload icons and choose the downloaded " + files
+	case "background":
+		return dl + ", then on Settings › Backgrounds click Upload backgrounds and choose the downloaded " + files
+	}
+	return dl
+}
+
+// KeepOldPicture is keepOldPictureWords for one file, by its Picture kind: the browser's twin is KEEP_OLD_PICTURE
+// (generated into wire.ts), for the Delete question of a row marked "may be the only copy".
+var KeepOldPicture = map[string]string{
+	"icon": keepOldPictureWords("icon", some{1}), "background": keepOldPictureWords("background", some{1}),
+	"picture": keepOldPictureWords("picture", some{1}),
+}
+
+// OpenOldPicture opens an old picture file for its row's Download (review 3.6e fixes G9): a plain file in one of the old
+// picture folders that the list may offer (isOldFilePath), reached through the same os.Root as Delete, so nothing
+// outside the data folder (or a linked old folder's own place) is read, and never through a link. It answers the file,
+// its kind of picture, and the ending its download gets (its picture kind's). Anything else, a file that isn't a
+// picture HOPS takes included, is ErrNoLeftover.
+func (s *BackupService) OpenOldPicture(_ context.Context, rel string) (*os.File, string, string, error) {
+	if !isOldFilePath(rel) {
+		return nil, "", "", ErrNoLeftover
+	}
+	kind := ""
+	for _, k := range oldPictureKinds {
+		if strings.HasPrefix(rel, k.dir+"/") {
+			kind = k.kind
+		}
+	}
+	if kind == "" || rel == oldAtticDir+"/"+oldAtticIndex {
+		return nil, "", "", ErrNoLeftover
+	}
+	root, name, _, err := s.oldFileRoot(rel)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, "", "", ErrNoLeftover
+	}
+	if err != nil {
+		return nil, "", "", err
+	}
+	defer func() { _ = root.Close() }() // the file opened through it stays open
+	info, err := root.Lstat(name)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, "", "", ErrNoLeftover
+	case err != nil:
+		return nil, "", "", failure(oldPictureReadFailed, "finding "+rel, err)
+	case !info.Mode().IsRegular():
+		return nil, "", "", ErrNoLeftover // a folder, a link or a pipe: never opened
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, "", "", failure(oldPictureReadFailed, "opening "+rel, err)
+	}
+	head := make([]byte, sniffBytes)
+	n, err := io.ReadFull(f, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		_ = f.Close() // only read; the read's error is the one returned
+		return nil, "", "", failure(oldPictureReadFailed, "reading "+rel, err)
+	}
+	media := ""
+	if n > 0 {
+		media = pictureKind(head[:n])
+	}
+	if media == "" {
+		_ = f.Close() // only read
+		return nil, "", "", ErrNoLeftover
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		_ = f.Close() // only read; the seek's error is the one returned
+		return nil, "", "", failure(oldPictureReadFailed, "reading "+rel, err)
+	}
+	return f, kind, mediaExt[media], nil
+}
+
+// oldPictureReadFailed: an old picture file couldn't be read for its download.
+const oldPictureReadFailed = "couldn't read the file, so nothing was downloaded. " + plainerr.DataFolderCheckSentence +
+	", then click " + database.DownloadButton + " on its row again"

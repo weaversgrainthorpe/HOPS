@@ -3675,8 +3675,14 @@ name, the folder it is in, its size and the bin button (**Delete**). HOPS no
 longer uses them and never deletes them by itself. Most only take disk
 space, but an old picture HOPS has no copy of its own (the upgrade kept it
 because HOPS's copy was missing or damaged, or the file had changed) is
-marked *may be the only copy*: its **Delete** question says how to add it to
-HOPS again first. **Delete** asks first, then removes that one file (or empty folder).
+marked *may be the only copy*. To keep one, click the down-arrow button
+(**Download**) on its row, then add the downloaded file on Settings › Icons
+with **Upload icons** (or Settings › Backgrounds with **Upload
+backgrounds**); its **Delete** question says the same. A link in an old
+folder is listed as a link, and its **Delete** removes only the link. An old
+folder that is a link to a disk HOPS can't reach (one that isn't connected)
+is listed as that, without **Delete**: connect the disk, then reload the
+page. **Delete** asks first, then removes that one file (or empty folder).
 When a line of an upgrade's or a restore's report says a file was left in
 place, this is where it is. If the list can't be read, the page says so,
 with **Retry**; if a file can't be deleted, the page says

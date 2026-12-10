@@ -1665,6 +1665,20 @@ export async function downloadBackupLeftover(name: string): Promise<Blob> {
   return response.blob();
 }
 
+/**
+ * An old picture that may be the only copy, as it is in HOPS's data folder (review 3.6e fixes G9): a file there can't be
+ * chosen from the admin's own computer, so it is downloaded, then added again with Upload icons or Upload backgrounds.
+ */
+export async function downloadOldFile(file: OldFile): Promise<Blob> {
+  const response = await fetch(`${API_BASE}/backups/leftover?kind=${LEFTOVER_KINDS.oldFile}&name=${encodeURIComponent(file.path)}`, { credentials: 'same-origin' });
+  if (response.status === 401) {
+    noteSessionExpired();
+    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
+  }
+  if (!response.ok) throw withHttpStatus(new Error(await failedAnswerText(response)), response.status);
+  return response.blob();
+}
+
 export function backupDownloadUrl(name: string): string {
   return `${API_BASE}/backups/${encodeURIComponent(name)}`;
 }
