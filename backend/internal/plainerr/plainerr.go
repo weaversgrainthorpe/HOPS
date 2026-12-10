@@ -6,6 +6,7 @@ package plainerr
 import (
 	"errors"
 	"io/fs"
+	"runtime"
 	"strings"
 	"syscall"
 )
@@ -36,6 +37,10 @@ func Cause(err error) string {
 		return "the disk is full"
 	case errors.Is(err, syscall.EDQUOT):
 		return "the disk quota is used up"
+	case windowsErrno(err, windowsDiskFull...):
+		return "the disk is full"
+	case windowsErrno(err, windowsQuotaUsedUp...):
+		return "the disk quota is used up"
 	case errors.Is(err, syscall.EROFS):
 		return "HOPS's data folder is read-only"
 	case errors.Is(err, fs.ErrPermission):
@@ -46,7 +51,8 @@ func Cause(err error) string {
 	// SQLite's own words for the same causes (it wraps no syscall error).
 	s := strings.ToLower(err.Error())
 	switch {
-	case strings.Contains(s, "database or disk is full") || strings.Contains(s, "no space left on device"):
+	case strings.Contains(s, "database or disk is full") || strings.Contains(s, "no space left on device") ||
+		strings.Contains(s, "not enough space on the disk"):
 		return "the disk is full"
 	case strings.Contains(s, "database is locked") || strings.Contains(s, "sqlite_busy"):
 		return "HOPS's database was busy"
@@ -58,6 +64,39 @@ func Cause(err error) string {
 		return "HOPS couldn't create a file it needs (it may not be allowed to write to that folder)"
 	}
 	return ""
+}
+
+// Windows' own error numbers for a full disk and a used-up quota (review 3.6e F2; tenet 4): Go's syscall.Errno.Is
+// maps neither to ENOSPC or EDQUOT on Windows, so they are recognised by number. On Linux and macOS the same numbers
+// mean other things (112 is "host is down", 39 "directory not empty"), so they count only on Windows.
+var (
+	windowsDiskFull = []uintptr{
+		112, // ERROR_DISK_FULL: "There is not enough space on the disk."
+		39,  // ERROR_HANDLE_DISK_FULL: "The disk is full."
+	}
+	windowsQuotaUsedUp = []uintptr{
+		1295, // ERROR_DISK_QUOTA_EXCEEDED: the storage quota was exceeded.
+	}
+)
+
+// onWindows says whether the error numbers above are Windows' (a variable, so a test on any computer can check them).
+var onWindows = runtime.GOOS == "windows"
+
+// windowsErrno: on Windows, err carries one of the error numbers in codes.
+func windowsErrno(err error, codes ...uintptr) bool {
+	if !onWindows {
+		return false
+	}
+	var errno syscall.Errno
+	if !errors.As(err, &errno) {
+		return false
+	}
+	for _, c := range codes {
+		if uintptr(errno) == c {
+			return true
+		}
+	}
+	return false
 }
 
 // Reason is a clause for a notice ("… failed: <Reason>"): the plain cause, or

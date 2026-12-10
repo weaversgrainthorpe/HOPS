@@ -69,3 +69,40 @@ func TestRoomWhenFullSwapsOnlyForAFullDisk(t *testing.T) {
 		}
 	}
 }
+
+// Review 3.6e F2: on Windows a full disk is ERROR_DISK_FULL (112) or ERROR_HANDLE_DISK_FULL (39), and a used-up quota
+// ERROR_DISK_QUOTA_EXCEEDED (1295); syscall.Errno.Is maps none of them to ENOSPC/EDQUOT there. They get the room
+// advice on Windows, and the same numbers (other errors on Linux and macOS) don't anywhere else.
+func TestWindowsDiskFullAndQuotaGetTheRoomAdvice(t *testing.T) {
+	was := onWindows
+	t.Cleanup(func() { onWindows = was })
+	wrap := func(n uintptr) error { return &fs.PathError{Op: "write", Path: "x", Err: syscall.Errno(n)} }
+
+	onWindows = true
+	for _, c := range []struct {
+		n    uintptr
+		want string
+	}{{112, "the disk is full"}, {39, "the disk is full"}, {1295, "the disk quota is used up"}} {
+		err := fmt.Errorf("saving: %w", wrap(c.n))
+		if got := Cause(err); got != c.want {
+			t.Errorf("on Windows, Cause(errno %d) = %q, want %q", c.n, got, c.want)
+		}
+		if got := DataFolderCheckFor(err); got != DiskRoomCheck {
+			t.Errorf("on Windows, DataFolderCheckFor(errno %d) = %q, want the room advice", c.n, got)
+		}
+		if got := RoomWhenFull("couldn't X. "+DataFolderCheckSentence+".", err); got != "couldn't X. "+Capital(DiskRoomCheck)+"." {
+			t.Errorf("on Windows, RoomWhenFull(errno %d) = %q", c.n, got)
+		}
+	}
+	// Windows' words for a full disk, when only the message is left.
+	if got := Cause(errors.New("write x: There is not enough space on the disk.")); got != "the disk is full" {
+		t.Errorf("Cause(Windows' full-disk words) = %q", got)
+	}
+
+	onWindows = false
+	for _, n := range []uintptr{112, 39, 1295} {
+		if got := Cause(wrap(n)); got == "the disk is full" || got == "the disk quota is used up" {
+			t.Errorf("off Windows, errno %d (not a full disk there) = %q", n, got)
+		}
+	}
+}
