@@ -920,7 +920,8 @@ func TestBackupsTablesOldFilesAreListedAndDeleted(t *testing.T) {
 	if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", map[string]any{"kind": "old-file", "name": tmp}, session, csrf); code != http.StatusOK {
 		t.Fatalf("delete: %d %v", code, b)
 	}
-	if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", map[string]any{"kind": "old-file", "name": tmp}, session, csrf); code != http.StatusNotFound || b["error"] != leftoverGoneText {
+	// Review 3.6e F7: one already gone is done (the page drops its row), never a red alert.
+	if code, b := send(t, h, http.MethodDelete, "/api/backups/leftover", map[string]any{"kind": "old-file", "name": tmp}, session, csrf); code != http.StatusOK {
 		t.Fatalf("delete again: %d %v", code, b)
 	}
 	for _, o := range oldFiles() {

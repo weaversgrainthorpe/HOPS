@@ -740,8 +740,9 @@ background picker and message in HOPS look and read the same.
   its name, the folder it is in, its size and the bin button (**Delete**).
   HOPS never deletes them by itself, and every line of the upgrade's report
   about such a file points there. An old picture HOPS has no copy of its own
-  is marked *may be the only copy*, and its **Delete** says how to keep it. One already gone leaves the list without
-  a fuss; one that can't be deleted says why and what to do.
+  is marked *may be the only copy*, and its **Delete** says how to keep it.
+  Deleting one that is already gone just takes it off the list; one that
+  can't be deleted says why and what to do.
 - **A new Sample:** 2 dashboards, **Sample 3.2**, a tour of what HOPS 3.2
   can do on 5 tabs (Home, Homelab, Tiles, Folders and Look), and **Admin
   tools 3.2**, which only you see when signed in. A fresh install starts with

@@ -268,8 +268,9 @@ func isOldFilePath(rel string) bool {
 	return dir == oldBackupsDir+"/" && strings.HasSuffix(name, oldImageRecord) && name != oldImageRecord
 }
 
-// DeleteOldFile deletes one listed old file, or an empty old folder, then each old folder it leaves empty. Anything
-// else (a path OldFiles never lists, a folder with something in it, one already gone) is ErrNoLeftover.
+// DeleteOldFile deletes one listed old file, or an empty old folder, then each old folder it leaves empty. One already
+// gone is done: nil, so the page just drops its row (review 3.6e F7; never a red alert for what the admin wanted).
+// Anything else (a path OldFiles never lists, a folder with something in it) is ErrNoLeftover.
 func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 	if !isOldFilePath(rel) {
 		return ErrNoLeftover
@@ -283,7 +284,7 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 	info, err := root.Lstat(name)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return ErrNoLeftover
+		return nil // already gone: what Delete was for
 	case err != nil:
 		return failure(leftoverDeleteFailed, "finding "+rel, err)
 	case info.IsDir():
@@ -308,7 +309,7 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 		err = root.Remove(name)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return ErrNoLeftover
+		return nil // gone meanwhile: what Delete was for
 	}
 	if err != nil {
 		return failure(leftoverDeleteFailed, "deleting "+rel, err)

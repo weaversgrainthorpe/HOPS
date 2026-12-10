@@ -88,7 +88,7 @@ func TestTheOldFilesTheUpgradeLeftAreListed(t *testing.T) {
 }
 
 // Delete removes one listed file (and the old folders it leaves empty); anything that isn't a listed old file is
-// refused, and one already gone is "not there any more", never an error.
+// refused, and one already gone is done, never an error.
 func TestAnOldFileIsDeletedAndNothingElseCanBe(t *testing.T) {
 	f := newBackupFixture(t)
 	ctx := context.Background()
@@ -103,9 +103,16 @@ func TestAnOldFileIsDeletedAndNothingElseCanBe(t *testing.T) {
 	if list, err := f.s.OldFiles(ctx); err != nil || len(list) != 0 {
 		t.Fatalf("after Delete: %+v, %v", list, err)
 	}
-	if err := f.s.DeleteOldFile(ctx, "icons/sub/router.png"); !errors.Is(err, ErrNoLeftover) {
-		t.Fatalf("deleting it again = %v", err)
+	// Review 3.6e F7: one already gone is done, never an error (the page just drops its row).
+	if err := f.s.DeleteOldFile(ctx, "icons/sub/router.png"); err != nil {
+		t.Fatalf("deleting it again = %v, want done", err)
 	}
+	f.s.SetHooks(BackupHooks{Remove: func(string) error { return &os.PathError{Op: "remove", Path: "x", Err: syscall.ENOENT} }})
+	putOld(t, f.dir, "backgrounds.json", "{}")
+	if err := f.s.DeleteOldFile(ctx, "backgrounds.json"); err != nil {
+		t.Fatalf("gone between the look and the delete = %v, want done", err)
+	}
+	f.s.SetHooks(BackupHooks{})
 	b := f.make(t, backupByYou)
 	for _, rel := range []string{"notes.txt", "hops.db", "../outside.txt", "/etc/passwd", "icons/../hops.db", "pictures/" + f.sha + ".png",
 		"backups/" + b.FileName, "backups", "", "."} {
